@@ -5,7 +5,9 @@ If you are considering helping us by writing a new SDK for your favourite langua
 [options="header"]
 |===================================
 ||Java^1^|Javascript^2^|Go|Dart^3^|C#^4^|Python|Ruby|Swift
-|Streaming API feature updates (SSE) |Y|Y|Y|Y|Y|Y|Y|N
+|OpenFeatures|N|Y|N|N|N|N|N|N
+|OpenFeatures Tracking|N|Y|N|N|N|N|N|N
+|Streaming API feature updates (SSE)|Y|Y|Y|Y|Y|Y|Y|N
 |REST API by timer polling (GET feature updates )|Y|Y|N|Y|N|Y|Y|N
 |REST API by usage/timeout (GET feature updates )|N|Y|N|N|N|Y|Y|Y
 |REST API one-off GET requests support |Y|Y|N|Y|N|Y|N|Y
@@ -13,18 +15,18 @@ If you are considering helping us by writing a new SDK for your favourite langua
 |Rollout Strategies - Server Evaluated|Y|Y|N|Y|Y|Y|Y|Y
 |Rollout Strategies - Client Evaluated|Y|Y|Y|N|Y|Y|Y|N
 |Background Start|Y|Y|Y|Y|Y|Y|Y|Y
-|Block until Start|N|N|Y|N|N|N|N|N
+|Block until Start|N|Y|Y|N|N|N|N|N
 |Readiness Listeners|Y|Y|Y|Y|Y|N|N|N
 |Feature Listeners|Y|Y|Y|Y|Y|N|N|N
 |Feature Listener Removal|N|Y|Y|Y|Y|N|N|N
-|Usage Support|Y|N|N|N|N|N|N|N
-|OpenTelemetry Usage Support|Y|N|N|N|N|N|N|N
-|Twilio Segment (tm) Usage Support|Y|N|N|N|N|N|N|N
 |Feature Overrides|N|Y|N|N|N|Y|N|N
 |Fastly Polling Support|Y|Y|N|Y|N|Y|Y|Y
 |Fastly SSE Support|Y|Y|Y|Y|Y|Y|Y|N
 |Catch & Release|N|Y|N|Y|N|N|N|N
 |Feature Interceptors|Y|Y|N|Y|N|Y|Y|Y
+|Usage Support|Y|Y|N|N|N|N|N|N
+|OpenTelemetry Override Support|Y|N|N|N|N|N|N|N
+|Twilio Segment (tm) Usage Support|Y|N|N|N|N|N|N|N
 |===================================
 
 - *(1)* Java is supported by libraries from https://search.maven.org/artifact/io.featurehub.sdk/java-client-core[Apache Maven Central].
