@@ -55,4 +55,43 @@ void main() {
     expect(fromCustomerService == MaintenanceInfo(message: 'chago', start: DateTime.parse(start), end: DateTime.parse(end)),
         isFalse);
   });
+
+  group('activeAfterSuccess', () {
+    final now = DateTime.now().toUtc();
+    final inWindow = MaintenanceInfo(
+        message: 'orm is upgrading the database',
+        start: now.subtract(const Duration(minutes: 5)),
+        end: now.add(const Duration(minutes: 55)));
+    final upcoming = MaintenanceInfo(
+        message: 'lingling kwong will be back after tofu time',
+        start: now.add(const Duration(days: 2)),
+        end: now.add(const Duration(days: 2, hours: 1)));
+    final finished = MaintenanceInfo(
+        message: 'fwend has finished',
+        start: now.subtract(const Duration(hours: 2)),
+        end: now.subtract(const Duration(hours: 1)));
+    // what a maintenance responder 503 produces (from Retry-After)
+    final fromResponder = MaintenanceInfo(
+        message: 'กรณ์นภัส เศรษฐรัตนพงศ์ is migrating', end: now.add(const Duration(minutes: 55)));
+
+    test('a successful response inside the window does not start maintenance', () {
+      expect(MaintenanceInfo.activeAfterSuccess(inWindow, null), isNull);
+    });
+
+    test('a successful response before or after the window, or without headers, does not start maintenance', () {
+      expect(MaintenanceInfo.activeAfterSuccess(upcoming, null), isNull);
+      expect(MaintenanceInfo.activeAfterSuccess(finished, null), isNull);
+      expect(MaintenanceInfo.activeAfterSuccess(null, null), isNull);
+    });
+
+    test('once in maintenance, a successful response inside the window keeps it', () {
+      expect(MaintenanceInfo.activeAfterSuccess(inWindow, fromResponder), same(fromResponder));
+    });
+
+    test('once in maintenance, a successful response outside the window or without headers ends it', () {
+      expect(MaintenanceInfo.activeAfterSuccess(finished, fromResponder), isNull);
+      expect(MaintenanceInfo.activeAfterSuccess(upcoming, fromResponder), isNull);
+      expect(MaintenanceInfo.activeAfterSuccess(null, fromResponder), isNull);
+    });
+  });
 }

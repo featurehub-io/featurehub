@@ -36,13 +36,20 @@ domain.
 
 The Admin app reads these headers and behaves as follows:
 
-- *Before the window starts:* users see a notice of the upcoming maintenance and its message.
-- *During the window* (judged by the clock of the user's browser): the Admin app shows a "Scheduled Maintenance"
-overlay that blocks further interaction.
+- *While the window is announced* (before and during it): users see a banner with the maintenance message. The Admin
+app keeps working as normal, because the server is still answering.
+- *While the server is in maintenance*: when an API call gets a `503` with a `Retry-After` header, which is what the
+<<_maintenance_responder,Maintenance Responder>> sends, the Admin app shows a "We'll be right back" page that blocks
+further interaction. It checks every 5 minutes, and has a "check now" button, and goes back to normal once the server
+answers again.
 
-NOTE: Announcing a window does not stop the server accepting API calls. A user whose clock is wrong, or a script or
-xref:admin-development-kit.adoc[Admin SDK] calling the API, can still make changes during the window. To make sure
-nothing writes to the database, route the Admin traffic to the Maintenance Responder (below).
+The announced start and end are a best-effort estimate. The Admin app goes by what the server does, not the clock: if
+you route the traffic to the Maintenance Responder late, users keep working until you do, and if the work overruns
+`maintenance.end`, the maintenance page stays until the server answers again.
+
+NOTE: Announcing a window does not stop the server accepting API calls, from the Admin app, a script or the
+xref:admin-development-kit.adoc[Admin SDK]. To make sure nothing writes to the database, route the Admin traffic to
+the Maintenance Responder (below).
 
 It is recommended that you republish everything to the caches before shutting your Management Repositories down so
 you won't suffer an outage. Do it with the <<_maintenance_publish_all,maintenance publish-all endpoint>> after the
