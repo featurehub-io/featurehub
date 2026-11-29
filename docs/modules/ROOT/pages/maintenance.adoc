@@ -106,6 +106,12 @@ This process applies to deployments where MR runs separately from Edge and Dacha
 xref:installation.adoc#_option_2b_scalable_deployment_rest_feature_updates_only[Option 2b]), such as Kubernetes
 installs using the https://github.com/featurehub-io/featurehub-helm[Helm chart].
 
+TIP: If you install with the Helm chart, you don't need to make these changes by hand. Its `maintenance.mode` value
+takes you through the steps below, one `helm upgrade` per stage. It sets the properties, deploys the Maintenance
+Responder, switches the routes and blocks Edge updates. See
+https://github.com/featurehub-io/featurehub-helm/blob/main/helm/featurehub/README.md#maintenance-windows[Maintenance windows]
+in the chart's README.
+
 . *Announce the window.* Set the `maintenance.*` properties on MR and roll it out. Admin users now see the upcoming
 maintenance notice.
 . *Deploy the Maintenance Responder* with the same `maintenance.*` values and wait until it is ready.
@@ -118,8 +124,10 @@ changes can no longer reach MR at this point, so the caches and (with the <<_red
 end up exactly matching the database. The call returns straight away and the outcome is in MR's log.
 . *Shut down MR* once no traffic reaches it, then carry out the database work. With the Redis fallback, MR writes any
 pending Redis updates before it exits.
-. *Start MR* again (removing the `maintenance.*` properties, or leaving them until the end time has passed) and wait
-until it is ready.
+. *Start MR* again *without* the `maintenance.*` properties and wait until it is ready. MR is restarting anyway, so
+removing them now costs nothing. If you leave them, MR keeps sending the `X-Maintenance-*` headers until
+`maintenance.end` has passed. If the work finished early, Admin users keep seeing the maintenance overlay, and you
+need another restart of MR to clear it.
 . *Switch the routes back* to MR and remove the Maintenance Responder.
 
 On ECS and other platforms the same pattern applies: move the Admin target group or route to the Maintenance Responder
