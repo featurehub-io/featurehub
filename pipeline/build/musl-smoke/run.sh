@@ -17,7 +17,14 @@ trap 'rm -rf "$LIB"' EXIT
 (cd "$ROOT/backend/party-server" && mvn -q -B dependency:copy-dependencies -Dgib.disable=true \
   -DincludeScope=runtime -DoutputDirectory="$LIB")
 echo "$(ls "$LIB" | wc -l | tr -d ' ') runtime jars"
-ls "$LIB" | grep -i snappy
+# snappy-java is pinned in backend/eventing-kafka/pom.xml because the version kafka-clients brings has no x86_64 musl
+# native library. Fail if something else resolved, keep this in step with that pom.
+SNAPPY=1.1.10.12
+if [ ! -f "$LIB/snappy-java-$SNAPPY.jar" ]; then
+  echo "expected snappy-java-$SNAPPY.jar on the runtime classpath, found: $(cd "$LIB" && echo snappy-java-*.jar)" >&2
+  exit 1
+fi
+echo "snappy-java $SNAPPY resolved"
 
 PLATFORM_ARG=""
 if [ -n "$PLATFORM" ]; then PLATFORM_ARG="--platform $PLATFORM"; fi

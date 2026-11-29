@@ -13,7 +13,9 @@ import spock.lang.Specification
 
 import java.time.OffsetDateTime
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
+import java.util.concurrent.BlockingQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 class LocalConfiguredSourceSpec extends Specification {
@@ -41,8 +43,9 @@ class LocalConfiguredSourceSpec extends Specification {
     enricherRegistry = Mock()
 
     executorSupplier = Stub()
-    executorSupplier.executorService(_) >> {
-      def ex = Executors.newSingleThreadExecutor()
+    executorSupplier.executorService(_, _, _, _, _, _, _) >> { int core, int max, long keepAlive, TimeUnit unit,
+                                                                BlockingQueue<Runnable> queue, tf, handler ->
+      def ex = new ThreadPoolExecutor(core, max, keepAlive, unit, queue)
       executors.add(ex)
       ex
     }
@@ -52,7 +55,8 @@ class LocalConfiguredSourceSpec extends Specification {
 
   def cleanup() {
     CloudEventConfigDiscoveryService.@Companion.clearTags()
-    ['dacha1.enabled', 'dacha2.enabled', 'webhooks.features.enabled', Info.APPLICATION_NAME_PROPERTY].each {
+    ['dacha1.enabled', 'dacha2.enabled', 'webhooks.features.enabled', Info.APPLICATION_NAME_PROPERTY,
+     LocalConfiguredSource.QUEUE_SIZE_PROPERTY, LocalConfiguredSource.SHUTDOWN_TIMEOUT_PROPERTY].each {
       System.clearProperty(it)
     }
     executors.each { it.shutdownNow() }
@@ -202,5 +206,66 @@ class LocalConfiguredSourceSpec extends Specification {
       drain()
     then:
       0 * receiverRegistry.process(_)
+  }
+
+  def "a stalled subscriber has a bounded queue and later events for it are dropped"() {
+    given:
+      System.setProperty(LocalConfiguredSource.QUEUE_SIZE_PROPERTY, '2')
+      def started = new CountDownLatch(1)
+      def release = new CountDownLatch(1)
+      def processed = []
+      receiverRegistry.process(_) >> { CloudEvent e ->
+        started.countDown()
+        release.await(5, TimeUnit.SECONDS)
+        processed.add(e.id)
+      }
+      partyServer()
+      def events = (1..5).collect { ce('publish-feature-v1') }
+    when: "the first event blocks the subscriber, two more fill the queue and the rest are dropped"
+      publish('publish-feature-v1', events[0])
+      assert started.await(5, TimeUnit.SECONDS)
+      events.drop(1).each { publish('publish-feature-v1', it) }
+      release.countDown()
+      drain()
+    then:
+      processed == events.take(3)*.id
+  }
+
+  def "shutdown lets queued events finish"() {
+    given:
+      def release = new CountDownLatch(1)
+      def processed = Collections.synchronizedList([])
+      receiverRegistry.process(_) >> { CloudEvent e ->
+        release.await(5, TimeUnit.SECONDS)
+        processed.add(e.id)
+      }
+      partyServer()
+      def events = (1..3).collect { ce('publish-feature-v1') }
+      events.each { publish('publish-feature-v1', it) }
+    when:
+      Thread.start { Thread.sleep(100); release.countDown() }
+      source.shutdown()
+    then:
+      processed == events*.id
+  }
+
+  def "shutdown discards queued events once the timeout passes"() {
+    given:
+      System.setProperty(LocalConfiguredSource.SHUTDOWN_TIMEOUT_PROPERTY, '50')
+      def release = new CountDownLatch(1)
+      def processed = Collections.synchronizedList([])
+      receiverRegistry.process(_) >> { CloudEvent e ->
+        release.await(5, TimeUnit.SECONDS)
+        processed.add(e.id)
+      }
+      partyServer()
+      def events = (1..3).collect { ce('publish-feature-v1') }
+      events.each { publish('publish-feature-v1', it) }
+    when:
+      source.shutdown()
+      release.countDown()
+      drain()
+    then: "only the event already running finished"
+      processed.size() <= 1
   }
 }

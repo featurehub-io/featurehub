@@ -6,13 +6,15 @@ While FeatureHub is intended to be as robust as possible, it can encounter issue
 
 Party Server images before this change contained a NATS server and many configurations copied
 `nats.urls=nats://localhost:4222`. The image no longer contains one, so if `nats.urls` only points at `localhost`
-and nothing is listening there, the Party Server stops with this error.
+and nothing is listening there after 15 seconds, the Party Server stops with this error.
 
 === Solution
 
 - with a single Party Server, remove `nats.urls`. It will route events in-process.
 - with several Party Servers, run NATS separately and point `nats.urls` at it on every instance, or configure
   Google Pub/Sub or Kafka on every instance instead.
+- if NATS runs as a sidecar on `localhost` and takes longer than 15 seconds to start, increase
+  `party-server.nats-localhost-wait-ms`.
 
 == Party Server cannot write to /db after upgrading
 

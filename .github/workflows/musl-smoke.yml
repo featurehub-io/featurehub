@@ -19,6 +19,15 @@ on:
       - 'pipeline/build/musl-smoke/**'
       - '.github/workflows/musl-smoke.yml'
   workflow_dispatch:
+  # the weekly Temurin bump (temurin-digest.yml) runs this against the candidate image before opening its pull
+  # request, because a pull request opened with GITHUB_TOKEN does not trigger pull_request workflows
+  workflow_call:
+    inputs:
+      image:
+        description: 'JDK Alpine image (with digest) to run the smoke test in; defaults to the one pinned in run.sh'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -51,4 +60,6 @@ jobs:
         run: mvn -B -T4C install -DskipTests -Dgib.disable=true -pl backend/party-server -am
 
       - name: Run musl smoke test
+        env:
+          MUSL_SMOKE_IMAGE: ${{ inputs.image }}
         run: sh pipeline/build/musl-smoke/run.sh

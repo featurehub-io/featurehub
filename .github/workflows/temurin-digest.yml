@@ -1,29 +1,178 @@
 name: bump pinned Temurin base image
 
 # All FeatureHub server images build from eclipse-temurin:25-jre-alpine pinned by digest (backend/tile-app*/tile.xml).
-# This checks weekly for a new digest and opens a pull request, which goes out in a patch release.
+# Every week this scans the pinned image with Trivy. A bump is only attempted when:
+#   - the pinned image has HIGH or CRITICAL vulnerabilities that have a fix available, and
+#   - the tag now resolves to a newer digest that fixes at least one of them.
+# The newer image is then smoke tested on amd64 and arm64 (a pull request opened with GITHUB_TOKEN does not trigger
+# pull_request workflows, so the smoke test runs here instead) and a pull request is opened with the scan summary.
+# Base image updates go out in a patch release (backend/HOW_TO_RELEASE_OS.adoc).
+#
+# Needs the repository setting "Allow GitHub Actions to create and approve pull requests".
 on:
   schedule:
     - cron: '0 3 * * 1'
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+
+env:
+  # Trivy is pinned by version AND by the sha256 of the release tarball, so a compromised Trivy release or a re-pointed
+  # tag cannot run in this pipeline. To update, take the version and the sha256 of trivy_<version>_Linux-64bit.tar.gz
+  # from the release's trivy_<version>_checksums.txt at https://github.com/aquasecurity/trivy/releases
+  TRIVY_VERSION: 0.76.2
+  TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+  JRE_TAG: eclipse-temurin:25-jre-alpine
+  JDK_TAG: eclipse-temurin:25-jdk-alpine
+  REPORT_DIR: trivy-report
 
 jobs:
-  bump:
+  scan:
     runs-on: ubuntu-latest
+    outputs:
+      bump: ${{ steps.decide.outputs.bump }}
+      jre: ${{ steps.digests.outputs.jre }}
+      jdk: ${{ steps.digests.outputs.jdk }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install Trivy ${{ env.TRIVY_VERSION }}
+        run: |
+          set -eu
+          tarball="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$tarball" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/$tarball"
+          echo "$TRIVY_SHA256  $RUNNER_TEMP/$tarball" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/trivy-bin"
+          tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP/trivy-bin" trivy
+          echo "$RUNNER_TEMP/trivy-bin" >> "$GITHUB_PATH"
+
+      - name: Resolve digests
+        id: digests
+        run: |
+          set -eu
+          pinned=$(sed -n 's#.*eclipse-temurin:25-jre-alpine@\(sha256:[a-f0-9]\{64\}\).*#\1#p' backend/tile-app/tile.xml)
+          jre=$(docker buildx imagetools inspect "$JRE_TAG" --format '{{.Manifest.Digest}}')
+          jdk=$(docker buildx imagetools inspect "$JDK_TAG" --format '{{.Manifest.Digest}}')
+          for d in "$pinned" "$jre" "$jdk"; do
+            echo "$d" | grep -Eq '^sha256:[a-f0-9]{64}$' || { echo "could not resolve a digest: '$d'" >&2; exit 1; }
+          done
+          echo "pinned $JRE_TAG@$pinned, current tag $JRE_TAG@$jre"
+          { echo "pinned=$pinned"; echo "jre=$jre"; echo "jdk=$jdk"; } >> "$GITHUB_OUTPUT"
+
+      - name: Scan the pinned and current images
+        env:
+          PINNED: ${{ steps.digests.outputs.pinned }}
+          CANDIDATE: ${{ steps.digests.outputs.jre }}
+        run: |
+          set -eu
+          trivy --version
+          mkdir -p "$REPORT_DIR"
+          # only fixable HIGH/CRITICAL findings: a newer image can't resolve a vulnerability that has no fix yet.
+          # The images are multi-arch, the Alpine packages are the same on both, so amd64 is scanned.
+          scan() {
+            trivy image --quiet --no-progress --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+              --platform linux/amd64 --format json --output "$2" "$1"
+          }
+          scan "$JRE_TAG@$PINNED" "$REPORT_DIR/pinned.json"
+          if [ "$CANDIDATE" = "$PINNED" ]; then
+            cp "$REPORT_DIR/pinned.json" "$REPORT_DIR/candidate.json"
+          else
+            scan "$JRE_TAG@$CANDIDATE" "$REPORT_DIR/candidate.json"
+          fi
+          sh pipeline/build/temurin-trivy-report.sh "$REPORT_DIR/pinned.json" "$JRE_TAG@$PINNED" \
+            "$REPORT_DIR/candidate.json" "$JRE_TAG@$CANDIDATE" > "$REPORT_DIR/summary.md"
+          cat "$REPORT_DIR/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Decide whether to bump
+        id: decide
+        env:
+          PINNED: ${{ steps.digests.outputs.pinned }}
+          CANDIDATE: ${{ steps.digests.outputs.jre }}
+        run: |
+          set -eu
+          found=$(jq '[.Results[]?.Vulnerabilities[]? | [.VulnerabilityID, .PkgName]] | unique | length' \
+            "$REPORT_DIR/pinned.json")
+          fixed=$(jq -n --slurpfile p "$REPORT_DIR/pinned.json" --slurpfile c "$REPORT_DIR/candidate.json" '
+            [$c[0].Results[]?.Vulnerabilities[]? | [.VulnerabilityID, .PkgName]] as $remaining
+            | [$p[0].Results[]?.Vulnerabilities[]? | [.VulnerabilityID, .PkgName]
+               | select(. as $k | $remaining | index([$k]) | not)] | unique | length')
+          if [ "$found" -eq 0 ]; then
+            reason="the pinned image has no fixable HIGH or CRITICAL vulnerabilities"
+            bump=false
+          elif [ "$CANDIDATE" = "$PINNED" ]; then
+            reason="the pinned image has $found fixable HIGH/CRITICAL findings but $JRE_TAG has no newer digest yet"
+            bump=false
+          elif [ "$fixed" -eq 0 ]; then
+            reason="the pinned image has $found fixable HIGH/CRITICAL findings but the newer digest fixes none of them"
+            bump=false
+          else
+            reason="the newer digest fixes $fixed of $found fixable HIGH/CRITICAL findings in the pinned image"
+            bump=true
+          fi
+          echo "bump=$bump: $reason"
+          printf '\n**Bump: %s** (%s)\n' "$bump" "$reason" >> "$GITHUB_STEP_SUMMARY"
+          echo "bump=$bump" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the Trivy reports
+        uses: actions/upload-artifact@v7
+        with:
+          name: trivy-report
+          path: ${{ env.REPORT_DIR }}
+
+  smoke:
+    needs: scan
+    if: needs.scan.outputs.bump == 'true'
+    uses: ./.github/workflows/musl-smoke.yml
+    with:
+      image: eclipse-temurin:25-jdk-alpine@${{ needs.scan.outputs.jdk }}
+
+  pull-request:
+    needs: [scan, smoke]
+    if: needs.scan.outputs.bump == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+      - name: Fetch the Trivy reports
+        uses: actions/download-artifact@v8
+        with:
+          name: trivy-report
+          path: ${{ runner.temp }}/trivy-report
 
       - name: Update pinned digests
-        id: bump
-        run: echo "digest=$(sh pipeline/build/bump-temurin-digest.sh)" >> "$GITHUB_OUTPUT"
+        env:
+          JRE: ${{ needs.scan.outputs.jre }}
+          JDK: ${{ needs.scan.outputs.jdk }}
+        run: sh pipeline/build/bump-temurin-digest.sh "$JRE" "$JDK"
+
+      - name: Write the pull request description
+        env:
+          JRE: ${{ needs.scan.outputs.jre }}
+          JDK: ${{ needs.scan.outputs.jdk }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -eu
+          {
+            echo "Updates the pinned \`$JRE_TAG\` index digest used by every server image to \`$JRE\`, and the"
+            echo "matching \`$JDK_TAG\` digest used by the musl smoke test to \`$JDK\`."
+            echo
+            echo "The pinned image has HIGH or CRITICAL vulnerabilities that the new image fixes (summary below, scanned"
+            echo "with Trivy $TRIVY_VERSION, fixable findings only). The musl smoke test passed against the new image on"
+            echo "amd64 and arm64 in [the workflow run]($RUN_URL), which also has the full Trivy reports."
+            echo
+            echo "Base image updates ship in a **patch** release (see \`backend/HOW_TO_RELEASE_OS.adoc\`)."
+            echo
+            cat "$RUNNER_TEMP/trivy-report/summary.md"
+          } | head -c 60000 > "$RUNNER_TEMP/pr-body.md"
 
       - name: Open pull request
         uses: peter-evans/create-pull-request@v7
@@ -31,9 +180,5 @@ jobs:
           branch: chore/temurin-digest
           delete-branch: true
           commit-message: "chore: bump pinned eclipse-temurin 25 alpine digest"
-          title: "chore: bump pinned eclipse-temurin 25 alpine digest"
-          body: |
-            Updates the pinned `eclipse-temurin:25-jre-alpine` index digest used by every server image to
-            `${{ steps.bump.outputs.digest }}`, and the matching `25-jdk-alpine` digest used by the musl smoke test.
-
-            Base image updates ship in a **patch** release (see `backend/HOW_TO_RELEASE_OS.adoc`).
+          title: "chore: bump pinned eclipse-temurin 25 alpine digest (security fixes)"
+          body-path: ${{ runner.temp }}/pr-body.md

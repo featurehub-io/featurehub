@@ -349,12 +349,19 @@ NATS server, but it supports an external NATS server, Google Pub/Sub or Kafka if
 
 The Party Server image no longer includes a NATS server. If you used to point several Party Servers at the NATS
 server inside one of them, run NATS yourself (for example the official `nats` image) and set `nats.urls` on all of them.
-If `nats.urls` points at `localhost` and nothing is listening there, the Party Server stops with an error telling you
-to remove it.
+If `nats.urls` points only at `localhost` (or another loopback address) and nothing is listening there, the Party
+Server keeps trying for up to 15 seconds (in case NATS is a sidecar that is still starting), then stops with an error
+telling you to remove it.
 
 - `cloudevents.local.enabled` - default `true` in the Party Server and `false` in every other server. Set it to
   `false` in the Party Server to make a missing event stream configuration a startup error instead of using in-process
   events.
+- `party-server.nats-localhost-wait-ms` - default `15000`. How long the Party Server waits for a NATS server on
+  `localhost` before it stops.
+- `cloudevents.local.queue-size` - default `10000`. With in-process events, each internal subscriber queues at most
+  this many events. If one stalls and its queue fills, further events for it are dropped and a warning is logged.
+- `cloudevents.local.shutdown-timeout-ms` - default `5000`. With in-process events, how long shutdown waits for queued
+  events to be processed before discarding them (the number discarded is logged).
 - `dont-run-nats-server` - no longer used, it can be removed.
 
 === Party-Server-ish

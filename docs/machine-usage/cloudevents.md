@@ -28,7 +28,10 @@ of the same logical channel (`config.name`, e.g. `cache-channel`), calling `subs
 `cloud-events.yaml` (an empty map, so the `default:` channels are merged in, no channel names are needed) and the
 same application tags, so routing is identical to a NATS round trip from a single instance. Events are not compressed.
 Each subscriber has its own single-threaded executor so it receives events serially and in order, like a NATS
-dispatcher. It binds `DefaultEventingConnection` (always connected) as the `EventingConnection`.
+dispatcher. The executor's queue is bounded (`cloudevents.local.queue-size`, default 10000): if a subscriber stalls
+and its queue fills, events for it are dropped with one WARN until it accepts events again, like a NATS slow consumer.
+On shutdown it waits up to `cloudevents.local.shutdown-timeout-ms` (default 5000, in total) for queued events and logs
+how many it discarded. It binds `DefaultEventingConnection` (always connected) as the `EventingConnection`.
 
 `CloudEventsFeature` selects it only when **no external platform is enabled** and `cloudevents.local.enabled=true`.
 An external platform always wins and the two are never combined (that would double deliver). The property defaults to

@@ -5,6 +5,7 @@ import io.featurehub.publish.NATSFeature
 import io.featurehub.utils.FallbackPropertyConfig
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URI
@@ -20,7 +21,13 @@ object PartyEventingMode {
     "nats.urls points at localhost but this image no longer contains a NATS server; remove nats.urls to use " +
       "in-process events, or point it at your NATS server"
 
-  private val localHosts = setOf("localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0")
+  /**
+   * How long to keep trying a localhost NATS before giving up. A NATS sidecar in the same pod may still be starting.
+   */
+  const val LOCALHOST_WAIT_PROPERTY = "party-server.nats-localhost-wait-ms"
+  private const val DEFAULT_LOCALHOST_WAIT_MS = 15000L
+  private const val CONNECT_TIMEOUT_MS = 2000
+  private const val RETRY_INTERVAL_MS = 1000L
 
   /**
    * The party-server is the only deployment that allows local eventing. An operator can set
@@ -42,7 +49,7 @@ object PartyEventingMode {
       is CloudEventsFeature.EventingPlatform.External -> {
         if (NATSFeature.isNatsConfigured()) {
           val urls = natsUrls()
-          if (urls.isNotEmpty() && urls.all { isLocalhost(it) } && urls.none { canConnect(it) }) {
+          if (urls.isNotEmpty() && urls.all { isLocalhost(it) } && !anyReachable(urls)) {
             log.error(LOCALHOST_NATS_MESSAGE)
             return false
           }
@@ -72,8 +79,18 @@ object PartyEventingMode {
     (FallbackPropertyConfig.getConfig("nats.urls") ?: "").split(",").map { it.trim() }.filter { it.isNotEmpty() }
 
   fun isLocalhost(url: String): Boolean {
-    val host = hostOf(url) ?: return false
-    return localHosts.contains(host.lowercase())
+    val host = hostOf(url)?.removePrefix("[")?.removeSuffix("]") ?: return false
+    if (host.equals("localhost", ignoreCase = true) || host.lowercase().endsWith(".localhost")) {
+      return true
+    }
+
+    return try {
+      val address = InetAddress.getByName(host)
+      address.isLoopbackAddress || address.isAnyLocalAddress
+    } catch (e: Exception) {
+      // a name we can't resolve is not something this process is hosting
+      false
+    }
   }
 
   private fun hostOf(url: String): String? {
@@ -84,10 +101,34 @@ object PartyEventingMode {
     }
   }
 
+  /**
+   * Keeps trying until one of the urls accepts a connection or the wait (party-server.nats-localhost-wait-ms,
+   * default 15s) runs out.
+   */
+  fun anyReachable(urls: List<String>,
+                   waitMs: Long = FallbackPropertyConfig.getConfig(LOCALHOST_WAIT_PROPERTY)?.toLongOrNull()
+                     ?: DEFAULT_LOCALHOST_WAIT_MS,
+                   connect: (String) -> Boolean = ::canConnect): Boolean {
+    val deadline = System.currentTimeMillis() + waitMs
+    while (true) {
+      if (urls.any { connect(it) }) {
+        return true
+      }
+
+      val remaining = deadline - System.currentTimeMillis()
+      if (remaining <= 0) {
+        return false
+      }
+
+      log.info("party-server: NATS at {} is not reachable yet, retrying", urls.joinToString(","))
+      Thread.sleep(minOf(RETRY_INTERVAL_MS, remaining))
+    }
+  }
+
   private fun canConnect(url: String): Boolean {
     return try {
       val uri = URI(if (url.contains("://")) url else "nats://$url")
-      Socket().use { it.connect(InetSocketAddress(uri.host, if (uri.port > 0) uri.port else 4222), 2000) }
+      Socket().use { it.connect(InetSocketAddress(uri.host, if (uri.port > 0) uri.port else 4222), CONNECT_TIMEOUT_MS) }
       true
     } catch (e: Exception) {
       false
