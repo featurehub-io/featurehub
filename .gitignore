@@ -84,3 +84,4 @@ front-end-changed.projects
 /adks/e2e-sdk/client.env
 
 __pycache__/
+tmp/
