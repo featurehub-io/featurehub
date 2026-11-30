@@ -2,22 +2,38 @@
 
 There are a few stages:
 
-- ensure the base images are built (rare)
 - ensure the artifacts are build (all the backend, every time)
 - build all the front end images with the right tags (every time)
 
-== Base Images
+== Base Images and versioning
 
-As of time of writing, the open source version is only releasable locally. It relies on a couple of base images
-existing, so to release you should build these. To do so, 
+There are no FeatureHub base images any more. Every server image is built by Jib directly from Eclipse Temurin
+(`eclipse-temurin:25-jre-alpine`), pinned by its multi-arch OCI index digest in the `app.baseimage.name` property of
+`backend/tile-app/tile.xml` and `backend/tile-app-with-ui/tile.xml`. To update it, get the new digest with
 
 ----
-cd pipeline/build/base_mr
-sh make-image.sh
-cd ../base_party
-sh make-image.sh
+docker buildx imagetools inspect eclipse-temurin:25-jre-alpine
 ----
-This is only required when the base image is changed, which is fairly rare.
+
+and change the property in both tiles (and the matching `jdk-alpine` digest in `pipeline/build/musl-smoke/run.sh`),
+or run `sh pipeline/build/bump-temurin-digest.sh`, which does both. The musl smoke test workflow runs on the change.
+
+The weekly `bump pinned Temurin base image` workflow (`.github/workflows/temurin-digest.yml`) does this when there is a
+security reason to. It scans the pinned image with Trivy and only proceeds when the image has HIGH or CRITICAL
+vulnerabilities that have a fix, and the tag resolves to a newer digest that fixes at least one of them. It then runs
+the musl smoke test against the new image on amd64 and arm64, and opens a pull request whose description contains the
+scan summary (the full Trivy reports are attached to the workflow run). The smoke test runs inside that workflow
+because a pull request opened with `GITHUB_TOKEN` doesn't trigger `pull_request` workflows.
+
+- The repository setting "Allow GitHub Actions to create and approve pull requests" must be on, or the workflow cannot
+  open the pull request.
+- Trivy is pinned by version and by the sha256 of its release tarball (`TRIVY_VERSION` and `TRIVY_SHA256` in the
+  workflow). To update it, take both from the `trivy_<version>_checksums.txt` of a Trivy release.
+
+Versioning rule:
+
+- **patch** releases contain only dependency and base image updates (such as bumping the Temurin digest);
+- **minor** releases contain feature changes, including any change in behaviour.
 
 Then make sure you have the latest flutter_web image builder:
 
