@@ -61,6 +61,14 @@
       <artifactId>snappy-java</artifactId>
       <version>1.1.10.12</version>
     </dependency>
+    <!-- kafka-clients brings lz4-java 1.10.1, which has fixable CVEs (CVE-2026-106449..106453, CVE-2026-59949).
+         1.11.4 fixes all of them. Declared directly so it wins over the transitive version everywhere eventing-kafka
+         is used; drop this once kafka-clients brings 1.11.4 or later. -->
+    <dependency>
+      <groupId>at.yawk.lz4</groupId>
+      <artifactId>lz4-java</artifactId>
+      <version>1.11.4</version>
+    </dependency>
     <dependency>
       <groupId>io.cloudevents</groupId>
       <artifactId>cloudevents-kafka</artifactId>

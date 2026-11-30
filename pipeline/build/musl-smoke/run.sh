@@ -25,6 +25,13 @@ if [ ! -f "$LIB/snappy-java-$SNAPPY.jar" ]; then
   exit 1
 fi
 echo "snappy-java $SNAPPY resolved"
+# lz4-java is pinned in the same pom because the version kafka-clients brings has fixable CVEs.
+LZ4=1.11.4
+if [ ! -f "$LIB/lz4-java-$LZ4.jar" ]; then
+  echo "expected lz4-java-$LZ4.jar on the runtime classpath, found: $(cd "$LIB" && echo lz4-java-*.jar)" >&2
+  exit 1
+fi
+echo "lz4-java $LZ4 resolved"
 
 PLATFORM_ARG=""
 if [ -n "$PLATFORM" ]; then PLATFORM_ARG="--platform $PLATFORM"; fi
