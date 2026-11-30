@@ -9,7 +9,7 @@ LABEL io.featurehub.flutter.name="debian linux image for Flutter web" \
 
 WORKDIR /
 
-RUN apt-get update -y && apt-get upgrade -y
+RUN apt-get update -y && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y
 # Only what a web build needs: nothing here is for Android or the Linux desktop, so the image builds for arm64 as well
 # as amd64 (lib32stdc++6, for the 32-bit Android SDK tools, exists only for amd64).
 RUN apt-get install -y \
