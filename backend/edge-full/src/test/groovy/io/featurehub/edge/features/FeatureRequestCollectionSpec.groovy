@@ -136,10 +136,10 @@ class FeatureRequestCollectionSpec extends Specification {
       1 * transformer.transform([], context, false, _) >> []
   }
 
-  static List<CacheEnvironmentFeature> whenActiveFeatures(String at) {
+  static List<CacheEnvironmentFeature> nowDateTimeFeatures(String at) {
     return [new CacheEnvironmentFeature().value(new CacheFeatureValue().rolloutStrategies([
       new CacheRolloutStrategy().id("ling").attributes([
-        new CacheRolloutStrategyAttribute().fieldName("fhubWhenActive").type(RolloutStrategyFieldType.DATETIME)
+        new CacheRolloutStrategyAttribute().fieldName("now").type(RolloutStrategyFieldType.DATETIME)
           .conditional(RolloutStrategyAttributeConditional.GREATER_EQUALS).values([at])
       ])
     ]))]
@@ -151,12 +151,12 @@ class FeatureRequestCollectionSpec extends Specification {
       Clock.fixed(Instant.parse(clock), ZoneOffset.UTC))
     def r1 = Mock(FeatureRequester)
     r1.key >> kp1
-    r1.details >> new DachaKeyDetailsResponse().etag("kwong").features(whenActiveFeatures("2026-12-01T09:00:00Z"))
+    r1.details >> new DachaKeyDetailsResponse().etag("kwong").features(nowDateTimeFeatures("2026-12-01T09:00:00Z"))
     coll.complete(r1)
     return future.get()
   }
 
-  def "a server evaluated etag records which side of a fhubWhenActive time the clock is on"() {
+  def "a server evaluated etag records which side of a 'now' date-time the clock is on"() {
     when: "a full request before the time"
       def before = requestAt(context, "2026-12-01T08:59:59Z", null, false)
     then:
@@ -165,7 +165,7 @@ class FeatureRequestCollectionSpec extends Specification {
       1 * transformer.transform(_, context, false, _) >> []
   }
 
-  def "a server evaluated client presenting its etag gets NO_CHANGE until the fhubWhenActive time passes"() {
+  def "a server evaluated client presenting its etag gets NO_CHANGE until the 'now' date-time passes"() {
     expect:
       requestAt(context, clock, "kwong_t0")[0].success == expected
     where:
@@ -175,7 +175,7 @@ class FeatureRequestCollectionSpec extends Specification {
       "2026-12-02T00:00:00Z" || FeatureRequestSuccess.SUCCESS
   }
 
-  def "after the fhubWhenActive time the new etag is stable"() {
+  def "after the 'now' date-time the new etag is stable"() {
     expect:
       requestAt(context, "2026-12-02T00:00:00Z", "kwong_t2")[0].success == FeatureRequestSuccess.NO_CHANGE
   }
@@ -238,7 +238,7 @@ class FeatureRequestCollectionSpec extends Specification {
       ["pollInterval": "orm"]                             || null
   }
 
-  /** a clock that moves on each time it is read, so a second read would land after the fhubWhenActive time */
+  /** a clock that moves on each time it is read, so a second read would land after the 'now' date-time */
   static class SteppingClock extends Clock {
     List<Instant> instants
     int reads = 0
@@ -251,13 +251,13 @@ class FeatureRequestCollectionSpec extends Specification {
   }
 
   def "the etag's clock part and the evaluation use the one instant taken before evaluating"() {
-    given: "a clock that would cross the fhubWhenActive time between reads"
+    given: "a clock that would cross the 'now' date-time between reads"
       def clock = new SteppingClock(["2026-12-01T08:59:59Z", "2026-12-01T09:00:01Z"])
       def holder = new EtagStructureHolder([:], "0", false)
       def coll = new FeatureRequestCollection(1, transformer, context, future, holder, clock)
       def r1 = Mock(FeatureRequester)
       r1.key >> kp1
-      r1.details >> new DachaKeyDetailsResponse().etag("kwong").features(whenActiveFeatures("2026-12-01T09:00:00Z"))
+      r1.details >> new DachaKeyDetailsResponse().etag("kwong").features(nowDateTimeFeatures("2026-12-01T09:00:00Z"))
     when:
       coll.complete(r1)
       def responses = future.get()

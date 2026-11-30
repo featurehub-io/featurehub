@@ -2,9 +2,8 @@ package io.featurehub.edge.features
 
 import io.featurehub.dacha.model.CacheEnvironmentFeature
 import io.featurehub.dacha.model.CacheRolloutStrategyAttribute
-import io.featurehub.mr.model.RolloutStrategyAttributeConditional
 import io.featurehub.mr.model.RolloutStrategyFieldType
-import io.featurehub.strategies.matchers.WhenActiveMatcher
+import io.featurehub.strategies.matchers.SuppliedDateTime
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -14,9 +13,8 @@ import java.time.temporal.ChronoUnit
 
 /**
  * For server evaluated keys, Edge evaluates strategies and sends only the result. Some strategies depend on Edge's
- * clock rather than on the feature data or the client context - fhubWhenActive, and "now" DATE/DATETIME attributes -
- * so their result can change while the environment etag (a hash of the feature data) and the context tag stay
- * the same. Without help a client presenting its etag would get NO_CHANGE / 304 forever after the time had passed.
+ * clock rather than on the feature data or the client context - "now" DATE/DATETIME attributes - so their result
+ * can change while the environment etag (a hash of the feature data) and the context tag stay the same. Without help a client presenting its etag would get NO_CHANGE / 304 forever after the time had passed.
  *
  * This works out every moment at which such a strategy's result could flip, and counts how many of them the clock
  * has passed. Appending that count to the environment's etag makes the etag change exactly when a result could, while
@@ -27,10 +25,6 @@ import java.time.temporal.ChronoUnit
  */
 object TimeBoundaryEtag {
   private const val NOW = "now"
-  private val WHEN_ACTIVE_CONDITIONALS = setOf(
-    RolloutStrategyAttributeConditional.EQUALS, RolloutStrategyAttributeConditional.NOT_EQUALS,
-    RolloutStrategyAttributeConditional.GREATER, RolloutStrategyAttributeConditional.GREATER_EQUALS,
-    RolloutStrategyAttributeConditional.LESS, RolloutStrategyAttributeConditional.LESS_EQUALS)
 
   /**
    * @return the etag to use for this environment for a server evaluated request
@@ -69,20 +63,10 @@ object TimeBoundaryEtag {
   private fun addBoundaries(attr: CacheRolloutStrategyAttribute, boundaries: MutableSet<Instant>) {
     val values = attr.values ?: return
 
-    if (WhenActiveMatcher.isWhenActive(attr.fieldName)) {
-      // fhubWhenActive is a fixed point in time T from the attribute (never the context). T and the clock are compared
-      // to the whole second, so the clock is before T, in T's second, or after it: the result can only change at T and
-      // one second later. Conditionals other than the comparisons never match, whatever the time, so they add nothing.
-      if (attr.conditional !in WHEN_ACTIVE_CONDITIONALS) return
-
-      values.filterNotNull().mapNotNull { WhenActiveMatcher.parse(it) }.forEach {
-        boundaries.add(it)
-        boundaries.add(it.plusSeconds(1))
-      }
-    } else if (NOW.equals(attr.fieldName, ignoreCase = true)) {
+    if (NOW.equals(attr.fieldName, ignoreCase = true)) {
       when (attr.type) {
         // the DATETIME matcher compares to the second
-        RolloutStrategyFieldType.DATETIME -> values.filterNotNull().mapNotNull { WhenActiveMatcher.parse(it) }.forEach {
+        RolloutStrategyFieldType.DATETIME -> values.filterNotNull().mapNotNull { SuppliedDateTime.parse(it.toString()) }.forEach {
           val second = it.truncatedTo(ChronoUnit.SECONDS)
           boundaries.add(second)
           boundaries.add(second.plusSeconds(1))
