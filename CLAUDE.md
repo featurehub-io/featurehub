@@ -72,7 +72,7 @@ Requires a running FeatureHub instance. Configure with env vars:
 
 ### Docker (Evaluation)
 ```sh
-docker run -p 8085:8085 --user 999:999 -v $HOME/party:/db featurehub/party-server:latest
+docker run -p 8085:8085 -v featurehub-party:/db featurehub/party-server:latest
 ```
 
 ### Release Build
@@ -159,7 +159,7 @@ OpenAPI specs live in `backend/mr-api/` (YAML files). Maven plugins generate Jav
 ```sh
 cd backend && sh make-apis.sh
 ```
-Generated artifacts are committed to `infra/api-bucket/files/` for external consumers (SDKs, docs).
+Published API versions live in `infra/api-bucket/files/` for external consumers (SDKs, docs). These files (the versioned yaml files and `releases.json`) are generated and committed by the release process only. Never generate, add, edit or bump them as part of a change: change the source yaml files in `backend/*-api/` instead.
 
 ### Admin Frontend
 
