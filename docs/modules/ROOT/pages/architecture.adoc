@@ -10,9 +10,12 @@ and when needed. All components are Docker images and are intended to be used wi
 === High level architecture example
 
 image::fh_architecture_streaming.svg[Architecture,600]
-NOTE: Communication between Edge and Dacha(Cache) is shown via REST on this image, which can be configured optionally. By default, it is via NATS.
+NOTE: Communication between Edge and Dacha(Cache) is shown via REST on this image, which can be configured optionally. By default, it is via NATS. In party-server it is nothing unless a streaming service is configured.
 
-This example shows Streaming + REST feature updates deployment which is designed to scale to millions, even billions of requests. Since version 1.5.9 we recommend to use "Dacha2" Lazy Cache system.
+This example shows Streaming + REST feature updates deployment which is designed to scale to millions, even billions of requests. Since version 1.5.9 we recommend to use "Dacha2" Lazy Cache system. Since 1.11.0 you can use Redis to back Dacha
+in case of outages of your Management Repository (where Dacha2 gets its state from on cache misses). Redis was 
+introduced for database maintenance periods, and is not required - its storage mechanism is inefficient and there
+are some capabilities that can't be 
 
 
 == Platform Components
@@ -24,7 +27,9 @@ all portfolios, applications, environments, groups, features, etc. are all contr
 and backend server and is configured to talk to some external database.
 
 If MR server goes down, it won't affect the operation of end-user clients, all their data is in the cache (or in
-the database if you use _party-server-ish_ or _edge-rest_).
+the database if you use _edge-rest_). If you want you can also have MR to publish its updates to a Redis backing
+store which Dacha will talk to if it cannot find the Management Repository, allowing you to shut the Management
+Repository down for periods (e.g. maintenance or if you use knative-serving or similar service like Google Cloud Run).
 
 === https://nats.io/[NATS]
 
@@ -36,11 +41,19 @@ to transfer messages about environments, features and service accounts to feed D
 
 Dacha is where the data that is required by every SDK is cached, and you need at least one of these for an operational
 FeatureHub system. It can be run in-process (using the _Party Server_ design), or separately. Edge always talks to
-Dacha which holds permissions, environments, features, and pre-calculated etags for appropriate requests.
+Dacha which holds permissions, environments, features, and pre-calculated etags for appropriate requests. Dacha is also used for webhook publishing as an enrichment layer.
 
 ==== Architectural Choices for Dacha
 
-There are two choice for Dacha: Dacha1 and Dacha2 (Dacha2 is available from v1.5.9).
+Dacha2 supports multiple async layers. It is a lazy cache:
+
+- it supports multiple async layers (NATS, Google Pub/Sub, Kafka)
+- it is based on Cloud Events
+- it caches misses as well as hits to ensure consistent misses do not make it to MR
+- it automatically updates itself as new environments, features, and service account changes are broadcast from MR, so
+a newly created environment will be a "cache hit" by default.
+
+*Dacha1*
 
 - It must use NATS as it relies on features provided by NATS
 - When it starts, it completely fills its internal cache, either from another NATS or via the MR. This makes it completely
@@ -50,13 +63,6 @@ isolate your servers from MR, no deliberate "miss" traffic can impact your Manag
 for it to do so, so it can lead to a complicated start for a new k8s cluster or rollout. This can delay it from being
 healthy, depending on how fast it can fill its cache, which can lead to operational complexity.
 
-Dacha2 supports multiple async layers. It is a lazy cache:
-
-- it supports multiple async layers (NATS, Google Pub/Sub, Kafka)
-- it is based on Cloud Events
-- it caches misses as well as hits to ensure consistent misses do not make it to MR
-- it automatically updates itself as new environments, features, and service account changes are broadcast from MR, so
-a newly created environment will be a "cache hit" by default.
 
 
 
@@ -76,8 +82,8 @@ It is expected that you will normally run at least two Edge services in any kind
 === Edge (REST only)
 
 Edge-REST provides only GET and PUT (PUT is normally used for updating features for tests) API options. It allows the
-SDK to poll for updates but not get realtime updates, and will talk directly to the database. It
-can be deployed on its own or as part of party-server-_ish_.
+SDK to poll for updates but not get realtime updates, and will talk directly to the database. It is expected to be deployed alongside a Management Repository. You can for example expose the Management Repository only internally and Edge
+externally.
 
 === Fastly
 

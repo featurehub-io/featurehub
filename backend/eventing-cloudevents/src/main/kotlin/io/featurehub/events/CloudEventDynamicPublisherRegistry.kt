@@ -72,6 +72,8 @@ class CloudEventDynamicPublisherRegistryImpl @Inject constructor(
   private val cloudEventPublisherRegistry: CloudEventPublisherRegistry) :
   CloudEventDynamicPublisherRegistry {
   private val log: Logger = LoggerFactory.getLogger(CloudEventDynamicPublisherRegistryImpl::class.java)
+  // misconfigured destinations are warned about once each (then at debug), a busy environment would flood the log
+  private val warnedDestinations: MutableSet<String> = ConcurrentHashMap.newKeySet()
   private val dynamicDelivery: MutableMap<String, (
     config: CloudEventDynamicDeliveryDetails, ce: CloudEvent,
     destination: String, destSuffix: String, metric: CloudEventChannelMetric
@@ -158,6 +160,19 @@ class CloudEventDynamicPublisherRegistryImpl @Inject constructor(
               .build(),
             destination, destination.substring(pos + 2), makeMetric(delivery, destination)
           )
+        } ?: if (warnedDestinations.add("type:$type")) {
+          log.warn("No publisher for destination type {} (supported: {}), dropping {}. A nats:// destination " +
+            "needs NATS configured (nats.urls). Further drops for this type are logged at debug.",
+            type, dynamicDelivery.keys, cloudEventType)
+        } else {
+          log.debug("No publisher for destination type {}, dropping {}", type, cloudEventType)
+        }
+      } else {
+        if (warnedDestinations.add("destination:$destination")) {
+          log.warn("Destination {} has no type prefix (e.g. https://), dropping {}. Further drops for this " +
+            "destination are logged at debug.", destination, cloudEventType)
+        } else {
+          log.debug("Destination {} has no type prefix, dropping {}", destination, cloudEventType)
         }
       }
 
