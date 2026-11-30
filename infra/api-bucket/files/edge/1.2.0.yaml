@@ -267,6 +267,7 @@ components:
       - userkey
       - session
       - version
+      - fhubWhenActive
     StrategyAttributeDeviceName:
       type: string
       enum:

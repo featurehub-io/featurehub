@@ -12,13 +12,13 @@ import java.time.format.DateTimeFormatter;
  * a date-only "YYYY-MM-DD" is midnight UTC, a date-time with an offset is converted to UTC, and a date-time
  * without an offset is taken as UTC (the server has no meaningful "local" time for a client).
  */
-public final class SuppliedDateTime {
+final class SuppliedDateTime {
   private SuppliedDateTime() {}
 
   /**
    * @return the instant, or null if the value is not an ISO-8601 date or date-time
    */
-  public static Instant parse(String value) {
+  static Instant parse(String value) {
     if (value == null) {
       return null;
     }
@@ -44,7 +44,7 @@ public final class SuppliedDateTime {
   /**
    * @return the UTC date of the value, or null if it is not an ISO-8601 date or date-time
    */
-  public static LocalDate parseDate(String value) {
+  static LocalDate parseDate(String value) {
     Instant instant = parse(value);
     return instant == null ? null : LocalDate.ofInstant(instant, ZoneOffset.UTC);
   }

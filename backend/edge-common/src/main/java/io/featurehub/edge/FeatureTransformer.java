@@ -17,7 +17,7 @@ public interface FeatureTransformer {
   }
 
   /**
-   * @param now the time server evaluation is done at ("now"): one instant for the whole request
+   * @param now the time server evaluation is done at (fhubWhenActive, "now"): one instant for the whole request
    */
   List<FeatureState> transform(List<CacheEnvironmentFeature> features, ClientContext clientAttributes, boolean allowExtendedProperties, Instant now);
   FeatureState transform(CacheEnvironmentFeature rf, ClientContext clientAttributes, boolean allowExtendedProperties, Instant now);
