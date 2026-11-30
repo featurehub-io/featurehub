@@ -32,7 +32,7 @@ class FeatureRequestCollection @JvmOverloads constructor(
 
     if (completed.size == requestCount) {
       // one instant for the whole request, taken before anything is evaluated: the etags' clock part and the
-      // evaluated values (fhubWhenActive, "now") must agree, or a boundary passing between them would leave a client
+      // evaluated values ("now") must agree, or a boundary passing between them would leave a client
       // with values from one side of it and an etag from the other
       val now = clock.instant()
 
@@ -47,7 +47,7 @@ class FeatureRequestCollection @JvmOverloads constructor(
   }
 
   /**
-   * Server evaluated results can change with Edge's clock (fhubWhenActive, "now") with no change to the feature data,
+   * Server evaluated results can change with Edge's clock ("now") with no change to the feature data,
    * so for those the etag also reflects which side of each such moment the clock is on. Client evaluated keys are sent
    * the strategies and evaluate them against their own clock, so Dacha's etag is enough.
    */

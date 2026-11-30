@@ -5,7 +5,6 @@ import io.featurehub.mr.model.RolloutStrategyFieldType;
 import io.featurehub.sse.model.FeatureRolloutStrategy;
 import io.featurehub.sse.model.FeatureRolloutStrategyAttribute;
 import io.featurehub.strategies.matchers.MatcherRepository;
-import io.featurehub.strategies.matchers.WhenActiveMatcher;
 import io.featurehub.strategies.percentage.PercentageCalculator;
 import jakarta.inject.Inject;
 import org.jetbrains.annotations.NotNull;
@@ -29,7 +28,6 @@ public class ApplyFeature {
   private static final Logger log = LoggerFactory.getLogger(ApplyFeature.class);
   private final PercentageCalculator percentageCalculator;
   private final MatcherRepository matcherRepository;
-  private final WhenActiveMatcher whenActiveMatcher;
   private final Clock clock;
 
   @Inject
@@ -38,13 +36,12 @@ public class ApplyFeature {
   }
 
   /**
-   * @param clock the clock used for "now" and fhubWhenActive, so tests can fix the time
+   * @param clock the clock used for "now", so tests can fix the time
    */
   public ApplyFeature(PercentageCalculator percentageCalculator, MatcherRepository matcherRepository, Clock clock) {
     this.percentageCalculator = percentageCalculator;
     this.matcherRepository = matcherRepository;
     this.clock = clock;
-    this.whenActiveMatcher = new WhenActiveMatcher(clock);
   }
 
   public Applied applyFeature(List<FeatureRolloutStrategy> strategies, String key, String featureValueId,
@@ -53,7 +50,7 @@ public class ApplyFeature {
   }
 
   /**
-   * @param now the time to evaluate at: anything clock based (fhubWhenActive, "now") uses this one instant, so a
+   * @param now the time to evaluate at: anything clock based ("now") uses this one instant, so a
    *            request's etag and its evaluated values can be worked out from the same moment
    */
   public Applied applyFeature(List<FeatureRolloutStrategy> strategies, String key, String featureValueId,
@@ -115,16 +112,6 @@ public class ApplyFeature {
   // This applies the rules as an AND. If at any point it fails it jumps out.
   private boolean matchAttributes(ClientContext cac, FeatureRolloutStrategy rsi, Instant now) {
     for(FeatureRolloutStrategyAttribute attr : rsi.getAttributes()) {
-      // fhubWhenActive compares Edge's clock against the attribute's date-time, ignoring its type
-      // and never looking at the client context, so the client cannot supply or override it
-      if (WhenActiveMatcher.isWhenActive(attr.getFieldName())) {
-        if (!whenActiveMatcher.match(attr, now)) {
-          return false;
-        }
-
-        continue;
-      }
-
       List<String> suppliedValues = cac.get(attr.getFieldName());
 
       // "now" for dates and date-times are not passed by the client, so we create them in-situ, in UTC
