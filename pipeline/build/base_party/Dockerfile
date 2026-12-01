@@ -1,5 +1,5 @@
-# NATS 2.12 line (the version 1.10.x has always shipped), pinned by multi-arch index digest
-FROM nats:2.12.12-alpine@sha256:2ca98656a279b2d88cfdf2b8c3f0d5d7f3941ae9dc2ab12ebaa92d83e0f4ccdb AS builder
+# NATS server for the embedded party-server, pinned by multi-arch index digest
+FROM nats:2.15.3-alpine@sha256:558394a23dd3c36f2d3a64b51865fd09908010e80a542cea5e75c2af543ed62a AS builder
 
 WORKDIR /workdir
 RUN cp /usr/local/bin/nats-server /workdir && cp /etc/nats/nats-server.conf /workdir
