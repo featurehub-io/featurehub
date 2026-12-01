@@ -11,7 +11,7 @@ LABEL io.featurehub.flutter.name="debian linux image for Flutter web" \
 
 WORKDIR /
 
-RUN apt-get update -y && apt-get upgrade
+RUN apt-get update -y && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y
 RUN apt-get install -y \
   git \
   wget \
