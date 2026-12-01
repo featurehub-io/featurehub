@@ -1,10 +1,18 @@
 == the base_party image
 
-This contains the base of the Party Server, including NATs Server and the Open JRE v11.
+This is the base of the Party Server: `eclipse-temurin:25-jre-alpine` (pinned by digest, the same one the other
+server images use in `backend/tile-app*/tile.xml`) plus the NATS server, which the 1.10.x Party Server runs embedded.
 
-It is used by the Party Server build to create a build.
+It is used by the Party Server build (`app.baseimage` in `backend/party-server/pom.xml`). All other server images
+are built directly from `eclipse-temurin:25-jre-alpine`, there is no `base_jdk` image any more.
 
-It is built using make-image.sh
+To publish it, login to DockerHub (`docker login` - use `docker logout` if you are logged in using
+something else) and run
 
-Once built, you can login to DockerHub (`docker login` - use `docker logout` if you are logged in using 
-something else). 
+----
+sh make-dualarch-and-push.sh
+----
+
+When the Dockerfile changes (for example `sh pipeline/build/bump-temurin-digest.sh` moved the Temurin digest),
+bump the tag in `make-dualarch-and-push.sh` and in `backend/party-server/pom.xml` together and push the new image
+before building the Party Server.
