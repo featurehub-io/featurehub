@@ -1,6 +1,7 @@
 package io.featurehub.redis
 
 import kotlin.jvm.functions.Function1
+import redis.clients.jedis.Connection
 import redis.clients.jedis.UnifiedJedis
 import redis.clients.jedis.exceptions.JedisConnectionException
 import redis.clients.jedis.exceptions.JedisException
@@ -35,7 +36,8 @@ class JedisFeatureHubRedisSpec extends Specification {
 
   def "a failed connection is retried after the backoff and the client is then reused"() {
     given:
-      def client = Mock(UnifiedJedis)
+      // Jedis 8 has no no-arg constructor, the protected Connection one only asks the connection for its protocol
+      def client = Mock(UnifiedJedis, constructorArgs: [Stub(Connection)])
       int attempts = 0
       def factory = { RedisConfig c ->
         attempts++
