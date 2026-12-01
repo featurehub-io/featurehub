@@ -3,13 +3,13 @@
 This relates to the primary purpose of the FeatureHub platform, which is a platform by which a client is able to connect and then receive a constant stream of real-time updates to the features as they change.
 This mechanism is enabled via Server Side Events (SSE).
 
-==== REST-updates by usage/timeout
+==== REST-updates by usage/timeout (passive polling)
 You can set a timeout period on the client, but it will only
 update if the features are evaluated. If a request is made for a feature and the timeout period has
 expired, the SDK will update the features in the background. This is ideal for situations where
 a user can be inactive for periods of time - e.g. Mobile or Web.
 
-==== REST-updates by timer polling
+==== REST-updates by timer polling (Active polling)
 You can set a polling time period on the client. At the end of the
 timeout a REST GET request will always be made, regardless of activity on the client. This is best for
 situations like Web where you want active updates. A user of your software would not sit on your website
@@ -50,13 +50,14 @@ Generally the whole feature is passed to the listener for it to interrogate.
 Some clients like to, or need to (usually UI related) remove listeners they have created.
 This allows them to do that.
 
-=== Usage
+=== Tracking and Usage
 
-This is a much more advanced feature that we have introduced in 2026. It tracks the usage and evaluation of each feature
-and allows you to pass it off to your tracking system of choice. Two examples are generally given:
+We introduced this feature in some SDKs and it is designed to provide the SDK with _Experimentation_ support but
+using your own experimentation platform (e.g. Segment). 
 
-- *OpenTelemetry*, so 
-it can attach the information about feature evaluation or the current state of features to existing spans using attributes or events
+Usage emits updates on feature evaluations and allows tracking events. SDKs that support OpenFeatures typically
+use Usage to support tracking. In a number of repositories we have implemented tracking examples, e.g.
+
 - *Twilio Segment*, so that tracking events can be sent along with attached user information if required to see which features
 are being used and integrate that with whatever analytics you are using.
 
@@ -138,7 +139,7 @@ With Server Evaluated Keys you have to balance how fast you want your clients to
 polling or near-realtime event-sourcing) versus how much you need in terms of resources.
 
 For Server Evaluated Keys, going through the Context to get your features means if you change the Context, the
-request can hold on until the update has occured and then present you with an updated set of features.
+request can hold on until the update has occurred and then present you with an updated set of features.
 
 
 === Test automation support
