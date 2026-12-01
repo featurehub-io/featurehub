@@ -287,6 +287,9 @@ class ManagementRepositoryClientBloc implements Bloc {
           final headers = response.headers;
           final retryAfter = headers['retry-after'];
 
+          // the maintenance responder (or the server) says it is in maintenance. This is the only thing that starts
+          // maintenance, and it does whatever the announced window says: the window is a best-effort estimate, and
+          // the work can start late or overrun its end.
           if (response.statusCode == 503 && retryAfter != null && retryAfter.isNotEmpty) {
             _enterMaintenanceMode(MaintenanceInfo(
                 message: message, end: _parseRetryAfter(retryAfter)));
@@ -308,23 +311,24 @@ class ManagementRepositoryClientBloc implements Bloc {
     }, onResponse: (Response response, ResponseInterceptorHandler handler) {
       final maintenanceInfo = MaintenanceInfo.fromHeaders(response.headers);
 
-      if (maintenanceInfo != null && maintenanceInfo.isActive()) {
-        // we are inside the announced window, overlay the UI
-        _addIfChanged(_activeMaintenanceSource, maintenanceInfo);
-      } else {
-        // a successful response outside a window means we are not (or no longer) in active maintenance
-        _addIfChanged(_activeMaintenanceSource, null);
-        _updatePendingMaintenance(maintenanceInfo);
+      // the server answered, so this never starts maintenance (only the maintenance responder's 503 does), see
+      // MaintenanceInfo.activeAfterSuccess
+      final active = MaintenanceInfo.activeAfterSuccess(
+          maintenanceInfo, _activeMaintenanceSource.valueOrNull);
+      if (active == null) {
+        _stopMaintenanceRecoveryTimer();
       }
+      _addIfChanged(_activeMaintenanceSource, active);
+      _updatePendingMaintenance(maintenanceInfo);
 
       handler.next(response);
     }));
   }
 
-  /// The banner for an upcoming maintenance window. [info] is null when the server stopped announcing one.
+  /// The banner for an announced maintenance window, before and during it (the Admin app keeps working until the
+  /// maintenance responder takes the traffic). [info] is null when the server stopped announcing one.
   void _updatePendingMaintenance(MaintenanceInfo? info) {
-    _addIfChanged(
-        _pendingMaintenanceSource, (info != null && !info.isActive()) ? info : null);
+    _addIfChanged(_pendingMaintenanceSource, info);
   }
 
   /// Only push when the value differs, otherwise every response rebuilds the banner and the maintenance overlay

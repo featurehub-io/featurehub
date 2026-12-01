@@ -36,13 +36,20 @@ domain.
 
 The Admin app reads these headers and behaves as follows:
 
-- *Before the window starts:* users see a notice of the upcoming maintenance and its message.
-- *During the window* (judged by the clock of the user's browser): the Admin app shows a "Scheduled Maintenance"
-overlay that blocks further interaction.
+- *While the window is announced* (before and during it): users see a banner with the maintenance message. The Admin
+app keeps working as normal, because the server is still answering.
+- *While the server is in maintenance*: when an API call gets a `503` with a `Retry-After` header, which is what the
+<<_maintenance_responder,Maintenance Responder>> sends, the Admin app shows a "We'll be right back" page that blocks
+further interaction. It checks every 5 minutes, and has a "check now" button, and goes back to normal once the server
+answers again.
 
-NOTE: Announcing a window does not stop the server accepting API calls. A user whose clock is wrong, or a script or
-xref:admin-development-kit.adoc[Admin SDK] calling the API, can still make changes during the window. To make sure
-nothing writes to the database, route the Admin traffic to the Maintenance Responder (below).
+The announced start and end are a best-effort estimate. The Admin app goes by what the server does, not the clock: if
+you route the traffic to the Maintenance Responder late, users keep working until you do, and if the work overruns
+`maintenance.end`, the maintenance page stays until the server answers again.
+
+NOTE: Announcing a window does not stop the server accepting API calls, from the Admin app, a script or the
+xref:admin-development-kit.adoc[Admin SDK]. To make sure nothing writes to the database, route the Admin traffic to
+the Maintenance Responder (below).
 
 It is recommended that you republish everything to the caches before shutting your Management Repositories down so
 you won't suffer an outage. Do it with the <<_maintenance_publish_all,maintenance publish-all endpoint>> after the
@@ -83,7 +90,7 @@ The general options listed under xref:configuration.adoc#_common_to_all_servers[
 
 [source,sh]
 ----
-docker run -p 8085:8085 --user 999:999 \
+docker run -p 8085:8085 \
   -e server.port=8085 \
   -e maintenance.start=2026-11-08T01:00:00Z \
   -e maintenance.end=2026-11-08T03:00:00Z \
@@ -99,6 +106,12 @@ This process applies to deployments where MR runs separately from Edge and Dacha
 xref:installation.adoc#_option_2b_scalable_deployment_rest_feature_updates_only[Option 2b]), such as Kubernetes
 installs using the https://github.com/featurehub-io/featurehub-helm[Helm chart].
 
+TIP: If you install with the Helm chart, you don't need to make these changes by hand. Its `maintenance.mode` value
+takes you through the steps below, one `helm upgrade` per stage. It sets the properties, deploys the Maintenance
+Responder, switches the routes and blocks Edge updates. See
+https://github.com/featurehub-io/featurehub-helm/blob/main/helm/featurehub/README.md#maintenance-windows[Maintenance windows]
+in the chart's README.
+
 . *Announce the window.* Set the `maintenance.*` properties on MR and roll it out. Admin users now see the upcoming
 maintenance notice.
 . *Deploy the Maintenance Responder* with the same `maintenance.*` values and wait until it is ready.
@@ -111,8 +124,10 @@ changes can no longer reach MR at this point, so the caches and (with the <<_red
 end up exactly matching the database. The call returns straight away and the outcome is in MR's log.
 . *Shut down MR* once no traffic reaches it, then carry out the database work. With the Redis fallback, MR writes any
 pending Redis updates before it exits.
-. *Start MR* again (removing the `maintenance.*` properties, or leaving them until the end time has passed) and wait
-until it is ready.
+. *Start MR* again *without* the `maintenance.*` properties and wait until it is ready. MR is restarting anyway, so
+removing them now costs nothing. If you leave them, MR keeps sending the `X-Maintenance-*` headers until
+`maintenance.end` has passed. If the work finished early, Admin users keep seeing the maintenance overlay, and you
+need another restart of MR to clear it.
 . *Switch the routes back* to MR and remove the Maintenance Responder.
 
 On ECS and other platforms the same pattern applies: move the Admin target group or route to the Maintenance Responder

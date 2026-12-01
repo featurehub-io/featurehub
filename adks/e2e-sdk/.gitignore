@@ -3,3 +3,4 @@ logs
 node_modules
 
 /example-test.sh
+/redis-fallback.json
