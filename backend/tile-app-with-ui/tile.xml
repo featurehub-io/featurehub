@@ -13,6 +13,7 @@
     <app.baseimage.name>eclipse-temurin:25-jre-alpine@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89</app.baseimage.name>
     <app.baseimage>${app.baseimage.prefix}${app.baseimage.name}</app.baseimage>
     <!-- 1.10.x: no container user is set, images inherit the base image user as they did in 1.10.1 (main moved to 65534:65534) -->
+    <app.db.owner>999:999</app.db.owner>
     <app.monitor.port>8701</app.monitor.port>
     <app.imagename>${project.artifactId}</app.imagename>
     <docker.goal>dockerBuild</docker.goal>
@@ -115,6 +116,13 @@
             <groupId>com.google.cloud.tools</groupId>
             <artifactId>jib-maven-plugin</artifactId>
             <version>3.5.1</version>
+            <dependencies>
+              <dependency>
+                <groupId>com.google.cloud.tools</groupId>
+                <artifactId>jib-ownership-extension-maven</artifactId>
+                <version>0.1.0</version>
+              </dependency>
+            </dependencies>
             <executions>
               <execution>
                 <phase>package</phase>
@@ -124,6 +132,22 @@
               </execution>
             </executions>
             <configuration>
+              <pluginExtensions>
+                <!-- 1.10.x sets no container user (images run as the base image user, root), but docker run/compose
+                     with user 999:999 was supported, so /db is owned by 999 as it was in base_party. Docker named
+                     volumes copy this ownership on first use -->
+                <pluginExtension>
+                  <implementation>com.google.cloud.tools.jib.maven.extension.ownership.JibOwnershipExtension</implementation>
+                  <configuration implementation="com.google.cloud.tools.jib.maven.extension.ownership.Configuration">
+                    <rules>
+                      <rule>
+                        <glob>/db</glob>
+                        <ownership>${app.db.owner}</ownership>
+                      </rule>
+                    </rules>
+                  </configuration>
+                </pluginExtension>
+              </pluginExtensions>
               <allowInsecureRegistries>false</allowInsecureRegistries>
               <from>
                 <image>${app.baseimage}</image>
@@ -287,6 +311,13 @@
             <groupId>com.google.cloud.tools</groupId>
             <artifactId>jib-maven-plugin</artifactId>
             <version>3.5.1</version>
+            <dependencies>
+              <dependency>
+                <groupId>com.google.cloud.tools</groupId>
+                <artifactId>jib-ownership-extension-maven</artifactId>
+                <version>0.1.0</version>
+              </dependency>
+            </dependencies>
             <executions>
               <execution>
                 <phase>package</phase>
@@ -296,6 +327,22 @@
               </execution>
             </executions>
             <configuration>
+              <pluginExtensions>
+                <!-- 1.10.x sets no container user (images run as the base image user, root), but docker run/compose
+                     with user 999:999 was supported, so /db is owned by 999 as it was in base_party. Docker named
+                     volumes copy this ownership on first use -->
+                <pluginExtension>
+                  <implementation>com.google.cloud.tools.jib.maven.extension.ownership.JibOwnershipExtension</implementation>
+                  <configuration implementation="com.google.cloud.tools.jib.maven.extension.ownership.Configuration">
+                    <rules>
+                      <rule>
+                        <glob>/db</glob>
+                        <ownership>${app.db.owner}</ownership>
+                      </rule>
+                    </rules>
+                  </configuration>
+                </pluginExtension>
+              </pluginExtensions>
               <allowInsecureRegistries>false</allowInsecureRegistries>
               <from>
                 <image>${app.baseimage}</image>
