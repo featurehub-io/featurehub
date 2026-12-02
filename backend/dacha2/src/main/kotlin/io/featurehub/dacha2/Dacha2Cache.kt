@@ -46,5 +46,15 @@ interface Dacha2Cache {
   fun invalidateEntries(environmentIds: Set<UUID>, apiKeys: Set<String>) {}
 }
 
-abstract class Dacha2BaseCache : Dacha2Cache, FeatureEnrichmentCache
+abstract class Dacha2BaseCache : Dacha2Cache, FeatureEnrichmentCache {
+  /*
+   * Updates to one environment or service account are applied one at a time. Pub/Sub can deliver two versions of the
+   * same one together, the listener applies them from a thread pool, and each update reads the cached version and then
+   * writes several caches: run at once, the older one can finish last and overwrite the newer one (and nothing puts it
+   * right until the next update). A fixed set of locks, picked by id, keeps updates to different ids in parallel.
+   */
+  private val updateLocks = Array(64) { Any() }
+
+  protected fun updateLock(id: UUID): Any = updateLocks[Math.floorMod(id.hashCode(), updateLocks.size)]
+}
 
