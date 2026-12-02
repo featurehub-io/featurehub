@@ -514,4 +514,50 @@ class Dacha2CacheImplSpec extends Specification {
       gauge.get() == before
       !cache.isEnvironmentPresent(envId)
   }
+
+  // Pub/Sub can deliver two versions of a service account together, and the listener updates the cache from a thread
+  // pool, so both updates run at once. The newer version must win, whichever order they finish in.
+  def "two versions of a service account arriving at once always leave the newer one in the cache"() {
+    given:
+      def pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+      def otherEnvId = UUID.randomUUID()
+      [envId, otherEnvId].each { eId ->
+        cache.updateEnvironment(new PublishEnvironment().action(PublishAction.CREATE)
+          .environment(new CacheEnvironment().version(1).id(eId)).featureValues([]).serviceAccounts([]))
+      }
+      def stale = []
+    when:
+      500.times { i ->
+        def saId = UUID.randomUUID()
+        def clientKey = "kwong-${i}*client".toString()
+        def sa = { int version, List<UUID> envs ->
+          new PublishServiceAccount().action(PublishAction.UPDATE).serviceAccount(new CacheServiceAccount().id(saId)
+            .version(version).apiKeyClientSide(clientKey).apiKeyServerSide("kwong-${i}-server".toString())
+            .permissions(envs.collect { new CacheServiceAccountPermission().environmentId(it).permissions([RoleType.READ]) }))
+        }
+        def v1 = sa(1, [envId])
+        def v2 = sa(2, [envId, otherEnvId])
+        def barrier = new java.util.concurrent.CyclicBarrier(2)
+        [v1, v2].collect { update -> pool.submit({ barrier.await(); cache.updateServiceAccount(update) } as Runnable) }*.get()
+        if (cache.getFeatureCollection(otherEnvId, clientKey, true) == null) {
+          stale << i
+        }
+      }
+    then:
+      stale == []
+    cleanup:
+      pool?.shutdownNow()
+  }
+
+  def "deleting a service account takes both of its API keys out of the cache"() {
+    given:
+      def sa = saWithPermission()
+      cache.updateEnvironment(publishedEnvironment())
+      cache.updateServiceAccount(new PublishServiceAccount().action(PublishAction.CREATE).serviceAccount(sa))
+    when:
+      cache.updateServiceAccount(new PublishServiceAccount().action(PublishAction.DELETE).serviceAccount(sa))
+    then:
+      cache.serviceAccountApiKeyCache.getIfPresent(sa.apiKeyClientSide) == null
+      cache.serviceAccountApiKeyCache.getIfPresent(sa.apiKeyServerSide) == null
+  }
 }
