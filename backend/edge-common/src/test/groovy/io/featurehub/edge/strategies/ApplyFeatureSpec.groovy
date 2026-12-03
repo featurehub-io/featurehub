@@ -9,6 +9,10 @@ import io.featurehub.strategies.percentage.PercentageCalculator
 import spock.lang.Specification
 import spock.lang.Unroll
 
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+
 class ApplyFeatureSpec extends Specification {
   ApplyFeature applyFeature
   PercentageCalculator percentageCalculator
@@ -190,6 +194,37 @@ class ApplyFeatureSpec extends Specification {
         result.matched
       result.value == 'sausage'
   }
+
+  ApplyFeature applierAt(String clock) {
+    return new ApplyFeature(percentageCalculator, new MatcherRegistry(), Clock.fixed(Instant.parse(clock), ZoneOffset.UTC))
+  }
+
+  @Unroll
+  def "now is generated in UTC for #type #conditional #values at #clock"() {
+    given:
+      def rollout = [new FeatureRolloutStrategy().id("orm").value("always wonder").attributes([
+        new FeatureRolloutStrategyAttribute().fieldName(fieldName).type(type).conditional(conditional).values(values)
+      ])]
+    and:
+      def cac = new ClientContext(false)
+      if (supplied != null) cac.attributes[fieldName] = supplied
+    when:
+      def val = applierAt(clock).applyFeature(rollout, "key", "fv-id", cac)
+    then:
+      val.matched == matched
+    where:
+      fieldName | type                              | conditional                                        | values                   | supplied | clock                       || matched
+      'now'     | RolloutStrategyFieldType.DATETIME | RolloutStrategyAttributeConditional.GREATER_EQUALS | ['2026-12-01T09:00:00Z'] | null     | '2026-12-01T09:00:00Z'      || true
+      'now'     | RolloutStrategyFieldType.DATETIME | RolloutStrategyAttributeConditional.GREATER_EQUALS | ['2026-12-01T09:00:00Z'] | null     | '2026-12-01T08:59:59Z'      || false
+      'NOW'     | RolloutStrategyFieldType.DATETIME | RolloutStrategyAttributeConditional.LESS           | ['2026-12-01T09:00:00Z'] | []       | '2026-12-01T08:59:59Z'      || true
+      // milliseconds are dropped by the DATETIME matcher
+      'now'     | RolloutStrategyFieldType.DATETIME | RolloutStrategyAttributeConditional.EQUALS         | ['2026-12-01T09:00:00Z'] | null     | '2026-12-01T09:00:00.750Z'  || true
+      'now'     | RolloutStrategyFieldType.DATETIME | RolloutStrategyAttributeConditional.EQUALS         | ['2026-12-01T21:00:00+12:00'] | null | '2026-12-01T09:00:00Z'     || true
+      // the date is the UTC date: 23:30Z on the 1st is already the 2nd in New Zealand
+      'now'     | RolloutStrategyFieldType.DATE     | RolloutStrategyAttributeConditional.EQUALS         | ['2026-12-01']           | null     | '2026-12-01T23:30:00Z'      || true
+      'now'     | RolloutStrategyFieldType.DATE     | RolloutStrategyAttributeConditional.GREATER        | ['2026-12-01']           | null     | '2026-12-02T00:00:00Z'      || true
+      'now'     | RolloutStrategyFieldType.DATE     | RolloutStrategyAttributeConditional.GREATER        | ['2026-12-01']           | null     | '2026-12-01T23:59:59Z'      || false
+      // a client supplied "now" is still used
+      'now'     | RolloutStrategyFieldType.DATETIME | RolloutStrategyAttributeConditional.GREATER_EQUALS | ['2026-12-01T09:00:00Z'] | ['2030-01-01T00:00:00Z'] | '2026-11-01T00:00:00Z' || true
+  }
 }
-
-

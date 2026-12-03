@@ -151,4 +151,35 @@ class RedisConfigSpec extends Specification {
       "abc"  | 42
       " 17 " | 17
   }
+
+  def "hostname verification is off unless tls.verify-hostname is true"() {
+    when:
+      def cfg = RedisConfig.loadFrom("redis", { String k -> props[k] } as kotlin.jvm.functions.Function1<String, String>)
+    then:
+      cfg.verifyHostname == expected
+    where:
+      props                                                                        | expected
+      ['redis.url': 'rediss://10.0.0.3:6378']                                      | false
+      ['redis.url': 'rediss://10.0.0.3:6378', 'redis.tls.verify-hostname': 'TRUE'] | true
+      ['redis.url': 'rediss://10.0.0.3:6378', 'redis.tls.verify-hostname': 'false'] | false
+  }
+
+  def "dacha2.redis falls back to redis for tls.verify-hostname"() {
+    when:
+      def cfg = RedisConfig.loadFrom("dacha2.redis", { String k ->
+        ['dacha2.redis.url': 'rediss://redis.example.com:6380', 'redis.tls.verify-hostname': 'true'][k]
+      } as kotlin.jvm.functions.Function1<String, String>)
+    then:
+      cfg.verifyHostname
+  }
+
+  def "a tls.verify-hostname that is not true or false is a configuration error"() {
+    when:
+      RedisConfig.loadFrom("redis", { String k ->
+        ['redis.url': 'rediss://10.0.0.3:6378', 'redis.tls.verify-hostname': 'yes'][k]
+      } as kotlin.jvm.functions.Function1<String, String>)
+    then:
+      def e = thrown(IllegalArgumentException)
+      e.message.contains('redis.tls.verify-hostname')
+  }
 }

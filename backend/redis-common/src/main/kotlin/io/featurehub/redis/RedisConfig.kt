@@ -27,13 +27,18 @@ data class RedisConfig(
   val connectTimeoutMs: Int,
   val socketTimeoutMs: Int,
   val caCertPath: String?,
+  /**
+   * Check that the server certificate names the host we connect to. Off by default: managed services (e.g. GCP
+   * Memorystore) are reached by IP with a certificate that doesn't name it, and the CA is still verified.
+   */
+  val verifyHostname: Boolean = false,
 ) {
   val keys: RedisKeys by lazy { RedisKeys(keyPrefix) }
 
   override fun toString(): String {
     // never log the password
     return "RedisConfig(tls=$tls, hosts=$hosts, username=$username, database=$database, mode=$mode, " +
-      "sentinelMaster=$sentinelMaster, keyPrefix='$keyPrefix')"
+      "sentinelMaster=$sentinelMaster, keyPrefix='$keyPrefix'" + (if (tls) ", verifyHostname=$verifyHostname)" else ")")
   }
 
   companion object {
@@ -73,6 +78,7 @@ data class RedisConfig(
         connectTimeoutMs = cfg("connect-timeout-ms")?.let { number("$prefix.connect-timeout-ms", it) },
         socketTimeoutMs = cfg("socket-timeout-ms")?.let { number("$prefix.socket-timeout-ms", it) },
         caCertPath = cfg("tls.ca-cert"),
+        verifyHostname = cfg("tls.verify-hostname")?.let { bool("$prefix.tls.verify-hostname", it) },
       )
     }
 
@@ -82,6 +88,12 @@ data class RedisConfig(
      */
     private fun number(name: String, value: String): Int =
       value.toIntOrNull() ?: throw IllegalArgumentException("`$name` must be a number, not `$value`")
+
+    private fun bool(name: String, value: String): Boolean = when (value.lowercase()) {
+      "true" -> true
+      "false" -> false
+      else -> throw IllegalArgumentException("`$name` must be true or false, not `$value`")
+    }
 
     @JvmStatic @JvmOverloads
     fun loadOrDisable(prefix: String = DEFAULT_PREFIX): RedisConfig? {
@@ -131,6 +143,7 @@ data class RedisConfig(
       connectTimeoutMs: Int? = null,
       socketTimeoutMs: Int? = null,
       caCertPath: String? = null,
+      verifyHostname: Boolean? = null,
     ): RedisConfig {
       val schemeIdx = url.indexOf("://")
       if (schemeIdx < 0) throw IllegalArgumentException("redis url must start with redis:// or rediss://")
@@ -198,6 +211,7 @@ data class RedisConfig(
         connectTimeoutMs = connectTimeoutMs ?: 2000,
         socketTimeoutMs = socketTimeoutMs ?: 2000,
         caCertPath = caCertPath,
+        verifyHostname = verifyHostname ?: false,
       )
     }
 

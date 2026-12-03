@@ -3,6 +3,7 @@ package io.featurehub.db.services
 import io.featurehub.db.api.FillOpts
 import io.featurehub.db.api.FeatureFilterApi
 import io.featurehub.db.api.Opts
+import io.featurehub.mr.model.CreateApplication
 import io.featurehub.mr.model.CreateFeature
 import io.featurehub.mr.model.CreateFeatureFilter
 import io.featurehub.mr.model.CreatePortfolio
@@ -491,5 +492,117 @@ class FeatureFilterSpec extends Base3Spec {
       def dbSa = Finder.findServiceAccountWithFilters(sa.id)
       dbSa.featureFilters.size() == 1
       dbSa.featureFilters[0].id == ff.id
+  }
+
+  // =========================================================================
+  // FeatureFilterSqlApi — matching applications / service accounts
+  // =========================================================================
+
+  def "matching service accounts returns those in the portfolio using the filter"() {
+    given: "a filter used by one service account and not another"
+      def ff = createFilter("SA-MATCH-ling-" + RandomStringUtils.randomAlphabetic(6))
+      def sa = createServiceAccount([ff.id])
+      createServiceAccount()
+    when:
+      def result = featureFilterApi.findServiceAccountsWithFilters(portfolio.id, [ff.id])
+    then:
+      result.matchingResults.size() == 1
+      result.matchingResults[0].id == sa.id
+      result.matchingResults[0].name == sa.name
+  }
+
+  def "matching service accounts does not return service accounts from another portfolio"() {
+    given: "a service account in another portfolio using that portfolio's filter"
+      def otherPortfolio = portfolioSqlApi.createPortfolio(
+        new CreatePortfolio().name("ormkorn-" + RandomStringUtils.randomAlphabetic(10)).description("other"),
+        Opts.empty(), superuser)
+      def ff = featureFilterApi.create(otherPortfolio.id, superPerson,
+        new CreateFeatureFilter().name("XPORT-SA-" + RandomStringUtils.randomAlphabetic(6)))
+      serviceAccountApi.create(otherPortfolio.id, superPerson,
+        new CreateServiceAccount().name("kwong-" + RandomStringUtils.randomAlphabetic(8)).description("desc")
+          .featureFilter([ff.id]), Opts.empty())
+    expect: "the other portfolio can see it"
+      featureFilterApi.findServiceAccountsWithFilters(otherPortfolio.id, [ff.id]).matchingResults.size() == 1
+    and: "asking through this portfolio with the other portfolio's filter id finds nothing"
+      featureFilterApi.findServiceAccountsWithFilters(portfolio.id, [ff.id]).matchingResults.isEmpty()
+  }
+
+  def "matching applications returns those in the portfolio with a feature using the filter"() {
+    given: "a filter used by a feature in app1"
+      def ff = createFilter("APP-MATCH-orm-" + RandomStringUtils.randomAlphabetic(6))
+      createFeature(app1.id, [ff.id])
+    when:
+      def result = featureFilterApi.findApplicationsWithFeatureWithFilters(portfolio.id, [ff.id])
+    then:
+      result.matchingResults*.id == [app1.id]
+  }
+
+  def "matching applications does not return applications from another portfolio"() {
+    given: "a filter in this portfolio used by a feature in app1"
+      def ff = createFilter("APP-XPORT-" + RandomStringUtils.randomAlphabetic(6))
+      createFeature(app1.id, [ff.id])
+    and: "another portfolio"
+      def otherPortfolio = portfolioSqlApi.createPortfolio(
+        new CreatePortfolio().name("lingorm-" + RandomStringUtils.randomAlphabetic(10)).description("other"),
+        Opts.empty(), superuser)
+    expect: "asking through the other portfolio with this portfolio's filter id finds nothing"
+      featureFilterApi.findApplicationsWithFeatureWithFilters(otherPortfolio.id, [ff.id]).matchingResults.isEmpty()
+  }
+
+  def "matching service accounts does not include archived service accounts"() {
+    given: "two service accounts use the filter and one is deleted (archived)"
+      def ff = createFilter("SA-ARCHIVED-" + RandomStringUtils.randomAlphabetic(6))
+      def keep = createServiceAccount([ff.id])
+      def gone = createServiceAccount([ff.id])
+      serviceAccountApi.delete(superPerson, gone.id)
+    when:
+      def result = featureFilterApi.findServiceAccountsWithFilters(portfolio.id, [ff.id])
+    then:
+      result.matchingResults*.id == [keep.id]
+  }
+
+  def "matching applications ignores archived features that used the filter"() {
+    given: "an application whose only feature using the filter is deleted (archived)"
+      def app = applicationSqlApi.createApplication(portfolio.id,
+        new CreateApplication().name("juad-" + RandomStringUtils.randomAlphabetic(10)).description("app"), superPerson)
+      def ff = createFilter("FEAT-ARCHIVED-" + RandomStringUtils.randomAlphabetic(6))
+      def feature = createFeature(app.id, [ff.id])
+      createFeature(app.id)
+      applicationSqlApi.deleteApplicationFeature(app.id, feature.key)
+    when:
+      def result = featureFilterApi.findApplicationsWithFeatureWithFilters(portfolio.id, [ff.id])
+    then:
+      result.matchingResults.isEmpty()
+  }
+
+  def "matching applications does not include archived applications"() {
+    given: "an application with a feature using the filter, and the application is deleted (archived)"
+      def app = applicationSqlApi.createApplication(portfolio.id,
+        new CreateApplication().name("chago-" + RandomStringUtils.randomAlphabetic(10)).description("app"), superPerson)
+      def ff = createFilter("APP-ARCHIVED-" + RandomStringUtils.randomAlphabetic(6))
+      createFeature(app.id, [ff.id])
+      applicationSqlApi.deleteApplication(portfolio.id, app.id)
+    when:
+      def result = featureFilterApi.findApplicationsWithFeatureWithFilters(portfolio.id, [ff.id])
+    then:
+      result.matchingResults.isEmpty()
+  }
+
+  def "find with details does not show archived service accounts or features"() {
+    given: "a filter used by a live and an archived service account, and a live and an archived feature"
+      def ff = createFilter("DETAIL-ARCHIVED-" + RandomStringUtils.randomAlphabetic(6))
+      def keepSa = createServiceAccount([ff.id])
+      def goneSa = createServiceAccount([ff.id])
+      serviceAccountApi.delete(superPerson, goneSa.id)
+      def keepFeature = createFeature(app1.id, [ff.id])
+      def goneFeature = createFeature(app1.id, [ff.id])
+      applicationSqlApi.deleteApplicationFeature(app1.id, goneFeature.key)
+    when:
+      def result = featureFilterApi.find(portfolio.id, ff.name, null, null, null, true, superPerson.id.id)
+    then:
+      def item = result.filters[0]
+      item.serviceAccounts*.id == [keepSa.id]
+      item.applications.size() == 1
+      item.applications[0].features*.id == [keepFeature.id]
   }
 }

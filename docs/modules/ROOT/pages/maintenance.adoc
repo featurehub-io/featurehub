@@ -325,6 +325,9 @@ sync, unless Edge <<_edge_update_block,blocks them>>. See <<_sdk_feature_updates
 - `redis.sentinel.master` - the master name, required for sentinel mode.
 - `redis.username`, `redis.password` - override the values in the URL.
 - `redis.tls.ca-cert` - a PEM file with the CA certificate(s) to trust for `rediss://`, if it is not a public CA.
+- `redis.tls.verify-hostname` - default `false`. With `rediss://` the server certificate is always checked against the
+CA. Set this to `true` to also require the certificate to name the host in the URL. Leave it off for services you
+connect to by IP address with a certificate that doesn't include it, such as GCP Memorystore.
 - `redis.key-prefix` - default `featurehub`. Use a different prefix for each FeatureHub install sharing one Redis.
 - `redis.connect-timeout-ms`, `redis.socket-timeout-ms` - default `2000`.
 - `redis.full-sync-interval-hours` - default `24`, `0` disables the periodic sync.

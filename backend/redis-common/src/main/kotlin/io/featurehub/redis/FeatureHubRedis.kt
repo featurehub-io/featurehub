@@ -5,20 +5,21 @@ import org.slf4j.LoggerFactory
 import redis.clients.jedis.DefaultJedisClientConfig
 import redis.clients.jedis.HostAndPort
 import redis.clients.jedis.JedisClientConfig
-import redis.clients.jedis.JedisCluster
-import redis.clients.jedis.JedisPooled
-import redis.clients.jedis.JedisSentineled
+import redis.clients.jedis.RedisClient
+import redis.clients.jedis.RedisClusterClient
+import redis.clients.jedis.RedisSentinelClient
+import redis.clients.jedis.SslOptions
+import redis.clients.jedis.SslVerifyMode
 import redis.clients.jedis.UnifiedJedis
 import redis.clients.jedis.exceptions.JedisConnectionException
 import redis.clients.jedis.exceptions.JedisException
 import redis.clients.jedis.params.ScanParams
 import redis.clients.jedis.params.SetParams
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.FileInputStream
 import java.security.KeyStore
 import java.security.cert.CertificateFactory
-import javax.net.ssl.SSLContext
-import javax.net.ssl.SSLSocketFactory
-import javax.net.ssl.TrustManagerFactory
 
 /**
  * The tiny subset of Redis we need. Kept as an interface so tests can stub it and so we are not tied to Jedis
@@ -176,6 +177,7 @@ class JedisFeatureHubRedis @JvmOverloads constructor(
     private const val EXPIRE_IF_EQUALS =
       "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('pexpire', KEYS[1], ARGV[2]) else return 0 end"
 
+    @JvmStatic @JvmOverloads
     fun clientConfig(config: RedisConfig, includeDatabase: Boolean = true): JedisClientConfig {
       val builder = DefaultJedisClientConfig.builder()
         .connectionTimeoutMillis(config.connectTimeoutMs)
@@ -190,8 +192,7 @@ class JedisFeatureHubRedis @JvmOverloads constructor(
       }
 
       if (config.tls) {
-        builder.ssl(true)
-        config.caCertPath?.let { builder.sslSocketFactory(sslSocketFactory(it)) }
+        builder.sslOptions(sslOptions(config))
       }
 
       return builder.build()
@@ -207,8 +208,7 @@ class JedisFeatureHubRedis @JvmOverloads constructor(
         .socketTimeoutMillis(config.socketTimeoutMs)
 
       if (config.tls) {
-        builder.ssl(true)
-        config.caCertPath?.let { builder.sslSocketFactory(sslSocketFactory(it)) }
+        builder.sslOptions(sslOptions(config))
       }
 
       return builder.build()
@@ -218,35 +218,66 @@ class JedisFeatureHubRedis @JvmOverloads constructor(
       val hosts = config.hosts.map { HostAndPort(it.host, it.port) }
 
       return when (config.mode) {
-        RedisMode.STANDALONE -> JedisPooled(hosts.first(), clientConfig(config))
-        RedisMode.CLUSTER -> JedisCluster(hosts.toSet(), clientConfig(config, false))
-        RedisMode.SENTINEL -> JedisSentineled(
-          config.sentinelMaster!!, clientConfig(config), hosts.toSet(),
+        RedisMode.STANDALONE -> RedisClient.builder()
+          .hostAndPort(hosts.first())
+          .clientConfig(clientConfig(config))
+          .build()
+        RedisMode.CLUSTER -> RedisClusterClient.builder()
+          .nodes(hosts.toSet())
+          .clientConfig(clientConfig(config, false))
+          .build()
+        RedisMode.SENTINEL -> RedisSentinelClient.builder()
+          .masterName(config.sentinelMaster!!)
+          .sentinels(hosts.toSet())
+          .clientConfig(clientConfig(config))
           // sentinels typically do not share the data node credentials or database
-          sentinelClientConfig(config)
-        )
+          .sentinelClientConfig(sentinelClientConfig(config))
+          .build()
       }
     }
 
     /**
-     * Builds a socket factory that trusts the PEM encoded CA certificate(s) in the file, e.g. the
-     * server CA of a managed Redis service.
+     * TLS settings. The server certificate is always verified against the CA: the PEM CA certificate(s) in
+     * `tls.ca-cert` if given (e.g. the server CA of a managed Redis service), otherwise the JVM's trusted CAs. Whether
+     * the certificate must also name the host is `tls.verify-hostname` (Jedis 8 defaults to checking it, Jedis 7 and so
+     * FeatureHub before it never did).
      */
-    fun sslSocketFactory(caCertPath: String): SSLSocketFactory {
+    @JvmStatic
+    fun sslOptions(config: RedisConfig): SslOptions {
+      val builder = SslOptions.builder()
+        .sslVerifyMode(if (config.verifyHostname) SslVerifyMode.FULL else SslVerifyMode.CA)
+
+      config.caCertPath?.let { path ->
+        val truststore = pemTruststore(path)
+        builder.trustStoreType(TRUSTSTORE_TYPE)
+          .truststore({ ByteArrayInputStream(truststore) }, TRUSTSTORE_PASSWORD)
+      }
+
+      return builder.build()
+    }
+
+    private const val TRUSTSTORE_TYPE = "PKCS12"
+    // only protects an in-memory copy of public CA certificates, so it needn't be secret
+    private val TRUSTSTORE_PASSWORD = "featurehub-redis".toCharArray()
+
+    /**
+     * Jedis' SslOptions only takes a truststore, so the PEM encoded CA certificate(s) in the file are turned into an
+     * in-memory PKCS12 truststore. Read once, so an unreadable or empty file is reported at startup.
+     */
+    @JvmStatic
+    fun pemTruststore(caCertPath: String): ByteArray {
       val cf = CertificateFactory.getInstance("X.509")
       val certs = FileInputStream(caCertPath).use { cf.generateCertificates(it) }
       if (certs.isEmpty()) throw IllegalArgumentException("No certificates found in $caCertPath")
 
-      val ks = KeyStore.getInstance(KeyStore.getDefaultType())
+      val ks = KeyStore.getInstance(TRUSTSTORE_TYPE)
       ks.load(null, null)
       certs.forEachIndexed { idx, cert -> ks.setCertificateEntry("redis-ca-$idx", cert) }
 
-      val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
-      tmf.init(ks)
-
-      val ctx = SSLContext.getInstance("TLS")
-      ctx.init(null, tmf.trustManagers, null)
-      return ctx.socketFactory
+      return ByteArrayOutputStream().use { out ->
+        ks.store(out, TRUSTSTORE_PASSWORD)
+        out.toByteArray()
+      }
     }
   }
 }
