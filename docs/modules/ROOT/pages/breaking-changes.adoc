@@ -15,3 +15,21 @@ updating it and sending it back, you need to
 change to the `value`field instead, otherwise it
 will not recognize any change.
 
+=== Java heap settings
+
+The heap settings have moved from the `java` command line to the image's `JAVA_TOOL_OPTIONS` environment variable, so
+you can now override them. Before, nothing could override them short of replacing the image's entrypoint.
+
+- The heap now starts at 10% of the container's memory limit instead of 75%, and grows to at most 75% as before (80% for
+party-server). Containers no longer look full as soon as the server starts. The JVM never shrinks the heap below where
+it starts, so a 75% start kept the container that full for good.
+- To set your own values, set `JDK_JAVA_OPTIONS` on the container, for example
+`-XX:InitialRAMPercentage=10.0 -XX:MaxRAMPercentage=40.0`. The JVM reads it after `JAVA_TOOL_OPTIONS`, so it wins.
+- *If you set `JAVA_TOOL_OPTIONS` yourself*, for example to add a Java agent such as OpenTelemetry, it now replaces the
+image's heap settings. The JVM's own default heap maximum then applies, which is 25% of the limit. Add the heap settings
+to your `JAVA_TOOL_OPTIONS`, or set them in `JDK_JAVA_OPTIONS`.
+- Each server logs `Picked up JAVA_TOOL_OPTIONS: ...` when it starts.
+
+See xref:metrics.adoc#_memory_and_heap_sizing[Memory and heap sizing] for choosing values, and the JVM memory advisor
+that recommends them from a running server's metrics.
+
