@@ -82,3 +82,6 @@ front-end-changed.projects
 /.claude
 /adks/e2e-sdk/test-example.env
 /adks/e2e-sdk/client.env
+
+__pycache__/
+tmp/
