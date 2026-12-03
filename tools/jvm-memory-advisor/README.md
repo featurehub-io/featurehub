@@ -52,8 +52,8 @@ docker run --rm -it --network host -v "$PWD":/advisor:ro python:3-alpine \
 - **Memory limit**: the heap maximum, plus a quarter more than the memory outside the heap, rounded up to 64MB. If the
   limit you gave is smaller, it says so and recommends this instead.
 - **`MaxRAMPercentage`**: the heap maximum as a share of the limit.
-- **`InitialRAMPercentage`**: twice the data it keeps, at least 5%. The JVM never shrinks the heap below where it starts,
-  so a high starting point makes the container look full whatever the service is doing.
+- **`InitialRAMPercentage`**: twice the data it keeps, at least 5%. The JVM commits the heap at its starting size and
+  rarely gives heap memory back, so a high starting point makes the container look full whatever the service is doing.
 
 It warns when:
 

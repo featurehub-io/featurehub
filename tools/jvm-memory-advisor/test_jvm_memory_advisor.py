@@ -1,5 +1,6 @@
 """Run with: python3 -m unittest test_jvm_memory_advisor (from this directory)."""
 
+import io
 import unittest
 
 import jvm_memory_advisor as advisor
@@ -28,12 +29,13 @@ jvm_gc_collection_seconds_count{gc="MarkSweepCompact",} %(full)s
 jvm_gc_collection_seconds_sum{gc="MarkSweepCompact",} 0.124
 jvm_info{runtime="OpenJDK Runtime Environment",vendor="Eclipse Adoptium",version="25.0.5.1+2-LTS",} 1.0
 process_resident_memory_bytes 3.00941312E8
-process_start_time_seconds 1000.0
+process_start_time_seconds %(start)s
 """
 
 
-def edge(when, old=2.8E7, allocated=7.0E8, young_seconds=0.126, full=3.0):
-  return Sample.of(Metrics(EDGE % dict(old=old, allocated=allocated, young_seconds=young_seconds, full=full), when))
+def edge(when, old=2.8E7, allocated=7.0E8, young_seconds=0.126, full=3.0, start=1000.0):
+  return Sample.of(Metrics(EDGE % dict(old=old, allocated=allocated, young_seconds=young_seconds, full=full,
+                                       start=start), when))
 
 
 def source(*samples, limit=1024 * MiB):
@@ -64,6 +66,11 @@ class ParseTest(unittest.TestCase):
     sources = advisor.parse_sources(["edge=http://edge:8701/metrics", "http://mr:8701/metrics"],
                                     ["edge=1Gi", "768Mi"])
     self.assertEqual([(s.name, s.limit) for s in sources], [("edge", 1024 * MiB), ("mr:8701", 768 * MiB)])
+
+  def test_a_mistyped_limit_is_a_message_not_a_traceback(self):
+    with self.assertRaises(SystemExit) as e:
+      advisor.parse_sources(["http://mr:8701/metrics"], ["1G8"])
+    self.assertIn("not a memory size: 1G8", str(e.exception))
 
 
 class AdviceTest(unittest.TestCase):
@@ -99,6 +106,32 @@ class AdviceTest(unittest.TestCase):
   def test_a_service_started_recently_is_flagged(self):
     a = advisor.analyse(source(edge(1600)), 75)
     self.assertTrue(any("only been running" in w for w in a.warnings))
+
+  def test_readings_from_before_a_restart_are_left_out(self):
+    a = advisor.analyse(source(edge(5000, old=3.0E8), edge(5300, start=5200.0), edge(5600, start=5200.0)), 75)
+    self.assertEqual(a.samples, 2)
+    self.assertEqual(a.live, 2.8E7)  # not the 300MB the earlier process had
+    self.assertTrue(any("restarted during the run" in w for w in a.warnings))
+
+
+class ReportTest(unittest.TestCase):
+  def render(self, *samples):
+    out = io.StringIO()
+    advisor.print_report([advisor.analyse(source(*samples), 75)], out)
+    return out.getvalue()
+
+  def test_the_header_has_the_uptime_collector_and_java_version_however_many_readings(self):
+    for report in (self.render(edge(5000)), self.render(edge(5000), edge(5600))):
+      header = report.splitlines()[1]
+      self.assertIn("running for ", header)
+      self.assertIn("Serial collector", header)
+      self.assertIn("Java 25.0.5.1+2-LTS", header)
+    self.assertIn("2 readings over 10 minutes", self.render(edge(5000), edge(5600)))
+
+  def test_the_report_ends_with_the_options_to_set(self):
+    report = self.render(edge(5000), edge(5600))
+    self.assertIn('JDK_JAVA_OPTIONS="-XX:InitialRAMPercentage=6.0 -XX:MaxRAMPercentage=16.0"', report)
+    self.assertIn("in a 1024Mi limit", report)
 
 
 if __name__ == "__main__":
