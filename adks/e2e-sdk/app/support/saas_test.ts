@@ -16,11 +16,17 @@ export async function createTestUser(name: string, email: string, world: SdkWorl
 
   expect(saasTestPersonUrl).to.not.be.undefined;
 
+  const headers: Record<string, string> = {
+    'content-type': 'application/json',
+  };
+  const baggage = world.baggageHeader();
+  if (baggage) {
+    headers['baggage'] = baggage;
+  }
+
   const data = await fetch(saasTestPersonUrl + "/test/person", {
     method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-    },
+    headers: headers,
     body: JSON.stringify({
       person: {
         name: name,
