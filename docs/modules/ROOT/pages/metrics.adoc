@@ -193,6 +193,36 @@ monitor what is happening.
 6. state = RUNNABLE, TERMINATED, TIMED_WAITING, WAITING, NEW, BLOCKED
 7. runtime, vendor, version = e.g. `jvm_info{runtime="OpenJDK Runtime Environment",vendor="AdoptOpenJDK",version="11.0.11+9",}`
 
+=== Memory and heap sizing
+
+The FeatureHub images size the Java heap as a share of the container's memory limit. The heap starts at 10% of the limit
+and can grow to 75% (80% for party-server). Everything else the JVM needs (loaded classes, compiled code, thread stacks,
+network buffers) has to fit in what is left, typically 100-200MB. In a small container, such as 512MB, that can be too
+little, and the container is killed for running out of memory even though the heap has room. In a large one, 75% is usually far
+more heap than the server needs.
+
+The defaults are set in the image's `JAVA_TOOL_OPTIONS`. Set `JDK_JAVA_OPTIONS` on the container to override them:
+
+[source,yaml]
+----
+env:
+  - name: JDK_JAVA_OPTIONS
+    value: "-XX:InitialRAMPercentage=10.0 -XX:MaxRAMPercentage=40.0"
+----
+
+If you set `JAVA_TOOL_OPTIONS` yourself, for example to add a Java agent, it replaces the image's heap settings
+completely. Include the heap settings in it, or set them in `JDK_JAVA_OPTIONS`.
+
+To work out what to set, run
+https://github.com/featurehub-io/featurehub/tree/main/tools/jvm-memory-advisor[the JVM memory advisor] against each
+server's `/metrics` endpoint during a busy period. It is a single Python script with no dependencies. It reads the
+metrics above over time and reports how much data each server keeps, how much memory it uses outside the heap, and how
+much time it spends collecting garbage. It then recommends a memory limit and a `JDK_JAVA_OPTIONS` line:
+
+----
+python3 jvm_memory_advisor.py --duration 1h --limit 1Gi http://localhost:8701/metrics
+----
+
 == Management Repository
 
 The Management Repository has some special metrics of its own designed to allow you to determine if things are working
