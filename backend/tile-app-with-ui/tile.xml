@@ -20,8 +20,8 @@
     <docker.project.prefix>featurehub</docker.project.prefix>
     <!-- the heap as a percentage of the container's memory limit: where it starts (InitialRAMPercentage) and the most
          it can grow to (MaxRAMPercentage). Everything else the JVM uses (classes, compiled code, thread stacks, off-heap
-         buffers) has to fit in what is left, typically 100-200MB. The JVM does not shrink the heap below where it starts,
-         so the start is kept low. These go into the image's JAVA_TOOL_OPTIONS, so they are only defaults: override them
+         buffers) has to fit in what is left, typically 100-200MB. The heap is committed at its starting size, and once
+         it has grown the JVM rarely gives the memory back, so the start is kept low. These go into the image's JAVA_TOOL_OPTIONS, so they are only defaults: override them
          with JDK_JAVA_OPTIONS on the container, and see tools/jvm-memory-advisor for working out what to set. -->
     <app.jvm.initial-ram-percentage>10.0</app.jvm.initial-ram-percentage>
     <app.jvm.max-ram-percentage>80.0</app.jvm.max-ram-percentage>

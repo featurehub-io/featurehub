@@ -21,8 +21,8 @@ The heap settings have moved from the `java` command line to the image's `JAVA_T
 you can now override them. Before, nothing could override them short of replacing the image's entrypoint.
 
 - The heap now starts at 10% of the container's memory limit instead of 75%, and grows to at most 75% as before (80% for
-party-server). Containers no longer look full as soon as the server starts. The JVM never shrinks the heap below where
-it starts, so a 75% start kept the container that full for good.
+party-server). Containers no longer look full as soon as the server starts. The JVM commits the heap at its starting
+size and rarely gives heap memory back, so a 75% start kept the container that full.
 - To set your own values, set `JDK_JAVA_OPTIONS` on the container, for example
 `-XX:InitialRAMPercentage=10.0 -XX:MaxRAMPercentage=40.0`. The JVM reads it after `JAVA_TOOL_OPTIONS`, so it wins.
 - *If you set `JAVA_TOOL_OPTIONS` yourself*, for example to add a Java agent such as OpenTelemetry, it now replaces the

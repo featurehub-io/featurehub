@@ -235,6 +235,15 @@ def collector_of(gc_names) -> str:
 
 def analyse(source: Source, image_max_pct: float) -> Advice:
   s = source.samples
+  restarted = []
+  starts = {x.start_time for x in s if x.start_time is not None}
+  if len(starts) > 1:
+    # readings from two processes can't be compared, so only the last process's are used
+    current = s[-1].start_time
+    restarted.append(f"it restarted during the run, so only the {sum(1 for x in s if x.start_time == current)} "
+                     f"readings since then are used. Check whether it was killed for running out of memory "
+                     f"(kubectl describe pod, or docker inspect)")
+    s = [x for x in s if x.start_time == current]
   first, last = s[0], s[-1]
   window = (last.when - first.when) if last.when is not None else 0
   limit, inferred = source.limit, False
@@ -276,6 +285,7 @@ def analyse(source: Source, image_max_pct: float) -> Advice:
     young_collections=int(sum(v for g, v in last.gc_counts.items() if g not in OLD_COLLECTIONS)),
     threads_peak=max((x.threads for x in s if x.threads is not None), default=None),
   )
+  advice.warnings.extend(restarted)
   recommend(advice, lives)
   return advice
 
@@ -313,8 +323,9 @@ def recommend(a: Advice, lives: List[float]) -> None:
     w.append("the metrics have no heap or resident memory figures, so no recommendation can be made")
     return
 
-  # room for 3x the data it keeps to be garbage between old collections, at least 128MB beyond it, and a young
-  # generation (a third of the heap) that fills no faster than every 2 seconds at the allocation rate
+  # room for 3x the data it keeps to be garbage between old collections, and at least 128MB beyond it. On top of the
+  # data it keeps, a young generation (a third of the heap, so 2 seconds of allocation is a third of 6) that fills no
+  # faster than every 2 seconds at the allocation rate
   target = max(4 * a.live, a.live + 128 * MiB, a.live + 6 * (a.alloc_rate or 0))
   if a.gc_pause_fraction is not None and a.gc_pause_fraction > 0.05:
     target *= 1.5
@@ -358,7 +369,7 @@ def print_report(advice: List[Advice], out=sys.stdout) -> None:
   for a in advice:
     p = lambda *x: print(*x, file=out)
     p(f"== {a.name}  ({a.location})")
-    p(f"   {a.samples} readings over {fmt_duration(a.window_seconds)}" if a.samples > 1 else "   a single reading"
+    p((f"   {a.samples} readings over {fmt_duration(a.window_seconds)}" if a.samples > 1 else "   a single reading")
       + (f", running for {fmt_duration(a.uptime_seconds)}" if a.uptime_seconds is not None else "")
       + f", {a.collector} collector" + (f", Java {a.jvm_version}" if a.jvm_version else ""))
     p("")
@@ -413,6 +424,13 @@ def parse_duration(text: str) -> float:
   return float(m.group(1)) * {"": 1, "s": 1, "m": 60, "h": 3600}[m.group(2)]
 
 
+def size_or_exit(text: str, option: str) -> float:
+  try:
+    return parse_size(text)
+  except argparse.ArgumentTypeError as e:
+    raise SystemExit(f"{option}: {e}")
+
+
 def parse_sources(locations: List[str], limits: List[str]) -> List[Source]:
   sources = []
   for i, location in enumerate(locations):
@@ -428,10 +446,10 @@ def parse_sources(locations: List[str], limits: List[str]) -> List[Source]:
     if name:
       if name not in by_name:
         raise SystemExit(f"--limit {limit}: there is no source called {name} (have: {', '.join(by_name)})")
-      by_name[name].limit = parse_size(size)
+      by_name[name].limit = size_or_exit(size, f"--limit {limit}")
     else:
       for s in sources:
-        s.limit = s.limit or parse_size(size)
+        s.limit = s.limit or size_or_exit(size, f"--limit {limit}")
   return sources
 
 
