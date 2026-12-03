@@ -18,6 +18,10 @@
     <app.imagename>${project.artifactId}</app.imagename>
     <docker.goal>dockerBuild</docker.goal>
     <docker.project.prefix>featurehub</docker.project.prefix>
+    <!-- the most the heap can grow to, as a percentage of the container's memory limit (MaxRAMPercentage). 1.10.x keeps
+         the 1.10.1 value and leaves where the heap starts to the JVM; it goes into the image's JAVA_TOOL_OPTIONS, so it is
+         only a default: override it with JDK_JAVA_OPTIONS on the container. -->
+    <app.jvm.max-ram-percentage>80</app.jvm.max-ram-percentage>
   </properties>
 
   <profiles>
@@ -193,8 +197,13 @@
                   <!-- musl: Bouncy Castle native probe needs glibc on arm64, force its pure Java implementation -->
                   <jvmFlag>-Dorg.bouncycastle.native.cpu_variant=java</jvmFlag>
                   <jvmFlag>-XX:+UseContainerSupport</jvmFlag>
-                  <jvmFlag>-XX:MaxRAMPercentage=80</jvmFlag>
                 </jvmFlags>
+                <!-- the heap size is not a jvmFlag: those go on the java command line, which nothing can override.
+                     JAVA_TOOL_OPTIONS is read before the command line and JDK_JAVA_OPTIONS after it, so setting
+                     JDK_JAVA_OPTIONS on the container replaces these. -->
+                <environment>
+                  <JAVA_TOOL_OPTIONS>-XX:MaxRAMPercentage=${app.jvm.max-ram-percentage}</JAVA_TOOL_OPTIONS>
+                </environment>
                 <filesModificationTime>${git.commit.time}</filesModificationTime>
                 <args>
                   <arg>-R${app.entrypoint}</arg>
@@ -406,8 +415,13 @@
                   <!-- musl: Bouncy Castle native probe needs glibc on arm64, force its pure Java implementation -->
                   <jvmFlag>-Dorg.bouncycastle.native.cpu_variant=java</jvmFlag>
                   <jvmFlag>-XX:+UseContainerSupport</jvmFlag>
-                  <jvmFlag>-XX:MaxRAMPercentage=80</jvmFlag>
                 </jvmFlags>
+                <!-- the heap size is not a jvmFlag: those go on the java command line, which nothing can override.
+                     JAVA_TOOL_OPTIONS is read before the command line and JDK_JAVA_OPTIONS after it, so setting
+                     JDK_JAVA_OPTIONS on the container replaces these. -->
+                <environment>
+                  <JAVA_TOOL_OPTIONS>-XX:MaxRAMPercentage=${app.jvm.max-ram-percentage}</JAVA_TOOL_OPTIONS>
+                </environment>
                 <filesModificationTime>${git.commit.time}</filesModificationTime>
                 <args>
                   <arg>-R${app.entrypoint}</arg>

@@ -22,6 +22,11 @@
     <app.imagename>${project.artifactId}</app.imagename>
     <docker.goal>dockerBuild</docker.goal>
     <docker.project.prefix>featurehub</docker.project.prefix>
+    <!-- the heap as a percentage of the container's memory limit: where it starts (InitialRAMPercentage) and the most
+         it can grow to (MaxRAMPercentage). 1.10.x keeps the 1.10.1 values; they go into the image's JAVA_TOOL_OPTIONS,
+         so they are only defaults: override them with JDK_JAVA_OPTIONS on the container. -->
+    <app.jvm.initial-ram-percentage>75.0</app.jvm.initial-ram-percentage>
+    <app.jvm.max-ram-percentage>75.0</app.jvm.max-ram-percentage>
   </properties>
 
   <profiles>
@@ -135,9 +140,13 @@
                   <!-- musl: Bouncy Castle native probe needs glibc on arm64, force its pure Java implementation -->
                   <jvmFlag>-Dorg.bouncycastle.native.cpu_variant=java</jvmFlag>
                   <jvmFlag>-XX:+UseContainerSupport</jvmFlag>
-                  <jvmFlag>-XX:MaxRAMPercentage=75.0</jvmFlag>
-                  <jvmFlag>-XX:InitialRAMPercentage=75.0</jvmFlag>
                 </jvmFlags>
+                <!-- the heap size is not a jvmFlag: those go on the java command line, which nothing can override.
+                     JAVA_TOOL_OPTIONS is read before the command line and JDK_JAVA_OPTIONS after it, so setting
+                     JDK_JAVA_OPTIONS on the container replaces these. -->
+                <environment>
+                  <JAVA_TOOL_OPTIONS>-XX:InitialRAMPercentage=${app.jvm.initial-ram-percentage} -XX:MaxRAMPercentage=${app.jvm.max-ram-percentage}</JAVA_TOOL_OPTIONS>
+                </environment>
                 <args>
                   <arg>-R${app.entrypoint}</arg>
                   <arg>-P/etc/common-config/common.properties</arg>
@@ -286,9 +295,13 @@
                   <!-- musl: Bouncy Castle native probe needs glibc on arm64, force its pure Java implementation -->
                   <jvmFlag>-Dorg.bouncycastle.native.cpu_variant=java</jvmFlag>
                   <jvmFlag>-XX:+UseContainerSupport</jvmFlag>
-                   <jvmFlag>-XX:MaxRAMPercentage=75.0</jvmFlag>
-                  <jvmFlag>-XX:InitialRAMPercentage=75.0</jvmFlag>
                 </jvmFlags>
+                <!-- the heap size is not a jvmFlag: those go on the java command line, which nothing can override.
+                     JAVA_TOOL_OPTIONS is read before the command line and JDK_JAVA_OPTIONS after it, so setting
+                     JDK_JAVA_OPTIONS on the container replaces these. -->
+                <environment>
+                  <JAVA_TOOL_OPTIONS>-XX:InitialRAMPercentage=${app.jvm.initial-ram-percentage} -XX:MaxRAMPercentage=${app.jvm.max-ram-percentage}</JAVA_TOOL_OPTIONS>
+                </environment>
                 <args>
                   <arg>-R${app.entrypoint}</arg>
                   <arg>-P/etc/common-config/common.properties</arg>
