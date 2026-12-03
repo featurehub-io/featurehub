@@ -210,7 +210,8 @@ export class SdkWorld extends World {
     });
   }
 
-  private baggageHeader(): string | undefined {
+  /** the w3c baggage for this scenario, for any request not made through the admin API axios instance */
+  public baggageHeader(): string | undefined {
     const headers = [];
 
     if (this.scenarioId) {

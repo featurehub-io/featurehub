@@ -143,6 +143,8 @@ class TelemetryApplicationEventListener @Inject constructor(
   }
 
   override fun onRequest(requestEvent: RequestEvent): RequestEventListener {
+    // a request on this thread never sees what an earlier one left in the MDC (see TelemetryRequestEventListener)
+    MDC.clear()
     return TelemetryRequestEventListener(openTelemetry, tracer, extractor)
   }
 
@@ -156,22 +158,37 @@ class TelemetryApplicationEventListener @Inject constructor(
     var span: Span? = null
     var scope: Scope? = null
 
+    /*
+     * The context is made current (and the baggage put in the MDC) on the request thread when the request is matched.
+     * For an async resource, FINISHED happens on another thread (the one that resumed the response), so the scope is
+     * closed when the resource method returns instead, which is always on the request thread: closing it on another
+     * thread leaves this request's context current on the request thread, and the next request there inherited its
+     * baggage. The MDC is cleared on FINISHED (so response logging still has it) and again when a request starts.
+     */
     override fun onEvent(event: RequestEvent) {
       if (event.type == RequestEvent.Type.REQUEST_MATCHED) {
         processRequest(event.containerRequest)
       } else if (event.type == RequestEvent.Type.ON_EXCEPTION) {
         log.warn("Exception URI {}", event.containerRequest.requestUri)
         span?.setStatus(StatusCode.ERROR)
+      } else if (event.type == RequestEvent.Type.RESOURCE_METHOD_FINISHED) {
+        closeScope()
       } else if (event.type == RequestEvent.Type.FINISHED) {
         MDC.clear()
         span?.end()
-        scope?.close()
+        closeScope() // when the resource method never ran (e.g. an exception in a request filter)
       }
     }
 
+    private fun closeScope() {
+      scope?.close()
+      scope = null
+    }
+
     private fun processRequest(request: ContainerRequest) {
+      // from the root context, never from whatever is current on this thread: only the request's own headers count
       val extractedContext = openTelemetry.propagators.textMapPropagator.extract(
-        Context.current(),
+        Context.root(),
         request, extractor
       )
 
