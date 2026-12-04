@@ -19,8 +19,8 @@
     <docker.goal>dockerBuild</docker.goal>
     <docker.project.prefix>featurehub</docker.project.prefix>
     <!-- the most the heap can grow to, as a percentage of the container's memory limit (MaxRAMPercentage). 1.10.x keeps
-         the 1.10.1 value and leaves where the heap starts to the JVM; it goes into the image's JAVA_TOOL_OPTIONS, so it is
-         only a default: override it with JDK_JAVA_OPTIONS on the container. -->
+         the 1.10.1 value and leaves where the heap starts to the JVM; it goes into the image's JDK_JAVA_OPTIONS, so it is
+         only a default: set JDK_JAVA_OPTIONS on the container to replace it. -->
     <app.jvm.max-ram-percentage>80</app.jvm.max-ram-percentage>
   </properties>
 
@@ -197,12 +197,14 @@
                   <!-- musl: Bouncy Castle native probe needs glibc on arm64, force its pure Java implementation -->
                   <jvmFlag>-Dorg.bouncycastle.native.cpu_variant=java</jvmFlag>
                   <jvmFlag>-XX:+UseContainerSupport</jvmFlag>
+                  <!-- Base64 without the JIT's CPU-specific intrinsics -->
+                  <jvmFlag>-XX:-UseBASE64Intrinsics</jvmFlag>
                 </jvmFlags>
                 <!-- the heap size is not a jvmFlag: those go on the java command line, which nothing can override.
-                     JAVA_TOOL_OPTIONS is read before the command line and JDK_JAVA_OPTIONS after it, so setting
-                     JDK_JAVA_OPTIONS on the container replaces these. -->
+                     JDK_JAVA_OPTIONS is read only by the java launcher, not by jcmd, jstack and the other JDK tools
+                     (JAVA_TOOL_OPTIONS would give them the same heap), and setting it on the container replaces these. -->
                 <environment>
-                  <JAVA_TOOL_OPTIONS>-XX:MaxRAMPercentage=${app.jvm.max-ram-percentage}</JAVA_TOOL_OPTIONS>
+                  <JDK_JAVA_OPTIONS>-XX:MaxRAMPercentage=${app.jvm.max-ram-percentage}</JDK_JAVA_OPTIONS>
                 </environment>
                 <filesModificationTime>${git.commit.time}</filesModificationTime>
                 <args>
@@ -415,12 +417,14 @@
                   <!-- musl: Bouncy Castle native probe needs glibc on arm64, force its pure Java implementation -->
                   <jvmFlag>-Dorg.bouncycastle.native.cpu_variant=java</jvmFlag>
                   <jvmFlag>-XX:+UseContainerSupport</jvmFlag>
+                  <!-- Base64 without the JIT's CPU-specific intrinsics -->
+                  <jvmFlag>-XX:-UseBASE64Intrinsics</jvmFlag>
                 </jvmFlags>
                 <!-- the heap size is not a jvmFlag: those go on the java command line, which nothing can override.
-                     JAVA_TOOL_OPTIONS is read before the command line and JDK_JAVA_OPTIONS after it, so setting
-                     JDK_JAVA_OPTIONS on the container replaces these. -->
+                     JDK_JAVA_OPTIONS is read only by the java launcher, not by jcmd, jstack and the other JDK tools
+                     (JAVA_TOOL_OPTIONS would give them the same heap), and setting it on the container replaces these. -->
                 <environment>
-                  <JAVA_TOOL_OPTIONS>-XX:MaxRAMPercentage=${app.jvm.max-ram-percentage}</JAVA_TOOL_OPTIONS>
+                  <JDK_JAVA_OPTIONS>-XX:MaxRAMPercentage=${app.jvm.max-ram-percentage}</JDK_JAVA_OPTIONS>
                 </environment>
                 <filesModificationTime>${git.commit.time}</filesModificationTime>
                 <args>
