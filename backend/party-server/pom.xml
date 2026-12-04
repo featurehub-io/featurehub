@@ -13,7 +13,9 @@
 
   <properties>
     <app.entrypoint>io.featurehub.party.Application</app.entrypoint>
-    <app.baseimage>${app.baseimage.prefix}featurehub/base_party:2.2</app.baseimage>
+    <!-- pinned by the multi-arch OCI index digest of the pushed tag (pipeline/build/base_party). After pushing a new
+         base_party, update with: docker buildx imagetools inspect featurehub/base_party:<tag> -->
+    <app.baseimage>${app.baseimage.prefix}featurehub/base_party:2.3@sha256:7c048eda060783543ff781b1d5429717dc051d728a8be7e06ece9d73524fd6bb</app.baseimage>
     <app.port>8085</app.port>
     <build.version>0.0.1</build.version>
   </properties>
