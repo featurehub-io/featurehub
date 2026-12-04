@@ -25,8 +25,8 @@
     <!-- the heap as a percentage of the container's memory limit: where it starts (InitialRAMPercentage) and the most
          it can grow to (MaxRAMPercentage). Everything else the JVM uses (classes, compiled code, thread stacks, off-heap
          buffers) has to fit in what is left, typically 100-200MB. The heap is committed at its starting size, and once
-         it has grown the JVM rarely gives the memory back, so the start is kept low. These go into the image's JAVA_TOOL_OPTIONS, so they are only defaults: override them
-         with JDK_JAVA_OPTIONS on the container, and see tools/jvm-memory-advisor for working out what to set. -->
+         it has grown the JVM rarely gives the memory back, so the start is kept low. These go into the image's JDK_JAVA_OPTIONS, so they are only defaults: set
+         JDK_JAVA_OPTIONS on the container to replace them, and see tools/jvm-memory-advisor for working out what to set. -->
     <app.jvm.initial-ram-percentage>10.0</app.jvm.initial-ram-percentage>
     <app.jvm.max-ram-percentage>75.0</app.jvm.max-ram-percentage>
   </properties>
@@ -142,12 +142,14 @@
                   <!-- musl: Bouncy Castle native probe needs glibc on arm64, force its pure Java implementation -->
                   <jvmFlag>-Dorg.bouncycastle.native.cpu_variant=java</jvmFlag>
                   <jvmFlag>-XX:+UseContainerSupport</jvmFlag>
+                  <!-- Base64 without the JIT's CPU-specific intrinsics -->
+                  <jvmFlag>-XX:-UseBASE64Intrinsics</jvmFlag>
                 </jvmFlags>
                 <!-- the heap size is not a jvmFlag: those go on the java command line, which nothing can override.
-                     JAVA_TOOL_OPTIONS is read before the command line and JDK_JAVA_OPTIONS after it, so setting
-                     JDK_JAVA_OPTIONS on the container replaces these. -->
+                     JDK_JAVA_OPTIONS is read only by the java launcher, not by jcmd, jstack and the other JDK tools
+                     (JAVA_TOOL_OPTIONS would give them the same heap), and setting it on the container replaces these. -->
                 <environment>
-                  <JAVA_TOOL_OPTIONS>-XX:InitialRAMPercentage=${app.jvm.initial-ram-percentage} -XX:MaxRAMPercentage=${app.jvm.max-ram-percentage}</JAVA_TOOL_OPTIONS>
+                  <JDK_JAVA_OPTIONS>-XX:InitialRAMPercentage=${app.jvm.initial-ram-percentage} -XX:MaxRAMPercentage=${app.jvm.max-ram-percentage}</JDK_JAVA_OPTIONS>
                 </environment>
                 <args>
                   <arg>-R${app.entrypoint}</arg>
@@ -297,12 +299,14 @@
                   <!-- musl: Bouncy Castle native probe needs glibc on arm64, force its pure Java implementation -->
                   <jvmFlag>-Dorg.bouncycastle.native.cpu_variant=java</jvmFlag>
                   <jvmFlag>-XX:+UseContainerSupport</jvmFlag>
+                  <!-- Base64 without the JIT's CPU-specific intrinsics -->
+                  <jvmFlag>-XX:-UseBASE64Intrinsics</jvmFlag>
                 </jvmFlags>
                 <!-- the heap size is not a jvmFlag: those go on the java command line, which nothing can override.
-                     JAVA_TOOL_OPTIONS is read before the command line and JDK_JAVA_OPTIONS after it, so setting
-                     JDK_JAVA_OPTIONS on the container replaces these. -->
+                     JDK_JAVA_OPTIONS is read only by the java launcher, not by jcmd, jstack and the other JDK tools
+                     (JAVA_TOOL_OPTIONS would give them the same heap), and setting it on the container replaces these. -->
                 <environment>
-                  <JAVA_TOOL_OPTIONS>-XX:InitialRAMPercentage=${app.jvm.initial-ram-percentage} -XX:MaxRAMPercentage=${app.jvm.max-ram-percentage}</JAVA_TOOL_OPTIONS>
+                  <JDK_JAVA_OPTIONS>-XX:InitialRAMPercentage=${app.jvm.initial-ram-percentage} -XX:MaxRAMPercentage=${app.jvm.max-ram-percentage}</JDK_JAVA_OPTIONS>
                 </environment>
                 <args>
                   <arg>-R${app.entrypoint}</arg>
