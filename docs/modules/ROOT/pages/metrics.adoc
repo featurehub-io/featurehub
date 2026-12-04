@@ -201,7 +201,8 @@ network buffers) has to fit in what is left, typically 100-200MB. In a small con
 little, and the container is killed for running out of memory even though the heap has room. In a large one, 75% is usually far
 more heap than the server needs.
 
-The defaults are set in the image's `JAVA_TOOL_OPTIONS`. Set `JDK_JAVA_OPTIONS` on the container to override them:
+The defaults are set in the image's `JDK_JAVA_OPTIONS`. Set `JDK_JAVA_OPTIONS` on the container to replace them, with
+both values:
 
 [source,yaml]
 ----
@@ -210,8 +211,8 @@ env:
     value: "-XX:InitialRAMPercentage=10.0 -XX:MaxRAMPercentage=40.0"
 ----
 
-If you set `JAVA_TOOL_OPTIONS` yourself, for example to add a Java agent, it replaces the image's heap settings
-completely. Include the heap settings in it, or set them in `JDK_JAVA_OPTIONS`.
+If you set `JDK_JAVA_OPTIONS` for anything else, include the heap settings in it too: any value replaces the image's
+heap settings completely.
 
 To work out what to set, run
 https://github.com/featurehub-io/featurehub/tree/main/tools/jvm-memory-advisor[the JVM memory advisor] against each

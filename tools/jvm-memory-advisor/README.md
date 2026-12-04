@@ -69,8 +69,8 @@ while.
 
 ## Using the result
 
-FeatureHub images set their heap defaults in `JAVA_TOOL_OPTIONS`. The JVM reads `JDK_JAVA_OPTIONS` after it, so setting
-that on the container overrides the defaults without a new image:
+FeatureHub images set their heap defaults in `JDK_JAVA_OPTIONS`, so setting it on the container replaces the defaults
+without a new image:
 
 ```yaml
 env:
@@ -78,8 +78,8 @@ env:
     value: "-XX:InitialRAMPercentage=6.0 -XX:MaxRAMPercentage=16.0"
 ```
 
-If you set `JAVA_TOOL_OPTIONS` yourself (for a Java agent, for example), that replaces the image's heap defaults. Put the
-heap settings in `JDK_JAVA_OPTIONS` as above, or add them to your `JAVA_TOOL_OPTIONS`.
+If you already set `JDK_JAVA_OPTIONS` for something else, add the heap settings to it: your value replaces all of the
+image's.
 
 ## Tests
 
