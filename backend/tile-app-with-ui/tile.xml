@@ -21,7 +21,7 @@
     <!-- the heap as a percentage of the container's memory limit: where it starts (InitialRAMPercentage) and the most
          it can grow to (MaxRAMPercentage), the same as tile-app. They go into the image's JDK_JAVA_OPTIONS, so they are
          only defaults: set JDK_JAVA_OPTIONS on the container to replace them. -->
-    <app.jvm.initial-ram-percentage>75.0</app.jvm.initial-ram-percentage>
+    <app.jvm.initial-ram-percentage>10.0</app.jvm.initial-ram-percentage>
     <app.jvm.max-ram-percentage>75.0</app.jvm.max-ram-percentage>
   </properties>
 
