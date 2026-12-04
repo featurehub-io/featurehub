@@ -28,7 +28,8 @@ size and rarely gives heap memory back, so a 75% start kept the container that f
 - *If you already set `JDK_JAVA_OPTIONS`* for something else, it now replaces the image's heap settings. The JVM's own
 default heap maximum then applies, which is 25% of the limit. Add the heap settings to your `JDK_JAVA_OPTIONS`.
 - Each server logs `NOTE: Picked up JDK_JAVA_OPTIONS: ...` when it starts.
-- The images also turn off the JIT's Base64 intrinsics (`-XX:-UseBASE64Intrinsics`), on the `java` command line.
+- The images also turn off the JIT's Base64 intrinsics (`-XX:-UseBASE64Intrinsics`) for CVE-2026-114938, on the `java`
+command line, so `JDK_JAVA_OPTIONS` cannot turn them back on.
 
 See xref:metrics.adoc#_memory_and_heap_sizing[Memory and heap sizing] for choosing values, and the JVM memory advisor
 that recommends them from a running server's metrics.
