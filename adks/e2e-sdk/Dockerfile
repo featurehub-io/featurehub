@@ -9,8 +9,12 @@ RUN mkdir -p /pnpm
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PATH:/pnpm:/pnpm/bin
 ARG branch=main
+# the commit the javascript sdk branch is at (make-image.sh looks it up). The clone below never changes, so docker would
+# keep using its cached layer, and an old SDK, forever: a new commit changes this and so rebuilds from here.
+ARG jssdk_sha=unknown
 # we pull and build the js-sdk on this branch (or main if there isn't one) so we can link it in below
-RUN (git clone --depth 1 -b $branch https://github.com/featurehub-io/featurehub-javascript-sdk.git || git clone --depth 1 https://github.com/featurehub-io/featurehub-javascript-sdk.git) && \
+RUN echo "javascript sdk ${branch} @ ${jssdk_sha}" && \
+    (git clone --depth 1 -b $branch https://github.com/featurehub-io/featurehub-javascript-sdk.git || git clone --depth 1 https://github.com/featurehub-io/featurehub-javascript-sdk.git) && \
      cd featurehub-javascript-sdk && \
      (git checkout $branch || true) && \
     cd packages/core && pnpm install && pnpm run build && \

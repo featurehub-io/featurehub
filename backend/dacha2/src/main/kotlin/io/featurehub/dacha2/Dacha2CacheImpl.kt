@@ -280,6 +280,12 @@ open class Dacha2CacheImpl @Inject constructor(private val mrDacha2Api: Dacha2Se
   override fun updateEnvironment(env: PublishEnvironment) {
     if (env.action == PublishAction.EMPTY) return
 
+    synchronized(updateLock(env.environment.id)) {
+      updateEnvironmentLocked(env)
+    }
+  }
+
+  private fun updateEnvironmentLocked(env: PublishEnvironment) {
     val envId = env.environment.id
 
     if (env.action == PublishAction.DELETE) {
@@ -325,70 +331,76 @@ open class Dacha2CacheImpl @Inject constructor(private val mrDacha2Api: Dacha2Se
   override fun updateServiceAccount(serviceAccount: PublishServiceAccount) {
     if (serviceAccount.action == PublishAction.EMPTY || serviceAccount.serviceAccount == null ) return
 
-    serviceAccount.serviceAccount?.let {sa ->
-      val sId = sa.id
+    serviceAccount.serviceAccount?.let { sa ->
+      synchronized(updateLock(sa.id)) {
+        updateServiceAccountLocked(serviceAccount.action, sa)
+      }
+    }
+  }
 
-      if (serviceAccount.action == PublishAction.DELETE) {
-        // if we have it, update respective caches   and just return
-        serviceAccountCache.getIfPresent(sId)?.let {
+  private fun updateServiceAccountLocked(action: PublishAction, sa: CacheServiceAccount) {
+    val sId = sa.id
 
-          serviceAccountApiKeyCache.invalidate(listOf(it.apiKeyServerSide, it.apiKeyClientSide))
-          serviceAccountMissCache.put(it.apiKeyClientSide, true)
-          serviceAccountMissCache.put(it.apiKeyServerSide, true)
+    if (action == PublishAction.DELETE) {
+      // if we have it, update respective caches   and just return
+      serviceAccountCache.getIfPresent(sId)?.let {
 
-          serviceAccountCache.invalidate(sId)
-        }
+        serviceAccountApiKeyCache.invalidateAll(listOf(it.apiKeyServerSide, it.apiKeyClientSide))
+        serviceAccountMissCache.put(it.apiKeyClientSide, true)
+        serviceAccountMissCache.put(it.apiKeyServerSide, true)
 
-        return
-      } // if a delete, deal with and return
-
-      var created = false
-      val existing = if (cacheStreamedUpdates) {
-        serviceAccountCache.get(sId) {
-          created = true
-          sa
-        }
-      } else serviceAccountCache.getIfPresent(sId)
-
-      // in case these keys are in the miss cache
-      serviceAccountMissCache.invalidateAll(listOf(sa.apiKeyServerSide, sa.apiKeyClientSide))
-
-      if (existing == null) {
-        return // we throw it away as we are not caching streamed updates
+        serviceAccountCache.invalidate(sId)
       }
 
-      if (created) { // it was new so it is a new update and we are caching
-        // its already in serviceAccountCache, so we just have to put it in the ApiKey cache
-        serviceAccountApiKeyCache.put(sa.apiKeyServerSide, sa)
-        serviceAccountApiKeyCache.put(sa.apiKeyClientSide, sa)
-      } else if (sa.version >= existing.version) { // it was already in there, checking if its newer
-        serviceAccountCache.put(sId, sa) // its equal or newer, we have to store it
+      return
+    } // if a delete, deal with and return
 
-        // checking if the API keys changed, and if so, invalidating and caching respectively
-        if (existing.apiKeyServerSide != sa.apiKeyServerSide) {
-          serviceAccountMissCache.put(existing.apiKeyServerSide, true)
-          serviceAccountApiKeyCache.invalidate(existing.apiKeyServerSide)
-        }
-        if (existing.apiKeyClientSide != sa.apiKeyClientSide) {
-          serviceAccountMissCache.put(existing.apiKeyClientSide, true)
-          serviceAccountApiKeyCache.invalidate(existing.apiKeyClientSide)
-        }
-
-        stashServiceAccount(sa, sId)
-
-        val envs = sa.permissions.associateBy { it.environmentId }
-
-        // take while the envId in the existing list doesn't exist in the new one, map it to a list of
-        // perm cache keys we have to remove, flatten, invalidate
-        permsCache.invalidateAll(existing.permissions.takeWhile { envs[it.environmentId] == null }.flatMap {
-          listOf(
-            permCacheKey(it.environmentId, sa.apiKeyServerSide),
-            permCacheKey(it.environmentId, sa.apiKeyClientSide)
-          )
-        })
-      } else {
-        log.trace("attempted to update {} with older service account {}", existing, sa)
+    var created = false
+    val existing = if (cacheStreamedUpdates) {
+      serviceAccountCache.get(sId) {
+        created = true
+        sa
       }
+    } else serviceAccountCache.getIfPresent(sId)
+
+    // in case these keys are in the miss cache
+    serviceAccountMissCache.invalidateAll(listOf(sa.apiKeyServerSide, sa.apiKeyClientSide))
+
+    if (existing == null) {
+      return // we throw it away as we are not caching streamed updates
+    }
+
+    if (created) { // it was new so it is a new update and we are caching
+      // its already in serviceAccountCache, so we just have to put it in the ApiKey cache
+      serviceAccountApiKeyCache.put(sa.apiKeyServerSide, sa)
+      serviceAccountApiKeyCache.put(sa.apiKeyClientSide, sa)
+    } else if (sa.version >= existing.version) { // it was already in there, checking if its newer
+      serviceAccountCache.put(sId, sa) // its equal or newer, we have to store it
+
+      // checking if the API keys changed, and if so, invalidating and caching respectively
+      if (existing.apiKeyServerSide != sa.apiKeyServerSide) {
+        serviceAccountMissCache.put(existing.apiKeyServerSide, true)
+        serviceAccountApiKeyCache.invalidate(existing.apiKeyServerSide)
+      }
+      if (existing.apiKeyClientSide != sa.apiKeyClientSide) {
+        serviceAccountMissCache.put(existing.apiKeyClientSide, true)
+        serviceAccountApiKeyCache.invalidate(existing.apiKeyClientSide)
+      }
+
+      stashServiceAccount(sa, sId)
+
+      val envs = sa.permissions.associateBy { it.environmentId }
+
+      // filter the envIds in the existing list that don't exist in the new one, map it to a list of
+      // perm cache keys we have to remove, flatten, invalidate
+      permsCache.invalidateAll(existing.permissions.filter { envs[it.environmentId] == null }.flatMap {
+        listOf(
+          permCacheKey(it.environmentId, sa.apiKeyServerSide),
+          permCacheKey(it.environmentId, sa.apiKeyClientSide)
+        )
+      })
+    } else {
+      log.trace("attempted to update {} with older service account {}", existing, sa)
     }
   }
 
