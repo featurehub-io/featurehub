@@ -465,7 +465,7 @@ def main(argv=None) -> int:
                            "Without it, it is worked out from the heap maximum")
   parser.add_argument("--image-max-pct", type=float, default=DEFAULT_IMAGE_MAX_PCT, metavar="PCT",
                       help=f"the MaxRAMPercentage the services run with, to work out a limit not given "
-                           f"(default {DEFAULT_IMAGE_MAX_PCT:g}, the FeatureHub image default; party-server uses 80)")
+                           f"(default {DEFAULT_IMAGE_MAX_PCT:g}, the FeatureHub image default)")
   parser.add_argument("--duration", type=parse_duration, default=parse_duration("10m"),
                       help="how long to read the endpoints for (default 10m; 0 for a single reading)")
   parser.add_argument("--interval", type=parse_duration, default=parse_duration("30s"),

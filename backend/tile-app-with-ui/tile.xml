@@ -24,7 +24,7 @@
          it has grown the JVM rarely gives the memory back, so the start is kept low. These go into the image's JDK_JAVA_OPTIONS, so they are only defaults: set
          JDK_JAVA_OPTIONS on the container to replace them, and see tools/jvm-memory-advisor for working out what to set. -->
     <app.jvm.initial-ram-percentage>10.0</app.jvm.initial-ram-percentage>
-    <app.jvm.max-ram-percentage>80.0</app.jvm.max-ram-percentage>
+    <app.jvm.max-ram-percentage>75.0</app.jvm.max-ram-percentage>
   </properties>
 
   <profiles>
