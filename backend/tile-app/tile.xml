@@ -140,7 +140,7 @@
                   <!-- musl: Bouncy Castle native probe needs glibc on arm64, force its pure Java implementation -->
                   <jvmFlag>-Dorg.bouncycastle.native.cpu_variant=java</jvmFlag>
                   <jvmFlag>-XX:+UseContainerSupport</jvmFlag>
-                  <!-- Base64 without the JIT's CPU-specific intrinsics -->
+                  <!-- CVE-2026-114938: Base64 without the JIT's CPU-specific intrinsics -->
                   <jvmFlag>-XX:-UseBASE64Intrinsics</jvmFlag>
                 </jvmFlags>
                 <!-- the heap size is not a jvmFlag: those go on the java command line, which nothing can override.
@@ -297,7 +297,7 @@
                   <!-- musl: Bouncy Castle native probe needs glibc on arm64, force its pure Java implementation -->
                   <jvmFlag>-Dorg.bouncycastle.native.cpu_variant=java</jvmFlag>
                   <jvmFlag>-XX:+UseContainerSupport</jvmFlag>
-                  <!-- Base64 without the JIT's CPU-specific intrinsics -->
+                  <!-- CVE-2026-114938: Base64 without the JIT's CPU-specific intrinsics -->
                   <jvmFlag>-XX:-UseBASE64Intrinsics</jvmFlag>
                 </jvmFlags>
                 <!-- the heap size is not a jvmFlag: those go on the java command line, which nothing can override.
