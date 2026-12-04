@@ -30,7 +30,7 @@ docker run --rm -it --network host -v "$PWD":/advisor:ro python:3-alpine \
 
 - `--limit [NAME=]SIZE`: the container's memory limit (`768Mi`, `1Gi`, `512m`), for every source or for the one named.
   Without it, the limit is worked out from the heap maximum and `--image-max-pct` (default 75, the FeatureHub image
-  default; party-server uses 80). Give the limit if you know it.
+  default). Give the limit if you know it.
 - `--duration` (default `10m`) and `--interval` (default `30s`): how long to read the endpoints for and how often. Use
   `--duration 0` for a single reading.
 - `--json`: the results as JSON, for scripts.

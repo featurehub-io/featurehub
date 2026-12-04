@@ -196,7 +196,7 @@ monitor what is happening.
 === Memory and heap sizing
 
 The FeatureHub images size the Java heap as a share of the container's memory limit. The heap starts at 10% of the limit
-and can grow to 75% (80% for party-server). Everything else the JVM needs (loaded classes, compiled code, thread stacks,
+and can grow to 75%. Everything else the JVM needs (loaded classes, compiled code, thread stacks,
 network buffers) has to fit in what is left, typically 100-200MB. In a small container, such as 512MB, that can be too
 little, and the container is killed for running out of memory even though the heap has room. In a large one, 75% is usually far
 more heap than the server needs.
