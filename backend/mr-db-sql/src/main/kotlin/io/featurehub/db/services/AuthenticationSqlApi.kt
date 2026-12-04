@@ -27,6 +27,9 @@ import java.util.*
 class AuthenticationSqlApi @Inject constructor(private val convertUtils: Conversions) :
   AuthenticationApi, SessionApi {
   private val passwordSalter = PasswordSalter()
+
+  // writes a session's last seen time at most once a minute, rather than on every request
+  var lastSeenUpdater = SessionLastSeenUpdater()
   override fun login(email: String, password: String): Person? {
     return QDbPerson().email
       .eq(email.lowercase(Locale.getDefault())).personType.eq(PersonType.PERSON).whenArchived.isNull()
@@ -166,8 +169,7 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
       )
       .findOne()?.let { login ->
       val lastSeen = login.lastSeen
-      login.lastSeen = Instant.now()
-      login.save()
+      lastSeenUpdater.seen(token, lastSeen)
       return DBLoginSession(
         Person()
           .passwordRequiresReset(login.person.isPasswordRequiresReset)
