@@ -30,7 +30,8 @@ docker run --rm -it --network host -v "$PWD":/advisor:ro python:3-alpine \
 
 - `--limit [NAME=]SIZE`: the container's memory limit (`768Mi`, `1Gi`, `512m`), for every source or for the one named.
   Without it, the limit is worked out from the heap maximum and `--image-max-pct` (default 75, the FeatureHub image
-  default). Give the limit if you know it.
+  default). Give the limit if you know it. A source is named by `NAME=`, or else by its host and port (or file name);
+  two sources with the same name become `NAME`, `NAME-2` and so on.
 - `--duration` (default `10m`) and `--interval` (default `30s`): how long to read the endpoints for and how often. Use
   `--duration 0` for a single reading.
 - `--json`: the results as JSON, for scripts.
@@ -39,7 +40,7 @@ docker run --rm -it --network host -v "$PWD":/advisor:ro python:3-alpine \
 
 | Figure | Where it comes from |
 |---|---|
-| data it keeps | the old generation after its last collection (`jvm_memory_pool_collection_used_bytes`), the peak over the run: what the service needs to hold whatever happens |
+| data it keeps | the old generation after its last collection (`jvm_memory_pool_collection_used_bytes`), the peak over the run: what the service needs to hold whatever happens. The G1 collector updates this figure before it has reclaimed most of the old generation's garbage, so with G1 the lowest reading is used, and it may still be too high |
 | memory outside the heap | the larger of the resident memory less the committed heap, and the JVM's non-heap memory + buffers + 256KB per thread + 32MB for the JVM itself |
 | allocation rate | the young generation's allocations, averaged over the run |
 | paused | the share of the run spent in garbage collection pauses |

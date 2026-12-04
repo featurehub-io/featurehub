@@ -20,10 +20,11 @@ will not recognize any change.
 The heap settings have moved from the `java` command line to the image's `JDK_JAVA_OPTIONS` environment variable, so
 you can now override them. Before, nothing could override them short of replacing the image's entrypoint.
 
-- The heap now starts at 10% of the container's memory limit instead of 75%, and grows to at most 75%. That maximum is
-unchanged for the edge and dacha images; mr, party-server, party-server-ish and maintenance-responder were
-allowed 80% before and now also stop at 75%. Containers no longer look full as soon as the server starts. The JVM commits the heap at its starting
-size and rarely gives heap memory back, so a 75% start kept the container that full.
+- The heap now starts at 10% of the container's memory limit and grows to at most 75%, in every image.
+** The edge and dacha images started the heap at 75% before, so containers looked full as soon as the server started:
+the JVM commits the heap at its starting size and rarely gives heap memory back. Their 75% maximum is unchanged.
+** mr, party-server, party-server-ish and maintenance-responder had no starting value, so the heap started at the JVM
+default of 1/64 of the limit (about 1.6%) and now starts higher, at 10%. Their maximum drops from 80% to 75%.
 - To set your own values, set `JDK_JAVA_OPTIONS` on the container, for example
 `-XX:InitialRAMPercentage=10.0 -XX:MaxRAMPercentage=40.0`. It replaces the image's value whole, so give both.
 - *If you already set `JDK_JAVA_OPTIONS`* for something else, it now replaces the image's heap settings. The JVM's own

@@ -1,7 +1,11 @@
 """Run with: python3 -m unittest test_jvm_memory_advisor (from this directory)."""
 
 import io
+import json
+import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 
 import jvm_memory_advisor as advisor
 from jvm_memory_advisor import MiB, Metrics, Sample, Source
@@ -72,6 +76,57 @@ class ParseTest(unittest.TestCase):
       advisor.parse_sources(["http://mr:8701/metrics"], ["1G8"])
     self.assertIn("not a memory size: 1G8", str(e.exception))
 
+  def test_a_zero_or_malformed_limit_is_refused(self):
+    for bad in ("0", "0Mi", "1.2.3Gi"):
+      with self.assertRaises(SystemExit):
+        advisor.parse_sources(["http://mr:8701/metrics"], [bad])
+
+  def test_sources_on_the_same_host_get_different_names(self):
+    sources = advisor.parse_sources(["http://edge:8701/metrics", "http://edge:8701/metrics", "ling/edge.prom",
+                                     "orm/edge.prom"], ["edge-2=512Mi"])
+    self.assertEqual([s.name for s in sources], ["edge:8701", "edge:8701-2", "edge", "edge-2"])
+    self.assertEqual(sources[3].limit, 512 * MiB)
+
+
+# trimmed from a G1 /metrics: G1 updates the old generation's collection figure without an old collection, while it
+# still holds garbage
+G1 = """
+jvm_memory_bytes_used{area="heap",} 2.0E8
+jvm_memory_bytes_committed{area="heap",} 3.2E8
+jvm_memory_bytes_committed{area="nonheap",} 1.2E8
+jvm_memory_bytes_max{area="heap",} 1.5E9
+jvm_memory_bytes_init{area="heap",} 2.0E8
+jvm_memory_pool_bytes_used{pool="G1 Old Gen",} 1.4E8
+jvm_memory_pool_collection_used_bytes{pool="G1 Old Gen",} %(old)s
+jvm_memory_pool_collection_used_bytes{pool="G1 Eden Space",} 0.0
+jvm_memory_pool_allocated_bytes_total{pool="G1 Eden Space",} 5.0E9
+jvm_threads_current 120.0
+jvm_gc_collection_seconds_count{gc="G1 Young Generation",} 50.0
+jvm_gc_collection_seconds_sum{gc="G1 Young Generation",} 0.5
+jvm_gc_collection_seconds_count{gc="G1 Concurrent GC",} 14.0
+jvm_gc_collection_seconds_sum{gc="G1 Concurrent GC",} 0.2
+jvm_gc_collection_seconds_count{gc="G1 Old Generation",} 0.0
+jvm_gc_collection_seconds_sum{gc="G1 Old Generation",} 0.0
+process_resident_memory_bytes 5.0E8
+process_start_time_seconds 1000.0
+"""
+
+
+def g1(when, old):
+  return Sample.of(Metrics(G1 % dict(old=old), when))
+
+
+class G1Test(unittest.TestCase):
+  def test_g1_is_recognised_and_its_old_generation_read(self):
+    s = g1(5000, 1.3E8)
+    self.assertEqual(advisor.collector_of(s.gc_counts), "G1")
+    self.assertEqual(s.old_after_gc, 1.3E8)
+
+  def test_with_g1_the_lowest_old_generation_reading_is_used(self):
+    a = advisor.analyse(source(g1(5000, 1.36E8), g1(5300, 8.2E7), g1(5600, 1.3E8), limit=2048 * MiB), 75)
+    self.assertEqual(a.live, 8.2E7)
+    self.assertTrue(any("G1 collector" in n for n in a.notes))
+
 
 class AdviceTest(unittest.TestCase):
   def test_a_quiet_service_in_a_large_limit_gets_a_small_heap(self):
@@ -132,6 +187,24 @@ class ReportTest(unittest.TestCase):
     report = self.render(edge(5000), edge(5600))
     self.assertIn('JDK_JAVA_OPTIONS="-XX:InitialRAMPercentage=6.0 -XX:MaxRAMPercentage=16.0"', report)
     self.assertIn("in a 1024Mi limit", report)
+
+
+class MainTest(unittest.TestCase):
+  def test_a_saved_file_is_read_once_and_reported(self):
+    with tempfile.TemporaryDirectory() as d:
+      saved = Path(d) / "kwong-edge.prom"
+      saved.write_text(EDGE % dict(old=2.8E7, allocated=7.0E8, young_seconds=0.126, full=3.0, start=1000.0))
+      out = io.StringIO()
+      with redirect_stdout(out):
+        self.assertEqual(advisor.main(["--limit", "1Gi", "--json", str(saved)]), 0)
+    [a] = json.loads(out.getvalue())
+    self.assertEqual(a["name"], "kwong-edge")
+    self.assertEqual(a["samples"], 1)
+    self.assertTrue(a["jdk_java_options"].startswith("-XX:InitialRAMPercentage="))
+
+  def test_an_interval_of_zero_is_refused(self):
+    with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+      advisor.main(["--interval", "0", "http://edge:8701/metrics"])
 
 
 if __name__ == "__main__":

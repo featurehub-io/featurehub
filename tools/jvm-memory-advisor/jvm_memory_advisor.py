@@ -250,9 +250,15 @@ def analyse(source: Source, image_max_pct: float) -> Advice:
   if limit is None:
     limit, inferred = last.heap_max / (image_max_pct / 100), True
 
+  collector = collector_of(last.gc_counts.keys())
   lives = [x.old_after_gc for x in s if x.old_after_gc]
   live_upper_bound = not lives
-  live = max(lives) if lives else min((x.heap_used for x in s if x.heap_used), default=None)
+  if lives and collector == "G1":
+    # G1 updates the old generation's figure after young and mixed collections and at the end of marking, before most
+    # of its garbage is reclaimed, so every reading overstates what it keeps: the lowest is the closest
+    live = min(lives)
+  else:
+    live = max(lives) if lives else min((x.heap_used for x in s if x.heap_used), default=None)
 
   outsides = [o for o in (x.outside_heap() for x in s) if o is not None]
   # the allocated total only moves when the young generation is collected, so it is averaged over the window
@@ -271,7 +277,7 @@ def analyse(source: Source, image_max_pct: float) -> Advice:
   advice = Advice(
     name=source.name, location=source.location, samples=len(s), window_seconds=window,
     uptime_seconds=(last.when - last.start_time) if last.start_time and last.when else None,
-    jvm_version=last.jvm_version, collector=collector_of(last.gc_counts.keys()),
+    jvm_version=last.jvm_version, collector=collector,
     limit=limit, limit_inferred=inferred,
     current_initial_pct=pct(last.heap_init, limit) if last.heap_init else None,
     current_max_pct=pct(last.heap_max, limit),
@@ -315,6 +321,10 @@ def recommend(a: Advice, lives: List[float]) -> None:
   if a.gc_pause_fraction is not None and a.gc_pause_fraction > 0.05:
     w.append(f"it spent {a.gc_pause_fraction * 100:.1f}% of the time paused for garbage collection: its heap is too "
              f"small for what it does")
+  if a.collector == "G1" and not a.live_is_upper_bound:
+    n.append("the G1 collector reports the old generation before most of its garbage is reclaimed, so the data it keeps "
+             "is the lowest reading seen and may still be too high. A reading taken just after a full collection "
+             "(jcmd <pid> GC.run) is exact")
   if a.collector == "Serial":
     n.append("the JVM chose the Serial collector, which it does with fewer than 2 CPUs or under 1792MB of memory. "
              "It is efficient for small heaps but pauses the service for every collection")
@@ -414,14 +424,30 @@ def parse_size(text: str) -> float:
   if not m:
     raise argparse.ArgumentTypeError(f"not a memory size: {text} (e.g. 768Mi, 1Gi, 512m)")
   power = {"k": 1, "m": 2, "g": 3}.get((m.group(2) or " ")[0].lower(), 0)
-  return float(m.group(1)) * 1024 ** power
+  try:
+    size = float(m.group(1)) * 1024 ** power
+  except ValueError:
+    size = 0
+  if size <= 0:
+    raise argparse.ArgumentTypeError(f"not a memory size: {text} (e.g. 768Mi, 1Gi, 512m)")
+  return size
 
 
 def parse_duration(text: str) -> float:
   m = re.fullmatch(r'\s*([0-9.]+)\s*([smh]?)\s*', text)
   if not m:
     raise argparse.ArgumentTypeError(f"not a duration: {text} (e.g. 30s, 15m, 2h)")
-  return float(m.group(1)) * {"": 1, "s": 1, "m": 60, "h": 3600}[m.group(2)]
+  try:
+    return float(m.group(1)) * {"": 1, "s": 1, "m": 60, "h": 3600}[m.group(2)]
+  except ValueError:
+    raise argparse.ArgumentTypeError(f"not a duration: {text} (e.g. 30s, 15m, 2h)")
+
+
+def positive_duration(text: str) -> float:
+  seconds = parse_duration(text)
+  if seconds <= 0:
+    raise argparse.ArgumentTypeError(f"must be more than 0: {text}")
+  return seconds
 
 
 def size_or_exit(text: str, option: str) -> float:
@@ -440,6 +466,14 @@ def parse_sources(locations: List[str], limits: List[str]) -> List[Source]:
     sources.append(Source(name=name or (Path(rest).stem if not re.match(r'^https?://', rest) else
                                         re.sub(r'^https?://', "", rest).split("/")[0]) or f"source-{i + 1}",
                           location=rest))
+  # two sources with the same name (the same host:port, or the same file name) are told apart by a number
+  taken = set()
+  for s in sources:
+    base, n = s.name, 1
+    while s.name in taken:
+      n += 1
+      s.name = f"{base}-{n}"
+    taken.add(s.name)
   by_name = {s.name: s for s in sources}
   for limit in limits:
     name, _, size = limit.rpartition("=")
@@ -468,9 +502,9 @@ def main(argv=None) -> int:
                            f"(default {DEFAULT_IMAGE_MAX_PCT:g}, the FeatureHub image default)")
   parser.add_argument("--duration", type=parse_duration, default=parse_duration("10m"),
                       help="how long to read the endpoints for (default 10m; 0 for a single reading)")
-  parser.add_argument("--interval", type=parse_duration, default=parse_duration("30s"),
+  parser.add_argument("--interval", type=positive_duration, default=parse_duration("30s"),
                       help="how often to read them (default 30s)")
-  parser.add_argument("--timeout", type=parse_duration, default=parse_duration("10s"), help=argparse.SUPPRESS)
+  parser.add_argument("--timeout", type=positive_duration, default=parse_duration("10s"), help=argparse.SUPPRESS)
   parser.add_argument("--json", action="store_true", help="print the results as JSON")
   args = parser.parse_args(argv)
 
