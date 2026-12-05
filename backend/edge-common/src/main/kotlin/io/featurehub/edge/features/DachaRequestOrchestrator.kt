@@ -23,11 +23,25 @@ open class DachaRequestOrchestrator @Inject constructor(
 
   // a safety net: the most a request thread will wait for Dacha to answer before giving up. Dacha clients have their
   // own timeouts, so this only matters if a completion is lost, and then it stops the thread being blocked forever.
-  private val maxWaitMs = FallbackPropertyConfig.getConfig("edge.dacha.max-wait-ms", "30000").toLong()
+  // open so tests can shorten it without setting a system property that other specs would see
+  protected open val maxWaitMs: Long = configuredMaxWaitMs()
 
   companion object {
     val inflightGauge = Gauge.build("edge_get_inflight_requests", "Inflight GET request Counter").register()
     private val log: Logger = LoggerFactory.getLogger(DachaRequestOrchestrator::class.java)
+    private const val DEFAULT_MAX_WAIT_MS = 30000L
+
+    // a bad value falls back to the default rather than stopping Edge starting
+    private fun configuredMaxWaitMs(): Long {
+      val configured = FallbackPropertyConfig.getConfig("edge.dacha.max-wait-ms", DEFAULT_MAX_WAIT_MS.toString())
+      val parsed = configured.trim().toLongOrNull()
+      if (parsed == null || parsed <= 0) {
+        log.error("edge.dacha.max-wait-ms is `{}`, which is not a positive number of milliseconds - using {}",
+          configured, DEFAULT_MAX_WAIT_MS)
+        return DEFAULT_MAX_WAIT_MS
+      }
+      return parsed
+    }
   }
 
   override fun request(
@@ -60,13 +74,16 @@ open class DachaRequestOrchestrator @Inject constructor(
     try {
       return future.get(maxWaitMs, TimeUnit.MILLISECONDS)
     } catch (e: TimeoutException) {
-      log.error("gave up waiting {}ms for Dacha to respond for environments {}", maxWaitMs, keys.map { it.environmentId })
-      forget(keys, getters)
-      return notReady(keys)
+      // warn, not error: during a Dacha outage every request ends up here
+      log.warn("gave up waiting {}ms for Dacha to respond for environments {}", maxWaitMs, keys.map { it.environmentId })
+      return giveUp(future, keys, getters)
+    } catch (e: InterruptedException) {
+      Thread.currentThread().interrupt()
+      log.debug("interrupted waiting for Dacha to respond for environments {}", keys.map { it.environmentId })
+      return giveUp(future, keys, getters)
     } catch (e: Exception) {
       log.warn("failed waiting for Dacha to respond for environments {}", keys.map { it.environmentId }, e)
-      forget(keys, getters)
-      return notReady(keys)
+      return giveUp(future, keys, getters)
     } finally {
       inflightGauge.dec()
     }
@@ -90,6 +107,15 @@ open class DachaRequestOrchestrator @Inject constructor(
     etags: EtagStructureHolder
   ): FeatureRequestCompleteNotifier = FeatureRequestCollection(getters.size, featureTransformer, context, future, etags)
 
+
+  private fun giveUp(
+    future: CompletableFuture<List<FeatureRequestResponse>>, keys: List<KeyParts>, getters: List<FeatureRequester>
+  ): List<FeatureRequestResponse> {
+    // nobody is waiting on it any more, so a late answer has nowhere to go
+    future.cancel(false)
+    forget(keys, getters)
+    return notReady(keys)
+  }
 
   // a requester we gave up on may never complete, so stop handing it to new callers or they would all wait out the
   // timeout too; the next caller for the key starts a fresh request
