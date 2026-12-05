@@ -9,6 +9,7 @@ import io.featurehub.lifecycle.LifecycleListeners
 import io.featurehub.lifecycle.LifecycleStatus
 import io.featurehub.lifecycle.LifecycleTransition
 import io.featurehub.utils.FallbackPropertyConfig
+import io.prometheus.client.Gauge
 import org.glassfish.grizzly.http.server.ErrorPageGenerator
 import org.glassfish.grizzly.http.server.HttpHandlerChain
 import org.glassfish.grizzly.http.server.HttpHandlerRegistration
@@ -29,6 +30,15 @@ import java.util.concurrent.TimeUnit
 
 
 class FeatureHubJerseyHost(private val config: ResourceConfig) {
+  companion object {
+    // one per process: an application runs a host on its main port and another on its monitoring port
+    private val workerThreadsGauge: Gauge = Gauge.build(
+      "grizzly_worker_threads",
+      "Virtual threads Grizzly is running requests on, by listener port. Requests that have been suspended " +
+        "(SSE, async GET) are not counted once their resource method returns."
+    ).labelNames("port").register()
+  }
+
   private val log: Logger = LoggerFactory.getLogger(FeatureHubJerseyHost::class.java)
 
   @ConfigKey("server.port")
@@ -88,6 +98,11 @@ class FeatureHubJerseyHost(private val config: ResourceConfig) {
         .setInitialClassLoader(FeatureHubJerseyHost::class.java.classLoader)
     )
     listener.transport.workerThreadPool = workerPool
+
+    val portLabel = overridePort.toString()
+    workerThreadsGauge.setChild<Gauge>(object : Gauge.Child() {
+      override fun get(): Double = workerPool.size.toDouble()
+    }, portLabel)
 
     listener.registerAddOn(Http2AddOn())
 
@@ -173,6 +188,7 @@ class FeatureHubJerseyHost(private val config: ResourceConfig) {
           log.error("Failed to shutdown server in {} seconds", gracePeriod)
         } finally {
           workerPool.shutdown()
+          workerThreadsGauge.remove(portLabel)
         }
       }
     }

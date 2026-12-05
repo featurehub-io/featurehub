@@ -1,0 +1,69 @@
+package io.featurehub.jersey
+
+import io.prometheus.client.CollectorRegistry
+import jakarta.ws.rs.GET
+import jakarta.ws.rs.Path
+import org.glassfish.jersey.server.ResourceConfig
+import spock.lang.Specification
+import spock.util.concurrent.PollingConditions
+
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+class FeatureHubJerseyHostSpec extends Specification {
+  @Path("/info/kwong-pastry")
+  static class BlockingResource {
+    static CountDownLatch entered
+    static CountDownLatch release
+    static List<Boolean> virtual = new CopyOnWriteArrayList<>()
+
+    @GET
+    String bake() {
+      virtual.add(Thread.currentThread().isVirtual())
+      entered.countDown()
+      release.await(20, TimeUnit.SECONDS)
+      return "char-siu"
+    }
+  }
+
+  static int freePort() {
+    new ServerSocket(0).withCloseable { it.localPort }
+  }
+
+  static Double workerThreads(int port) {
+    CollectorRegistry.defaultRegistry.getSampleValue("grizzly_worker_threads",
+      ["port"] as String[], [port.toString()] as String[])
+  }
+
+  def "requests run on virtual threads and the gauge counts those in progress"() {
+    given: "a host serving a resource that holds each request until it is released"
+      def port = freePort()
+      BlockingResource.entered = new CountDownLatch(3)
+      BlockingResource.release = new CountDownLatch(1)
+      BlockingResource.virtual.clear()
+      new FeatureHubJerseyHost(new ResourceConfig(BlockingResource)).start(port)
+      def client = HttpClient.newHttpClient()
+      def request = HttpRequest.newBuilder(URI.create("http://localhost:${port}/info/kwong-pastry")).GET().build()
+      def conditions = new PollingConditions(timeout: 10)
+    when: "three requests are in progress"
+      List<CompletableFuture<HttpResponse<String>>> responses = (1..3).collect {
+        client.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+      }
+    then: "each runs on its own virtual thread and the gauge counts all three"
+      BlockingResource.entered.await(10, TimeUnit.SECONDS)
+      BlockingResource.virtual == [true, true, true]
+      workerThreads(port) == 3.0d
+    when: "they are released"
+      BlockingResource.release.countDown()
+    then: "they all complete and the gauge goes back to zero"
+      responses.every { it.get(10, TimeUnit.SECONDS).statusCode() == 200 && it.get().body() == "char-siu" }
+      conditions.eventually {
+        assert workerThreads(port) == 0.0d
+      }
+  }
+}
