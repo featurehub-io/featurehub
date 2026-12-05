@@ -27,7 +27,7 @@ jvm_memory_pool_allocated_bytes_total{pool="Eden Space",} %(allocated)s
 jvm_buffer_pool_used_bytes{pool="direct",} 1609365.0
 jvm_buffer_pool_used_bytes{pool="mapped",} 0.0
 jvm_threads_current 261.0
-jvm_gc_collection_seconds_count{gc="Copy",} 26.0
+jvm_gc_collection_seconds_count{gc="Copy",} %(young)s
 jvm_gc_collection_seconds_sum{gc="Copy",} %(young_seconds)s
 jvm_gc_collection_seconds_count{gc="MarkSweepCompact",} %(full)s
 jvm_gc_collection_seconds_sum{gc="MarkSweepCompact",} 0.124
@@ -37,9 +37,9 @@ process_start_time_seconds %(start)s
 """
 
 
-def edge(when, old=2.8E7, allocated=7.0E8, young_seconds=0.126, full=3.0, start=1000.0):
+def edge(when, old=2.8E7, allocated=7.0E8, young_seconds=0.126, full=3.0, start=1000.0, young=26.0):
   return Sample.of(Metrics(EDGE % dict(old=old, allocated=allocated, young_seconds=young_seconds, full=full,
-                                       start=start), when))
+                                       start=start, young=young), when))
 
 
 def source(*samples, limit=1024 * MiB):
@@ -130,7 +130,7 @@ class G1Test(unittest.TestCase):
 
 class AdviceTest(unittest.TestCase):
   def test_a_quiet_service_in_a_large_limit_gets_a_small_heap(self):
-    a = advisor.analyse(source(edge(5000), edge(5600, allocated=7.6E8)), 75)
+    a = advisor.analyse(source(edge(5000), edge(5600, allocated=7.6E8, young=30.0)), 75)
     self.assertEqual(a.heap_target, 160 * MiB)  # 27MB kept + 128MB, rounded up
     self.assertEqual(a.jdk_java_options, "-XX:InitialRAMPercentage=6.0 -XX:MaxRAMPercentage=16.0")
     self.assertIsNone(a.recommended_limit)
@@ -169,6 +169,76 @@ class AdviceTest(unittest.TestCase):
     self.assertTrue(any("restarted during the run" in w for w in a.warnings))
 
 
+# a Serial collector heap given 75% of 512Mi, as Mystery00's dacha (PR 1385): the heap's reported maximum leaves out one
+# of the two survivor spaces, so it is 13Mi less than the 384Mi it starts at
+SERIAL_512 = """
+jvm_memory_bytes_used{area="heap",} 1.0E8
+jvm_memory_bytes_committed{area="heap",} 4.02653184E8
+jvm_memory_bytes_committed{area="nonheap",} 1.2E8
+jvm_memory_bytes_max{area="heap",} 3.8928384E8
+jvm_memory_bytes_init{area="heap",} 4.02653184E8
+jvm_memory_pool_bytes_max{pool="Eden Space",} 1.07413504E8
+jvm_memory_pool_bytes_max{pool="Survivor Space",} 1.3369344E7
+jvm_memory_pool_bytes_max{pool="Tenured Gen",} 2.68435456E8
+jvm_memory_pool_collection_used_bytes{pool="Tenured Gen",} 1.8E7
+jvm_gc_collection_seconds_count{gc="Copy",} 3117.0
+jvm_gc_collection_seconds_count{gc="MarkSweepCompact",} 2.0
+process_resident_memory_bytes 3.4E8
+process_start_time_seconds 1000.0
+"""
+
+
+class TwoSurvivorTest(unittest.TestCase):
+  def test_the_survivor_space_left_out_of_the_heap_maximum_is_added_back(self):
+    a = advisor.analyse(source(Sample.of(Metrics(SERIAL_512, 9000.0)), limit=None), 75)
+    self.assertEqual(a.collector, "Serial")
+    self.assertEqual(a.heap_max, 384 * MiB)
+    self.assertAlmostEqual(a.limit / MiB, 512, delta=0.5)  # not the 495Mi from the reported maximum
+    self.assertEqual(a.current_max_pct, 75.0)
+    self.assertEqual(a.current_initial_pct, 75.0)
+
+  def test_g1_reports_the_whole_heap_so_nothing_is_added(self):
+    a = advisor.analyse(source(g1(9000.0, 1.0E8), limit=None), 75)
+    self.assertEqual(a.heap_max, g1(9000.0, 1.0E8).heap_max)
+
+
+class SmallestLimitTest(unittest.TestCase):
+  def test_measured_in_a_generous_limit_it_says_the_least_it_would_run_in(self):
+    # Mystery00's dacha: 17Mi kept, measured in 512Mi, gets 7%/32% there and would run in 384Mi
+    a = advisor.analyse(source(Sample.of(Metrics(SERIAL_512, 9000.0)), limit=512 * MiB), 75)
+    self.assertEqual(a.jdk_java_options, "-XX:InitialRAMPercentage=7.0 -XX:MaxRAMPercentage=32.0")
+    self.assertEqual(a.smallest_limit, 384 * MiB)
+    self.assertEqual(a.smallest_jdk_java_options, "-XX:InitialRAMPercentage=9.0 -XX:MaxRAMPercentage=42.0")
+
+  def test_the_report_shows_the_smallest_limit(self):
+    out = io.StringIO()
+    advisor.print_report([advisor.analyse(source(Sample.of(Metrics(SERIAL_512, 9000.0)), limit=512 * MiB), 75)], out)
+    self.assertIn("with the given data, it looks like you could use less memory, a 384Mi limit", out.getvalue())
+    self.assertIn('JDK_JAVA_OPTIONS="-XX:InitialRAMPercentage=9.0 -XX:MaxRAMPercentage=42.0"', out.getvalue())
+
+  def test_a_limit_it_needs_all_of_has_no_smaller_one(self):
+    a = advisor.analyse(source(edge(5000), limit=256 * MiB), 75)
+    self.assertIsNone(a.smallest_limit)
+
+
+class AllocationRateTest(unittest.TestCase):
+  def test_without_a_young_collection_in_the_run_the_rate_is_not_measured_rather_than_zero(self):
+    a = advisor.analyse(source(edge(5000), edge(5120)), 75)
+    self.assertEqual(a.young_collections_in_window, 0)
+    self.assertIsNone(a.alloc_rate)
+    self.assertTrue(any("no young collection during the run" in n for n in a.notes))
+
+  def test_a_rate_from_one_or_two_collections_is_called_rough(self):
+    a = advisor.analyse(source(edge(5000), edge(5120, allocated=8.0E8, young=27.0)), 75)
+    self.assertIsNotNone(a.alloc_rate)
+    self.assertTrue(any("only 1 young collection during" in n for n in a.notes))
+
+  def test_the_report_says_how_many_young_collections_the_rate_comes_from(self):
+    out = io.StringIO()
+    advisor.print_report([advisor.analyse(source(edge(5000), edge(5600, allocated=7.6E8, young=30.0)), 75)], out)
+    self.assertIn("(from 4 young collections during the run)", out.getvalue())
+
+
 class ReportTest(unittest.TestCase):
   def render(self, *samples):
     out = io.StringIO()
@@ -193,7 +263,7 @@ class MainTest(unittest.TestCase):
   def test_a_saved_file_is_read_once_and_reported(self):
     with tempfile.TemporaryDirectory() as d:
       saved = Path(d) / "kwong-edge.prom"
-      saved.write_text(EDGE % dict(old=2.8E7, allocated=7.0E8, young_seconds=0.126, full=3.0, start=1000.0))
+      saved.write_text(EDGE % dict(old=2.8E7, allocated=7.0E8, young_seconds=0.126, full=3.0, start=1000.0, young=26.0))
       out = io.StringIO()
       with redirect_stdout(out):
         self.assertEqual(advisor.main(["--limit", "1Gi", "--json", str(saved)]), 0)

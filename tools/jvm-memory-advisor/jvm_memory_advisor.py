@@ -31,6 +31,9 @@ DEFAULT_IMAGE_MAX_PCT = 75.0
 OLD_POOLS = {"Tenured Gen", "G1 Old Gen", "PS Old Gen", "ZGC Old Generation"}
 SINGLE_HEAP_POOLS = {"ZHeap", "Shenandoah"}  # collectors with one pool for the whole heap
 EDEN_POOLS = {"Eden Space", "G1 Eden Space", "PS Eden Space", "ZGC Young Generation"}
+# the Serial and Parallel collectors keep two survivor spaces, and the heap's reported maximum leaves one of them out
+SURVIVOR_POOLS = {"Survivor Space", "PS Survivor Space"}
+TWO_SURVIVOR_COLLECTORS = {"Serial", "Parallel"}
 
 # the collector each set of GC names belongs to
 COLLECTORS = [
@@ -98,6 +101,7 @@ class Sample:
   heap_committed: Optional[float]
   heap_max: Optional[float]
   heap_init: Optional[float]
+  survivor_max: Optional[float]  # one survivor space's maximum, for Serial and Parallel
   nonheap_committed: Optional[float]
   buffers: float
   old_after_gc: Optional[float]  # None until the old generation has been collected
@@ -120,6 +124,7 @@ class Sample:
       [p for p in old_names if p in SINGLE_HEAP_POOLS])
     allocated = [v for p, v in m.by_label("jvm_memory_pool_allocated_bytes_total", "pool").items() if p in EDEN_POOLS]
     info = [labels for labels, _ in m.values.get("jvm_info", [])]
+    survivors = [v for p, v in m.by_label("jvm_memory_pool_bytes_max", "pool").items() if p in SURVIVOR_POOLS and v > 0]
     return Sample(
       when=m.when,
       rss=m.get("process_resident_memory_bytes"),
@@ -127,6 +132,7 @@ class Sample:
       heap_committed=m.get("jvm_memory_bytes_committed", area="heap"),
       heap_max=m.get("jvm_memory_bytes_max", area="heap"),
       heap_init=m.get("jvm_memory_bytes_init", area="heap"),
+      survivor_max=survivors[0] if survivors else None,
       nonheap_committed=m.get("jvm_memory_bytes_committed", area="nonheap"),
       buffers=sum(m.by_label("jvm_buffer_pool_used_bytes", "pool").values()),
       old_after_gc=old_after if (old_after and old_collected) else None,
@@ -215,6 +221,7 @@ class Advice:
   gc_pause_fraction: Optional[float]
   old_collections: int
   young_collections: int
+  young_collections_in_window: Optional[int]
   threads_peak: Optional[float]
   heap_target: Optional[float] = None
   required_limit: Optional[float] = None
@@ -222,6 +229,9 @@ class Advice:
   initial_pct: Optional[float] = None
   max_pct: Optional[float] = None
   jdk_java_options: Optional[str] = None
+  # the least memory it would run in, and the options for that limit, when that is less than the limit it has
+  smallest_limit: Optional[float] = None
+  smallest_jdk_java_options: Optional[str] = None
   warnings: List[str] = field(default_factory=list)
   notes: List[str] = field(default_factory=list)
 
@@ -246,11 +256,18 @@ def analyse(source: Source, image_max_pct: float) -> Advice:
     s = [x for x in s if x.start_time == current]
   first, last = s[0], s[-1]
   window = (last.when - first.when) if last.when is not None else 0
+  collector = collector_of(last.gc_counts.keys())
+
+  # what MaxRAMPercentage gave the heap. With Serial and Parallel the reported maximum leaves out one of the two
+  # survivor spaces, so it is a little less, and less than the heap's starting size when that is close to the maximum
+  heap_max = last.heap_max
+  if collector in TWO_SURVIVOR_COLLECTORS and last.survivor_max:
+    heap_max += last.survivor_max
+
   limit, inferred = source.limit, False
   if limit is None:
-    limit, inferred = last.heap_max / (image_max_pct / 100), True
+    limit, inferred = heap_max / (image_max_pct / 100), True
 
-  collector = collector_of(last.gc_counts.keys())
   lives = [x.old_after_gc for x in s if x.old_after_gc]
   live_upper_bound = not lives
   if lives and collector == "G1":
@@ -261,9 +278,15 @@ def analyse(source: Source, image_max_pct: float) -> Advice:
     live = max(lives) if lives else min((x.heap_used for x in s if x.heap_used), default=None)
 
   outsides = [o for o in (x.outside_heap() for x in s) if o is not None]
-  # the allocated total only moves when the young generation is collected, so it is averaged over the window
+  young_in_window = None
+  if window > 0:
+    young_in_window = int(sum(v - first.gc_counts.get(g, 0) for g, v in last.gc_counts.items()
+                              if g not in OLD_COLLECTIONS))
+  # the allocated total only moves when the young generation is collected, so it is averaged over the window, and
+  # can't be measured at all if there was no young collection in it
   alloc_rate = None
-  if window > 0 and first.allocated is not None and last.allocated is not None and last.allocated >= first.allocated:
+  if window > 0 and young_in_window and first.allocated is not None and last.allocated is not None \
+      and last.allocated >= first.allocated:
     alloc_rate = (last.allocated - first.allocated) / window
 
   pause_fraction = None
@@ -280,15 +303,16 @@ def analyse(source: Source, image_max_pct: float) -> Advice:
     jvm_version=last.jvm_version, collector=collector,
     limit=limit, limit_inferred=inferred,
     current_initial_pct=pct(last.heap_init, limit) if last.heap_init else None,
-    current_max_pct=pct(last.heap_max, limit),
+    current_max_pct=pct(heap_max, limit),
     rss_peak=max((x.rss for x in s if x.rss is not None), default=None),
     heap_used_peak=max((x.heap_used for x in s if x.heap_used is not None), default=None),
-    heap_max=last.heap_max, heap_init=last.heap_init, live=live, live_is_upper_bound=live_upper_bound,
+    heap_max=heap_max, heap_init=last.heap_init, live=live, live_is_upper_bound=live_upper_bound,
     outside_heap=max(outsides) if outsides else None,
     alloc_rate=alloc_rate,
     gc_pause_fraction=pause_fraction,
     old_collections=int(sum(v for g, v in last.gc_counts.items() if g in OLD_COLLECTIONS)),
     young_collections=int(sum(v for g, v in last.gc_counts.items() if g not in OLD_COLLECTIONS)),
+    young_collections_in_window=young_in_window,
     threads_peak=max((x.threads for x in s if x.threads is not None), default=None),
   )
   advice.warnings.extend(restarted)
@@ -312,6 +336,13 @@ def recommend(a: Advice, lives: List[float]) -> None:
   if a.samples == 1:
     n.append("this is a single reading: run it against the endpoint with --duration over a busy period to see peaks, "
              "the allocation rate and time spent collecting")
+  if a.young_collections_in_window == 0:
+    n.append("there was no young collection during the run, so the allocation rate could not be measured: the JVM "
+             "only counts allocations when it collects the young generation. Run it for longer, through a busy period")
+  elif a.young_collections_in_window is not None and a.young_collections_in_window < 3:
+    n.append(f"the allocation rate comes from only {a.young_collections_in_window} young "
+             f"collection{'s' if a.young_collections_in_window > 1 else ''} during the run, so it is rough: run it "
+             f"for longer to settle it")
   if len(lives) >= 3 and lives[-1] > lives[0] * 1.2 and all(b >= x for x, b in zip(lives, lives[1:])):
     w.append(f"the data it keeps grew from {mib(lives[0])} to {mib(lives[-1])} over the window, and never fell: "
              f"if that continues it is a leak, or a cache still filling")
@@ -346,17 +377,28 @@ def recommend(a: Advice, lives: List[float]) -> None:
   if a.required_limit > limit:
     w.append(f"{mib(limit)} is too small: it needs at least {mib(a.required_limit)}")
     limit = a.recommended_limit = a.required_limit
-  elif a.required_limit <= limit * 0.6:
-    n.append(f"it would run in {mib(a.required_limit)}, if you want to give it less than {mib(limit)}")
 
-  a.max_pct = min(math.ceil(a.heap_target / limit * 100), 90)
-  # start the heap big enough for the data it keeps twice over, so it does not grow through startup
-  a.initial_pct = min(max(math.ceil(2 * a.live / limit * 100), 5), a.max_pct)
-  a.jdk_java_options = f"-XX:InitialRAMPercentage={a.initial_pct:.1f} -XX:MaxRAMPercentage={a.max_pct:.1f}"
+  a.initial_pct, a.max_pct = percentages(a, limit)
+  a.jdk_java_options = options(a.initial_pct, a.max_pct)
+  if a.required_limit < limit:
+    # measured in a generous limit, this is what to move down to: the heap it needs and room for the rest
+    a.smallest_limit = a.required_limit
+    a.smallest_jdk_java_options = options(*percentages(a, a.required_limit))
   safe = (limit - a.outside_heap * OUTSIDE_HEAP_SAFETY) / limit * 100
   if safe > a.max_pct + 5:
     n.append(f"MaxRAMPercentage can go up to {math.floor(safe)}% in {mib(limit)} if it needs more heap later, "
              f"leaving room for the memory outside the heap")
+
+
+def percentages(a: Advice, limit: float) -> Tuple[float, float]:
+  max_pct = min(math.ceil(a.heap_target / limit * 100), 90)
+  # start the heap big enough for the data it keeps twice over, so it does not grow through startup
+  initial_pct = min(max(math.ceil(2 * a.live / limit * 100), 5), max_pct)
+  return initial_pct, max_pct
+
+
+def options(initial_pct: float, max_pct: float) -> str:
+  return f"-XX:InitialRAMPercentage={initial_pct:.1f} -XX:MaxRAMPercentage={max_pct:.1f}"
 
 
 # ---------------------------------------------------------------------------------------------------------------- output
@@ -395,7 +437,9 @@ def print_report(advice: List[Advice], out=sys.stdout) -> None:
       ("data it keeps" + (" (upper bound)" if a.live_is_upper_bound else ""), mib(a.live)
        + "  (the old generation after collection)"),
       ("memory outside the heap", mib(a.outside_heap) + "  (classes, compiled code, threads, buffers, the JVM itself)"),
-      ("allocation rate, average", "-" if a.alloc_rate is None else f"{a.alloc_rate / MiB:.2f}Mi/s"),
+      ("allocation rate, average", ("-" if a.alloc_rate is None else f"{a.alloc_rate / MiB:.2f}Mi/s") + (
+        "" if a.young_collections_in_window is None
+        else f"  (from {a.young_collections_in_window} young collections during the run)")),
       ("collections", f"{a.young_collections} young, {a.old_collections} old"
        + ("" if a.gc_pause_fraction is None else f", paused {a.gc_pause_fraction * 100:.2f}% of the time")),
       ("threads, peak", "-" if a.threads_peak is None else f"{a.threads_peak:.0f}"),
@@ -409,6 +453,9 @@ def print_report(advice: List[Advice], out=sys.stdout) -> None:
       p(f"   recommended: a heap of up to {mib(a.heap_target)} in a {mib(limit)} limit"
         + (" (raise the limit)" if a.recommended_limit else ""))
       p(f"     JDK_JAVA_OPTIONS=\"{a.jdk_java_options}\"")
+      if a.smallest_limit:
+        p(f"   with the given data, it looks like you could use less memory, a {mib(a.smallest_limit)} limit")
+        p(f"     JDK_JAVA_OPTIONS=\"{a.smallest_jdk_java_options}\"")
       p("")
     for warning in a.warnings:
       p(f"   WARNING: {warning}")

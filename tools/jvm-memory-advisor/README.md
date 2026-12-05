@@ -4,6 +4,11 @@ Reads the `/metrics` endpoint of FeatureHub servers (party-server, Management Re
 time, and recommends a container memory limit and heap settings for each, as a `JDK_JAVA_OPTIONS` line. It works for any
 JVM exporting the Prometheus `simpleclient_hotspot` metrics.
 
+It is meant for sizing from the top down: give a server more memory than it needs, let it run through real traffic,
+measure it with this, then move it down to the smallest limit it reports. The
+[Memory and heap sizing](https://docs.featurehub.io/featurehub/latest/metrics.html#_memory_and_heap_sizing) docs walk
+through it, with an example.
+
 It needs Python 3.8 or later and nothing else.
 
 ```sh
@@ -19,7 +24,9 @@ python3 jvm_memory_advisor.py --limit 512Mi saved-dacha.prom
 ```
 
 In Kubernetes, port-forward to each pod's metrics port first, for example
-`kubectl port-forward deploy/featurehub-edge 8702:8701`. Without Python installed:
+`kubectl port-forward deploy/featurehub-edge 8702:8701`. The metrics port is `monitor.port`: the images and the Helm
+chart default it to 8701 for every server (8279 for a Dacha image run on its own), but installs often change it, so
+check your deployment's `monitor.port` or container ports. Without Python installed:
 
 ```sh
 docker run --rm -it --network host -v "$PWD":/advisor:ro python:3-alpine \
@@ -33,7 +40,8 @@ docker run --rm -it --network host -v "$PWD":/advisor:ro python:3-alpine \
   default). Give the limit if you know it. A source is named by `NAME=`, or else by its host and port (or file name);
   two sources with the same name become `NAME`, `NAME-2` and so on.
 - `--duration` (default `10m`) and `--interval` (default `30s`): how long to read the endpoints for and how often. Use
-  `--duration 0` for a single reading.
+  `--duration 0` for a single reading. 30 minutes or more is better than the default for a quiet server: see the
+  allocation rate below.
 - `--json`: the results as JSON, for scripts.
 
 ## What it reports
@@ -42,7 +50,8 @@ docker run --rm -it --network host -v "$PWD":/advisor:ro python:3-alpine \
 |---|---|
 | data it keeps | the old generation after its last collection (`jvm_memory_pool_collection_used_bytes`), the peak over the run: what the service needs to hold whatever happens. The G1 collector updates this figure before it has reclaimed most of the old generation's garbage, so with G1 the lowest reading is used, and it may still be too high |
 | memory outside the heap | the larger of the resident memory less the committed heap, and the JVM's non-heap memory + buffers + 256KB per thread + 32MB for the JVM itself |
-| allocation rate | the young generation's allocations, averaged over the run |
+| allocation rate | the young generation's allocations, averaged over the run. The JVM only counts them when it collects the young generation, so a run with no young collection can't measure it (the report shows `-` and says so, rather than 0), and one with only one or two gives a rough figure. The report shows how many young collections it comes from |
+| current heap | the heap's starting size and maximum, and the percentages of the limit they are. With the Serial and Parallel collectors the reported maximum leaves out one of the young generation's two survivor spaces, so the advisor adds it back: otherwise the maximum reads less than the starting size, and a limit worked out from it comes out too small |
 | paused | the share of the run spent in garbage collection pauses |
 
 ## How it decides
@@ -51,7 +60,9 @@ docker run --rm -it --network host -v "$PWD":/advisor:ro python:3-alpine \
   faster than every 2 seconds at the allocation rate, it gets more. If the service spent over 5% of the run paused for
   collection, half as much again.
 - **Memory limit**: the heap maximum, plus a quarter more than the memory outside the heap, rounded up to 64MB. If the
-  limit you gave is smaller, it says so and recommends this instead.
+  limit you gave is smaller, it says so and recommends this instead. If it is larger, the report also says it looks
+  like you could use less memory, and gives this limit with the `JDK_JAVA_OPTIONS` for it: the least the server would
+  run in.
 - **`MaxRAMPercentage`**: the heap maximum as a share of the limit.
 - **`InitialRAMPercentage`**: twice the data it keeps, at least 5%. The JVM commits the heap at its starting size and
   rarely gives heap memory back, so a high starting point makes the container look full whatever the service is doing.
@@ -70,8 +81,19 @@ while.
 
 ## Using the result
 
-FeatureHub images set their heap defaults in `JDK_JAVA_OPTIONS`, so setting it on the container replaces the defaults
-without a new image:
+The report ends with two choices: the options for the limit you gave, if you only want to change the heap settings,
+and, when the server would run in less, the smallest limit with the options for it, if you want to change the memory
+as well:
+
+```text
+   recommended: a heap of up to 160Mi in a 512Mi limit
+     JDK_JAVA_OPTIONS="-XX:InitialRAMPercentage=7.0 -XX:MaxRAMPercentage=32.0"
+   with the given data, it looks like you could use less memory, a 384Mi limit
+     JDK_JAVA_OPTIONS="-XX:InitialRAMPercentage=9.0 -XX:MaxRAMPercentage=42.0"
+```
+
+The percentages are shares of the limit, so change the limit and the options together. FeatureHub images set their
+heap defaults in `JDK_JAVA_OPTIONS`, so setting it on the container replaces the defaults without a new image:
 
 ```yaml
 env:
