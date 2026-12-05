@@ -23,10 +23,11 @@ import jakarta.ws.rs.core.MediaType;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
@@ -36,7 +37,8 @@ public class TimedBucketClientConnection implements ClientConnection {
   private static final Logger log = LoggerFactory.getLogger(TimedBucketClientConnection.class);
   @NotNull protected final EventOutputHolder output;
   @NotNull protected final KeyParts apiKey;
-  private final Map<UUID, EjectHandler> handlers = new HashMap<>();
+  // registered from request, listener and bucket timer threads, and closing can now come from Grizzly's own thread
+  private final Map<UUID, EjectHandler> handlers = new ConcurrentHashMap<>();
   protected final String extraContext;
   protected boolean allowExtendedProperties = false;
   @NotNull protected final BucketService bucketService;
@@ -146,31 +148,32 @@ public class TimedBucketClientConnection implements ClientConnection {
       try {
         output.write(name.toString(), MediaType.TEXT_PLAIN_TYPE, etags, data);
       } catch (IOException e) {
-        log.error("failed to write connection", e);
+        // the client has gone away - an everyday event, not an error
+        log.debug("failed to write connection", e);
         close(false);
       }
     } else {
-      notifyHandlersThatTheConnectionHasClosed();
+      close(false);
     }
   }
 
-  private boolean notifiedClosed = false;
+  private final AtomicBoolean closed = new AtomicBoolean(false);
 
   private void notifyHandlersThatTheConnectionHasClosed() {
     // tell them we are shutting down even if they told us to shut them down
-    if (!notifiedClosed) {
-      notifiedClosed = true;
-
-      handlers.values().parallelStream().forEach(e -> e.eject(this));
-
-      timer.observeDuration();
-    }
+    handlers.values().parallelStream().forEach(e -> e.eject(this));
   }
 
   @Override
   public UUID registerEjection(EjectHandler handler) {
     UUID id = UUID.randomUUID();
     this.handlers.put(id, handler);
+
+    // registered after we closed (e.g. the client went away while we were waiting on Dacha), so it would never be told
+    if (closed.get() && handlers.remove(id) != null) {
+      handler.eject(this);
+    }
+
     return id;
   }
 
@@ -181,6 +184,12 @@ public class TimedBucketClientConnection implements ClientConnection {
 
   @Override
   public void close(boolean sayBye) {
+    // close can be called from several places (the bucket timers, a failed write, the client disconnecting), only the
+    // first one counts
+    if (!closed.compareAndSet(false, true)) {
+      return;
+    }
+
     if (timer != null) {
       timer.observeDuration();
       sseGauge.dec();

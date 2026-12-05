@@ -319,6 +319,9 @@ decodes it and sends it down via NATs and releases.
 don't go stale. This was previously named `maxSlots` and a valid in that field is recognized.
 - `edge.dacha.delay-slots` (10) - if Dacha is unavailable because it does not have a full cache, it will reject the request. For SSE, this creates a sliding window of a random delay in seconds, meaning a connection will be dropped in 1-10 seconds (by default). This is designed
 to prevent reconnect storms as infrastructure is restarted.
+- `edge.dacha.max-wait-ms` (30000) - the longest Edge waits for Dacha to answer a request for features, for both
+SSE and GET requests. It is a safety net: if it passes, the request is treated as if Dacha is not ready, so GET returns a 503 and SSE
+drops the connection after the `edge.dacha.delay-slots` delay so the SDK reconnects.
 - `edge.sse.heartbeat-period` (0) - if defined, Edge will attempt to send heartbeat signals down the SSE connection for the duration of the
 connection while it is alive. If you set `edge.sse.drop-after-seconds` to 0, then the SSE connection will stay open, sending heartbeat
 signals until the remote system drops the connection. This allows the heartbeat to be used as well as or instead of kicking SSE connections
