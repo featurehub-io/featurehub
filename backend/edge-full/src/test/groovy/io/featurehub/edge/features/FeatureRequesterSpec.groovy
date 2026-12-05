@@ -75,10 +75,11 @@ class FeatureRequesterSpec extends Specification {
   }
 
   def "if Dacha never answers, the caller gives up and is told Dacha is not ready rather than waiting forever"() {
-    given: "a short maximum wait"
-      System.setProperty("edge.dacha.max-wait-ms", "50")
-    and: "an orchestrator whose requests never complete"
+    given: "an orchestrator whose requests never complete"
       def orch = new DachaRequestOrchestrator(Mock(FeatureTransformer), Mock(DachaClientServiceRegistry), Mock(EdgeConcurrentRequestPool)) {
+        @Override
+        protected long getMaxWaitMs() { 50 }
+
         @Override
         protected FeatureRequester createInflightRequest(@NotNull KeyParts key) {
           return inflightRequest
@@ -92,17 +93,16 @@ class FeatureRequesterSpec extends Specification {
       result.collect { it.success } == [FeatureRequestSuccess.DACHA_NOT_READY, FeatureRequestSuccess.DACHA_NOT_READY]
       result.collect { it.key } == keys
       result.collect { it.environment.id } == keys.collect { it.environmentId }
-    cleanup:
-      System.clearProperty("edge.dacha.max-wait-ms")
   }
 
   def "a requester that timed out is forgotten so the next caller starts a fresh request"() {
-    given: "a short maximum wait"
-      System.setProperty("edge.dacha.max-wait-ms", "50")
-    and: "an orchestrator whose requests never complete, counting the requesters it makes"
+    given: "an orchestrator whose requests never complete, counting the requesters it makes"
       def requesters = [Mock(FeatureRequester), Mock(FeatureRequester), Mock(FeatureRequester)]
       def made = []
       def orch = new DachaRequestOrchestrator(Mock(FeatureTransformer), Mock(DachaClientServiceRegistry), Mock(EdgeConcurrentRequestPool)) {
+        @Override
+        protected long getMaxWaitMs() { 50 }
+
         @Override
         protected FeatureRequester createInflightRequest(@NotNull KeyParts key) {
           def requester = requesters[made.size()]
@@ -129,7 +129,5 @@ class FeatureRequesterSpec extends Specification {
       orch.request(keys, context, etags)
     then: "the late completion did not remove the second requester"
       made.size() == 2
-    cleanup:
-      System.clearProperty("edge.dacha.max-wait-ms")
   }
 }

@@ -7,10 +7,13 @@ import org.glassfish.grizzly.ICloseType
 import org.glassfish.grizzly.IOEvent
 import org.glassfish.grizzly.http.Protocol
 import org.glassfish.grizzly.http.server.Request
+import io.featurehub.utils.FallbackPropertyConfig
 import org.glassfish.jersey.internal.inject.InjectionManager
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
-import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Closes our side of an SSE stream as soon as the client disconnects.
@@ -27,14 +30,24 @@ interface ClientDisconnectWatcher {
   fun watch(client: ClientConnection)
 }
 
-class GrizzlyClientDisconnectWatcher(private val injectionManager: InjectionManager) : ClientDisconnectWatcher {
+class GrizzlyClientDisconnectWatcher @JvmOverloads constructor(
+  private val injectionManager: InjectionManager,
+  private val closeExecutor: ExecutorService = sharedCloseExecutor
+) : ClientDisconnectWatcher {
   override fun watch(client: ClientConnection) {
     val request = currentRequest() ?: return
     val connection: Connection<*> = request.context?.connection ?: return
 
     val listener = CloseListener<Closeable, ICloseType> { _, _ ->
-      // this is Grizzly's selector thread, so don't do our closing work on it
-      CompletableFuture.runAsync { client.close(false) }
+      // this is Grizzly's selector thread, so don't do our closing work on it. A pool of our own rather than the
+      // common pool: a mass disconnect queues here rather than starving everything else that uses the common pool
+      closeExecutor.execute {
+        try {
+          client.close(false)
+        } catch (e: Exception) {
+          log.warn("failed to close connection for environment {} after the client went away", client.environmentId, e)
+        }
+      }
     }
 
     // add the listener before registering its removal: if the client has already closed (e.g. a fast NO_SUCH_KEY
@@ -63,5 +76,14 @@ class GrizzlyClientDisconnectWatcher(private val injectionManager: InjectionMana
 
   companion object {
     private val log: Logger = LoggerFactory.getLogger(GrizzlyClientDisconnectWatcher::class.java)
+
+    private val sharedCloseExecutor: ExecutorService by lazy {
+      val count = AtomicInteger()
+      Executors.newFixedThreadPool(
+        FallbackPropertyConfig.getConfig("edge.sse.disconnect-pool-size", "4").trim().toIntOrNull()?.coerceAtLeast(1) ?: 4
+      ) { r ->
+        Thread(r, "edge-sse-disconnect-${count.incrementAndGet()}").apply { isDaemon = true }
+      }
+    }
   }
 }
