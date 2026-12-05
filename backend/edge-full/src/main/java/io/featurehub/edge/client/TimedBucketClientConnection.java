@@ -161,8 +161,9 @@ public class TimedBucketClientConnection implements ClientConnection {
 
   private void notifyHandlersThatTheConnectionHasClosed() {
     // tell them we are shutting down even if they told us to shut them down. Each handler is removed as it is ejected
-    // so one registered while we are closing is ejected exactly once, either here or by registerEjection
-    new ArrayList<>(handlers.keySet()).parallelStream().forEach(id -> {
+    // so one registered while we are closing is ejected exactly once, either here or by registerEjection. There are
+    // only ever a couple, so this isn't worth the common pool a parallel stream would use
+    new ArrayList<>(handlers.keySet()).forEach(id -> {
       EjectHandler handler = handlers.remove(id);
       if (handler != null) {
         handler.eject(this);

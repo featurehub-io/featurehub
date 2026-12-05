@@ -321,7 +321,12 @@ don't go stale. This was previously named `maxSlots` and a valid in that field i
 to prevent reconnect storms as infrastructure is restarted.
 - `edge.dacha.max-wait-ms` (30000) - the longest Edge waits for Dacha to answer a request for features, for both
 SSE and GET requests. It is a safety net: if it passes, the request is treated as if Dacha is not ready, so GET returns a 503 and SSE
-drops the connection after the `edge.dacha.delay-slots` delay so the SDK reconnects.
+drops the connection after the `edge.dacha.delay-slots` delay so the SDK reconnects. While Dacha isn't answering at all,
+each new SSE connection holds one of the `listen.pool-size` threads for this long, so Edge can only take on about
+`listen.pool-size` new SSE connections every `edge.dacha.max-wait-ms` (by default, 10 every 30 seconds). Lower it if you
+need Edge to recover faster from a Dacha outage. A value that isn't a positive number is ignored, and the default is used.
+- `edge.sse.disconnect-pool-size` (4) - the number of threads Edge uses to clean up SSE connections whose clients have
+gone away.
 - `edge.sse.heartbeat-period` (0) - if defined, Edge will attempt to send heartbeat signals down the SSE connection for the duration of the
 connection while it is alive. If you set `edge.sse.drop-after-seconds` to 0, then the SSE connection will stay open, sending heartbeat
 signals until the remote system drops the connection. This allows the heartbeat to be used as well as or instead of kicking SSE connections
