@@ -4,10 +4,16 @@ import io.featurehub.dacha.api.DachaClientServiceRegistry
 import io.featurehub.edge.FeatureTransformer
 import io.featurehub.edge.KeyParts
 import io.featurehub.edge.strategies.ClientContext
+import io.featurehub.sse.model.FeatureEnvironmentCollection
+import io.featurehub.utils.FallbackPropertyConfig
 import io.prometheus.client.Gauge
 import jakarta.inject.Inject
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 open class DachaRequestOrchestrator @Inject constructor(
   private val featureTransformer: FeatureTransformer, private val dachaApi: DachaClientServiceRegistry,
@@ -15,8 +21,13 @@ open class DachaRequestOrchestrator @Inject constructor(
 ) : DachaFeatureRequestSubmitter {
   private val getMap = ConcurrentHashMap<KeyParts, FeatureRequester>()
 
+  // a safety net: the most a request thread will wait for Dacha to answer before giving up. Dacha clients have their
+  // own timeouts, so this only matters if a completion is lost, and then it stops the thread being blocked forever.
+  private val maxWaitMs = FallbackPropertyConfig.getConfig("edge.dacha.max-wait-ms", "30000").toLong()
+
   companion object {
     val inflightGauge = Gauge.build("edge_get_inflight_requests", "Inflight GET request Counter").register()
+    private val log: Logger = LoggerFactory.getLogger(DachaRequestOrchestrator::class.java)
   }
 
   override fun request(
@@ -47,13 +58,25 @@ open class DachaRequestOrchestrator @Inject constructor(
     getters.forEach { getter -> getter.add(action) }
 
     try {
-      return future.get()
+      return future.get(maxWaitMs, TimeUnit.MILLISECONDS)
+    } catch (e: TimeoutException) {
+      log.error("gave up waiting {}ms for Dacha to respond for environments {}", maxWaitMs, keys.map { it.environmentId })
+      return notReady(keys)
     } catch (e: Exception) {
-      return listOf()
+      log.warn("failed waiting for Dacha to respond for environments {}", keys.map { it.environmentId }, e)
+      return notReady(keys)
     } finally {
       inflightGauge.dec()
     }
   }
+
+  // one response per key so callers can always rely on the list matching the keys they asked for; GET turns this
+  // into a 503 and SSE drops the client after a short random delay so it reconnects
+  private fun notReady(keys: List<KeyParts>): List<FeatureRequestResponse> =
+    keys.map { key ->
+      FeatureRequestResponse(FeatureEnvironmentCollection().id(key.environmentId),
+        FeatureRequestSuccess.DACHA_NOT_READY, key, "", null, false)
+    }
 
   protected open fun createInflightRequest(key: KeyParts): FeatureRequester =
     FeatureRequesterSource(dachaApi.getApiKeyService(key.cacheName), key, executor, this)
