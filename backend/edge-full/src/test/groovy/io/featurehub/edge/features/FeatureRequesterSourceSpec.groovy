@@ -101,4 +101,64 @@ class FeatureRequesterSourceSpec extends Specification {
       service.notifyListener.size() == 0
 
   }
+
+  def "a caller that picks up the requester after it has completed is told straight away, not left waiting"() {
+    given: "i have a key"
+      def key = new KeyParts("default", UUID.randomUUID(), "lingling-kwong")
+    and: "a service whose executor we run by hand"
+      Runnable task = null
+      executor = Mock(EdgeConcurrentRequestPool) {
+        1 * execute(_) >> { Runnable r -> task = r }
+      }
+      def service = new FeatureRequesterSource(api, key, executor, submitter)
+      def first = Mock(FeatureRequestCompleteNotifier)
+      def late = Mock(FeatureRequestCompleteNotifier)
+    and: "the first caller starts the request and it completes"
+      service.add(first)
+      task.run()
+    when: "a caller that got this requester before it was dropped adds itself afterwards"
+      service.add(late)
+    then: "it is completed immediately with the same result and no new request is made"
+      1 * late.complete(service)
+      0 * executor.execute(_)
+      service.notifyListener.isEmpty()
+  }
+
+  def "a notifier that throws does not stop the other notifiers being completed"() {
+    given: "i have a key"
+      def key = new KeyParts("default", UUID.randomUUID(), "ormkorn")
+    and:
+      def service = new FeatureRequesterSource(api, key, executor, submitter)
+      def broken = Mock(FeatureRequestCompleteNotifier)
+      def fine = Mock(FeatureRequestCompleteNotifier)
+    when:
+      service.add(broken)
+      service.add(fine)
+    then:
+      1 * executor.execute({ Runnable task -> task.run() })
+      1 * broken.complete(service) >> { throw new RuntimeException("kwong pastry burnt") }
+      1 * fine.complete(service)
+  }
+
+  def "notifiers added concurrently with completion are all completed exactly once"() {
+    given: "a real executor so completion races the callers"
+      def pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+      def realExecutor = new EdgeConcurrentRequestPool() {
+        void execute(Runnable task) { pool.execute(task) }
+      }
+    and: "a counter of completions"
+      def completions = new java.util.concurrent.atomic.AtomicInteger()
+      def notifier = new FeatureRequestCompleteNotifier() {
+        void complete(FeatureRequester r) { completions.incrementAndGet() }
+      }
+    when: "many callers add to the same requester while it completes"
+      def key = new KeyParts("default", UUID.randomUUID(), "sethratanapong")
+      def service = new FeatureRequesterSource(api, key, realExecutor, submitter)
+      def callers = (1..2000).collect { pool.submit({ service.add(notifier) } as Runnable) }
+      callers.each { it.get() }
+      pool.shutdown()
+      pool.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)
+    then: "every caller was completed"
+      completions.get() == 2000
+  }
 }

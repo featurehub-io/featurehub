@@ -73,4 +73,26 @@ class FeatureRequesterSpec extends Specification {
       result.collect({ it.environment }) == envs
 
   }
+
+  def "if Dacha never answers, the caller gives up and is told Dacha is not ready rather than waiting forever"() {
+    given: "a short maximum wait"
+      System.setProperty("edge.dacha.max-wait-ms", "50")
+    and: "an orchestrator whose requests never complete"
+      def orch = new DachaRequestOrchestrator(Mock(FeatureTransformer), Mock(DachaClientServiceRegistry), Mock(EdgeConcurrentRequestPool)) {
+        @Override
+        protected FeatureRequester createInflightRequest(@NotNull KeyParts key) {
+          return inflightRequest
+        }
+      }
+    and: "two keys"
+      def keys = [new KeyParts("default", UUID.randomUUID(), "chago"), new KeyParts("default", UUID.randomUUID(), "fiona")]
+    when:
+      def result = orch.request(keys, new ClientContext(false), new EtagStructureHolder([:], "", false))
+    then: "there is one not-ready answer per key"
+      result.collect { it.success } == [FeatureRequestSuccess.DACHA_NOT_READY, FeatureRequestSuccess.DACHA_NOT_READY]
+      result.collect { it.key } == keys
+      result.collect { it.environment.id } == keys.collect { it.environmentId }
+    cleanup:
+      System.clearProperty("edge.dacha.max-wait-ms")
+  }
 }
