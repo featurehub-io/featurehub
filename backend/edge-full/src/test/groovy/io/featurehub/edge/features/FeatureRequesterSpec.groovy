@@ -95,4 +95,41 @@ class FeatureRequesterSpec extends Specification {
     cleanup:
       System.clearProperty("edge.dacha.max-wait-ms")
   }
+
+  def "a requester that timed out is forgotten so the next caller starts a fresh request"() {
+    given: "a short maximum wait"
+      System.setProperty("edge.dacha.max-wait-ms", "50")
+    and: "an orchestrator whose requests never complete, counting the requesters it makes"
+      def requesters = [Mock(FeatureRequester), Mock(FeatureRequester), Mock(FeatureRequester)]
+      def made = []
+      def orch = new DachaRequestOrchestrator(Mock(FeatureTransformer), Mock(DachaClientServiceRegistry), Mock(EdgeConcurrentRequestPool)) {
+        @Override
+        protected FeatureRequester createInflightRequest(@NotNull KeyParts key) {
+          def requester = requesters[made.size()]
+          made << requester
+          return requester
+        }
+      }
+      def keys = [new KeyParts("default", UUID.randomUUID(), "always-wonder")]
+      def context = new ClientContext(false)
+      def etags = new EtagStructureHolder([:], "", false)
+    when: "two callers in turn both time out"
+      orch.request(keys, context, etags)
+      orch.request(keys, context, etags)
+    then: "each got its own requester rather than the second waiting on the stuck one"
+      made.size() == 2
+    when: "the second requester is current again"
+      def getMapField = DachaRequestOrchestrator.getDeclaredField("getMap")
+      getMapField.accessible = true
+      ((Map<KeyParts, FeatureRequester>) getMapField.get(orch)).put(keys[0], made[1])
+    and: "the first, stuck requester finally completes"
+      made[0].getKey() >> keys[0]
+      orch.requestForKeyComplete(made[0])
+    and: "a third caller arrives"
+      orch.request(keys, context, etags)
+    then: "the late completion did not remove the second requester"
+      made.size() == 2
+    cleanup:
+      System.clearProperty("edge.dacha.max-wait-ms")
+  }
 }

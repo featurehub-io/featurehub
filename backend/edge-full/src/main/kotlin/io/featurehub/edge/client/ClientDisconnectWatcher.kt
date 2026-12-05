@@ -37,10 +37,13 @@ class GrizzlyClientDisconnectWatcher(private val injectionManager: InjectionMana
       CompletableFuture.runAsync { client.close(false) }
     }
 
+    // add the listener before registering its removal: if the client has already closed (e.g. a fast NO_SUCH_KEY
+    // answer), registerEjection removes it straight away, and it must already be there to be removed
+    connection.addCloseListener(listener)
+
     // once our side closes (timed drop, failed write, etc) we no longer need telling, and must not hold onto the client
     // if the connection is reused
     client.registerEjection { connection.removeCloseListener(listener) }
-    connection.addCloseListener(listener)
 
     // an HTTP/2 connection is shared by many streams and already being read; turning reading on for an HTTP/1.x
     // connection only lets Grizzly see the client closing, as SSE clients send nothing more on it

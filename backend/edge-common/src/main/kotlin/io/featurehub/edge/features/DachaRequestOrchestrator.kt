@@ -61,9 +61,11 @@ open class DachaRequestOrchestrator @Inject constructor(
       return future.get(maxWaitMs, TimeUnit.MILLISECONDS)
     } catch (e: TimeoutException) {
       log.error("gave up waiting {}ms for Dacha to respond for environments {}", maxWaitMs, keys.map { it.environmentId })
+      forget(keys, getters)
       return notReady(keys)
     } catch (e: Exception) {
       log.warn("failed waiting for Dacha to respond for environments {}", keys.map { it.environmentId }, e)
+      forget(keys, getters)
       return notReady(keys)
     } finally {
       inflightGauge.dec()
@@ -89,7 +91,14 @@ open class DachaRequestOrchestrator @Inject constructor(
   ): FeatureRequestCompleteNotifier = FeatureRequestCollection(getters.size, featureTransformer, context, future, etags)
 
 
-  override fun requestForKeyComplete(key: KeyParts) {
-    getMap.remove(key)
+  // a requester we gave up on may never complete, so stop handing it to new callers or they would all wait out the
+  // timeout too; the next caller for the key starts a fresh request
+  private fun forget(keys: List<KeyParts>, getters: List<FeatureRequester>) {
+    keys.zip(getters).forEach { (key, getter) -> getMap.remove(key, getter) }
+  }
+
+  override fun requestForKeyComplete(requester: FeatureRequester) {
+    // only if it is still the current one: a requester that finishes after being forgotten mustn't drop its successor
+    getMap.remove(requester.key, requester)
   }
 }
