@@ -79,4 +79,44 @@ class TimedBucketClientConnectionSpec extends Specification {
 //    then: "i do NOT get an update"
 //      0 * output.write(_, _, _, _)
 //  }
+
+  def "closing more than once only closes the output and ejects once"() {
+    given: "something listening for the connection being ejected"
+      def handler = Mock(EjectHandler)
+      conn.registerEjection(handler)
+    when: "the bucket timer, a failed write and a client disconnect all close it"
+      conn.close(false)
+      conn.close(true)
+      conn.close(false)
+    then:
+      1 * output.isClosed() >> false
+      1 * output.close()
+      1 * handler.eject(conn)
+      0 * output.write(_, _, _, _)
+  }
+
+  def "a handler registered after the connection closed is ejected straight away"() {
+    given: "the client went away while we were waiting on Dacha"
+      output.isClosed() >> true
+      conn.close(false)
+    and:
+      def handler = Mock(EjectHandler)
+    when: "the streaming source registers to hear about it"
+      conn.registerEjection(handler)
+    then:
+      1 * handler.eject(conn)
+  }
+
+  def "a failed write closes the connection and tells the handlers"() {
+    given:
+      def handler = Mock(EjectHandler)
+      conn.registerEjection(handler)
+      output.isClosed() >> false
+    when:
+      conn.writeMessage(io.featurehub.sse.model.SSEResultState.FEATURE, "{\"key\":\"juad\"}")
+    then:
+      1 * output.write(_, _, _, _) >> { throw new IOException("Broken pipe") }
+      1 * output.close()
+      1 * handler.eject(conn)
+  }
 }
