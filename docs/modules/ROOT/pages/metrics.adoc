@@ -193,6 +193,22 @@ monitor what is happening.
 6. state = RUNNABLE, TERMINATED, TIMED_WAITING, WAITING, NEW, BLOCKED
 7. runtime, vendor, version = e.g. `jvm_info{runtime="OpenJDK Runtime Environment",vendor="AdoptOpenJDK",version="11.0.11+9",}`
 
+=== HTTP Server Metrics
+
+Each request runs on its own virtual thread. The JVM thread metrics above count only platform threads, so they don't
+include these.
+
+[cols="1,1,1"]
+|===
+|*Metric*|*Type*|*Name*
+|Virtual threads currently running requests, by listener port. A streaming (SSE) or asynchronous request stops being
+counted once it has been handed off and its thread has returned.
+|Gauge
+|grizzly_worker_threads (1)
+|===
+
+1. `port` = the port the listener is on, e.g. the main server port or the metrics port
+
 == Management Repository
 
 The Management Repository has some special metrics of its own designed to allow you to determine if things are working

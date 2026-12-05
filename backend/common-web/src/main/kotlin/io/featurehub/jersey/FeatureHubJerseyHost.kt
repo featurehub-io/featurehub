@@ -9,6 +9,7 @@ import io.featurehub.lifecycle.LifecycleListeners
 import io.featurehub.lifecycle.LifecycleStatus
 import io.featurehub.lifecycle.LifecycleTransition
 import io.featurehub.utils.FallbackPropertyConfig
+import io.prometheus.client.Gauge
 import org.glassfish.grizzly.http.server.ErrorPageGenerator
 import org.glassfish.grizzly.http.server.HttpHandlerChain
 import org.glassfish.grizzly.http.server.HttpHandlerRegistration
@@ -16,10 +17,10 @@ import org.glassfish.grizzly.http.server.HttpServer
 import org.glassfish.grizzly.http.server.NetworkListener
 import org.glassfish.grizzly.http.server.Request
 import org.glassfish.grizzly.http2.Http2AddOn
+import org.glassfish.grizzly.threadpool.ThreadPoolConfig
+import org.glassfish.grizzly.threadpool.VirtualThreadExecutorService
 import org.glassfish.grizzly.utils.Charsets
 import org.glassfish.jersey.grizzly2.httpserver.HttpGrizzlyContainer
-import org.glassfish.jersey.internal.guava.ThreadFactoryBuilder
-import org.glassfish.jersey.process.JerseyProcessingUncaughtExceptionHandler
 import org.glassfish.jersey.server.ResourceConfig
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -29,6 +30,15 @@ import java.util.concurrent.TimeUnit
 
 
 class FeatureHubJerseyHost(private val config: ResourceConfig) {
+  companion object {
+    // one per process: an application runs a host on its main port and another on its monitoring port
+    private val workerThreadsGauge: Gauge = Gauge.build(
+      "grizzly_worker_threads",
+      "Virtual threads Grizzly is running requests on, by listener port. Requests that have been suspended " +
+        "(SSE, async GET) are not counted once their resource method returns."
+    ).labelNames("port").register()
+  }
+
   private val log: Logger = LoggerFactory.getLogger(FeatureHubJerseyHost::class.java)
 
   @ConfigKey("server.port")
@@ -78,10 +88,21 @@ class FeatureHubJerseyHost(private val config: ResourceConfig) {
 
     val listener = NetworkListener("grizzly", NetworkListener.DEFAULT_NETWORK_HOST, overridePort)
 
-    listener.transport.workerThreadPoolConfig.threadFactory = ThreadFactoryBuilder()
-      .setNameFormat("grizzly-http-server-%d")
-      .setUncaughtExceptionHandler(JerseyProcessingUncaughtExceptionHandler())
-      .build()
+    // each request runs on its own virtual thread rather than on a fixed pool of platform threads, so requests that
+    // block (database, redis, outbound http) no longer tie up a scarce worker. The transport does not own a pool
+    // it is given, so we shut it down ourselves once the server has stopped.
+    val workerPool = VirtualThreadExecutorService.createInstance(
+      ThreadPoolConfig.defaultConfig()
+        .setPoolName("grizzly-http-server")
+        .setMaxPoolSize(-1)
+        .setInitialClassLoader(FeatureHubJerseyHost::class.java.classLoader)
+    )
+    listener.transport.workerThreadPool = workerPool
+
+    val portLabel = overridePort.toString()
+    workerThreadsGauge.setChild<Gauge>(object : Gauge.Child() {
+      override fun get(): Double = workerPool.size.toDouble()
+    }, portLabel)
 
     listener.registerAddOn(Http2AddOn())
 
@@ -165,6 +186,9 @@ class FeatureHubJerseyHost(private val config: ResourceConfig) {
           log.error("Failed to shutdown server in {} seconds", gracePeriod)
         } catch (e: ExecutionException) {
           log.error("Failed to shutdown server in {} seconds", gracePeriod)
+        } finally {
+          workerPool.shutdown()
+          workerThreadsGauge.remove(portLabel)
         }
       }
     }
