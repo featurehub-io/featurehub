@@ -119,4 +119,15 @@ class TimedBucketClientConnectionSpec extends Specification {
       1 * output.close()
       1 * handler.eject(conn)
   }
+
+  def "a handler registered while the connection is closing is ejected exactly once"() {
+    given: "a handler that registers another while it is being ejected"
+      def late = Mock(EjectHandler)
+      def first = { c -> conn.registerEjection(late) } as EjectHandler
+      conn.registerEjection(first)
+    when:
+      conn.close(false)
+    then:
+      1 * late.eject(conn)
+  }
 }

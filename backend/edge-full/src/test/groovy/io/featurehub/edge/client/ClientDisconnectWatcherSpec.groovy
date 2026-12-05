@@ -88,4 +88,18 @@ class ClientDisconnectWatcherSpec extends Specification {
       0 * client.registerEjection(_)
       noExceptionThrown()
   }
+
+  def "a client that has already closed has its listener added and then removed, not left on the connection"() {
+    given: "the client closed before we started watching (e.g. a fast unknown-key answer)"
+      request.getProtocol() >> Protocol.HTTP_1_1
+      CloseListener listener = null
+    when:
+      watcher.watch(client)
+    then: "the listener is added first"
+      1 * connection.addCloseListener(_ as CloseListener) >> { args -> listener = args[0] }
+    then: "registering for ejection ejects straight away"
+      1 * client.registerEjection(_) >> { args -> args[0].eject(client); UUID.randomUUID() }
+    then: "which removes the listener that was added"
+      1 * connection.removeCloseListener({ it.is(listener) })
+  }
 }
