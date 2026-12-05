@@ -35,6 +35,6 @@ class StatKeyEventCollectionSpec extends Specification {
       squashed.serviceKeyId == '3'
       squashed.environmentId == envId
       squashed.counters.size() == (EdgeHitResultType.values().size() * EdgeHitSourceType.values().size())
-      squashed.counters.each {it.count == 6}
+      squashed.counters*.count.unique() == [6L]
   }
 }

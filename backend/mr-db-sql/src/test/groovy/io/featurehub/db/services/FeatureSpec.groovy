@@ -151,7 +151,7 @@ class FeatureSpec extends Base2Spec {
     and: "i get the version after addition"
     Map<UUID, Long> envAfterFeatures = appApi.getApplication(appId, Opts.opts(FillOpts.Environments)).environments.collectEntries({ [it.id, it.version]})
     then:
-      envBeforeFeatures.each { assert envAfterFeatures[it.key] == envBeforeFeatures[it.key] + 1 }
+      envAfterFeatures == envBeforeFeatures.collectEntries { id, version -> [id, version + 1] }
       features.find({ it -> it.key == 'FEATURE_ONE'}) != null
       foundFeatures.find({ it -> it.key == 'FEATURE_ONE'}) != null
       appApi.getApplicationSummary(appId).featureCount == 1
@@ -232,7 +232,7 @@ class FeatureSpec extends Base2Spec {
     and: "get the env version numbers after the delete"
       Map<UUID, Long> envAfterDelete = appApi.getApplication(appId, Opts.opts(FillOpts.Environments)).environments.collectEntries({ [it.id, it.version]})
     then: "env versions should have bumped to force republishing envs"
-      envBeforeDelete.each { assert envAfterDelete[it.key] == envBeforeDelete[it.key] + 1 }
+      envAfterDelete == envBeforeDelete.collectEntries { id, version -> [id, version + 1] }
     and: "the feature should be deleted"
       features.find({it.key  == key}) != null
       deletedList == getList
@@ -251,14 +251,12 @@ class FeatureSpec extends Base2Spec {
     when: "i ask for all features for an application including archived ones I will get the deleted feature and its values"
       mockCacheSourceFeatureGroupApi.collectStrategiesFromEnvironmentsWithFeatures(_, _) >> []
       def fullDetails = findAllFeatureAndFeatureValuesForEnvironmentsByApplication(appId, superPerson, opts: Opts.opts(FillOpts.Archived))
-      def newCounter = 1
+      def archivedValues = environments.collect { e ->
+        fullDetails.environments.find({ env -> env.environmentId == e.id }).features.find({ f -> f.key == key }).value
+      }
     then:
       fullDetails.features.find({it.key == key}) != null
-      environments.each {e ->
-        assert fullDetails.environments.find({env -> env.environmentId == e.id})
-          .features.find({ f -> f.key == key }).value == newCounter
-        newCounter ++
-      }
+      archivedValues == (1..environments.size()).toList()
     when: "i undelete the application feature, the feature values are restored"
       def allFeatures = appApi.getApplicationFeatures(appId, Opts.opts(FillOpts.Archived))
       def deletedFeature = allFeatures.find({ it.key == key })
