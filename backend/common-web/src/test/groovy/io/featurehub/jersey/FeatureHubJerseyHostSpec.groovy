@@ -3,6 +3,9 @@ package io.featurehub.jersey
 import io.prometheus.client.CollectorRegistry
 import jakarta.ws.rs.GET
 import jakarta.ws.rs.Path
+import jakarta.ws.rs.container.AsyncResponse
+import jakarta.ws.rs.container.Suspended
+import org.glassfish.jersey.server.ManagedAsync
 import org.glassfish.jersey.server.ResourceConfig
 import spock.lang.Specification
 import spock.util.concurrent.PollingConditions
@@ -28,6 +31,15 @@ class FeatureHubJerseyHostSpec extends Specification {
       entered.countDown()
       release.await(20, TimeUnit.SECONDS)
       return "char-siu"
+    }
+  }
+
+  @Path("/info/isaan")
+  static class ManagedAsyncResource {
+    @GET
+    @ManagedAsync
+    void thread(@Suspended AsyncResponse response) {
+      response.resume("${Thread.currentThread().isVirtual()} ${Thread.currentThread().name}".toString())
     }
   }
 
@@ -65,5 +77,17 @@ class FeatureHubJerseyHostSpec extends Specification {
       conditions.eventually {
         assert workerThreads(port) == 0.0d
       }
+  }
+
+  def "managed async resources run on virtual threads"() {
+    given:
+      def port = freePort()
+      new FeatureHubJerseyHost(new ResourceConfig(ManagedAsyncResource)).start(port)
+      def request = HttpRequest.newBuilder(URI.create("http://localhost:${port}/info/isaan")).GET().build()
+    when:
+      def response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString())
+    then:
+      response.statusCode() == 200
+      response.body().startsWith("true fh-jersey-managed-async-")
   }
 }
