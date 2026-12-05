@@ -69,7 +69,7 @@ class FeatureRequesterSourceSpec extends Specification {
       })
       1 * api.getApiKeyDetails(key.environmentId, key.serviceKey, _) >>
         new DachaKeyDetailsResponse().portfolioId(port).organizationId(org).applicationId(app).serviceKeyId(sid)
-      1 * submitter.requestForKeyComplete(key)
+      1 * submitter.requestForKeyComplete(service)
       1 * notifier.complete(service)
       key.organisationId == org
       key.portfolioId == port
@@ -92,7 +92,7 @@ class FeatureRequesterSourceSpec extends Specification {
       })
       1 * api.getApiKeyDetails(key.environmentId, key.serviceKey, _) >>
         { -> throw new RuntimeException() }
-      1 * submitter.requestForKeyComplete(key)
+      1 * submitter.requestForKeyComplete(service)
       1 * notifier.complete(service)
       key.organisationId == null
       key.portfolioId == null
@@ -160,5 +160,37 @@ class FeatureRequesterSourceSpec extends Specification {
       pool.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)
     then: "every caller was completed"
       completions.get() == 2000
+  }
+
+  def "if the executor refuses the request, the waiting callers are failed rather than left waiting"() {
+    given: "an executor that is shutting down"
+      def key = new KeyParts("default", UUID.randomUUID(), "abu-chicken-kwong")
+      executor = Mock(EdgeConcurrentRequestPool) {
+        execute(_) >> { throw new java.util.concurrent.RejectedExecutionException("char-siu all gone") }
+      }
+      def service = new FeatureRequesterSource(api, key, executor, submitter)
+      def notifier = Mock(FeatureRequestCompleteNotifier)
+    when:
+      service.add(notifier)
+    then: "the caller is completed with the failure and the requester is forgotten"
+      1 * notifier.complete(service)
+      1 * submitter.requestForKeyComplete(service)
+      service.failure instanceof java.util.concurrent.RejectedExecutionException
+      service.notifyListener.isEmpty()
+  }
+
+  def "if forgetting the requester throws, the waiting callers are still completed"() {
+    given: "i have a key"
+      def key = new KeyParts("default", UUID.randomUUID(), "juad")
+    and:
+      def service = new FeatureRequesterSource(api, key, executor, submitter)
+      def notifier = Mock(FeatureRequestCompleteNotifier)
+    when:
+      service.add(notifier)
+    then:
+      1 * executor.execute(_) >> { Runnable task -> task.run() }
+      1 * submitter.requestForKeyComplete(service) >> { throw new RuntimeException("uni is keeping silent") }
+      thrown(RuntimeException)
+      1 * notifier.complete(service)
   }
 }
