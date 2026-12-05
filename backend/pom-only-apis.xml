@@ -39,6 +39,20 @@
   </licenses>
 
   <modules>
+    <!-- messaging-api depends on these SNAPSHOTs, which are not published, so they are built here first -->
+    <module>composite-parent</module>
+    <module>composite-logging-api</module>
+    <module>composite-common</module>
+    <module>composite-logging</module>
+    <module>composite-jackson</module>
+    <module>composite-jersey</module>
+    <module>composite-prometheus</module>
+    <module>composite-app</module>
+    <module>composite-test</module>
+    <module>common-web</module>
+    <module>encryption-common</module>
+    <module>eventing-tracker</module>
+    <module>eventing-cloudevents</module>
     <module>mr-api</module>
     <module>dacha-api</module>
     <module>edge-api</module>
