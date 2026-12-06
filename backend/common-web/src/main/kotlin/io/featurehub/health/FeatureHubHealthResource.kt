@@ -1,7 +1,6 @@
 package io.featurehub.health
 
 import io.featurehub.lifecycle.ApplicationLifecycleManager
-import io.featurehub.lifecycle.LifecycleStatus
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import jakarta.ws.rs.GET
@@ -39,15 +38,10 @@ class FeatureHubHealthResource
     return healthy
   }
 
-  private fun alive(): Boolean {
-    val status = ApplicationLifecycleManager.getStatus()
-    return status == LifecycleStatus.STARTING || status == LifecycleStatus.STARTED
-  }
-
   @GET
   @Path("/liveness")
   fun liveness(): Response {
-    return if (alive()) Response.ok().build() else Response.serverError().build()
+    return if (ApplicationLifecycleManager.isAlive()) Response.ok().build() else Response.serverError().build()
   }
 
   @GET
