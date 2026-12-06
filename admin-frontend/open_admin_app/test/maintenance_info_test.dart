@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_admin_app/maintenance/maintenance_info.dart';
@@ -92,6 +94,54 @@ void main() {
       expect(MaintenanceInfo.activeAfterSuccess(finished, fromResponder), isNull);
       expect(MaintenanceInfo.activeAfterSuccess(upcoming, fromResponder), isNull);
       expect(MaintenanceInfo.activeAfterSuccess(null, fromResponder), isNull);
+    });
+  });
+
+
+  group('an error response', () {
+    Response<ResponseBody> errorResponse(int status, String body,
+        [Map<String, String> extraHeaders = const {}]) {
+      final headers = extraHeaders.map((k, v) => MapEntry(k, [v]));
+      return Response<ResponseBody>(
+          requestOptions: RequestOptions(path: '/mr-api/setup'),
+          statusCode: status,
+          headers: Headers.fromMap(headers),
+          data: ResponseBody.fromString(body, status, headers: headers));
+    }
+
+    Future<String> bodyOf(Response response) =>
+        utf8.decodeStream((response.data as ResponseBody).stream);
+
+    DateTime? noEnd(List<String> retryAfter) => null;
+
+    test('that is not maintenance keeps its body for the caller', () async {
+      const setupMissing = '{"providers":["oauth2-kwong"]}';
+      final response = errorResponse(404, setupMissing);
+
+      expect(await MaintenanceInfo.startedBy(response, noEnd), isNull);
+      expect(await bodyOf(response), setupMissing);
+    });
+
+    test('a 503 without a Retry-After is not maintenance, and keeps its body',
+        () async {
+      final response = errorResponse(503, 'chago is busy');
+
+      expect(await MaintenanceInfo.startedBy(response, noEnd), isNull);
+      expect(await bodyOf(response), 'chago is busy');
+    });
+
+    test('the maintenance 503 starts maintenance, and its body can still be read',
+        () async {
+      final end = DateTime.utc(2026, 11, 20, 11, 15);
+      final response =
+          errorResponse(503, message, {'retry-after': '3600'});
+
+      final info = await MaintenanceInfo.startedBy(response, (_) => end);
+
+      expect(info, isNotNull);
+      expect(info!.message, message);
+      expect(info.end, end);
+      expect(await bodyOf(response), message);
     });
   });
 }
