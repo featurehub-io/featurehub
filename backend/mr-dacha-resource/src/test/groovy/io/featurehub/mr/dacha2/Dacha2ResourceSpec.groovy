@@ -60,6 +60,24 @@ class Dacha2ResourceSpec extends Specification {
       resource.getServiceAccount("lingling-client-key", "anything").serviceAccount != null
   }
 
+  def "blank keys given to the resource directly don't count, and keys are trimmed"() {
+    given:
+      def resource = new Dacha2Resource(cacheApi, ["", "  ", " orm-key "])
+    when: "an empty key is supplied"
+      resource.getEnvironment(envId, "")
+    then:
+      thrown(ForbiddenException)
+    expect: "the padded key matches once trimmed"
+      resource.getEnvironment(envId, "orm-key").env != null
+  }
+
+  def "only blank keys given to the resource directly leave it unprotected, like no keys"() {
+    given:
+      def resource = new Dacha2Resource(cacheApi, ["", " "])
+    expect:
+      resource.getEnvironment(envId, null).env != null
+  }
+
   def "blank api key settings do not count as keys, so the API is not moved to the public port unprotected"() {
     given:
       System.setProperty("mr.dacha2.api-keys", value)

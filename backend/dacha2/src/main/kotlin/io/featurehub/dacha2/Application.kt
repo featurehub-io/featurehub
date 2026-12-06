@@ -23,6 +23,7 @@ class Application {
       CommonFeatureHubFeatures::class.java,
       TelemetryFeature::class.java,
       Dacha2CacheFeature::class.java,
+      Dacha2EdgeApiFeature::class.java,
       CloudEventsFeature::class.java,
       WebhookEncryptionFeature::class.java,
       Dacha2MRClientFeature::class.java, // the Api to the MR instance, (party-server mocks them)
