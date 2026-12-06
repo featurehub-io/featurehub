@@ -781,7 +781,7 @@ class ManagementRepositoryClientBloc implements Bloc {
     _stopMaintenanceRecoveryTimer();
     _maintenanceProbeInFlightSource.close();
     _personPermissionInPortfolioChanged.cancel();
-    streamValley.currentPortfolioAdminOrSuperAdminSubscription.cancel();
+    streamValley.dispose();
     personStreamListener?.cancel();
     _errorSource.close();
     _overlaySource.close();
