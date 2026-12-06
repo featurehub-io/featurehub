@@ -8,6 +8,7 @@ import com.google.pubsub.v1.ProjectSubscriptionName
 import com.google.pubsub.v1.PubsubMessage
 import io.cloudevents.CloudEvent
 import io.cloudevents.gpubsub.PubsubMessageFactory
+import io.featurehub.metrics.MetricsCollector
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -19,6 +20,12 @@ interface PubSubSubscriber {
   fun subscriptionName(): ProjectSubscriptionName
 }
 
+/**
+ * Hands each Pub/Sub message to the handler. A message that cannot be read as a CloudEvent, or that the handler fails
+ * on, will fail the same way every time, and there is no dead-letter topic: so it is logged, counted and acknowledged
+ * rather than redelivered for ever. Only the handler can ask for a message again, by returning false or throwing a
+ * RetryException.
+ */
 class PubSubscriberMessageReceiver(
   private val message: (msg: CloudEvent) -> Boolean,
 ) : MessageReceiver {
@@ -27,27 +34,41 @@ class PubSubscriberMessageReceiver(
   override fun receiveMessage(incomingMessage: PubsubMessage, consumer: AckReplyConsumer) {
     log.debug("pubsub: received message id: {} => {}", incomingMessage.messageId, incomingMessage.attributesMap)
 
-    try {
-      PubsubMessageFactory.createReader(incomingMessage).toEvent()?.let {
-        try {
-          if (message(it)) {
-            consumer.ack()
-          } else {
-            consumer.nack()
-          }
-        } catch (retry: RetryException) {
-          consumer.nack() // retry
-        }
-      } ?: failed(incomingMessage, consumer)
+    val event = try {
+      PubsubMessageFactory.createReader(incomingMessage).toEvent()
     } catch (e: Exception) {
-      log.error("Unable to decode message - discarding", e)
-      consumer.ack()
+      discard(incomingMessage, consumer, "it could not be decoded", e)
+      return
+    }
+
+    if (event == null) {
+      discard(incomingMessage, consumer, "it is not a CloudEvent", null)
+      return
+    }
+
+    try {
+      if (message(event)) {
+        consumer.ack()
+      } else {
+        consumer.nack()
+      }
+    } catch (retry: RetryException) {
+      consumer.nack() // retry
+    } catch (e: Exception) {
+      discard(incomingMessage, consumer, "processing it failed", e)
     }
   }
 
-  private fun failed(message: PubsubMessage, consumer: AckReplyConsumer) {
-    log.error("received a message we could not decode {}", message)
-    consumer.nack()
+  private fun discard(message: PubsubMessage, consumer: AckReplyConsumer, reason: String, e: Exception?) {
+    log.error("pubsub: discarding message {} ({}) as {}", message.messageId, message.attributesMap, reason, e)
+    discarded.inc()
+    consumer.ack()
+  }
+
+  companion object {
+    @JvmField
+    val discarded = MetricsCollector.counter("pubsub_discarded_messages",
+      "Pub/Sub messages acknowledged without being processed, because they could not be decoded or processing failed")
   }
 }
 
