@@ -32,4 +32,51 @@ class PasswordSalterSpec extends Specification {
     then:
       val == null
   }
+
+  def "the configured iteration count is used, and stored with the hash"() {
+    given:
+      PasswordSalter salter = new PasswordSalter()
+      salter.iterations = 2500
+    when:
+      String salted = salter.saltPassword("kwong-pastry", ALG).get()
+    then:
+      salted.startsWith("2500:")
+      salter.validatePassword("kwong-pastry", salted, ALG)
+    and: "a hash made with another count still validates"
+      new PasswordSalter().validatePassword("kwong-pastry", salted, ALG)
+  }
+
+  def "a person with no password, or an unreadable hash, does not match rather than failing"() {
+    expect:
+      !new PasswordSalter().validatePassword("ormkorn", stored, ALG)
+    where:
+      stored << [null, "", "abc", "x:00:00", "1000:zz", "1000:0011:", "0:0011:0011"]
+  }
+
+  def "a wrong password does not match"() {
+    given:
+      PasswordSalter salter = new PasswordSalter()
+      String salted = salter.saltPassword("always-wonder", ALG).get()
+    expect:
+      !salter.validatePassword("keep-silent", salted, ALG)
+      !salter.validatePassword(null, salted, ALG)
+  }
+
+  def "a password with whitespace around it can be used to sign in"() {
+    given:
+      PasswordSalter salter = new PasswordSalter()
+      String salted = salter.saltPassword("  sirilak tofu ", ALG).get()
+    expect:
+      salter.validatePassword("  sirilak tofu ", salted, ALG)
+      !salter.validatePassword("sirilak tofu", salted, ALG)
+  }
+
+  def "a password hashed with its whitespace removed, as they used to be, still signs in"() {
+    given: "what was stored for '  lingling  '"
+      PasswordSalter salter = new PasswordSalter()
+      String salted = salter.saltPassword("lingling", ALG).get()
+    expect:
+      salter.validatePassword("  lingling  ", salted, ALG)
+      salter.validatePassword("lingling", salted, ALG)
+  }
 }
