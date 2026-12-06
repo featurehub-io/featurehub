@@ -360,7 +360,9 @@ class UpdateFeatureApiImpl@Inject constructor(
         originalSharedStategyList.find { it.rolloutStrategy.id == newStrategy.strategyId } }
         .toMutableList()
     } else {
-      originalSharedStategyList.toMutableList()
+      placeAddedStrategies(originalSharedStategyList, incomingOrderedIds, historicalOrderedIds.toSet()) {
+        it.rolloutStrategy.id
+      }
     }
 
     // keep every strategy the client didn't send. Anything it removed from the version it loaded has already been
@@ -562,7 +564,9 @@ class UpdateFeatureApiImpl@Inject constructor(
         originalSharedStategyList.find { it.rolloutStrategy.id == newStrategy.strategyId } }
         .toMutableList()
     } else {
-      originalSharedStategyList.toMutableList()
+      placeAddedStrategies(originalSharedStategyList, incomingOrderedIds, historicalOrderedIds.toSet()) {
+        it.rolloutStrategy.id
+      }
     }
 
     // keep every strategy the client didn't send. Anything it removed from the version it loaded has already been
@@ -618,6 +622,42 @@ class UpdateFeatureApiImpl@Inject constructor(
       .attributes(appStrategy.strategy.attributes)
       .percentage(sharedRolloutStrategyVersion.getpOride() ?: appStrategy.strategy.percentage)
       .percentageAttributes(appStrategy.strategy.percentageAttributes)
+  }
+
+  /**
+   * The order attached now, with each strategy the client added (one not in the version it loaded) moved to where the
+   * client placed it: just before the strategy that follows it in the client's list, or just after the one before it
+   * if it came last. They were inserted at the client's index, but that is out once the client's deletions are made,
+   * or when someone else attached a strategy since the client loaded its copy.
+   */
+  private fun <T> placeAddedStrategies(
+    current: List<T>,
+    incomingOrderedIds: List<UUID>,
+    historicalIds: Set<UUID>,
+    strategyId: (T) -> UUID
+  ): MutableList<T> {
+    val result = current.toMutableList()
+    fun positionOf(id: UUID) = result.indexOfFirst { strategyId(it) == id }.takeIf { it >= 0 }
+
+    // from the last, so a strategy that follows an added one is already where it belongs
+    for (i in incomingOrderedIds.indices.reversed()) {
+      val id = incomingOrderedIds[i]
+      if (historicalIds.contains(id)) continue
+      val strategy = positionOf(id)?.let { result.removeAt(it) } ?: continue
+
+      val before = incomingOrderedIds.drop(i + 1).firstNotNullOfOrNull { positionOf(it) }
+      // only one the client loaded: an added one before this hasn't been placed yet
+      val after = incomingOrderedIds.take(i).reversed().filter { historicalIds.contains(it) }
+        .firstNotNullOfOrNull { positionOf(it) }
+
+      when {
+        before != null -> result.add(before, strategy)
+        after != null -> result.add(after + 1, strategy)
+        else -> result.add(strategy)
+      }
+    }
+
+    return result
   }
 
   /**

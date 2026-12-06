@@ -224,4 +224,48 @@ class StaleSharedStrategySaveSpec extends Base3Spec {
     where:
       kind << ['application', 'portfolio']
   }
+
+  def "a strategy added among the ones loaded stays where it was placed"() {
+    given:
+      def ling = createStrategy(kind)
+      def kwong = createStrategy(kind)
+      def orm = createStrategy(kind)
+      def key = featureWith(kind, [ling, kwong])
+    when: "a strategy is added and one of the loaded ones removed, without reordering the rest"
+      def fv = current(key)
+      def list = instances(fv, kind)
+      list.removeIf { removed.contains(it.strategyId == ling ? 'ling' : 'kwong') }
+      list.add(position, instance(orm))
+      save(key, fv, all())
+    then:
+      attached(key, kind) == expected.collect { [ling: ling, kwong: kwong, orm: orm][it] }
+    where:
+      kind          | removed   | position || expected
+      'application' | []        | 0        || ['orm', 'ling', 'kwong']
+      'application' | []        | 1        || ['ling', 'orm', 'kwong']
+      'application' | ['ling']  | 1        || ['kwong', 'orm']
+      'portfolio'   | []        | 0        || ['orm', 'ling', 'kwong']
+      'portfolio'   | ['ling']  | 1        || ['kwong', 'orm']
+  }
+
+  def "a strategy added by a stale page is placed among the loaded ones, around one attached since"() {
+    given:
+      def ling = createStrategy(kind)
+      def kwong = createStrategy(kind)
+      def key = featureWith(kind, [ling, kwong])
+      def stalePage = current(key)
+    and: "someone else attaches one at the front"
+      def fwend = createStrategy(kind)
+      def fresh = current(key)
+      instances(fresh, kind).add(0, instance(fwend))
+      save(key, fresh, all())
+    when: "the stale page adds one between the two it loaded"
+      def orm = createStrategy(kind)
+      instances(stalePage, kind).add(1, instance(orm))
+      save(key, stalePage, all())
+    then:
+      attached(key, kind) == [fwend, ling, orm, kwong]
+    where:
+      kind << ['application', 'portfolio']
+  }
 }
