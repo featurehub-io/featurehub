@@ -9,7 +9,6 @@ import io.featurehub.messaging.InternalDeliveryFeature
 import io.featurehub.mr.api.*
 import io.featurehub.mr.resources.FeatureFilterResource
 import io.featurehub.mr.auth.*
-import io.featurehub.mr.dacha2.MRDacha2ApiFeature
 import io.featurehub.mr.events.EventingFeature
 import io.featurehub.mr.fhos.DachaPublisherConfigSource
 import io.featurehub.mr.resources.*
@@ -67,11 +66,9 @@ class ManagementRepositoryFeature : Feature {
 
     context.register(CacheServiceDelegator::class.java)
 
-    // only mount the dacha2 endpoints on the public API if the keys exist to protect it. Otherwise they are only on the
-    // internal (monitoring) port - see Application.
-    if (MRDacha2ApiFeature.dacha2ApiKeysExist()) {
-      context.register(MRDacha2ApiFeature::class.java)
-    }
+    // MR's Dacha2 API (MRDacha2ApiFeature) is deliberately not registered here: this feature is shared with
+    // party-server, whose Dacha2 reads MR in-process and must not have the API mounted on any port. Standalone MR
+    // mounts it itself (see io.featurehub.Application).
 
     context.register(CommonDbFeature::class.java)
     context.register(ApiToSqlApiBinder::class.java)

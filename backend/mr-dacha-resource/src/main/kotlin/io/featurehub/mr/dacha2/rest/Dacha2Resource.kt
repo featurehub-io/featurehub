@@ -1,6 +1,5 @@
 package io.featurehub.mr.dacha2.rest
 
-import cd.connect.app.config.DeclaredConfigResolver
 import cd.connect.openapi.support.ApiResponse
 import io.featurehub.dacha2.api.Dacha2Service
 import io.featurehub.dacha2.api.Dacha2ServiceClient
@@ -16,13 +15,15 @@ import java.security.MessageDigest
 import java.util.*
 
 /**
- * we implement the Dacha2ServiceClient so the dacha2 service can bind to it when we merge it into the party-server
+ * MR's API that a standalone Dacha2 calls to fill its cache. If any keys are given, every call must carry one of them.
  */
 class Dacha2Resource(private val cacheApi: CacheApi, apiKeys: List<String>) : Dacha2Service {
   @Inject
   constructor(cacheApi: CacheApi) : this(cacheApi, MRDacha2ApiFeature.configuredApiKeys())
 
-  private val apiKeys: List<ByteArray> = apiKeys.map { it.toByteArray(StandardCharsets.UTF_8) }
+  // blank keys don't count, whoever constructs this, so a blank key can never be matched by an empty header
+  private val apiKeys: List<ByteArray> = apiKeys.map { it.trim() }.filter { it.isNotEmpty() }
+    .map { it.toByteArray(StandardCharsets.UTF_8) }
 
   override fun getEnvironment(id: UUID, key: String?): Dacha2Environment {
     checkKey(key)
@@ -63,11 +64,11 @@ class Dacha2Resource(private val cacheApi: CacheApi, apiKeys: List<String>) : Da
   }
 }
 
+/**
+ * For party-server, where Dacha2 runs in the same process as MR: Dacha2 binds this as its client and so reads MR's
+ * cache directly, without going through the REST API.
+ */
 class Dacha2ProxyClient @Inject constructor(private val cacheApi: CacheApi) : Dacha2ServiceClient {
-  init {
-    DeclaredConfigResolver.resolve(this)
-  }
-
   override fun getEnvironment(id: UUID, key: String?): Dacha2Environment {
     val env = cacheApi.getEnvironment(id) ?: throw NotFoundException()
 

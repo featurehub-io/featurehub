@@ -6,7 +6,6 @@ import io.featurehub.dacha.api.DachaClientServiceRegistry
 import io.featurehub.edge.EdgeFeature
 import io.featurehub.edge.EdgeResourceFeature
 import io.featurehub.events.CloudEventConfigDiscoveryService
-import io.featurehub.health.MetricsHealthRegistration.Companion.hasExternalMonitoringPort
 import io.featurehub.health.MetricsHealthRegistration.Companion.registerMetrics
 import io.featurehub.jersey.FeatureHubJerseyHost
 import io.featurehub.lifecycle.LifecycleListeners
@@ -14,16 +13,13 @@ import io.featurehub.lifecycle.LifecyclePriority
 import io.featurehub.lifecycle.LifecycleStarted
 import io.featurehub.lifecycle.TelemetryFeature
 import io.featurehub.mr.ManagementRepositoryFeature
-import io.featurehub.mr.dacha2.MRDacha2ApiFeature
 import io.featurehub.mr.dacha2.Dacha2ProxyFeature
-import io.featurehub.mr.events.dacha2.CacheApi
 import io.featurehub.publish.ChannelConstants
 import io.featurehub.rest.CacheControlFilter
 import io.featurehub.rest.CorsFilter
 import io.featurehub.rest.Info.Companion.APPLICATION_NAME_PROPERTY
 import io.features.webhooks.features.WebhookFeature
 import jakarta.inject.Inject
-import jakarta.inject.Singleton
 import org.glassfish.jersey.server.ResourceConfig
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -49,11 +45,11 @@ class Application {
       ManagementRepositoryFeature::class.java,
       EdgeResourceFeature::class.java,
       EdgeFeature::class.java,
+      // Edge -> Dacha2 and Dacha2 -> MR are both in-process here, so neither Dacha2's own REST API
+      // (Dacha2EdgeApiFeature) nor MR's REST API for Dacha2 (MRDacha2ApiFeature) is mounted on any port: Edge uses the
+      // cache's DachaApiKeyService binding, and Dacha2 reads MR's cache through Dacha2ProxyFeature.
       io.featurehub.dacha2.Dacha2CacheFeature::class.java,
       DachaClientFeature::class.java,
-      // dacha2 reads MR's cache in-process. The MR REST API for dacha2 hands out environments and server-side keys,
-      // so it is never on the main port unprotected: it is on the internal monitoring port below, or on the main port
-      // only when mr.dacha2.api-keys is set (ManagementRepositoryFeature), and then every call needs a key.
       Dacha2ProxyFeature::class.java,
       TelemetryFeature::class.java,
       CacheControlFilter::class.java,
@@ -65,20 +61,7 @@ class Application {
 
     LifecycleListeners.starter(PartyInjectorStarter::class.java, config)
 
-    registerMetrics(config) { resourceConfig, locator, binder ->
-      // the internal monitoring port (monitor.port) gets its own Jersey context, so give it MR's cache
-      if (locator != null) {
-        binder?.bind(locator.getService(CacheApi::class.java))?.to(CacheApi::class.java)?.`in`(Singleton::class.java)
-      }
-
-      // only on a separate monitoring port: without one, resourceConfig is the main (public) port. With keys
-      // configured it is on the main port instead, and every call needs a key
-      if (resourceConfig != null && hasExternalMonitoringPort() && !MRDacha2ApiFeature.dacha2ApiKeysExist()) {
-        resourceConfig.register(MRDacha2ApiFeature::class.java)
-      }
-
-      resourceConfig
-    }
+    registerMetrics(config)
 
     FeatureHubJerseyHost(config).start()
     log.info("MR Launched - (HTTP/2 payloads enabled!)")
