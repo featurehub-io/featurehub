@@ -40,8 +40,12 @@ public class TimedBucketClientConnection implements ClientConnection {
   // registered from request, listener and bucket timer threads, and closing can now come from Grizzly's own thread
   private final Map<UUID, EjectHandler> handlers = new ConcurrentHashMap<>();
   protected final String extraContext;
-  protected boolean allowExtendedProperties = false;
+  protected volatile boolean allowExtendedProperties = false;
   @NotNull protected final BucketService bucketService;
+  // updates that arrive before the initial features are sent, written after them. Null once the initial features are
+  // out. The listener and update threads both use it, so it is only touched while holding heldUpdatesLock, which also
+  // keeps the held updates in order ahead of any later one.
+  private final Object heldUpdatesLock = new Object();
   private List<PublishFeatureValue> heldFeatureUpdates = new ArrayList<>();
   @NotNull protected final FeatureTransformer featureTransformer;
   @NotNull protected final ClientContext attributesForStrategy;
@@ -289,39 +293,47 @@ public class TimedBucketClientConnection implements ClientConnection {
   }
 
   private void writeHeldFeatureChanges() {
-    List<PublishFeatureValue> heldUpdates = heldFeatureUpdates;
+    synchronized (heldUpdatesLock) {
+      List<PublishFeatureValue> heldUpdates = heldFeatureUpdates;
 
-    heldFeatureUpdates = null;
+      heldFeatureUpdates = null;
 
-    if (heldUpdates != null) {
-      notifyFeature(heldUpdates);
+      if (heldUpdates != null) {
+        writeFeatures(heldUpdates);
+      }
     }
   }
 
   // notify the client of a new feature (if they have received their features)
   @Override
   public void notifyFeature(List<PublishFeatureValue> features) {
-    for (PublishFeatureValue rf : features) {
+    synchronized (heldUpdatesLock) {
       if (heldFeatureUpdates != null) {
         log.debug("holding feature update for client");
-        heldFeatureUpdates.add(rf);
+        heldFeatureUpdates.addAll(features);
       } else {
-        try {
-          String data =
-              CacheJsonMapper.mapper.writeValueAsString(
-                  featureTransformer.transform(rf.getFeature(), attributesForStrategy, allowExtendedProperties));
-          // if it was a DELETE or it was being triggered as a retired feature
-          if (rf.getAction() == PublishAction.DELETE
-              || (rf.getFeature().getValue() != null
-                  && rf.getFeature().getValue().getRetired() == Boolean.TRUE)) {
-            writeMessage(SSEResultState.DELETE_FEATURE, data);
-          } else {
-            writeMessage(SSEResultState.FEATURE, data);
-          }
-        } catch (IOException e) {
-          log.debug("Failed to write feature", e);
-          close(false);
+        writeFeatures(features);
+      }
+    }
+  }
+
+  private void writeFeatures(List<PublishFeatureValue> features) {
+    for (PublishFeatureValue rf : features) {
+      try {
+        String data =
+            CacheJsonMapper.mapper.writeValueAsString(
+                featureTransformer.transform(rf.getFeature(), attributesForStrategy, allowExtendedProperties));
+        // if it was a DELETE or it was being triggered as a retired feature
+        if (rf.getAction() == PublishAction.DELETE
+            || (rf.getFeature().getValue() != null
+                && rf.getFeature().getValue().getRetired() == Boolean.TRUE)) {
+          writeMessage(SSEResultState.DELETE_FEATURE, data);
+        } else {
+          writeMessage(SSEResultState.FEATURE, data);
         }
+      } catch (IOException e) {
+        log.debug("Failed to write feature", e);
+        close(false);
       }
     }
   }

@@ -15,10 +15,11 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class TimedBucket implements TimedBucketSlot {
   private static final Logger log = LoggerFactory.getLogger(TimedBucket.class);
-  private Map<UUID, ClientConnection> timedConnections = new ConcurrentHashMap<>();
+  // swapped out by the timer thread when expiring, read by request threads adding connections
+  private volatile Map<UUID, ClientConnection> timedConnections = new ConcurrentHashMap<>();
   // connection id, ejection handler id
   private final Map<UUID, UUID> ejectionHandlers = new ConcurrentHashMap<>();
-  private boolean expiring = false;
+  private volatile boolean expiring = false;
   private final TimerBucketPurpose timerBucketPurpose;
   private final int timerSlice;
 

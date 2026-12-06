@@ -130,4 +130,47 @@ class TimedBucketClientConnectionSpec extends Specification {
     then:
       1 * late.eject(conn)
   }
+
+  def "updates arriving while the initial features are being sent are all written, after them and once each"() {
+    given: "a transformer and an output that record what is written, from any thread"
+      def transformer = Stub(FeatureTransformer) {
+        transform(_ as CacheEnvironmentFeature, _, _) >> { args -> new FeatureState().key(args[0].feature.key) }
+      }
+      def threads = 4
+      def perThread = 50
+      def pool = java.util.concurrent.Executors.newFixedThreadPool(threads)
+    expect: "over many connections, each update is written once, and none before the initial features"
+      (1..20).every { round ->
+        def written = Collections.synchronizedList([])
+        def out = [
+          write: { String name, mediaType, String etag, String data -> written << [name, data] },
+          isClosed: { -> false },
+          close: { -> }
+        ] as EventOutputHolder
+        def c = new TimedBucketClientConnection(out, apiKey, transformer, statRecorder, null, null, null, bucketService)
+        def start = new java.util.concurrent.CountDownLatch(1)
+        def futures = (1..threads).collect { t ->
+          pool.submit({
+            start.await()
+            (1..perThread).each { i -> c.notifyFeature([update("ling-${t}-${i}")]) }
+          } as Runnable)
+        }
+        start.countDown()
+        c.initResponse(new FeatureRequestResponse(new FeatureEnvironmentCollection().id(UUID.randomUUID()).features([]),
+          FeatureRequestSuccess.SUCCESS, apiKey, "etag", null, false))
+        futures*.get()
+
+        def updates = written.findAll { it[0] == 'feature' }
+        written[0][0] == 'features' && updates.size() == threads * perThread && updates.collect { it[1] }.unique().size() == threads * perThread
+      }
+    cleanup:
+      pool?.shutdownNow()
+  }
+
+  static PublishFeatureValue update(String key) {
+    return new PublishFeatureValue().action(PublishAction.UPDATE).environmentId(UUID.randomUUID())
+      .feature(new CacheEnvironmentFeature()
+        .feature(new CacheFeature().id(UUID.randomUUID()).key(key).valueType(FeatureValueType.BOOLEAN))
+        .value(new CacheFeatureValue().id(UUID.randomUUID()).key(key).value(true).version(1).locked(false)))
+  }
 }
