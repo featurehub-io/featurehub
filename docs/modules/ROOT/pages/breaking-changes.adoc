@@ -25,6 +25,8 @@ Admin Service Account's access token. Previously, any Portfolio Admin could do t
 
 - Doing any of these for a Super Admin, or for someone in a group of another portfolio, now returns `403 Forbidden`.
 - Fetching a Super Admin by id returns `404 Not Found`. Super Admins are also left out of a Portfolio Admin's people search.
+- A Portfolio Admin's people search only includes the registration links (`outstandingRegistrations`) of pending users
+they can manage.
 - Super Admins are not affected.
 
 If you have Admin SDK automation that runs as a Portfolio Admin and resets tokens or passwords, or edits people, in
