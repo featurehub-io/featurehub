@@ -136,7 +136,7 @@ three applications.
 - `cloudevents.stats.pubsub.topic-name=featurehub-stats` - You only need to configure this if you have Stats publishing turned on, otherwise you can ignore it
 - `cloudevents.mr-dacha2.pubsub.topic-name=featurehub-mr-dacha2` - the name of the topic MR publishes feature updates, environment updates and service account updates.
 - `cloudevents.pubsub.min-backoff-delay-seconds=5` - Edge and Dacha must be able to create their own subscriptions. Google PubSub is not actually "pubsub", there is no way for all connections to a subscription
-to receive a message, so this delay reflects how long PubSub should wait before trying to redeliver the message. Edge and Dacha will delete their subscriptions when they shut down, so keep this low.
+to receive a message, so this delay reflects how long PubSub should wait before trying to redeliver the message. Edge and Dacha will delete their subscriptions when they shut down, so keep this low. It must be between 0 and 600: if it is not set, or is outside that range, PubSub's default retry policy (redeliver straight away) is used.
 - `cloudevents.mr-edge.pubsub.subscription-prefix=featurehub-edge-listener` - the prefix used for subscriptions created by Edge
 - `cloudevents.mr-dacha2.pubsub.subscription-prefix=featurehub-dacha2-listener` - the prefix used for subscriptions created by Dacha2 instances
 
