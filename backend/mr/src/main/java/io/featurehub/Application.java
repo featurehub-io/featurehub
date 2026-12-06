@@ -70,7 +70,12 @@ public class Application {
       }
 
       if (resourceConfig != null) {
-        resourceConfig.register(Dacha2Feature.class);
+        // only on a separate monitoring port: without one, resourceConfig is the main (public) port. With keys
+        // configured the dacha2 API is on the main port instead (see ManagementRepositoryFeature) and every call needs
+        // a key, so it isn't also offered here without one
+        if (maintenanceEndpoint && !Dacha2Feature.dacha2ApiKeysExist()) {
+          resourceConfig.register(Dacha2Feature.class);
+        }
 
         if (maintenanceEndpoint) {
           resourceConfig.register(MaintenancePublishResource.class);
@@ -79,6 +84,11 @@ public class Application {
 
       return resourceConfig;
     });
+
+    if (!maintenanceEndpoint && !Dacha2Feature.dacha2ApiKeysExist()) {
+      log.warn("The Dacha2 API is not available: it is only served on the internal monitoring port (monitor.port), "
+        + "or on the main port if mr.dacha2.api-keys is set. Standalone Dacha2 instances will not be able to fill their cache.");
+    }
 
     new FeatureHubJerseyHost(config).start();
 

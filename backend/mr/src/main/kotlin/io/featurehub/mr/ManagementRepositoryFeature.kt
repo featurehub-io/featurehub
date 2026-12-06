@@ -59,7 +59,6 @@ class ManagementRepositoryFeature : Feature {
       CorsFilter::class.java,
       CacheControlFilter::class.java,  //      ConstraintExceptionHandler.class,
       AuthApplicationEventListener::class.java,
-      Dacha2Feature::class.java,
       OAuth2Feature::class.java,
       SamlEnvironmentalFeature::class.java,
       AuthProvidersFeature::class.java,
@@ -68,7 +67,8 @@ class ManagementRepositoryFeature : Feature {
 
     context.register(CacheServiceDelegator::class.java)
 
-    // only mount the dacha2 endpoints on the public API if the keys exist to protect it.
+    // only mount the dacha2 endpoints on the public API if the keys exist to protect it. Otherwise they are only on the
+    // internal (monitoring) port - see Application.
     if (Dacha2Feature.dacha2ApiKeysExist()) {
       context.register(Dacha2Feature::class.java)
     }
