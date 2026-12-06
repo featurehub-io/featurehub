@@ -22,12 +22,19 @@ class FeatureHistoryResource @Inject constructor(private val authManager: AuthMa
     val person = authManager.from(ctx)
     val environmentUserHasAccessTo = environmentApi.getEnvironmentsUserCanAccess(appId, person.id!!.id) ?: throw NotFoundException()
 
+    // an empty list from getEnvironmentsUserCanAccess means every environment (a superuser or portfolio admin), and
+    // listHistory reads an empty list the same way
     var envs = environmentUserHasAccessTo
     // if they specified environment ids and
     if (holder.environmentIds?.isNotEmpty() == true) {
       if (environmentUserHasAccessTo.isNotEmpty()) {
         // limited environments they can see
         envs = holder.environmentIds.filter { environmentUserHasAccessTo.contains(it) }
+
+        // none of the ones they asked for: this must not become "every environment"
+        if (envs.isEmpty()) {
+          return FeatureHistoryList().max(0).items(listOf())
+        }
       } else { // else they can see any environments as they are a superuser
         envs = holder.environmentIds
       }
