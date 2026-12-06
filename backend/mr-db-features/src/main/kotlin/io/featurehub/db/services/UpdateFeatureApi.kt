@@ -43,6 +43,7 @@ interface UpdateFeatureApi {
     person: PersonFeaturePermission
   ): FeatureValue?
 
+  @Throws(OptimisticLockingException::class, FeatureApi.NoAppropriateRole::class)
   fun onlyUpdateFeatureValueForEnvironment(
     featureValue: FeatureValue,
     person: PersonFeaturePermission,
@@ -86,7 +87,8 @@ class UpdateFeatureApiImpl@Inject constructor(
 
     if (historical == null) {
       log.trace("historical is null, updating old way")
-      updateFeatureValue(featureValue, person, existing, existing.feature.valueType, dbPerson)
+      updateFeatureValue(featureValue, person, existing, existing.feature.valueType, dbPerson,
+        changingDefaultValue, updatingLock)
 
       save(existing, true)
       publish(existing)
@@ -850,7 +852,10 @@ class UpdateFeatureApiImpl@Inject constructor(
 
 
   /**
-   * this is the original logic - do not touch, it is also used for the creation of the feature value the first time
+   * The update for a value with no history to compare against (one saved before history was kept). The admin UI
+   * sends the whole value and changes both, so for it this is the original logic. The test SDK changes only the value
+   * or only the lock, and sends nothing else: so the value (and retired) changes only when [changingDefaultValue],
+   * the lock only when [updatingLock], and strategies only when they are sent.
    */
   @Throws(FeatureApi.NoAppropriateRole::class)
   private fun updateFeatureValue(
@@ -858,31 +863,43 @@ class UpdateFeatureApiImpl@Inject constructor(
     person: PersonFeaturePermission,
     dbFeatureValue: DbFeatureValue,
     valueType: FeatureValueType,
-    dbPerson: DbPerson
+    dbPerson: DbPerson,
+    changingDefaultValue: Boolean,
+    updatingLock: Boolean
   ) {
-    if (person.hasChangeValueRole() && (!dbFeatureValue.isLocked || java.lang.Boolean.FALSE == featureValue.locked && person.hasUnlockRole())) {
+    // a locked value can only be changed by someone unlocking it in the same update
+    val canChangeValue = changingDefaultValue && person.hasChangeValueRole() &&
+      (!dbFeatureValue.isLocked || (updatingLock && java.lang.Boolean.FALSE == featureValue.locked && person.hasUnlockRole()))
+
+    if (canChangeValue) {
       dbFeatureValue.defaultValue = convertFeatureValueToDefaultValue(featureValue, valueType)
-      dbFeatureValue.rolloutStrategies = convertStrategiesToDbFeatureValueStrategies(featureValue)
-      // this should only hit on the 1st try around.
-      dbFeatureValue.sharedRolloutStrategies =
-        updateSharedRolloutStrategies(featureValue, dbFeatureValue, dbFeatureValue.feature.parentApplication.id)
+      if (featureValue.rolloutStrategies != null) {
+        dbFeatureValue.rolloutStrategies = convertStrategiesToDbFeatureValueStrategies(featureValue)
+      }
+      if (featureValue.rolloutStrategyInstances != null) {
+        // this should only hit on the 1st try around.
+        dbFeatureValue.sharedRolloutStrategies =
+          updateSharedRolloutStrategies(featureValue, dbFeatureValue, dbFeatureValue.feature.parentApplication.id)
+      }
     }
 
     // change locked before changing value, as may not be able to change value if locked
-    val newValue = convertUtils.safeConvert(featureValue.locked)
-    if (newValue != dbFeatureValue.isLocked) {
-      if (!newValue && person.hasUnlockRole()) {
-        dbFeatureValue.isLocked = false
-      } else if (newValue && person.hasLockRole()) {
-        dbFeatureValue.isLocked = true
-      } else {
-        throw FeatureApi.NoAppropriateRole()
+    if (updatingLock) {
+      val newValue = convertUtils.safeConvert(featureValue.locked)
+      if (newValue != dbFeatureValue.isLocked) {
+        if (!newValue && person.hasUnlockRole()) {
+          dbFeatureValue.isLocked = false
+        } else if (newValue && person.hasLockRole()) {
+          dbFeatureValue.isLocked = true
+        } else {
+          throw FeatureApi.NoAppropriateRole()
+        }
       }
     }
 
     dbFeatureValue.whoUpdated = dbPerson
 
-    if (person.hasChangeValueRole()) {
+    if (canChangeValue) {
       dbFeatureValue.retired = convertUtils.safeConvert(featureValue.retired)
     }
   }
