@@ -9,7 +9,7 @@ import io.featurehub.messaging.InternalDeliveryFeature
 import io.featurehub.mr.api.*
 import io.featurehub.mr.resources.FeatureFilterResource
 import io.featurehub.mr.auth.*
-import io.featurehub.mr.dacha2.Dacha2Feature
+import io.featurehub.mr.dacha2.MRDacha2ApiFeature
 import io.featurehub.mr.events.EventingFeature
 import io.featurehub.mr.fhos.DachaPublisherConfigSource
 import io.featurehub.mr.resources.*
@@ -69,8 +69,8 @@ class ManagementRepositoryFeature : Feature {
 
     // only mount the dacha2 endpoints on the public API if the keys exist to protect it. Otherwise they are only on the
     // internal (monitoring) port - see Application.
-    if (Dacha2Feature.dacha2ApiKeysExist()) {
-      context.register(Dacha2Feature::class.java)
+    if (MRDacha2ApiFeature.dacha2ApiKeysExist()) {
+      context.register(MRDacha2ApiFeature::class.java)
     }
 
     context.register(CommonDbFeature::class.java)

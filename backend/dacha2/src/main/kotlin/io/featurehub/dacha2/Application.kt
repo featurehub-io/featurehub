@@ -22,7 +22,7 @@ class Application {
     val config = ResourceConfig(
       CommonFeatureHubFeatures::class.java,
       TelemetryFeature::class.java,
-      Dacha2Feature::class.java,
+      Dacha2CacheFeature::class.java,
       CloudEventsFeature::class.java,
       WebhookEncryptionFeature::class.java,
       Dacha2MRClientFeature::class.java, // the Api to the MR instance, (party-server mocks them)

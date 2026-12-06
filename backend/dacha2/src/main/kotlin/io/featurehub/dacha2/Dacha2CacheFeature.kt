@@ -14,7 +14,11 @@ import jakarta.ws.rs.core.Feature
 import jakarta.ws.rs.core.FeatureContext
 import org.glassfish.jersey.internal.inject.AbstractBinder
 
-class Dacha2Feature : Feature {
+/**
+ * The Dacha2 cache itself: the cache, the API Edge calls to get environments and service accounts from it, and the
+ * listeners that keep it up to date. Not to be confused with MR's API that Dacha2 calls to fill it (MRDacha2ApiFeature).
+ */
+class Dacha2CacheFeature : Feature {
   // depends on OpenTelemetry,
   override fun configure(context: FeatureContext): Boolean {
     context.register(DachaApiKeyResource::class.java)

@@ -64,8 +64,8 @@ class Dacha2ResourceSpec extends Specification {
     given:
       System.setProperty("mr.dacha2.api-keys", value)
     expect:
-      Dacha2Feature.configuredApiKeys() == expected
-      Dacha2Feature.dacha2ApiKeysExist() == !expected.isEmpty()
+      MRDacha2ApiFeature.configuredApiKeys() == expected
+      MRDacha2ApiFeature.dacha2ApiKeysExist() == !expected.isEmpty()
     cleanup:
       System.clearProperty("mr.dacha2.api-keys")
     where:
@@ -78,7 +78,7 @@ class Dacha2ResourceSpec extends Specification {
 
   def "with no api key setting at all there are no keys"() {
     expect:
-      Dacha2Feature.configuredApiKeys() == []
-      !Dacha2Feature.dacha2ApiKeysExist()
+      MRDacha2ApiFeature.configuredApiKeys() == []
+      !MRDacha2ApiFeature.dacha2ApiKeysExist()
   }
 }
