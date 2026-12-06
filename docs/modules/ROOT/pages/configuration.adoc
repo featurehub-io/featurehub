@@ -38,7 +38,9 @@ recommend them for `mr`, `party-server` or `party-server-ish` deployments as rea
 like being up to a couple of seconds out is ok. This is fine for `edge-rest` as it's major functionality
 is reading via a GET. To use a read replica `db.` prefixes  use `db-replica` prefixes to configure a read replica,
 where it is and how it should be connected to. Typically an `edge-rest` deployment will configure both of these (`db`
-and `db-replica` parameters) but the corresponding `mr` will not.
+and `db-replica` parameters) but the corresponding `mr` will not. As environment variables, the replica's settings are
+`DB_REPLICA_` prefixed in the same way the main database's are `DB_` prefixed, e.g. `DB_REPLICA_URL`, `DB_REPLICA_USERNAME`
+and `DB_REPLICA_PASSWORD`.
 
 == Async options for FeatureHub
 
