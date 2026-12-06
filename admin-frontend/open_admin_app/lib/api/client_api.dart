@@ -281,7 +281,6 @@ class ManagementRepositoryClientBloc implements Bloc {
       try {
         if (err.response != null) {
           final response = err.response!;
-          final headers = response.headers;
 
           // the maintenance responder (or the server) says it is in maintenance. This is the only thing that starts
           // maintenance, and it does whatever the announced window says: the window is a best-effort estimate, and
@@ -298,7 +297,7 @@ class ManagementRepositoryClientBloc implements Bloc {
           // the server (or what is in front of it) answered with an error, which still carries the maintenance
           // headers, so keep the banner up to date. We don't touch the active state here, a 502/504 from a proxy
           // doesn't tell us whether maintenance is over.
-          _updatePendingMaintenance(MaintenanceInfo.fromHeaders(headers));
+          _updatePendingMaintenance(MaintenanceInfo.fromHeaders(response.headers));
         }
       } finally {
         if (!handled) {
