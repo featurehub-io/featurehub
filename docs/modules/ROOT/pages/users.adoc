@@ -116,7 +116,8 @@ will make them administrators for this portfolio.
 A Portfolio Admin can do the following only when every group the user or account belongs to is in a portfolio they administer:
 
 * edit the details of a user or Admin Service Account
-* reset a user's password or registration link
+* see or reset a pending user's registration link (anyone with the link can complete the registration and sign in as that user)
+* reset a user's password
 * reset an Admin Service Account's access token
 
 Users and accounts that don't belong to any group can also be managed.
