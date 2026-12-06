@@ -15,6 +15,24 @@ updating it and sending it back, you need to
 change to the `value`field instead, otherwise it
 will not recognize any change.
 
+=== Portfolio Admins managing users and Admin Service Accounts
+
+This change is in 1.11 and has been backported to 1.10.2.
+
+Portfolio Admins can now only manage users and Admin Service Accounts who belong to no groups outside the portfolios
+they administer. This applies to editing their details, resetting a password or registration link, and resetting an
+Admin Service Account's access token. Previously, any Portfolio Admin could do these for anyone in the organisation.
+
+- Doing any of these for a Super Admin, or for someone in a group of another portfolio, now returns `403 Forbidden`.
+- Fetching a Super Admin by id returns `404 Not Found`. Super Admins are also left out of a Portfolio Admin's people search.
+- A Portfolio Admin's people search only includes the registration links (`outstandingRegistrations`) of pending users
+they can manage.
+- Super Admins are not affected.
+
+If you have Admin SDK automation that runs as a Portfolio Admin and resets tokens or passwords, or edits people, in
+other portfolios, run it as a Super Admin instead, or as an account that administers every portfolio involved. See
+link:users{outfilesuffix}#portfolio-admin-people[Managing users and Admin Service Accounts as a Portfolio Admin].
+
 === Java heap settings
 
 The heap settings have moved from the `java` command line to the image's `JDK_JAVA_OPTIONS` environment variable, so
