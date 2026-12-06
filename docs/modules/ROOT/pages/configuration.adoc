@@ -421,6 +421,9 @@ In case if the front-end is decoupled on a CDN, the base bath needs to be config
 - `cache-control.api` - allows the configuration of the Cache-Control headings on all GET based API calls. This allows you to put a CDN in front of FeatureHub and ensure the CDN does not
 cache any headers. It is on by default. See also the `cache-control.web` configuration for MR and Party Server.
 - `cache-control.api.enabled` - set this to `false` if you wish to disable the Cache Control headers for APIs.
+- `jersey.managed-async.max-threads` (200) - the most threads used to answer Edge's GET (polling) and PUT requests.
+- `jersey.managed-async.queue-size` (2000) - how many of those requests can wait for a thread. Once the threads are
+busy and the queue is full, a request is answered on the thread that received it, so it is slowed down but not refused.
 - `connect.logging.environment` - this is a comma separated value list that lets you pick up values from environment variables that get added directly to your logs. It is typically used in Kubernetes deploys to allow you to extract information from the k8s deploy and put it in environment variables and have them logged. The format is `<ENV-VAR>=<log-key>`. You can use `.` notation to split it into objects.
 - `opentelemetry.valid-baggage-headers` - this allows you to filter out the valid W3C Baggage headers that you will accept from incoming clients. The Web UI adds its own (the request-id for that session) and the
 server adds in the UUID of the user who is performing the action. Your clients can add anything further
