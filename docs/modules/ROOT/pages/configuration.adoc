@@ -201,7 +201,7 @@ We were supporting AWS Kinesis from v1.5.9 of FeatureHub. We discontinued suppor
 
 The following properties can be set:
 
-- `passwordsalt.iterations` (1000) - how many iterations it will use to salt passwords
+- `passwordsalt.iterations` (1000) - how many PBKDF2 iterations it will use to salt new and changed passwords. The count is stored with each password, so changing it does not affect existing ones: they keep their count until the password is next changed
 - `cache.pool-size` (10) - how many threads it will allocate to publishing changes to Dacha and SSE
 - `feature-update.listener.enable` (true) - whether this MR should listen to the same topic as the Dacha's and respond if they are empty
 -  `environment.production.name` (production) - the name given to the automatically created production environment. It will
