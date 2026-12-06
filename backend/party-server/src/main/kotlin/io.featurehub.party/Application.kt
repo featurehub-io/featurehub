@@ -14,7 +14,7 @@ import io.featurehub.lifecycle.LifecyclePriority
 import io.featurehub.lifecycle.LifecycleStarted
 import io.featurehub.lifecycle.TelemetryFeature
 import io.featurehub.mr.ManagementRepositoryFeature
-import io.featurehub.mr.dacha2.Dacha2Feature
+import io.featurehub.mr.dacha2.MRDacha2ApiFeature
 import io.featurehub.mr.dacha2.Dacha2ProxyFeature
 import io.featurehub.mr.events.dacha2.CacheApi
 import io.featurehub.publish.ChannelConstants
@@ -49,7 +49,7 @@ class Application {
       ManagementRepositoryFeature::class.java,
       EdgeResourceFeature::class.java,
       EdgeFeature::class.java,
-      io.featurehub.dacha2.Dacha2Feature::class.java,
+      io.featurehub.dacha2.Dacha2CacheFeature::class.java,
       DachaClientFeature::class.java,
       // dacha2 reads MR's cache in-process. The MR REST API for dacha2 hands out environments and server-side keys,
       // so it is never on the main port unprotected: it is on the internal monitoring port below, or on the main port
@@ -73,8 +73,8 @@ class Application {
 
       // only on a separate monitoring port: without one, resourceConfig is the main (public) port. With keys
       // configured it is on the main port instead, and every call needs a key
-      if (resourceConfig != null && hasExternalMonitoringPort() && !Dacha2Feature.dacha2ApiKeysExist()) {
-        resourceConfig.register(Dacha2Feature::class.java)
+      if (resourceConfig != null && hasExternalMonitoringPort() && !MRDacha2ApiFeature.dacha2ApiKeysExist()) {
+        resourceConfig.register(MRDacha2ApiFeature::class.java)
       }
 
       resourceConfig

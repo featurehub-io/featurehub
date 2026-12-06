@@ -10,7 +10,7 @@ import io.featurehub.lifecycle.ApplicationLifecycleManager;
 import io.featurehub.lifecycle.LifecycleStatus;
 import io.featurehub.lifecycle.TelemetryFeature;
 import io.featurehub.mr.ManagementRepositoryFeature;
-import io.featurehub.mr.dacha2.Dacha2Feature;
+import io.featurehub.mr.dacha2.MRDacha2ApiFeature;
 import io.featurehub.mr.events.common.CacheSource;
 import io.featurehub.mr.events.redis.RedisFullSync;
 import io.featurehub.mr.maintenance.MaintenanceCachePublisher;
@@ -73,8 +73,8 @@ public class Application {
         // only on a separate monitoring port: without one, resourceConfig is the main (public) port. With keys
         // configured the dacha2 API is on the main port instead (see ManagementRepositoryFeature) and every call needs
         // a key, so it isn't also offered here without one
-        if (maintenanceEndpoint && !Dacha2Feature.dacha2ApiKeysExist()) {
-          resourceConfig.register(Dacha2Feature.class);
+        if (maintenanceEndpoint && !MRDacha2ApiFeature.dacha2ApiKeysExist()) {
+          resourceConfig.register(MRDacha2ApiFeature.class);
         }
 
         if (maintenanceEndpoint) {
@@ -85,7 +85,7 @@ public class Application {
       return resourceConfig;
     });
 
-    if (!maintenanceEndpoint && !Dacha2Feature.dacha2ApiKeysExist()) {
+    if (!maintenanceEndpoint && !MRDacha2ApiFeature.dacha2ApiKeysExist()) {
       log.warn("The Dacha2 API is not available: it is only served on the internal monitoring port (monitor.port), "
         + "or on the main port if mr.dacha2.api-keys is set. Standalone Dacha2 instances will not be able to fill their cache.");
     }

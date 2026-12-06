@@ -4,7 +4,7 @@ import cd.connect.app.config.DeclaredConfigResolver
 import cd.connect.openapi.support.ApiResponse
 import io.featurehub.dacha2.api.Dacha2Service
 import io.featurehub.dacha2.api.Dacha2ServiceClient
-import io.featurehub.mr.dacha2.Dacha2Feature
+import io.featurehub.mr.dacha2.MRDacha2ApiFeature
 import io.featurehub.mr.events.dacha2.CacheApi
 import io.featurehub.mr.model.Dacha2Environment
 import io.featurehub.mr.model.Dacha2ServiceAccount
@@ -20,7 +20,7 @@ import java.util.*
  */
 class Dacha2Resource(private val cacheApi: CacheApi, apiKeys: List<String>) : Dacha2Service {
   @Inject
-  constructor(cacheApi: CacheApi) : this(cacheApi, Dacha2Feature.configuredApiKeys())
+  constructor(cacheApi: CacheApi) : this(cacheApi, MRDacha2ApiFeature.configuredApiKeys())
 
   private val apiKeys: List<ByteArray> = apiKeys.map { it.toByteArray(StandardCharsets.UTF_8) }
 
@@ -42,7 +42,7 @@ class Dacha2Resource(private val cacheApi: CacheApi, apiKeys: List<String>) : Da
 
   private fun checkKey(key: String?) {
     // with keys configured this API is on the public interface, so a key is required: leaving the header out must not
-    // get around the check. Without keys it is only ever mounted on the internal port (see Dacha2Feature).
+    // get around the check. Without keys it is only ever mounted on the internal port (see MRDacha2ApiFeature).
     if (apiKeys.isEmpty()) {
       return
     }

@@ -1,6 +1,6 @@
 package io.featurehub.mr
 
-import io.featurehub.mr.dacha2.Dacha2Feature
+import io.featurehub.mr.dacha2.MRDacha2ApiFeature
 import jakarta.ws.rs.core.FeatureContext
 import spock.lang.Specification
 
@@ -26,7 +26,7 @@ class Dacha2MountingSpec extends Specification {
     when:
       new ManagementRepositoryFeature().configure(context())
     then:
-      !registered.contains(Dacha2Feature)
+      !registered.contains(MRDacha2ApiFeature)
   }
 
   def "with dacha2 api keys the main port mounts the dacha2 API (which then requires a key)"() {
@@ -35,7 +35,7 @@ class Dacha2MountingSpec extends Specification {
     when:
       new ManagementRepositoryFeature().configure(context())
     then:
-      registered.count { it == Dacha2Feature } == 1
+      registered.count { it == MRDacha2ApiFeature } == 1
     cleanup:
       System.clearProperty("mr.dacha2.api-keys")
   }
@@ -46,7 +46,7 @@ class Dacha2MountingSpec extends Specification {
     when:
       new ManagementRepositoryFeature().configure(context())
     then:
-      !registered.contains(Dacha2Feature)
+      !registered.contains(MRDacha2ApiFeature)
     cleanup:
       System.clearProperty("mr.dacha2.api-keys")
   }
