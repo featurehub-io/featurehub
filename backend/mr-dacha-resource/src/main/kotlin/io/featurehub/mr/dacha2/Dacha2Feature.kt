@@ -9,30 +9,52 @@ import jakarta.ws.rs.core.Feature
 import jakarta.ws.rs.core.FeatureContext
 import org.glassfish.jersey.internal.inject.AbstractBinder
 
+/**
+ * The REST API Dacha2 calls on MR to fill its cache. It hands out whole environments and service accounts (including
+ * server-side keys), so it is only ever mounted on MR's internal port, unless `mr.dacha2.api-keys` is set, in which
+ * case it is mounted on the public port instead and every request must carry one of those keys.
+ */
 class Dacha2Feature : Feature {
   override fun configure(context: FeatureContext): Boolean {
     context.register(Dacha2Resource::class.java)
-
-    context.register(object: AbstractBinder() {
-      override fun configure() {
-        // we bind the resource this way so it exposes two interfaces - then party-server will
-        // connect directly here
-        bind(Dacha2ProxyClient::class.java)
-          .to(Dacha2ServiceClient::class.java).`in`(
-          Singleton::class.java)
-      }
-
-    })
 
     return true
   }
 
   companion object {
+    /**
+     * The keys that protect the API, ignoring blank entries, so `mr.dacha2.api-keys=` doesn't count as protected.
+     */
+    @JvmStatic
+    fun configuredApiKeys(): List<String> =
+      FallbackPropertyConfig.getConfig("mr.dacha2.api-keys")
+        ?.split(",")
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() }
+        ?: emptyList()
+
     /*
      * Only if the dacha2 API keys exist can we mount this API on the public interface
      */
-    fun dacha2ApiKeysExist() : Boolean {
-      return FallbackPropertyConfig.getConfig("mr.dacha2.api-keys") != null
-    }
+    @JvmStatic
+    fun dacha2ApiKeysExist(): Boolean = configuredApiKeys().isNotEmpty()
+  }
+}
+
+/**
+ * For party-server, where Dacha2 runs in the same process as MR: Dacha2 reads MR's cache directly through this, so no
+ * REST API needs to be mounted at all.
+ */
+class Dacha2ProxyFeature : Feature {
+  override fun configure(context: FeatureContext): Boolean {
+    context.register(object: AbstractBinder() {
+      override fun configure() {
+        bind(Dacha2ProxyClient::class.java)
+          .to(Dacha2ServiceClient::class.java).`in`(
+          Singleton::class.java)
+      }
+    })
+
+    return true
   }
 }
