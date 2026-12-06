@@ -179,7 +179,9 @@ class SystemConfigSqlApi @Inject constructor(
     if (definition.requiresEncryption) {
       if (definition.dataType == KnownSystemConfigSource.encryptableHeaderRef) {
         if (updatedVal is Map<*,*>) {
-          val value = (updatedVal as Map<String,String>).toMutableMap()
+          // a secret sent back as the placeholder hasn't changed, so keep what is stored rather than the placeholder
+          val value = encryptionService.keepUnchangedSecrets(storedHeaders(config.key),
+            updatedVal as Map<String,String>).toMutableMap()
 
           // if any fields hold deleted values, delete them
           val deleteFields = value["${config.key}.deleted"]
@@ -249,6 +251,17 @@ class SystemConfigSqlApi @Inject constructor(
     }
 
     return null
+  }
+
+  private fun storedHeaders(key: String): Map<String, String>? {
+    val json = QDbSystemConfig().id.key.eq(key).id.orgId.eq(conversions.organizationId()).findOne()?.value
+      ?: return null
+
+    return try {
+      mapper.readValue(json, KnownSystemConfigSource.encryptableHeaderRef)
+    } catch (e: Exception) {
+      null
+    }
   }
 
   /**
