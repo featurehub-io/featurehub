@@ -117,7 +117,8 @@ class FeatureGetProcessor @Inject constructor(
     inout.dec()
 
     if (environments.isEmpty()) {
-      // the request to the cache failed outright, so we have nothing to say about any of the keys
+      // the orchestrator answers every key (not-ready ones too), but all { } below is true of an empty list, so
+      // never let one become a 304
       response.resume(Response.status(503).entity("cache layer not ready, try again shortly").build())
     } else if (environments.all { it.success == FeatureRequestSuccess.NO_CHANGE }) {
       // the etag is valid for every key only if it is valid for all of them (FeatureRequestCollection), so this is
