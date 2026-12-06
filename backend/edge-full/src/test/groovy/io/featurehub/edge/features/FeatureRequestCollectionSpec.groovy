@@ -19,6 +19,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
 
 class FeatureRequestCollectionSpec extends Specification {
   FeatureTransformer transformer
@@ -265,5 +266,25 @@ class FeatureRequestCollectionSpec extends Specification {
       1 * transformer.transform(_, context, false, Instant.parse("2026-12-01T08:59:59Z")) >> []
       responses[0].etag == "kwong_t0"
       clock.reads == 1
+  }
+
+  def "if transforming the features fails, the future fails straight away rather than never completing"() {
+    given:
+      def holder = new EtagStructureHolder([:], "0", false)
+      def coll = new FeatureRequestCollection(1, transformer, context, future, holder)
+      def r1 = Mock(FeatureRequester)
+      r1.key >> kp1
+      r1.details >> new DachaKeyDetailsResponse().etag("orm").features([])
+      transformer.transform(*_) >> { throw new IllegalStateException("kwong pastry") }
+    when:
+      coll.complete(r1)
+    then: "the notifier itself does not throw, and the future has already failed with the cause"
+      future.isCompletedExceptionally()
+    when:
+      future.get()
+    then:
+      def e = thrown(ExecutionException)
+      e.cause instanceof IllegalStateException
+      e.cause.message == "kwong pastry"
   }
 }
