@@ -136,7 +136,7 @@ class AuthResource @Inject constructor(
 
   override fun resetExpiredToken(email: String, context: SecurityContext?): RegistrationUrl {
     val person = authManager.from(context)
-    if (authManager.isAnyAdmin(person)) {
+    if (authManager.isAnyAdmin(person) && mayManage(person, personApi[email, Opts.empty()]?.id?.id)) {
       val token = authenticationApi.resetExpiredRegistrationToken(email)
       return RegistrationUrl()
         .personId(person.id!!.id)
@@ -147,7 +147,8 @@ class AuthResource @Inject constructor(
   }
 
   override fun resetPassword(id: UUID, passwordReset: PasswordReset, context: SecurityContext?): Person {
-    if (authManager.isAnyAdmin(authManager.from(context))) {
+    val caller = authManager.from(context)
+    if (authManager.isAnyAdmin(caller) && mayManage(caller, id)) {
       return authenticationApi.resetPassword(
         id, passwordReset.password,
         authManager.from(context).id!!.id, true == passwordReset.reactivate
@@ -156,4 +157,11 @@ class AuthResource @Inject constructor(
     }
     throw ForbiddenException()
   }
+
+  /**
+   * A portfolio admin can reset other people's credentials, but never a superuser's: that would let them log in as
+   * the superuser. Superusers can reset anyone's. An unknown target is left for the call itself to reject.
+   */
+  private fun mayManage(caller: Person, targetId: UUID?): Boolean =
+    authManager.isOrgAdmin(caller) || targetId == null || !authManager.isOrgAdmin(targetId)
 }

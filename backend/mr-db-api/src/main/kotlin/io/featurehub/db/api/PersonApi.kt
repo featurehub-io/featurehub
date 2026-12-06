@@ -25,7 +25,23 @@ interface PersonApi {
     personTypes: Set<PersonType?>,
     sortBy: SearchPersonSortBy?,
     opts: Opts
+  ): PersonPagination = search(filter, sortOrder, offset, max, personTypes, sortBy, opts, emptySet())
+
+  /**
+   * As above, leaving out the people in [excludePersonIds] (in the query, so paging and the count stay right).
+   */
+  fun search(
+    filter: String?, sortOrder: SortOrder?, offset: Int, max: Int,
+    personTypes: Set<PersonType?>,
+    sortBy: SearchPersonSortBy?,
+    opts: Opts,
+    excludePersonIds: Set<UUID>
   ): PersonPagination
+
+  /**
+   * The ids of the organisation's superusers (members of its superuser/organisation admin group).
+   */
+  fun superuserIds(): Set<UUID>
 
   operator fun get(id: UUID, opts: Opts): Person?
   operator fun get(email: String, opts: Opts): Person?
