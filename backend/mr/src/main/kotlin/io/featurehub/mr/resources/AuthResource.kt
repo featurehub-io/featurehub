@@ -159,9 +159,12 @@ class AuthResource @Inject constructor(
   }
 
   /**
-   * A portfolio admin can reset other people's credentials, but never a superuser's: that would let them log in as
-   * the superuser. Superusers can reset anyone's. An unknown target is left for the call itself to reject.
+   * A portfolio admin can only reset the credentials of someone whose access lies entirely within portfolios they
+   * administer: never a superuser's, and never those of someone in a group of another portfolio, or they could log in
+   * as them and take that access. Superusers can reset anyone's. An unknown target is left for the call to reject.
    */
   private fun mayManage(caller: Person, targetId: UUID?): Boolean =
-    authManager.isOrgAdmin(caller) || targetId == null || !authManager.isOrgAdmin(targetId)
+    authManager.isOrgAdmin(caller) || targetId == null ||
+      (!authManager.isOrgAdmin(targetId) &&
+        personApi.groupPortfolioIds(targetId).all { authManager.isPortfolioAdmin(it, caller.id!!.id) })
 }

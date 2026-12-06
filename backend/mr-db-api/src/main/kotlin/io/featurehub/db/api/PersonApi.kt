@@ -43,6 +43,12 @@ interface PersonApi {
    */
   fun superuserIds(): Set<UUID>
 
+  /**
+   * The (unarchived) portfolios this person is in a group of. The superuser group belongs to no portfolio, so it
+   * isn't counted.
+   */
+  fun groupPortfolioIds(personId: UUID): Set<UUID>
+
   operator fun get(id: UUID, opts: Opts): Person?
   operator fun get(email: String, opts: Opts): Person?
   fun getByToken(token: String, opts: Opts): Person?
