@@ -49,6 +49,7 @@
     <module>backend/enricher-api</module>
     <module>backend/webhook-api</module>
     <module>backend/messaging-api</module>
+    <module>backend/messaging-api-java-server</module>
     <module>backend/edge-api</module>
     <module>backend/edge-api-java-server</module>
     <module>backend/edge-stats-api</module>

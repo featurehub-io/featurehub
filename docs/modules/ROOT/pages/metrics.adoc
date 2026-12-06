@@ -193,6 +193,141 @@ monitor what is happening.
 6. state = RUNNABLE, TERMINATED, TIMED_WAITING, WAITING, NEW, BLOCKED
 7. runtime, vendor, version = e.g. `jvm_info{runtime="OpenJDK Runtime Environment",vendor="AdoptOpenJDK",version="11.0.11+9",}`
 
+=== Memory and heap sizing
+
+The FeatureHub images size the Java heap as a share of the container's memory limit. The heap starts at 10% of the limit
+and can grow to 75%. Everything else the JVM needs (loaded classes, compiled code, thread stacks,
+network buffers) has to fit in what is left, typically 100-200MB. In a small container, such as 512MB, that can be too
+little, and the container is killed for running out of memory even though the heap has room. In a large one, 75% is usually far
+more heap than the server needs.
+
+The defaults are set in the image's `JDK_JAVA_OPTIONS`. Set `JDK_JAVA_OPTIONS` on the container to replace them, with
+both values:
+
+[source,yaml]
+----
+env:
+  - name: JDK_JAVA_OPTIONS
+    value: "-XX:InitialRAMPercentage=10.0 -XX:MaxRAMPercentage=40.0"
+----
+
+If you set `JDK_JAVA_OPTIONS` for anything else, include the heap settings in it too: any value replaces the image's
+heap settings completely.
+
+To work out what to set, run
+https://github.com/featurehub-io/featurehub/tree/main/tools/jvm-memory-advisor[the JVM memory advisor] against each
+server's `/metrics` endpoint during a busy period. It is a single Python script with no dependencies. It reads the
+metrics above over time and reports how much data each server keeps, how much memory it uses outside the heap, and how
+much time it spends collecting garbage. It then recommends a memory limit and a `JDK_JAVA_OPTIONS` line:
+
+----
+python3 jvm_memory_advisor.py --duration 1h --limit 1Gi http://localhost:8701/metrics
+----
+
+==== Running in only the memory a server uses
+
+A server can only be measured using what it is given, so size from the top down: start with more memory than it
+needs, measure it, then move each container down to what it uses.
+
+. *Start generously.* Give each server a limit comfortably above what you expect it to need: 512Mi to 1Gi for Edge and
+Dacha, 1Gi for the Management Repository and the party server. Leave the image's heap defaults alone for now.
+. *Let it run through real traffic.* The figures that matter (the data a server keeps, its peak allocation rate, the
+memory it uses outside the heap) only show up once it has been up for a while, has served its busiest time of day and
+has had at least one old-generation collection. A day or more is best; the advisor warns if the server has been up for
+less than an hour.
+. *Measure it during a busy period.* Run the advisor for at least 30 minutes, with `--limit` set to the limit you
+gave. Shorter runs often see no young collection at all, and then the allocation rate cannot be measured. The advisor
+says so rather than reporting 0.
+. *Move down.* The report gives two choices. `recommended` is the `JDK_JAVA_OPTIONS` for the limit the server has,
+if you only want to change its heap settings. When the server would run in less, the report goes on: "with the given
+data, it looks like you could use less memory", with the smallest limit and the `JDK_JAVA_OPTIONS` for that limit.
+To use less memory, set both together: the percentages are shares of the limit, so options worked out for one limit
+are wrong for another.
+. *Watch it, then measure again.* After the change, check that the containers are not restarted for running out of
+memory (`kubectl describe pod` shows `OOMKilled`) and that `jvm_gc_collection_seconds` does not climb. Run the advisor
+again after the next busy period, and again after upgrades or when traffic grows. If a server needs more later, raise
+the limit and keep the percentages from the advisor.
+
+The advisor keeps a margin above what it measures (a quarter more than the memory outside the heap, a heap at least
+128MB larger than the data kept, limits rounded up to 64MB), so the smaller limit it suggests is a sensible floor
+rather than a figure to cut further.
+
+==== An example
+
+These readings are from a k3s cluster running FeatureHub 1.10.1, with Dacha, two Edge replicas and the Management
+Repository each limited to 512Mi and running for 30 to 66 days. The advisor was run for 30 minutes, reading every 30
+seconds through `kubectl port-forward` to each pod's metrics port:
+
+----
+python3 jvm_memory_advisor.py --duration 30m --interval 30s --limit 512Mi \
+  dacha=http://127.0.0.1:18279/metrics edge-1=http://127.0.0.1:18554/metrics \
+  edge-2=http://127.0.0.1:18555/metrics mr=http://127.0.0.1:18701/metrics
+----
+
+Two of the four reports (the Edge replicas read almost the same as Dacha, with 161Mi outside the heap):
+
+----
+== dacha  (http://127.0.0.1:18279/metrics)
+   60 readings over 30 minutes, running for 66.5 days, Serial collector, Java 25.0.3+9-LTS
+
+   memory limit              512Mi
+   current heap              starts at 384Mi, maximum 371Mi (about InitialRAMPercentage=75.0 MaxRAMPercentage=72.5)
+   resident memory, peak     338Mi
+   heap in use, peak         165Mi
+   data it keeps             17Mi  (the old generation after collection)
+   memory outside the heap   134Mi  (classes, compiled code, threads, buffers, the JVM itself)
+   allocation rate, average  0.11Mi/s
+   collections               6918 young, 2 old, paused 0.00% of the time
+   threads, peak             74
+
+   recommended: a heap of up to 160Mi in a 512Mi limit
+     JDK_JAVA_OPTIONS="-XX:InitialRAMPercentage=7.0 -XX:MaxRAMPercentage=32.0"
+
+== mr  (http://127.0.0.1:18701/metrics)
+   60 readings over 30 minutes, running for 43.4 days, Serial collector, Java 25.0.2+10-LTS
+
+   memory limit              512Mi
+   current heap              starts at 8Mi, maximum 396Mi (about InitialRAMPercentage=1.6 MaxRAMPercentage=77.4)
+   resident memory, peak     379Mi
+   heap in use, peak         166Mi
+   data it keeps             36Mi  (the old generation after collection)
+   memory outside the heap   209Mi  (classes, compiled code, threads, buffers, the JVM itself)
+   allocation rate, average  0.16Mi/s
+   collections               18715 young, 3 old, paused 0.00% of the time
+   threads, peak             78
+
+   recommended: a heap of up to 176Mi in a 512Mi limit
+     JDK_JAVA_OPTIONS="-XX:InitialRAMPercentage=14.0 -XX:MaxRAMPercentage=35.0"
+----
+
+What they show:
+
+* *The heap is mostly empty.* Dacha keeps 17Mi of data and Edge 18Mi, yet their images (from before 1.11) started the
+heap at 75% of the limit, 384Mi. The JVM rarely gives heap memory back, so the containers look 65-75% full whatever
+they are doing. `kubectl top` showed the same figures as the resident memory here.
+* *The Management Repository needs the most outside the heap*, 209Mi, against 134Mi for Dacha and 161Mi for Edge (Edge
+has twice the threads). With its heap allowed to grow to 80% of the limit (the image default before 1.11), the heap
+and the rest together could need more than 512Mi, and the container would be killed while the heap still had room.
+* *The Serial collector.* The JVM picks it with fewer than 2 CPUs or under 1792MB of memory. It suits heaps this size,
+and these servers spent no measurable time paused.
+* *"maximum 371Mi" below "starts at 384Mi"* is a quirk of the Serial and Parallel collectors: the heap maximum they
+report leaves out one of the two survivor spaces. The advisor now adds it back, and reports 384Mi, 75%.
+
+The less memory each could use (worked out from the reports above; the current advisor prints these itself, after
+"with the given data, it looks like you could use less memory"):
+
+[cols="1,1,1,1,2"]
+|===
+|*Server*|*Heap it needs*|*Outside the heap*|*Smallest limit*|*JDK_JAVA_OPTIONS for that limit*
+|Dacha|160Mi|134Mi|384Mi|`-XX:InitialRAMPercentage=9.0 -XX:MaxRAMPercentage=42.0`
+|Edge (each)|160Mi|161Mi|384Mi|`-XX:InitialRAMPercentage=10.0 -XX:MaxRAMPercentage=42.0`
+|Management Repository|176Mi|209Mi|448Mi|`-XX:InitialRAMPercentage=17.0 -XX:MaxRAMPercentage=40.0`
+|===
+
+Together that is 1600Mi instead of 2048Mi for the four containers, with the heap capped well short of the limit so
+the memory outside it always fits. Each smallest limit is the heap it needs plus a quarter more than the memory
+outside the heap, rounded up to 64MB: for Dacha, 160Mi + 1.25 x 134Mi = 328Mi, so 384Mi.
+
 == Management Repository
 
 The Management Repository has some special metrics of its own designed to allow you to determine if things are working
