@@ -130,7 +130,8 @@ class PersonResource @Inject constructor(
 
     if (currentUser.id!!.id == personId || authManager.isAnyAdmin(currentUser.id!!.id)) {
       // a portfolio admin can't see superusers at all, just as they aren't in a portfolio admin's search results
-      if (personId != null && currentUser.id!!.id != personId && !mayManage(currentUser, personId)) {
+      if (personId != null && currentUser.id!!.id != personId && !authManager.isOrgAdmin(currentUser) &&
+        authManager.isOrgAdmin(personId)) {
         throw NotFoundException()
       }
 
@@ -272,11 +273,14 @@ class PersonResource @Inject constructor(
   }
 
   /**
-   * A portfolio admin can manage people, but never a superuser: otherwise they could change a superuser's details or
-   * credentials and become one. Superusers can manage anyone.
+   * A portfolio admin can only manage someone whose access lies entirely within portfolios they administer: never a
+   * superuser, and never someone in a group of another portfolio. Otherwise, by changing their details or credentials
+   * (or minting a service account's token), they could take over that access. Superusers can manage anyone.
    */
   private fun mayManage(caller: Person, targetId: UUID): Boolean =
-    authManager.isOrgAdmin(caller) || !authManager.isOrgAdmin(targetId)
+    authManager.isOrgAdmin(caller) ||
+      (!authManager.isOrgAdmin(targetId) &&
+        personApi.groupPortfolioIds(targetId).all { authManager.isPortfolioAdmin(it, caller.id!!.id) })
 
   companion object {
     private val log = LoggerFactory.getLogger(PersonResource::class.java)

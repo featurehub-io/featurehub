@@ -34,6 +34,11 @@ class PortfolioAdminSuperuserScopeSpec extends Specification {
   Person portfolioAdmin = new Person().id(new PersonId().id(UUID.randomUUID())).email("padmin@isaan.example")
   Person superuser = new Person().id(new PersonId().id(UUID.randomUUID())).email("kornaphat@omu.example")
   Person someone = new Person().id(new PersonId().id(UUID.randomUUID())).email("juad@isaan.example")
+  // in a group of portfolio B (e.g. an admin SDK service account in B's admin group), and in groups of both
+  Person inOtherPortfolio = new Person().id(new PersonId().id(UUID.randomUUID())).email("chago@omu.example")
+  Person inBoth = new Person().id(new PersonId().id(UUID.randomUUID())).email("tofu@omu.example")
+  UUID portfolioA = UUID.randomUUID()
+  UUID portfolioB = UUID.randomUUID()
 
   def setup() {
     personApi = Mock()
@@ -54,6 +59,16 @@ class PortfolioAdminSuperuserScopeSpec extends Specification {
     authManager.isOrgAdmin(someone.id.id) >> false
     personApi.get(superuser.email, _) >> superuser
     personApi.get(someone.email, _) >> someone
+    personApi.get(inOtherPortfolio.email, _) >> inOtherPortfolio
+    personApi.get(inBoth.email, _) >> inBoth
+
+    // the portfolio admin administers portfolio A only
+    authManager.isPortfolioAdmin(portfolioA, portfolioAdmin.id.id) >> true
+    authManager.isOrgAdmin(inOtherPortfolio.id.id) >> false
+    authManager.isOrgAdmin(inBoth.id.id) >> false
+    personApi.groupPortfolioIds(someone.id.id) >> ([portfolioA] as Set)
+    personApi.groupPortfolioIds(inOtherPortfolio.id.id) >> ([portfolioB] as Set)
+    personApi.groupPortfolioIds(inBoth.id.id) >> ([portfolioA, portfolioB] as Set)
   }
 
   private void callerIs(Person caller) {
@@ -200,5 +215,71 @@ class PortfolioAdminSuperuserScopeSpec extends Specification {
       personResource.updatePersonV2(someone.id.id, new UpdatePerson().name("Juad"), ctx)
     then:
       1 * personApi.updateV2(someone.id.id, _, portfolioAdmin.id.id) >> someone.id.id
+  }
+
+  def "a portfolio admin cannot manage someone in a group of a portfolio they don't administer (#targetName)"() {
+    given:
+      callerIs(portfolioAdmin)
+      Person target = this."$targetName"
+    when:
+      personResource.resetSecurityToken(target.id.id, ctx)
+    then:
+      thrown(ForbiddenException)
+    when:
+      authResource.resetPassword(target.id.id, new PasswordReset().password("keep-silent"), ctx)
+    then:
+      thrown(ForbiddenException)
+    when:
+      authResource.resetExpiredToken(target.email, ctx)
+    then:
+      thrown(ForbiddenException)
+    when:
+      personResource.updatePersonV2(target.id.id, new UpdatePerson().email("padmin@isaan.example"), ctx)
+    then:
+      thrown(ForbiddenException)
+    when:
+      personResource.updatePerson(target.id.id, new Person().email("padmin@isaan.example"),
+        new PersonServiceDelegate.UpdatePersonHolder(), ctx)
+    then:
+      thrown(ForbiddenException)
+      0 * personApi.resetServicePersonToken(_)
+      0 * authenticationApi.resetPassword(*_)
+      0 * authenticationApi.resetExpiredRegistrationToken(_)
+      0 * personApi.updateV2(*_)
+      0 * personApi.update(*_)
+    where:
+      targetName << ['inOtherPortfolio', 'inBoth']
+  }
+
+  def "a portfolio admin can still see someone in another portfolio's group"() {
+    given:
+      callerIs(portfolioAdmin)
+    when:
+      def found = personResource.getPerson(inOtherPortfolio.id.id.toString(), new PersonServiceDelegate.GetPersonHolder(), ctx)
+    then:
+      1 * personApi.get(inOtherPortfolio.id.id, _) >> inOtherPortfolio
+      found == inOtherPortfolio
+  }
+
+  def "an admin of every portfolio the person is in can manage them"() {
+    given:
+      callerIs(portfolioAdmin)
+      authManager.isPortfolioAdmin(portfolioB, portfolioAdmin.id.id) >> true
+    when:
+      def result = personResource.resetSecurityToken(inBoth.id.id, ctx)
+    then:
+      1 * personApi.resetServicePersonToken(inBoth.id.id) >> new CreatedServicePerson(inBoth, "char-siu")
+      result.token == "char-siu"
+  }
+
+  def "a portfolio admin can manage someone in no group at all"() {
+    given:
+      callerIs(portfolioAdmin)
+      def newcomer = new Person().id(new PersonId().id(UUID.randomUUID()))
+      personApi.groupPortfolioIds(newcomer.id.id) >> ([] as Set)
+    when:
+      personResource.updatePersonV2(newcomer.id.id, new UpdatePerson().name("Uni"), ctx)
+    then:
+      1 * personApi.updateV2(newcomer.id.id, _, portfolioAdmin.id.id) >> newcomer.id.id
   }
 }
