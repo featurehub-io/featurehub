@@ -43,6 +43,25 @@ class FeatureHubJerseyHostSpec extends Specification {
     }
   }
 
+  FeatureHubJerseyHost host
+  int port
+
+  def cleanup() {
+    host?.stop()
+    host?.stop() // stopping twice does nothing
+    if (host) {
+      // the gauge forgets the listener once it has stopped
+      assert workerThreads(port) == null
+    }
+  }
+
+  // the clients keep their connections open, and stopping waits up to the grace period for them
+  static FeatureHubJerseyHost makeHost(Class<?> resource) {
+    def h = new FeatureHubJerseyHost(new ResourceConfig(resource))
+    h.gracePeriod = 1
+    return h
+  }
+
   static int freePort() {
     new ServerSocket(0).withCloseable { it.localPort }
   }
@@ -54,11 +73,11 @@ class FeatureHubJerseyHostSpec extends Specification {
 
   def "requests run on virtual threads and the gauge counts those in progress"() {
     given: "a host serving a resource that holds each request until it is released"
-      def port = freePort()
+      port = freePort()
       BlockingResource.entered = new CountDownLatch(3)
       BlockingResource.release = new CountDownLatch(1)
       BlockingResource.virtual.clear()
-      new FeatureHubJerseyHost(new ResourceConfig(BlockingResource)).start(port)
+      host = makeHost(BlockingResource).start(port)
       def client = HttpClient.newHttpClient()
       def request = HttpRequest.newBuilder(URI.create("http://localhost:${port}/info/kwong-pastry")).GET().build()
       def conditions = new PollingConditions(timeout: 10)
@@ -81,13 +100,27 @@ class FeatureHubJerseyHostSpec extends Specification {
 
   def "managed async resources run on virtual threads"() {
     given:
-      def port = freePort()
-      new FeatureHubJerseyHost(new ResourceConfig(ManagedAsyncResource)).start(port)
+      port = freePort()
+      host = makeHost(ManagedAsyncResource).start(port)
       def request = HttpRequest.newBuilder(URI.create("http://localhost:${port}/info/isaan")).GET().build()
     when:
       def response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString())
     then:
       response.statusCode() == 200
       response.body().startsWith("true fh-jersey-managed-async-")
+  }
+
+  def "http/2 still works: a cleartext connection is upgraded to it"() {
+    given:
+      port = freePort()
+      host = makeHost(ManagedAsyncResource).start(port)
+      def client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_2).build()
+      def request = HttpRequest.newBuilder(URI.create("http://localhost:${port}/info/isaan")).GET().build()
+    when:
+      def response = client.send(request, HttpResponse.BodyHandlers.ofString())
+    then:
+      response.statusCode() == 200
+      response.version() == HttpClient.Version.HTTP_2
+      response.body().startsWith("true ")
   }
 }

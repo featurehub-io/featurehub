@@ -45,7 +45,8 @@ internal class MdcLoggingExecutor(private val delegate: ExecutorService) : Abstr
           try {
             command.get()
           } catch (ce: CancellationException) {
-            failure = ce
+            // someone cancelled it on purpose (e.g. the client went away), so it isn't a failure
+            log.debug("Thread execution cancelled")
           } catch (ee: ExecutionException) {
             failure = ee.cause
           } catch (ie: InterruptedException) {
