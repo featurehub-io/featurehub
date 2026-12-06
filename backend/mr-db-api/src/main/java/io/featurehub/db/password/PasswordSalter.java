@@ -30,16 +30,18 @@ public class PasswordSalter {
       return null;
     }
 
-    int iterations = 1000;
-    char[] chars = password.trim().toCharArray();
+    // the exact characters given: validatePassword checks exactly what is typed. The configured iteration count is
+    // stored with the hash, so changing it doesn't affect existing passwords
+    char[] chars = password.toCharArray();
+    int rounds = (iterations == null || iterations < 1) ? 1000 : iterations;
 
     try {
       byte[] salt = getSalt();
 
-      PBEKeySpec spec = new PBEKeySpec(chars, salt, iterations, 64 * 8);
+      PBEKeySpec spec = new PBEKeySpec(chars, salt, rounds, 64 * 8);
       SecretKeyFactory skf = SecretKeyFactory.getInstance(algorithm);
       byte[] hash = skf.generateSecret(spec).getEncoded();
-      return iterations + ":" + toHex(salt) + ":" + toHex(hash);
+      return rounds + ":" + toHex(salt) + ":" + toHex(hash);
     } catch (Exception e) {
       log.error("Failed to hash password", e);
       return null;
@@ -64,13 +66,41 @@ public class PasswordSalter {
     }
   }
 
+  /**
+   * Does the password match the stored hash? A person with no password (they sign in with SSO), or a hash that cannot
+   * be read, simply doesn't match: it must not fail differently from a wrong password, or it would show which emails
+   * belong to SSO accounts.
+   */
   public boolean validatePassword(String originalPassword, String storedPassword, String algorithm) {
-    String[] parts = storedPassword.split(":");
-    int iterations = Integer.parseInt(parts[0]);
+    if (originalPassword == null || storedPassword == null || algorithm == null) {
+      return false;
+    }
 
+    if (matches(originalPassword, storedPassword, algorithm)) {
+      return true;
+    }
+
+    // passwords used to be hashed with surrounding whitespace removed, so those people type it with it removed too
+    String trimmed = originalPassword.trim();
+    return !trimmed.equals(originalPassword) && !trimmed.isEmpty() && matches(trimmed, storedPassword, algorithm);
+  }
+
+  private boolean matches(String originalPassword, String storedPassword, String algorithm) {
     try {
+      String[] parts = storedPassword.split(":");
+      if (parts.length != 3) {
+        log.warn("Stored password is not in the expected format");
+        return false;
+      }
+
+      int iterations = Integer.parseInt(parts[0]);
       byte[] salt = fromHex(parts[1]);
       byte[] hash = fromHex(parts[2]);
+
+      if (iterations < 1 || hash.length == 0) {
+        log.warn("Stored password is not in the expected format");
+        return false;
+      }
 
       PBEKeySpec spec = new PBEKeySpec(originalPassword.toCharArray(), salt, iterations, hash.length * 8);
       SecretKeyFactory skf = SecretKeyFactory.getInstance(algorithm);
