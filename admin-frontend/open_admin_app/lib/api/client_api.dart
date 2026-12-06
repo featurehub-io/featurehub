@@ -573,7 +573,7 @@ class ManagementRepositoryClientBloc implements Bloc {
   @override
   void dispose() {
     _personPermissionInPortfolioChanged.cancel();
-    streamValley.currentPortfolioAdminOrSuperAdminSubscription.cancel();
+    streamValley.dispose();
     personStreamListener?.cancel();
     _errorSource.close();
     _overlaySource.close();

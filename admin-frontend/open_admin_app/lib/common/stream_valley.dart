@@ -67,10 +67,6 @@ class StreamValley {
   late ApplicationServiceApi applicationServiceApi;
   late WebhookServiceApi webhookServiceApi;
 
-  late StreamSubscription<ReleasedPortfolio?>
-      currentPortfolioAdminOrSuperAdminSubscription;
-  late StreamSubscription<Portfolio?> currentPortfolioSubscription;
-
   bool _isCurrentPortfolioAdminOrSuperAdmin = false;
 
   final _portfoliosSource = BehaviorSubject<List<Portfolio>>();
@@ -161,13 +157,20 @@ class StreamValley {
               currentAppId = null;
               currentEnvId = null;
             } else {
-              currentAppId = portfolioUpdate.portfolio.applications.first.id;
-              currentEnvId = portfolioUpdate
-                  .portfolio.applications.first.environments.first.id;
+              // the portfolio's applications come without their environments, so this is usually null: the
+              // application's environments are loaded when it is selected
+              final firstApp = portfolioUpdate.portfolio.applications.first;
+              currentAppId = firstApp.id;
+              currentEnvId = firstApp.environments.firstOrNull?.id;
             }
           }
         }
+      } catch (e, s) {
+        _log.warning('failed to switch to portfolio', e, s);
+      }
 
+      // whatever happened above, the groups and service accounts must be the new portfolio's, never the last one's
+      try {
         if (_isCurrentPortfolioAdminOrSuperAdmin) {
           getCurrentPortfolioGroups();
           getCurrentPortfolioServiceAccounts();
@@ -235,8 +238,6 @@ class StreamValley {
 
   void dispose() {
     _webhookTypesSource.close();
-    currentPortfolioSubscription.cancel();
-    currentPortfolioAdminOrSuperAdminSubscription.cancel();
     _currentPortfolioListener.cancel();
     _personStateListener.cancel();
   }
@@ -299,10 +300,15 @@ class StreamValley {
 
   ReleasedApplication get currentApp => _currentAppSource.value;
 
+  // which request for the current application is the latest: a slower response for an application switched away from
+  // must not replace the one switched to
+  int _currentAppRequest = 0;
+
   set currentAppId(String? value) {
     if (value != _currentAppSource.value.application.id) {
       _log.fine("Application ID set to $value");
       prefs.setCurrentApplicationId(value);
+      final request = ++_currentAppRequest;
 
       if (value == null) {
         _currentAppSource.add(nullApplication);
@@ -310,6 +316,10 @@ class StreamValley {
         applicationServiceApi
             .getApplication(value, includeEnvironments: true)
             .then((app) {
+          if (request != _currentAppRequest) {
+            _log.fine("ignoring application $value, another has been selected since");
+            return;
+          }
           _currentAppSource.add(ReleasedApplication(application: app));
           _refreshApplicationIdChanged();
         }).catchError((e, s) {

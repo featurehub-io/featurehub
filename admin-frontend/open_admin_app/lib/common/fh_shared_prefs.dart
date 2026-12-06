@@ -1,3 +1,4 @@
+import 'package:logging/logging.dart';
 import 'package:mrapi/api.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -24,77 +25,88 @@ abstract class FHSharedPrefsContract {
   Future<Application?> setPortfolio(Portfolio portfolio);
 }
 
+final _log = Logger('FHSharedPrefs');
+
 FHSharedPrefs prefs = FHSharedPrefs();
 
-_FHSharedPrefs? _prefs;
+// every use waits for the shared preferences to load: the first ones (restoring the portfolio and application at
+// start up) used to run before they had, and quietly did nothing. If they can't be loaded, nothing is remembered.
+Future<_FHSharedPrefs?>? _prefsLoading;
+
+Future<_FHSharedPrefs?> get _loadedPrefs =>
+    _prefsLoading ??= _FHSharedPrefs.getSharedInstance()
+        .then<_FHSharedPrefs?>((p) => p)
+        .catchError((e, s) {
+      _log.warning('unable to load shared preferences', e, s);
+      return null;
+    });
 
 class FHSharedPrefs extends FHSharedPrefsContract {
   FHSharedPrefs() {
-    if (_prefs == null) {
-      _FHSharedPrefs.getSharedInstance().then((p) => _prefs = p);
-    }
+    _loadedPrefs;
   }
 
   @override
   Future<String?> currentApplicationId() async =>
-      await _prefs?.currentApplicationId();
+      (await _loadedPrefs)?.currentApplicationId();
 
   @override
-  Future<String?> currentEnvId() async => await _prefs?.currentEnvId();
+  Future<String?> currentEnvId() async => (await _loadedPrefs)?.currentEnvId();
 
   @override
   Future<String?> currentPortfolioId() async =>
-      await _prefs?.currentPortfolioId();
+      (await _loadedPrefs)?.currentPortfolioId();
 
   @override
-  Future<bool?> getBool(String key) async => await _prefs?.getBool(key);
+  Future<bool?> getBool(String key) async => (await _loadedPrefs)?.getBool(key);
 
   @override
-  Future<String?> getEmail() async => await _prefs?.getEmail();
+  Future<String?> getEmail() async => (await _loadedPrefs)?.getEmail();
 
   @override
-  Future<int?> getInt(String key) async => await _prefs?.getInt(key);
+  Future<int?> getInt(String key) async => (await _loadedPrefs)?.getInt(key);
 
   @override
   Future<void> saveBool(String key, bool value) async =>
-      await _prefs?.saveBool(key, value);
+      (await _loadedPrefs)?.saveBool(key, value);
 
   @override
   Future<void> saveInt(String key, int value) async =>
-      await _prefs?.saveInt(key, value);
+      (await _loadedPrefs)?.saveInt(key, value);
 
   @override
   Future<void> setCurrentApplicationId(String? id) async =>
-      await _prefs?.setCurrentApplicationId(id);
+      (await _loadedPrefs)?.setCurrentApplicationId(id);
 
   @override
   Future<void> setCurrentPortfolioId(String? id) async =>
-      await _prefs?.setCurrentPortfolioId(id);
+      (await _loadedPrefs)?.setCurrentPortfolioId(id);
 
   @override
-  Future<void> setEmail(String value) async => await _prefs?.setEmail(value);
+  Future<void> setEmail(String value) async => (await _loadedPrefs)?.setEmail(value);
 
   @override
   Future<void> setPortfolioAndApplicationId(
           String? portfolioId, String? applicationId) async =>
-      await _prefs?.setPortfolioAndApplicationId(portfolioId, applicationId);
+      (await _loadedPrefs)?.setPortfolioAndApplicationId(portfolioId, applicationId);
 
   @override
   Future<Application?> setPortfolio(Portfolio portfolio) async =>
-      await _prefs?.setPortfolio(portfolio);
+      (await _loadedPrefs)?.setPortfolio(portfolio);
 
-  void saveCurrentRoute(String json) => _prefs?.saveCurrentRoute(json);
+  void saveCurrentRoute(String json) =>
+      _loadedPrefs.then((p) => p?.saveCurrentRoute(json));
 
   @override
-  Future<String?> getString(String key) async => await _prefs?.getString(key);
+  Future<String?> getString(String key) async => (await _loadedPrefs)?.getString(key);
 
   @override
   Future<void> saveString(String key, String? value) async =>
-      _prefs?.saveString(key, value);
+      (await _loadedPrefs)?.saveString(key, value);
 
   @override
   Future<void> setCurrentEnvId(String? id) async =>
-      await _prefs?.setCurrentEnvId(id);
+      (await _loadedPrefs)?.setCurrentEnvId(id);
 }
 
 const _keyEmail = 'lastUsername';
