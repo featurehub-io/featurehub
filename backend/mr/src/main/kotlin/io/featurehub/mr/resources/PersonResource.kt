@@ -126,6 +126,11 @@ class PersonResource @Inject constructor(
     }
 
     if (currentUser.id!!.id == personId || authManager.isAnyAdmin(currentUser.id!!.id)) {
+      // a portfolio admin can't see superusers at all, just as they aren't in a portfolio admin's search results
+      if (personId != null && currentUser.id!!.id != personId && !mayManage(currentUser, personId)) {
+        throw NotFoundException()
+      }
+
       val person = if (personId == null) {
         personApi[id, peopleOpts(includeAcls, includeGroups)]
       } else {
@@ -175,7 +180,9 @@ class PersonResource @Inject constructor(
       Opts().add(FillOpts.Groups, holder.includeGroups)
         .add(FillOpts.CountGroups, holder.countGroups)
         .add(FillOpts.Archived, holder.includeDeactivated)
-        .add(FillOpts.PersonLastLoggedIn, holder.includeLastLoggedIn)
+        .add(FillOpts.PersonLastLoggedIn, holder.includeLastLoggedIn),
+      // portfolio admins don't get superusers back (nor so their ids, emails or outstanding registration tokens)
+      if (authManager.isOrgAdmin(currentUser)) emptySet() else personApi.superuserIds()
     )
 
     val persons = if (holder.countGroups == true)
@@ -203,7 +210,7 @@ class PersonResource @Inject constructor(
 
   override fun resetSecurityToken(id: UUID, securityContext: SecurityContext): AdminServiceResetTokenResponse {
     val currentUser = authManager.from(securityContext)
-    if (authManager.isAnyAdmin(currentUser.id!!.id)) {
+    if (authManager.isAnyAdmin(currentUser.id!!.id) && mayManage(currentUser, id)) {
       val updatedServicePerson = personApi.resetServicePersonToken(id)
       if (updatedServicePerson != null) {
         return AdminServiceResetTokenResponse().token(updatedServicePerson.token)
@@ -220,7 +227,7 @@ class PersonResource @Inject constructor(
     securityContext: SecurityContext
   ): Person {
     val from = authManager.from(securityContext)
-    if (authManager.isAnyAdmin(from)) {
+    if (authManager.isAnyAdmin(from) && mayManage(from, id)) {
       return try {
         personApi.update(
           id, person,
@@ -243,7 +250,7 @@ class PersonResource @Inject constructor(
   ) {
     val from = authManager.from(securityContext)
 
-    if (authManager.isAnyAdmin(from)) {
+    if (authManager.isAnyAdmin(from) && mayManage(from, id)) {
       try {
         personApi.updateV2(
           id, updatePerson,
@@ -260,6 +267,13 @@ class PersonResource @Inject constructor(
 
     throw ForbiddenException("Not authorised")
   }
+
+  /**
+   * A portfolio admin can manage people, but never a superuser: otherwise they could change a superuser's details or
+   * credentials and become one. Superusers can manage anyone.
+   */
+  private fun mayManage(caller: Person, targetId: UUID): Boolean =
+    authManager.isOrgAdmin(caller) || !authManager.isOrgAdmin(targetId)
 
   companion object {
     private val log = LoggerFactory.getLogger(PersonResource::class.java)
