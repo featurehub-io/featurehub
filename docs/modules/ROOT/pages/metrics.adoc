@@ -428,3 +428,13 @@ These gauges allow you to track how full each cache is relative to its configure
 |dacha2_filter_use|Counter|Number of requests served using feature filtering (i.e. where the service account has filters configured). A sustained high value relative to total requests indicates significant use of the feature filtering capability.
 |===
 
+
+== Google Pub/Sub Metrics
+
+When Google Pub/Sub carries events between servers, each server that listens to it has this counter.
+
+[cols="1,1,1"]
+|===
+|*Metric*|*Type*|*Description*
+|pubsub_discarded_messages|Counter|Messages acknowledged without being processed, because they could not be read as a CloudEvent or processing them failed. They are acknowledged rather than delivered again, as they would fail the same way every time; each one is also logged as an error. Any increase is worth investigating.
+|===
