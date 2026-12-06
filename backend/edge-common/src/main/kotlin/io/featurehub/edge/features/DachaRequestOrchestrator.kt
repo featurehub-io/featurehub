@@ -47,7 +47,9 @@ open class DachaRequestOrchestrator @Inject constructor(
     getters.forEach { getter -> getter.add(action) }
 
     try {
-      return future.get()
+      // the responses arrive in the order Dacha answered, but the etag we send back lists each environment's tag in
+      // the order of the keys (ETagSplitter.splitTag matches them up by position), so put them back in key order
+      return future.get().sortedBy { keys.indexOf(it.key) }
     } catch (e: Exception) {
       return listOf()
     } finally {

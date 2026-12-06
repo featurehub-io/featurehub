@@ -116,7 +116,13 @@ class FeatureGetProcessor @Inject constructor(
 
     inout.dec()
 
-    if (environments[0].success === FeatureRequestSuccess.NO_CHANGE && environments.size == 1) {
+    if (environments.isEmpty()) {
+      // the request to the cache failed outright, so we have nothing to say about any of the keys
+      response.resume(Response.status(503).entity("cache layer not ready, try again shortly").build())
+    } else if (environments.all { it.success == FeatureRequestSuccess.NO_CHANGE }) {
+      // the etag is valid for every key only if it is valid for all of them (FeatureRequestCollection), so this is
+      // all or nothing. A NO_CHANGE environment carries no features, so it must never be sent as a 200: an SDK
+      // treats a 200 body as the full set and would drop every feature.
       response.resume(wrapResponse(environments, Response.status(304).header("etag", etagHeader), 304).build())
     } else if (environments.all { it.success == FeatureRequestSuccess.NO_SUCH_KEY_IN_CACHE }) {
       response.resume(wrapResponse(environments, Response.status(404), 404).build())
