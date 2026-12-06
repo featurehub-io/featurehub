@@ -313,4 +313,69 @@ class WebhookEncryptionServiceImplSpec extends Specification {
       en.size() == 2
       en['webhook.messaging.url'] == 'zoot'
   }
+
+  // a reversible stand-in for real encryption
+  static class ReversingEncrypter implements SymmetricEncrypter {
+    String encrypt(String source, String salt) { "enc(${source})" }
+    String decrypt(String encryptedSource, String salt) { encryptedSource.substring(4, encryptedSource.length() - 1) }
+  }
+
+  def "every key in an encrypt list is encrypted, with or without spaces after the commas"() {
+    given:
+      def service = new WebhookEncryptionServiceImpl(new ReversingEncrypter())
+      def source = [
+        "webhook.features.encrypt": list,
+        "webhook.features.endpoint": "https://kwong.example/hook",
+        "webhook.features.headers.authorisation": "Bearer orm"]
+    when:
+      def keys = service.getAllKeysEnabledForEncryption(source)
+      def encrypted = service.encrypt(source)
+    then:
+      keys == ["webhook.features.endpoint", "webhook.features.headers.authorisation"]
+      encrypted["webhook.features.endpoint"] == WebhookEncryptionService.ENCRYPTEDTEXT
+      encrypted["webhook.features.headers.authorisation"] == WebhookEncryptionService.ENCRYPTEDTEXT
+      service.decrypt(encrypted)["webhook.features.headers.authorisation"] == "Bearer orm"
+    where:
+      list << [
+        "webhook.features.endpoint,webhook.features.headers.authorisation",
+        "webhook.features.endpoint, webhook.features.headers.authorisation",
+        " webhook.features.endpoint , webhook.features.headers.authorisation, ",
+      ]
+  }
+
+  def "a secret sent back as the placeholder keeps what is stored for it"() {
+    given:
+      def service = new WebhookEncryptionServiceImpl(new ReversingEncrypter())
+      def stored = [
+        "x.encrypt": "x.a, x.b, x.c",
+        "x.a": WebhookEncryptionService.ENCRYPTEDTEXT, "x.a.salt": "s", "x.a.encrypted": "enc(ling)",
+        "x.b": "kept-before-it-was-encrypted"]
+      def incoming = [
+        "x.encrypt": "x.a, x.b, x.c",
+        "x.a": WebhookEncryptionService.ENCRYPTEDTEXT,
+        "x.b": WebhookEncryptionService.ENCRYPTEDTEXT,
+        "x.c": WebhookEncryptionService.ENCRYPTEDTEXT,
+        "x.d": "tofu"]
+    when:
+      def kept = service.keepUnchangedSecrets(stored, incoming)
+    then: "the stored secrets are kept, an unknown placeholder is dropped, other values are untouched"
+      kept == [
+        "x.encrypt": "x.a, x.b, x.c",
+        "x.a": WebhookEncryptionService.ENCRYPTEDTEXT, "x.a.salt": "s", "x.a.encrypted": "enc(ling)",
+        "x.b": "kept-before-it-was-encrypted",
+        "x.d": "tofu"]
+    and: "a secret stored before it was encrypted is encrypted when saved"
+      service.encrypt(kept)["x.b.encrypted"] == "enc(kept-before-it-was-encrypted)"
+  }
+
+  def "a changed secret replaces what is stored"() {
+    given:
+      def service = new WebhookEncryptionServiceImpl(new ReversingEncrypter())
+      def stored = ["x.encrypt": "x.a", "x.a": WebhookEncryptionService.ENCRYPTEDTEXT, "x.a.salt": "s",
+                    "x.a.encrypted": "enc(old)"]
+    when:
+      def saved = service.encrypt(service.keepUnchangedSecrets(stored, ["x.encrypt": "x.a", "x.a": "new"]))
+    then:
+      saved["x.a.encrypted"] == "enc(new)"
+  }
 }

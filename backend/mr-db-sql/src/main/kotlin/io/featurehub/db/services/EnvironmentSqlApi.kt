@@ -206,7 +206,9 @@ class EnvironmentSqlApi @Inject constructor(
   private fun updateWebhookEnvironmentInfo(webhookEnvironmentInfo: Map<String,String>, environment: DbEnvironment) {
     val dbWebhookEnvironmentInfo = environment.webhookEnvironmentInfo ?: mutableMapOf()
 
-    val updatedWebhookEnvironmentInfo = (dbWebhookEnvironmentInfo + webhookEnvironmentInfo).toMutableMap()
+    // a secret sent back as the placeholder hasn't changed, so keep what is stored rather than the placeholder
+    val updatedWebhookEnvironmentInfo = (dbWebhookEnvironmentInfo +
+      webhookEncryptionService.keepUnchangedSecrets(dbWebhookEnvironmentInfo, webhookEnvironmentInfo)).toMutableMap()
     val deleted = webhookEnvironmentInfo.filter { it.key.endsWith(".deleted") }
       .map { it.key.replace(".deleted", "") }
 
