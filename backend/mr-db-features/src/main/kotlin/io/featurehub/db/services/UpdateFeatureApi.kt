@@ -272,7 +272,7 @@ class UpdateFeatureApiImpl@Inject constructor(
         )
       } else {
         // its the same as the HISTORICAL one, then we have to assume that they haven't changed it, so we skip it
-        if (Objects.deepEquals(incomingSharedStrategy, historicalStrategy)) {
+        if (sameSharedStrategy(incomingSharedStrategy, historicalStrategy)) {
           continue
         }
 
@@ -285,7 +285,7 @@ class UpdateFeatureApiImpl@Inject constructor(
 
         // now we have to detect if they have changed it
         // if the strategy is the same as the CURRENT one - it doesn't matter if they changed it, its the same as the current one
-        if (Objects.deepEquals(incomingSharedStrategy, currentStrategy)) {
+        if (sameSharedStrategy(incomingSharedStrategy, currentStrategy)) {
           continue
         }
 
@@ -328,8 +328,9 @@ class UpdateFeatureApiImpl@Inject constructor(
         foundApplicationStrategies[strategy.rolloutStrategy.id] = strategy.rolloutStrategy
 
         val todel = strategiesToDelete.containsKey(strategy.rolloutStrategy.id)
-        changed = true
         if (todel) {
+          // only a strategy actually removed is a change: a kept one isn't
+          changed = true
           addToStrategyUpdates(type = "deleted",
             oldStrategy = InternalFeatureApi.toRolloutStrategy(strategy),
             strategyUpdates = strategyUpdates)
@@ -344,13 +345,37 @@ class UpdateFeatureApiImpl@Inject constructor(
     // at this point, originalSharedStategyList contains all of the strategies but not in any particular order
 
     // this maps all the incoming updates to their now DbStrategyForFeatureValue variants
-    val desiredList = incomingStrategyUpdates.mapNotNull { newStrategy ->
-      originalSharedStategyList.find { it.rolloutStrategy.id == newStrategy.strategyId } }
-      .toMutableList()
-    val desiredOrderedIds = desiredList.map { it.rolloutStrategy.id }
-    val historicalOrderedIds = historical.map { it.strategyId }
+    // the strategies attached now, after this update's own additions and deletions
+    val currentOrderedIds = originalSharedStategyList.map { it.rolloutStrategy.id }
 
-    if (desiredOrderedIds != historicalOrderedIds) {
+    // did the client change the order of the strategies it loaded? if not, the order attached now stands (someone
+    // else may have reordered them since the client loaded its copy)
+    val incomingOrderedIds = incomingStrategyUpdates.mapNotNull { it?.strategyId }
+    val historicalOrderedIds = historical.map { it.strategyId }
+    val clientReordered = incomingOrderedIds.filter { historicalOrderedIds.contains(it) } !=
+      historicalOrderedIds.filter { incomingOrderedIds.contains(it) }
+
+    val desiredList = if (clientReordered) {
+      incomingStrategyUpdates.mapNotNull { newStrategy ->
+        originalSharedStategyList.find { it.rolloutStrategy.id == newStrategy.strategyId } }
+        .toMutableList()
+    } else {
+      placeAddedStrategies(originalSharedStategyList, incomingOrderedIds, historicalOrderedIds.toSet()) {
+        it.rolloutStrategy.id
+      }
+    }
+
+    // keep every strategy the client didn't send. Anything it removed from the version it loaded has already been
+    // deleted above, so what is left was attached by someone else after the client loaded its copy (e.g. a stale
+    // page saving a lock change). Leaving it out here would delete it, as the list is orphan-removed.
+    val desiredIds = desiredList.map { it.rolloutStrategy.id }.toSet()
+    desiredList.addAll(originalSharedStategyList.filter { !desiredIds.contains(it.rolloutStrategy.id) })
+
+    val desiredOrderedIds = desiredList.map { it.rolloutStrategy.id }
+
+    // compared with what is attached now (not the client's historical copy), so any change of order this save would
+    // make needs permission to change values
+    if (desiredOrderedIds != currentOrderedIds) {
       if (!personCanChangeValues) {
         log.debug("trying to reorder strategies and no change value permission")
         throw FeatureApi.NoAppropriateRole()
@@ -451,7 +476,7 @@ class UpdateFeatureApiImpl@Inject constructor(
         )
       } else {
         // its the same as the HISTORICAL one, then we have to assume that they haven't changed it, so we skip it
-        if (Objects.deepEquals(incomingSharedStrategy, historicalStrategy)) {
+        if (sameSharedStrategy(incomingSharedStrategy, historicalStrategy)) {
           continue
         }
 
@@ -464,7 +489,7 @@ class UpdateFeatureApiImpl@Inject constructor(
 
         // now we have to detect if they have changed it
         // if the strategy is the same as the CURRENT one - it doesn't matter if they changed it, its the same as the current one
-        if (Objects.deepEquals(incomingSharedStrategy, currentStrategy)) {
+        if (sameSharedStrategy(incomingSharedStrategy, currentStrategy)) {
           continue
         }
 
@@ -507,8 +532,9 @@ class UpdateFeatureApiImpl@Inject constructor(
         foundPortfolioStrategies[strategy.rolloutStrategy.id] = strategy.rolloutStrategy
 
         val todel = strategiesToDelete.containsKey(strategy.rolloutStrategy.id)
-        changed = true
         if (todel) {
+          // only a strategy actually removed is a change: a kept one isn't
+          changed = true
           addToStrategyUpdates(type = "deleted",
             oldStrategy = InternalFeatureApi.toRolloutStrategy(strategy),
             strategyUpdates = strategyUpdates)
@@ -523,13 +549,37 @@ class UpdateFeatureApiImpl@Inject constructor(
     // at this point, originalSharedStategyList contains all of the strategies but not in any particular order
 
     // this maps all the incoming updates to their now DbStrategyForFeatureValue variants
-    val desiredList = incomingStrategyUpdates.mapNotNull { newStrategy ->
-      originalSharedStategyList.find { it.rolloutStrategy.id == newStrategy.strategyId } }
-      .toMutableList()
-    val desiredOrderedIds = desiredList.map { it.rolloutStrategy.id }
-    val historicalOrderedIds = historical.map { it.strategyId }
+    // the strategies attached now, after this update's own additions and deletions
+    val currentOrderedIds = originalSharedStategyList.map { it.rolloutStrategy.id }
 
-    if (desiredOrderedIds != historicalOrderedIds) {
+    // did the client change the order of the strategies it loaded? if not, the order attached now stands (someone
+    // else may have reordered them since the client loaded its copy)
+    val incomingOrderedIds = incomingStrategyUpdates.mapNotNull { it?.strategyId }
+    val historicalOrderedIds = historical.map { it.strategyId }
+    val clientReordered = incomingOrderedIds.filter { historicalOrderedIds.contains(it) } !=
+      historicalOrderedIds.filter { incomingOrderedIds.contains(it) }
+
+    val desiredList = if (clientReordered) {
+      incomingStrategyUpdates.mapNotNull { newStrategy ->
+        originalSharedStategyList.find { it.rolloutStrategy.id == newStrategy.strategyId } }
+        .toMutableList()
+    } else {
+      placeAddedStrategies(originalSharedStategyList, incomingOrderedIds, historicalOrderedIds.toSet()) {
+        it.rolloutStrategy.id
+      }
+    }
+
+    // keep every strategy the client didn't send. Anything it removed from the version it loaded has already been
+    // deleted above, so what is left was attached by someone else after the client loaded its copy (e.g. a stale
+    // page saving a lock change). Leaving it out here would delete it, as the list is orphan-removed.
+    val desiredIds = desiredList.map { it.rolloutStrategy.id }.toSet()
+    desiredList.addAll(originalSharedStategyList.filter { !desiredIds.contains(it.rolloutStrategy.id) })
+
+    val desiredOrderedIds = desiredList.map { it.rolloutStrategy.id }
+
+    // compared with what is attached now (not the client's historical copy), so any change of order this save would
+    // make needs permission to change values
+    if (desiredOrderedIds != currentOrderedIds) {
       if (!personCanChangeValues) {
         log.debug("trying to reorder strategies and no change value permission")
         throw FeatureApi.NoAppropriateRole()
@@ -573,6 +623,51 @@ class UpdateFeatureApiImpl@Inject constructor(
       .percentage(sharedRolloutStrategyVersion.getpOride() ?: appStrategy.strategy.percentage)
       .percentageAttributes(appStrategy.strategy.percentageAttributes)
   }
+
+  /**
+   * The order attached now, with each strategy the client added (one not in the version it loaded) moved to where the
+   * client placed it: just before the strategy that follows it in the client's list, or just after the one before it
+   * if it came last. They were inserted at the client's index, but that is out once the client's deletions are made,
+   * or when someone else attached a strategy since the client loaded its copy.
+   */
+  private fun <T> placeAddedStrategies(
+    current: List<T>,
+    incomingOrderedIds: List<UUID>,
+    historicalIds: Set<UUID>,
+    strategyId: (T) -> UUID
+  ): MutableList<T> {
+    val result = current.toMutableList()
+    fun positionOf(id: UUID) = result.indexOfFirst { strategyId(it) == id }.takeIf { it >= 0 }
+
+    // from the last, so a strategy that follows an added one is already where it belongs
+    for (i in incomingOrderedIds.indices.reversed()) {
+      val id = incomingOrderedIds[i]
+      if (historicalIds.contains(id)) continue
+      val strategy = positionOf(id)?.let { result.removeAt(it) } ?: continue
+
+      val before = incomingOrderedIds.drop(i + 1).firstNotNullOfOrNull { positionOf(it) }
+      // only one the client loaded: an added one before this hasn't been placed yet
+      val after = incomingOrderedIds.take(i).reversed().filter { historicalIds.contains(it) }
+        .firstNotNullOfOrNull { positionOf(it) }
+
+      when {
+        before != null -> result.add(before, strategy)
+        after != null -> result.add(after + 1, strategy)
+        else -> result.add(strategy)
+      }
+    }
+
+    return result
+  }
+
+  /**
+   * The value of a shared strategy is stored (and so held in the current and historical copies) as a string, but a
+   * client reads it back typed (e.g. a boolean), so compare it as it is stored: otherwise every strategy sent back
+   * unchanged looks changed, which needs permission to change values (so someone who can only lock can't lock).
+   */
+  private fun sameSharedStrategy(a: SharedRolloutStrategyVersion, b: SharedRolloutStrategyVersion): Boolean =
+    a.strategyId == b.strategyId && a.version == b.version && a.isEnabled == b.isEnabled &&
+      a.value?.toString() == b.value?.toString() && a.getpOride() == b.getpOride()
 
   private fun toSharedApplicationRolloutStrategyVersion(
     appStrategy: DbApplicationRolloutStrategy,
