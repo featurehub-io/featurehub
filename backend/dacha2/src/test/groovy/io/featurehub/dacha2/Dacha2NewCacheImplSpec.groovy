@@ -314,7 +314,7 @@ class Dacha2NewCacheImplSpec extends Specification {
       1        | 2        | 2
   }
 
-  def "we ask for a valid environment service-account, which is then deleted, and then re-added"() {
+  def "we ask for a valid environment service-account, which is then deleted, and then re-added, so it is asked for again"() {
     given: "we have mocked the apikey and env id"
       def featureId = UUID.randomUUID()
       def envFeature = new CacheEnvironmentFeature()
@@ -338,7 +338,8 @@ class Dacha2NewCacheImplSpec extends Specification {
     then:
       !result
       resultWith != null
-      1 * api.getEnvironment(envId, null) >> pubEnv
+      // just after a delete an update could be from before it, so it is not trusted: MR is asked again
+      2 * api.getEnvironment(envId, null) >> pubEnv
       1 * api.getServiceAccount(apiKeyServerSide, null) >> serviceAccount
   }
 
