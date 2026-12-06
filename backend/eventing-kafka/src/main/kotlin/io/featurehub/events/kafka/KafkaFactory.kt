@@ -5,6 +5,7 @@ import io.cloudevents.kafka.CloudEventDeserializer
 import io.cloudevents.kafka.CloudEventSerializer
 import io.featurehub.health.HealthSource
 import io.featurehub.utils.FallbackPropertyConfig
+import org.apache.kafka.clients.consumer.Consumer
 import org.apache.kafka.clients.consumer.ConsumerConfig
 import org.apache.kafka.clients.consumer.KafkaConsumer
 import org.apache.kafka.clients.producer.KafkaProducer
@@ -85,10 +86,12 @@ class KafkaFactoryImpl : KafkaFactory, HealthSource {
   internal inner class ConsumerTracker(
     val groupId: String,
     val topic: String,
-    val handler: (CloudEvent) -> Unit
+    val handler: (CloudEvent) -> Unit,
+    private val consumer: Consumer<String, CloudEvent> = KafkaConsumer(createConsumerProperties(groupId))
   ) : KafkaListener {
     private val running = AtomicBoolean(true)
-    private val consumer = KafkaConsumer<String, CloudEvent>(createConsumerProperties(groupId))
+
+    /** false while polling is failing, and true again once a poll succeeds */
     @Volatile
     var healthy = true
 
@@ -106,6 +109,10 @@ class KafkaFactoryImpl : KafkaFactory, HealthSource {
         while (running.get()) {
           try {
             val records = consumer.poll(Duration.ofMillis(pollTimeoutMs))
+            if (!healthy) {
+              log.info("kafka: polling topic {} is working again", topic)
+              healthy = true
+            }
             for (record in records) {
               val ce = record.value()
               if (ce == null) {
@@ -127,6 +134,7 @@ class KafkaFactoryImpl : KafkaFactory, HealthSource {
           } catch (e: Exception) {
             log.error("kafka: poll error on topic {}, will retry", topic, e)
             healthy = false
+            pauseAfterPollError()
           }
         }
       } finally {
@@ -139,10 +147,26 @@ class KafkaFactoryImpl : KafkaFactory, HealthSource {
       }
     }
 
+    /** a poll that fails straight away (no broker, bad credentials) would otherwise retry in a tight loop */
+    private fun pauseAfterPollError() {
+      try {
+        if (running.get()) {
+          Thread.sleep(minOf(pollTimeoutMs, POLL_ERROR_PAUSE_MS))
+        }
+      } catch (e: InterruptedException) {
+        Thread.currentThread().interrupt()
+        running.set(false)
+      }
+    }
+
     override fun close() {
       running.set(false)
       consumer.wakeup()
     }
+  }
+
+  companion object {
+    const val POLL_ERROR_PAUSE_MS = 1000L
   }
 
   override fun makePublisher(topic: String): KafkaCloudEventsPublisher {
