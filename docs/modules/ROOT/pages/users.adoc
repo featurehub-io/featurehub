@@ -5,7 +5,7 @@ Anyone with an email can be added to your organization. We encourage everyone in
 FeatureHub provides granular user permissions which can be assigned per application and even per environment through user groups and permissions.
 
 == Users
-Users can be added to an organization by members with "Super Admin" permission. Once user is added, they can be assigned a group or multiple groups. User can also be assigned a "Super Admin" role. Editing of users details and deactivating users can be performed only by "Super Admins", however assigning those users to portfolio groups or removing them from the groups can also be done by users with "Portfolio Admin" role.
+Users can be added to an organization by members with "Super Admin" permission. Once user is added, they can be assigned a group or multiple groups. User can also be assigned a "Super Admin" role. Only "Super Admins" can deactivate users. Users with the "Portfolio Admin" role can assign users to their portfolio's groups or remove them from those groups. They can also edit a user's details or reset their password, but only for users who belong to no groups outside the portfolios they administer (see <<portfolio-admin-people>>).
 
 image::fh_add_user.png[Group permissions, 600]
 
@@ -21,7 +21,7 @@ If you would like to cancel user access to your FeatureHub app, select a "Delete
 
 === Password reset (only for non-SSO, SAML or social logins)
 
-If a user forgets their password, it can be reset by "Super Admin" user to a temporary password. Share the temporary password with the user. They will be able to reset it to a permanent password next time they attempt to login.
+If a user forgets their password, a "Super Admin" can reset it to a temporary password. A "Portfolio Admin" can also do this, but only for users who belong to no groups outside the portfolios they administer (see <<portfolio-admin-people>>). Share the temporary password with the user. They will be able to reset it to a permanent password next time they attempt to login.
 
 image::fh_reset_password.png[Registration link, 600]
 
@@ -105,9 +105,28 @@ Portfolio Administrators permissions:
 ** Create and manage service accounts
 ** Manage groups access to applications
 ** Add and delete user from a group
+** Edit the details of, and reset the password or access token of, users and Admin Service Accounts that belong to no groups outside the portfolios they administer (see below)
 
 NOTE: Every Portfolio automatically gets a group called "Administrators" on creation, simply adding people to this group
 will make them administrators for this portfolio.
+
+[[portfolio-admin-people]]
+===== Managing users and Admin Service Accounts as a Portfolio Admin
+
+A Portfolio Admin can do the following only when every group the user or account belongs to is in a portfolio they administer:
+
+* edit the details of a user or Admin Service Account
+* reset a user's password or registration link
+* reset an Admin Service Account's access token
+
+Users and accounts that don't belong to any group can also be managed.
+
+A Portfolio Admin can't manage:
+
+* a Super Admin, or an Admin Service Account in the Super Admin group. Super Admins don't appear in a Portfolio Admin's list of users at all.
+* a user or account that belongs to a group in a portfolio they don't administer. This includes one that also belongs to a group in their own portfolio.
+
+This stops a Portfolio Admin from taking over access to portfolios they don't administer, for example by resetting the access token of an Admin Service Account that administers another portfolio. A Super Admin, or someone who administers every portfolio involved, can manage these users and accounts instead. The same rules apply in the Admin Console and through the link:admin-development-kit{outfilesuffix}[Admin SDK API].
 
 ==== Organization Super Admin
 Organization Super Admin permissions:
