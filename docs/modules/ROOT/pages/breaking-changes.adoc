@@ -17,6 +17,8 @@ will not recognize any change.
 
 === Portfolio Admins managing users and Admin Service Accounts
 
+This change is in 1.11 and has been backported to 1.10.2.
+
 Portfolio Admins can now only manage users and Admin Service Accounts who belong to no groups outside the portfolios
 they administer. This applies to editing their details, resetting a password or registration link, and resetting an
 Admin Service Account's access token. Previously, any Portfolio Admin could do these for anyone in the organisation.
