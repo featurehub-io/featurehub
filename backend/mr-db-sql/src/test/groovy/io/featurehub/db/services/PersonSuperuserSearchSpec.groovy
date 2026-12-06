@@ -1,6 +1,8 @@
 package io.featurehub.db.services
 
 import io.featurehub.db.api.Opts
+import io.featurehub.mr.model.CreateGroup
+import io.featurehub.mr.model.CreatePortfolio
 import io.featurehub.mr.model.PersonType
 
 class PersonSuperuserSearchSpec extends BaseSpec {
@@ -44,5 +46,24 @@ class PersonSuperuserSearchSpec extends BaseSpec {
     cleanup:
       dbSuperPerson.name = "Irina"
       database.save(dbSuperPerson)
+  }
+
+  def "a person's group portfolios are the portfolios of the groups they are in"() {
+    given: "two portfolios, each with a group"
+      def portfolioApi = new PortfolioSqlApi(database, convertUtils, archiveStrategy)
+      def omu = portfolioApi.createPortfolio(new CreatePortfolio().name("omu ${ranName()}").description("omu"), Opts.empty(), superuser)
+      def isaan = portfolioApi.createPortfolio(new CreatePortfolio().name("isaan ${ranName()}").description("isaan"), Opts.empty(), superuser)
+      def omuGroup = groupSqlApi.createGroup(omu.id, new CreateGroup().name("omu admins").admin(true), superPerson)
+      def isaanGroup = groupSqlApi.createGroup(isaan.id, new CreateGroup().name("isaan team"), superPerson)
+    and: "one person in both groups, one in just one, one in none"
+      def ling = createPerson("Lingling Kwong", "ling-${ranName()}@omu.example".toLowerCase())
+      def orm = createPerson("Orm Kornaphat", "orm-${ranName()}@omu.example".toLowerCase())
+      def fwend = createPerson("Fwend", "fwend-${ranName()}@isaan.example".toLowerCase())
+      groupSqlApi.systemAddPersonsToGroup(omuGroup.id, [ling.id], Opts.empty())
+      groupSqlApi.systemAddPersonsToGroup(isaanGroup.id, [ling.id, orm.id], Opts.empty())
+    expect:
+      personSqlApi.groupPortfolioIds(ling.id) == [omu.id, isaan.id] as Set
+      personSqlApi.groupPortfolioIds(orm.id) == [isaan.id] as Set
+      personSqlApi.groupPortfolioIds(fwend.id).isEmpty()
   }
 }

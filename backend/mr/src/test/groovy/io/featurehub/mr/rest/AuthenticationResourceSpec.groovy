@@ -25,6 +25,8 @@ class AuthenticationResourceSpec extends Specification {
 
   def setup() {
     personApi = Mock(PersonApi)
+    // the people these specs manage aren't in any portfolio's groups
+    personApi.groupPortfolioIds(_) >> ([] as Set)
     authManager = Mock(AuthManagerService)
     authApi = Mock(AuthenticationApi)
     authRepository = Mock(AuthenticationRepository)

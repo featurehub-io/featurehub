@@ -183,6 +183,17 @@ open class PersonSqlApi @Inject constructor(
 
   val nilUUID = UUID.fromString("00000000-0000-0000-0000-000000000000")
 
+  override fun groupPortfolioIds(personId: UUID): Set<UUID> {
+    return QDbGroupMember()
+      .person.id.eq(personId)
+      .group.whenArchived.isNull
+      .group.owningPortfolio.whenArchived.isNull
+      .group.fetch()
+      .findList()
+      .mapNotNull { it.group.owningPortfolio?.id }
+      .toSet()
+  }
+
   override fun superuserIds(): Set<UUID> {
     val superuserGroup = internalGroupSqlApi.superuserGroup(convertUtils.dbOrganization()) ?: return emptySet()
 
