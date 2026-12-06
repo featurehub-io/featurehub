@@ -33,6 +33,8 @@ class PersonResourceSpec extends Specification {
   def setup() {
     groupApi = Mock()
     personApi = Mock()
+    // the people these specs manage aren't in any portfolio's groups
+    personApi.groupPortfolioIds(_) >> ([] as Set)
     authManager = Mock()
     serviceAccountApi = Mock()
     ctx = Mock()

@@ -10,7 +10,7 @@ import io.featurehub.lifecycle.ApplicationLifecycleManager;
 import io.featurehub.lifecycle.LifecycleStatus;
 import io.featurehub.lifecycle.TelemetryFeature;
 import io.featurehub.mr.ManagementRepositoryFeature;
-import io.featurehub.mr.dacha2.Dacha2Feature;
+import io.featurehub.mr.dacha2.MRDacha2ApiFeature;
 import io.featurehub.mr.events.common.CacheSource;
 import io.featurehub.mr.events.redis.RedisFullSync;
 import io.featurehub.mr.maintenance.MaintenanceCachePublisher;
@@ -51,6 +51,14 @@ public class Application {
       TelemetryFeature.class
       );
 
+    // MR's Dacha2 API (what a standalone Dacha2 calls to fill its cache) hands out environments and server-side keys.
+    // With keys configured it is on the main port and every call needs a key; otherwise it is only on the internal
+    // monitoring port, below.
+    final boolean dacha2ApiOnMainPort = MRDacha2ApiFeature.dacha2ApiKeysExist();
+    if (dacha2ApiOnMainPort) {
+      config.register(MRDacha2ApiFeature.class);
+    }
+
     // the maintenance publish-all endpoint is ONLY ever registered on the separate (internal) monitoring port, never on
     // the main port, as it is not authenticated. It is only reachable from inside the cluster (e.g. kubectl port-forward).
     final boolean maintenanceEndpoint = MetricsHealthRegistration.Companion.hasExternalMonitoringPort();
@@ -59,8 +67,18 @@ public class Application {
     final List<String> monitorPrefixes = maintenanceEndpoint ? List.of("/maintenance/*") : List.of();
 
     MetricsHealthRegistration.Companion.registerMetrics(config, monitorPrefixes, (resourceConfig, locator, binder) -> {
+      // only on a separate monitoring port: without one, resourceConfig is the main (public) port
+      final boolean dacha2ApiOnInternalPort = maintenanceEndpoint && !dacha2ApiOnMainPort;
+
       if (locator != null) {
-        binder.bind(locator.getService(CacheApi.class)).to(CacheApi.class).in(Singleton.class);
+        if (dacha2ApiOnInternalPort) {
+          // the internal port has its own Jersey context, so give it MR's cache for the Dacha2 API
+          final CacheApi cacheApi = locator.getService(CacheApi.class);
+          if (cacheApi == null) {
+            throw new IllegalStateException("MR's CacheApi is not available, so the Dacha2 API cannot be served");
+          }
+          binder.bind(cacheApi).to(CacheApi.class).in(Singleton.class);
+        }
 
         if (maintenanceEndpoint) {
           // either may be missing (cache publishing disabled, redis not configured)
@@ -70,7 +88,9 @@ public class Application {
       }
 
       if (resourceConfig != null) {
-        resourceConfig.register(Dacha2Feature.class);
+        if (dacha2ApiOnInternalPort) {
+          resourceConfig.register(MRDacha2ApiFeature.class);
+        }
 
         if (maintenanceEndpoint) {
           resourceConfig.register(MaintenancePublishResource.class);
@@ -79,6 +99,11 @@ public class Application {
 
       return resourceConfig;
     });
+
+    if (!maintenanceEndpoint && !dacha2ApiOnMainPort) {
+      log.warn("The Dacha2 API is not available: it is only served on the internal monitoring port (monitor.port), "
+        + "or on the main port if mr.dacha2.api-keys is set. Standalone Dacha2 instances will not be able to fill their cache.");
+    }
 
     new FeatureHubJerseyHost(config).start();
 

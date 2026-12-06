@@ -14,11 +14,14 @@ import jakarta.ws.rs.core.Feature
 import jakarta.ws.rs.core.FeatureContext
 import org.glassfish.jersey.internal.inject.AbstractBinder
 
-class Dacha2Feature : Feature {
+/**
+ * The Dacha2 cache itself, and the listeners that keep it up to date. Edge in the same process (party-server) uses it
+ * through the DachaApiKeyService binding; a standalone Dacha2 also registers Dacha2EdgeApiFeature so a separate Edge
+ * can call it over HTTP. Not to be confused with MR's API that Dacha2 calls to fill it (MRDacha2ApiFeature).
+ */
+class Dacha2CacheFeature : Feature {
   // depends on OpenTelemetry,
   override fun configure(context: FeatureContext): Boolean {
-    context.register(DachaApiKeyResource::class.java)
-    context.register(DachaEnvironmentResource::class.java)
     context.register(EnrichmentProcessingFeature::class.java)
 
 
@@ -60,6 +63,19 @@ class Dacha2Feature : Feature {
 
     LifecycleListeners.starter(Dacha2CloudEventListenerImpl::class.java, context)
     LifecycleListeners.starter(io.featurehub.dacha2.client.Dacha2RedisRecovery::class.java, context)
+
+    return true
+  }
+}
+
+/**
+ * The REST API a separate Edge calls on a standalone Dacha2. Party-server doesn't register it: its Edge calls the
+ * cache in the same process, so these endpoints would only be extra surface on its public port.
+ */
+class Dacha2EdgeApiFeature : Feature {
+  override fun configure(context: FeatureContext): Boolean {
+    context.register(DachaApiKeyResource::class.java)
+    context.register(DachaEnvironmentResource::class.java)
 
     return true
   }
