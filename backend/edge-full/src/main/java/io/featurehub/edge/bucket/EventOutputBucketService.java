@@ -7,12 +7,13 @@ import jakarta.inject.Singleton;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
-import java.util.Timer;
-import java.util.TimerTask;
+import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ExecutorService;
 
 /**
@@ -25,10 +26,13 @@ public class EventOutputBucketService implements BucketService {
   private static final Logger log = LoggerFactory.getLogger(EventOutputBucketService.class);
   private final Map<Integer, TimedBucket> discardTimerBuckets = new ConcurrentHashMap<>();
   private final Map<Integer, TimedBucket> heartbeatTimerBuckets = new ConcurrentHashMap<>();
-  private final Map<Integer, List<ClientConnection>> dachaNotReadyConnections = new ConcurrentHashMap<>();
-  private int dropConnectionTimer;
-  private int heartbeatConnectionTimer;
-  private int delaySlotTimer;
+  // slot -> connections waiting for Dacha. A slot is only ever added to (compute) or taken whole (remove) atomically,
+  // so a connection added from a request thread while the timer takes the slot is never lost
+  private final Map<Integer, Queue<ClientConnection>> dachaNotReadyConnections = new ConcurrentHashMap<>();
+  // moved on by the timer thread, read by request threads putting connections in buckets
+  private volatile int dropConnectionTimer;
+  private volatile int heartbeatConnectionTimer;
+  private volatile int delaySlotTimer;
 
   @ConfigKey("maxSlots")
   protected Integer maxSlots = -1;
@@ -73,37 +77,57 @@ public class EventOutputBucketService implements BucketService {
     startTimer();
   }
 
+  /**
+   * Ticks every second. A java.util.Timer thread dies for good on the first exception a task throws, which stopped all
+   * kickouts and heartbeats and leaked every connection from then on: so each step of a tick catches everything, and
+   * a ScheduledExecutorService runs it (which would otherwise also stop rescheduling on an exception).
+   */
   protected void startTimer() {
-    Timer secondTimer = new Timer("countdown-to-kickoff");
-    secondTimer.scheduleAtFixedRate(
-        new TimerTask() {
-          @Override
-          public void run() {
-            // we are kicking people off? if so, kick them off first
-            if (dropAfterSeconds > 0) {
-              kickout();
-            }
+    ScheduledExecutorService secondTimer = Executors.newSingleThreadScheduledExecutor(r -> {
+      Thread t = new Thread(r, "countdown-to-kickoff");
+      t.setDaemon(true);
+      return t;
+    });
 
-            // are we heartbeating? if so, check them too
-            if (heartbeatAfterSeconds > 0) {
-              heartbeatRemainingConnections();
-            }
+    secondTimer.scheduleAtFixedRate(this::tick, 0, 1, TimeUnit.SECONDS);
+  }
 
-            delaySlotKickout();
-          }
-        },
-        0,
-        1000);
+  void tick() {
+    // we are kicking people off? if so, kick them off first
+    if (dropAfterSeconds > 0) {
+      safely("kickout", this::kickout);
+    }
+
+    // are we heartbeating? if so, check them too
+    if (heartbeatAfterSeconds > 0) {
+      safely("heartbeat", this::heartbeatRemainingConnections);
+    }
+
+    safely("dacha-not-ready kickout", this::delaySlotKickout);
+  }
+
+  private void safely(String step, Runnable runnable) {
+    try {
+      runnable.run();
+    } catch (Throwable t) {
+      log.error("edge: SSE {} failed, it will run again next second", step, t);
+    }
   }
 
   /**
    * every second, we check if there are connections who couldn't
    */
   void delaySlotKickout() {
-    final List<ClientConnection> conns = dachaNotReadyConnections.replace(delaySlotTimer, new ArrayList<>());
+    final Queue<ClientConnection> conns = dachaNotReadyConnections.remove(delaySlotTimer);
 
     if (conns != null && !conns.isEmpty()) {
-      conns.parallelStream().forEach(ClientConnection::close);
+      conns.parallelStream().forEach(c -> {
+        try {
+          c.close();
+        } catch (Exception e) {
+          log.trace("Failed to kick out connection waiting on dacha", e);
+        }
+      });
     }
 
     delaySlotTimer --;
@@ -167,9 +191,10 @@ public class EventOutputBucketService implements BucketService {
   public void dachaIsUnavailable(ClientConnection b) {
     int newSlot = (int) (Math.random() * delaySlots);
 
-    final List<ClientConnection> dachaDropConnections = dachaNotReadyConnections.computeIfAbsent(newSlot,
-      k -> new ArrayList<>());
-
-    dachaDropConnections.add(b);
+    dachaNotReadyConnections.compute(newSlot, (k, conns) -> {
+      Queue<ClientConnection> slot = conns == null ? new ConcurrentLinkedQueue<>() : conns;
+      slot.add(b);
+      return slot;
+    });
   }
 }
