@@ -26,13 +26,7 @@ class NATSConnectionSource : NATSSource, EventingConnection {
       .connectionListener { conn, e ->
         log.info("NATS connection status {}, discovered servers {}, event {}", conn.status, conn.servers, e)
 
-        if (e == ConnectionListener.Events.CONNECTED || e == ConnectionListener.Events.RECONNECTED ||
-          e == ConnectionListener.Events.RESUBSCRIBED
-        ) {
-          notifyHandlers(EventingConnection.ConnectionStatus.CONNECTED)
-        } else {
-          notifyHandlers(EventingConnection.ConnectionStatus.DISCONNECTED)
-        }
+        statusFor(e)?.let { notifyHandlers(it) }
       }
       .servers(natsServers.toTypedArray()).build()
 
@@ -73,6 +67,25 @@ class NATSConnectionSource : NATSSource, EventingConnection {
 
   override fun registerForConnectionEvents(handler: (event: EventingConnection.ConnectionStatus) -> Unit) {
     this.handlers.add(handler)
+  }
+
+  companion object {
+    /**
+     * What a NATS connection event means for the connection, or null if it doesn't change it. Only losing the
+     * connection is a disconnect: DISCOVERED_SERVERS and LAME_DUCK (a server about to go away, which the client then
+     * reconnects around) leave it usable, and treating them as a disconnect makes Dacha2 throw away its whole cache
+     * on routine NATS cluster changes.
+     */
+    @JvmStatic
+    fun statusFor(event: ConnectionListener.Events?): EventingConnection.ConnectionStatus? {
+      return when (event) {
+        ConnectionListener.Events.CONNECTED, ConnectionListener.Events.RECONNECTED,
+        ConnectionListener.Events.RESUBSCRIBED -> EventingConnection.ConnectionStatus.CONNECTED
+        ConnectionListener.Events.DISCONNECTED, ConnectionListener.Events.CLOSED ->
+          EventingConnection.ConnectionStatus.DISCONNECTED
+        else -> null
+      }
+    }
   }
 
   override fun status(): EventingConnection.ConnectionStatus {

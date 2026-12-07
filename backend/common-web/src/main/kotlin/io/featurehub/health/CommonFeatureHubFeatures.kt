@@ -5,7 +5,7 @@ import cd.connect.jersey.common.logging.JerseyFilteringConfiguration
 import cd.connect.jersey.prometheus.PrometheusDynamicFeature
 import cd.connect.openapi.support.ReturnStatusContainerResponseFilter
 import io.featurehub.info.ApplicationVersionFeatures
-import io.featurehub.jersey.ManagedAsyncThreadPoolExecutorProvider
+import io.featurehub.jersey.ManagedAsyncVirtualThreadExecutorProvider
 import io.featurehub.jersey.SSEAwareEncodingFilter
 import io.featurehub.jersey.config.CommonConfiguration
 import io.featurehub.jersey.config.EndpointLoggingListener
@@ -73,7 +73,7 @@ class CommonFeatureHubFeatures @Inject constructor(private val locator: ServiceL
       }
     })
 
-    context.register(ManagedAsyncThreadPoolExecutorProvider::class.java)
+    context.register(ManagedAsyncVirtualThreadExecutorProvider::class.java)
 
     return true
   }
