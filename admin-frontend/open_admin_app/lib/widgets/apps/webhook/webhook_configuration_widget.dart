@@ -290,13 +290,17 @@ class _WebhookConfigurationState extends State<WebhookConfiguration>
       ..removeWhere(
           (key, v) => !key.startsWith('${widget.type.envPrefix}.headers'));
 
-    // Collect all webhook keys that are enabled to encryption
+    // Collect all webhook keys that are enabled to encryption. The list may have spaces after its commas
+    // ("a, b"), so trim each key before taking the prefix off, or the key saved back won't match its field.
+    final prefix = '${widget.type.envPrefix}.';
     _encryptFields = envInfo['${widget.type.envPrefix}.encrypt']
             ?.split(",")
-            .map((e) => e.replaceAll("${widget.type.envPrefix}.", ''))
+            .map((e) => e.trim())
+            .map((e) => e.startsWith(prefix) ? e.substring(prefix.length) : e)
+            .where((e) => e.isNotEmpty)
+            .toSet()
             .toList() ??
         [];
-    _encryptFields.removeWhere((item) => item.isEmpty);
 
     _headers.fillFromConfig(headers, widget.type.envPrefix, _encryptFields);
   }

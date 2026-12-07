@@ -378,4 +378,35 @@ class WebhookEncryptionServiceImplSpec extends Specification {
     then:
       saved["x.a.encrypted"] == "enc(new)"
   }
+
+  def "an encrypt list is stored in one form, whatever spaces or repeats it was given with"() {
+    given:
+      symmetricEncrypter.encrypt(_, _) >> "kwong"
+    when:
+      def result = webhookEncryptionService.encrypt([
+        "webhook.features.encrypt": " webhook.features.endpoint , webhook.features.headers.x,,webhook.features.endpoint",
+        "webhook.features.endpoint": "https://orm.example",
+        "webhook.features.headers.x": "ling"])
+    then:
+      result["webhook.features.encrypt"] == "webhook.features.endpoint,webhook.features.headers.x"
+      result["webhook.features.endpoint"] == WebhookEncryptionService.ENCRYPTEDTEXT
+      result["webhook.features.headers.x"] == WebhookEncryptionService.ENCRYPTEDTEXT
+  }
+
+  def "secrets are masked for the admin UI, even one still stored in plain text, and a secret not set stays unset"() {
+    when:
+      def result = webhookEncryptionService.filterEncryptedSourceAndMaskSecrets([
+        "webhook.features.encrypt": "webhook.features.endpoint, webhook.features.headers.x, webhook.features.headers.y",
+        "webhook.features.endpoint": WebhookEncryptionService.ENCRYPTEDTEXT,
+        "webhook.features.endpoint.salt": "s",
+        "webhook.features.endpoint.encrypted": "e",
+        "webhook.features.headers.x": "plain sirilak",
+        "webhook.features.headers.z": "not a secret"])
+    then:
+      result == [
+        "webhook.features.encrypt": "webhook.features.endpoint, webhook.features.headers.x, webhook.features.headers.y",
+        "webhook.features.endpoint": WebhookEncryptionService.ENCRYPTEDTEXT,
+        "webhook.features.headers.x": WebhookEncryptionService.ENCRYPTEDTEXT,
+        "webhook.features.headers.z": "not a secret"]
+  }
 }

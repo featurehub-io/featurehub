@@ -144,4 +144,70 @@ class WebhookSecretsSaveSpec extends Base2Spec {
       raw()["authorization.encrypted"] == "enc(Bearer fiona)"
       raw()["x-uni"] == "1"
   }
+
+  def "the after-migration job encrypts a webhook secret stored in plain text, and leaves those already encrypted"() {
+    given: "what used to be stored: only the first key in the list encrypted"
+      def oldList = "webhook.features.endpoint, webhook.features.headers.authorisation"
+      def dbEnv = db.find(DbEnvironment, env.id)
+      def firstEncrypted = realEncryption.encrypt(["webhook.features.encrypt": "webhook.features.endpoint",
+        "webhook.features.endpoint": "https://kwong.example/hook"])
+      dbEnv.webhookEnvironmentInfo = firstEncrypted + ["webhook.features.encrypt": oldList,
+        "webhook.features.headers.authorisation": "Bearer orm"]
+      db.save(dbEnv)
+    when:
+      envApi.encryptStoredWebhookSecrets()
+      def saved = storedWebhookInfo()
+    then: "the plaintext secret is encrypted"
+      saved["webhook.features.headers.authorisation"] == ENCRYPTED
+      saved["webhook.features.headers.authorisation.encrypted"] == "enc(Bearer orm)"
+    and: "the one already encrypted is as it was"
+      saved["webhook.features.endpoint.salt"] == firstEncrypted["webhook.features.endpoint.salt"]
+      saved["webhook.features.endpoint.encrypted"] == "enc(https://kwong.example/hook)"
+    and: "the list is stored without spaces"
+      saved["webhook.features.encrypt"] == "webhook.features.endpoint,webhook.features.headers.authorisation"
+    when: "it runs again"
+      envApi.encryptStoredWebhookSecrets()
+    then: "nothing changes"
+      storedWebhookInfo() == saved
+  }
+
+  def "the admin UI is never shown a webhook secret still stored in plain text"() {
+    given:
+      def dbEnv = db.find(DbEnvironment, env.id)
+      dbEnv.webhookEnvironmentInfo = ["webhook.features.encrypt": "webhook.features.endpoint, webhook.features.headers.authorisation",
+        "webhook.features.headers.authorisation": "Bearer orm"]
+      db.save(dbEnv)
+    when:
+      def shown = new ConvertUtils(realEncryption).toEnvironment(db.find(DbEnvironment, env.id),
+        Opts.opts(io.featurehub.db.api.FillOpts.Details))
+    then:
+      shown.webhookEnvironmentInfo["webhook.features.headers.authorisation"] == ENCRYPTED
+      !shown.webhookEnvironmentInfo.containsKey("webhook.features.endpoint")
+  }
+
+  def "the after-migration job encrypts a header secret stored in plain text, whether or not its section is enabled"() {
+    given: "a header setting whose second secret was stored in plain text"
+      def api = new SystemConfigSqlApi(convertUtils, Mock(IterableProvider) { iterator() >> { [].iterator() } }, realEncryption)
+      db.find(DbSystemConfig).where().eq("id.key", HEADERS).delete()
+      def cfg = new DbSystemConfig(HEADERS, convertUtils.organizationId(), dbSuperPerson)
+      def old = realEncryption.encrypt([(HEADERS + ".encrypt"): "x-api-key", "x-api-key": "chago"]) +
+        [(HEADERS + ".encrypt"): "x-api-key, authorization", "authorization": "Bearer fiona", "x-uni": "1"]
+      cfg.value = new ObjectMapper().writeValueAsString(old)
+      db.save(cfg)
+      def other = new DbSystemConfig("test.kwong.string", convertUtils.organizationId(), dbSuperPerson)
+      other.value = '"tofu"'
+      db.save(other)
+    when:
+      api.encryptStoredSecrets()
+      def raw = new ObjectMapper().readValue(db.find(DbSystemConfig).where().eq("id.key", HEADERS).findOne().value,
+        new TypeReference<Map<String, String>>() {})
+    then:
+      raw["authorization"] == ENCRYPTED
+      raw["authorization.encrypted"] == "enc(Bearer fiona)"
+      raw["x-api-key.encrypted"] == "enc(chago)"
+      raw["x-api-key.salt"] == old["x-api-key.salt"]
+      raw["x-uni"] == "1"
+    and: "a setting that isn't a map of headers is left alone"
+      db.find(DbSystemConfig).where().eq("id.key", "test.kwong.string").findOne().value == '"tofu"'
+  }
 }
