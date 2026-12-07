@@ -25,7 +25,7 @@ class FeatureHistoryResource @Inject constructor(private val authManager: AuthMa
     // an empty list from getEnvironmentsUserCanAccess means every environment (a superuser or portfolio admin), and
     // listHistory reads an empty list the same way
     var envs = environmentUserHasAccessTo
-    // if they specified environment ids and
+    // if they asked for particular environments
     if (holder.environmentIds?.isNotEmpty() == true) {
       if (environmentUserHasAccessTo.isNotEmpty()) {
         // limited environments they can see

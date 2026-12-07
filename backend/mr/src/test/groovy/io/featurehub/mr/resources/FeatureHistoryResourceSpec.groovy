@@ -48,6 +48,7 @@ class FeatureHistoryResourceSpec extends Specification {
       def result = resource.listFeatureHistory(appId, asking([restricted]), ctx)
     then:
       result.items.isEmpty()
+      result.max == 0
       0 * historyApi.listHistory(*_)
   }
 
