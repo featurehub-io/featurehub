@@ -3542,6 +3542,18 @@ abstract class AppLocalizations {
   /// **'Please provide a value for this rule'**
   String get strategyAttrMissingValue;
 
+  /// Suffix on a condition in the strategy rule editor that can never match the rule's value type (shown only for a rule saved with one)
+  ///
+  /// In en, this message translates to:
+  /// **'never matches'**
+  String get strategyConditionNeverMatches;
+
+  /// Warning under the condition dropdown when the rule's condition can never match its value type
+  ///
+  /// In en, this message translates to:
+  /// **'This condition never matches this type of value, so the rule switches nothing on. Choose another condition.'**
+  String get strategyConditionNeverMatchesWarning;
+
   /// Validation: attribute rule has no condition selected
   ///
   /// In en, this message translates to:
