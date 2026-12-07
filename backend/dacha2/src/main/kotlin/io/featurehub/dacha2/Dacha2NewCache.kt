@@ -452,6 +452,14 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
       return
     }
 
+    // under the environment's lock, so a delete and an event from before it, handled at the same time, can't
+    // interleave: the late one would put back what the delete removed
+    synchronized(updateLock(feature.environmentId)) {
+      updateFeatureLocked(feature)
+    }
+  }
+
+  private fun updateFeatureLocked(feature: PublishFeatureValue) {
     // we ignore features we don't have the environment for
     environmentCache.getIfPresent(feature.environmentId)?.let { ef ->
       val newFeature = feature.feature.feature

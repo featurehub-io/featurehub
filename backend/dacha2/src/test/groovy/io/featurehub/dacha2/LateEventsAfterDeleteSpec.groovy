@@ -17,6 +17,10 @@ import io.featurehub.mr.model.RoleType
 import jakarta.ws.rs.NotFoundException
 import spock.lang.Specification
 
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
 /**
  * MR's cache events can reach Dacha2 out of order. An event sent before a delete but arriving after it must not bring
  * back what was deleted, in either cache implementation.
@@ -127,6 +131,44 @@ class LateEventsAfterDeleteSpec extends Specification {
         .feature(feature(featureId, 3, true)))
     then:
       features() == [featureId]
+    where:
+      implementation << ["new", "guava"]
+  }
+
+  def "a delete and a late update for a feature, handled at the same time, never leave the feature in the cache"() {
+    given: "a cached environment"
+      cache = makeCache(implementation)
+      api.getServiceAccount(serverKey, _) >> new Dacha2ServiceAccount().serviceAccount(serviceAccount(1))
+      api.getEnvironment(envId, _) >> environment(1)
+      cache.getFeatureCollection(envId, serverKey, true)
+      def pool = Executors.newFixedThreadPool(2)
+      def barrier = new CyclicBarrier(2)
+      def resurrected = 0
+    when: "many times over, a feature is deleted while an update from before the delete is handled"
+      2000.times {
+        def featureId = UUID.randomUUID()
+        cache.updateFeature(new PublishFeatureValue().action(PublishAction.CREATE).environmentId(envId)
+          .feature(feature(featureId, 2, true)))
+        def delete = pool.submit {
+          barrier.await()
+          cache.updateFeature(new PublishFeatureValue().action(PublishAction.DELETE).environmentId(envId)
+            .feature(feature(featureId, 2, true)))
+        }
+        def late = pool.submit {
+          barrier.await()
+          cache.updateFeature(new PublishFeatureValue().action(PublishAction.UPDATE).environmentId(envId)
+            .feature(feature(featureId, 2, false)))
+        }
+        delete.get(5, TimeUnit.SECONDS)
+        late.get(5, TimeUnit.SECONDS)
+        if (cache.getFeatureCollection(envId, serverKey, true).features.features.any { it.feature.id == featureId }) {
+          resurrected++
+        }
+      }
+    then:
+      resurrected == 0
+    cleanup:
+      pool?.shutdownNow()
     where:
       implementation << ["new", "guava"]
   }
