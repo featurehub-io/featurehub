@@ -303,12 +303,15 @@ class StreamValley {
   // which request for the current application is the latest: a slower response for an application switched away from
   // must not replace the one switched to
   int _currentAppRequest = 0;
+  // the application being loaded, while a request for it is outstanding
+  String? _requestedAppId;
 
   set currentAppId(String? value) {
     if (value != _currentAppSource.value.application.id) {
       _log.fine("Application ID set to $value");
       prefs.setCurrentApplicationId(value);
       final request = ++_currentAppRequest;
+      _requestedAppId = value;
 
       if (value == null) {
         _currentAppSource.add(nullApplication);
@@ -320,12 +323,24 @@ class StreamValley {
             _log.fine("ignoring application $value, another has been selected since");
             return;
           }
+          _requestedAppId = null;
           _currentAppSource.add(ReleasedApplication(application: app));
           _refreshApplicationIdChanged();
         }).catchError((e, s) {
+          if (request != _currentAppRequest) {
+            _log.fine("ignoring failure to load application $value, another has been selected since");
+            return;
+          }
+          _requestedAppId = null;
           mrClient.dialogError(e, s);
         });
       }
+    } else if (_requestedAppId != null && _requestedAppId != value) {
+      // switching back to the application already shown while another is loading: that one must not replace it
+      _log.fine("Application ID set back to $value, dropping the request for $_requestedAppId");
+      _currentAppRequest++;
+      _requestedAppId = null;
+      prefs.setCurrentApplicationId(value);
     }
   }
 
