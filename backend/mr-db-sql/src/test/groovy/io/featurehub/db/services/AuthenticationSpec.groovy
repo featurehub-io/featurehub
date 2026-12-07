@@ -2,6 +2,8 @@ package io.featurehub.db.services
 
 import io.featurehub.db.api.DBLoginSession
 import io.featurehub.db.api.Opts
+import io.featurehub.db.password.PasswordSalter
+import io.featurehub.db.model.DbPerson
 import io.featurehub.mr.events.common.CacheSource
 import io.featurehub.mr.model.ApplicationGroupRole
 import io.featurehub.mr.model.ApplicationRoleType
@@ -333,4 +335,21 @@ class AuthenticationSpec extends BaseSpec {
       reset == null
   }
 
+  def "a stray space at login doesn't become part of the password when an old hash is upgraded"() {
+    given: "a person whose password was hashed with the old algorithm"
+      def email = "${RandomStringUtils.randomAlphabetic(10)}@mailinator.com"
+      personApi.create(email, email, null)
+      auth.register(email, email, "kwong-pastry", null)
+      def dbPerson = database.find(DbPerson).where().eq("email", email.toLowerCase()).findOne()
+      dbPerson.password = new PasswordSalter().saltAnyPassword("lingling", "PBKDF2WithHmacSHA1")
+      dbPerson.passwordAlgorithm = "PBKDF2WithHmacSHA1"
+      database.save(dbPerson)
+    when: "they sign in with a trailing space, which matches the trimmed form and upgrades the hash"
+      def first = auth.login(email, "lingling ")
+    then:
+      first != null
+      database.find(DbPerson).where().eq("email", email.toLowerCase()).findOne().passwordAlgorithm == DbPerson.DEFAULT_PASSWORD_ALGORITHM
+    and: "their password is still the one they set, without the space"
+      auth.login(email, "lingling") != null
+  }
 }

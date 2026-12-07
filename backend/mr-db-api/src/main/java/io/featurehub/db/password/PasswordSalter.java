@@ -2,6 +2,7 @@ package io.featurehub.db.password;
 
 import cd.connect.app.config.ConfigKey;
 import cd.connect.app.config.DeclaredConfigResolver;
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -72,17 +73,30 @@ public class PasswordSalter {
    * belong to SSO accounts.
    */
   public boolean validatePassword(String originalPassword, String storedPassword, String algorithm) {
+    return matchingPassword(originalPassword, storedPassword, algorithm) != null;
+  }
+
+  /**
+   * As validatePassword, but gives the form of the password that matched (null if none did): the password as typed,
+   * or with surrounding whitespace removed for a hash made when passwords were trimmed. Anything that hashes the
+   * password again must hash this, not what was typed, or a stray space typed at login would become part of it.
+   */
+  public @Nullable String matchingPassword(String originalPassword, String storedPassword, String algorithm) {
     if (originalPassword == null || storedPassword == null || algorithm == null) {
-      return false;
+      return null;
     }
 
     if (matches(originalPassword, storedPassword, algorithm)) {
-      return true;
+      return originalPassword;
     }
 
     // passwords used to be hashed with surrounding whitespace removed, so those people type it with it removed too
     String trimmed = originalPassword.trim();
-    return !trimmed.equals(originalPassword) && !trimmed.isEmpty() && matches(trimmed, storedPassword, algorithm);
+    if (!trimmed.equals(originalPassword) && !trimmed.isEmpty() && matches(trimmed, storedPassword, algorithm)) {
+      return trimmed;
+    }
+
+    return null;
   }
 
   private boolean matches(String originalPassword, String storedPassword, String algorithm) {
