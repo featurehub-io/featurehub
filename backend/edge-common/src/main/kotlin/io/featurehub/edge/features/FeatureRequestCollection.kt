@@ -31,18 +31,24 @@ class FeatureRequestCollection @JvmOverloads constructor(
     completed.add(key)
 
     if (completed.size == requestCount) {
-      // one instant for the whole request, taken before anything is evaluated: the etags' clock part and the
-      // evaluated values ("now") must agree, or a boundary passing between them would leave a client
-      // with values from one side of it and an etag from the other
-      val now = clock.instant()
+      try {
+        // one instant for the whole request, taken before anything is evaluated: the etags' clock part and the
+        // evaluated values ("now") must agree, or a boundary passing between them would leave a client
+        // with values from one side of it and an etag from the other
+        val now = clock.instant()
 
-      // determine first if any of the environments failed its etag match
-      val effectiveEtags = completed.associate { it.key to effectiveEtag(it.details, now) }
-      val sendFullResults =
-        !etags.validEtag || completed.find { !etags.environmentTags[it.key].equals(effectiveEtags[it.key]) } != null
-      future.complete(completed.map { req ->
-        transformFeatures(req.details, req.key, sendFullResults, req.failure, effectiveEtags[req.key], now) }
-        .toList())
+        // determine first if any of the environments failed its etag match
+        val effectiveEtags = completed.associate { it.key to effectiveEtag(it.details, now) }
+        val sendFullResults =
+          !etags.validEtag || completed.find { !etags.environmentTags[it.key].equals(effectiveEtags[it.key]) } != null
+        future.complete(completed.map { req ->
+          transformFeatures(req.details, req.key, sendFullResults, req.failure, effectiveEtags[req.key], now) }
+          .toList())
+      } catch (e: Exception) {
+        // the caller is waiting on the future, so fail it now rather than leave it to wait out the orchestrator's
+        // timeout; the orchestrator answers DACHA_NOT_READY for it
+        future.completeExceptionally(e)
+      }
     }
   }
 

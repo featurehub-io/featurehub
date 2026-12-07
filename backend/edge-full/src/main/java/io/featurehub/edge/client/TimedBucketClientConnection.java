@@ -23,10 +23,13 @@ import jakarta.ws.rs.core.MediaType;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
@@ -36,11 +39,23 @@ public class TimedBucketClientConnection implements ClientConnection {
   private static final Logger log = LoggerFactory.getLogger(TimedBucketClientConnection.class);
   @NotNull protected final EventOutputHolder output;
   @NotNull protected final KeyParts apiKey;
-  private final Map<UUID, EjectHandler> handlers = new HashMap<>();
+  // registered from request, listener and bucket timer threads, and closing can now come from Grizzly's own thread
+  private final Map<UUID, EjectHandler> handlers = new ConcurrentHashMap<>();
   protected final String extraContext;
-  protected boolean allowExtendedProperties = false;
+  protected volatile boolean allowExtendedProperties = false;
   @NotNull protected final BucketService bucketService;
-  private List<PublishFeatureValue> heldFeatureUpdates = new ArrayList<>();
+  // Feature updates waiting to be written, oldest first. The update threads add to it and the listener thread sends the
+  // initial features, so they meet here rather than on a lock: nothing is written to the client while a lock is held,
+  // and one slow client never stalls a thread that is notifying a different one.
+  //
+  // - Nothing is taken off until initialFeaturesSent is set (after the initial features are written), so every update
+  //   follows them.
+  // - Only the thread that wins `draining` writes, and it takes updates off in order, so updates go out in the order
+  //   they arrived and each exactly once. Any other thread just adds its update and returns.
+  // - Once the connection has closed, updates are dropped rather than held for a client that will never read them.
+  private final Queue<List<PublishFeatureValue>> pendingUpdates = new ConcurrentLinkedQueue<>();
+  private final AtomicBoolean draining = new AtomicBoolean(false);
+  private volatile boolean initialFeaturesSent = false;
   @NotNull protected final FeatureTransformer featureTransformer;
   @NotNull protected final ClientContext attributesForStrategy;
   @NotNull protected final StatRecorder statRecorder;
@@ -146,31 +161,39 @@ public class TimedBucketClientConnection implements ClientConnection {
       try {
         output.write(name.toString(), MediaType.TEXT_PLAIN_TYPE, etags, data);
       } catch (IOException e) {
-        log.error("failed to write connection", e);
+        // the client has gone away - an everyday event, not an error
+        log.debug("failed to write connection", e);
         close(false);
       }
     } else {
-      notifyHandlersThatTheConnectionHasClosed();
+      close(false);
     }
   }
 
-  private boolean notifiedClosed = false;
+  private final AtomicBoolean closed = new AtomicBoolean(false);
 
   private void notifyHandlersThatTheConnectionHasClosed() {
-    // tell them we are shutting down even if they told us to shut them down
-    if (!notifiedClosed) {
-      notifiedClosed = true;
-
-      handlers.values().parallelStream().forEach(e -> e.eject(this));
-
-      timer.observeDuration();
-    }
+    // tell them we are shutting down even if they told us to shut them down. Each handler is removed as it is ejected
+    // so one registered while we are closing is ejected exactly once, either here or by registerEjection. There are
+    // only ever a couple, so this isn't worth the common pool a parallel stream would use
+    new ArrayList<>(handlers.keySet()).forEach(id -> {
+      EjectHandler handler = handlers.remove(id);
+      if (handler != null) {
+        handler.eject(this);
+      }
+    });
   }
 
   @Override
   public UUID registerEjection(EjectHandler handler) {
     UUID id = UUID.randomUUID();
     this.handlers.put(id, handler);
+
+    // registered after we closed (e.g. the client went away while we were waiting on Dacha), so it would never be told
+    if (closed.get() && handlers.remove(id) != null) {
+      handler.eject(this);
+    }
+
     return id;
   }
 
@@ -181,6 +204,18 @@ public class TimedBucketClientConnection implements ClientConnection {
 
   @Override
   public void close(boolean sayBye) {
+    // close can be called from several places (the bucket timers, a failed write, the client disconnecting), only the
+    // first one counts
+    if (!closed.compareAndSet(false, true)) {
+      return;
+    }
+
+    // nobody will read them now, and notifyFeature stops adding once closed is set
+    pendingUpdates.clear();
+
+    // This takes no lock, so the BYE below can be written while another thread is part way through writing feature
+    // updates. That is safe: each write is one whole SSE event (the output serialises events), so they cannot
+    // interleave inside one, and once the output is closed the other thread's next write sees it and stops.
     if (timer != null) {
       timer.observeDuration();
       sseGauge.dec();
@@ -247,13 +282,13 @@ public class TimedBucketClientConnection implements ClientConnection {
             statRecorder.recordHit(
                 apiKey, EdgeHitResultType.SUCCESS, EdgeHitSourceType.EVENTSOURCE);
 
-            writeHeldFeatureChanges();
+            initialFeaturesWritten();
             break;
           case NO_CHANGE:
             statRecorder.recordHit(
                 apiKey, EdgeHitResultType.SUCCESS, EdgeHitSourceType.EVENTSOURCE);
 
-            writeHeldFeatureChanges();
+            initialFeaturesWritten();
             break;
           case DACHA_NOT_READY:
             statRecorder.recordHit(apiKey, EdgeHitResultType.MISSED, EdgeHitSourceType.EVENTSOURCE);
@@ -264,48 +299,79 @@ public class TimedBucketClientConnection implements ClientConnection {
         }
 
       } catch (IOException iex) {
+        // the initial features could not be serialised, so the client can never be brought up to date: close it,
+        // which also drops any updates held for it
         statRecorder.recordHit(
             apiKey, EdgeHitResultType.FAILED_TO_WRITE_ON_INIT, EdgeHitSourceType.EVENTSOURCE);
+        close(false);
       }
     } catch (Exception e) {
       failed("Could not write initial features");
     }
   }
 
-  private void writeHeldFeatureChanges() {
-    List<PublishFeatureValue> heldUpdates = heldFeatureUpdates;
-
-    heldFeatureUpdates = null;
-
-    if (heldUpdates != null) {
-      notifyFeature(heldUpdates);
-    }
+  private void initialFeaturesWritten() {
+    initialFeaturesSent = true;
+    drainPendingUpdates();
   }
 
   // notify the client of a new feature (if they have received their features)
   @Override
   public void notifyFeature(List<PublishFeatureValue> features) {
-    for (PublishFeatureValue rf : features) {
-      if (heldFeatureUpdates != null) {
-        log.debug("holding feature update for client");
-        heldFeatureUpdates.add(rf);
-      } else {
-        try {
-          String data =
-              CacheJsonMapper.mapper.writeValueAsString(
-                  featureTransformer.transform(rf.getFeature(), attributesForStrategy, allowExtendedProperties));
-          // if it was a DELETE or it was being triggered as a retired feature
-          if (rf.getAction() == PublishAction.DELETE
-              || (rf.getFeature().getValue() != null
-                  && rf.getFeature().getValue().getRetired() == Boolean.TRUE)) {
-            writeMessage(SSEResultState.DELETE_FEATURE, data);
-          } else {
-            writeMessage(SSEResultState.FEATURE, data);
+    if (closed.get()) {
+      return;
+    }
+
+    pendingUpdates.add(features);
+
+    if (closed.get()) {
+      // closed while we were adding: close() may already have cleared the queue, so don't leave this behind
+      pendingUpdates.clear();
+      return;
+    }
+
+    if (!initialFeaturesSent) {
+      log.debug("holding feature update for client");
+      return;
+    }
+
+    drainPendingUpdates();
+  }
+
+  private void drainPendingUpdates() {
+    // loop because an update can be added after the writer finds the queue empty but before it lets go of `draining`,
+    // when the thread that added it has already given up on writing it
+    while (!pendingUpdates.isEmpty() && draining.compareAndSet(false, true)) {
+      try {
+        List<PublishFeatureValue> features;
+        while ((features = pendingUpdates.poll()) != null) {
+          if (!closed.get()) {
+            writeFeatures(features);
           }
-        } catch (IOException e) {
-          log.debug("Failed to write feature", e);
-          close(false);
         }
+      } finally {
+        draining.set(false);
+      }
+    }
+  }
+
+  private void writeFeatures(List<PublishFeatureValue> features) {
+    for (PublishFeatureValue rf : features) {
+      try {
+        String data =
+            CacheJsonMapper.mapper.writeValueAsString(
+                featureTransformer.transform(rf.getFeature(), attributesForStrategy, allowExtendedProperties));
+        // if it was a DELETE or it was being triggered as a retired feature
+        if (rf.getAction() == PublishAction.DELETE
+            || (rf.getFeature().getValue() != null
+                && rf.getFeature().getValue().getRetired() == Boolean.TRUE)) {
+          writeMessage(SSEResultState.DELETE_FEATURE, data);
+        } else {
+          writeMessage(SSEResultState.FEATURE, data);
+        }
+      } catch (IOException e) {
+        log.debug("Failed to write feature", e);
+        close(false);
       }
     }
   }
