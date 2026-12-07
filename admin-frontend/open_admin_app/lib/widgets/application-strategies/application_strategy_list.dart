@@ -14,6 +14,7 @@ import 'package:open_admin_app/widgets/common/application_drop_down.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_delete_thing.dart';
 import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
+import 'package:open_admin_app/widgets/strategyeditor/strategy_never_matches_icon.dart';
 
 class ApplicationStrategyList extends StatefulWidget {
   const ApplicationStrategyList({super.key});
@@ -224,9 +225,10 @@ class ApplicationStrategyDataTableSource
     return DataRow.byIndex(
         index: index,
         cells: [
-          DataCell(Text(
-            strategy.strategy.name,
-          )),
+          DataCell(Row(children: [
+            Flexible(child: Text(strategy.strategy.name)),
+            StrategyNeverMatchesIcon(attributes: strategy.strategy.attributes),
+          ])),
           DataCell(Text(
             DateFormat('yyyy-MM-dd HH:mm:ss').format(strategy.whenCreated),
           )),

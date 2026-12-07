@@ -198,18 +198,6 @@ class EditAttributeStrategyWidgetState
                 ),
               ),
             ),
-            if (conditionalNeverMatches(
-                _attributeType, _dropDownCustomAttributeMatchingCriteria))
-              Padding(
-                padding: const EdgeInsets.only(left: 12.0, top: 4.0),
-                child: Text(
-                    AppLocalizations.of(context)!
-                        .strategyConditionNeverMatchesWarning,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodySmall!
-                        .copyWith(color: Theme.of(context).colorScheme.error)),
-              ),
           ],
         ),
       ),

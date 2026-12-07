@@ -145,6 +145,15 @@ class RolloutStrategyValidationUtils : RolloutStrategyValidator {
                 .violation(RolloutStrategyViolationType.ATTR_UNKNOWN_FAILURE).id(attr.id), rs)
             }
           }
+
+          // after the values are normalised above: the strategy is the key of its violations, so changing its values
+          // after adding one would lose it
+          if (conditionalNeverMatches(attr.type, attr.conditional)) {
+            failures.add(
+              RolloutStrategyViolation().violation(RolloutStrategyViolationType.ATTR_CONDITIONAL_NEVER_MATCHES)
+                .id(attr.id), rs
+            )
+          }
         }
       }
     }
@@ -206,6 +215,40 @@ class RolloutStrategyValidationUtils : RolloutStrategyValidator {
 
   companion object {
     private val log = LoggerFactory.getLogger(RolloutStrategyValidationUtils::class.java)
+
+    private val stringOnlyConditionals = setOf(
+      RolloutStrategyAttributeConditional.STARTS_WITH,
+      RolloutStrategyAttributeConditional.ENDS_WITH,
+      RolloutStrategyAttributeConditional.REGEX,
+    )
+
+    /**
+     * The conditionals that can never match a value of each type, whatever the values: the rollout strategy
+     * specification (featurehub-sdk-docs, specs/rollout-strategies.yaml 2.0.0, matchers) has them always evaluate
+     * to false, so a rule using one switches nothing on. STRING, DATE and DATETIME (which match as strings) can use
+     * every conditional.
+     */
+    private val neverMatches = mapOf(
+      RolloutStrategyFieldType.BOOLEAN to RolloutStrategyAttributeConditional.entries.toSet() -
+        setOf(RolloutStrategyAttributeConditional.EQUALS, RolloutStrategyAttributeConditional.NOT_EQUALS),
+      RolloutStrategyFieldType.NUMBER to stringOnlyConditionals +
+        setOf(RolloutStrategyAttributeConditional.INCLUDES, RolloutStrategyAttributeConditional.EXCLUDES),
+      RolloutStrategyFieldType.SEMANTIC_VERSION to stringOnlyConditionals,
+      RolloutStrategyFieldType.IP_ADDRESS to stringOnlyConditionals + setOf(
+        RolloutStrategyAttributeConditional.GREATER, RolloutStrategyAttributeConditional.GREATER_EQUALS,
+        RolloutStrategyAttributeConditional.LESS, RolloutStrategyAttributeConditional.LESS_EQUALS
+      ),
+    )
+
+    @JvmStatic
+    fun conditionalNeverMatches(
+      type: RolloutStrategyFieldType?,
+      conditional: RolloutStrategyAttributeConditional?
+    ): Boolean {
+      if (type == null || conditional == null) return false
+      return neverMatches[type]?.contains(conditional) == true
+    }
+
     private const val MAX_PERCENTAGE = 1000000 // four decimal points
     private val semanticVersion = Pattern.compile(
       "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)" +

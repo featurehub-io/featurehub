@@ -160,7 +160,7 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
       def fv = [new RolloutStrategy().name("fred").attributes([
         new RolloutStrategyAttribute()
           .type(fieldType)
-          .conditional(RolloutStrategyAttributeConditional.LESS_EQUALS)
+          .conditional(RolloutStrategyAttributeConditional.EQUALS)
           .fieldName("fred")
           .values([value])
       ])]
@@ -190,7 +190,7 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
         def validations = validator.validateStrategies(FeatureValueType.STRING,[new RolloutStrategy().name("fred").attributes([
           new RolloutStrategyAttribute()
             .type(fieldType)
-            .conditional(RolloutStrategyAttributeConditional.LESS_EQUALS)
+            .conditional(RolloutStrategyAttributeConditional.EQUALS)
             .fieldName("fred")
             .values(values)
         ])], [])
@@ -208,5 +208,81 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
       RolloutStrategyFieldType.DATE             | ['1984-12-12']
       RolloutStrategyFieldType.DATETIME         | ['1984-12-12T14:32:26+03:00']
       RolloutStrategyFieldType.DATETIME         | ['1984-12-11T11:32:26Z']
+  }
+
+  private RolloutStrategy kwongStrategy(RolloutStrategyFieldType fieldType,
+                                        RolloutStrategyAttributeConditional conditional, List values) {
+    return new RolloutStrategy().name("kwong pastry").attributes([
+      new RolloutStrategyAttribute()
+        .id("ling")
+        .type(fieldType)
+        .conditional(conditional)
+        .fieldName("ormkorn")
+        .values(values)
+    ])
+  }
+
+  def "a conditional that can never match its type is rejected"() {
+    given: "a strategy with a rule whose conditional never matches its type"
+      def fv = [kwongStrategy(fieldType, conditional, values)]
+    when: "it is validated"
+      def validations = validator.validateStrategies(FeatureValueType.BOOLEAN, fv, [])
+    then: "the rule is reported"
+      validations.isInvalid()
+      def violations = validations.customStrategyViolations[fv[0]]
+      violations.find { it.violation == RolloutStrategyViolationType.ATTR_CONDITIONAL_NEVER_MATCHES }?.id == "ling"
+    where:
+      fieldType                                 | conditional                                         | values
+      RolloutStrategyFieldType.NUMBER           | RolloutStrategyAttributeConditional.INCLUDES        | [5]
+      RolloutStrategyFieldType.NUMBER           | RolloutStrategyAttributeConditional.EXCLUDES        | [5]
+      RolloutStrategyFieldType.NUMBER           | RolloutStrategyAttributeConditional.STARTS_WITH     | [5]
+      RolloutStrategyFieldType.NUMBER           | RolloutStrategyAttributeConditional.ENDS_WITH       | [5]
+      RolloutStrategyFieldType.NUMBER           | RolloutStrategyAttributeConditional.REGEX           | [5]
+      RolloutStrategyFieldType.BOOLEAN          | RolloutStrategyAttributeConditional.INCLUDES        | [true]
+      RolloutStrategyFieldType.BOOLEAN          | RolloutStrategyAttributeConditional.EXCLUDES        | [true]
+      RolloutStrategyFieldType.BOOLEAN          | RolloutStrategyAttributeConditional.GREATER         | [true]
+      RolloutStrategyFieldType.BOOLEAN          | RolloutStrategyAttributeConditional.REGEX           | [true]
+      RolloutStrategyFieldType.SEMANTIC_VERSION | RolloutStrategyAttributeConditional.STARTS_WITH     | ['1.2.3']
+      RolloutStrategyFieldType.SEMANTIC_VERSION | RolloutStrategyAttributeConditional.ENDS_WITH       | ['1.2.3']
+      RolloutStrategyFieldType.SEMANTIC_VERSION | RolloutStrategyAttributeConditional.REGEX           | ['1.2.3']
+      RolloutStrategyFieldType.IP_ADDRESS       | RolloutStrategyAttributeConditional.GREATER         | ['10.0.0.0/8']
+      RolloutStrategyFieldType.IP_ADDRESS       | RolloutStrategyAttributeConditional.LESS_EQUALS     | ['10.0.0.0/8']
+      RolloutStrategyFieldType.IP_ADDRESS       | RolloutStrategyAttributeConditional.STARTS_WITH     | ['10.0.0.0/8']
+      RolloutStrategyFieldType.IP_ADDRESS       | RolloutStrategyAttributeConditional.REGEX           | ['10.0.0.0/8']
+  }
+
+  def "every type accepts the conditionals that can match it"() {
+    expect: "no never-matches violation for any conditional the specification lets match"
+      RolloutStrategyFieldType.values().each { RolloutStrategyFieldType type ->
+        RolloutStrategyAttributeConditional.values().each { RolloutStrategyAttributeConditional conditional ->
+          def fv = [kwongStrategy(type, conditional, ['chago'])]
+          def violations = validator.validateStrategies(FeatureValueType.STRING, fv, [])
+            .customStrategyViolations[fv[0]] ?: []
+          def flagged = violations.any { it.violation == RolloutStrategyViolationType.ATTR_CONDITIONAL_NEVER_MATCHES }
+          assert flagged == RolloutStrategyValidationUtils.conditionalNeverMatches(type, conditional)
+        }
+      }
+  }
+
+  def "strings, dates and date-times can use every conditional"() {
+    expect:
+      [RolloutStrategyFieldType.STRING, RolloutStrategyFieldType.DATE, RolloutStrategyFieldType.DATETIME].each { type ->
+        RolloutStrategyAttributeConditional.values().each { conditional ->
+          assert !RolloutStrategyValidationUtils.conditionalNeverMatches(type, conditional)
+        }
+      }
+  }
+
+  def "booleans can only be equal or not equal"() {
+    expect:
+      RolloutStrategyAttributeConditional.values().findAll {
+        !RolloutStrategyValidationUtils.conditionalNeverMatches(RolloutStrategyFieldType.BOOLEAN, it)
+      } as Set == [RolloutStrategyAttributeConditional.EQUALS, RolloutStrategyAttributeConditional.NOT_EQUALS] as Set
+  }
+
+  def "a rule with no type or no conditional is reported as missing them, not as never matching"() {
+    expect:
+      !RolloutStrategyValidationUtils.conditionalNeverMatches(null, RolloutStrategyAttributeConditional.REGEX)
+      !RolloutStrategyValidationUtils.conditionalNeverMatches(RolloutStrategyFieldType.NUMBER, null)
   }
 }

@@ -39,6 +39,8 @@ extension MapNamesForRolloutStrategyViolations on RolloutStrategyViolationType {
         return l10n.strategyAttrValNotCidr;
       case RolloutStrategyViolationType.attrUnknownFailure:
         return l10n.strategyAttrUnknownFailure;
+      case RolloutStrategyViolationType.attrConditionalNeverMatches:
+        return l10n.strategyAttrConditionalNeverMatches;
     }
   }
 }
