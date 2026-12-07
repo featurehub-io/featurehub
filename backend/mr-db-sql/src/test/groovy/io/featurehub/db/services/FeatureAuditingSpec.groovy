@@ -212,17 +212,91 @@ class FeatureAuditingSpec extends Base2Spec {
     given:
       def feature = featureWithValue("TSDK-READ-" + withHistory, withHistory)
       def sa = serviceAccount("read-only", [RoleType.READ])
+      def before = valueOf(feature.key)
     when:
-      try {
-        testSdkApi.updateFeatureFromTestSdk(sa.apiKeyServerSide, env.id, feature.key, true, false, { type ->
-          new FeatureValue().locked(false).value("lingling")
-        })
-      } catch (FeatureApi.NoAppropriateRole ignored) {
-      }
-    then:
-      valueOf(feature.key).value == "kwong"
+      testSdkApi.updateFeatureFromTestSdk(sa.apiKeyServerSide, env.id, feature.key, true, false, { type ->
+        new FeatureValue().locked(false).value("lingling")
+      })
+      def after = valueOf(feature.key)
+    then: "nothing is saved: not even a new version"
+      noExceptionThrown()
+      after.value == "kwong"
+      after.version == before.version
+      after.whoUpdated?.id?.id == before.whoUpdated?.id?.id
     where:
       withHistory << [true, false]
+  }
+
+  def "a test sdk lock or unlock needs the service account to have that role"() {
+    given:
+      def feature = featureWithValue("TSDK-LOCKROLE-" + locking, false)
+      if (!locking) {
+        def dbValue = db.find(DbFeatureValue).where().eq("environment.id", env.id).eq("feature.key", feature.key).findOne()
+        dbValue.locked = true
+        db.save(dbValue)
+        db.currentTransaction()?.commit()
+      }
+      def sa = serviceAccount("no-lock-roles", [RoleType.READ, RoleType.CHANGE_VALUE])
+      def before = valueOf(feature.key)
+    when:
+      testSdkApi.updateFeatureFromTestSdk(sa.apiKeyServerSide, env.id, feature.key, false, true, { type ->
+        new FeatureValue().locked(locking)
+      })
+      def after = valueOf(feature.key)
+    then:
+      noExceptionThrown()
+      after.locked == !locking
+      after.version == before.version
+    where:
+      locking << [true, false]
+  }
+
+  def "a test sdk value change to a locked value is ignored, not retried as if it were a conflict"() {
+    given: "a locked value (locked directly, so one with no history keeps none)"
+      def feature = featureWithValue("TSDK-LOCKED-" + withHistory, withHistory)
+      def dbValue = db.find(DbFeatureValue).where().eq("environment.id", env.id).eq("feature.key", feature.key).findOne()
+      dbValue.locked = true
+      db.save(dbValue)
+      db.currentTransaction()?.commit()
+      def sa = serviceAccount("fiona", [RoleType.READ, RoleType.CHANGE_VALUE])
+      def before = valueOf(feature.key)
+    and: "an update api that counts its calls"
+      def calls = 0
+      def counting = Stub(UpdateFeatureApi) {
+        onlyUpdateFeatureValueForEnvironment(_, _, _, _, _) >> { args ->
+          calls++
+          updateFeatureApi.onlyUpdateFeatureValueForEnvironment(*args)
+        }
+      }
+    when:
+      new TestSDKFeatureUpdateServiceImpl(counting).updateFeatureFromTestSdk(sa.apiKeyServerSide, env.id, feature.key,
+        true, false, { type -> new FeatureValue().locked(false).value("lingling") })
+      def after = valueOf(feature.key)
+    then:
+      before.locked
+      calls == 0
+      after.value == "kwong"
+      after.version == before.version
+    where:
+      withHistory << [true, false]
+  }
+
+  def "a test sdk update can unlock a value and change it at once"() {
+    given:
+      def feature = featureWithValue("TSDK-UNLOCK-CHANGE", true)
+      featureSqlApi.updateFeatureValueForEnvironment(env.id, feature.key,
+        valueOf(feature.key).locked(true),
+        new PersonFeaturePermission(superPerson, [RoleType.CHANGE_VALUE, RoleType.LOCK, RoleType.UNLOCK] as Set<RoleType>))
+      db.currentTransaction()?.commit()
+      def sa = serviceAccount("uni", [RoleType.READ, RoleType.CHANGE_VALUE, RoleType.UNLOCK])
+    when:
+      testSdkApi.updateFeatureFromTestSdk(sa.apiKeyServerSide, env.id, feature.key, true, true, { type ->
+        new FeatureValue().locked(false).value("lingling")
+      })
+      def after = valueOf(feature.key)
+    then:
+      !after.locked
+      after.value == "lingling"
   }
 
   def "a test sdk lock on a value with no history leaves its value, strategies and retired alone"() {
