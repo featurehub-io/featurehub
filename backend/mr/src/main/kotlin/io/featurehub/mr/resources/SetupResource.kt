@@ -138,17 +138,16 @@ class SetupResource @Inject constructor(
         setupSiteAdmin.authProvider = authProviderCollection.codes[0]
       }
 
+      // check this before creating anything: once the organisation exists, setup can never be run again
       val ap = authProviderCollection.find(setupSiteAdmin.authProvider!!)
+        ?: throw BadRequestException("Unknown auth provider") // invalid attempt to set up
 
       createOrganization(setupSiteAdmin)
 
-      // they are using an external provider, so we can create the org and portfolio, but that is all.
-      return if (ap != null) {
-        createPortfolio(setupSiteAdmin, null)
-        TokenizedPerson().redirectUrl(ap.redirectUrl)
-      } else {
-        throw BadRequestException("Unknown auth provider") // invalid attempt to set up
-      }
+      // they are using an external provider, so we can create the org and portfolio, but that is all. The first person
+      // to sign in creates the admin groups (OAuth2MRAdapter), as we have nobody to put in them yet.
+      createPortfolio(setupSiteAdmin, null)
+      return TokenizedPerson().redirectUrl(ap.redirectUrl)
     }
 
     // normal non-external provider flow
@@ -186,13 +185,15 @@ class SetupResource @Inject constructor(
       val portfolio = portfolioApi.createPortfolio(
         CreatePortfolio().name(setupSiteAdmin.portfolio).description(setupSiteAdmin.portfolio),
         Opts.empty(),
-        person?.id!!.id
+        person?.id?.id
       )!!
 
-      groupApi.createGroup(
-        portfolio.id,
-        CreateGroup().name(portfolioUtils.formatPortfolioAdminGroupName(portfolio.name)).admin(true), person
-      )
+      if (person != null) {
+        groupApi.createGroup(
+          portfolio.id,
+          CreateGroup().name(portfolioUtils.formatPortfolioAdminGroupName(portfolio.name)).admin(true), person
+        )
+      }
     } catch (e: PortfolioApi.DuplicatePortfolioException) {
       log.error("Duplicate portfolio name or group", e)
       throw WebApplicationException(Response.Status.CONFLICT)

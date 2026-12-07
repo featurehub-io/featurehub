@@ -281,18 +281,14 @@ class ManagementRepositoryClientBloc implements Bloc {
       try {
         if (err.response != null) {
           final response = err.response!;
-          final message = (response.data is ResponseBody)
-              ? (await decodeBodyBytes((response.data as ResponseBody).stream))
-              : null;
-          final headers = response.headers;
-          final retryAfter = headers['retry-after'];
 
           // the maintenance responder (or the server) says it is in maintenance. This is the only thing that starts
           // maintenance, and it does whatever the announced window says: the window is a best-effort estimate, and
-          // the work can start late or overrun its end.
-          if (response.statusCode == 503 && retryAfter != null && retryAfter.isNotEmpty) {
-            _enterMaintenanceMode(MaintenanceInfo(
-                message: message, end: _parseRetryAfter(retryAfter)));
+          // the work can start late or overrun its end. The body of any other error is left for the caller to read.
+          final maintenance =
+              await MaintenanceInfo.startedBy(response, _parseRetryAfter);
+          if (maintenance != null) {
+            _enterMaintenanceMode(maintenance);
             handled = true;
             handler.resolve(response);
             return;
@@ -301,7 +297,7 @@ class ManagementRepositoryClientBloc implements Bloc {
           // the server (or what is in front of it) answered with an error, which still carries the maintenance
           // headers, so keep the banner up to date. We don't touch the active state here, a 502/504 from a proxy
           // doesn't tell us whether maintenance is over.
-          _updatePendingMaintenance(MaintenanceInfo.fromHeaders(headers));
+          _updatePendingMaintenance(MaintenanceInfo.fromHeaders(response.headers));
         }
       } finally {
         if (!handled) {
@@ -781,7 +777,7 @@ class ManagementRepositoryClientBloc implements Bloc {
     _stopMaintenanceRecoveryTimer();
     _maintenanceProbeInFlightSource.close();
     _personPermissionInPortfolioChanged.cancel();
-    streamValley.currentPortfolioAdminOrSuperAdminSubscription.cancel();
+    streamValley.dispose();
     personStreamListener?.cancel();
     _errorSource.close();
     _overlaySource.close();

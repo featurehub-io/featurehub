@@ -228,20 +228,7 @@ class PubSubFactoryService @Inject constructor(private val applicationStarted: A
   private fun makeSubscription(subscription: String, topic: String): Subscription {
     log.info("pubsub: connecting subscription {} for topic {}", subscription, topic)
 
-    val retryPolicy = RetryPolicy.newBuilder()
-      .setMinimumBackoff(Duration.newBuilder().setSeconds(minBackoffDelayInSeconds!!.toLong()).build())
-      .build()
-    log.info("pubsub: setting retry policy with minimum backoff duration of $minBackoffDelayInSeconds seconds")
-
-    val subscriptionRequest: Subscription = Subscription.newBuilder()
-      .setName(subscription)
-      .setTopic(topic)
-      .setPushConfig(PushConfig.getDefaultInstance())
-      .setRetryPolicy(retryPolicy)
-      .setAckDeadlineSeconds(20)
-      .build()
-
-    return subscriptionAdminClient.createSubscription(subscriptionRequest)
+    return subscriptionAdminClient.createSubscription(subscriptionRequest(subscription, topic, minBackoffDelayInSeconds))
   }
 
   private fun deleteSubscription(subscription: String) {
@@ -377,4 +364,41 @@ class PubSubFactoryService @Inject constructor(private val applicationStarted: A
 
   override val sourceName: String
     get() = "pubsub-subscribers"
+
+  companion object {
+    private val companionLog: Logger = LoggerFactory.getLogger(PubSubFactoryService::class.java)
+
+    /** Pub/Sub's allowed range for a retry policy's minimum backoff */
+    const val MAX_BACKOFF_SECONDS = 600
+
+    /**
+     * The request to create a subscription. The retry policy is set only when a minimum backoff is configured
+     * (cloudevents.pubsub.min-backoff-delay-seconds), and within Pub/Sub's range: otherwise Pub/Sub's own retry
+     * behaviour applies.
+     */
+    @JvmStatic
+    fun subscriptionRequest(subscription: String, topic: String, minBackoffDelayInSeconds: Int?): Subscription {
+      val builder = Subscription.newBuilder()
+        .setName(subscription)
+        .setTopic(topic)
+        .setPushConfig(PushConfig.getDefaultInstance())
+        .setAckDeadlineSeconds(20)
+
+      when {
+        minBackoffDelayInSeconds == null ->
+          companionLog.info("pubsub: no minimum backoff configured, using Pub/Sub's default retry policy")
+        minBackoffDelayInSeconds < 0 || minBackoffDelayInSeconds > MAX_BACKOFF_SECONDS ->
+          companionLog.warn("pubsub: minimum backoff of {} seconds is outside 0 to {}, using Pub/Sub's default retry policy",
+            minBackoffDelayInSeconds, MAX_BACKOFF_SECONDS)
+        else -> {
+          companionLog.info("pubsub: setting retry policy with minimum backoff duration of {} seconds", minBackoffDelayInSeconds)
+          builder.setRetryPolicy(RetryPolicy.newBuilder()
+            .setMinimumBackoff(Duration.newBuilder().setSeconds(minBackoffDelayInSeconds.toLong()).build())
+            .build())
+        }
+      }
+
+      return builder.build()
+    }
+  }
 }
