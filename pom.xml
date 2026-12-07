@@ -94,6 +94,7 @@
     <module>backend/mr-eventing</module>
     <module>backend/mr-eventing-common</module>
     <module>backend/messaging-api</module>
+    <module>backend/messaging-api-java-server</module>
     <module>backend/messaging-delivery</module>
     <module>backend/mr-eventing-nats</module>
     <module>backend/mr-eventing-redis</module>

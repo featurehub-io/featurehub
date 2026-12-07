@@ -127,8 +127,15 @@ class EnvironmentResource @Inject constructor(
     securityContext: SecurityContext
   ): Environment {
     val current = authManager.from(securityContext)
+
+    // the environment changed is the one in the path, so that is the one they must be allowed to change: a body
+    // naming another environment would otherwise authorise one and change the other
+    if (environment.id != null && environment.id != eid) {
+      throw BadRequestException("The environment in the body is not the one in the path")
+    }
+
     if (authManager.isOrgAdmin(current) ||
-      authManager.isPortfolioAdminOfEnvironment(environment.id, current)
+      authManager.isPortfolioAdminOfEnvironment(eid, current)
     ) {
       val update = try {
         environmentApi.update(
