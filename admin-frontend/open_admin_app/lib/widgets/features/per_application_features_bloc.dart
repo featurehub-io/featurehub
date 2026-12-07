@@ -11,6 +11,7 @@ import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart
 import 'package:collection/collection.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:open_admin_app/utils/latest_only_runner.dart';
+import 'package:open_admin_app/utils/shown_environments.dart';
 
 var _log = Logger("per-app-features");
 
@@ -185,29 +186,39 @@ class PerApplicationFeaturesBloc
   }
 
   // every tick in the environment selector saves, so a quick run of clicks (or a double click) would send overlapping
-  // saves: they run one at a time instead, and only the latest selection waiting is saved
-  late final LatestOnlyRunner<List<String>> _shownEnvironmentsSaver =
-      LatestOnlyRunner(_saveShownEnvironments,
+  // saves: they run one at a time instead, and only the latest selection waiting is saved. Each application has its
+  // own queue, so switching application while a save waits neither redirects it nor drops it.
+  late final KeyedLatestOnlyRunner<String, List<String>>
+      _shownEnvironmentsSaver = KeyedLatestOnlyRunner(_saveShownEnvironments,
           onError: (e, s) => _mrClient.dialogError(e, s));
 
-  Future<void> updateShownEnvironments(List<String> environmentNames) =>
-      _shownEnvironmentsSaver.run(environmentNames);
+  Future<void> updateShownEnvironments(List<String> environmentNames) {
+    final appId = applicationId;
+    if (appId == null) {
+      return Future.value();
+    }
 
-  Future<void> _saveShownEnvironments(List<String> environmentNames) async {
-    List<String> envIds = _environments
-        .where((env) => environmentNames.contains(env.name))
-        .map((e) => e.id)
-        .toList();
+    // which application, and which of its environments, are taken now: by the time a queued save runs, another
+    // application (with environments of the same names) may be showing
+    return _shownEnvironmentsSaver.run(
+        appId, shownEnvironmentIds(_environments, appId, environmentNames));
+  }
 
+  Future<void> _saveShownEnvironments(String appId, List<String> envIds) async {
     final envs = await _userStateServiceApi.saveHiddenEnvironments(
-        applicationId!,
+        appId,
         HiddenEnvironments(
           noneSelected: envIds.isEmpty,
           environmentIds: envIds,
         ));
 
+    // another application is showing now, so this one's selection isn't for this page
+    if (appId != applicationId) {
+      return;
+    }
+
     // a newer selection is about to be saved: showing this one would only make the page flicker back to it
-    if (_shownEnvironmentsSaver.hasPending) {
+    if (_shownEnvironmentsSaver.hasPending(appId)) {
       return;
     }
 
