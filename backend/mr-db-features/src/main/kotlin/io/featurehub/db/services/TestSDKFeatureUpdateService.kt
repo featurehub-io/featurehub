@@ -81,6 +81,13 @@ class TestSDKFeatureUpdateServiceImpl @Inject constructor(private val updateFeat
     var fv = QDbFeatureValue().environment.id.eq(envId).feature.eq(feature).findOne()
     fv?.let { matchExisting(newValue, it) }
 
+    // a boolean feature's value is created along with the feature (and the environment), so one that is missing is
+    // not the test SDK's to make
+    if (fv == null && feature.valueType == FeatureValueType.BOOLEAN) {
+      log.warn("test-sdk: feature {} has no value in environment {}, ignoring update", featureKey, envId)
+      return
+    }
+
     val perms = PersonFeaturePermission(Person().id(PersonId().id(account.sdkPerson.id)), roles.toSet())
 
     var count = 0

@@ -662,10 +662,12 @@ class UpdateFeatureApiImpl@Inject constructor(
   /**
    * The update for a value with no history to compare against (one saved before history was kept). The admin UI
    * sends the whole value and changes both, so for it this is the original logic. The test SDK changes only the value
-   * or only the lock, and sends nothing else: so the value (and retired) changes only when [changingDefaultValue],
-   * the lock only when [updatingLock], and strategies only when they are sent.
+   * or only the lock, and sends nothing else: so the value changes only when [changingDefaultValue], the lock only
+   * when [updatingLock], and strategies only when they are sent. Retired is sent as it is stored, unless it is being
+   * changed: as with a value that has history, changing it on a locked value (one not unlocked in the same update)
+   * is refused.
    */
-  @Throws(FeatureApi.NoAppropriateRole::class)
+  @Throws(FeatureApi.NoAppropriateRole::class, FeatureApi.LockedException::class)
   private fun updateFeatureValue(
     featureValue: FeatureValue,
     person: PersonFeaturePermission,
@@ -676,8 +678,21 @@ class UpdateFeatureApiImpl@Inject constructor(
     updatingLock: Boolean
   ) {
     // a locked value can only be changed by someone unlocking it in the same update
+    val unlocking = updatingLock && java.lang.Boolean.FALSE == featureValue.locked && person.hasUnlockRole()
     val canChangeValue = changingDefaultValue && person.hasChangeValueRole() &&
-      (!dbFeatureValue.isLocked || (updatingLock && java.lang.Boolean.FALSE == featureValue.locked && person.hasUnlockRole()))
+      (!dbFeatureValue.isLocked || unlocking)
+
+    val retired = convertUtils.safeConvert(featureValue.retired)
+    if (retired != dbFeatureValue.retired) {
+      if (dbFeatureValue.isLocked && !unlocking) {
+        log.debug("feature value is locked, its retired flag cannot be changed")
+        throw FeatureApi.LockedException()
+      }
+      if (!person.hasChangeValueRole()) {
+        log.debug("trying to change retired and no permission")
+        throw FeatureApi.NoAppropriateRole()
+      }
+    }
 
     if (canChangeValue) {
       dbFeatureValue.defaultValue = convertFeatureValueToDefaultValue(featureValue, valueType)
@@ -706,10 +721,7 @@ class UpdateFeatureApiImpl@Inject constructor(
     }
 
     dbFeatureValue.whoUpdated = dbPerson
-
-    if (canChangeValue) {
-      dbFeatureValue.retired = convertUtils.safeConvert(featureValue.retired)
-    }
+    dbFeatureValue.retired = retired
   }
 
   private fun updateSharedRolloutStrategies(
