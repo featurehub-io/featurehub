@@ -79,4 +79,18 @@ class PasswordSalterSpec extends Specification {
       salter.validatePassword("  lingling  ", salted, ALG)
       salter.validatePassword("lingling", salted, ALG)
   }
+
+  def "matchingPassword gives the form of the password that matched"() {
+    given:
+      def salter = new PasswordSalter()
+      def asTyped = salter.saltAnyPassword(" ormkorn ", "PBKDF2WithHmacSHA512")
+      // passwords used to be trimmed before hashing, so an old hash is of the trimmed form
+      def oldTrimmed = salter.saltAnyPassword("ormkorn", "PBKDF2WithHmacSHA512")
+    expect:
+      salter.matchingPassword(" ormkorn ", asTyped, "PBKDF2WithHmacSHA512") == " ormkorn "
+      salter.matchingPassword("ormkorn ", oldTrimmed, "PBKDF2WithHmacSHA512") == "ormkorn"
+      salter.matchingPassword("ormkorn", oldTrimmed, "PBKDF2WithHmacSHA512") == "ormkorn"
+      salter.matchingPassword("kornaphat", oldTrimmed, "PBKDF2WithHmacSHA512") == null
+      salter.matchingPassword("ormkorn", null, "PBKDF2WithHmacSHA512") == null
+  }
 }
