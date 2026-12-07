@@ -273,6 +273,21 @@ class EnvironmentSqlApi @Inject constructor(
     log.info("Finished migrating webhook environment info.")
   }
 
+  override fun encryptStoredWebhookSecrets() {
+    var updated = 0
+    QDbEnvironment().findList().forEach { env ->
+      val stored = env.webhookEnvironmentInfo ?: return@forEach
+      val encrypted = webhookEncryptionService.encrypt(stored)
+
+      if (encrypted != stored) {
+        env.webhookEnvironmentInfo = encrypted
+        env.save()
+        updated++
+      }
+    }
+    log.info("Encrypted the stored webhook secrets of {} environment(s)", updated)
+  }
+
   private fun circularPriorEnvironmentCheck(priorEnvironmentId: UUID?, environment: DbEnvironment) {
     // find anything that pointed to this environment and set it to what we used to point to
     val newPriorEnvironment = if (priorEnvironmentId == null) null else convertUtils.byEnvironment(
