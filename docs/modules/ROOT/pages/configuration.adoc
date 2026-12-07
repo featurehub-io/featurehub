@@ -38,7 +38,9 @@ recommend them for `mr`, `party-server` or `party-server-ish` deployments as rea
 like being up to a couple of seconds out is ok. This is fine for `edge-rest` as it's major functionality
 is reading via a GET. To use a read replica `db.` prefixes  use `db-replica` prefixes to configure a read replica,
 where it is and how it should be connected to. Typically an `edge-rest` deployment will configure both of these (`db`
-and `db-replica` parameters) but the corresponding `mr` will not.
+and `db-replica` parameters) but the corresponding `mr` will not. As environment variables, the replica's settings are
+`DB_REPLICA_` prefixed in the same way the main database's are `DB_` prefixed, e.g. `DB_REPLICA_URL`, `DB_REPLICA_USERNAME`
+and `DB_REPLICA_PASSWORD`.
 
 == Async options for FeatureHub
 
@@ -136,7 +138,7 @@ three applications.
 - `cloudevents.stats.pubsub.topic-name=featurehub-stats` - You only need to configure this if you have Stats publishing turned on, otherwise you can ignore it
 - `cloudevents.mr-dacha2.pubsub.topic-name=featurehub-mr-dacha2` - the name of the topic MR publishes feature updates, environment updates and service account updates.
 - `cloudevents.pubsub.min-backoff-delay-seconds=5` - Edge and Dacha must be able to create their own subscriptions. Google PubSub is not actually "pubsub", there is no way for all connections to a subscription
-to receive a message, so this delay reflects how long PubSub should wait before trying to redeliver the message. Edge and Dacha will delete their subscriptions when they shut down, so keep this low.
+to receive a message, so this delay reflects how long PubSub should wait before trying to redeliver the message. Edge and Dacha will delete their subscriptions when they shut down, so keep this low. It must be between 0 and 600: if it is not set, or is outside that range, PubSub's default retry policy (redeliver straight away) is used.
 - `cloudevents.mr-edge.pubsub.subscription-prefix=featurehub-edge-listener` - the prefix used for subscriptions created by Edge
 - `cloudevents.mr-dacha2.pubsub.subscription-prefix=featurehub-dacha2-listener` - the prefix used for subscriptions created by Dacha2 instances
 
@@ -537,9 +539,13 @@ don't expose your health check or metrics endpoints to the public.
 
 === Health and Liveness checks
 
-A server is deemed "Alive" once it is in STARTING or STARTED mode. It is deemed "Ready" when it is in STARTED mode. All
-servers put themselves into STARTING mode as soon as they are able, and then STARTED once the server is actually
-listening. The urls are:
+A server is deemed "Alive" once it is in STARTING or STARTED mode, and until it starts shutting down. It is deemed
+"Ready" when it is in STARTED mode and everything it depends on is healthy: for example its database connection and its
+messaging connection (NATS, Kafka, Google Pub/Sub or Kinesis). All servers put themselves into STARTING mode as soon as
+they are able, and then STARTED once the server is actually listening. The urls are:
 
 - `/health/liveness`
 - `/health/readiness`
+
+Liveness depends only on the server itself, never on what it connects to, so a database or messaging outage makes
+servers unready (they stop being sent traffic) rather than having them all restarted at once.
