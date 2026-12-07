@@ -3548,11 +3548,23 @@ abstract class AppLocalizations {
   /// **'never matches'**
   String get strategyConditionNeverMatches;
 
-  /// Warning under the condition dropdown when the rule's condition can never match its value type
+  /// Validation: the rule's condition can never match its value type (rollout strategy specification 2.0.0)
   ///
   /// In en, this message translates to:
   /// **'This condition never matches this type of value, so the rule switches nothing on. Choose another condition.'**
-  String get strategyConditionNeverMatchesWarning;
+  String get strategyAttrConditionalNeverMatches;
+
+  /// Banner in the strategy editor when a saved strategy no longer passes validation
+  ///
+  /// In en, this message translates to:
+  /// **'This strategy was saved with rules that are no longer valid (shown below). It can\'t be updated until they are fixed.'**
+  String get strategySavedInvalid;
+
+  /// Tooltip on the warning icon shown beside a saved strategy that no longer passes validation
+  ///
+  /// In en, this message translates to:
+  /// **'This strategy has a rule whose condition never matches its value type. It can\'t be updated until the rule is fixed.'**
+  String get strategyInvalidCantUpdate;
 
   /// Validation: attribute rule has no condition selected
   ///

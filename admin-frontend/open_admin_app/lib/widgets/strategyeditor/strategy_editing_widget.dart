@@ -41,6 +41,11 @@ class _StrategyEditingWidgetState extends State<StrategyEditingWidget> {
   bool showPercentageField = false;
   String? errorText;
 
+  /// a strategy that was saved before but no longer passes validation (a rule
+  /// whose condition can never match its type, say): it can't be updated
+  /// until it is fixed
+  bool savedStrategyInvalid = false;
+
   @override
   void initState() {
     super.initState();
@@ -49,6 +54,39 @@ class _StrategyEditingWidgetState extends State<StrategyEditingWidget> {
 
     if (widget.bloc.rolloutStrategy.percentage != null) {
       _strategyPercentage.text = widget.bloc.rolloutStrategy.percentageText;
+    }
+
+    if (widget.bloc.rolloutStrategy.saved) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _checkSavedStrategy());
+    }
+  }
+
+  /// Validates a strategy that was saved before, as soon as it is shown, so the
+  /// user learns why it can't be updated before they try to.
+  Future<void> _checkSavedStrategy() async {
+    final strategy = widget.bloc.rolloutStrategy;
+    final localViolations = strategy.violations();
+
+    if (localViolations.isNotEmpty) {
+      if (mounted) {
+        setState(() => savedStrategyInvalid = true);
+        widget.bloc.updateLocalViolations(localViolations);
+      }
+      return;
+    }
+
+    try {
+      final validationCheck =
+          await widget.bloc.strategyEditorProvider.validateStrategy(strategy);
+      if (validationCheck != null &&
+          !isValidationOk(validationCheck) &&
+          mounted) {
+        setState(() => savedStrategyInvalid = true);
+        layoutValidationFailures(validationCheck, strategy);
+      }
+    } catch (e) {
+      // only advisory: saving validates the strategy again
     }
   }
 
@@ -77,6 +115,29 @@ class _StrategyEditingWidgetState extends State<StrategyEditingWidget> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
+                if (savedStrategyInvalid)
+                  Card(
+                    color: Theme.of(context).colorScheme.errorContainer,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12.0),
+                      child: Row(children: [
+                        Icon(Icons.error_outline,
+                            color:
+                                Theme.of(context).colorScheme.onErrorContainer),
+                        const SizedBox(width: 8.0),
+                        Expanded(
+                          child: Text(l10n.strategySavedInvalid,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyMedium!
+                                  .copyWith(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onErrorContainer)),
+                        ),
+                      ]),
+                    ),
+                  ),
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(8.0),

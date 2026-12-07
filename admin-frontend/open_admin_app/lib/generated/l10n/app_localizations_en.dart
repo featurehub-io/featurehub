@@ -1986,8 +1986,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get strategyConditionNeverMatches => 'never matches';
 
   @override
-  String get strategyConditionNeverMatchesWarning =>
+  String get strategyAttrConditionalNeverMatches =>
       'This condition never matches this type of value, so the rule switches nothing on. Choose another condition.';
+
+  @override
+  String get strategySavedInvalid =>
+      'This strategy was saved with rules that are no longer valid (shown below). It can\'t be updated until they are fixed.';
+
+  @override
+  String get strategyInvalidCantUpdate =>
+      'This strategy has a rule whose condition never matches its value type. It can\'t be updated until the rule is fixed.';
 
   @override
   String get strategyAttrMissingConditional =>

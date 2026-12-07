@@ -1,5 +1,6 @@
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/utils/utils.dart';
+import 'package:open_admin_app/widgets/strategyeditor/matchers.dart';
 
 extension EditingTransformRS on RolloutStrategy {
   EditingRolloutStrategy toEditing() {
@@ -80,6 +81,11 @@ class EditingRolloutStrategyAttribute {
     if (values.isEmpty) {
       violations.add(RolloutStrategyViolation(
           violation: RolloutStrategyViolationType.attrMissingValue, id: id));
+    }
+    if (conditionalNeverMatches(type, conditional)) {
+      violations.add(RolloutStrategyViolation(
+          violation: RolloutStrategyViolationType.attrConditionalNeverMatches,
+          id: id));
     }
 
     return violations;

@@ -1905,8 +1905,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get strategyConditionNeverMatches => '永远不会匹配';
 
   @override
-  String get strategyConditionNeverMatchesWarning =>
+  String get strategyAttrConditionalNeverMatches =>
       '此条件永远不会匹配这种类型的值，因此该规则不会生效。请选择其他条件。';
+
+  @override
+  String get strategySavedInvalid => '此策略保存时包含的规则已不再有效（见下文）。在修复这些规则之前，无法更新此策略。';
+
+  @override
+  String get strategyInvalidCantUpdate =>
+      '此策略包含一条条件永远无法匹配其值类型的规则。在修复该规则之前，无法更新此策略。';
 
   @override
   String get strategyAttrMissingConditional => '请为此规则选择匹配条件';

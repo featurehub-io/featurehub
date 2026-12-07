@@ -41,6 +41,14 @@ bool conditionalNeverMatches(RolloutStrategyFieldType? type,
   }
 }
 
+/// True if any rule in [attributes] uses a conditional that can never match
+/// its type: such a strategy can no longer be saved until the rule is fixed.
+bool strategyHasRuleThatNeverMatches(
+    List<RolloutStrategyAttribute>? attributes) {
+  return (attributes ?? [])
+      .any((a) => conditionalNeverMatches(a.type, a.conditional));
+}
+
 List<RolloutStrategyAttributeConditional> defineMatchers(
     RolloutStrategyFieldType? attributeType,
     StrategyAttributeWellKnownNames? wellKnown) {
@@ -105,17 +113,9 @@ List<RolloutStrategyAttributeConditional> defineMatchers(
     RolloutStrategyAttributeConditional.INCLUDES,
   ];
 
-  final dateMatchers = <RolloutStrategyAttributeConditional>[
-    RolloutStrategyAttributeConditional.EQUALS,
-    RolloutStrategyAttributeConditional.NOT_EQUALS,
-    RolloutStrategyAttributeConditional.ENDS_WITH,
-    RolloutStrategyAttributeConditional.STARTS_WITH,
-    RolloutStrategyAttributeConditional.LESS,
-    RolloutStrategyAttributeConditional.LESS_EQUALS,
-    RolloutStrategyAttributeConditional.GREATER,
-    RolloutStrategyAttributeConditional.GREATER_EQUALS,
-    RolloutStrategyAttributeConditional.REGEX,
-  ];
+  // dates and date-times are matched as strings (their ISO-8601 form), so
+  // they are offered every string conditional
+  final dateMatchers = stringMatchers;
 
   if (wellKnown != null) {
     if (wellKnown == StrategyAttributeWellKnownNames.country ||

@@ -7,6 +7,7 @@ import 'package:open_admin_app/widgets/features/edit-feature-value/strategies/pe
 import 'package:open_admin_app/widgets/features/edit-feature-value/strategies/split_edit.dart';
 import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart';
 import 'package:open_admin_app/widgets/features/feature_dashboard_constants.dart';
+import 'package:open_admin_app/widgets/strategyeditor/strategy_never_matches_icon.dart';
 
 abstract class BaseRolloutStrategyCardWidget extends StatelessWidget {
   final bool editable;
@@ -140,6 +141,7 @@ class RolloutStrategyCardWidget extends BaseRolloutStrategyCardWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
+        StrategyNeverMatchesIcon(attributes: strategy.attributes),
         EditValueStrategyLinkButton(
           editable: editable,
           rolloutStrategy: strategy,
