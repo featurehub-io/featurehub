@@ -619,6 +619,8 @@
   "strategyArrayAttributeNoValues": "请为此规则提供至少一个值",
   "strategyAttrInvalidWellKnownEnum": "请为此规则选择一个值",
   "strategyAttrMissingValue": "请为此规则提供一个值",
+  "strategyConditionNeverMatches": "永远不会匹配",
+  "strategyConditionNeverMatchesWarning": "此条件永远不会匹配这种类型的值，因此该规则不会生效。请选择其他条件。",
   "strategyAttrMissingConditional": "请为此规则选择匹配条件",
   "strategyAttrMissingFieldName": "请输入规则名称",
   "strategyAttrMissingFieldType": "请为此规则选择值类型",

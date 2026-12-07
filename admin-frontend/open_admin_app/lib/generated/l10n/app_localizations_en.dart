@@ -1983,6 +1983,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get strategyAttrMissingValue => 'Please provide a value for this rule';
 
   @override
+  String get strategyConditionNeverMatches => 'never matches';
+
+  @override
+  String get strategyConditionNeverMatchesWarning =>
+      'This condition never matches this type of value, so the rule switches nothing on. Choose another condition.';
+
+  @override
   String get strategyAttrMissingConditional =>
       'Please select a matching condition for this rule';
 

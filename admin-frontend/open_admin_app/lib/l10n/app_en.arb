@@ -1936,6 +1936,10 @@
   "strategyAttrMissingValue": "Please provide a value for this rule",
   "@strategyAttrMissingValue": { "description": "Validation: attribute rule is missing a value" },
 
+  "strategyConditionNeverMatches": "never matches",
+  "@strategyConditionNeverMatches": { "description": "Suffix on a condition in the strategy rule editor that can never match the rule's value type (shown only for a rule saved with one)" },
+  "strategyConditionNeverMatchesWarning": "This condition never matches this type of value, so the rule switches nothing on. Choose another condition.",
+  "@strategyConditionNeverMatchesWarning": { "description": "Warning under the condition dropdown when the rule's condition can never match its value type" },
   "strategyAttrMissingConditional": "Please select a matching condition for this rule",
   "@strategyAttrMissingConditional": { "description": "Validation: attribute rule has no condition selected" },
 

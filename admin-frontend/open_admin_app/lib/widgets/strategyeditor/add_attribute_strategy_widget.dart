@@ -172,14 +172,13 @@ class EditAttributeStrategyWidgetState
                         size: 18,
                       ),
                       isExpanded: true,
-                      items: _matchers.map((RolloutStrategyAttributeConditional
-                          dropDownStringItem) {
+                      items: _conditionalItems().map(
+                          (RolloutStrategyAttributeConditional
+                              dropDownStringItem) {
                         return DropdownMenuItem<
                                 RolloutStrategyAttributeConditional>(
                             value: dropDownStringItem,
-                            child: Text(
-                                transformStrategyAttributeConditionalValueToString(
-                                    dropDownStringItem, _wellKnown),
+                            child: Text(_conditionalLabel(dropDownStringItem),
                                 style: Theme.of(context).textTheme.bodyMedium));
                       }).toList(),
                       hint: Text(AppLocalizations.of(context)!.selectCondition,
@@ -199,6 +198,18 @@ class EditAttributeStrategyWidgetState
                 ),
               ),
             ),
+            if (conditionalNeverMatches(
+                _attributeType, _dropDownCustomAttributeMatchingCriteria))
+              Padding(
+                padding: const EdgeInsets.only(left: 12.0, top: 4.0),
+                child: Text(
+                    AppLocalizations.of(context)!
+                        .strategyConditionNeverMatchesWarning,
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall!
+                        .copyWith(color: Theme.of(context).colorScheme.error)),
+              ),
           ],
         ),
       ),
@@ -244,6 +255,26 @@ class EditAttributeStrategyWidgetState
       else
         Expanded(flex: 4, child: _fieldValueEditorByFieldType())
     ]);
+  }
+
+  /// The conditionals the dropdown lists: those offered for this attribute,
+  /// plus the one it already has if that is no longer offered (a rule saved
+  /// before, or through the API), so the dropdown can still show it.
+  List<RolloutStrategyAttributeConditional> _conditionalItems() {
+    final current = _dropDownCustomAttributeMatchingCriteria;
+    if (current == null || _matchers.contains(current)) {
+      return _matchers;
+    }
+    return [..._matchers, current];
+  }
+
+  String _conditionalLabel(RolloutStrategyAttributeConditional conditional) {
+    final label = transformStrategyAttributeConditionalValueToString(
+        conditional, _wellKnown);
+    if (conditionalNeverMatches(_attributeType, conditional)) {
+      return '$label (${AppLocalizations.of(context)!.strategyConditionNeverMatches})';
+    }
+    return label;
   }
 
   void _updateAttributeFieldName() {

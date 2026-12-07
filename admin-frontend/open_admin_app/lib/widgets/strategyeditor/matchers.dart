@@ -1,5 +1,46 @@
 import 'package:mrapi/api.dart';
 
+/// The conditionals that can never match a value of [type], whatever the
+/// values: the rollout strategy specification (featurehub-sdk-docs,
+/// specs/rollout-strategies.yaml, matchers) has them always evaluate to false,
+/// so a rule using one switches nothing on. The editor never offers them.
+bool conditionalNeverMatches(RolloutStrategyFieldType? type,
+    RolloutStrategyAttributeConditional? conditional) {
+  if (type == null || conditional == null) return false;
+
+  switch (type) {
+    case RolloutStrategyFieldType.BOOLEAN:
+      return conditional != RolloutStrategyAttributeConditional.EQUALS &&
+          conditional != RolloutStrategyAttributeConditional.NOT_EQUALS;
+    case RolloutStrategyFieldType.NUMBER:
+      return const [
+        RolloutStrategyAttributeConditional.INCLUDES,
+        RolloutStrategyAttributeConditional.EXCLUDES,
+        RolloutStrategyAttributeConditional.STARTS_WITH,
+        RolloutStrategyAttributeConditional.ENDS_WITH,
+        RolloutStrategyAttributeConditional.REGEX,
+      ].contains(conditional);
+    case RolloutStrategyFieldType.SEMANTIC_VERSION:
+      return const [
+        RolloutStrategyAttributeConditional.STARTS_WITH,
+        RolloutStrategyAttributeConditional.ENDS_WITH,
+        RolloutStrategyAttributeConditional.REGEX,
+      ].contains(conditional);
+    case RolloutStrategyFieldType.IP_ADDRESS:
+      return const [
+        RolloutStrategyAttributeConditional.GREATER,
+        RolloutStrategyAttributeConditional.GREATER_EQUALS,
+        RolloutStrategyAttributeConditional.LESS,
+        RolloutStrategyAttributeConditional.LESS_EQUALS,
+        RolloutStrategyAttributeConditional.STARTS_WITH,
+        RolloutStrategyAttributeConditional.ENDS_WITH,
+        RolloutStrategyAttributeConditional.REGEX,
+      ].contains(conditional);
+    default:
+      return false;
+  }
+}
+
 List<RolloutStrategyAttributeConditional> defineMatchers(
     RolloutStrategyFieldType? attributeType,
     StrategyAttributeWellKnownNames? wellKnown) {
@@ -8,6 +49,11 @@ List<RolloutStrategyAttributeConditional> defineMatchers(
     RolloutStrategyAttributeConditional.NOT_EQUALS,
     RolloutStrategyAttributeConditional.EXCLUDES,
     RolloutStrategyAttributeConditional.INCLUDES
+  ];
+
+  final booleanMatchers = <RolloutStrategyAttributeConditional>[
+    RolloutStrategyAttributeConditional.EQUALS,
+    RolloutStrategyAttributeConditional.NOT_EQUALS,
   ];
 
   final semanticVersionMatchers = <RolloutStrategyAttributeConditional>[
@@ -46,14 +92,10 @@ List<RolloutStrategyAttributeConditional> defineMatchers(
   final numberMatchers = <RolloutStrategyAttributeConditional>[
     RolloutStrategyAttributeConditional.EQUALS,
     RolloutStrategyAttributeConditional.NOT_EQUALS,
-    RolloutStrategyAttributeConditional.ENDS_WITH,
-    RolloutStrategyAttributeConditional.STARTS_WITH,
     RolloutStrategyAttributeConditional.LESS,
     RolloutStrategyAttributeConditional.LESS_EQUALS,
     RolloutStrategyAttributeConditional.GREATER,
     RolloutStrategyAttributeConditional.GREATER_EQUALS,
-    RolloutStrategyAttributeConditional.EXCLUDES,
-    RolloutStrategyAttributeConditional.INCLUDES,
   ];
 
   final ipAddressMatchers = <RolloutStrategyAttributeConditional>[
@@ -90,7 +132,7 @@ List<RolloutStrategyAttributeConditional> defineMatchers(
       return userkeyMatchers;
     }
   } else if (attributeType == RolloutStrategyFieldType.BOOLEAN) {
-    return equalsOnlyMatchers;
+    return booleanMatchers;
   } else if (attributeType == RolloutStrategyFieldType.STRING) {
     return stringMatchers;
   } else if (attributeType == RolloutStrategyFieldType.DATE ||

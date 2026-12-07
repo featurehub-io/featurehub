@@ -1902,6 +1902,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get strategyAttrMissingValue => '请为此规则提供一个值';
 
   @override
+  String get strategyConditionNeverMatches => '永远不会匹配';
+
+  @override
+  String get strategyConditionNeverMatchesWarning =>
+      '此条件永远不会匹配这种类型的值，因此该规则不会生效。请选择其他条件。';
+
+  @override
   String get strategyAttrMissingConditional => '请为此规则选择匹配条件';
 
   @override
