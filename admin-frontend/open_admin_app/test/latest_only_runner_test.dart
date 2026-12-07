@@ -19,18 +19,22 @@ void main() {
     }, onError: (e, s) => errors.add(e));
   });
 
-  test('a second click while a save runs waits for it, and only the latest waiting value is saved', () async {
+  test(
+      'a second click while a save runs waits for it, and only the latest waiting value is saved',
+      () async {
     runner.run('ling');
     runner.run('orm');
     final done = runner.run('kwong');
     await pumpEventQueue();
 
-    expect(started, ['ling'], reason: 'nothing else starts while the first save runs');
+    expect(started, ['ling'],
+        reason: 'nothing else starts while the first save runs');
     expect(runner.hasPending, isTrue);
 
     saves['ling']!.complete();
     await pumpEventQueue();
-    expect(started, ['ling', 'kwong'], reason: 'orm was replaced by kwong before it could start');
+    expect(started, ['ling', 'kwong'],
+        reason: 'orm was replaced by kwong before it could start');
 
     saves['kwong']!.complete();
     await done;
@@ -60,5 +64,47 @@ void main() {
     runner.run('juad');
     await pumpEventQueue();
     expect(started, ['tofu', 'juad']);
+  });
+
+  group('one queue per key', () {
+    late List<String> keyedStarted;
+    late Map<String, Completer<void>> keyedSaves;
+    late KeyedLatestOnlyRunner<String, String> keyed;
+
+    setUp(() {
+      keyedStarted = [];
+      keyedSaves = {};
+      keyed = KeyedLatestOnlyRunner<String, String>((key, value) {
+        keyedStarted.add('$key:$value');
+        return keyedSaves
+            .putIfAbsent('$key:$value', () => Completer<void>())
+            .future;
+      }, onError: (e, s) => errors.add(e));
+    });
+
+    test(
+        'a value waiting for one key is kept, and saved for that key, when another key is used',
+        () async {
+      keyed.run('app-ling', 'dev');
+      keyed.run('app-ling', 'production');
+      final orm = keyed.run('app-orm', 'staging');
+      await pumpEventQueue();
+
+      expect(keyedStarted, ['app-ling:dev', 'app-orm:staging'],
+          reason: 'different keys run side by side; the same key waits');
+      expect(keyed.hasPending('app-ling'), isTrue);
+      expect(keyed.hasPending('app-orm'), isFalse);
+
+      keyedSaves['app-ling:dev']!.complete();
+      await pumpEventQueue();
+      expect(keyedStarted.last, 'app-ling:production',
+          reason: 'the waiting value is saved for its own key');
+
+      keyedSaves['app-ling:production']!.complete();
+      keyedSaves['app-orm:staging']!.complete();
+      await orm;
+      expect(keyedStarted,
+          ['app-ling:dev', 'app-orm:staging', 'app-ling:production']);
+    });
   });
 }
