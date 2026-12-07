@@ -534,9 +534,13 @@ don't expose your health check or metrics endpoints to the public.
 
 === Health and Liveness checks
 
-A server is deemed "Alive" once it is in STARTING or STARTED mode. It is deemed "Ready" when it is in STARTED mode. All
-servers put themselves into STARTING mode as soon as they are able, and then STARTED once the server is actually
-listening. The urls are:
+A server is deemed "Alive" once it is in STARTING or STARTED mode, and until it starts shutting down. It is deemed
+"Ready" when it is in STARTED mode and everything it depends on is healthy: for example its database connection and its
+messaging connection (NATS, Kafka, Google Pub/Sub or Kinesis). All servers put themselves into STARTING mode as soon as
+they are able, and then STARTED once the server is actually listening. The urls are:
 
 - `/health/liveness`
 - `/health/readiness`
+
+Liveness depends only on the server itself, never on what it connects to, so a database or messaging outage makes
+servers unready (they stop being sent traffic) rather than having them all restarted at once.
