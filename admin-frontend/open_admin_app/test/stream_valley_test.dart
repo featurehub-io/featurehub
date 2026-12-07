@@ -95,4 +95,19 @@ void main() {
 
     expect(valley.currentAppId, 'char-siu');
   });
+
+  test('switching back to the shown application while another loads keeps the shown one', () async {
+    valley = makeValley([]);
+
+    valley.currentAppId = 'tofu';
+    applications.requests['tofu']!.complete(app('tofu'));
+    await pumpEventQueue();
+
+    valley.currentAppId = 'char-siu';
+    valley.currentAppId = 'tofu';
+    applications.requests['char-siu']!.complete(app('char-siu'));
+    await pumpEventQueue();
+
+    expect(valley.currentAppId, 'tofu');
+  });
 }
