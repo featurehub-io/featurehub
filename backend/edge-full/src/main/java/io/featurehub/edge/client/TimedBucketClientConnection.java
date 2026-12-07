@@ -25,8 +25,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -42,11 +44,18 @@ public class TimedBucketClientConnection implements ClientConnection {
   protected final String extraContext;
   protected volatile boolean allowExtendedProperties = false;
   @NotNull protected final BucketService bucketService;
-  // updates that arrive before the initial features are sent, written after them. Null once the initial features are
-  // out. The listener and update threads both use it, so it is only touched while holding heldUpdatesLock, which also
-  // keeps the held updates in order ahead of any later one.
-  private final Object heldUpdatesLock = new Object();
-  private List<PublishFeatureValue> heldFeatureUpdates = new ArrayList<>();
+  // Feature updates waiting to be written, oldest first. The update threads add to it and the listener thread sends the
+  // initial features, so they meet here rather than on a lock: nothing is written to the client while a lock is held,
+  // and one slow client never stalls a thread that is notifying a different one.
+  //
+  // - Nothing is taken off until initialFeaturesSent is set (after the initial features are written), so every update
+  //   follows them.
+  // - Only the thread that wins `draining` writes, and it takes updates off in order, so updates go out in the order
+  //   they arrived and each exactly once. Any other thread just adds its update and returns.
+  // - Once the connection has closed, updates are dropped rather than held for a client that will never read them.
+  private final Queue<List<PublishFeatureValue>> pendingUpdates = new ConcurrentLinkedQueue<>();
+  private final AtomicBoolean draining = new AtomicBoolean(false);
+  private volatile boolean initialFeaturesSent = false;
   @NotNull protected final FeatureTransformer featureTransformer;
   @NotNull protected final ClientContext attributesForStrategy;
   @NotNull protected final StatRecorder statRecorder;
@@ -201,6 +210,12 @@ public class TimedBucketClientConnection implements ClientConnection {
       return;
     }
 
+    // nobody will read them now, and notifyFeature stops adding once closed is set
+    pendingUpdates.clear();
+
+    // This takes no lock, so the BYE below can be written while another thread is part way through writing feature
+    // updates. That is safe: each write is one whole SSE event (the output serialises events), so they cannot
+    // interleave inside one, and once the output is closed the other thread's next write sees it and stops.
     if (timer != null) {
       timer.observeDuration();
       sseGauge.dec();
@@ -267,13 +282,13 @@ public class TimedBucketClientConnection implements ClientConnection {
             statRecorder.recordHit(
                 apiKey, EdgeHitResultType.SUCCESS, EdgeHitSourceType.EVENTSOURCE);
 
-            writeHeldFeatureChanges();
+            initialFeaturesWritten();
             break;
           case NO_CHANGE:
             statRecorder.recordHit(
                 apiKey, EdgeHitResultType.SUCCESS, EdgeHitSourceType.EVENTSOURCE);
 
-            writeHeldFeatureChanges();
+            initialFeaturesWritten();
             break;
           case DACHA_NOT_READY:
             statRecorder.recordHit(apiKey, EdgeHitResultType.MISSED, EdgeHitSourceType.EVENTSOURCE);
@@ -284,35 +299,58 @@ public class TimedBucketClientConnection implements ClientConnection {
         }
 
       } catch (IOException iex) {
+        // the initial features could not be serialised, so the client can never be brought up to date: close it,
+        // which also drops any updates held for it
         statRecorder.recordHit(
             apiKey, EdgeHitResultType.FAILED_TO_WRITE_ON_INIT, EdgeHitSourceType.EVENTSOURCE);
+        close(false);
       }
     } catch (Exception e) {
       failed("Could not write initial features");
     }
   }
 
-  private void writeHeldFeatureChanges() {
-    synchronized (heldUpdatesLock) {
-      List<PublishFeatureValue> heldUpdates = heldFeatureUpdates;
-
-      heldFeatureUpdates = null;
-
-      if (heldUpdates != null) {
-        writeFeatures(heldUpdates);
-      }
-    }
+  private void initialFeaturesWritten() {
+    initialFeaturesSent = true;
+    drainPendingUpdates();
   }
 
   // notify the client of a new feature (if they have received their features)
   @Override
   public void notifyFeature(List<PublishFeatureValue> features) {
-    synchronized (heldUpdatesLock) {
-      if (heldFeatureUpdates != null) {
-        log.debug("holding feature update for client");
-        heldFeatureUpdates.addAll(features);
-      } else {
-        writeFeatures(features);
+    if (closed.get()) {
+      return;
+    }
+
+    pendingUpdates.add(features);
+
+    if (closed.get()) {
+      // closed while we were adding: close() may already have cleared the queue, so don't leave this behind
+      pendingUpdates.clear();
+      return;
+    }
+
+    if (!initialFeaturesSent) {
+      log.debug("holding feature update for client");
+      return;
+    }
+
+    drainPendingUpdates();
+  }
+
+  private void drainPendingUpdates() {
+    // loop because an update can be added after the writer finds the queue empty but before it lets go of `draining`,
+    // when the thread that added it has already given up on writing it
+    while (!pendingUpdates.isEmpty() && draining.compareAndSet(false, true)) {
+      try {
+        List<PublishFeatureValue> features;
+        while ((features = pendingUpdates.poll()) != null) {
+          if (!closed.get()) {
+            writeFeatures(features);
+          }
+        }
+      } finally {
+        draining.set(false);
       }
     }
   }
