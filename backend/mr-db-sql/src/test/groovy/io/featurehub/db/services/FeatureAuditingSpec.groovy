@@ -351,4 +351,50 @@ class FeatureAuditingSpec extends Base2Spec {
       calls == 2
       valueOf(feature.key).value == "lingling"
   }
+
+  def "retiring a locked value with no history is refused, as it is for one with history"() {
+    given: "a locked value (locked through the api when it has history, which records it; else directly)"
+      def feature = featureWithValue("RETIRE-LOCKED-" + withHistory, withHistory)
+      def admin = new PersonFeaturePermission(superPerson, [RoleType.CHANGE_VALUE, RoleType.LOCK, RoleType.UNLOCK] as Set<RoleType>)
+      if (withHistory) {
+        featureSqlApi.updateFeatureValueForEnvironment(env.id, feature.key, valueOf(feature.key).locked(true), admin)
+      } else {
+        def dbValue = db.find(DbFeatureValue).where().eq("environment.id", env.id).eq("feature.key", feature.key).findOne()
+        dbValue.locked = true
+        db.save(dbValue)
+      }
+      db.currentTransaction()?.commit()
+    when: "the admin UI sends it back retired, still locked"
+      featureSqlApi.updateFeatureValueForEnvironment(env.id, feature.key, valueOf(feature.key).retired(true), admin)
+    then:
+      thrown(FeatureApi.LockedException)
+      !valueOf(feature.key).retired
+    when: "it is unlocked in the same update"
+      featureSqlApi.updateFeatureValueForEnvironment(env.id, feature.key,
+        valueOf(feature.key).retired(true).locked(false), admin)
+    then:
+      valueOf(feature.key).retired
+      !valueOf(feature.key).locked
+    where:
+      withHistory << [true, false]
+  }
+
+  def "a test sdk update never creates a missing boolean value"() {
+    given: "a boolean feature whose value in this environment is missing"
+      def feature = applicationSqlApi.createApplicationLevelFeature(app.id,
+        new CreateFeature().name("TSDK-NO-BOOL").description("x").key("TSDK-NO-BOOL").valueType(FeatureValueType.BOOLEAN),
+        superPerson, Opts.empty())
+      def fvId = db.find(DbFeatureValue).where().eq("environment.id", env.id).eq("feature.key", feature.key).findOne().id
+      db.find(DbFeatureValueVersion).where().eq("id.id", fvId).delete()
+      db.find(DbFeatureValue, fvId).delete()
+      db.currentTransaction()?.commit()
+      def sa = serviceAccount("chago", [RoleType.READ, RoleType.CHANGE_VALUE, RoleType.LOCK, RoleType.UNLOCK])
+    when:
+      testSdkApi.updateFeatureFromTestSdk(sa.apiKeyServerSide, env.id, feature.key, true, true, { type ->
+        new FeatureValue().locked(false).value(true)
+      })
+    then:
+      noExceptionThrown()
+      db.find(DbFeatureValue).where().eq("environment.id", env.id).eq("feature.key", feature.key).findCount() == 0
+  }
 }
