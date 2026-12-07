@@ -16,6 +16,11 @@ import io.featurehub.sse.model.FeatureEnvironmentCollection
 import io.featurehub.sse.model.FeatureState
 import spock.lang.Specification
 
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
 class TimedBucketClientConnectionSpec extends Specification {
   EventOutputHolder output
   KeyParts apiKey
@@ -138,33 +143,69 @@ class TimedBucketClientConnectionSpec extends Specification {
       }
       def threads = 4
       def perThread = 50
-      def pool = java.util.concurrent.Executors.newFixedThreadPool(threads)
+      def pool = Executors.newFixedThreadPool(threads)
     expect: "over many connections, each update is written once, and none before the initial features"
       (1..20).every { round ->
         def written = Collections.synchronizedList([])
+        // the initial features write does not finish until every worker has sent all of its updates, so every update
+        // arrives while the initial features are still going out, every round
+        def allUpdatesSent = new CountDownLatch(threads)
+        def featuresWaited = new AtomicBoolean(false)
         def out = [
-          write: { String name, mediaType, String etag, String data -> written << [name, data] },
+          write: { String name, mediaType, String etag, String data ->
+            if (name == 'features') {
+              featuresWaited.set(allUpdatesSent.await(10, TimeUnit.SECONDS))
+            }
+            written << [name, data]
+          },
           isClosed: { -> false },
           close: { -> }
         ] as EventOutputHolder
         def c = new TimedBucketClientConnection(out, apiKey, transformer, statRecorder, null, null, null, bucketService)
-        def start = new java.util.concurrent.CountDownLatch(1)
+        def start = new CountDownLatch(1)
         def futures = (1..threads).collect { t ->
           pool.submit({
-            start.await()
+            assert start.await(10, TimeUnit.SECONDS)
             (1..perThread).each { i -> c.notifyFeature([update("ling-${t}-${i}")]) }
+            allUpdatesSent.countDown()
           } as Runnable)
         }
         start.countDown()
         c.initResponse(new FeatureRequestResponse(new FeatureEnvironmentCollection().id(UUID.randomUUID()).features([]),
           FeatureRequestSuccess.SUCCESS, apiKey, "etag", null, false))
-        futures*.get()
+        futures*.get(10, TimeUnit.SECONDS)
 
         def updates = written.findAll { it[0] == 'feature' }
-        written[0][0] == 'features' && updates.size() == threads * perThread && updates.collect { it[1] }.unique().size() == threads * perThread
+        featuresWaited.get() && written[0][0] == 'features' && updates.size() == threads * perThread &&
+          updates.collect { it[1] }.unique().size() == threads * perThread
       }
     cleanup:
       pool?.shutdownNow()
+  }
+
+  def "if the initial features cannot be written, the connection is closed and held updates are dropped"() {
+    given: "an update that arrives before the initial features"
+      output.isClosed() >> false
+      conn.notifyFeature([update("kornaphat")])
+    and: "initial features that cannot be serialised"
+      def broken = new FeatureState().id(UUID.randomUUID()).key("chago").value(new Unserialisable())
+    when:
+      conn.initResponse(new FeatureRequestResponse(new FeatureEnvironmentCollection().id(UUID.randomUUID()).features([broken]),
+        FeatureRequestSuccess.SUCCESS, apiKey, "etag", null, false))
+    then: "the connection is closed and nothing is held for it"
+      1 * output.close()
+      conn.pendingUpdates.isEmpty()
+    when: "another update arrives"
+      conn.notifyFeature([update("sirilak")])
+    then: "it is neither written nor held"
+      0 * output.write('feature', _, _, _)
+      conn.pendingUpdates.isEmpty()
+  }
+
+  static class Unserialisable {
+    String getBoom() {
+      throw new IllegalStateException("abu chicken kwong")
+    }
   }
 
   static PublishFeatureValue update(String key) {
