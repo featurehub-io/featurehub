@@ -44,5 +44,15 @@ class MetricsCollector {
         Counter.build(it, help).register()!!
       }
     }
+
+    /**
+     * A counter with labels: use counter.labels(...) to get each child. Keep each label's values to a small, fixed set,
+     * as every distinct combination is its own time series.
+     */
+    fun labelledCounter(key: String, help: String, vararg labelNames: String): Counter {
+      return counters.computeIfAbsent(rationaliseKey(key)) {
+        Counter.build(it, help).labelNames(*labelNames).register()!!
+      }
+    }
   }
 }

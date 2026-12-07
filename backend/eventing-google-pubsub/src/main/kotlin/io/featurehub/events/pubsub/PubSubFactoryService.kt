@@ -275,7 +275,7 @@ class PubSubFactoryService @Inject constructor(private val applicationStarted: A
   }
 
   override fun makeSubscriber(subscriber: String, message: (msg: CloudEvent) -> Boolean): PubSubSubscriber {
-    return makeSubscriber(subscriber, PubSubscriberMessageReceiver(message))
+    return makeSubscriber(subscriber, PubSubscriberMessageReceiver(message, subscriber))
   }
 
   override fun makeSubscriber(subscriber: String, message: MessageReceiver): PubSubSubscriber {
@@ -312,7 +312,8 @@ class PubSubFactoryService @Inject constructor(private val applicationStarted: A
       })
     }
     dynamicSubscriber.add(subscriptionName)
-    return makeSubscriber(subscriptionName, message)
+    // label the metrics with the prefix: the random part changes on every start
+    return makeSubscriber(subscriptionName, PubSubscriberMessageReceiver(message, subscriptionPrefix))
   }
 
   override fun start() {
