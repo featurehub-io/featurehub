@@ -193,6 +193,22 @@ monitor what is happening.
 6. state = RUNNABLE, TERMINATED, TIMED_WAITING, WAITING, NEW, BLOCKED
 7. runtime, vendor, version = e.g. `jvm_info{runtime="OpenJDK Runtime Environment",vendor="AdoptOpenJDK",version="11.0.11+9",}`
 
+=== HTTP Server Metrics
+
+Each request runs on its own virtual thread. The JVM thread metrics above count only platform threads, so they don't
+include these.
+
+[cols="1,1,1"]
+|===
+|*Metric*|*Type*|*Name*
+|Virtual threads currently running requests, by listener port. A streaming (SSE) or asynchronous request stops being
+counted once it has been handed off and its thread has returned.
+|Gauge
+|grizzly_worker_threads (1)
+|===
+
+1. `port` = the port the listener is on, e.g. the main server port or the metrics port
+
 === Memory and heap sizing
 
 The FeatureHub images size the Java heap as a share of the container's memory limit. The heap starts at 10% of the limit
@@ -412,3 +428,39 @@ These gauges allow you to track how full each cache is relative to its configure
 |dacha2_filter_use|Counter|Number of requests served using feature filtering (i.e. where the service account has filters configured). A sustained high value relative to total requests indicates significant use of the feature filtering capability.
 |===
 
+
+== Google Pub/Sub Metrics
+
+When Google Pub/Sub carries events between servers, each server that listens to it has these counters. Every message
+a server receives is either acknowledged (Pub/Sub will not send it again) or nacked (Pub/Sub sends it again after the
+subscription's retry backoff).
+
+[cols="1,1,1"]
+|===
+|*Metric*|*Type*|*Description*
+|pubsub_discarded_messages|Counter|Messages *dropped for good*: acknowledged without being processed. FeatureHub does not use a dead-letter topic, so a discarded message cannot be recovered. Each one is also logged as a warning, with its message ID, CloudEvent type and ID. Any increase is worth investigating.
+|pubsub_nacked_messages|Counter|Messages nacked, so Pub/Sub will deliver them again. Some of these are normal (for example while a server is shutting down). A count that keeps rising for one subscription usually means the same message is failing again and again.
+|===
+
+Both counters have two labels:
+
+* `subscription`: the Pub/Sub subscription. Subscriptions that FeatureHub creates for each server, which get a random
+  suffix, are labelled with their fixed prefix instead, so the label stays the same across restarts.
+* `reason`: why the message was discarded or nacked.
+
+[cols="1,1,3"]
+|===
+|*Counter*|*Reason*|*Meaning*
+|pubsub_discarded_messages|`decode_failed`|The message could not be read as a CloudEvent, for example because it has no CloudEvent attributes. Usually something other than FeatureHub published to the topic.
+|pubsub_discarded_messages|`not_cloud_event`|The message was read but held no CloudEvent.
+|pubsub_discarded_messages|`handler_failed`|FeatureHub failed to process the event, for example because its payload could not be decoded. Handler failures count as permanent unless the handler asks for the message again.
+|pubsub_nacked_messages|`handler_declined`|The handler asked for the message to be delivered again.
+|pubsub_nacked_messages|`retry_requested`|The handler hit a failure that may succeed later, and asked for the message again.
+|pubsub_nacked_messages|`handoff_rejected`|The server could not take on the work, usually because it is shutting down. Another server, or a later attempt, will take it.
+|pubsub_nacked_messages|`error`|Processing failed with a JVM error, such as running out of memory.
+|===
+
+Nothing limits how many times Pub/Sub delivers a nacked message again. To stop a message that always fails from being
+retried for ever, give its subscription a
+https://cloud.google.com/pubsub/docs/handling-failures#dead_letter_topic[dead-letter policy] with a maximum number of
+delivery attempts. FeatureHub does not set one up for you.

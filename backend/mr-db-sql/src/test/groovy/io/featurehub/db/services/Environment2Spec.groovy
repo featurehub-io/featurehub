@@ -350,6 +350,37 @@ class Environment2Spec extends Base2Spec {
       appPermsJoe.applicationRoles.containsAll([ApplicationRoleType.FEATURE_CREATE])
   }
 
+  def "a deleted group no longer gives its members access to its environments"() {
+    given: "a person in two plain groups"
+      def kornaphat = new DbPerson.Builder().email("kornaphat-${name()}@featurehub.io").name("Kornaphat").build()
+      db.save(kornaphat)
+      def orm = convertUtils.toPerson(kornaphat)
+      def omu = groupSqlApi.createGroup(portfolio1.id, new CreateGroup().name("omu-${name()}"), superPerson)
+      def isaan = groupSqlApi.createGroup(portfolio1.id, new CreateGroup().name("isaan-${name()}"), superPerson)
+      groupSqlApi.addPersonsToGroup(omu.id, [orm.id.id], superuser, Opts.empty())
+      groupSqlApi.addPersonsToGroup(isaan.id, [orm.id.id], superuser, Opts.empty())
+    and: "a group they aren't in"
+      def kohnKaen = groupSqlApi.createGroup(portfolio1.id, new CreateGroup().name("kohn-kaen-${name()}"), superPerson)
+    and: "omu and kohn kaen can read one environment, and isaan another"
+      def tofu = envApi.create(new CreateEnvironment().name("tofu-${name()}").description("1"), app1.id, superPerson)
+      def juad = envApi.create(new CreateEnvironment().name("juad-${name()}").description("2"), app1.id, superPerson)
+      [(omu.id): tofu.id, (kohnKaen.id): tofu.id, (isaan.id): juad.id].each { gid, eid ->
+        def g = groupSqlApi.getGroup(gid, Opts.opts(FillOpts.Acls), superPerson)
+        g.environmentRoles.add(new EnvironmentGroupRole().environmentId(eid).roles([RoleType.READ]))
+        groupSqlApi.updateGroup(g.id, new UpdateGroup().version(g.version).environmentRoles(g.environmentRoles), null, false, true, superuser, Opts.empty())
+      }
+    expect:
+      envApi.getEnvironmentsUserCanAccess(app1.id, kornaphat.id).toSet() == [tofu.id, juad.id].toSet()
+    when: "omu is deleted"
+      groupSqlApi.deleteGroup(omu.id)
+    then: "only isaan's environment is left: kohn kaen still reads the other one, but they aren't in it"
+      envApi.getEnvironmentsUserCanAccess(app1.id, kornaphat.id) == [juad.id]
+    when: "isaan is deleted too"
+      groupSqlApi.deleteGroup(isaan.id)
+    then: "they can access nothing"
+      envApi.getEnvironmentsUserCanAccess(app1.id, kornaphat.id) == null
+  }
+
   def "i create an environment and update it using the update2"() {
     given:
       def envInfo = ['cacheControl': 'private, none', 'webhookUrl': 'https://blah']
