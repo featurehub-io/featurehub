@@ -62,6 +62,21 @@ class TestSDKFeatureUpdateServiceImpl @Inject constructor(private val updateFeat
     // we need to know the current version if it exists at all
 
     val newValue = buildFeatureValue.apply(feature.valueType)
+    val unlocking = updatingLock && newValue.locked == false
+
+    // Edge should have refused these already. Without this, an update the roles don't allow would still save (and
+    // publish) a value with no history, or fail with an error
+    val missingRole = when {
+      updatingValue && !roles.contains(RoleType.CHANGE_VALUE) -> RoleType.CHANGE_VALUE
+      updatingLock && newValue.locked == true && !roles.contains(RoleType.LOCK) -> RoleType.LOCK
+      unlocking && !roles.contains(RoleType.UNLOCK) -> RoleType.UNLOCK
+      else -> null
+    }
+    if (missingRole != null) {
+      log.warn("test-sdk: service account {} lacks {} in environment {}, ignoring update to {}",
+        account.id, missingRole, envId, featureKey)
+      return
+    }
 
     var fv = QDbFeatureValue().environment.id.eq(envId).feature.eq(feature).findOne()
     fv?.let { matchExisting(newValue, it) }
@@ -71,6 +86,13 @@ class TestSDKFeatureUpdateServiceImpl @Inject constructor(private val updateFeat
     var count = 0
     var saved = false
     while (count++ < 10 && !saved) {
+      // a locked value can't have its value changed unless this update unlocks it. Checked each time round, as the
+      // value may have been locked since: the update would fail, and that failure looks like a concurrent change
+      if (updatingValue && fv?.isLocked == true && !unlocking) {
+        log.warn("test-sdk: feature {} is locked in environment {}, ignoring value change", featureKey, envId)
+        return
+      }
+
       try {
         if (fv == null) {
           log.trace("test-sdk: creating value")
