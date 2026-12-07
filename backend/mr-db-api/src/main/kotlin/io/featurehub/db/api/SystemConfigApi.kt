@@ -18,6 +18,12 @@ interface SystemConfigApi {
   @Throws(NoSuchKeyException::class)
   fun decryptSystemConfig(key: String, mapKey: String?): String?
 
+  /**
+   * Encrypts each secret header value still stored in plain text, in every organisation. Secrets after the first in
+   * an encrypt list written with spaces ("a, b") used to be missed. Safe to run again.
+   */
+  fun encryptStoredSecrets()
+
   companion object {
     val systemConfigEnabled = FallbackPropertyConfig.getConfig("system-config.enabled","true") == "true"
   }

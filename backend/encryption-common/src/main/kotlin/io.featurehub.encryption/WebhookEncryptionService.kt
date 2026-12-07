@@ -24,6 +24,20 @@ interface WebhookEncryptionService {
   fun filterEncryptedSource(source: Map<String, String>): Map<String, String>
 
   /**
+   * As [filterEncryptedSource], and each secret is shown as the placeholder. A secret is normally stored as the
+   * placeholder already, but one stored before it was encrypted is held in plain text, and must not be shown.
+   */
+  fun filterEncryptedSourceAndMaskSecrets(source: Map<String, String>): Map<String, String> {
+    val result = filterEncryptedSource(source).toMutableMap()
+    getAllKeysEnabledForEncryption(source).forEach { key ->
+      if (result.containsKey(key)) {
+        result[key] = ENCRYPTEDTEXT
+      }
+    }
+    return result
+  }
+
+  /**
    * This is used by the outgoing webhook to remove all encryption related content, including
    * .salt, .encrypted and .encrypt fields
    */
@@ -135,7 +149,12 @@ class WebhookEncryptionServiceImpl @Inject constructor(
     val data = updated.filter {
       ((it.key.endsWith(".salt") || it.key.endsWith(".encrypted")) && validSaltsAndEncrypts.contains(it.key)) ||
         (!it.key.endsWith(".salt") && !it.key.endsWith(".encrypted"))
-     }
+     }.toMutableMap()
+
+    // store each encrypt list in one form ("a,b"), so whatever reads it back needn't cope with spaces or repeats
+    data.keys.filter { hasEncryptSuffixAndNotEmpty(it, data[it]!!) }.forEach { key ->
+      data[key] = data[key]!!.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(",")
+    }
 
     return data
   }
