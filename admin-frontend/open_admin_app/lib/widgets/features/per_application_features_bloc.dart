@@ -10,6 +10,7 @@ import 'package:open_admin_app/fhos_logger.dart';
 import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart';
 import 'package:collection/collection.dart';
 import 'package:rxdart/rxdart.dart';
+import 'package:open_admin_app/utils/latest_only_runner.dart';
 
 var _log = Logger("per-app-features");
 
@@ -183,14 +184,20 @@ class PerApplicationFeaturesBloc
         ));
   }
 
-  Future<void> updateShownEnvironments(List<String> environmentNames) async {
+  // every tick in the environment selector saves, so a quick run of clicks (or a double click) would send overlapping
+  // saves: they run one at a time instead, and only the latest selection waiting is saved
+  late final LatestOnlyRunner<List<String>> _shownEnvironmentsSaver =
+      LatestOnlyRunner(_saveShownEnvironments,
+          onError: (e, s) => _mrClient.dialogError(e, s));
+
+  Future<void> updateShownEnvironments(List<String> environmentNames) =>
+      _shownEnvironmentsSaver.run(environmentNames);
+
+  Future<void> _saveShownEnvironments(List<String> environmentNames) async {
     List<String> envIds = _environments
         .where((env) => environmentNames.contains(env.name))
         .map((e) => e.id)
         .toList();
-
-    // this is a deliberate act
-    if (envIds.isEmpty) {}
 
     final envs = await _userStateServiceApi.saveHiddenEnvironments(
         applicationId!,
@@ -198,6 +205,11 @@ class PerApplicationFeaturesBloc
           noneSelected: envIds.isEmpty,
           environmentIds: envIds,
         ));
+
+    // a newer selection is about to be saved: showing this one would only make the page flicker back to it
+    if (_shownEnvironmentsSaver.hasPending) {
+      return;
+    }
 
     _shownEnvironmentsSource.add(envs.environmentIds);
     _hiddenEnvironmentSource.add(envs);
