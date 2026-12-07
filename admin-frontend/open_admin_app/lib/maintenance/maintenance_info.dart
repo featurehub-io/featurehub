@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 ///
@@ -33,6 +35,34 @@ class MaintenanceInfo {
     );
 
     return info.isValid() ? info : null;
+  }
+
+  /// The maintenance an error response starts: only the maintenance responder's 503 with a Retry-After does. Its
+  /// body is the message, and a fresh copy of it is put back so the caller can still read it. The body of any other
+  /// error is not touched: it is a stream that can only be read once, and the caller needs it (the error message, or
+  /// the first-run setup check's 404).
+  static Future<MaintenanceInfo?> startedBy(Response response,
+      DateTime? Function(List<String> retryAfter) parseRetryAfter) async {
+    final retryAfter = response.headers['retry-after'];
+    if (response.statusCode != 503 ||
+        retryAfter == null ||
+        retryAfter.isEmpty) {
+      return null;
+    }
+
+    String? message;
+    final data = response.data;
+    if (data is ResponseBody) {
+      try {
+        message = await utf8.decodeStream(data.stream);
+      } catch (e) {
+        message = null;
+      }
+      response.data = ResponseBody.fromString(message ?? '', 503,
+          headers: data.headers, statusMessage: data.statusMessage);
+    }
+
+    return MaintenanceInfo(message: message, end: parseRetryAfter(retryAfter));
   }
 
   // equality lets the bloc only push to its streams when the maintenance state actually changes
