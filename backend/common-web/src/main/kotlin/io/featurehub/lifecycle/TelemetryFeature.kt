@@ -57,7 +57,7 @@ class JaxRsContainerRequestMap(private val validBaggageHeaders: List<String>, pr
   override fun get(carrier: ContainerRequestContext?, key: String): String? {
     val result = carrier?.getHeaderString(key)
     result?.let { res ->
-      if (key.lowercase() === "baggage") {
+      if (key.equals("baggage", ignoreCase = true)) {
         val baggage = baggageSources.map { bs -> bs.sourceBaggage(carrier).map {
           String.format("%s=%s", it.first, URLEncoder.encode(it.second, StandardCharsets.UTF_8 )) } }.flatten().toMutableList()
 
@@ -89,9 +89,13 @@ class TelemetryInvocationInterceptor @Inject constructor(
 ) : PreInvocationInterceptor, PostInvocationInterceptor {
   private val injector = JaxRsClientRequestMap()
 
+  /*
+   * The span name and attributes never include the path or query: there is no template for an outgoing call, and
+   * the path can hold secrets (Dacha's API has the service account's key in it, a Slack webhook URL is itself the
+   * secret), which would otherwise be sent to the tracing backend.
+   */
   override fun beforeRequest(request: ClientRequestContext) {
-    val path = TelemetryApplicationEventListener.normalizePath(request.uri.path)
-    val span = tracer.spanBuilder("${request.method} ${request.uri}").setSpanKind(SpanKind.CLIENT).startSpan()
+    val span = tracer.spanBuilder(clientSpanName(request.method, request.uri)).setSpanKind(SpanKind.CLIENT).startSpan()
     val scope = span.makeCurrent()
 
     openTelemetry.propagators.textMapPropagator.inject(Context.current(), request, injector)
@@ -99,7 +103,6 @@ class TelemetryInvocationInterceptor @Inject constructor(
     span.setAttribute("HTTP_METHOD", request.method)
     span.setAttribute("HTTP_SCHEME", request.uri.scheme)
     span.setAttribute("HTTP_HOST", request.uri.host)
-    span.setAttribute("HTTP_RESOURCE", path)
 
     request.setProperty("span", span)
     request.setProperty("scope", scope)
@@ -122,6 +125,11 @@ class TelemetryInvocationInterceptor @Inject constructor(
     close(request)
   }
 
+  companion object {
+    fun clientSpanName(method: String, uri: java.net.URI): String {
+      return if (uri.host == null) method else "$method ${uri.host}"
+    }
+  }
 }
 
 @Singleton
@@ -246,10 +254,17 @@ interface BaggageChecker {
   fun hasBaggage(key: String): Boolean
   fun asMap(): Map<String, BaggageEntry>
 
-  // this cannot be done on incoming request as the jax-rs request is last.
-  fun addBaggageToCurrentContext(key: String, value: String)
+  /**
+   * Returns the current context with this baggage added. Contexts can't be changed, so it takes effect only once
+   * the caller makes it current (and closes the scope that gives back).
+   */
+  fun addBaggageToCurrentContext(key: String, value: String): Context
 
-  fun splitAndAddMDC(line: String)
+  /**
+   * Adds the comma separated key=value pairs in the line to the current baggage, puts the result in the MDC, and
+   * returns the current context with that baggage (see addBaggageToCurrentContext).
+   */
+  fun splitAndAddMDC(line: String): Context
 }
 
 class OpenTelemetryBaggageChecker : BaggageChecker {
@@ -265,27 +280,26 @@ class OpenTelemetryBaggageChecker : BaggageChecker {
     return baggage(key) != null
   }
 
-  override fun addBaggageToCurrentContext(key: String, value: String) {
-    Baggage.current().toBuilder().put(key.lowercase(), value).build().storeInContext(Context.current())
+  // storeInContext returns a new context, it never changes the one passed to it
+  override fun addBaggageToCurrentContext(key: String, value: String): Context {
+    return Baggage.current().toBuilder().put(key.lowercase(), value).build().storeInContext(Context.current())
   }
 
-  override fun splitAndAddMDC(line: String) {
+  override fun splitAndAddMDC(line: String): Context {
     val builder = Baggage.current().toBuilder()
 
     line.split(",").forEach { b ->
       val parts = b.split("=")
       if (parts.size == 2) {
-        builder.put(parts[0], parts[1])
+        builder.put(parts[0].trim(), parts[1].trim())
       }
     }
 
-    builder.build().storeInContext(Context.current())
+    val baggage = builder.build()
 
-    val baggage = Baggage.fromContext(Context.current())
+    baggage.forEach { k, v -> MDC.put(k, v.value) }
 
-    if (baggage.size() > 0) {
-      baggage.forEach { k, v -> MDC.put(k, v.value) }
-    }
+    return baggage.storeInContext(Context.current())
   }
 }
 
