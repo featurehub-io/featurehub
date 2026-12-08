@@ -34,7 +34,9 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
     return QDbPerson().email
       .eq(email.lowercase(Locale.getDefault())).personType.eq(PersonType.PERSON).whenArchived.isNull()
       .findOne()?.let { p: DbPerson ->
-        if (passwordSalter.validatePassword(password, p.password, p.passwordAlgorithm)) {
+        // the form of the password that matched: an old hash was made from it trimmed, so it may not be what was typed
+        val matched = passwordSalter.matchingPassword(password, p.password, p.passwordAlgorithm)
+        if (matched != null) {
           updateLastAuthenticated(p, Instant.now())
 
           // update the password algorithm for their password if it is "old" now we know their password
@@ -43,7 +45,7 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
               "password: password for {} using old algorithm {}, replacing with {}", email,
               p.passwordAlgorithm, DbPerson.DEFAULT_PASSWORD_ALGORITHM
             )
-            p.password = passwordSalter.saltAnyPassword(password, DbPerson.DEFAULT_PASSWORD_ALGORITHM)
+            p.password = passwordSalter.saltAnyPassword(matched, DbPerson.DEFAULT_PASSWORD_ALGORITHM)
             p.passwordAlgorithm = DbPerson.DEFAULT_PASSWORD_ALGORITHM
             updateUser(p)
           }
