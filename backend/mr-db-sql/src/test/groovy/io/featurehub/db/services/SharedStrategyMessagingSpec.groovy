@@ -140,6 +140,30 @@ class SharedStrategyMessagingSpec extends Base3Spec {
       saved = existing ? true : 'orm'
   }
 
+  PersonFeaturePermission lockOnly() {
+    return new PersonFeaturePermission.Builder().person(superPerson)
+      .roles([RoleType.READ, RoleType.LOCK, RoleType.UNLOCK].toSet())
+      .appRoles([].toSet())
+      .build()
+  }
+
+  def "someone who can only lock can still lock from a page loaded before an attached #kind strategy was archived"() {
+    given: "the page loads with the strategy attached"
+      def key = createFeature()
+      def strategyId = createStrategy(kind)
+      featureSqlApi.updateFeatureValueForEnvironment(envId, key, withStrategy(firstSave(key), kind, strategyId), all())
+      def stalePage = currentValue(key)
+    and: "the strategy is archived, which detaches it"
+      archive(kind, strategyId)
+    when: "the stale page only changes the lock"
+      featureSqlApi.updateFeatureValueForEnvironment(envId, key, stalePage.locked(true), lockOnly())
+    then:
+      currentValue(key).locked
+      attachedTo(key, kind).isEmpty()
+    where:
+      kind << ['application', 'portfolio']
+  }
+
   def "a #kind strategy that isn't archived is still attached"() {
     given:
       def key = createFeature()

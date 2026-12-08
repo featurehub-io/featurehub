@@ -235,7 +235,12 @@ class UpdateFeatureApiImpl@Inject constructor(
 
       val appStrategy =
         QDbApplicationRolloutStrategy().application.id.eq(appId).whenArchived.isNull.id.eq(unresolvedIncomingStrategy.strategyId).findOne()
-          ?: continue
+          ?: run {
+            // archived (archiving already detached it) or unknown: the client didn't delete it, so it must not
+            // count as a deletion, or a stale save by someone who can only lock/unlock would be refused
+            strategiesToDelete.remove(unresolvedIncomingStrategy.strategyId)
+            continue
+          }
 
       foundApplicationStrategies[appStrategy.id] = appStrategy
 
@@ -439,7 +444,12 @@ class UpdateFeatureApiImpl@Inject constructor(
 
       val portfolioStrategy =
         QDbPortfolioRolloutStrategy().portfolio.id.eq(portfolioId).whenArchived.isNull.id.eq(unresolvedIncomingStrategy.strategyId).findOne()
-          ?: continue
+          ?: run {
+            // archived (archiving already detached it) or unknown: the client didn't delete it, so it must not
+            // count as a deletion, or a stale save by someone who can only lock/unlock would be refused
+            strategiesToDelete.remove(unresolvedIncomingStrategy.strategyId)
+            continue
+          }
 
       foundPortfolioStrategies[portfolioStrategy.id] = portfolioStrategy
 

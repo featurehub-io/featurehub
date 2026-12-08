@@ -155,12 +155,13 @@ class InternalFeatureSqlApi @JvmOverloads @Inject constructor(
     val portfolioStrategies = QDbPortfolioStrategyForFeatureValue()
       .select(
         QDbPortfolioStrategyForFeatureValue.Alias.rolloutStrategy,
-        QDbPortfolioStrategyForFeatureValue.Alias.value
+        QDbPortfolioStrategyForFeatureValue.Alias.value,
+        QDbPortfolioStrategyForFeatureValue.Alias.percentageOverride
       )
       .featureValue.id.eq(fv.id).orderBy().sortOrder.asc().findList().map { InternalFeatureApi.toRolloutStrategy(it) }
 
     val appStrategies = QDbStrategyForFeatureValue()
-      .select(QDbStrategyForFeatureValue.Alias.rolloutStrategy, QDbStrategyForFeatureValue.Alias.value)
+      .select(QDbStrategyForFeatureValue.Alias.rolloutStrategy, QDbStrategyForFeatureValue.Alias.value, QDbStrategyForFeatureValue.Alias.percentageOverride)
       .featureValue.id.eq(fv.id).orderBy().sortOrder.asc().findList().map { InternalFeatureApi.toRolloutStrategy(it) }
 
     // missing feature group strategies
