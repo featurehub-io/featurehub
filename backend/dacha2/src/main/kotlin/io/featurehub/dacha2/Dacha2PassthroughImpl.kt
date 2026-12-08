@@ -43,7 +43,7 @@ class Dacha2PassthroughImpl(private val mrDacha2Api: Dacha2ServiceClient, privat
     sa.permissions.find { it.environmentId == eId }?.let { perms ->
       if (perms.permissions.isNotEmpty()) {
         val features = getEnvironment(eId)
-        collection = if (sa.filters != null && sa.filters!!.isNotEmpty()) {
+        collection = if (allowFiltering && sa.filters != null && sa.filters!!.isNotEmpty()) {
           FeatureCollection(FilteredEnvironmentFeatures(features, sa.filters!!), perms, sa.id)
         } else {
           FeatureCollection(features, perms, sa.id)

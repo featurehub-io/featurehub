@@ -34,7 +34,7 @@ class Dacha2DelegatingCache @Inject constructor(private val mrDacha2Api: Dacha2S
   }
 
   override fun getFeatureCollection(eId: UUID, apiKey: String, allowFiltering: Boolean): FeatureCollection? {
-    return cache.getFeatureCollection(eId, apiKey)
+    return cache.getFeatureCollection(eId, apiKey, allowFiltering)
   }
 
   override fun findEnvironment(eId: UUID): FeatureValues {

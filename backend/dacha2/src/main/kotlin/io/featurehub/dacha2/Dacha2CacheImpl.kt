@@ -80,8 +80,7 @@ open class Dacha2CacheImpl @Inject constructor(private val mrDacha2Api: Dacha2Se
         override fun load(id: UUID): EnvironmentFeatures {
           try {
             val env = mrDacha2Api.getEnvironment(id, apiKey).env
-            gaugeFeaturesInCache.inc(env.featureValues.size.toDouble())
-
+  
             return featureValueFactory.create(env)
           } catch (nfe: NotFoundException) {
             log.trace("environment id {} does not exist", id)
@@ -152,6 +151,10 @@ open class Dacha2CacheImpl @Inject constructor(private val mrDacha2Api: Dacha2Se
 
     gaugeEnvironmentMissCache.set(environmentMissCache.size().toDouble())
     gaugeServiceAccountMissCache.set(serviceAccountMissCache.size().toDouble())
+
+    // counted from what is cached rather than kept up to date as environments and features come and go: there are
+    // too many ways in and out (loads, events, new and deleted features, evictions) to keep a running total right
+    gaugeFeaturesInCache.set(environmentCache.asMap().values.sumOf { it.featureCount }.toDouble())
   }
 
   fun resetCache() {
@@ -164,7 +167,6 @@ open class Dacha2CacheImpl @Inject constructor(private val mrDacha2Api: Dacha2Se
         environmentCache.invalidateAll()
         environmentMissCache.invalidateAll()
         permsCache.invalidateAll()
-        gaugeFeaturesInCache.set(0.0)
       } finally {
         resettingCache = false
       }
@@ -207,14 +209,15 @@ open class Dacha2CacheImpl @Inject constructor(private val mrDacha2Api: Dacha2Se
           val result = serviceAccount.permissions.find { it.environmentId == eId }
           if (result == null) {
             log.trace("Unable to find environment id {} in serviceAccount", serviceAccount)
+            throw InvalidKeyException()
           }
           result
         } catch (e: Exception) {
           if (log.isTraceEnabled) {
             log.trace("failed to get service account permission {}/{}", eId, apiKey, e)
           }
-          // this will cause an exception
-          null
+          // Guava doesn't allow a loader to return null, so say there is no such key, as the Caffeine cache does
+          throw InvalidKeyException()
         }
       }
 
@@ -234,7 +237,12 @@ open class Dacha2CacheImpl @Inject constructor(private val mrDacha2Api: Dacha2Se
 
       return FeatureCollection(environmentCache[eId], perms, serviceAccount.id)
     } catch (e: Exception) {
-      log.trace("could not find in perms cache {}", comboKey, e)
+      // Guava wraps what the loader throws
+      if (e is InvalidKeyException || e.cause is InvalidKeyException) {
+        log.trace("key not found in cache {}", comboKey)
+      } else {
+        log.trace("could not find in perms cache {}", comboKey, e)
+      }
       return null
     }
   }
@@ -249,14 +257,10 @@ open class Dacha2CacheImpl @Inject constructor(private val mrDacha2Api: Dacha2Se
   }
 
   /**
-   * Removes the environment and takes its features off the gauge. The map's remove is atomic, so when a recovery
-   * eviction and a cloud event DELETE race, only the one that actually removed the entry gets it back and decrements
-   * (a getIfPresent then invalidate would let both decrement). The removal listener clears the related permissions.
+   * Removes the environment. The removal listener clears the related permissions.
    */
   private fun removeEnvironment(envId: UUID) {
-    environmentCache.asMap().remove(envId)?.let { removed ->
-      gaugeFeaturesInCache.dec(removed.featureCount.toDouble())
-    }
+    environmentCache.invalidate(envId)
   }
 
   override fun findEnvironment(eId: UUID): FeatureValues {
@@ -324,10 +328,7 @@ open class Dacha2CacheImpl @Inject constructor(private val mrDacha2Api: Dacha2Se
     if (!created) {
       if (env.environment.version >= oldEnv.environment.environment.version) {
         log.trace("environment {} is same version or newer (incoming {}, old {}), storing", envId, env.environment.version, oldEnv.environment.environment.version)
-        gaugeFeaturesInCache.dec(oldEnv.featureCount.toDouble())
-        val newEnv = EnvironmentFeatures(env)
-        gaugeFeaturesInCache.inc(newEnv.featureCount.toDouble())
-        environmentCache.put(envId, newEnv)
+        environmentCache.put(envId, EnvironmentFeatures(env))
       } else if (log.isTraceEnabled) {
         log.trace(
           "received old update to environment {} (current {} vs incoming {}) - ignoring",
