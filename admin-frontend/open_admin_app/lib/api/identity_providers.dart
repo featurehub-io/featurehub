@@ -34,8 +34,17 @@ class ServerCapabilities {
     _authServiceApi ??= AuthServiceApi(apiClient);
 
     _authServiceApi!.getLoginUrlForProvider(provider).then((value) {
-      if (AbstractWebInterface.isSafeRedirect(value.redirectUrl)) {
+      if (AbstractWebInterface.isSafeRedirect(value.redirectUrl,
+          fromSecurePage: AbstractWebInterface.pageIsSecure)) {
         browser.navigateTo(value.redirectUrl);
+      } else {
+        bloc.dialogError(
+            Exception(
+                'The sign-in address for $provider was refused: ${value.redirectUrl}'),
+            null,
+            messageTitle: 'Unable to sign in',
+            messageBody:
+                'The server gave a sign-in address that is not an https address. Check the identity provider configuration.');
       }
       return value.redirectUrl;
     }).catchError((e, s) {

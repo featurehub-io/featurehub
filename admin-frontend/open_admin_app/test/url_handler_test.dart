@@ -53,5 +53,11 @@ void main() {
       expect(AbstractWebInterface.isSafeRedirect('/relative/path'), isFalse);
       expect(AbstractWebInterface.isSafeRedirect('https:///no-host'), isFalse);
     });
+
+    test('from an https page only https urls are followed', () {
+      expect(AbstractWebInterface.isSafeRedirect('https://login.example.com/authorize', fromSecurePage: true), isTrue);
+      expect(AbstractWebInterface.isSafeRedirect('http://login.example.com/authorize', fromSecurePage: true), isFalse);
+      expect(AbstractWebInterface.isSafeRedirect('http://login.example.com/authorize', fromSecurePage: false), isTrue);
+    });
   });
 }

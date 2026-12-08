@@ -67,13 +67,17 @@ class SetupBloc implements Bloc {
         authProvider: provider);
 
     mrClient.setupApi.setupSiteAdmin(s).then((data) {
-      _setupSource.add(true);
-
       if (data.redirectUrl != null) {
-        if (AbstractWebInterface.isSafeRedirect(data.redirectUrl)) {
+        if (AbstractWebInterface.isSafeRedirect(data.redirectUrl,
+            fromSecurePage: AbstractWebInterface.pageIsSecure)) {
+          _setupSource.add(true);
           browser.navigateTo(data.redirectUrl!);
+        } else {
+          _setupSource.addError(
+              'The server gave a sign-in address that is not an https address, so it was not followed. Check the identity provider configuration.');
         }
       } else {
+        _setupSource.add(true);
         mrClient.setBearerToken(data.accessToken);
         mrClient.setPerson(data.person!);
 
