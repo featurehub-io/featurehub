@@ -4,6 +4,7 @@ import cd.connect.jersey.prometheus.Prometheus
 import io.featurehub.edge.features.ETagSplitter
 import io.featurehub.edge.rest.FeatureGet
 import io.featurehub.edge.rest.FeatureUpdate
+import io.featurehub.edge.rest.FeatureUpdateRequest
 import io.featurehub.sse.model.FeatureStateUpdate
 import jakarta.inject.Inject
 import jakarta.ws.rs.*
@@ -59,9 +60,10 @@ class EdgeResource @Inject constructor(private val featureGetProcessor: FeatureG
     @PathParam("environmentId") envId: UUID,
     @PathParam("apiKey") apiKey: String,
     @PathParam("featureKey") featureKey: String,
-    featureStateUpdate: FeatureStateUpdate
+    featureStateUpdate: FeatureStateUpdate?
   ) {
-    featureUpdateProcessor.updateFeature(response, namedCache, envId, apiKey, featureKey, featureStateUpdate, null)
+    featureUpdateProcessor.updateFeature(response, namedCache, envId, apiKey, featureKey,
+      FeatureUpdateRequest.body(featureStateUpdate), null)
   }
 
   @PUT
@@ -73,9 +75,10 @@ class EdgeResource @Inject constructor(private val featureGetProcessor: FeatureG
     @PathParam("environmentId") envId: UUID,
     @PathParam("apiKey") apiKey: String,
     @PathParam("featureKey") featureKey: String,
-    featureStateUpdate: FeatureStateUpdate
+    featureStateUpdate: FeatureStateUpdate?
   ) {
-    featureUpdateProcessor.updateFeature(response, null, envId, apiKey, featureKey, featureStateUpdate, null)
+    featureUpdateProcessor.updateFeature(response, null, envId, apiKey, featureKey,
+      FeatureUpdateRequest.body(featureStateUpdate), null)
   }
 
   @PUT
@@ -86,14 +89,11 @@ class EdgeResource @Inject constructor(private val featureGetProcessor: FeatureG
     @Suspended response: AsyncResponse,
     @PathParam("sdkUrl") sdkKey: String,
     @PathParam("featureKey") featureKey: String,
-    featureStateUpdate: FeatureStateUpdate
+    featureStateUpdate: FeatureStateUpdate?
   ) {
-    val parts = sdkKey.replace("+", "/").split("/")
-    if (parts.size != 2) {
-      throw BadRequestException()
-    }
-    val envId = UUID.fromString(parts[0])
-    featureUpdateProcessor.updateFeature(response, null, envId, parts[1], featureKey, featureStateUpdate, null)
+    val (envId, apiKey) = FeatureUpdateRequest.sdkUrl(sdkKey)
+    featureUpdateProcessor.updateFeature(response, null, envId, apiKey, featureKey,
+      FeatureUpdateRequest.body(featureStateUpdate), null)
   }
 
 
