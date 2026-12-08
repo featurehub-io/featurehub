@@ -41,7 +41,7 @@ class WebInterface extends AbstractWebInterface {
 
   @override
   void authenticateViaProvider(String redirectUrl) {
-    if (AbstractWebInterface.isSafeRedirect(redirectUrl)) {
+    if (AbstractWebInterface.isSafeRedirect(redirectUrl, fromSecurePage: _secure)) {
       window.location.href = redirectUrl;
     }
   }

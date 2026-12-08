@@ -1,3 +1,7 @@
+import 'package:logging/logging.dart';
+
+final _log = Logger('AbstractWebInterface');
+
 abstract class AbstractWebInterface {
   Uri? originUri;
 
@@ -45,9 +49,21 @@ abstract class AbstractWebInterface {
 
   /// Whether the browser may be sent to this URL: the server gives us these (an identity provider's login page, for
   /// example), and we never navigate to anything but an absolute http or https one (no javascript:, data: and so on).
-  static bool isSafeRedirect(String? url) {
+  /// From a page loaded over https only https is allowed, so a misconfigured provider can't downgrade the sign-in.
+  /// A refused URL is logged, so a misconfigured provider can be diagnosed.
+  static bool isSafeRedirect(String? url, {bool fromSecurePage = false}) {
     if (url == null) return false;
     final uri = Uri.tryParse(url.trim());
-    return uri != null && (uri.scheme == 'https' || uri.scheme == 'http') && uri.host.isNotEmpty;
+    final safe = uri != null &&
+        uri.host.isNotEmpty &&
+        (uri.scheme == 'https' || (uri.scheme == 'http' && !fromSecurePage));
+    if (!safe) {
+      _log.warning('refusing to redirect to "$url": only absolute https urls'
+          '${fromSecurePage ? '' : ' (or http ones)'} are followed');
+    }
+    return safe;
   }
+
+  /// Whether the current page was loaded over https.
+  static bool get pageIsSecure => Uri.base.scheme == 'https';
 }
