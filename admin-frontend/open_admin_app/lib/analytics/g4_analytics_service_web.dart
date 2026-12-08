@@ -33,12 +33,20 @@ class GoogleAnalytics4ServiceWeb extends G4AnalyticsService {
     _loadGoogleJs();
   }
 
+  /// Google's install snippet, minus loading gtag.js. It has to be JavaScript, as gtag.js only accepts the
+  /// `arguments` object of a call pushed onto dataLayer. It is constant, so a Content-Security-Policy can allow it by
+  /// hash: nothing is ever passed to eval, and no measurement id or event data is ever turned into code.
+  static const _gtagStub =
+      'window.dataLayer = window.dataLayer || [];'
+      'window.$_function = window.$_function || function () { dataLayer.push(arguments); };';
+
   void _loadGoogleJs() {
-    // Replicating the JS from the installation manual for websites.
-    _evalJs('window.dataLayer = window.dataLayer || [];');
-    _evalJs('window.$_function = function () { dataLayer.push(arguments); }');
-    _logJsDate();
-    _logConfig();
+    final stub = document.createElement('script') as ScriptElement;
+    stub.text = _gtagStub;
+    document.head!.append(stub); // an inline script runs as it is added
+
+    _gtag('js', [(js.globalContext['Date'] as js.JSFunction).callAsConstructor<js.JSObject>()]);
+    _log('config', [measurementId]);
 
     final url = _urlTemplate.replace(queryParameters: {'id': measurementId});
     final element = HTMLScriptElement()
@@ -49,25 +57,14 @@ class GoogleAnalytics4ServiceWeb extends G4AnalyticsService {
     document.head!.append(element);
   }
 
-  static dynamic _evalJs(String code) {
-    _logger.finer('JS eval: $code');
-    return js.globalContext.callMethod('eval'.toJS, code.toJS);
-  }
-
-  void _logJsDate() {
-    _logEncoded('js', 'new Date()');
-  }
-
-  void _logConfig() {
-    _log('config', [measurementId]);
-  }
-
+  /// gtag(command, ...arguments), with the arguments as JSON values
   void _log(String command, List<Object?> arguments) {
-    _logEncoded(command, arguments.map(jsonEncode).join(','));
+    _gtag(command, arguments.map((a) => (jsonDecode(jsonEncode(a)) as Object?).jsify()).toList());
   }
 
-  void _logEncoded(String command, String arguments) {
-    _evalJs('$_function(${jsonEncode(command)}, $arguments)');
+  static void _gtag(String command, List<js.JSAny?> arguments) {
+    _logger.finer('gtag: $command');
+    js.globalContext.callMethodVarArgs(_function.toJS, [command.toJS, ...arguments]);
   }
 
   @override

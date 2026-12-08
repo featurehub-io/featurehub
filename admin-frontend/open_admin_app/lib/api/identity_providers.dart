@@ -2,6 +2,7 @@ import 'package:open_admin_app/utils/browser/browser.dart' as browser;
 
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/api/web_interface/url_handler.dart';
 import 'package:openapi_dart_common/openapi.dart';
 
 class ServerCapabilities {
@@ -33,7 +34,9 @@ class ServerCapabilities {
     _authServiceApi ??= AuthServiceApi(apiClient);
 
     _authServiceApi!.getLoginUrlForProvider(provider).then((value) {
-      browser.navigateTo(value.redirectUrl);
+      if (AbstractWebInterface.isSafeRedirect(value.redirectUrl)) {
+        browser.navigateTo(value.redirectUrl);
+      }
       return value.redirectUrl;
     }).catchError((e, s) {
       bloc.dialogError(e, s);
