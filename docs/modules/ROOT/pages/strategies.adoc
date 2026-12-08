@@ -23,7 +23,8 @@ match: the rules are joined with `AND`. For example, the user is on an iOS devic
 image::fh_split_targeting.png[Split targeting,1500]
 
 Each rule is an attribute name (for example `country` or a custom name such as `payment_method`), a type, a
-condition (`equals`, `starts with`, `greater` and so on) and one or more values. You give the user's attributes to
+condition (`equals`, `starts with`, `greater` and so on) and one or more values (a rule with no values can't be
+saved). You give the user's attributes to
 the SDK in its _context_, and each rule compares the user's value for that attribute with the rule's values.
 
 Each rollout strategy can have zero or more rules associated with it. If it has zero rules and no percentage rule
@@ -315,6 +316,11 @@ matches if it lies wholly inside one of the rule's blocks.
 
 Host names are never looked up, and IPv6 addresses are not supported: they never match, whatever the condition.
 
+WARNING: The admin app accepts IPv6 rule values, but don't use them. The rule's values are tried in order, and
+reaching an IPv6 value stops the rule matching at all. With `not equals` or `excludes substring` a rule with an
+IPv6 value never matches anyone. With `equals` or `includes substring` it only matches addresses inside a block
+listed before the IPv6 value.
+
 [cols="2,2,2,1,4",options="header"]
 |===
 |Condition |Rule values |User's value |Matches? |Why
@@ -326,6 +332,9 @@ Host names are never looked up, and IPv6 addresses are not supported: they never
 |includes substring |`192.168.0.0/16` |`192.168.4.0/24` |Yes |The whole block is inside.
 |includes substring |`10.0.0.0/8` |`2001:db8::1` |No |IPv6 is not supported.
 |excludes substring |`10.0.0.0/8` |`2001:db8::1` |No |IPv6 never matches, `excludes substring` included.
+|not equals |`10.0.0.0/8`, `2001:db8::/32` |`8.8.8.8` |No |The IPv6 rule value stops the rule matching.
+|equals |`10.0.0.0/8`, `2001:db8::/32` |`10.1.1.1` |Yes |It is inside `10.0.0.0/8`, which comes before the IPv6 value.
+|equals |`2001:db8::/32`, `10.0.0.0/8` |`10.1.1.1` |No |The IPv6 value comes first and stops the rule matching.
 |includes substring |`127.0.0.0/8` |`localhost` |No |Host names are not looked up.
 |includes substring |`10.0.0.0/8` |`010.0.0.1` |No |A part with a leading zero is read as octal, so this is `8.0.0.1`.
 |===
