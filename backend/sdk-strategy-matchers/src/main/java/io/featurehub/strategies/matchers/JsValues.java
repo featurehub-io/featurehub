@@ -32,7 +32,7 @@ public final class JsValues {
         return BigDecimal.valueOf(d).toBigInteger().toString();
       }
 
-      return Double.toString(d);
+      return numberToString(d);
     }
 
     if (value instanceof BigDecimal) {
@@ -40,5 +40,33 @@ public final class JsValues {
     }
 
     return value.toString();
+  }
+
+  /**
+   * ECMAScript Number::toString for a finite number that is not a whole one below 1e21: the shortest
+   * digits that round-trip, plainly between 1e-7 and 1e21 (0.0001), else in exponent form (1e-7, 1.5e+21).
+   */
+  private static String numberToString(double d) {
+    String sign = d < 0 ? "-" : "";
+    BigDecimal bd = new BigDecimal(Double.toString(Math.abs(d))).stripTrailingZeros();
+    String digits = bd.unscaledValue().toString();
+    int k = digits.length();
+    int n = k - bd.scale(); // the value is 0.digits x 10^n
+
+    if (k <= n && n <= 21) {
+      return sign + digits + "0".repeat(n - k);
+    }
+
+    if (0 < n && n <= 21) {
+      return sign + digits.substring(0, n) + "." + digits.substring(n);
+    }
+
+    if (-6 < n && n <= 0) {
+      return sign + "0." + "0".repeat(-n) + digits;
+    }
+
+    int e = n - 1;
+    String mantissa = k == 1 ? digits : digits.charAt(0) + "." + digits.substring(1);
+    return sign + mantissa + "e" + (e < 0 ? "-" : "+") + Math.abs(e);
   }
 }
