@@ -3611,7 +3611,7 @@ abstract class AppLocalizations {
   /// Validation: attribute value is not a valid IP/CIDR
   ///
   /// In en, this message translates to:
-  /// **'Please provide a valid IP or CIDR address'**
+  /// **'Please provide a valid IPv4 address or CIDR block (IPv6 addresses never match)'**
   String get strategyAttrValNotCidr;
 
   /// Validation: unknown strategy error

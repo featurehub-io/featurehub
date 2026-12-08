@@ -171,8 +171,6 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
       fieldType                                 | value
       RolloutStrategyFieldType.IP_ADDRESS       | '10.0.0.1/0'
       RolloutStrategyFieldType.IP_ADDRESS       | '192.168.0.0/16'
-      RolloutStrategyFieldType.IP_ADDRESS       | '1:2:3:4:5:6:7::/0'
-      RolloutStrategyFieldType.IP_ADDRESS       | '1:2:3:4:5:6:7:8/64'
       RolloutStrategyFieldType.SEMANTIC_VERSION | '1.0.2'
       RolloutStrategyFieldType.SEMANTIC_VERSION | '1.2.6'
       RolloutStrategyFieldType.NUMBER           | 5
@@ -200,8 +198,6 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
       fieldType                                 | values
       RolloutStrategyFieldType.IP_ADDRESS       | ['10.0.0.1', '192.168.86.39/0']
       RolloutStrategyFieldType.IP_ADDRESS       | ['192.168.0.0/16']
-      RolloutStrategyFieldType.IP_ADDRESS       | ['1:2:3:4:5:6:7::/0', '1:2:3:4:5:6:7:8']
-      RolloutStrategyFieldType.IP_ADDRESS       | ['1:2:3:4:5:6:7:8/64']
       RolloutStrategyFieldType.SEMANTIC_VERSION | ['1.0.2']
       RolloutStrategyFieldType.SEMANTIC_VERSION | ['1.2.6']
       RolloutStrategyFieldType.NUMBER           | [5, (float) 5.0, (double) 5.0, new BigDecimal('5.0'), new BigInteger('9')]
@@ -284,5 +280,49 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
     expect:
       !RolloutStrategyValidationUtils.conditionalNeverMatches(null, RolloutStrategyAttributeConditional.REGEX)
       !RolloutStrategyValidationUtils.conditionalNeverMatches(RolloutStrategyFieldType.NUMBER, null)
+  }
+  def "a rule already saved is not rejected for never matching, but a changed one is"() {
+    given:
+      def saved = [kwongStrategy(RolloutStrategyFieldType.NUMBER, savedConditional, [5])]
+      def incoming = [kwongStrategy(RolloutStrategyFieldType.NUMBER, conditional, [5])]
+    when:
+      def violations = validator.validateStrategies(FeatureValueType.BOOLEAN, incoming, [], null, saved)
+        .customStrategyViolations[incoming[0]] ?: []
+    then:
+      violations.any { it.violation == RolloutStrategyViolationType.ATTR_CONDITIONAL_NEVER_MATCHES } == rejected
+    where:
+      savedConditional                              | conditional                                   || rejected
+      RolloutStrategyAttributeConditional.INCLUDES  | RolloutStrategyAttributeConditional.INCLUDES  || false
+      RolloutStrategyAttributeConditional.EQUALS    | RolloutStrategyAttributeConditional.EXCLUDES  || true
+      RolloutStrategyAttributeConditional.INCLUDES  | RolloutStrategyAttributeConditional.EXCLUDES  || true
+  }
+
+  def "a saved rule with another id does not excuse a new one"() {
+    given:
+      def saved = [kwongStrategy(RolloutStrategyFieldType.NUMBER, RolloutStrategyAttributeConditional.INCLUDES, [5])]
+      saved[0].attributes[0].id('orm')
+      def incoming = [kwongStrategy(RolloutStrategyFieldType.NUMBER, RolloutStrategyAttributeConditional.INCLUDES, [5])]
+    expect:
+      validator.validateStrategies(FeatureValueType.BOOLEAN, incoming, [], null, saved).isInvalid()
+  }
+
+  def "an IPv6 value never matches, so a new one is rejected: #values"() {
+    given:
+      def saved = [kwongStrategy(RolloutStrategyFieldType.IP_ADDRESS, RolloutStrategyAttributeConditional.EQUALS, savedValues)]
+      def incoming = [kwongStrategy(RolloutStrategyFieldType.IP_ADDRESS, RolloutStrategyAttributeConditional.EQUALS, values)]
+    when:
+      def violations = validator.validateStrategies(FeatureValueType.BOOLEAN, incoming, [], null, saved)
+        .customStrategyViolations[incoming[0]] ?: []
+    then:
+      violations.any { it.violation == RolloutStrategyViolationType.ATTR_VAL_NOT_CIDR } == rejected
+    where:
+      savedValues      | values                          || rejected
+      []               | ['2001:db8::1']                 || true
+      []               | ['2001:db8::/32']               || true
+      []               | ['1:2:3:4:5:6:7::/0', '1:2:3:4:5:6:7:8'] || true
+      []               | ['1:2:3:4:5:6:7:8/64']          || true
+      []               | ['10.0.0.0/8', '192.168.0.1']   || false
+      ['2001:db8::1']  | ['2001:db8::1']                 || false
+      ['2001:db8::1']  | ['2001:db8::1', '::1']          || true
   }
 }

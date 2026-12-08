@@ -113,8 +113,9 @@ List<RolloutStrategyAttributeConditional> defineMatchers(
     RolloutStrategyAttributeConditional.INCLUDES,
   ];
 
-  // dates and date-times are matched as strings (their ISO-8601 form), so
-  // they are offered every string conditional
+  // rollout-strategies 2.0.0 normalises a date or date-time to UTC (its
+  // ISO-8601 form) and then matches it as a string, so dates are offered every
+  // string conditional
   final dateMatchers = stringMatchers;
 
   if (wellKnown != null) {

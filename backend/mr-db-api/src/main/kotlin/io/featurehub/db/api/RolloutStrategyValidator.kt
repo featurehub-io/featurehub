@@ -38,8 +38,14 @@ interface RolloutStrategyValidator {
     sharedStrategies: List<RolloutStrategyInstance>
   ): ValidationFailure
 
+  /**
+   * @param persisted the strategies the feature value has now. A rule that is already saved there is not
+   * rejected for what the current rollout strategy specification says never matches (see
+   * ATTR_CONDITIONAL_NEVER_MATCHES), so a feature value saved before can still have its value or lock changed.
+   */
   fun validateStrategies(
     featureValueType: FeatureValueType?,
     customStrategies: List<RolloutStrategy>,
-    sharedStrategies: List<RolloutStrategyInstance>, failure: ValidationFailure?): ValidationFailure
+    sharedStrategies: List<RolloutStrategyInstance>, failure: ValidationFailure?,
+    persisted: List<RolloutStrategy> = listOf()): ValidationFailure
 }

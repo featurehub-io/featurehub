@@ -75,6 +75,7 @@ class FeatureSpec extends Base2Spec {
 
     rsv = Mock(RolloutStrategyValidator)
     rsv.validateStrategies(_, _, _) >> new RolloutStrategyValidator.ValidationFailure()
+    rsv.validateStrategies(_, _, _, _, _) >> new RolloutStrategyValidator.ValidationFailure()
 
     //  these ones generally assume auditing will be off
     ThreadLocalConfigurationSource.createContext(['auditing.enable': 'false'])
