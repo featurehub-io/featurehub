@@ -129,6 +129,8 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
   override fun closeCache() {
     log.info("[dacha2] shutting down metric timer for cache size")
     metricTimer.cancel()
+    // nothing is cached once closed (e.g. dropping back to passthrough); a cache that takes over resets it
+    gaugeFeaturesInCache.set(0.0)
   }
 
   fun resetMetricCounters() {

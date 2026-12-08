@@ -80,7 +80,6 @@ open class Dacha2CacheImpl @Inject constructor(private val mrDacha2Api: Dacha2Se
         override fun load(id: UUID): EnvironmentFeatures {
           try {
             val env = mrDacha2Api.getEnvironment(id, apiKey).env
-  
             return featureValueFactory.create(env)
           } catch (nfe: NotFoundException) {
             log.trace("environment id {} does not exist", id)
@@ -140,6 +139,8 @@ open class Dacha2CacheImpl @Inject constructor(private val mrDacha2Api: Dacha2Se
   override fun closeCache() {
     log.info("[dacha2] shutting down metric timer for cache size")
     metricTimer.cancel()
+    // nothing is cached once closed (e.g. dropping back to passthrough); a cache that takes over resets it
+    gaugeFeaturesInCache.set(0.0)
   }
 
   fun resetMetricCounters() {

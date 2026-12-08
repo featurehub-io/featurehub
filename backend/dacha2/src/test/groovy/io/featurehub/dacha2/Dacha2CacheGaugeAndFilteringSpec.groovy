@@ -62,6 +62,21 @@ class Dacha2CacheGaugeAndFilteringSpec extends Specification {
       .permissions([new CacheServiceAccountPermission().environmentId(envId).permissions([RoleType.READ])])
   }
 
+  def "closing a cache sets the features gauge to zero, as nothing is cached any more (#impl)"() {
+    given:
+      cache = newCache(impl, api, fvFactory)
+      cache.updateEnvironment(new PublishEnvironment().action(PublishAction.CREATE)
+        .environment(new CacheEnvironment().id(envId).version(1))
+        .featureValues([feature('juad'), feature('fwend')]).serviceAccounts([]))
+      assert featuresGauge(cache) == 2
+    when:
+      cache.closeCache()
+    then:
+      Dacha2NewCacheImpl.gaugeFeaturesInCache.get() == 0
+    where:
+      impl << ['caffeine', 'guava']
+  }
+
   def "the features gauge counts environments and features however they arrive and leave (#impl)"() {
     given:
       cache = newCache(impl, api, fvFactory)
