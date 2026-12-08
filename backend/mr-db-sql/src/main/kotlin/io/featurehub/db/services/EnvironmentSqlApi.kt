@@ -206,7 +206,9 @@ class EnvironmentSqlApi @Inject constructor(
   private fun updateWebhookEnvironmentInfo(webhookEnvironmentInfo: Map<String,String>, environment: DbEnvironment) {
     val dbWebhookEnvironmentInfo = environment.webhookEnvironmentInfo ?: mutableMapOf()
 
-    val updatedWebhookEnvironmentInfo = (dbWebhookEnvironmentInfo + webhookEnvironmentInfo).toMutableMap()
+    // a secret sent back as the placeholder hasn't changed, so keep what is stored rather than the placeholder
+    val updatedWebhookEnvironmentInfo = (dbWebhookEnvironmentInfo +
+      webhookEncryptionService.keepUnchangedSecrets(dbWebhookEnvironmentInfo, webhookEnvironmentInfo)).toMutableMap()
     val deleted = webhookEnvironmentInfo.filter { it.key.endsWith(".deleted") }
       .map { it.key.replace(".deleted", "") }
 
@@ -224,9 +226,13 @@ class EnvironmentSqlApi @Inject constructor(
   override fun getEnvironmentsUserCanAccess(appId: UUID, person: UUID): List<UUID>? {
     if (convertUtils.personIsSuperAdmin(person) || convertUtils.isPersonApplicationAdmin(person, appId)) return listOf()
 
+    // a deleted group is only archived, and keeps its members and permissions, so it must be skipped
     val envs = QDbEnvironment()
       .select(QDbEnvironment.Alias.id)
-      .parentApplication.id.eq(appId).groupRolesAcl.group.groupMembers.person.id.eq(person).findList()
+      .parentApplication.id.eq(appId)
+      .groupRolesAcl.group.whenArchived.isNull
+      .groupRolesAcl.group.groupMembers.person.id.eq(person)
+      .findList()
 
     return if (envs.isEmpty()) null else envs.map { it.id }
   }
@@ -265,6 +271,21 @@ class EnvironmentSqlApi @Inject constructor(
       }
     }
     log.info("Finished migrating webhook environment info.")
+  }
+
+  override fun encryptStoredWebhookSecrets() {
+    var updated = 0
+    QDbEnvironment().findList().forEach { env ->
+      val stored = env.webhookEnvironmentInfo ?: return@forEach
+      val encrypted = webhookEncryptionService.encrypt(stored)
+
+      if (encrypted != stored) {
+        env.webhookEnvironmentInfo = encrypted
+        env.save()
+        updated++
+      }
+    }
+    log.info("Encrypted the stored webhook secrets of {} environment(s)", updated)
   }
 
   private fun circularPriorEnvironmentCheck(priorEnvironmentId: UUID?, environment: DbEnvironment) {

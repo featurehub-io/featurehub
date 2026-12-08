@@ -72,7 +72,9 @@ open class DachaRequestOrchestrator @Inject constructor(
     getters.forEach { getter -> getter.add(action) }
 
     try {
-      return future.get(maxWaitMs, TimeUnit.MILLISECONDS)
+      // the responses arrive in the order Dacha answered, but the etag we send back lists each environment's tag in
+      // the order of the keys (ETagSplitter.splitTag matches them up by position), so put them back in key order
+      return future.get(maxWaitMs, TimeUnit.MILLISECONDS).sortedBy { keys.indexOf(it.key) }
     } catch (e: TimeoutException) {
       // warn, not error: during a Dacha outage every request ends up here
       log.warn("gave up waiting {}ms for Dacha to respond for environments {}", maxWaitMs, keys.map { it.environmentId })

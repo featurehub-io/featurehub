@@ -24,6 +24,7 @@ import org.glassfish.jersey.server.spi.ContainerLifecycleListener
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 
 @Target(AnnotationTarget.CLASS)
@@ -98,11 +99,16 @@ class LifecycleListenerFeature : Feature {
  * other classes
  */
 class LifecycleListenerProcessor<T : LifecycleListener>(
-  private val clazz: Class<T>, private val container: Container,private val allowFailure: Boolean, private val propertyName: String) {
+  private val clazz: Class<T>, private val container: Container,private val allowFailure: Boolean, private val propertyName: String,
+  /**
+   * The listeners already created, so a class registered for startup and shutdown (LifecycleListeners.wrap) is shut
+   * down as the instance that was started. Written from several threads at once (spread).
+   */
+  private val existingListeners: MutableMap<Class<*>, LifecycleListener> = ConcurrentHashMap()) {
   private val log: Logger = LoggerFactory.getLogger(LifecycleListenerProcessor::class.java)
+  @Volatile
   var failed: Boolean = false
   private val serviceLocator = container.applicationHandler.injectionManager.getInstance(ServiceLocator::class.java)!!
-  val existingListeners = mutableMapOf<Class<T>,T>()
 
   fun process() {
     if (!container.configuration.hasProperty(propertyName)) {
@@ -188,15 +194,18 @@ class LifecycleListenerProcessor<T : LifecycleListener>(
  * services to start immediately, but in a different priority order.
  */
 class LifecycleListeners : ContainerLifecycleListener {
+  // the listeners created at startup, so the same instances are the ones shut down
+  private val listeners: MutableMap<Class<*>, LifecycleListener> = ConcurrentHashMap()
+
   override fun onStartup(container: Container) {
-    LifecycleListenerProcessor(LifecycleListener::class.java, container, false, START_KEY).process()
+    LifecycleListenerProcessor(LifecycleListener::class.java, container, false, START_KEY, listeners).process()
   }
 
   override fun onReload(container: Container) {
   }
 
   override fun onShutdown(container: Container) {
-    LifecycleListenerProcessor(LifecycleListener::class.java, container, true, SHUTDOWN_KEY).process()
+    LifecycleListenerProcessor(LifecycleListener::class.java, container, true, SHUTDOWN_KEY, listeners).process()
   }
 
   companion object {

@@ -185,7 +185,7 @@ open class ConvertUtils @Inject constructor(
           val decryptedWebhookInfo = encryptionService.filterEncryptedSource(encryptionService.decrypt(it))
           environment.webhookEnvironmentInfo(decryptedWebhookInfo)
         } else {
-          environment.webhookEnvironmentInfo(encryptionService.filterEncryptedSource(it))
+          environment.webhookEnvironmentInfo(encryptionService.filterEncryptedSourceAndMaskSecrets(it))
         }
       }
 
