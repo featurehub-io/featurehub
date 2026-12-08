@@ -80,7 +80,6 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
       .build(CacheLoader { id: UUID ->
         try {
           val env = mrDacha2Api.getEnvironment(id, apiKey).env
-          gaugeFeaturesInCache.inc(env.featureValues.size.toDouble())
           featureValueFactory.create(env)
         } catch (nfe: NotFoundException) {
           log.trace("environment id {} does not exist", id)
@@ -141,6 +140,10 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
 
     gaugeEnvironmentMissCache.set(environmentMissCache.estimatedSize().toDouble())
     gaugeServiceAccountMissCache.set(serviceAccountMissCache.estimatedSize().toDouble())
+
+    // counted from what is cached rather than kept up to date as environments and features come and go: there are
+    // too many ways in and out (loads, events, new and deleted features, evictions) to keep a running total right
+    gaugeFeaturesInCache.set(environmentCache.asMap().values.sumOf { it.featureCount }.toDouble())
   }
 
   fun resetCache() {
@@ -153,7 +156,6 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
         environmentCache.invalidateAll()
         environmentMissCache.invalidateAll()
         permsCache.invalidateAll()
-        gaugeFeaturesInCache.set(0.0)
       } finally {
         resettingCache = false
       }
@@ -216,7 +218,7 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
       val serviceAccount = serviceAccountApiKeyCache.get(apiKey)
       fillServiceAccountCache(apiKey, serviceAccount)
 
-      if (serviceAccount.filters != null && serviceAccount.filters!!.isNotEmpty()) {
+      if (allowFiltering && serviceAccount.filters != null && serviceAccount.filters!!.isNotEmpty()) {
         counterFilterUse.inc()
         return FeatureCollection(FilteredEnvironmentFeatures(environmentCache[eId], serviceAccount.filters!!), perms, serviceAccount.id)
       }
@@ -242,14 +244,10 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
   }
 
   /**
-   * Removes the environment and takes its features off the gauge. The map's remove is atomic, so when a recovery
-   * eviction and a cloud event DELETE race, only the one that actually removed the entry gets it back and decrements
-   * (a getIfPresent then invalidate would let both decrement). The removal listener clears the related permissions.
+   * Removes the environment. The removal listener clears the related permissions.
    */
   private fun removeEnvironment(envId: UUID) {
-    environmentCache.asMap().remove(envId)?.let { removed ->
-      gaugeFeaturesInCache.dec(removed.featureCount.toDouble())
-    }
+    environmentCache.invalidate(envId)
   }
 
   override fun findEnvironment(eId: UUID): FeatureValues {
@@ -317,10 +315,7 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
     if (!created) {
       if (env.environment.version >= oldEnv.environment.environment.version) {
         log.trace("environment {} is same version or newer (incoming {}, old {}), storing", envId, env.environment.version, oldEnv.environment.environment.version)
-        gaugeFeaturesInCache.dec(oldEnv.featureCount.toDouble())
-        val newEnv = EnvironmentFeatures(env)
-        gaugeFeaturesInCache.inc(newEnv.featureCount.toDouble())
-        environmentCache.put(envId, newEnv)
+        environmentCache.put(envId, EnvironmentFeatures(env))
       } else if (log.isTraceEnabled) {
         log.trace(
           "received old update to environment {} (current {} vs incoming {}) - ignoring",
