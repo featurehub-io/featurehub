@@ -65,6 +65,11 @@ import java.util.Properties;
  * @see <a href="https://cwiki.apache.org/confluence/display/MAVENOLD/Versioning">"Versioning" on Maven Wiki</a>
  */
 
+/**
+ * @deprecated no longer used by the matchers, which follow SemVer 2.0.0 ({@link SemanticVersion}); Maven
+ * ordering is not SemVer precedence (it knows qualifiers such as "alpha" and "sp", and 1.0 equals 1).
+ */
+@Deprecated
 public class SemanticVersionComparable implements Comparable<SemanticVersionComparable> {
 
   private static final int MAX_INTITEM_LENGTH = 9;

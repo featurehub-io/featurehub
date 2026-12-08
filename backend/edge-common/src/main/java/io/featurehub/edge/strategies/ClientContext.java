@@ -19,13 +19,18 @@ import java.util.Map;
 public class ClientContext {
   public Map<String, List<String>> attributes = new HashMap<>();
   public static final String USERKEY = "userkey";
-  public static final String SESSIONKEY = "sessionkey";
+  /** the SDKs send the session key as "session" (StrategyAttributeWellKnownNames) */
+  public static final String SESSIONKEY = "session";
   public final boolean isClientEvaluation;
 
   public ClientContext(boolean isClientEvaluation) {
     this.isClientEvaluation = isClientEvaluation;
   }
 
+  /**
+   * rollout-strategies spec, inputs.context.default_percentage_key: the session if there is one, else the
+   * user key; a list is its values joined with ",". Null if neither is set, or it is empty.
+   */
   String defaultPercentageKey() {
     List<String> uKey = attributes.get(SESSIONKEY);
 
@@ -33,7 +38,9 @@ public class ClientContext {
       uKey = attributes.get(USERKEY);
     }
 
-    return (uKey == null || uKey.isEmpty()) ? null : uKey.get(0);
+    String key = uKey == null ? null : String.join(",", uKey);
+
+    return (key == null || key.isEmpty()) ? null : key;
   }
 
   public static ClientContext decode(List<String> headers, List<KeyParts> apiKeys) {
