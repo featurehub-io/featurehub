@@ -226,9 +226,13 @@ class EnvironmentSqlApi @Inject constructor(
   override fun getEnvironmentsUserCanAccess(appId: UUID, person: UUID): List<UUID>? {
     if (convertUtils.personIsSuperAdmin(person) || convertUtils.isPersonApplicationAdmin(person, appId)) return listOf()
 
+    // a deleted group is only archived, and keeps its members and permissions, so it must be skipped
     val envs = QDbEnvironment()
       .select(QDbEnvironment.Alias.id)
-      .parentApplication.id.eq(appId).groupRolesAcl.group.groupMembers.person.id.eq(person).findList()
+      .parentApplication.id.eq(appId)
+      .groupRolesAcl.group.whenArchived.isNull
+      .groupRolesAcl.group.groupMembers.person.id.eq(person)
+      .findList()
 
     return if (envs.isEmpty()) null else envs.map { it.id }
   }
