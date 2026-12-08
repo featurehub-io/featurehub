@@ -10,14 +10,19 @@ import io.featurehub.dacha.model.CacheRolloutStrategyAttribute
 import io.featurehub.dacha.model.DachaKeyDetailsResponse
 import io.featurehub.dacha.model.DachaPermissionResponse
 import io.featurehub.db.model.DbApplicationFeature
+import io.featurehub.db.model.DbEnvironment
 import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.DbPortfolioStrategyForFeatureValue
 import io.featurehub.db.model.DbStrategyForFeatureValue
+import io.featurehub.db.model.query.QDbApplication
 import io.featurehub.db.model.query.QDbApplicationFeature
+import io.featurehub.db.model.query.QDbEnvironment
+import io.featurehub.db.model.query.QDbPortfolio
 import io.featurehub.db.model.query.QDbApplicationRolloutStrategy
 import io.featurehub.db.model.query.QDbFeatureValue
 import io.featurehub.db.model.query.QDbPortfolioRolloutStrategy
 import io.featurehub.db.model.query.QDbPortfolioStrategyForFeatureValue
+import io.featurehub.db.model.query.QDbServiceAccount
 import io.featurehub.db.model.query.QDbServiceAccountEnvironment
 import io.featurehub.db.model.query.QDbStrategyForFeatureValue
 import io.featurehub.db.publish.CacheSourceFeatureGroupApi
@@ -40,11 +45,6 @@ class DbDachaSqlApi(private val cacheSourceFeatureGroup: CacheSourceFeatureGroup
                     private val conversions: Conversions) : DachaApiKeyService {
   private val log: Logger = LoggerFactory.getLogger(DbDachaSqlApi::class.java)
 
-  // these are not actually required because the stats API isn't used, so we make them up
-  private val fakeApplicationId = UUID.randomUUID()
-  private val fakePortfolioId = UUID.randomUUID()
-  private val fakeOrganisationId = UUID.randomUUID()
-
   @Transactional(readOnly = true)
   override fun getApiKeyDetails(eId: UUID, serviceAccountKey: String, excludeRetired: Boolean?): DachaKeyDetailsResponse? {
     val saEnv = findMatch(
@@ -58,6 +58,7 @@ class DbDachaSqlApi(private val cacheSourceFeatureGroup: CacheSourceFeatureGroup
     }
 
     val allowedFeatureProperties = conversions.splitEnvironmentRoles(saEnv.permissions).contains(RoleType.EXTENDED_DATA)
+    val application = saEnv.environment.parentApplication
 
     // the features may not have values, so we have to get them separate from finding the
     // values. We may not get all the values because the features have been filtered
@@ -109,11 +110,13 @@ class DbDachaSqlApi(private val cacheSourceFeatureGroup: CacheSourceFeatureGroup
     return try {
       val response = DachaKeyDetailsResponse()
         .serviceKeyId(saEnv.serviceAccount.id)
-        .applicationId(fakeApplicationId)
-        .portfolioId(fakePortfolioId)
-        .organizationId(fakeOrganisationId)
+        .applicationId(application.id)
+        .portfolioId(application.portfolio.id)
+        .organizationId(application.portfolio.organization.id)
+        .environmentInfo(environmentInfo(saEnv.environment))
         .extendedDataAllowed(allowedFeatureProperties)
-        .features(features.filter { featureValues[it.key]?.retired != true }
+        // as Dacha2 does: retired values are left out only when asked
+        .features(features.filter { excludeRetired != true || featureValues[it.key]?.retired != true }
           .map { toFeatureValueCacheItem(it, featureValues[it.key], fgStrategies[it.id], allowedFeatureProperties) }.filterNotNull())
 
       response.etag = etagCalculator(response) + (if (allowedFeatureProperties) "1" else "0")
@@ -130,7 +133,11 @@ class DbDachaSqlApi(private val cacheSourceFeatureGroup: CacheSourceFeatureGroup
     serviceAccountKey: String
   ): QDbServiceAccountEnvironment {
     val q = QDbServiceAccountEnvironment()
-      .select(QDbServiceAccountEnvironment.Alias.serviceAccount.id, QDbServiceAccountEnvironment.Alias.environment.parentApplication.id)
+      .select(QDbServiceAccountEnvironment.Alias.permissions)
+      .serviceAccount.fetch(QDbServiceAccount.Alias.id)
+      .environment.fetch(QDbEnvironment.Alias.userEnvironmentInfo, QDbEnvironment.Alias.managementEnvironmentInfo)
+      .environment.parentApplication.fetch(QDbApplication.Alias.id)
+      .environment.parentApplication.portfolio.fetch(QDbPortfolio.Alias.id, QDbPortfolio.Alias.organization.id)
       .serviceAccount.featureFilters.fetch()
       .environment.whenUnpublished.isNull
       .environment.whenArchived.isNull
@@ -172,6 +179,7 @@ class DbDachaSqlApi(private val cacheSourceFeatureGroup: CacheSourceFeatureGroup
       .locked(dbFeature.isLocked)
       .version(dbFeature.version!!)
       .id(dbFeature.id!!)
+      .retired(dbFeature.retired)
 
     // we haven't implemented shared rollout strategies so don't both to include those
     when (dbFeature.feature.valueType) {
@@ -194,10 +202,10 @@ class DbDachaSqlApi(private val cacheSourceFeatureGroup: CacheSourceFeatureGroup
   ): DachaPermissionResponse? {
     // we need to find the api key and its permissions first and foremost
     val sa = QDbServiceAccountEnvironment()
-      .select(
-        QDbServiceAccountEnvironment.Alias.serviceAccount.id,
-        QDbServiceAccountEnvironment.Alias.permissions,
-      )
+      .select(QDbServiceAccountEnvironment.Alias.permissions)
+      .serviceAccount.fetch(QDbServiceAccount.Alias.id)
+      .environment.fetch(QDbEnvironment.Alias.userEnvironmentInfo, QDbEnvironment.Alias.managementEnvironmentInfo)
+      .environment.parentApplication.portfolio.fetch(QDbPortfolio.Alias.id, QDbPortfolio.Alias.organization.id)
       .environment.id.eq(eId)
 
     val serviceAccount = if (serviceAccountKey.contains("*")) {
@@ -241,12 +249,23 @@ class DbDachaSqlApi(private val cacheSourceFeatureGroup: CacheSourceFeatureGroup
           .feature(cacheFeature)
           .value(featureValue)
       )
-      .roles(serviceAccount.permissions?.split(",")?.filterNot { it.isEmpty() }?.map { RoleType.valueOf(it) }
-        ?: listOf())
+      .roles(conversions.splitEnvironmentRoles(serviceAccount.permissions))
       .serviceKeyId(serviceAccount.serviceAccount.id)
       .applicationId(feature.parentApplication.id)
-      .portfolioId(fakePortfolioId)
-      .organizationId(fakeOrganisationId)
+      .portfolioId(serviceAccount.environment.parentApplication.portfolio.id)
+      .organizationId(serviceAccount.environment.parentApplication.portfolio.organization.id)
+      .environmentInfo(environmentInfo(serviceAccount.environment))
+  }
+
+  /**
+   * The environment's info as Dacha gets it from MR (DbCacheSource): the user's, with the management info over it.
+   * Edge reads pollInterval, cacheControl and mgmt.cacheControl from it.
+   */
+  private fun environmentInfo(environment: DbEnvironment): Map<String, String> {
+    val info = mutableMapOf<String, String>()
+    environment.userEnvironmentInfo?.let { info.putAll(it) }
+    environment.managementEnvironmentInfo?.let { info.putAll(it) }
+    return info
   }
 
   companion object {
