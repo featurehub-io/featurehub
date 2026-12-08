@@ -40,6 +40,10 @@ the strategy will be ignored. There is no limit on how many rules you can apply.
 compared as a whole: `languages` equals `english` matches the user above because one of their languages is
 `english`. With `not equals` this means a user matches as long as one of their values is not in the rule:
 `languages` not equals `english` still matches the user above, because of `italian`.
++
+With server evaluated API keys, the SDK sends the context to Edge as text in which a comma separates a list's
+values, so *a value with a comma in it is split at the comma*. A user value of `Smith, Jane` is not matched as
+`Smith, Jane`, and `1,000` is matched as `1` and not as one thousand. Avoid commas in values you target with rules.
 * *An attribute the user doesn't have never matches*, whatever the condition, `not equals` and
 `excludes substring` included. A rule `country` not equals `Australia` does not match a user whose context has no
 country. An empty list doesn't match either. The one exception is dates: see <<Date>> and <<Date-time>>.
@@ -57,9 +61,9 @@ that can match. The others would always be false, so a rule using one would swit
 |equals |Yes |Yes |Yes |Yes |Yes |Yes |Yes
 |not equals |Yes |Yes |Yes |Yes |Yes |Yes |Yes
 |greater, greater or equals, less, less or equals |Yes |Yes |No |Yes |Yes |Yes |No
-|starts with, ends with |Yes |No |No |No |Yes |Yes |No
-|includes substring, excludes substring |Yes |No |No |Not yet (see <<Semantic version>>) |Yes |Yes |Yes (address blocks)
-|regex |Yes |No |No |No |Yes |Yes |No
+|starts with, ends with |Yes |No |No |No |Same as equals |Same as equals |No
+|includes substring, excludes substring |Yes |No |No |Not yet (see <<Semantic version>>) |Same as equals, not equals |Same as equals, not equals |Yes (address blocks)
+|regex |Yes |No |No |No |Same as equals |Same as equals |No
 |===
 
 Why the gaps:
@@ -72,8 +76,11 @@ with `1.1`.
 * *IP addresses* are matched against address blocks; one address isn't greater or less than another in any useful
 way.
 * *Dates and date-times* are compared in their international text form, `2027-03-01` or `2027-03-01T09:00:00Z`.
-In that form, comparing the text gives the right date order, and text conditions are useful too: `starts with`
-`2027-03` matches any day in March 2027.
+In that form, comparing the text gives the right date order. But every rule value must be a whole date or
+date-time, whatever the condition: a strategy with a value such as `2027-03` or `-12-25$` can't be saved. With a
+whole value, the text conditions work the same as `equals` (or `not equals`, for `excludes substring`). To match
+a range of dates, such as March 2027, use two rules on the same attribute: `greater or equals` `2027-03-01` and
+`less or equals` `2027-03-31`.
 
 If a strategy was saved with a combination that can never match, perhaps before the admin app stopped offering it,
 the admin app shows a warning beside it in the strategy lists and explains the problem when you open it. You can't
@@ -195,14 +202,16 @@ Regular expressions are JavaScript (ECMAScript) regular expressions.
 
 A user's number can be a number in the context, or text that is exactly a decimal number: an optional `+` or `-`,
 digits, and optionally a decimal point followed by more digits. Anything else is not a number and never matches:
-`1e3`, `0x10`, `1,000`, `.5`, `5.`, `12abc`, or a number with spaces around it.
+`1e3`, `0x10`, `1,000`, `.5`, `5.`, `12abc`, or a number with spaces around it. (With a server evaluated API key,
+`1,000` is split at the comma before it is matched: see <<How a rule matches>>.)
 
 [cols="2,2,2,1,4",options="header"]
 |===
 |Condition |Rule values |User's value |Matches? |Why
 |equals |`2.5` |`2.50` |Yes |They are the same number.
 |equals |`1` |`1.0` |Yes |They are the same number.
-|equals |`1000` |`1,000` |No |`1,000` is not a number.
+|equals |`1000` |`1,000` |No |`1,000` is not a number. With a server evaluated API key it is split at the comma, and `1` is not 1000 either.
+|not equals |`1000` |`1,000` |Yes, with a server evaluated API key |It is split at the comma, and `1` is not 1000. With a client evaluated key, `1,000` is not a number and the rule doesn't match.
 |equals |`1000` |`1e3` |No |Exponents are not accepted.
 |not equals |`1`, `2` |`3` |Yes |It is none of the values.
 |not equals |`1`, `2` |`abc` |No |`abc` is not a number, so the rule can't match.
@@ -272,8 +281,8 @@ from, or until, a date without the SDK doing anything.
 |equals |`2027-03-01` |`2027-03-02T08:00:00+10:00` |Yes |In UTC that is 22:00 on 1 March.
 |greater or equals |`2027-01-01` |_not set_ |From 1 January 2027 |Today's date (UTC) is used.
 |less |`2027-01-01` |`2026-12-31` |Yes |
-|starts with |`2027-03` |`2027-03-15` |Yes |Any day in March 2027.
-|regex |`-12-25$` |`2026-12-25` |Yes |Christmas Day in any year.
+|less or equals |`2027-03-31` |`2027-03-15` |Yes |With a second rule, greater or equals `2027-03-01`, this matches any day in March 2027.
+|starts with |`2027-03-01` |`2027-03-01` |Yes |With a whole date, `starts with` is the same as `equals`.
 |equals |`2027-03-01` |`01/03/2027` |No |Not an international date.
 |===
 
@@ -293,7 +302,7 @@ If the user's context doesn't have the attribute, *the current time (UTC)* is us
 |equals |`2027-01-01T09:00:00Z` |`2027-01-01T09:00:00.750Z` |Yes |Fractions of a second are ignored.
 |equals |`2027-01-01T09:00:00Z` |`2027-01-01T09:00:00` |Yes |No timezone means UTC.
 |less |`2027-01-01T00:00:00Z` |`2026-12-31T23:59:59Z` |Yes |
-|starts with |`2027-01-01T09` |`2027-01-01T09:45:00Z` |Yes |Any time in that hour (UTC).
+|less |`2027-01-01T10:00:00+01:00` |`2027-01-01T08:59:59Z` |Yes |Rule values are converted to UTC too: this one is 09:00 UTC.
 |equals |`2027-01-01T09:00:00Z` |`2027-01-01 09:00:00Z` |No |A space instead of `T` is not an international date-time.
 |===
 
