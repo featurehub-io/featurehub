@@ -26,8 +26,10 @@ class MetricLogEnhancer : JsonLogEnhancer {
     log: MutableMap<String, Any>,
     alreadyEncodedJsonObjects: MutableList<String>
   ) {
-    if (log["priority"] != null) {
-      level(log["priority"].toString().lowercase()).inc()
+    // ConnectJsonLayout writes the level as "priority" in the standard format and as "severity" in the google format
+    val logLevel = log["priority"] ?: log["severity"]
+    if (logLevel != null) {
+      level(logLevel.toString().lowercase()).inc()
     }
   }
 
