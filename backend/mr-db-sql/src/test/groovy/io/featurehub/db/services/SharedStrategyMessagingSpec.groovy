@@ -1,0 +1,225 @@
+package io.featurehub.db.services
+
+import io.featurehub.db.api.Opts
+import io.featurehub.db.api.PersonFeaturePermission
+import io.featurehub.db.api.FeatureMessagingOperation
+import io.featurehub.db.messaging.FeatureMessagingParameter
+import io.featurehub.db.messaging.FeatureMessagingPublisher
+import io.featurehub.db.model.DbStrategyForFeatureValue
+import io.featurehub.db.model.DbPortfolioStrategyForFeatureValue
+import io.featurehub.db.model.DbApplicationRolloutStrategy
+import io.featurehub.db.model.DbPortfolioRolloutStrategy
+import io.featurehub.db.publish.CacheSourceFeatureGroupApi
+import io.featurehub.mr.events.common.CacheSource
+import io.featurehub.mr.model.ApplicationRoleType
+import io.featurehub.mr.model.CreateApplicationRolloutStrategy
+import io.featurehub.mr.model.CreateFeature
+import io.featurehub.mr.model.CreatePortfolioRolloutStrategy
+import io.featurehub.mr.model.FeatureValue
+import io.featurehub.mr.model.FeatureValueType
+import io.featurehub.mr.model.RoleType
+import io.featurehub.mr.model.RolloutStrategyInstance
+
+/**
+ * What a save does with shared (application and portfolio) strategies, and what it tells webhooks about it.
+ */
+class SharedStrategyMessagingSpec extends Base3Spec {
+  ApplicationRolloutStrategySqlApi applicationStrategies
+  PortfolioRolloutStrategySqlApi portfolioStrategies
+  FeatureMessagingPublisher messaging
+  List<FeatureMessagingParameter> messages
+  UUID envId // env1, the environment every test saves to
+
+  def setup() {
+    cacheSource = Mock(CacheSource)
+    messages = []
+    messaging = Mock(FeatureMessagingPublisher) {
+      publish(_, _) >> { FeatureMessagingParameter p, UUID orgId -> messages << p }
+    }
+    def internal = new InternalFeatureSqlApi(convertUtils, cacheSource, messaging)
+    applicationStrategies = new ApplicationRolloutStrategySqlApi(convertUtils, internal)
+    portfolioStrategies = new PortfolioRolloutStrategySqlApi(convertUtils, internal)
+    featureSqlApi = new FeatureSqlApi(convertUtils, rsValidator, Mock(CacheSourceFeatureGroupApi),
+      new UpdateFeatureApiImpl(convertUtils, cacheSource, messaging))
+    envId = env1.id
+  }
+
+  // Groovy reads InternalFeatureApi.Companion as the nested class, not the companion object
+  static final def companion = InternalFeatureApi.getField('Companion').get(null)
+
+  static Integer reported(def sharedStrategy) {
+    return companion.toRolloutStrategy(sharedStrategy).percentage
+  }
+
+  PersonFeaturePermission all() {
+    return new PersonFeaturePermission.Builder().person(superPerson)
+      .roles(RoleType.values().toList().toSet())
+      .appRoles(ApplicationRoleType.values().toList().toSet())
+      .build()
+  }
+
+  // a boolean feature is given a value in each environment when it is created, other types are not
+  String createFeature(FeatureValueType type = FeatureValueType.BOOLEAN) {
+    def cFeature = new CreateFeature().name(ranName()).key(ranName()).valueType(type).description(ranName())
+    applicationSqlApi.createApplicationFeature(app1.id, cFeature, superPerson, Opts.empty())
+    return cFeature.key
+  }
+
+  UUID createStrategy(String kind, Integer percentage = null) {
+    if (kind == 'application') {
+      return applicationStrategies.createStrategy(app1.id, new CreateApplicationRolloutStrategy().name(ranName()).percentage(percentage),
+        superPerson.id.id, Opts.empty()).id
+    }
+    return portfolioStrategies.createStrategy(portfolio.id, new CreatePortfolioRolloutStrategy().name(ranName()).percentage(percentage),
+      superPerson.id.id, Opts.empty()).id
+  }
+
+  void archive(String kind, UUID strategyId) {
+    if (kind == 'application') {
+      applicationStrategies.archiveStrategy(app1.id, strategyId, superPerson.id.id)
+    } else {
+      portfolioStrategies.archiveStrategy(portfolio.id, strategyId, superPerson.id.id)
+    }
+  }
+
+  FeatureValue withStrategy(FeatureValue fv, String kind, UUID strategyId, Integer percentageOverride = null) {
+    def rsi = new RolloutStrategyInstance().strategyId(strategyId).value(true).percentageOverride(percentageOverride)
+    if (kind == 'application') {
+      fv.addRolloutStrategyInstancesItem(rsi)
+    } else {
+      fv.addPortfolioStrategyInstancesItem(rsi)
+    }
+    return fv
+  }
+
+  FeatureValue currentValue(String key) {
+    return featureSqlApi.getFeatureValueForEnvironment(envId, key, Opts.empty())
+  }
+
+  // creating a feature gives it a value in each environment
+  FeatureValue firstSave(String key) {
+    featureSqlApi.updateFeatureValueForEnvironment(envId, key, currentValue(key).value(false).locked(false), all())
+    return currentValue(key)
+  }
+
+  // a string feature with no value yet, so the next save takes the path that creates one
+  String featureWithNoValue() {
+    def key = createFeature(FeatureValueType.STRING)
+    assert currentValue(key) == null
+    return key
+  }
+
+  FeatureValue newValue(String key) {
+    return new FeatureValue().key(key).value('kwong pastry').locked(false)
+  }
+
+  List attachedTo(String key, String kind) {
+    def dbFv = Finder.findFeatureValue(envId, key)
+    return kind == 'application' ? dbFv.sharedRolloutStrategies : dbFv.sharedPortfolioRolloutStrategies
+  }
+
+  def "a save from a page loaded before a #kind strategy was archived does not attach it again (#when)"() {
+    given:
+      def key = existing ? createFeature() : featureWithNoValue()
+      def strategyId = createStrategy(kind)
+      FeatureValue fv = existing ? firstSave(key) : newValue(key)
+    and: "the strategy is archived after the page loaded"
+      archive(kind, strategyId)
+    when: "the page saves, with the archived strategy added"
+      featureSqlApi.updateFeatureValueForEnvironment(envId, key, withStrategy(fv, kind, strategyId).value(saved), all())
+    then:
+      attachedTo(key, kind).isEmpty()
+      currentValue(key).value == saved
+    where:
+      kind          | existing
+      'application' | true
+      'application' | false
+      'portfolio'   | true
+      'portfolio'   | false
+      when = existing ? 'updating a value' : 'creating a value'
+      saved = existing ? true : 'orm'
+  }
+
+  def "a #kind strategy that isn't archived is still attached"() {
+    given:
+      def key = createFeature()
+      def strategyId = createStrategy(kind)
+      def fv = firstSave(key)
+    when:
+      featureSqlApi.updateFeatureValueForEnvironment(envId, key, withStrategy(fv, kind, strategyId), all())
+    then:
+      attachedTo(key, kind).size() == 1
+    where:
+      kind << ['application', 'portfolio']
+  }
+
+  def "a shared strategy attached with a percentage override is reported with that percentage"() {
+    given:
+      def appStrategy = db.find(DbApplicationRolloutStrategy, createStrategy('application', 20))
+      def portStrategy = db.find(DbPortfolioRolloutStrategy, createStrategy('portfolio', 20))
+    expect:
+      reported(new DbStrategyForFeatureValue.Builder().rolloutStrategy(appStrategy).value('true').percentageOverride(40).build()) == 40
+      reported(new DbStrategyForFeatureValue.Builder().rolloutStrategy(appStrategy).value('true').build()) == 20
+      reported(new DbPortfolioStrategyForFeatureValue.Builder().rolloutStrategy(portStrategy).value('true').percentageOverride(40).build()) == 40
+      reported(new DbPortfolioStrategyForFeatureValue.Builder().rolloutStrategy(portStrategy).value('true').build()) == 20
+  }
+
+  def "the webhook for a new value with an overridden #kind strategy carries the override"() {
+    given:
+      def key = featureWithNoValue()
+      def strategyId = createStrategy(kind, 20)
+    when:
+      featureSqlApi.updateFeatureValueForEnvironment(envId, key,
+        withStrategy(newValue(key), kind, strategyId, 40), all())
+    then:
+      def created = messages.find { it.operation == FeatureMessagingOperation.CREATE }
+      def updates = kind == 'application' ? created.applicationStrategyUpdates : created.portfolioStrategyUpdates
+      updates.updated*.new*.percentage == [40]
+    where:
+      kind << ['application', 'portfolio']
+  }
+
+  def "an update's webhook has the new version as current and the one it replaced as previous"() {
+    given:
+      def key = createFeature()
+      def fv = firstSave(key)
+      def before = Finder.findFeatureValue(envId, key).version
+      messages.clear()
+    when:
+      featureSqlApi.updateFeatureValueForEnvironment(envId, key, fv.value(true), all())
+    then:
+      def after = Finder.findFeatureValue(envId, key).version
+      after == before + 1
+      messages.size() == 1
+      messages[0].versionUpdate.updated == after
+      messages[0].versionUpdate.previous == before
+  }
+
+  def "a new value's webhook has the saved version as current"() {
+    given:
+      def key = featureWithNoValue()
+    when:
+      featureSqlApi.updateFeatureValueForEnvironment(envId, key, newValue(key), all())
+    then:
+      def created = messages.find { it.operation == FeatureMessagingOperation.CREATE }
+      created.versionUpdate.updated == Finder.findFeatureValue(envId, key).version
+      created.versionUpdate.previous == null
+  }
+
+  def "archiving a strategy detaches it, and that webhook has the new version as current"() {
+    given:
+      def key = createFeature()
+      def strategyId = createStrategy('application')
+      featureSqlApi.updateFeatureValueForEnvironment(envId, key, withStrategy(firstSave(key), 'application', strategyId), all())
+      def before = Finder.findFeatureValue(envId, key).version
+      messages.clear()
+    when:
+      archive('application', strategyId)
+    then:
+      def after = Finder.findFeatureValue(envId, key).version
+      after > before
+      messages.size() == 1
+      messages[0].versionUpdate.updated == after
+      messages[0].versionUpdate.previous == after - 1
+  }
+}
