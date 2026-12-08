@@ -49,13 +49,15 @@ class ServiceAccountResource @Inject constructor(
 
   override fun deleteServiceAccount(id: UUID, securityContext: SecurityContext?): Boolean {
     val person = authManager.from(securityContext)
-    if (authManager.isPortfolioAdmin(id, person) || authManager.isOrgAdmin(person)) {
-      if (serviceAccountApi.delete(person, id)) {
-        return true
-      }
-      throw NotFoundException()
+    // id is the service account's id: the admin check is on the portfolio it belongs to
+    val info = serviceAccountApi[id, Opts.empty()] ?: throw NotFoundException()
+    if (!authManager.isPortfolioAdmin(info.portfolioId, person) && !authManager.isOrgAdmin(person)) {
+      throw ForbiddenException()
     }
-    throw ForbiddenException()
+    if (serviceAccountApi.delete(person, id)) {
+      return true
+    }
+    throw NotFoundException()
   }
 
   override fun getServiceAccount(
