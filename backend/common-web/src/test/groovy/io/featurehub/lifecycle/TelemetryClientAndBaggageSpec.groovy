@@ -63,6 +63,19 @@ class TelemetryClientAndBaggageSpec extends Specification {
       span.attributes.asMap().find { it.key.key == 'HTTP_HOST' }.value == 'dacha2'
   }
 
+  def "a span is named after the host even when it isn't a valid RFC 2396 host: #uri"() {
+    expect:
+      TelemetryInvocationInterceptor.clientSpanName('GET', URI.create(uri)) == name
+    where:
+      uri                                             || name
+      'http://dacha2:8600/v2/x'                       || 'GET dacha2'
+      'http://featurehub_dacha2:8600/v2/x'            || 'GET featurehub_dacha2'
+      'http://ling:secret@featurehub_dacha2:8600/v2/x' || 'GET featurehub_dacha2'
+      'http://featurehub_dacha2/v2/x'                 || 'GET featurehub_dacha2'
+      'http://[::1]:8600/v2/x'                        || 'GET [::1]'
+      '/relative/path'                                || 'GET'
+  }
+
   def "addBaggageToCurrentContext returns a context holding the baggage"() {
     given:
       def checker = new OpenTelemetryBaggageChecker()
@@ -83,6 +96,18 @@ class TelemetryClientAndBaggageSpec extends Specification {
       MDC.get('x-fh-reqid') == 'chago'
       Baggage.fromContext(ctx).getEntryValue('x-fh-uid') == 'lingling'
       Baggage.fromContext(ctx).getEntryValue('x-fh-reqid') == 'chago'
+  }
+
+  def "splitAndAddMDC decodes values, which may contain '='"() {
+    given:
+      def checker = new OpenTelemetryBaggageChecker()
+    when:
+      def ctx = checker.splitAndAddMDC('x-fh-uid=' + URLEncoder.encode('kwong pastry & char-siu', 'UTF-8') + ',x-fh-reqid=a=b,x-fh-raw=100%')
+    then:
+      MDC.get('x-fh-uid') == 'kwong pastry & char-siu'
+      MDC.get('x-fh-reqid') == 'a=b'
+      MDC.get('x-fh-raw') == '100%'
+      Baggage.fromContext(ctx).getEntryValue('x-fh-reqid') == 'a=b'
   }
 
   def "splitAndAddMDC keeps the baggage that is already current"() {

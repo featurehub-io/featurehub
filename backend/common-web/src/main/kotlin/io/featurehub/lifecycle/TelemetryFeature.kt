@@ -104,7 +104,7 @@ class TelemetryInvocationInterceptor @Inject constructor(
 
     span.setAttribute("HTTP_METHOD", request.method)
     span.setAttribute("HTTP_SCHEME", request.uri.scheme)
-    span.setAttribute("HTTP_HOST", request.uri.host)
+    clientHost(request.uri)?.let { span.setAttribute("HTTP_HOST", it) }
 
     request.setProperty("span", span)
     request.setProperty("scope", scope)
@@ -128,8 +128,24 @@ class TelemetryInvocationInterceptor @Inject constructor(
   }
 
   companion object {
+    @JvmStatic
     fun clientSpanName(method: String, uri: java.net.URI): String {
-      return if (uri.host == null) method else "$method ${uri.host}"
+      val host = clientHost(uri)
+      return if (host == null) method else "$method $host"
+    }
+
+    /**
+     * The host a request goes to. URI.getHost() is null for names that aren't valid RFC 2396 hosts, such as
+     * docker/compose service names with an underscore (featurehub_dacha2), so then it is taken from the authority,
+     * without any user info or port.
+     */
+    @JvmStatic
+    fun clientHost(uri: java.net.URI): String? {
+      uri.host?.let { return it }
+
+      val authority = uri.rawAuthority?.substringAfterLast('@') ?: return null
+      val host = if (authority.startsWith("[")) authority.substringBefore(']') + "]" else authority.substringBefore(':')
+      return host.ifEmpty { null }
     }
   }
 }
@@ -264,7 +280,12 @@ interface BaggageChecker {
 
   /**
    * Adds the comma separated key=value pairs in the line to the current baggage, puts the result in the MDC, and
-   * returns the current context with that baggage (see addBaggageToCurrentContext).
+   * returns the current context with that baggage (see addBaggageToCurrentContext). Values are URL decoded, as
+   * JaxRsContainerRequestMap encodes them, and may contain '='.
+   *
+   * Nothing takes the entries out of the MDC again: Jersey's request threads clear it for each request, but a caller
+   * on any other thread (an executor, a message listener) must clear it when it is done, or later log lines on that
+   * thread will carry them.
    */
   fun splitAndAddMDC(line: String): Context
 }
@@ -291,9 +312,9 @@ class OpenTelemetryBaggageChecker : BaggageChecker {
     val builder = Baggage.current().toBuilder()
 
     line.split(",").forEach { b ->
-      val parts = b.split("=")
-      if (parts.size == 2) {
-        builder.put(parts[0].trim(), parts[1].trim())
+      val parts = b.split("=", limit = 2)
+      if (parts.size == 2 && parts[0].isNotBlank()) {
+        builder.put(parts[0].trim(), urlDecoded(parts[1].trim()))
       }
     }
 
@@ -302,6 +323,15 @@ class OpenTelemetryBaggageChecker : BaggageChecker {
     baggage.forEach { k, v -> MDC.put(k, v.value) }
 
     return baggage.storeInContext(Context.current())
+  }
+}
+
+// the inverse of the URLEncoder.encode that JaxRsContainerRequestMap uses; a value that wasn't encoded is kept as is
+private fun urlDecoded(value: String): String {
+  return try {
+    java.net.URLDecoder.decode(value, StandardCharsets.UTF_8)
+  } catch (e: IllegalArgumentException) {
+    value
   }
 }
 
