@@ -87,7 +87,9 @@ class FeatureSqlApi @Inject constructor(
       rolloutStrategyValidator.validateStrategies(
         dbFeatureValue.feature.valueType,
         featureValue.rolloutStrategies ?: listOf(),
-        featureValue.rolloutStrategyInstances ?: listOf()
+        featureValue.rolloutStrategyInstances ?: listOf(),
+        null,
+        dbFeatureValue.rolloutStrategies
       ).hasFailedValidation()
 
       // this is an update not a create, environment + app-feature key exists
@@ -198,12 +200,14 @@ class FeatureSqlApi @Inject constructor(
 
     // ensure the strategies are valid from a conceptual perspective
     val failure = RolloutStrategyValidator.ValidationFailure()
+    val existingByKey = existingValues.associateBy { it.feature.key }
     for (fv in featureValues) {
       val feat = validFeatureKeys[fv.key] ?: throw FeatureApi.NoSuchFeature()
 
       rolloutStrategyValidator.validateStrategies(
         feat.valueType,
-        fv.rolloutStrategies ?: listOf(), fv.rolloutStrategyInstances ?: listOf(), failure
+        fv.rolloutStrategies ?: listOf(), fv.rolloutStrategyInstances ?: listOf(), failure,
+        existingByKey[fv.key]?.rolloutStrategies ?: listOf()
       )
     }
     failure.hasFailedValidation()
@@ -408,7 +412,8 @@ class FeatureSqlApi @Inject constructor(
       rolloutStrategyValidator.validateStrategies(
         result.feature.valueType,
         fv.rolloutStrategies ?: listOf(),
-        fv.rolloutStrategyInstances ?: listOf(), failure
+        fv.rolloutStrategyInstances ?: listOf(), failure,
+        result.envIdToDbFeatureValue[envId]?.rolloutStrategies ?: listOf()
       )
     }
 

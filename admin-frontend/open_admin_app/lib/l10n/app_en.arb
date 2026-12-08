@@ -1965,7 +1965,7 @@
   "strategyAttrValNotDateTime": "Please provide a valid date and time in YYYY-MM-DDTHH:MM:SS format",
   "@strategyAttrValNotDateTime": { "description": "Validation: attribute value is not a valid datetime" },
 
-  "strategyAttrValNotCidr": "Please provide a valid IP or CIDR address",
+  "strategyAttrValNotCidr": "Please provide a valid IPv4 address or CIDR block (IPv6 addresses never match)",
   "@strategyAttrValNotCidr": { "description": "Validation: attribute value is not a valid IP/CIDR" },
 
   "strategyAttrUnknownFailure": "There was an unknown strategy validation error",

@@ -630,7 +630,7 @@
   "strategyAttrValNotNumber": "请提供有效的数字",
   "strategyAttrValNotDate": "请提供 YYYY-MM-DD 格式的有效日期",
   "strategyAttrValNotDateTime": "请提供 YYYY-MM-DDTHH:MM:SS 格式的有效日期时间",
-  "strategyAttrValNotCidr": "请提供有效的 IP 或 CIDR 地址",
+  "strategyAttrValNotCidr": "请提供有效的 IPv4 地址或 CIDR 地址块（IPv6 地址永远不会匹配）",
   "strategyAttrUnknownFailure": "出现未知策略验证错误",
 
   "strategyDefault": "默认",

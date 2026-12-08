@@ -1937,7 +1937,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get strategyAttrValNotDateTime => '请提供 YYYY-MM-DDTHH:MM:SS 格式的有效日期时间';
 
   @override
-  String get strategyAttrValNotCidr => '请提供有效的 IP 或 CIDR 地址';
+  String get strategyAttrValNotCidr => '请提供有效的 IPv4 地址或 CIDR 地址块（IPv6 地址永远不会匹配）';
 
   @override
   String get strategyAttrUnknownFailure => '出现未知策略验证错误';

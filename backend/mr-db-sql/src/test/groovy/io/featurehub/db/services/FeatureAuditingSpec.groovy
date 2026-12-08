@@ -57,6 +57,7 @@ class FeatureAuditingSpec extends Base2Spec {
     rsValidator = Mock()
     internalPersonApi = new PersonSqlApi(db, convertUtils, archiveStrategy, groupSqlApi)
     rsValidator.validateStrategies(_, _, _) >> new RolloutStrategyValidator.ValidationFailure()
+    rsValidator.validateStrategies(_, _, _, _, _) >> new RolloutStrategyValidator.ValidationFailure()
     rsValidator.validateStrategies(_, _, _, _) >> new RolloutStrategyValidator.ValidationFailure()
     ThreadLocalConfigurationSource.createContext(['auditing.enable': 'true'])
     featureMessagingCloudEventPublisher = Mock()

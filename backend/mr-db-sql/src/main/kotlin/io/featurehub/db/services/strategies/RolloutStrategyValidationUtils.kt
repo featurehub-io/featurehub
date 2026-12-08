@@ -18,16 +18,18 @@ class RolloutStrategyValidationUtils : RolloutStrategyValidator {
     customStrategies: List<RolloutStrategy>,
     sharedStrategies: List<RolloutStrategyInstance>
   ): RolloutStrategyValidator.ValidationFailure {
-    return validateStrategies(featureValueType, customStrategies, sharedStrategies, null)
+    return validateStrategies(featureValueType, customStrategies, sharedStrategies, null, listOf())
   }
 
   override fun validateStrategies(
     featureValueType: FeatureValueType?,
     customStrategies: List<RolloutStrategy>,
     sharedStrategies: List<RolloutStrategyInstance>,
-    failure: RolloutStrategyValidator.ValidationFailure?
+    failure: RolloutStrategyValidator.ValidationFailure?,
+    persisted: List<RolloutStrategy>
   ): RolloutStrategyValidator.ValidationFailure {
     val failures = failure ?: RolloutStrategyValidator.ValidationFailure()
+    val persistedAttributes = persisted.flatMap { it.attributes ?: listOf() }.filter { it.id != null }.associateBy { it.id }
     if (customStrategies.isEmpty() && sharedStrategies.isEmpty()) {
       return failures
     }
@@ -147,11 +149,23 @@ class RolloutStrategyValidationUtils : RolloutStrategyValidator {
           }
 
           // after the values are normalised above: the strategy is the key of its violations, so changing its values
-          // after adding one would lose it
-          if (conditionalNeverMatches(attr.type, attr.conditional)) {
+          // after adding one would lose it.
+          // A rule saved before the specification said it never matches is left alone: rejecting it would stop
+          // every later update of the feature value (its value, its lock) until someone rewrote the rule.
+          val saved = persistedAttributes[attr.id]?.takeIf { it.type == attr.type }
+
+          if (conditionalNeverMatches(attr.type, attr.conditional) && saved?.conditional != attr.conditional) {
             failures.add(
               RolloutStrategyViolation().violation(RolloutStrategyViolationType.ATTR_CONDITIONAL_NEVER_MATCHES)
                 .id(attr.id), rs
+            )
+          }
+
+          // the specification's IP_ADDRESS matcher is IPv4 only, so an IPv6 value never matches
+          if (attr.type == RolloutStrategyFieldType.IP_ADDRESS &&
+            attr.values?.any { v -> v != null && isIpv6(v) && saved?.values?.any { it?.toString() == v.toString() } != true } == true) {
+            failures.add(
+              RolloutStrategyViolation().violation(RolloutStrategyViolationType.ATTR_VAL_NOT_CIDR).id(attr.id), rs
             )
           }
         }
@@ -180,6 +194,11 @@ class RolloutStrategyValidationUtils : RolloutStrategyValidator {
     } catch (ignored: Exception) {
       true
     }
+  }
+
+  private fun isIpv6(n: Any): Boolean {
+    val input = n.toString()
+    return input.contains(":") && !notIpAddress(input)
   }
 
   private fun notSemanticVersion(n: Any): Boolean {
@@ -225,8 +244,8 @@ class RolloutStrategyValidationUtils : RolloutStrategyValidator {
     /**
      * The conditionals that can never match a value of each type, whatever the values: the rollout strategy
      * specification (featurehub-sdk-docs, specs/rollout-strategies.yaml 2.0.0, matchers) has them always evaluate
-     * to false, so a rule using one switches nothing on. STRING, DATE and DATETIME (which match as strings) can use
-     * every conditional.
+     * to false, so a rule using one switches nothing on. STRING, DATE and DATETIME can use every conditional: a date
+     * or date-time is normalised to UTC and then matched as a STRING (backend/sdk-strategy-matchers, from #1423).
      */
     private val neverMatches = mapOf(
       RolloutStrategyFieldType.BOOLEAN to RolloutStrategyAttributeConditional.entries.toSet() -

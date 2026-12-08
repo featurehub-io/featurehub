@@ -45,12 +45,14 @@ class FeatureUpdatesPublishingSpec extends Base2Spec {
     cacheSource = Mock()
     rsValidator = Mock()
     rsValidator.validateStrategies(_, _, _) >> new RolloutStrategyValidator.ValidationFailure()
+    rsValidator.validateStrategies(_, _, _, _, _) >> new RolloutStrategyValidator.ValidationFailure()
     rsValidator.validateStrategies(_, _, _, _) >> new RolloutStrategyValidator.ValidationFailure()
     ThreadLocalConfigurationSource.createContext(
       ['auditing.enable': 'true', 'messaging.publisher.thread-pool': "1"])
 
     rsv = Mock()
     rsv.validateStrategies(_, _, _) >> new RolloutStrategyValidator.ValidationFailure()
+    rsv.validateStrategies(_, _, _, _, _) >> new RolloutStrategyValidator.ValidationFailure()
     featureMessagingCloudEventPublisher = Mock()
 
     UpdateFeatureApi updateFeatureApi = new UpdateFeatureApiImpl(convertUtils, cacheSource, featureMessagingCloudEventPublisher)
