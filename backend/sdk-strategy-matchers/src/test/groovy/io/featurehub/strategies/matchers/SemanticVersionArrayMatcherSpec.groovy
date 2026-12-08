@@ -89,4 +89,20 @@ class SemanticVersionArrayMatcherSpec extends Specification {
       '1.2.3'         | RolloutStrategyAttributeConditional.STARTS_WITH    | ['1']                    || false
       '1.2.3'         | RolloutStrategyAttributeConditional.REGEX          | ['1']                    || false
   }
+  def "a very long pre-release from a client does not match, and does not blow the stack"() {
+    given:
+      def longVersion = '1.2.3-' + 'lingling.' * 4000 + 'orm'
+    expect:
+      SemanticVersion.parse(longVersion) == null
+      !new SemanticVersionArrayMatcher().match(longVersion, new FeatureRolloutStrategyAttribute()
+        .conditional(RolloutStrategyAttributeConditional.NOT_EQUALS).values(['1.2.3']))
+  }
+
+  def "a range is parsed once and reused"() {
+    expect:
+      SemanticVersionArrayMatcher.cachedRange('^1.2.3-kwong') != null
+      SemanticVersionArrayMatcher.cachedRange('^1.2.3-kwong').is(SemanticVersionArrayMatcher.cachedRange('^1.2.3-kwong'))
+      SemanticVersionArrayMatcher.cachedRange('chago') == null
+      SemanticVersionArrayMatcher.cachedRange(null) == null
+  }
 }

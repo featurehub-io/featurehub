@@ -25,8 +25,8 @@ public final class SemanticVersion implements Comparable<SemanticVersion> {
    * minor and patch ("2" and "2.0" are 2.0.0); a pre-release or build needs all three.
    */
   private static final Pattern FEATUREHUB_VERSION = Pattern.compile(
-    "^v?(0|[1-9]\\d*)(?:\\.(0|[1-9]\\d*)(?:\\.(0|[1-9]\\d*)(-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?" +
-      "(\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?)?)?$");
+    "^v?(0|[1-9]\\d*)(?:\\.(0|[1-9]\\d*)(?:\\.(0|[1-9]\\d*)(-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*+)?" +
+      "(\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*+)?)?)?$");
 
   private static final Pattern FULL = Pattern.compile("^" + SemanticVersionRange.FULLPLAIN + "$");
   private static final Pattern NUMERIC = Pattern.compile("^[0-9]+$");
@@ -58,7 +58,9 @@ public final class SemanticVersion implements Comparable<SemanticVersion> {
    * @return the version, or null if the value is not one ("1.2.3.4", "01.2.3", " 1.2.3", "1.2.x", "")
    */
   public static SemanticVersion parse(String value) {
-    if (value == null) {
+    // the supplied value comes from the client: check its length before the regex, whose repeated groups
+    // would otherwise recurse once per pre-release identifier (node-semver checks it first too)
+    if (value == null || value.length() > MAX_LENGTH) {
       return null;
     }
 
