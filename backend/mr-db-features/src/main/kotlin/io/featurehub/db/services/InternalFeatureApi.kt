@@ -85,8 +85,11 @@ interface InternalFeatureApi {
         .name(appStrategy.name).disabled(false)
     }
 
+    // as attached to a feature value: its value, and its percentage if this feature value overrides it
     fun toRolloutStrategy(sharedStrategy: DbStrategyForFeatureValue): RolloutStrategy {
-      return toRolloutStrategy(sharedStrategy.rolloutStrategy).value(sharedStrategy.value)
+      val strategy = toRolloutStrategy(sharedStrategy.rolloutStrategy).value(sharedStrategy.value)
+      sharedStrategy.percentageOverride?.let { strategy.percentage(it) }
+      return strategy
     }
 
     fun toRolloutStrategy(portStrategy: DbPortfolioRolloutStrategy): RolloutStrategy {
@@ -100,7 +103,9 @@ interface InternalFeatureApi {
     }
 
     fun toRolloutStrategy(portfolioStrategy: DbPortfolioStrategyForFeatureValue): RolloutStrategy {
-      return toRolloutStrategy(portfolioStrategy.rolloutStrategy).value(portfolioStrategy.value)
+      val strategy = toRolloutStrategy(portfolioStrategy.rolloutStrategy).value(portfolioStrategy.value)
+      portfolioStrategy.percentageOverride?.let { strategy.percentage(it) }
+      return strategy
     }
   }
 }
@@ -280,7 +285,7 @@ class InternalFeatureSqlApi @JvmOverloads @Inject constructor(
           SingleNullableFeatureValueUpdate(false, null, null), singleNotUpdated,
           MultiFeatureValueUpdate(),
           appStrategyUpdates ?: MultiFeatureValueUpdate(), portfolioStrategyUpdates ?: MultiFeatureValueUpdate(),
-          SingleNullableFeatureValueUpdate(true, fv.version - 1, fv.version),
+          SingleNullableFeatureValueUpdate(true, fv.version, fv.version - 1), // (updated, previous)
           operation = FeatureMessagingOperation.UPDATE
         ), convertUtils.organizationId()
       )

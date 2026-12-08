@@ -141,13 +141,15 @@ class UpdateFeatureApiImpl@Inject constructor(
 
     if (lockChanged || defaultValueUpdate.hasChanged || strategyUpdates.hasChanged || retiredUpdate.hasChanged || applicationStrategyUpdates.hasChanged || portfolioStrategyUpdates.hasChanged) {
       existing.whoUpdated = dbPerson
+      val versionBeforeSave = existing.version
       save(existing, true)
       publish(existing)
       publishChangesForMessaging(
         existing, lockUpdate, defaultValueUpdate, retiredUpdate, strategyUpdates,
         applicationStrategyUpdates,
         portfolioStrategyUpdates,
-        SingleNullableFeatureValueUpdate(true, featureValue.version, historical.versionFrom),
+        // the version this save made, and the one it replaced
+        SingleNullableFeatureValueUpdate(true, existing.version, versionBeforeSave),
         FeatureMessagingOperation.UPDATE
       )
     } else {
@@ -232,7 +234,7 @@ class UpdateFeatureApiImpl@Inject constructor(
       if (unresolvedIncomingStrategy == null) continue
 
       val appStrategy =
-        QDbApplicationRolloutStrategy().application.id.eq(appId).id.eq(unresolvedIncomingStrategy.strategyId).findOne()
+        QDbApplicationRolloutStrategy().application.id.eq(appId).whenArchived.isNull.id.eq(unresolvedIncomingStrategy.strategyId).findOne()
           ?: continue
 
       foundApplicationStrategies[appStrategy.id] = appStrategy
@@ -436,7 +438,7 @@ class UpdateFeatureApiImpl@Inject constructor(
       if (unresolvedIncomingStrategy == null) continue
 
       val portfolioStrategy =
-        QDbPortfolioRolloutStrategy().portfolio.id.eq(portfolioId).id.eq(unresolvedIncomingStrategy.strategyId).findOne()
+        QDbPortfolioRolloutStrategy().portfolio.id.eq(portfolioId).whenArchived.isNull.id.eq(unresolvedIncomingStrategy.strategyId).findOne()
           ?: continue
 
       foundPortfolioStrategies[portfolioStrategy.id] = portfolioStrategy
@@ -1028,7 +1030,7 @@ class UpdateFeatureApiImpl@Inject constructor(
         match.sortOrder = pos
         newList.add(match)
       } else { // new shared strategy reference
-        QDbApplicationRolloutStrategy().application.id.eq(appId).id.eq(s.strategyId).findOne()
+        QDbApplicationRolloutStrategy().application.id.eq(appId).whenArchived.isNull.id.eq(s.strategyId).findOne()
           ?.let { foundAppStrategy ->
             newList.add(
               DbStrategyForFeatureValue.Builder().featureValue(dbFeatureValue)
@@ -1100,6 +1102,7 @@ class UpdateFeatureApiImpl@Inject constructor(
     val strategies = QDbPortfolioRolloutStrategy()
       .id.`in`(portfolioStrategies.map {it.strategyId}.toSet() )
       .portfolio.id.eq(portfolioId)
+      .whenArchived.isNull
       .findList().associateBy { it.id }
 
     return portfolioStrategies
@@ -1120,7 +1123,7 @@ class UpdateFeatureApiImpl@Inject constructor(
     sharedStrategies: List<RolloutStrategyInstance>,
     appId: UUID
   ): MutableList<DbStrategyForFeatureValue> {
-    val strategies = QDbApplicationRolloutStrategy().id.`in`(sharedStrategies.map { it.strategyId }.toSet()).application.id.eq(appId).findList().associateBy { it.id }
+    val strategies = QDbApplicationRolloutStrategy().id.`in`(sharedStrategies.map { it.strategyId }.toSet()).application.id.eq(appId).whenArchived.isNull.findList().associateBy { it.id }
 
     return sharedStrategies
       .filter { strat ->  strategies[strat.strategyId] != null }
@@ -1246,7 +1249,7 @@ class UpdateFeatureApiImpl@Inject constructor(
     publishChangesForMessaging(
       existing, lockUpdate, defaultValueUpdate, retiredUpdate, strategyUpdates,
       applicationStrategyUpdates, portfolioStrategyUpdates,
-      SingleNullableFeatureValueUpdate(true, featureValue.version, null),
+      SingleNullableFeatureValueUpdate(true, existing.version, null), // as saved: the client's version can be null
       FeatureMessagingOperation.CREATE
     )
   }
