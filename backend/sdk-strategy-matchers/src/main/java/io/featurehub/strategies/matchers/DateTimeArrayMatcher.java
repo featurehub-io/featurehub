@@ -3,65 +3,30 @@ package io.featurehub.strategies.matchers;
 import io.featurehub.sse.model.FeatureRolloutStrategyAttribute;
 
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.stream.Collectors;
 
 /**
- * Compares a supplied date-time against the attribute's date-times as UTC instants, to the second
- * (milliseconds are dropped). A supplied value without an offset is taken as UTC.
+ * matchers.DATETIME of the rollout-strategies spec: the supplied date-time becomes
+ * "YYYY-MM-DDTHH:MM:SSZ" in UTC (fractional seconds dropped), as does each value that is an ISO-8601 date
+ * or date-time (other values are used as they are), and they are then compared as STRING compares.
  */
 public class DateTimeArrayMatcher implements StrategyMatcher {
   @Override
   public boolean match(String suppliedValue, FeatureRolloutStrategyAttribute attr) {
-    try {
-      Instant supplied = toSeconds(SuppliedDateTime.parse(suppliedValue));
+    String supplied = SuppliedDateTime.formatDateTime(SuppliedDateTime.parse(suppliedValue));
 
-      if (supplied == null) {
-        return false;
-      }
-
-      switch (attr.getConditional()) {
-        case EQUALS: // all match makes no sense
-        case INCLUDES: // same as equals
-          return attr.getValues().stream()
-            .anyMatch(v -> supplied.equals(value(v)));
-        case ENDS_WITH:
-          return attr.getValues().stream().anyMatch(v -> suppliedValue.endsWith(v.toString()));
-        case STARTS_WITH:
-          return attr.getValues().stream().anyMatch(v -> suppliedValue.startsWith(v.toString()));
-        case GREATER:
-          return attr.getValues().stream()
-            .anyMatch(v -> supplied.compareTo(value(v)) > 0);
-        case GREATER_EQUALS:
-          return attr.getValues().stream()
-            .anyMatch(v -> supplied.compareTo(value(v)) >= 0);
-        case LESS:
-          return attr.getValues().stream()
-            .anyMatch(v -> supplied.compareTo(value(v)) < 0);
-        case LESS_EQUALS:
-          return attr.getValues().stream()
-            .anyMatch(v -> supplied.compareTo(value(v)) <= 0);
-        case NOT_EQUALS:
-        case EXCLUDES: // same as not_equals
-          return attr.getValues().stream()
-            .noneMatch(v -> supplied.equals(value(v)));
-        case REGEX:
-          return attr.getValues().stream().anyMatch(v -> suppliedValue.matches(v.toString()));
-      }
-    } catch (Exception ignored) {
+    if (supplied == null) {
+      return false;
     }
 
-    return false;
-  }
+    List<String> values = StringConditionals.values(attr.getValues()).stream()
+      .map(v -> {
+        Instant instant = SuppliedDateTime.parse(v);
+        return instant == null ? v : SuppliedDateTime.formatDateTime(instant);
+      })
+      .collect(Collectors.toList());
 
-  private static Instant toSeconds(Instant instant) {
-    return instant == null ? null : instant.truncatedTo(ChronoUnit.SECONDS);
-  }
-
-  private static Instant value(Object v) {
-    Instant instant = toSeconds(SuppliedDateTime.parse(v.toString()));
-    if (instant == null) {
-      throw new IllegalArgumentException("not a date-time");
-    }
-    return instant;
+    return StringConditionals.match(supplied, values, attr.getConditional());
   }
 }

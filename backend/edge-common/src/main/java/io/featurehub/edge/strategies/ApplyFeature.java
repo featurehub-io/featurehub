@@ -18,7 +18,6 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,9 +61,14 @@ public class ApplyFeature {
       String defaultPercentageKey = cac.defaultPercentageKey();
 
       for(FeatureRolloutStrategy rsi : strategies ) {
-        if (rsi.getPercentage() != null && (defaultPercentageKey != null || (rsi.getPercentageAttributes() != null && !rsi.getPercentageAttributes().isEmpty()))) {
+        // a null percentage is 0, null attributes or percentage attributes are empty
+        int rsiPercentage = rsi.getPercentage() == null ? 0 : rsi.getPercentage();
+        List<FeatureRolloutStrategyAttribute> attributes = rsi.getAttributes() == null ? List.of() : rsi.getAttributes();
+        List<String> percentageAttributes = rsi.getPercentageAttributes() == null ? List.of() : rsi.getPercentageAttributes();
+
+        if (rsiPercentage != 0 && (defaultPercentageKey != null || !percentageAttributes.isEmpty())) {
           // determine what the percentage key is
-          String newPercentageKey = determinePercentageKey(cac, rsi.getPercentageAttributes());
+          String newPercentageKey = determinePercentageKey(cac, percentageAttributes);
 
           int basePercentageVal = basePercentage.computeIfAbsent(newPercentageKey, (k) -> 0);
           // if we have changed the key or we have never calculated it, calculate it and set the
@@ -77,13 +81,13 @@ public class ApplyFeature {
             log.trace("percentage for {} on {} calculated at {}", defaultPercentageKey, key, percentage);
           }
 
-          log.trace("comparing actual {} vs required: {}", percentage, rsi.getPercentage());
-          int useBasePercentage = rsi.getAttributes().isEmpty() ? basePercentageVal : 0;
+          log.trace("comparing actual {} vs required: {}", percentage, rsiPercentage);
+          int useBasePercentage = attributes.isEmpty() ? basePercentageVal : 0;
             // if the percentage is lower than the user's key +
             // id of feature value then apply it
-          if (percentage <= (useBasePercentage + rsi.getPercentage())) {
-            if (!rsi.getAttributes().isEmpty()) {
-              if (matchAttributes(cac, rsi, now)) {
+          if (percentage <= (useBasePercentage + rsiPercentage)) {
+            if (!attributes.isEmpty()) {
+              if (matchAttributes(cac, attributes, now)) {
                 return new Applied(true, rsi.getId(), rsi.getValue());
               }
             } else {
@@ -92,14 +96,13 @@ public class ApplyFeature {
           }
 
           // this was only a percentage and had no other attributes
-          if (rsi.getAttributes().isEmpty()) {
-            basePercentage.put(percentageKey, basePercentage.get(percentageKey) + rsi.getPercentage());
+          if (attributes.isEmpty()) {
+            basePercentage.put(percentageKey, basePercentage.get(percentageKey) + rsiPercentage);
           }
         }
 
-        if ((rsi.getPercentage() == null || rsi.getPercentage() == 0) &&
-          !rsi.getAttributes().isEmpty()) {
-          if (matchAttributes(cac, rsi, now)) {
+        if (rsiPercentage == 0 && !attributes.isEmpty()) {
+          if (matchAttributes(cac, attributes, now)) {
             return new Applied(true, rsi.getId(), rsi.getValue());
           }
         }
@@ -110,12 +113,13 @@ public class ApplyFeature {
   }
 
   // This applies the rules as an AND. If at any point it fails it jumps out.
-  private boolean matchAttributes(ClientContext cac, FeatureRolloutStrategy rsi, Instant now) {
-    for(FeatureRolloutStrategyAttribute attr : rsi.getAttributes()) {
+  private boolean matchAttributes(ClientContext cac, List<FeatureRolloutStrategyAttribute> attributes, Instant now) {
+    for(FeatureRolloutStrategyAttribute attr : attributes) {
       List<String> suppliedValues = cac.get(attr.getFieldName());
 
-      // "now" for dates and date-times are not passed by the client, so we create them in-situ, in UTC
-      if ((suppliedValues == null || suppliedValues.isEmpty()) && "now".equalsIgnoreCase(attr.getFieldName())) {
+      // a date or date-time the client does not supply (such as "now") is now, in UTC (rollout-strategies
+      // spec, algorithm.attributes_match)
+      if (suppliedValues == null || suppliedValues.isEmpty()) {
         if (attr.getType() == RolloutStrategyFieldType.DATE) {
           suppliedValues = List.of(DateTimeFormatter.ISO_LOCAL_DATE.format(LocalDate.ofInstant(now, ZoneOffset.UTC)));
         } else if (attr.getType() == RolloutStrategyFieldType.DATETIME) {
@@ -148,15 +152,22 @@ public class ApplyFeature {
     return true;
   }
 
+  /**
+   * rollout-strategies spec, algorithm.percentage_key_for: the default key, or each named attribute's
+   * value (a list joined with ",") or "<none>" if it has none, joined with "$".
+   */
   private String determinePercentageKey(ClientContext cac, List<String> percentageAttributes) {
-    if (percentageAttributes == null || percentageAttributes.isEmpty()) {
+    if (percentageAttributes.isEmpty()) {
       return cac.defaultPercentageKey();
     }
 
     return percentageAttributes.stream()
-      .map(pa -> cac.get(pa, "<none>"))
-      .flatMap(Collection::stream).collect(Collectors.joining(
-      "$"));
+      .map(pa -> {
+        List<String> value = cac.get(pa);
+        String joined = value == null ? "" : String.join(",", value);
+        return joined.isEmpty() ? "<none>" : joined;
+      })
+      .collect(Collectors.joining("$"));
   }
 
 

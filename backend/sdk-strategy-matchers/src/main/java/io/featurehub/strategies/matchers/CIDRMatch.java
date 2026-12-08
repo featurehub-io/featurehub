@@ -35,6 +35,11 @@ import java.net.UnknownHostException;
  * Slightly modified by omidzk to have zero dependency to any frameworks other than the JRE.
  * Slightly modified by rvowles to remove unnecessary code for our use case.
  */
+/**
+ * @deprecated no longer used by the matchers, which follow the rollout-strategies spec ({@link Ip4Block}).
+ * It looks names up in DNS.
+ */
+@Deprecated
 public class CIDRMatch {
 
   public static InetAddress suppliedAddress(String address) throws UnknownHostException {
