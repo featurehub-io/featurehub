@@ -3,6 +3,7 @@ import 'package:open_admin_app/utils/browser/browser.dart' as browser;
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/api/web_interface/url_handler.dart';
 import 'package:rxdart/rxdart.dart' as rxdart;
 
 enum SetupPage { page1, page2, page3 }
@@ -69,7 +70,9 @@ class SetupBloc implements Bloc {
       _setupSource.add(true);
 
       if (data.redirectUrl != null) {
-        browser.navigateTo(data.redirectUrl!);
+        if (AbstractWebInterface.isSafeRedirect(data.redirectUrl)) {
+          browser.navigateTo(data.redirectUrl!);
+        }
       } else {
         mrClient.setBearerToken(data.accessToken);
         mrClient.setPerson(data.person!);

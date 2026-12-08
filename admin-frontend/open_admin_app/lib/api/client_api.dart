@@ -488,7 +488,12 @@ class ManagementRepositoryClientBloc implements Bloc {
   Future<void> afterLogout() async {}
 
   Future logout() async {
-    await logoutBackend();
+    try {
+      await logoutBackend();
+    } catch (e, s) {
+      // usually the session has already expired (a 401): this browser must be logged out whatever the server says
+      _log.fine('logging out of the server failed, logging out here anyway', e, s);
+    }
     setBearerToken(null);
     personState.logout();
     menuOpened.add(false);
