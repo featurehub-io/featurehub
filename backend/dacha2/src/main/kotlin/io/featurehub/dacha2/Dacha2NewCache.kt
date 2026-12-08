@@ -49,6 +49,7 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
   private var maximumEnvironmentMisses = FallbackPropertyConfig.getConfig("dacha2.cache.environment.miss-size", "10000").toLong()
 
   private var cacheStreamedUpdates: Boolean = FallbackPropertyConfig.getConfig("dacha2.cache.all-updates") != "false"
+  protected val recentDeletes = RecentDeletes()
 
   var apiKey: String? = FallbackPropertyConfig.getConfig("dacha2.cache.api-key")
   @Volatile var resettingCache: Boolean = false
@@ -285,6 +286,16 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
       removeEnvironment(envId)
 
       environmentMissCache.put(envId, true)
+      recentDeletes.deleted(envId)
+      return
+    }
+
+    if (recentDeletes.recentlyDeleted(envId)) {
+      // this could be an event from before the delete arriving late, or the environment really coming back (it is
+      // deleted with version MAX_VALUE, so we cannot tell). MR knows, so don't cache it: let the next request ask.
+      log.debug("environment {} was deleted recently, so not trusting this {}, it will be asked for", envId, env.action)
+      removeEnvironment(envId)
+      environmentMissCache.invalidate(envId)
       return
     }
 
@@ -335,6 +346,8 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
     val sId = sa.id
 
     if (action == PublishAction.DELETE) {
+      recentDeletes.deleted(sId)
+
       // if we have it, update respective caches   and just return
       serviceAccountCache.getIfPresent(sId)?.let {
 
@@ -347,6 +360,15 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
 
       return
     } // if a delete, deal with and return
+
+    if (recentDeletes.recentlyDeleted(sId)) {
+      // as for environments: deleted with version MAX_VALUE, so this may be late. Don't cache it, let MR answer.
+      log.debug("service account {} was deleted recently, so not trusting this {}, it will be asked for", sId, action)
+      serviceAccountCache.invalidate(sId)
+      serviceAccountApiKeyCache.invalidateAll(listOf(sa.apiKeyServerSide, sa.apiKeyClientSide))
+      serviceAccountMissCache.invalidateAll(listOf(sa.apiKeyServerSide, sa.apiKeyClientSide))
+      return
+    }
 
     var created = false
     val existing = if (cacheStreamedUpdates) {
@@ -430,12 +452,21 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
       return
     }
 
+    // under the environment's lock, so a delete and an event from before it, handled at the same time, can't
+    // interleave: the late one would put back what the delete removed
+    synchronized(updateLock(feature.environmentId)) {
+      updateFeatureLocked(feature)
+    }
+  }
+
+  private fun updateFeatureLocked(feature: PublishFeatureValue) {
     // we ignore features we don't have the environment for
     environmentCache.getIfPresent(feature.environmentId)?.let { ef ->
       val newFeature = feature.feature.feature
 
       if (feature.action == PublishAction.DELETE) {
         ef.remove(newFeature.id)
+        recentDeletes.featureDeleted(feature.environmentId, newFeature.id, newFeature.version)
         log.trace("removed feature")
         return
       }
@@ -446,6 +477,12 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
 
       // new feature entirely, so skip out
       if (existingCachedFeature == null) {
+        if (recentDeletes.featureEventIsStale(feature.environmentId, newFeature.id, newFeature.version)) {
+          log.debug("ignoring {} of feature {} in {}: it is from before the feature was deleted", feature.action,
+            newFeature.key, feature.environmentId)
+          return
+        }
+
         log.trace("received feature we didn't know about before")
         receivedNewFeatureForExistingEnvironmentFeatureCache(feature, ef)
         return

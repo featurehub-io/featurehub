@@ -38,7 +38,9 @@ recommend them for `mr`, `party-server` or `party-server-ish` deployments as rea
 like being up to a couple of seconds out is ok. This is fine for `edge-rest` as it's major functionality
 is reading via a GET. To use a read replica `db.` prefixes  use `db-replica` prefixes to configure a read replica,
 where it is and how it should be connected to. Typically an `edge-rest` deployment will configure both of these (`db`
-and `db-replica` parameters) but the corresponding `mr` will not.
+and `db-replica` parameters) but the corresponding `mr` will not. As environment variables, the replica's settings are
+`DB_REPLICA_` prefixed in the same way the main database's are `DB_` prefixed, e.g. `DB_REPLICA_URL`, `DB_REPLICA_USERNAME`
+and `DB_REPLICA_PASSWORD`.
 
 == Async options for FeatureHub
 
@@ -292,6 +294,9 @@ never disconnect or will retain the traffic for this particular client (such as 
 using Google PubSub or NATs with JetStream).
 - `dacha2.use-old-cache` - As of 1.10 of FeatureHub, we have swapped from using the Google Guava cache to the much faster, memory efficient Caffeine cache. If you set this value to `true` it will use the Guava cache used in previous versions. We only intend to keep this code around for a single version and then remove it, so if you find yourself
 using it, please let us know with an open issue on Github.
+- `dacha2.cache.recent-delete-seconds` (300) - updates can reach Dacha2 out of order, so for this long after an
+environment or service account is deleted, an update for it is not trusted: Dacha2 asks the Management Repository for
+it when it is next needed instead. An update to a deleted feature is ignored if it is from before the delete.
 
 image::REST_communication_dacha2.svg[REST Traffic between API Servers for Caches]
 
