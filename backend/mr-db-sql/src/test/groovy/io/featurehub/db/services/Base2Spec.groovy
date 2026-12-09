@@ -68,7 +68,9 @@ class Base2Spec extends DbSpecification {
       adminGroup = groupSqlApi.findOrganizationAdminGroup(org.id, Opts.empty())
     }
 
-    groupSqlApi.addPersonsToGroup(adminGroup.id, [superuser], superuser, Opts.empty())
+    // added as the system: only a superuser may add someone to the superuser group, and on a fresh
+    // database this person is not one yet
+    groupSqlApi.systemAddPersonsToGroup(adminGroup.id, [superuser], Opts.empty())
   }
 
   @CompileStatic
