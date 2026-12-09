@@ -124,6 +124,19 @@ class PortfolioAdminSuperuserScopeSpec extends Specification {
     then:
       1 * authenticationApi.resetExpiredRegistrationToken(someone.email) >> "keep-silent"
       result.token == "keep-silent"
+      result.personId == someone.id.id
+  }
+
+  def "replacing the registration token of someone who has no token to replace is not found"() {
+    given:
+      callerIs(superuser)
+      authenticationApi.resetExpiredRegistrationToken(email) >> null
+    when:
+      authResource.resetExpiredToken(email, ctx)
+    then:
+      thrown(NotFoundException)
+    where:
+      email << ["juad@isaan.example", "nobody@isaan.example"]
   }
 
   def "a portfolio admin cannot reset a superuser service account's token"() {
