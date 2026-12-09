@@ -127,6 +127,31 @@ class PortfolioAdminSuperuserScopeSpec extends Specification {
       result.personId == someone.id.id
   }
 
+  def "an unknown or deactivated person is not found, and nothing is renewed"() {
+    given:
+      callerIs(this."$callerName" as Person)
+    when:
+      authResource.resetExpiredToken("char-siu@isaan.example", ctx)
+    then:
+      thrown(NotFoundException)
+      0 * authenticationApi.resetExpiredRegistrationToken(_)
+    where:
+      callerName << ['superuser', 'portfolioAdmin']
+  }
+
+  def "someone who is not an admin is refused before anything is looked up"() {
+    given:
+      def fwend = new Person().id(new PersonId().id(UUID.randomUUID())).email("fwend@isaan.example")
+      callerIs(fwend)
+    when:
+      authResource.resetExpiredToken("char-siu@isaan.example", ctx)
+    then:
+      1 * authManager.isAnyAdmin(fwend) >> false
+      thrown(ForbiddenException)
+      0 * personApi.get(_ as String, _)
+      0 * authenticationApi.resetExpiredRegistrationToken(_)
+  }
+
   def "replacing the registration token of someone who has no token to replace is not found"() {
     given:
       callerIs(superuser)
@@ -136,7 +161,7 @@ class PortfolioAdminSuperuserScopeSpec extends Specification {
     then:
       thrown(NotFoundException)
     where:
-      email << ["juad@isaan.example", "nobody@isaan.example"]
+      email << ["juad@isaan.example"]
   }
 
   def "a portfolio admin cannot reset a superuser service account's token"() {

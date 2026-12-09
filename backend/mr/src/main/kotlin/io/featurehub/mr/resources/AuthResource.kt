@@ -136,16 +136,20 @@ class AuthResource @Inject constructor(
 
   override fun resetExpiredToken(email: String, context: SecurityContext?): RegistrationUrl {
     val person = authManager.from(context)
-    val targetId = personApi[email, Opts.empty()]?.id?.id
-    if (authManager.isAnyAdmin(person) && mayManage(person, targetId)) {
-      // no token when there is no such person, or they have already registered
-      val token = authenticationApi.resetExpiredRegistrationToken(email) ?: throw NotFoundException()
-      return RegistrationUrl()
-        .personId(targetId ?: throw NotFoundException())
-        .registrationUrl(token)
-        .token(token)
+    if (!authManager.isAnyAdmin(person)) {
+      throw ForbiddenException()
     }
-    throw ForbiddenException()
+    // no such (active) person: nothing is renewed
+    val targetId = personApi[email, Opts.empty()]?.id?.id ?: throw NotFoundException()
+    if (!mayManage(person, targetId)) {
+      throw ForbiddenException()
+    }
+    // no token when they have already registered
+    val token = authenticationApi.resetExpiredRegistrationToken(email) ?: throw NotFoundException()
+    return RegistrationUrl()
+      .personId(targetId)
+      .registrationUrl(token)
+      .token(token)
   }
 
   override fun resetPassword(id: UUID, passwordReset: PasswordReset, context: SecurityContext?): Person {
