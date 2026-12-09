@@ -348,6 +348,32 @@ class ServiceAccount2Spec extends Base2Spec {
       y == null
   }
 
+  def "I cannot update a service account through a portfolio it does not belong to"() {
+    given: "a second portfolio, whose admin is the one asking"
+      def kwongPortfolio = new DbPortfolio.Builder().name(RandomStringUtils.randomAlphabetic(8) + "-kwong-pastry").whoCreated(dbSuperPerson).organization(Finder.findDbOrganization()).build()
+      db.save(kwongPortfolio)
+    and: "a service account in portfolio 1"
+      def created = sapi.create(portfolio1Id, superPerson, new CreateServiceAccount().name("orm-sa").description("always wonder"), Opts.empty())
+    when: "it is updated naming the second portfolio"
+      def result = sapi.update(created.id, superPerson,
+        new ServiceAccount().version(created.version).name("juad-sa").description("keep silent")
+          .permissions([new ServiceAccountPermission().environmentId(environment1.id).permissions([RoleType.CHANGE_VALUE])]),
+        null, Opts.opts(FillOpts.Permissions), kwongPortfolio.id)
+    and: "i get it again"
+      def after = sapi.get(created.id, Opts.opts(FillOpts.Permissions))
+    then: "nothing was found and nothing changed"
+      result == null
+      after.name == "orm-sa"
+      after.description == "always wonder"
+      after.permissions.isEmpty()
+    when: "it is updated naming its own portfolio"
+      def ok = sapi.update(created.id, superPerson,
+        new ServiceAccount().version(created.version).name("juad-sa").description("keep silent").permissions([]),
+        null, Opts.empty(), portfolio1Id)
+    then:
+      ok.name == "juad-sa"
+  }
+
   @CompileStatic
   DbServiceAccount newServiceAccount(String newName) {
     def sa = new DbServiceAccount(dbSuperPerson, dbSuperPerson, newName, newName, "server-key-${newName}", "client-key-${newName}", portfolio1)
