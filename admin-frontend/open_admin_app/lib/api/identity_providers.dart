@@ -43,8 +43,7 @@ class ServerCapabilities {
                 'The sign-in address for $provider was refused: ${value.redirectUrl}'),
             null,
             messageTitle: 'Unable to sign in',
-            messageBody:
-                'The server gave a sign-in address that is not an https address. Check the identity provider configuration.');
+            messageBody: AbstractWebInterface.refusedSignInMessage);
       }
       return value.redirectUrl;
     }).catchError((e, s) {

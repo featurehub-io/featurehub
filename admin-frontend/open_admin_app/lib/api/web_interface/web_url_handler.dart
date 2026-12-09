@@ -40,10 +40,12 @@ class WebInterface extends AbstractWebInterface {
   bool get _secure => window.location.protocol == 'https:';
 
   @override
-  void authenticateViaProvider(String redirectUrl) {
+  bool authenticateViaProvider(String redirectUrl) {
     if (AbstractWebInterface.isSafeRedirect(redirectUrl, fromSecurePage: _secure)) {
       window.location.href = redirectUrl;
+      return true;
     }
+    return false;
   }
 
   @override

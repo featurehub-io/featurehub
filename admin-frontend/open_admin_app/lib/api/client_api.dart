@@ -425,8 +425,16 @@ class ManagementRepositoryClientBloc implements Bloc {
         setBearerToken(bearerToken);
         requestOwnDetails();
       } else if (setupResponse.redirectUrl != null) {
-        // they can only authenticate via one provider, so lets use them
-        webInterface.authenticateViaProvider(setupResponse.redirectUrl!);
+        // they can only authenticate via one provider, so lets use them. If its address is refused, show the
+        // sign-in page with the reason rather than leaving them on a page that never loads
+        if (!webInterface.authenticateViaProvider(setupResponse.redirectUrl!)) {
+          routeSlot(RouteSlot.login);
+          dialogError(
+              Exception('The sign-in address was refused: ${setupResponse.redirectUrl}'),
+              null,
+              messageTitle: 'Unable to sign in',
+              messageBody: AbstractWebInterface.refusedSignInMessage);
+        }
       } else {
         // we have to login
         routeSlot(RouteSlot.login);
