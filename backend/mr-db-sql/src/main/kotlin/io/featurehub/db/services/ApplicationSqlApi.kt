@@ -37,8 +37,15 @@ class InternalApplicationSqlApi @Inject constructor(private val conversions: Con
       // we need to ascertain which apps they can actually see based on environments
     return queryApplicationList
       .or()
-        .environments.groupRolesAcl.group.groupMembers.person.id.eq(personId)
-        .groupRolesAcl.group.groupMembers.person.id.eq(personId).endOr()
+        .and()
+          .environments.groupRolesAcl.group.whenArchived.isNull
+          .environments.groupRolesAcl.group.groupMembers.person.id.eq(personId)
+        .endAnd()
+        .and()
+          .groupRolesAcl.group.whenArchived.isNull
+          .groupRolesAcl.group.groupMembers.person.id.eq(personId)
+        .endAnd()
+      .endOr()
   }
 }
 
@@ -160,9 +167,9 @@ class ApplicationSqlApi @Inject constructor(
     if (!loadAll) {
       Conversions.nonNullPerson(current)
       // we need to ascertain which apps they can actually see based on environments
-      queryApplicationList = queryApplicationList.environments.groupRolesAcl.group.groupMembers.person.id.eq(
-        current.id!!.id
-      )
+      queryApplicationList = queryApplicationList
+        .environments.groupRolesAcl.group.whenArchived.isNull
+        .environments.groupRolesAcl.group.groupMembers.person.id.eq(current.id!!.id)
     }
     return queryApplicationList.findList()
       .map { app -> convertUtils.toApplication(app, opts)!! }
@@ -523,6 +530,7 @@ class ApplicationSqlApi @Inject constructor(
       QDbAcl()
       .select(QDbAcl.Alias.roles)
       .application.id.eq(appId)
+      .group.whenArchived.isNull
       .group.groupMembers.person.id.eq(personId)
       .findList().map { acl -> convertUtils.splitApplicationRoles(acl.roles) }.forEach { appPerms.addAll(it) }
 
@@ -585,7 +593,9 @@ class ApplicationSqlApi @Inject constructor(
     personId: UUID, roles: Set<ApplicationRoleType>
   ): Boolean {
     return QDbAcl()
-      .select(QDbAcl.Alias.roles).application.id.eq(appId).group.groupMembers.person.id.eq(personId)
+      .select(QDbAcl.Alias.roles).application.id.eq(appId)
+      .group.whenArchived.isNull
+      .group.groupMembers.person.id.eq(personId)
       .findList().any { acl ->
         convertUtils.splitApplicationRoles(acl.roles).any { o -> roles.contains(o) }
       }

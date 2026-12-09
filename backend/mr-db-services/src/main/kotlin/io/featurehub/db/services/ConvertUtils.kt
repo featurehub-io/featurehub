@@ -144,7 +144,7 @@ open class ConvertUtils @Inject constructor(
   }
 
   override fun isPersonMemberOfPortfolioGroup(portfolioId: UUID, personId: UUID): Boolean {
-    return QDbGroup().owningPortfolio.id.eq(portfolioId).groupMembers.person.id.eq(personId).exists()
+    return QDbGroup().owningPortfolio.id.eq(portfolioId).whenArchived.isNull.groupMembers.person.id.eq(personId).exists()
   }
 
   override fun isPersonMemberOfPortfolioAdminGroup(portfolioId: UUID, personId: UUID): Boolean {
@@ -726,8 +726,15 @@ open class ConvertUtils @Inject constructor(
         val portAdmin = isPersonMemberOfPortfolioAdminGroup(portfolio.id, personId)
         if (personNotSuperAdmin && !portAdmin) {
           appFinder = appFinder.or()
-            .environments.groupRolesAcl.group.groupMembers.person.id.eq(personId)
-            .groupRolesAcl.group.groupMembers.person.id.eq(personId).endOr()
+            .and()
+              .environments.groupRolesAcl.group.whenArchived.isNull
+              .environments.groupRolesAcl.group.groupMembers.person.id.eq(personId)
+            .endAnd()
+            .and()
+              .groupRolesAcl.group.whenArchived.isNull
+              .groupRolesAcl.group.groupMembers.person.id.eq(personId)
+            .endAnd()
+            .endOr()
         }
       }
 
