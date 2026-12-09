@@ -65,13 +65,16 @@ When(/^I poll the feature server with the (client|server) evaluated keys of both
   poll.keys.forEach(k => expect(k, 'a permission has no API key').to.not.be.undefined);
   (world as any).multiKeyPoll = poll;
 
-  // the cache may not have the new environments yet, nor the value just set: until it has, both environments can
-  // still hold the same versions and so the same tag (the SaaS cache hears of changes through Pub/Sub, a moment later)
+  // the cache may not have the new environments, their features or the value just set yet: a 200 can come back
+  // before then, and when the rest arrives the etag changes and the next poll is not a 304. Until the value arrives
+  // both environments can also hold the same versions and so the same tag (the SaaS cache hears of changes through
+  // Pub/Sub, a moment later)
   const saved = await world.getFeatureValue();
   await waitForExpect(async () => {
     const response = await pollEdge(world, poll);
     expect(response.status).to.eq(200);
     expectEdgeHasTheSavedValue(world, response, saved.version);
+    expectBothEnvironmentsWithTheFeature(world, poll, response);
   }, 10000, 500);
 });
 
