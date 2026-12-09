@@ -320,4 +320,31 @@ class PortfolioAdminSuperuserScopeSpec extends Specification {
     then:
       1 * personApi.updateV2(newcomer.id.id, _, portfolioAdmin.id.id) >> newcomer.id.id
   }
+
+  def "a portfolio admin's people search only includes registration tokens of people they may manage"() {
+    given: "pending people in the caller's portfolio, in another portfolio, and in both"
+      def tokens = [new PersonApi.PersonToken("abu-chicken", someone.id.id),
+                    new PersonApi.PersonToken("kwong-pastry", inOtherPortfolio.id.id),
+                    new PersonApi.PersonToken("chago", inBoth.id.id)]
+      personApi.superuserIds() >> ([superuser.id.id] as Set)
+      personApi.search(*_) >> new PersonApi.PersonPagination(3, [], [], tokens, [inBoth.id.id])
+    when: "a portfolio admin searches"
+      callerIs(portfolioAdmin)
+      def result = personResource.findPeople(new PersonServiceDelegate.FindPeopleHolder(), ctx)
+    then:
+      result.outstandingRegistrations*.token == ["abu-chicken"]
+  }
+
+  def "a superuser's people search includes every outstanding registration token"() {
+    given:
+      def tokens = [new PersonApi.PersonToken("abu-chicken", someone.id.id),
+                    new PersonApi.PersonToken("kwong-pastry", inOtherPortfolio.id.id)]
+      personApi.search(*_) >> new PersonApi.PersonPagination(2, [], [], tokens, [inOtherPortfolio.id.id])
+    when:
+      callerIs(superuser)
+      def result = personResource.findPeople(new PersonServiceDelegate.FindPeopleHolder(), ctx)
+    then:
+      result.outstandingRegistrations*.token == ["abu-chicken", "kwong-pastry"]
+      result.outstandingRegistrations*.expired == [false, true]
+  }
 }

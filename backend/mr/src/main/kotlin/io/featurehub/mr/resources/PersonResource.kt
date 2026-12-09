@@ -170,6 +170,7 @@ class PersonResource @Inject constructor(
   ): SearchPersonResult {
     val currentUser = authManager.from(securityContext)
     if (!authManager.isAnyAdmin(currentUser.id!!.id)) throw ForbiddenException("Not Admin")
+    val callerIsSuperuser = authManager.isOrgAdmin(currentUser)
 
     val start = if (holder.startAt == null) 0 else holder.startAt
     val page = if (holder.pageSize == null) 20 else holder.pageSize
@@ -183,7 +184,7 @@ class PersonResource @Inject constructor(
         .add(FillOpts.Archived, holder.includeDeactivated)
         .add(FillOpts.PersonLastLoggedIn, holder.includeLastLoggedIn),
       // portfolio admins don't get superusers back (nor so their ids, emails or outstanding registration tokens)
-      if (authManager.isOrgAdmin(currentUser)) emptySet() else personApi.superuserIds()
+      if (callerIsSuperuser) emptySet() else personApi.superuserIds()
     )
 
     val persons = if (holder.countGroups == true)
@@ -193,7 +194,11 @@ class PersonResource @Inject constructor(
 
     return persons
       .outstandingRegistrations(
-        pp.personsWithOutstandingTokens.stream().map { pt: PersonApi.PersonToken ->
+        // a registration token lets whoever holds it register as (set the password of) that person and so take their
+        // access, so a portfolio admin only gets the tokens of people they may manage
+        pp.personsWithOutstandingTokens.stream()
+          .filter { pt: PersonApi.PersonToken -> callerIsSuperuser || mayManage(currentUser, pt.id) }
+          .map { pt: PersonApi.PersonToken ->
           OutstandingRegistration().id(pt.id).token(pt.token)
             .expired(pp.personIdsWithExpiredTokens.contains(pt.id))
         }
