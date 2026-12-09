@@ -366,6 +366,28 @@ class FeatureFilterSpec extends Base3Spec {
       dbFeature.filters[0].id == ff.id
   }
 
+  def "updating a feature with a filter from a different portfolio does not attach it"() {
+    given: "a feature with one of its own portfolio's filters"
+      def own = createFilter("KWONG-PASTRY-" + RandomStringUtils.randomAlphabetic(6))
+      def feature = createFeature(app1.id, [own.id])
+    and: "a filter in a different portfolio"
+      def otherPortfolio = portfolioSqlApi.createPortfolio(
+        new CreatePortfolio().name(RandomStringUtils.randomAlphabetic(10)).description("omu&co"),
+        Opts.empty(), superuser)
+      def other = featureFilterApi.create(otherPortfolio.id, superPerson,
+        new CreateFeatureFilter().name("CHAR-SIU-" + RandomStringUtils.randomAlphabetic(6)))
+    when: "the feature is updated to have both"
+      def current = applicationSqlApi.getApplicationFeatureByKey(app1.id, feature.key, Opts.empty())
+      applicationSqlApi.updateApplicationFeature(app1.id, feature.key,
+        new Feature().key(current.key).id(current.id).name(current.name)
+          .valueType(current.valueType).version(current.version)
+          .featureFilter([own.id, other.id]), false,
+        Opts.empty())
+    then: "only its own portfolio's filter is attached"
+      def dbFeature = Finder.findApplicationFeatureWithFilters(feature.id)
+      dbFeature.filters*.id == [own.id]
+  }
+
   def "updating a feature replaces existing filters with the new list"() {
     given: "two filters exist"
       def ff1 = createFilter("REPLACE-1-" + RandomStringUtils.randomAlphabetic(6))
