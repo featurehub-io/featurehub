@@ -42,9 +42,8 @@ class LocalExceptionMapperSpec extends Specification {
     host.start(port)
   }
 
-  def cleanup() {
-    host?.stop()
-  }
+  // FeatureHubJerseyHost has no stop() on 1.10.x (it shuts down only with the application lifecycle), so each test's
+  // server is left on its own free port until the test JVM exits
 
   int put(String body) {
     def request = HttpRequest.newBuilder(URI.create("http://localhost:${port}/kwong-pastry"))
