@@ -51,7 +51,7 @@ class PortfolioSqlApi @Inject constructor(
     }
     val personIsNotSuperAdmin = convertUtils.personIsNotSuperAdmin(personDoingFind)
     if (personIsNotSuperAdmin) {
-      pFinder = pFinder.groups.groupMembers.person.id.eq(personDoingFind.id)
+      pFinder = pFinder.groups.whenArchived.isNull.groups.groupMembers.person.id.eq(personDoingFind.id)
     }
     pFinder = finder(pFinder, opts)
 
@@ -113,7 +113,7 @@ class PortfolioSqlApi @Inject constructor(
     var finder = finder(QDbPortfolio().id.eq(id), opts)
     val personIsNotSuperAdmin = convertUtils.personIsNotSuperAdmin(personDoingFind)
     if (personIsNotSuperAdmin) {
-      finder = finder.groups.groupMembers.person.id.eq(personDoingFind.id)
+      finder = finder.groups.whenArchived.isNull.groups.groupMembers.person.id.eq(personDoingFind.id)
     }
 
     return finder.findOne()?.let { portf ->

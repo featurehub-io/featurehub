@@ -746,4 +746,60 @@ class FeatureSpec extends Base2Spec {
     then:
       thrown(FeatureApi.NoAppropriateRole)
   }
+
+  def "deleting a group takes away every kind of access it gave its members"() {
+    given: "kornaphat, in a plain group that can change values in an environment and edit features"
+      def kornaphat = new DbPerson.Builder().email(ranName() + "-kornaphat@featurehub.io").name("Kornaphat").build()
+      db.save(kornaphat)
+      def orm = convertUtils.toPerson(kornaphat)
+      def ormId = orm.id.id
+      def chago = groupSqlApi.createGroup(portfolio1.id, new CreateGroup().name("chago-" + ranName()), superPerson)
+      groupSqlApi.updateGroup(chago.id, new UpdateGroup().version(chago.version)
+        .applicationRoles([new io.featurehub.mr.model.ApplicationGroupRole().applicationId(appId).roles([ApplicationRoleType.FEATURE_EDIT_AND_DELETE])])
+        .environmentRoles([new EnvironmentGroupRole().environmentId(envIdApp1).roles([RoleType.READ, RoleType.CHANGE_VALUE])]),
+        null, true, true, superuser, Opts.empty())
+    and: "in another group that can edit portfolio strategies"
+      def fwend = groupSqlApi.createGroup(portfolio1.id, new CreateGroup().name("fwend-" + ranName()), superPerson)
+      groupSqlApi.updateGroup(fwend.id, new UpdateGroup().version(fwend.version)
+        .portfolioRoles([io.featurehub.mr.model.PortfolioGroupRoleType.PORTFOLIO_STRATEGY_EDIT] as Set),
+        null, false, false, superuser, Opts.empty())
+      groupSqlApi.addPersonsToGroup(chago.id, [ormId], superuser, Opts.empty())
+      groupSqlApi.addPersonsToGroup(fwend.id, [ormId], superuser, Opts.empty())
+    and: "a feature in the application"
+      def key = "TOFU_" + ranName()
+      appApi.createApplicationFeature(appId, new CreateFeature().key(key).name(key).valueType(FeatureValueType.BOOLEAN), superPerson, Opts.empty())
+      def portfolioApi = new PortfolioSqlApi(db, convertUtils, archiveStrategy)
+      def internalApplicationApi = new InternalApplicationSqlApi(convertUtils)
+    expect: "the groups give them access"
+      environmentSqlApi.personRoles(orm, envIdApp1).environmentRoles.contains(RoleType.CHANGE_VALUE)
+      environmentSqlApi.personRoles(orm, envIdApp1).applicationRoles.contains(ApplicationRoleType.FEATURE_EDIT_AND_DELETE)
+      appApi.personIsFeatureEditor(appId, ormId)
+      !appApi.findApplicationPermissions(appId, ormId).applicationRoles.isEmpty()
+      featureSqlApi.getFeatureValuesForApplicationForKeyForPerson(appId, key, orm, Opts.empty()).size() == 1
+      environmentSqlApi.get(envIdApp1, Opts.empty(), orm) != null
+      environmentSqlApi.search(appId, null, null, Opts.empty(), orm).find { it.id == envIdApp1 }
+      appApi.findApplications(portfolio1.id, null, null, Opts.empty(), orm, false).find { it.id == appId }
+      internalApplicationApi.findApplicationsUserCanAccess(portfolio1.id, ormId).findList().find { it.id == appId }
+      portfolioApi.getPortfolio(portfolio1.id, Opts.empty(), ormId) != null
+      groupSqlApi.isPersonMemberOfAnyPortfolioGroup(portfolio1.id, ormId)
+      groupSqlApi.isPersonMemberOfPortfolioGroup(portfolio1.id, ormId)
+      groupSqlApi.portfolioRoles(ormId, portfolio1.id).contains(io.featurehub.mr.model.PortfolioGroupRoleType.PORTFOLIO_STRATEGY_EDIT)
+    when: "both groups are deleted"
+      groupSqlApi.deleteGroup(chago.id)
+      groupSqlApi.deleteGroup(fwend.id)
+    then: "none of that access is left"
+      environmentSqlApi.personRoles(orm, envIdApp1).environmentRoles.isEmpty()
+      environmentSqlApi.personRoles(orm, envIdApp1).applicationRoles.isEmpty()
+      !appApi.personIsFeatureEditor(appId, ormId)
+      appApi.findApplicationPermissions(appId, ormId).applicationRoles.isEmpty()
+      featureSqlApi.getFeatureValuesForApplicationForKeyForPerson(appId, key, orm, Opts.empty()).isEmpty()
+      environmentSqlApi.get(envIdApp1, Opts.empty(), orm) == null
+      !environmentSqlApi.search(appId, null, null, Opts.empty(), orm).find { it.id == envIdApp1 }
+      !appApi.findApplications(portfolio1.id, null, null, Opts.empty(), orm, false).find { it.id == appId }
+      !internalApplicationApi.findApplicationsUserCanAccess(portfolio1.id, ormId).findList().find { it.id == appId }
+      portfolioApi.getPortfolio(portfolio1.id, Opts.empty(), ormId) == null
+      !groupSqlApi.isPersonMemberOfAnyPortfolioGroup(portfolio1.id, ormId)
+      !groupSqlApi.isPersonMemberOfPortfolioGroup(portfolio1.id, ormId)
+      groupSqlApi.portfolioRoles(ormId, portfolio1.id).isEmpty()
+  }
 }

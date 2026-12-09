@@ -26,6 +26,7 @@ open class GroupSqlApi @Inject constructor(
   ): Boolean {
     return QDbGroup()
       .owningPortfolio.id.eq(portfolioId)
+      .whenArchived.isNull
       .groupMembers
       .person.id.eq(personId).exists()
   }
@@ -39,6 +40,7 @@ open class GroupSqlApi @Inject constructor(
       .select(QDbGroup.Alias.portfolioRoles)
       .owningPortfolio.id.eq(portfolio)
       .portfolioRoles.isNotNull
+      .whenArchived.isNull
       .groupMembers.person.id.eq(personId).findList().forEach { group -> result.addAll(group.portfolioRoles) }
 
     return result
