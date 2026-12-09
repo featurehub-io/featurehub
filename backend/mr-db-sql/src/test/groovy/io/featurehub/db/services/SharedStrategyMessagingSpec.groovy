@@ -1,5 +1,10 @@
 package io.featurehub.db.services
 
+import io.featurehub.mr.model.UpdatePortfolioRolloutStrategy
+import io.featurehub.mr.model.UpdateApplicationRolloutStrategy
+import io.featurehub.mr.model.RolloutStrategyFieldType
+import io.featurehub.mr.model.RolloutStrategyAttributeConditional
+import io.featurehub.mr.model.RolloutStrategyAttribute
 import io.featurehub.db.api.Opts
 import io.featurehub.db.api.PersonFeaturePermission
 import io.featurehub.db.api.FeatureMessagingOperation
@@ -72,6 +77,27 @@ class SharedStrategyMessagingSpec extends Base3Spec {
     }
     return portfolioStrategies.createStrategy(portfolio.id, new CreatePortfolioRolloutStrategy().name(ranName()).percentage(percentage),
       superPerson.id.id, Opts.empty()).id
+  }
+
+  // changes only the strategy's rules, not its percentage
+  void changeRules(String kind, UUID strategyId) {
+    def rules = [new RolloutStrategyAttribute().fieldName('country').conditional(RolloutStrategyAttributeConditional.EQUALS)
+                   .type(RolloutStrategyFieldType.STRING).values(['isaan'])]
+    if (kind == 'application') {
+      applicationStrategies.updateStrategy(app1.id, strategyId, new UpdateApplicationRolloutStrategy().attributes(rules),
+        superPerson.id.id, Opts.empty())
+    } else {
+      portfolioStrategies.updateStrategy(portfolio.id, strategyId, new UpdatePortfolioRolloutStrategy().attributes(rules),
+        superPerson.id.id, Opts.empty())
+    }
+  }
+
+  // the strategy update in each message, keyed by the feature it was for
+  Map<String, Object> strategyUpdatesByFeature(String kind) {
+    return messages.collectEntries { m ->
+      def updates = kind == 'application' ? m.applicationStrategyUpdates : m.portfolioStrategyUpdates
+      [(m.featureValue.feature.key): updates.updated[0]]
+    }
   }
 
   void archive(String kind, UUID strategyId) {
@@ -245,5 +271,44 @@ class SharedStrategyMessagingSpec extends Base3Spec {
       messages.size() == 1
       messages[0].versionUpdate.updated == after
       messages[0].versionUpdate.previous == after - 1
+  }
+
+  def "changing a #kind strategy's rules reports each feature value's own percentage, before and after"() {
+    given: "one strategy at 20%, attached to ling with a 40% override and to orm without one"
+      def strategyId = createStrategy(kind, 20)
+      def ling = createFeature()
+      def orm = createFeature()
+      featureSqlApi.updateFeatureValueForEnvironment(envId, ling, withStrategy(firstSave(ling), kind, strategyId, 40), all())
+      featureSqlApi.updateFeatureValueForEnvironment(envId, orm, withStrategy(firstSave(orm), kind, strategyId), all())
+      messages.clear()
+    when:
+      changeRules(kind, strategyId)
+    then: "the percentage didn't change for either, so neither message says it did"
+      def byFeature = strategyUpdatesByFeature(kind)
+      byFeature[ling].type == 'updated'
+      [byFeature[ling].old.percentage, byFeature[ling].new.percentage] == [40, 40]
+      [byFeature[orm].old.percentage, byFeature[orm].new.percentage] == [20, 20]
+    where:
+      kind << ['application', 'portfolio']
+  }
+
+  def "archiving a #kind strategy reports each feature value's own percentage for what was removed"() {
+    given:
+      def strategyId = createStrategy(kind, 20)
+      def ling = createFeature()
+      def orm = createFeature()
+      featureSqlApi.updateFeatureValueForEnvironment(envId, ling, withStrategy(firstSave(ling), kind, strategyId, 40), all())
+      featureSqlApi.updateFeatureValueForEnvironment(envId, orm, withStrategy(firstSave(orm), kind, strategyId), all())
+      messages.clear()
+    when:
+      archive(kind, strategyId)
+    then:
+      def byFeature = strategyUpdatesByFeature(kind)
+      byFeature[ling].type == 'deleted'
+      byFeature[ling].old.percentage == 40
+      byFeature[ling].new == null
+      byFeature[orm].old.percentage == 20
+    where:
+      kind << ['application', 'portfolio']
   }
 }
