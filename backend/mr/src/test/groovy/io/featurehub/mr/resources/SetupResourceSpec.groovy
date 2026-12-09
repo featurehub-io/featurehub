@@ -11,7 +11,7 @@ import io.featurehub.mr.model.CreatePortfolio
 import io.featurehub.mr.model.Organization
 import io.featurehub.mr.model.Portfolio
 import io.featurehub.mr.model.SetupSiteAdmin
-import io.featurehub.mr.utils.PortfolioUtilsImpl
+import io.featurehub.mr.utils.PortfolioUtils
 import io.featurehub.web.security.oauth.AuthProviderCollection
 import io.featurehub.web.security.oauth.AuthProviderSource
 import jakarta.ws.rs.BadRequestException
@@ -35,7 +35,7 @@ class SetupResourceSpec extends Specification {
     groupApi = Mock(GroupApi)
     providers = Mock(AuthProviderCollection)
     resource = new SetupResource(Mock(SetupApi), Mock(AuthenticationApi), organizationApi, portfolioApi, groupApi,
-      Mock(AuthenticationRepository), Mock(PersonApi), new PortfolioUtilsImpl(), providers)
+      Mock(AuthenticationRepository), Mock(PersonApi), new PortfolioUtils(), providers)
   }
 
   AuthProviderSource provider(String code, String redirect) {
