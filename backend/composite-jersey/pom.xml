@@ -168,6 +168,20 @@
       <groupId>org.glassfish.jersey.containers</groupId>
       <artifactId>jersey-container-grizzly2-http</artifactId>
       <version>${jersey.version}</version>
+      <exclusions>
+        <exclusion>
+          <groupId>org.glassfish.grizzly</groupId>
+          <artifactId>grizzly-http-server</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+
+    <!-- Jersey 3.1 brings Grizzly 4; replace it with the Grizzly that composite-app uses, so a module that depends on
+         this composite more directly than on composite-app does not end up with Grizzly 4 -->
+    <dependency>
+      <groupId>org.glassfish.grizzly</groupId>
+      <artifactId>grizzly-http-server</artifactId>
+      <version>${grizzly.version}</version>
     </dependency>
 
   </dependencies>
