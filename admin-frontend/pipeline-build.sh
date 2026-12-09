@@ -31,12 +31,8 @@ if test "$?" != "0"; then
   echo "failed"
   exit 1
 fi
-cd build/web
-MAIN_SHA=`sha256sum main.dart.js | awk '{print $1}'`
-MAIN="main.$MAIN_SHA.js"
-sed -i s/main.dart.js/$MAIN/ index.html
-mv main.dart.js $MAIN
-mv main.dart.js.map $MAIN.map
+# this only checks the app builds: the output is discarded. Naming the files by their content for caching is done by
+# build/build.sh, for the build that is released
 echo FLUTTER: finished building, cleaning
 exit 0
 
