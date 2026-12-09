@@ -88,12 +88,19 @@ class EnvironmentResource @Inject constructor(
     securityContext: SecurityContext
   ): List<Environment> {
     val current = authManager.from(securityContext)
-    return environmentApi.search(
-      id, holder.filter, holder.order,
-      Opts().add(FillOpts.Acls, holder.includeAcls)
-        .add(FillOpts.Features, holder.includeFeatures)
-        .add(FillOpts.Details, holder.includeDetails), current
-    )
+    var options = Opts().add(FillOpts.Acls, holder.includeAcls)
+      .add(FillOpts.Features, holder.includeFeatures)
+      .add(FillOpts.Details, holder.includeDetails)
+
+    // the group permissions of each environment are only for those who administer the application's portfolio
+    if (options.contains(FillOpts.Acls) && !authManager.isOrgAdmin(current)) {
+      val portfolioId = applicationApi.getApplication(id, Opts.empty())?.portfolioId
+      if (portfolioId == null || !authManager.isPortfolioAdmin(portfolioId, current, null)) {
+        options = options.minus(*adminOnlyOptions)
+      }
+    }
+
+    return environmentApi.search(id, holder.filter, holder.order, options, current)
   }
 
   override fun getEnvironment(
@@ -113,7 +120,7 @@ class EnvironmentResource @Inject constructor(
       options.add(FillOpts.DecryptWebhookDetails, holder.decryptWebhookDetails)
     }
 
-    val found = environmentApi[eid, options, current]
+    val found = environmentApi[eid, optionsFor(current, eid, options), current]
     if (found == null) {
       log.warn("User had no access to environment `{}` or it didn't exist.", eid)
       throw ForbiddenException()
@@ -181,7 +188,27 @@ class EnvironmentResource @Inject constructor(
     throw ForbiddenException()
   }
 
+  /**
+   * Anyone in a group of the portfolio can read an environment, but its service accounts (with their API keys and SDK
+   * URLs), decrypted webhook secrets and group permissions are only for those who administer it.
+   */
+  private fun optionsFor(current: io.featurehub.mr.model.Person, eid: UUID, options: Opts): Opts {
+    if (adminOnlyOptions.none { options.contains(it) }) {
+      return options
+    }
+
+    if (authManager.isOrgAdmin(current) || authManager.isPortfolioAdminOfEnvironment(eid, current)) {
+      return options
+    }
+
+    return options.minus(*adminOnlyOptions)
+  }
+
   companion object {
     private val log = LoggerFactory.getLogger(EnvironmentResource::class.java)
+
+    private val adminOnlyOptions = arrayOf(
+      FillOpts.Acls, FillOpts.ServiceAccounts, FillOpts.SdkURL, FillOpts.DecryptWebhookDetails
+    )
   }
 }
