@@ -1,4 +1,3 @@
-// ignore: avoid_web_libraries_in_flutter
 import 'package:open_admin_app/utils/browser/browser.dart' as browser;
 
 import 'package:bloc_provider/bloc_provider.dart';

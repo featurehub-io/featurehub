@@ -31,7 +31,8 @@ dependencies:
   web: ^1.1.1
   url_launcher: ^6.3.2
   timeago: ^3.0.2
-  shared_preferences: ^2.1.1
+  # 2.3 and later use package:web, which the WebAssembly build needs (2.2's web plugin used dart:html)
+  shared_preferences: ^2.5.0
   flutter_signin_button:
     git:
       url: https://github.com/abdulhaq-e/Flutter-Sign-in-Button/
