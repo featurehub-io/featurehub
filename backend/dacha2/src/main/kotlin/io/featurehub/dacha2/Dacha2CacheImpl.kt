@@ -329,7 +329,7 @@ open class Dacha2CacheImpl @Inject constructor(private val mrDacha2Api: Dacha2Se
     if (!created) {
       if (env.environment.version >= oldEnv.environment.environment.version) {
         log.trace("environment {} is same version or newer (incoming {}, old {}), storing", envId, env.environment.version, oldEnv.environment.environment.version)
-        environmentCache.put(envId, EnvironmentFeatures(env))
+        environmentCache.put(envId, EnvironmentFeatures(env).also { it.keepNewerFeaturesFrom(oldEnv) })
       } else if (log.isTraceEnabled) {
         log.trace(
           "received old update to environment {} (current {} vs incoming {}) - ignoring",

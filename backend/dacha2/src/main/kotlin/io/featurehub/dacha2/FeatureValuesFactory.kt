@@ -106,6 +106,36 @@ class EnvironmentFeatures(val env: PublishEnvironment) : FeatureValues {
     calculateEtag()
   }
 
+  /**
+   * An environment's version and its features' versions move independently, so a newer version of the environment can
+   * arrive with features MR read before one of them changed, after that change has already reached us. Keep the newer
+   * of each feature and of each feature value from the environment this one replaces, as single feature updates do.
+   */
+  fun keepNewerFeaturesFrom(previous: EnvironmentFeatures) {
+    var changed = false
+
+    for (current in features.values) {
+      val prior = previous[current.feature.id] ?: continue
+
+      if ((prior.value?.version ?: -1) > (current.value?.version ?: -1)) {
+        log.trace("keeping newer feature value {} over {}", prior.value, current.value)
+        current.value = prior.value
+        changed = true
+      }
+
+      if (prior.feature.version > current.feature.version) {
+        log.trace("keeping newer feature {} over {}", prior.feature, current.feature)
+        current.feature = prior.feature
+        changed = true
+      }
+    }
+
+    if (changed) {
+      env.featureValues = featureValues.toList()
+      calculateEtag()
+    }
+  }
+
   fun setFeatureValue(feature: CacheEnvironmentFeature) {
     updateEnvironmentFeature(feature, true)
   }
