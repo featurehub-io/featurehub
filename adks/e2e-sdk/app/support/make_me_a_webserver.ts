@@ -46,8 +46,17 @@ export function getWebserverExternalAddress(): string | undefined {
 
 export const cloudEvents: Array<CloudEvent<any>> = [];
 
+export interface WebhookRequest {
+  headers: IncomingHttpHeaders;
+  events: CloudEvent<any>[];
+}
+
+// each request made to /webhook, with the headers it came with
+export const webhookRequests: Array<WebhookRequest> = [];
+
 export function resetCloudEvents() {
   cloudEvents.length = 0;
+  webhookRequests.length = 0;
   logger.info("------------\ncloud events reset\n--------");
 }
 
@@ -174,7 +183,8 @@ function setupServer() {
 
   server.post('/webhook', function (req, res, next) {
     try {
-      mergeCloudEvent(req.body, req.headers);
+      const events = mergeCloudEvent(req.body, req.headers);
+      webhookRequests.push({headers: req.headers, events: events});
     } catch (e) {
       logger.error("failed", e);
     }

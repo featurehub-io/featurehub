@@ -36,6 +36,28 @@ Feature: Webhooks work as expected
     And I use the Test SDK to update feature FEATURE_TITLE_TO_UPPERCASE to unlocked and off
     And we receive a webhook that has changed the feature FEATURE_TITLE_TO_UPPERCASE that belongs to the Test SDK
 
+  @webhook-secrets @webhooks  @notsaas
+  Scenario: Secret webhook headers are sent with the webhook but never shown
+    Given I create a new portfolio
+    And I create an application
+    And I update the environment for feature webhooks with secret headers
+    Then the environment shows each webhook secret as the placeholder
+    When I clear the cloud events
+    And There is a feature flag with the key FEATURE_TITLE_TO_UPPERCASE
+    Then we receive a webhook with the secret headers
+    # saving the placeholders back keeps the secrets
+    When I save the environment's webhook settings as they were shown
+    Then the environment shows each webhook secret as the placeholder
+    When I clear the cloud events
+    And I set the feature flag to unlocked and on
+    Then we receive a webhook with the secret headers
+    # changing one secret keeps the other
+    When I change the webhook secret header "x-chago"
+    Then the environment shows each webhook secret as the placeholder
+    When I clear the cloud events
+    And I set the feature flag to unlocked and off
+    Then we receive a webhook with the secret headers
+
   @webhook3 @webhooks  @notsaas
   Scenario: I want to see if we can cause a webhook to fail
     Given I create a new portfolio
