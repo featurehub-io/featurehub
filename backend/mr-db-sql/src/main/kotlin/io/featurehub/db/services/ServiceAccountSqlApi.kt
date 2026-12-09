@@ -75,7 +75,8 @@ class ServiceAccountSqlApi @Inject constructor(
     opts: Opts,
     portfolioId: UUID
   ): ServiceAccount? {
-    val sa = QDbServiceAccount().id.eq(serviceAccountId).whenArchived.isNull.findOne() ?: return null
+    // the caller was authorised against portfolioId, so the service account must belong to it
+    val sa = QDbServiceAccount().id.eq(serviceAccountId).whenArchived.isNull.portfolio.id.eq(portfolioId).findOne() ?: return null
 
     if (serviceAccount.version == null || serviceAccount.version != sa.version) {
       throw OptimisticLockingException()
