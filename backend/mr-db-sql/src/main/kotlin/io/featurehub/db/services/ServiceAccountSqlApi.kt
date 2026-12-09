@@ -283,6 +283,7 @@ class ServiceAccountSqlApi @Inject constructor(
           .environment.parentApplication.eq(application)
           .environment.whenUnpublished.isNull
           .environment.whenArchived.isNull
+          .group.whenArchived.isNull
           .group.groupMembers.person.eq(person)
           .environment.fetch(QDbEnvironment.Alias.id)
           .findList()

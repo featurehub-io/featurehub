@@ -301,7 +301,8 @@ class FeatureSqlApi @Inject constructor(
 
     val adminRoles = RoleType.entries
     if (!personAdmin) { // is they aren't a portfolio admin, figure out what their permissions are to each environment
-      QDbAcl().environment.parentApplication.id.eq(appId).group.groupMembers.person.id.eq(person.id!!.id).findList()
+      QDbAcl().environment.parentApplication.id.eq(appId).group.whenArchived.isNull
+        .group.groupMembers.person.id.eq(person.id!!.id).findList()
         .forEach { fe: DbAcl ->
           log.debug(
             "Found environment `{}`, app `{}`, group `{}`, roles `{}`",

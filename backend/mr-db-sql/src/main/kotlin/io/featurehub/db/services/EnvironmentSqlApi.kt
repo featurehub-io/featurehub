@@ -52,7 +52,7 @@ class EnvironmentSqlApi @Inject constructor(
           .environmentRoles(HashSet(listOf(*RoleType.values()))).build()
       }
 
-      QDbAcl().environment.eq(environment).group.groupMembers.person.eq(p).findList().forEach { fe: DbAcl ->
+      QDbAcl().environment.eq(environment).group.whenArchived.isNull.group.groupMembers.person.eq(p).findList().forEach { fe: DbAcl ->
         val splitRoles = convertUtils.splitEnvironmentRoles(fe.roles)
         roles.addAll(splitRoles)
         // as roles can have roles that are no READ and it makes no sense not to contain READ.
@@ -61,7 +61,7 @@ class EnvironmentSqlApi @Inject constructor(
         }
       }
 
-      QDbAcl().application.eq(environment.parentApplication).group.groupMembers.person.eq(p).findList()
+      QDbAcl().application.eq(environment.parentApplication).group.whenArchived.isNull.group.groupMembers.person.eq(p).findList()
         .forEach { fe: DbAcl ->
           appRoles.addAll(convertUtils.splitApplicationRoles(fe.roles))
         }
@@ -92,7 +92,8 @@ class EnvironmentSqlApi @Inject constructor(
     if (currentPerson != null) {
       var env = QDbEnvironment().id.eq(id)
       if (convertUtils.personIsNotSuperAdmin(currentPerson)) {
-        env = env.parentApplication.portfolio.groups.groupMembers.person.id.eq(currentPerson.id)
+        env = env.parentApplication.portfolio.groups.whenArchived.isNull
+          .parentApplication.portfolio.groups.groupMembers.person.id.eq(currentPerson.id)
       }
       if (opts!!.contains(FillOpts.ServiceAccounts)) {
         env = env.serviceAccountEnvironments.fetch()
@@ -435,7 +436,8 @@ class EnvironmentSqlApi @Inject constructor(
           eq = eq.whenArchived.isNull
         }
         if (convertUtils.personIsNotSuperAdmin(currentPerson)) {
-          eq = eq.parentApplication.portfolio.groups.groupMembers.person.id.eq(currentPerson.id)
+          eq = eq.parentApplication.portfolio.groups.whenArchived.isNull
+            .parentApplication.portfolio.groups.groupMembers.person.id.eq(currentPerson.id)
         }
 
         val environmentList = eq.findList().toMutableList()
