@@ -1,5 +1,6 @@
 package io.featurehub.db.services
 
+import io.featurehub.jersey.config.CacheJsonMapper
 import io.featurehub.db.api.FeatureMessagingOperation
 import io.featurehub.db.api.MultiFeatureValueUpdate
 import io.featurehub.db.api.RolloutStrategyUpdate
@@ -86,6 +87,16 @@ interface InternalFeatureApi {
     }
 
     // as attached to a feature value: its value, and its percentage if this feature value overrides it
+    /**
+     * The shared strategy as it applies to one feature value: a copy (the shared one is reused for every feature value
+     * it is attached to) with that feature value's value and, if it has one, its percentage override.
+     */
+    fun asAttached(sharedStrategy: RolloutStrategy, value: Any?, percentageOverride: Int?): RolloutStrategy {
+      val strategy = CacheJsonMapper.mapper.convertValue(sharedStrategy, RolloutStrategy::class.java).value(value)
+      percentageOverride?.let { strategy.percentage(it) }
+      return strategy
+    }
+
     fun toRolloutStrategy(sharedStrategy: DbStrategyForFeatureValue): RolloutStrategy {
       val strategy = toRolloutStrategy(sharedStrategy.rolloutStrategy).value(sharedStrategy.value)
       sharedStrategy.percentageOverride?.let { strategy.percentage(it) }
@@ -189,7 +200,8 @@ class InternalFeatureSqlApi @JvmOverloads @Inject constructor(
       cacheSource.publishFeatureChange(fv)
 
       publishFeatureMessageApplicationStrategyChange(
-        fv, toRolloutStrategyUpdate("updated", priorStrategiesToUpdate, applicationStrategyBeingUpdated,
+        fv, toRolloutStrategyUpdate("updated", priorStrategiesToUpdate,
+        InternalFeatureApi.asAttached(applicationStrategyBeingUpdated, strategyForFeatureValue.value, strategyForFeatureValue.percentageOverride),
         InternalFeatureApi.toRolloutStrategy(strategyForFeatureValue))
       )
     }
@@ -207,7 +219,8 @@ class InternalFeatureSqlApi @JvmOverloads @Inject constructor(
       cacheSource.publishFeatureChange(fv)
       publishFeatureMessagePortfolioStrategyChange(
         fv, toRolloutStrategyUpdate(
-          "updated", priorStrategiesToUpdate, portfolioStrategyBeingUpdated,
+          "updated", priorStrategiesToUpdate,
+          InternalFeatureApi.asAttached(portfolioStrategyBeingUpdated, portfolioStrategy.value, portfolioStrategy.percentageOverride),
           InternalFeatureApi.toRolloutStrategy(portfolioStrategy)
         )
       )
@@ -223,7 +236,7 @@ class InternalFeatureSqlApi @JvmOverloads @Inject constructor(
     // this removes the strategy and forces the feature to update & create a new historical record
     QDbFeatureValue().id.eq(portfolioStrategy.featureValue.id).findOne()?.let { fv ->
       // hold onto it because the object will be deleted
-      val originalValue = portfolioStrategy.value
+      val original = InternalFeatureApi.asAttached(portfolioStrategyBeingDetached, portfolioStrategy.value, portfolioStrategy.percentageOverride)
 
       if (fv.sharedPortfolioRolloutStrategies.removeIf { it.id == portfolioStrategy.id }) {
         fv.whoUpdated = personWhoArchived
@@ -235,7 +248,7 @@ class InternalFeatureSqlApi @JvmOverloads @Inject constructor(
           fv, toRolloutStrategyUpdate(
             "deleted",
             priorStrategiesToUpdate,
-            portfolioStrategyBeingDetached.value(originalValue), null
+            original, null
           )
         )
       }
@@ -308,7 +321,7 @@ class InternalFeatureSqlApi @JvmOverloads @Inject constructor(
     // this removes the strategy and forces the feature to update & create a new historical record
     QDbFeatureValue().id.eq(strategyForFeatureValue.featureValue.id).findOne()?.let { fv ->
       // hold onto it because the object will be deleted
-      val originalValue = strategyForFeatureValue.value
+      val original = InternalFeatureApi.asAttached(applicationStrategyBeingDetached, strategyForFeatureValue.value, strategyForFeatureValue.percentageOverride)
 
       if (fv.sharedRolloutStrategies.removeIf { it.id == strategyForFeatureValue.id }) {
         fv.whoUpdated = personWhoArchived
@@ -319,7 +332,7 @@ class InternalFeatureSqlApi @JvmOverloads @Inject constructor(
         publishFeatureMessageApplicationStrategyChange(
           fv,  toRolloutStrategyUpdate("deleted",
           priorStrategiesToUpdate,
-          applicationStrategyBeingDetached.value(originalValue), null)
+          original, null)
         )
       }
     }
