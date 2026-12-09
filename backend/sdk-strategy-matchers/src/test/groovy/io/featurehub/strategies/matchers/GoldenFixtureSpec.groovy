@@ -1,9 +1,12 @@
 package io.featurehub.strategies.matchers
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import java.nio.charset.StandardCharsets
 import io.featurehub.mr.model.RolloutStrategyAttributeConditional
 import io.featurehub.mr.model.RolloutStrategyFieldType
 import io.featurehub.sse.model.FeatureRolloutStrategyAttribute
+import io.featurehub.strategies.percentage.Murmur3_32HashFunction
+import io.featurehub.strategies.percentage.PercentageMumurCalculator
 import spock.lang.Shared
 import spock.lang.Specification
 
@@ -16,8 +19,8 @@ import spock.lang.Specification
  * JavaScript would write it; the attribute's values are decoded by Jackson, as Edge's cache does.
  */
 class GoldenFixtureSpec extends Specification {
-  @Shared List<Map> cases = new ObjectMapper()
-    .readValue(GoldenFixtureSpec.getResourceAsStream('/typescript_golden.json'), Map).matchers as List<Map>
+  @Shared Map fixture = new ObjectMapper().readValue(GoldenFixtureSpec.getResourceAsStream('/typescript_golden.json'), Map)
+  @Shared List<Map> cases = fixture.matchers as List<Map>
   @Shared MatcherRegistry registry = new MatcherRegistry()
 
   def "the fixture has every matcher case"() {
@@ -50,5 +53,25 @@ class GoldenFixtureSpec extends Specification {
       failures.isEmpty() || { println("${type}: ${failures.size()} failures\n  " + failures.take(40).join('\n  ')); false }()
     where:
       type << ['STRING', 'NUMBER', 'SEMANTIC_VERSION', 'DATE', 'DATETIME', 'BOOLEAN', 'IP_ADDRESS']
+  }
+
+  def "murmur3 hashes every fixture key as the spec does"() {
+    given:
+      def murmur = new Murmur3_32HashFunction(0)
+      List<Map> keys = fixture.murmur
+    expect:
+      keys.size() == 15
+      // the fixture writes the hash unsigned
+      keys.findAll { (murmur.hashString(it.key as String, StandardCharsets.UTF_8) & 0xFFFFFFFFL) != (it.hash as long) }*.key == []
+  }
+
+  def "every fixture key and feature value id lands in the fixture's percentage bucket"() {
+    given:
+      def calculator = new PercentageMumurCalculator()
+      List<Map> buckets = fixture.percentage
+    expect:
+      buckets.size() == 400
+      buckets.findAll { calculator.determineClientPercentage(it.key as String, it.id as String) != it.value }
+        .collect { "${it.key}/${it.id}" } == []
   }
 }

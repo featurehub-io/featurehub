@@ -194,6 +194,9 @@ final class Murmur3_32HashFunction implements Serializable {
           }
           i++;
           buffer |= codePointToFourUtf8Bytes(codePoint) << shift;
+          // the 4 bytes take up 32 bits of the buffer. Guava's original left this out (fixed there as murmur3_32_fixed),
+          // which hashed any key with a character outside the BMP (an emoji) differently from every other murmur3
+          shift += 32;
           len += 4;
         }
 
