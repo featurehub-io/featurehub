@@ -13,8 +13,13 @@ import java.time.temporal.ChronoUnit
 
 /**
  * For server evaluated keys, Edge evaluates strategies and sends only the result. Some strategies depend on Edge's
- * clock rather than on the feature data or the client context - "now" DATE/DATETIME attributes - so their result
- * can change while the environment etag (a hash of the feature data) and the context tag stay the same. Without help a client presenting its etag would get NO_CHANGE / 304 forever after the time had passed.
+ * clock rather than on the feature data or the client context - a DATE/DATETIME attribute the client doesn't supply
+ * (such as "now") is compared against Edge's clock - so their result can change while the environment etag (a hash of
+ * the feature data) and the context tag stay the same. Without help a client presenting its etag would get
+ * NO_CHANGE / 304 forever after the time had passed.
+ *
+ * Every DATE/DATETIME attribute counts, whatever its name: whether a client supplies it is only known per request,
+ * and an extra suffix for a client that does supply it only costs it an occasional refetch.
  *
  * This works out every moment at which such a strategy's result could flip, and counts how many of them the clock
  * has passed. Appending that count to the environment's etag makes the etag change exactly when a result could, while
@@ -24,8 +29,6 @@ import java.time.temporal.ChronoUnit
  * Client evaluated keys don't need this: they are sent the strategies and the SDK evaluates them against its own clock.
  */
 object TimeBoundaryEtag {
-  private const val NOW = "now"
-
   /**
    * @return the etag to use for this environment for a server evaluated request
    */
@@ -63,23 +66,21 @@ object TimeBoundaryEtag {
   private fun addBoundaries(attr: CacheRolloutStrategyAttribute, boundaries: MutableSet<Instant>) {
     val values = attr.values ?: return
 
-    if (NOW.equals(attr.fieldName, ignoreCase = true)) {
-      when (attr.type) {
-        // the DATETIME matcher compares to the second
-        RolloutStrategyFieldType.DATETIME -> values.filterNotNull().mapNotNull { SuppliedDateTime.parse(it.toString()) }.forEach {
-          val second = it.truncatedTo(ChronoUnit.SECONDS)
-          boundaries.add(second)
-          boundaries.add(second.plusSeconds(1))
-        }
-
-        // the DATE matcher compares the UTC date
-        RolloutStrategyFieldType.DATE -> values.filterNotNull().mapNotNull { parseDate(it) }.forEach {
-          boundaries.add(it.atStartOfDay(ZoneOffset.UTC).toInstant())
-          boundaries.add(it.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant())
-        }
-
-        else -> {}
+    when (attr.type) {
+      // the DATETIME matcher compares to the second
+      RolloutStrategyFieldType.DATETIME -> values.filterNotNull().mapNotNull { SuppliedDateTime.parse(it.toString()) }.forEach {
+        val second = it.truncatedTo(ChronoUnit.SECONDS)
+        boundaries.add(second)
+        boundaries.add(second.plusSeconds(1))
       }
+
+      // the DATE matcher compares the UTC date
+      RolloutStrategyFieldType.DATE -> values.filterNotNull().mapNotNull { parseDate(it) }.forEach {
+        boundaries.add(it.atStartOfDay(ZoneOffset.UTC).toInstant())
+        boundaries.add(it.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant())
+      }
+
+      else -> {}
     }
   }
 
