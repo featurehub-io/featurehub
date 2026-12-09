@@ -226,14 +226,14 @@ class RedisCacheSpec extends Specification {
 
   def "a sync that loses its lock (e.g. it expired and another instance took it) stops before the sweep"() {
     given:
-      System.setProperty("redis.full-sync-lock-ms", "300") // renewed every 1s (the minimum)
+      // the renewal runs every 40s (a third of the lock time), so it can't have noticed: the sync has to check itself
+      System.setProperty("redis.full-sync-lock-ms", "120000")
       def lockedSync = new RedisFullSync(redis, writer, { -> walker } as Provider<CacheWalker>)
       def orphan = UUID.randomUUID()
       redis.set(redis.keys.environment(orphan), "{}")
       walker.publishableEnvironmentIds() >> {
         // another instance takes over the lock while we are walking the database
         redis.set(redis.keys.syncLock, "another-instance")
-        Thread.sleep(1600)
         []
       }
       walker.publishableServiceAccountIds() >> []
