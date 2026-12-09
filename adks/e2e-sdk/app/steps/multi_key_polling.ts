@@ -65,12 +65,25 @@ When(/^I poll the feature server with the (client|server) evaluated keys of both
   poll.keys.forEach(k => expect(k, 'a permission has no API key').to.not.be.undefined);
   (world as any).multiKeyPoll = poll;
 
-  // the cache may not have the new environments yet
+  // the cache may not have the new environments yet, nor the value just set: until it has, both environments can
+  // still hold the same versions and so the same tag (the SaaS cache hears of changes through Pub/Sub, a moment later)
+  const saved = await world.getFeatureValue();
   await waitForExpect(async () => {
     const response = await pollEdge(world, poll);
     expect(response.status).to.eq(200);
+    expectEdgeHasTheSavedValue(world, response, saved.version);
   }, 10000, 500);
 });
+
+/** the environment the feature value was set in has reached the cache with the version MR saved */
+function expectEdgeHasTheSavedValue(world: SdkWorld, response: AxiosResponse, version: number | undefined) {
+  const environment = (response.data as Array<any>).find(e => e.id === world.environment.id);
+  expect(environment, `the poll has no environment ${world.environment.id}`).to.not.be.undefined;
+  const feature = (environment.features || []).find((f: any) => f.key === world.feature.key);
+  expect(feature, `environment ${world.environment.id} has no feature ${world.feature.key} yet`).to.not.be.undefined;
+  expect(feature.version, `the cache has version ${feature.version} of ${world.feature.key}, MR saved ${version}`)
+    .to.eq(version);
+}
 
 Then('the poll returns both environments in key order, each with the feature', function () {
   const world = this as SdkWorld;
@@ -93,10 +106,12 @@ Then('polling with the etag returns both environments in key order, each with th
   const world = this as SdkWorld;
   const poll = multiKeyPoll(world);
   const previous = poll.etag;
-  // the change takes a moment to reach the cache
+  // the change takes a moment to reach the cache: wait for the version MR saved, not just any change
+  const saved = await world.getFeatureValue();
   await waitForExpect(async () => {
     const response = await pollEdge(world, poll, previous);
     expect(response.status).to.eq(200);
+    expectEdgeHasTheSavedValue(world, response, saved.version);
   }, 10000, 500);
   expectBothEnvironmentsWithTheFeature(world, poll, poll.last);
   expect(poll.etag).to.not.eq(previous);
