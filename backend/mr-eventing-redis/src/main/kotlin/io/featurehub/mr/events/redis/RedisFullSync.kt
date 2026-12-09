@@ -219,7 +219,10 @@ open class RedisFullSync @Inject constructor(
       var failedEnvs = waitInBatches(envIds, "environment") { writer.refreshEnvironmentOnWorker(it) }
       var failedSas = waitInBatches(saIds, "service account") { writer.refreshServiceAccountOnWorker(it) }
 
-      if (lockLost.get()) {
+      // check we still hold the lock (renewing it) rather than relying only on the renewal thread having run since
+      // it was lost: under load that thread can run late, and the sweep is the only destructive part
+      if (lockLost.get() || !redis.expireIfEquals(keys.syncLock, token, lockTtlMs)) {
+        lockLost.set(true)
         throw IllegalStateException("redis: full sync ($reason) lost its lock, stopping before the sweep")
       }
 
