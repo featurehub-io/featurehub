@@ -385,9 +385,11 @@ class ApplicationSqlApi @Inject constructor(
 
         updatedFilters.removeAll(remainingIds)
 
-        if (updatedFilters.isNotEmpty()) {
+        // only filters of the application's own portfolio can be attached, as when the feature is created
+        val filtersToAdd = resolveFilters(updatedFilters, app.portfolio.id)
+        if (filtersToAdd.isNotEmpty()) {
           forceUpdateFeature = true
-          appFeature.filters.addAll(QDbFeatureFilter().id.`in`(updatedFilters).findList())
+          appFeature.filters.addAll(filtersToAdd)
         }
       }
 
