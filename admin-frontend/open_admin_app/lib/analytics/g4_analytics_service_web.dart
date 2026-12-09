@@ -41,8 +41,7 @@ class GoogleAnalytics4ServiceWeb extends G4AnalyticsService {
       'window.$_function = window.$_function || function () { dataLayer.push(arguments); };';
 
   void _loadGoogleJs() {
-    final stub = document.createElement('script') as ScriptElement;
-    stub.text = _gtagStub;
+    final stub = HTMLScriptElement()..text = _gtagStub;
     document.head!.append(stub); // an inline script runs as it is added
 
     _gtag('js', [(js.globalContext['Date'] as js.JSFunction).callAsConstructor<js.JSObject>()]);
