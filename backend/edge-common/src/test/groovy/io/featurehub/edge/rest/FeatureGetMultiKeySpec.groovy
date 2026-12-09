@@ -62,7 +62,7 @@ class FeatureGetMultiKeySpec extends Specification {
   def setup() {
     dachaEtags = [(lingEnv): "chago", (ormEnv): "fiona"]
     def transformer = Mock(FeatureTransformer)
-    transformer.transform(_, _, _, _) >> [new FeatureState().key("tofu")]
+    transformer.transform(_, _, _) >> [new FeatureState().key("tofu")]
     dacha = new AnswersInReverse()
     DachaFeatureRequestSubmitter orchestrator = new DachaRequestOrchestrator(transformer,
       Mock(DachaClientServiceRegistry), Mock(EdgeConcurrentRequestPool)) {
@@ -81,7 +81,7 @@ class FeatureGetMultiKeySpec extends Specification {
     def asyncResponse = Mock(AsyncResponse)
     Response resumed = null
     asyncResponse.resume(_ as Response) >> { args -> resumed = args[0]; true }
-    processor.processGet(asyncResponse, null, keys, null, ifNoneMatch, null, 2)
+    processor.processGet(asyncResponse, null, keys, null, ifNoneMatch, null)
     return resumed
   }
 

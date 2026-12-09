@@ -373,8 +373,8 @@ class Environment2Spec extends Base2Spec {
       def orm = convertUtils.toPerson(kornaphat)
       def omu = groupSqlApi.createGroup(portfolio1.id, new CreateGroup().name("omu-${name()}"), superPerson)
       def isaan = groupSqlApi.createGroup(portfolio1.id, new CreateGroup().name("isaan-${name()}"), superPerson)
-      groupSqlApi.addPersonsToGroup(omu.id, [orm.id.id], superuser, Opts.empty())
-      groupSqlApi.addPersonsToGroup(isaan.id, [orm.id.id], superuser, Opts.empty())
+      groupSqlApi.addPersonsToGroup(omu.id, [orm.id.id], Opts.empty())
+      groupSqlApi.addPersonsToGroup(isaan.id, [orm.id.id], Opts.empty())
     and: "a group they aren't in"
       def kohnKaen = groupSqlApi.createGroup(portfolio1.id, new CreateGroup().name("kohn-kaen-${name()}"), superPerson)
     and: "omu and kohn kaen can read one environment, and isaan another"
@@ -383,7 +383,7 @@ class Environment2Spec extends Base2Spec {
       [(omu.id): tofu.id, (kohnKaen.id): tofu.id, (isaan.id): juad.id].each { gid, eid ->
         def g = groupSqlApi.getGroup(gid, Opts.opts(FillOpts.Acls), superPerson)
         g.environmentRoles.add(new EnvironmentGroupRole().environmentId(eid).roles([RoleType.READ]))
-        groupSqlApi.updateGroup(g.id, new UpdateGroup().version(g.version).environmentRoles(g.environmentRoles), null, false, true, superuser, Opts.empty())
+        groupSqlApi.updateGroup(g.id, new UpdateGroup().version(g.version).environmentRoles(g.environmentRoles), null, false, true, Opts.empty())
       }
     expect:
       envApi.getEnvironmentsUserCanAccess(app1.id, kornaphat.id).toSet() == [tofu.id, juad.id].toSet()

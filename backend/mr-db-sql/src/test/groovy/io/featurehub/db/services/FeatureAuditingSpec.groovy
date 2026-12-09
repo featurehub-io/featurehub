@@ -178,7 +178,7 @@ class FeatureAuditingSpec extends Base2Spec {
     def feature = applicationSqlApi.createApplicationLevelFeature(app.id,
       new CreateFeature().name(key).description(key).key(key).valueType(FeatureValueType.STRING), superPerson, Opts.empty())
     featureSqlApi.updateFeatureValueForEnvironment(env.id, feature.key,
-      new FeatureValue().locked(false).value("kwong").retired(false)
+      new FeatureValue().locked(false).valueString("kwong").retired(false)
         .rolloutStrategies([new RolloutStrategy().name("isaan").percentage(20).value("orm")]),
       new PersonFeaturePermission(superPerson, [RoleType.CHANGE_VALUE, RoleType.LOCK, RoleType.UNLOCK] as Set<RoleType>))
     if (!withHistory) {
@@ -191,7 +191,7 @@ class FeatureAuditingSpec extends Base2Spec {
   }
 
   FeatureValue valueOf(String key) {
-    return featureSqlApi.getFeatureValueForEnvironment(env.id, key, Opts.opts(FillOpts.RolloutStrategies))
+    return featureSqlApi.getFeatureValueForEnvironment(env.id, key)
   }
 
   def "a test sdk update from a service account with no access to the environment changes nothing"() {
@@ -200,10 +200,10 @@ class FeatureAuditingSpec extends Base2Spec {
       def sa = serviceAccount("no-access", null)
     when:
       testSdkApi.updateFeatureFromTestSdk(sa.apiKeyServerSide, env.id, feature.key, true, false, { type ->
-        new FeatureValue().locked(false).value("lingling")
+        new FeatureValue().locked(false).valueString("lingling")
       })
     then:
-      valueOf(feature.key).value == "kwong"
+      valueOf(feature.key).valueString == "kwong"
     where:
       withHistory << [true, false]
   }
@@ -215,12 +215,12 @@ class FeatureAuditingSpec extends Base2Spec {
       def before = valueOf(feature.key)
     when:
       testSdkApi.updateFeatureFromTestSdk(sa.apiKeyServerSide, env.id, feature.key, true, false, { type ->
-        new FeatureValue().locked(false).value("lingling")
+        new FeatureValue().locked(false).valueString("lingling")
       })
       def after = valueOf(feature.key)
     then: "nothing is saved: not even a new version"
       noExceptionThrown()
-      after.value == "kwong"
+      after.valueString == "kwong"
       after.version == before.version
       after.whoUpdated?.id?.id == before.whoUpdated?.id?.id
     where:
@@ -270,12 +270,12 @@ class FeatureAuditingSpec extends Base2Spec {
       }
     when:
       new TestSDKFeatureUpdateServiceImpl(counting).updateFeatureFromTestSdk(sa.apiKeyServerSide, env.id, feature.key,
-        true, false, { type -> new FeatureValue().locked(false).value("lingling") })
+        true, false, { type -> new FeatureValue().locked(false).valueString("lingling") })
       def after = valueOf(feature.key)
     then:
       before.locked
       calls == 0
-      after.value == "kwong"
+      after.valueString == "kwong"
       after.version == before.version
     where:
       withHistory << [true, false]
@@ -291,12 +291,12 @@ class FeatureAuditingSpec extends Base2Spec {
       def sa = serviceAccount("uni", [RoleType.READ, RoleType.CHANGE_VALUE, RoleType.UNLOCK])
     when:
       testSdkApi.updateFeatureFromTestSdk(sa.apiKeyServerSide, env.id, feature.key, true, true, { type ->
-        new FeatureValue().locked(false).value("lingling")
+        new FeatureValue().locked(false).valueString("lingling")
       })
       def after = valueOf(feature.key)
     then:
       !after.locked
-      after.value == "lingling"
+      after.valueString == "lingling"
   }
 
   def "a test sdk lock on a value with no history leaves its value, strategies and retired alone"() {
@@ -310,7 +310,7 @@ class FeatureAuditingSpec extends Base2Spec {
       def value = valueOf(feature.key)
     then:
       value.locked
-      value.value == "kwong"
+      value.valueString == "kwong"
       value.rolloutStrategies*.name == ["isaan"]
   }
 
@@ -324,11 +324,11 @@ class FeatureAuditingSpec extends Base2Spec {
       def sa = serviceAccount("changer", [RoleType.READ, RoleType.CHANGE_VALUE])
     when:
       testSdkApi.updateFeatureFromTestSdk(sa.apiKeyServerSide, env.id, feature.key, true, false, { type ->
-        new FeatureValue().locked(false).value("lingling")
+        new FeatureValue().locked(false).valueString("lingling")
       })
       def value = valueOf(feature.key)
     then:
-      value.value == "lingling"
+      value.valueString == "lingling"
       value.rolloutStrategies*.name == ["isaan"]
       value.retired
   }
@@ -346,10 +346,10 @@ class FeatureAuditingSpec extends Base2Spec {
       }
     when:
       new TestSDKFeatureUpdateServiceImpl(racing).updateFeatureFromTestSdk(sa.apiKeyServerSide, env.id, feature.key,
-        true, false, { type -> new FeatureValue().locked(false).value("lingling") })
+        true, false, { type -> new FeatureValue().locked(false).valueString("lingling") })
     then:
       calls == 2
-      valueOf(feature.key).value == "lingling"
+      valueOf(feature.key).valueString == "lingling"
   }
 
   def "retiring a locked value with no history is refused, as it is for one with history"() {
@@ -391,7 +391,7 @@ class FeatureAuditingSpec extends Base2Spec {
       def sa = serviceAccount("chago", [RoleType.READ, RoleType.CHANGE_VALUE, RoleType.LOCK, RoleType.UNLOCK])
     when:
       testSdkApi.updateFeatureFromTestSdk(sa.apiKeyServerSide, env.id, feature.key, true, true, { type ->
-        new FeatureValue().locked(false).value(true)
+        new FeatureValue().locked(false).valueBoolean(true)
       })
     then:
       noExceptionThrown()

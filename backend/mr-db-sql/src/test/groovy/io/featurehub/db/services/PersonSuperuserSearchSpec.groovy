@@ -1,6 +1,7 @@
 package io.featurehub.db.services
 
 import io.featurehub.db.api.Opts
+import io.featurehub.db.model.DbPerson
 import io.featurehub.mr.model.CreateGroup
 import io.featurehub.mr.model.CreatePortfolio
 import io.featurehub.mr.model.PersonType
@@ -10,6 +11,17 @@ class PersonSuperuserSearchSpec extends BaseSpec {
 
   def setupSpec() {
     baseSetupSpec()
+  }
+
+  // 1.10.x: BaseSpec has neither of these helpers, which main's has
+  String ranName() {
+    return UUID.randomUUID().toString().replace('-', '').substring(0, 10)
+  }
+
+  DbPerson createPerson(String name, String email) {
+    DbPerson person = new DbPerson.Builder().name(name).email(email).build()
+    database.save(person)
+    return person
   }
 
   def setup() {
@@ -59,8 +71,8 @@ class PersonSuperuserSearchSpec extends BaseSpec {
       def ling = createPerson("Lingling Kwong", "ling-${ranName()}@omu.example".toLowerCase())
       def orm = createPerson("Orm Kornaphat", "orm-${ranName()}@omu.example".toLowerCase())
       def fwend = createPerson("Fwend", "fwend-${ranName()}@isaan.example".toLowerCase())
-      groupSqlApi.systemAddPersonsToGroup(omuGroup.id, [ling.id], Opts.empty())
-      groupSqlApi.systemAddPersonsToGroup(isaanGroup.id, [ling.id, orm.id], Opts.empty())
+      groupSqlApi.addPersonsToGroup(omuGroup.id, [ling.id], Opts.empty())
+      groupSqlApi.addPersonsToGroup(isaanGroup.id, [ling.id, orm.id], Opts.empty())
     expect:
       personSqlApi.groupPortfolioIds(ling.id) == [omu.id, isaan.id] as Set
       personSqlApi.groupPortfolioIds(orm.id) == [isaan.id] as Set
