@@ -3563,7 +3563,7 @@ abstract class AppLocalizations {
   /// Tooltip on the warning icon shown beside a saved strategy that no longer passes validation
   ///
   /// In en, this message translates to:
-  /// **'This strategy has a rule whose condition never matches its value type. It can\'t be updated until the rule is fixed.'**
+  /// **'This strategy has a rule that can never match (a condition that never matches its value type, or an IPv6 address). It can\'t be updated until the rule is fixed.'**
   String get strategyInvalidCantUpdate;
 
   /// Validation: attribute rule has no condition selected

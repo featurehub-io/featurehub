@@ -1995,7 +1995,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get strategyInvalidCantUpdate =>
-      'This strategy has a rule whose condition never matches its value type. It can\'t be updated until the rule is fixed.';
+      'This strategy has a rule that can never match (a condition that never matches its value type, or an IPv6 address). It can\'t be updated until the rule is fixed.';
 
   @override
   String get strategyAttrMissingConditional =>

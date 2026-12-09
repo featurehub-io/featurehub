@@ -41,12 +41,20 @@ bool conditionalNeverMatches(RolloutStrategyFieldType? type,
   }
 }
 
-/// True if any rule in [attributes] uses a conditional that can never match
-/// its type: such a strategy can no longer be saved until the rule is fixed.
+/// True for an IP_ADDRESS value that is IPv6: the specification never matches
+/// IPv6, and MR no longer accepts a new one. An IPv4 address or range never
+/// contains a ':'.
+bool ipValueIsIpv6(Object? value) => value != null && value.toString().contains(':');
+
+/// True if any rule in [attributes] can never match: its conditional never
+/// matches its type, or it is an IP_ADDRESS rule with an IPv6 value. Such a
+/// strategy can no longer be updated until the rule is fixed.
 bool strategyHasRuleThatNeverMatches(
     List<RolloutStrategyAttribute>? attributes) {
-  return (attributes ?? [])
-      .any((a) => conditionalNeverMatches(a.type, a.conditional));
+  return (attributes ?? []).any((a) =>
+      conditionalNeverMatches(a.type, a.conditional) ||
+      (a.type == RolloutStrategyFieldType.IP_ADDRESS &&
+          a.values.any(ipValueIsIpv6)));
 }
 
 List<RolloutStrategyAttributeConditional> defineMatchers(

@@ -41,12 +41,12 @@ class SavedNeverMatchRuleSpec extends Base3Spec {
   }
 
   // saved without the check, as it was before the specification said the rule never matches
-  String savedWith(RolloutStrategy strategy) {
+  String savedWith(RolloutStrategy... strategies) {
     def key = ranName()
     applicationSqlApi.createApplicationFeature(app1.id,
       new CreateFeature().name(key).key(key).valueType(FeatureValueType.BOOLEAN).description('chago'), superPerson, Opts.empty())
     def fv = featureSqlApi.getFeatureValueForEnvironment(env1.id, key, Opts.empty())
-    featureSqlApi.updateFeatureValueForEnvironment(env1.id, key, fv.locked(false).rolloutStrategies([strategy]), all())
+    featureSqlApi.updateFeatureValueForEnvironment(env1.id, key, fv.locked(false).rolloutStrategies(strategies.toList()), all())
     return key
   }
 
@@ -70,6 +70,18 @@ class SavedNeverMatchRuleSpec extends Base3Spec {
       RolloutStrategyFieldType.NUMBER    | RolloutStrategyAttributeConditional.INCLUDES     | [5]
       RolloutStrategyFieldType.NUMBER    | RolloutStrategyAttributeConditional.EXCLUDES     | [5]
       RolloutStrategyFieldType.IP_ADDRESS | RolloutStrategyAttributeConditional.EQUALS       | ['2001:db8::1']
+  }
+
+  def "a saved rule is matched within its own strategy, even when another strategy has a rule with the same id"() {
+    given: "both strategies' rules have the id ling, and only the first never matches"
+      def neverMatches = rule(RolloutStrategyFieldType.NUMBER, RolloutStrategyAttributeConditional.INCLUDES, [5])
+      def matches = rule(RolloutStrategyFieldType.NUMBER, RolloutStrategyAttributeConditional.GREATER, [5]).name('tofu')
+      def key = savedWith(neverMatches, matches)
+      def fv = current(key)
+    when:
+      validating.updateFeatureValueForEnvironment(env1.id, key, fv.value(true), all())
+    then:
+      current(key).value == true
   }
 
   def "changing a saved rule to one that never matches is still rejected"() {
