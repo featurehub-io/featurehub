@@ -1,26 +1,24 @@
 name: Release Drafter
 
+# Keeps the draft release's notes up to date as pull requests merge into main. The pull requests are labelled by
+# autolabeler.yml.
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
-  #push:
-    # branches to consider in the event; optional, defaults to all
-   # branches:
-    #  - main
-  # pull_request event is required only for autolabeler
-  pull_request:
-    # Only following types are handled by the action, but one can default to all as well
-#     types: [opened, reopened, synchronize]
-  # pull_request_target event is required for autolabeler to support PRs from forks
-  pull_request_target:
-    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
 
 jobs:
   update_release_draft:
+    permissions:
+      # to create or update the draft release
+      contents: write
+      pull-requests: read
     runs-on: ubuntu-latest
     steps:
-      - uses: release-drafter/release-drafter@v5
+      - uses: release-drafter/release-drafter@v7
         with:
           config-name: release-drafter.yml
-          disable-autolabeler: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,20 @@
+name: Auto Label
+
+# Labels pull requests from their branch name and title (the autolabeler rules in .github/release-drafter.yml), so the
+# release notes can sort them into categories.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  auto_label:
+    permissions:
+      pull-requests: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: release-drafter/release-drafter/autolabeler@v7
+        with:
+          config-name: release-drafter.yml
