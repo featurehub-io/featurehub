@@ -80,7 +80,7 @@ class _StrategyEditingWidgetState extends State<StrategyEditingWidget> {
       final validationCheck =
           await widget.bloc.strategyEditorProvider.validateStrategy(strategy);
       if (validationCheck != null &&
-          !isValidationOk(validationCheck) &&
+          !isValidationOk(validationCheck, strategy) &&
           mounted) {
         setState(() => savedStrategyInvalid = true);
         layoutValidationFailures(validationCheck, strategy);
@@ -308,7 +308,7 @@ class _StrategyEditingWidgetState extends State<StrategyEditingWidget> {
           .validateStrategy(updatedStrategy);
 
       if (validationCheck != null) {
-        if (isValidationOk(validationCheck)) {
+        if (isValidationOk(validationCheck, updatedStrategy)) {
           await onSuccess();
           if (widget.returnToRoute != null) {
             if (mounted) {
@@ -327,11 +327,9 @@ class _StrategyEditingWidgetState extends State<StrategyEditingWidget> {
     }
   }
 
-  bool isValidationOk(RolloutStrategyValidationResponse validationCheck) {
-    return validationCheck.customStategyViolations.isEmpty &&
-        validationCheck.sharedStrategyViolations.isEmpty &&
-        validationCheck.violations.isEmpty;
-  }
+  bool isValidationOk(RolloutStrategyValidationResponse validationCheck,
+          EditingRolloutStrategy strategy) =>
+      validationResultAllows(validationCheck, strategy.id);
 
   void layoutValidationFailures(
       RolloutStrategyValidationResponse validationCheck,
@@ -373,4 +371,17 @@ class _NaughtyDataEntryWidget extends StatelessWidget {
           return Column(children: globalErrors);
         });
   }
+}
+
+/// Whether a validation result lets the strategy with [strategyId] be saved.
+///
+/// The validation is sent every strategy on the feature value, but the endpoint can't see what was saved, so an
+/// older strategy that was saved with a rule that is no longer valid (one the server keeps when it is saved
+/// unchanged) is reported too. Only the edited strategy's own violations and those of the whole collection (such as
+/// the percentages adding up to more than 100%) stop it being saved; the server still checks everything on save.
+bool validationResultAllows(
+    RolloutStrategyValidationResponse validationCheck, String? strategyId) {
+  return validationCheck.violations.isEmpty &&
+      !validationCheck.customStategyViolations.any(
+          (cs) => cs.strategy.id == strategyId && cs.violations.isNotEmpty);
 }

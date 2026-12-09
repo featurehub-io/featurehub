@@ -29,7 +29,10 @@ class RolloutStrategyValidationUtils : RolloutStrategyValidator {
     persisted: List<RolloutStrategy>
   ): RolloutStrategyValidator.ValidationFailure {
     val failures = failure ?: RolloutStrategyValidator.ValidationFailure()
-    val persistedAttributes = persisted.flatMap { it.attributes ?: listOf() }.filter { it.id != null }.associateBy { it.id }
+    // a rule's id is only unique within its strategy, so a saved rule is found by both
+    val persistedAttributes = persisted.filter { it.id != null }.flatMap { strategy ->
+      (strategy.attributes ?: listOf()).filter { it.id != null }.map { Pair(strategy.id, it.id) to it }
+    }.toMap()
     if (customStrategies.isEmpty() && sharedStrategies.isEmpty()) {
       return failures
     }
@@ -152,7 +155,7 @@ class RolloutStrategyValidationUtils : RolloutStrategyValidator {
           // after adding one would lose it.
           // A rule saved before the specification said it never matches is left alone: rejecting it would stop
           // every later update of the feature value (its value, its lock) until someone rewrote the rule.
-          val saved = persistedAttributes[attr.id]?.takeIf { it.type == attr.type }
+          val saved = persistedAttributes[Pair(rs.id, attr.id)]?.takeIf { it.type == attr.type }
 
           if (conditionalNeverMatches(attr.type, attr.conditional) && saved?.conditional != attr.conditional) {
             failures.add(

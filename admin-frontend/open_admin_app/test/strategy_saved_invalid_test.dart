@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations_en.dart';
+import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/strategyeditor/editing_rollout_strategy.dart';
 import 'package:open_admin_app/widgets/strategyeditor/individual_strategy_bloc.dart';
 import 'package:open_admin_app/widgets/strategyeditor/matchers.dart';
@@ -19,6 +20,7 @@ final l10n = AppLocalizationsEn();
 class _FakeProvider extends StrategyEditorProvider {
   final RolloutStrategyValidationResponse? response;
   int validations = 0;
+  int updates = 0;
 
   _FakeProvider(this.response);
 
@@ -30,15 +32,67 @@ class _FakeProvider extends StrategyEditorProvider {
   }
 
   @override
-  Future<void> updateStrategy(EditingRolloutStrategy rs) async {}
+  Future<void> updateStrategy(EditingRolloutStrategy rs) async {
+    updates++;
+  }
 }
 
 RolloutStrategyValidationResponse _response(
-        {List<CustomRolloutStrategyViolation> custom = const []}) =>
+        {List<CustomRolloutStrategyViolation> custom = const [],
+        List<RolloutStrategyCollectionViolationType> collection = const []}) =>
     RolloutStrategyValidationResponse(
         customStategyViolations: custom,
         sharedStrategyViolations: [],
-        violations: []);
+        violations: collection);
+
+/// what the validation endpoint says about a feature value whose saved strategy
+/// 'orm' has a rule that is no longer valid
+CustomRolloutStrategyViolation _ormIsInvalid() => CustomRolloutStrategyViolation(
+    strategy: RolloutStrategy(id: 'orm', name: 'kwong pastry'),
+    violations: [
+      RolloutStrategyViolation(
+          violation: RolloutStrategyViolationType.attrConditionalNeverMatches,
+          id: 'ling')
+    ]);
+
+EditingRolloutStrategy _savedValid(String id) =>
+    RolloutStrategy(id: id, name: 'tofu', attributes: [
+      RolloutStrategyAttribute(
+          id: 'juad',
+          fieldName: 'kwong',
+          type: T.NUMBER,
+          conditional: C.GREATER,
+          values: [5])
+    ]).toEditing();
+
+/// opens the editor on a route of its own, so saving can close it
+Future<void> _open(WidgetTester tester, EditingRolloutStrategy strategy,
+    StrategyEditorProvider provider) async {
+  tester.view.physicalSize = const Size(2400, 1600);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+
+  await tester.pumpWidget(MaterialApp(
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    home: Builder(
+        builder: (context) => TextButton(
+            onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => Scaffold(
+                          body: BlocProvider.builder(
+                            creator: (c, b) =>
+                                StrategyEditorBloc(strategy, provider),
+                            builder: (c, b) =>
+                                StrategyEditingWidget(bloc: b, editable: true),
+                          ),
+                        ))),
+            child: const Text('open'))),
+  ));
+  await tester.tap(find.text('open'));
+  await tester.pumpAndSettle();
+}
 
 RolloutStrategyAttribute _rule(T type, C conditional, List values) =>
     RolloutStrategyAttribute(
@@ -175,6 +229,57 @@ void main() {
     });
   });
 
+  group('a feature value with another saved strategy that is no longer valid',
+      () {
+    testEditor('a valid strategy shows no warning and can be updated',
+        (tester) async {
+      final provider = _FakeProvider(_response(custom: [_ormIsInvalid()]));
+      await _open(tester, _savedValid('tofu'), provider);
+
+      expect(find.text(l10n.strategySavedInvalid), findsNothing);
+
+      await tester.tap(find.byType(FHFlatButton));
+      await tester.pumpAndSettle();
+
+      expect(provider.updates, 1);
+      expect(find.byType(StrategyEditingWidget), findsNothing,
+          reason: 'saving closed the editor');
+    });
+
+    testEditor('a new strategy can be added', (tester) async {
+      final provider = _FakeProvider(_response(custom: [_ormIsInvalid()]));
+      await _open(tester, EditingRolloutStrategy.newStrategy(name: 'fwend'),
+          provider);
+
+      await tester.tap(find.byType(FHFlatButton));
+      await tester.pumpAndSettle();
+
+      expect(provider.updates, 1);
+    });
+
+    testEditor('a problem with the whole collection still stops the update',
+        (tester) async {
+      final provider = _FakeProvider(_response(
+          custom: [_ormIsInvalid()],
+          collection: [
+            RolloutStrategyCollectionViolationType.percentageAddsOver100Percent
+          ]));
+      await _open(tester, _savedValid('tofu'), provider);
+
+      await tester.tap(find.byType(FHFlatButton));
+      await tester.pumpAndSettle();
+
+      expect(provider.updates, 0);
+      expect(find.byType(StrategyEditingWidget), findsOneWidget);
+    });
+
+    test('the edited strategy\'s own violations still stop it', () {
+      final check = _response(custom: [_ormIsInvalid()]);
+      expect(validationResultAllows(check, 'orm'), isFalse);
+      expect(validationResultAllows(check, 'tofu'), isTrue);
+    });
+  });
+
   group('strategy lists', () {
     Widget wrap(Widget child) => MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -190,6 +295,14 @@ void main() {
 
       expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
       expect(find.byTooltip(l10n.strategyInvalidCantUpdate), findsOneWidget);
+    });
+
+    testWidgets('warn about a saved IPv6 address', (tester) async {
+      await tester.pumpWidget(wrap(StrategyNeverMatchesIcon(attributes: [
+        _rule(T.IP_ADDRESS, C.INCLUDES, ['10.0.0.0/8', '2001:db8::/32'])
+      ])));
+
+      expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
     });
 
     testWidgets('show nothing for a valid strategy', (tester) async {

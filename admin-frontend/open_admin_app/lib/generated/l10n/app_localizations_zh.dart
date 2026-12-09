@@ -1913,7 +1913,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get strategyInvalidCantUpdate =>
-      '此策略包含一条条件永远无法匹配其值类型的规则。在修复该规则之前，无法更新此策略。';
+      '此策略包含一条永远无法匹配的规则（条件永远无法匹配其值类型，或使用了 IPv6 地址）。在修复该规则之前，无法更新此策略。';
 
   @override
   String get strategyAttrMissingConditional => '请为此规则选择匹配条件';
@@ -1937,7 +1937,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get strategyAttrValNotDateTime => '请提供 YYYY-MM-DDTHH:MM:SS 格式的有效日期时间';
 
   @override
-  String get strategyAttrValNotCidr => '请提供有效的 IPv4 地址或 CIDR 地址块（IPv6 地址永远不会匹配）';
+  String get strategyAttrValNotCidr =>
+      '请提供有效的 IPv4 地址或 CIDR 地址块（IPv6 地址永远不会匹配）';
 
   @override
   String get strategyAttrUnknownFailure => '出现未知策略验证错误';

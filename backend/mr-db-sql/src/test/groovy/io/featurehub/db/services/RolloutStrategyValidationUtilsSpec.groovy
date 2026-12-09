@@ -208,7 +208,8 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
 
   private RolloutStrategy kwongStrategy(RolloutStrategyFieldType fieldType,
                                         RolloutStrategyAttributeConditional conditional, List values) {
-    return new RolloutStrategy().name("kwong pastry").attributes([
+    // a saved strategy always has an id, and a saved rule is found within its own strategy
+    return new RolloutStrategy().id("orm").name("kwong pastry").attributes([
       new RolloutStrategyAttribute()
         .id("ling")
         .type(fieldType)
@@ -301,6 +302,14 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
     given:
       def saved = [kwongStrategy(RolloutStrategyFieldType.NUMBER, RolloutStrategyAttributeConditional.INCLUDES, [5])]
       saved[0].attributes[0].id('orm')
+      def incoming = [kwongStrategy(RolloutStrategyFieldType.NUMBER, RolloutStrategyAttributeConditional.INCLUDES, [5])]
+    expect:
+      validator.validateStrategies(FeatureValueType.BOOLEAN, incoming, [], null, saved).isInvalid()
+  }
+
+  def "a rule with the same id saved in another strategy does not excuse a new one"() {
+    given:
+      def saved = [kwongStrategy(RolloutStrategyFieldType.NUMBER, RolloutStrategyAttributeConditional.INCLUDES, [5]).id('tofu')]
       def incoming = [kwongStrategy(RolloutStrategyFieldType.NUMBER, RolloutStrategyAttributeConditional.INCLUDES, [5])]
     expect:
       validator.validateStrategies(FeatureValueType.BOOLEAN, incoming, [], null, saved).isInvalid()
