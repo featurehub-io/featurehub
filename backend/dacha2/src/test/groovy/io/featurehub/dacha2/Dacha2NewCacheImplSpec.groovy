@@ -416,6 +416,51 @@ class Dacha2NewCacheImplSpec extends Specification {
       result2 != null
   }
 
+  def "a newer environment carrying an older feature value keeps the newer value already received"() {
+    given: "the feature kornaphat and its value"
+      def featureId = UUID.randomUUID()
+      def valueId = UUID.randomUUID()
+      def feature = { int version -> new CacheFeature().id(featureId).key("kornaphat").version(version) }
+      def value = { int version, boolean v, boolean locked ->
+        new CacheFeatureValue().id(valueId).key("kornaphat").version(version).value(v).locked(locked) }
+    and: "the environment at version 1, with the value at version 1"
+      def envV1 = new PublishEnvironment()
+        .action(PublishAction.CREATE)
+        .environment(new CacheEnvironment().id(envId).version(1))
+        .featureValues([new CacheEnvironmentFeature().feature(feature(1)).value(value(1, false, true))])
+    and: "the environment at version 2, read by MR before the value changed (or after, for the second case)"
+      def envV2 = new PublishEnvironment()
+        .action(PublishAction.UPDATE)
+        .environment(new CacheEnvironment().id(envId).version(2))
+        .featureValues([new CacheEnvironmentFeature().feature(feature(envFeatureVersion))
+                          .value(value(envValueVersion, envValue, true))])
+    when: "the environment is cached, with a service account"
+      cache.updateEnvironment(envV1)
+      cache.updateServiceAccount(new PublishServiceAccount().action(PublishAction.CREATE).serviceAccount(saWithPermission()))
+    and: "the value changes to version 2"
+      cache.updateFeature(new PublishFeatureValue()
+        .action(PublishAction.UPDATE)
+        .environmentId(envId)
+        .feature(new CacheEnvironmentFeature().feature(feature(1)).value(value(2, true, false))))
+      def etagAfterChange = cache.getFeatureCollection(envId, apiKeyServerSide, true).features.etag
+    and: "the newer environment arrives"
+      cache.updateEnvironment(envV2)
+    then:
+      def collection = cache.getFeatureCollection(envId, apiKeyServerSide, true).features
+      collection.environment.environment.version == 2
+      def kornaphat = collection.features.find { it.feature.key == "kornaphat" }
+      kornaphat.value.version == resultVersion
+      kornaphat.value.value == resultValue
+      kornaphat.feature.version == resultFeatureVersion
+      (collection.etag == etagAfterChange) == sameEtag
+      collection.environment.featureValues.find { it.feature.key == "kornaphat" }.value.version == resultVersion
+    where:
+      envFeatureVersion | envValueVersion | envValue || resultVersion | resultValue | resultFeatureVersion | sameEtag
+      1                 | 1               | false    || 2             | true        | 1                    | true
+      2                 | 1               | false    || 2             | true        | 2                    | false
+      1                 | 3               | false    || 3             | false       | 1                    | false
+  }
+
   def "an existing environment receives a new feature"() {
     given: "we have an environment"
       def pubEnv = new PublishEnvironment()
