@@ -7,6 +7,8 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
+import java.time.Clock
+import java.time.Instant
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentSkipListSet
@@ -36,8 +38,14 @@ class FilteredEnvironmentFeatures(private val envFeatures: EnvironmentFeatures, 
   }
 }
 
-class EnvironmentFeatures(val env: PublishEnvironment) : FeatureValues {
+class EnvironmentFeatures @JvmOverloads constructor(
+  val env: PublishEnvironment,
+  private val clock: Clock = Clock.systemUTC()
+) : FeatureValues {
   private val log: Logger = LoggerFactory.getLogger(EnvironmentFeatures::class.java)
+
+  // features added by a feature event rather than by an environment's feature list, and when: see keepNewerFeaturesFrom
+  private val addedByEvent = ConcurrentHashMap<UUID, Instant>()
 
   // Feature::id, CacheFeatureValue
   private val features: MutableMap<UUID, CacheEnvironmentFeature>
@@ -74,9 +82,10 @@ class EnvironmentFeatures(val env: PublishEnvironment) : FeatureValues {
     val id = feature.feature.id
 
     val existed = features[id]
-    if (existed == null) { // this is just a "just in case", the main code never creates this situation
+    if (existed == null) { // a feature created since this environment's feature list was read
       log.trace("Key {} didn't exist, so adding the feature", id)
       features[id] = feature
+      addedByEvent[id] = clock.instant()
       try {
         featureValues.add(feature)
       } catch (_: Exception) {
@@ -110,6 +119,13 @@ class EnvironmentFeatures(val env: PublishEnvironment) : FeatureValues {
    * An environment's version and its features' versions move independently, so a newer version of the environment can
    * arrive with features MR read before one of them changed, after that change has already reached us. Keep the newer
    * of each feature and of each feature value from the environment this one replaces, as single feature updates do.
+   *
+   * The same goes for a feature created after MR read the list: its CREATE event can overtake the list (MR publishes
+   * from a thread pool, and Pub/Sub does not keep order or deliver only once), and the list does not have it. So a
+   * feature the previous environment had only from a feature event, within the last [newFeatureWindowSeconds], is kept.
+   * Older ones are not: a list leaving out a feature is how the cache recovers from a delete it never received (one
+   * that arrived while the environment was loading from MR, say), and only a recent CREATE can be ahead of the list.
+   * A feature deleted since it was added is not in the previous environment, so it can't come back this way.
    */
   fun keepNewerFeaturesFrom(previous: EnvironmentFeatures) {
     var changed = false
@@ -130,6 +146,18 @@ class EnvironmentFeatures(val env: PublishEnvironment) : FeatureValues {
       }
     }
 
+    val addedSince = clock.instant().minusSeconds(newFeatureWindowSeconds)
+    for ((id, added) in previous.addedByEvent) {
+      if (features.containsKey(id) || added.isBefore(addedSince)) continue
+      val prior = previous[id] ?: continue
+
+      log.trace("keeping feature {}, created after the environment's feature list was read", prior.feature.key)
+      features[id] = prior
+      featureValues.add(prior)
+      addedByEvent[id] = added
+      changed = true
+    }
+
     if (changed) {
       env.featureValues = featureValues.toList()
       calculateEtag()
@@ -145,6 +173,7 @@ class EnvironmentFeatures(val env: PublishEnvironment) : FeatureValues {
   }
 
   fun remove(id: UUID) {
+    addedByEvent.remove(id)
     features.remove(id)?.let {
       if (!featureValues.remove(it)) {
         // fallback to the slower remove as the value may have changed
@@ -201,6 +230,14 @@ class EnvironmentFeatures(val env: PublishEnvironment) : FeatureValues {
     }
 
     val logUnchangingEtags = FallbackPropertyConfig.getConfig("dacha2.log-unchanging-etags", "false") == "true"
+
+    /**
+     * How long a feature added by a feature event survives an environment feature list that doesn't have it: the time
+     * a CREATE can be ahead of a list MR read before the feature existed. Defaults to the recent-deletes window.
+     */
+    val newFeatureWindowSeconds: Long =
+      FallbackPropertyConfig.getConfig("dacha2.cache.new-feature-seconds")?.trim()?.toLongOrNull()
+        ?.takeIf { it > 0 } ?: RecentDeletes.DEFAULT_WINDOW_SECONDS
   }
 }
 

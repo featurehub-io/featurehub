@@ -6,6 +6,10 @@ import io.featurehub.dacha.model.CacheFeatureValue
 import io.featurehub.dacha.model.PublishEnvironment
 import spock.lang.Specification
 
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+
 import java.util.concurrent.CompletableFuture
 
 class EnvironmentFeaturesSpec extends Specification {
@@ -46,5 +50,98 @@ class EnvironmentFeaturesSpec extends Specification {
       etag = EnvironmentFeatures.@Companion.etagCalculator(env, 'none')
     then:
       etag != "5e3eafc18a57bba2080e6ce87b059b78"
+  }
+
+  static final Instant LING = Instant.parse("2026-12-10T01:00:00Z")
+
+  static Clock at(long seconds) { Clock.fixed(LING.plusSeconds(seconds), ZoneOffset.UTC) }
+
+  static CacheEnvironmentFeature feature(UUID id, String key) {
+    new CacheEnvironmentFeature().feature(new CacheFeature().id(id).key(key).version(1))
+  }
+
+  static PublishEnvironment list(int version, CacheEnvironmentFeature... features) {
+    new PublishEnvironment().environment(new io.featurehub.dacha.model.CacheEnvironment().id(UUID.randomUUID()).version(version))
+      .featureValues(features.collect { new CacheEnvironmentFeature().feature(it.feature).value(it.value) })
+  }
+
+  def "a feature created after the environment list was read survives a newer list without it, within the window"() {
+    given: "an environment with orm, then kwong created by a feature event"
+      def ormId = UUID.randomUUID()
+      def kwongId = UUID.randomUUID()
+      def previous = new EnvironmentFeatures(list(1, feature(ormId, "orm")), at(0))
+      previous.setFeature(feature(kwongId, "kwong"))
+    when: "a newer list, read before kwong existed, replaces it after some seconds"
+      def replacement = new EnvironmentFeatures(list(2, feature(ormId, "orm")), at(seconds))
+      def etagBefore = replacement.etag
+      replacement.keepNewerFeaturesFrom(previous)
+    then:
+      (replacement.get(kwongId) != null) == kept
+      replacement.features*.feature*.key.sort() == (kept ? ["kwong", "orm"] : ["orm"])
+      replacement.environment.featureValues*.feature*.key.sort() == (kept ? ["kwong", "orm"] : ["orm"])
+      (replacement.etag != etagBefore) == kept
+    where:
+      seconds                                            || kept
+      0                                                  || true
+      EnvironmentFeatures.newFeatureWindowSeconds        || true
+      EnvironmentFeatures.newFeatureWindowSeconds + 1    || false
+  }
+
+  def "a kept feature keeps when it was added, so a later list after the window drops it"() {
+    given:
+      def ormId = UUID.randomUUID()
+      def kwongId = UUID.randomUUID()
+      def previous = new EnvironmentFeatures(list(1, feature(ormId, "orm")), at(0))
+      previous.setFeature(feature(kwongId, "kwong"))
+      def second = new EnvironmentFeatures(list(2, feature(ormId, "orm")), at(10))
+      second.keepNewerFeaturesFrom(previous)
+    when: "another list without it arrives after the window from when kwong was first added"
+      def third = new EnvironmentFeatures(list(3, feature(ormId, "orm")), at(EnvironmentFeatures.newFeatureWindowSeconds + 1))
+      third.keepNewerFeaturesFrom(second)
+    then:
+      second.get(kwongId) != null
+      third.get(kwongId) == null
+  }
+
+  def "a list that includes the feature makes it a list feature, so a later list without it removes it"() {
+    given:
+      def ormId = UUID.randomUUID()
+      def kwongId = UUID.randomUUID()
+      def previous = new EnvironmentFeatures(list(1, feature(ormId, "orm")), at(0))
+      previous.setFeature(feature(kwongId, "kwong"))
+      def withKwong = new EnvironmentFeatures(list(2, feature(ormId, "orm"), feature(kwongId, "kwong")), at(1))
+      withKwong.keepNewerFeaturesFrom(previous)
+    when: "it is deleted in MR and a newer list without it arrives, even straight away"
+      def withoutKwong = new EnvironmentFeatures(list(3, feature(ormId, "orm")), at(2))
+      withoutKwong.keepNewerFeaturesFrom(withKwong)
+    then:
+      withoutKwong.get(kwongId) == null
+  }
+
+  def "a feature from the previous list that a newer list leaves out is removed"() {
+    given:
+      def ormId = UUID.randomUUID()
+      def lingId = UUID.randomUUID()
+      def previous = new EnvironmentFeatures(list(1, feature(ormId, "orm"), feature(lingId, "ling")), at(0))
+    when:
+      def replacement = new EnvironmentFeatures(list(2, feature(ormId, "orm")), at(0))
+      replacement.keepNewerFeaturesFrom(previous)
+    then:
+      replacement.get(lingId) == null
+      replacement.get(ormId) != null
+  }
+
+  def "a feature added by an event and then deleted does not come back"() {
+    given:
+      def ormId = UUID.randomUUID()
+      def kwongId = UUID.randomUUID()
+      def previous = new EnvironmentFeatures(list(1, feature(ormId, "orm")), at(0))
+      previous.setFeature(feature(kwongId, "kwong"))
+      previous.remove(kwongId)
+    when:
+      def replacement = new EnvironmentFeatures(list(2, feature(ormId, "orm")), at(1))
+      replacement.keepNewerFeaturesFrom(previous)
+    then:
+      replacement.get(kwongId) == null
   }
 }

@@ -461,6 +461,40 @@ class Dacha2CacheImplSpec extends Specification {
       1                 | 3               | false    || 3             | false       | 1                    | false
   }
 
+  def "a feature created after the environment's feature list was read survives that list arriving after it"() {
+    given: "the environment with the feature orm"
+      def ormId = UUID.randomUUID()
+      def orm = { new CacheEnvironmentFeature().feature(new CacheFeature().id(ormId).key("orm").version(1)) }
+      def listV = { int version -> new PublishEnvironment()
+        .action(PublishAction.UPDATE)
+        .environment(new CacheEnvironment().id(envId).version(version))
+        .featureValues([orm()]) }
+      cache.updateEnvironment(listV(1))
+      cache.updateServiceAccount(new PublishServiceAccount().action(PublishAction.CREATE).serviceAccount(saWithPermission()))
+    when: "the feature kwong is created, and its CREATE arrives first"
+      def kwongId = UUID.randomUUID()
+      cache.updateFeature(new PublishFeatureValue()
+        .action(PublishAction.CREATE)
+        .environmentId(envId)
+        .feature(new CacheEnvironmentFeature().feature(new CacheFeature().id(kwongId).key("kwong").version(1))))
+    and: "then a list MR read before kwong existed, at the same or a newer version"
+      cache.updateEnvironment(listV(listVersion))
+    then:
+      def collection = cache.getFeatureCollection(envId, apiKeyServerSide, true).features
+      collection.features*.feature*.key.sort() == ["kwong", "orm"]
+    when: "kwong is then deleted"
+      cache.updateFeature(new PublishFeatureValue()
+        .action(PublishAction.DELETE)
+        .environmentId(envId)
+        .feature(new CacheEnvironmentFeature().feature(new CacheFeature().id(kwongId).key("kwong").version(1))))
+    and: "and the list arrives again"
+      cache.updateEnvironment(listV(listVersion + 1))
+    then: "it stays deleted"
+      cache.getFeatureCollection(envId, apiKeyServerSide, true).features.features*.feature*.key == ["orm"]
+    where:
+      listVersion << [1, 2]
+  }
+
   def "an existing environment receives a new feature"() {
     given: "we have an environment"
       def pubEnv = new PublishEnvironment()
