@@ -9,7 +9,14 @@ abstract class AbstractWebInterface {
 
   void setOrigin() {}
 
-  void authenticateViaProvider(String redirectUrl);
+  /// Sends the browser to the identity provider's sign-in page. Returns false, and goes nowhere, when the address
+  /// is refused by [isSafeRedirect].
+  bool authenticateViaProvider(String redirectUrl);
+
+  /// What to tell someone when a sign-in address is refused: it can be refused for more than not being https
+  /// (a javascript: address, a relative address, no host), so it doesn't say why.
+  static const refusedSignInMessage =
+      'The server gave a sign-in address that is not an allowed sign-in address. Check the identity provider configuration.';
 
   static var bearerToken = 'bearer-token';
 
