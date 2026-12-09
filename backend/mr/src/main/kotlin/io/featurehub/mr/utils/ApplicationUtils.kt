@@ -80,7 +80,9 @@ class ApplicationUtils @Inject constructor(
     val current = authManager.from(securityContext)
     val personId = current.id!!.id
 
-    if (isSuperuserOrPortfolioAdmin(personId, id) || applicationApi.personIsFeatureReader(id, personId) || applicationApi.personApplicationRoles(id, personId).isEmpty()) {
+    // personApplicationRoles gives superusers and portfolio admins every role; a reader holds an environment role
+    if (applicationApi.personApplicationRoles(id, personId).isNotEmpty() ||
+        applicationApi.personIsFeatureReader(id, personId)) {
       return personId
     }
 
@@ -90,7 +92,8 @@ class ApplicationUtils @Inject constructor(
   private fun appStrategyCheck(securityContext: SecurityContext, id: UUID, roles: Set<ApplicationRoleType>): UUID {
     val current = authManager.from(securityContext).id!!.id
 
-    if (isSuperuserOrPortfolioAdmin(current, id) || applicationApi.personApplicationRoles(id, current).any { roles.contains(it) }) {
+    // personApplicationRoles gives superusers and portfolio admins every role
+    if (applicationApi.personApplicationRoles(id, current).any { roles.contains(it) }) {
       return current
     }
 
