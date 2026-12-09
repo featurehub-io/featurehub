@@ -143,6 +143,8 @@ export class SdkWorld extends World {
   public readonly _edgeApi: EdgeService;
   public currentGroup: Group;
   public namedGroups: Record<string, Group> = {};
+  // the secret webhook headers (name to value) the environment's webhook was last saved with
+  public webhookSecretHeaders: Record<string, string> = {};
 
   public readonly axiosInstance: AxiosInstance;
   public readonly superuser: ApiUser;
