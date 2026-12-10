@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/mr_client_aware.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
 class ApplicationDropDown extends StatefulWidget {
   final List<Application> applications;
@@ -26,7 +27,7 @@ class ApplicationDropDownState extends State<ApplicationDropDown> {
         child: StreamBuilder<String?>(
             stream: widget.bloc.mrClient.streamValley.currentAppIdStream,
             builder: (context, snapshot) {
-              return DropdownButtonHideUnderline(
+              return FHTestId('application-selector', child: DropdownButtonHideUnderline(
                 child: DropdownButton(
                   icon: const Padding(
                     padding: EdgeInsets.only(left: 8.0),
@@ -61,7 +62,7 @@ class ApplicationDropDownState extends State<ApplicationDropDown> {
                       .firstWhereOrNull((a) => a.id == snapshot.data)
                       ?.id,
                 ),
-              );
+              ));
             }),
       ),
     );

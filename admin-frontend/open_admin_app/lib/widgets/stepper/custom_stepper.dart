@@ -8,6 +8,7 @@
 //   * stepper feedback in the case of high-latency interactions
 
 import 'package:flutter/material.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
 /// The state of a [CustomStep] which is used to control the style of the circle and
 /// text.
@@ -76,7 +77,12 @@ class CustomStep {
     required this.content,
     this.state = CustomStepState.indexed,
     this.isActive = false,
+    this.testId,
   });
+
+  /// A stable id for browser automation, see [FHTestId]: the step's state (complete, indexed, disabled...) is
+  /// carried with it, as it is otherwise only shown by colour and icon.
+  final String? testId;
 
   /// The title of the step that typically describes it.
   final Widget title;
@@ -556,6 +562,12 @@ class CustomStepperState extends State<CustomStepper>
     );
   }
 
+  Widget _withTestId(CustomStep step, Widget header) {
+    return step.testId == null
+        ? header
+        : FHTestId(step.testId!, value: step.state.name, child: header);
+  }
+
   Widget _buildVertical() {
     if (_keys == null) {
       return const SizedBox.shrink();
@@ -569,7 +581,7 @@ class CustomStepperState extends State<CustomStepper>
           Column(
             key: _keys![i],
             children: <Widget>[
-              InkWell(
+              _withTestId(widget.steps[i], InkWell(
                 mouseCursor: SystemMouseCursors.click,
                 onTap: widget.steps[i].state != CustomStepState.disabled
                     ? () {
@@ -589,7 +601,7 @@ class CustomStepperState extends State<CustomStepper>
                 canRequestFocus:
                     widget.steps[i].state != CustomStepState.disabled,
                 child: _buildVerticalHeader(i),
-              ),
+              )),
               _buildVerticalBody(i),
             ],
           ),

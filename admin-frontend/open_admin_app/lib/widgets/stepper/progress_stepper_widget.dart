@@ -7,6 +7,7 @@ import 'package:open_admin_app/config/route_names.dart';
 import 'package:open_admin_app/utils/custom_scroll_behavior.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_underline_button.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/stepper/custom_stepper.dart';
 import 'package:open_admin_app/widgets/stepper/fh_stepper.dart';
 import 'package:open_admin_app/widgets/stepper/progress_stepper_bloc.dart';
@@ -35,13 +36,13 @@ class StepperState extends State<FHSetupProgressStepper> {
           Text(
             l10n.stepperTitle,
           ),
-          IconButton(
+          FHTestId('setup-progress-close', child: IconButton(
               splashRadius: 20,
               icon: const Icon(
                 Icons.close,
                 size: 16.0,
               ),
-              onPressed: () => bloc.mrClient.stepperOpened = false)
+              onPressed: () => bloc.mrClient.stepperOpened = false))
         ],
       ),
       const SizedBox(height: 8.0),
@@ -70,6 +71,7 @@ class StepperState extends State<FHSetupProgressStepper> {
                               physics: const ClampingScrollPhysics(),
                               steps: [
                                 CustomStep(
+                                    testId: 'setup-step-application',
                                     title: Text(l10n.stepCreateApplication),
                                     state: snapshot.data!.application == true
                                         ? CustomStepState.complete
@@ -90,6 +92,7 @@ class StepperState extends State<FHSetupProgressStepper> {
                                       ],
                                     )),
                                 CustomStep(
+                                    testId: 'setup-step-group',
                                     title: Text(l10n.stepCreateTeamGroup),
                                     state: snapshot.data!.group == true
                                         ? CustomStepState.complete
@@ -114,6 +117,7 @@ class StepperState extends State<FHSetupProgressStepper> {
                                       ],
                                     )),
                                 CustomStep(
+                                    testId: 'setup-step-service-account',
                                     title: Text(l10n.stepCreateServiceAccount),
                                     state: snapshot.data!.serviceAccount == true
                                         ? CustomStepState.complete
@@ -138,6 +142,7 @@ class StepperState extends State<FHSetupProgressStepper> {
                                       ],
                                     )),
                                 CustomStep(
+                                    testId: 'setup-step-environment',
                                     title: Text(l10n.stepCreateEnvironment),
                                     state: snapshot.data!.application
                                         ? (snapshot.data!.environment == true
@@ -170,6 +175,7 @@ class StepperState extends State<FHSetupProgressStepper> {
                                       ],
                                     )),
                                 CustomStep(
+                                    testId: 'setup-step-group-permission',
                                     title: Text(l10n.stepGiveAccessToGroups),
                                     state: snapshot.data!.environment
                                         ? (snapshot.data!.groupPermission ==
@@ -203,6 +209,7 @@ class StepperState extends State<FHSetupProgressStepper> {
                                       ],
                                     )),
                                 CustomStep(
+                                    testId: 'setup-step-service-account-permission',
                                     title: Text(
                                         l10n.stepGiveAccessToServiceAccount),
                                     state: snapshot.data!.environment &&
@@ -239,6 +246,7 @@ class StepperState extends State<FHSetupProgressStepper> {
                                       ],
                                     )),
                                 CustomStep(
+                                    testId: 'setup-step-feature',
                                     title: Text(l10n.stepCreateFeature),
                                     state: snapshot.data!.application
                                         ? (snapshot.data!.feature == true

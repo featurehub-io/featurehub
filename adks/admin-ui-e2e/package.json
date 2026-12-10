@@ -1,0 +1,15 @@
+{
+  "name": "admin-ui-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Browser tests of the FeatureHub Admin UI, written so a person or an AI agent can drive it with Playwright",
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}
