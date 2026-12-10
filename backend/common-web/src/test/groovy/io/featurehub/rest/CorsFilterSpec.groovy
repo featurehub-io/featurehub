@@ -2,19 +2,22 @@ package io.featurehub.rest
 
 import jakarta.ws.rs.container.ContainerRequestContext
 import jakarta.ws.rs.container.ContainerResponseContext
+import jakarta.ws.rs.core.MultivaluedHashMap
 import jakarta.ws.rs.core.MultivaluedMap
 import jakarta.ws.rs.core.Response
-import com.google.common.reflect.TypeToken
 import spock.lang.Specification
 
 class CorsFilterSpec extends Specification {
   CorsFilter filter
   ContainerResponseContext response
   ContainerRequestContext request
+  MultivaluedMap<String, Object> headers
 
   def setup() {
     response = Mock(ContainerResponseContext)
     request = Mock(ContainerRequestContext)
+    headers = new MultivaluedHashMap<String, Object>()
+    response.headers >> headers
 
     filter = new CorsFilter()
   }
@@ -37,45 +40,69 @@ class CorsFilterSpec extends Specification {
       0 * _
   }
 
-  def "if it is not a preflight request, we do not get any response"() {
+  def "every non-preflight response gets the same CORS headers, with or without an Origin header"() {
+    given:
+      request.getHeaderString("Origin") >> origin
+      request.getMethod() >> method
     when:
       filter.filter(request, response)
     then:
-      1 * request.getHeaderString("Origin") >> null
-      0 * _
+      headers.get("Access-Control-Allow-Origin") == ["*"]
+      headers.get("Access-Control-Expose-Headers") == ["etag,cache-control"]
+    and: "no preflight-only headers"
+      !headers.containsKey("Access-Control-Allow-Methods")
+      !headers.containsKey("Access-Control-Allow-Headers")
+      !headers.containsKey("Access-Control-Max-Age")
+      !headers.containsKey("Access-Control-Allow-Credentials")
+    where:
+      origin                         | method
+      null                           | "GET"
+      "https://ormkorn.example.com"  | "GET"
+      "https://lingling.example.com" | "POST"
+      null                           | "OPTIONS"
   }
 
-  def "If it is an origin request but not preflight, we should get access control headers back"() {
-    given: "i have headers"
-      def headers = Mock(type: new TypeToken<MultivaluedMap<String, Object>>(){}.type) as MultivaluedMap<String, Object>
+  def "the headers don't depend on which origin asked, so a cached response suits every browser"() {
+    given:
+      def withoutOrigin = new MultivaluedHashMap<String, Object>()
+      def withOrigin = new MultivaluedHashMap<String, Object>()
+      def request2 = Mock(ContainerRequestContext)
+      def response2 = Mock(ContainerResponseContext)
+      request.getHeaderString("Origin") >> null
+      request.getMethod() >> "GET"
+      request2.getHeaderString("Origin") >> "https://kwong-pastry.example.com"
+      request2.getMethod() >> "GET"
+      response2.headers >> withOrigin
     when:
       filter.filter(request, response)
+      filter.filter(request2, response2)
     then:
-      2 * request.getHeaderString("Origin") >> "Origin"
-      1 * request.getMethod() >> null
-      2 * response.headers >> headers
-      1 * headers.add("Access-Control-Expose-Headers", "etag,cache-control")
-      1 * headers.add("Access-Control-Allow-Origin", "*")
-      0 * _
+      headers == withOrigin
   }
 
-  // this is a fragile test and i don't like it
-  def "If it is a preflight request, we should get a full set of headers back"() {
-    given: "i have headers"
-      def headers = Mock(type: new TypeToken<MultivaluedMap<String, Object>>(){}.type) as MultivaluedMap<String, Object>
+  def "a preflight request gets the full set of headers, without Allow-Credentials"() {
+    given:
+      request.getHeaderString("Origin") >> "https://ormkorn.example.com"
+      request.getMethod() >> "OPTIONS"
     when:
       filter.filter(request, response)
     then:
-      2 * request.getHeaderString("Origin") >> "Origin"
-      1 * request.getMethod() >> "OPTIONS"
-      6 * response.headers >> headers
-      1 * headers.add("Access-Control-Expose-Headers", "etag,cache-control")
-      1 * headers.add("Access-Control-Allow-Origin", "*")
-      1 * headers.add('Access-Control-Max-Age', '86400')
-      1 * headers.add("Access-Control-Allow-Credentials", "true")
-      1 * headers.add("Access-Control-Allow-Methods",
-        "GET, POST, PUT, DELETE, OPTIONS, HEAD")
-      1 * headers.addAll("Access-Control-Allow-Headers", { Object[] val -> val.length == 1 && val[0].toString().contains("etag") })
-      0 * _
+      headers.get("Access-Control-Allow-Origin") == ["*"]
+      headers.get("Access-Control-Expose-Headers") == ["etag,cache-control"]
+      headers.get("Access-Control-Max-Age") == ["86400"]
+      headers.get("Access-Control-Allow-Methods") == ["GET, POST, PUT, DELETE, OPTIONS, HEAD"]
+      headers.getFirst("Access-Control-Allow-Headers").toString().contains("etag")
+      !headers.containsKey("Access-Control-Allow-Credentials")
+  }
+
+  def "headers are never duplicated if the response already has them"() {
+    given:
+      request.getHeaderString("Origin") >> "https://ormkorn.example.com"
+      request.getMethod() >> "GET"
+      headers.add("Access-Control-Allow-Origin", "*")
+    when:
+      filter.filter(request, response)
+    then:
+      headers.get("Access-Control-Allow-Origin") == ["*"]
   }
 }
