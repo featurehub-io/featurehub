@@ -127,4 +127,23 @@ class OAuth2MRAdapterSpec extends Specification {
       0 * _
       response.getHeaderString("location") == "http://success"
   }
+
+  def "the session cookie is SameSite=Lax and Secure when the admin app is served over https"() {
+    given:
+      person.version(15)
+      personApi.get(email, _) >> person
+      authenticationRepository.put(person) >> apiToken
+    when:
+      def response = adapter.successfulCompletion(email, uname, false, "https://kwong-pastry.example.com/oauth2-failure", successUrl, "provider")
+    then:
+      def cookie = response.getCookies()["bearer-token"]
+      cookie.value == apiToken
+      cookie.sameSite == jakarta.ws.rs.core.NewCookie.SameSite.LAX
+      cookie.secure == secure
+      !cookie.httpOnly // the admin app reads it
+    where:
+      successUrl                          | secure
+      "https://kwong-pastry.example.com/" | true
+      "http://localhost:8085/"            | false
+  }
 }
