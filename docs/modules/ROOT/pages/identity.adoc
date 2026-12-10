@@ -66,6 +66,17 @@ oauth2.adminUiUrlFailure=http://localhost:8085/oauth2-failure
 The actual url will depend on where you have installed it, and it only has to be visible to browsers in your organisation.
 - `adminUiUrlSuccess` and `adminUiUrlFailure` - are links back to your running FeatureHub system and indicate where
 to go. FeatureHub will set a cookie with the necessary information to authenticate the user on success.
+- `oauth2.cookie.https-only` - (optional) whether that cookie, and the short-lived cookie that protects the login
+itself, are marked `Secure`. When it isn't set, they are `Secure` whenever the URL they belong to (`adminUiUrlSuccess`,
+or `oauth2.redirectUrl` for the login cookie) uses `https`, so you only need it to override that.
+- `oauth2.cookie.domain` - (optional) the domain to set the authentication cookie on, if it isn't the host name of the
+URL the browser used.
+
+When a person logs in, FeatureHub sends their browser to `/oauth/login/{provider}` on the same host as
+`oauth2.redirectUrl`. That sets a cookie holding a random value and then sends the browser on to the identity provider,
+with the same value in the OAuth2 `state`. When the provider sends the browser back to `oauth2.redirectUrl`, FeatureHub
+only completes the login if the `state` matches that browser's cookie, so a login started in another browser, or by
+another site, is refused. The person has 10 minutes to complete the login at the provider.
 
 
 === Google Config
