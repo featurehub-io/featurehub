@@ -18,3 +18,13 @@ String? get locationOrigin => web.window.location.origin;
 
 /// The page's base URL (from its `<base>` tag, else its own URL), if there is a browser.
 String? get documentBaseUri => web.document.baseURI;
+
+/// Sets (or, given null, removes) an attribute of the page's root element, if there is a browser.
+void setRootAttribute(String name, String? value) {
+  final root = web.document.documentElement;
+  if (value == null) {
+    root?.removeAttribute(name);
+  } else {
+    root?.setAttribute(name, value);
+  }
+}
