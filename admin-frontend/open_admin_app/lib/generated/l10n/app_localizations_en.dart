@@ -2298,4 +2298,36 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get strategy => 'Strategy';
+
+  @override
+  String editNamed(String name) {
+    return 'Edit $name';
+  }
+
+  @override
+  String deleteNamed(String name) {
+    return 'Delete $name';
+  }
+
+  @override
+  String removeNamed(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String detailsOfNamed(String name) {
+    return 'Details of $name';
+  }
+
+  @override
+  String get openMenu => 'Open menu';
+
+  @override
+  String get closeMenu => 'Close menu';
+
+  @override
+  String get clearSearch => 'Clear search';
+
+  @override
+  String get removePercentage => 'Remove percentage';
 }

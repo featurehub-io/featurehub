@@ -12,6 +12,7 @@ import 'package:open_admin_app/widgets/features/edit-feature/create_update_featu
 import 'package:open_admin_app/widgets/features/feature-data-table/features_data_table.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
+import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
 class FeatureStatusRoute extends StatefulWidget {
   final bool createFeature;
@@ -83,7 +84,7 @@ class _FeatureStatusState extends State<FeatureStatusRoute> {
                                 snapshot.data!.currentPortfolioOrSuperAdmin) {
                               return Row(
                                 children: <Widget>[
-                                  SelectableText(
+                                  FHSelectableText(
                                       AppLocalizations.of(context)!.noApplicationsInPortfolio,
                                       style: Theme.of(context)
                                           .textTheme
@@ -95,7 +96,7 @@ class _FeatureStatusState extends State<FeatureStatusRoute> {
                                 ],
                               );
                             } else {
-                              return SelectableText(
+                              return FHSelectableText(
                                   AppLocalizations.of(context)!.noApplicationsAccessMessage,
                                   style: Theme.of(context).textTheme.bodySmall);
                             }

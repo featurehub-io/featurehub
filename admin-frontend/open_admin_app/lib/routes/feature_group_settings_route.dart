@@ -18,6 +18,7 @@ import 'package:open_admin_app/widgets/feature-groups/string_value_container_wid
 import 'package:open_admin_app/widgets/strategyeditor/editing_rollout_strategy.dart';
 import 'package:open_admin_app/widgets/strategyeditor/individual_strategy_bloc.dart';
 import 'package:open_admin_app/widgets/strategyeditor/strategy_editing_widget.dart';
+import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
 class FeatureGroupSettingsRoute extends StatefulWidget {
   const FeatureGroupSettingsRoute({super.key});
@@ -55,7 +56,7 @@ class _FeatureGroupSettingsRouteState extends State<FeatureGroupSettingsRoute> {
                       children: [
                         Row(
                           children: [
-                            SelectableText.rich(TextSpan(
+                            FHSelectableText.rich(TextSpan(
                                 style: DefaultTextStyle.of(context).style,
                                 children: [
                                   TextSpan(
@@ -75,7 +76,7 @@ class _FeatureGroupSettingsRouteState extends State<FeatureGroupSettingsRoute> {
                                 builder: (context, snapshot) {
                                   if (snapshot.hasData &&
                                       snapshot.data!.isNotEmpty) {
-                                    return SelectableText.rich(TextSpan(
+                                    return FHSelectableText.rich(TextSpan(
                                         style:
                                             DefaultTextStyle.of(context).style,
                                         children: [
@@ -101,7 +102,7 @@ class _FeatureGroupSettingsRouteState extends State<FeatureGroupSettingsRoute> {
                             const SizedBox(
                               width: 16.0,
                             ),
-                            SelectableText.rich(TextSpan(
+                            FHSelectableText.rich(TextSpan(
                                 style: DefaultTextStyle.of(context).style,
                                 children: [
                                   TextSpan(
@@ -371,6 +372,7 @@ class _FeaturesSettings extends StatelessWidget {
                                   ),
                                   if (editable)
                                     IconButton(
+                                        tooltip: AppLocalizations.of(context)!.removeNamed(feature.name),
                                         onPressed: () {
                                           bloc.removeFeatureFromGroup(feature);
                                         },

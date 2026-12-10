@@ -11,6 +11,7 @@ import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
 import 'package:open_admin_app/widgets/common/fh_info_card.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:openapi_dart_common/openapi.dart';
+import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
 class EnvListWidget extends StatefulWidget {
   const EnvListWidget({super.key});
@@ -155,7 +156,7 @@ class _EnvWidget extends StatelessWidget {
                         )),
                     Row(
                       children: <Widget>[
-                        SelectableText(env.name),
+                        FHSelectableText(env.name),
                         Padding(
                             padding: const EdgeInsets.only(left: 8.0),
                             child: (env.production == true)
@@ -179,10 +180,12 @@ class _EnvWidget extends StatelessWidget {
   Widget _adminFunctions(BuildContext context) {
     return Row(children: [
       FHIconButton(
+          tooltip: AppLocalizations.of(context)!.editNamed(env.name),
           icon: const Icon(Icons.edit),
           onPressed: () => bloc.mrClient.addOverlay((BuildContext context) =>
               EnvUpdateDialogWidget(bloc: bloc, env: env))),
       FHIconButton(
+          tooltip: AppLocalizations.of(context)!.deleteNamed(env.name),
           icon: const Icon(Icons.delete),
           onPressed: () => bloc.mrClient.addOverlay((BuildContext context) {
                 return EnvDeleteDialogWidget(

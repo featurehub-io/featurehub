@@ -16,6 +16,7 @@ import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/common/fh_underline_button.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/service-accounts/service_accounts_env_bloc.dart';
+import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
 class ApiKeysRoute extends StatelessWidget {
   const ApiKeysRoute({super.key});
@@ -158,7 +159,7 @@ class _ApiKeysDisplayWidget extends StatelessWidget {
               ),
               Expanded(
                 flex: 2,
-                child: SelectableText(
+                child: FHSelectableText(
                     AppLocalizations.of(context)!.environments,
                     style: const TextStyle(fontWeight: FontWeight.bold)),
               ),
@@ -218,7 +219,7 @@ class _ApiKeysDisplayWidget extends StatelessWidget {
                                         children: [
                                           Expanded(
                                             flex: 2,
-                                            child: SelectableText(
+                                            child: FHSelectableText(
                                               env.name,
                                             ),
                                           ),

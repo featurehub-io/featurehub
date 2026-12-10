@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 class CircleIconButton extends StatelessWidget {
   final VoidCallback onTap;
   final Icon icon;
+  final String? tooltip;
 
-  const CircleIconButton({super.key, required this.onTap, required this.icon});
+  const CircleIconButton(
+      {super.key, required this.onTap, required this.icon, this.tooltip});
   @override
   Widget build(BuildContext context) {
-    return ClipOval(
+    final button = ClipOval(
       child: Material(
         color: Theme.of(context).primaryColorLight, // button color
         child: InkWell(
@@ -18,5 +20,6 @@ class CircleIconButton extends StatelessWidget {
         ),
       ),
     );
+    return tooltip == null ? button : Tooltip(message: tooltip!, child: button);
   }
 }

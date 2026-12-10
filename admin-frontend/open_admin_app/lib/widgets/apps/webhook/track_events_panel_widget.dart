@@ -8,6 +8,7 @@ import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 
 import 'webhook_env_bloc.dart';
+import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
 class TrackingEventPanelListViewWidget extends StatefulWidget {
   final WebhookEnvironmentBloc bloc;
@@ -163,7 +164,7 @@ class TrackEventItemWidget extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      SelectableText(l10n.unacknowledgedRequest(
+                      FHSelectableText(l10n.unacknowledgedRequest(
                           event.whenSent.toLocal().toString()))
                     ],
                   ),
@@ -183,7 +184,7 @@ class TrackEventItemWidget extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      SelectableText(l10n.deliveryStatusReceived(
+                      FHSelectableText(l10n.deliveryStatusReceived(
                           _decodeStatus(response.status, l10n),
                           response.whenReceived.toLocal().toString()))
                     ],
@@ -203,7 +204,7 @@ class TrackEventItemWidget extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    SelectableText(
+                    FHSelectableText(
                         l10n.deliveryStatusError(
                             _decodeStatus(response.status, l10n),
                             response.whenReceived.toLocal().toString()),
@@ -218,7 +219,7 @@ class TrackEventItemWidget extends StatelessWidget {
                       Column(
                         children: [
                           for (var header in headers.keys)
-                            SelectableText("$header: ${headers[header]}")
+                            FHSelectableText("$header: ${headers[header]}")
                         ],
                       )
                     ],
@@ -227,7 +228,7 @@ class TrackEventItemWidget extends StatelessWidget {
                   Row(
                     children: [
                       Text(l10n.content),
-                      SelectableText("${response.message}")
+                      FHSelectableText("${response.message}")
                     ],
                   )
               ],

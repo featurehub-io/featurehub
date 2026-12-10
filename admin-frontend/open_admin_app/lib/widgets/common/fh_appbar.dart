@@ -27,11 +27,13 @@ class FHappBar extends StatelessWidget {
               builder: (context, snapshot) {
                 if (snapshot.hasData && snapshot.data == true) {
                   return IconButton(
+                      tooltip: AppLocalizations.of(context)!.closeMenu,
                       splashRadius: 20,
                       icon: const Icon(Icons.menu, size: 20.0),
                       onPressed: () => mrBloc.menuOpened.add(false));
                 } else {
                   return IconButton(
+                      tooltip: AppLocalizations.of(context)!.openMenu,
                       splashRadius: 20,
                       icon: const Icon(Icons.menu, size: 20.0),
                       onPressed: () => mrBloc.menuOpened.add(true));

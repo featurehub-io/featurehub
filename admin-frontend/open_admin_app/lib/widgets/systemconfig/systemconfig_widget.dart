@@ -12,6 +12,7 @@ import 'package:open_admin_app/widgets/systemconfig/slack/slack_system_config_wi
 import 'package:open_admin_app/widgets/systemconfig/systemconfig_bloc.dart';
 
 import 'cache/refresh_cache_config_widget.dart' show RefreshCacheSystemConfigWidget;
+import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
 class SystemConfigPanel extends StatelessWidget {
   const SystemConfigPanel({super.key});
@@ -44,7 +45,7 @@ class SystemConfigPanel extends StatelessWidget {
               FHHeader(title: l10n.systemConfigurationsTitle),
               if (config.any((cfg) => cfg.key == 'site.url'))
                 ExpansionTile(
-                  title: SelectableText(
+                  title: FHSelectableText(
                     l10n.siteConfigurationTitle,
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
@@ -56,7 +57,7 @@ class SystemConfigPanel extends StatelessWidget {
                   ],
                 ),
               ExpansionTile(
-                title: SelectableText(
+                title: FHSelectableText(
                   l10n.slackConfigurationTitle,
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
@@ -86,7 +87,7 @@ class SystemConfigPanel extends StatelessWidget {
               ),
               if (config.any((cfg) => cfg.key == 'refresh.cache'))
                   ExpansionTile(
-                    title: SelectableText(l10n.refreshCacheTitle, style: Theme.of(context).textTheme.titleLarge),
+                    title: FHSelectableText(l10n.refreshCacheTitle, style: Theme.of(context).textTheme.titleLarge),
                     subtitle: Text(l10n.refreshConfigurationSubtitle,
                         style: Theme.of(context).textTheme.titleSmall),
                       controlAffinity: ListTileControlAffinity.leading,
