@@ -69,32 +69,25 @@ class CorsFilter : ContainerRequestFilter, ContainerResponseFilter {
 
   /**
    * Method for ContainerResponseFilter.
+   *
+   * Every response gets the same `Access-Control-Allow-Origin: *` and `Access-Control-Expose-Headers`, whether or
+   * not the request had an `Origin` header. Because they never depend on the request, a cache or proxy that stores a
+   * response fetched without `Origin` (by a server-side SDK, curl or a health check) still hands browsers a response
+   * they accept, and no `Vary: Origin` is needed.
    */
   override fun filter(request: ContainerRequestContext, response: ContainerResponseContext) {
-
-    // if there is no Origin header, then it is not a
-    // cross origin request. We don't do anything.
-    if (request.getHeaderString("Origin") == null) {
-      return
-    }
-
-    // If it is a preflight request, then we add all
-    // the CORS headers here.
+    // Only preflight requests need these. `Access-Control-Allow-Credentials` is not sent: browsers never send
+    // credentials to a wildcard origin, so it had no effect.
     if (isPreflightRequest(request)) {
-      response.headers.add("Access-Control-Allow-Credentials", "true")
-      response.headers.add(
+      response.headers.putSingle(
         "Access-Control-Allow-Methods",
         "GET, POST, PUT, DELETE, OPTIONS, HEAD"
       )
-      response.headers.add("Access-Control-Max-Age", "${headerTimeout}")
-      response.headers.addAll("Access-Control-Allow-Headers", headers)
+      response.headers.putSingle("Access-Control-Max-Age", "${headerTimeout}")
+      response.headers.putSingle("Access-Control-Allow-Headers", headers)
     }
 
-    // Cross origin requests can be either simple requests
-    // or preflight request. We need to add this header
-    // to both type of requests. Only preflight requests
-    // need the previously added headers.
-    response.headers.add("Access-Control-Expose-Headers", exposeHeaders)
-    response.headers.add("Access-Control-Allow-Origin", "*")
+    response.headers.putSingle("Access-Control-Expose-Headers", exposeHeaders)
+    response.headers.putSingle("Access-Control-Allow-Origin", "*")
   }
 }
