@@ -51,7 +51,7 @@ class PersonState {
   ];
 
   final _appStrategyCreateRoles = [
-    ApplicationRoleType.APP_STRATEGY_CREATE,
+    ApplicationRoleType.APP_STRATEGY_EDIT,
     ApplicationRoleType.APP_STRATEGY_EDIT_AND_DELETE,
     ApplicationRoleType.APP_STRATEGY_CREATE
   ];
@@ -162,28 +162,40 @@ class PersonState {
     return _isUserIsSuperAdmin || userIsPortfolioAdmin(portfolioId);
   }
 
+  // the person's groups that belong to this portfolio. Roles in other portfolios' groups never count here.
+  Iterable<Group> _groupsInPortfolio(String? portfolioId) {
+    if (person == _unauthenticatedPerson || portfolioId == null) {
+      return const <Group>[];
+    }
+
+    return groupList.where((group) => group.portfolioId == portfolioId);
+  }
+
   // the app level roles are above, this is done once because it is a very involved request
   // and can be determined when a user swaps portfolios.
-  bool isPersonPortfolioFeatureCreator(String id) {
-    if (person == _unauthenticatedPerson) return false;
-    return groupList.firstWhereOrNull((group) => group.applicationRoles.firstWhereOrNull((role) => role.roles.firstWhereOrNull((r) => _featureCreateRoles.contains(r)) != null) != null) != null;
+  bool isPersonPortfolioFeatureCreator(String? portfolioId) {
+    return _groupsInPortfolio(portfolioId).any((group) => group.applicationRoles
+        .any((role) => role.roles.any((r) => _featureCreateRoles.contains(r))));
   }
 
-  // any group in which they are a group manager indicates they have a group management role in the portfolio, so the groups menu should show
-  bool isPersonGroupManagerRole() {
-    if (person == _unauthenticatedPerson) return false;
-    return groupList.firstWhereOrNull((group) => group.portfolioRoles?.contains(PortfolioGroupRoleType.GROUP_MEMBER_MANAGER) == true ) != null;
+  // a group manager role in any of their groups in this portfolio means the groups menu should show
+  bool isPersonGroupManagerRole(String? portfolioId) {
+    return _groupsInPortfolio(portfolioId).any((group) =>
+        group.portfolioRoles?.contains(PortfolioGroupRoleType.GROUP_MEMBER_MANAGER) == true);
   }
 
-  final portfolioStrategyEditorRoles = {PortfolioGroupRoleType.PORTFOLIO_STRATEGY_EDIT, PortfolioGroupRoleType.PORTFOLIO_STRATEGY_EDIT_AND_DELETE};
+  final portfolioStrategyEditorRoles = {
+    PortfolioGroupRoleType.PORTFOLIO_STRATEGY_EDIT,
+    PortfolioGroupRoleType.PORTFOLIO_STRATEGY_EDIT_AND_DELETE
+  };
 
-  bool isPortfolioStrategyEditor() {
-    if (person == _unauthenticatedPerson) return false;
-    return groupList.firstWhereOrNull((group) => true == group.portfolioRoles?.intersection(portfolioStrategyEditorRoles).isNotEmpty  ) != null;
+  bool isPortfolioStrategyEditor(String? portfolioId) {
+    return _groupsInPortfolio(portfolioId).any((group) =>
+        group.portfolioRoles?.intersection(portfolioStrategyEditorRoles).isNotEmpty == true);
   }
 
-  bool isPortfolioStrategyEditDelete() {
-    if (person == _unauthenticatedPerson) return false;
-    return groupList.firstWhereOrNull((group) => group.portfolioRoles?.contains(PortfolioGroupRoleType.PORTFOLIO_STRATEGY_EDIT_AND_DELETE) == true  ) != null;
+  bool isPortfolioStrategyEditDelete(String? portfolioId) {
+    return _groupsInPortfolio(portfolioId).any((group) =>
+        group.portfolioRoles?.contains(PortfolioGroupRoleType.PORTFOLIO_STRATEGY_EDIT_AND_DELETE) == true);
   }
 }

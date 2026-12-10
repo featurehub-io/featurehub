@@ -46,6 +46,17 @@ open class GroupSqlApi @Inject constructor(
     return result
   }
 
+  override fun isGroupMemberManagerInAnyPortfolio(personId: UUID): Boolean {
+    return QDbGroup()
+      .select(QDbGroup.Alias.portfolioRoles)
+      .owningPortfolio.isNotNull
+      .owningPortfolio.whenArchived.isNull
+      .portfolioRoles.isNotNull
+      .whenArchived.isNull
+      .groupMembers.person.id.eq(personId).findList()
+      .any { group -> group.portfolioRoles.contains(PortfolioGroupRoleType.GROUP_MEMBER_MANAGER) }
+  }
+
   override fun isPersonMemberOfPortfolioGroup(portfolioId: UUID, personId: UUID): Boolean {
     return convertUtils.isPersonMemberOfPortfolioGroup(portfolioId, personId)
   }

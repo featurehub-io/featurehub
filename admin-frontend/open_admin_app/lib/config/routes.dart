@@ -43,6 +43,7 @@ class Routes {
           PermissionType.any,
           PermissionType.portfolioadmin,
           PermissionType.portfolioadminFeatureCreator,
+          PermissionType.portfolioGroupManager,
           PermissionType.superadmin,
           PermissionType.regular,
           PermissionType.extra1,
@@ -170,7 +171,7 @@ class Routes {
     router.define('/groups',
         routeSlots: [RouteSlot.portfolio],
         handler: handleRouteChangeRequest(routeCreator.group),
-        permissionType: PermissionType.portfolioadmin);
+        permissionType: PermissionType.portfolioGroupManager);
     router.define('/service-accounts',
         routeSlots: [RouteSlot.portfolio],
         handler: handleRouteChangeRequest(routeCreator.serviceAccount),

@@ -47,6 +47,8 @@ enum PermissionType {
   superadmin,
   portfolioadmin,
   portfolioadminFeatureCreator,
+  // portfolio admins, and people with the group member manager role in the current portfolio
+  portfolioGroupManager,
   regular,
   personal,
   any, // RouteSlot.loading
@@ -211,6 +213,11 @@ class FHRouter {
       if (perm == PermissionType.portfolioadminFeatureCreator) {
         return portfolioAdmin == true ||
             bloc.streamValley.currentPortfolio.currentPortfolioFeatureCreator;
+      }
+
+      if (perm == PermissionType.portfolioGroupManager) {
+        return portfolioAdmin == true ||
+            bloc.streamValley.currentPortfolio.currentPortfolioGroupManager;
       }
 
       return perm == PermissionType.regular || perm == PermissionType.personal;

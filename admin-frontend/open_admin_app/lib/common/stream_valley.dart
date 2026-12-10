@@ -286,9 +286,9 @@ class StreamValley {
             personState.isPersonSuperUserOrPortfolioAdmin(found.id),
         currentPortfolioFeatureCreator:
             personState.isPersonPortfolioFeatureCreator(found.id),
-      currentPortfolioGroupManager: personState.isPersonGroupManagerRole(),
-      currentPortfolioStrategyEditDelete: personState.isPortfolioStrategyEditDelete(),
-      currentPortfolioStrategyEditor: personState.isPortfolioStrategyEditor()
+      currentPortfolioGroupManager: personState.isPersonGroupManagerRole(found.id),
+      currentPortfolioStrategyEditDelete: personState.isPortfolioStrategyEditDelete(found.id),
+      currentPortfolioStrategyEditor: personState.isPortfolioStrategyEditor(found.id)
     ));
 
     _routeCheckPortfolioSource.add(found);
