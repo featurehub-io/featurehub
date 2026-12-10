@@ -2225,5 +2225,21 @@
   "@manageGroup": { "description": "Popup menu item to navigate to the feature group management page" },
 
   "strategy": "Strategy",
-  "@strategy": { "description": "Label for the strategy status in the feature group card" }
+  "@strategy": { "description": "Label for the strategy status in the feature group card" },
+  "editNamed": "Edit {name}",
+  "@editNamed": {"description": "Accessible name and tooltip of an edit icon button in a list row; name is what the row is", "placeholders": {"name": {"type": "String"}}},
+  "deleteNamed": "Delete {name}",
+  "@deleteNamed": {"description": "Accessible name and tooltip of a delete icon button in a list row", "placeholders": {"name": {"type": "String"}}},
+  "removeNamed": "Remove {name}",
+  "@removeNamed": {"description": "Accessible name and tooltip of an icon button that removes something from a list, without deleting it", "placeholders": {"name": {"type": "String"}}},
+  "detailsOfNamed": "Details of {name}",
+  "@detailsOfNamed": {"description": "Accessible name and tooltip of an info icon button in a list row", "placeholders": {"name": {"type": "String"}}},
+  "openMenu": "Open menu",
+  "@openMenu": {"description": "Accessible name and tooltip of the button that opens the side menu"},
+  "closeMenu": "Close menu",
+  "@closeMenu": {"description": "Accessible name and tooltip of the button that closes the side menu"},
+  "clearSearch": "Clear search",
+  "@clearSearch": {"description": "Accessible name and tooltip of the button that clears a search field"},
+  "removePercentage": "Remove percentage",
+  "@removePercentage": {"description": "Accessible name and tooltip of the button that removes the percentage from a strategy"}
 }

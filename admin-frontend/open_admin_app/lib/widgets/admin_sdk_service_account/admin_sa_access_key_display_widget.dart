@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/common/copy_to_clipboard_html.dart';
+import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
 class AdminAccessKeyDisplayWidget extends StatelessWidget {
   const AdminAccessKeyDisplayWidget({super.key, required this.token});
@@ -21,7 +22,7 @@ class AdminAccessKeyDisplayWidget extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleSmall),
                 Padding(
                   padding: const EdgeInsets.only(top: 8.0, bottom: 8.0),
-                  child: SelectableText(
+                  child: FHSelectableText(
                     token,
                     style: Theme.of(context).textTheme.bodySmall,
                   ),

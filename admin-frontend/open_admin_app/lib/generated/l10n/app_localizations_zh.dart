@@ -2205,4 +2205,36 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get strategy => '策略';
+
+  @override
+  String editNamed(String name) {
+    return '编辑 $name';
+  }
+
+  @override
+  String deleteNamed(String name) {
+    return '删除 $name';
+  }
+
+  @override
+  String removeNamed(String name) {
+    return '移除 $name';
+  }
+
+  @override
+  String detailsOfNamed(String name) {
+    return '$name 的详情';
+  }
+
+  @override
+  String get openMenu => '打开菜单';
+
+  @override
+  String get closeMenu => '关闭菜单';
+
+  @override
+  String get clearSearch => '清除搜索';
+
+  @override
+  String get removePercentage => '移除百分比';
 }

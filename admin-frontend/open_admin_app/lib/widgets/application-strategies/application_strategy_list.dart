@@ -15,6 +15,7 @@ import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_delete_thing.dart';
 import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
 import 'package:open_admin_app/widgets/strategyeditor/strategy_never_matches_icon.dart';
+import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
 class ApplicationStrategyList extends StatefulWidget {
   const ApplicationStrategyList({super.key});
@@ -157,12 +158,12 @@ class ApplicationStrategyListState extends State<ApplicationStrategyList> {
                           snapshot.data!.currentPortfolioOrSuperAdmin) {
                         return Row(
                           children: <Widget>[
-                            SelectableText(l10n.cannotCreateStrategyNoApps,
+                            FHSelectableText(l10n.cannotCreateStrategyNoApps,
                                 style: Theme.of(context).textTheme.bodySmall),
                           ],
                         );
                       } else {
-                        return SelectableText(l10n.noApplicationsAccessMessage,
+                        return FHSelectableText(l10n.noApplicationsAccessMessage,
                             style: Theme.of(context).textTheme.bodySmall);
                       }
                     });
@@ -243,6 +244,7 @@ class ApplicationStrategyDataTableSource
           DataCell(Row(children: <Widget>[
             if (bloc.mrClient.userHasAppStrategyEditRoleInCurrentApplication)
               FHIconButton(
+                  tooltip: AppLocalizations.of(context)!.editNamed(strategy.strategy.name),
                   icon: const Icon(Icons.edit),
                   onPressed: () => {
                         ManagementRepositoryClientBloc.router
@@ -256,6 +258,7 @@ class ApplicationStrategyDataTableSource
             // ),
             if (bloc.mrClient.userHasAppStrategyEditRoleInCurrentApplication)
               FHIconButton(
+                  tooltip: AppLocalizations.of(context)!.deleteNamed(strategy.strategy.name),
                 icon: const Icon(Icons.delete),
                 onPressed: () =>
                     bloc.mrClient.addOverlay((BuildContext context) {

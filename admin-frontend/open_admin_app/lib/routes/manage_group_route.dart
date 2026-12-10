@@ -281,6 +281,7 @@ class ManageGroupRouteState extends State<ManageGroupRoute> {
             if (snapshot.hasData) {
               return Row(children: <Widget>[
                 FHIconButton(
+                    tooltip: AppLocalizations.of(context)!.editNamed(snapshot.data!.name),
                     icon: const Icon(Icons.edit),
                     onPressed: () => bloc.mrClient.addOverlay(
                         (BuildContext context) => GroupUpdateDialogWidget(
@@ -291,6 +292,7 @@ class ManageGroupRouteState extends State<ManageGroupRoute> {
                 (snapshot.data!.admin == true)
                     ? Container()
                     : FHIconButton(
+                        tooltip: AppLocalizations.of(context)!.deleteNamed(snapshot.data!.name),
                         icon: const Icon(Icons.delete),
                         onPressed: () =>
                             bloc.mrClient.addOverlay((BuildContext context) {

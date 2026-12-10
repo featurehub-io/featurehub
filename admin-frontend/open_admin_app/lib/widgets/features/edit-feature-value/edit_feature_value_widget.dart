@@ -14,6 +14,8 @@ import 'package:open_admin_app/widgets/features/edit-feature-value/retire_featur
 import 'package:open_admin_app/widgets/features/edit-feature-value/strategies/split_add.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/strategies/strategy_card.dart';
 import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart';
+import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
 class EditFeatureValueWidget extends StatefulWidget {
   final EditingFeatureValueBloc bloc;
@@ -59,7 +61,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
                                 style: Theme.of(context)
                                     .snackBarTheme
                                     .contentTextStyle),
-                            TextButton(
+                            FHTestId('feature-value-cancel', child: TextButton(
                                 style: TextButton.styleFrom(
                                   foregroundColor: Theme.of(context)
                                       .snackBarTheme
@@ -68,8 +70,8 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
                                 onPressed: () {
                                   Navigator.pop(context); //close the side panel
                                 },
-                                child: Text(l10n.cancel)),
-                            FilledButton(
+                                child: Text(l10n.cancel))),
+                            FHTestId('feature-value-save', child: FilledButton(
                                 onPressed: () async {
                                   try {
                                     Navigator.pop(
@@ -86,7 +88,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
                                         .dialogError(e, s);
                                   }
                                 },
-                                child: Text(l10n.save)),
+                                child: Text(l10n.save))),
                           ]),
                         ),
                       );
@@ -109,6 +111,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
                               style: CustomTextStyle.bodyMediumBold(context),
                             ),
                             IconButton(
+                                tooltip: AppLocalizations.of(context)!.close,
                               icon: const Icon(Icons.close, size: 20),
                               onPressed: () => Navigator.of(context).pop(),
                             ),
@@ -508,7 +511,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
                                                                     l10n.strategyRules,
                                                                     style: Theme.of(context).textTheme.titleLarge,
                                                                   ),
-                                                                  if (i.attributes != null) SelectableText('${i.attributes?.join("\n")}'),
+                                                                  if (i.attributes != null) FHSelectableText('${i.attributes?.join("\n")}'),
                                                                   const SizedBox(
                                                                     height: 16.0,
                                                                   ),

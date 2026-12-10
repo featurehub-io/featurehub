@@ -14,6 +14,7 @@ import 'package:open_admin_app/widgets/common/fh_delete_thing.dart';
 import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
 import 'package:open_admin_app/widgets/portfolio_strategies/portfolio_strategy_bloc.dart';
 import 'package:open_admin_app/widgets/strategyeditor/strategy_never_matches_icon.dart';
+import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
 class PortfolioStrategyList extends StatefulWidget {
   const PortfolioStrategyList({super.key});
@@ -142,7 +143,7 @@ class PortfolioStrategyListState extends State<PortfolioStrategyList> {
                   stream: bloc.mrClient.streamValley.currentPortfolioStream,
                   builder: (context, snapshot) {
                     if (snapshot.hasData && snapshot.data!.isNull()) {
-                      return SelectableText(l10n.noApplicationsAccessMessage,
+                      return FHSelectableText(l10n.noApplicationsAccessMessage,
                           style: Theme.of(context).textTheme.bodySmall);
                     }
                     return const SizedBox.shrink();
@@ -236,6 +237,7 @@ class PortfolioStrategyDataTableSource
                   if (!canEdit) return const SizedBox.shrink();
                   return Row(children: [
                     FHIconButton(
+                        tooltip: AppLocalizations.of(context)!.editNamed(strategy.strategy.name),
                         icon: const Icon(Icons.edit),
                         onPressed: () => {
                               ManagementRepositoryClientBloc.router.navigateTo(
@@ -246,6 +248,7 @@ class PortfolioStrategyDataTableSource
                                   })
                             }),
                     FHIconButton(
+                        tooltip: AppLocalizations.of(context)!.deleteNamed(strategy.strategy.name),
                       icon: const Icon(Icons.delete),
                       onPressed: () =>
                           bloc.mrClient.addOverlay((BuildContext context) {

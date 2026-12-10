@@ -750,5 +750,13 @@
   "selectFiltersToApply": "选择要应用的过滤器",
   "matchingServiceAccounts": "使用过滤器的服务账号",
   "matchingFeatures": "使用过滤器的应用程序",
-  "filterByFeatureFilters": "按功能过滤器筛选"
+  "filterByFeatureFilters": "按功能过滤器筛选",
+  "editNamed": "编辑 {name}",
+  "deleteNamed": "删除 {name}",
+  "removeNamed": "移除 {name}",
+  "detailsOfNamed": "{name} 的详情",
+  "openMenu": "打开菜单",
+  "closeMenu": "关闭菜单",
+  "clearSearch": "清除搜索",
+  "removePercentage": "移除百分比"
 }

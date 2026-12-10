@@ -12,6 +12,7 @@ import 'package:open_admin_app/widgets/portfolio/portfolio_bloc.dart';
 import 'package:openapi_dart_common/openapi.dart';
 
 import '../common/fh_loading_indicator.dart';
+import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 
 class PortfolioListWidget extends StatelessWidget {
   const PortfolioListWidget({super.key});
@@ -79,6 +80,7 @@ class _PortfolioWidget extends StatelessWidget {
                 ? Row(
                     children: <Widget>[
                       FHIconButton(
+                          tooltip: AppLocalizations.of(context)!.editNamed(portfolio.name),
                           icon: const Icon(Icons.edit),
                           onPressed: () =>
                               bloc.mrClient.addOverlay((BuildContext context) {
@@ -87,6 +89,7 @@ class _PortfolioWidget extends StatelessWidget {
                               })),
                       if (mr.userIsSuperAdmin)
                         FHIconButton(
+                            tooltip: AppLocalizations.of(context)!.deleteNamed(portfolio.name),
                             icon: const Icon(Icons.delete),
                             onPressed: () => bloc.mrClient
                                     .addOverlay((BuildContext context) {

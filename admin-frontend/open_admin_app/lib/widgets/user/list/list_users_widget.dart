@@ -232,6 +232,7 @@ class PersonDataTableSource extends AdvancedDataTableSource<SearchPersonEntry> {
                 ),
               ),
               FHIconButton(
+                  tooltip: AppLocalizations.of(context)!.editNamed(personEntry.person.name),
                   icon: const Icon(Icons.edit),
                   onPressed: () => {
                         ManagementRepositoryClientBloc.router
@@ -243,6 +244,7 @@ class PersonDataTableSource extends AdvancedDataTableSource<SearchPersonEntry> {
               //   width: 8.0,
               // ),
               FHIconButton(
+                  tooltip: AppLocalizations.of(context)!.deleteNamed(personEntry.person.name),
                 icon: const Icon(Icons.delete),
                 onPressed: () =>
                     bloc.mrClient.addOverlay((BuildContext context) {

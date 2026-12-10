@@ -12,6 +12,7 @@ import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart
 import 'package:open_admin_app/widgets/features/feature_dashboard_constants.dart';
 import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
 import 'package:side_sheet/side_sheet.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
 class ValueCellHolder extends StatelessWidget {
   final FeatureValue? fv;
@@ -56,7 +57,7 @@ class _ValueContainer extends StatelessWidget {
     if (fv != null) {
       // Archived features are read-only; restore them before editing values.
       final isArchived = feature.whenArchived != null;
-      return InkWell(
+      return FHTestId('feature-value-${feature.key}-${efv.environmentName}', child: InkWell(
         onTap: isArchived
             ? null
             : () {
@@ -159,7 +160,7 @@ class _ValueContainer extends StatelessWidget {
             ],
           ),
         ),
-      );
+      ));
     } else {
       return const NotSetContainer();
     }

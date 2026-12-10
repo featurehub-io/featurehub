@@ -5,6 +5,7 @@ import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/common/fh_underline_button.dart';
 import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
+import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
 class NoEnvironmentMessage extends StatelessWidget {
   const NoEnvironmentMessage({
@@ -19,7 +20,7 @@ class NoEnvironmentMessage extends StatelessWidget {
       padding: const EdgeInsets.only(left: 12.0),
       child: Row(
         children: <Widget>[
-          SelectableText(AppLocalizations.of(context)!.noEnvironmentsForApp,
+          FHSelectableText(AppLocalizations.of(context)!.noEnvironmentsForApp,
               style: Theme.of(context).textTheme.bodySmall),
           StreamBuilder<ReleasedPortfolio?>(
               stream: bloc.mrClient.streamValley.currentPortfolioStream,
@@ -58,7 +59,7 @@ class NoFeaturesMessage extends StatelessWidget {
       padding: const EdgeInsets.only(top: 16.0),
       child: Column(
         children: <Widget>[
-          SelectableText(AppLocalizations.of(context)!.noFeaturesForApp,
+          FHSelectableText(AppLocalizations.of(context)!.noFeaturesForApp,
               style: Theme.of(context).textTheme.bodySmall),
         ],
       ),

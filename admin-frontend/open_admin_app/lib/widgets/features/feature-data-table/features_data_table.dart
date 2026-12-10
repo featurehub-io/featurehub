@@ -240,6 +240,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
                                     suffixIcon: _searchTermController.text.isEmpty
                                         ? const Icon(Icons.search, size: 18) // show search if empty
                                         : IconButton(
+                                            tooltip: AppLocalizations.of(context)!.clearSearch,
                                       icon: Icon(Icons.clear),
                                       onPressed: () {
                                         _searchTermController.clear();

@@ -18,6 +18,7 @@ import 'package:openapi_dart_common/openapi.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/portfolio/feature_filter_bloc.dart';
 import 'manage_service_accounts_bloc.dart';
+import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
 class ServiceAccountsListWidget extends StatelessWidget {
   const ServiceAccountsListWidget({super.key});
@@ -103,10 +104,12 @@ class _ServiceAccountWidget extends StatelessWidget {
   Widget _adminFunctions(BuildContext context) {
     return Row(children: [
       FHIconButton(
+          tooltip: AppLocalizations.of(context)!.editNamed(serviceAccount.name),
           icon: const Icon(Icons.edit),
           onPressed: () => bloc.mrClient.addOverlay((BuildContext context) =>
               updateServiceAccountDialog(bloc, serviceAccount))),
       FHIconButton(
+          tooltip: AppLocalizations.of(context)!.deleteNamed(serviceAccount.name),
           icon: const Icon(Icons.delete),
           onPressed: () => bloc.mrClient.addOverlay((BuildContext context) {
                 return ServiceAccountDeleteDialogWidget(
@@ -186,7 +189,7 @@ class _ServiceAccountEnvironment extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SelectableText(application.name),
+              FHSelectableText(application.name),
               Text(
                   found
                       ? AppLocalizations.of(context)!.saHasPermissions

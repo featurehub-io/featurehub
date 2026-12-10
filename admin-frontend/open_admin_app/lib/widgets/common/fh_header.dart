@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
 class FHHeader extends StatelessWidget {
   final String title;
@@ -17,7 +18,7 @@ class FHHeader extends StatelessWidget {
     titleChildren.add(
       Container(
         padding: const EdgeInsets.only(right: 24),
-        child: SelectableText(title, style: Theme.of(context).textTheme.headlineSmall
+        child: FHSelectableText(title, style: Theme.of(context).textTheme.headlineSmall
             // .copyWith(color: Theme.of(context).primaryColor
             ),
       ),

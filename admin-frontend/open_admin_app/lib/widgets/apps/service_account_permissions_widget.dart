@@ -13,6 +13,7 @@ import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/common/fh_underline_button.dart';
 
 import 'manage_app_bloc.dart';
+import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
 final _log = Logger('ServiceAccountPermissionsWidget');
 
@@ -56,7 +57,7 @@ class ServiceAccountPermissionState
                     padding: const EdgeInsets.all(20),
                     child: Column(
                       children: <Widget>[
-                        SelectableText(AppLocalizations.of(context)!
+                        FHSelectableText(AppLocalizations.of(context)!
                             .noServiceAccountsInPortfolio(
                                 bloc.portfolio!.name)),
                         Container(
@@ -126,9 +127,7 @@ class ServiceAccountPermissionState
       child: StreamBuilder<String?>(
           stream: bloc.currentServiceAccountIdStream,
           builder: (context, snapshot) {
-            return FHTestId('sa-permissions-service-account', value: serviceAccounts
-                .firstWhere((sa) => sa.id == snapshot.data, orElse: () => ServiceAccount(name: '', id: ''))
-                .name, child: InkWell(
+            return FHTestId('sa-permissions-service-account', child: InkWell(
               mouseCursor: SystemMouseCursors.click,
               child: DropdownButton(
                 icon: const Padding(
@@ -208,7 +207,7 @@ class _ServiceAccountPermissionDetailState
                     children: <Widget>[
                       Container(
                           padding: const EdgeInsets.all(20),
-                          child: SelectableText(AppLocalizations.of(context)!
+                          child: FHSelectableText(AppLocalizations.of(context)!
                               .needToCreateEnvironmentsFirst)),
                     ],
                   );
@@ -224,7 +223,7 @@ class _ServiceAccountPermissionDetailState
                   rows.add(TableRow(children: [
                     Padding(
                       padding: const EdgeInsets.all(8.0),
-                      child: SelectableText(env.name),
+                      child: FHSelectableText(env.name),
                     ),
                     PermissionsCheckbox(
                         envName: env.name,
@@ -267,7 +266,7 @@ class _ServiceAccountPermissionDetailState
                     Container(
                         padding: const EdgeInsets.fromLTRB(0, 24, 0, 16),
                         child: Center(
-                          child: SelectableText(
+                          child: FHSelectableText(
                               AppLocalizations.of(context)!
                                   .setServiceAccountPermissions,
                               style: Theme.of(context).textTheme.bodySmall),

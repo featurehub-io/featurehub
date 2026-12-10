@@ -37,6 +37,7 @@ class StepperState extends State<FHSetupProgressStepper> {
             l10n.stepperTitle,
           ),
           FHTestId('setup-progress-close', child: IconButton(
+              tooltip: l10n.close,
               splashRadius: 20,
               icon: const Icon(
                 Icons.close,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/valueeditors/edit_feature_value_widget.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
 class EditBooleanValueDropDownWidget extends EditFeatureValueWidget {
   const EditBooleanValueDropDownWidget({
@@ -38,7 +39,7 @@ class EditBooleanValueDropDownWidgetState
         width: 100,
         child: OutlinedButton(
           onPressed: () {},
-          child: DropdownButton<String>(
+          child: FHTestId('feature-value-boolean', child: DropdownButton<String>(
             underline: const SizedBox.shrink(),
             isDense: true,
             isExpanded: true,
@@ -64,7 +65,7 @@ class EditBooleanValueDropDownWidgetState
                 : null,
             disabledHint: Text(boolFeatureValue,
                 style: Theme.of(context).textTheme.bodySmall),
-          ),
+          )),
         ),
       ),
     );

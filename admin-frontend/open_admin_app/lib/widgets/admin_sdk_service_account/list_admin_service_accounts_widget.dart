@@ -157,12 +157,14 @@ class AdminServiceAccountDataTableSource
           DataCell(Text('${serviceAccount.groupCount}')),
           DataCell(Row(children: <Widget>[
             FHIconButton(
+                tooltip: AppLocalizations.of(context)!.detailsOfNamed(serviceAccount.name),
               icon: const Icon(Icons.info),
               onPressed: () => bloc.mrClient.addOverlay((BuildContext context) {
                 return ServiceAccountInfoDialog(bloc, serviceAccount);
               }),
             ),
             FHIconButton(
+                tooltip: AppLocalizations.of(context)!.editNamed(serviceAccount.name),
                 icon: const Icon(Icons.edit),
                 onPressed: () => {
                       ManagementRepositoryClientBloc.router
@@ -186,6 +188,7 @@ class AdminServiceAccountDataTableSource
               }),
             ),
             FHIconButton(
+                tooltip: AppLocalizations.of(context)!.deleteNamed(serviceAccount.name),
               icon: const Icon(Icons.delete),
               onPressed: () =>
                   bloc.mrClient.addOverlay((BuildContext overlayContext) {
