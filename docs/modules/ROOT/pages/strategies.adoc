@@ -15,22 +15,82 @@ image::fh_split_targeting_2.png[Split targeting,600]
 
 
 == Targeting rules
-A rollout strategy consists of one or more targeting rules. The rule can consist of any combination of matching criteria.
-
-Each additional rule is always applied as an `AND` condition - the user is using a mobile device that is iOS `AND`
-their country is Australia.
+A rollout strategy consists of one or more targeting rules. Every rule in a strategy must match for the strategy to
+match: the rules are joined with `AND`. For example, the user is on an iOS device `AND` their country is Australia.
 
 *Example of a targeting rule*
 
 image::fh_split_targeting.png[Split targeting,1500]
 
-
-Each rule is essentially a key, a condition (equals, includes, etc) and zero or more values. Whereas each rule
-is an `AND` condition, each _value_ is an `OR` condition. For example, if the `country` is `New Zealand` `OR` `Indonesia`
-`AND` the custom field `payment_method` is equal to `credit_card` `OR` `direct_debit`.
+Each rule is an attribute name (for example `country` or a custom name such as `payment_method`), a type, a
+condition (`equals`, `starts with`, `greater` and so on) and one or more values (a rule with no values can't be
+saved). You give the user's attributes to
+the SDK in its _context_, and each rule compares the user's value for that attribute with the rule's values.
 
 Each rollout strategy can have zero or more rules associated with it. If it has zero rules and no percentage rule
-the strategy will be ignored. There is no limit on how many rules you can apply. There are 3 main rule types: *Preset*, *Custom* and *Percentage split*
+the strategy will be ignored. There is no limit on how many rules you can apply. There are 3 main rule types: *Preset*, *Custom* and *Percentage split*.
+
+=== How a rule matches
+
+* *Several values in a rule are alternatives.* A rule matches if the user's value satisfies *any* of the values: if
+`country` equals `New Zealand` or `Indonesia`, a user in either country matches.
+* *`not equals` and `excludes substring` mean "none of the values".* `country` not equals `New Zealand`,
+`Indonesia` matches a user in Fiji, and does not match a user in either New Zealand or Indonesia.
+* *The user can have several values.* If the context gives a list for an attribute, for example
+`languages` = `italian`, `english`, the rule matches if *any one* of the user's values matches. A list is not
+compared as a whole: `languages` equals `english` matches the user above because one of their languages is
+`english`. With `not equals` this means a user matches as long as one of their values is not in the rule:
+`languages` not equals `english` still matches the user above, because of `italian`.
++
+With server evaluated API keys, the SDK sends the context to Edge as text in which a comma separates a list's
+values, so *a value with a comma in it is split at the comma*. A user value of `Smith, Jane` is not matched as
+`Smith, Jane`, and `1,000` is matched as `1` and not as one thousand. Avoid commas in values you target with rules.
+* *An attribute the user doesn't have never matches*, whatever the condition, `not equals` and
+`excludes substring` included. A rule `country` not equals `Australia` does not match a user whose context has no
+country. An empty list doesn't match either. The one exception is dates: see <<Date>> and <<Date-time>>.
+* *A user value of the wrong kind never matches*, again whatever the condition. If a number rule is given `abc`, or
+a semantic version rule is given `latest`, the rule does not match, even with `not equals`.
+
+=== Which conditions work with which types
+
+Not every condition means something for every type. FeatureHub's admin app only offers the conditions in this table
+that can match. The others would always be false, so a rule using one would switch nothing on.
+
+[cols="2,1,1,1,1,1,1,1",options="header"]
+|===
+|Condition |String |Number |Boolean |Semantic version |Date |Date-time |IP address
+|equals |Yes |Yes |Yes |Yes |Yes |Yes |Yes
+|not equals |Yes |Yes |Yes |Yes |Yes |Yes |Yes
+|greater, greater or equals, less, less or equals |Yes |Yes |No |Yes |Yes |Yes |No
+|starts with, ends with |Yes |No |No |No |Same as equals |Same as equals |No
+|includes substring, excludes substring |Yes |No |No |Not yet (see <<Semantic version>>) |Same as equals, not equals |Same as equals, not equals |Yes (address blocks)
+|regex |Yes |No |No |No |Same as equals |Same as equals |No
+|===
+
+Why the gaps:
+
+* *Numbers* are compared as numbers. Matching `10` against the text "contains `1`" or the pattern `^1` treats it as a
+string and gives answers nobody wants: `10`, `21` and `1.5` would all "contain" `1`.
+* *Booleans* are only ever true or false, so they can only be equal or not equal.
+* *Semantic versions* are compared by version order, not as text: `1.10.0` is after `1.9.0`, but as text it starts
+with `1.1`.
+* *IP addresses* are matched against address blocks; one address isn't greater or less than another in any useful
+way.
+* *Dates and date-times* are compared in their international text form, `2027-03-01` or `2027-03-01T09:00:00Z`.
+In that form, comparing the text gives the right date order. But every rule value must be a whole date or
+date-time, whatever the condition: a strategy with a value such as `2027-03` or `-12-25$` can't be saved. With a
+whole value, the text conditions work the same as `equals` (or `not equals`, for `excludes substring`). To match
+a range of dates, such as March 2027, use two rules on the same attribute: `greater or equals` `2027-03-01` and
+`less or equals` `2027-03-31`.
+
+If a strategy was saved with a combination that can never match, perhaps before the admin app stopped offering it,
+the admin app shows a warning beside it in the strategy lists and explains the problem when you open it. You can't
+save the strategy again until you change that rule.
+
+NOTE: These rules are applied by the FeatureHub Edge server for server evaluated API keys, and by the SDK itself for
+client evaluated API keys (see xref:capabilities-explained.adoc[Capabilities explained]). Earlier versions of Edge
+and of the SDKs differ in some of the cases below, mostly for `not equals`, `excludes substring`, numbers and
+semantic versions.
 
 == Targeting rule types
 
@@ -59,7 +119,11 @@ For example, can be used to match on email address, partial email address, user 
 
 - Version
 
-Requires to be in semantic version format, e.g. `1.2.0` -  read more about semantic versioning https://semver.org/[here]
+The version of your application, in semantic version format, e.g. `1.2.0`. Read more about semantic versioning
+https://semver.org/[here].
+
+Country, device, platform and user key are matched as <<String,strings>>, and version as a
+<<Semantic version,semantic version>>.
 
 === Custom
 
@@ -69,17 +133,17 @@ If Preset rules do not satisfy your requirements you also have an ability to att
 
 `string`
 
-`number` - any valid number
+`number` - a decimal number such as `42`, `-3` or `2.5`
 
 `boolean` - true and false
 
-`semantic version` - as per semantic version format. If you are only targeting Java you also get the additional formats supported by Maven and Gradle.
+`semantic version` - as per semantic version format, e.g. `1.2.0`
 
 `date` - international format only - `YYYY-MM-DD`
 
-`date-time` - international format only - `YYYY-MM-DDTHH:MM:SS.NNN` with an optional timezone, UTC is assumed
+`date-time` - international format only - `YYYY-MM-DDTHH:MM:SS` with a timezone, e.g. `2027-03-01T09:00:00Z`
 
-`ip-address` - CIDR or specific IP addresses are supported.
+`ip-address` - IPv4 addresses and address blocks (CIDR), e.g. `10.0.0.0/8`
 
 To create a custom rule, select "Add split targeting rules" from the Feature editing menu and select "Custom" option. Enter "custom key", for example `languages`, set the type, e.g. `string`, a matching condition, e.g. `equals` and provide matching value or a list of values, e.g. `english, spanish, french`
 
@@ -99,9 +163,181 @@ or for an array of values:
 await fhContext.attributeValue('languages', ['italian', 'english', 'german']).build();
 ----
 
+NOTE: If you do not set an attribute in the _user context_ in the SDK, a rule on that attribute does not match,
+whatever its condition. Dates and date-times are the exception: see <<Date>> and <<Date-time>>.
 
+== Matching examples by type
 
-NOTE: if you do not set the value in the _user context_ in the SDK, and the rule indicates to match `blank` value then this rule will evaluate to true.
+Each table shows a rule's condition and values, a value the user's context could have, and whether the rule
+matches.
+
+=== String
+
+Strings are compared exactly as they are written: upper and lower case are different, and spaces count.
+
+[cols="2,2,2,1,4",options="header"]
+|===
+|Condition |Rule values |User's value |Matches? |Why
+|equals |`gold`, `platinum` |`gold` |Yes |It is one of the values.
+|equals |`gold` |`Gold` |No |Upper and lower case are different.
+|not equals |`gold`, `platinum` |`silver` |Yes |It is none of the values.
+|not equals |`gold`, `platinum` |`gold` |No |It is one of the values.
+|not equals |`gold` |_not set_ |No |An attribute the user doesn't have never matches.
+|includes substring |`@example.com` |`jane@example.com` |Yes |The value appears in it.
+|excludes substring |`test`, `demo` |`demo-account-7` |No |`demo` appears in it.
+|excludes substring |`test`, `demo` |`customer-12` |Yes |No value appears in it.
+|starts with |`beta-` |`beta-tester-42` |Yes |
+|ends with |`.edu`, `.ac.uk` |`student@ox.ac.uk` |Yes |It ends with one of the values.
+|greater |`2026` |`2027-q1` |Yes |Compared character by character, as in a dictionary.
+|greater |`9` |`10` |No |As text, `1` comes before `9`. Use a number rule to compare numbers.
+|less |`apple` |`Zebra` |Yes |Capital letters come before lower case letters.
+|regex |`^(nz\|au)$` |`nz` |Yes |The pattern matches.
+|regex |`nz` |`nzl` |Yes |A pattern matches anywhere in the value unless it uses `^` and `$`.
+|regex |`^nz$` |`nzl` |No |The pattern says the whole value must be `nz`.
+|regex |`[a-z` |`abc` |No |A pattern that isn't a valid regular expression never matches.
+|===
+
+Regular expressions are JavaScript (ECMAScript) regular expressions.
+
+=== Number
+
+A user's number can be a number in the context, or text that is exactly a decimal number: an optional `+` or `-`,
+digits, and optionally a decimal point followed by more digits. Anything else is not a number and never matches:
+`1e3`, `0x10`, `1,000`, `.5`, `5.`, `12abc`, or a number with spaces around it. (With a server evaluated API key,
+`1,000` is split at the comma before it is matched: see <<How a rule matches>>.)
+
+[cols="2,2,2,1,4",options="header"]
+|===
+|Condition |Rule values |User's value |Matches? |Why
+|equals |`2.5` |`2.50` |Yes |They are the same number.
+|equals |`1` |`1.0` |Yes |They are the same number.
+|equals |`1000` |`1,000` |No |`1,000` is not a number. With a server evaluated API key it is split at the comma, and `1` is not 1000 either.
+|not equals |`1000` |`1,000` |Yes, with a server evaluated API key |It is split at the comma, and `1` is not 1000. With a client evaluated key, `1,000` is not a number and the rule doesn't match.
+|equals |`1000` |`1e3` |No |Exponents are not accepted.
+|not equals |`1`, `2` |`3` |Yes |It is none of the values.
+|not equals |`1`, `2` |`abc` |No |`abc` is not a number, so the rule can't match.
+|greater |`18` |`21` |Yes |
+|greater or equals |`18` |`18` |Yes |
+|greater |`10`, `100` |`50` |Yes |It is greater than one of the values (`10`).
+|less |`0` |`-2.5` |Yes |
+|less or equals |`100` |`100.01` |No |
+|===
+
+=== Boolean
+
+The user's value is true only if it is `true`; anything else, such as `yes` or `1`, counts as false. Only the
+rule's first value is used.
+
+[cols="2,2,2,1,4",options="header"]
+|===
+|Condition |Rule values |User's value |Matches? |Why
+|equals |`true` |`true` |Yes |
+|equals |`true` |`false` |No |
+|equals |`false` |`yes` |Yes |Anything other than `true` counts as false.
+|not equals |`true` |`false` |Yes |
+|equals |`true` |_not set_ |No |An attribute the user doesn't have never matches.
+|===
+
+=== Semantic version
+
+Versions follow https://semver.org/[Semantic Versioning 2.0.0]. The user's version can leave out the minor and
+patch numbers (`2` and `2.1` are `2.0.0` and `2.1.0`) and can start with `v`. Pre-releases, such as `1.2.3-beta.1`,
+come before their release. Build information after a `+` is ignored.
+
+Anything else is not a version and never matches, whatever the condition: for example `1.2.3.4`, `01.2.3`, `1.2.x`,
+`latest`, or Maven-style versions such as `1.0-SNAPSHOT`.
+
+[cols="2,2,2,1,4",options="header"]
+|===
+|Condition |Rule values |User's value |Matches? |Why
+|equals |`2.1.0` |`2.1` |Yes |A missing patch number is 0.
+|equals |`2.1.0` |`v2.1.0` |Yes |A leading `v` is allowed.
+|equals |`1.2.3` |`1.2.3+build.7` |Yes |Build information is ignored.
+|equals |`1.2.3` |`1.2.3-beta.1` |No |A pre-release is a different version.
+|not equals |`1.10.0`, `1.2.0` |`1.10.0` |No |It is one of the values.
+|not equals |`1.0.0` |`latest` |No |`latest` is not a version, so the rule can't match.
+|greater |`1.9.0` |`1.10.0` |Yes |Each part is compared as a number, so 10 is after 9.
+|less |`1.2.3` |`1.2.3-beta.1` |Yes |A pre-release comes before its release.
+|less |`1.2.3-beta.10` |`1.2.3-beta.2` |Yes |Numbers in a pre-release are compared as numbers.
+|greater or equals |`2.0.0` |`1.0-SNAPSHOT` |No |Maven-style versions are not semantic versions.
+|equals |`1.2.3` |`1.2.3.4` |No |A version has at most three numbers.
+|===
+
+NOTE: Version ranges, such as `^1.2.0` or `>=1.2.0 <2.0.0`, are planned for `includes` and `excludes`. The admin app
+doesn't offer them yet.
+
+=== Date
+
+A user's date can be a date (`2027-03-01`), an international date-time (`2027-03-01T22:00:00+10:00`), or a date
+object in the SDK. A date-time is converted to UTC and only its date is used. Dates in other formats, such as
+`01/03/2027`, never match.
+
+If the user's context doesn't have the attribute, *today's date (UTC)* is used. That lets you switch a feature on
+from, or until, a date without the SDK doing anything.
+
+[cols="2,2,2,1,4",options="header"]
+|===
+|Condition |Rule values |User's value |Matches? |Why
+|equals |`2027-03-01` |`2027-03-01` |Yes |
+|equals |`2027-03-01` |`2027-03-02T08:00:00+10:00` |Yes |In UTC that is 22:00 on 1 March.
+|greater or equals |`2027-01-01` |_not set_ |From 1 January 2027 |Today's date (UTC) is used.
+|less |`2027-01-01` |`2026-12-31` |Yes |
+|less or equals |`2027-03-31` |`2027-03-15` |Yes |With a second rule, greater or equals `2027-03-01`, this matches any day in March 2027.
+|starts with |`2027-03-01` |`2027-03-01` |Yes |With a whole date, `starts with` is the same as `equals`.
+|equals |`2027-03-01` |`01/03/2027` |No |Not an international date.
+|===
+
+=== Date-time
+
+A user's date-time can be an international date-time or a date-time object in the SDK. It is converted to UTC and
+compared to the second, so fractions of a second are ignored. A date-time without a timezone is taken to be UTC.
+Rule values need a timezone, for example `2027-01-01T09:00:00Z`.
+
+If the user's context doesn't have the attribute, *the current time (UTC)* is used.
+
+[cols="2,2,2,1,4",options="header"]
+|===
+|Condition |Rule values |User's value |Matches? |Why
+|greater or equals |`2027-01-01T09:00:00Z` |_not set_ |From 09:00 UTC on 1 January 2027 |The current time is used.
+|equals |`2027-01-01T09:00:00Z` |`2027-01-01T22:00:00+13:00` |Yes |In UTC that is 09:00.
+|equals |`2027-01-01T09:00:00Z` |`2027-01-01T09:00:00.750Z` |Yes |Fractions of a second are ignored.
+|equals |`2027-01-01T09:00:00Z` |`2027-01-01T09:00:00` |Yes |No timezone means UTC.
+|less |`2027-01-01T00:00:00Z` |`2026-12-31T23:59:59Z` |Yes |
+|less |`2027-01-01T10:00:00+01:00` |`2027-01-01T08:59:59Z` |Yes |Rule values are converted to UTC too: this one is 09:00 UTC.
+|equals |`2027-01-01T09:00:00Z` |`2027-01-01 09:00:00Z` |No |A space instead of `T` is not an international date-time.
+|===
+
+=== IP address
+
+Rule values are IPv4 addresses (`192.168.1.10`) or address blocks in CIDR form (`10.0.0.0/8`). A user's address
+matches a block if it is inside it. `equals` and `includes substring` both mean "inside one of the blocks", and
+`not equals` and `excludes substring` mean "inside none of them". The user's value can also be a block, which
+matches if it lies wholly inside one of the rule's blocks.
+
+Host names are never looked up, and IPv6 addresses are not supported: they never match, whatever the condition.
+
+WARNING: The admin app accepts IPv6 rule values, but don't use them. The rule's values are tried in order, and
+reaching an IPv6 value stops the rule matching at all. With `not equals` or `excludes substring` a rule with an
+IPv6 value never matches anyone. With `equals` or `includes substring` it only matches addresses inside a block
+listed before the IPv6 value.
+
+[cols="2,2,2,1,4",options="header"]
+|===
+|Condition |Rule values |User's value |Matches? |Why
+|equals |`192.168.1.10` |`192.168.1.10` |Yes |
+|equals |`192.168.1.0/24` |`192.168.1.77` |Yes |It is inside the block.
+|includes substring |`10.0.0.0/8` |`10.20.30.40` |Yes |It is inside the block.
+|not equals |`10.0.0.0/8`, `172.16.0.0/12` |`8.8.8.8` |Yes |It is inside neither block.
+|excludes substring |`10.0.0.0/8` |`10.1.1.1` |No |It is inside the block.
+|includes substring |`192.168.0.0/16` |`192.168.4.0/24` |Yes |The whole block is inside.
+|includes substring |`10.0.0.0/8` |`2001:db8::1` |No |IPv6 is not supported.
+|excludes substring |`10.0.0.0/8` |`2001:db8::1` |No |IPv6 never matches, `excludes substring` included.
+|not equals |`10.0.0.0/8`, `2001:db8::/32` |`8.8.8.8` |No |The IPv6 rule value stops the rule matching.
+|equals |`10.0.0.0/8`, `2001:db8::/32` |`10.1.1.1` |Yes |It is inside `10.0.0.0/8`, which comes before the IPv6 value.
+|equals |`2001:db8::/32`, `10.0.0.0/8` |`10.1.1.1` |No |The IPv6 value comes first and stops the rule matching.
+|includes substring |`127.0.0.0/8` |`localhost` |No |Host names are not looked up.
+|includes substring |`10.0.0.0/8` |`010.0.0.1` |No |A part with a leading zero is read as octal, so this is `8.0.0.1`.
+|===
 
 == Percentage split rule
 
