@@ -68,15 +68,10 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
       .maximumSize(maximumServiceAccountPermissionsSize)
       .build()
 
-    // removal listeners clear permsCache, so they run on the calling thread (Caffeine's default is async on the
-    // common pool) - otherwise a read straight after an update can see stale permissions
+    // an environment leaving this cache doesn't change any service account's permissions in it, so there is no
+    // removal listener: deleting an environment clears its permissions (removePermissionsForEnvironment)
     environmentCache = Caffeine.newBuilder()
       .maximumSize(maximumEnvironments)
-      .executor(Runnable::run)
-      .removalListener(RemovalListener<UUID, EnvironmentFeatures> { envId, eFeatures, _ ->
-        if (envId == null || eFeatures == null || resettingCache) return@RemovalListener
-        permsCache.invalidateAll(eFeatures.env.serviceAccounts.map { "$envId/$it" })
-      })
       .build(CacheLoader { id: UUID ->
         try {
           val env = mrDacha2Api.getEnvironment(id, apiKey).env
@@ -284,6 +279,7 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
 
     if (env.action == PublishAction.DELETE) {
       removeEnvironment(envId)
+      removePermissionsForEnvironment(envId)
 
       environmentMissCache.put(envId, true)
       recentDeletes.deleted(envId)
@@ -345,15 +341,15 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
     if (action == PublishAction.DELETE) {
       recentDeletes.deleted(sId)
 
-      // if we have it, update respective caches   and just return
-      serviceAccountCache.getIfPresent(sId)?.let {
+      // MR's delete event carries only the id (its keys are blank), so find the keys from what we have cached:
+      // serviceAccountCache may have evicted it while its keys are still being served from serviceAccountApiKeyCache
+      val keys = cachedApiKeysOf(sId).toMutableSet()
+      serviceAccountCache.getIfPresent(sId)?.let { keys.addAll(listOf(it.apiKeyServerSide, it.apiKeyClientSide)) }
+      keys.addAll(listOf(sa.apiKeyServerSide, sa.apiKeyClientSide).filter { !it.isNullOrBlank() })
 
-        serviceAccountApiKeyCache.invalidateAll(listOf(it.apiKeyServerSide, it.apiKeyClientSide))
-        serviceAccountMissCache.put(it.apiKeyClientSide, true)
-        serviceAccountMissCache.put(it.apiKeyServerSide, true)
-
-        serviceAccountCache.invalidate(sId)
-      }
+      keys.forEach { serviceAccountMissCache.put(it, true) }
+      serviceAccountApiKeyCache.invalidateAll(keys) // the removal listener clears the related permissions
+      serviceAccountCache.invalidate(sId)
 
       return
     } // if a delete, deal with and return
@@ -366,6 +362,10 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
       serviceAccountMissCache.invalidateAll(listOf(sa.apiKeyServerSide, sa.apiKeyClientSide))
       return
     }
+
+    // a key reset while serviceAccountCache no longer holds the service account would otherwise leave the old key
+    // working, as below only compares against what serviceAccountCache holds
+    retireReplacedApiKeys(sa)
 
     var created = false
     val existing = if (cacheStreamedUpdates) {
@@ -413,6 +413,37 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
     } else {
       log.trace("attempted to update {} with older service account {}", existing, sa)
     }
+  }
+
+  /**
+   * The api keys in serviceAccountApiKeyCache that belong to this service account. serviceAccountCache is half the
+   * size and evicts on its own, so it can't be relied on to still know a service account's keys.
+   */
+  private fun cachedApiKeysOf(sId: UUID): Set<String> =
+    serviceAccountApiKeyCache.asMap().filter { it.value.id == sId }.keys.toSet()
+
+  /**
+   * Stops serving any cached api key of this service account that is no longer one of its keys (a key was reset),
+   * unless the cached entry is newer than this update.
+   */
+  private fun retireReplacedApiKeys(sa: CacheServiceAccount) {
+    val current = setOf(sa.apiKeyServerSide, sa.apiKeyClientSide)
+    val replaced = serviceAccountApiKeyCache.asMap()
+      .filter { it.value.id == sa.id && !current.contains(it.key) && it.value.version <= sa.version }
+      .keys.toSet()
+
+    if (replaced.isNotEmpty()) {
+      replaced.forEach { serviceAccountMissCache.put(it, true) }
+      serviceAccountApiKeyCache.invalidateAll(replaced) // the removal listener clears the related permissions
+    }
+  }
+
+  /**
+   * Drops every cached permission for this environment (the permission cache key is environment id / api key).
+   */
+  private fun removePermissionsForEnvironment(envId: UUID) {
+    val prefix = "$envId/"
+    permsCache.invalidateAll(permsCache.asMap().keys.filter { it.startsWith(prefix) })
   }
 
   private fun stashServiceAccount(sa: CacheServiceAccount, sId: UUID) {
