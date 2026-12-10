@@ -101,6 +101,22 @@ class AuthenticationSpec extends BaseSpec {
       loginPerson
   }
 
+  def "two logins at the same time both succeed"() {
+    given: "a person who can log in"
+      personApi.create('lingling-twice@featurehub.io', "Lingling Kwong", null)
+      auth.register("Lingling Kwong", "lingling-twice@featurehub.io", "kwong-pastry", null)
+    and: "two logins have each read the person, so hold the same version of it"
+      def first = database.find(DbPerson).where().eq("email", "lingling-twice@featurehub.io").findOne()
+      def second = database.find(DbPerson).where().eq("email", "lingling-twice@featurehub.io").findOne()
+    when: "both record when the person last logged in"
+      auth.updateLastAuthenticated(first, Instant.now())
+      auth.updateLastAuthenticated(second, Instant.now())
+    then: "neither conflicts, and the person can still log in"
+      notThrown(Exception)
+      auth.login("lingling-twice@featurehub.io", "kwong-pastry")
+      database.find(DbPerson).where().eq("email", "lingling-twice@featurehub.io").findOne().whenLastAuthenticated != null
+  }
+
   def "I should be able to login and change my password"() {
     given: "i register"
       personApi.create('william4@featurehub.io', "William", null)

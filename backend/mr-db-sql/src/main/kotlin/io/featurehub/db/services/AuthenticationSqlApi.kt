@@ -57,10 +57,16 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
       }
   }
 
-  @Transactional
+  /**
+   * Only this column, without the person's version: saving the whole person made two logins at the same time (two
+   * tabs, a script) conflict on its version, and the one that lost failed with a 500.
+   */
   fun updateLastAuthenticated(p: DbPerson, whenLastAuthenticated: Instant?) {
+    QDbPerson().id.eq(p.id)
+      .asUpdate()
+      .set("whenLastAuthenticated", whenLastAuthenticated)
+      .update()
     p.whenLastAuthenticated = whenLastAuthenticated
-    p.save()
   }
 
   override fun register(name: String?, email: String, password: String?, opts: Opts?): Person? {
