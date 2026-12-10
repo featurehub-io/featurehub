@@ -154,7 +154,7 @@ class _MenuContainer extends StatelessWidget {
             name: l10n.groups,
             iconData: Icons.people_outline,
             path: '/groups',
-            permissionType: PermissionType.portfolioadmin,
+            permissionType: PermissionType.portfolioGroupManager,
             params: {}),
     ]);
   }
@@ -239,7 +239,7 @@ class _MenuPortfolioAdminOptionsWidget extends StatelessWidget {
           name: l10n.groups,
           iconData: Icons.people_outline,
           path: '/groups',
-          permissionType: PermissionType.portfolioadmin,
+          permissionType: PermissionType.portfolioGroupManager,
           params: {}),
       FHMenuItem(
           name: l10n.serviceAccounts,

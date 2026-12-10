@@ -20,6 +20,11 @@ interface GroupApi {
   fun orgsUserIn(personId: UUID): List<Organization>?
   fun portfolioRoles(personId: UUID, portfolio: UUID?): Set<PortfolioGroupRoleType>
 
+  /**
+   * Whether the person is in a (live) group that has the GROUP_MEMBER_MANAGER role, in any portfolio.
+   */
+  fun isGroupMemberManagerInAnyPortfolio(personId: UUID): Boolean
+
   class CannotSetGroupManagerRoleOnAclGroup : RuntimeException()
   // cannot combine a group manager role with other portfolio roles
   class CannotCombineGroupManagerRole : RuntimeException()

@@ -576,6 +576,25 @@ class GroupSpec extends BaseSpec {
       foundGroup.simpleMembers.find({it.id == p3.id})
   }
 
+  def "a person is a group member manager in any portfolio only while they are in a live group with that role"() {
+    given:
+      def managerGroup = groupSqlApi.createGroup(commonPortfolio.id, new CreateGroup().name(ranName()).addPortfolioRolesItem(PortfolioGroupRoleType.GROUP_MEMBER_MANAGER), superPerson)
+      def strategyGroup = groupSqlApi.createGroup(commonPortfolio.id, new CreateGroup().name(ranName()).addPortfolioRolesItem(PortfolioGroupRoleType.PORTFOLIO_STRATEGY_EDIT), superPerson)
+      def manager = createPerson(ranName())
+      def strategist = createPerson(ranName())
+      def outsider = createPerson(ranName())
+      groupSqlApi.addPersonsToGroup(managerGroup.id, [manager.id], superuser, Opts.empty())
+      groupSqlApi.addPersonsToGroup(strategyGroup.id, [strategist.id], superuser, Opts.empty())
+    expect:
+      groupSqlApi.isGroupMemberManagerInAnyPortfolio(manager.id)
+      !groupSqlApi.isGroupMemberManagerInAnyPortfolio(strategist.id)
+      !groupSqlApi.isGroupMemberManagerInAnyPortfolio(outsider.id)
+    when: "their group is deleted"
+      groupSqlApi.deleteGroup(managerGroup.id)
+    then:
+      !groupSqlApi.isGroupMemberManagerInAnyPortfolio(manager.id)
+  }
+
   def "groups with ACLs cannot be changed to have group member manager roles"() {
     given: "i have another group with no specific permissions"
       def plainGroup = groupSqlApi.createGroup(commonPortfolio.id, new CreateGroup().name(ranName()), superPerson)

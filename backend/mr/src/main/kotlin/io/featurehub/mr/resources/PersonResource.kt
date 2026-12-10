@@ -172,7 +172,15 @@ class PersonResource @Inject constructor(
     securityContext: SecurityContext
   ): SearchPersonResult {
     val currentUser = authManager.from(securityContext)
-    if (!authManager.isAnyAdmin(currentUser.id!!.id)) throw ForbiddenException("Not Admin")
+    val currentUserId = currentUser.id!!.id
+    val callerIsAnyAdmin = authManager.isAnyAdmin(currentUserId)
+
+    // A group member manager who is not an admin may search, so they can find people to add to the groups they
+    // manage, but only gets names and emails: no groups, no deactivated people, no last-login times and never any
+    // registration tokens.
+    if (!callerIsAnyAdmin && !groupApi.isGroupMemberManagerInAnyPortfolio(currentUserId)) {
+      throw ForbiddenException("Not Admin")
+    }
     val callerIsSuperuser = authManager.isOrgAdmin(currentUser)
 
     val start = if (holder.startAt == null) 0 else holder.startAt
@@ -180,17 +188,17 @@ class PersonResource @Inject constructor(
 
     val pp = personApi.search(
       holder.filter, holder.order, start, page,
-      if (holder.personTypes == null) setOf(PersonType.PERSON) else holder.personTypes.toSet(),
+      if (holder.personTypes == null || !callerIsAnyAdmin) setOf(PersonType.PERSON) else holder.personTypes.toSet(),
       holder.sortBy,
-      Opts().add(FillOpts.Groups, holder.includeGroups)
-        .add(FillOpts.CountGroups, holder.countGroups)
-        .add(FillOpts.Archived, holder.includeDeactivated)
-        .add(FillOpts.PersonLastLoggedIn, holder.includeLastLoggedIn),
+      Opts().add(FillOpts.Groups, callerIsAnyAdmin && holder.includeGroups == true)
+        .add(FillOpts.CountGroups, callerIsAnyAdmin && holder.countGroups == true)
+        .add(FillOpts.Archived, callerIsAnyAdmin && holder.includeDeactivated == true)
+        .add(FillOpts.PersonLastLoggedIn, callerIsAnyAdmin && holder.includeLastLoggedIn == true),
       // portfolio admins don't get superusers back (nor so their ids, emails or outstanding registration tokens)
       if (callerIsSuperuser) emptySet() else personApi.superuserIds()
     )
 
-    val persons = if (holder.countGroups == true)
+    val persons = if (callerIsAnyAdmin && holder.countGroups == true)
       SearchPersonResult().summarisedPeople(pp.searchPeople)
     else
       SearchPersonResult().people(pp.people)
@@ -198,9 +206,9 @@ class PersonResource @Inject constructor(
     return persons
       .outstandingRegistrations(
         // a registration token lets whoever holds it register as (set the password of) that person and so take their
-        // access, so a portfolio admin only gets the tokens of people they may manage
+        // access, so a portfolio admin only gets the tokens of people they may manage, and a group member manager none
         pp.personsWithOutstandingTokens.stream()
-          .filter { pt: PersonApi.PersonToken -> callerIsSuperuser || mayManage(currentUser, pt.id) }
+          .filter { pt: PersonApi.PersonToken -> callerIsSuperuser || (callerIsAnyAdmin && mayManage(currentUser, pt.id)) }
           .map { pt: PersonApi.PersonToken ->
           OutstandingRegistration().id(pt.id).token(pt.token)
             .expired(pp.personIdsWithExpiredTokens.contains(pt.id))

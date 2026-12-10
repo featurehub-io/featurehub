@@ -117,7 +117,7 @@ class ManageGroupRouteState extends State<ManageGroupRoute> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       if (bloc.mrClient
-                          .isPortfolioOrSuperAdmin(group.portfolioId))
+                          .canManageGroupMembers(group.portfolioId))
                         Padding(
                           padding: const EdgeInsets.all(8.0),
                           child: FilledButton.icon(
