@@ -9,6 +9,7 @@ import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
 import 'package:open_admin_app/widgets/common/fh_footer_button_bar.dart';
 import 'package:open_admin_app/widgets/common/fh_info_card.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/common/fh_underline_button.dart';
 
 import 'manage_app_bloc.dart';
@@ -125,7 +126,9 @@ class ServiceAccountPermissionState
       child: StreamBuilder<String?>(
           stream: bloc.currentServiceAccountIdStream,
           builder: (context, snapshot) {
-            return InkWell(
+            return FHTestId('sa-permissions-service-account', value: serviceAccounts
+                .firstWhere((sa) => sa.id == snapshot.data, orElse: () => ServiceAccount(name: '', id: ''))
+                .name, child: InkWell(
               mouseCursor: SystemMouseCursors.click,
               child: DropdownButton(
                 icon: const Padding(
@@ -159,7 +162,7 @@ class ServiceAccountPermissionState
                 },
                 value: snapshot.data,
               ),
-            );
+            ));
           }),
     );
   }
@@ -224,21 +227,25 @@ class _ServiceAccountPermissionDetailState
                       child: SelectableText(env.name),
                     ),
                     PermissionsCheckbox(
+                        envName: env.name,
                         newServiceAccountPermission:
                             newServiceAccountPermission,
                         envId: env.id,
                         permissionType: RoleType.READ),
                     PermissionsCheckbox(
+                        envName: env.name,
                         newServiceAccountPermission:
                             newServiceAccountPermission,
                         envId: env.id,
                         permissionType: RoleType.LOCK),
                     PermissionsCheckbox(
+                        envName: env.name,
                         newServiceAccountPermission:
                             newServiceAccountPermission,
                         envId: env.id,
                         permissionType: RoleType.UNLOCK),
                     PermissionsCheckbox(
+                        envName: env.name,
                         newServiceAccountPermission:
                             newServiceAccountPermission,
                         envId: env.id,
@@ -246,6 +253,7 @@ class _ServiceAccountPermissionDetailState
                     if (widget.bloc.mrClient.identityProviders
                         .featurePropertyExtendedDataEnabled)
                       PermissionsCheckbox(
+                          envName: env.name,
                           newServiceAccountPermission:
                               newServiceAccountPermission,
                           envId: env.id,
@@ -276,15 +284,15 @@ class _ServiceAccountPermissionDetailState
                           children: rows),
                     ),
                     FHButtonBar(children: [
-                      FHFlatButtonTransparent(
+                      FHTestId('sa-permissions-cancel', child: FHFlatButtonTransparent(
                         onPressed: () {
                           currentServiceAccount = null;
                           widget.bloc.selectServiceAccount(saSnapshot.data!.id);
                         },
                         title: AppLocalizations.of(context)!.cancel,
                         keepCase: true,
-                      ),
-                      FHFlatButton(
+                      )),
+                      FHTestId('sa-permissions-update', child: FHFlatButton(
                           onPressed: () {
                             final newList = <ServiceAccountPermission>[];
                             newServiceAccountPermission.forEach((key, value) {
@@ -311,7 +319,7 @@ class _ServiceAccountPermissionDetailState
                               widget.bloc.mrClient.dialogError(e, s);
                             });
                           },
-                          title: AppLocalizations.of(context)!.update),
+                          title: AppLocalizations.of(context)!.update)),
                     ]),
                   ],
                 );
@@ -374,11 +382,13 @@ class _ServiceAccountPermissionDetailState
 class PermissionsCheckbox extends StatefulWidget {
   final Map<String, ServiceAccountPermission> newServiceAccountPermission;
   final String envId;
+  final String envName;
   final RoleType permissionType;
   const PermissionsCheckbox(
       {super.key,
       required this.newServiceAccountPermission,
       required this.envId,
+      required this.envName,
       required this.permissionType});
 
   @override
@@ -390,7 +400,7 @@ class _PermissionsCheckboxState extends State<PermissionsCheckbox> {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.all(8.0),
-      child: Checkbox(
+      child: FHTestId('sa-permission-${widget.envName}-${widget.permissionType.name}', child: Checkbox(
         value: widget.newServiceAccountPermission[widget.envId]!.permissions
             .contains(widget.permissionType),
         onChanged: (bool? value) {
@@ -404,7 +414,7 @@ class _PermissionsCheckboxState extends State<PermissionsCheckbox> {
             }
           });
         },
-      ),
+      )),
     );
   }
 }
