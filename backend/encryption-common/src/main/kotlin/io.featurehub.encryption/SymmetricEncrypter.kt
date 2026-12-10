@@ -63,7 +63,8 @@ class SymmetricEncrypterImpl(private val password: String)  : SymmetricEncrypter
       // base64 encode encrypted text along with IV
       return encodeCipherTextWithIv(encryptedBytes, iv)
     } catch (e: Exception) {
-       throw RuntimeException("Error occurred when trying to encrypt source $source", e)
+      // never include the source: it is the secret being protected (a webhook header, a Slack token...)
+      throw RuntimeException("Error occurred when trying to encrypt a secret", e)
     }
 
   }
@@ -83,7 +84,8 @@ class SymmetricEncrypterImpl(private val password: String)  : SymmetricEncrypter
       // decode to String
       return String(plainTextBytes)
     } catch (e: Exception) {
-      throw RuntimeException("Error occurred when trying to decrypt source $encryptedSource", e)
+      // never include the encrypted source either: it holds the ciphertext and IV of the secret
+      throw RuntimeException("Error occurred when trying to decrypt a secret", e)
     }
 
   }
