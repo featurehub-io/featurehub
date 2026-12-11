@@ -283,6 +283,23 @@ class OutOfOrderEventsSpec extends Specification {
       "guava"        | PublishAction.UPDATE
   }
 
+  def "a feature event applied to an up to date environment is not replayed on the next read"() {
+    given:
+      cache = makeCache(implementation)
+      api.getServiceAccount(serverKey, _) >> fromMr(serviceAccount(1))
+      api.getEnvironment(envId, _) >> fromMr(1, [feature(1, 1, "lingling")])
+      served() == "lingling"
+    when:
+      cache.updateFeature(featureEvent(PublishAction.UPDATE, feature(1, 2, "orm")))
+      def ef = cache.environmentCache.getIfPresent(envId)
+    then: "it has already caught up with the event it was just given"
+      ef.appliedFeatureEvents == cache.recentEvents.latestFeatureEvent(envId)
+      ef.appliedFeatureEvents > 0
+      served() == "orm"
+    where:
+      implementation << ["new", "guava"]
+  }
+
   def "a late delete of a feature that has since been brought back does not remove it"() {
     given:
       cache = makeCache(implementation)
