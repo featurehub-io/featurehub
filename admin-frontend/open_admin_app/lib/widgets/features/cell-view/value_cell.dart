@@ -66,9 +66,15 @@ class _ValueContainer extends StatelessWidget {
                     body: BlocProvider<EditingFeatureValueBloc>.builder(
                         creator: (c, b) =>
                             bloc.perFeatureStateTrackingBloc(feature, fv!, efv),
-                        builder: (ctx, efvBloc) => EditFeatureValueWidget(
+                        // a container, not an FHTestId: that would merge the whole editor into one element.
+                        // Tests wait for the editor by this id, as Flutter versions differ in labelling the sheet
+                        builder: (ctx, efvBloc) => Semantics(
+                            identifier: 'feature-value-editor',
+                            container: true,
+                            explicitChildNodes: true,
+                            child: EditFeatureValueWidget(
                               bloc: efvBloc,
-                            )),
+                            ))),
                     width: MediaQuery.of(context).size.width > 800
                         ? MediaQuery.of(context).size.width * 0.7
                         : MediaQuery.of(context).size.width,
