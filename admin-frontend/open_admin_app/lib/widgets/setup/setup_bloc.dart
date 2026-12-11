@@ -4,6 +4,7 @@ import 'package:universal_html/html.dart';
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/api/web_interface/url_handler.dart';
 import 'package:rxdart/rxdart.dart' as rxdart;
 
 enum SetupPage { page1, page2, page3 }
@@ -67,11 +68,17 @@ class SetupBloc implements Bloc {
         authProvider: provider);
 
     mrClient.setupApi.setupSiteAdmin(s).then((data) {
-      _setupSource.add(true);
-
       if (data.redirectUrl != null) {
-        window.location.href = data.redirectUrl!;
+        if (AbstractWebInterface.isSafeRedirect(data.redirectUrl,
+            fromSecurePage: AbstractWebInterface.pageIsSecure)) {
+          _setupSource.add(true);
+          window.location.href = data.redirectUrl!;
+        } else {
+          _setupSource.addError(
+              'The server gave a sign-in address that is not an allowed sign-in address, so it was not followed. Check the identity provider configuration.');
+        }
       } else {
+        _setupSource.add(true);
         mrClient.setBearerToken(data.accessToken);
         mrClient.setPerson(data.person!);
 
