@@ -36,20 +36,30 @@ export async function choose(page: Page, dropdownTestId: string, option: string)
 /** As [choose], for a dropdown that has no test id. */
 export async function chooseIn(page: Page, dropdown: Locator, option: string) {
   if (!(await dropdown.textContent() ?? '').includes(option)) {
-    await dropdown.click();
-    const item = page.getByRole('menuitem', { name: option, exact: true })
-      .or(page.getByRole('button', { name: option, exact: true })).last();
-    const menu = page.getByRole('menu').or(page.getByRole('menuitem').first()).first();
-    await menu.waitFor();
-    const box = (await menu.boundingBox())!;
-    for (let scrolls = 0; scrolls < 50 && !(await item.isVisible()); scrolls++) {
-      await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 100));
-      await page.mouse.wheel(0, 300);
-      await page.waitForTimeout(100);
-    }
-    await item.click();
+    await pickFromMenu(page, dropdown, option);
   }
   await expect(dropdown).toContainText(option);
+}
+
+/**
+ * Clicks [opener] and picks [option] from the menu it opens. Flutter only mirrors the rows it has drawn, so a long menu
+ * is scrolled with the mouse wheel until the option is there. Unlike [chooseIn] it does not check the opener afterwards:
+ * use it for a picker whose button is named by its hint, which changes once something is picked.
+ */
+export async function pickFromMenu(page: Page, opener: Locator, option: string) {
+  await opener.first().click(); // a Flutter dropdown is a button inside a button of the same name
+
+  const item = page.getByRole('menuitem', { name: option, exact: true })
+    .or(page.getByRole('button', { name: option, exact: true })).last();
+  const menu = page.getByRole('menu').or(page.getByRole('menuitem').first()).first();
+  await menu.waitFor();
+  const box = (await menu.boundingBox())!;
+  for (let scrolls = 0; scrolls < 50 && !(await item.isVisible()); scrolls++) {
+    await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 100));
+    await page.mouse.wheel(0, 300);
+    await page.waitForTimeout(100);
+  }
+  await item.click();
 }
 
 /** Makes [portfolio] the current one, through the portfolio selector at the top of the menu. */

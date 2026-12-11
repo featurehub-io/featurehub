@@ -30,6 +30,15 @@ export interface Person {
   password: string;
 }
 
+/** An application or portfolio strategy as the strategy lists give it. */
+export interface SharedStrategy {
+  strategy: {
+    id: string;
+    name: string;
+    attributes: Array<{ conditional: string; fieldName: string; type: string; values: any[] }>;
+  };
+}
+
 export class MrApi {
   private constructor(private readonly api: APIRequestContext, private readonly baseURL: string) {}
 
@@ -109,6 +118,32 @@ export class MrApi {
     return this.get(`/features/${environmentId}/feature/${key}`);
   }
 
+  /** The application strategies of [applicationId], each with its rules (attributes) and where it is used. */
+  async applicationStrategies(applicationId: string): Promise<SharedStrategy[]> {
+    return (await this.get(`/application/${applicationId}/strategy?includeUsage=true`)).items;
+  }
+
+  /** The portfolio strategies of [portfolioId], each with its rules (attributes) and where it is used. */
+  async portfolioStrategies(portfolioId: string): Promise<SharedStrategy[]> {
+    return (await this.get(`/portfolio/${portfolioId}/strategy?includeUsage=true`)).items;
+  }
+
+  /** A new application strategy in [applicationId] for people in [country] (lower case, e.g. "thailand"). */
+  async createApplicationStrategy(applicationId: string, name: string, country: string): Promise<{ id: string; name: string }> {
+    const created = await this.post(`/application/${applicationId}/strategy`, {
+      name, attributes: [{ conditional: 'EQUALS', fieldName: 'country', type: 'STRING', values: [country] }],
+    });
+    return { id: created.id, name: created.name };
+  }
+
+  /** A new portfolio strategy in [portfolioId] for a custom string attribute that equals one of [values]. */
+  async createPortfolioStrategy(portfolioId: string, name: string, fieldName: string, values: string[]): Promise<{ id: string; name: string }> {
+    const created = await this.post(`/portfolio/${portfolioId}/strategy`, {
+      name, attributes: [{ conditional: 'EQUALS', fieldName, type: 'STRING', values }],
+    });
+    return { id: created.id, name: created.name };
+  }
+
   /** The features of [applicationId] by key, or an empty list. */
   async featureKeys(applicationId: string): Promise<string[]> {
     return (await this.get(`/application/${applicationId}/features`) as any[]).map(f => f.key);
@@ -150,7 +185,7 @@ export class MrApi {
   async setGroupRoles(portfolioId: string, groupId: string, roles: {
     portfolio?: Array<'GROUP_MEMBER_MANAGER' | 'PORTFOLIO_STRATEGY_EDIT' | 'PORTFOLIO_STRATEGY_EDIT_AND_DELETE'>,
     applicationId?: string,
-    application?: Array<'FEATURE_CREATE' | 'FEATURE_EDIT' | 'FEATURE_EDIT_AND_DELETE' | 'APP_STRATEGY_CREATE' | 'APP_STRATEGY_EDIT_AND_DELETE'>,
+    application?: Array<'FEATURE_CREATE' | 'FEATURE_EDIT' | 'FEATURE_EDIT_AND_DELETE' | 'APP_STRATEGY_CREATE' | 'APP_STRATEGY_EDIT' | 'APP_STRATEGY_EDIT_AND_DELETE'>,
     environments?: Record<string, Array<'READ' | 'LOCK' | 'UNLOCK' | 'CHANGE_VALUE'>>,
   }) {
     const group = await this.get(`/group/${groupId}`);

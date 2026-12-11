@@ -1,0 +1,215 @@
+import { expect, Page, test } from '@playwright/test';
+import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
+import { choose, idle, menuOption, openFeatures, pickFromMenu, signIn, typeInto } from './support/admin';
+
+/**
+ * People who can change feature values make a shared strategy and use it in two feature values: an application
+ * strategy (country is Thailand), and, for someone who may also create and edit portfolio strategies, a portfolio
+ * strategy (custom brand is "Always Wonder" or "Keep Silent"). Everything else is seeded through the MR API.
+ */
+
+let mr: MrApi;
+let seeded: Seeded;
+
+test.beforeAll(async ({ baseURL }) => {
+  mr = await MrApi.connect(baseURL!);
+  seeded = await mr.seedApplicationWithServiceAccount();
+});
+
+test.afterAll(async () => {
+  await mr?.dispose();
+});
+
+/** Two new flags in the seeded application, unlocked in the seeded environment so their values can be changed. */
+async function twoUnlockedFlags(prefix: string): Promise<string[]> {
+  const keys = [`${prefix}_one_${uniqueSuffix()}`, `${prefix}_two_${uniqueSuffix()}`];
+  for (const key of keys) {
+    await mr.createFeature(seeded.application.id, key);
+    await mr.unlockFeatureValue(seeded.environment.id, key);
+  }
+  return keys;
+}
+
+/** A new person in a new group of the seeded portfolio that can read and change values in the seeded environment. */
+async function valueChanger(who: string, more: Parameters<MrApi['setGroupRoles']>[2]): Promise<Person> {
+  const group = await mr.createGroup(seeded.portfolio.id, `Omu and Co ${who} ${uniqueSuffix()}`);
+  await mr.setGroupRoles(seeded.portfolio.id, group.id,
+    { ...more, environments: { [seeded.environment.id]: ['READ', 'CHANGE_VALUE'] } });
+  return mr.createPerson(`Ling ${who} ${uniqueSuffix()}`, [group.id]);
+}
+
+/**
+ * In the value editor of [key] in the seeded environment, adds the application or portfolio strategy called [name],
+ * has it serve On, and saves.
+ */
+async function serveOnWithStrategy(page: Page, key: string, kind: 'app' | 'portfolio', name: string) {
+  await page.getByTestId(`feature-value-${key}-${seeded.environment.name}`).click();
+  await expect(page.getByRole('group', { name: 'Side Sheet' })).toBeVisible();
+
+  await page.getByRole('button', { name: `Show available ${kind} strategies` }).click();
+  await pickFromMenu(page, page.getByRole('button', { name: 'Select strategy to add' }), name);
+  await page.getByRole('button', { name: 'Add Strategy' }).click();
+
+  // the strategy's row in the editor: its value dropdown is the one next to its Remove button
+  const row = page.getByRole('group').filter({ has: page.getByRole('button', { name: `Remove ${name}` }) }).last();
+  await pickFromMenu(page, row.getByRole('button', { name: 'Off' }), 'On');
+  await expect(row.getByRole('button', { name: 'On' }).first()).toBeVisible();
+
+  await page.getByTestId('feature-value-save').click();
+  await expect(page.getByRole('group', { name: 'Side Sheet' })).toHaveCount(0);
+  await idle(page);
+}
+
+/** The strategies used by [key]'s value in the seeded environment, as {name: value} for app or portfolio ones. */
+async function strategiesOnValue(key: string, kind: 'app' | 'portfolio'): Promise<Record<string, any>> {
+  const value = await mr.featureValue(seeded.environment.id, key);
+  const instances: any[] = (kind === 'app' ? value.rolloutStrategyInstances : value.portfolioStrategyInstances) ?? [];
+  return Object.fromEntries(instances.map(i => [i.name, i.value]));
+}
+
+test('someone who can change values makes an application strategy for Thailand and uses it in two flags', async ({ page }) => {
+  // creating application strategies is a role of its own (the "Create app strategy" feature permission)
+  const person = await valueChanger('app strategist', {
+    applicationId: seeded.application.id, application: ['APP_STRATEGY_CREATE'],
+  });
+  const keys = await twoUnlockedFlags('isaan');
+  const name = `Kohn Kaen ${uniqueSuffix()}`;
+
+  await signIn(page, person);
+  await idle(page);
+
+  await menuOption(page, 'applicationStrategies').click();
+  await choose(page, 'application-selector', seeded.application.name);
+  await idle(page);
+  await page.getByRole('button', { name: 'Create new strategy' }).click();
+  await typeInto(page, page.getByRole('textbox', { name: 'Split strategy name' }), name);
+  await page.getByRole('button', { name: '+ COUNTRY' }).click();
+  await pickFromMenu(page, page.getByRole('button', { name: 'Select condition' }), 'equals');
+  await pickFromMenu(page, page.getByRole('button', { name: 'Select Country' }), 'Thailand');
+  await expect(page.getByRole('checkbox', { name: 'Thailand' })).toBeVisible();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('row', { name: new RegExp(`^${name} `) })).toBeVisible();
+
+  const strategy = (await mr.applicationStrategies(seeded.application.id)).find(s => s.strategy.name === name);
+  expect(strategy, 'the application strategy was saved').toBeDefined();
+  expect(strategy!.strategy.attributes).toEqual([expect.objectContaining({
+    fieldName: 'country', conditional: 'EQUALS', values: [expect.stringMatching(/^thailand$/i)],
+  })]);
+
+  await openFeatures(page, seeded.application.name);
+  for (const key of keys) {
+    await serveOnWithStrategy(page, key, 'app', name);
+  }
+
+  for (const key of keys) {
+    await expect.poll(() => strategiesOnValue(key, 'app'), { message: `${key} uses ${name}` })
+      .toEqual({ [name]: true });
+  }
+  await menuOption(page, 'applicationStrategies').click();
+  await expect(page.getByRole('row', { name: new RegExp(`^${name} `) })).toContainText('feature values: 2');
+});
+
+test('someone who can also edit portfolio strategies makes one for two brands and uses it in two flags', async ({ page }) => {
+  const person = await valueChanger('portfolio strategist', { portfolio: ['PORTFOLIO_STRATEGY_EDIT'] });
+  const keys = await twoUnlockedFlags('fwend');
+  const name = `Fwend brands ${uniqueSuffix()}`;
+  const brands = ['Always Wonder', 'Keep Silent'];
+
+  await signIn(page, person);
+  await idle(page);
+
+  await menuOption(page, 'portfolioStrategies').click();
+  await page.getByRole('button', { name: 'Create new strategy' }).click();
+  await typeInto(page, page.getByRole('textbox', { name: 'Split strategy name' }), name);
+  await page.getByRole('button', { name: '+ CUSTOM' }).click();
+  await typeInto(page, page.getByRole('textbox', { name: 'Custom key' }), 'brand');
+  await pickFromMenu(page, page.getByRole('button', { name: 'Select value type' }), 'string');
+  await pickFromMenu(page, page.getByRole('button', { name: 'Select condition' }), 'equals');
+  for (const brand of brands) {
+    await typeInto(page, page.getByRole('textbox', { name: 'Custom value(s)' }), brand);
+    // the rule's own Add button comes before the one that saves the strategy
+    await page.getByRole('button', { name: 'Add', exact: true }).first().click();
+    await expect(page.getByRole('checkbox', { name: brand })).toBeVisible();
+  }
+  await page.getByRole('button', { name: 'Add', exact: true }).last().click();
+  await expect(page.getByRole('row', { name: new RegExp(`^${name} `) })).toBeVisible();
+
+  const strategy = (await mr.portfolioStrategies(seeded.portfolio.id)).find(s => s.strategy.name === name);
+  expect(strategy, 'the portfolio strategy was saved').toBeDefined();
+  expect(strategy!.strategy.attributes).toEqual([expect.objectContaining({
+    fieldName: 'brand', conditional: 'EQUALS', type: 'STRING', values: brands,
+  })]);
+
+  await openFeatures(page, seeded.application.name);
+  for (const key of keys) {
+    await serveOnWithStrategy(page, key, 'portfolio', name);
+  }
+
+  for (const key of keys) {
+    await expect.poll(() => strategiesOnValue(key, 'portfolio'), { message: `${key} uses ${name}` })
+      .toEqual({ [name]: true });
+  }
+  await menuOption(page, 'portfolioStrategies').click();
+  await expect(page.getByRole('row', { name: new RegExp(`^${name} `) })).toContainText('feature values: 2');
+});
+
+/**
+ * Editing a shared strategy does not include deleting it: the list only offers Delete to people who may delete
+ * (APP_STRATEGY_EDIT_AND_DELETE, PORTFOLIO_STRATEGY_EDIT_AND_DELETE), as the server only lets them.
+ */
+for (const kind of ['application', 'portfolio'] as const) {
+  const menu = kind === 'application' ? 'applicationStrategies' : 'portfolioStrategies';
+
+  async function seedStrategy(): Promise<{ id: string; name: string }> {
+    const name = `Chago ${kind} ${uniqueSuffix()}`;
+    return kind === 'application'
+      ? mr.createApplicationStrategy(seeded.application.id, name, 'thailand')
+      : mr.createPortfolioStrategy(seeded.portfolio.id, name, 'brand', ['Always Wonder']);
+  }
+
+  async function strategyNames(): Promise<string[]> {
+    const strategies = kind === 'application'
+      ? await mr.applicationStrategies(seeded.application.id)
+      : await mr.portfolioStrategies(seeded.portfolio.id);
+    return strategies.map(s => s.strategy.name);
+  }
+
+  async function openStrategies(page: Page) {
+    await menuOption(page, menu).click();
+    if (kind === 'application') {
+      await choose(page, 'application-selector', seeded.application.name);
+    }
+    await idle(page);
+  }
+
+  test(`someone who can edit ${kind} strategies, but not delete them, is not offered Delete`, async ({ page }) => {
+    const strategy = await seedStrategy();
+    const person = await valueChanger(`${kind} strategy editor`, kind === 'application'
+      ? { applicationId: seeded.application.id, application: ['APP_STRATEGY_EDIT'] }
+      : { portfolio: ['PORTFOLIO_STRATEGY_EDIT'] });
+
+    await signIn(page, person);
+    await idle(page);
+    await openStrategies(page);
+
+    await expect(page.getByRole('button', { name: `Edit ${strategy.name}` })).toBeVisible();
+    await expect(page.getByRole('button', { name: `Delete ${strategy.name}` })).toHaveCount(0);
+  });
+
+  test(`someone who can edit and delete ${kind} strategies deletes one`, async ({ page }) => {
+    const strategy = await seedStrategy();
+    const person = await valueChanger(`${kind} strategy deleter`, kind === 'application'
+      ? { applicationId: seeded.application.id, application: ['APP_STRATEGY_EDIT_AND_DELETE'] }
+      : { portfolio: ['PORTFOLIO_STRATEGY_EDIT_AND_DELETE'] });
+
+    await signIn(page, person);
+    await idle(page);
+    await openStrategies(page);
+
+    await expect(page.getByRole('button', { name: `Edit ${strategy.name}` })).toBeVisible();
+    await page.getByRole('button', { name: `Delete ${strategy.name}` }).click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(page.getByRole('row', { name: new RegExp(`^${strategy.name} `) })).toHaveCount(0);
+    await expect.poll(strategyNames).not.toContain(strategy.name);
+  });
+}
