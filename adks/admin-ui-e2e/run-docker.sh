@@ -7,4 +7,4 @@ fi
 export FEATUREHUB_ADMIN_URL=${FEATUREHUB_ADMIN_URL:-$FEATUREHUB_BASE_URL}
 echo "Admin UI browser tests against $FEATUREHUB_ADMIN_URL"
 mkdir -p /app/logs
-PLAYWRIGHT_HTML_OUTPUT_DIR=/app/logs/report npx playwright test --reporter=list,html --output=/app/logs/test-results
+PLAYWRIGHT_HTML_OUTPUT_DIR=/app/logs/report pnpm exec playwright test --reporter=list,html --output=/app/logs/test-results
