@@ -1,5 +1,13 @@
 #!/bin/bash
 # make sure you have built all artifacts first
+RELEASE_IMPORTS="$HOME/.featurehub/release-imports.sh"
+if [ -f "$RELEASE_IMPORTS" ]; then
+  echo "Loading $RELEASE_IMPORTS"
+  # auto-export every variable it sets so mvn and other child processes see them
+  set -a
+  source "$RELEASE_IMPORTS"
+  set +a
+fi
 if [ $# -eq 0 ]
   then
     VERSION=`cat ../current-rc.txt`
