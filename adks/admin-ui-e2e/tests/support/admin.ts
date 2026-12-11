@@ -13,11 +13,14 @@ export async function typeInto(page: Page, field: Locator, text: string) {
   await page.keyboard.type(text);
 }
 
-/** Opens the Admin UI with accessibility on (so its controls are in the DOM) and signs in as the superuser. */
-export async function signIn(page: Page) {
+/**
+ * Opens the Admin UI with accessibility on (so its controls are in the DOM) and signs in: as the superuser unless
+ * [as] is given.
+ */
+export async function signIn(page: Page, as: { email: string; password: string } = superuser) {
   await page.goto('/?accessibility=on');
-  await typeInto(page, page.getByRole('textbox', { name: 'Email address' }), superuser.email);
-  await typeInto(page, page.getByRole('textbox', { name: 'Password' }), superuser.password);
+  await typeInto(page, page.getByRole('textbox', { name: 'Email address' }), as.email);
+  await typeInto(page, page.getByRole('textbox', { name: 'Password' }), as.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
 }
@@ -27,7 +30,11 @@ export async function signIn(page: Page) {
  * only mirrors the rows it has drawn, so a long menu is scrolled with the mouse wheel until the option is there.
  */
 export async function choose(page: Page, dropdownTestId: string, option: string) {
-  const dropdown = page.getByTestId(dropdownTestId);
+  await chooseIn(page, page.getByTestId(dropdownTestId), option);
+}
+
+/** As [choose], for a dropdown that has no test id. */
+export async function chooseIn(page: Page, dropdown: Locator, option: string) {
   if (!(await dropdown.textContent() ?? '').includes(option)) {
     await dropdown.click();
     const item = page.getByRole('menuitem', { name: option, exact: true })
@@ -61,4 +68,79 @@ export function setupStep(page: Page, step: string) {
  */
 export async function idle(page: Page) {
   await expect(page.locator('html')).toHaveAttribute('data-fh-busy', 'false');
+}
+
+/**
+ * Every option the menu on the left can have, by its accessible name, apart from the portfolio selector. The
+ * organisation settings (Portfolios, Users, ...) are only for superusers, who these tests do not check.
+ */
+export const menuOptions = {
+  applications: 'Applications',
+  features: 'Features',
+  featureGroups: 'Feature Groups',
+  applicationStrategies: 'Application Strategies',
+  apiKeys: 'API Keys',
+  environments: 'Environments',
+  groupPermissions: 'Group permissions',
+  serviceAccountPermissions: 'Service account permissions',
+  integrations: 'Integrations',
+  groups: 'Groups',
+  serviceAccounts: 'Service Accounts',
+  portfolioStrategies: 'Portfolio Strategies',
+  featureFilters: 'Feature Filters',
+  portfolios: 'Portfolios',
+  users: 'Users',
+  adminServiceAccounts: 'Admin Service Accounts',
+} as const;
+
+export type MenuOption = keyof typeof menuOptions;
+
+/** The menu on the left: the group that holds the portfolio selector. */
+export function menu(page: Page) {
+  return page.getByRole('group').filter({ has: page.getByTestId('portfolio-selector') }).first();
+}
+
+/** An option in the menu on the left. Its name can be followed by a label, such as "NEW". */
+export function menuOption(page: Page, option: MenuOption) {
+  return menu(page).getByRole('button', { name: new RegExp(`^${menuOptions[option]}( NEW)?$`) });
+}
+
+/** Checks the menu on the left has exactly [expected] of the options in [menuOptions]. */
+export async function expectMenu(page: Page, expected: MenuOption[]) {
+  await expect(menuOption(page, 'features')).toBeVisible();
+  for (const option of Object.keys(menuOptions) as MenuOption[]) {
+    if (expected.includes(option)) {
+      await expect(menuOption(page, option), `menu has ${menuOptions[option]}`).toBeVisible();
+    } else {
+      await expect(menuOption(page, option), `menu has no ${menuOptions[option]}`).toHaveCount(0);
+    }
+  }
+}
+
+/** Opens the features page of [application]. */
+export async function openFeatures(page: Page, application: string) {
+  await menuOption(page, 'features').click();
+  await choose(page, 'application-selector', application);
+  await idle(page);
+}
+
+/**
+ * Opens the "Show more" menu of the feature called [name] on the features page: its items are menuitems. The row is
+ * named by the feature's name, not its key ("{name} {name} {type}", the second from its tooltip). A feature made by
+ * MrApi.createFeature is called by its key.
+ */
+export async function openFeatureMenu(page: Page, name: string) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  await page.getByRole('group', { name: new RegExp(`^${escaped} `) }).getByRole('button', { name: 'Show more' }).click();
+  await page.getByRole('menuitem').first().waitFor();
+}
+
+/** Closes an open "Show more" menu: Flutter puts a "Dismiss menu" area behind it. */
+export async function closeMenu(page: Page) {
+  await page.keyboard.press('Escape');
+  const dismiss = page.getByRole('group', { name: 'Dismiss menu' });
+  if (await dismiss.count() > 0) {
+    await page.mouse.click(700, 880);
+  }
+  await expect(page.getByRole('menuitem')).toHaveCount(0);
 }
