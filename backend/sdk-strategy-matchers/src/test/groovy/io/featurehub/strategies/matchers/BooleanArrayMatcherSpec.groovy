@@ -40,5 +40,12 @@ class BooleanArrayMatcherSpec extends Specification {
       "false"       | RolloutStrategyAttributeConditional.GREATER_EQUALS | true  || false
       "false"       | RolloutStrategyAttributeConditional.LESS_EQUALS    | true  || false
       "false"       | RolloutStrategyAttributeConditional.LESS           | true  || false
+      // to_bool: "true" / "false" in any case; anything else is not a boolean and never matches
+      "TRUE"        | RolloutStrategyAttributeConditional.EQUALS         | true  || true
+      "False"       | RolloutStrategyAttributeConditional.EQUALS         | false || true
+      "kwong"       | RolloutStrategyAttributeConditional.EQUALS         | false || false
+      "kwong"       | RolloutStrategyAttributeConditional.NOT_EQUALS     | true  || false
+      "true"        | RolloutStrategyAttributeConditional.EQUALS         | "TRUE" || true
+      "true"        | RolloutStrategyAttributeConditional.EQUALS         | "orm" || false
   }
 }

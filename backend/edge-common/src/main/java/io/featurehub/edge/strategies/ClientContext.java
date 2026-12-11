@@ -55,7 +55,8 @@ public class ClientContext {
             String val = URLDecoder.decode(part.substring(pos + 1), StandardCharsets.UTF_8);
             List<String> vals;
             if (val.contains(",")) {
-              vals = Arrays.asList(val.split(","));
+              // -1 keeps empty elements: "a," is [a, ""] (featurehub-protocol.yaml x_featurehub_header)
+              vals = Arrays.asList(val.split(",", -1));
             } else {
               vals = Collections.singletonList(val);
             }

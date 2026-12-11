@@ -27,7 +27,7 @@ class GoldenApplySpec extends Specification {
 
   def "the fixture has every scenario"() {
     expect:
-      cases.size() == 425
+      cases.size() == 465
   }
 
   def "an empty strategy never matches and does not take a share of the percentage"() {

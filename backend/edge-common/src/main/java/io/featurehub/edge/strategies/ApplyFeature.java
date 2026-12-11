@@ -5,6 +5,7 @@ import io.featurehub.mr.model.RolloutStrategyFieldType;
 import io.featurehub.sse.model.FeatureRolloutStrategy;
 import io.featurehub.sse.model.FeatureRolloutStrategyAttribute;
 import io.featurehub.strategies.matchers.MatcherRepository;
+import io.featurehub.strategies.matchers.StrategyMatcher;
 import io.featurehub.strategies.percentage.PercentageCalculator;
 import jakarta.inject.Inject;
 import org.jetbrains.annotations.NotNull;
@@ -112,14 +113,19 @@ public class ApplyFeature {
     return Applied.noMatch();
   }
 
-  // This applies the rules as an AND. If at any point it fails it jumps out.
+  /**
+   * rollout-strategies spec, algorithm.attributes_match: every attribute must match (AND). A null values
+   * list is an empty one (inputs.nullable_fields); the matchers treat it so.
+   */
   private boolean matchAttributes(ClientContext cac, List<FeatureRolloutStrategyAttribute> attributes, Instant now) {
     for(FeatureRolloutStrategyAttribute attr : attributes) {
-      List<String> suppliedValues = cac.get(attr.getFieldName());
+      // not cac.get(), which reads an empty list as absent
+      List<String> suppliedValues = attr.getFieldName() == null ? null : cac.attributes.get(attr.getFieldName());
 
-      // a date or date-time the client does not supply (such as "now") is now, in UTC (rollout-strategies
-      // spec, algorithm.attributes_match)
-      if (suppliedValues == null || suppliedValues.isEmpty()) {
+      // a date or date-time the client does not supply is now, in UTC; so is an empty list for an attribute
+      // named "now" (in any case)
+      if (suppliedValues == null ||
+        (suppliedValues.isEmpty() && "now".equalsIgnoreCase(attr.getFieldName()))) {
         if (attr.getType() == RolloutStrategyFieldType.DATE) {
           suppliedValues = List.of(DateTimeFormatter.ISO_LOCAL_DATE.format(LocalDate.ofInstant(now, ZoneOffset.UTC)));
         } else if (attr.getType() == RolloutStrategyFieldType.DATETIME) {
@@ -127,24 +133,30 @@ public class ApplyFeature {
         }
       }
 
-      Object val = attr.getValues();
-
-      // both are null, just check against equals
-      if (val == null && suppliedValues == null) {
-        if (attr.getConditional() != RolloutStrategyAttributeConditional.EQUALS) {
-          return false;
-        }
-
-        continue; // skip this one
-      }
-
-      // either of them are null, check against not equals as we can't do anything else
-      if (val == null || suppliedValues == null) {
+      // still absent: the attribute does not match, whatever the conditional
+      if (suppliedValues == null) {
         return false;
       }
 
-      // if none of the supplied values match against the associated matcher,
-      if (suppliedValues.stream().noneMatch(sv -> matcherRepository.findMatcher(attr).match(sv, attr) )) {
+      // rollout-strategies spec, algorithm.attributes_match: elements that do not convert to the type are
+      // dropped; with none left the attribute does not match, whatever the conditional
+      StrategyMatcher matcher = matcherRepository.findMatcher(attr);
+      List<String> elements = suppliedValues.stream().filter(matcher::converts).collect(Collectors.toList());
+
+      if (elements.isEmpty()) {
+        return false;
+      }
+
+      // NOT_EQUALS and EXCLUDES need EVERY element (no user value is excluded), the others ANY one. Each
+      // element is judged by the matcher's own NOT_EQUALS / EXCLUDES, never as "not EQUALS / INCLUDES", so a
+      // conditional a type does not support (NUMBER EXCLUDES) still never matches
+      boolean negative = attr.getConditional() == RolloutStrategyAttributeConditional.NOT_EQUALS ||
+        attr.getConditional() == RolloutStrategyAttributeConditional.EXCLUDES;
+      boolean matched = negative
+        ? elements.stream().allMatch(sv -> matcher.match(sv, attr))
+        : elements.stream().anyMatch(sv -> matcher.match(sv, attr));
+
+      if (!matched) {
         return false;
       }
     }
@@ -163,9 +175,13 @@ public class ApplyFeature {
 
     return percentageAttributes.stream()
       .map(pa -> {
-        List<String> value = cac.get(pa);
-        String joined = value == null ? "" : String.join(",", value);
-        return joined.isEmpty() ? "<none>" : joined;
+        // js_truthy: absent and "" are not, a list (even an empty one) is. The wire cannot tell a single
+        // value from a list of one, so a list of one is read as that value
+        List<String> value = cac.attributes.get(pa);
+        if (value == null || (value.size() == 1 && (value.get(0) == null || value.get(0).isEmpty()))) {
+          return "<none>";
+        }
+        return String.join(",", value);
       })
       .collect(Collectors.joining("$"));
   }

@@ -13,6 +13,11 @@ import java.util.stream.Collectors;
  */
 public class DateTimeArrayMatcher implements StrategyMatcher {
   @Override
+  public boolean converts(String suppliedValue) {
+    return SuppliedDateTime.parse(suppliedValue) != null;
+  }
+
+  @Override
   public boolean match(String suppliedValue, FeatureRolloutStrategyAttribute attr) {
     String supplied = SuppliedDateTime.formatDateTime(SuppliedDateTime.parse(suppliedValue));
 

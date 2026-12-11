@@ -227,4 +227,134 @@ class ApplyFeatureSpec extends Specification {
       // a client supplied "now" is still used
       'now'     | RolloutStrategyFieldType.DATETIME | RolloutStrategyAttributeConditional.GREATER_EQUALS | ['2026-12-01T09:00:00Z'] | ['2030-01-01T00:00:00Z'] | '2026-11-01T00:00:00Z' || true
   }
+
+  @Unroll
+  def "a list: #type #conditional #values against #supplied is #result"() {
+    given: "a strategy with one attribute"
+      def rollout = [
+        new FeatureRolloutStrategy().id('list').value('matched').attributes([
+          new FeatureRolloutStrategyAttribute().fieldName('f').type(type).conditional(conditional).values(values)
+        ])
+      ]
+    and: "the client supplies a list"
+      def cac = new ClientContext(false)
+      cac.attributes.put('f', supplied)
+    when:
+      def val = applyFeature.applyFeature(rollout, 'key', 'fv', cac)
+    then:
+      val.matched == result
+    where:
+      // rollout-strategies spec, algorithm.attributes_match: elements that do not convert are dropped;
+      // NOT_EQUALS and EXCLUDES need every element, the others any one
+      type                                      | conditional                                    | values          | supplied                         || result
+      RolloutStrategyFieldType.STRING           | RolloutStrategyAttributeConditional.EXCLUDES   | ['kwong']       | ['kwong pastry', 'omu&co']       || false
+      RolloutStrategyFieldType.STRING           | RolloutStrategyAttributeConditional.EXCLUDES   | ['kwong']       | ['omu&co', 'chago']              || true
+      RolloutStrategyFieldType.STRING           | RolloutStrategyAttributeConditional.NOT_EQUALS | ['ling']        | ['orm', 'ling']                  || false
+      RolloutStrategyFieldType.STRING           | RolloutStrategyAttributeConditional.EQUALS     | ['ling']        | ['orm', 'ling']                  || true
+      RolloutStrategyFieldType.STRING           | RolloutStrategyAttributeConditional.EXCLUDES   | ['kwong']       | []                               || false
+      RolloutStrategyFieldType.NUMBER           | RolloutStrategyAttributeConditional.EQUALS     | [5]             | ['tofu', '5']                    || true
+      RolloutStrategyFieldType.NUMBER           | RolloutStrategyAttributeConditional.NOT_EQUALS | [5]             | ['tofu', '5']                    || false
+      RolloutStrategyFieldType.NUMBER           | RolloutStrategyAttributeConditional.NOT_EQUALS | [5]             | ['tofu', '6']                    || true
+      RolloutStrategyFieldType.NUMBER           | RolloutStrategyAttributeConditional.NOT_EQUALS | [5]             | ['tofu']                         || false
+      RolloutStrategyFieldType.NUMBER           | RolloutStrategyAttributeConditional.EXCLUDES   | [5]             | ['6', '7']                       || false
+      RolloutStrategyFieldType.SEMANTIC_VERSION | RolloutStrategyAttributeConditional.EXCLUDES   | ['^1.0.0']      | ['2.0.0', '1.5.0']               || false
+      RolloutStrategyFieldType.SEMANTIC_VERSION | RolloutStrategyAttributeConditional.EXCLUDES   | ['^1.0.0']      | ['2.0.0', 'juad']                || true
+      RolloutStrategyFieldType.BOOLEAN          | RolloutStrategyAttributeConditional.NOT_EQUALS | [true]          | ['false', 'true']                || false
+      RolloutStrategyFieldType.BOOLEAN          | RolloutStrategyAttributeConditional.NOT_EQUALS | [true]          | ['false', 'fiona']               || true
+      RolloutStrategyFieldType.BOOLEAN          | RolloutStrategyAttributeConditional.NOT_EQUALS | []              | ['false']                        || false
+      RolloutStrategyFieldType.BOOLEAN          | RolloutStrategyAttributeConditional.EQUALS     | [true]          | ['TRUE']                         || true
+      RolloutStrategyFieldType.BOOLEAN          | RolloutStrategyAttributeConditional.EQUALS     | [false]         | ['uni']                          || false
+      // not replaced by today: the attribute was supplied
+      RolloutStrategyFieldType.DATE             | RolloutStrategyAttributeConditional.EQUALS     | ['2020-06-15']  | ['char-siu']                     || false
+      RolloutStrategyFieldType.DATE             | RolloutStrategyAttributeConditional.NOT_EQUALS | ['2020-06-15']  | ['char-siu', '2020-06-16']       || true
+      RolloutStrategyFieldType.IP_ADDRESS       | RolloutStrategyAttributeConditional.NOT_EQUALS | ['10.0.0.0/8']  | ['192.168.1.1', '10.1.2.3']      || false
+      RolloutStrategyFieldType.IP_ADDRESS       | RolloutStrategyAttributeConditional.EXCLUDES   | ['10.0.0.0/8']  | ['::1', '192.168.1.1']           || true
+      RolloutStrategyFieldType.IP_ADDRESS       | RolloutStrategyAttributeConditional.EXCLUDES   | ['10.0.0.0/8']  | ['::1']                          || false
+  }
+
+  @Unroll
+  def "null values are an empty list and an absent attribute never matches: #conditional #values against #supplied is #result"() {
+    given:
+      def rollout = [
+        new FeatureRolloutStrategy().id('nulls').value('matched').attributes([
+          new FeatureRolloutStrategyAttribute().fieldName('shop').type(RolloutStrategyFieldType.STRING)
+            .conditional(conditional).values(values)
+        ])
+      ]
+    and:
+      def cac = new ClientContext(false)
+      if (supplied != null) cac.attributes.put('shop', supplied)
+    when:
+      def val = applyFeature.applyFeature(rollout, 'key', 'fv', cac)
+    then:
+      val.matched == result
+    where:
+      conditional                                    | values | supplied            || result
+      // rollout-strategies spec, matchers.STRING: NOT_EQUALS and EXCLUDES are true for no values
+      RolloutStrategyAttributeConditional.NOT_EQUALS | null   | ['kwong pastry']    || true
+      RolloutStrategyAttributeConditional.EXCLUDES   | null   | ['omu&co']          || true
+      RolloutStrategyAttributeConditional.EQUALS     | null   | ['kwong pastry']    || false
+      // absent: no match, whatever the values (Edge used to skip an EQUALS attribute with null values)
+      RolloutStrategyAttributeConditional.EQUALS     | null   | null                || false
+      RolloutStrategyAttributeConditional.NOT_EQUALS | null   | null                || false
+      RolloutStrategyAttributeConditional.NOT_EQUALS | []     | []                  || false
+  }
+
+  @Unroll
+  def "an empty list is now only for an attribute named now: #fieldName is #result"() {
+    given:
+      def rollout = [
+        new FeatureRolloutStrategy().id('date').value('matched').attributes([
+          new FeatureRolloutStrategyAttribute().fieldName(fieldName).type(RolloutStrategyFieldType.DATE)
+            .conditional(RolloutStrategyAttributeConditional.GREATER).values(['2000-01-01'])
+        ])
+      ]
+    and:
+      def cac = new ClientContext(false)
+      cac.attributes.put(fieldName, [])
+    when:
+      def val = applyFeature.applyFeature(rollout, 'key', 'fv', cac)
+    then:
+      val.matched == result
+    where:
+      fieldName  || result
+      'now'      || true
+      'NOW'      || true
+      'birthday' || false
+  }
+
+  @Unroll
+  def "the percentage key reads #value as #key"() {
+    given:
+      def keys = []
+      def af = new ApplyFeature({ String k, String id -> keys << k; 0 } as PercentageCalculator, new MatcherRegistry())
+      def rollout = [
+        new FeatureRolloutStrategy().id('p').percentage(500000).percentageAttributes(['shop']).value('half')
+      ]
+    and:
+      def cac = new ClientContext(false)
+      if (value != null) cac.attributes.put('shop', value)
+    when:
+      af.applyFeature(rollout, 'key', 'fv', cac)
+    then:
+      keys == [key]
+    where:
+      // rollout-strategies spec, percentage_key_for: "<none>" unless JavaScript-truthy; a list always is
+      value                       || key
+      null                        || '<none>'
+      ['']                        || '<none>'
+      []                          || ''
+      ['', '']                    || ','
+      ['kwong pastry', 'omu&co']  || 'kwong pastry,omu&co'
+  }
+
+  def "a header list keeps its empty elements"() {
+    when:
+      def cac = ClientContext.decode(['shop=omu%26co%2C,pets=tofu%2Cchar-siu,fwend='],
+        [new io.featurehub.edge.KeyParts('cache', UUID.randomUUID(), 'key')])
+    then:
+      cac.attributes.shop == ['omu&co', '']
+      cac.attributes.pets == ['tofu', 'char-siu']
+      cac.attributes.fwend == ['']
+  }
 }
