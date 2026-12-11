@@ -80,8 +80,9 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
       .build(CacheLoader { id: UUID ->
         try {
           val deletes = recentDeletes.sequence()
+          val events = recentEvents.sequence()
           val env = mrDacha2Api.getEnvironment(id, apiKey).env
-          loadedEnvironment(id, env, deletes)
+          loadedEnvironment(id, env, deletes, events)
         } catch (nfe: NotFoundException) {
           log.trace("environment id {} does not exist", id)
           environmentMissCache.put(id, true)
@@ -322,7 +323,7 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
     val oldEnv = if (cacheStreamedUpdates) {
       environmentCache.get(envId) {
         created = true
-        EnvironmentFeatures(env).also { replayFeatureEvents(it) }
+        EnvironmentFeatures(env).also { replayOntoReceivedList(it) }
       }
     } else {
       environmentCache.getIfPresent(envId)
@@ -338,7 +339,7 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
         log.trace("environment {} is same version or newer (incoming {}, old {}), storing", envId, env.environment.version, oldEnv.environment.environment.version)
         environmentCache.put(envId, EnvironmentFeatures(env).also {
           it.keepNewerFeaturesFrom(oldEnv)
-          replayFeatureEvents(it)
+          replayOntoReceivedList(it)
         })
       } else if (log.isTraceEnabled) {
         log.trace(
@@ -556,7 +557,7 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
     } ?: log.debug("received update for feature {} of uncached environment {}", newFeature.key, feature.environmentId)
   }
 
-  private fun applyFeatureEvent(feature: PublishFeatureValue, ef: EnvironmentFeatures) {
+  private fun applyFeatureEvent(feature: PublishFeatureValue, ef: EnvironmentFeatures, mayAdd: Boolean = true) {
     val newFeature = feature.feature.feature
 
     if (feature.action == PublishAction.DELETE) {
@@ -578,6 +579,14 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
 
     // new feature entirely, so skip out
     if (existingCachedFeature == null) {
+      if (!mayAdd) {
+        // a replayed event from before the environment's feature list, which doesn't have the feature: most likely
+        // it was deleted since and we missed the delete, so the list is right
+        log.debug("not adding feature {} to {} from an event older than its feature list", newFeature.key,
+          feature.environmentId)
+        return
+      }
+
       if (recentDeletes.featureEventIsStale(feature.environmentId, newFeature.id, newFeature.version)) {
         log.debug("ignoring {} of feature {} in {}: it is from before the feature was deleted", feature.action,
           newFeature.key, feature.environmentId)
@@ -620,15 +629,25 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
    */
   private fun replayFeatureEvents(ef: EnvironmentFeatures) {
     val (events, last) = recentEvents.featureEventsAfter(ef.environment.environment.id, ef.appliedFeatureEvents)
-    events.forEach { applyFeatureEvent(it, ef) }
+    events.forEach { applyFeatureEvent(it.event, ef, ef.mayAddFrom(it)) }
     ef.appliedFeatureEvents = last
+  }
+
+  /**
+   * An environment event's feature list was read by MR at some point before it got here, so a recent CREATE may be
+   * ahead of it; any other event from before it arrived doesn't add a feature it doesn't have.
+   */
+  private fun replayOntoReceivedList(ef: EnvironmentFeatures) {
+    ef.listEvents = recentEvents.sequence()
+    ef.createsMayBeAheadOfList = true
+    replayFeatureEvents(ef)
   }
 
   /**
    * An environment as loaded from MR. MR may have been asked before an event reached us, so it catches up with the
    * events since.
    */
-  private fun loadedEnvironment(id: UUID, env: PublishEnvironment, deletes: Long): EnvironmentFeatures {
+  private fun loadedEnvironment(id: UUID, env: PublishEnvironment, deletes: Long, events: Long): EnvironmentFeatures {
     if (recentDeletes.deletedSince(id, deletes)) {
       // MR may have been read before the delete reached it
       log.debug("environment {} was deleted while it was being loaded", id)
@@ -638,6 +657,7 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
     recentEvents.environmentVersion(id, env.environment.version)
     return featureValueFactory.create(env).also {
       it.deletesSequence = deletes
+      it.listEvents = events // MR read the list after every event up to here, so only later ones can add a feature
       replayFeatureEvents(it)
     }
   }
@@ -699,19 +719,26 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
     // not cached after a delete
     val deletes = serviceAccountDeletesSequence.getIfPresent(serviceAccount) ?: Long.MAX_VALUE
     if (recentDeletes.deletedSince(serviceAccount.id, deletes) ||
-      (newest != null && newest.version > serviceAccount.version &&
+      (newest != null && isNewer(newest, serviceAccount) &&
         newest.apiKeyServerSide != apiKey && newest.apiKeyClientSide != apiKey)) {
       serviceAccountMissCache.put(apiKey, true)
       serviceAccountApiKeyCache.invalidate(apiKey)
       return null
     }
 
-    if (newest != null && newest.version > serviceAccount.version) {
+    if (newest != null && isNewer(newest, serviceAccount)) {
       serviceAccountApiKeyCache.put(apiKey, newest)
       return newest
     }
 
     return serviceAccount
+  }
+
+  /** a version newer than the cached one; the cached one is taken as older if it has none, as the event handler does */
+  private fun isNewer(newest: CacheServiceAccount?, cached: CacheServiceAccount): Boolean {
+    val newestVersion: Long = newest?.version ?: return false
+    val cachedVersion: Long = cached.version ?: return true
+    return newestVersion > cachedVersion
   }
 
   companion object {
