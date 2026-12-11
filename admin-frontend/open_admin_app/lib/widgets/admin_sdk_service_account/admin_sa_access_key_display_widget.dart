@@ -21,6 +21,8 @@ class AdminAccessKeyDisplayWidget extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleSmall),
                 Padding(
                   padding: const EdgeInsets.only(top: 8.0, bottom: 8.0),
+                  // not FHSelectableText: that would put the token in the accessible name, readable from the page by
+                  // any script or extension while the dialog is open. The copy button is the way to get it.
                   child: SelectableText(
                     token,
                     style: Theme.of(context).textTheme.bodySmall,

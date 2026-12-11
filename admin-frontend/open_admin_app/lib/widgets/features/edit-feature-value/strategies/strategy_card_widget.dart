@@ -149,6 +149,7 @@ class RolloutStrategyCardWidget extends BaseRolloutStrategyCardWidget {
         ),
         if (editable)
           IconButton(
+              tooltip: AppLocalizations.of(context)!.deleteNamed(strategy.name),
             mouseCursor: SystemMouseCursors.click,
             icon: const Icon(Icons.delete, size: 16),
             onPressed: () => bloc.removeStrategy(strategy),
@@ -243,6 +244,7 @@ class ApplicationRolloutStrategyCardWidget
       children: [
         if (editable)
           IconButton(
+              tooltip: AppLocalizations.of(context)!.editNamed(strategyInstance.name ?? ''),
               mouseCursor: SystemMouseCursors.click,
               icon: const Icon(Icons.edit, size: 16),
               onPressed: () {
@@ -255,6 +257,7 @@ class ApplicationRolloutStrategyCardWidget
               }),
         if (editable)
           IconButton(
+              tooltip: AppLocalizations.of(context)!.removeNamed(strategyInstance.name ?? ''),
             mouseCursor: SystemMouseCursors.click,
             icon: const Icon(Icons.delete, size: 16),
             onPressed: () =>
@@ -301,6 +304,7 @@ class PortfolioRolloutStrategyCardWidget extends BaseRolloutStrategyCardWidget {
       children: [
         if (editable)
           IconButton(
+              tooltip: AppLocalizations.of(context)!.editNamed(strategyInstance.name ?? ''),
               mouseCursor: SystemMouseCursors.click,
               icon: const Icon(Icons.edit, size: 16),
               onPressed: () {
@@ -313,6 +317,7 @@ class PortfolioRolloutStrategyCardWidget extends BaseRolloutStrategyCardWidget {
               }),
         if (editable)
           IconButton(
+              tooltip: AppLocalizations.of(context)!.removeNamed(strategyInstance.name ?? ''),
             mouseCursor: SystemMouseCursors.click,
             icon: const Icon(Icons.delete, size: 16),
             onPressed: () => strBloc!.removePortfolioStrategy(strategyInstance),

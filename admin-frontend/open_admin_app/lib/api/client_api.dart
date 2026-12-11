@@ -22,6 +22,7 @@ import 'package:open_admin_app/config/routes.dart';
 import 'package:open_admin_app/utils/utils.dart';
 import 'package:openapi_dart_common/openapi.dart';
 import 'package:rxdart/rxdart.dart';
+import 'package:open_admin_app/api/requests_in_flight.dart';
 
 ///
 /// This represents the state of the whole application, which starts off in 'unknown',
@@ -268,14 +269,30 @@ class ManagementRepositoryClientBloc implements Bloc {
     return webInterface.homeUrl(overrideOrigin);
   }
 
+  /// the requests sent and not yet answered, shown on the page for browser automation to wait on
+  final requestsInFlight = RequestsInFlight();
+
+  static const _countedInFlight = 'fh-counted-in-flight';
+
+  /// only a request that onRequest counted is finished, and only once: an error can come from a request that was
+  /// rejected before it reached onRequest (for example by an interceptor added ahead of this one)
+  void _finishedInFlight(RequestOptions options) {
+    if (options.extra.remove(_countedInFlight) == true) {
+      requestsInFlight.finished();
+    }
+  }
+
   void addInterceptorToDio(Dio client) {
     client.interceptors.add(InterceptorsWrapper(
         onRequest: (RequestOptions options, RequestInterceptorHandler handler) {
       // attach a request id from this client to every outgoing request
       options.headers
           .putIfAbsent("baggage", () => "x-fh-reqid=${requestIdCounter++}");
+      options.extra[_countedInFlight] = true;
+      requestsInFlight.started();
       return handler.next(options);
     }, onError: (DioException err, ErrorInterceptorHandler handler) async {
+      _finishedInFlight(err.requestOptions);
       var handled = false;
 
       try {
@@ -305,6 +322,7 @@ class ManagementRepositoryClientBloc implements Bloc {
         }
       }
     }, onResponse: (Response response, ResponseInterceptorHandler handler) {
+      _finishedInFlight(response.requestOptions);
       final maintenanceInfo = MaintenanceInfo.fromHeaders(response.headers);
 
       // the server answered, so this never starts maintenance (only the maintenance responder's 503 does), see

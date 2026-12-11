@@ -4129,6 +4129,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Strategy'**
   String get strategy;
+
+  /// Accessible name and tooltip of an edit icon button in a list row; name is what the row is
+  ///
+  /// In en, this message translates to:
+  /// **'Edit {name}'**
+  String editNamed(String name);
+
+  /// Accessible name and tooltip of a delete icon button in a list row
+  ///
+  /// In en, this message translates to:
+  /// **'Delete {name}'**
+  String deleteNamed(String name);
+
+  /// Accessible name and tooltip of an icon button that removes something from a list, without deleting it
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String removeNamed(String name);
+
+  /// Accessible name and tooltip of an info icon button in a list row
+  ///
+  /// In en, this message translates to:
+  /// **'Details of {name}'**
+  String detailsOfNamed(String name);
+
+  /// Accessible name and tooltip of the button that opens the side menu
+  ///
+  /// In en, this message translates to:
+  /// **'Open menu'**
+  String get openMenu;
+
+  /// Accessible name and tooltip of the button that closes the side menu
+  ///
+  /// In en, this message translates to:
+  /// **'Close menu'**
+  String get closeMenu;
+
+  /// Accessible name and tooltip of the button that clears a search field
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get clearSearch;
+
+  /// Accessible name and tooltip of the button that removes the percentage from a strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Remove percentage'**
+  String get removePercentage;
 }
 
 class _AppLocalizationsDelegate

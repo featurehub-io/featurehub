@@ -4,6 +4,7 @@ import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
 class PortfolioSelectorWidget extends StatefulWidget {
   const PortfolioSelectorWidget({super.key});
@@ -42,7 +43,7 @@ class PortfolioSelectorWidgetState extends State<PortfolioSelectorWidget> {
                           mouseCursor: SystemMouseCursors.click,
                           child: OutlinedButton(
                             onPressed: () => {},
-                            child: DropdownButton(
+                            child: FHTestId('portfolio-selector', child: DropdownButton(
                               underline: const SizedBox.shrink(),
                               icon: const Padding(
                                 padding: EdgeInsets.only(left: 8.0),
@@ -72,7 +73,7 @@ class PortfolioSelectorWidgetState extends State<PortfolioSelectorWidget> {
                                 });
                               },
                               value: determinePortfolio(currentPortfolioSnap),
-                            ),
+                            )),
                           ),
                         ),
                       ],

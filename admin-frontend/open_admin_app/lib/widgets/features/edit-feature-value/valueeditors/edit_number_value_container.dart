@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:open_admin_app/utils/utils.dart';
 import 'package:open_admin_app/widgets/common/input_fields_validators/input_field_number_formatter.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/valueeditors/edit_feature_value_widget.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
 class EditNumberValueContainer extends EditFeatureValueWidget {
   const EditNumberValueContainer({
@@ -37,7 +38,7 @@ class EditNumberValueContainerState
 
     return SizedBox(
         height: 36,
-        child: TextField(
+        child: FHTestId('feature-value-number', child: TextField(
           style: Theme.of(context).textTheme.bodyLarge,
           enabled: widget.canEdit && widget.unlocked,
           controller: tec,
@@ -73,6 +74,6 @@ class EditNumberValueContainerState
             DecimalTextInputFormatter(
                 decimalRange: 5, activatedNegativeValues: true)
           ],
-        ));
+        )));
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
 class RetireFeatureValueCheckboxWidget extends StatefulWidget {
   final EnvironmentFeatureValues environmentFeatureValue;
@@ -33,7 +34,7 @@ class RetireFeatureValueCheckboxWidgetState
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    return FHTestId('feature-value-retired', child: Row(
       children: [
         Checkbox(
           value: retired,
@@ -52,6 +53,6 @@ class RetireFeatureValueCheckboxWidgetState
         Text(AppLocalizations.of(context)!.retired,
             style: Theme.of(context).textTheme.bodySmall),
       ],
-    );
+    ));
   }
 }

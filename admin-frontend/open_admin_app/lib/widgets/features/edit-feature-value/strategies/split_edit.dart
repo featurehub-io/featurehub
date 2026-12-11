@@ -24,6 +24,7 @@ class EditValueStrategyLinkButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return IconButton(
+        tooltip: l10n.editNamed(rolloutStrategy.name),
         mouseCursor:
             editable ? SystemMouseCursors.click : SystemMouseCursors.basic,
         icon: const Icon(Icons.edit, size: 16),

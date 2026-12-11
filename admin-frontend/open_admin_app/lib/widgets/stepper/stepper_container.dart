@@ -5,6 +5,7 @@ import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/widgets/stepper/progress_stepper_bloc.dart';
 import 'package:open_admin_app/widgets/stepper/progress_stepper_widget.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
 class StepperContainer extends StatelessWidget {
   final ManagementRepositoryClientBloc mrBloc;
@@ -46,14 +47,14 @@ class StepperRocketButton extends StatelessWidget {
         builder: (context, snapshot) {
           if (snapshot.data != null &&
               (snapshot.data!.currentPortfolioOrSuperAdmin == true)) {
-            return IconButton(
+            return FHTestId('setup-progress-open', child: IconButton(
               tooltip: 'Open quick setup',
               icon: Icon(
                 Icons.rocket,
                 color: Theme.of(context).colorScheme.primary,
               ),
               onPressed: () => mrBloc.stepperOpened = true,
-            );
+            ));
           } else {
             return const SizedBox.shrink();
           }

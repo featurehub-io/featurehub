@@ -109,11 +109,13 @@ class _FeatureFiltersRouteState extends State<FeatureFiltersRoute> {
                           DataCell(Row(
                             children: [
                               FHIconButton(
+                                  tooltip: AppLocalizations.of(context)!.editNamed(filter.name),
                                 icon: const Icon(Icons.edit),
                                 onPressed: () =>
                                     _showEditDialog(context, filter: filter),
                               ),
                               FHIconButton(
+                                  tooltip: AppLocalizations.of(context)!.deleteNamed(filter.name),
                                 icon: const Icon(Icons.delete),
                                 onPressed: () =>
                                     _showDeleteDialog(context, filter),

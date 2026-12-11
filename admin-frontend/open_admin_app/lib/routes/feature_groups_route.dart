@@ -15,6 +15,7 @@ import 'package:open_admin_app/widgets/feature-groups/feature_groups_bloc.dart';
 import 'package:open_admin_app/widgets/feature-groups/feature_group_card_widget.dart';
 import 'package:open_admin_app/widgets/feature-groups/feature_group_update_dialog_widget.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
 class FeatureGroupsRoute extends StatefulWidget {
   final bool createApp;
@@ -135,13 +136,13 @@ class _FeatureGroupsCardsList extends StatelessWidget {
                           snapshot.data!.currentPortfolioOrSuperAdmin) {
                         return Row(
                           children: <Widget>[
-                            SelectableText(
+                            FHSelectableText(
                                 AppLocalizations.of(context)!.noApplicationsInPortfolio,
                                 style: Theme.of(context).textTheme.bodySmall),
                           ],
                         );
                       } else {
-                        return SelectableText(
+                        return FHSelectableText(
                             AppLocalizations.of(context)!.noApplicationsAccessMessage,
                             style: Theme.of(context).textTheme.bodySmall);
                       }

@@ -66,6 +66,8 @@ class ManageServiceAccountsBloc implements Bloc {
       await addServiceAccountsToStream(portfolioId);
       await mrClient.streamValley.getCurrentPortfolioServiceAccounts(
           force: true);
+      // its permissions went with it: the setup progress stepper may need to step back
+      mrClient.streamValley.triggerRocket();
       return result;
     } catch (e,s) {
       mrClient.dialogError(e, s);

@@ -44,6 +44,25 @@ class EnvironmentFeatures @JvmOverloads constructor(
 ) : FeatureValues {
   private val log: Logger = LoggerFactory.getLogger(EnvironmentFeatures::class.java)
 
+  // where deletes were up to (RecentDeletes.sequence) when this was read: a delete after that is one it may predate
+  @Volatile
+  var deletesSequence: Long = Long.MAX_VALUE
+
+  // the last remembered feature event (RecentEvents) applied to this environment
+  @Volatile
+  var appliedFeatureEvents: Long = 0
+
+  // which remembered feature events (RecentEvents) may add a feature its list doesn't have when replayed: those after
+  // listEvents, the last one remembered when the list was read, and if createsMayBeAheadOfList, those of a feature
+  // created recently. A list MR read after an event already reflects it, and only a CREATE can overtake a list.
+  @Volatile
+  var listEvents: Long = 0
+  @Volatile
+  var createsMayBeAheadOfList: Boolean = false
+
+  fun mayAddFrom(event: RememberedFeatureEvent) =
+    event.sequence > listEvents || (createsMayBeAheadOfList && event.recentlyCreated)
+
   // features added by a feature event rather than by an environment's feature list, and when: see keepNewerFeaturesFrom
   private val addedByEvent = ConcurrentHashMap<UUID, Instant>()
 

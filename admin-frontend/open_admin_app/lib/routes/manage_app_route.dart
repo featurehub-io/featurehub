@@ -17,6 +17,7 @@ import 'package:open_admin_app/widgets/common/fh_header.dart';
 import 'package:open_admin_app/widgets/common/link_to_applications_page.dart';
 import 'package:open_admin_app/widgets/environments/env_list_widget.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
 class ManageAppRoute extends StatefulWidget {
   final bool createEnvironment;
@@ -63,7 +64,7 @@ class ManageAppRouteState extends State<ManageAppRoute> {
                     padding: const EdgeInsets.only(left: 8, top: 15),
                     child: Row(
                       children: [
-                        SelectableText(
+                        FHSelectableText(
                             l10n.noApplicationsInPortfolio,
                             style: Theme.of(context).textTheme.bodySmall),
                         const Padding(

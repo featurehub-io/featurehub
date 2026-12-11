@@ -1,6 +1,7 @@
 package io.featurehub.messaging.slack
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
+import com.fasterxml.jackson.databind.ObjectMapper
 import io.cloudevents.CloudEvent
 import io.featurehub.encryption.WebhookEncryptionService
 import io.featurehub.events.BaseWebhook
@@ -52,6 +53,36 @@ class SlackWebClient @Inject constructor(
   companion object {
     private val log: Logger = LoggerFactory.getLogger(SlackWebClient::class.java)
     private val slackMessageFormat = FallbackPropertyConfig.getConfig("slack.message-format", DEFAULT_MESSAGE_FORMAT);
+    private val mapper = ObjectMapper()
+
+    /**
+     * The chat.postMessage body. Jackson does the escaping, so quotes, backslashes, newlines and control characters
+     * in feature values, names or the channel can't break the JSON or add fields to it.
+     */
+    @JvmStatic
+    fun slackMessageBody(message: String, channel: String): String {
+      return mapper.writeValueAsString(
+        mapOf(
+          "channel" to channel,
+          "blocks" to listOf(
+            mapOf(
+              "type" to "section",
+              "text" to mapOf("type" to "mrkdwn", "text" to message)
+            )
+          )
+        )
+      )
+    }
+
+    /**
+     * The organisation's own message format (system config `slack.messageFormat.featureChange`) if it has set one,
+     * otherwise the installation's `slack.message-format`, otherwise the built in one.
+     */
+    @JvmStatic
+    fun messageFormat(info: Map<String, String>): String {
+      return info["slack.messageFormat"]?.takeIf { it.isNotBlank() } ?: slackMessageFormat
+    }
+
     const val DEFAULT_MESSAGE_FORMAT =
       """
 Feature *{{fName}}* (`{{fKey}}`) in *{{ eName }}* was {{#if wasCreated}}created{{else}}changed{{/if}} by *{{ whoUpdated }}* at {{ whenUpdatedReadable }}
@@ -146,7 +177,7 @@ Portfolio: *{{ pName }}*, Application: *{{ aName }}*
 
     val channel = info["slack.channel"]!!
 
-    val fmt = info["slack.messageFormat"] ?: slackMessageFormat
+    val fmt = messageFormat(info)
 
     if (info["slack.token"] == null) {
       log.error("received slack message with no bearer token")
@@ -170,12 +201,6 @@ Portfolio: *{{ pName }}*, Application: *{{ aName }}*
     }
   }
 
-  private fun bakeMeASlackCake(message: String, channelName: String): String {
-    val insertMessage = message.replace("\"", "\\\"")
-    val channel = channelName.replace("\"", "\\\"")
-    return """{"channel": "$channel", "blocks":[{"type":"section", "text":{"type":"mrkdwn","text":"$insertMessage"}}]}"""
-  }
-
   fun process(
     fmUpdate: FeatureMessagingUpdate, ce: CloudEvent
   ) {
@@ -193,21 +218,19 @@ Portfolio: *{{ pName }}*, Application: *{{ aName }}*
 
     try {
       val msg = featureMessageFormatter.enhanceMessagingUpdateForHandlebars(fmUpdate)
-      val formatted = featureMessageFormatter.formatMessage(msg, slackMessageFormat)
+      val formatted = featureMessageFormatter.formatMessage(msg, config.messageFmt)
 
       log.trace("publishing Slack {}:{}", ce.type, ce.id)
       val request = target.request()
         .header("Authorization", "Bearer ${config.bearer}")
 
-      val response = request.post(
+      request.post(
         Entity.entity(
-          bakeMeASlackCake(formatted, config.channel),
+          slackMessageBody(formatted, config.channel),
           "application/json; charset=utf-8"
         )
-      )
-
-      if (te != null) {
-        if (response?.status == 200) {
+      ).use { response ->
+        if (response.status == 200) {
           val data = response.readEntity(SlackDeliveryResponse::class.java)
           if (data.ok == false) {
             te.status = 400

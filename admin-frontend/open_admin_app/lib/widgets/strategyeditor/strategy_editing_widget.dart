@@ -202,6 +202,7 @@ class _StrategyEditingWidgetState extends State<StrategyEditingWidget> {
                                   type: MaterialType.transparency,
                                   shape: const CircleBorder(),
                                   child: IconButton(
+                                      tooltip: l10n.removePercentage,
                                       icon: const Icon(
                                         Icons.delete_forever_sharp,
                                         color: Colors.red,

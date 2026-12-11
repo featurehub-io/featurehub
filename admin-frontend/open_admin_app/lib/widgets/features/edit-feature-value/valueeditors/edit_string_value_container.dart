@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:open_admin_app/utils/utils.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/valueeditors/edit_feature_value_widget.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
 class EditStringValueContainer extends EditFeatureValueWidget {
   const EditStringValueContainer({
@@ -36,7 +37,7 @@ class EditStringValueContainerState
 
     return SizedBox(
         height: 36,
-        child: TextField(
+        child: FHTestId('feature-value-string', child: TextField(
           style: Theme.of(context).textTheme.bodyLarge,
           enabled: widget.unlocked && widget.canEdit,
           controller: tec,
@@ -63,6 +64,6 @@ class EditStringValueContainerState
               updateValue(value.isEmpty ? null : tec.text.trim());
             });
           },
-        ));
+        )));
   }
 }
