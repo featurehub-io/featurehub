@@ -5,6 +5,7 @@ import com.google.common.cache.CacheBuilder
 import io.featurehub.utils.FallbackPropertyConfig
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Remembers recent deletes, so an event sent before a delete but arriving after it cannot bring back what was
@@ -18,24 +19,37 @@ import java.util.concurrent.TimeUnit
  *   at or below the deleted version are ignored.
  */
 class RecentDeletes(windowSeconds: Long = windowSeconds()) {
-  private val deleted: Cache<UUID, Boolean> = CacheBuilder.newBuilder()
+  // id -> the sequence of its delete
+  private val deleted: Cache<UUID, Long> = CacheBuilder.newBuilder()
     .expireAfterWrite(windowSeconds, TimeUnit.SECONDS).maximumSize(MAXIMUM_REMEMBERED).build()
+
+  private val sequence = AtomicLong()
 
   private val deletedFeatures: Cache<String, Long> = CacheBuilder.newBuilder()
     .expireAfterWrite(windowSeconds, TimeUnit.SECONDS).maximumSize(MAXIMUM_REMEMBERED).build()
 
   /** an environment or service account was deleted */
   fun deleted(id: UUID) {
-    deleted.put(id, true)
+    deleted.put(id, sequence.incrementAndGet())
   }
 
   /** was this environment or service account deleted recently? if so, an event for it cannot be trusted */
   fun recentlyDeleted(id: UUID): Boolean = deleted.getIfPresent(id) != null
 
+  /** where deletes are up to: take it before asking MR for something, to pass to [deletedSince] afterwards */
+  fun sequence(): Long = sequence.get()
+
+  /**
+   * Was this environment or service account deleted after [sequence] was taken? MR may have answered from before the
+   * delete, so its answer can't be trusted. One deleted before then, MR knew about: if it answered, it is back.
+   */
+  fun deletedSince(id: UUID, sequence: Long): Boolean = (deleted.getIfPresent(id) ?: return false) > sequence
+
   private fun featureKey(environmentId: UUID, featureId: UUID) = "${environmentId}/${featureId}"
 
   fun featureDeleted(environmentId: UUID, featureId: UUID, version: Long) {
-    deletedFeatures.put(featureKey(environmentId, featureId), version)
+    // a late delete from before the feature was brought back and deleted again must not lower the version
+    deletedFeatures.asMap().merge(featureKey(environmentId, featureId), version) { old, new -> maxOf(old, new) }
   }
 
   /**
