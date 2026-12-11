@@ -17,9 +17,9 @@ Then:
 [source,sh]
 ----
 cd adks/admin-ui-e2e
-npm install
-npx playwright install chromium
-FEATUREHUB_ADMIN_URL=http://localhost:8085 npx playwright test
+pnpm install
+pnpm exec playwright install chromium
+FEATUREHUB_ADMIN_URL=http://localhost:8085 pnpm test
 ----
 
 [cols="1,3"]
