@@ -64,7 +64,6 @@ class CorsFilterSpec extends Specification {
 
   def "the headers don't depend on which origin asked, so a cached response suits every browser"() {
     given:
-      def withoutOrigin = new MultivaluedHashMap<String, Object>()
       def withOrigin = new MultivaluedHashMap<String, Object>()
       def request2 = Mock(ContainerRequestContext)
       def response2 = Mock(ContainerResponseContext)
