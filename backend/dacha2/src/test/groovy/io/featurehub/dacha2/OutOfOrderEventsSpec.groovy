@@ -235,11 +235,60 @@ class OutOfOrderEventsSpec extends Specification {
       implementation << ["new", "guava"]
   }
 
+  def "a remembered update does not bring back a feature an environment event leaves out, as its delete may have been missed"() {
+    given:
+      cache = makeCache(implementation)
+      api.getServiceAccount(serverKey, _) >> fromMr(serviceAccount(1))
+    when: "the feature is changed, then deleted (a delete this Dacha never gets), then an environment event arrives"
+      cache.updateFeature(featureEvent(PublishAction.UPDATE, feature(1, 2, "orm")))
+      cache.updateEnvironment(environment(PublishAction.UPDATE, 4, []))
+    then:
+      served() == null
+      0 * api.getEnvironment(_, _)
+    where:
+      implementation << ["new", "guava"]
+  }
+
+  def "a remembered update does not bring back a feature the environment from MR leaves out"() {
+    given:
+      cache = makeCache(implementation)
+      api.getServiceAccount(serverKey, _) >> fromMr(serviceAccount(1))
+    when: "the feature is changed while the environment isn't cached, then deleted (a delete this Dacha never gets)"
+      cache.updateFeature(featureEvent(PublishAction.UPDATE, feature(1, 2, "orm")))
+      def result = served()
+    then: "MR, read after the change, knows best"
+      1 * api.getEnvironment(envId, _) >> fromMr(1, [])
+      result == null
+    where:
+      implementation << ["new", "guava"]
+  }
+
+  def "a feature created while the environment is being loaded from MR is served"() {
+    given:
+      cache = makeCache(implementation)
+      api.getServiceAccount(serverKey, _) >> fromMr(serviceAccount(1))
+    when:
+      def result = served()
+    then: "MR is read before the feature existed, and its CREATE arrives before the load finishes"
+      1 * api.getEnvironment(envId, _) >> {
+        cache.updateFeature(featureEvent(action, feature(1, 1, "fiona")))
+        fromMr(1, [])
+      }
+      result == "fiona"
+    where:
+      implementation | action
+      "new"          | PublishAction.CREATE
+      "guava"        | PublishAction.CREATE
+      "new"          | PublishAction.UPDATE
+      "guava"        | PublishAction.UPDATE
+  }
+
   def "a late delete of a feature that has since been brought back does not remove it"() {
     given:
       cache = makeCache(implementation)
       api.getServiceAccount(serverKey, _) >> fromMr(serviceAccount(1))
       api.getEnvironment(envId, _) >> fromMr(1, [])
+      served() == null
     when: "it is brought back (unarchived, version 4) and the delete from version 3 arrives after"
       cache.updateFeature(featureEvent(PublishAction.UPDATE, feature(4, 2, "sirilak")))
       def before = served()
