@@ -252,7 +252,8 @@ open class Dacha2CacheImpl @Inject constructor(private val mrDacha2Api: Dacha2Se
   }
 
   /**
-   * Removes the environment. The removal listener clears the related permissions.
+   * Removes the environment from the cache. Its cached permissions are not touched here: they don't depend on the
+   * environment being cached, and a deleted environment's permissions are dropped by removePermissionsForEnvironment.
    */
   private fun removeEnvironment(envId: UUID) {
     environmentCache.invalidate(envId)
@@ -390,7 +391,10 @@ open class Dacha2CacheImpl @Inject constructor(private val mrDacha2Api: Dacha2Se
     serviceAccountMissCache.invalidateAll(listOf(sa.apiKeyServerSide, sa.apiKeyClientSide))
 
     if (existing == null) {
-      return // we throw it away as we are not caching streamed updates
+      // we are not caching streamed updates and serviceAccountCache has evicted it, but its keys that haven't
+      // changed may still be in serviceAccountApiKeyCache with older permissions. Make the next request ask MR.
+      dropOutdatedApiKeys(sa)
+      return
     }
 
     if (created) { // it was new so it is a new update and we are caching
@@ -447,6 +451,22 @@ open class Dacha2CacheImpl @Inject constructor(private val mrDacha2Api: Dacha2Se
     if (replaced.isNotEmpty()) {
       replaced.forEach { serviceAccountMissCache.put(it, true) }
       serviceAccountApiKeyCache.invalidateAll(replaced) // the removal listener clears the related permissions
+    }
+  }
+
+  /**
+   * Stops serving the cached entries for this service account's current api keys that are older than this update,
+   * so the next request loads the service account (and its permissions) from MR. The keys are still valid, so they
+   * are not put in the miss cache.
+   */
+  private fun dropOutdatedApiKeys(sa: CacheServiceAccount) {
+    val current = setOf(sa.apiKeyServerSide, sa.apiKeyClientSide)
+    val outdated = serviceAccountApiKeyCache.asMap()
+      .filter { it.value.id == sa.id && current.contains(it.key) && it.value.version < sa.version }
+      .keys.toSet()
+
+    if (outdated.isNotEmpty()) {
+      serviceAccountApiKeyCache.invalidateAll(outdated) // the removal listener clears the related permissions
     }
   }
 

@@ -145,6 +145,46 @@ class EvictedServiceAccountSpec extends Specification {
       implementation << ["new", "guava"]
   }
 
+  def "revoking an environment from an evicted service account stops its unchanged keys getting it, when not caching all updates"() {
+    given:
+      System.setProperty("dacha2.cache.all-updates", "false")
+      cache = makeCache(implementation)
+      1 * api.getServiceAccount(oldServerKey, _) >> new Dacha2ServiceAccount().serviceAccount(serviceAccount(1, oldServerKey))
+    and: "its key is used, then it is evicted from serviceAccountCache only"
+      def before = cache.getFeatureCollection(envId, oldServerKey, true)
+      evictFromServiceAccountCache()
+    when: "the environment is taken away from it, and its key is used again"
+      cache.updateServiceAccount(new PublishServiceAccount().action(PublishAction.UPDATE)
+        .serviceAccount(serviceAccount(2, oldServerKey).permissions([])))
+      def after = cache.getFeatureCollection(envId, oldServerKey, true)
+    then: "MR is asked again, and the key no longer gets the environment"
+      before != null
+      after == null
+      1 * api.getServiceAccount(oldServerKey, _) >>
+        new Dacha2ServiceAccount().serviceAccount(serviceAccount(2, oldServerKey).permissions([]))
+    where:
+      implementation << ["new", "guava"]
+  }
+
+  def "an older update for an evicted service account doesn't make its unchanged keys reload, when not caching all updates"() {
+    given:
+      System.setProperty("dacha2.cache.all-updates", "false")
+      cache = makeCache(implementation)
+      1 * api.getServiceAccount(oldServerKey, _) >> new Dacha2ServiceAccount().serviceAccount(serviceAccount(3, oldServerKey))
+    and:
+      cache.getFeatureCollection(envId, oldServerKey, true)
+      evictFromServiceAccountCache()
+    when:
+      cache.updateServiceAccount(new PublishServiceAccount().action(PublishAction.UPDATE)
+        .serviceAccount(serviceAccount(2, oldServerKey)))
+      def after = cache.getFeatureCollection(envId, oldServerKey, true)
+    then:
+      after != null
+      0 * api.getServiceAccount(_, _)
+    where:
+      implementation << ["new", "guava"]
+  }
+
   def "deleting an environment clears the permissions cached for it"() {
     given:
       cache = makeCache(implementation)
