@@ -158,7 +158,7 @@ class ServiceAccount2Spec extends Base2Spec {
       def group = groupSqlApi.createGroup(portfolio1Id, new CreateGroup().name("ormkorn"), superPerson)
       groupSqlApi.updateGroup(group.id, new UpdateGroup().version(group.version).environmentRoles([
         new EnvironmentGroupRole().environmentId(isaan.id).roles([RoleType.READ])
-      ]), null, false, true, superuser, Opts.empty())
+      ]), null, false, true, Opts.empty())
     and: "two service accounts, one with access to isaan and one to khon kaen"
       def lingling = sapi.create(portfolio1Id, superPerson, new CreateServiceAccount().name("lingling").description("lingling")
         .permissions([new ServiceAccountPermission().environmentId(isaan.id).permissions([RoleType.READ])]), Opts.empty())
@@ -194,7 +194,7 @@ class ServiceAccount2Spec extends Base2Spec {
       def group = groupSqlApi.createGroup(portfolio1Id, new CreateGroup().name("keep-silent"), superPerson)
       groupSqlApi.updateGroup(group.id, new UpdateGroup().version(group.version).environmentRoles([
         new EnvironmentGroupRole().environmentId(chago.id).roles([RoleType.READ])
-      ]), null, false, true, superuser, Opts.empty())
+      ]), null, false, true, Opts.empty())
     when:
       def before = applicationSqlApi.getApplicationSummary(app.id)
       environmentSqlApi.delete(chago.id)
