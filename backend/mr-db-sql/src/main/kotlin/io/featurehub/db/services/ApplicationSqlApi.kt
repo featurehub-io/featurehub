@@ -53,10 +53,13 @@ class ApplicationSqlApi @Inject constructor(
     return if (!QDbApplication().id.eq(appId).exists()) {
       null
     } else ApplicationSummary()
+      // deleting an environment, group or service account only archives it and leaves its permission rows, so
+      // permissions only count while both sides are still live
       .groupsHavePermission(
-        QDbAcl().environment.parentApplication.id.eq(appId).roles.isNotNull().roles.notEqualTo(
-          ""
-        ).exists()
+        QDbAcl().environment.parentApplication.id.eq(appId)
+          .environment.whenArchived.isNull()
+          .group.whenArchived.isNull()
+          .roles.isNotNull().roles.notEqualTo("").exists()
       )
       .environmentCount(
         QDbEnvironment().parentApplication.id.eq(appId).whenArchived.isNull().findCount()
@@ -66,9 +69,10 @@ class ApplicationSqlApi @Inject constructor(
           .findCount()
       )
       .serviceAccountsHavePermission(
-        QDbServiceAccountEnvironment().environment.parentApplication.id.eq(
-          appId
-        ).permissions.isNotNull().permissions.notEqualTo("").exists()
+        QDbServiceAccountEnvironment().environment.parentApplication.id.eq(appId)
+          .environment.whenArchived.isNull()
+          .serviceAccount.whenArchived.isNull()
+          .permissions.isNotNull().permissions.notEqualTo("").exists()
       )
   }
 
