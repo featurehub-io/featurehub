@@ -76,7 +76,7 @@ Name ids for what the control is in FeatureHub's terms, not where it sits, so th
 
 * `setup-progress-open`, `setup-progress-close`
 * `setup-step-{application|group|service-account|environment|group-permission|service-account-permission|feature}`
-* `portfolio-selector`, `application-selector`
+* `portfolio-selector`, `application-selector`, `group-selector` (on the Groups page)
 * `sa-permissions-service-account`, `sa-permission-{environment name}-{READ|LOCK|UNLOCK|CHANGE_VALUE|EXTENDED_DATA}`,
   `sa-permissions-update`, `sa-permissions-cancel`
 * `group-permissions-group`, `group-permission-{environment name}-{role}`, `group-permissions-feature-role`,
@@ -93,6 +93,10 @@ Put an `FHTestId` around a single control, not around a group of them. It merges
 * *Seed through the API, test through the UI.* `tests/support/mr.ts` creates what a test needs (a portfolio, an
   application, a service account) through the MR API. Each test makes its own data with unique names, so tests do
   not depend on each other or on what is already in FeatureHub. Only what is being tested goes through the UI.
+* *Test as someone other than the superuser.* `MrApi.createPerson` registers a new person in the groups you give, with
+  a password, and `MrApi.setGroupRoles` gives a group its portfolio, application and environment roles. Pass the
+  person to `signIn(page, person)`. `expectMenu(page, [...])` checks the menu on the left has exactly the options you
+  list.
 * *Let Playwright wait.* Use web-first assertions (`await expect(locator).toHaveAccessibleName(...)`,
   `.toBeChecked()`, `.toContainText()`), which retry until the UI catches up. Do not use fixed sleeps.
 * *Dropdowns.* Use `choose(page, testId, option)` from `tests/support/admin.ts`. Flutter only mirrors the menu rows

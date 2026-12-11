@@ -22,8 +22,16 @@ export interface Seeded {
   serviceAccount: { id: string; name: string };
 }
 
+/** A person made by a test, with the password they sign in with. */
+export interface Person {
+  id: string;
+  name: string;
+  email: string;
+  password: string;
+}
+
 export class MrApi {
-  private constructor(private readonly api: APIRequestContext) {}
+  private constructor(private readonly api: APIRequestContext, private readonly baseURL: string) {}
 
   static async connect(baseURL: string): Promise<MrApi> {
     const anonymous = await request.newContext({ baseURL });
@@ -39,7 +47,7 @@ export class MrApi {
     await anonymous.dispose();
     return new MrApi(await request.newContext({
       baseURL, extraHTTPHeaders: { Authorization: `Bearer ${accessToken}` },
-    }));
+    }), baseURL);
   }
 
   private async post(path: string, data: object): Promise<any> {
@@ -99,6 +107,83 @@ export class MrApi {
 
   async featureValue(environmentId: string, key: string): Promise<any> {
     return this.get(`/features/${environmentId}/feature/${key}`);
+  }
+
+  /** The features of [applicationId] by key, or an empty list. */
+  async featureKeys(applicationId: string): Promise<string[]> {
+    return (await this.get(`/application/${applicationId}/features`) as any[]).map(f => f.key);
+  }
+
+  async feature(applicationId: string, key: string): Promise<any> {
+    return this.get(`/application/${applicationId}/features/${key}`);
+  }
+
+  /** Sets a feature's value in an environment as the superuser: here, to unlock it so others can change it. */
+  async unlockFeatureValue(environmentId: string, key: string) {
+    const current = await this.featureValue(environmentId, key);
+    const response = await this.api.put(`/mr-api/features/${environmentId}/feature/${key}`,
+      { data: { ...current, key, locked: false } });
+    expect(response.ok(), `PUT feature value ${key}: ${response.status()} ${await response.text()}`).toBeTruthy();
+  }
+
+  /** The group that makes its members admins of [portfolioId], which FeatureHub creates with the portfolio. */
+  async portfolioAdminGroup(portfolioId: string): Promise<{ id: string; name: string }> {
+    const admin: any = (await this.groups(portfolioId)).find((g: any) => g.admin === true);
+    expect(admin, `portfolio ${portfolioId} has an admin group`).toBeDefined();
+    return { id: admin.id, name: admin.name };
+  }
+
+  async groups(portfolioId: string): Promise<Array<{ id: string; name: string }>> {
+    return this.get(`/portfolio/${portfolioId}/group`);
+  }
+
+  /** The people in [groupId], by email. */
+  async groupMemberEmails(groupId: string): Promise<string[]> {
+    const group = await this.get(`/group/${groupId}?includeMembers=true`);
+    return (group.members ?? []).map((p: any) => p.email);
+  }
+
+  /**
+   * Gives [groupId] exactly these roles: portfolio roles, feature roles on [applicationId] and roles in each environment
+   * named by id. Anything it had before is replaced.
+   */
+  async setGroupRoles(portfolioId: string, groupId: string, roles: {
+    portfolio?: Array<'GROUP_MEMBER_MANAGER' | 'PORTFOLIO_STRATEGY_EDIT' | 'PORTFOLIO_STRATEGY_EDIT_AND_DELETE'>,
+    applicationId?: string,
+    application?: Array<'FEATURE_CREATE' | 'FEATURE_EDIT' | 'FEATURE_EDIT_AND_DELETE' | 'APP_STRATEGY_CREATE' | 'APP_STRATEGY_EDIT_AND_DELETE'>,
+    environments?: Record<string, Array<'READ' | 'LOCK' | 'UNLOCK' | 'CHANGE_VALUE'>>,
+  }) {
+    const group = await this.get(`/group/${groupId}`);
+    const response = await this.api.put(
+      `/mr-api/portfolio/${portfolioId}/v2/group?updateEnvironmentGroupRoles=true&updateApplicationGroupRoles=true`, {
+        data: {
+          id: groupId,
+          version: group.version,
+          portfolioRoles: roles.portfolio ?? [],
+          applicationRoles: roles.applicationId
+            ? [{ applicationId: roles.applicationId, groupId, roles: roles.application ?? [] }] : [],
+          environmentRoles: Object.entries(roles.environments ?? {})
+            .map(([environmentId, envRoles]) => ({ environmentId, groupId, roles: envRoles })),
+        },
+      });
+    expect(response.ok(), `PUT group ${groupId}: ${response.status()} ${await response.text()}`).toBeTruthy();
+  }
+
+  /**
+   * A new person in [groupIds], registered with a password so they can sign in straight away. The name is also the
+   * start of their email address.
+   */
+  async createPerson(name: string, groupIds: string[]): Promise<Person> {
+    const email = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '.')}@kwongpastry.example`;
+    const password = `Juad-${uniqueSuffix()}`;
+    const registration = await this.post('/person', { email, name, personType: 'PERSON', groupIds });
+    const anonymous = await request.newContext({ baseURL: this.baseURL });
+    const response = await anonymous.post('/mr-api/authentication', {
+      data: { name, email, password, confirmPassword: password, registrationToken: registration.token },
+    });
+    expect(response.ok(), `register ${email}: ${response.status()} ${await response.text()}`).toBeTruthy();
+    await anonymous.dispose();
+    return { id: registration.personId, name, email, password };
   }
 
   async dispose() {
