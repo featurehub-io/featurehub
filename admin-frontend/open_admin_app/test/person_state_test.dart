@@ -111,4 +111,29 @@ void main() {
     expect(reader.personCanCreateStrategiesForApplication('app-$sandbox'),
         isFalse);
   });
+
+  test('only APP_STRATEGY_EDIT_AND_DELETE lets a person delete application strategies', () {
+    for (final role in [
+      ApplicationRoleType.APP_STRATEGY_EDIT,
+      ApplicationRoleType.APP_STRATEGY_CREATE
+    ]) {
+      final state = personIn([group('g1', sandbox, appRoles: [role])]);
+      expect(state.personCanEditStrategiesForApplication('app-$sandbox'),
+          role == ApplicationRoleType.APP_STRATEGY_EDIT,
+          reason: '$role');
+      expect(state.personCanDeleteStrategiesForApplication('app-$sandbox'),
+          isFalse,
+          reason: '$role');
+    }
+
+    final deleter = personIn([
+      group('g1', sandbox,
+          appRoles: [ApplicationRoleType.APP_STRATEGY_EDIT_AND_DELETE])
+    ]);
+    expect(deleter.personCanDeleteStrategiesForApplication('app-$sandbox'),
+        isTrue);
+    expect(deleter.personCanDeleteStrategiesForApplication('app-$production'),
+        isFalse,
+        reason: 'only in the application the role is for');
+  });
 }

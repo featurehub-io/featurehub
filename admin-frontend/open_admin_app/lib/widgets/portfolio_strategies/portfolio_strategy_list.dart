@@ -228,12 +228,15 @@ class PortfolioStrategyDataTableSource
             StreamBuilder<ReleasedPortfolio?>(
                 stream: bloc.mrClient.streamValley.currentPortfolioStream,
                 builder: (context, portfolioSnapshot) {
-                  final canEdit = portfolioSnapshot.hasData &&
-                      (portfolioSnapshot
-                              .data!.currentPortfolioStrategyEditDelete ||
-                          portfolioSnapshot
-                              .data!.currentPortfolioStrategyEditor ||
-                          portfolioSnapshot.data!.currentPortfolioOrSuperAdmin);
+                  final rel = portfolioSnapshot.data;
+                  final canEdit = rel != null &&
+                      (rel.currentPortfolioStrategyEditDelete ||
+                          rel.currentPortfolioStrategyEditor ||
+                          rel.currentPortfolioOrSuperAdmin);
+                  // editing does not include deleting: only PORTFOLIO_STRATEGY_EDIT_AND_DELETE (or an admin) may delete
+                  final canDelete = rel != null &&
+                      (rel.currentPortfolioStrategyEditDelete ||
+                          rel.currentPortfolioOrSuperAdmin);
                   if (!canEdit) return const SizedBox.shrink();
                   return Row(children: [
                     FHIconButton(
@@ -247,6 +250,7 @@ class PortfolioStrategyDataTableSource
                                     'pid': [bloc.portfolioId ?? '']
                                   })
                             }),
+                    if (canDelete)
                     FHIconButton(
                         tooltip: AppLocalizations.of(context)!.deleteNamed(strategy.strategy.name),
                       icon: const Icon(Icons.delete),
