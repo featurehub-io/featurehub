@@ -92,7 +92,8 @@ steps:
     entrypoint: '/bin/sh'
     args:
       - '-c'
-      - 'cd featurehub && if [ -f all-build ]; then mvn -T4C -s pipeline/m2/settings.xml --no-transfer-progress install -f pom.xml; else true; fi'
+      # a failure doesn't stop the build here, so the last step can print the failed tests at the end of the log
+      - 'cd featurehub && if [ -f all-build ]; then mvn -T4C -s pipeline/m2/settings.xml --no-transfer-progress install -f pom.xml || touch /workspace/build-failed; else true; fi'
     volumes:
       - name: user.home
         path: /root/.m2
@@ -103,7 +104,7 @@ steps:
     entrypoint: '/bin/sh'
     args:
       - '-c'
-      - 'cd featurehub && if [ ! -f all-build ]; then mvn -T4C -s pipeline/m2/settings.xml --no-transfer-progress install -Dgib.disable=false -Dgib.referenceBranch=main -f pom.xml; else true; fi'
+      - 'cd featurehub && if [ ! -f all-build ]; then mvn -T4C -s pipeline/m2/settings.xml --no-transfer-progress install -Dgib.disable=false -Dgib.referenceBranch=main -f pom.xml || touch /workspace/build-failed; else true; fi'
     volumes:
       - name: user.home
         path: /root/.m2
@@ -121,6 +122,17 @@ steps:
     volumes:
       - name: user.home
         path: /root/.m2
+  # GitHub keeps only the start and the end of this log, so if the Maven build failed, list the failed tests here at
+  # the end, where they can be read from the PR, and then fail the build
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        if [ -f /workspace/build-failed ]; then
+          python3 featurehub/pipeline/app-build-pipeline/test-failures.py featurehub
+          exit 1
+        fi
 options:
   machineType: 'N1_HIGHCPU_8'
 
