@@ -34,6 +34,9 @@ FEATUREHUB_ADMIN_URL=http://localhost:8085 npx playwright test
 created.
 |===
 
+WARNING: On a FeatureHub that has not been set up yet, the tests create the superuser, with the default password
+unless you set `FEATUREHUB_ADMIN_PASSWORD`. Only point them at a test install.
+
 To test Admin UI changes before they are in an image, build the app and serve it from party-server:
 
 [source,sh]
