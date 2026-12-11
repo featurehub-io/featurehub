@@ -5,11 +5,13 @@ import cd.connect.app.config.DeclaredConfigResolver
 import cd.connect.jersey.prometheus.Prometheus
 import io.featurehub.web.security.oauth.providers.OAuth2ProviderDiscovery
 import jakarta.inject.Inject
-import jakarta.ws.rs.CookieParam
 import jakarta.ws.rs.GET
 import jakarta.ws.rs.Path
 import jakarta.ws.rs.PathParam
 import jakarta.ws.rs.QueryParam
+import jakarta.ws.rs.core.Context
+import jakarta.ws.rs.core.Cookie
+import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.core.NewCookie
 import jakarta.ws.rs.core.Response
 import org.slf4j.LoggerFactory
@@ -32,6 +34,11 @@ https://YOUR_DOMAIN/authorize?
 
 The provider sends the browser back to /oauth/auth with the code and the state. The code is only exchanged if the
 state matches the cookie, so a code (and therefore an account) can't be pushed into someone else's browser.
+
+Each login has its own cookie, named after its state, so two logins at once (two tabs, or a provider clicked twice)
+don't overwrite each other. Over https the cookie name starts with __Host-, so the browser only accepts it from this
+host over https: a sibling subdomain, or someone injecting into a plain http response, can't plant a state of their
+own.
  */
 @Path("/oauth")
 class OauthResource @Inject constructor(
@@ -67,7 +74,7 @@ class OauthResource @Inject constructor(
 
     return Response.status(Response.Status.FOUND)
       .location(URI.create(authorizationUrl))
-      .cookie(stateCookie(nonce, STATE_COOKIE_MAX_AGE))
+      .cookie(stateCookie(nonce, nonce, STATE_COOKIE_MAX_AGE))
       .header("Cache-Control", "no-store")
       .build()
   }
@@ -79,11 +86,16 @@ class OauthResource @Inject constructor(
     @QueryParam("code") code: String?,
     @QueryParam("state") state: String?,
     @QueryParam("error") error: String?,
-    @CookieParam(STATE_COOKIE) stateCookie: String?
+    @Context headers: HttpHeaders
   ): Response {
-    return Response.fromResponse(completeLogin(code, state, error, stateCookie))
-      .cookie(stateCookie("", 0)) // the state is single use, whatever happened
-      .build()
+    val nonce = nonceOf(state)
+    val stateCookie = nonce?.let { headers.cookies[stateCookieName(it)]?.value }
+    val response = Response.fromResponse(completeLogin(code, state, error, stateCookie))
+
+    // the state is single use, whatever happened
+    nonce?.let { response.cookie(stateCookie(it, "", 0)) }
+
+    return response.build()
   }
 
   private fun completeLogin(code: String?, state: String?, error: String?, stateCookie: String?): Response {
@@ -124,29 +136,44 @@ class OauthResource @Inject constructor(
   }
 
   private fun stateMatchesCookie(state: String, stateCookie: String?): Boolean {
-    val semi = state.indexOf(";")
-    if (semi < 0 || stateCookie.isNullOrEmpty()) return false
+    val nonce = nonceOf(state)
+    if (nonce == null || stateCookie.isNullOrEmpty()) return false
 
     return MessageDigest.isEqual(
-      state.substring(semi + 1).toByteArray(StandardCharsets.UTF_8),
+      nonce.toByteArray(StandardCharsets.UTF_8),
       stateCookie.toByteArray(StandardCharsets.UTF_8)
     )
   }
 
-  private fun stateCookie(value: String, maxAge: Int): NewCookie {
-    return NewCookie.Builder(STATE_COOKIE)
+  /** the random part of a state (provider;nonce), if it has one we could have issued */
+  private fun nonceOf(state: String?): String? {
+    val nonce = state?.substringAfter(";", "") ?: return null
+    return if (nonce.isNotEmpty() && nonce.all { it.isLetterOrDigit() || it == '-' || it == '_' }) nonce else null
+  }
+
+  /** one cookie per login, named after its state, and __Host- prefixed whenever the cookie is Secure */
+  fun stateCookieName(nonce: String): String {
+    val name = STATE_COOKIE + "-" + nonce.take(STATE_COOKIE_NAME_CHARS)
+    return if (secureCookie()) HOST_PREFIX + name else name
+  }
+
+  private fun secureCookie() = SsoCookies.secure(redirectUrl)
+
+  private fun stateCookie(nonce: String, value: String, maxAge: Int): NewCookie {
+    return NewCookie.Builder(stateCookieName(nonce))
       .value(value)
-      .path(stateCookiePath())
+      // a __Host- cookie must have path / (and no domain); otherwise scope it to the callback's directory
+      .path(if (secureCookie()) "/" else stateCookiePath())
       .maxAge(maxAge)
       .httpOnly(true)
-      .secure(SsoCookies.secure(redirectUrl))
+      .secure(secureCookie())
       .sameSite(NewCookie.SameSite.LAX) // sent on the provider's top-level GET back to us, never on cross-site requests
       .build()
   }
 
   private fun stateCookiePath(): String {
     return try {
-      URI.create(redirectUrl!!).resolve(".").rawPath.ifEmpty { "/" }
+      URI.create(redirectUrl!!.trim().trimEnd('/')).resolve(".").rawPath.ifEmpty { "/" }
     } catch (e: Exception) {
       "/"
     }
@@ -159,6 +186,9 @@ class OauthResource @Inject constructor(
   companion object {
     private val log = LoggerFactory.getLogger(OauthResource::class.java)
     const val STATE_COOKIE = "fh-oauth-state"
+    const val HOST_PREFIX = "__Host-"
+    // enough of the state to tell two logins in one browser apart
+    const val STATE_COOKIE_NAME_CHARS = 16
     // long enough to log in at the provider, including multi-factor steps
     const val STATE_COOKIE_MAX_AGE = 600
     private val random = SecureRandom()
