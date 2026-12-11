@@ -59,6 +59,8 @@ class PersonState {
     ApplicationRoleType.APP_STRATEGY_EDIT,
     ApplicationRoleType.APP_STRATEGY_EDIT_AND_DELETE
   ];
+  // only this role lets a person delete application strategies (as the server checks)
+  final _appStrategyDeleteRoles = [ApplicationRoleType.APP_STRATEGY_EDIT_AND_DELETE];
 
   // there are also portfolio level roles for this
 
@@ -68,6 +70,10 @@ class PersonState {
 
   bool personCanEditStrategiesForApplication(String? appId) {
     return _personHasApplicationRoleInApp(appId, _appStrategyEditDeleteRoles);
+  }
+
+  bool personCanDeleteStrategiesForApplication(String? appId) {
+    return _personHasApplicationRoleInApp(appId, _appStrategyDeleteRoles);
   }
 
   bool personCanCreateFeaturesForApplication(String? appId) {

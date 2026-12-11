@@ -229,6 +229,10 @@ class ManagementRepositoryClientBloc implements Bloc {
     return personState.personCanEditStrategiesForApplication(getCurrentAid());
   }
 
+  bool get userHasAppStrategyDeleteRoleInCurrentApplication {
+    return personState.personCanDeleteStrategiesForApplication(getCurrentAid());
+  }
+
   bool get userHasFeatureCreationRoleInCurrentApplication {
     return personState.personCanCreateFeaturesForApplication(getCurrentAid());
   }

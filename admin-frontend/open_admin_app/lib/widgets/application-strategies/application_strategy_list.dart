@@ -256,7 +256,8 @@ class ApplicationStrategyDataTableSource
             // const SizedBox(
             //   width: 8.0,
             // ),
-            if (bloc.mrClient.userHasAppStrategyEditRoleInCurrentApplication)
+            // editing does not include deleting: only APP_STRATEGY_EDIT_AND_DELETE may delete
+            if (bloc.mrClient.userHasAppStrategyDeleteRoleInCurrentApplication)
               FHIconButton(
                   tooltip: AppLocalizations.of(context)!.deleteNamed(strategy.strategy.name),
                 icon: const Icon(Icons.delete),
