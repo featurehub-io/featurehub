@@ -11,6 +11,7 @@ import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
 import 'package:open_admin_app/widgets/common/fh_header.dart';
 import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/group/group_bloc.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/group/group_update_widget.dart';
@@ -325,7 +326,7 @@ class ManageGroupRouteState extends State<ManageGroupRoute> {
                 mouseCursor: SystemMouseCursors.click,
                 child: Container(
                   constraints: const BoxConstraints(maxWidth: 300),
-                  child: DropdownButton(
+                  child: FHTestId('group-selector', child: DropdownButton(
                     icon: const Padding(
                       padding: EdgeInsets.only(left: 8.0),
                       child: Icon(
@@ -353,7 +354,7 @@ class ManageGroupRouteState extends State<ManageGroupRoute> {
                       });
                     },
                     value: bloc.groupId,
-                  ),
+                  )),
                 ),
               ),
             ],
@@ -464,9 +465,10 @@ class _AddMembersDialogWidgetState extends State<AddMembersDialogWidget> {
         return const <Person>[];
       },
       onChanged: (data) {
-        for (var person in data) {
-          membersToAdd.add(person);
-        }
+        // data is everyone chosen so far, so replace the list rather than add to it (which repeated people)
+        membersToAdd
+          ..clear()
+          ..addAll(data);
       },
       // when we need to build a chip because it has been selected, this is what is used
       // it can include an image, so we should perhaps consider this?

@@ -180,10 +180,15 @@ class StreamValley {
           getCurrentPortfolioGroups();
           getCurrentPortfolioServiceAccounts();
         } else {
-          _currentPortfolioGroupsSource.add([]);
+          // group member managers manage the members of the portfolio's groups, so they need the groups too
+          if (portfolioUpdate.currentPortfolioGroupManager) {
+            getCurrentPortfolioGroups();
+          } else {
+            _currentPortfolioGroupsSource.add([]);
+            _lastPortfolioIdGroupChecked = null;
+          }
           currentPortfolioServiceAccounts = [];
           _lastPortfolioIdServiceAccountChecked = null;
-          _lastPortfolioIdGroupChecked = null;
         }
       } finally {
         _currentPortfolioListener.resume();
