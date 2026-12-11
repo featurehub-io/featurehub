@@ -25,7 +25,7 @@ class GoldenFixtureSpec extends Specification {
 
   def "the fixture has every matcher case"() {
     expect:
-      cases.size() == 8833
+      cases.size() == 9493
   }
 
   def "every matcher case of #type gives the fixture's result"() {

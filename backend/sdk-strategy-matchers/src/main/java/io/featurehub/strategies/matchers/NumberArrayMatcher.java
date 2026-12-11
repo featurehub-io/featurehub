@@ -11,12 +11,17 @@ import java.util.stream.Collectors;
 
 /**
  * matchers.NUMBER of the rollout-strategies spec. Numbers are strict (js_conversions.strict_number) and are
- * compared as doubles, so 2.50 equals 2.5 and 1.0 equals 1. A supplied value that is not a number never
- * matches, whatever the conditional; values that are not numbers are ignored. INCLUDES, EXCLUDES,
+ * compared as doubles, so 2.50 equals 2.5 and 1.0 equals 1. A supplied element that is not a number does
+ * not {@link #converts convert} and is dropped; values that are not numbers are ignored. INCLUDES, EXCLUDES,
  * STARTS_WITH, ENDS_WITH and REGEX never match: they have no meaning for a number.
  */
 public class NumberArrayMatcher implements StrategyMatcher {
   private static final Pattern STRICT_NUMBER = Pattern.compile("^[+-]?[0-9]+(\\.[0-9]+)?$");
+
+  @Override
+  public boolean converts(String suppliedValue) {
+    return number(suppliedValue) != null;
+  }
 
   @Override
   public boolean match(String suppliedValue, FeatureRolloutStrategyAttribute attr) {

@@ -11,8 +11,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * matchers.SEMANTIC_VERSION of the rollout-strategies spec. The supplied value must be a version
- * ({@link SemanticVersion#parse}) or the attribute does not match, whatever the conditional. EQUALS,
+ * matchers.SEMANTIC_VERSION of the rollout-strategies spec. A supplied element that is not a version
+ * ({@link SemanticVersion#parse}) does not {@link #converts convert} and is dropped. EQUALS,
  * NOT_EQUALS and the orderings compare it with the values that are versions, by SemVer precedence;
  * INCLUDES and EXCLUDES test it against the values that are ranges ({@link SemanticVersionRange}). Values
  * that are neither are ignored. STARTS_WITH, ENDS_WITH and REGEX never match.
@@ -28,6 +28,11 @@ public class SemanticVersionArrayMatcher implements StrategyMatcher {
    */
   static final int RANGE_CACHE_LIMIT = 1024;
   private static final Map<String, Optional<SemanticVersionRange>> rangeCache = new ConcurrentHashMap<>();
+
+  @Override
+  public boolean converts(String suppliedValue) {
+    return SemanticVersion.parse(suppliedValue) != null;
+  }
 
   @Override
   public boolean match(String suppliedValue, FeatureRolloutStrategyAttribute attr) {

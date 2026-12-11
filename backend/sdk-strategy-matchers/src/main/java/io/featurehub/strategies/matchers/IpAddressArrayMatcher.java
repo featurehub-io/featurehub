@@ -7,10 +7,26 @@ import java.util.List;
 /**
  * matchers.IP_ADDRESS of the rollout-strategies spec: IPv4 only ({@link Ip4Block}). EQUALS and INCLUDES
  * match if any value's block contains the supplied address (or block); NOT_EQUALS and EXCLUDES if none
- * does. The values are tried in order, and an invalid address or block, or an IPv6 address, met before a
- * match makes the attribute not match, whatever the conditional. Others never match.
+ * does. A supplied element that is not an IPv4 address or block (an IPv6 address included) does not
+ * {@link #converts convert} and is dropped. The values are tried in order, and an invalid block met before
+ * a match makes the attribute not match, whatever the conditional. Others never match.
  */
 public class IpAddressArrayMatcher implements StrategyMatcher {
+  /** an IPv4 address or block; an IPv6 or invalid one is dropped */
+  @Override
+  public boolean converts(String suppliedValue) {
+    if (suppliedValue == null) {
+      return false;
+    }
+
+    try {
+      new Ip4Block(suppliedValue);
+      return true;
+    } catch (IllegalArgumentException e) {
+      return false;
+    }
+  }
+
   @Override
   public boolean match(String suppliedValue, FeatureRolloutStrategyAttribute attr) {
     if (suppliedValue == null || attr.getConditional() == null) {

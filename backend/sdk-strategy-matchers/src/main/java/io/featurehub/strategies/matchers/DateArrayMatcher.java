@@ -9,6 +9,11 @@ import io.featurehub.sse.model.FeatureRolloutStrategyAttribute;
  */
 public class DateArrayMatcher implements StrategyMatcher {
   @Override
+  public boolean converts(String suppliedValue) {
+    return SuppliedDateTime.parse(suppliedValue) != null;
+  }
+
+  @Override
   public boolean match(String suppliedValue, FeatureRolloutStrategyAttribute attr) {
     String supplied = SuppliedDateTime.formatDate(SuppliedDateTime.parse(suppliedValue));
 
