@@ -44,6 +44,14 @@ class EnvironmentFeatures @JvmOverloads constructor(
 ) : FeatureValues {
   private val log: Logger = LoggerFactory.getLogger(EnvironmentFeatures::class.java)
 
+  // where deletes were up to (RecentDeletes.sequence) when this was read: a delete after that is one it may predate
+  @Volatile
+  var deletesSequence: Long = Long.MAX_VALUE
+
+  // the last remembered feature event (RecentEvents) applied to this environment
+  @Volatile
+  var appliedFeatureEvents: Long = 0
+
   // features added by a feature event rather than by an environment's feature list, and when: see keepNewerFeaturesFrom
   private val addedByEvent = ConcurrentHashMap<UUID, Instant>()
 
