@@ -5,6 +5,10 @@ import io.featurehub.sse.model.FeatureRolloutStrategyAttribute;
 public class MatcherRegistry implements MatcherRepository {
   @Override
   public StrategyMatcher findMatcher(FeatureRolloutStrategyAttribute attr) {
+    if (attr.getType() == null) { // a malformed attribute never matches, rather than failing the whole evaluation
+      return new FallthroughMatcher();
+    }
+
     switch (attr.getType()) {
       case STRING:
         return new StringArrayMatcher();
