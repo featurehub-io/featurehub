@@ -42,7 +42,7 @@ function readPlus(more: Parameters<MrApi['setGroupRoles']>[2] = {}): Parameters<
 /** The value editor of the seeded feature in the seeded environment. */
 async function openValue(page: Page, featureKey = key) {
   await page.getByTestId(`feature-value-${featureKey}-${seeded.environment.name}`).click();
-  await expect(page.getByRole('group', { name: 'Side Sheet' })).toBeVisible();
+  await expect(page.getByTestId('feature-value-editor')).toBeVisible();
 }
 
 test('a portfolio admin sees the application and portfolio settings, and can create a group', async ({ page }) => {

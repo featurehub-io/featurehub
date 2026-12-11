@@ -44,7 +44,7 @@ async function valueChanger(who: string, more: Parameters<MrApi['setGroupRoles']
  */
 async function serveOnWithStrategy(page: Page, key: string, kind: 'app' | 'portfolio', name: string) {
   await page.getByTestId(`feature-value-${key}-${seeded.environment.name}`).click();
-  await expect(page.getByRole('group', { name: 'Side Sheet' })).toBeVisible();
+  await expect(page.getByTestId('feature-value-editor')).toBeVisible();
 
   await page.getByRole('button', { name: `Show available ${kind} strategies` }).click();
   await pickFromMenu(page, page.getByRole('button', { name: 'Select strategy to add' }), name);
@@ -56,7 +56,7 @@ async function serveOnWithStrategy(page: Page, key: string, kind: 'app' | 'portf
   await expect(row.getByRole('button', { name: 'On' }).first()).toBeVisible();
 
   await page.getByTestId('feature-value-save').click();
-  await expect(page.getByRole('group', { name: 'Side Sheet' })).toHaveCount(0);
+  await expect(page.getByTestId('feature-value-editor')).toHaveCount(0);
   await idle(page);
 }
 
