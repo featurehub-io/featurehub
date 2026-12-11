@@ -27,6 +27,18 @@ class OAuth2ProviderManagerSpec extends Specification {
       manager.requestRedirectUrl("oauth2-orm") == "https://kwong-pastry.example.com/featurehub/oauth/login/oauth2-orm"
   }
 
+  def "a trailing slash on the callback url still sends the browser to the login endpoint next to it"() {
+    given:
+      System.setProperty("oauth2.redirectUrl", "https://kwong-pastry.example.com/featurehub/oauth/auth/")
+      def provider = Mock(OAuth2Provider)
+      provider.providerName() >> "oauth2-orm"
+      def providers = Stub(IterableProvider)
+      providers.forEach(_) >> { Consumer c -> c.accept(provider) }
+    expect:
+      new OAuth2ProviderManager(providers).requestRedirectUrl("oauth2-orm") ==
+        "https://kwong-pastry.example.com/featurehub/oauth/login/oauth2-orm"
+  }
+
   def "an unknown provider has no redirect url"() {
     expect:
       manager.requestRedirectUrl("oauth2-chago") == null

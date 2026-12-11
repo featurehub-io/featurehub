@@ -44,7 +44,10 @@ class OAuth2ProviderManager @Inject constructor(oAuth2Providers: IterableProvide
   override fun requestRedirectUrl(provider: String): String? {
     if (!providerMap.containsKey(provider)) return null
 
-    return URI.create(redirectUrl!!).resolve("login/" + URLEncoder.encode(provider, StandardCharsets.UTF_8)).toString()
+    // .../oauth/auth -> .../oauth/login/{provider}; a trailing slash on the callback url would otherwise resolve to
+    // .../oauth/auth/login/{provider}
+    return URI.create(redirectUrl!!.trim().trimEnd('/'))
+      .resolve("login/" + URLEncoder.encode(provider, StandardCharsets.UTF_8)).toString()
   }
 
   override fun authorizationUrl(provider: String, state: String): String? {
