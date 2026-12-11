@@ -3,6 +3,8 @@ package io.featurehub.web.security.oauth
 import io.featurehub.web.security.oauth.providers.OAuth2Provider
 import io.featurehub.web.security.oauth.providers.OAuth2ProviderDiscovery
 import io.featurehub.web.security.oauth.providers.ProviderUser
+import jakarta.ws.rs.core.Cookie
+import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.core.NewCookie
 import jakarta.ws.rs.core.Response
 import spock.lang.Specification
@@ -37,7 +39,21 @@ class OauthResourceSpec extends Specification {
   }
 
   private static NewCookie stateCookie(Response response) {
-    return response.cookies[OauthResource.STATE_COOKIE]
+    def cookies = response.cookies.values().findAll { it.name.contains(OauthResource.STATE_COOKIE) }
+    assert cookies.size() <= 1
+    return cookies ? cookies[0] : null
+  }
+
+  /** the browser's cookies on the callback: the state cookie for this nonce (as the login named it) holding value */
+  private HttpHeaders browserWith(String nonce, String value, OauthResource r = resource) {
+    def headers = Mock(HttpHeaders)
+    def cookies = [:]
+    if (nonce != null && value != null) {
+      def name = r.stateCookieName(nonce)
+      cookies[name] = new Cookie.Builder(name).value(value).build()
+    }
+    headers.getCookies() >> cookies
+    return headers
   }
 
   def "starting a login sets an HttpOnly state cookie and redirects to the provider with the same state"() {
@@ -61,8 +77,29 @@ class OauthResourceSpec extends Specification {
       cookie.httpOnly
       cookie.secure
       cookie.sameSite == NewCookie.SameSite.LAX
-      cookie.path == "/featurehub/oauth/"
       cookie.maxAge == OauthResource.STATE_COOKIE_MAX_AGE
+    and: "over https it is a __Host- cookie, which browsers only accept from this host over https, so path /"
+      cookie.name == "__Host-fh-oauth-state-" + cookie.value.substring(0, 16)
+      cookie.path == "/"
+  }
+
+  def "two logins in one browser each have their own state cookie, so the first still completes"() {
+    given:
+      def states = []
+      discovery.authorizationUrl("oauth2-orm", _) >> { String p, String s -> states << s; "https://idp.example.com/authorize?x=1" }
+    when:
+      def first = stateCookie(resource.login("oauth2-orm"))
+      def second = stateCookie(resource.login("oauth2-orm"))
+    then:
+      first.name != second.name
+    when: "the first tab's callback arrives, with both cookies in the browser"
+      def headers = Mock(HttpHeaders)
+      headers.getCookies() >> [(first.name): new Cookie.Builder(first.name).value(first.value).build(),
+                               (second.name): new Cookie.Builder(second.name).value(second.value).build()]
+      resource.token("code-from-idp", states[0], null, headers)
+    then:
+      1 * completion.initialAppSetupComplete() >> true
+      1 * discovery.getProviderFromState(states[0]) >> null // stop here: the state was accepted
   }
 
   def "each login gets a different state"() {
@@ -93,7 +130,8 @@ class OauthResourceSpec extends Specification {
       def success = Response.status(302).location(URI.create("https://kwong-pastry.example.com/"))
         .cookie(new NewCookie.Builder("bearer-token").value("tofu").build()).build()
     when:
-      def response = resource.token("code-from-idp", "oauth2-orm;nonce-sethratanapong", null, "nonce-sethratanapong")
+      def response = resource.token("code-from-idp", "oauth2-orm;nonce-sethratanapong", null,
+        browserWith("nonce-sethratanapong", "nonce-sethratanapong"))
     then:
       1 * completion.initialAppSetupComplete() >> true
       1 * discovery.getProviderFromState("oauth2-orm;nonce-sethratanapong") >> provider
@@ -107,13 +145,14 @@ class OauthResourceSpec extends Specification {
       response.location.toString() == "https://kwong-pastry.example.com/"
       response.cookies["bearer-token"].value == "tofu"
     and: "the state cookie is expired"
+      stateCookie(response).name == resource.stateCookieName("nonce-sethratanapong")
       stateCookie(response).maxAge == 0
       stateCookie(response).value == ""
   }
 
   def "a callback is refused without exchanging the code when the state is not the one this browser started"() {
     when:
-      def response = resource.token("attackers-code", state, null, cookie)
+      def response = resource.token("attackers-code", state, null, browserWith(cookieFor, cookie))
     then:
       1 * completion.initialAppSetupComplete() >> true
       0 * discovery.getProviderFromState(_)
@@ -122,20 +161,30 @@ class OauthResourceSpec extends Specification {
     and:
       response.status == 302
       response.location.toString() == "https://kwong-pastry.example.com/oauth2-failure"
-      stateCookie(response).maxAge == 0
+      stateCookie(response) == null || stateCookie(response).maxAge == 0
     where:
-      state                       | cookie
-      "oauth2-orm;nonce-ling"     | null
-      "oauth2-orm;nonce-ling"     | ""
-      "oauth2-orm;nonce-ling"     | "nonce-orm"
-      "oauth2-orm;"               | "nonce-orm"
-      "oauth2-orm"                | "oauth2-orm"
-      null                        | "nonce-ling"
+      state                       | cookieFor     | cookie
+      "oauth2-orm;nonce-ling"     | null          | null
+      "oauth2-orm;nonce-ling"     | "nonce-ling"  | ""
+      "oauth2-orm;nonce-ling"     | "nonce-ling"  | "nonce-orm"
+      "oauth2-orm;nonce-ling"     | "nonce-orm"   | "nonce-ling" // another login's cookie
+      "oauth2-orm;"               | "nonce-orm"   | "nonce-orm"
+      "oauth2-orm"                | "oauth2-orm"  | "oauth2-orm"
+      null                        | "nonce-ling"  | "nonce-ling"
+  }
+
+  def "over plain http the cookie has no __Host- prefix, so a __Host- cookie is not what is checked"() {
+    given:
+      sp("oauth2.redirectUrl", "http://localhost:8085/oauth/auth")
+      def localResource = new OauthResource(client, discovery, completion)
+    expect:
+      localResource.stateCookieName("nonce-ling-kwong-pastry") == "fh-oauth-state-nonce-ling-kwong"
+      resource.stateCookieName("nonce-ling-kwong-pastry") == "__Host-fh-oauth-state-nonce-ling-kwong"
   }
 
   def "a provider error goes to the failure page and clears the cookie"() {
     when:
-      def response = resource.token(null, "oauth2-orm;nonce-ling", "access_denied", "nonce-ling")
+      def response = resource.token(null, "oauth2-orm;nonce-ling", "access_denied", browserWith("nonce-ling", "nonce-ling"))
     then:
       0 * client.requestAccess(_, _)
       response.location.toString() == "https://kwong-pastry.example.com/oauth2-failure"
@@ -152,11 +201,21 @@ class OauthResourceSpec extends Specification {
       def cookie = stateCookie(localResource.login("oauth2-orm"))
     then:
       cookie.secure == secure
-      cookie.path == "/oauth/"
+      cookie.path == path
+      cookie.name.startsWith("__Host-") == secure
     where:
-      httpsOnly | secure
-      null      | false
-      "true"    | true
-      "false"   | false
+      httpsOnly | secure | path
+      null      | false  | "/oauth/"
+      "true"    | true   | "/"
+      "false"   | false  | "/oauth/"
+  }
+
+  def "a trailing slash on the callback url doesn't change where the state cookie is scoped"() {
+    given:
+      sp("oauth2.redirectUrl", "http://localhost:8085/oauth/auth/")
+      def localResource = new OauthResource(client, discovery, completion)
+      discovery.authorizationUrl(_, _) >> "http://localhost:8180/authorize?x=1"
+    expect:
+      stateCookie(localResource.login("oauth2-orm")).path == "/oauth/"
   }
 }
