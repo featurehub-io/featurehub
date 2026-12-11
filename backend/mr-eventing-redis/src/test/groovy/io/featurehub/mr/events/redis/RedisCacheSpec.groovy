@@ -54,18 +54,30 @@ class RedisCacheSpec extends Specification {
   }
 
   def "many feature changes for one environment collapse into one database read and one write"() {
-    given:
+    given: "one worker, kept busy by another environment until all the changes have arrived"
+      // the changes collapse while the write hasn't started yet. Relying on the debounce outlasting the loop made
+      // this fail on a loaded build machine, so hold the only worker instead.
+      System.setProperty("redis.pool-size", "1")
+      def oneWorker = new RedisCacheWriter(redis, { -> walker } as Provider<CacheWalker>)
+      def oneWorkerBroadcaster = new RedisCacheBroadcaster(oneWorker, sync)
       def envId = UUID.randomUUID()
+      def blockingEnvId = UUID.randomUUID()
+      def changesSent = new java.util.concurrent.CountDownLatch(1)
+      walker.publishableEnvironment(blockingEnvId) >> { changesSent.await(10, java.util.concurrent.TimeUnit.SECONDS); null }
     when:
+      oneWorker.scheduleEnvironment(blockingEnvId)
       50.times {
-        broadcaster.publishFeatures(new PublishFeatureValues().features([
+        oneWorkerBroadcaster.publishFeatures(new PublishFeatureValues().features([
           new PublishFeatureValue().environmentId(envId).action(PublishAction.UPDATE)
         ]))
       }
-      waitForWrites()
+      changesSent.countDown()
+      oneWorker.drain()
     then:
       1 * walker.publishableEnvironment(envId) >> env(envId)
       CacheJsonMapper.mapper.readValue(redis.get(redis.keys.environment(envId)), PublishEnvironment).environment.id == envId
+    cleanup:
+      System.clearProperty("redis.pool-size")
   }
 
   def "an environment that is no longer publishable is removed from redis"() {
