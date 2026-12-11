@@ -136,18 +136,25 @@ class AuthResource @Inject constructor(
 
   override fun resetExpiredToken(email: String, context: SecurityContext?): RegistrationUrl {
     val person = authManager.from(context)
-    if (authManager.isAnyAdmin(person)) {
-      val token = authenticationApi.resetExpiredRegistrationToken(email)
-      return RegistrationUrl()
-        .personId(person.id!!.id)
-        .registrationUrl(token)
-        .token(token)
+    if (!authManager.isAnyAdmin(person)) {
+      throw ForbiddenException()
     }
-    throw ForbiddenException()
+    // no such (active) person: nothing is renewed
+    val targetId = personApi[email, Opts.empty()]?.id?.id ?: throw NotFoundException()
+    if (!mayManage(person, targetId)) {
+      throw ForbiddenException()
+    }
+    // no token when they have already registered
+    val token = authenticationApi.resetExpiredRegistrationToken(email) ?: throw NotFoundException()
+    return RegistrationUrl()
+      .personId(targetId)
+      .registrationUrl(token)
+      .token(token)
   }
 
   override fun resetPassword(id: UUID, passwordReset: PasswordReset, context: SecurityContext?): Person {
-    if (authManager.isAnyAdmin(authManager.from(context))) {
+    val caller = authManager.from(context)
+    if (authManager.isAnyAdmin(caller) && mayManage(caller, id)) {
       return authenticationApi.resetPassword(
         id, passwordReset.password,
         authManager.from(context).id!!.id, true == passwordReset.reactivate
@@ -156,4 +163,14 @@ class AuthResource @Inject constructor(
     }
     throw ForbiddenException()
   }
+
+  /**
+   * A portfolio admin can only reset the credentials of someone whose access lies entirely within portfolios they
+   * administer: never a superuser's, and never those of someone in a group of another portfolio, or they could log in
+   * as them and take that access. Superusers can reset anyone's. An unknown target is left for the call to reject.
+   */
+  private fun mayManage(caller: Person, targetId: UUID?): Boolean =
+    authManager.isOrgAdmin(caller) || targetId == null ||
+      (!authManager.isOrgAdmin(targetId) &&
+        personApi.groupPortfolioIds(targetId).all { authManager.isPortfolioAdmin(it, caller.id!!.id) })
 }

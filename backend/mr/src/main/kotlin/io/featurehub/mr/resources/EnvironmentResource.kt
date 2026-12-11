@@ -109,8 +109,10 @@ class EnvironmentResource @Inject constructor(
       .add(FillOpts.SdkURL, holder.includeSdkUrl)
       .add(FillOpts.Details, holder.includeDetails)
 
-    if (WebhookEncryptionFeature.isWebhookDecryptionEnabled) {
-      options.add(FillOpts.DecryptWebhookDetails, holder.decryptWebhookDetails)
+    // decrypted webhook secrets are only for those who can edit the webhooks: org and portfolio admins
+    if (WebhookEncryptionFeature.isWebhookDecryptionEnabled && holder.decryptWebhookDetails == true &&
+      (authManager.isOrgAdmin(current) || authManager.isPortfolioAdminOfEnvironment(eid, current))) {
+      options.add(FillOpts.DecryptWebhookDetails)
     }
 
     val found = environmentApi[eid, options, current]
@@ -127,8 +129,15 @@ class EnvironmentResource @Inject constructor(
     securityContext: SecurityContext
   ): Environment {
     val current = authManager.from(securityContext)
+
+    // the environment changed is the one in the path, so that is the one they must be allowed to change: a body
+    // naming another environment would otherwise authorise one and change the other
+    if (environment.id != null && environment.id != eid) {
+      throw BadRequestException("The environment in the body is not the one in the path")
+    }
+
     if (authManager.isOrgAdmin(current) ||
-      authManager.isPortfolioAdminOfEnvironment(environment.id, current)
+      authManager.isPortfolioAdminOfEnvironment(eid, current)
     ) {
       val update = try {
         environmentApi.update(

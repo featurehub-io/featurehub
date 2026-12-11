@@ -1,11 +1,13 @@
 package io.featurehub.web.security.oauth.providers
 
+import cd.connect.app.config.ConfigKey
+import cd.connect.app.config.DeclaredConfigResolver
 import io.featurehub.web.security.oauth.AuthProviderInfo
 import jakarta.inject.Inject
 import org.glassfish.hk2.api.IterableProvider
+import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
-import java.util.*
 import java.util.function.Consumer
 
 data class OAuth2ProviderInfo(
@@ -15,6 +17,10 @@ data class OAuth2ProviderInfo(
 
 class OAuth2ProviderManager @Inject constructor(oAuth2Providers: IterableProvider<OAuth2Provider>) :
   OAuth2ProviderDiscovery {
+  // the callback the identity provider sends the browser back to, which is always .../oauth/auth
+  @ConfigKey("oauth2.redirectUrl")
+  protected var redirectUrl: String? = null
+
   protected var providerMap: MutableMap<String, OAuth2Provider> = HashMap()
   override fun getProvider(id: String?): OAuth2Provider? {
     return providerMap[id]
@@ -30,13 +36,28 @@ class OAuth2ProviderManager @Inject constructor(oAuth2Providers: IterableProvide
   override val providers: Collection<AuthProviderInfo>
     get() = providerMap.map { p -> OAuth2ProviderInfo(p.key, true, p.value.providerIcon()) }
 
-  override fun requestRedirectUrl(provider: String): String {
-    // TODO: store state to ensure valid callback and XSRF attacks
-    val state = URLEncoder.encode(provider + ";" + UUID.randomUUID().toString(), StandardCharsets.UTF_8)
-    return providerMap[provider]!!.requestAuthorizationUrl() + "&state=" + state
+  /**
+   * The browser is not sent straight to the identity provider: it goes to our own /oauth/login/{provider} first,
+   * which creates the state, binds it to the browser with a cookie and then redirects to the provider. That is
+   * what lets the callback reject a code it did not ask for.
+   */
+  override fun requestRedirectUrl(provider: String): String? {
+    if (!providerMap.containsKey(provider)) return null
+
+    // .../oauth/auth -> .../oauth/login/{provider}; a trailing slash on the callback url would otherwise resolve to
+    // .../oauth/auth/login/{provider}
+    return URI.create(redirectUrl!!.trim().trimEnd('/'))
+      .resolve("login/" + URLEncoder.encode(provider, StandardCharsets.UTF_8)).toString()
+  }
+
+  override fun authorizationUrl(provider: String, state: String): String? {
+    val p = providerMap[provider] ?: return null
+
+    return p.requestAuthorizationUrl() + "&state=" + URLEncoder.encode(state, StandardCharsets.UTF_8)
   }
 
   init {
+    DeclaredConfigResolver.resolve(this)
     oAuth2Providers.forEach(Consumer { p: OAuth2Provider -> providerMap[p.providerName()] = p })
   }
 }

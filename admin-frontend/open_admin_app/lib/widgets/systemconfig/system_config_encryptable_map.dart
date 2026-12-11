@@ -87,7 +87,9 @@ class _SystemConfigDataSource extends DataGridSource {
     _encryptedKey = '$systemConfigKey.encrypt';
     encryptedRows = sourceData[_encryptedKey]
             ?.split(',')
+            .map((k) => k.trim())
             .whereNot((k) => k.isEmpty)
+            .toSet()
             .toList() ??
         [];
 

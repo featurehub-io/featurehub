@@ -1,28 +1,29 @@
 package io.featurehub.mr.dacha2.rest
 
-import cd.connect.app.config.ConfigKey
-import cd.connect.app.config.DeclaredConfigResolver
 import cd.connect.openapi.support.ApiResponse
 import io.featurehub.dacha2.api.Dacha2Service
 import io.featurehub.dacha2.api.Dacha2ServiceClient
+import io.featurehub.mr.dacha2.Dacha2Feature
 import io.featurehub.mr.events.dacha2.CacheApi
 import io.featurehub.mr.model.Dacha2Environment
 import io.featurehub.mr.model.Dacha2ServiceAccount
 import jakarta.inject.Inject
 import jakarta.ws.rs.ForbiddenException
 import jakarta.ws.rs.NotFoundException
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.util.*
 
 /**
- * we implement the Dacha2ServiceClient so the dacha2 service can bind to it when we merge it into the party-server
+ * MR's API that a standalone Dacha2 calls to fill its cache. If any keys are given, every call must carry one of them.
  */
-class Dacha2Resource @Inject constructor(private val cacheApi: CacheApi) : Dacha2Service {
-  @ConfigKey("mr.dacha2.api-keys")
-  var apiKeys: List<String> = emptyList()
+class Dacha2Resource(private val cacheApi: CacheApi, apiKeys: List<String>) : Dacha2Service {
+  @Inject
+  constructor(cacheApi: CacheApi) : this(cacheApi, Dacha2Feature.configuredApiKeys())
 
-  init {
-    DeclaredConfigResolver.resolve(this)
-  }
+  // blank keys don't count, whoever constructs this, so a blank key can never be matched by an empty header
+  private val apiKeys: List<ByteArray> = apiKeys.map { it.trim() }.filter { it.isNotEmpty() }
+    .map { it.toByteArray(StandardCharsets.UTF_8) }
 
   override fun getEnvironment(id: UUID, key: String?): Dacha2Environment {
     checkKey(key)
@@ -41,18 +42,33 @@ class Dacha2Resource @Inject constructor(private val cacheApi: CacheApi) : Dacha
   }
 
   private fun checkKey(key: String?) {
-    // is this API protected by an API Key - typically only used when it is exposed on the public internet
-    if (apiKeys.isNotEmpty() && key != null && !apiKeys.contains(key)) {
+    // with keys configured this API is on the public interface, so a key is required: leaving the header out must not
+    // get around the check. Without keys it is only ever mounted on the internal port (see Dacha2Feature).
+    if (apiKeys.isEmpty()) {
+      return
+    }
+
+    if (key == null) {
+      throw ForbiddenException()
+    }
+
+    val supplied = key.toByteArray(StandardCharsets.UTF_8)
+
+    // compare against every key in constant time so the response time doesn't give away how much of a key matched
+    var matched = false
+    apiKeys.forEach { if (MessageDigest.isEqual(it, supplied)) matched = true }
+
+    if (!matched) {
       throw ForbiddenException()
     }
   }
 }
 
+/**
+ * For party-server, where Dacha2 runs in the same process as MR: Dacha2 binds this as its client and so reads MR's
+ * cache directly, without going through the REST API.
+ */
 class Dacha2ProxyClient @Inject constructor(private val cacheApi: CacheApi) : Dacha2ServiceClient {
-  init {
-    DeclaredConfigResolver.resolve(this)
-  }
-
   override fun getEnvironment(id: UUID, key: String?): Dacha2Environment {
     val env = cacheApi.getEnvironment(id) ?: throw NotFoundException()
 

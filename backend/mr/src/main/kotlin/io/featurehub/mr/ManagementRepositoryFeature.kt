@@ -9,7 +9,6 @@ import io.featurehub.messaging.InternalDeliveryFeature
 import io.featurehub.mr.api.*
 import io.featurehub.mr.resources.FeatureFilterResource
 import io.featurehub.mr.auth.*
-import io.featurehub.mr.dacha2.Dacha2Feature
 import io.featurehub.mr.events.EventingFeature
 import io.featurehub.mr.resources.*
 import io.featurehub.mr.resources.oauth2.OAuth2MRAdapter
@@ -54,7 +53,6 @@ class ManagementRepositoryFeature : Feature {
       CorsFilter::class.java,
       CacheControlFilter::class.java,  //      ConstraintExceptionHandler.class,
       AuthApplicationEventListener::class.java,
-      Dacha2Feature::class.java,
       OAuth2Feature::class.java,
       SamlEnvironmentalFeature::class.java,
       AuthProvidersFeature::class.java,
@@ -65,10 +63,9 @@ class ManagementRepositoryFeature : Feature {
       context.register(CacheServiceDelegator::class.java)
     }
 
-    // only mount the dacha2 endpoints on the public API if the keys exist to protect it.
-    if (Dacha2Feature.dacha2ApiKeysExist()) {
-      context.register(Dacha2Feature::class.java)
-    }
+    // MR's Dacha2 API (Dacha2Feature) is deliberately not registered here: this feature is shared with
+    // party-server, whose Dacha2 reads MR in-process and must not have the API mounted on any port. Standalone MR
+    // (io.featurehub.Application) mounts it itself, on the main port only when mr.dacha2.api-keys protects it.
 
     context.register(CommonDbFeature::class.java)
     context.register(ApiToSqlApiBinder::class.java)
