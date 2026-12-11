@@ -79,6 +79,12 @@ Name ids for what the control is in FeatureHub's terms, not where it sits, so th
 * `portfolio-selector`, `application-selector`
 * `sa-permissions-service-account`, `sa-permission-{environment name}-{READ|LOCK|UNLOCK|CHANGE_VALUE|EXTENDED_DATA}`,
   `sa-permissions-update`, `sa-permissions-cancel`
+* `group-permissions-group`, `group-permission-{environment name}-{role}`, `group-permissions-feature-role`,
+  `group-permissions-strategy-role`, `group-permissions-update`, `group-permissions-cancel`
+* `feature-value-{feature key}-{environment name}` (the cell in the features table), and in the value editor
+  `feature-value-{boolean|string|number}`, `feature-value-retired`, `feature-value-save`, `feature-value-cancel`
+
+For the current list, `git grep "FHTestId("`.
 
 Put an `FHTestId` around a single control, not around a group of them. It merges what is inside into one element.
 
