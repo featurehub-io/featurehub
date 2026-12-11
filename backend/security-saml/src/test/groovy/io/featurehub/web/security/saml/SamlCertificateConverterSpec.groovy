@@ -32,6 +32,8 @@ class SamlCertificateConverterSpec extends Specification {
     '5NRLaA58ANc+KXoRYrC3QwZrhNOI1ZAXGlDt1S9ZOqlJDT4qdIMZ2tJbEmaDOoIcxq4igMO/zuRUTeCmGDpg4No3MkrRlgH6mQHw' +
     '1QtJN/E59Ek9z+1cxSXKlyZH'
 
+  // a throwaway RSA key generated only for this test, matching CURRENT_CERT. It protects nothing and is not a
+  // leaked secret.
   static final String PRIVATE_KEY = 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC8fsXn8FKgTm5Stqloc1AdsSA8A1q/3fCrDf1PHApUVhmJZ0ur' +
     '1C33HjgIqHqg3mZRe5huAasmDiYEAtTICq7pgkorZRgDn9zw2P1WuswDmUngPZraW1cP4UvhGdn1jmC5F4AwhVdpOzOdxn91MsgJ' +
     'yPUqe4y+vz4IGgV3Bm+rOa8ORwxTLS/zo7zE6oC+yKdGF7EvNDNtpzmaocgwP89aSNMOEfk5+vkderfdcK2iRtTTJLs1jNcGhHi2' +
