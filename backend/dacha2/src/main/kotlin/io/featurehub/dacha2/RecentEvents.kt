@@ -33,7 +33,8 @@ import java.util.concurrent.atomic.AtomicLong
 class RecentEvents @JvmOverloads constructor(
   private val windowSeconds: Long = RecentDeletes.windowSeconds(),
   private val newFeatureWindowSeconds: Long = EnvironmentFeatures.newFeatureWindowSeconds,
-  private val clock: Clock = Clock.systemUTC()
+  private val clock: Clock = Clock.systemUTC(),
+  maximumEnvironments: Long = MAXIMUM_ENVIRONMENTS
 ) {
   private val ticker = object : Ticker() {
     override fun read(): Long = TimeUnit.MILLISECONDS.toNanos(clock.millis())
@@ -48,7 +49,7 @@ class RecentEvents @JvmOverloads constructor(
   // compute() (in featureEvent) counts as a write, so an environment's history lasts the window from its last event;
   // EnvironmentFeatureEvents drops each event older than the window itself
   private val featureEvents: Cache<UUID, EnvironmentFeatureEvents> = CacheBuilder.newBuilder().ticker(ticker)
-    .expireAfterWrite(windowSeconds, TimeUnit.SECONDS).maximumSize(MAXIMUM_ENVIRONMENTS).build()
+    .expireAfterWrite(windowSeconds, TimeUnit.SECONDS).maximumSize(maximumEnvironments).build()
 
   private val sequence = AtomicLong()
 
@@ -92,12 +93,14 @@ class RecentEvents @JvmOverloads constructor(
    */
   fun sequence(): Long = sequence.get()
 
-  /** remembers a feature event for its environment */
-  fun featureEvent(event: PublishFeatureValue) {
-    if (event.action == PublishAction.EMPTY) return
+  /** remembers a feature event for its environment, and returns its sequence (0 for an EMPTY event, not remembered) */
+  fun featureEvent(event: PublishFeatureValue): Long {
+    if (event.action == PublishAction.EMPTY) return 0
+    val seq = sequence.incrementAndGet()
     featureEvents.asMap().compute(event.environmentId) { _, existing ->
-      (existing ?: EnvironmentFeatureEvents()).also { it.record(sequence.incrementAndGet(), clock.millis(), event) }
+      (existing ?: EnvironmentFeatureEvents()).also { it.record(seq, clock.millis(), event) }
     }
+    return seq
   }
 
   /** the sequence of the last feature event remembered for this environment, 0 if none */

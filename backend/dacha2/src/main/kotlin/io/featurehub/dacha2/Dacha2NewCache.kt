@@ -50,7 +50,10 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
 
   private var cacheStreamedUpdates: Boolean = FallbackPropertyConfig.getConfig("dacha2.cache.all-updates") != "false"
   protected val recentDeletes = RecentDeletes()
-  protected val recentEvents = RecentEvents()
+  // environments can see feature events without being cached, so at least as many as the environment cache holds
+  protected val recentEvents = RecentEvents(maximumEnvironments = FallbackPropertyConfig.getConfig(
+    "dacha2.cache.recent-events.environments")?.trim()?.toLongOrNull()?.takeIf { it > 0 }
+    ?: maxOf(maximumEnvironments, RecentEvents.MAXIMUM_ENVIRONMENTS))
 
   // a service account loaded from MR (this instance, not an equal one) -> RecentDeletes.sequence when it was read
   private val serviceAccountDeletesSequence: com.google.common.cache.Cache<CacheServiceAccount, Long> =
@@ -194,26 +197,18 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
 
     val comboKey = permCacheKey(eId, apiKey)
     try {
+      // resolved before the permissions cache is touched: this can change the api key cache, whose removal listener
+      // invalidates permissions, and that must not happen inside the permissions cache's own loader
+      val serviceAccount = currentServiceAccount(apiKey) ?: return null
+      fillServiceAccountCache(apiKey, serviceAccount)
+
       var perms = permsCache.get(comboKey) {
-        try {
-          val serviceAccount = currentServiceAccount(apiKey) ?: throw InvalidKeyException()
-          fillServiceAccountCache(apiKey, serviceAccount)
-          val result = serviceAccount.permissions.find { it.environmentId == eId }
-          if (result == null) {
-            log.trace("Unable to find environment id {} in serviceAccount", serviceAccount)
-            throw InvalidKeyException()
-          }
-          result
-        } catch (e: Exception) {
-          if (log.isTraceEnabled) {
-            log.trace("failed to get service account permission {}/{}", eId, apiKey, e)
-          }
+        serviceAccount.permissions.find { it.environmentId == eId } ?: run {
+          log.trace("Unable to find environment id {} in serviceAccount", serviceAccount)
+          // the loader can't return null (Guava doesn't allow it), so say there is no such key
           throw InvalidKeyException()
         }
       }
-
-      val serviceAccount = currentServiceAccount(apiKey) ?: return null
-      fillServiceAccountCache(apiKey, serviceAccount)
 
       // the permissions must be the service account's own: ones worked out from an older version of it while it was
       // being replaced can be left behind in the permissions cache
@@ -550,10 +545,14 @@ open class Dacha2NewCacheImpl @Inject constructor(private val mrDacha2Api: Dacha
     if (feature.action == PublishAction.DELETE) {
       recentDeletes.featureDeleted(feature.environmentId, newFeature.id, newFeature.version)
     }
-    recentEvents.featureEvent(feature)
+    val caughtUpTo = recentEvents.latestFeatureEvent(feature.environmentId)
+    val sequence = recentEvents.featureEvent(feature)
 
     environmentCache.getIfPresent(feature.environmentId)?.let { ef ->
       applyFeatureEvent(feature, ef)
+      // every event for this environment is remembered under its lock, as here, so if it had already caught up it
+      // has now seen this one too, and a read doesn't need to replay it
+      if (ef.appliedFeatureEvents >= caughtUpTo && sequence > ef.appliedFeatureEvents) ef.appliedFeatureEvents = sequence
     } ?: log.debug("received update for feature {} of uncached environment {}", newFeature.key, feature.environmentId)
   }
 
