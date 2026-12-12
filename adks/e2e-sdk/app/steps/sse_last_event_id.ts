@@ -5,7 +5,7 @@ import waitForExpect from 'wait-for-expect';
 import {Readable} from 'stream';
 import {SdkWorld} from '../support/world';
 import {logger} from '../support/logging';
-import {supportsSSE} from '../support/discovery';
+import {BackendDiscovery} from '../support/discovery';
 
 /** one server sent event as the SDK would see it */
 interface SseEvent {
@@ -24,10 +24,14 @@ class SseConnection {
   private readonly controller = new AbortController();
   private buffer = '';
 
-  private constructor(public readonly url: string) {}
+  constructor(public readonly url: string) {}
 
-  static async open(url: string, lastEventId?: string): Promise<SseConnection> {
-    const connection = new SseConnection(url);
+  /**
+   * Connects and waits for the response headers. The caller keeps the connection before awaiting this, so a step that
+   * times out while Edge has not answered still leaves something for the After hook to close.
+   */
+  async connect(lastEventId?: string): Promise<void> {
+    const url = this.url;
     const headers: Record<string, string> = {'Accept': 'text/event-stream'};
     if (lastEventId) {
       headers['Last-Event-ID'] = lastEventId;
@@ -36,7 +40,7 @@ class SseConnection {
     const response = await axios.get(url, {
       headers,
       responseType: 'stream',
-      signal: connection.controller.signal,
+      signal: this.controller.signal,
       validateStatus: () => true,
     });
 
@@ -48,11 +52,9 @@ class SseConnection {
       expect(response.status, `the SSE connection to ${url} failed`).to.eq(200);
     }
 
-    stream.on('data', (chunk: Buffer) => connection.received(chunk.toString('utf8')));
-    stream.on('end', () => connection.ended = true);
-    stream.on('error', () => connection.ended = true);
-
-    return connection;
+    stream.on('data', (chunk: Buffer) => this.received(chunk.toString('utf8')));
+    stream.on('end', () => this.ended = true);
+    stream.on('error', () => this.ended = true);
   }
 
   private received(text: string) {
@@ -111,6 +113,15 @@ function openConnection(world: SdkWorld): SseConnection {
   return connection;
 }
 
+/** closes any connection the scenario has open, and opens a new one it keeps even while it is still connecting */
+async function reconnect(state: SseState, url: string, lastEventId?: string): Promise<SseConnection> {
+  state.connection?.close();
+  const connection = new SseConnection(url);
+  state.connection = connection;
+  await connection.connect(lastEventId);
+  return connection;
+}
+
 function streamUrl(world: SdkWorld, sdkVersion?: string): string {
   // a client evaluated key: SSE does not take server evaluated keys everywhere
   const sdkUrl = world.serviceAccountPermission.sdkUrlClientEval;
@@ -128,9 +139,10 @@ function featuresEventWithTheSavedValue(world: SdkWorld, connection: SseConnecti
   });
 }
 
-// a REST only Edge has no SSE
+// a REST only Edge has no SSE. Discovery knows which Edge it found even when the backend is remote, so ask it rather
+// than supportsSSE(), which assumes every remote backend streams.
 Before({tags: '@needs-sse'}, function () {
-  return supportsSSE() ? undefined : 'skipped';
+  return BackendDiscovery.supportsSSE ? undefined : 'skipped';
 });
 
 // a failed step must not leave the stream open
@@ -146,20 +158,25 @@ When('I open the SSE feature stream with no sdk version', async function () {
   // the new environment and the value just set take a moment to reach the cache: until then Edge says it doesn't
   // know the key, or sends an older set of features, so reconnect until the full set has what MR saved
   await waitForExpect(async () => {
-    state.connection?.close();
-    state.connection = await SseConnection.open(streamUrl(world));
+    const connection = await reconnect(state, streamUrl(world));
     await waitForExpect(() => {
-      expect(featuresEventWithTheSavedValue(world, state.connection, saved.version)).to.not.be.undefined;
+      expect(featuresEventWithTheSavedValue(world, connection, saved.version)).to.not.be.undefined;
     }, 3000, 200);
   }, 20000, 500);
 });
 
-When('I open the SSE feature stream with sdk version {string} and the last event id', async function (sdkVersion: string) {
-  const world = this as SdkWorld;
+async function reconnectWithLastEventId(world: SdkWorld, sdkVersion?: string) {
   const state = sseState(world);
   expect(state.lastEventId, 'there is no last event id to send').to.not.be.undefined;
-  state.connection?.close();
-  state.connection = await SseConnection.open(streamUrl(world, sdkVersion), state.lastEventId);
+  await reconnect(state, streamUrl(world, sdkVersion), state.lastEventId);
+}
+
+When('I open the SSE feature stream with no sdk version and the last event id', async function () {
+  await reconnectWithLastEventId(this as SdkWorld);
+});
+
+When('I open the SSE feature stream with sdk version {string} and the last event id', async function (sdkVersion: string) {
+  await reconnectWithLastEventId(this as SdkWorld, sdkVersion);
 });
 
 Then('the SSE stream sends all of the features, with the feature value {word}', async function (value: string) {
