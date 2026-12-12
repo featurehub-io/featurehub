@@ -164,6 +164,3 @@ export function edgeHost() {
   return process.env.FEATUREHUB_EDGE_URL || BackendDiscovery.edgeUrl;
 }
 
-export function supportsSSE() {
-  return (process.env.REMOTE_BACKEND || process.env.FEATUREHUB_BASE_URL) ? true : BackendDiscovery.supportsSSE;
-}
