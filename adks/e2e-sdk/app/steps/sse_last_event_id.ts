@@ -47,6 +47,12 @@ class SseConnection {
     logger.info(`sse ${url} (last-event-id ${lastEventId}) -> ${response.status}`);
     const stream = response.data as Readable;
 
+    // closed while Edge was still answering: the scenario has moved on, so drop the stream rather than keep it open
+    if (this.controller.signal.aborted) {
+      stream.destroy();
+      throw new Error(`the SSE connection to ${url} was closed while it was connecting`);
+    }
+
     if (response.status !== 200) {
       stream.destroy();
       expect(response.status, `the SSE connection to ${url} failed`).to.eq(200);
@@ -93,10 +99,14 @@ class SseConnection {
   }
 }
 
-/** what the scenario carries between steps: the open connection, and the id of the last full set of features */
+/**
+ * what the scenario carries between steps: the open connection, the id of the last full set of features, and whether
+ * the scenario has finished
+ */
 interface SseState {
   connection?: SseConnection;
   lastEventId?: string;
+  finished?: boolean;
 }
 
 function sseState(world: SdkWorld): SseState {
@@ -115,6 +125,10 @@ function openConnection(world: SdkWorld): SseConnection {
 
 /** closes any connection the scenario has open, and opens a new one it keeps even while it is still connecting */
 async function reconnect(state: SseState, url: string, lastEventId?: string): Promise<SseConnection> {
+  // a step that timed out keeps its retry loop running after After: it must not open a connection nothing will close
+  if (state.finished) {
+    throw new Error('the scenario has finished, not opening another SSE connection');
+  }
   state.connection?.close();
   const connection = new SseConnection(url);
   state.connection = connection;
@@ -139,15 +153,16 @@ function featuresEventWithTheSavedValue(world: SdkWorld, connection: SseConnecti
   });
 }
 
-// a REST only Edge has no SSE. Discovery knows which Edge it found even when the backend is remote, so ask it rather
-// than supportsSSE(), which assumes every remote backend streams.
+// a REST only Edge has no SSE. Discovery knows which Edge it found, even when the backend is remote.
 Before({tags: '@needs-sse'}, function () {
   return BackendDiscovery.supportsSSE ? undefined : 'skipped';
 });
 
-// a failed step must not leave the stream open
+// a failed step must not leave the stream open, nor let a retry still running open another
 After(function () {
-  sseState(this as SdkWorld).connection?.close();
+  const state = sseState(this as SdkWorld);
+  state.finished = true;
+  state.connection?.close();
 });
 
 When('I open the SSE feature stream with no sdk version', async function () {
