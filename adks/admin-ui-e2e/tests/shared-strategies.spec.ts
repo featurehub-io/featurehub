@@ -196,6 +196,34 @@ for (const kind of ['application', 'portfolio'] as const) {
     await expect(page.getByRole('button', { name: `Delete ${strategy.name}` })).toHaveCount(0);
   });
 
+  test(`someone who can edit ${kind} strategies renames one, and its rule is kept`, async ({ page }) => {
+    const strategy = await seedStrategy();
+    const newName = `Kanom ${kind} ${uniqueSuffix()}`;
+    const person = await valueChanger(`${kind} strategy renamer`, kind === 'application'
+      ? { applicationId: seeded.application.id, application: ['APP_STRATEGY_EDIT'] }
+      : { portfolio: ['PORTFOLIO_STRATEGY_EDIT'] });
+
+    await signIn(page, person);
+    await idle(page);
+    await openStrategies(page);
+
+    await page.getByRole('button', { name: `Edit ${strategy.name}` }).click();
+    const name = page.getByRole('textbox', { name: 'Split strategy name' });
+    await expect(name).toHaveValue(strategy.name);
+    await typeInto(page, name, newName);
+    await page.getByRole('button', { name: 'Update', exact: true }).click();
+
+    await expect(page.getByRole('row', { name: new RegExp(`^${newName} `) })).toBeVisible();
+    await expect.poll(strategyNames).toContain(newName);
+    const strategies = kind === 'application'
+      ? await mr.applicationStrategies(seeded.application.id)
+      : await mr.portfolioStrategies(seeded.portfolio.id);
+    const renamed = strategies.find(s => s.strategy.id === strategy.id)!.strategy;
+    expect(renamed.name).toBe(newName);
+    expect(renamed.attributes.map(a => [a.fieldName, a.values])).toEqual(kind === 'application'
+      ? [['country', ['thailand']]] : [['brand', ['Always Wonder']]]);
+  });
+
   test(`someone who can edit and delete ${kind} strategies deletes one`, async ({ page }) => {
     const strategy = await seedStrategy();
     const person = await valueChanger(`${kind} strategy deleter`, kind === 'application'

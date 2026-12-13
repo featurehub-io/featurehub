@@ -1,4 +1,4 @@
-import { APIRequestContext, expect, request } from '@playwright/test';
+import { APIRequestContext, APIResponse, expect, request } from '@playwright/test';
 
 /**
  * Seeds data straight through the MR API, so a test starts from a known state and only drives the UI for what it is
@@ -54,9 +54,31 @@ export class MrApi {
     expect(response.status(), `cannot log in or set up ${superuser.email}: ${await response.text()}`).toBe(200);
     const { accessToken } = await response.json();
     await anonymous.dispose();
+    return MrApi.withToken(baseURL, accessToken);
+  }
+
+  /**
+   * The MR API as [person], who must already be registered: for checking that the server itself refuses what the
+   * Admin UI does not offer them. Use [send] to see the status of a call they should not be allowed to make.
+   */
+  static async connectAs(baseURL: string, person: { email: string; password: string }): Promise<MrApi> {
+    const anonymous = await request.newContext({ baseURL });
+    const response = await anonymous.post('/mr-api/login', { data: { email: person.email, password: person.password } });
+    expect(response.status(), `cannot log in as ${person.email}: ${await response.text()}`).toBe(200);
+    const { accessToken } = await response.json();
+    await anonymous.dispose();
+    return MrApi.withToken(baseURL, accessToken);
+  }
+
+  private static async withToken(baseURL: string, accessToken: string): Promise<MrApi> {
     return new MrApi(await request.newContext({
       baseURL, extraHTTPHeaders: { Authorization: `Bearer ${accessToken}` },
     }), baseURL);
+  }
+
+  /** Makes any call to the MR API ([path] is after /mr-api) and gives back the response, whatever its status. */
+  async send(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, data?: object): Promise<APIResponse> {
+    return this.api.fetch(`/mr-api${path}`, { method, data });
   }
 
   private async post(path: string, data: object): Promise<any> {
@@ -110,6 +132,13 @@ export class MrApi {
     return Object.fromEntries((group.environmentRoles ?? []).map((r: any) => [r.environmentId, r.roles ?? []]));
   }
 
+  /** A new environment in [applicationId], after the ones it has. */
+  async createEnvironment(applicationId: string, name: string): Promise<{ id: string; name: string }> {
+    const environment = await this.post(`/application/${applicationId}/environment`, { name, description: name });
+    return { id: environment.id, name: environment.name };
+  }
+
+  /** The environments of [applicationId], in the order the Admin UI shows them. */
   async environments(applicationId: string): Promise<Array<{ id: string; name: string }>> {
     return this.get(`/application/${applicationId}/environment`);
   }
@@ -153,12 +182,21 @@ export class MrApi {
     return this.get(`/application/${applicationId}/features/${key}`);
   }
 
-  /** Sets a feature's value in an environment as the superuser: here, to unlock it so others can change it. */
-  async unlockFeatureValue(environmentId: string, key: string) {
-    const current = await this.featureValue(environmentId, key);
+  /**
+   * Changes a feature's value in an environment as the superuser: [changes] go over what it has now, e.g.
+   * { locked: false } to unlock it so others can change it. A value that has never been set starts empty and unlocked.
+   */
+  async setFeatureValue(environmentId: string, key: string, changes: object) {
+    const existing = await this.send('GET', `/features/${environmentId}/feature/${key}`);
+    const current = existing.status() === 404 ? { locked: false } : await existing.json();
     const response = await this.api.put(`/mr-api/features/${environmentId}/feature/${key}`,
-      { data: { ...current, key, locked: false } });
+      { data: { ...current, key, ...changes } });
     expect(response.ok(), `PUT feature value ${key}: ${response.status()} ${await response.text()}`).toBeTruthy();
+  }
+
+  /** Unlocks a feature's value in an environment as the superuser, so others can change it. */
+  async unlockFeatureValue(environmentId: string, key: string) {
+    await this.setFeatureValue(environmentId, key, { locked: false });
   }
 
   /** The group that makes its members admins of [portfolioId], which FeatureHub creates with the portfolio. */
@@ -219,6 +257,32 @@ export class MrApi {
     expect(response.ok(), `register ${email}: ${response.status()} ${await response.text()}`).toBeTruthy();
     await anonymous.dispose();
     return { id: registration.personId, name, email, password };
+  }
+
+  /** The service accounts of [portfolioId]. */
+  async serviceAccounts(portfolioId: string): Promise<Array<{ id: string; name: string; description?: string }>> {
+    return this.get(`/portfolio/${portfolioId}/service-account`);
+  }
+
+  /** Gives [serviceAccountId] exactly [permissions] in [environmentId]. */
+  async setServiceAccountPermissions(portfolioId: string, serviceAccountId: string, environmentId: string,
+                                     permissions: Array<'READ' | 'LOCK' | 'UNLOCK' | 'CHANGE_VALUE'>) {
+    const serviceAccount = await this.get(`/service-account/${serviceAccountId}?includePermissions=true`);
+    const response = await this.api.put(`/mr-api/portfolio/${portfolioId}/service-account`, {
+      data: { ...serviceAccount, permissions: [{ environmentId, permissions }] },
+    });
+    expect(response.ok(), `PUT service account ${serviceAccountId}: ${response.status()} ${await response.text()}`)
+      .toBeTruthy();
+  }
+
+  /** The feature groups of [applicationId], by name. */
+  async featureGroupNames(applicationId: string): Promise<string[]> {
+    return ((await this.get(`/application/${applicationId}/feature-groups`)).featureGroups ?? []).map((g: any) => g.name);
+  }
+
+  /** The feature filters of [portfolioId], by name. */
+  async featureFilterNames(portfolioId: string): Promise<string[]> {
+    return ((await this.get(`/portfolio/${portfolioId}/feature-filter`)).filters ?? []).map((f: any) => f.name);
   }
 
   async dispose() {
