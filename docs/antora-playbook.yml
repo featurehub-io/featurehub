@@ -36,6 +36,7 @@ content:
         - v1.9.4
         - v1.10.0
         - v1.10.1
+        - v1.11.0
       start_path: docs
     - url: https://github.com/featurehub-io/featurehub-saas-docs
       branches:
