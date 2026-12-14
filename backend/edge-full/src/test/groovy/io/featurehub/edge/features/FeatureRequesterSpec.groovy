@@ -73,4 +73,61 @@ class FeatureRequesterSpec extends Specification {
       result.collect({ it.environment }) == envs
 
   }
+
+  def "if Dacha never answers, the caller gives up and is told Dacha is not ready rather than waiting forever"() {
+    given: "an orchestrator whose requests never complete"
+      def orch = new DachaRequestOrchestrator(Mock(FeatureTransformer), Mock(DachaClientServiceRegistry), Mock(EdgeConcurrentRequestPool)) {
+        @Override
+        protected long getMaxWaitMs() { 50 }
+
+        @Override
+        protected FeatureRequester createInflightRequest(@NotNull KeyParts key) {
+          return inflightRequest
+        }
+      }
+    and: "two keys"
+      def keys = [new KeyParts("default", UUID.randomUUID(), "chago"), new KeyParts("default", UUID.randomUUID(), "fiona")]
+    when:
+      def result = orch.request(keys, new ClientContext(false), new EtagStructureHolder([:], "", false))
+    then: "there is one not-ready answer per key"
+      result.collect { it.success } == [FeatureRequestSuccess.DACHA_NOT_READY, FeatureRequestSuccess.DACHA_NOT_READY]
+      result.collect { it.key } == keys
+      result.collect { it.environment.id } == keys.collect { it.environmentId }
+  }
+
+  def "a requester that timed out is forgotten so the next caller starts a fresh request"() {
+    given: "an orchestrator whose requests never complete, counting the requesters it makes"
+      def requesters = [Mock(FeatureRequester), Mock(FeatureRequester), Mock(FeatureRequester)]
+      def made = []
+      def orch = new DachaRequestOrchestrator(Mock(FeatureTransformer), Mock(DachaClientServiceRegistry), Mock(EdgeConcurrentRequestPool)) {
+        @Override
+        protected long getMaxWaitMs() { 50 }
+
+        @Override
+        protected FeatureRequester createInflightRequest(@NotNull KeyParts key) {
+          def requester = requesters[made.size()]
+          made << requester
+          return requester
+        }
+      }
+      def keys = [new KeyParts("default", UUID.randomUUID(), "always-wonder")]
+      def context = new ClientContext(false)
+      def etags = new EtagStructureHolder([:], "", false)
+    when: "two callers in turn both time out"
+      orch.request(keys, context, etags)
+      orch.request(keys, context, etags)
+    then: "each got its own requester rather than the second waiting on the stuck one"
+      made.size() == 2
+    when: "the second requester is current again"
+      def getMapField = DachaRequestOrchestrator.getDeclaredField("getMap")
+      getMapField.accessible = true
+      ((Map<KeyParts, FeatureRequester>) getMapField.get(orch)).put(keys[0], made[1])
+    and: "the first, stuck requester finally completes"
+      made[0].getKey() >> keys[0]
+      orch.requestForKeyComplete(made[0])
+    and: "a third caller arrives"
+      orch.request(keys, context, etags)
+    then: "the late completion did not remove the second requester"
+      made.size() == 2
+  }
 }

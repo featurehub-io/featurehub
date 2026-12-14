@@ -24,6 +24,20 @@ interface WebhookEncryptionService {
   fun filterEncryptedSource(source: Map<String, String>): Map<String, String>
 
   /**
+   * As [filterEncryptedSource], and each secret is shown as the placeholder. A secret is normally stored as the
+   * placeholder already, but one stored before it was encrypted is held in plain text, and must not be shown.
+   */
+  fun filterEncryptedSourceAndMaskSecrets(source: Map<String, String>): Map<String, String> {
+    val result = filterEncryptedSource(source).toMutableMap()
+    getAllKeysEnabledForEncryption(source).forEach { key ->
+      if (result.containsKey(key)) {
+        result[key] = ENCRYPTEDTEXT
+      }
+    }
+    return result
+  }
+
+  /**
    * This is used by the outgoing webhook to remove all encryption related content, including
    * .salt, .encrypted and .encrypt fields
    */
@@ -38,6 +52,30 @@ interface WebhookEncryptionService {
   fun filterAndReplaceWithPlaceholder(source: Map<String, String>): MutableMap<String, String>
 
   fun getAllKeysEnabledForEncryption(source: Map<String, String>): List<String>
+
+  /**
+   * The admin UI is given ENCRYPTEDTEXT in place of each secret, and sends it back as it is when the secret wasn't
+   * changed. This returns [incoming] with each such placeholder replaced by what is [stored] for it: the stored
+   * value, salt and encrypted text. (A value stored before it was encrypted is then encrypted when this is saved.) A
+   * placeholder for something that isn't stored is dropped, so the placeholder itself is never saved as the secret.
+   */
+  fun keepUnchangedSecrets(stored: Map<String, String>?, incoming: Map<String, String>): Map<String, String> {
+    val result = incoming.toMutableMap()
+
+    getAllKeysEnabledForEncryption(incoming).forEach { key ->
+      if (incoming[key] == ENCRYPTEDTEXT) {
+        result.remove(key)
+        stored?.get(key)?.let { result[key] = it }
+        listOf("$key.salt", "$key.encrypted").forEach { field ->
+          result.remove(field)
+          stored?.get(field)?.let { result[field] = it }
+        }
+      }
+    }
+
+    return result
+  }
+
   fun decrypt(source: Map<String, String>): Map<String, String>
   fun decryptAndStripEncrypted(source: Map<String, String>): Map<String, String>
 
@@ -92,7 +130,7 @@ class WebhookEncryptionServiceImpl @Inject constructor(
   override fun getAllKeysEnabledForEncryption(source: Map<String, String>): List<String> {
     return source.filter {
       hasEncryptSuffixAndNotEmpty(it.key, it.value)
-    }.values.flatMap { it.trim().split(',') }.toList()
+    }.values.flatMap { list -> list.split(',').map { it.trim() }.filter { it.isNotEmpty() } }.distinct()
   }
 
   /**
@@ -111,7 +149,12 @@ class WebhookEncryptionServiceImpl @Inject constructor(
     val data = updated.filter {
       ((it.key.endsWith(".salt") || it.key.endsWith(".encrypted")) && validSaltsAndEncrypts.contains(it.key)) ||
         (!it.key.endsWith(".salt") && !it.key.endsWith(".encrypted"))
-     }
+     }.toMutableMap()
+
+    // store each encrypt list in one form ("a,b"), so whatever reads it back needn't cope with spaces or repeats
+    data.keys.filter { hasEncryptSuffixAndNotEmpty(it, data[it]!!) }.forEach { key ->
+      data[key] = data[key]!!.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(",")
+    }
 
     return data
   }

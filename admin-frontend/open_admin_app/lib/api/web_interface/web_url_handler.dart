@@ -38,35 +38,29 @@ class WebInterface extends AbstractWebInterface {
     originUri = Uri.parse(window.location.origin);
   }
 
+  bool get _secure => window.location.protocol == 'https:';
+
   @override
-  void authenticateViaProvider(String redirectUrl) {
-    window.location.href = redirectUrl;
+  bool authenticateViaProvider(String redirectUrl) {
+    if (AbstractWebInterface.isSafeRedirect(redirectUrl, fromSecurePage: _secure)) {
+      window.location.href = redirectUrl;
+      return true;
+    }
+    return false;
   }
 
   @override
   String? getStoredAuthToken() {
-    final cookies = document.cookie!.split(';')
-      ..retainWhere(
-          (s) => s.trim().startsWith('${AbstractWebInterface.bearerToken}='));
-
-    if (cookies.isNotEmpty) {
-      return cookies.first
-          .trim()
-          .substring('${AbstractWebInterface.bearerToken}='.length);
-    }
-
-    return null;
+    return AbstractWebInterface.bearerTokenFrom(document.cookie);
   }
 
   @override
   void setStoredAuthToken(String token) {
-    document.cookie = '${AbstractWebInterface.bearerToken}=$token; path=/';
+    document.cookie = AbstractWebInterface.bearerTokenCookie(token, secure: _secure);
   }
 
   @override
   void clearStoredAuthToken() {
-    // expires back in 1970
-    document.cookie =
-        '${AbstractWebInterface.bearerToken}=Da; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/';
+    document.cookie = AbstractWebInterface.expiredBearerTokenCookie(secure: _secure);
   }
 }

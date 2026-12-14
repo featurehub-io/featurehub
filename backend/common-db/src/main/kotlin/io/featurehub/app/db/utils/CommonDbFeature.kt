@@ -48,34 +48,59 @@ open class CommonDbFeature : Feature {
     val migrationConfig: MigrationConfig
   )
 
+  companion object {
+    private const val REPLICA = "db-replica"
+
+    /** the environment variable prefix for a datasource: DB_ or DB_REPLICA_ (no environment variable can hold a -) */
+    @JvmStatic
+    fun envPrefix(prefix: String): String = prefix.uppercase().replace("-", "_") + "_"
+
+    /**
+     * The settings for a datasource (db or db-replica), as Ebean's DataSourceConfig.loadSettings reads them
+     * (datasource.<prefix>.<setting>), from system properties (db-replica.url) and environment variables
+     * (DB_REPLICA_URL, or db-replica.url where the platform allows it).
+     */
+    @JvmStatic
+    fun datasourceProperties(prefix: String, systemProperties: Map<*, *>, environment: Map<String, String>): Properties {
+      val p = Properties()
+      val propertyPrefix = "$prefix."
+
+      systemProperties.forEach { (k, v) ->
+        if (k is String && k.startsWith(propertyPrefix) && v != null) {
+          p["datasource.$k"] = v
+        }
+      }
+
+      val sysEnvPrefix = envPrefix(prefix)
+      // DB_ also starts DB_REPLICA_, and those belong to the replica
+      val notOurs = if (prefix != REPLICA && envPrefix(REPLICA).startsWith(sysEnvPrefix)) envPrefix(REPLICA) else null
+
+      environment.forEach { (k, v) ->
+        if (k.startsWith(sysEnvPrefix) && (notOurs == null || !k.startsWith(notOurs))) {
+          p["datasource.$prefix." + k.substring(sysEnvPrefix.length).lowercase().replace("_", ".")] = v
+        } else if (k.startsWith(propertyPrefix)) {
+          p["datasource.$k"] = v
+        }
+      }
+
+      return p
+    }
+  }
+
   private fun supportHome(dbUrl: String): String =
     dbUrl.replace("\$home", System.getProperty("user.home"))
 
 
   private fun configureDataSource(prefix: String): FeatureHubDatabaseSource {
 
-    val p = Properties()
-    val propertyPrefix = prefix + "."
-    System.getProperties().forEach { k: Any?, v: Any? ->
-      if (k is String && k.startsWith(propertyPrefix)) {
-        p["datasource.$k"] = v
-      }
-    }
-
-    val sysEnvPrefix = prefix.uppercase() + "_"
-    System.getenv().forEach { (k, v) ->
-      if (k.startsWith(sysEnvPrefix)) {
-        p["datasource." + k.lowercase().replace("_", ".")] = v
-      } else if (k.startsWith(propertyPrefix)) {
-        p["datasource.$k"] = v
-      }
-    }
+    val p = datasourceProperties(prefix, System.getProperties(), System.getenv())
 
     val dsConfig = DataSourceConfig()
 
     dsConfig.loadSettings(p, prefix)
 
-    dsConfig.url = supportHome(dsConfig.url)
+    dsConfig.url = supportHome(dsConfig.url
+      ?: throw IllegalStateException("No database url: set ${prefix}.url (or ${envPrefix(prefix)}URL)"))
 
     log.info("connecting to database {}", dsConfig.url)
 

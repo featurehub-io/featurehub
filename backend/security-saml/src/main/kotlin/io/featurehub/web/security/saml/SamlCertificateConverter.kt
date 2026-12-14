@@ -32,8 +32,8 @@ class SamlCertificateConverter(x509Cert: String, x509CertNew: String?, spPrivate
 
     if (x509CertNew != null) {
       val newCert = convertBase64EncodedStringToCert(x509CertNew)
-      x509CertificateNew = if (newCert is X509Certificate) cert else {
-        log.error("New Certificate `{}` is not a valid X509 certificate", x509Cert)
+      x509CertificateNew = if (newCert is X509Certificate) newCert else {
+        log.error("New Certificate `{}` is not a valid X509 certificate", x509CertNew)
         throw RuntimeException("Certificate not valid")
       }
     } else {

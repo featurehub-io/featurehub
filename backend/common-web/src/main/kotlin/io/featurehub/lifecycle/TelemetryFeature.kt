@@ -59,7 +59,7 @@ class JaxRsContainerRequestMap(private val validBaggageHeaders: List<String>, pr
   override fun get(carrier: ContainerRequestContext?, key: String): String? {
     val result = carrier?.getHeaderString(key)
     result?.let { res ->
-      if (key.lowercase() === "baggage") {
+      if (key.equals("baggage", ignoreCase = true)) {
         val baggage = baggageSources.map { bs -> bs.sourceBaggage(carrier).map {
           String.format("%s=%s", it.first, URLEncoder.encode(it.second, StandardCharsets.UTF_8 )) } }.flatten().toMutableList()
 
@@ -91,17 +91,20 @@ class TelemetryInvocationInterceptor @Inject constructor(
 ) : PreInvocationInterceptor, PostInvocationInterceptor {
   private val injector = JaxRsClientRequestMap()
 
+  /*
+   * The span name and attributes never include the path or query: there is no template for an outgoing call, and
+   * the path can hold secrets (Dacha's API has the service account's key in it, a Slack webhook URL is itself the
+   * secret), which would otherwise be sent to the tracing backend.
+   */
   override fun beforeRequest(request: ClientRequestContext) {
-    val path = TelemetryApplicationEventListener.normalizePath(request.uri.path)
-    val span = tracer.spanBuilder("${request.method} ${request.uri}").setSpanKind(SpanKind.CLIENT).startSpan()
+    val span = tracer.spanBuilder(clientSpanName(request.method, request.uri)).setSpanKind(SpanKind.CLIENT).startSpan()
     val scope = span.makeCurrent()
 
     openTelemetry.propagators.textMapPropagator.inject(Context.current(), request, injector)
 
     span.setAttribute("HTTP_METHOD", request.method)
     span.setAttribute("HTTP_SCHEME", request.uri.scheme)
-    span.setAttribute("HTTP_HOST", request.uri.host)
-    span.setAttribute("HTTP_RESOURCE", path)
+    clientHost(request.uri)?.let { span.setAttribute("HTTP_HOST", it) }
 
     request.setProperty("span", span)
     request.setProperty("scope", scope)
@@ -124,6 +127,27 @@ class TelemetryInvocationInterceptor @Inject constructor(
     close(request)
   }
 
+  companion object {
+    @JvmStatic
+    fun clientSpanName(method: String, uri: java.net.URI): String {
+      val host = clientHost(uri)
+      return if (host == null) method else "$method $host"
+    }
+
+    /**
+     * The host a request goes to. URI.getHost() is null for names that aren't valid RFC 2396 hosts, such as
+     * docker/compose service names with an underscore (featurehub_dacha2), so then it is taken from the authority,
+     * without any user info or port.
+     */
+    @JvmStatic
+    fun clientHost(uri: java.net.URI): String? {
+      uri.host?.let { return it }
+
+      val authority = uri.rawAuthority?.substringAfterLast('@') ?: return null
+      val host = if (authority.startsWith("[")) authority.substringBefore(']') + "]" else authority.substringBefore(':')
+      return host.ifEmpty { null }
+    }
+  }
 }
 
 @Singleton
@@ -145,6 +169,8 @@ class TelemetryApplicationEventListener @Inject constructor(
   }
 
   override fun onRequest(requestEvent: RequestEvent): RequestEventListener {
+    // a request on this thread never sees what an earlier one left in the MDC (see TelemetryRequestEventListener)
+    MDC.clear()
     return TelemetryRequestEventListener(openTelemetry, tracer, extractor)
   }
 
@@ -158,22 +184,37 @@ class TelemetryApplicationEventListener @Inject constructor(
     var span: Span? = null
     var scope: Scope? = null
 
+    /*
+     * The context is made current (and the baggage put in the MDC) on the request thread when the request is matched.
+     * For an async resource, FINISHED happens on another thread (the one that resumed the response), so the scope is
+     * closed when the resource method returns instead, which is always on the request thread: closing it on another
+     * thread leaves this request's context current on the request thread, and the next request there inherited its
+     * baggage. The MDC is cleared on FINISHED (so response logging still has it) and again when a request starts.
+     */
     override fun onEvent(event: RequestEvent) {
       if (event.type == RequestEvent.Type.REQUEST_MATCHED) {
         processRequest(event.containerRequest)
       } else if (event.type == RequestEvent.Type.ON_EXCEPTION) {
         log.warn("Exception URI {}", event.containerRequest.requestUri)
         span?.setStatus(StatusCode.ERROR)
+      } else if (event.type == RequestEvent.Type.RESOURCE_METHOD_FINISHED) {
+        closeScope()
       } else if (event.type == RequestEvent.Type.FINISHED) {
         MDC.clear()
         span?.end()
-        scope?.close()
+        closeScope() // when the resource method never ran (e.g. an exception in a request filter)
       }
     }
 
+    private fun closeScope() {
+      scope?.close()
+      scope = null
+    }
+
     private fun processRequest(request: ContainerRequest) {
+      // from the root context, never from whatever is current on this thread: only the request's own headers count
       val extractedContext = openTelemetry.propagators.textMapPropagator.extract(
-        Context.current(),
+        Context.root(),
         request, extractor
       )
 
@@ -231,10 +272,22 @@ interface BaggageChecker {
   fun hasBaggage(key: String): Boolean
   fun asMap(): Map<String, BaggageEntry>
 
-  // this cannot be done on incoming request as the jax-rs request is last.
-  fun addBaggageToCurrentContext(key: String, value: String)
+  /**
+   * Returns the current context with this baggage added. Contexts can't be changed, so it takes effect only once
+   * the caller makes it current (and closes the scope that gives back).
+   */
+  fun addBaggageToCurrentContext(key: String, value: String): Context
 
-  fun splitAndAddMDC(line: String)
+  /**
+   * Adds the comma separated key=value pairs in the line to the current baggage, puts the result in the MDC, and
+   * returns the current context with that baggage (see addBaggageToCurrentContext). Values are URL decoded, as
+   * JaxRsContainerRequestMap encodes them, and may contain '='.
+   *
+   * Nothing takes the entries out of the MDC again: Jersey's request threads clear it for each request, but a caller
+   * on any other thread (an executor, a message listener) must clear it when it is done, or later log lines on that
+   * thread will carry them.
+   */
+  fun splitAndAddMDC(line: String): Context
 }
 
 class OpenTelemetryBaggageChecker : BaggageChecker {
@@ -250,27 +303,35 @@ class OpenTelemetryBaggageChecker : BaggageChecker {
     return baggage(key) != null
   }
 
-  override fun addBaggageToCurrentContext(key: String, value: String) {
-    Baggage.current().toBuilder().put(key.lowercase(), value).build().storeInContext(Context.current())
+  // storeInContext returns a new context, it never changes the one passed to it
+  override fun addBaggageToCurrentContext(key: String, value: String): Context {
+    return Baggage.current().toBuilder().put(key.lowercase(), value).build().storeInContext(Context.current())
   }
 
-  override fun splitAndAddMDC(line: String) {
+  override fun splitAndAddMDC(line: String): Context {
     val builder = Baggage.current().toBuilder()
 
     line.split(",").forEach { b ->
-      val parts = b.split("=")
-      if (parts.size == 2) {
-        builder.put(parts[0], parts[1])
+      val parts = b.split("=", limit = 2)
+      if (parts.size == 2 && parts[0].isNotBlank()) {
+        builder.put(parts[0].trim(), urlDecoded(parts[1].trim()))
       }
     }
 
-    builder.build().storeInContext(Context.current())
+    val baggage = builder.build()
 
-    val baggage = Baggage.fromContext(Context.current())
+    baggage.forEach { k, v -> MDC.put(k, v.value) }
 
-    if (baggage.size() > 0) {
-      baggage.forEach { k, v -> MDC.put(k, v.value) }
-    }
+    return baggage.storeInContext(Context.current())
+  }
+}
+
+// the inverse of the URLEncoder.encode that JaxRsContainerRequestMap uses; a value that wasn't encoded is kept as is
+private fun urlDecoded(value: String): String {
+  return try {
+    java.net.URLDecoder.decode(value, StandardCharsets.UTF_8)
+  } catch (e: IllegalArgumentException) {
+    value
   }
 }
 

@@ -1,10 +1,13 @@
 package io.featurehub.db.services
 
 
+import io.ebean.DuplicateKeyException
 import io.featurehub.db.api.Opts
 import io.featurehub.db.api.UserStateApi
 import io.featurehub.db.model.DbOrganization
 import io.featurehub.db.model.DbPortfolio
+import io.featurehub.db.model.DbUserState
+import io.featurehub.db.model.UserState
 import io.featurehub.encryption.WebhookEncryptionService
 import io.featurehub.mr.events.common.CacheSource
 import io.featurehub.mr.model.Application
@@ -24,6 +27,7 @@ class UserStateSpec extends BaseSpec {
   @Shared Application app1
   @Shared Group groupInPortfolio1
   @Shared Environment env1
+  @Shared Environment env2
   @Shared UserStateApi userStateApi
 
   def setupSpec() {
@@ -47,6 +51,7 @@ class UserStateSpec extends BaseSpec {
     assert app1 != null && app1.id != null
 
     env1 = envApi.create(new CreateEnvironment().name("dev").description("desc"), app1.id, superPerson)
+    env2 = envApi.create(new CreateEnvironment().name("kwong-pastry").description("desc"), app1.id, superPerson)
   }
 
   def "Basic CRUD on HiddenEnvironments works as expected"() {
@@ -97,5 +102,37 @@ class UserStateSpec extends BaseSpec {
         us.saveHiddenEnvironments(superPerson, he, app1.id)
     then:
         thrown UserStateApi.InvalidUserStateException
+  }
+
+  def "saving hidden environments repeatedly keeps a single row and the latest value"() {
+    given: "lingling hides one environment"
+      userStateApi.saveHiddenEnvironments(superPerson, new HiddenEnvironments().addEnvironmentIdsItem(env1.id), app1.id)
+    when: "she changes her mind and hides the other one"
+      userStateApi.saveHiddenEnvironments(superPerson, new HiddenEnvironments().addEnvironmentIdsItem(env2.id), app1.id)
+    then: "there is only one row for her and this application"
+      database.find(DbUserState).where().eq('person.id', superPerson.id.id).eq('application.id', app1.id).eq('userState', UserState.HIDDEN_FEATURES).findCount() == 1
+    and: "it holds the latest choice"
+      userStateApi.getHiddenEnvironments(superPerson, app1.id).environmentIds == [env2.id]
+    cleanup:
+      userStateApi.saveHiddenEnvironments(superPerson, new HiddenEnvironments(), app1.id)
+  }
+
+  def "the database refuses a second hidden environments row for the same person and application (#1225)"() {
+    given: "orm has hidden environments saved"
+      userStateApi.saveHiddenEnvironments(superPerson, new HiddenEnvironments().addEnvironmentIdsItem(env1.id), app1.id)
+    when: "a racing request tries to insert another row directly"
+      new DbUserState.Builder()
+        .person(dbSuperPerson)
+        .application(StaticQueries.findApplication(app1.id))
+        .userState(UserState.HIDDEN_FEATURES)
+        .data('{"environmentIds":[]}')
+        .build()
+        .save()
+    then:
+      thrown DuplicateKeyException
+    and: "reading still works"
+      userStateApi.getHiddenEnvironments(superPerson, app1.id).environmentIds == [env1.id]
+    cleanup:
+      userStateApi.saveHiddenEnvironments(superPerson, new HiddenEnvironments(), app1.id)
   }
 }

@@ -38,7 +38,9 @@ recommend them for `mr`, `party-server` or `party-server-ish` deployments as rea
 like being up to a couple of seconds out is ok. This is fine for `edge-rest` as it's major functionality
 is reading via a GET. To use a read replica `db.` prefixes  use `db-replica` prefixes to configure a read replica,
 where it is and how it should be connected to. Typically an `edge-rest` deployment will configure both of these (`db`
-and `db-replica` parameters) but the corresponding `mr` will not.
+and `db-replica` parameters) but the corresponding `mr` will not. As environment variables, the replica's settings are
+`DB_REPLICA_` prefixed in the same way the main database's are `DB_` prefixed, e.g. `DB_REPLICA_URL`, `DB_REPLICA_USERNAME`
+and `DB_REPLICA_PASSWORD`.
 
 == Async options for FeatureHub
 
@@ -135,7 +137,7 @@ three applications.
 - `cloudevents.stats.pubsub.topic-name=featurehub-stats` - You only need to configure this if you have Stats publishing turned on, otherwise you can ignore it
 - `cloudevents.mr-dacha2.pubsub.topic-name=featurehub-mr-dacha2` - the name of the topic MR publishes feature updates, environment updates and service account updates.
 - `cloudevents.pubsub.min-backoff-delay-seconds=5` - Edge and Dacha must be able to create their own subscriptions. Google PubSub is not actually "pubsub", there is no way for all connections to a subscription
-to receive a message, so this delay reflects how long PubSub should wait before trying to redeliver the message. Edge and Dacha will delete their subscriptions when they shut down, so keep this low.
+to receive a message, so this delay reflects how long PubSub should wait before trying to redeliver the message. Edge and Dacha will delete their subscriptions when they shut down, so keep this low. It must be between 0 and 600: if it is not set, or is outside that range, PubSub's default retry policy (redeliver straight away) is used.
 - `cloudevents.mr-edge.pubsub.subscription-prefix=featurehub-edge-listener` - the prefix used for subscriptions created by Edge
 - `cloudevents.mr-dacha2.pubsub.subscription-prefix=featurehub-dacha2-listener` - the prefix used for subscriptions created by Dacha2 instances
 
@@ -198,7 +200,7 @@ We were supporting AWS Kinesis from v1.5.9 of FeatureHub. We discontinued suppor
 
 The following properties can be set:
 
-- `passwordsalt.iterations` (1000) - how many iterations it will use to salt passwords
+- `passwordsalt.iterations` (1000) - how many PBKDF2 iterations it will use to salt new and changed passwords. The count is stored with each password, so changing it does not affect existing ones: they keep their count until the password is next changed
 - `cache.pool-size` (10) - how many threads it will allocate to publishing changes to Dacha and SSE
 - `feature-update.listener.enable` (true) - whether this MR should listen to the same topic as the Dacha's and respond if they are empty
 -  `environment.production.name` (production) - the name given to the automatically created production environment. It will
@@ -220,7 +222,7 @@ Note, internally webhooks are dependent on enrichment pipeline, see below for `e
 countdown, where after n number of retries, it will automatically disable the webhook. Default value is 5. To change, set to the desired number: `webhook.features.max-fails=10`
 - `enricher.enabled` - The enricher pipeline, currently only required to be enabled for webhooks to work. True by default. To reduce unnecessary "load" if you do not use webhooks, disable as follows: `enricher.enabled=false`
 - `ga.tracking-id` - If provided, this will enable tracking on the usage of your Admin UI and tell you what features people are using.
-- `mr.dacha2.api-keys` - This swaps the Dacha2 endpoint to the public interface and protects it to expect a `key` header with one of the keys listed here. See Dacha2 below for more details.
+- `mr.dacha2.api-keys` - This swaps the Dacha2 endpoint to the public interface and protects it to expect a `key` header with one of the keys listed here; a request without the header is refused. See Dacha2 below for more details. Without it, the Dacha2 endpoint is only served on the internal monitoring port (`monitor.port`), never on the public one. If `monitor.port` is `0` and no keys are set, the endpoint is not served at all, so standalone Dacha2 instances cannot reach the Management Repository. This setting applies to a standalone Management Repository only. The Party Server never serves the Dacha2 endpoint, on any port and whether or not keys are set: its Edge, Dacha2 and Management Repository talk to each other in-process, so standalone Dacha2 instances cannot use a Party Server.
 
 ==== SDK Feature Extension Properties
 
@@ -315,6 +317,14 @@ decodes it and sends it down via NATs and releases.
 don't go stale. This was previously named `maxSlots` and a valid in that field is recognized.
 - `edge.dacha.delay-slots` (10) - if Dacha is unavailable because it does not have a full cache, it will reject the request. For SSE, this creates a sliding window of a random delay in seconds, meaning a connection will be dropped in 1-10 seconds (by default). This is designed
 to prevent reconnect storms as infrastructure is restarted.
+- `edge.dacha.max-wait-ms` (30000) - the longest Edge waits for Dacha to answer a request for features, for both
+SSE and GET requests. It is a safety net: if it passes, the request is treated as if Dacha is not ready, so GET returns a 503 and SSE
+drops the connection after the `edge.dacha.delay-slots` delay so the SDK reconnects. While Dacha isn't answering at all,
+each new SSE connection holds one of the `listen.pool-size` threads for this long, so Edge can only take on about
+`listen.pool-size` new SSE connections every `edge.dacha.max-wait-ms` (by default, 10 every 30 seconds). Lower it if you
+need Edge to recover faster from a Dacha outage. A value that isn't a positive number is ignored, and the default is used.
+- `edge.sse.disconnect-pool-size` (4) - the number of threads Edge uses to clean up SSE connections whose clients have
+gone away.
 - `edge.sse.heartbeat-period` (0) - if defined, Edge will attempt to send heartbeat signals down the SSE connection for the duration of the
 connection while it is alive. If you set `edge.sse.drop-after-seconds` to 0, then the SSE connection will stay open, sending heartbeat
 signals until the remote system drops the connection. This allows the heartbeat to be used as well as or instead of kicking SSE connections

@@ -1,5 +1,7 @@
 package io.featurehub.jersey.config;
 
+import com.fasterxml.jackson.core.JsonParseException;
+import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
@@ -24,6 +26,13 @@ public class LocalExceptionMapper implements ExceptionMapper<Exception> {
       }
 
       return response;
+    }
+
+    // a request body that isn't valid JSON, or doesn't fit the type it is read into, is the client's mistake. These
+    // are only thrown reading: a response that can't be written is a JsonMappingException of another kind, and a 500
+    if (exception instanceof JsonParseException || exception instanceof MismatchedInputException) {
+      log.debug("Malformed request body", exception);
+      return Response.status(Response.Status.BAD_REQUEST).build();
     }
 
     log.error("Failed jersey request", exception);

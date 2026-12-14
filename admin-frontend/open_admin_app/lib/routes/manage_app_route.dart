@@ -142,7 +142,10 @@ class ManageAppWidgetState extends State<ManageAppWidget>
   void initState() {
     super.initState();
 
-    _controller = TabController(vsync: this, length: 4);
+    // no animation: opening the setup progress panel while a tab change was animating (within about 300ms of it)
+    // narrowed the page mid-slide, and the tab view settled on the Integrations tab instead
+    _controller =
+        TabController(vsync: this, length: 4, animationDuration: Duration.zero);
     _controller?.addListener(tabChangeListener);
   }
 

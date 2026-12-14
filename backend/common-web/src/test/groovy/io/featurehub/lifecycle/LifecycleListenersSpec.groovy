@@ -1,0 +1,84 @@
+package io.featurehub.lifecycle
+
+import org.glassfish.jersey.server.ApplicationHandler
+import org.glassfish.jersey.server.ResourceConfig
+import org.glassfish.jersey.server.spi.Container
+import spock.lang.Specification
+
+import java.util.function.Consumer
+
+/**
+ * A listener registered for startup and shutdown (LifecycleListeners.wrap) must be shut down as the instance that
+ * was started, or whatever it started (connections, timers) is never stopped.
+ */
+class LifecycleListenersSpec extends Specification {
+  static List<KwongTimer> created = []
+
+  static class KwongTimer implements LifecycleStarted, LifecycleShutdown {
+    boolean running = false
+    boolean stopped = false
+
+    KwongTimer() { created << this }
+
+    void started() { running = true }
+
+    void shutdown() { stopped = true; running = false }
+  }
+
+  static class OrmShutdownOnly implements LifecycleShutdown {
+    static int shutdowns = 0
+
+    void shutdown() { shutdowns++ }
+  }
+
+  Container container
+
+  def setup() {
+    created.clear()
+    OrmShutdownOnly.shutdowns = 0
+    // a real (empty) application, whose HK2 locator creates the listeners
+    def handler = new ApplicationHandler(new ResourceConfig())
+    def configuration = new ResourceConfig()
+      .property(LifecycleListeners.START_KEY, [KwongTimer])
+      .property(LifecycleListeners.SHUTDOWN_KEY, [KwongTimer, OrmShutdownOnly])
+    container = Mock(Container)
+    container.applicationHandler >> handler
+    container.configuration >> configuration
+  }
+
+  def "the listener that was started is the one shut down"() {
+    given:
+      def listeners = new LifecycleListeners()
+    when:
+      listeners.onStartup(container)
+    then:
+      created.size() == 1
+      created[0].running
+    when:
+      listeners.onShutdown(container)
+    then: "no second instance was made, and the started one stopped"
+      created.size() == 1
+      created[0].stopped
+      !created[0].running
+    and: "a shutdown-only listener still runs"
+      OrmShutdownOnly.shutdowns == 1
+  }
+
+  def "a listener can register while a status change is being sent out"() {
+    given:
+      def original = ApplicationLifecycleManager.@Companion.getStatus()
+      def seen = []
+      ApplicationLifecycleManager.@Companion.registerListener({ LifecycleTransition t ->
+        seen << t.next
+        // registering from inside the notification used to be a concurrent modification risk
+        ApplicationLifecycleManager.@Companion.registerListener({ LifecycleTransition ignored -> } as Consumer)
+      } as Consumer)
+    when:
+      ApplicationLifecycleManager.@Companion.updateStatus(LifecycleStatus.STARTED)
+    then:
+      noExceptionThrown()
+      seen == [LifecycleStatus.STARTED]
+    cleanup:
+      ApplicationLifecycleManager.@Companion.updateStatus(original)
+  }
+}

@@ -3,6 +3,7 @@ package io.featurehub.mr.utils
 import io.featurehub.db.api.ApplicationApi
 import io.featurehub.mr.auth.AuthManagerService
 import io.featurehub.mr.model.Application
+import io.featurehub.mr.model.ApplicationRoleType
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.PersonId
 import jakarta.ws.rs.ForbiddenException
@@ -79,5 +80,49 @@ class ApplicationUtilsSpec extends Specification {
       appUtils.featureEditorCheck(ctx, appId)
     then:
       1 * appApi.personIsFeatureEditor(appId, person.id.id) >> true
+  }
+
+  def "someone with no roles in an application cannot read its strategies"() {
+    given:
+      appApi.personApplicationRoles(appId, person.id.id) >> ([] as Set)
+      appApi.personIsFeatureReader(appId, person.id.id) >> false
+    when:
+      appUtils.applicationStrategyReadCheck(ctx, appId)
+    then:
+      thrown(ForbiddenException)
+  }
+
+  def "someone with an application role or an environment role in it can read its strategies"() {
+    given:
+      appApi.personApplicationRoles(appId, person.id.id) >> (appRoles as Set)
+      appApi.personIsFeatureReader(appId, person.id.id) >> reader
+    expect:
+      appUtils.applicationStrategyReadCheck(ctx, appId) == person.id.id
+    where:
+      appRoles                              | reader
+      [ApplicationRoleType.FEATURE_EDIT]    | false
+      []                                    | true
+      ApplicationRoleType.values().toList() | false  // superusers and portfolio admins get every role
+  }
+
+  def "changing strategies needs the matching application role, which admins always have"() {
+    given:
+      appApi.personApplicationRoles(appId, person.id.id) >> (held as Set)
+    when:
+      def allowed = true
+      try {
+        appUtils.applicationStrategyEdit(ctx, appId)
+      } catch (ForbiddenException ignored) {
+        allowed = false
+      }
+    then:
+      allowed == expected
+      0 * authManager.isPortfolioAdmin(*_)
+    where:
+      held                                      | expected
+      []                                        | false
+      [ApplicationRoleType.APP_STRATEGY_CREATE] | false
+      [ApplicationRoleType.APP_STRATEGY_EDIT]   | true
+      ApplicationRoleType.values().toList()     | true
   }
 }

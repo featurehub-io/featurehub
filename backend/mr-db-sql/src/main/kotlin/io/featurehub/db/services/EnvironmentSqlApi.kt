@@ -52,7 +52,7 @@ class EnvironmentSqlApi @Inject constructor(
           .environmentRoles(HashSet(listOf(*RoleType.values()))).build()
       }
 
-      QDbAcl().environment.eq(environment).group.groupMembers.person.eq(p).findList().forEach { fe: DbAcl ->
+      QDbAcl().environment.eq(environment).group.whenArchived.isNull.group.groupMembers.person.eq(p).findList().forEach { fe: DbAcl ->
         val splitRoles = convertUtils.splitEnvironmentRoles(fe.roles)
         roles.addAll(splitRoles)
         // as roles can have roles that are no READ and it makes no sense not to contain READ.
@@ -61,7 +61,7 @@ class EnvironmentSqlApi @Inject constructor(
         }
       }
 
-      QDbAcl().application.eq(environment.parentApplication).group.groupMembers.person.eq(p).findList()
+      QDbAcl().application.eq(environment.parentApplication).group.whenArchived.isNull.group.groupMembers.person.eq(p).findList()
         .forEach { fe: DbAcl ->
           appRoles.addAll(convertUtils.splitApplicationRoles(fe.roles))
         }
@@ -92,7 +92,8 @@ class EnvironmentSqlApi @Inject constructor(
     if (currentPerson != null) {
       var env = QDbEnvironment().id.eq(id)
       if (convertUtils.personIsNotSuperAdmin(currentPerson)) {
-        env = env.parentApplication.portfolio.groups.groupMembers.person.id.eq(currentPerson.id)
+        env = env.parentApplication.portfolio.groups.whenArchived.isNull
+          .parentApplication.portfolio.groups.groupMembers.person.id.eq(currentPerson.id)
       }
       if (opts!!.contains(FillOpts.ServiceAccounts)) {
         env = env.serviceAccountEnvironments.fetch()
@@ -206,7 +207,9 @@ class EnvironmentSqlApi @Inject constructor(
   private fun updateWebhookEnvironmentInfo(webhookEnvironmentInfo: Map<String,String>, environment: DbEnvironment) {
     val dbWebhookEnvironmentInfo = environment.webhookEnvironmentInfo ?: mutableMapOf()
 
-    val updatedWebhookEnvironmentInfo = (dbWebhookEnvironmentInfo + webhookEnvironmentInfo).toMutableMap()
+    // a secret sent back as the placeholder hasn't changed, so keep what is stored rather than the placeholder
+    val updatedWebhookEnvironmentInfo = (dbWebhookEnvironmentInfo +
+      webhookEncryptionService.keepUnchangedSecrets(dbWebhookEnvironmentInfo, webhookEnvironmentInfo)).toMutableMap()
     val deleted = webhookEnvironmentInfo.filter { it.key.endsWith(".deleted") }
       .map { it.key.replace(".deleted", "") }
 
@@ -224,9 +227,13 @@ class EnvironmentSqlApi @Inject constructor(
   override fun getEnvironmentsUserCanAccess(appId: UUID, person: UUID): List<UUID>? {
     if (convertUtils.personIsSuperAdmin(person) || convertUtils.isPersonApplicationAdmin(person, appId)) return listOf()
 
+    // a deleted group is only archived, and keeps its members and permissions, so it must be skipped
     val envs = QDbEnvironment()
       .select(QDbEnvironment.Alias.id)
-      .parentApplication.id.eq(appId).groupRolesAcl.group.groupMembers.person.id.eq(person).findList()
+      .parentApplication.id.eq(appId)
+      .groupRolesAcl.group.whenArchived.isNull
+      .groupRolesAcl.group.groupMembers.person.id.eq(person)
+      .findList()
 
     return if (envs.isEmpty()) null else envs.map { it.id }
   }
@@ -265,6 +272,21 @@ class EnvironmentSqlApi @Inject constructor(
       }
     }
     log.info("Finished migrating webhook environment info.")
+  }
+
+  override fun encryptStoredWebhookSecrets() {
+    var updated = 0
+    QDbEnvironment().findList().forEach { env ->
+      val stored = env.webhookEnvironmentInfo ?: return@forEach
+      val encrypted = webhookEncryptionService.encrypt(stored)
+
+      if (encrypted != stored) {
+        env.webhookEnvironmentInfo = encrypted
+        env.save()
+        updated++
+      }
+    }
+    log.info("Encrypted the stored webhook secrets of {} environment(s)", updated)
   }
 
   private fun circularPriorEnvironmentCheck(priorEnvironmentId: UUID?, environment: DbEnvironment) {
@@ -414,7 +436,8 @@ class EnvironmentSqlApi @Inject constructor(
           eq = eq.whenArchived.isNull
         }
         if (convertUtils.personIsNotSuperAdmin(currentPerson)) {
-          eq = eq.parentApplication.portfolio.groups.groupMembers.person.id.eq(currentPerson.id)
+          eq = eq.parentApplication.portfolio.groups.whenArchived.isNull
+            .parentApplication.portfolio.groups.groupMembers.person.id.eq(currentPerson.id)
         }
 
         val environmentList = eq.findList().toMutableList()

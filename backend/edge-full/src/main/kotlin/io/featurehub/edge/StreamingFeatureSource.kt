@@ -26,7 +26,11 @@ interface StreamingFeatureController {
   fun updateFeatures(features: PublishFeatureValues)
 }
 
-data class ConnectionHolder(val client: ClientConnection, val ejectHandler: UUID)
+class ConnectionHolder(val client: ClientConnection) {
+  // set once the holder is listening; null until then
+  @Volatile
+  var ejectHandler: UUID? = null
+}
 
 class StreamingFeatureSource @Inject constructor(
   private val dachaFeatureRequestSubmitter: DachaFeatureRequestSubmitter,
@@ -56,7 +60,7 @@ class StreamingFeatureSource @Inject constructor(
           log.error("Evicted with active connections")
           notification.value!!.forEach {
             // don't tell us
-            it.client.deregisterEjection(it.ejectHandler)
+            it.ejectHandler?.let { id -> it.client.deregisterEjection(id) }
             it.client.close()
           }
         }
@@ -140,9 +144,12 @@ class StreamingFeatureSource @Inject constructor(
         // ok now hold onto it and as updates come in, we can stream them
         // the order it happens here isn't too critical as we detect version changes on the client
         // so if the client gets an old feature it will reject it
-        clientConnections.add(ConnectionHolder(client,
-          client.registerEjection { client -> clientRemoved(client) }))
+        // add before registering for ejection: if the client has already closed, registerEjection ejects it straight
+        // away, and clientRemoved must find it in the list or it stays a listener for ever
+        val holder = ConnectionHolder(client)
+        clientConnections.add(holder)
         sseConnectionListenerGauge.inc()
+        holder.ejectHandler = client.registerEjection { client -> clientRemoved(client) }
         try {
           client.initResponse(request[0])
         } catch (e: Exception) {

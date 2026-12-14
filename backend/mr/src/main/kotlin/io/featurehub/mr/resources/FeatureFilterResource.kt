@@ -101,14 +101,14 @@ class FeatureFilterResource @Inject constructor(
     securityContext: SecurityContext?
   ): MatchingFilterResults {
     val person = authManager.from(securityContext)
-    if (matchType == MatchTypeEnum.APPLICATIONS) {
-      portfolioFeaturePermissionUtils.requireFeatureReadAccessInPortfolio(id, person)
+    // only ids and names come back, scoped to this portfolio, and the feature create/edit dialog asks for
+    // matching service accounts on behalf of feature editors who are not portfolio admins
+    portfolioFeaturePermissionUtils.requireFeatureReadAccessInPortfolio(id, person)
 
-      return featureFilterApi.findApplicationsWithFeatureWithFilters(id, filters)
+    return if (matchType == MatchTypeEnum.APPLICATIONS) {
+      featureFilterApi.findApplicationsWithFeatureWithFilters(id, filters)
     } else {
-      portfolioFeaturePermissionUtils.requirePortfolioAdminInPortfolio(id, person);
-
-      return featureFilterApi.findServiceAccountsWithFilters(id, filters)
+      featureFilterApi.findServiceAccountsWithFilters(id, filters)
     }
   }
 

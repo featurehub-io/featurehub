@@ -116,16 +116,17 @@ class WebDynamicDestination(
     try {
       log.trace("publishing CE {}:{} to {}", ce.type, ce.id, config.url!!)
 
-      // we match the content-type to the data-contenttype
-      val response = target.post(
+      // we match the content-type to the data-contenttype. The response is always closed, whether or not it is
+      // recorded as a tracked event, so its connection goes back to the pool.
+      target.post(
         Entity.entity(
           ce.data?.toBytes(),
           if (config.compressed) "application/json+gzip" else MediaType.APPLICATION_JSON
         )
-      )
-
-      if (te != null && response != null) {
-        captureCompletedWebPost(te, response)
+      )?.use { response ->
+        if (te != null) {
+          captureCompletedWebPost(te, response)
+        }
       }
     } catch (e: Exception) {
       metric.failures.inc()

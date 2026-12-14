@@ -148,6 +148,62 @@ class ServiceAccount2Spec extends Base2Spec {
       applicationSqlApi.getApplicationSummary(app2.id).serviceAccountsHavePermission
   }
 
+  def "the application summary stops counting permissions of deleted service accounts, groups and environments"() {
+    given: "an application with two environments"
+      def app = applicationSqlApi.createApplication(portfolio1Id, new CreateApplication().name("kwong-pastry").description("kwong pastry"), superPerson)
+      db.currentTransaction().commitAndContinue()
+      def isaan = environmentSqlApi.create(new CreateEnvironment().name("isaan").description("isaan"), app.id, superPerson)
+      def khonKaen = environmentSqlApi.create(new CreateEnvironment().name("khon-kaen").description("khon kaen"), app.id, superPerson)
+    and: "a group with access to isaan only"
+      def group = groupSqlApi.createGroup(portfolio1Id, new CreateGroup().name("ormkorn"), superPerson)
+      groupSqlApi.updateGroup(group.id, new UpdateGroup().version(group.version).environmentRoles([
+        new EnvironmentGroupRole().environmentId(isaan.id).roles([RoleType.READ])
+      ]), null, false, true, Opts.empty())
+    and: "two service accounts, one with access to isaan and one to khon kaen"
+      def lingling = sapi.create(portfolio1Id, superPerson, new CreateServiceAccount().name("lingling").description("lingling")
+        .permissions([new ServiceAccountPermission().environmentId(isaan.id).permissions([RoleType.READ])]), Opts.empty())
+      def orm = sapi.create(portfolio1Id, superPerson, new CreateServiceAccount().name("orm").description("orm")
+        .permissions([new ServiceAccountPermission().environmentId(khonKaen.id).permissions([RoleType.READ])]), Opts.empty())
+    when:
+      def withAll = applicationSqlApi.getApplicationSummary(app.id)
+      sapi.delete(superPerson, lingling.id)
+      def linglingDeleted = applicationSqlApi.getApplicationSummary(app.id)
+      groupSqlApi.deleteGroup(group.id)
+      def groupDeleted = applicationSqlApi.getApplicationSummary(app.id)
+      environmentSqlApi.delete(khonKaen.id)
+      def khonKaenDeleted = applicationSqlApi.getApplicationSummary(app.id)
+    then: "the group's and both service accounts' permissions count"
+      withAll.groupsHavePermission
+      withAll.serviceAccountsHavePermission
+      withAll.environmentCount == 2
+    and: "orm still has access to khon kaen after lingling is deleted"
+      linglingDeleted.serviceAccountsHavePermission
+    and: "the deleted group no longer counts"
+      !groupDeleted.groupsHavePermission
+      groupDeleted.serviceAccountsHavePermission
+    and: "orm's only environment being deleted leaves no service account with access"
+      !khonKaenDeleted.serviceAccountsHavePermission
+      khonKaenDeleted.environmentCount == 1
+  }
+
+  def "the application summary stops counting group permissions on a deleted environment"() {
+    given:
+      def app = applicationSqlApi.createApplication(portfolio1Id, new CreateApplication().name("always-wonder").description("always wonder"), superPerson)
+      db.currentTransaction().commitAndContinue()
+      def chago = environmentSqlApi.create(new CreateEnvironment().name("chago").description("chago"), app.id, superPerson)
+      def group = groupSqlApi.createGroup(portfolio1Id, new CreateGroup().name("keep-silent"), superPerson)
+      groupSqlApi.updateGroup(group.id, new UpdateGroup().version(group.version).environmentRoles([
+        new EnvironmentGroupRole().environmentId(chago.id).roles([RoleType.READ])
+      ]), null, false, true, Opts.empty())
+    when:
+      def before = applicationSqlApi.getApplicationSummary(app.id)
+      environmentSqlApi.delete(chago.id)
+      def after = applicationSqlApi.getApplicationSummary(app.id)
+    then:
+      before.groupsHavePermission
+      !after.groupsHavePermission
+  }
+
   @CompileStatic
   int numberOfPeople() {
     return new QDbPerson().findCount()
@@ -346,6 +402,32 @@ class ServiceAccount2Spec extends Base2Spec {
     then:
       x == null
       y == null
+  }
+
+  def "I cannot update a service account through a portfolio it does not belong to"() {
+    given: "a second portfolio, whose admin is the one asking"
+      def kwongPortfolio = new DbPortfolio.Builder().name(RandomStringUtils.randomAlphabetic(8) + "-kwong-pastry").whoCreated(dbSuperPerson).organization(Finder.findDbOrganization()).build()
+      db.save(kwongPortfolio)
+    and: "a service account in portfolio 1"
+      def created = sapi.create(portfolio1Id, superPerson, new CreateServiceAccount().name("orm-sa").description("always wonder"), Opts.empty())
+    when: "it is updated naming the second portfolio"
+      def result = sapi.update(created.id, superPerson,
+        new ServiceAccount().version(created.version).name("juad-sa").description("keep silent")
+          .permissions([new ServiceAccountPermission().environmentId(environment1.id).permissions([RoleType.CHANGE_VALUE])]),
+        null, Opts.opts(FillOpts.Permissions), kwongPortfolio.id)
+    and: "i get it again"
+      def after = sapi.get(created.id, Opts.opts(FillOpts.Permissions))
+    then: "nothing was found and nothing changed"
+      result == null
+      after.name == "orm-sa"
+      after.description == "always wonder"
+      after.permissions.isEmpty()
+    when: "it is updated naming its own portfolio"
+      def ok = sapi.update(created.id, superPerson,
+        new ServiceAccount().version(created.version).name("juad-sa").description("keep silent").permissions([]),
+        null, Opts.empty(), portfolio1Id)
+    then:
+      ok.name == "juad-sa"
   }
 
   @CompileStatic

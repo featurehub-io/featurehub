@@ -10,6 +10,7 @@ chmod ugo+x target/build.sh
 cd target
 tar xvf *.tar
 if which flutter >/dev/null; then
+  export PATH=$HOME/projects/flutter-master/bin:$PATH
   sh build.sh
 else
   docker run --rm -e BUILD_VERSION="$1" -v $PWD:/opt/app --entrypoint /bin/bash featurehub/flutter_web:1.14 -c "cd /opt/app && ./build.sh"

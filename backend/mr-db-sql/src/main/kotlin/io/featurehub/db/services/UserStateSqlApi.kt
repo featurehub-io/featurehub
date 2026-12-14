@@ -2,6 +2,7 @@ package io.featurehub.db.services
 
 import cd.connect.app.config.ConfigKey
 import io.ebean.Database
+import io.ebean.DuplicateKeyException
 import io.featurehub.db.api.UserStateApi
 import io.featurehub.db.model.DbUserState
 import io.featurehub.db.model.UserState
@@ -25,9 +26,22 @@ class UserStateSqlApi @Inject constructor(private val conversions: Conversions) 
     return QDbUserState().person.id.eq(person.id!!.id).application.id.eq(appUid).userState.eq(userState)
   }
 
+  /**
+   * Older databases could hold more than one row per person/application/state (the original unique
+   * constraint included nullable columns and so never applied), and findOne() then failed (#1225).
+   * Take the most recently updated row instead.
+   */
+  private fun latestUserState(person: Person, appUid: UUID, userState: UserState): DbUserState? {
+    return userStateFinder(person, appUid, userState)
+      .orderBy().whenUpdated.desc()
+      .orderBy().id.desc()
+      .setMaxRows(1)
+      .findOne()
+  }
+
   override fun getHiddenEnvironments(person: Person, appUid: UUID): HiddenEnvironments? {
     Conversions.nonNullApplicationId(appUid)
-    val features = userStateFinder(person, appUid, UserState.HIDDEN_FEATURES).findOne()
+    val features = latestUserState(person, appUid, UserState.HIDDEN_FEATURES)
     return if (features != null) {
       Conversions.readJsonValue(
         features.data,
@@ -62,19 +76,28 @@ class UserStateSqlApi @Inject constructor(private val conversions: Conversions) 
     if (QDbEnvironment().id.`in`(envIds).findCount() != envIds.size) {
       throw UserStateApi.InvalidUserStateException("Invalid number of environments in environments list")
     }
-    var features = userStateFinder(currentPerson, application.id, UserState.HIDDEN_FEATURES).findOne()
-    if (features == null) {
-      features = DbUserState.Builder()
+    val data = Conversions.valueToJsonString(environments) ?: return
+
+    val existing = latestUserState(currentPerson, application.id, UserState.HIDDEN_FEATURES)
+    if (existing != null) {
+      existing.data = data
+      existing.save()
+      return
+    }
+
+    try {
+      DbUserState.Builder()
         .application(application)
         .person(person)
         .userState(UserState.HIDDEN_FEATURES)
+        .data(data)
         .build()
-    }
-
-    features!!.data = Conversions.valueToJsonString(environments)
-
-    if (features.data != null) {
-      features.save()
+        .save()
+    } catch (e: DuplicateKeyException) {
+      // a concurrent request for the same person/application inserted first, so update theirs instead
+      val winner = latestUserState(currentPerson, application.id, UserState.HIDDEN_FEATURES) ?: throw e
+      winner.data = data
+      winner.save()
     }
   }
 

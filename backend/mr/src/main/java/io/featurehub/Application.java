@@ -45,17 +45,41 @@ public class Application {
       TelemetryFeature.class
       );
 
-    MetricsHealthRegistration.Companion.registerMetrics(config, (resourceConfig, locator, binder) -> {
-      if (locator != null) {
-        binder.bind(locator.getService(CacheApi.class)).to(CacheApi.class).in(Singleton.class);
-      }
+    // MR's Dacha2 API (what a standalone Dacha2 calls to fill its cache) hands out environments and server-side keys.
+    // With keys configured it is on the main port and every call needs a key; otherwise it is only on the internal
+    // monitoring port, below.
+    final boolean dacha2ApiOnMainPort = Dacha2Feature.dacha2ApiKeysExist();
+    if (dacha2ApiOnMainPort) {
+      config.register(Dacha2Feature.class);
+    }
 
-      if (resourceConfig != null) {
-        resourceConfig.register(Dacha2Feature.class);
+    // without a separate monitoring port, registerMetrics hands the callback the main (public) port's config
+    final boolean dacha2ApiOnInternalPort =
+      MetricsHealthRegistration.Companion.hasExternalMonitoringPort() && !dacha2ApiOnMainPort;
+
+    MetricsHealthRegistration.Companion.registerMetrics(config, (resourceConfig, locator, binder) -> {
+      if (dacha2ApiOnInternalPort) {
+        if (locator != null) {
+          // the internal port has its own Jersey context, so give it MR's cache for the Dacha2 API
+          final CacheApi cacheApi = locator.getService(CacheApi.class);
+          if (cacheApi == null) {
+            throw new IllegalStateException("MR's CacheApi is not available, so the Dacha2 API cannot be served");
+          }
+          binder.bind(cacheApi).to(CacheApi.class).in(Singleton.class);
+        }
+
+        if (resourceConfig != null) {
+          resourceConfig.register(Dacha2Feature.class);
+        }
       }
 
       return resourceConfig;
     });
+
+    if (!dacha2ApiOnInternalPort && !dacha2ApiOnMainPort) {
+      log.warn("The Dacha2 API is not available: it is only served on the internal monitoring port (monitor.port), "
+        + "or on the main port if mr.dacha2.api-keys is set. Standalone Dacha2 instances will not be able to fill their cache.");
+    }
 
     new FeatureHubJerseyHost(config).start();
 

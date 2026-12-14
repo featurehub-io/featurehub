@@ -7,6 +7,7 @@ import io.featurehub.mr.auth.AuthenticationRepository
 import io.featurehub.mr.model.*
 import io.featurehub.mr.utils.PortfolioUtils
 import io.featurehub.web.security.oauth.SSOCompletionListener
+import io.featurehub.web.security.oauth.SsoCookies
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import jakarta.ws.rs.core.Cookie
@@ -27,9 +28,6 @@ class OAuth2MRAdapter @Inject constructor(
 ) : SSOCompletionListener {
   @ConfigKey("oauth2.cookie.domain")
   var cookieDomain: String? = ""
-
-  @ConfigKey("oauth2.cookie.https-only")
-  var cookieSecure: Boolean? = false
 
   init {
     DeclaredConfigResolver.resolve(this)
@@ -66,13 +64,16 @@ class OAuth2MRAdapter @Inject constructor(
     // store user in session with bearer token
     val token = authRepository.put(p)
     val uri = URI.create(successUrl)
-    // add cookie
+    // add cookie. The admin app reads the token from this cookie with JavaScript, so it can't be HttpOnly. It is
+    // Secure whenever the admin app is served over https (unless oauth2.cookie.https-only says otherwise) and only
+    // sent on same-site requests.
     return Response.status(Response.Status.FOUND).cookie(
       NewCookie.Builder("bearer-token").value(token).path("/")
         .domain(if (cookieDomain!!.isEmpty()) null else cookieDomain)
         .version(Cookie.DEFAULT_VERSION)
         .maxAge(NewCookie.DEFAULT_MAX_AGE)
-        .secure(cookieSecure!!)
+        .secure(SsoCookies.secure(successUrl))
+        .sameSite(NewCookie.SameSite.LAX)
         .httpOnly(false).build()
     )
       .location(uri).build()

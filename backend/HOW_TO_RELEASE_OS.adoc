@@ -2,22 +2,29 @@
 
 There are a few stages:
 
-- ensure the base images are built (rare)
+- ensure the base_party image is built (rare)
 - ensure the artifacts are build (all the backend, every time)
 - build all the front end images with the right tags (every time)
 
 == Base Images
 
-As of time of writing, the open source version is only releasable locally. It relies on a couple of base images
-existing, so to release you should build these. To do so, 
+Every server image except the Party Server is built by Jib directly from Eclipse Temurin
+(`eclipse-temurin:25-jre-alpine`), pinned by its multi-arch OCI index digest in the `app.baseimage.name` property of
+`backend/tile-app/tile.xml` and `backend/tile-app-with-ui/tile.xml`. There is no `base_jdk` image any more.
+
+The 1.10.x Party Server still runs NATS embedded, so it builds from `featurehub/base_party`, which is the same pinned
+Temurin image plus the NATS server. If it doesn't exist on DockerHub at the tag in `backend/party-server/pom.xml`,
+build and push it first:
 
 ----
-cd pipeline/build/base_mr
-sh make-image.sh
-cd ../base_party
-sh make-image.sh
+cd pipeline/build/base_party
+sh make-dualarch-and-push.sh
 ----
-This is only required when the base image is changed, which is fairly rare.
+
+To move to a newer Temurin image run `sh pipeline/build/bump-temurin-digest.sh`, which updates both tiles, the
+base_party Dockerfile and the musl smoke test. If the base_party Dockerfile changed, bump its tag (in
+`make-dualarch-and-push.sh` and `backend/party-server/pom.xml`) and push it as above. The musl smoke test
+(`sh pipeline/build/musl-smoke/run.sh`) checks the native libraries still load on Alpine.
 
 Then make sure you have the latest flutter_web image builder:
 

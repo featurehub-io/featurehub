@@ -176,6 +176,7 @@ class FeatureFilterSqlApi @Inject constructor(
     // we should be able to pick up all the service accounts in a single query
     QDbServiceAccount()
       .select(QDbServiceAccount.Alias.id, QDbServiceAccount.Alias.name, QDbServiceAccount.Alias.featureFilters.id)
+      .whenArchived.isNull
       .featureFilters.id.`in`(filterIds)
       .findList()
       .forEach({ sa ->
@@ -192,6 +193,8 @@ class FeatureFilterSqlApi @Inject constructor(
     QDbApplicationFeature()
       .select(QDbApplicationFeature.Alias.id, QDbApplicationFeature.Alias.key, QDbApplicationFeature.Alias.parentApplication.id, QDbApplicationFeature.Alias.filters.id)
       .filters.id.`in`(filterIds)
+      .whenArchived.isNull
+      .parentApplication.whenArchived.isNull
       .parentApplication.id.`in`(allowedApps.keys)
       .findList().forEach { af ->
         af.filters.forEach { filter ->
@@ -251,9 +254,12 @@ class FeatureFilterSqlApi @Inject constructor(
   ): MatchingFilterResults {
     return MatchingFilterResults().matchingResults(
       QDbApplication()
-      .select(QDbApplication.Alias.id, QDbApplication.Alias.name)
-      .features.filters.id.`in`(filters)
-    .findList().map { app ->
+        .select(QDbApplication.Alias.id, QDbApplication.Alias.name)
+        .portfolio.id.eq(id)
+        .whenArchived.isNull
+        .features.whenArchived.isNull
+        .features.filters.id.`in`(filters)
+        .findList().map { app ->
           MatchingFilterResult().id(app.id).name(app.name)
         })
   }
@@ -265,6 +271,8 @@ class FeatureFilterSqlApi @Inject constructor(
     return MatchingFilterResults().matchingResults(
       QDbServiceAccount()
         .select(QDbServiceAccount.Alias.id, QDbServiceAccount.Alias.name)
+        .portfolio.id.eq(id)
+        .whenArchived.isNull
         .featureFilters.id.`in`(filters)
         .findList().map { sa ->
           MatchingFilterResult().id(sa.id).name(sa.name)

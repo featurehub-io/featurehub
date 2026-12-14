@@ -107,7 +107,7 @@ class EventStreamResource @Inject constructor(
     featureStateUpdate: FeatureStateUpdate?
   ) {
     featureUpdateProcessor.updateFeature(
-      response!!, namedCache, envId!!, apiKey!!, featureKey!!, featureStateUpdate!!, statRecorder
+      response!!, namedCache, envId!!, apiKey!!, featureKey!!, FeatureUpdateRequest.body(featureStateUpdate), statRecorder
     )
   }
 
@@ -123,7 +123,7 @@ class EventStreamResource @Inject constructor(
     featureStateUpdate: FeatureStateUpdate?
   ) {
     featureUpdateProcessor.updateFeature(
-      response!!, null, envId!!, apiKey!!, featureKey!!, featureStateUpdate!!, statRecorder
+      response!!, null, envId!!, apiKey!!, featureKey!!, FeatureUpdateRequest.body(featureStateUpdate), statRecorder
     )
   }
 
@@ -135,14 +135,11 @@ class EventStreamResource @Inject constructor(
     @Suspended response: AsyncResponse,
     @PathParam("sdkUrl") sdkKey: String,
     @PathParam("featureKey") featureKey: String,
-    featureStateUpdate: FeatureStateUpdate
+    featureStateUpdate: FeatureStateUpdate?
   ) {
-    val parts = sdkKey.replace("+", "/").split("/")
-    if (parts.size != 2) {
-      throw BadRequestException()
-    }
-    val envId = UUID.fromString(parts[0])
-    featureUpdateProcessor.updateFeature(response, null, envId, parts[1], featureKey, featureStateUpdate, null)
+    val (envId, apiKey) = FeatureUpdateRequest.sdkUrl(sdkKey)
+    featureUpdateProcessor.updateFeature(response, null, envId, apiKey, featureKey,
+      FeatureUpdateRequest.body(featureStateUpdate), statRecorder)
   }
 
 }

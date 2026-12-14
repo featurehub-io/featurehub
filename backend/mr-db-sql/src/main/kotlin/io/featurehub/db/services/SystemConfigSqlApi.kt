@@ -179,7 +179,9 @@ class SystemConfigSqlApi @Inject constructor(
     if (definition.requiresEncryption) {
       if (definition.dataType == KnownSystemConfigSource.encryptableHeaderRef) {
         if (updatedVal is Map<*,*>) {
-          val value = (updatedVal as Map<String,String>).toMutableMap()
+          // a secret sent back as the placeholder hasn't changed, so keep what is stored rather than the placeholder
+          val value = encryptionService.keepUnchangedSecrets(storedHeaders(config.key),
+            updatedVal as Map<String,String>).toMutableMap()
 
           // if any fields hold deleted values, delete them
           val deleteFields = value["${config.key}.deleted"]
@@ -249,6 +251,40 @@ class SystemConfigSqlApi @Inject constructor(
     }
 
     return null
+  }
+
+  override fun encryptStoredSecrets() {
+    var updated = 0
+    // the settings that hold secret headers are those with an encrypt list. Look at every one, not only those whose
+    // section is enabled now, as a section turned off still holds what was saved while it was on
+    QDbSystemConfig().value.isNotNull.findList().forEach { cfg ->
+      val stored = try {
+        mapper.readValue(cfg.value, KnownSystemConfigSource.encryptableHeaderRef)
+      } catch (e: Exception) {
+        return@forEach // not a map of headers
+      }
+
+      if (encryptionService.getAllKeysEnabledForEncryption(stored).isEmpty()) return@forEach
+
+      val encrypted = encryptionService.encrypt(stored)
+      if (encrypted != stored) {
+        cfg.value = mapper.writeValueAsString(encrypted)
+        cfg.save()
+        updated++
+      }
+    }
+    log.info("Encrypted the stored secrets of {} system config setting(s)", updated)
+  }
+
+  private fun storedHeaders(key: String): Map<String, String>? {
+    val json = QDbSystemConfig().id.key.eq(key).id.orgId.eq(conversions.organizationId()).findOne()?.value
+      ?: return null
+
+    return try {
+      mapper.readValue(json, KnownSystemConfigSource.encryptableHeaderRef)
+    } catch (e: Exception) {
+      null
+    }
   }
 
   /**

@@ -9,9 +9,10 @@ import io.featurehub.edge.strategies.ClientContext
  */
 interface DachaFeatureRequestSubmitter {
   /*
-   * we have a result, don't use this request again. It is a callback used by the actual process for requesting.
+   * this requester has a result (or has been given up on), don't use it again. It is a callback used by the actual
+   * process for requesting. Only this requester is forgotten: a newer one for the same key is left alone.
    */
-  fun requestForKeyComplete(key: KeyParts)
+  fun requestForKeyComplete(requester: FeatureRequester)
 
   /*
    * Requests a bunch of environment details from Dacha in the most efficient way possible

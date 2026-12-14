@@ -14,7 +14,7 @@ class IOWebInterface extends AbstractWebInterface {
   @override
   void setOrigin() {}
   @override
-  void authenticateViaProvider(String redirectUrl) {}
+  bool authenticateViaProvider(String redirectUrl) => false;
   @override
   String? getStoredAuthToken() {
     return null;

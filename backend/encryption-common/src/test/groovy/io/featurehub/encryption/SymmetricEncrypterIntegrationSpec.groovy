@@ -48,4 +48,35 @@ class SymmetricEncrypterIntegrationSpec extends Specification {
     thrown(RuntimeException)
   }
 
+
+  private static String everythingLogged(Throwable t) {
+    def out = new StringWriter()
+    t.printStackTrace(new PrintWriter(out))
+    return out.toString()
+  }
+
+  def "a failure to encrypt never puts the secret in the exception"() {
+    given:
+      def secret = "xoxb-kwong-pastry-slack-token"
+    when: "an empty salt makes key derivation fail"
+      symmetricEncrypter.encrypt(secret, "")
+    then:
+      def e = thrown(RuntimeException)
+      e.message == "Error occurred when trying to encrypt a secret"
+      e.cause != null
+      !everythingLogged(e).contains(secret)
+  }
+
+  def "a failure to decrypt never puts the encrypted secret in the exception"() {
+    given:
+      def encrypted = symmetricEncrypter.encrypt("Authorization: Bearer orm-and-ling", "pink salt")
+    when:
+      new SymmetricEncrypterImpl("wrongpassword").decrypt(encrypted, "pink salt")
+    then:
+      def e = thrown(RuntimeException)
+      e.message == "Error occurred when trying to decrypt a secret"
+      e.cause != null
+      !everythingLogged(e).contains(encrypted)
+      !everythingLogged(e).contains("orm-and-ling")
+  }
 }

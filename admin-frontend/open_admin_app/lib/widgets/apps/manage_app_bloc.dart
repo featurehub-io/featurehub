@@ -330,6 +330,8 @@ class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
 
       unawaited(
           _mrClient.streamValley.getEnvironmentServiceAccountPermissions());
+      // the setup progress stepper reads the application summary: refresh it
+      _mrClient.streamValley.triggerRocket();
 
       return updatedServiceAccount;
     } catch (e, s) {
@@ -356,6 +358,7 @@ class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
     if (success) {
       // await updateEnvs(applicationId, environmentsList);
       await _refreshApplication();
+      _mrClient.streamValley.triggerRocket();
       return true;
     }
     return false;
@@ -399,6 +402,7 @@ class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
       toUpdate.priorEnvironmentId = env.id;
     }
     environmentsList.add(env);
+    _mrClient.streamValley.triggerRocket();
 //    updateEnvs(applicationId, environmentsList);
     // ignore: unawaited_futures
     _mrClient.streamValley

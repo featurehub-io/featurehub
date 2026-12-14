@@ -1,8 +1,9 @@
 package io.featurehub.db.utils
 
+import io.ebean.Database
 import io.featurehub.db.api.EnvironmentApi
 import io.featurehub.db.api.FeatureApi
-import io.featurehub.db.api.ServiceAccountApi
+import io.featurehub.db.api.SystemConfigApi
 import io.featurehub.db.model.DbAfterMigrationJob
 import io.featurehub.db.model.query.QDbAfterMigrationJob
 import io.featurehub.db.services.InternalServiceAccountApi
@@ -12,37 +13,76 @@ import org.glassfish.jersey.server.spi.ContainerLifecycleListener
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
+/**
+ * Runs the jobs a database migration asks for (rows in fh_after_mig_job) that plain SQL can't do, in id order, once
+ * each. Each job runs in its own transaction along with marking it done, so a job is either done and marked, or
+ * neither: a job that fails, or a server that stops part way through one, leaves it to run again on the next start.
+ * That transaction holds a lock on every job not yet done, so of several servers starting together only one runs
+ * them; the others find them locked and go on starting. Do not run long jobs here, as the server waits for them.
+ */
 class ComplexUpdateMigrations : ContainerLifecycleListener {
   private val log: Logger = LoggerFactory.getLogger(ComplexUpdateMigrations::class.java)
 
   override fun onStartup(container: Container) {
     val injector = container.applicationHandler
       .injectionManager.getInstance(ServiceLocator::class.java)
-    // we want only one server to pick up the post-migrate jobs because they will need to be done in order.
-    // do not abuse this and run long jobs here! if there are big jobs, fire them onto the Jobs Queue and
-    for (job in QDbAfterMigrationJob().completed.isFalse.orderBy().id.asc().forUpdateSkipLocked().findList()) {
+
+    runJobs(injector.getService(Database::class.java)) { job -> jobRunner(job.jobName, injector) }
+  }
+
+  /**
+   * @param runnerFor gives what runs a job, or null for a job this server doesn't know (one added by a later
+   * version, while an older server is still running)
+   */
+  fun runJobs(db: Database, runnerFor: (DbAfterMigrationJob) -> Runnable?) {
+    while (true) {
+      val tx = db.beginTransaction()
       try {
-        processJob(job, injector)
+        // every job not yet done is locked, so no other server starts any of them, and they stay in order
+        val job = QDbAfterMigrationJob().completed.isFalse.orderBy().id.asc().forUpdateSkipLocked().findList()
+          .firstOrNull() ?: return
+
+        val runner = runnerFor(job)
+        if (runner == null) {
+          // a newer server will run it: marking it done here would mean it never runs. Those after it wait for it.
+          log.warn("after-migration job {} ({}) is not known to this server, so it and any after it are left to run later",
+            job.id, job.jobName)
+          return
+        }
+
+        log.info("running after-migration job {} ({})", job.id, job.jobName)
+        runner.run()
         job.isCompleted = true
         job.save()
+        tx.commit()
+        log.info("after-migration job {} ({}) is done", job.id, job.jobName)
       } catch (ex: Exception) {
-        log.error("failed to process job {}", job.jobName)
-        break // break our of job loop
+        log.error("an after-migration job failed; it, and any after it, will be tried again on the next start", ex)
+        return
+      } finally {
+        tx.end()
       }
     }
   }
 
-  private fun processJob(job: DbAfterMigrationJob, injector: ServiceLocator) {
-    log.info("attempting to process job {}", job.jobName)
-    if (job.jobName == "upgrade-rollout-strategies" || job.jobName == "upgrade-rollout-strategies2") {
-      injector.getService(FeatureApi::class.java).release1_5_11_strategy_update()
-    } else if (job.jobName == "allocate-service-account-persons") {
-      injector.getService(InternalServiceAccountApi::class.java).ensure_service_accounts_have_person()
-    } else if (job.jobName == "migrate-webhook-env-info") {
-      injector.getService(EnvironmentApi::class.java).migrateWebhookEnvInfo()
+  private fun jobRunner(jobName: String, injector: ServiceLocator): Runnable? {
+    return when (jobName) {
+      "upgrade-rollout-strategies", "upgrade-rollout-strategies2" -> Runnable {
+        injector.getService(FeatureApi::class.java).release1_5_11_strategy_update()
+      }
+      "allocate-service-account-persons" -> Runnable {
+        injector.getService(InternalServiceAccountApi::class.java).ensure_service_accounts_have_person()
+      }
+      "migrate-webhook-env-info" -> Runnable {
+        injector.getService(EnvironmentApi::class.java).migrateWebhookEnvInfo()
+      }
+      "encrypt-stored-webhook-secrets" -> Runnable {
+        injector.getService(EnvironmentApi::class.java).encryptStoredWebhookSecrets()
+        injector.getService(SystemConfigApi::class.java)?.encryptStoredSecrets()
+      }
+      else -> null
     }
   }
-
 
   override fun onReload(container: Container) {}
   override fun onShutdown(container: Container) {}

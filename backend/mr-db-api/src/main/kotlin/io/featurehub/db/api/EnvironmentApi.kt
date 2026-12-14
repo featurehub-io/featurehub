@@ -42,4 +42,10 @@ interface EnvironmentApi {
   fun getEnvironmentsUserCanAccess(appId: UUID, person: UUID): List<UUID>?
 
   fun migrateWebhookEnvInfo()
+
+  /**
+   * Encrypts each webhook secret still stored in plain text. Secrets after the first in an encrypt list written
+   * with spaces ("a, b") used to be missed. Safe to run again: secrets already encrypted are left as they are.
+   */
+  fun encryptStoredWebhookSecrets()
 }

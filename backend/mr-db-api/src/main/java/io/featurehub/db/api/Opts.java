@@ -109,24 +109,39 @@ public class Opts {
     if (this == o) return true;
     if (o == null || getClass() != o.getClass()) return false;
     Opts opts1 = (Opts) o;
-    return Objects.equals(opts, opts1.opts);
+    return Objects.equals(fillOrEmpty(), opts1.fillOrEmpty()) && Objects.equals(filterOrEmpty(), opts1.filterOrEmpty());
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(opts);
+    return Objects.hash(fillOrEmpty(), filterOrEmpty());
+  }
+
+  // no options and an empty set of them mean the same thing
+  private Set<FillOpts> fillOrEmpty() {
+    return opts == null ? Set.of() : opts;
+  }
+
+  private Set<FilterOpt> filterOrEmpty() {
+    return filterOpts == null ? Set.of() : filterOpts;
+  }
+
+  @Override
+  public String toString() {
+    return "Opts{" + fillOrEmpty() + ", filters=" + filterOrEmpty() + "}";
   }
 
   /**
-   * creates a copy of this Opt minus the specified one(s)
+   * creates a copy of this Opt minus the specified one(s). The filters are kept, so a query handed the copy is
+   * still limited to what this one was.
    *
    * @param minusOpt
    * @return the current opts minus the ones passed
    */
   @NotNull
   public Opts minus(FillOpts... minusOpt) {
-    Set<FillOpts> newOpts = new HashSet<>(this.opts);
-    newOpts.removeAll(Arrays.asList(minusOpt));
-    return new Opts(newOpts);
+    Set<FillOpts> newOpts = new HashSet<>(fillOrEmpty());
+    Arrays.asList(minusOpt).forEach(newOpts::remove);
+    return new Opts(newOpts, new HashSet<>(filterOrEmpty()));
   }
 }

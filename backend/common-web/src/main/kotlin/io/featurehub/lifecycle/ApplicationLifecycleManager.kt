@@ -3,6 +3,7 @@ package io.featurehub.lifecycle
 import org.glassfish.jersey.server.monitoring.ApplicationEvent
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.function.Consumer
 
 enum class LifecycleStatus {
@@ -16,9 +17,13 @@ class LifecycleTransition(val current: LifecycleStatus, val next: LifecycleStatu
 
 class ApplicationLifecycleManager {
   companion object {
+    @Volatile
     private var savedAppEvent: ApplicationEvent? = null
+    // read from request threads (health checks) while the lifecycle thread changes it
+    @Volatile
     private var status: LifecycleStatus = LifecycleStatus.STARTING
-    private var stateChangeListeners: MutableList<Consumer<LifecycleTransition>> = mutableListOf()
+    // listeners can register while a status change is being sent out
+    private val stateChangeListeners: MutableList<Consumer<LifecycleTransition>> = CopyOnWriteArrayList()
     private val log: Logger = LoggerFactory.getLogger(ApplicationLifecycleManager::class.java)
 
     init {

@@ -26,11 +26,16 @@ import java.util.*
 class AuthenticationSqlApi @Inject constructor(private val convertUtils: Conversions) :
   AuthenticationApi, SessionApi {
   private val passwordSalter = PasswordSalter()
+
+  // writes a session's last seen time at most once a minute, rather than on every request
+  var lastSeenUpdater = SessionLastSeenUpdater()
   override fun login(email: String, password: String): Person? {
     return QDbPerson().email
       .eq(email.lowercase(Locale.getDefault())).personType.eq(PersonType.PERSON).whenArchived.isNull()
       .findOne()?.let { p: DbPerson ->
-        if (passwordSalter.validatePassword(password, p.password, p.passwordAlgorithm)) {
+        // the form of the password that matched: an old hash was made from it trimmed, so it may not be what was typed
+        val matched = passwordSalter.matchingPassword(password, p.password, p.passwordAlgorithm)
+        if (matched != null) {
           updateLastAuthenticated(p, Instant.now())
 
           // update the password algorithm for their password if it is "old" now we know their password
@@ -39,7 +44,7 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
               "password: password for {} using old algorithm {}, replacing with {}", email,
               p.passwordAlgorithm, DbPerson.DEFAULT_PASSWORD_ALGORITHM
             )
-            p.password = passwordSalter.saltAnyPassword(password, DbPerson.DEFAULT_PASSWORD_ALGORITHM)
+            p.password = passwordSalter.saltAnyPassword(matched, DbPerson.DEFAULT_PASSWORD_ALGORITHM)
             p.passwordAlgorithm = DbPerson.DEFAULT_PASSWORD_ALGORITHM
             updateUser(p)
           }
@@ -52,10 +57,16 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
       }
   }
 
-  @Transactional
+  /**
+   * Only this column, without the person's version: saving the whole person made two logins at the same time (two
+   * tabs, a script) conflict on its version, and the one that lost failed with a 500.
+   */
   fun updateLastAuthenticated(p: DbPerson, whenLastAuthenticated: Instant?) {
+    QDbPerson().id.eq(p.id)
+      .asUpdate()
+      .set("whenLastAuthenticated", whenLastAuthenticated)
+      .update()
     p.whenLastAuthenticated = whenLastAuthenticated
-    p.save()
   }
 
   override fun register(name: String?, email: String, password: String?, opts: Opts?): Person? {
@@ -165,8 +176,7 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
       )
       .findOne()?.let { login ->
       val lastSeen = login.lastSeen
-      login.lastSeen = Instant.now()
-      login.save()
+      lastSeenUpdater.seen(token, lastSeen)
       return DBLoginSession(
         Person()
           .passwordRequiresReset(login.person.isPasswordRequiresReset)

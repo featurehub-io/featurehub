@@ -37,8 +37,15 @@ class InternalApplicationSqlApi @Inject constructor(private val conversions: Con
       // we need to ascertain which apps they can actually see based on environments
     return queryApplicationList
       .or()
-        .environments.groupRolesAcl.group.groupMembers.person.id.eq(personId)
-        .groupRolesAcl.group.groupMembers.person.id.eq(personId).endOr()
+        .and()
+          .environments.groupRolesAcl.group.whenArchived.isNull
+          .environments.groupRolesAcl.group.groupMembers.person.id.eq(personId)
+        .endAnd()
+        .and()
+          .groupRolesAcl.group.whenArchived.isNull
+          .groupRolesAcl.group.groupMembers.person.id.eq(personId)
+        .endAnd()
+      .endOr()
   }
 }
 
@@ -53,10 +60,13 @@ class ApplicationSqlApi @Inject constructor(
     return if (!QDbApplication().id.eq(appId).exists()) {
       null
     } else ApplicationSummary()
+      // deleting an environment, group or service account only archives it and leaves its permission rows, so
+      // permissions only count while both sides are still live
       .groupsHavePermission(
-        QDbAcl().environment.parentApplication.id.eq(appId).roles.isNotNull().roles.notEqualTo(
-          ""
-        ).exists()
+        QDbAcl().environment.parentApplication.id.eq(appId)
+          .environment.whenArchived.isNull()
+          .group.whenArchived.isNull()
+          .roles.isNotNull().roles.notEqualTo("").exists()
       )
       .environmentCount(
         QDbEnvironment().parentApplication.id.eq(appId).whenArchived.isNull().findCount()
@@ -66,9 +76,10 @@ class ApplicationSqlApi @Inject constructor(
           .findCount()
       )
       .serviceAccountsHavePermission(
-        QDbServiceAccountEnvironment().environment.parentApplication.id.eq(
-          appId
-        ).permissions.isNotNull().permissions.notEqualTo("").exists()
+        QDbServiceAccountEnvironment().environment.parentApplication.id.eq(appId)
+          .environment.whenArchived.isNull()
+          .serviceAccount.whenArchived.isNull()
+          .permissions.isNotNull().permissions.notEqualTo("").exists()
       )
   }
 
@@ -156,9 +167,9 @@ class ApplicationSqlApi @Inject constructor(
     if (!loadAll) {
       Conversions.nonNullPerson(current)
       // we need to ascertain which apps they can actually see based on environments
-      queryApplicationList = queryApplicationList.environments.groupRolesAcl.group.groupMembers.person.id.eq(
-        current.id!!.id
-      )
+      queryApplicationList = queryApplicationList
+        .environments.groupRolesAcl.group.whenArchived.isNull
+        .environments.groupRolesAcl.group.groupMembers.person.id.eq(current.id!!.id)
     }
     return queryApplicationList.findList()
       .map { app -> convertUtils.toApplication(app, opts)!! }
@@ -381,9 +392,11 @@ class ApplicationSqlApi @Inject constructor(
 
         updatedFilters.removeAll(remainingIds)
 
-        if (updatedFilters.isNotEmpty()) {
+        // only filters of the application's own portfolio can be attached, as when the feature is created
+        val filtersToAdd = resolveFilters(updatedFilters, app.portfolio.id)
+        if (filtersToAdd.isNotEmpty()) {
           forceUpdateFeature = true
-          appFeature.filters.addAll(QDbFeatureFilter().id.`in`(updatedFilters).findList())
+          appFeature.filters.addAll(filtersToAdd)
         }
       }
 
@@ -517,6 +530,7 @@ class ApplicationSqlApi @Inject constructor(
       QDbAcl()
       .select(QDbAcl.Alias.roles)
       .application.id.eq(appId)
+      .group.whenArchived.isNull
       .group.groupMembers.person.id.eq(personId)
       .findList().map { acl -> convertUtils.splitApplicationRoles(acl.roles) }.forEach { appPerms.addAll(it) }
 
@@ -579,7 +593,9 @@ class ApplicationSqlApi @Inject constructor(
     personId: UUID, roles: Set<ApplicationRoleType>
   ): Boolean {
     return QDbAcl()
-      .select(QDbAcl.Alias.roles).application.id.eq(appId).group.groupMembers.person.id.eq(personId)
+      .select(QDbAcl.Alias.roles).application.id.eq(appId)
+      .group.whenArchived.isNull
+      .group.groupMembers.person.id.eq(personId)
       .findList().any { acl ->
         convertUtils.splitApplicationRoles(acl.roles).any { o -> roles.contains(o) }
       }

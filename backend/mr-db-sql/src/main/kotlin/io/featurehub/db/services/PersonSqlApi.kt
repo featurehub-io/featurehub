@@ -181,11 +181,34 @@ open class PersonSqlApi @Inject constructor(
 
   val nilUUID = UUID.fromString("00000000-0000-0000-0000-000000000000")
 
+  override fun groupPortfolioIds(personId: UUID): Set<UUID> {
+    return QDbGroupMember()
+      .person.id.eq(personId)
+      .group.whenArchived.isNull
+      .group.owningPortfolio.whenArchived.isNull
+      .group.fetch()
+      .findList()
+      .mapNotNull { it.group.owningPortfolio?.id }
+      .toSet()
+  }
+
+  override fun superuserIds(): Set<UUID> {
+    val superuserGroup = internalGroupSqlApi.superuserGroup(convertUtils.dbOrganization()) ?: return emptySet()
+
+    return QDbGroupMember()
+      .select(QDbGroupMember.Alias.id.personId)
+      .group.id.eq(superuserGroup.id)
+      .findList()
+      .mapNotNull { it.id.personId }
+      .toSet()
+  }
+
   override fun search(
     filter: String?, sortOrder: SortOrder?, offset: Int, max: Int,
     pTypes: Set<PersonType?>,
     sortBy: SearchPersonSortBy?,
-    opts: Opts
+    opts: Opts,
+    excludePersonIds: Set<UUID>
   ): PersonApi.PersonPagination {
     val searchOffset = offset.coerceAtLeast(0)
     val searchMax = max.coerceAtMost(MAX_SEARCH).coerceAtLeast(1)
@@ -193,6 +216,10 @@ open class PersonSqlApi @Inject constructor(
     // set the limits
     var search = QDbPerson()
       .id.ne(nilUUID)
+
+    if (excludePersonIds.isNotEmpty()) {
+      search = search.id.notIn(excludePersonIds)
+    }
 
     // set the filter if anything, make sure it is case insignificant
     if (filter != null) {

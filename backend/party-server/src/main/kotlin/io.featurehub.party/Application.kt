@@ -13,7 +13,7 @@ import io.featurehub.lifecycle.LifecyclePriority
 import io.featurehub.lifecycle.LifecycleStarted
 import io.featurehub.lifecycle.TelemetryFeature
 import io.featurehub.mr.ManagementRepositoryFeature
-import io.featurehub.mr.dacha2.Dacha2Feature
+import io.featurehub.mr.dacha2.Dacha2ProxyFeature
 import io.featurehub.publish.ChannelConstants
 import io.featurehub.rest.CacheControlFilter
 import io.featurehub.rest.CorsFilter
@@ -45,9 +45,12 @@ class Application {
       ManagementRepositoryFeature::class.java,
       EdgeResourceFeature::class.java,
       EdgeFeature::class.java,
+      // Edge -> Dacha2 and Dacha2 -> MR are both in-process here, so neither Dacha2's own REST API
+      // (Dacha2EdgeApiFeature) nor MR's REST API for Dacha2 (io.featurehub.mr.dacha2.Dacha2Feature) is mounted on any
+      // port: Edge uses the cache's DachaApiKeyService binding, and Dacha2 reads MR's cache through Dacha2ProxyFeature.
       io.featurehub.dacha2.Dacha2Feature::class.java,
       DachaClientFeature::class.java,
-      Dacha2Feature::class.java, // MR API for dacha2
+      Dacha2ProxyFeature::class.java,
       TelemetryFeature::class.java,
       CacheControlFilter::class.java,
     )
@@ -59,14 +62,6 @@ class Application {
     LifecycleListeners.starter(PartyInjectorStarter::class.java, config)
 
     registerMetrics(config)
-
-      // check if we should list on a different port
-//    registerMetrics(config) { resourceConfig, locator, binder ->
-//      if (resourceConfig != null) {
-//        resourceConfig.register(Dacha2Feature::class.java)
-//      }
-//      resourceConfig
-//    }
 
     FeatureHubJerseyHost(config).start()
     log.info("MR Launched - (HTTP/2 payloads enabled!)")

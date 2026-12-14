@@ -13,7 +13,7 @@ import jakarta.persistence.Table;
 
 @Entity
 @Table(name = "fh_userstate")
-@Index(unique = true, name = "idx_user_state", columnNames = {"fk_person", "fk_portfolio_id", "fk_app_id", "fk_env_id"})
+@Index(unique = true, name = "idx_user_state_app", columnNames = {"fk_person", "fk_app_id", "user_state"})
 @ChangeLog
 public class DbUserState extends DbVersionedBase {
   @ManyToOne(optional = false)

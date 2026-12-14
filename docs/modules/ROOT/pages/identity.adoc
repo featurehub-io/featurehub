@@ -32,10 +32,12 @@ then drop the token from the supplier. No further callbacks are made.
 ----
 auth.disable-login=false
 auth.userMustBeCreatedFirst=false
+auth.session.last-seen-update-seconds=60
 ----
 
 - `auth.disable-login` - by default, disable-login for local is turned off (false). If you only want people to sign in via your IDP, turn this true
 - `auth.userMustBeCreatedFirst` - the user must exist in the database before they are allowed to login using an external auth provider. The default is false.
+- `auth.session.last-seen-update-seconds` - how often a user's "last seen" time is written while they are using FeatureHub, in seconds. Rather than writing it on every request, it is only written when it is older than this, so it is accurate to within this many seconds. The default is 60, and 0 writes it on every request.
 
 == Logging in via your own login page
 
@@ -64,6 +66,22 @@ oauth2.adminUiUrlFailure=http://localhost:8085/oauth2-failure
 The actual url will depend on where you have installed it, and it only has to be visible to browsers in your organisation.
 - `adminUiUrlSuccess` and `adminUiUrlFailure` - are links back to your running FeatureHub system and indicate where
 to go. FeatureHub will set a cookie with the necessary information to authenticate the user on success.
+- `oauth2.cookie.https-only` - (optional) whether that cookie, and the short-lived cookie that protects the login
+itself, are marked `Secure`. When it isn't set, they are `Secure` whenever the URL they belong to (`adminUiUrlSuccess`,
+or `oauth2.redirectUrl` for the login cookie) uses `https`, so you only need it to override that.
+- `oauth2.cookie.domain` - (optional) the domain to set the authentication cookie on, if it isn't the host name of the
+URL the browser used.
+
+When a person logs in, FeatureHub sends their browser to `login/{provider}` next to `oauth2.redirectUrl`: for
+`https://featurehub.example.com/oauth/auth`, that is `https://featurehub.example.com/oauth/login/{provider}`. That sets a
+cookie holding a random value and then sends the browser on to the identity provider, with the same value in the OAuth2
+`state`. When the provider sends the browser back to `oauth2.redirectUrl`, FeatureHub only completes the login if the
+`state` matches that browser's cookie, so a login started in another browser, or by another site, is refused. The
+person has 10 minutes to complete the login at the provider. Over `https` the cookie's name starts with `__Host-`, so
+the browser won't let another subdomain set it.
+
+NOTE: If a proxy serves FeatureHub's `/oauth/auth` at a different public path, it must also serve `/oauth/login/` at the
+matching path next to it (for a public `/sso/callback`, `/sso/login/`), or logins will fail.
 
 
 === Google Config

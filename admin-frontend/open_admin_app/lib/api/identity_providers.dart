@@ -3,6 +3,7 @@ import 'package:universal_html/html.dart';
 
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/api/web_interface/url_handler.dart';
 import 'package:openapi_dart_common/openapi.dart';
 
 class ServerCapabilities {
@@ -34,7 +35,18 @@ class ServerCapabilities {
     _authServiceApi ??= AuthServiceApi(apiClient);
 
     _authServiceApi!.getLoginUrlForProvider(provider).then((value) {
-      return window.location.href = value.redirectUrl;
+      if (AbstractWebInterface.isSafeRedirect(value.redirectUrl,
+          fromSecurePage: AbstractWebInterface.pageIsSecure)) {
+        window.location.href = value.redirectUrl;
+      } else {
+        bloc.dialogError(
+            Exception(
+                'The sign-in address for $provider was refused: ${value.redirectUrl}'),
+            null,
+            messageTitle: 'Unable to sign in',
+            messageBody: AbstractWebInterface.refusedSignInMessage);
+      }
+      return value.redirectUrl;
     }).catchError((e, s) {
       bloc.dialogError(e, s);
       return '';
