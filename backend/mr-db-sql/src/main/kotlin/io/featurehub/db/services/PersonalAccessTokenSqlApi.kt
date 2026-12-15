@@ -208,6 +208,21 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
     return count
   }
 
+  override fun deleteEndedBefore(before: Instant): Int {
+    val count = QDbPersonalAccessToken()
+      .or()
+        .whenRevoked.lt(before)
+        .whenExpires.lt(before)
+      .endOr()
+      .delete()
+
+    if (count > 0) {
+      log.info("personal access token: deleted {} tokens that expired or were revoked before {}", count, before)
+    }
+
+    return count
+  }
+
   override fun findActive(token: String, ipAddress: String?): ActivePersonalAccessToken? {
     val now = clock.instant()
 
