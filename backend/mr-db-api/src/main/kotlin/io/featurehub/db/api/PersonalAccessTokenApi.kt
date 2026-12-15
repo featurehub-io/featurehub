@@ -77,4 +77,12 @@ interface PersonalAccessTokenApi {
 
   /** whether [personId] is in at least one group of the current organisation */
   fun isInAnyGroup(personId: UUID): Boolean
+
+  /**
+   * Deletes the tokens, in every organisation, that expired or were revoked before [before]. Until then they stay
+   * listed, as the record of who revoked what and when.
+   *
+   * @return how many were deleted
+   */
+  fun deleteEndedBefore(before: Instant): Int
 }

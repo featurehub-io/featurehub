@@ -259,9 +259,9 @@ class PersonalAccessTokenSpec extends Base2Spec {
       api.create(superuser, "sirilak", PersonalAccessTokenScope.READ, now.plus(Duration.ofDays(90)))
     when:
       def result = api.listOrganisation(7, 0, 20)
-      def irina = result.people.find { it.person.id == superuser }
+      def owner = result.people.find { it.person.id == superuser }
     then:
-      irina.tokens*.name == ["pastry"]
+      owner.tokens*.name == ["pastry"]
       result.pagination.total >= 1
   }
 
@@ -275,6 +275,47 @@ class PersonalAccessTokenSpec extends Base2Spec {
     then:
       thrown(PersonalAccessTokenApi.TokensDisabledException)
       !api.isEnabled(org.id)
+  }
+
+  def "the clean-up deletes tokens that ended more than the retention period ago, and keeps the rest"() {
+    given: "a token revoked 91 days ago, one revoked 89 days ago, one expired 91 days ago and one still active"
+      def revokedLongAgo = api.create(superuser, "always wonder", PersonalAccessTokenScope.READ, null)
+      def revokedRecently = api.create(superuser, "keep silent", PersonalAccessTokenScope.READ, null)
+      def expiredLongAgo = api.create(superuser, "juad", PersonalAccessTokenScope.READ, now.plus(Duration.ofDays(1)))
+      def active = api.create(superuser, "uni", PersonalAccessTokenScope.FULL, null)
+      api.clock = Clock.fixed(now.minus(Duration.ofDays(91)), ZoneOffset.UTC)
+      api.revoke(superuser, revokedLongAgo.id, superuser)
+      api.clock = Clock.fixed(now.minus(Duration.ofDays(89)), ZoneOffset.UTC)
+      api.revoke(superuser, revokedRecently.id, superuser)
+      endedAt(expiredLongAgo.id, now.minus(Duration.ofDays(91)))
+    and:
+      def cleanup = new PersonalAccessTokenCleanup(api)
+      cleanup.clock = Clock.fixed(now, ZoneOffset.UTC)
+    when:
+      def deleted = cleanup.cleanUp()
+    then:
+      deleted >= 2
+      stored(revokedLongAgo.id) == null
+      stored(expiredLongAgo.id) == null
+      stored(revokedRecently.id) != null
+      stored(active.id) != null
+  }
+
+  def "the clean-up does nothing when the retention period is turned off"() {
+    given:
+      def token = api.create(superuser, "tofu", PersonalAccessTokenScope.READ, null)
+      api.clock = Clock.fixed(now.minus(Duration.ofDays(400)), ZoneOffset.UTC)
+      api.revoke(superuser, token.id, superuser)
+      def cleanup = new PersonalAccessTokenCleanup(api)
+      cleanup.retainDays = 0
+    expect:
+      cleanup.cleanUp() == 0
+      stored(token.id) != null
+  }
+
+  @CompileStatic
+  static void endedAt(UUID id, Instant when) {
+    new QDbPersonalAccessToken().id.eq(id).asUpdate().set("whenExpires", when).update()
   }
 
   def "tokens are on when the organisation hasn't set the switch"() {
