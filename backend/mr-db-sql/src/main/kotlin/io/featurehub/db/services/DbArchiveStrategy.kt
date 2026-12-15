@@ -12,10 +12,12 @@ import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbPortfolio
 import io.featurehub.db.model.DbServiceAccount
 import io.featurehub.db.model.query.QDbEnvironment
+import io.featurehub.db.model.query.QDbPersonalAccessToken
 import io.featurehub.db.services.ArchiveStrategy.Companion.isoDate
 import io.featurehub.mr.events.common.CacheSource
 import jakarta.inject.Inject
 import org.slf4j.LoggerFactory
+import java.time.Instant
 import java.time.LocalDateTime
 
 class DbArchiveStrategy @Inject constructor(private val cacheSource: CacheSource) :
@@ -125,6 +127,11 @@ class DbArchiveStrategy @Inject constructor(private val cacheSource: CacheSource
   override fun archivePerson(person: DbPerson) {
     person.whenArchived = LocalDateTime.now()
     person.save()
+
+    // an archived person's tokens are refused anyway; revoking them keeps the record honest if they are restored
+    QDbPersonalAccessToken().person.id.eq(person.id).whenRevoked.isNull.asUpdate()
+      .set("whenRevoked", Instant.now())
+      .update()
   }
 
   @Transactional

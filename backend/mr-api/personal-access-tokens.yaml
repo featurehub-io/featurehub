@@ -1,0 +1,390 @@
+openapi: 3.0.1
+info:
+  title: ManagementResourceApi
+  description: "Personal access tokens: named, expiring tokens that act as the person who created them."
+paths:
+  /mr-api/person/self/access-tokens:
+    get:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - PersonalAccessTokenService
+      description: "List the caller's own personal access tokens. Never returns a token's value."
+      operationId: listOwnAccessTokens
+      parameters:
+        - name: expiresWithinDays
+          in: query
+          required: false
+          description: "Only active tokens that expire between now and now plus this many days (1 to 366)"
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 366
+        - name: includeExpired
+          in: query
+          required: false
+          description: "Also return expired and revoked tokens"
+          schema:
+            type: boolean
+      responses:
+        200:
+          description: "The caller's tokens, soonest to expire first"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PersonalAccessToken"
+        400:
+          description: "expiresWithinDays is out of range, or combined with includeExpired"
+        401:
+          description: "no permission"
+    post:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - PersonalAccessTokenService
+      description: "Create a personal access token for the caller. The value is returned once and never again. Needs an
+        interactive session: no token may create a token."
+      operationId: createOwnAccessToken
+      x-java-annotations: "@io.featurehub.mr.api.SessionOnly"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePersonalAccessToken"
+      responses:
+        201:
+          description: "The new token, with its value"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedPersonalAccessToken"
+        400:
+          description: "The name or expiry is invalid"
+        401:
+          description: "no permission"
+        403:
+          description: "Personal access tokens are turned off, the caller is in no group, or the caller is using a token"
+        409:
+          description: "The caller already has an active token with this name, or has reached the maximum number of
+            active tokens"
+  /mr-api/person/self/access-tokens/{tokenId}:
+    parameters:
+      - name: tokenId
+        in: path
+        required: true
+        description: "The id of the token"
+        schema:
+          type: string
+          format: uuid
+    delete:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - PersonalAccessTokenService
+      description: "Revoke one of the caller's own tokens. Needs an interactive session."
+      operationId: revokeOwnAccessToken
+      x-java-annotations: "@io.featurehub.mr.api.SessionOnly"
+      responses:
+        204:
+          description: "Revoked (or already revoked)"
+        401:
+          description: "no permission"
+        403:
+          description: "The caller is using a token"
+        404:
+          description: "No such token of the caller's"
+  /mr-api/person/{personId}/access-tokens:
+    parameters:
+      - name: personId
+        in: path
+        required: true
+        description: "The id of the person who owns the tokens"
+        schema:
+          type: string
+          format: uuid
+    get:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - PersonalAccessTokenService
+      description: "List a person's tokens. Superadmins only."
+      operationId: listPersonAccessTokens
+      parameters:
+        - name: expiresWithinDays
+          in: query
+          required: false
+          description: "Only active tokens that expire between now and now plus this many days (1 to 366)"
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 366
+        - name: includeExpired
+          in: query
+          required: false
+          description: "Also return expired and revoked tokens"
+          schema:
+            type: boolean
+      responses:
+        200:
+          description: "The person's tokens, soonest to expire first"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PersonalAccessToken"
+        400:
+          description: "expiresWithinDays is out of range, or combined with includeExpired"
+        401:
+          description: "no permission"
+        403:
+          description: "The caller is not a superadmin"
+        404:
+          description: "No such person"
+    delete:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - PersonalAccessTokenService
+      description: "Revoke every active token of a person. Superadmins only, from an interactive session."
+      operationId: revokeAllPersonAccessTokens
+      x-java-annotations: "@io.featurehub.mr.api.SessionOnly"
+      responses:
+        204:
+          description: "Revoked"
+        401:
+          description: "no permission"
+        403:
+          description: "The caller is not a superadmin, or is using a token"
+        404:
+          description: "No such person"
+  /mr-api/person/{personId}/access-tokens/{tokenId}:
+    parameters:
+      - name: personId
+        in: path
+        required: true
+        description: "The id of the person who owns the tokens"
+        schema:
+          type: string
+          format: uuid
+      - name: tokenId
+        in: path
+        required: true
+        description: "The id of the token"
+        schema:
+          type: string
+          format: uuid
+    delete:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - PersonalAccessTokenService
+      description: "Revoke one of a person's tokens. Superadmins only, from an interactive session."
+      operationId: revokePersonAccessToken
+      x-java-annotations: "@io.featurehub.mr.api.SessionOnly"
+      responses:
+        204:
+          description: "Revoked (or already revoked)"
+        401:
+          description: "no permission"
+        403:
+          description: "The caller is not a superadmin, or is using a token"
+        404:
+          description: "No such token of this person's"
+  /mr-api/access-tokens:
+    get:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - PersonalAccessTokenService
+      description: "The organisation's tokens, grouped by person. Superadmins only."
+      operationId: listOrganisationAccessTokens
+      parameters:
+        - name: expiresWithinDays
+          in: query
+          required: false
+          description: "Only active tokens that expire between now and now plus this many days (1 to 366)"
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 366
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        200:
+          description: "People with active tokens (and only the tokens matching the query)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonAccessTokensResult"
+        400:
+          description: "expiresWithinDays or paging is out of range"
+        401:
+          description: "no permission"
+        403:
+          description: "The caller is not a superadmin"
+  /mr-api/access-token/current:
+    get:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - PersonalAccessTokenService
+      description: "Who the presented personal access token belongs to, and what it may do. Lets a tool check itself on
+        startup."
+      operationId: getCurrentAccessToken
+      responses:
+        200:
+          description: "The token in use"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CurrentPersonalAccessToken"
+        401:
+          description: "no permission"
+        404:
+          description: "The caller is not using a personal access token"
+components:
+  schemas:
+    PersonalAccessTokenScope:
+      type: string
+      description: "read: any read the person may make. full: anything the person may do."
+      enum:
+        - READ
+        - FULL
+    CreatePersonalAccessToken:
+      type: object
+      required:
+        - name
+        - scope
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        scope:
+          $ref: "#/components/schemas/PersonalAccessTokenScope"
+        expiresAt:
+          description: "When the token expires. Defaults to a month from now, and may be at most a year from now."
+          type: string
+          format: date-time
+          nullable: true
+    PersonalAccessToken:
+      type: object
+      required:
+        - id
+        - name
+        - hint
+        - scope
+        - whenCreated
+        - whenExpires
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        hint:
+          description: "The token's prefix and last characters, to tell tokens apart"
+          type: string
+        scope:
+          $ref: "#/components/schemas/PersonalAccessTokenScope"
+        whenCreated:
+          type: string
+          format: date-time
+        whenExpires:
+          type: string
+          format: date-time
+        whenLastUsed:
+          type: string
+          format: date-time
+          nullable: true
+        lastUsedIp:
+          type: string
+          nullable: true
+        whenRevoked:
+          type: string
+          format: date-time
+          nullable: true
+    CreatedPersonalAccessToken:
+      allOf:
+        - $ref: "#/components/schemas/PersonalAccessToken"
+        - type: object
+          required:
+            - token
+          properties:
+            token:
+              description: "The token's value. This is the only time it is returned."
+              type: string
+    AccessTokenOwner:
+      type: object
+      required:
+        - id
+        - email
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          nullable: true
+        email:
+          type: string
+    PersonAccessTokens:
+      type: object
+      required:
+        - person
+        - tokens
+      properties:
+        person:
+          $ref: "#/components/schemas/AccessTokenOwner"
+        tokens:
+          type: array
+          items:
+            $ref: "#/components/schemas/PersonalAccessToken"
+    PersonAccessTokensResult:
+      type: object
+      required:
+        - people
+        - pagination
+      properties:
+        people:
+          type: array
+          items:
+            $ref: "#/components/schemas/PersonAccessTokens"
+        pagination:
+          $ref: "#/components/schemas/PaginationResult"
+    CurrentPersonalAccessToken:
+      type: object
+      required:
+        - person
+        - tokenId
+        - name
+        - scope
+        - expiresAt
+      properties:
+        person:
+          $ref: "#/components/schemas/AccessTokenOwner"
+        tokenId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        scope:
+          $ref: "#/components/schemas/PersonalAccessTokenScope"
+        expiresAt:
+          type: string
+          format: date-time

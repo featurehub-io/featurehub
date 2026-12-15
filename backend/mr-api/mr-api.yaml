@@ -486,6 +486,7 @@ paths:
         - PersonService
       description: "Reset security token of supported person type (usually service accounts only)"
       operationId: resetSecurityToken
+      x-java-annotations: "@io.featurehub.mr.api.SessionOnly"
       responses:
         200:
           description: "New security token"
@@ -716,6 +717,7 @@ paths:
         - AuthService
       description: "Get person by token"
       operationId: logout
+      x-java-annotations: "@io.featurehub.mr.api.SessionOnly"
       responses:
         204:
           description: "Token deactivated"

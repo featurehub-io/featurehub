@@ -5,6 +5,7 @@ import cd.connect.app.config.DeclaredConfigResolver
 import io.featurehub.db.api.*
 import io.featurehub.db.services.Conversions
 import io.featurehub.mr.api.PersonServiceDelegate
+import io.featurehub.mr.auth.AuthHolder
 import io.featurehub.mr.auth.AuthManagerService
 import io.featurehub.mr.model.*
 import jakarta.inject.Inject
@@ -46,6 +47,10 @@ class PersonResource @Inject constructor(
       else groupApi.groupsCurrentUserCanAddUsersTo(currentUser, createPersonDetails.groupIds!!)
 
     if (createPersonDetails.personType == PersonType.SERVICEACCOUNT) {
+      // an admin service account comes with a token, and no token may make another token
+      if ((securityContext.userPrincipal as? AuthHolder)?.sessionToken?.isSession == false) {
+        throw ForbiddenException("creating an admin service account needs an interactive login, not a token")
+      }
       return createServiceAccount(createPersonDetails, currentUser)
     }
 

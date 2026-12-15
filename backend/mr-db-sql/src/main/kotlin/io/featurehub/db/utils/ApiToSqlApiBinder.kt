@@ -11,6 +11,7 @@ import io.featurehub.db.api.FeatureHistoryApi
 import io.featurehub.db.api.GroupApi
 import io.featurehub.db.api.OrganizationApi
 import io.featurehub.db.api.PersonApi
+import io.featurehub.db.api.PersonalAccessTokenApi
 import io.featurehub.db.api.PortfolioApi
 import io.featurehub.db.api.PortfolioRolloutStrategyApi
 import io.featurehub.db.api.RolloutStrategyValidator
@@ -45,6 +46,7 @@ import io.featurehub.db.services.InternalPersonApi
 import io.featurehub.db.services.InternalServiceAccountApi
 import io.featurehub.db.services.OrganizationSqlApi
 import io.featurehub.db.services.PersonSqlApi
+import io.featurehub.db.services.PersonalAccessTokenSqlApi
 import io.featurehub.db.services.PortfolioRolloutStrategySqlApi
 import io.featurehub.db.services.PortfolioSqlApi
 import io.featurehub.db.services.ServiceAccountSqlApi
@@ -113,6 +115,7 @@ class ApiToSqlApiBinder : Feature {
           Singleton::class.java
         )
         bind(TrackingEventSqlApi::class.java).to(TrackingEventApi::class.java).`in`(Singleton::class.java)
+        bind(PersonalAccessTokenSqlApi::class.java).to(PersonalAccessTokenApi::class.java).`in`(Singleton::class.java)
       }
     })
 

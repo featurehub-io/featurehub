@@ -1,0 +1,317 @@
+package io.featurehub.db.services
+
+import cd.connect.app.config.ConfigKey
+import cd.connect.app.config.DeclaredConfigResolver
+import io.ebean.DuplicateKeyException
+import io.featurehub.db.api.ActivePersonalAccessToken
+import io.featurehub.db.api.PersonalAccessTokenApi
+import io.featurehub.db.api.tokens.AccessTokenFormat
+import io.featurehub.db.api.tokens.AccessTokenKind
+import io.featurehub.db.model.DbPersonalAccessToken
+import io.featurehub.db.model.query.QDbGroupMember
+import io.featurehub.db.model.query.QDbPerson
+import io.featurehub.db.model.query.QDbPersonalAccessToken
+import io.featurehub.db.model.query.QDbSystemConfig
+import io.featurehub.mr.model.AccessTokenOwner
+import io.featurehub.mr.model.CreatedPersonalAccessToken
+import io.featurehub.mr.model.PaginationResult
+import io.featurehub.mr.model.Person
+import io.featurehub.mr.model.PersonAccessTokens
+import io.featurehub.mr.model.PersonAccessTokensResult
+import io.featurehub.mr.model.PersonId
+import io.featurehub.mr.model.PersonType
+import io.featurehub.mr.model.PersonalAccessToken
+import io.featurehub.mr.model.PersonalAccessTokenScope
+import io.featurehub.systemcfg.PersonalAccessTokenConfig
+import jakarta.inject.Inject
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import java.util.*
+import java.util.concurrent.ConcurrentHashMap
+
+open class PersonalAccessTokenSqlApi @Inject constructor(
+  private val conversions: Conversions,
+) : PersonalAccessTokenApi {
+  @ConfigKey("mr.pat.max-per-person")
+  var maxPerPerson: Int? = 20
+
+  /** how long the organisation's on/off switch is remembered, as every token request asks for it */
+  @ConfigKey("mr.pat.enabled-cache-seconds")
+  var enabledCacheSeconds: Long? = 30
+
+  // a token's last use is only written when it is older than this, so a busy client doesn't write on every request
+  @ConfigKey("auth.session.last-seen-update-seconds")
+  var lastUsedUpdateSeconds: Long? = 60
+
+  var clock: Clock = Clock.systemUTC()
+
+  private data class EnabledAt(val enabled: Boolean, val until: Instant)
+
+  private val enabledCache = ConcurrentHashMap<UUID, EnabledAt>()
+
+  init {
+    DeclaredConfigResolver.resolve(this)
+  }
+
+  companion object {
+    private val log: Logger = LoggerFactory.getLogger(PersonalAccessTokenSqlApi::class.java)
+    val defaultLifetime: Duration = Duration.ofDays(30)
+    // a year, and a day of slack so a date picked a year ahead in another time zone isn't refused
+    val maximumLifetime: Duration = Duration.ofDays(366)
+    const val MAX_NAME_LENGTH = 100
+    private val ownerTypes = listOf(PersonType.PERSON, PersonType.SERVICEACCOUNT)
+  }
+
+  override fun create(
+    personId: UUID,
+    name: String,
+    scope: PersonalAccessTokenScope,
+    expiresAt: Instant?
+  ): CreatedPersonalAccessToken {
+    val now = clock.instant()
+    val trimmedName = name.trim()
+    if (trimmedName.isEmpty() || trimmedName.length > MAX_NAME_LENGTH) {
+      throw PersonalAccessTokenApi.InvalidNameException("a token's name must be 1 to $MAX_NAME_LENGTH characters")
+    }
+
+    val expires = expiresAt ?: now.plus(defaultLifetime)
+    if (!expires.isAfter(now)) {
+      throw PersonalAccessTokenApi.InvalidExpiryException("a token must expire in the future")
+    }
+    if (expires.isAfter(now.plus(maximumLifetime))) {
+      throw PersonalAccessTokenApi.InvalidExpiryException("a token may expire at most a year from now")
+    }
+
+    val org = conversions.dbOrganization()
+    if (!isEnabled(org.id)) {
+      throw PersonalAccessTokenApi.TokensDisabledException()
+    }
+
+    val person = QDbPerson().id.eq(personId).whenArchived.isNull.personType.`in`(ownerTypes).findOne()
+      ?: throw PersonalAccessTokenApi.NoGroupsException()
+
+    if (!inAnyGroup(personId, org.id)) {
+      throw PersonalAccessTokenApi.NoGroupsException()
+    }
+
+    val active = activeTokens(now).person.id.eq(personId).organization.id.eq(org.id).findList()
+    if (active.any { it.name.equals(trimmedName, ignoreCase = true) }) {
+      throw PersonalAccessTokenApi.NameInUseException()
+    }
+    val max = maxPerPerson ?: 20
+    if (active.size >= max) {
+      throw PersonalAccessTokenApi.TooManyTokensException(max)
+    }
+
+    // a clash of 256 bit random values won't happen, but if it ever did it should not be a 500
+    for (attempt in 1..2) {
+      val token = AccessTokenFormat.generate(AccessTokenKind.PERSONAL)
+      val dbToken = DbPersonalAccessToken().apply {
+        id = UUID.randomUUID()
+        this.person = person
+        organization = org
+        this.name = trimmedName
+        tokenHash = AccessTokenFormat.hash(token)
+        tokenHint = AccessTokenFormat.hint(token)
+        this.scope = scope
+        whenExpires = expires
+      }
+
+      try {
+        dbToken.save()
+      } catch (e: DuplicateKeyException) {
+        if (attempt == 2) throw e
+        continue
+      }
+
+      log.info(
+        "personal access token: created {} ({}) for {}, scope {}, expires {}", dbToken.id, trimmedName,
+        personId, scope, expires
+      )
+
+      val created = toApi(dbToken)
+      return CreatedPersonalAccessToken()
+        .id(created.id)
+        .name(created.name)
+        .hint(created.hint)
+        .scope(created.scope)
+        .whenCreated(created.whenCreated)
+        .whenExpires(created.whenExpires)
+        .token(token)
+    }
+
+    throw IllegalStateException("unreachable")
+  }
+
+  override fun list(personId: UUID, expiresWithinDays: Int?, includeExpired: Boolean): List<PersonalAccessToken> {
+    val now = clock.instant()
+    var query = if (includeExpired) QDbPersonalAccessToken() else activeTokens(now)
+    query = query.person.id.eq(personId).organization.id.eq(conversions.organizationId())
+    expiresWithinDays?.let { query = query.whenExpires.le(now.plus(Duration.ofDays(it.toLong()))) }
+
+    return query.orderBy().whenExpires.asc().findList().map { toApi(it) }
+  }
+
+  override fun listOrganisation(expiresWithinDays: Int?, page: Int, pageSize: Int): PersonAccessTokensResult {
+    val now = clock.instant()
+    var query = activeTokens(now).organization.id.eq(conversions.organizationId())
+    expiresWithinDays?.let { query = query.whenExpires.le(now.plus(Duration.ofDays(it.toLong()))) }
+
+    // grouped here rather than in SQL: each person has at most a few dozen active tokens
+    val byPerson = query.person.fetch().orderBy().whenExpires.asc().findList()
+      .groupBy { it.person.id }
+      .values
+      .sortedBy { it.first().person.email }
+
+    val people = byPerson.drop(page * pageSize).take(pageSize).map { tokens ->
+      val owner = tokens.first().person
+      PersonAccessTokens()
+        .person(AccessTokenOwner().id(owner.id).name(owner.name).email(owner.email))
+        .tokens(tokens.map { toApi(it) })
+    }
+
+    return PersonAccessTokensResult()
+      .people(people)
+      .pagination(PaginationResult().total(byPerson.size).page(page).pageSize(pageSize))
+  }
+
+  override fun revoke(personId: UUID, tokenId: UUID, whoRevoked: UUID?): Boolean {
+    val token = QDbPersonalAccessToken().id.eq(tokenId).person.id.eq(personId)
+      .organization.id.eq(conversions.organizationId()).findOne() ?: return false
+
+    if (token.whenRevoked == null) {
+      QDbPersonalAccessToken().id.eq(tokenId).whenRevoked.isNull.asUpdate()
+        .set("whenRevoked", clock.instant())
+        .set("whoRevoked", whoRevoked)
+        .update()
+      log.info("personal access token: {} ({}) of {} revoked by {}", tokenId, token.name, personId, whoRevoked)
+    }
+
+    return true
+  }
+
+  override fun revokeAll(personId: UUID, whoRevoked: UUID?): Int {
+    val count = QDbPersonalAccessToken().person.id.eq(personId).whenRevoked.isNull.asUpdate()
+      .set("whenRevoked", clock.instant())
+      .set("whoRevoked", whoRevoked)
+      .update()
+
+    if (count > 0) {
+      log.info("personal access token: all {} active tokens of {} revoked by {}", count, personId, whoRevoked)
+    }
+
+    return count
+  }
+
+  override fun findActive(token: String, ipAddress: String?): ActivePersonalAccessToken? {
+    val now = clock.instant()
+
+    val found = activeTokens(now)
+      .tokenHash.eq(AccessTokenFormat.hash(token))
+      .person.fetch(
+        QDbPerson.Alias.id,
+        QDbPerson.Alias.email,
+        QDbPerson.Alias.name,
+        QDbPerson.Alias.personType,
+        QDbPerson.Alias.passwordRequiresReset,
+      )
+      .findOne() ?: return null
+
+    recordUse(found, ipAddress, now)
+
+    val owner = found.person
+    val orgId = found.organization?.id
+
+    return ActivePersonalAccessToken(
+      id = found.id,
+      name = found.name,
+      scope = found.scope,
+      person = Person()
+        .id(PersonId().id(owner.id))
+        .email(owner.email)
+        .name(owner.name)
+        .personType(owner.personType)
+        .passwordRequiresReset(owner.isPasswordRequiresReset),
+      organisationId = orgId,
+      whenExpires = found.whenExpires,
+      ownerInAnyGroup = orgId != null && inAnyGroup(owner.id, orgId),
+    )
+  }
+
+  override fun isEnabled(organisationId: UUID?): Boolean {
+    if (organisationId == null) return true
+
+    val now = clock.instant()
+    enabledCache[organisationId]?.let { if (it.until.isAfter(now)) return it.enabled }
+
+    val stored = QDbSystemConfig().id.key.eq(PersonalAccessTokenConfig.cfg_enabled).id.orgId.eq(organisationId)
+      .findOne()?.value
+    // stored as JSON, so "false"; anything unset or unreadable keeps the default, on
+    val enabled = stored?.trim()?.lowercase() != "false"
+
+    enabledCache[organisationId] = EnabledAt(enabled, now.plusSeconds(enabledCacheSeconds ?: 30))
+    return enabled
+  }
+
+  override fun isInAnyGroup(personId: UUID): Boolean = inAnyGroup(personId, conversions.organizationId())
+
+  /** forgets the cached switches, so a change made on this instance applies straight away */
+  fun forgetEnabled() {
+    enabledCache.clear()
+  }
+
+  private fun inAnyGroup(personId: UUID, organisationId: UUID): Boolean =
+    QDbGroupMember()
+      .person.id.eq(personId)
+      .group.owningOrganization.id.eq(organisationId)
+      .group.whenArchived.isNull
+      .exists()
+
+  private fun activeTokens(now: Instant): QDbPersonalAccessToken =
+    QDbPersonalAccessToken()
+      .whenRevoked.isNull
+      .whenExpires.gt(now)
+      .person.whenArchived.isNull
+      .person.personType.`in`(ownerTypes)
+
+  /**
+   * Records the token's last use only when the stored time is more than the update interval old. The update is itself
+   * conditional, so of several instances that see the same stale value only the first writes, and the time never
+   * moves backwards.
+   */
+  private fun recordUse(token: DbPersonalAccessToken, ipAddress: String?, now: Instant) {
+    val interval = Duration.ofSeconds(lastUsedUpdateSeconds ?: 60)
+    val lastUsed = token.whenLastUsed
+    if (lastUsed != null && !lastUsed.isBefore(now.minus(interval))) return
+
+    QDbPersonalAccessToken()
+      .id.eq(token.id)
+      .or()
+        .whenLastUsed.isNull
+        .whenLastUsed.lt(now.minus(interval))
+      .endOr()
+      .asUpdate()
+      .set("whenLastUsed", now)
+      .set("lastUsedIp", ipAddress?.take(45))
+      .update()
+  }
+
+  private fun toOffset(instant: Instant?): OffsetDateTime? = instant?.atOffset(ZoneOffset.UTC)
+
+  private fun toApi(token: DbPersonalAccessToken): PersonalAccessToken =
+    PersonalAccessToken()
+      .id(token.id)
+      .name(token.name)
+      .hint(token.tokenHint)
+      .scope(token.scope)
+      .whenCreated((token.whenCreated ?: clock.instant()).atOffset(ZoneOffset.UTC))
+      .whenExpires(token.whenExpires.atOffset(ZoneOffset.UTC))
+      .whenLastUsed(toOffset(token.whenLastUsed))
+      .lastUsedIp(token.lastUsedIp)
+      .whenRevoked(toOffset(token.whenRevoked))
+}

@@ -119,6 +119,7 @@ paths:
         - ApplicationRolloutStrategyService
       description: "Provide server validation responses for this group of rollout strategies"
       operationId: validate
+      x-java-annotations: "@io.featurehub.mr.api.ReadScope"
       requestBody:
         required: true
         content:
