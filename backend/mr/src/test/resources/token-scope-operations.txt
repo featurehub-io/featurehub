@@ -1,0 +1,59 @@
+# Every operation a read-only token may call ("read"), and every operation no token may call ("session-only").
+# TokenScopeCoverageSpec compares this with the generated API. When an operation is added or changed:
+# - a GET that changes something must be marked @SessionOnly (or not be a GET),
+# - a POST, PUT or DELETE that only reads may be marked @ReadScope,
+# then update this list. Markers go in the component spec files with x-java-annotations.
+read @ReadScope ApplicationRolloutStrategyService.validate
+read @ReadScope PortfolioRolloutStrategyService.portfolioStrategyValidate
+read GET ApplicationRolloutStrategyService.getApplicationStrategy
+read GET ApplicationRolloutStrategyService.listApplicationStrategies
+read GET ApplicationService.applicationPermissions
+read GET ApplicationService.findApplications
+read GET ApplicationService.getApplication
+read GET ApplicationService.summaryApplication
+read GET AuthService.getLoginUrlForProvider
+read GET AuthService.personByToken
+read GET EnvironmentFeatureService.getFeatureForEnvironment
+read GET EnvironmentFeatureService.getFeaturesForEnvironment
+read GET EnvironmentService.findEnvironments
+read GET EnvironmentService.getEnvironment
+read GET FeatureFilterService.findFeatureFilters
+read GET FeatureFilterService.getFeatureFilter
+read GET FeatureFilterService.getMatchingFilters
+read GET FeatureGroupService.getFeatureGroup
+read GET FeatureGroupService.getFeatureGroupFeatures
+read GET FeatureGroupService.listFeatureGroups
+read GET FeatureHistoryService.listFeatureHistory
+read GET FeatureService.findAllFeatureAndFeatureValuesForEnvironmentsByApplication
+read GET FeatureService.getAllFeaturesForApplication
+read GET FeatureService.getAllFeatureValuesByApplicationForKey
+read GET FeatureService.getFeatureByKey
+read GET GroupService.findGroups
+read GET GroupService.getGroup
+read GET InfoService.getInfoVersion
+read GET PersonalAccessTokenService.getCurrentAccessToken
+read GET PersonalAccessTokenService.listOrganisationAccessTokens
+read GET PersonalAccessTokenService.listOwnAccessTokens
+read GET PersonalAccessTokenService.listPersonAccessTokens
+read GET PersonService.findPeople
+read GET PersonService.getPerson
+read GET PortfolioRolloutStrategyService.getPortfolioStrategy
+read GET PortfolioRolloutStrategyService.listPortfolioStrategies
+read GET PortfolioService.findPortfolios
+read GET PortfolioService.getPortfolio
+read GET ServiceAccountService.getServiceAccount
+read GET ServiceAccountService.searchServiceAccountsInPortfolio
+read GET SetupService.isInstalled
+read GET SystemConfigService.decryptSystemConfig
+read GET SystemConfigService.getSystemConfig
+read GET TrackEventsService.getTrackedEvents
+read GET UserStateService.getHiddenEnvironments
+read GET WebhookService.getWebhookDetails
+read GET WebhookService.getWebhookTypes
+read GET WebhookService.listWebhooks
+session-only AuthService.logout
+session-only PersonalAccessTokenService.createOwnAccessToken
+session-only PersonalAccessTokenService.revokeAllPersonAccessTokens
+session-only PersonalAccessTokenService.revokeOwnAccessToken
+session-only PersonalAccessTokenService.revokePersonAccessToken
+session-only PersonService.resetSecurityToken

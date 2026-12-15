@@ -43,6 +43,16 @@ abstract class BaseFilteringLogger implements WriterInterceptor {
 
     private final static String AUTHORIZATION_HEADER_TYPE_BASIC = "basic";
 
+    /**
+     * FeatureHub's tokens (fhp_, fhm_, fhmr_, fhs_ then the random part and checksum). A request or response body that
+     * carries one, such as the response that creates a token, is logged with the token masked.
+     */
+    final static Pattern PATTERN_FEATUREHUB_TOKEN = Pattern.compile("\\bfh(?:p|m|mr|s)_[A-Za-z0-9]{43}_[A-Za-z0-9]{6}\\b");
+
+    static String maskTokens(String text) {
+        return PATTERN_FEATUREHUB_TOKEN.matcher(text).replaceAll("fh_(MASKED)");
+    }
+
 	@SuppressWarnings("NonConstantLogger")
 	final org.slf4j.Logger logger = JerseyLoggerPoint.logger;
 	final AtomicLong _id = new AtomicLong(0);
@@ -265,7 +275,7 @@ abstract class BaseFilteringLogger implements WriterInterceptor {
 		while (entitySize < entity.length && (read = stream.read(entity, entitySize, entity.length - entitySize)) != -1) {
 			entitySize += read;
 		}
-		b.append(new String(entity, 0, Math.min(entitySize, maxEntitySize), charset));
+		b.append(maskTokens(new String(entity, 0, Math.min(entitySize, maxEntitySize), charset)));
 		if (entitySize > maxEntitySize) {
 			b.append("...more...");
 		}
@@ -369,7 +379,7 @@ abstract class BaseFilteringLogger implements WriterInterceptor {
 			// write entity to the builder
 			final byte[] entity = baos.toByteArray();
 
-			b.append(new String(entity, 0, Math.min(entity.length, maxEntitySize), charset));
+			b.append(maskTokens(new String(entity, 0, Math.min(entity.length, maxEntitySize), charset)));
 			if (entity.length > maxEntitySize) {
 				b.append("...more...");
 			}

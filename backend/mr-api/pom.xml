@@ -141,6 +141,7 @@
                 <file>${project.basedir}/features.yaml</file>
                 <file>${project.basedir}/portfolio-strategies.yaml</file>
                 <file>${project.basedir}/groups.yaml</file>
+                <file>${project.basedir}/personal-access-tokens.yaml</file>
               </files>
               <finalYaml>${project.basedir}/final.yaml</finalYaml>
             </configuration>

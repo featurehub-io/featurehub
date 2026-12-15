@@ -1,0 +1,80 @@
+package io.featurehub.db.api
+
+import io.featurehub.mr.model.CreatedPersonalAccessToken
+import io.featurehub.mr.model.Person
+import io.featurehub.mr.model.PersonAccessTokensResult
+import io.featurehub.mr.model.PersonalAccessToken
+import io.featurehub.mr.model.PersonalAccessTokenScope
+import java.time.Instant
+import java.util.*
+
+/**
+ * A personal access token that is active: not revoked, not expired, and its owner is not archived. Carries only what
+ * deciding on a request needs.
+ */
+data class ActivePersonalAccessToken(
+  val id: UUID,
+  val name: String,
+  val scope: PersonalAccessTokenScope,
+  /** only the id, email, name, person type and whether the password must be reset are filled in */
+  val person: Person,
+  /** the organisation the token was created in */
+  val organisationId: UUID?,
+  val whenExpires: Instant,
+  /** whether the owner is in at least one group of the token's organisation. Someone in no group can do nothing. */
+  val ownerInAnyGroup: Boolean,
+)
+
+interface PersonalAccessTokenApi {
+  class InvalidExpiryException(message: String) : RuntimeException(message)
+  class InvalidNameException(message: String) : RuntimeException(message)
+  class NameInUseException : RuntimeException("an active token with this name already exists")
+  class TooManyTokensException(max: Int) : RuntimeException("no more than $max active tokens are allowed")
+  class NoGroupsException : RuntimeException("you are not in any group of this organisation, so a token could do nothing")
+  class TokensDisabledException : RuntimeException("personal access tokens are turned off for this organisation")
+
+  /**
+   * Creates a token for [personId] in the current organisation and returns it with its value, the only time the value
+   * is ever available.
+   *
+   * @param expiresAt defaults to a month from now, and may be at most a year from now
+   */
+  @Throws(
+    InvalidExpiryException::class, InvalidNameException::class, NameInUseException::class,
+    TooManyTokensException::class, NoGroupsException::class, TokensDisabledException::class
+  )
+  fun create(personId: UUID, name: String, scope: PersonalAccessTokenScope, expiresAt: Instant?): CreatedPersonalAccessToken
+
+  /**
+   * A person's tokens in the current organisation, soonest to expire first.
+   *
+   * @param expiresWithinDays only active tokens that expire within this many days
+   * @param includeExpired also expired and revoked tokens
+   */
+  fun list(personId: UUID, expiresWithinDays: Int?, includeExpired: Boolean): List<PersonalAccessToken>
+
+  /** the people of the current organisation with active tokens (matching [expiresWithinDays]), by email */
+  fun listOrganisation(expiresWithinDays: Int?, page: Int, pageSize: Int): PersonAccessTokensResult
+
+  /**
+   * Revokes one of [personId]'s tokens. Revoking a token that is already revoked changes nothing.
+   *
+   * @return false if the token isn't [personId]'s in the current organisation
+   */
+  fun revoke(personId: UUID, tokenId: UUID, whoRevoked: UUID?): Boolean
+
+  /** revokes every active token of [personId], in every organisation. Returns how many were revoked. */
+  fun revokeAll(personId: UUID, whoRevoked: UUID?): Int
+
+  /**
+   * The active token this value belongs to, or null. Expects a value that has already passed the format check. Also
+   * records that the token was used (at most once a minute, see `auth.session.last-seen-update-seconds`).
+   */
+  fun findActive(token: String, ipAddress: String?): ActivePersonalAccessToken?
+
+  /** whether personal access tokens are turned on for [organisationId]. Cached briefly, as every token request asks. */
+  fun isEnabled(organisationId: UUID?): Boolean
+
+  /** whether [personId] is in at least one group of the current organisation */
+  fun isInAnyGroup(personId: UUID): Boolean
+}

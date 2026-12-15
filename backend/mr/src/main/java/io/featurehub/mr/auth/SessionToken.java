@@ -1,24 +1,78 @@
 package io.featurehub.mr.auth;
 
+import io.featurehub.db.api.tokens.AccessTokenKind;
 import io.featurehub.mr.model.Person;
+import io.featurehub.mr.model.PersonalAccessTokenScope;
+import org.jetbrains.annotations.Nullable;
 
 import java.time.Instant;
+import java.util.UUID;
 
 public class SessionToken {
   public Person person;
   public Instant lastSeen;
   public String sessionToken;
+  /**
+   * null for an interactive session, otherwise the kind of token the request was made with
+   */
+  public @Nullable AccessTokenKind kind;
+  /**
+   * what the token may do; null for an interactive session, which may do anything the person may
+   */
+  public @Nullable PersonalAccessTokenScope scope;
+  /**
+   * the token's id, for a token that isn't a session
+   */
+  public @Nullable UUID tokenId;
+  /**
+   * the token's name, for a token that isn't a session
+   */
+  public @Nullable String tokenName;
+  /**
+   * when the token expires, for a token that isn't a session
+   */
+  public @Nullable Instant expiresAt;
+  /**
+   * the organisation the token was created in, for a token that isn't a session
+   */
+  public @Nullable UUID organisationId;
+  /**
+   * whether the owner is in at least one group of the token's organisation. Only known for a token that isn't a
+   * session.
+   */
+  public boolean ownerInAnyGroup;
 
   private SessionToken(Builder builder) {
     person = builder.person;
     lastSeen = builder.lastSeen;
     sessionToken = builder.sessionToken;
+    kind = builder.kind;
+    scope = builder.scope;
+    tokenId = builder.tokenId;
+    tokenName = builder.tokenName;
+    expiresAt = builder.expiresAt;
+    organisationId = builder.organisationId;
+    ownerInAnyGroup = builder.ownerInAnyGroup;
+  }
+
+  /**
+   * true for an interactive session, false for any kind of token
+   */
+  public boolean isSession() {
+    return kind == null;
   }
 
   public static final class Builder {
     private Person person;
     private Instant lastSeen;
     private String sessionToken;
+    private AccessTokenKind kind;
+    private PersonalAccessTokenScope scope;
+    private UUID tokenId;
+    private String tokenName;
+    private Instant expiresAt;
+    private UUID organisationId;
+    private boolean ownerInAnyGroup;
 
     public Builder() {
     }
@@ -35,6 +89,41 @@ public class SessionToken {
 
     public Builder sessionToken(String val) {
       sessionToken = val;
+      return this;
+    }
+
+    public Builder kind(AccessTokenKind val) {
+      kind = val;
+      return this;
+    }
+
+    public Builder scope(PersonalAccessTokenScope val) {
+      scope = val;
+      return this;
+    }
+
+    public Builder tokenId(UUID val) {
+      tokenId = val;
+      return this;
+    }
+
+    public Builder tokenName(String val) {
+      tokenName = val;
+      return this;
+    }
+
+    public Builder expiresAt(Instant val) {
+      expiresAt = val;
+      return this;
+    }
+
+    public Builder organisationId(UUID val) {
+      organisationId = val;
+      return this;
+    }
+
+    public Builder ownerInAnyGroup(boolean val) {
+      ownerInAnyGroup = val;
       return this;
     }
 
