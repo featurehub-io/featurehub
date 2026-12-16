@@ -3,7 +3,7 @@ package io.featurehub.mr.auth;
 import cd.connect.app.config.ConfigKey;
 import cd.connect.app.config.DeclaredConfigResolver;
 import cd.connect.context.ConnectContext;
-import io.featurehub.lifecycle.BaggageChecker;
+import io.featurehub.lifecycle.RequestBaggage;
 import io.featurehub.db.api.tokens.AccessTokenKind;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.HttpHeaders;
@@ -34,15 +34,13 @@ public class AuthApplicationEventListener implements ApplicationEventListener {
   private static final Logger log = LoggerFactory.getLogger(AuthApplicationEventListener.class);
   private static final String USER = "user";
   private final TokenAuthenticator tokenAuthenticator;
-  private final BaggageChecker baggageChecker;
 
   @ConfigKey("audit.logging.user")
   protected Boolean addUserToLoggingContext = Boolean.FALSE;
 
   @Inject
-  public AuthApplicationEventListener(TokenAuthenticator tokenAuthenticator, BaggageChecker baggageChecker) {
+  public AuthApplicationEventListener(TokenAuthenticator tokenAuthenticator) {
     this.tokenAuthenticator = tokenAuthenticator;
-    this.baggageChecker = baggageChecker;
 
     DeclaredConfigResolver.resolve(this);
   }
@@ -118,9 +116,9 @@ public class AuthApplicationEventListener implements ApplicationEventListener {
       if (decision instanceof TokenDecision.Accepted accepted) {
         SessionToken value = accepted.getToken();
         final String userId = value.person.getId().getId().toString();
-        baggageChecker.addBaggageToCurrentContext("x-fh-uid", userId);
+        RequestBaggage.add(event.getContainerRequest(), "x-fh-uid", userId);
         if (value.kind == AccessTokenKind.PERSONAL && value.tokenId != null) {
-          baggageChecker.addBaggageToCurrentContext("x-fh-pat", value.tokenId.toString());
+          RequestBaggage.add(event.getContainerRequest(), "x-fh-pat", value.tokenId.toString());
         }
         if (addUserToLoggingContext) {
           ConnectContext.set(USER, Map.of("id", userId, "email", value.person.getEmail()));
