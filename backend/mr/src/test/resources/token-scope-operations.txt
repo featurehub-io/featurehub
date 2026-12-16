@@ -3,6 +3,11 @@
 # - a GET that changes something must be marked @SessionOnly (or not be a GET),
 # - a POST, PUT or DELETE that only reads may be marked @ReadScope,
 # then update this list. Markers go in the component spec files with x-java-annotations.
+#
+# A method MR authenticates (it takes a SecurityContext) that Jersey doesn't invoke on a generated delegator, such as
+# a hand-written resource or one that subclasses a delegator, gets no markers from the spec. Review it, write any
+# marker it needs on the method Jersey invokes, and list it as "hand-written <Class>.<method>" followed by its
+# markers (@SessionOnly, @ReadScope). There are none today.
 read @ReadScope ApplicationRolloutStrategyService.validate
 read @ReadScope PortfolioRolloutStrategyService.portfolioStrategyValidate
 read GET ApplicationRolloutStrategyService.getApplicationStrategy
