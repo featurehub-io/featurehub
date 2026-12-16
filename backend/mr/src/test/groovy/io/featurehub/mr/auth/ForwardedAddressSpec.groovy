@@ -18,5 +18,9 @@ class ForwardedAddressSpec extends Specification {
       'khon-kaen.example'                        || null
       'หลิงหลิง'                                  || null
       '1' * 46                                   || null
+      'dead'                                     || null
+      '..'                                       || null
+      '999.999.999.999'                          || null
+      '::ffff:192.0.2.1'                         || '::ffff:192.0.2.1'
   }
 }
