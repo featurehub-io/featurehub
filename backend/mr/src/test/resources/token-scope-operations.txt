@@ -52,6 +52,9 @@ read GET WebhookService.getWebhookDetails
 read GET WebhookService.getWebhookTypes
 read GET WebhookService.listWebhooks
 session-only AuthService.logout
+session-only AuthService.resetExpiredToken
+session-only AuthService.resetPassword
+session-only PersonService.createPerson
 session-only PersonalAccessTokenService.createOwnAccessToken
 session-only PersonalAccessTokenService.revokeAllPersonAccessTokens
 session-only PersonalAccessTokenService.revokeOwnAccessToken

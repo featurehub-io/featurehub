@@ -23,6 +23,35 @@ class TokenMaskingSpec extends Specification {
     expect:
       BaseFilteringLogger.maskTokens(text) == text
     where:
-      text << ['fhp_short_abc', 'fhx_' + BODY + '_' + CHECK, 'lingling kwong', '']
+      text << ['fhp_short_abc and more', 'fhx_' + BODY + '_' + CHECK, 'lingling kwong', '']
+  }
+
+  def "a token next to other letters is still masked"() {
+    when:
+      def logged = BaseFilteringLogger.maskTokens(text)
+    then:
+      !logged.contains(BODY)
+      logged.contains('fh_(MASKED)')
+    where:
+      text << [
+        'xfhp_' + BODY + '_' + CHECK,
+        'fhp_' + BODY + '_' + CHECK + 'x',
+        '_fhp_' + BODY + '_' + CHECK,
+        '{"name":"orm' + 'fhp_' + BODY + '_' + CHECK + 'sirilak"}',
+      ]
+  }
+
+  def "a token cut off by the logging size limit is masked"() {
+    given:
+      def full = '{"name":"chago","token":"fhp_' + BODY + '_' + CHECK + '"}'
+      def cut = full.substring(0, full.indexOf('fhp_') + cutAfter)
+    when:
+      def logged = BaseFilteringLogger.maskTokens(cut)
+    then:
+      !logged.contains(BODY.substring(0, 10))
+      logged.endsWith('fh_(MASKED)')
+      logged.contains('chago')
+    where:
+      cutAfter << [4, 20, 47, 48, 50, 53]
   }
 }

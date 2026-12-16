@@ -2,7 +2,7 @@ create table fh_personal_access_token (
   id                            varchar2(40) not null,
   fk_person                     varchar2(40) not null,
   fk_organization               varchar2(40),
-  name                          varchar2(100) not null,
+  name                          varchar2(100 char) not null,
   token_hash                    varchar2(64) not null,
   token_hint                    varchar2(12) not null,
   scope                         varchar2(10) not null,

@@ -9,13 +9,27 @@ import java.util.*
  * refused while it is off, and works again (until it expires) if it is turned back on.
  */
 class PersonalAccessTokenConfig : KnownSystemConfigSource {
-  override fun presaveUpdateCheck(changes: List<UpdatedSystemConfig>, orgId: UUID): String? = null
+  /** the switch is read as JSON on every token request, so only true or false is stored */
+  override fun presaveUpdateCheck(changes: List<UpdatedSystemConfig>, orgId: UUID): String? {
+    val value = changes.find { it.key == cfg_enabled }?.value ?: return null
+    return if (value is Boolean) null else "$cfg_enabled must be true or false"
+  }
 
   override fun configUpdateCheck(changes: Map<String, SystemConfigChange>, orgId: UUID) {
   }
 
   companion object {
     const val cfg_enabled = "security.personal-access-tokens.enabled"
+
+    /**
+     * Whether the stored (JSON) value turns tokens on. Only a stored `false` turns them off, and a quoted "false"
+     * saved before the check above counts as off too, as it reads as off everywhere else. Unset means on.
+     */
+    @JvmStatic
+    fun storedValueIsOn(stored: String?): Boolean {
+      val value = stored?.trim()?.removeSurrounding("\"")?.trim()?.lowercase() ?: return true
+      return value != "false"
+    }
 
     val config = listOf(
       ValidSystemConfig(

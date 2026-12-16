@@ -5,7 +5,11 @@ import io.featurehub.db.api.GroupApi
 import io.featurehub.db.api.PersonApi
 import io.featurehub.db.api.ServiceAccountApi
 import io.featurehub.mr.api.PersonServiceDelegate
+import io.featurehub.db.api.tokens.AccessTokenKind
+import io.featurehub.mr.auth.AuthHolder
 import io.featurehub.mr.auth.AuthManagerService
+import io.featurehub.mr.auth.SessionToken
+import io.featurehub.mr.model.CreatePersonDetails
 import io.featurehub.mr.auth.AuthenticationRepository
 import io.featurehub.db.api.CreatedServicePerson
 import io.featurehub.mr.model.PasswordReset
@@ -346,5 +350,36 @@ class PortfolioAdminSuperuserScopeSpec extends Specification {
     then:
       result.outstandingRegistrations*.token == ["abu-chicken", "kwong-pastry"]
       result.outstandingRegistrations*.expired == [false, true]
+  }
+
+  private void callerUsesToken(Person caller) {
+    callerIs(caller)
+    ctx.getUserPrincipal() >> new AuthHolder(new SessionToken.Builder().person(caller)
+      .sessionToken('fhp_lingling').kind(AccessTokenKind.PERSONAL).build())
+  }
+
+  def "a superuser's people search through a token never includes registration tokens"() {
+    given:
+      def tokens = [new PersonApi.PersonToken("abu-chicken", someone.id.id)]
+      personApi.search(*_) >> new PersonApi.PersonPagination(1, [], [], tokens, [])
+    when:
+      callerUsesToken(superuser)
+      def result = personResource.findPeople(new PersonServiceDelegate.FindPeopleHolder(), ctx)
+    then:
+      result.outstandingRegistrations.isEmpty()
+  }
+
+  def "a superuser can't create a person through a token, as the new person comes with a registration token"() {
+    given:
+      callerUsesToken(superuser)
+    when:
+      personResource.createPerson(new CreatePersonDetails().email("kornaphat@omuandco.example").personType(type),
+        new PersonServiceDelegate.CreatePersonHolder(), ctx)
+    then:
+      thrown(ForbiddenException)
+      0 * personApi.create(*_)
+      0 * personApi.createServicePerson(*_)
+    where:
+      type << [PersonType.PERSON, PersonType.SERVICEACCOUNT]
   }
 }

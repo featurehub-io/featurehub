@@ -10,6 +10,7 @@ import io.featurehub.db.model.DbSystemConfig
 import io.featurehub.db.model.query.QDbPersonalAccessToken
 import io.featurehub.mr.model.PersonType
 import io.featurehub.mr.model.PersonalAccessTokenScope
+import io.featurehub.mr.model.UpdatedSystemConfig
 import io.featurehub.systemcfg.PersonalAccessTokenConfig
 
 import java.time.Clock
@@ -316,6 +317,64 @@ class PersonalAccessTokenSpec extends Base2Spec {
   @CompileStatic
   static void endedAt(UUID id, Instant when) {
     new QDbPersonalAccessToken().id.eq(id).asUpdate().set("whenExpires", when).update()
+  }
+
+  def "revoking all of a person's tokens leaves expired ones as they were"() {
+    given:
+      def active = api.create(superuser, "isaan", PersonalAccessTokenScope.READ, null)
+      def expired = api.create(superuser, "khon kaen", PersonalAccessTokenScope.READ, now.plus(Duration.ofDays(1)))
+      endedAt(expired.id, now.minus(Duration.ofDays(1)))
+    when:
+      api.revokeAll(superuser, superuser)
+    then:
+      stored(active.id).whenRevoked == now
+      stored(expired.id).whenRevoked == null
+  }
+
+  def "a page far past the end is empty rather than wrapping round to the first"() {
+    given:
+      api.create(superuser, "omu", PersonalAccessTokenScope.READ, null)
+    when:
+      def result = api.listOrganisation(null, 1073741824, 4)
+    then:
+      result.people.isEmpty()
+      result.pagination.total >= 1
+  }
+
+  def "a quoted false saved for the switch turns tokens off too"() {
+    given:
+      def cfg = new DbSystemConfig(PersonalAccessTokenConfig.cfg_enabled, org.id, dbSuperPerson)
+      cfg.value = '"false"'
+      db.save(cfg)
+    expect:
+      !api.isEnabled(org.id)
+  }
+
+  def "the switch only accepts true or false"() {
+    given:
+      def config = new PersonalAccessTokenConfig()
+    expect:
+      (config.presaveUpdateCheck([new UpdatedSystemConfig().key(PersonalAccessTokenConfig.cfg_enabled).value(value)],
+        org.id) == null) == accepted
+    where:
+      value   || accepted
+      false   || true
+      true    || true
+      null    || true
+      "false" || false
+      "off"   || false
+      0       || false
+  }
+
+  def "an archived person can't be given a token"() {
+    given:
+      def person = personInNoGroup()
+      person.whenArchived = java.time.LocalDateTime.now()
+      db.save(person)
+    when:
+      api.create(person.id, "fwend", PersonalAccessTokenScope.READ, null)
+    then:
+      thrown(PersonalAccessTokenApi.NoGroupsException)
   }
 
   def "tokens are on when the organisation hasn't set the switch"() {
