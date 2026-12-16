@@ -16,6 +16,22 @@ Running the `create-demo.sh` file will cause only those tests to run against the
 create the right features and then output the configuration necessary to stdout. These environment variables
 can be copied into the appropriate run.sh files in the example directories.
 
+== Running with a personal access token
+
+Scenarios normally run with the superuser's login session. To run them with a personal access token instead:
+
+* set `E2E_PAT_SCOPE` to `full` (or `read`) to run every scenario with a token of that scope, except those tagged
+`@session-only`, or
+* tag a scenario `@pat-full` or `@pat-read`, or
+* use the step `I use a full access personal access token` (or `I use a read only personal access token`) part way
+through a scenario, for the current user.
+
+Each token is made for its scenario and revoked when the scenario ends. No token may make or revoke a token, create a
+person or set a password, so while a user runs with a token those requests alone go with their login session, as the
+admin app would send them. A read only token can only run scenarios that change nothing.
+
+`features/personal_access_tokens.feature` covers the tokens themselves.
+
 == Running against a remote server
 
 This assumes that SSE is enabled. 

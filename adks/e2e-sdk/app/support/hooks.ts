@@ -5,6 +5,7 @@ import { SdkWorld } from './world';
 import { discover } from './discovery';
 import {resetCloudEvents, startWebServer, terminateServer} from './make_me_a_webserver';
 import {logger} from "./logging";
+import {revokeScenarioTokens, runWithPersonalAccessToken, scopeFrom} from './personal_access_tokens';
 
 const superuserEmailAddress = 'irina@i.com';
 // const superuserEmailAddress = 'superuser@mailinator.com';
@@ -52,9 +53,23 @@ async function ensureLoggedIn(world: SdkWorld) {
   }
 }
 
-Before(async function () {
-  await ensureLoggedIn(this as SdkWorld);
+Before(async function ({pickle}) {
+  const world = this as SdkWorld;
+  await ensureLoggedIn(world);
   resetCloudEvents();
+
+  // run the scenario's steps with a personal access token rather than the login session (see personal_access_tokens.ts)
+  const tags = pickle.tags.map(t => t.name);
+  const scope = tags.includes('@pat-full') ? 'full'
+    : tags.includes('@pat-read') ? 'read'
+      : tags.includes('@session-only') ? undefined : process.env.E2E_PAT_SCOPE;
+  if (scope) {
+    await runWithPersonalAccessToken(world, world.superuser, scopeFrom(scope));
+  }
+});
+
+After(async function () {
+  await revokeScenarioTokens(this as SdkWorld);
 });
 
 Before(function () {
