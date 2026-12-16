@@ -179,6 +179,29 @@ class Environment2Spec extends Base2Spec {
       myApp2.environments.find({it.name == 'env-5-prior-id'}).priorEnvironmentId == myApp.environments.find({it.name == 'env-3-prior-id'}).id
   }
 
+  def "renaming an environment, or changing its settings, keeps its place in the order"() {
+    given: "production, then isaan after it, then lanna after isaan"
+      def suffix = RandomStringUtils.randomAlphabetic(6)
+      def app = appTreeEnvs
+      def production = envApi.create(new CreateEnvironment().name("production-${suffix}").description("p"), app.id, superPerson)
+      def isaan = envApi.create(new CreateEnvironment().name("isaan-${suffix}").description("i").priorEnvironmentId(production.id), app.id, superPerson)
+      def lanna = envApi.create(new CreateEnvironment().name("lanna-${suffix}").description("l").priorEnvironmentId(isaan.id), app.id, superPerson)
+    when: "isaan is renamed without saying where it goes, as the admin app does"
+      def renamed = envApi.update(app.id, new UpdateEnvironmentV2().id(isaan.id).version(isaan.version).name("khon kaen-${suffix}"), Opts.empty())
+    and: "lanna's settings are changed the older way, also without saying where it goes"
+      def changed = envApi.updateEnvironment(lanna.id, new UpdateEnvironment().version(lanna.version)
+        .environmentInfo(["pollInterval": "60"]), Opts.empty())
+    then:
+      renamed.name == "khon kaen-${suffix}"
+      renamed.priorEnvironmentId == production.id
+      changed.priorEnvironmentId == isaan.id
+      envApi.get(production.id, Opts.empty(), superPerson).priorEnvironmentId == null
+    when: "an update does say where it goes"
+      def moved = envApi.update(app.id, new UpdateEnvironmentV2().id(lanna.id).version(changed.version).priorEnvironmentId(production.id), Opts.empty())
+    then: "it moves"
+      moved.priorEnvironmentId == production.id
+  }
+
   def "i can create two environments and cannot create a circular link on update"() {
     given: "i create five new environments in a tree"
       List<Environment> envs = []
