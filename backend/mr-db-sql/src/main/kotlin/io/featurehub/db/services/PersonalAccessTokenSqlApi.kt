@@ -307,8 +307,7 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
 
   override fun isInAnyGroup(personId: UUID): Boolean = inAnyGroup(personId, conversions.organizationId())
 
-  /** forgets the cached switches, so a change made on this instance applies straight away */
-  fun forgetEnabled() {
+  override fun forgetEnabled() {
     enabledCache.clear()
   }
 
