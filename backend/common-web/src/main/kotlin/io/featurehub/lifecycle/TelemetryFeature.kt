@@ -90,9 +90,17 @@ object RequestBaggage {
  */
 interface WebBaggageSource {
   fun sourceBaggage(carrier: ContainerRequestContext): List<Pair<String,String>>
+
+  /**
+   * Baggage keys this source is the only authority for: a value a caller sends for one is dropped rather than
+   * trusted, even if the key is a valid baggage header.
+   */
+  fun ownedKeys(): Set<String> = setOf()
 }
 
 class JaxRsContainerRequestMap(private val validBaggageHeaders: List<String>, private val baggageSources: List<WebBaggageSource>) : TextMapGetter<ContainerRequestContext> {
+  private val acceptedBaggageHeaders = validBaggageHeaders - baggageSources.flatMap { it.ownedKeys() }.map { it.lowercase() }.toSet()
+
   override fun keys(carrier: ContainerRequestContext): MutableIterable<String> {
     return carrier.headers.keys
   }
@@ -108,7 +116,7 @@ class JaxRsContainerRequestMap(private val validBaggageHeaders: List<String>, pr
           .split(",")
           .filter {
             val parts = it.split("=")
-            parts.size == 2 && validBaggageHeaders.contains(parts[0].lowercase())
+            parts.size == 2 && acceptedBaggageHeaders.contains(parts[0].lowercase())
           })
 
         return baggage.joinToString(",")
@@ -262,6 +270,9 @@ class TelemetryApplicationEventListener @Inject constructor(
     override fun add(key: String, value: String) {
       val current = context
       val currentScope = scope
+      // an identity check: the SDK's ThreadLocalContextStorage hands back the instance that was made current. The
+      // OpenTelemetry Java agent's bridged storage can return a new wrapper instead, and then every add is dropped
+      // here (logged at debug), so compare by contents if the agent is ever used
       if (current == null || currentScope == null || Context.current() !== current) {
         log.debug("baggage {} not added: the request's context is not current", key)
         return
