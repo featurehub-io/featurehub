@@ -45,8 +45,7 @@ object MRUnavailable {
    * circuit. One failing environment must not send every cache miss to (possibly stale) Redis. The known cost is that
    * an MR that is running but has lost its database (it answers 500) does not trigger the fallback; that is accepted
    * because the fallback is for planned maintenance, where MR is stopped (a connection failure) or routed to the
-   * maintenance responder (503). See the Decisions section of the SaaS redis-for-dacha2.md and the open-source
-   * maintenance.adoc.
+   * maintenance responder (503). See docs/modules/ROOT/pages/maintenance.adoc.
    */
   fun isMRUnavailable(e: Throwable): Boolean {
     return e is ProcessingException || (e is ServerErrorException && e.response.status in UNAVAILABLE_STATUSES)
