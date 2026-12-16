@@ -202,6 +202,39 @@ class Environment2Spec extends Base2Spec {
       moved.priorEnvironmentId == production.id
   }
 
+  def "an update cannot put an environment after itself, or after one that is not a live environment of its application"() {
+    given: "production, then isaan after it, in one application, and chago in another"
+      def suffix = RandomStringUtils.randomAlphabetic(6)
+      def production = envApi.create(new CreateEnvironment().name("production-${suffix}").description("p"), appTreeEnvs.id, superPerson)
+      def isaan = envApi.create(new CreateEnvironment().name("isaan-${suffix}").description("i").priorEnvironmentId(production.id), appTreeEnvs.id, superPerson)
+      def chago = envApi.create(new CreateEnvironment().name("chago-${suffix}").description("c"), app1.id, superPerson)
+    and: "a deleted environment of the same application"
+      def juad = envApi.create(new CreateEnvironment().name("juad-${suffix}").description("j"), appTreeEnvs.id, superPerson)
+      envApi.delete(juad.id)
+    when: "isaan is put after each of them, both ways of updating it"
+      def refusedV2 = []
+      def refusedV1 = []
+      def priors = [isaan.id, chago.id, juad.id, UUID.randomUUID()]
+      priors.each { prior ->
+        try {
+          envApi.update(appTreeEnvs.id, new UpdateEnvironmentV2().id(isaan.id).version(isaan.version).priorEnvironmentId(prior), Opts.empty())
+        } catch (EnvironmentApi.InvalidEnvironmentChangeException ignored) {
+          refusedV2 << prior
+        }
+        try {
+          envApi.updateEnvironment(isaan.id, new UpdateEnvironment().version(isaan.version).priorEnvironmentId(prior), Opts.empty())
+        } catch (EnvironmentApi.InvalidEnvironmentChangeException ignored) {
+          refusedV1 << prior
+        }
+      }
+    then: "every one is refused, and isaan stays after production"
+      refusedV2 == priors
+      refusedV1 == priors
+      def after = envApi.get(isaan.id, Opts.empty(), superPerson)
+      after.priorEnvironmentId == production.id
+      after.version == isaan.version
+  }
+
   def "i can create two environments and cannot create a circular link on update"() {
     given: "i create five new environments in a tree"
       List<Environment> envs = []
