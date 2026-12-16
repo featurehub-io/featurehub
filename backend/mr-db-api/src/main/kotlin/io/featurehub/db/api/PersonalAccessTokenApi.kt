@@ -63,7 +63,7 @@ interface PersonalAccessTokenApi {
    */
   fun revoke(personId: UUID, tokenId: UUID, whoRevoked: UUID?): Boolean
 
-  /** revokes every active token of [personId], in every organisation. Returns how many were revoked. */
+  /** revokes every active token of [personId] in the current organisation. Returns how many were revoked. */
   fun revokeAll(personId: UUID, whoRevoked: UUID?): Int
 
   /**

@@ -89,6 +89,28 @@ if (process.env.DEBUG) {
  * in the error mode.
  */
 
+// credentials are never written to the logs: a bearer header keeps only its scheme, and a personal access token in a
+// response body (when one is made) only its hint. Copies, so what the steps check is left as it was.
+const redacted = '<redacted>';
+
+function redactHeaders(headers: any): any {
+  if (!headers) return headers;
+  const copy = JSON.parse(JSON.stringify(headers));
+  for (const key of Object.keys(copy)) {
+    if (key.toLowerCase() === 'authorization' && typeof copy[key] === 'string') {
+      copy[key] = copy[key].replace(/^(\S+\s+).*$/, `$1${redacted}`);
+    }
+  }
+  return copy;
+}
+
+function redactData(data: any): any {
+  if (data && typeof data === 'object' && typeof data.token === 'string' && data.token.startsWith('fhp_')) {
+    return {...data, token: redacted};
+  }
+  return data;
+}
+
 export const responseToRecord = function (response: AxiosResponse) {
   const reqConfig = response.config;
   if (reqConfig.url.endsWith('/mr-api/login')) return undefined;
@@ -97,9 +119,9 @@ export const responseToRecord = function (response: AxiosResponse) {
     status: response.status,
     statusText: response.statusText,
     headers: response.headers,
-    data: response.data,
+    data: redactData(response.data),
     request: {
-      headers: reqConfig.headers,
+      headers: redactHeaders(reqConfig.headers),
       method: reqConfig.method,
       data: reqConfig.data,
       url: reqConfig.url,
@@ -129,7 +151,7 @@ export function axiosLoggingAttachment(axiosInstances: Array<AxiosInstance>) {
     axios.interceptors.request.use((reqConfig: InternalAxiosRequestConfig) => {
       const req = {
         type: 'request',
-        headers: reqConfig.headers,
+        headers: redactHeaders(reqConfig.headers),
         method: reqConfig.method,
         data: reqConfig.data,
         url: reqConfig.url,

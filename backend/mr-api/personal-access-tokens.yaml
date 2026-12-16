@@ -149,7 +149,7 @@ paths:
         - bearerAuth: [ ]
       tags:
         - PersonalAccessTokenService
-      description: "Revoke every active token of a person. Superadmins only, from an interactive session."
+      description: "Revoke every active token of a person in this organisation. Superadmins only, from an interactive session."
       operationId: revokeAllPersonAccessTokens
       x-java-annotations: "@io.featurehub.mr.api.SessionOnly"
       responses:
