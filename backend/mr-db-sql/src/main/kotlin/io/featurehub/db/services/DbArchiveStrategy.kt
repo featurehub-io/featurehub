@@ -131,8 +131,11 @@ class DbArchiveStrategy @Inject constructor(private val cacheSource: CacheSource
     // an archived person's tokens are refused anyway; revoking them keeps the record honest if they are restored.
     // Archiving doesn't say who did it (the person's own record only says when), so neither does the revoke: a
     // revoke with no one recorded at the time the person was archived is that archive
-    QDbPersonalAccessToken().person.id.eq(person.id).whenRevoked.isNull.asUpdate()
-      .set("whenRevoked", Instant.now())
+    // only the active ones, in every organisation (archiving is not per organisation): an expired token keeps its
+    // history as it was, as with revokeAll
+    val now = Instant.now()
+    QDbPersonalAccessToken().person.id.eq(person.id).whenRevoked.isNull.whenExpires.gt(now).asUpdate()
+      .set("whenRevoked", now)
       .update()
   }
 

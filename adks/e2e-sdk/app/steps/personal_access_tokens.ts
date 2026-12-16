@@ -232,28 +232,40 @@ Then('the personal access token {string} cannot create a person', async function
   })), 403);
 });
 
+// the person "there is a person who has not registered yet" made, so the searches find them whatever else is there
+let unregistered: {email: string, personId: string} | undefined;
+
 Given('there is a person who has not registered yet', async function () {
   const world = this as SdkWorld;
+  const email = `${makeid(10)}@omuandco.example`;
   const created = await world.superuser.personApi.createPerson(new CreatePersonDetails({
-    email: `${makeid(10)}@omuandco.example`, personType: PersonType.Person, groupIds: []
+    email, personType: PersonType.Person, groupIds: []
   }));
   expect(created.status).to.be.lessThan(205);
+  unregistered = {email, personId: created.data.personId};
 });
 
 Then('searching for people with the personal access token {string} shows no registration tokens', async function (name: string) {
   const world = this as SdkWorld;
-  const withToken = await new PersonServiceApi(tokenConfig(world, name)).findPeople();
+  expect(unregistered, 'a person who has not registered yet').to.not.be.undefined;
+  // only that person, so a page of other people can't hide their registration
+  const search = (api: PersonServiceApi) => api.findPeople(undefined, undefined, undefined, unregistered!.email);
+
+  const withToken = await search(new PersonServiceApi(tokenConfig(world, name)));
   expect(withToken.status).to.eq(200);
   expect(withToken.data.outstandingRegistrations ?? []).to.be.empty;
 
-  const withSession = await new PersonServiceApi(configWith(world, sessionTokenOf(world.superuser))).findPeople();
-  expect(withSession.data.outstandingRegistrations ?? []).to.not.be.empty;
+  const withSession = await search(new PersonServiceApi(configWith(world, sessionTokenOf(world.superuser))));
+  expect(withSession.status).to.eq(200);
+  expect((withSession.data.outstandingRegistrations ?? []).map(r => r.id)).to.include(unregistered!.personId);
 });
 
 Then('I can read the feature flag', async function () {
   const world = this as SdkWorld;
-  const value = await world.getFeatureValue();
-  expect(value.key).to.eq(world.feature.key);
+  // not getFeatureValue, which takes a 404 for a value that isn't set: the token has to be able to read it
+  const response = await world.currentUser.featureValueApi.getFeatureForEnvironment(world.environment.id, world.feature.key);
+  expect(response.status).to.eq(200);
+  expect(response.data.key).to.eq(world.feature.key);
 });
 
 Then('I cannot change the feature flag, as the token is read only', async function () {

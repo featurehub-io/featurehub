@@ -35,6 +35,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 open class PersonalAccessTokenSqlApi @Inject constructor(
   private val conversions: Conversions,
@@ -55,6 +56,9 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
   private data class EnabledAt(val enabled: Boolean, val until: Instant)
 
   private val enabledCache = ConcurrentHashMap<UUID, EnabledAt>()
+  // moves on each time the cache is forgotten, so a lookup that read the switch before then can't put its old answer
+  // back in the cache after it was cleared
+  private val enabledGeneration = AtomicLong()
 
   init {
     DeclaredConfigResolver.resolve(this)
@@ -298,17 +302,24 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
     val now = clock.instant()
     enabledCache[organisationId]?.let { if (it.until.isAfter(now)) return it.enabled }
 
+    val generation = enabledGeneration.get()
     val stored = QDbSystemConfig().id.key.eq(PersonalAccessTokenConfig.cfg_enabled).id.orgId.eq(organisationId)
       .findOne()?.value
     val enabled = PersonalAccessTokenConfig.storedValueIsOn(stored)
 
-    enabledCache[organisationId] = EnabledAt(enabled, now.plusSeconds(enabledCacheSeconds ?: 30))
+    val fresh = EnabledAt(enabled, now.plusSeconds(enabledCacheSeconds ?: 30))
+    enabledCache[organisationId] = fresh
+    if (enabledGeneration.get() != generation) {
+      // forgotten while this was being read: what was read may be from before the change, so it isn't kept
+      enabledCache.remove(organisationId, fresh)
+    }
     return enabled
   }
 
   override fun isInAnyGroup(personId: UUID): Boolean = inAnyGroup(personId, conversions.organizationId())
 
   override fun forgetEnabled() {
+    enabledGeneration.incrementAndGet()
     enabledCache.clear()
   }
 

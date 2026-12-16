@@ -141,6 +141,33 @@ class PersonalAccessTokenSpec extends Base2Spec {
       stored(token.id).whenRevoked != null
   }
 
+  def "archiving a person leaves their expired tokens' history as it was"() {
+    given: "a token of theirs that expired yesterday, and one still active"
+      def person = personInNoGroup()
+      def expired = archiveToken(person, "char-siu", Instant.now().minus(Duration.ofDays(1)))
+      def active = archiveToken(person, "tofu", Instant.now().plus(Duration.ofDays(1)))
+    when:
+      archiveStrategy.archivePerson(person)
+    then:
+      stored(expired.id).whenRevoked == null
+      stored(active.id).whenRevoked != null
+  }
+
+  private DbPersonalAccessToken archiveToken(DbPerson person, String name, Instant expires) {
+    def token = new DbPersonalAccessToken()
+    token.id = UUID.randomUUID()
+    token.person = person
+    token.organization = findOrganization()
+    token.name = name
+    def value = AccessTokenFormat.INSTANCE.generate(AccessTokenKind.PERSONAL)
+    token.tokenHash = AccessTokenFormat.INSTANCE.hash(value)
+    token.tokenHint = AccessTokenFormat.INSTANCE.hint(value)
+    token.scope = PersonalAccessTokenScope.FULL
+    token.whenExpires = expires
+    db.save(token)
+    return token
+  }
+
   def "a token owned by an SDK service account is never found"() {
     given:
       def sdk = personInNoGroup(PersonType.SDKSERVICEACCOUNT)

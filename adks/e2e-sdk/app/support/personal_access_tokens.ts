@@ -95,7 +95,10 @@ export async function createPersonalAccessToken(world: SdkWorld, owner: ApiUser,
   expect(response.data.token).to.match(/^fhp_[A-Za-z0-9]{43}_[A-Za-z0-9]{6}$/);
 
   const named = {owner, created: response.data, response};
+  // the name finds it in later steps, but two people can each have a token of the same name, so the cleanup list
+  // keeps every one
   world.personalAccessTokens[name] = named;
+  world.personalAccessTokensToRevoke.push(named);
   return named;
 }
 
@@ -113,7 +116,9 @@ export async function runWithPersonalAccessToken(world: SdkWorld, user: ApiUser,
 
 /** puts every user back on their login session and revokes the tokens the scenario made */
 export async function revokeScenarioTokens(world: SdkWorld) {
-  const users = new Set<ApiUser>([world.superuser, ...Object.values(world.namedUsers)]);
+  // the owners of the tokens too: a user the scenario has since replaced under the same name still has their token
+  const users = new Set<ApiUser>([world.superuser, ...Object.values(world.namedUsers),
+    ...world.personalAccessTokensToRevoke.map(named => named.owner)]);
   if (world.user) users.add(world.user);
 
   for (const user of users) {
@@ -124,7 +129,7 @@ export async function revokeScenarioTokens(world: SdkWorld) {
     }
   }
 
-  for (const named of Object.values(world.personalAccessTokens)) {
+  for (const named of world.personalAccessTokensToRevoke) {
     sessionFor.delete(named.created.token);
     try {
       await named.owner.personalAccessTokenApi.revokeOwnAccessToken(named.created.id);
@@ -136,4 +141,5 @@ export async function revokeScenarioTokens(world: SdkWorld) {
   }
 
   world.personalAccessTokens = {};
+  world.personalAccessTokensToRevoke = [];
 }

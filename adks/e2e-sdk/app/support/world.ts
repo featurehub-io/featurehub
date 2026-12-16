@@ -167,6 +167,8 @@ export class SdkWorld extends World {
   public namedUsers: Record<string, ApiUser> = {};
   // the personal access tokens made in this scenario, by the name given in the step
   public personalAccessTokens: Record<string, NamedPersonalAccessToken> = {};
+  // every token the scenario made, revoked after it (the names above can repeat between people)
+  public personalAccessTokensToRevoke: Array<NamedPersonalAccessToken> = [];
 
   constructor(props: any) {
     super(props);
