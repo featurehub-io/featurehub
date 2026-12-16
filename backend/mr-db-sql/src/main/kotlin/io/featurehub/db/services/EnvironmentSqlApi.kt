@@ -303,8 +303,11 @@ class EnvironmentSqlApi @Inject constructor(
       priorEnvironmentId
     )
 
-    // a named prior environment must be another live environment of the same application, as when creating one
-    if (priorEnvironmentId != null && (newPriorEnvironment == null || newPriorEnvironment.id == environment.id ||
+    // a named prior environment must be another live environment of the same application, as when creating one. The
+    // one it already has is accepted as it is: a full update sends it back unchanged, and an edit of something else
+    // (such as the description) must not be refused because of old data
+    if (priorEnvironmentId != null && priorEnvironmentId != environment.priorEnvironment?.id &&
+      (newPriorEnvironment == null || newPriorEnvironment.id == environment.id ||
         newPriorEnvironment.whenArchived != null ||
         newPriorEnvironment.parentApplication.id != environment.parentApplication.id)) {
       throw EnvironmentApi.InvalidEnvironmentChangeException()
