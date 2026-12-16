@@ -127,8 +127,10 @@ class SystemConfigSqlApi @Inject constructor(
       }
     }
 
-    // not yet required
-//    configProvider.forEach {  it.configUpdateCheck(updatedConfigs) }
+    // after the save, so a source that caches a value (such as the personal access token switch) can let it go
+    if (updatedConfigs.isNotEmpty()) {
+      configProvider.forEach { it.configUpdateCheck(updatedConfigs, conversions.organizationId()) }
+    }
 
     return updatedConfigs.values.map { it.updated }
   }

@@ -1,6 +1,9 @@
 package io.featurehub.systemcfg
 
+import io.featurehub.db.api.PersonalAccessTokenApi
 import io.featurehub.db.services.SystemConfigChange
+import jakarta.inject.Inject
+import org.glassfish.hk2.api.IterableProvider
 import io.featurehub.mr.model.UpdatedSystemConfig
 import java.util.*
 
@@ -8,14 +11,21 @@ import java.util.*
  * The organisation's switch for personal access tokens. Turning it off doesn't delete any token: every token is
  * refused while it is off, and works again (until it expires) if it is turned back on.
  */
-class PersonalAccessTokenConfig : KnownSystemConfigSource {
+class PersonalAccessTokenConfig @Inject constructor(
+  // none where personal access tokens aren't served
+  private val tokenApis: IterableProvider<PersonalAccessTokenApi>
+) : KnownSystemConfigSource {
   /** the switch is read as JSON on every token request, so only true or false is stored */
   override fun presaveUpdateCheck(changes: List<UpdatedSystemConfig>, orgId: UUID): String? {
     val value = changes.find { it.key == cfg_enabled }?.value ?: return null
     return if (value is Boolean) null else "$cfg_enabled must be true or false"
   }
 
+  /** every token request reads the switch from a short cache, so a change applies straight away on this server */
   override fun configUpdateCheck(changes: Map<String, SystemConfigChange>, orgId: UUID) {
+    if (changes.containsKey(cfg_enabled)) {
+      tokenApis.forEach { it.forgetEnabled() }
+    }
   }
 
   companion object {

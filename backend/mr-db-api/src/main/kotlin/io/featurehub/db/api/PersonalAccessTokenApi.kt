@@ -75,6 +75,9 @@ interface PersonalAccessTokenApi {
   /** whether personal access tokens are turned on for [organisationId]. Cached briefly, as every token request asks. */
   fun isEnabled(organisationId: UUID?): Boolean
 
+  /** forgets the cached organisation switches, so a change made on this server applies straight away */
+  fun forgetEnabled() {}
+
   /** whether [personId] is in at least one group of the current organisation */
   fun isInAnyGroup(personId: UUID): Boolean
 

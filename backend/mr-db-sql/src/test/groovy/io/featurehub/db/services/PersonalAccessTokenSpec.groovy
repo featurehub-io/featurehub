@@ -1,6 +1,7 @@
 package io.featurehub.db.services
 
 import groovy.transform.CompileStatic
+import org.glassfish.hk2.api.IterableProvider
 import io.featurehub.db.api.PersonalAccessTokenApi
 import io.featurehub.db.api.tokens.AccessTokenFormat
 import io.featurehub.db.api.tokens.AccessTokenKind
@@ -352,7 +353,7 @@ class PersonalAccessTokenSpec extends Base2Spec {
 
   def "the switch only accepts true or false"() {
     given:
-      def config = new PersonalAccessTokenConfig()
+      def config = new PersonalAccessTokenConfig(tokenApis())
     expect:
       (config.presaveUpdateCheck([new UpdatedSystemConfig().key(PersonalAccessTokenConfig.cfg_enabled).value(value)],
         org.id) == null) == accepted
@@ -389,6 +390,26 @@ class PersonalAccessTokenSpec extends Base2Spec {
       api.create(superuser, "always wonder", PersonalAccessTokenScope.READ, now.plusSeconds(2))
     then:
       thrown(PersonalAccessTokenApi.InvalidExpiryException)
+  }
+
+  def "saving the switch makes this server read it again straight away"() {
+    given: "tokens are on, and that is cached"
+      def config = new PersonalAccessTokenConfig(tokenApis())
+      assert api.isEnabled(org.id)
+    and: "the switch is turned off"
+      def cfg = new DbSystemConfig(PersonalAccessTokenConfig.cfg_enabled, org.id, dbSuperPerson)
+      cfg.value = "false"
+      db.save(cfg)
+    when:
+      config.configUpdateCheck([(PersonalAccessTokenConfig.cfg_enabled): null], org.id)
+    then:
+      !api.isEnabled(org.id)
+  }
+
+  IterableProvider<PersonalAccessTokenApi> tokenApis() {
+    def provider = Stub(IterableProvider)
+    provider.iterator() >> { [api].iterator() }
+    return provider
   }
 
   def "tokens are on when the organisation hasn't set the switch"() {
