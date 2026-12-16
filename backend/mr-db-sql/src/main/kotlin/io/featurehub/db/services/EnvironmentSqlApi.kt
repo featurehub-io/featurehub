@@ -117,7 +117,11 @@ class EnvironmentSqlApi @Inject constructor(
       dupeEnvironmentNameCheck(env.name!!, environment)
     }
 
-    circularPriorEnvironmentCheck(env.priorEnvironmentId, environment)
+    // as with the other fields, leaving it out keeps the environment where it is in the order: the ordering
+    // endpoint moves environments
+    if (env.priorEnvironmentId != null) {
+      circularPriorEnvironmentCheck(env.priorEnvironmentId, environment)
+    }
 
     if (env.description != null) {
       environment.description = env.description
@@ -180,7 +184,11 @@ class EnvironmentSqlApi @Inject constructor(
       dupeEnvironmentNameCheck(env.name!!, environment)
     }
 
-    circularPriorEnvironmentCheck(env.priorEnvironmentId, environment)
+    // as with the other fields, leaving it out keeps the environment where it is in the order: the ordering
+    // endpoint moves environments
+    if (env.priorEnvironmentId != null) {
+      circularPriorEnvironmentCheck(env.priorEnvironmentId, environment)
+    }
 
     if (env.description != null) {
       environment.description = env.description
