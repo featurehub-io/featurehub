@@ -449,6 +449,7 @@ paths:
         - PersonService
       description: "Create a new person"
       operationId: createPerson
+      x-java-annotations: "@io.featurehub.mr.api.SessionOnly"
       requestBody:
         required: true
         content:
@@ -777,6 +778,7 @@ paths:
           required: true
       description: "Allows an administrator to reset a user's expired token so they can login"
       operationId: resetExpiredToken
+      x-java-annotations: "@io.featurehub.mr.api.SessionOnly"
       responses:
         200:
           description: "The token of the expired person"
@@ -868,6 +870,7 @@ paths:
         - bearerAuth: [ ]
       description: "Reset password"
       operationId: resetPassword
+      x-java-annotations: "@io.featurehub.mr.api.SessionOnly"
       requestBody:
         required: true
         content:

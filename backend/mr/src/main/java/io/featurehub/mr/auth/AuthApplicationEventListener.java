@@ -20,6 +20,7 @@ import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 
 /**
@@ -63,6 +64,20 @@ public class AuthApplicationEventListener implements ApplicationEventListener {
     }
 
     return null;
+  }
+
+  private static final Pattern IP_LITERAL = Pattern.compile("[0-9A-Fa-f.:]{2,45}");
+
+  /**
+   * The first address of an X-Forwarded-For header, or null when it is missing, empty or not an IP address. Anything
+   * else is dropped, so what the caller sends can't make the request fail when it is stored.
+   */
+  static String firstForwardedAddress(String forwarded) {
+    if (forwarded == null) {
+      return null;
+    }
+    final String first = forwarded.split(",", 2)[0].trim();
+    return IP_LITERAL.matcher(first).matches() ? first : null;
   }
 
   static Map<Method, AuthInfo> methodRequiresAuth = new ConcurrentHashMap<>();
@@ -121,11 +136,7 @@ public class AuthApplicationEventListener implements ApplicationEventListener {
      * X-Forwarded-For address, which the caller can set, so it is never used for any decision.
      */
     String clientAddress(RequestEvent event) {
-      String forwarded = event.getContainerRequest().getHeaderString("X-Forwarded-For");
-      if (forwarded != null && !forwarded.isBlank()) {
-        return forwarded.split(",")[0].trim();
-      }
-      return null;
+      return firstForwardedAddress(event.getContainerRequest().getHeaderString("X-Forwarded-For"));
     }
 
     String getHttpAuthHeader(RequestEvent event) {

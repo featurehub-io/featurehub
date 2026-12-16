@@ -45,12 +45,20 @@ abstract class BaseFilteringLogger implements WriterInterceptor {
 
     /**
      * FeatureHub's tokens (fhp_, fhm_, fhmr_, fhs_ then the random part and checksum). A request or response body that
-     * carries one, such as the response that creates a token, is logged with the token masked.
+     * carries one, such as the response that creates a token, is logged with the token masked. There is no word
+     * boundary, so a token next to other letters (in a token's name, say) is masked as well.
      */
-    final static Pattern PATTERN_FEATUREHUB_TOKEN = Pattern.compile("\\bfh(?:p|m|mr|s)_[A-Za-z0-9]{43}_[A-Za-z0-9]{6}\\b");
+    final static Pattern PATTERN_FEATUREHUB_TOKEN = Pattern.compile("fh(?:p|m|mr|s)_[A-Za-z0-9]{43}_[A-Za-z0-9]{6}");
+
+    /**
+     * A token cut off by the logging size limit: what is left still holds most or all of the secret, and the checksum
+     * can be worked out again from it.
+     */
+    final static Pattern PATTERN_FEATUREHUB_TOKEN_CUT = Pattern.compile("fh(?:p|m|mr|s)_[A-Za-z0-9]{0,43}(?:_[A-Za-z0-9]{0,5})?$");
 
     static String maskTokens(String text) {
-        return PATTERN_FEATUREHUB_TOKEN.matcher(text).replaceAll("fh_(MASKED)");
+        final String masked = PATTERN_FEATUREHUB_TOKEN.matcher(text).replaceAll("fh_(MASKED)");
+        return PATTERN_FEATUREHUB_TOKEN_CUT.matcher(masked).replaceAll("fh_(MASKED)");
     }
 
 	@SuppressWarnings("NonConstantLogger")

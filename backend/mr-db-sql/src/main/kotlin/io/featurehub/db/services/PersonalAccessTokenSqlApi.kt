@@ -3,10 +3,12 @@ package io.featurehub.db.services
 import cd.connect.app.config.ConfigKey
 import cd.connect.app.config.DeclaredConfigResolver
 import io.ebean.DuplicateKeyException
+import io.ebean.annotation.Transactional
 import io.featurehub.db.api.ActivePersonalAccessToken
 import io.featurehub.db.api.PersonalAccessTokenApi
 import io.featurehub.db.api.tokens.AccessTokenFormat
 import io.featurehub.db.api.tokens.AccessTokenKind
+import io.featurehub.db.model.DbOrganization
 import io.featurehub.db.model.DbPersonalAccessToken
 import io.featurehub.db.model.query.QDbGroupMember
 import io.featurehub.db.model.query.QDbPerson
@@ -92,38 +94,11 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
       throw PersonalAccessTokenApi.TokensDisabledException()
     }
 
-    val person = QDbPerson().id.eq(personId).whenArchived.isNull.personType.`in`(ownerTypes).findOne()
-      ?: throw PersonalAccessTokenApi.NoGroupsException()
-
-    if (!inAnyGroup(personId, org.id)) {
-      throw PersonalAccessTokenApi.NoGroupsException()
-    }
-
-    val active = activeTokens(now).person.id.eq(personId).organization.id.eq(org.id).findList()
-    if (active.any { it.name.equals(trimmedName, ignoreCase = true) }) {
-      throw PersonalAccessTokenApi.NameInUseException()
-    }
-    val max = maxPerPerson ?: 20
-    if (active.size >= max) {
-      throw PersonalAccessTokenApi.TooManyTokensException(max)
-    }
-
     // a clash of 256 bit random values won't happen, but if it ever did it should not be a 500
     for (attempt in 1..2) {
       val token = AccessTokenFormat.generate(AccessTokenKind.PERSONAL)
-      val dbToken = DbPersonalAccessToken().apply {
-        id = UUID.randomUUID()
-        this.person = person
-        organization = org
-        this.name = trimmedName
-        tokenHash = AccessTokenFormat.hash(token)
-        tokenHint = AccessTokenFormat.hint(token)
-        this.scope = scope
-        whenExpires = expires
-      }
-
-      try {
-        dbToken.save()
+      val dbToken = try {
+        createLocked(personId, org, trimmedName, scope, expires, token, now)
       } catch (e: DuplicateKeyException) {
         if (attempt == 2) throw e
         continue
@@ -148,6 +123,53 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
     throw IllegalStateException("unreachable")
   }
 
+  /**
+   * Checks the owner and saves the token while holding the owner's row lock. Archiving a person updates that row
+   * before it revokes their tokens, so an archive either waits for this token and revokes it, or finishes first and
+   * this finds the owner archived. Two creates for one owner wait for each other, so neither can get past the name
+   * and number checks on a stale list. The checks throw before anything is written, so there's nothing to roll back
+   * (and a surrounding transaction carries on).
+   */
+  @Transactional(
+    noRollbackFor = [
+      PersonalAccessTokenApi.NoGroupsException::class, PersonalAccessTokenApi.NameInUseException::class,
+      PersonalAccessTokenApi.TooManyTokensException::class
+    ]
+  )
+  protected fun createLocked(
+    personId: UUID, org: DbOrganization, name: String, scope: PersonalAccessTokenScope, expires: Instant,
+    token: String, now: Instant
+  ): DbPersonalAccessToken {
+    val person = QDbPerson().id.eq(personId).whenArchived.isNull.personType.`in`(ownerTypes).forUpdate().findOne()
+      ?: throw PersonalAccessTokenApi.NoGroupsException()
+
+    if (!inAnyGroup(personId, org.id)) {
+      throw PersonalAccessTokenApi.NoGroupsException()
+    }
+
+    val active = activeTokens(now).person.id.eq(personId).organization.id.eq(org.id).findList()
+    if (active.any { it.name.equals(name, ignoreCase = true) }) {
+      throw PersonalAccessTokenApi.NameInUseException()
+    }
+    val max = maxPerPerson ?: 20
+    if (active.size >= max) {
+      throw PersonalAccessTokenApi.TooManyTokensException(max)
+    }
+
+    val dbToken = DbPersonalAccessToken().apply {
+      id = UUID.randomUUID()
+      this.person = person
+      organization = org
+      this.name = name
+      tokenHash = AccessTokenFormat.hash(token)
+      tokenHint = AccessTokenFormat.hint(token)
+      this.scope = scope
+      whenExpires = expires
+    }
+    dbToken.save()
+    return dbToken
+  }
+
   override fun list(personId: UUID, expiresWithinDays: Int?, includeExpired: Boolean): List<PersonalAccessToken> {
     val now = clock.instant()
     var query = if (includeExpired) QDbPersonalAccessToken() else activeTokens(now)
@@ -168,7 +190,10 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
       .values
       .sortedBy { it.first().person.email }
 
-    val people = byPerson.drop(page * pageSize).take(pageSize).map { tokens ->
+    // as a Long: a large page number times the page size would otherwise wrap round to an early page
+    val offset = page.toLong() * pageSize
+    val onPage = if (offset >= byPerson.size) emptyList() else byPerson.drop(offset.toInt()).take(pageSize)
+    val people = onPage.map { tokens ->
       val owner = tokens.first().person
       PersonAccessTokens()
         .person(AccessTokenOwner().id(owner.id).name(owner.name).email(owner.email))
@@ -196,8 +221,10 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
   }
 
   override fun revokeAll(personId: UUID, whoRevoked: UUID?): Int {
-    val count = QDbPersonalAccessToken().person.id.eq(personId).whenRevoked.isNull.asUpdate()
-      .set("whenRevoked", clock.instant())
+    // only the active ones: an expired token keeps its history as it was
+    val now = clock.instant()
+    val count = QDbPersonalAccessToken().person.id.eq(personId).whenRevoked.isNull.whenExpires.gt(now).asUpdate()
+      .set("whenRevoked", now)
       .set("whoRevoked", whoRevoked)
       .update()
 
@@ -266,8 +293,7 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
 
     val stored = QDbSystemConfig().id.key.eq(PersonalAccessTokenConfig.cfg_enabled).id.orgId.eq(organisationId)
       .findOne()?.value
-    // stored as JSON, so "false"; anything unset or unreadable keeps the default, on
-    val enabled = stored?.trim()?.lowercase() != "false"
+    val enabled = PersonalAccessTokenConfig.storedValueIsOn(stored)
 
     enabledCache[organisationId] = EnabledAt(enabled, now.plusSeconds(enabledCacheSeconds ?: 30))
     return enabled
