@@ -229,7 +229,8 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
   override fun revokeAll(personId: UUID, whoRevoked: UUID?): Int {
     // only the active ones: an expired token keeps its history as it was
     val now = clock.instant()
-    val count = QDbPersonalAccessToken().person.id.eq(personId).whenRevoked.isNull.whenExpires.gt(now).asUpdate()
+    val count = QDbPersonalAccessToken().person.id.eq(personId).organization.id.eq(conversions.organizationId())
+      .whenRevoked.isNull.whenExpires.gt(now).asUpdate()
       .set("whenRevoked", now)
       .set("whoRevoked", whoRevoked)
       .update()
