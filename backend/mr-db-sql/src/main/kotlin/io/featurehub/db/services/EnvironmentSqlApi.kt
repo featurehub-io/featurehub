@@ -302,6 +302,14 @@ class EnvironmentSqlApi @Inject constructor(
     val newPriorEnvironment = if (priorEnvironmentId == null) null else convertUtils.byEnvironment(
       priorEnvironmentId
     )
+
+    // a named prior environment must be another live environment of the same application, as when creating one
+    if (priorEnvironmentId != null && (newPriorEnvironment == null || newPriorEnvironment.id == environment.id ||
+        newPriorEnvironment.whenArchived != null ||
+        newPriorEnvironment.parentApplication.id != environment.parentApplication.id)) {
+      throw EnvironmentApi.InvalidEnvironmentChangeException()
+    }
+
     if (newPriorEnvironment == null) {
       environment.priorEnvironment = null
     } else {
