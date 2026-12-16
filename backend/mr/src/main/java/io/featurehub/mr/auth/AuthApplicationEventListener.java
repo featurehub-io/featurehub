@@ -17,6 +17,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Method;
+import java.net.InetAddress;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -75,7 +76,16 @@ public class AuthApplicationEventListener implements ApplicationEventListener {
       return null;
     }
     final String first = forwarded.split(",", 2)[0].trim();
-    return IP_LITERAL.matcher(first).matches() ? first : null;
+    if (!IP_LITERAL.matcher(first).matches()) {
+      return null;
+    }
+    try {
+      // parses the literal only, never looks a name up
+      InetAddress.ofLiteral(first);
+      return first;
+    } catch (IllegalArgumentException e) {
+      return null;
+    }
   }
 
   static Map<Method, AuthInfo> methodRequiresAuth = new ConcurrentHashMap<>();

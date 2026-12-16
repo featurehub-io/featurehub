@@ -98,7 +98,7 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
     for (attempt in 1..2) {
       val token = AccessTokenFormat.generate(AccessTokenKind.PERSONAL)
       val dbToken = try {
-        createLocked(personId, org, trimmedName, scope, expires, token, now)
+        createLocked(personId, org, trimmedName, scope, expires, token)
       } catch (e: DuplicateKeyException) {
         if (attempt == 2) throw e
         continue
@@ -133,15 +133,21 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
   @Transactional(
     noRollbackFor = [
       PersonalAccessTokenApi.NoGroupsException::class, PersonalAccessTokenApi.NameInUseException::class,
-      PersonalAccessTokenApi.TooManyTokensException::class
+      PersonalAccessTokenApi.TooManyTokensException::class, PersonalAccessTokenApi.InvalidExpiryException::class
     ]
   )
   protected fun createLocked(
     personId: UUID, org: DbOrganization, name: String, scope: PersonalAccessTokenScope, expires: Instant,
-    token: String, now: Instant
+    token: String
   ): DbPersonalAccessToken {
     val person = QDbPerson().id.eq(personId).whenArchived.isNull.personType.`in`(ownerTypes).forUpdate().findOne()
       ?: throw PersonalAccessTokenApi.NoGroupsException()
+
+    // the time once the lock is held, as waiting for it may have taken a while
+    val now = clock.instant()
+    if (!expires.isAfter(now)) {
+      throw PersonalAccessTokenApi.InvalidExpiryException("a token must expire in the future")
+    }
 
     if (!inAnyGroup(personId, org.id)) {
       throw PersonalAccessTokenApi.NoGroupsException()

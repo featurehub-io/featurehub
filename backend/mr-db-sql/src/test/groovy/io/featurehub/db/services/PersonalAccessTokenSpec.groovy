@@ -377,6 +377,20 @@ class PersonalAccessTokenSpec extends Base2Spec {
       thrown(PersonalAccessTokenApi.NoGroupsException)
   }
 
+  def "the expiry is checked again against the time once the owner's lock is held"() {
+    given: "a clock that moves on between the first check and taking the lock"
+      def times = [now, now.plusSeconds(5)].iterator()
+      api.clock = new Clock() {
+        java.time.ZoneId getZone() { ZoneOffset.UTC }
+        Clock withZone(java.time.ZoneId zone) { this }
+        Instant instant() { times.hasNext() ? times.next() : now.plusSeconds(5) }
+      }
+    when:
+      api.create(superuser, "always wonder", PersonalAccessTokenScope.READ, now.plusSeconds(2))
+    then:
+      thrown(PersonalAccessTokenApi.InvalidExpiryException)
+  }
+
   def "tokens are on when the organisation hasn't set the switch"() {
     expect:
       api.isEnabled(org.id)
