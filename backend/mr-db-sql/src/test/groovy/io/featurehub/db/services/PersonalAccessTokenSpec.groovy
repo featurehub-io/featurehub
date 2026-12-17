@@ -4,6 +4,10 @@ import io.featurehub.db.api.tokens.TokenScopes
 import io.featurehub.db.model.DbSystemConfig
 import io.featurehub.db.model.query.QDbSystemConfig
 import io.featurehub.jersey.config.CacheJsonMapper
+import io.ebean.test.LoggedSql
+import io.featurehub.db.model.DbGroup
+import io.featurehub.db.model.DbGroupMember
+import io.featurehub.db.model.DbGroupMemberKey
 
 import groovy.transform.CompileStatic
 import org.glassfish.hk2.api.IterableProvider
@@ -92,6 +96,44 @@ class PersonalAccessTokenSpec extends Base2Spec {
       found.ownerInAnyGroup
       stored(created.id).whenLastUsed == now
       stored(created.id).lastUsedIp == "203.0.113.9"
+  }
+
+  def "checking a token is one statement, and it says whether the owner is in a live group"() {
+    given: "the superuser's token (in the admin group), and tokens of people in no group and in only an archived group"
+      def inGroup = api.create(superuser, "omu", ["full"], null)
+      def noGroup = tokenValue(personInNoGroup(), "juad")
+      def archivedOnly = personInNoGroup()
+      def group = new DbGroup.Builder().name("kwong pastry ${ranName()}").owningOrganization(findOrganization()).whoCreated(dbSuperPerson).build()
+      db.save(group)
+      db.save(new DbGroupMember(new DbGroupMemberKey(archivedOnly.id, group.id)))
+      group.whenArchived = java.time.LocalDateTime.now()
+      db.save(group)
+      def inArchived = tokenValue(archivedOnly, "fwend")
+      api.findActive(inGroup.token, null) // records the use, so the timed check below makes no update
+    when:
+      LoggedSql.start()
+      def foundInGroup = api.findActive(inGroup.token, null)
+      def sql = LoggedSql.stop()
+    then:
+      sql.findAll { it.trim().toLowerCase().startsWith('select') || it.toLowerCase().contains('select ') }.size() == 1
+      foundInGroup.ownerInAnyGroup
+      !api.findActive(noGroup, null).ownerInAnyGroup
+      !api.findActive(inArchived, null).ownerInAnyGroup
+  }
+
+  private String tokenValue(DbPerson person, String name) {
+    def value = AccessTokenFormat.INSTANCE.generate(AccessTokenKind.PERSONAL)
+    def token = new DbPersonalAccessToken()
+    token.id = UUID.randomUUID()
+    token.person = person
+    token.organization = findOrganization()
+    token.name = name
+    token.tokenHash = AccessTokenFormat.INSTANCE.hash(value)
+    token.tokenHint = AccessTokenFormat.INSTANCE.hint(value)
+    token.scopes = 'read'
+    token.whenExpires = now.plus(Duration.ofDays(1))
+    db.save(token)
+    return value
   }
 
   def "a token's last use is written at most once a minute"() {

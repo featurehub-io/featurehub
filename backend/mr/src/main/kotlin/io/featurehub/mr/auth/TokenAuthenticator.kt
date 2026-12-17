@@ -1,5 +1,7 @@
 package io.featurehub.mr.auth
 
+import cd.connect.app.config.ConfigKey
+import cd.connect.app.config.DeclaredConfigResolver
 import io.featurehub.db.api.PersonalAccessTokenApi
 import io.featurehub.db.api.tokens.AccessTokenFormat
 import io.featurehub.db.api.tokens.AccessTokenKind
@@ -81,6 +83,40 @@ class TokenAuthenticator @Inject constructor(
 
   private val rules = ConcurrentHashMap<Method, OperationRules>()
 
+  /**
+   * Organisations whose personal access tokens the operator has blocked (comma separated ids), to stop one
+   * organisation's runaway automation without going through its admins or the admin app. Answered with 403.
+   */
+  @ConfigKey("pat.blocked-organisations")
+  var blockedOrganisationsConfig: String? = ""
+
+  /** the most requests one personal access token may make a minute, on each server; 0 or less for no limit */
+  @ConfigKey("pat.rate-limit.per-token-per-minute")
+  var perTokenPerMinute: Int? = 1200
+
+  /** the most personal access token requests one organisation may make a minute, on each server; 0 or less for none */
+  @ConfigKey("pat.rate-limit.per-organisation-per-minute")
+  var perOrganisationPerMinute: Int? = 6000
+
+  private val blockedOrganisations: Set<UUID>
+  internal val perToken: RateLimiter
+  internal val perOrganisation: RateLimiter
+
+  init {
+    DeclaredConfigResolver.resolve(this)
+    blockedOrganisations = (blockedOrganisationsConfig ?: "").split(",").map { it.trim() }.filter { it.isNotEmpty() }
+      .mapNotNull {
+        try {
+          UUID.fromString(it)
+        } catch (e: IllegalArgumentException) {
+          log.error("pat.blocked-organisations: `{}` is not an organisation id, ignored", it)
+          null
+        }
+      }.toSet()
+    perToken = RateLimiter(perTokenPerMinute ?: 0)
+    perOrganisation = RateLimiter(perOrganisationPerMinute ?: 0)
+  }
+
   companion object {
     private val log: Logger = LoggerFactory.getLogger(TokenAuthenticator::class.java)
     private val readMethods = setOf("GET", "HEAD")
@@ -97,6 +133,10 @@ class TokenAuthenticator @Inject constructor(
       Response.status(Response.Status.SERVICE_UNAVAILABLE).type(MediaType.TEXT_PLAIN_TYPE)
         .header(HttpHeaders.RETRY_AFTER, retryAfterSeconds)
         .entity("authentication is unavailable, please try again shortly").build()
+
+    fun tooManyRequests(retryAfterSeconds: Long, message: String): Response =
+      Response.status(Response.Status.TOO_MANY_REQUESTS).type(MediaType.TEXT_PLAIN_TYPE)
+        .header(HttpHeaders.RETRY_AFTER, retryAfterSeconds).entity(message).build()
 
     fun forbidden(message: String): Response =
       Response.status(Response.Status.FORBIDDEN).type(MediaType.TEXT_PLAIN_TYPE).entity(message).build()
@@ -161,6 +201,20 @@ class TokenAuthenticator @Inject constructor(
     return TokenDecision.Accepted(session)
   }
 
+  /** the answer for a token of [organisationId] when tokens are off, blocked or over the limit there; else null */
+  /** the organisation's on/off switch and the operator's block list: both in memory, and neither charges anything */
+  private fun organisationSwitches(organisationId: UUID?): Response? {
+    if (!personalAccessTokenApi.isEnabled(organisationId)) {
+      return turnedOff()
+    }
+
+    if (organisationId != null && blockedOrganisations.contains(organisationId)) {
+      return forbidden("personal access tokens are blocked for this organisation, please contact support")
+    }
+
+    return null
+  }
+
   private fun personalAccessToken(
     token: String,
     rules: OperationRules,
@@ -173,10 +227,19 @@ class TokenAuthenticator @Inject constructor(
       return TokenDecision.Rejected(unauthorized())
     }
 
-    // nor does any token while they are turned off, when we know the organisation already: that is what someone
-    // turning them off to stop a leaked token needs, and the setting is cached
-    if (organisationId != null && !personalAccessTokenApi.isEnabled(organisationId)) {
-      return TokenDecision.Rejected(turnedOff())
+    // nor does any token while they are turned off or blocked, when we know the organisation already: that is what
+    // someone stopping a leaked token or a runaway client needs, and both settings are in memory
+    // (only the switches: the organisation's request limit is charged once the token is known to be one of its own,
+    // so made up tokens can't use up a real organisation's limit)
+    if (organisationId != null) {
+      organisationSwitches(organisationId)?.let { return TokenDecision.Rejected(it) }
+    }
+
+    // a token making too many requests is slowed before it costs a lookup. Keyed by the hash, so the map holds no
+    // token values
+    val wait = perToken.acquire(AccessTokenFormat.hash(token))
+    if (wait > 0) {
+      return TokenDecision.Rejected(tooManyRequests(wait, "this token has made too many requests"))
     }
 
     val pat = authRepository.getPersonalAccessToken(token, ipAddress)
@@ -187,8 +250,8 @@ class TokenAuthenticator @Inject constructor(
       return TokenDecision.Rejected(unauthorized())
     }
 
-    if (!personalAccessTokenApi.isEnabled(pat.organisationId)) {
-      return TokenDecision.Rejected(turnedOff())
+    if (organisationId == null) {
+      organisationSwitches(pat.organisationId)?.let { return TokenDecision.Rejected(it) }
     }
 
     // a token holding a scope the organisation has since taken away is suspended, not revoked: it works again if
@@ -221,6 +284,15 @@ class TokenAuthenticator @Inject constructor(
       if (missing.isNotEmpty()) {
         val names = TokenScopes.ordered(missing).ifEmpty { missing.sorted() }.joinToString(" and ") { "`$it`" }
         return TokenDecision.Rejected(forbidden("this token can't make this change: it needs the $names scope"))
+      }
+    }
+
+    // last, so only requests that will run count against the organisation, once each, and a token already slowed
+    // by its own limit (above) doesn't use up its organisation's as well
+    pat.organisationId?.let { org ->
+      val wait = perOrganisation.acquire(org.toString())
+      if (wait > 0) {
+        return TokenDecision.Rejected(tooManyRequests(wait, "this organisation's tokens have made too many requests"))
       }
     }
 

@@ -16,10 +16,14 @@ import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.PersonId
 import io.featurehub.db.api.tokens.TokenScopes
 import jakarta.ws.rs.core.Response
+import cd.connect.app.config.ThreadLocalConfigurationSource
 import spock.lang.Specification
 import spock.lang.Unroll
 
 import java.lang.reflect.Method
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 
 class TokenAuthenticatorSpec extends Specification {
   AuthenticationRepository repository
@@ -390,5 +394,111 @@ class TokenAuthenticatorSpec extends Specification {
       what                    | token                                                              | problem
       'session'               | { 'ormkorn-session' }                                              | new NullPointerException('juad')
       'personal access token' | { AccessTokenFormat.INSTANCE.generate(AccessTokenKind.PERSONAL) } | new ClassCastException('tofu')
+  }
+
+  TokenAuthenticator configured(Map<String, String> config) {
+    ThreadLocalConfigurationSource.createContext(config)
+    try {
+      return new TokenAuthenticator(repository, patApi)
+    } finally {
+      ThreadLocalConfigurationSource.clearContext()
+    }
+  }
+
+  def "an organisation the operator has blocked gets 403, without a lookup when the endpoint knows the organisation"() {
+    given:
+      def blocking = configured(['pat.blocked-organisations': "${UUID.randomUUID()}, ${orgId}, not-an-id".toString()])
+      patApi.isEnabled(orgId) >> true
+    when:
+      def decision = blocking.authenticate(pat, listTokens, 'GET', null, true, orgId, null)
+    then:
+      0 * repository.getPersonalAccessToken(_, _)
+      status(decision) == 403
+      (decision as TokenDecision.Rejected).response.entity.toString().contains('blocked')
+  }
+
+  def "an organisation the operator has blocked gets 403 once its token is found, when the endpoint doesn't know it"() {
+    given:
+      def blocking = configured(['pat.blocked-organisations': orgId.toString()])
+      repository.getPersonalAccessToken(pat, null) >> patSession(FULL_ACCESS)
+      patApi.isEnabled(orgId) >> true
+    expect:
+      status(blocking.authenticate(pat, listTokens, 'GET', null, true)) == 403
+  }
+
+  def "a token over its rate limit gets 429 with Retry-After, before it is looked up"() {
+    given:
+      def limited = configured(['pat.rate-limit.per-token-per-minute': '2'])
+      limited.perToken.clock = Clock.fixed(Instant.parse('2026-12-17T10:00:00Z'), ZoneOffset.UTC)
+      patApi.isEnabled(orgId) >> true
+    when:
+      def first = limited.authenticate(pat, listTokens, 'GET', null, true)
+      def second = limited.authenticate(pat, listTokens, 'GET', null, true)
+      def third = limited.authenticate(pat, listTokens, 'GET', null, true)
+      def otherToken = limited.authenticate(AccessTokenFormat.INSTANCE.generate(AccessTokenKind.PERSONAL), listTokens, 'GET', null, true)
+    then:
+      3 * repository.getPersonalAccessToken(_, null) >> patSession(READ_ONLY)
+      first instanceof TokenDecision.Accepted
+      second instanceof TokenDecision.Accepted
+      status(third) == 429
+      (third as TokenDecision.Rejected).response.getHeaderString('Retry-After') == '30'
+      otherToken instanceof TokenDecision.Accepted
+  }
+
+  def "an organisation over its rate limit gets 429, whichever of its tokens is used"() {
+    given:
+      def limited = configured(['pat.rate-limit.per-organisation-per-minute': '1'])
+      limited.perOrganisation.clock = Clock.fixed(Instant.parse('2026-12-17T10:00:00Z'), ZoneOffset.UTC)
+      patApi.isEnabled(orgId) >> true
+      repository.getPersonalAccessToken(_, null) >> patSession(READ_ONLY)
+    expect:
+      limited.authenticate(pat, listTokens, 'GET', null, true) instanceof TokenDecision.Accepted
+      status(limited.authenticate(AccessTokenFormat.INSTANCE.generate(AccessTokenKind.PERSONAL), listTokens, 'GET', null, true)) == 429
+  }
+
+  def "made up tokens sent at an organisation's endpoint don't use up its limit"() {
+    given:
+      def limited = configured(['pat.rate-limit.per-organisation-per-minute': '2'])
+      limited.perOrganisation.clock = Clock.fixed(Instant.parse('2026-12-17T10:00:00Z'), ZoneOffset.UTC)
+      patApi.isEnabled(orgId) >> true
+      repository.getPersonalAccessToken(pat, null) >> patSession(READ_ONLY)
+      repository.getPersonalAccessToken({ it != pat }, null) >> null
+    when: "someone sends well formed tokens nobody issued"
+      def madeUp = (1..20).collect {
+        status(limited.authenticate(AccessTokenFormat.INSTANCE.generate(AccessTokenKind.PERSONAL), listTokens, 'GET',
+          null, true, orgId, null))
+      }
+    then: "they are unknown, and the organisation's real token still works"
+      madeUp.every { it == 401 }
+      limited.authenticate(pat, listTokens, 'GET', null, true, orgId, null) instanceof TokenDecision.Accepted
+  }
+
+  def "a request the token may not make, or that its own limit stops, isn't charged to the organisation"() {
+    given:
+      def limited = configured(['pat.rate-limit.per-organisation-per-minute': '1', 'pat.rate-limit.per-token-per-minute': '1'])
+      def fixed = Clock.fixed(Instant.parse('2026-12-17T10:00:00Z'), ZoneOffset.UTC)
+      limited.perOrganisation.clock = fixed
+      limited.perToken.clock = fixed
+      patApi.isEnabled(orgId) >> true
+      def runaway = AccessTokenFormat.INSTANCE.generate(AccessTokenKind.PERSONAL)
+      def readOnly = AccessTokenFormat.INSTANCE.generate(AccessTokenKind.PERSONAL)
+      repository.getPersonalAccessToken(_, null) >> patSession(READ_ONLY)
+    when: "a read only token tries a write, and is refused by its scope"
+      def write = limited.authenticate(readOnly, saveHidden, 'PUT', null, true)
+    and: "another token goes over its own limit"
+      def runawayStatuses = (1..3).collect { status(limited.authenticate(runaway, createToken, 'POST', null, true)) }
+    then: "neither used the organisation's one request"
+      status(write) == 403
+      runawayStatuses == [403, 429, 429]
+      limited.authenticate(pat, listTokens, 'GET', null, true) instanceof TokenDecision.Accepted
+      status(limited.authenticate(AccessTokenFormat.INSTANCE.generate(AccessTokenKind.PERSONAL), listTokens, 'GET', null, true)) == 429
+  }
+
+  def "sessions are never rate limited"() {
+    given:
+      def limited = configured(['pat.rate-limit.per-token-per-minute': '1', 'pat.rate-limit.per-organisation-per-minute': '1'])
+      repository.get('ormkorn-session') >> session()
+    expect:
+      (1..5).every { limited.authenticate('ormkorn-session', listTokens, 'GET', null, true) instanceof TokenDecision.Accepted }
   }
 }

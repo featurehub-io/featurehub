@@ -2,6 +2,7 @@ package io.featurehub.db.model;
 
 import io.ebean.Model;
 import io.ebean.annotation.DbDefault;
+import io.ebean.annotation.Formula;
 import io.ebean.annotation.Index;
 import io.ebean.annotation.WhenCreated;
 import jakarta.persistence.Column;
@@ -81,6 +82,15 @@ public class DbPersonalAccessToken extends Model {
 
   @Column(name = "who_revoked")
   private UUID whoRevoked;
+
+  /**
+   * 1 when the owner is in a live group of the token's organisation, else 0. It is not a column: it is read with the
+   * token, so checking a token is one statement. CASE WHEN EXISTS, as every supported database accepts it in a select.
+   */
+  @Formula(select = "(case when exists (select 1 from fh_person_group_link gl join fh_group g on g.id = gl.fk_group_id"
+    + " where gl.fk_person_id = ${ta}.fk_person and g.fk_organization_id = ${ta}.fk_organization"
+    + " and g.when_archived is null) then 1 else 0 end)")
+  private Integer ownerInAnyGroup;
 
   public DbPersonalAccessToken() {
   }
@@ -191,5 +201,10 @@ public class DbPersonalAccessToken extends Model {
 
   public void setWhoRevoked(@Nullable UUID whoRevoked) {
     this.whoRevoked = whoRevoked;
+  }
+
+  /** whether the owner is in a live group of the token's organisation, when the query read it */
+  public boolean isOwnerInAnyGroup() {
+    return ownerInAnyGroup != null && ownerInAnyGroup > 0;
   }
 }
