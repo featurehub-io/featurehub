@@ -1,0 +1,46 @@
+# Methods MR's resources expose without authentication (no SecurityContext parameter), and sub-resource locators.
+# Checked by AuthenticatedResourcesSpec: a new public method or locator must be added here, in review, with a reason.
+#
+# public <class>.<method>
+# locator <class>.<method>
+
+# health and load balancer checks
+public io.featurehub.health.FeatureHubHealthResource.liveness
+public io.featurehub.health.FeatureHubHealthResource.readyness
+public io.featurehub.health.FeatureHubHealthResource.readyness2
+public io.featurehub.health.LoadBalancerResource.loadBalancerAck
+
+# version information
+public io.featurehub.mr.api.InfoServiceDelegator.getInfoVersion
+public io.featurehub.rest.InfoResource.version
+
+# logging in and registering: there is no caller yet
+public io.featurehub.mr.api.AuthServiceDelegator.getLoginUrlForProvider
+public io.featurehub.mr.api.AuthServiceDelegator.login
+public io.featurehub.mr.api.AuthServiceDelegator.personByToken
+public io.featurehub.mr.api.AuthServiceDelegator.registerPerson
+public io.featurehub.web.security.oauth.OauthResource.login
+public io.featurehub.web.security.oauth.OauthResource.token
+public io.featurehub.web.security.saml.SamlResource.authRedirect
+public io.featurehub.web.security.saml.SamlResource.metadata
+public io.featurehub.web.security.saml.SamlResource.receiveSamlPayload
+
+# first-time setup: setupSiteAdmin refuses (409) once an organisation exists
+public io.featurehub.mr.api.SetupServiceDelegator.isInstalled
+public io.featurehub.mr.api.SetupServiceDelegator.setupSiteAdmin
+
+# the names of the webhook types this server supports, nothing about any organisation
+public io.featurehub.mr.api.WebhookServiceDelegator.getWebhookTypes
+
+# Dacha2's API: on the internal port only, unless API keys are configured, when every call must carry one
+public io.featurehub.mr.dacha2.rest.Dacha2Resource.getEnvironment
+public io.featurehub.mr.dacha2.rest.Dacha2Resource.getServiceAccount
+# a JAX-RS client of that API, never registered as a resource
+public io.featurehub.mr.dacha2.rest.Dacha2ProxyClient.getEnvironment
+public io.featurehub.mr.dacha2.rest.Dacha2ProxyClient.getServiceAccount
+
+# only registered on the internal port, when the maintenance endpoint is turned on
+public io.featurehub.mr.maintenance.MaintenancePublishResource.publishAll
+
+# only registered when testing-api-enabled is true (e2e test stacks)
+public io.featurehub.messaging.rest.SlackTestingHarnessResource.updateSlackForTesting

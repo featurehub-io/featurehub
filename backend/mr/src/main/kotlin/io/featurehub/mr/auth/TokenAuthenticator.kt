@@ -13,6 +13,7 @@ import jakarta.ws.rs.core.Response
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.lang.reflect.Method
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -24,6 +25,20 @@ sealed class TokenDecision {
 
   /** the request must stop with this response */
   class Rejected(val response: Response) : TokenDecision()
+}
+
+/**
+ * Whether a kind of caller may reach a kind of endpoint at all, such as an API that can be turned off for an
+ * organisation. It is asked before the token is looked up, so it must answer from settings it already has (cached),
+ * never from the database: that keeps a switched-off endpoint cheap to refuse, even under load.
+ */
+fun interface EndpointGate {
+  /**
+   * @param kind the kind of token presented, or null for an interactive session (or no token)
+   * @param organisationId the organisation the request is for, when the endpoint knows it without the token
+   * @return null to go on, or the response that ends the request (such as 404 for an endpoint that is turned off)
+   */
+  fun check(kind: AccessTokenKind?, organisationId: UUID?): Response?
 }
 
 /**
@@ -39,6 +54,10 @@ sealed class TokenDecision {
  *
  * A token that is bad or unknown gets 401. A good token that may not do this gets 403, so a tool can tell the two
  * apart.
+ *
+ * What can be decided without looking the token up is decided first, so a refused request costs no database work:
+ * the endpoint's [EndpointGate], then the token's form, then (when the endpoint knows its organisation) whether
+ * personal access tokens are turned on there.
  */
 class TokenAuthenticator @Inject constructor(
   private val authRepository: AuthenticationRepository,
@@ -59,6 +78,8 @@ class TokenAuthenticator @Inject constructor(
     fun unauthorized(message: String = "Please login."): Response =
       Response.status(Response.Status.UNAUTHORIZED).type(MediaType.TEXT_PLAIN_TYPE).entity(message).build()
 
+    private fun turnedOff(): Response = unauthorized("personal access tokens are turned off for this organisation")
+
     fun forbidden(message: String): Response =
       Response.status(Response.Status.FORBIDDEN).type(MediaType.TEXT_PLAIN_TYPE).entity(message).build()
   }
@@ -69,23 +90,33 @@ class TokenAuthenticator @Inject constructor(
    * @param httpMethod the request's HTTP method
    * @param ipAddress where the request came from, if known, recorded as a token's last use
    * @param enforcePasswordReset whether someone who must reset their password is held to the operations that allow it
+   * @param organisationId the organisation the request is for, when the endpoint knows it without the token (from
+   * its path): a personal access token is then refused before it is looked up if the organisation has them off
+   * @param gate the endpoint's own check of whether this kind of caller may reach it, made before anything else
    */
+  @JvmOverloads
   fun authenticate(
     bearerToken: String?,
     operation: Method,
     httpMethod: String,
     ipAddress: String?,
     enforcePasswordReset: Boolean = true,
+    organisationId: UUID? = null,
+    gate: EndpointGate? = null,
   ): TokenDecision {
+    val kind = if (bearerToken.isNullOrBlank()) null else AccessTokenKind.of(bearerToken)
+
+    gate?.check(kind, organisationId)?.let { return TokenDecision.Rejected(it) }
+
     if (bearerToken.isNullOrBlank()) {
       return TokenDecision.Rejected(unauthorized())
     }
 
     val rules = rules.computeIfAbsent(operation) { OperationRules(it) }
 
-    return when (AccessTokenKind.of(bearerToken)) {
+    return when (kind) {
       null -> session(bearerToken, rules, enforcePasswordReset)
-      AccessTokenKind.PERSONAL -> personalAccessToken(bearerToken, rules, httpMethod, ipAddress)
+      AccessTokenKind.PERSONAL -> personalAccessToken(bearerToken, rules, httpMethod, ipAddress, organisationId)
       else -> TokenDecision.Rejected(unauthorized())
     }
   }
@@ -105,18 +136,25 @@ class TokenAuthenticator @Inject constructor(
     token: String,
     rules: OperationRules,
     httpMethod: String,
-    ipAddress: String?
+    ipAddress: String?,
+    organisationId: UUID?,
   ): TokenDecision {
     // a mistyped or made up token never reaches the database
     if (!AccessTokenFormat.isWellFormed(token, AccessTokenKind.PERSONAL)) {
       return TokenDecision.Rejected(unauthorized())
     }
 
+    // nor does any token while they are turned off, when we know the organisation already: that is what someone
+    // turning them off to stop a leaked token needs, and the setting is cached
+    if (organisationId != null && !personalAccessTokenApi.isEnabled(organisationId)) {
+      return TokenDecision.Rejected(turnedOff())
+    }
+
     val pat = authRepository.getPersonalAccessToken(token, ipAddress)
       ?: return TokenDecision.Rejected(unauthorized())
 
     if (!personalAccessTokenApi.isEnabled(pat.organisationId)) {
-      return TokenDecision.Rejected(unauthorized("personal access tokens are turned off for this organisation"))
+      return TokenDecision.Rejected(turnedOff())
     }
 
     // a token must not get round a forced password reset, not even on the operations that allow it
