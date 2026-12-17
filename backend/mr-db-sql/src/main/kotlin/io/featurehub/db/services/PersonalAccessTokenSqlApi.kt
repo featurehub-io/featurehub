@@ -324,7 +324,8 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
         .passwordRequiresReset(owner.isPasswordRequiresReset),
       organisationId = orgId,
       whenExpires = found.whenExpires,
-      ownerInAnyGroup = inAnyGroup(owner.id, orgId),
+      // read with the token (DbPersonalAccessToken.ownerInAnyGroup), not by a second query
+      ownerInAnyGroup = found.isOwnerInAnyGroup,
     )
   }
 
