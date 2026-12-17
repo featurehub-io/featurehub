@@ -2,8 +2,7 @@ import type {AxiosInstance, AxiosResponse, InternalAxiosRequestConfig} from 'axi
 import type {ApiUser, SdkWorld} from './world';
 import {
   CreatedPersonalAccessToken,
-  CreatePersonalAccessToken,
-  PersonalAccessTokenScope
+  CreatePersonalAccessToken
 } from '../apis/mr-service';
 import {expect} from 'chai';
 import {makeid} from './random';
@@ -14,10 +13,11 @@ import {logger} from './logging';
  *
  * A scenario tagged @pat-full or @pat-read, or every scenario when E2E_PAT_SCOPE is `full` or `read`, gets the
  * superuser's requests sent with a token of that scope, made for the scenario and revoked after it. The step
- * "I use a full access personal access token" (or "read only") does the same part way through a scenario, for
- * whoever is the current user.
+ * "I use a full access personal access token" (or "read only", or "a personal access token with the scopes ...")
+ * does the same part way through a scenario, for whoever is the current user.
  *
- * No token may call a session only operation (making or revoking a token, creating a person, setting a password),
+ * No token may call a session only operation (making or revoking a token, creating a person, logging in, setting a
+ * password),
  * so while a user runs with a token those requests alone still go with their login session, as the admin app would.
  * Tokens made with "I create a ... personal access token {string}" are never swapped like this, so steps that check
  * what a token may not do see the real answer.
@@ -41,6 +41,11 @@ const sessionOnlyOperations: Array<[string, RegExp]> = [
   ['delete', /\/mr-api\/person\/self\/access-tokens\/[^/]+$/],
   ['delete', /\/mr-api\/person\/[^/]+\/access-tokens$/],
   ['delete', /\/mr-api\/person\/[^/]+\/access-tokens\/[^/]+$/],
+  ['post', /\/mr-api\/authentication$/],
+  ['post', /\/mr-api\/login$/],
+  ['put', /\/mr-api\/authentication\/[^/]+\/replaceTempPassword$/],
+  ['put', /\/mr-api\/authentication\/[^/]+\/changePassword$/],
+  ['post', /\/mr-api\/initialize$/],
 ];
 
 // token in use for a user running with one => that user's login session
@@ -65,17 +70,31 @@ export function attachSessionOnlyFallback(axios: AxiosInstance) {
   }, (error) => Promise.reject(error));
 }
 
-export function scopeFrom(description: string): PersonalAccessTokenScope {
+export const knownScopes = ['read', 'feature-values', 'features', 'group-management', 'group-members',
+  'portfolios-applications', 'full'];
+
+/**
+ * The scopes to ask for: "full access" or "read only", or scope names separated by spaces
+ * ("features feature-values").
+ */
+export function scopeFrom(description: string): string[] {
   switch (description.toLowerCase().replace(/[\s_-]/g, '')) {
     case 'full':
     case 'fullaccess':
-      return PersonalAccessTokenScope.Full;
+      return ['full'];
     case 'read':
     case 'readonly':
-      return PersonalAccessTokenScope.Read;
-    default:
-      throw new Error(`unknown personal access token scope ${description}`);
+      return ['read'];
   }
+
+  const names = description.toLowerCase().split(/\s+/).filter(n => n.length > 0);
+  names.forEach(n => expect(knownScopes, `unknown personal access token scope ${n}`).to.include(n));
+  return names;
+}
+
+/** the scopes a token asked for with [requested] holds: those, and read, which every token has */
+export function heldScopes(requested: string[]): string[] {
+  return knownScopes.filter(s => s === 'read' || requested.includes(s));
 }
 
 /** [user]'s login session, even while their requests carry a personal access token */
@@ -85,11 +104,11 @@ export function sessionTokenOf(user: ApiUser): string {
 
 /** makes a token for [owner] with their login session, and remembers it so it is revoked after the scenario */
 export async function createPersonalAccessToken(world: SdkWorld, owner: ApiUser, name: string,
-                                                scope: PersonalAccessTokenScope,
+                                                scopes: string[],
                                                 expiresInDays?: number): Promise<NamedPersonalAccessToken> {
   const expiresAt = expiresInDays === undefined ? undefined : new Date(Date.now() + expiresInDays * 86400000);
   const response = await owner.personalAccessTokenApi.createOwnAccessToken(new CreatePersonalAccessToken({
-    name, scope, expiresAt
+    name, scopes, expiresAt
   }));
   expect(response.status).to.eq(201);
   expect(response.data.token).to.match(/^fhp_[A-Za-z0-9]{43}_[A-Za-z0-9]{6}$/);
@@ -103,15 +122,15 @@ export async function createPersonalAccessToken(world: SdkWorld, owner: ApiUser,
 }
 
 /** from now on [user]'s requests carry a new token of this scope, except the session only ones */
-export async function runWithPersonalAccessToken(world: SdkWorld, user: ApiUser, scope: PersonalAccessTokenScope) {
+export async function runWithPersonalAccessToken(world: SdkWorld, user: ApiUser, scopes: string[]) {
   const session = sessionFor.get(user.bearerToken) ?? user.bearerToken;
   // back on the session first, so the token is made by a login, as it must be
   user.bearerToken = session;
 
-  const named = await createPersonalAccessToken(world, user, `e2e ${scope.toLowerCase()} ${makeid(12)}`, scope);
+  const named = await createPersonalAccessToken(world, user, `e2e ${scopes.join(' ')} ${makeid(12)}`, scopes);
   sessionFor.set(named.created.token, session);
   user.bearerToken = named.created.token;
-  logger.info('now running with a %s personal access token %s', scope, named.created.hint);
+  logger.info('now running with a personal access token %s with scopes %s', named.created.hint, scopes.join(' '));
 }
 
 /** puts every user back on their login session and revokes the tokens the scenario made */

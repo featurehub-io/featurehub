@@ -2,10 +2,10 @@ package io.featurehub.mr.auth;
 
 import io.featurehub.db.api.tokens.AccessTokenKind;
 import io.featurehub.mr.model.Person;
-import io.featurehub.mr.model.PersonalAccessTokenScope;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 
 public class SessionToken {
@@ -19,7 +19,7 @@ public class SessionToken {
   /**
    * what the token may do; null for an interactive session, which may do anything the person may
    */
-  public @Nullable PersonalAccessTokenScope scope;
+  public @Nullable Set<String> scopes;
   /**
    * the token's id, for a token that isn't a session
    */
@@ -47,7 +47,7 @@ public class SessionToken {
     lastSeen = builder.lastSeen;
     sessionToken = builder.sessionToken;
     kind = builder.kind;
-    scope = builder.scope;
+    scopes = builder.scopes;
     tokenId = builder.tokenId;
     tokenName = builder.tokenName;
     expiresAt = builder.expiresAt;
@@ -67,7 +67,7 @@ public class SessionToken {
     private Instant lastSeen;
     private String sessionToken;
     private AccessTokenKind kind;
-    private PersonalAccessTokenScope scope;
+    private Set<String> scopes;
     private UUID tokenId;
     private String tokenName;
     private Instant expiresAt;
@@ -97,8 +97,8 @@ public class SessionToken {
       return this;
     }
 
-    public Builder scope(PersonalAccessTokenScope val) {
-      scope = val;
+    public Builder scopes(Set<String> val) {
+      scopes = val;
       return this;
     }
 

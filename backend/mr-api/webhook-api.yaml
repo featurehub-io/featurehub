@@ -35,6 +35,7 @@ paths:
               $ref: "#/components/schemas/WebhookCheck"
       description: "Send a ping webhook to see if everything is working"
       operationId: testWebhook
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"portfolios-applications\")"
       responses:
         "204":
           description: "the webhook type details"

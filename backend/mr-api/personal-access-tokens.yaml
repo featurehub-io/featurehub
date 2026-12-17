@@ -62,11 +62,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/CreatedPersonalAccessToken"
         400:
-          description: "The name or expiry is invalid"
+          description: "The name, expiry or a scope is invalid (unknown scopes are refused)"
         401:
           description: "no permission"
         403:
-          description: "Personal access tokens are turned off, the caller is in no group, or the caller is using a token"
+          description: "Personal access tokens are turned off, the caller is in no group, the caller is using a token, or
+            the organisation doesn't allow one of the scopes"
         409:
           description: "The caller already has an active token with this name, or has reached the maximum number of
             active tokens"
@@ -257,26 +258,61 @@ paths:
           description: "no permission"
         404:
           description: "The caller is not using a personal access token"
+  /mr-api/access-tokens/scopes:
+    get:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - PersonalAccessTokenService
+      description: "The scopes a personal access token may hold, and whether this organisation allows each one, so a
+        client can offer them without knowing them in advance."
+      operationId: listAccessTokenScopes
+      responses:
+        200:
+          description: "Every scope this server knows, read first and full last"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PersonalAccessTokenScopeInfo"
+        401:
+          description: "no permission"
 components:
   schemas:
-    PersonalAccessTokenScope:
-      type: string
-      description: "read: any read the person may make. full: anything the person may do."
-      enum:
-        - READ
-        - FULL
+    PersonalAccessTokenScopes:
+      description: "The scopes a token holds, such as read, features and feature-values. Every token may read, so read is
+        always among them. full allows anything the person may do. They are names, not an enum, so a later version can
+        add scopes without changing clients: GET /mr-api/access-tokens/scopes lists them."
+      type: array
+      items:
+        type: string
+    PersonalAccessTokenScopeInfo:
+      type: object
+      required:
+        - name
+        - description
+        - allowed
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        allowed:
+          description: "Whether this organisation lets its members' tokens hold this scope"
+          type: boolean
     CreatePersonalAccessToken:
       type: object
       required:
         - name
-        - scope
+        - scopes
       properties:
         name:
           type: string
           minLength: 1
           maxLength: 100
-        scope:
-          $ref: "#/components/schemas/PersonalAccessTokenScope"
+        scopes:
+          $ref: "#/components/schemas/PersonalAccessTokenScopes"
         expiresAt:
           description: "When the token expires. Defaults to a month from now, and may be at most a year from now."
           type: string
@@ -288,7 +324,7 @@ components:
         - id
         - name
         - hint
-        - scope
+        - scopes
         - whenCreated
         - whenExpires
       properties:
@@ -300,8 +336,8 @@ components:
         hint:
           description: "The token's prefix and last characters, to tell tokens apart"
           type: string
-        scope:
-          $ref: "#/components/schemas/PersonalAccessTokenScope"
+        scopes:
+          $ref: "#/components/schemas/PersonalAccessTokenScopes"
         whenCreated:
           type: string
           format: date-time
@@ -373,7 +409,7 @@ components:
         - person
         - tokenId
         - name
-        - scope
+        - scopes
         - expiresAt
       properties:
         person:
@@ -383,8 +419,8 @@ components:
           format: uuid
         name:
           type: string
-        scope:
-          $ref: "#/components/schemas/PersonalAccessTokenScope"
+        scopes:
+          $ref: "#/components/schemas/PersonalAccessTokenScopes"
         expiresAt:
           type: string
           format: date-time

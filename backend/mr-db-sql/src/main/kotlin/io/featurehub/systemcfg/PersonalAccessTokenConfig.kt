@@ -1,5 +1,9 @@
 package io.featurehub.systemcfg
 
+import com.fasterxml.jackson.core.type.TypeReference
+import io.featurehub.db.api.tokens.TokenScopes
+import io.featurehub.jersey.config.CacheJsonMapper
+
 import io.featurehub.db.api.PersonalAccessTokenApi
 import io.featurehub.db.services.SystemConfigChange
 import jakarta.inject.Inject
@@ -17,19 +21,55 @@ class PersonalAccessTokenConfig @Inject constructor(
 ) : KnownSystemConfigSource {
   /** the switch is read as JSON on every token request, so only true or false is stored */
   override fun presaveUpdateCheck(changes: List<UpdatedSystemConfig>, orgId: UUID): String? {
-    val value = changes.find { it.key == cfg_enabled }?.value ?: return null
-    return if (value is Boolean) null else "$cfg_enabled must be true or false"
+    changes.find { it.key == cfg_enabled }?.value?.let { value ->
+      if (value !is Boolean) return "$cfg_enabled must be true or false"
+    }
+
+    changes.find { it.key == cfg_allowed_scopes }?.let { change ->
+      val value = change.value ?: return null // cleared: every scope is allowed again
+      if (value !is List<*> || value.any { it !is String }) {
+        return "$cfg_allowed_scopes must be a list of scope names"
+      }
+      val unknown = TokenScopes.unknownRequested(value.map { it as String })
+      if (unknown.isNotEmpty()) {
+        return "$cfg_allowed_scopes has unknown scopes: ${unknown.sorted().joinToString(", ")}"
+      }
+    }
+
+    return null
   }
 
   /** every token request reads the switch from a short cache, so a change applies straight away on this server */
   override fun configUpdateCheck(changes: Map<String, SystemConfigChange>, orgId: UUID) {
-    if (changes.containsKey(cfg_enabled)) {
+    if (changes.containsKey(cfg_enabled) || changes.containsKey(cfg_allowed_scopes)) {
       tokenApis.forEach { it.forgetEnabled() }
     }
   }
 
   companion object {
     const val cfg_enabled = "security.personal-access-tokens.enabled"
+    const val cfg_allowed_scopes = "security.personal-access-tokens.allowed-scopes"
+
+    private val stringListRef = object : TypeReference<List<String>>() {}
+
+    private val log = org.slf4j.LoggerFactory.getLogger(PersonalAccessTokenConfig::class.java)
+
+    /**
+     * The scopes the stored (JSON list) value allows. Unset allows every scope, so nothing changes until an
+     * organisation chooses; read is always allowed. A value that can't be read allows read only: it is a limit an
+     * organisation set, so it fails closed rather than lifting it.
+     */
+    @JvmStatic
+    fun storedAllowedScopes(stored: String?): Set<String> {
+      if (stored.isNullOrBlank()) return TokenScopes.known
+      return try {
+        TokenScopes.allowedFromSetting(CacheJsonMapper.mapper.readValue(stored, stringListRef))
+      } catch (e: Exception) {
+        log.warn("personal access tokens: the stored {} can't be read, so tokens are limited to read until it is " +
+          "saved again: {}", cfg_allowed_scopes, e.message)
+        setOf(TokenScopes.READ)
+      }
+    }
 
     /**
      * Whether the stored (JSON) value turns tokens on. Only a stored `false` turns them off, and a quoted "false"
@@ -49,6 +89,14 @@ class PersonalAccessTokenConfig @Inject constructor(
         false,
         KnownSystemConfigSource.boolRef,
         true, true
+      ),
+      ValidSystemConfig(
+        cfg_allowed_scopes,
+        "The scopes people's personal access tokens may hold: " + TokenScopes.known.joinToString(", ") + ". read is " +
+          "always allowed. A token holding a scope that is taken away stops working until it is allowed again.",
+        false,
+        stringListRef,
+        false, TokenScopes.known.toList()
       )
     )
   }

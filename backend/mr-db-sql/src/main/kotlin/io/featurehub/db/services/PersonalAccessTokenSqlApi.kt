@@ -24,7 +24,6 @@ import io.featurehub.mr.model.PersonAccessTokensResult
 import io.featurehub.mr.model.PersonId
 import io.featurehub.mr.model.PersonType
 import io.featurehub.mr.model.PersonalAccessToken
-import io.featurehub.mr.model.PersonalAccessTokenScope
 import io.featurehub.systemcfg.PersonalAccessTokenConfig
 import jakarta.inject.Inject
 import org.slf4j.Logger
@@ -57,6 +56,10 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
   private data class EnabledAt(val enabled: Boolean, val until: Instant)
 
   private val enabledCache = ConcurrentHashMap<UUID, EnabledAt>()
+
+  private data class AllowedAt(val allowed: Set<String>, val until: Instant)
+
+  private val allowedCache = ConcurrentHashMap<UUID, AllowedAt>()
   // moves on each time the cache is forgotten, so a lookup that read the switch before then can't put its old answer
   // back in the cache after it was cleared
   private val enabledGeneration = AtomicLong()
@@ -77,10 +80,16 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
   override fun create(
     personId: UUID,
     name: String,
-    scope: PersonalAccessTokenScope,
+    scopes: Collection<String>,
     expiresAt: Instant?
   ): CreatedPersonalAccessToken {
     val now = clock.instant()
+
+    val unknown = TokenScopes.unknownRequested(scopes)
+    if (unknown.isNotEmpty()) {
+      throw PersonalAccessTokenApi.UnknownScopeException(unknown)
+    }
+    val stored = TokenScopes.format(scopes)
     val trimmedName = name.trim()
     if (trimmedName.isEmpty() || trimmedName.length > MAX_NAME_LENGTH) {
       throw PersonalAccessTokenApi.InvalidNameException("a token's name must be 1 to $MAX_NAME_LENGTH characters")
@@ -99,19 +108,24 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
       throw PersonalAccessTokenApi.TokensDisabledException()
     }
 
+    val disallowed = TokenScopes.disallowed(TokenScopes.parse(stored), allowedScopes(org.id))
+    if (disallowed.isNotEmpty()) {
+      throw PersonalAccessTokenApi.ScopeNotAllowedException(disallowed)
+    }
+
     // a clash of 256 bit random values won't happen, but if it ever did it should not be a 500
     for (attempt in 1..2) {
       val token = AccessTokenFormat.generate(AccessTokenKind.PERSONAL)
       val dbToken = try {
-        createLocked(personId, org, trimmedName, scope, expires, token)
+        createLocked(personId, org, trimmedName, stored, expires, token)
       } catch (e: DuplicateKeyException) {
         if (attempt == 2) throw e
         continue
       }
 
       log.info(
-        "personal access token: created {} ({}) for {}, scope {}, expires {}", dbToken.id, trimmedName,
-        personId, scope, expires
+        "personal access token: created {} ({}) for {}, scopes `{}`, expires {}", dbToken.id, trimmedName,
+        personId, stored, expires
       )
 
       val created = toApi(dbToken)
@@ -119,7 +133,7 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
         .id(created.id)
         .name(created.name)
         .hint(created.hint)
-        .scope(created.scope)
+        .scopes(created.scopes)
         .whenCreated(created.whenCreated)
         .whenExpires(created.whenExpires)
         .token(token)
@@ -142,7 +156,7 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
     ]
   )
   protected fun createLocked(
-    personId: UUID, org: DbOrganization, name: String, scope: PersonalAccessTokenScope, expires: Instant,
+    personId: UUID, org: DbOrganization, name: String, storedScopes: String, expires: Instant,
     token: String
   ): DbPersonalAccessToken {
     val person = QDbPerson().id.eq(personId).whenArchived.isNull.personType.`in`(ownerTypes).forUpdate().findOne()
@@ -174,7 +188,7 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
       this.name = name
       tokenHash = AccessTokenFormat.hash(token)
       tokenHint = AccessTokenFormat.hint(token)
-      scopes = TokenScopes.format(scope)
+      scopes = storedScopes
       whenExpires = expires
     }
     dbToken.save()
@@ -284,7 +298,7 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
     return ActivePersonalAccessToken(
       id = found.id,
       name = found.name,
-      scope = TokenScopes.toApi(found.scopes),
+      scopes = TokenScopes.parse(found.scopes),
       person = Person()
         .id(PersonId().id(owner.id))
         .email(owner.email)
@@ -319,9 +333,31 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
 
   override fun isInAnyGroup(personId: UUID): Boolean = inAnyGroup(personId, conversions.organizationId())
 
+  override fun allowedScopes(organisationId: UUID?): Set<String> {
+    if (organisationId == null) return TokenScopes.known
+
+    val now = clock.instant()
+    allowedCache[organisationId]?.let { if (it.until.isAfter(now)) return it.allowed }
+
+    val generation = enabledGeneration.get()
+    val stored = QDbSystemConfig().id.key.eq(PersonalAccessTokenConfig.cfg_allowed_scopes).id.orgId.eq(organisationId)
+      .findOne()?.value
+    val allowed = PersonalAccessTokenConfig.storedAllowedScopes(stored)
+
+    val fresh = AllowedAt(allowed, now.plusSeconds(enabledCacheSeconds ?: 30))
+    allowedCache[organisationId] = fresh
+    if (enabledGeneration.get() != generation) {
+      allowedCache.remove(organisationId, fresh)
+    }
+    return allowed
+  }
+
+  override fun allowedScopesHere(): Set<String> = allowedScopes(conversions.organizationId())
+
   override fun forgetEnabled() {
     enabledGeneration.incrementAndGet()
     enabledCache.clear()
+    allowedCache.clear()
   }
 
   private fun inAnyGroup(personId: UUID, organisationId: UUID): Boolean =
@@ -367,7 +403,7 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
       .id(token.id)
       .name(token.name)
       .hint(token.tokenHint)
-      .scope(TokenScopes.toApi(token.scopes))
+      .scopes(TokenScopes.ordered(TokenScopes.parse(token.scopes)))
       .whenCreated((token.whenCreated ?: clock.instant()).atOffset(ZoneOffset.UTC))
       .whenExpires(token.whenExpires.atOffset(ZoneOffset.UTC))
       .whenLastUsed(toOffset(token.whenLastUsed))

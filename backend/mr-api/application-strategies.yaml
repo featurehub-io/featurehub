@@ -81,6 +81,7 @@ paths:
       tags:
         - ApplicationRolloutStrategyService
       operationId: createApplicationStrategy
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"features\")"
       requestBody:
         required: true
         content:
@@ -194,6 +195,7 @@ paths:
       tags:
         - ApplicationRolloutStrategyService
       operationId: updateApplicationStrategy
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"features\")"
       requestBody:
         required: true
         content:
@@ -223,6 +225,7 @@ paths:
       tags:
         - ApplicationRolloutStrategyService
       operationId: deleteApplicationStrategy
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"features\")"
       responses:
         204:
           description: "This strategy was deleted"

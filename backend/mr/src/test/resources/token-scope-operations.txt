@@ -1,7 +1,10 @@
-# Every operation a read-only token may call ("read"), and every operation no token may call ("session-only").
-# TokenScopeCoverageSpec compares this with the generated API. When an operation is added or changed:
+# Every operation a token may call with any scope ("read"), every operation no token may call ("session-only"), and
+# the scopes a token needs for each operation that changes something ("scope <scopes> <operation>": it needs every
+# one listed, or full). TokenScopeCoverageSpec compares this with the generated API. When an operation is added or
+# changed:
 # - a GET that changes something must be marked @SessionOnly (or not be a GET),
 # - a POST, PUT or DELETE that only reads may be marked @ReadScope,
+# - anything else needs @TokenScope naming its scopes (see the PAT design's scope table),
 # then update this list. Markers go in the component spec files with x-java-annotations.
 #
 # A method MR authenticates (it takes a SecurityContext) that Jersey doesn't invoke on a generated delegator, such as
@@ -30,18 +33,19 @@ read GET FeatureGroupService.getFeatureGroupFeatures
 read GET FeatureGroupService.listFeatureGroups
 read GET FeatureHistoryService.listFeatureHistory
 read GET FeatureService.findAllFeatureAndFeatureValuesForEnvironmentsByApplication
-read GET FeatureService.getAllFeaturesForApplication
 read GET FeatureService.getAllFeatureValuesByApplicationForKey
+read GET FeatureService.getAllFeaturesForApplication
 read GET FeatureService.getFeatureByKey
 read GET GroupService.findGroups
 read GET GroupService.getGroup
 read GET InfoService.getInfoVersion
+read GET PersonService.findPeople
+read GET PersonService.getPerson
 read GET PersonalAccessTokenService.getCurrentAccessToken
+read GET PersonalAccessTokenService.listAccessTokenScopes
 read GET PersonalAccessTokenService.listOrganisationAccessTokens
 read GET PersonalAccessTokenService.listOwnAccessTokens
 read GET PersonalAccessTokenService.listPersonAccessTokens
-read GET PersonService.findPeople
-read GET PersonService.getPerson
 read GET PortfolioRolloutStrategyService.getPortfolioStrategy
 read GET PortfolioRolloutStrategyService.listPortfolioStrategies
 read GET PortfolioService.findPortfolios
@@ -56,12 +60,72 @@ read GET UserStateService.getHiddenEnvironments
 read GET WebhookService.getWebhookDetails
 read GET WebhookService.getWebhookTypes
 read GET WebhookService.listWebhooks
+scope feature-values EnvironmentFeatureService.createFeatureForEnvironment
+scope feature-values EnvironmentFeatureService.deleteFeatureForEnvironment
+scope feature-values EnvironmentFeatureService.updateAllFeaturesForEnvironment
+scope feature-values EnvironmentFeatureService.updateFeatureForEnvironment
+scope feature-values FeatureService.updateAllFeatureValuesByApplicationForKey
+scope features ApplicationRolloutStrategyService.createApplicationStrategy
+scope features ApplicationRolloutStrategyService.deleteApplicationStrategy
+scope features ApplicationRolloutStrategyService.updateApplicationStrategy
+scope features FeatureFilterService.createFeatureFilter
+scope features FeatureFilterService.deleteFeatureFilter
+scope features FeatureFilterService.updateFeatureFilter
+scope features FeatureGroupService.createFeatureGroup
+scope features FeatureGroupService.deleteFeatureGroup
+scope features FeatureGroupService.updateFeatureGroup
+scope features FeatureService.createFeaturesForApplication
+scope features FeatureService.deleteFeatureForApplication
+scope features FeatureService.updateFeatureForApplication
+scope features FeatureService.updateFeatureForApplicationOnFeature
+scope features PortfolioRolloutStrategyService.createPortfolioStrategy
+scope features PortfolioRolloutStrategyService.deletePortfolioStrategy
+scope features PortfolioRolloutStrategyService.updatePortfolioStrategy
+scope full CacheService.cacheRefresh
+scope full PersonService.deletePerson
+scope full PersonService.updatePerson
+scope full PersonService.updatePersonV2
+scope full ServiceAccountService.createServiceAccountInPortfolio
+scope full ServiceAccountService.deleteServiceAccount
+scope full ServiceAccountService.resetApiKey
+scope full ServiceAccountService.updateServiceAccount
+scope full ServiceAccountService.updateServiceAccountOnPortfolio
+scope full SystemConfigService.createOrUpdateSystemConfigs
+scope full UserStateService.saveHiddenEnvironments
+scope group-management GroupService.createGroup
+scope group-management GroupService.deleteGroup
+scope group-management GroupService.updateGroupOnPortfolioV2
+scope group-management group-members GroupService.updateGroupOnPortfolio
+scope group-members GroupService.addPersonToGroup
+scope group-members GroupService.addPersonsToGroup
+scope group-members GroupService.deletePersonFromGroup
+scope portfolios-applications ApplicationService.createApplication
+scope portfolios-applications ApplicationService.deleteApplication
+scope portfolios-applications ApplicationService.updateApplication
+scope portfolios-applications ApplicationService.updateApplicationOnPortfolio
+scope portfolios-applications Environment2Service.updateEnvironmentV2
+scope portfolios-applications EnvironmentService.createEnvironment
+scope portfolios-applications EnvironmentService.createEnvironmentOnApplication
+scope portfolios-applications EnvironmentService.deleteEnvironment
+scope portfolios-applications EnvironmentService.environmentOrdering
+scope portfolios-applications EnvironmentService.updateEnvironment
+scope portfolios-applications EnvironmentService.updateEnvironmentOnApplication
+scope portfolios-applications PortfolioService.createPortfolio
+scope portfolios-applications PortfolioService.deletePortfolio
+scope portfolios-applications PortfolioService.updatePortfolio
+scope portfolios-applications PortfolioService.updatePortfolioOnOrganisation
+scope portfolios-applications WebhookService.testWebhook
+session-only AuthService.changePassword
+session-only AuthService.login
 session-only AuthService.logout
+session-only AuthService.registerPerson
+session-only AuthService.replaceTempPassword
 session-only AuthService.resetExpiredToken
 session-only AuthService.resetPassword
 session-only PersonService.createPerson
+session-only PersonService.resetSecurityToken
 session-only PersonalAccessTokenService.createOwnAccessToken
 session-only PersonalAccessTokenService.revokeAllPersonAccessTokens
 session-only PersonalAccessTokenService.revokeOwnAccessToken
 session-only PersonalAccessTokenService.revokePersonAccessToken
-session-only PersonService.resetSecurityToken
+session-only SetupService.setupSiteAdmin

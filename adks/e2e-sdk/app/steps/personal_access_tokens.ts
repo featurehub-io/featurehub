@@ -5,7 +5,7 @@ import {
   Configuration,
   CreatePersonalAccessToken,
   CreatePersonDetails,
-  PersonalAccessTokenScope,
+  CreateApplication,
   PersonalAccessTokenServiceApi,
   PersonServiceApi,
   PersonType,
@@ -18,6 +18,8 @@ import {
 import {ApiUser, SdkWorld} from '../support/world';
 import {
   createPersonalAccessToken,
+  heldScopes,
+  knownScopes,
   NamedPersonalAccessToken,
   runWithPersonalAccessToken,
   scopeFrom,
@@ -26,6 +28,7 @@ import {
 import {makeid} from '../support/random';
 
 const switchKey = 'security.personal-access-tokens.enabled';
+const allowedScopesKey = 'security.personal-access-tokens.allowed-scopes';
 
 function namedToken(world: SdkWorld, name: string): NamedPersonalAccessToken {
   const named = world.personalAccessTokens[name];
@@ -98,6 +101,39 @@ After({tags: '@pat-switch'}, async function () {
   await setTokensSwitch(this as SdkWorld, true);
 });
 
+/** [scopes] limits them; null clears the setting, which allows every scope, including any added later */
+async function setAllowedScopes(world: SdkWorld, scopes: string[] | null) {
+  // with the login session: a token the change suspends could not undo it
+  const api = new SystemConfigServiceApi(configWith(world, sessionTokenOf(world.superuser)));
+  const existing = (await api.getSystemConfig([allowedScopesKey])).data.configs?.find(c => c.key === allowedScopesKey);
+  const result = await api.createOrUpdateSystemConfigs(new UpdatedSystemConfigs({
+    configs: [new UpdatedSystemConfig({key: allowedScopesKey, version: existing?.version ?? -1, value: scopes})]
+  }));
+  expect(result.status).to.eq(200);
+}
+
+// whichever way the scenario ends, the organisation allows every scope again
+After({tags: '@pat-allowed-scopes'}, async function () {
+  await setAllowedScopes(this as SdkWorld, null);
+});
+
+When(/^the organisation only allows tokens with the scopes "([^"]*)"$/, async function (scopes: string) {
+  await setAllowedScopes(this as SdkWorld, scopeFrom(scopes));
+});
+
+When('the organisation allows every token scope', async function () {
+  await setAllowedScopes(this as SdkWorld, null);
+});
+
+Then(/^the token scopes offered allow only "([^"]*)"$/, async function (scopes: string) {
+  const world = this as SdkWorld;
+  const response = await world.currentUser.personalAccessTokenApi.listAccessTokenScopes();
+  expect(response.status).to.eq(200);
+  expect(response.data.map(s => s.name)).to.deep.eq(knownScopes);
+  expect(response.data.every(s => s.description.length > 0)).to.be.true;
+  expect(response.data.filter(s => s.allowed).map(s => s.name)).to.deep.eq(heldScopes(scopeFrom(scopes)));
+});
+
 // --- running steps with a token
 
 Given(/^I use an? (read only|full access) personal access token$/, async function (scope: string) {
@@ -105,7 +141,25 @@ Given(/^I use an? (read only|full access) personal access token$/, async functio
   await runWithPersonalAccessToken(world, world.currentUser, scopeFrom(scope));
 });
 
+Given(/^I use a personal access token with the scopes "([^"]*)"$/, async function (scope: string) {
+  const world = this as SdkWorld;
+  await runWithPersonalAccessToken(world, world.currentUser, scopeFrom(scope));
+});
+
 // --- making tokens
+
+Given(/^I create a personal access token "([^"]*)" with the scopes "([^"]*)"$/, async function (name: string, scope: string) {
+  const world = this as SdkWorld;
+  await createPersonalAccessToken(world, world.currentUser, name, scopeFrom(scope));
+});
+
+Then(/^I cannot create an? (read only|full access) personal access token called "([^"]*)" because the organisation doesn't allow it$/,
+  async function (scope: string, name: string) {
+    const world = this as SdkWorld;
+    await expectStatus(() => world.currentUser.personalAccessTokenApi.createOwnAccessToken(new CreatePersonalAccessToken({
+      name, scopes: scopeFrom(scope)
+    })), 403, "doesn't allow tokens with these scopes");
+  });
 
 Given(/^I create an? (read only|full access) personal access token "([^"]*)"$/, async function (scope: string, name: string) {
   const world = this as SdkWorld;
@@ -127,7 +181,7 @@ Then(/^I cannot create a personal access token called "([^"]*)" that expires in 
     };
     expect(statuses[reason], `unknown reason ${reason}`).to.not.be.undefined;
     await expectStatus(() => world.currentUser.personalAccessTokenApi.createOwnAccessToken(new CreatePersonalAccessToken({
-      name, scope: PersonalAccessTokenScope.Read, expiresAt: new Date(Date.now() + parseInt(days) * 86400000)
+      name, scopes: ['read'], expiresAt: new Date(Date.now() + parseInt(days) * 86400000)
     })), statuses[reason]);
   });
 
@@ -144,7 +198,7 @@ Then(/^my personal access tokens include "([^"]*)" as (read only|full access), w
     expect(response.status).to.eq(200);
     const found = response.data.find(t => t.name === name);
     expect(found, `${name} not in ${JSON.stringify(response.data)}`).to.not.be.undefined;
-    expect(found.scope).to.eq(scopeFrom(scope));
+    expect(found.scopes).to.deep.eq(heldScopes(scopeFrom(scope)));
     expect(JSON.stringify(response.data)).to.not.contain(namedToken(world, name).created.token);
   });
 
@@ -177,7 +231,7 @@ Then('the personal access token {string} describes itself', async function (name
   expect(response.status).to.eq(200);
   expect(response.data.tokenId).to.eq(named.created.id);
   expect(response.data.name).to.eq(name);
-  expect(response.data.scope).to.eq(named.created.scope);
+  expect(response.data.scopes).to.deep.eq(named.created.scopes);
   expect(response.data.person.id).to.eq(await personIdOf(world, named.owner));
 });
 
@@ -216,7 +270,7 @@ Then('the personal access token {string} cannot make or revoke personal access t
   const named = namedToken(world, name);
   const api = new PersonalAccessTokenServiceApi(tokenConfig(world, name));
   await expectStatus(() => api.createOwnAccessToken(new CreatePersonalAccessToken({
-    name: 'made by a token', scope: PersonalAccessTokenScope.Read
+    name: 'made by a token', scopes: ['read']
   })), 403);
   await expectStatus(() => api.revokeOwnAccessToken(named.created.id), 403);
   const ownerId = await personIdOf(world, named.owner);
@@ -275,7 +329,25 @@ Then('I cannot change the feature flag, as the token is read only', async functi
   value.whenUpdated = undefined;
   value.whoUpdated = undefined;
   await expectStatus(() => world.currentUser.featureValueApi.updateFeatureForEnvironment(world.environment.id,
-    world.feature.key, value), 403, 'token scope `read` does not permit this operation');
+    world.feature.key, value), 403, 'it needs the `feature-values` scope');
+});
+
+Then('I can change the feature flag with this token', async function () {
+  const world = this as SdkWorld;
+  const value = await world.getFeatureValue();
+  value.value = !value.value;
+  value.whenUpdated = undefined;
+  value.whoUpdated = undefined;
+  const response = await world.currentUser.featureValueApi.updateFeatureForEnvironment(world.environment.id,
+    world.feature.key, value);
+  expect(response.status).to.eq(200);
+});
+
+Then(/^I cannot create an application, as the token needs the "([^"]*)" scope$/, async function (scope: string) {
+  const world = this as SdkWorld;
+  await expectStatus(() => world.currentUser.applicationApi.createApplication(world.portfolio.id, new CreateApplication({
+    name: `always wonder ${makeid(6)}`, description: 'made by a token'
+  })), 403, `\`${scope}\``);
 });
 
 Then('I can check application strategies before saving them', async function () {

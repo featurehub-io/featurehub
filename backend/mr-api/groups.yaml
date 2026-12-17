@@ -24,6 +24,7 @@ paths:
         - GroupService
       description: "Update a group"
       operationId: updateGroupOnPortfolioV2
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"group-management\")"
       parameters:
         - name: includeMembers
           description: "include people in each group"
@@ -143,6 +144,7 @@ paths:
         - GroupService
       description: "Create a new group"
       operationId: createGroup
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"group-management\")"
       requestBody:
         required: true
         content:
@@ -172,6 +174,7 @@ paths:
       description: "Update a group. Please use updateGroupOnPortfolioV2. This old API is not available to Group Member Managers in any form."
       deprecated: true
       operationId: updateGroupOnPortfolio
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope({\"group-management\", \"group-members\"})"
       x-removed-version: "1.12"
       parameters:
         - name: includeMembers

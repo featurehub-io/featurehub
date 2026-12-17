@@ -4,7 +4,6 @@ import io.featurehub.mr.model.CreatedPersonalAccessToken
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.PersonAccessTokensResult
 import io.featurehub.mr.model.PersonalAccessToken
-import io.featurehub.mr.model.PersonalAccessTokenScope
 import java.time.Instant
 import java.util.*
 
@@ -15,7 +14,8 @@ import java.util.*
 data class ActivePersonalAccessToken(
   val id: UUID,
   val name: String,
-  val scope: PersonalAccessTokenScope,
+  /** the scopes it holds that this version knows, always including read (see TokenScopes) */
+  val scopes: Set<String>,
   /** only the id, email, name, person type and whether the password must be reset are filled in */
   val person: Person,
   /** the organisation the token was created in */
@@ -32,6 +32,9 @@ interface PersonalAccessTokenApi {
   class TooManyTokensException(max: Int) : RuntimeException("no more than $max active tokens are allowed")
   class NoGroupsException : RuntimeException("you are not in any group of this organisation, so a token could do nothing")
   class TokensDisabledException : RuntimeException("personal access tokens are turned off for this organisation")
+  class UnknownScopeException(scopes: Set<String>) : RuntimeException("unknown scopes: ${scopes.sorted().joinToString(" ")}")
+  class ScopeNotAllowedException(scopes: Set<String>) :
+    RuntimeException("this organisation doesn't allow tokens with these scopes: ${scopes.sorted().joinToString(" ")}")
 
   /**
    * Creates a token for [personId] in the current organisation and returns it with its value, the only time the value
@@ -41,9 +44,10 @@ interface PersonalAccessTokenApi {
    */
   @Throws(
     InvalidExpiryException::class, InvalidNameException::class, NameInUseException::class,
-    TooManyTokensException::class, NoGroupsException::class, TokensDisabledException::class
+    TooManyTokensException::class, NoGroupsException::class, TokensDisabledException::class,
+    UnknownScopeException::class, ScopeNotAllowedException::class
   )
-  fun create(personId: UUID, name: String, scope: PersonalAccessTokenScope, expiresAt: Instant?): CreatedPersonalAccessToken
+  fun create(personId: UUID, name: String, scopes: Collection<String>, expiresAt: Instant?): CreatedPersonalAccessToken
 
   /**
    * A person's tokens in the current organisation, soonest to expire first.
@@ -75,7 +79,16 @@ interface PersonalAccessTokenApi {
   /** whether personal access tokens are turned on for [organisationId]. Cached briefly, as every token request asks. */
   fun isEnabled(organisationId: UUID?): Boolean
 
-  /** forgets the cached organisation switches, so a change made on this server applies straight away */
+  /**
+   * The scopes [organisationId]'s members' tokens may hold (always including read). Every scope when the organisation
+   * hasn't chosen. Cached briefly, like the switch.
+   */
+  fun allowedScopes(organisationId: UUID?): Set<String>
+
+  /** [allowedScopes] for the current organisation */
+  fun allowedScopesHere(): Set<String>
+
+  /** forgets the cached organisation switches and allowed scopes, so a change made on this server applies straight away */
   fun forgetEnabled() {}
 
   /** whether [personId] is in at least one group of the current organisation */
