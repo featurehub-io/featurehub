@@ -10,6 +10,7 @@ import io.featurehub.mr.api.UserStateServiceDelegator
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.PersonId
 import io.featurehub.mr.model.PersonalAccessTokenScope
+import jakarta.ws.rs.core.Response
 import spock.lang.Specification
 import spock.lang.Unroll
 
@@ -133,6 +134,10 @@ class TokenAuthenticatorSpec extends Specification {
       PersonalAccessTokenScope.READ  | 'a write'      | saveHidden  | 'PUT'      || 403
       PersonalAccessTokenScope.READ  | '@SessionOnly' | createToken | 'POST'     || 403
       PersonalAccessTokenScope.READ  | 'logout'       | logout      | 'GET'      || 403
+      PersonalAccessTokenScope.READ  | 'a HEAD'       | listTokens  | 'HEAD'     || 200
+      PersonalAccessTokenScope.READ  | 'a lower get'  | listTokens  | 'get'      || 200
+      PersonalAccessTokenScope.READ  | 'a DELETE'     | saveHidden  | 'DELETE'   || 403
+      PersonalAccessTokenScope.READ  | 'an OPTIONS'   | saveHidden  | 'OPTIONS'  || 403
   }
 
   def "a malformed token never reaches the repository"() {
@@ -198,5 +203,73 @@ class TokenAuthenticatorSpec extends Specification {
       decision.token.scope == PersonalAccessTokenScope.READ
       decision.token.tokenId == token.tokenId
       !decision.token.isSession()
+  }
+  // the switch comes before every 403: whatever the token's scope, its owner's groups and the operation, a token
+  // in an organisation that has them off gets the 401 that says so
+  @Unroll
+  def "with tokens turned off, a #scope token of an owner #groups calling #name gets 401"() {
+    given:
+      repository.getPersonalAccessToken(pat, null) >> patSession(scope, inGroup)
+      patApi.isEnabled(orgId) >> false
+    when:
+      def decision = authenticator.authenticate(pat, op, httpMethod, null, true)
+    then:
+      status(decision) == 401
+      (decision as TokenDecision.Rejected).response.entity.toString().contains('turned off')
+    where:
+      [scope, inGroup, op, httpMethod] << [
+        [PersonalAccessTokenScope.READ, PersonalAccessTokenScope.FULL],
+        [true, false],
+        [[listTokens, 'GET'], [saveHidden, 'PUT'], [logout, 'GET']]
+      ].combinations().collect { s, g, o -> [s, g, o[0], o[1]] }
+      groups = inGroup ? 'in a group' : 'in no group'
+      name = op.name
+  }
+
+  def "when the endpoint knows its organisation, a token there while they are turned off is never looked up"() {
+    when:
+      def decision = authenticator.authenticate(pat, listTokens, 'GET', null, true, orgId, null)
+    then:
+      1 * patApi.isEnabled(orgId) >> false
+      0 * repository.getPersonalAccessToken(_, _)
+      status(decision) == 401
+      (decision as TokenDecision.Rejected).response.entity.toString().contains('turned off')
+  }
+
+  def "when the endpoint knows its organisation and tokens are on, the token is looked up and checked as usual"() {
+    given:
+      patApi.isEnabled(orgId) >> true
+    when:
+      def decision = authenticator.authenticate(pat, listTokens, 'GET', null, true, orgId, null)
+    then:
+      1 * repository.getPersonalAccessToken(pat, null) >> patSession(PersonalAccessTokenScope.READ)
+      decision instanceof TokenDecision.Accepted
+  }
+
+  @Unroll
+  def "an endpoint's gate is asked first, for a #description, and nothing is looked up when it refuses"() {
+    given:
+      def asked = []
+      EndpointGate gate = { k, org -> asked << [k, org]; Response.status(404).build() }
+    when:
+      def decision = authenticator.authenticate(token, listTokens, 'GET', null, true, orgId, gate)
+    then:
+      0 * repository._
+      0 * patApi._
+      status(decision) == 404
+      asked == [[kind, orgId]]
+    where:
+      description           | token                                                        | kind
+      'personal token'      | AccessTokenFormat.INSTANCE.generate(AccessTokenKind.PERSONAL) | AccessTokenKind.PERSONAL
+      'session'             | 'ormkorn-session'                                            | null
+      'request with none'   | null                                                         | null
+  }
+
+  def "a request goes on as usual when the endpoint's gate lets it through"() {
+    given:
+      repository.get('ormkorn-session') >> session()
+      EndpointGate gate = { k, org -> null }
+    expect:
+      authenticator.authenticate('ormkorn-session', listTokens, 'GET', null, true, orgId, gate) instanceof TokenDecision.Accepted
   }
 }

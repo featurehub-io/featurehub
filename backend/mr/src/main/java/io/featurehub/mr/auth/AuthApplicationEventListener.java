@@ -58,10 +58,6 @@ public class AuthApplicationEventListener implements ApplicationEventListener {
         !requestEvent.getUriInfo().getPath().startsWith("/features")
     ) return new AuthRequestListener();
 
-    if (requestEvent.getType() == RequestEvent.Type.FINISHED) {
-      ConnectContext.remove(USER);
-    }
-
     return null;
   }
 
@@ -99,10 +95,20 @@ public class AuthApplicationEventListener implements ApplicationEventListener {
   }
 
   class AuthRequestListener implements RequestEventListener {
+    /*
+     * The token is checked when the request is matched, before any message body is read, so a request without a valid
+     * token is refused without its body being parsed. The logging user this sets is a thread-local on a pooled worker
+     * thread, so it is cleared again when the request finishes: the next request on the thread must not be logged, or
+     * recorded in the change log, as this caller.
+     */
     @Override
     public void onEvent(RequestEvent event) {
       if (event.getType() == RequestEvent.Type.REQUEST_MATCHED) {
         authCheck(event);
+      } else if (event.getType() == RequestEvent.Type.FINISHED && addUserToLoggingContext) {
+        // ConnectContext stores an object as JSON under "json:" + the key, and its remove only takes the plain key
+        ConnectContext.remove(USER);
+        ConnectContext.remove(ConnectContext.JSON_PREFIX + USER);
       }
     }
 
