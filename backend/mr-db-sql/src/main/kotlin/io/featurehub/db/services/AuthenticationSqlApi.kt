@@ -98,9 +98,9 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
 
   /**
    * Someone else (an admin) gives this person a temporary password they must replace. That is how a compromised
-   * account is stopped, so it also revokes the person's active personal access tokens, in the same transaction and
-   * recording who did it: refusing them only while the reset is pending isn't enough, as they would work again once
-   * the person chose a new password.
+   * account is stopped, so it also ends the person's login sessions and revokes their active personal access tokens,
+   * in the same transaction (recording who revoked the tokens): refusing them only while the reset is pending isn't
+   * enough, as they would work again once the person chose a new password.
    */
   @Transactional
   override fun resetPassword(id: UUID, password: String, changedBy: UUID, reactivate: Boolean): Person? {
@@ -131,6 +131,12 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
           if (revoked > 0) {
             log.info("personal access token: {} active tokens of {} revoked by {} resetting their password",
               revoked, id, whoChanged.id)
+          }
+
+          // as archiving a person does: a stolen session must not come back once the new password is set
+          val sessions = QDbLogin().person.id.eq(person.id).delete()
+          if (sessions > 0) {
+            log.info("{} login sessions of {} ended by {} resetting their password", sessions, id, whoChanged.id)
           }
 
           log.debug("reset user {} password", id)

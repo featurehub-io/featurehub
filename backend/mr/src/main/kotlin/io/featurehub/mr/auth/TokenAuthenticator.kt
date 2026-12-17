@@ -9,6 +9,7 @@ import io.featurehub.mr.api.ReadScope
 import io.featurehub.mr.api.SessionOnly
 import io.featurehub.mr.api.TokenScope
 import jakarta.inject.Inject
+import jakarta.persistence.PersistenceException
 import jakarta.ws.rs.WebApplicationException
 import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.core.MediaType
@@ -139,10 +140,11 @@ class TokenAuthenticator @Inject constructor(
       }
     } catch (e: WebApplicationException) {
       throw e
-    } catch (e: RuntimeException) {
-      // the database (or whatever holds the sessions) failed, so we can't tell whether the token is good. That is
-      // never a 401 or 403, which tell a client its token is bad and it should log in again or give up: a 503 with
-      // Retry-After says try again shortly
+    } catch (e: PersistenceException) {
+      // the database failed (Ebean wraps SQL and connection pool failures in this), so we can't tell whether the
+      // token is good. That is never a 401 or 403, which tell a client its token is bad and it should log in again or
+      // give up: a 503 with Retry-After says try again shortly. Anything else is a bug, and stays a 500, as retrying
+      // won't help
       log.error("authentication: could not check a token, answering 503", e)
       TokenDecision.Rejected(unavailable())
     }
