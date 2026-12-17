@@ -86,7 +86,10 @@ class AuthApplicationEventListenerSpec extends Specification {
       ConnectContext.get('user') == null
   }
 
-  def "a request with a bad token is refused when it is matched, before its body is read"() {
+  // Jersey reads the body only after REQUEST_MATCHED, when it calls the resource method. These events are made by
+  // hand, so this shows that authCheck itself never reads the body; that Jersey refuses before reading it rests on
+  // Jersey firing REQUEST_MATCHED first, which this doesn't test.
+  def "a request with a bad token is refused when it is matched, and authenticating it never reads its body"() {
     given:
       repository.get(_) >> null
       def read = false

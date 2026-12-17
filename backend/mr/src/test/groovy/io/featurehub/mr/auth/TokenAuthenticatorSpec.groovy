@@ -246,6 +246,16 @@ class TokenAuthenticatorSpec extends Specification {
       decision instanceof TokenDecision.Accepted
   }
 
+  def "on an endpoint that knows its organisation, a token from another organisation is refused as unknown"() {
+    given: "the token belongs to orgId, the endpoint to kornaphat's organisation"
+      def otherOrg = UUID.randomUUID()
+      patApi.isEnabled(_) >> true
+      repository.getPersonalAccessToken(pat, null) >> patSession(PersonalAccessTokenScope.FULL)
+    expect:
+      status(authenticator.authenticate(pat, listTokens, 'GET', null, true, otherOrg, null)) == 401
+      status(authenticator.authenticate(pat, listTokens, 'GET', null, true, orgId, null)) == 200
+  }
+
   @Unroll
   def "an endpoint's gate is asked first, for a #description, and nothing is looked up when it refuses"() {
     given:
