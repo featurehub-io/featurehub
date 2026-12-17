@@ -11,7 +11,7 @@ LABEL io.featurehub.flutter.name="debian linux image for Flutter web" \
 
 WORKDIR /
 
-RUN apt-get update -y && apt-get upgrade
+RUN apt-get update -y && apt-get upgrade -y
 RUN apt-get install -y \
   git \
   wget \
@@ -25,7 +25,7 @@ ARG cachebust=1
 # Install Flutter.
 ENV FLUTTER_ROOT="/opt/flutter"
 ENV FLUTTER="/opt/flutter"
-ARG FLUTTER_VERSION=3.38.5
+ARG FLUTTER_VERSION=3.50.3
 RUN git clone --depth=1 --single-branch --branch $FLUTTER_VERSION https://github.com/flutter/flutter "${FLUTTER_ROOT}"
 ENV PATH="${FLUTTER_ROOT}/bin:${PATH}"
 

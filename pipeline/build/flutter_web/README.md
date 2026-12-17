@@ -14,8 +14,8 @@ To run FeatureHub, see the documentation at **https://docs.featurehub.io**.
 ## Contents
 
 - Debian (`trixie`) with `git`, `curl`, `wget`, `unzip` and `lcov`
-- the **Flutter SDK** (pinned by the `FLUTTER_VERSION` build argument, currently `3.38.5`) at `/opt/flutter`,
-  with web support enabled, artifacts precached, and analytics turned off
+- the **Flutter SDK** (pinned by the `FLUTTER_VERSION` build argument: `3.50.3` in image `1.15`) at `/opt/flutter`, with
+  web support enabled, artifacts precached, and analytics turned off
 - the Dart SDK bundled with Flutter, on the `PATH`
 
 ## Usage
@@ -34,7 +34,7 @@ the same by hand:
 
 ```sh
 docker run --rm -e BUILD_VERSION=1.11.0 -v $PWD:/opt/app --entrypoint /bin/bash \
-  featurehub/flutter_web:1.14 -c "cd /opt/app && ./build.sh"
+  featurehub/flutter_web:1.15 -c "cd /opt/app && ./build.sh"
 ```
 
 ## Tags
