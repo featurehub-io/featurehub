@@ -98,7 +98,10 @@ interface PersonalAccessTokenApi {
    * Deletes the tokens, in every organisation, that expired or were revoked before [before]. Until then they stay
    * listed, as the record of who revoked what and when.
    *
+   * At most [limit] are deleted in one call (and one statement), so a large backlog doesn't hold a long lock or fill
+   * the transaction log: call again while it returns [limit].
+   *
    * @return how many were deleted
    */
-  fun deleteEndedBefore(before: Instant): Int
+  fun deleteEndedBefore(before: Instant, limit: Int): Int
 }

@@ -358,4 +358,22 @@ class TokenAuthenticatorSpec extends Specification {
     expect:
       authenticator.authenticate('ormkorn-session', listTokens, 'GET', null, true, orgId, gate) instanceof TokenDecision.Accepted
   }
+
+  @Unroll
+  def "when #what fails, the answer is 503 with Retry-After, never a 401 or 403"() {
+    given:
+      repository.get(_) >> { throw new jakarta.persistence.PersistenceException("connection refused") }
+      repository.getPersonalAccessToken(_, _) >> { throw new jakarta.persistence.PersistenceException("connection refused") }
+      patApi.isEnabled(_) >> { throw new IllegalStateException("pool exhausted") }
+    when:
+      def decision = authenticator.authenticate(token(), listTokens, 'GET', null, true)
+      def response = (decision as TokenDecision.Rejected).response
+    then:
+      response.status == 503
+      response.getHeaderString('Retry-After') == '5'
+    where:
+      what                                | token
+      'looking up a session'              | { 'ormkorn-session' }
+      'looking up a personal access token' | { AccessTokenFormat.INSTANCE.generate(AccessTokenKind.PERSONAL) }
+  }
 }

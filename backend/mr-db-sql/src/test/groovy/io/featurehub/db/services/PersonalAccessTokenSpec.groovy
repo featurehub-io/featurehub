@@ -159,11 +159,63 @@ class PersonalAccessTokenSpec extends Base2Spec {
       stored(active.id).whenRevoked != null
   }
 
-  private DbPersonalAccessToken archiveToken(DbPerson person, String name, Instant expires) {
-    return archiveToken(person, name, expires, 'full').row
+  def "an admin resetting someone's password revokes their active tokens, so they stay revoked once the person picks a new one"() {
+    given: "a person with an active token, an expired one, and someone else's token"
+      def person = personInNoGroup()
+      def active = archiveToken(person, "kwong pastry", Instant.now().plus(Duration.ofDays(1)))
+      def expired = archiveToken(person, "isaan", Instant.now().minus(Duration.ofDays(1)))
+      def other = archiveToken(personInNoGroup(), "khon kaen", Instant.now().plus(Duration.ofDays(1)))
+      def auth = new AuthenticationSqlApi(convertUtils)
+    when: "an admin resets their password"
+      auth.resetPassword(person.id, "temporary-ling", superuser, false)
+    and: "they choose a new one"
+      auth.replaceTemporaryPassword(person.id, "always-wonder-orm")
+    then:
+      stored(active.id).whenRevoked != null
+      stored(active.id).whoRevoked == superuser
+      stored(expired.id).whenRevoked == null
+      stored(other.id).whenRevoked == null
   }
 
-  private Map archiveToken(DbPerson person, String name, Instant expires, String scopes) {
+  def "the clean-up deletes a large backlog in batches"() {
+    given: "2,500 tokens that ended long ago"
+      def person = personInNoGroup()
+      def longAgo = now.minus(Duration.ofDays(200))
+      def tokens = (1..2500).collect { archiveToken(person, "ormkorn ${it}", longAgo, false) }
+      db.saveAll(tokens)
+    and: "a clean-up that counts each delete"
+      def batches = []
+      def counting = [deleteEndedBefore: { Instant before, int limit ->
+        def n = api.deleteEndedBefore(before, limit)
+        batches << n
+        return n
+      }] as PersonalAccessTokenApi
+      def cleanup = new PersonalAccessTokenCleanup(counting)
+      cleanup.clock = Clock.fixed(now, ZoneOffset.UTC)
+    when:
+      def deleted = cleanup.cleanUp()
+    then:
+      batches.take(3) == [1000, 1000, 500]
+      deleted >= 2500
+      tokens.every { stored(it.id) == null }
+  }
+
+  def "a clean-up that fails, even with an Error, doesn't throw, so the schedule keeps running"() {
+    given:
+      def failing = [deleteEndedBefore: { Instant before, int limit -> throw new StackOverflowError("tofu") }] as PersonalAccessTokenApi
+      def cleanup = new PersonalAccessTokenCleanup(failing)
+    when:
+      def deleted = cleanup.cleanUp()
+    then:
+      noExceptionThrown()
+      deleted == 0
+  }
+
+  private DbPersonalAccessToken archiveToken(DbPerson person, String name, Instant expires, boolean save = true) {
+    return archiveToken(person, name, expires, 'full', save).row
+  }
+
+  private Map archiveToken(DbPerson person, String name, Instant expires, String scopes, boolean save = true) {
     def token = new DbPersonalAccessToken()
     token.id = UUID.randomUUID()
     token.person = person
@@ -174,7 +226,9 @@ class PersonalAccessTokenSpec extends Base2Spec {
     token.tokenHint = AccessTokenFormat.INSTANCE.hint(value)
     token.scopes = scopes
     token.whenExpires = expires
-    db.save(token)
+    if (save) {
+      db.save(token)
+    }
     return [row: token, value: value]
   }
 
