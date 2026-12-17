@@ -57,7 +57,8 @@ fun interface EndpointGate {
  *
  * What can be decided without looking the token up is decided first, so a refused request costs no database work:
  * the endpoint's [EndpointGate], then the token's form, then (when the endpoint knows its organisation) whether
- * personal access tokens are turned on there.
+ * personal access tokens are turned on there. An endpoint that knows its organisation only accepts that organisation's
+ * tokens: one from another organisation is refused as unknown (401).
  */
 class TokenAuthenticator @Inject constructor(
   private val authRepository: AuthenticationRepository,
@@ -152,6 +153,11 @@ class TokenAuthenticator @Inject constructor(
 
     val pat = authRepository.getPersonalAccessToken(token, ipAddress)
       ?: return TokenDecision.Rejected(unauthorized())
+
+    // a token belongs to one organisation: on another organisation's endpoint it is as good as unknown
+    if (organisationId != null && pat.organisationId != organisationId) {
+      return TokenDecision.Rejected(unauthorized())
+    }
 
     if (!personalAccessTokenApi.isEnabled(pat.organisationId)) {
       return TokenDecision.Rejected(turnedOff())

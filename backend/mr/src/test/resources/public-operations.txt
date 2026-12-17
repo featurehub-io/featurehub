@@ -10,6 +10,11 @@ public io.featurehub.health.FeatureHubHealthResource.readyness
 public io.featurehub.health.FeatureHubHealthResource.readyness2
 public io.featurehub.health.LoadBalancerResource.loadBalancerAck
 
+# Prometheus metrics. MetricsHealthRegistration serves this on the monitoring port when monitor.port is set, and on
+# the main port otherwise, where it is as public as the health checks. A deployment that exposes MR's port beyond its
+# own network should set monitor.port, so metrics are only on a port it doesn't expose.
+public cd.connect.jersey.common.JerseyPrometheusResource.metrics
+
 # version information
 public io.featurehub.mr.api.InfoServiceDelegator.getInfoVersion
 public io.featurehub.rest.InfoResource.version

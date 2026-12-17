@@ -17,7 +17,8 @@ import java.util.jar.JarFile
  * AuthApplicationEventListener.AuthInfo). Any other method is public. That is opt-in, so a new hand-written resource
  * that reads the caller some other way would be unauthenticated without anyone noticing.
  *
- * This walks the Jersey resource model of every resource class on MR's classpath and fails unless each method Jersey
+ * This walks the Jersey resource model of every resource class on MR's classpath under [ROOTS] (FeatureHub's own, and
+ * cd.connect, whose JerseyPrometheusResource common-web registers) and fails unless each method Jersey
  * can invoke is either authenticated or on the reviewed list of public methods in
  * src/test/resources/public-operations.txt. It also fails on a sub-resource locator (a @Path method without an HTTP
  * method, whose resource is only known at request time) that isn't on the list, because the static model can't show
@@ -27,24 +28,32 @@ import java.util.jar.JarFile
  * the spec, a bearerAuth security requirement); if it really is public, add it to the file.
  */
 class AuthenticatedResourcesSpec extends Specification {
-  /** every concrete JAX-RS resource class in io.featurehub on the classpath, whether or not MR registers it */
+  /**
+   * the packages scanned: everything a FeatureHub module ships. Other libraries on the classpath register no
+   * resources with MR; a new one that did would need adding here.
+   */
+  static final List<String> ROOTS = ['io/featurehub/', 'cd/connect/']
+
+  /** every concrete JAX-RS resource class under [ROOTS] on the classpath, whether or not MR registers it */
   static List<Class<?>> resourceClasses() {
     def names = []
     System.getProperty('java.class.path').split(File.pathSeparator).each { entry ->
       def file = new File(entry)
       if (file.isDirectory()) {
-        def base = new File(file, 'io/featurehub')
-        if (base.exists()) {
-          base.eachFileRecurse { f ->
-            if (f.name.endsWith('.class')) {
-              names << file.toPath().relativize(f.toPath()).toString().replace(File.separator, '/')
+        ROOTS.each { root ->
+          def base = new File(file, root)
+          if (base.exists()) {
+            base.eachFileRecurse { f ->
+              if (f.name.endsWith('.class')) {
+                names << file.toPath().relativize(f.toPath()).toString().replace(File.separator, '/')
+              }
             }
           }
         }
       } else if (file.name.endsWith('.jar')) {
         new JarFile(file).withCloseable { jar ->
           jar.entries().each { e ->
-            if (e.name.startsWith('io/featurehub/') && e.name.endsWith('.class')) {
+            if (ROOTS.any { e.name.startsWith(it) } && e.name.endsWith('.class')) {
               names << e.name
             }
           }
@@ -59,9 +68,15 @@ class AuthenticatedResourcesSpec extends Specification {
       } catch (Throwable ignored) {
         null // a class whose dependencies MR doesn't have can't be one of its resources
       }
-    }.findAll {
-      it != null && !it.isInterface() && !Modifier.isAbstract(it.modifiers) && Resource.getPath(it) != null &&
-        !it.name.contains('.test.') && !it.simpleName.endsWith('Spec')
+    }.findAll { Class<?> c -> c != null && isResource(c) }
+  }
+
+  static boolean isResource(Class<?> c) {
+    try {
+      return !c.isInterface() && !Modifier.isAbstract(c.getModifiers()) && Resource.getPath(c) != null &&
+        !c.name.contains('.test.') && !c.simpleName.endsWith('Spec')
+    } catch (Throwable ignored) {
+      return false // its annotations need a class MR doesn't have, so MR can't register it either
     }
   }
 
@@ -118,12 +133,13 @@ class AuthenticatedResourcesSpec extends Specification {
       walk().locators.collect { describe(it) }.unique().sort() == reviewed('locator')
   }
 
-  def "the walk finds the generated API's resources, so an empty list can't pass by accident"() {
+  def "the walk finds the generated API's resources, and ones outside io.featurehub, so an empty list can't pass by accident"() {
     when:
       def methods = walk().methods
     then:
       methods.size() > 100
       methods.any { describe(it).endsWith('PersonServiceDelegator.findPeople') }
+      methods.any { describe(it) == 'cd.connect.jersey.common.JerseyPrometheusResource.metrics' }
   }
 
   @Path("/omu-and-co")
