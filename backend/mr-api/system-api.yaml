@@ -70,6 +70,7 @@ paths:
         -  bearerAuth: []
       description: "Configs that are included are either created or replaced. Only recognized configs will be stored."
       operationId: createOrUpdateSystemConfigs
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"full\")"
       tags:
         - SystemConfigService
       requestBody:

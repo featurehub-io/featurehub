@@ -1,5 +1,10 @@
 package io.featurehub.db.services
 
+import io.featurehub.db.api.tokens.TokenScopes
+import io.featurehub.db.model.DbSystemConfig
+import io.featurehub.db.model.query.QDbSystemConfig
+import io.featurehub.jersey.config.CacheJsonMapper
+
 import groovy.transform.CompileStatic
 import org.glassfish.hk2.api.IterableProvider
 import io.featurehub.db.api.PersonalAccessTokenApi
@@ -10,7 +15,6 @@ import io.featurehub.db.model.DbPersonalAccessToken
 import io.featurehub.db.model.DbSystemConfig
 import io.featurehub.db.model.query.QDbPersonalAccessToken
 import io.featurehub.mr.model.PersonType
-import io.featurehub.mr.model.PersonalAccessTokenScope
 import io.featurehub.mr.model.UpdatedSystemConfig
 import io.featurehub.systemcfg.PersonalAccessTokenConfig
 
@@ -50,12 +54,12 @@ class PersonalAccessTokenSpec extends Base2Spec {
 
   def "a new token is returned once with its value, and only its hash is stored"() {
     when:
-      def created = api.create(superuser, "  chago laptop  ", PersonalAccessTokenScope.READ, null)
+      def created = api.create(superuser, "  chago laptop  ", ['read'], null)
       def row = stored(created.id)
     then:
       AccessTokenFormat.INSTANCE.isWellFormed(created.token, AccessTokenKind.PERSONAL)
       created.name == "chago laptop"
-      created.scope == PersonalAccessTokenScope.READ
+      created.scopes == ['read']
       created.hint == AccessTokenFormat.INSTANCE.hint(created.token)
       row.tokenHash == AccessTokenFormat.INSTANCE.hash(created.token)
       row.tokenHash != created.token
@@ -67,7 +71,7 @@ class PersonalAccessTokenSpec extends Base2Spec {
 
   def "the value is never listed"() {
     given:
-      api.create(superuser, "fiona", PersonalAccessTokenScope.FULL, null)
+      api.create(superuser, "fiona", ['full'], null)
     when:
       def tokens = api.list(superuser, null, false)
     then:
@@ -77,13 +81,13 @@ class PersonalAccessTokenSpec extends Base2Spec {
 
   def "an active token is found by its value and records when it was used"() {
     given:
-      def created = api.create(superuser, "uni", PersonalAccessTokenScope.FULL, null)
+      def created = api.create(superuser, "uni", ['full'], null)
     when:
       def found = api.findActive(created.token, "203.0.113.9")
     then:
       found.id == created.id
       found.person.id.id == superuser
-      found.scope == PersonalAccessTokenScope.FULL
+      found.scopes == ['read', 'full'] as Set
       found.organisationId == org.id
       found.ownerInAnyGroup
       stored(created.id).whenLastUsed == now
@@ -92,7 +96,7 @@ class PersonalAccessTokenSpec extends Base2Spec {
 
   def "a token's last use is written at most once a minute"() {
     given:
-      def created = api.create(superuser, "tofu", PersonalAccessTokenScope.READ, null)
+      def created = api.create(superuser, "tofu", ['read'], null)
       api.findActive(created.token, "203.0.113.1")
     when: "it is used again 30 seconds later"
       api.clock = Clock.fixed(now.plusSeconds(30), ZoneOffset.UTC)
@@ -110,9 +114,9 @@ class PersonalAccessTokenSpec extends Base2Spec {
 
   def "an unknown, revoked or expired token is not found"() {
     given:
-      def revoked = api.create(superuser, "char-siu", PersonalAccessTokenScope.FULL, null)
+      def revoked = api.create(superuser, "char-siu", ['full'], null)
       api.revoke(superuser, revoked.id, superuser)
-      def expiring = api.create(superuser, "juad", PersonalAccessTokenScope.FULL, now.plusSeconds(60))
+      def expiring = api.create(superuser, "juad", ['full'], now.plusSeconds(60))
     when:
       api.clock = Clock.fixed(now.plusSeconds(61), ZoneOffset.UTC)
     then:
@@ -174,33 +178,94 @@ class PersonalAccessTokenSpec extends Base2Spec {
     return [row: token, value: value]
   }
 
-  def "a token's scopes are stored as plain lower-case text"() {
+  def "a token's scopes are stored as plain lower-case text, always with read, in the order they are offered"() {
     when:
-      def read = api.create(superuser, "omu read", PersonalAccessTokenScope.READ, null)
-      def full = api.create(superuser, "omu full", PersonalAccessTokenScope.FULL, null)
+      def read = api.create(superuser, "omu read", ['read'], null)
+      def full = api.create(superuser, "omu full", ['FULL'], null)
+      def features = api.create(superuser, "kwong pastry ci", ['feature-values', 'features'], null)
     then:
       stored(read.id).scopes == 'read'
-      stored(full.id).scopes == 'full'
-      api.findActive(full.token, null).scope == PersonalAccessTokenScope.FULL
+      stored(full.id).scopes == 'read full'
+      stored(features.id).scopes == 'read feature-values features'
+      features.scopes == ['read', 'feature-values', 'features']
+      api.findActive(full.token, null).scopes == ['read', 'full'] as Set
+  }
+
+  def "an unknown scope can't be given to a token"() {
+    when:
+      api.create(superuser, "chago", ['read', 'service-accounts'], null)
+    then:
+      def e = thrown(PersonalAccessTokenApi.UnknownScopeException)
+      e.message.contains('service-accounts')
+  }
+
+  def "a scope the organisation doesn't allow can't be given to a token, and read always can"() {
+    given:
+      allowScopes(['features'])
+    when:
+      api.create(superuser, "fiona", ['full'], null)
+    then:
+      def e = thrown(PersonalAccessTokenApi.ScopeNotAllowedException)
+      e.message.contains('full')
+    when:
+      def allowed = api.create(superuser, "fiona", ['features'], null)
+    then:
+      allowed.scopes == ['read', 'features']
+      api.allowedScopes(org.id) == ['read', 'features'] as Set
+    cleanup:
+      allowScopes(null)
+  }
+
+  def "every scope is allowed until the organisation chooses"() {
+    expect:
+      api.allowedScopes(org.id) == TokenScopes.INSTANCE.known
+  }
+
+  @CompileStatic
+  static DbSystemConfig allowedScopesRow(UUID orgId) {
+    return new QDbSystemConfig().id.key.eq(PersonalAccessTokenConfig.cfg_allowed_scopes).id.orgId.eq(orgId).findOne()
+  }
+
+  @CompileStatic
+  static void deleteAllowedScopes(UUID orgId) {
+    new QDbSystemConfig().id.key.eq(PersonalAccessTokenConfig.cfg_allowed_scopes).id.orgId.eq(orgId).delete()
+  }
+
+  private void allowScopes(List<String> scopes) {
+    if (scopes == null) {
+      deleteAllowedScopes(org.id)
+    } else {
+      def existing = allowedScopesRow(org.id)
+      def value = CacheJsonMapper.mapper.writeValueAsString(scopes)
+      if (existing) {
+        existing.value = value
+        db.save(existing)
+      } else {
+        def cfg = new DbSystemConfig(PersonalAccessTokenConfig.cfg_allowed_scopes, org.id, dbSuperPerson)
+        cfg.value = value
+        db.save(cfg)
+      }
+    }
+    api.forgetEnabled()
   }
 
   @Unroll
-  def "a token stored with scopes '#scopes' is #expected, ignoring any scope this version doesn't know"() {
+  def "a token stored with scopes '#scopes' holds #expected, ignoring any scope this version doesn't know"() {
     given: "a token written by a later version, or by hand"
       def token = archiveToken(dbSuperPerson, "always wonder ${ranName()}", now.plus(Duration.ofDays(1)), scopes)
     expect:
-      api.findActive(token.value, null).scope == expected
-      api.list(superuser, null, false).find { it.id == token.row.id }.scope == expected
+      api.findActive(token.value, null).scopes == expected as Set
+      api.list(superuser, null, false).find { it.id == token.row.id }.scopes == expected
     where:
       scopes                         | expected
-      'read'                         | PersonalAccessTokenScope.READ
-      'full'                         | PersonalAccessTokenScope.FULL
-      'read features feature-values' | PersonalAccessTokenScope.READ
-      'FULL group-members'           | PersonalAccessTokenScope.FULL
-      'keep-silent'                  | PersonalAccessTokenScope.READ
-      'read\tfull'                  | PersonalAccessTokenScope.FULL
-      '  full\n'                    | PersonalAccessTokenScope.FULL
-      'read,full'                    | PersonalAccessTokenScope.READ
+      'read'                         | ['read']
+      'full'                         | ['read', 'full']
+      'features read feature-values' | ['read', 'feature-values', 'features']
+      'FULL group-members'           | ['read', 'group-members', 'full']
+      'keep-silent'                  | ['read']
+      'read\tfull'                  | ['read', 'full']
+      '  full\n'                    | ['read', 'full']
+      'read,full'                    | ['read']
   }
 
   def "a token owned by an SDK service account is never found"() {
@@ -225,7 +290,7 @@ class PersonalAccessTokenSpec extends Base2Spec {
     given:
       def person = personInNoGroup()
     when:
-      api.create(person.id, "khon kaen", PersonalAccessTokenScope.READ, null)
+      api.create(person.id, "khon kaen", ['read'], null)
     then:
       thrown(PersonalAccessTokenApi.NoGroupsException)
       !api.isInAnyGroup(person.id)
@@ -234,7 +299,7 @@ class PersonalAccessTokenSpec extends Base2Spec {
 
   def "an expiry in the past or more than a year away is refused"() {
     when:
-      api.create(superuser, "always wonder", PersonalAccessTokenScope.READ, expires)
+      api.create(superuser, "always wonder", ['read'], expires)
     then:
       thrown(PersonalAccessTokenApi.InvalidExpiryException)
     where:
@@ -243,14 +308,14 @@ class PersonalAccessTokenSpec extends Base2Spec {
 
   def "a year from now is allowed"() {
     when:
-      def created = api.create(superuser, "keep silent", PersonalAccessTokenScope.READ, now.plus(Duration.ofDays(365)))
+      def created = api.create(superuser, "keep silent", ['read'], now.plus(Duration.ofDays(365)))
     then:
       stored(created.id).whenExpires == now.plus(Duration.ofDays(365))
   }
 
   def "a blank or overlong name is refused"() {
     when:
-      api.create(superuser, name, PersonalAccessTokenScope.READ, null)
+      api.create(superuser, name, ['read'], null)
     then:
       thrown(PersonalAccessTokenApi.InvalidNameException)
     where:
@@ -259,14 +324,14 @@ class PersonalAccessTokenSpec extends Base2Spec {
 
   def "the name of an active token can't be used again, but a revoked token's can"() {
     given:
-      def first = api.create(superuser, "Fwend", PersonalAccessTokenScope.READ, null)
+      def first = api.create(superuser, "Fwend", ['read'], null)
     when:
-      api.create(superuser, "fwend", PersonalAccessTokenScope.READ, null)
+      api.create(superuser, "fwend", ['read'], null)
     then:
       thrown(PersonalAccessTokenApi.NameInUseException)
     when:
       api.revoke(superuser, first.id, superuser)
-      def second = api.create(superuser, "fwend", PersonalAccessTokenScope.READ, null)
+      def second = api.create(superuser, "fwend", ['read'], null)
     then:
       second.name == "fwend"
   }
@@ -274,17 +339,17 @@ class PersonalAccessTokenSpec extends Base2Spec {
   def "a person can't have more than the maximum number of active tokens"() {
     given:
       api.maxPerPerson = 2
-      api.create(superuser, "one", PersonalAccessTokenScope.READ, null)
-      api.create(superuser, "two", PersonalAccessTokenScope.READ, null)
+      api.create(superuser, "one", ['read'], null)
+      api.create(superuser, "two", ['read'], null)
     when:
-      api.create(superuser, "three", PersonalAccessTokenScope.READ, null)
+      api.create(superuser, "three", ['read'], null)
     then:
       thrown(PersonalAccessTokenApi.TooManyTokensException)
   }
 
   def "revoking someone else's token is reported as not found"() {
     given:
-      def created = api.create(superuser, "omu", PersonalAccessTokenScope.READ, null)
+      def created = api.create(superuser, "omu", ['read'], null)
       def other = personInNoGroup()
     expect:
       !api.revoke(other.id, created.id, other.id)
@@ -294,8 +359,8 @@ class PersonalAccessTokenSpec extends Base2Spec {
 
   def "revoking all of a person's tokens"() {
     given:
-      api.create(superuser, "a", PersonalAccessTokenScope.READ, null)
-      api.create(superuser, "b", PersonalAccessTokenScope.FULL, null)
+      api.create(superuser, "a", ['read'], null)
+      api.create(superuser, "b", ['full'], null)
     when:
       def count = api.revokeAll(superuser, null)
     then:
@@ -306,9 +371,9 @@ class PersonalAccessTokenSpec extends Base2Spec {
 
   def "listing tokens that expire soon, soonest first"() {
     given:
-      api.create(superuser, "in 40 days", PersonalAccessTokenScope.READ, now.plus(Duration.ofDays(40)))
-      api.create(superuser, "in 5 days", PersonalAccessTokenScope.READ, now.plus(Duration.ofDays(5)))
-      api.create(superuser, "in 20 days", PersonalAccessTokenScope.READ, now.plus(Duration.ofDays(20)))
+      api.create(superuser, "in 40 days", ['read'], now.plus(Duration.ofDays(40)))
+      api.create(superuser, "in 5 days", ['read'], now.plus(Duration.ofDays(5)))
+      api.create(superuser, "in 20 days", ['read'], now.plus(Duration.ofDays(20)))
     when:
       def soon = api.list(superuser, 30, false)
       def all = api.list(superuser, null, false)
@@ -319,8 +384,8 @@ class PersonalAccessTokenSpec extends Base2Spec {
 
   def "the organisation's tokens are grouped by person"() {
     given:
-      api.create(superuser, "pastry", PersonalAccessTokenScope.READ, now.plus(Duration.ofDays(3)))
-      api.create(superuser, "sirilak", PersonalAccessTokenScope.READ, now.plus(Duration.ofDays(90)))
+      api.create(superuser, "pastry", ['read'], now.plus(Duration.ofDays(3)))
+      api.create(superuser, "sirilak", ['read'], now.plus(Duration.ofDays(90)))
     when:
       def result = api.listOrganisation(7, 0, 20)
       def owner = result.people.find { it.person.id == superuser }
@@ -335,7 +400,7 @@ class PersonalAccessTokenSpec extends Base2Spec {
       cfg.value = "false"
       db.save(cfg)
     when:
-      api.create(superuser, "ling", PersonalAccessTokenScope.READ, null)
+      api.create(superuser, "ling", ['read'], null)
     then:
       thrown(PersonalAccessTokenApi.TokensDisabledException)
       !api.isEnabled(org.id)
@@ -343,10 +408,10 @@ class PersonalAccessTokenSpec extends Base2Spec {
 
   def "the clean-up deletes tokens that ended more than the retention period ago, and keeps the rest"() {
     given: "a token revoked 91 days ago, one revoked 89 days ago, one expired 91 days ago and one still active"
-      def revokedLongAgo = api.create(superuser, "always wonder", PersonalAccessTokenScope.READ, null)
-      def revokedRecently = api.create(superuser, "keep silent", PersonalAccessTokenScope.READ, null)
-      def expiredLongAgo = api.create(superuser, "juad", PersonalAccessTokenScope.READ, now.plus(Duration.ofDays(1)))
-      def active = api.create(superuser, "uni", PersonalAccessTokenScope.FULL, null)
+      def revokedLongAgo = api.create(superuser, "always wonder", ['read'], null)
+      def revokedRecently = api.create(superuser, "keep silent", ['read'], null)
+      def expiredLongAgo = api.create(superuser, "juad", ['read'], now.plus(Duration.ofDays(1)))
+      def active = api.create(superuser, "uni", ['full'], null)
       api.clock = Clock.fixed(now.minus(Duration.ofDays(91)), ZoneOffset.UTC)
       api.revoke(superuser, revokedLongAgo.id, superuser)
       api.clock = Clock.fixed(now.minus(Duration.ofDays(89)), ZoneOffset.UTC)
@@ -367,7 +432,7 @@ class PersonalAccessTokenSpec extends Base2Spec {
 
   def "the clean-up does nothing when the retention period is turned off"() {
     given:
-      def token = api.create(superuser, "tofu", PersonalAccessTokenScope.READ, null)
+      def token = api.create(superuser, "tofu", ['read'], null)
       api.clock = Clock.fixed(now.minus(Duration.ofDays(400)), ZoneOffset.UTC)
       api.revoke(superuser, token.id, superuser)
       def cleanup = new PersonalAccessTokenCleanup(api)
@@ -384,8 +449,8 @@ class PersonalAccessTokenSpec extends Base2Spec {
 
   def "revoking all of a person's tokens leaves expired ones as they were"() {
     given:
-      def active = api.create(superuser, "isaan", PersonalAccessTokenScope.READ, null)
-      def expired = api.create(superuser, "khon kaen", PersonalAccessTokenScope.READ, now.plus(Duration.ofDays(1)))
+      def active = api.create(superuser, "isaan", ['read'], null)
+      def expired = api.create(superuser, "khon kaen", ['read'], now.plus(Duration.ofDays(1)))
       endedAt(expired.id, now.minus(Duration.ofDays(1)))
     when:
       api.revokeAll(superuser, superuser)
@@ -396,7 +461,7 @@ class PersonalAccessTokenSpec extends Base2Spec {
 
   def "a page far past the end is empty rather than wrapping round to the first"() {
     given:
-      api.create(superuser, "omu", PersonalAccessTokenScope.READ, null)
+      api.create(superuser, "omu", ['read'], null)
     when:
       def result = api.listOrganisation(null, 1073741824, 4)
     then:
@@ -411,6 +476,33 @@ class PersonalAccessTokenSpec extends Base2Spec {
       db.save(cfg)
     expect:
       !api.isEnabled(org.id)
+  }
+
+  @Unroll
+  def "the allowed scopes setting accepts #value: #accepted"() {
+    given:
+      def config = new PersonalAccessTokenConfig(tokenApis())
+    expect:
+      (config.presaveUpdateCheck([new UpdatedSystemConfig().key(PersonalAccessTokenConfig.cfg_allowed_scopes).value(value)],
+        org.id) == null) == accepted
+    where:
+      value                          || accepted
+      ['read', 'features']           || true
+      []                             || true
+      null                           || true
+      ['features', 'service-account'] || false
+      'full'                         || false
+      [1, 2]                         || false
+  }
+
+  def "a stored allowed scopes value always allows read and ignores unknown names; unset allows all, unreadable only read"() {
+    expect:
+      PersonalAccessTokenConfig.storedAllowedScopes('["features","juad"]') == ['read', 'features'] as Set
+      PersonalAccessTokenConfig.storedAllowedScopes('[]') == ['read'] as Set
+      PersonalAccessTokenConfig.storedAllowedScopes(null) == TokenScopes.INSTANCE.known
+      PersonalAccessTokenConfig.storedAllowedScopes('null') == TokenScopes.INSTANCE.known
+      PersonalAccessTokenConfig.storedAllowedScopes('not json') == ['read'] as Set
+      PersonalAccessTokenConfig.storedAllowedScopes('{"features": true}') == ['read'] as Set
   }
 
   def "the switch only accepts true or false"() {
@@ -435,7 +527,7 @@ class PersonalAccessTokenSpec extends Base2Spec {
       person.whenArchived = java.time.LocalDateTime.now()
       db.save(person)
     when:
-      api.create(person.id, "fwend", PersonalAccessTokenScope.READ, null)
+      api.create(person.id, "fwend", ['read'], null)
     then:
       thrown(PersonalAccessTokenApi.NoGroupsException)
   }
@@ -449,7 +541,7 @@ class PersonalAccessTokenSpec extends Base2Spec {
         Instant instant() { times.hasNext() ? times.next() : now.plusSeconds(5) }
       }
     when:
-      api.create(superuser, "always wonder", PersonalAccessTokenScope.READ, now.plusSeconds(2))
+      api.create(superuser, "always wonder", ['read'], now.plusSeconds(2))
     then:
       thrown(PersonalAccessTokenApi.InvalidExpiryException)
   }

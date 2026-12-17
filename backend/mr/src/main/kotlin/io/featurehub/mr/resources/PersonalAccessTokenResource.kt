@@ -4,6 +4,7 @@ import io.featurehub.db.api.Opts
 import io.featurehub.db.api.PersonApi
 import io.featurehub.db.api.PersonalAccessTokenApi
 import io.featurehub.db.api.tokens.AccessTokenKind
+import io.featurehub.db.api.tokens.TokenScopes
 import io.featurehub.mr.api.PersonalAccessTokenServiceDelegate
 import io.featurehub.mr.auth.AuthHolder
 import io.featurehub.mr.auth.AuthManagerService
@@ -13,6 +14,7 @@ import io.featurehub.mr.model.CreatedPersonalAccessToken
 import io.featurehub.mr.model.CurrentPersonalAccessToken
 import io.featurehub.mr.model.PersonAccessTokensResult
 import io.featurehub.mr.model.PersonalAccessToken
+import io.featurehub.mr.model.PersonalAccessTokenScopeInfo
 import jakarta.inject.Inject
 import jakarta.ws.rs.BadRequestException
 import jakarta.ws.rs.ForbiddenException
@@ -59,7 +61,7 @@ class PersonalAccessTokenResource @Inject constructor(
       personalAccessTokenApi.create(
         authManager.who(securityContext),
         createPersonalAccessToken.name,
-        createPersonalAccessToken.scope,
+        createPersonalAccessToken.scopes,
         createPersonalAccessToken.expiresAt?.toInstant()
       )
     } catch (e: PersonalAccessTokenApi.InvalidNameException) {
@@ -74,6 +76,10 @@ class PersonalAccessTokenResource @Inject constructor(
       throw failure(Response.Status.CONFLICT, e)
     } catch (e: PersonalAccessTokenApi.TooManyTokensException) {
       throw failure(Response.Status.CONFLICT, e)
+    } catch (e: PersonalAccessTokenApi.UnknownScopeException) {
+      throw failure(Response.Status.BAD_REQUEST, e)
+    } catch (e: PersonalAccessTokenApi.ScopeNotAllowedException) {
+      throw failure(Response.Status.FORBIDDEN, e)
     }
 
     return created
@@ -137,9 +143,9 @@ class PersonalAccessTokenResource @Inject constructor(
     val token = (securityContext.userPrincipal as AuthHolder).sessionToken
     val tokenId = token.tokenId
     val name = token.tokenName
-    val scope = token.scope
+    val scopes = token.scopes
     val expiresAt = token.expiresAt
-    if (token.kind != AccessTokenKind.PERSONAL || tokenId == null || name == null || scope == null ||
+    if (token.kind != AccessTokenKind.PERSONAL || tokenId == null || name == null || scopes == null ||
       expiresAt == null) {
       throw NotFoundException()
     }
@@ -153,8 +159,15 @@ class PersonalAccessTokenResource @Inject constructor(
       )
       .tokenId(tokenId)
       .name(name)
-      .scope(scope)
+      .scopes(TokenScopes.ordered(scopes))
       .expiresAt(expiresAt.atOffset(ZoneOffset.UTC))
+  }
+
+  override fun listAccessTokenScopes(securityContext: SecurityContext): List<PersonalAccessTokenScopeInfo> {
+    val allowed = personalAccessTokenApi.allowedScopesHere()
+    return TokenScopes.descriptions.map { (name, description) ->
+      PersonalAccessTokenScopeInfo().name(name).description(description).allowed(name in allowed)
+    }
   }
 
   /** a second line of defence: these operations are marked SessionOnly, so a token never gets this far */

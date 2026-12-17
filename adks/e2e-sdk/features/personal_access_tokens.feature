@@ -2,8 +2,9 @@
 Feature: People can call the admin API with personal access tokens
 
   Personal access tokens are for scripts, CLIs and local tools. A token acts as the person who made it, with what
-  their groups let them do, cut down to reading only for a read only token. Only a login session can make or revoke a
-  token.
+  their groups let them do, cut down to what its scopes allow: every token can read, and a change needs either the
+  full scope or the task scope that covers it (feature values, features, groups, portfolios and applications). Only a
+  login session can make or revoke a token, and an organisation can limit the scopes its tokens may hold.
 
   Any scenario can be run with a token instead of the login session: tag it @pat-full or @pat-read, or set
   E2E_PAT_SCOPE to full or read to run every scenario (except those tagged @session-only) that way.
@@ -25,6 +26,28 @@ Feature: People can call the admin API with personal access tokens
     Then I can read the feature flag
     And I can check application strategies before saving them
     And I cannot change the feature flag, as the token is read only
+
+  @pat-task-scopes @session-only
+  Scenario: A token scoped to feature values can change them, and nothing else
+    Given I create a new portfolio
+    And I create an application
+    And There is a new feature flag
+    When I use a personal access token with the scopes "feature-values"
+    Then I can read the feature flag
+    And I can change the feature flag with this token
+    And I cannot create an application, as the token needs the "portfolios-applications" scope
+
+  @pat-allowed-scopes @session-only
+  Scenario: An organisation can limit the scopes tokens may hold, suspending any that hold more
+    Given I create a full access personal access token "kornaphat"
+    And I create a personal access token "sethratanapong" with the scopes "features feature-values"
+    When the organisation only allows tokens with the scopes "features feature-values"
+    Then the token scopes offered allow only "features feature-values"
+    And the personal access token "kornaphat" is refused as unauthorised
+    And the personal access token "sethratanapong" can list portfolios
+    And I cannot create a full access personal access token called "chago" because the organisation doesn't allow it
+    When the organisation allows every token scope
+    Then the personal access token "kornaphat" can list portfolios
 
   @pat-full-scope @session-only
   Scenario: A full access token can do what the person can, with the usual steps

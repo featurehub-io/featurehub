@@ -54,7 +54,7 @@ public class DatabaseAuthRepository implements AuthenticationRepository {
       .person(pat.getPerson())
       .sessionToken(token)
       .kind(AccessTokenKind.PERSONAL)
-      .scope(pat.getScope())
+      .scopes(pat.getScopes())
       .tokenId(pat.getId())
       .tokenName(pat.getName())
       .expiresAt(pat.getWhenExpires())

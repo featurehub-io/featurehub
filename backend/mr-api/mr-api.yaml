@@ -16,6 +16,7 @@ paths:
         - CacheService
       description: "Allows superusers (organisation administrators) to republish environments and service accounts to the caches (Dacha1, Dacha2 and, if configured, Redis). `allTheThings` republishes everything and also performs a full Redis sync, removing anything from Redis that is no longer in the database."
       operationId: cacheRefresh
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"full\")"
       requestBody:
         required: true
         content:
@@ -92,6 +93,7 @@ paths:
         - PortfolioService
       description: "Create a new portfolio"
       operationId: createPortfolio
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"portfolios-applications\")"
       requestBody:
         required: true
         content:
@@ -128,6 +130,7 @@ paths:
             type: boolean
       description: "Update a portfolio"
       operationId: updatePortfolioOnOrganisation
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"portfolios-applications\")"
       requestBody:
         required: true
         content:
@@ -205,6 +208,7 @@ paths:
         - PortfolioService
       description: "Update a portfolio"
       operationId: updatePortfolio
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"portfolios-applications\")"
       requestBody:
         required: true
         content:
@@ -237,6 +241,7 @@ paths:
         - PortfolioService
       description: "Delete a portfolio"
       operationId: deletePortfolio
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"portfolios-applications\")"
       responses:
         200:
           description: "How many portfolios were deleted."
@@ -311,6 +316,7 @@ paths:
         - ApplicationService
       description: "Create a new application"
       operationId: createApplication
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"portfolios-applications\")"
       requestBody:
         required: true
         content:
@@ -339,6 +345,7 @@ paths:
         - ApplicationService
       description: "Update an application"
       operationId: updateApplicationOnPortfolio
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"portfolios-applications\")"
       requestBody:
         required: true
         content:
@@ -517,6 +524,7 @@ paths:
         - PersonService
       description: "Update a person"
       operationId: updatePersonV2
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"full\")"
       requestBody:
         required: true
         content:
@@ -589,6 +597,7 @@ paths:
         - PersonService
       description: "Update a person"
       operationId: updatePerson
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"full\")"
       requestBody:
         required: true
         content:
@@ -619,6 +628,7 @@ paths:
         - PersonService
       description: "Delete a person"
       operationId: deletePerson
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"full\")"
       responses:
         200:
           description: "How many people were deleted."
@@ -638,6 +648,7 @@ paths:
         - AuthService
       description: "Create a new user"
       operationId: registerPerson
+      x-java-annotations: "@io.featurehub.mr.api.SessionOnly"
       requestBody:
         required: true
         content:
@@ -689,6 +700,7 @@ paths:
         - AuthService
       description: "Login to Feature Hub"
       operationId: login
+      x-java-annotations: "@io.featurehub.mr.api.SessionOnly"
       requestBody:
         required: true
         content:
@@ -740,7 +752,7 @@ paths:
       tags:
         - AuthService
       description: "Replace temporary password"
-      x-java-annotations: "@io.featurehub.mr.api.AllowedDuringPasswordReset"
+      x-java-annotations: "@io.featurehub.mr.api.AllowedDuringPasswordReset @io.featurehub.mr.api.SessionOnly"
       security:
         - bearerAuth: [ ]
       operationId: replaceTempPassword
@@ -809,6 +821,7 @@ paths:
         - AuthService
       description: "Change password"
       operationId: changePassword
+      x-java-annotations: "@io.featurehub.mr.api.SessionOnly"
       requestBody:
         required: true
         content:
@@ -934,6 +947,7 @@ paths:
         - ApplicationService
       description: "Update an application"
       operationId: updateApplication
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"portfolios-applications\")"
       requestBody:
         required: true
         content:
@@ -966,6 +980,7 @@ paths:
         - ApplicationService
       description: "Delete an application"
       operationId: deleteApplication
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"portfolios-applications\")"
       responses:
         200:
           description: "Did we delete the application"
@@ -1027,6 +1042,7 @@ paths:
         - EnvironmentService
       description: "this api is designed to update the ordering of environments. it will error on circular references or environments that don't exist."
       operationId: environmentOrdering
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"portfolios-applications\")"
       requestBody:
         required: true
         content:
@@ -1114,6 +1130,7 @@ paths:
         - EnvironmentService
       description: "Create a new environment"
       operationId: createEnvironmentOnApplication
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"portfolios-applications\")"
       requestBody:
         required: true
         content:
@@ -1150,6 +1167,7 @@ paths:
             type: boolean
       description: "Update an environment"
       operationId: updateEnvironmentOnApplication
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"portfolios-applications\")"
       requestBody:
         required: true
         content:
@@ -1209,6 +1227,7 @@ paths:
         - EnvironmentService
       description: "Create a new environment - this is mounted at the wrong REST endpoint and is not assured to be maintained"
       operationId: createEnvironment
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"portfolios-applications\")"
       requestBody:
         required: true
         content:
@@ -1265,6 +1284,7 @@ paths:
         - Environment2Service
       description: "Update an environment, prefer updateEnvironment on EnvironmentService"
       operationId: updateEnvironmentV2
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"portfolios-applications\")"
       requestBody:
         required: true
         content:
@@ -1356,6 +1376,7 @@ paths:
         - EnvironmentService
       description: "Update an environment. Please use updateEnvironment"
       operationId: updateEnvironment
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"portfolios-applications\")"
       requestBody:
         required: true
         content:
@@ -1386,6 +1407,7 @@ paths:
         - EnvironmentService
       description: "Delete an environment"
       operationId: deleteEnvironment
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"portfolios-applications\")"
       responses:
         200:
           description: "Did we delete the environment."
@@ -1447,6 +1469,7 @@ paths:
         - EnvironmentFeatureService
       description: "Update all features for this environment that are passed. Ignores any other feature values that are not passed."
       operationId: updateAllFeaturesForEnvironment
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"feature-values\")"
       requestBody:
         required: true
         content:
@@ -1526,6 +1549,7 @@ paths:
         - EnvironmentFeatureService
       description: "Update a specific feature in this environment."
       operationId: updateFeatureForEnvironment
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"feature-values\")"
       requestBody:
         required: true
         content:
@@ -1562,6 +1586,7 @@ paths:
         - EnvironmentFeatureService
       description: "Create a specific feature in this environment."
       operationId: createFeatureForEnvironment
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"feature-values\")"
       requestBody:
         required: true
         content:
@@ -1600,6 +1625,7 @@ paths:
         - EnvironmentFeatureService
       description: "No longer supported. Please update to a null value."
       operationId: deleteFeatureForEnvironment
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"feature-values\")"
       responses:
         400:
           description: "Bad Request"
@@ -1667,6 +1693,7 @@ paths:
         - GroupService
       description: "Delete a group"
       operationId: deleteGroup
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"group-management\")"
       responses:
         200:
           description: "Did we delete the group?"
@@ -1719,6 +1746,7 @@ paths:
         - bearerAuth: [ ]
       description: "Add a persons to a group"
       operationId: addPersonsToGroup
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"group-members\")"
       responses:
         200:
           description: "Resulting group"
@@ -1770,6 +1798,7 @@ paths:
         - bearerAuth: [ ]
       description: "Add a person to a group"
       operationId: addPersonToGroup
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"group-members\")"
       responses:
         200:
           description: "Resulting group"
@@ -1792,6 +1821,7 @@ paths:
         - bearerAuth: [ ]
       description: "Remove a person from a group"
       operationId: deletePersonFromGroup
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"group-members\")"
       responses:
         200:
           description: "Resulting group"
@@ -1866,6 +1896,7 @@ paths:
         - bearerAuth: [ ]
       description: "Add a new service account"
       operationId: createServiceAccountInPortfolio
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"full\")"
       requestBody:
         required: true
         content:
@@ -1913,6 +1944,7 @@ paths:
               $ref: "#/components/schemas/ServiceAccount"
       description: "Update this service account, overwiting any attached environment permissions this user has access to"
       operationId: updateServiceAccountOnPortfolio
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"full\")"
       responses:
         200:
           description: "Details of service account"
@@ -2002,6 +2034,7 @@ paths:
               $ref: "#/components/schemas/ServiceAccount"
       description: "Update this service account, overwiting any attached environment permissions this user has access to"
       operationId: updateServiceAccount
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"full\")"
       responses:
         200:
           description: "Details of service account"
@@ -2035,6 +2068,7 @@ paths:
         - bearerAuth: [ ]
       description: "Delete this service account, cascade removes all permissions"
       operationId: deleteServiceAccount
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"full\")"
       responses:
         200:
           description: "Details of service account"
@@ -2058,6 +2092,7 @@ paths:
         - bearerAuth: [ ]
       description: "Causes a new API Key to be generated. Ensure you confirm this with the user."
       operationId: resetApiKey
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"full\")"
       parameters:
         - name: id
           description: "the id for the service account to get"
@@ -2115,6 +2150,7 @@ paths:
         - SetupService
       description: "Setup site admin"
       operationId: setupSiteAdmin
+      x-java-annotations: "@io.featurehub.mr.api.SessionOnly"
       responses:
         200:
           description: "Successfully setup site admin"

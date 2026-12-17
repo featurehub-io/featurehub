@@ -3,6 +3,8 @@ package io.featurehub.mr.auth
 import io.featurehub.mr.api.AuthServiceDelegator
 import io.featurehub.mr.api.ReadScope
 import io.featurehub.mr.api.SessionOnly
+import io.featurehub.mr.api.TokenScope
+import io.featurehub.db.api.tokens.TokenScopes
 import jakarta.ws.rs.GET
 import jakarta.ws.rs.HEAD
 import org.glassfish.jersey.server.model.Resource
@@ -167,6 +169,10 @@ class TokenScopeCoverageSpec extends Specification {
           lines << "read GET ${describe(m)}"
         } else if (m.isAnnotationPresent(ReadScope)) {
           lines << "read @ReadScope ${describe(m)}"
+        } else if (m.isAnnotationPresent(TokenScope)) {
+          lines << "scope ${m.getAnnotation(TokenScope).value().join(' ')} ${describe(m)}"
+        } else {
+          lines << "unscoped ${describe(m)}"
         }
       }
     }
@@ -183,6 +189,27 @@ class TokenScopeCoverageSpec extends Specification {
       }
     then:
       found == expected
+  }
+
+  def "every operation that changes something names the scopes a token needs for it, and they are real scopes"() {
+    when:
+      def lines = actual()
+      def unscoped = lines.findAll { it.startsWith('unscoped ') }
+      def unknown = delegators().collectMany { it.declaredMethods as List }
+        .findAll { it.isAnnotationPresent(TokenScope) }
+        .collectMany { m -> m.getAnnotation(TokenScope).value().findAll { !TokenScopes.INSTANCE.known.contains(it) }
+          .collect { "${describe(m)}: ${it}".toString() } }
+    then: "an operation without @TokenScope needs one in its spec (x-java-annotations), or to be a read or session only"
+      unscoped == []
+      unknown == []
+  }
+
+  def "no operation is a read or session only and also names token scopes"() {
+    expect:
+      delegators().collectMany { it.declaredMethods as List }
+        .findAll { it.isAnnotationPresent(TokenScope) &&
+          (it.isAnnotationPresent(SessionOnly) || it.isAnnotationPresent(ReadScope) || isGet(it)) }
+        .isEmpty()
   }
 
   def "no operation is both a read and session only"() {

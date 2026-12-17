@@ -3,10 +3,11 @@ package io.featurehub.mr.auth
 import io.featurehub.db.api.PersonalAccessTokenApi
 import io.featurehub.db.api.tokens.AccessTokenFormat
 import io.featurehub.db.api.tokens.AccessTokenKind
+import io.featurehub.db.api.tokens.TokenScopes
 import io.featurehub.mr.api.AllowedDuringPasswordReset
 import io.featurehub.mr.api.ReadScope
 import io.featurehub.mr.api.SessionOnly
-import io.featurehub.mr.model.PersonalAccessTokenScope
+import io.featurehub.mr.api.TokenScope
 import jakarta.inject.Inject
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
@@ -49,7 +50,9 @@ fun interface EndpointGate {
  * - A token without one of our prefixes is an interactive session, checked as it always was.
  * - A personal access token (`fhp_`) must be well formed, active, turned on for its organisation, and its owner must
  *   not have to reset their password and must be in a group of the organisation. Then its scope must allow the
- *   operation: never one marked [SessionOnly], and with `read` scope only a GET or one marked [ReadScope].
+ *   operation: never one marked [SessionOnly]; a read (a GET, or one marked [ReadScope]) with any scope; anything
+ *   else needs `full`, or every scope the operation's [TokenScope] names. A token holding a scope the organisation no
+ *   longer allows is suspended (401).
  * - Any other kind of token is refused here: those belong to other endpoints.
  *
  * A token that is bad or unknown gets 401. A good token that may not do this gets 403, so a tool can tell the two
@@ -68,6 +71,9 @@ class TokenAuthenticator @Inject constructor(
     val allowedDuringPasswordReset = op.isAnnotationPresent(AllowedDuringPasswordReset::class.java)
     val sessionOnly = op.isAnnotationPresent(SessionOnly::class.java)
     val readScope = op.isAnnotationPresent(ReadScope::class.java)
+    /** the scopes a token needs for this operation if it changes something: none listed means only full will do */
+    val tokenScopes: Set<String> = op.getAnnotation(TokenScope::class.java)?.value?.map { it.lowercase() }?.toSet()
+      ?: setOf()
   }
 
   private val rules = ConcurrentHashMap<Method, OperationRules>()
@@ -163,6 +169,15 @@ class TokenAuthenticator @Inject constructor(
       return TokenDecision.Rejected(turnedOff())
     }
 
+    // a token holding a scope the organisation has since taken away is suspended, not revoked: it works again if
+    // the scope is allowed again, and its owner can replace it with a narrower one
+    val held = pat.scopes ?: setOf(TokenScopes.READ)
+    val disallowed = TokenScopes.disallowed(held, personalAccessTokenApi.allowedScopes(pat.organisationId))
+    if (disallowed.isNotEmpty()) {
+      return TokenDecision.Rejected(unauthorized(
+        "this token has scopes this organisation doesn't allow: ${TokenScopes.ordered(disallowed).joinToString(" ")}"))
+    }
+
     // a token must not get round a forced password reset, not even on the operations that allow it
     if (pat.person.passwordRequiresReset == true) {
       return TokenDecision.Rejected(unauthorized("your password must be reset before this token can be used"))
@@ -177,8 +192,14 @@ class TokenAuthenticator @Inject constructor(
     }
 
     val isRead = rules.readScope || readMethods.contains(httpMethod.uppercase())
-    if (!isRead && pat.scope != PersonalAccessTokenScope.FULL) {
-      return TokenDecision.Rejected(forbidden("token scope `read` does not permit this operation"))
+    if (!isRead && TokenScopes.FULL !in held) {
+      // full allows anything; otherwise every scope the operation names, and an operation that names none is full only
+      val needed = rules.tokenScopes.ifEmpty { setOf(TokenScopes.FULL) }
+      val missing = needed - held
+      if (missing.isNotEmpty()) {
+        val names = TokenScopes.ordered(missing).ifEmpty { missing.sorted() }.joinToString(" and ") { "`$it`" }
+        return TokenDecision.Rejected(forbidden("this token can't make this change: it needs the $names scope"))
+      }
     }
 
     return TokenDecision.Accepted(pat)

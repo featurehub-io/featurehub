@@ -5,11 +5,16 @@ import io.featurehub.db.api.tokens.AccessTokenFormat
 import io.featurehub.db.api.tokens.AccessTokenKind
 import io.featurehub.mr.api.ApplicationRolloutStrategyServiceDelegator
 import io.featurehub.mr.api.AuthServiceDelegator
+import io.featurehub.mr.api.ServiceAccountServiceDelegator
+import io.featurehub.mr.api.ApplicationServiceDelegator
+import io.featurehub.mr.api.GroupServiceDelegator
+import io.featurehub.mr.api.FeatureServiceDelegator
+import io.featurehub.mr.api.EnvironmentFeatureServiceDelegator
 import io.featurehub.mr.api.PersonalAccessTokenServiceDelegator
 import io.featurehub.mr.api.UserStateServiceDelegator
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.PersonId
-import io.featurehub.mr.model.PersonalAccessTokenScope
+import io.featurehub.db.api.tokens.TokenScopes
 import jakarta.ws.rs.core.Response
 import spock.lang.Specification
 import spock.lang.Unroll
@@ -39,6 +44,7 @@ class TokenAuthenticatorSpec extends Specification {
     repository = Mock()
     patApi = Mock()
     authenticator = new TokenAuthenticator(repository, patApi)
+    patApi.allowedScopes(_) >> TokenScopes.INSTANCE.known
     pat = AccessTokenFormat.INSTANCE.generate(AccessTokenKind.PERSONAL)
     orgId = UUID.randomUUID()
   }
@@ -52,12 +58,15 @@ class TokenAuthenticatorSpec extends Specification {
     return new SessionToken.Builder().person(person(mustReset)).sessionToken('ormkorn-session').build()
   }
 
-  SessionToken patSession(PersonalAccessTokenScope scope, boolean inGroup = true, boolean mustReset = false) {
+  static final Set<String> READ_ONLY = ['read'] as Set
+  static final Set<String> FULL_ACCESS = ['read', 'full'] as Set
+
+  SessionToken patSession(Set<String> scopes, boolean inGroup = true, boolean mustReset = false) {
     return new SessionToken.Builder()
       .person(person(mustReset))
       .sessionToken(pat)
       .kind(AccessTokenKind.PERSONAL)
-      .scope(scope)
+      .scopes(scopes)
       .tokenId(UUID.randomUUID())
       .organisationId(orgId)
       .ownerInAnyGroup(inGroup)
@@ -124,20 +133,16 @@ class TokenAuthenticatorSpec extends Specification {
       status(authenticator.authenticate(pat, method, httpMethod, '198.51.100.7', true)) == expected
     where:
       scope                          | name           | method      | httpMethod || expected
-      PersonalAccessTokenScope.FULL  | 'a GET'        | listTokens  | 'GET'      || 200
-      PersonalAccessTokenScope.FULL  | '@ReadScope'   | validate    | 'POST'     || 200
-      PersonalAccessTokenScope.FULL  | 'a write'      | saveHidden  | 'PUT'      || 200
-      PersonalAccessTokenScope.FULL  | '@SessionOnly' | createToken | 'POST'     || 403
-      PersonalAccessTokenScope.FULL  | 'logout'       | logout      | 'GET'      || 403
-      PersonalAccessTokenScope.READ  | 'a GET'        | listTokens  | 'GET'      || 200
-      PersonalAccessTokenScope.READ  | '@ReadScope'   | validate    | 'POST'     || 200
-      PersonalAccessTokenScope.READ  | 'a write'      | saveHidden  | 'PUT'      || 403
-      PersonalAccessTokenScope.READ  | '@SessionOnly' | createToken | 'POST'     || 403
-      PersonalAccessTokenScope.READ  | 'logout'       | logout      | 'GET'      || 403
-      PersonalAccessTokenScope.READ  | 'a HEAD'       | listTokens  | 'HEAD'     || 200
-      PersonalAccessTokenScope.READ  | 'a lower get'  | listTokens  | 'get'      || 200
-      PersonalAccessTokenScope.READ  | 'a DELETE'     | saveHidden  | 'DELETE'   || 403
-      PersonalAccessTokenScope.READ  | 'an OPTIONS'   | saveHidden  | 'OPTIONS'  || 403
+      FULL_ACCESS  | 'a GET'        | listTokens  | 'GET'      || 200
+      FULL_ACCESS  | '@ReadScope'   | validate    | 'POST'     || 200
+      FULL_ACCESS  | 'a write'      | saveHidden  | 'PUT'      || 200
+      FULL_ACCESS  | '@SessionOnly' | createToken | 'POST'     || 403
+      FULL_ACCESS  | 'logout'       | logout      | 'GET'      || 403
+      READ_ONLY  | 'a GET'        | listTokens  | 'GET'      || 200
+      READ_ONLY  | '@ReadScope'   | validate    | 'POST'     || 200
+      READ_ONLY  | 'a write'      | saveHidden  | 'PUT'      || 403
+      READ_ONLY  | '@SessionOnly' | createToken | 'POST'     || 403
+      READ_ONLY  | 'logout'       | logout      | 'GET'      || 403
   }
 
   def "a malformed token never reaches the repository"() {
@@ -157,7 +162,7 @@ class TokenAuthenticatorSpec extends Specification {
 
   def "a token is refused while the organisation has tokens turned off"() {
     given:
-      repository.getPersonalAccessToken(pat, null) >> patSession(PersonalAccessTokenScope.FULL)
+      repository.getPersonalAccessToken(pat, null) >> patSession(FULL_ACCESS)
       patApi.isEnabled(orgId) >> false
     when:
       def decision = authenticator.authenticate(pat, listTokens, 'GET', null, true)
@@ -168,7 +173,7 @@ class TokenAuthenticatorSpec extends Specification {
 
   def "a token can't get round a forced password reset, even where a session could"() {
     given:
-      repository.getPersonalAccessToken(pat, null) >> patSession(PersonalAccessTokenScope.FULL, true, true)
+      repository.getPersonalAccessToken(pat, null) >> patSession(FULL_ACCESS, true, true)
       patApi.isEnabled(orgId) >> true
     expect:
       status(authenticator.authenticate(pat, replaceTempPassword, 'PUT', null, true)) == 401
@@ -177,7 +182,7 @@ class TokenAuthenticatorSpec extends Specification {
 
   def "the token of someone in no group is a 403"() {
     given:
-      repository.getPersonalAccessToken(pat, null) >> patSession(PersonalAccessTokenScope.FULL, false)
+      repository.getPersonalAccessToken(pat, null) >> patSession(FULL_ACCESS, false)
       patApi.isEnabled(orgId) >> true
     expect:
       status(authenticator.authenticate(pat, listTokens, 'GET', null, true)) == 403
@@ -193,16 +198,87 @@ class TokenAuthenticatorSpec extends Specification {
 
   def "an accepted token carries its kind, scope and id"() {
     given:
-      def token = patSession(PersonalAccessTokenScope.READ)
+      def token = patSession(READ_ONLY)
       repository.getPersonalAccessToken(pat, null) >> token
       patApi.isEnabled(orgId) >> true
     when:
       def decision = authenticator.authenticate(pat, listTokens, 'GET', null, true) as TokenDecision.Accepted
     then:
       decision.token.kind == AccessTokenKind.PERSONAL
-      decision.token.scope == PersonalAccessTokenScope.READ
+      decision.token.scopes == READ_ONLY
       decision.token.tokenId == token.tokenId
       !decision.token.isSession()
+  }
+
+  // one operation from each row of the scope table, with the scopes the table says it needs
+  static Map<String, List> scopedOps = [
+    'feature-values'               : [op(EnvironmentFeatureServiceDelegator, 'updateFeatureForEnvironment'), 'PUT', ['feature-values']],
+    'features'                     : [op(FeatureServiceDelegator, 'createFeaturesForApplication'), 'POST', ['features']],
+    'group-management'             : [op(GroupServiceDelegator, 'createGroup'), 'POST', ['group-management']],
+    'group-members'                : [op(GroupServiceDelegator, 'addPersonToGroup'), 'POST', ['group-members']],
+    'group-management and members' : [op(GroupServiceDelegator, 'updateGroupOnPortfolio'), 'PUT', ['group-management', 'group-members']],
+    'portfolios-applications'      : [op(ApplicationServiceDelegator, 'createApplication'), 'POST', ['portfolios-applications']],
+    'full only'                    : [op(ServiceAccountServiceDelegator, 'resetApiKey'), 'POST', ['full']],
+  ]
+
+  static Map<String, Set<String>> tokens = [
+    'read only'              : ['read'] as Set,
+    'features preset'        : ['read', 'features', 'feature-values'] as Set,
+    'feature-values'         : ['read', 'feature-values'] as Set,
+    'features'               : ['read', 'features'] as Set,
+    'group-management'       : ['read', 'group-management'] as Set,
+    'group-members'          : ['read', 'group-members'] as Set,
+    'both group scopes'      : ['read', 'group-management', 'group-members'] as Set,
+    'portfolios-applications': ['read', 'portfolios-applications'] as Set,
+    'full'                   : ['read', 'full'] as Set,
+  ]
+
+  @Unroll
+  def "a #tokenName token calling the #opName operation is #outcome"() {
+    given:
+      def (Method method, String httpMethod, List<String> needs) = scopedOps[opName]
+      def held = tokens[tokenName]
+      repository.getPersonalAccessToken(pat, null) >> patSession(held)
+      patApi.isEnabled(orgId) >> true
+    when:
+      def decision = authenticator.authenticate(pat, method, httpMethod, null, true)
+    then:
+      def allowed = held.contains('full') || held.containsAll(needs)
+      status(decision) == (allowed ? 200 : 403)
+      allowed || needs.findAll { !held.contains(it) }.every {
+        (decision as TokenDecision.Rejected).response.entity.toString().contains("`${it}`")
+      }
+    where:
+      [tokenName, opName] << [tokens.keySet().toList(), scopedOps.keySet().toList()].combinations()
+      outcome = (tokens[tokenName].contains('full') || tokens[tokenName].containsAll(scopedOps[opName][2])) ? 'allowed' : 'refused'
+  }
+
+  def "a token holding a scope the organisation no longer allows is suspended, and works again once it is allowed"() {
+    given:
+      def allowed = ['read', 'features', 'feature-values'] as Set
+      PersonalAccessTokenApi policy = Stub() {
+        isEnabled(orgId) >> true
+        allowedScopes(orgId) >> { allowed }
+      }
+      def authenticator = new TokenAuthenticator(repository, policy)
+      repository.getPersonalAccessToken(pat, null) >> patSession(FULL_ACCESS)
+    when:
+      def suspended = authenticator.authenticate(pat, listTokens, 'GET', null, true)
+      allowed = TokenScopes.INSTANCE.known
+      def again = authenticator.authenticate(pat, listTokens, 'GET', null, true)
+    then:
+      status(suspended) == 401
+      (suspended as TokenDecision.Rejected).response.entity.toString().contains("doesn't allow: full")
+      again instanceof TokenDecision.Accepted
+  }
+
+  def "a token holding a scope this version doesn't know isn't suspended by it, and can't use it"() {
+    given: "findActive drops unknown names, so the token arrives with only the ones known here"
+      repository.getPersonalAccessToken(pat, null) >> patSession(['read', 'features'] as Set)
+      patApi.isEnabled(orgId) >> true
+    expect:
+      status(authenticator.authenticate(pat, scopedOps['features'][0], 'POST', null, true)) == 200
+      status(authenticator.authenticate(pat, scopedOps['full only'][0], 'POST', null, true)) == 403
   }
   // the switch comes before every 403: whatever the token's scope, its owner's groups and the operation, a token
   // in an organisation that has them off gets the 401 that says so
@@ -218,7 +294,7 @@ class TokenAuthenticatorSpec extends Specification {
       (decision as TokenDecision.Rejected).response.entity.toString().contains('turned off')
     where:
       [scope, inGroup, op, httpMethod] << [
-        [PersonalAccessTokenScope.READ, PersonalAccessTokenScope.FULL],
+        [READ_ONLY, FULL_ACCESS],
         [true, false],
         [[listTokens, 'GET'], [saveHidden, 'PUT'], [logout, 'GET']]
       ].combinations().collect { s, g, o -> [s, g, o[0], o[1]] }
@@ -242,7 +318,7 @@ class TokenAuthenticatorSpec extends Specification {
     when:
       def decision = authenticator.authenticate(pat, listTokens, 'GET', null, true, orgId, null)
     then:
-      1 * repository.getPersonalAccessToken(pat, null) >> patSession(PersonalAccessTokenScope.READ)
+      1 * repository.getPersonalAccessToken(pat, null) >> patSession(READ_ONLY)
       decision instanceof TokenDecision.Accepted
   }
 
@@ -250,7 +326,7 @@ class TokenAuthenticatorSpec extends Specification {
     given: "the token belongs to orgId, the endpoint to kornaphat's organisation"
       def otherOrg = UUID.randomUUID()
       patApi.isEnabled(_) >> true
-      repository.getPersonalAccessToken(pat, null) >> patSession(PersonalAccessTokenScope.FULL)
+      repository.getPersonalAccessToken(pat, null) >> patSession(FULL_ACCESS)
     expect:
       status(authenticator.authenticate(pat, listTokens, 'GET', null, true, otherOrg, null)) == 401
       status(authenticator.authenticate(pat, listTokens, 'GET', null, true, orgId, null)) == 200

@@ -68,6 +68,7 @@ paths:
         - FeatureGroupService
       description: "Get feature groups for this application"
       operationId: createFeatureGroup
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"features\")"
       requestBody:
         required: true
         content:
@@ -96,6 +97,7 @@ paths:
         - FeatureGroupService
       description: "Get feature groups for this application"
       operationId: updateFeatureGroup
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"features\")"
       requestBody:
         required: true
         content:
@@ -180,6 +182,7 @@ paths:
         - FeatureGroupService
       description: "Delete this feature group"
       operationId: deleteFeatureGroup
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"features\")"
       responses:
         204:
           description: "Deleted"
