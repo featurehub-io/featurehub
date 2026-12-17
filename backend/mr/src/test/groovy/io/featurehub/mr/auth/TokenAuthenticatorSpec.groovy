@@ -364,7 +364,7 @@ class TokenAuthenticatorSpec extends Specification {
     given:
       repository.get(_) >> { throw new jakarta.persistence.PersistenceException("connection refused") }
       repository.getPersonalAccessToken(_, _) >> { throw new jakarta.persistence.PersistenceException("connection refused") }
-      patApi.isEnabled(_) >> { throw new IllegalStateException("pool exhausted") }
+      patApi.isEnabled(_) >> { throw new jakarta.persistence.PersistenceException("pool exhausted") }
     when:
       def decision = authenticator.authenticate(token(), listTokens, 'GET', null, true)
       def response = (decision as TokenDecision.Rejected).response
@@ -375,5 +375,20 @@ class TokenAuthenticatorSpec extends Specification {
       what                                | token
       'looking up a session'              | { 'ormkorn-session' }
       'looking up a personal access token' | { AccessTokenFormat.INSTANCE.generate(AccessTokenKind.PERSONAL) }
+  }
+
+  @Unroll
+  def "a bug (#problem) looking up a #what isn't a 503, as retrying wouldn't help"() {
+    given:
+      repository.get(_) >> { throw problem }
+      repository.getPersonalAccessToken(_, _) >> { throw problem }
+    when:
+      authenticator.authenticate(token(), listTokens, 'GET', null, true)
+    then:
+      thrown(problem.class)
+    where:
+      what                    | token                                                              | problem
+      'session'               | { 'ormkorn-session' }                                              | new NullPointerException('juad')
+      'personal access token' | { AccessTokenFormat.INSTANCE.generate(AccessTokenKind.PERSONAL) } | new ClassCastException('tofu')
   }
 }

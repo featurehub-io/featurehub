@@ -200,6 +200,30 @@ class PersonalAccessTokenSpec extends Base2Spec {
       tokens.every { stored(it.id) == null }
   }
 
+  def "a batch size above 1000 is held to 1000, so a delete's IN list stays within every database's limit"() {
+    given: "1,200 tokens that ended long ago, and a clean-up configured for batches of 5,000"
+      def person = personInNoGroup()
+      def longAgo = now.minus(Duration.ofDays(200))
+      def tokens = (1..1200).collect { archiveToken(person, "chago ${it}", longAgo, false) }
+      db.saveAll(tokens)
+      def batches = []
+      def counting = [deleteEndedBefore: { Instant before, int limit ->
+        def n = api.deleteEndedBefore(before, limit)
+        batches << [limit, n]
+        return n
+      }] as PersonalAccessTokenApi
+      def cleanup = new PersonalAccessTokenCleanup(counting)
+      cleanup.clock = Clock.fixed(now, ZoneOffset.UTC)
+      cleanup.batchSize = 5000
+    when:
+      cleanup.cleanUp()
+    then:
+      batches.every { it[0] <= 1000 && it[1] <= 1000 }
+      tokens.every { stored(it.id) == null }
+    and: "the api holds a caller to it too"
+      api.deleteEndedBefore(now, 5000) <= 1000
+  }
+
   def "a clean-up that fails, even with an Error, doesn't throw, so the schedule keeps running"() {
     given:
       def failing = [deleteEndedBefore: { Instant before, int limit -> throw new StackOverflowError("tofu") }] as PersonalAccessTokenApi

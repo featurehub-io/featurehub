@@ -74,6 +74,8 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
     // a year, and a day of slack so a date picked a year ahead in another time zone isn't refused
     val maximumLifetime: Duration = Duration.ofDays(366)
     const val MAX_NAME_LENGTH = 100
+    /** the most ids in one delete's IN list: Oracle allows 1000 */
+    const val MAX_DELETE_BATCH = 1000
     private val ownerTypes = listOf(PersonType.PERSON, PersonType.SERVICEACCOUNT)
   }
 
@@ -269,7 +271,7 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
         .whenRevoked.lt(before)
         .whenExpires.lt(before)
       .endOr()
-      .setMaxRows(limit.coerceAtLeast(1))
+      .setMaxRows(limit.coerceIn(1, MAX_DELETE_BATCH))
       .findIds<UUID>()
 
     if (ids.isEmpty()) return 0

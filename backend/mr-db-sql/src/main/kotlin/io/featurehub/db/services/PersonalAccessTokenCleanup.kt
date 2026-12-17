@@ -34,7 +34,10 @@ class PersonalAccessTokenCleanup @Inject constructor(
   @ConfigKey("mr.pat.cleanup-interval-hours")
   var intervalHours: Long? = 6
 
-  /** the most tokens deleted by one statement; a run deletes batches until one comes back short */
+  /**
+   * the most tokens deleted by one statement; a run deletes batches until one comes back short. At most 1000, as the
+   * ids go in an IN list, which Oracle limits to 1000 items
+   */
   @ConfigKey("mr.pat.cleanup-batch-size")
   var batchSize: Int? = 1000
 
@@ -75,7 +78,7 @@ class PersonalAccessTokenCleanup @Inject constructor(
     if (days <= 0) return 0
 
     val before = clock.instant().minus(Duration.ofDays(days.toLong()))
-    val limit = (batchSize ?: 1000).coerceAtLeast(1)
+    val limit = (batchSize ?: 1000).coerceIn(1, PersonalAccessTokenSqlApi.MAX_DELETE_BATCH)
     var deleted = 0
 
     return try {
