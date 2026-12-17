@@ -198,7 +198,8 @@ class PersonalAccessTokenSpec extends Base2Spec {
       'read features feature-values' | PersonalAccessTokenScope.READ
       'FULL group-members'           | PersonalAccessTokenScope.FULL
       'keep-silent'                  | PersonalAccessTokenScope.READ
-      ''                             | PersonalAccessTokenScope.READ
+      'read\tfull'                  | PersonalAccessTokenScope.FULL
+      '  full\n'                    | PersonalAccessTokenScope.FULL
       'read,full'                    | PersonalAccessTokenScope.READ
   }
 
