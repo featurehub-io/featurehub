@@ -26,7 +26,8 @@ import java.util.jar.JarFile
  * overridden method. So it also walks the Jersey resource model of every resource class on MR's classpath: each method
  * MR authenticates must be a generated delegator's (whose markers come from the spec), or be on the file's
  * "hand-written" list with its markers, which is how a hand-written resource, or one that subclasses a delegator, gets
- * reviewed.
+ * reviewed. The walk includes static nested resource classes, and follows sub-resource locators to the class they
+ * return (as declared: a locator returning Object or an interface can't be followed, so it needs its own review).
  */
 class TokenScopeCoverageSpec extends Specification {
   static List<Class<?>> delegators() {
@@ -75,25 +76,53 @@ class TokenScopeCoverageSpec extends Specification {
     }
 
     def loader = TokenScopeCoverageSpec.classLoader
-    return names.findAll { !it.contains('$') }.unique().collect { name ->
+    return names.unique().collect { name ->
       try {
         Class.forName((name - '.class').replace('/', '.'), false, loader)
       } catch (Throwable ignored) {
         null // a class whose dependencies MR doesn't have can't be one of its resources
       }
-    }.findAll { it != null && !it.isInterface() && !Modifier.isAbstract(it.modifiers) && Resource.getPath(it) != null }
+    }.findAll { Class<?> c -> c != null && !c.getName().contains('Spec$') && isResourceClass(c) } // not a spec's fixtures
   }
 
-  /** the methods Jersey invokes for the resource classes, as the auth listener sees them */
-  static List<Method> handlingMethods() {
+  /** a class Jersey could register: concrete, top level or static nested, and with @Path */
+  static boolean isResourceClass(Class<?> c) {
+    try {
+      return !c.isInterface() && !Modifier.isAbstract(c.getModifiers()) && !c.isAnonymousClass() && !c.isLocalClass() &&
+        (c.getEnclosingClass() == null || Modifier.isStatic(c.getModifiers())) && Resource.getPath(c) != null
+    } catch (Throwable ignored) {
+      return false // its annotations need a class MR doesn't have, so MR can't register it either
+    }
+  }
+
+  /**
+   * the methods Jersey invokes for [classes], as the auth listener sees them, following sub-resource locators to the
+   * classes they return
+   */
+  static List<Method> handlingMethods(List<Class<?>> classes = resourceClasses()) {
     def methods = []
+    def seen = [] as Set
     def walk
     walk = { Resource resource ->
       resource.resourceMethods.each { methods << it.invocable.handlingMethod }
+      if (resource.resourceLocator != null) {
+        Class<?> target = resource.resourceLocator.invocable.handlingMethod.returnType
+        if (seen.add(target)) {
+          walk(Resource.builder(target).build())
+        }
+      }
       resource.childResources.each { walk(it) }
     }
-    resourceClasses().each { walk(Resource.from(it)) }
+    classes.each { if (seen.add(it)) walk(Resource.from(it)) }
     return methods.unique()
+  }
+
+  /** the authenticated methods among [methods] that aren't the generated delegators', as the hand-written list has them */
+  static List<String> handWritten(List<Method> methods) {
+    def generated = delegators() as Set
+    return methods.findAll { authenticated(it) && !generated.contains(it.declaringClass) }
+      .collect { "hand-written ${it.declaringClass.getSimpleName()}.${it.name}${markers(it)}".toString() }
+      .sort()
   }
 
   static boolean authenticated(Method m) {
@@ -112,7 +141,7 @@ class TokenScopeCoverageSpec extends Specification {
   }
 
   static String describe(Method m) {
-    return "${m.declaringClass.simpleName - 'Delegator'}.${m.name}"
+    return "${m.declaringClass.getSimpleName() - 'Delegator'}.${m.name}"
   }
 
   /** the JAX-RS method annotations are on the generated service interface the delegator implements */
@@ -164,13 +193,8 @@ class TokenScopeCoverageSpec extends Specification {
   }
 
   def "every method MR authenticates is a generated operation, or a reviewed hand-written one"() {
-    given:
-      def generated = delegators() as Set
-      def authenticatedMethods = handlingMethods().findAll { authenticated(it) }
     when:
-      def handWritten = authenticatedMethods.findAll { !generated.contains(it.declaringClass) }
-        .collect { "hand-written ${it.declaringClass.simpleName}.${it.name}${markers(it)}".toString() }
-        .sort()
+      def handWritten = handWritten(handlingMethods())
       if (handWritten != reviewed('hand-written ')) {
         println "actual hand-written authenticated methods:\n" + handWritten.join('\n')
       }
@@ -186,5 +210,30 @@ class TokenScopeCoverageSpec extends Specification {
     expect: "the resource model hands each one to the delegator's method itself"
       !operations.isEmpty()
       handlingMethods().findAll { operations.contains(it) } as Set == operations
+  }
+
+  // not public resources of MR: fixtures for the walk
+  @jakarta.ws.rs.Path("/kwong-pastry")
+  static class PastryResource {
+    @jakarta.ws.rs.POST
+    String order(String order, @jakarta.ws.rs.core.Context jakarta.ws.rs.core.SecurityContext ctx) { return order }
+
+    @jakarta.ws.rs.Path("branches/{name}")
+    Branch branch() { return new Branch() }
+  }
+
+  /** returned by a locator, so it has no @Path of its own */
+  static class Branch {
+    @jakarta.ws.rs.DELETE
+    void close(@jakarta.ws.rs.core.Context jakarta.ws.rs.core.SecurityContext ctx) {}
+  }
+
+  def "a static nested resource, and the class a locator returns, are walked and need review"() {
+    expect: "the nested resource is found on the classpath"
+      isResourceClass(PastryResource)
+      !isResourceClass(Branch)
+    and: "both authenticated methods turn up as hand-written, so an unreviewed one fails the comparison above"
+      handWritten(handlingMethods([PastryResource])) ==
+        ['hand-written Branch.close', 'hand-written PastryResource.order']
   }
 }
