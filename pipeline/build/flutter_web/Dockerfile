@@ -35,7 +35,6 @@ RUN flutter precache --web
 
 # Perform a doctor run.
 RUN flutter doctor -v
-ENV PATH=$PATH:/flutter/bin/cache/dart-sdk/bin:/flutter/bin
 
 COPY build.sh /opt/app/build.sh
 RUN chmod ugo+x /opt/app/build.sh

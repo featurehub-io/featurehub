@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds the image for linux/amd64 and linux/arm64, so it runs natively on both (Apple silicon included).
 # With no argument it loads both into the local image store (Docker Desktop's containerd store is needed for that).
-# "sh make-image.sh --push" builds and pushes both tags as multi-arch images instead.
+# "sh make-image.sh --push" builds and pushes both tags as multi-arch images instead: that needs the containerd store
+# too, or a docker-container builder (see README.md).
 VERSION=1.15
 OUTPUT=--load
 if [ "$1" = "--push" ]; then
