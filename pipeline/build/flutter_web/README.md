@@ -55,8 +55,14 @@ sh make-image.sh          # builds both architectures and loads them locally
 sh make-image.sh --push   # builds both architectures and pushes both tags
 ```
 
-`make-image.sh` uses `docker buildx` for both platforms at once. Loading a multi-arch image locally needs Docker
-Desktop's containerd image store; pushing doesn't.
+`make-image.sh` uses `docker buildx` for both platforms at once. Docker's default builder can only do that with
+Docker Desktop's containerd image store turned on, for loading and pushing alike. Without it, push through a
+`docker-container` builder instead, which can push a multi-arch image but not load one:
+
+```sh
+docker buildx create --name multiarch --driver docker-container --use
+sh make-image.sh --push
+```
 
 To upgrade Flutter, change `FLUTTER_VERSION` in the `Dockerfile`, bump `VERSION` in `make-image.sh`, and update the
 tag in `admin-frontend/build-frontend.sh`.
