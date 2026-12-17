@@ -74,7 +74,7 @@ class AuthenticatedResourcesSpec extends Specification {
   static boolean isResource(Class<?> c) {
     try {
       return !c.isInterface() && !Modifier.isAbstract(c.getModifiers()) && Resource.getPath(c) != null &&
-        !c.name.contains('.test.') && !c.simpleName.endsWith('Spec')
+        !c.getName().contains('.test.') && !c.getSimpleName().endsWith('Spec')
     } catch (Throwable ignored) {
       return false // its annotations need a class MR doesn't have, so MR can't register it either
     }
@@ -107,7 +107,7 @@ class AuthenticatedResourcesSpec extends Specification {
   }
 
   static String describe(Method m) {
-    return "${m.declaringClass.name}.${m.name}"
+    return "${m.declaringClass.getName()}.${m.name}"
   }
 
   static List<String> reviewed(String kind) {
