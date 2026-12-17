@@ -9,6 +9,7 @@ import io.featurehub.lifecycle.LifecycleStarted
 import jakarta.inject.Inject
 import jakarta.ws.rs.core.Feature
 import jakarta.ws.rs.core.FeatureContext
+import io.featurehub.metrics.MetricsCollector
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.time.Clock
@@ -33,6 +34,10 @@ class PersonalAccessTokenCleanup @Inject constructor(
   @ConfigKey("mr.pat.cleanup-interval-hours")
   var intervalHours: Long? = 6
 
+  /** the most tokens deleted by one statement; a run deletes batches until one comes back short */
+  @ConfigKey("mr.pat.cleanup-batch-size")
+  var batchSize: Int? = 1000
+
   var clock: Clock = Clock.systemUTC()
 
   private var executor: ScheduledExecutorService? = null
@@ -43,6 +48,7 @@ class PersonalAccessTokenCleanup @Inject constructor(
 
   companion object {
     private val log: Logger = LoggerFactory.getLogger(PersonalAccessTokenCleanup::class.java)
+    private val failures = MetricsCollector.counter("mr_pat_cleanup_failures", "Personal access token clean-up runs that failed")
   }
 
   override fun started() {
@@ -68,12 +74,22 @@ class PersonalAccessTokenCleanup @Inject constructor(
     val days = retainDays ?: 0
     if (days <= 0) return 0
 
+    val before = clock.instant().minus(Duration.ofDays(days.toLong()))
+    val limit = (batchSize ?: 1000).coerceAtLeast(1)
+    var deleted = 0
+
     return try {
-      tokenApi.deleteEndedBefore(clock.instant().minus(Duration.ofDays(days.toLong())))
-    } catch (e: Exception) {
-      // a failed run is tried again at the next interval; it must not stop the schedule
-      log.error("personal access token: clean-up failed", e)
-      0
+      do {
+        val batch = tokenApi.deleteEndedBefore(before, limit)
+        deleted += batch
+      } while (batch >= limit)
+      deleted
+    } catch (e: Throwable) {
+      // a failed run is tried again at the next interval. Anything thrown out of a scheduled task silently cancels
+      // every later run, so nothing may escape, not even an Error
+      failures.inc()
+      log.error("personal access token: clean-up failed after deleting {}", deleted, e)
+      deleted
     }
   }
 

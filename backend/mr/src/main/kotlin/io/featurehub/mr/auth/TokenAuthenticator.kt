@@ -9,6 +9,8 @@ import io.featurehub.mr.api.ReadScope
 import io.featurehub.mr.api.SessionOnly
 import io.featurehub.mr.api.TokenScope
 import jakarta.inject.Inject
+import jakarta.ws.rs.WebApplicationException
+import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
 import org.slf4j.Logger
@@ -87,6 +89,14 @@ class TokenAuthenticator @Inject constructor(
 
     private fun turnedOff(): Response = unauthorized("personal access tokens are turned off for this organisation")
 
+    /** how many seconds a client is asked to wait when a token can't be checked */
+    const val retryAfterSeconds = 5
+
+    fun unavailable(): Response =
+      Response.status(Response.Status.SERVICE_UNAVAILABLE).type(MediaType.TEXT_PLAIN_TYPE)
+        .header(HttpHeaders.RETRY_AFTER, retryAfterSeconds)
+        .entity("authentication is unavailable, please try again shortly").build()
+
     fun forbidden(message: String): Response =
       Response.status(Response.Status.FORBIDDEN).type(MediaType.TEXT_PLAIN_TYPE).entity(message).build()
   }
@@ -121,10 +131,20 @@ class TokenAuthenticator @Inject constructor(
 
     val rules = rules.computeIfAbsent(operation) { OperationRules(it) }
 
-    return when (kind) {
-      null -> session(bearerToken, rules, enforcePasswordReset)
-      AccessTokenKind.PERSONAL -> personalAccessToken(bearerToken, rules, httpMethod, ipAddress, organisationId)
-      else -> TokenDecision.Rejected(unauthorized())
+    return try {
+      when (kind) {
+        null -> session(bearerToken, rules, enforcePasswordReset)
+        AccessTokenKind.PERSONAL -> personalAccessToken(bearerToken, rules, httpMethod, ipAddress, organisationId)
+        else -> TokenDecision.Rejected(unauthorized())
+      }
+    } catch (e: WebApplicationException) {
+      throw e
+    } catch (e: RuntimeException) {
+      // the database (or whatever holds the sessions) failed, so we can't tell whether the token is good. That is
+      // never a 401 or 403, which tell a client its token is bad and it should log in again or give up: a 503 with
+      // Retry-After says try again shortly
+      log.error("authentication: could not check a token, answering 503", e)
+      TokenDecision.Rejected(unavailable())
     }
   }
 

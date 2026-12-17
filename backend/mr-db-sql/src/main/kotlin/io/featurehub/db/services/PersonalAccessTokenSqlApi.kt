@@ -261,13 +261,20 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
     return count
   }
 
-  override fun deleteEndedBefore(before: Instant): Int {
-    val count = QDbPersonalAccessToken()
+  override fun deleteEndedBefore(before: Instant, limit: Int): Int {
+    // not every database can limit a delete, so the ids are found first
+    val ids = QDbPersonalAccessToken()
+      .select(QDbPersonalAccessToken.Alias.id)
       .or()
         .whenRevoked.lt(before)
         .whenExpires.lt(before)
       .endOr()
-      .delete()
+      .setMaxRows(limit.coerceAtLeast(1))
+      .findIds<UUID>()
+
+    if (ids.isEmpty()) return 0
+
+    val count = QDbPersonalAccessToken().id.`in`(ids).delete()
 
     if (count > 0) {
       log.info("personal access token: deleted {} tokens that expired or were revoked before {}", count, before)
