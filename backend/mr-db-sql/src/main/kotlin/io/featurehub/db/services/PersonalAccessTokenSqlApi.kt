@@ -8,6 +8,7 @@ import io.featurehub.db.api.ActivePersonalAccessToken
 import io.featurehub.db.api.PersonalAccessTokenApi
 import io.featurehub.db.api.tokens.AccessTokenFormat
 import io.featurehub.db.api.tokens.AccessTokenKind
+import io.featurehub.db.api.tokens.TokenScopes
 import io.featurehub.db.model.DbOrganization
 import io.featurehub.db.model.DbPersonalAccessToken
 import io.featurehub.db.model.query.QDbGroupMember
@@ -173,7 +174,7 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
       this.name = name
       tokenHash = AccessTokenFormat.hash(token)
       tokenHint = AccessTokenFormat.hint(token)
-      this.scope = scope
+      scopes = TokenScopes.format(scope)
       whenExpires = expires
     }
     dbToken.save()
@@ -278,12 +279,12 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
     recordUse(found, ipAddress, now)
 
     val owner = found.person
-    val orgId = found.organization?.id
+    val orgId = found.organization.id
 
     return ActivePersonalAccessToken(
       id = found.id,
       name = found.name,
-      scope = found.scope,
+      scope = TokenScopes.toApi(found.scopes),
       person = Person()
         .id(PersonId().id(owner.id))
         .email(owner.email)
@@ -292,7 +293,7 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
         .passwordRequiresReset(owner.isPasswordRequiresReset),
       organisationId = orgId,
       whenExpires = found.whenExpires,
-      ownerInAnyGroup = orgId != null && inAnyGroup(owner.id, orgId),
+      ownerInAnyGroup = inAnyGroup(owner.id, orgId),
     )
   }
 
@@ -366,7 +367,7 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
       .id(token.id)
       .name(token.name)
       .hint(token.tokenHint)
-      .scope(token.scope)
+      .scope(TokenScopes.toApi(token.scopes))
       .whenCreated((token.whenCreated ?: clock.instant()).atOffset(ZoneOffset.UTC))
       .whenExpires(token.whenExpires.atOffset(ZoneOffset.UTC))
       .whenLastUsed(toOffset(token.whenLastUsed))

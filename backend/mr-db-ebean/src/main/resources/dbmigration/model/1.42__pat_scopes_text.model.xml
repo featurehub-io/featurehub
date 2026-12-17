@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<migration xmlns="http://ebean-orm.github.io/xml/ns/dbmigration">
+    <!-- a token's scopes become plain text with no constraint on the values (1.42__pat_scopes_text.sql copies them from
+         scope, which goes), and a token always belongs to an organisation -->
+    <changeSet type="apply">
+        <alterColumn columnName="fk_organization" tableName="fh_personal_access_token" currentType="uuid" notnull="true" currentNotnull="false"/>
+        <addColumn tableName="fh_personal_access_token">
+            <column name="scopes" type="varchar(500)" notnull="true"/>
+        </addColumn>
+        <dropColumn columnName="scope" tableName="fh_personal_access_token"/>
+    </changeSet>
+</migration>

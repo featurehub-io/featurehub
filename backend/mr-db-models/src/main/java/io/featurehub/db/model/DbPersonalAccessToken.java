@@ -4,11 +4,8 @@ import io.ebean.Model;
 import io.ebean.annotation.DbDefault;
 import io.ebean.annotation.Index;
 import io.ebean.annotation.WhenCreated;
-import io.featurehub.mr.model.PersonalAccessTokenScope;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -38,9 +35,9 @@ public class DbPersonalAccessToken extends Model {
   @Column(name = "fk_person", nullable = false)
   private DbPerson person;
 
-  @ManyToOne
+  @ManyToOne(optional = false)
   @JoinColumn(name = "fk_organization")
-  @Column(name = "fk_organization")
+  @Column(name = "fk_organization", nullable = false)
   private DbOrganization organization;
 
   @Column(name = "name", nullable = false, length = 100)
@@ -52,9 +49,12 @@ public class DbPersonalAccessToken extends Model {
   @Column(name = "token_hint", nullable = false, length = 12)
   private String tokenHint;
 
-  @Enumerated(EnumType.STRING)
-  @Column(name = "scope", nullable = false, length = 10)
-  private PersonalAccessTokenScope scope;
+  /**
+   * The token's scopes: names separated by spaces, as OAuth writes them (`read`, `full`). Plain text, never an enum,
+   * so the database has no constraint on the values and a new scope needs no migration.
+   */
+  @Column(name = "scopes", nullable = false, length = 500)
+  private String scopes;
 
   /**
    * An admin service account token from before personal access tokens, moved here. It has no prefix or checksum.
@@ -101,11 +101,11 @@ public class DbPersonalAccessToken extends Model {
     this.person = person;
   }
 
-  public @Nullable DbOrganization getOrganization() {
+  public @NotNull DbOrganization getOrganization() {
     return organization;
   }
 
-  public void setOrganization(@Nullable DbOrganization organization) {
+  public void setOrganization(@NotNull DbOrganization organization) {
     this.organization = organization;
   }
 
@@ -133,12 +133,12 @@ public class DbPersonalAccessToken extends Model {
     this.tokenHint = tokenHint;
   }
 
-  public @NotNull PersonalAccessTokenScope getScope() {
-    return scope;
+  public @NotNull String getScopes() {
+    return scopes;
   }
 
-  public void setScope(@NotNull PersonalAccessTokenScope scope) {
-    this.scope = scope;
+  public void setScopes(@NotNull String scopes) {
+    this.scopes = scopes;
   }
 
   public boolean isLegacy() {
