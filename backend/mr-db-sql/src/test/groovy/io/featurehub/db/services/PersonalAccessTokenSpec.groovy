@@ -14,6 +14,8 @@ import io.featurehub.mr.model.PersonalAccessTokenScope
 import io.featurehub.mr.model.UpdatedSystemConfig
 import io.featurehub.systemcfg.PersonalAccessTokenConfig
 
+import spock.lang.Unroll
+
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -131,7 +133,7 @@ class PersonalAccessTokenSpec extends Base2Spec {
       def value = AccessTokenFormat.INSTANCE.generate(AccessTokenKind.PERSONAL)
       token.tokenHash = AccessTokenFormat.INSTANCE.hash(value)
       token.tokenHint = AccessTokenFormat.INSTANCE.hint(value)
-      token.scope = PersonalAccessTokenScope.FULL
+      token.scopes = 'full'
       token.whenExpires = now.plus(Duration.ofDays(1))
       db.save(token)
     when:
@@ -154,6 +156,10 @@ class PersonalAccessTokenSpec extends Base2Spec {
   }
 
   private DbPersonalAccessToken archiveToken(DbPerson person, String name, Instant expires) {
+    return archiveToken(person, name, expires, 'full').row
+  }
+
+  private Map archiveToken(DbPerson person, String name, Instant expires, String scopes) {
     def token = new DbPersonalAccessToken()
     token.id = UUID.randomUUID()
     token.person = person
@@ -162,10 +168,37 @@ class PersonalAccessTokenSpec extends Base2Spec {
     def value = AccessTokenFormat.INSTANCE.generate(AccessTokenKind.PERSONAL)
     token.tokenHash = AccessTokenFormat.INSTANCE.hash(value)
     token.tokenHint = AccessTokenFormat.INSTANCE.hint(value)
-    token.scope = PersonalAccessTokenScope.FULL
+    token.scopes = scopes
     token.whenExpires = expires
     db.save(token)
-    return token
+    return [row: token, value: value]
+  }
+
+  def "a token's scopes are stored as plain lower-case text"() {
+    when:
+      def read = api.create(superuser, "omu read", PersonalAccessTokenScope.READ, null)
+      def full = api.create(superuser, "omu full", PersonalAccessTokenScope.FULL, null)
+    then:
+      stored(read.id).scopes == 'read'
+      stored(full.id).scopes == 'full'
+      api.findActive(full.token, null).scope == PersonalAccessTokenScope.FULL
+  }
+
+  @Unroll
+  def "a token stored with scopes '#scopes' is #expected, ignoring any scope this version doesn't know"() {
+    given: "a token written by a later version, or by hand"
+      def token = archiveToken(dbSuperPerson, "always wonder ${ranName()}", now.plus(Duration.ofDays(1)), scopes)
+    expect:
+      api.findActive(token.value, null).scope == expected
+      api.list(superuser, null, false).find { it.id == token.row.id }.scope == expected
+    where:
+      scopes                         | expected
+      'read'                         | PersonalAccessTokenScope.READ
+      'full'                         | PersonalAccessTokenScope.FULL
+      'read features feature-values' | PersonalAccessTokenScope.READ
+      'FULL group-members'           | PersonalAccessTokenScope.FULL
+      'keep-silent'                  | PersonalAccessTokenScope.READ
+      ''                             | PersonalAccessTokenScope.READ
   }
 
   def "a token owned by an SDK service account is never found"() {
@@ -179,7 +212,7 @@ class PersonalAccessTokenSpec extends Base2Spec {
       def value = AccessTokenFormat.INSTANCE.generate(AccessTokenKind.PERSONAL)
       token.tokenHash = AccessTokenFormat.INSTANCE.hash(value)
       token.tokenHint = AccessTokenFormat.INSTANCE.hint(value)
-      token.scope = PersonalAccessTokenScope.FULL
+      token.scopes = 'full'
       token.whenExpires = now.plus(Duration.ofDays(1))
       db.save(token)
     expect:
