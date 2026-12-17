@@ -199,6 +199,7 @@ class PersonalAccessTokenSpec extends Base2Spec {
       'FULL group-members'           | PersonalAccessTokenScope.FULL
       'keep-silent'                  | PersonalAccessTokenScope.READ
       ''                             | PersonalAccessTokenScope.READ
+      'read,full'                    | PersonalAccessTokenScope.READ
   }
 
   def "a token owned by an SDK service account is never found"() {

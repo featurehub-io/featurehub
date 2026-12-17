@@ -21,7 +21,7 @@ object TokenScopes {
 
   /** the known scopes in a stored value. Every token may read, so `read` is always there */
   fun parse(stored: String?): Set<String> =
-    (stored ?: "").split(' ', '\t', ',').map { it.trim().lowercase() }.filter { it in known }.toSet() + READ
+    (stored ?: "").split(' ').map { it.trim().lowercase() }.filter { it in known }.toSet() + READ
 
   /**
    * The scope a stored value gives the token, as the API describes it today: full only when it says so. A value
