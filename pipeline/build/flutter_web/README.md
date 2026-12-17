@@ -13,9 +13,12 @@ To run FeatureHub, see the documentation at **https://docs.featurehub.io**.
 
 ## Contents
 
+Image `1.15` and later are multi-arch: `linux/amd64` and `linux/arm64`, so the image runs natively on Apple silicon
+and other arm64 machines.
+
 - Debian (`trixie`) with `git`, `curl`, `wget`, `unzip` and `lcov`
 - the **Flutter SDK** (pinned by the `FLUTTER_VERSION` build argument: `3.50.3` in image `1.15`) at `/opt/flutter`, with
-  web support enabled, artifacts precached, and analytics turned off
+  only web support enabled, the web artifacts precached, and analytics turned off
 - the Dart SDK bundled with Flutter, on the `PATH`
 
 ## Usage
@@ -48,9 +51,12 @@ The source is in [`pipeline/build/flutter_web`](https://github.com/featurehub-io
 
 ```sh
 cd pipeline/build/flutter_web
-sh make-image.sh
-docker push featurehub/flutter_web:<version>
+sh make-image.sh          # builds both architectures and loads them locally
+sh make-image.sh --push   # builds both architectures and pushes both tags
 ```
+
+`make-image.sh` uses `docker buildx` for both platforms at once. Loading a multi-arch image locally needs Docker
+Desktop's containerd image store; pushing doesn't.
 
 To upgrade Flutter, change `FLUTTER_VERSION` in the `Dockerfile`, bump `VERSION` in `make-image.sh`, and update the
 tag in `admin-frontend/build-frontend.sh`.

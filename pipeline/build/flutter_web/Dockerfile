@@ -1,7 +1,5 @@
 FROM debian:trixie
 
-ENV FLUTTER_VERSION="master"
-
 # image mostly inspired from https://github.com/GoogleCloudPlatform/cloud-builders-community/blob/770e0e9/flutter/Dockerfile
 
 LABEL io.featurehub.flutter.name="debian linux image for Flutter web" \
@@ -12,14 +10,14 @@ LABEL io.featurehub.flutter.name="debian linux image for Flutter web" \
 WORKDIR /
 
 RUN apt-get update -y && apt-get upgrade -y
+# Only what a web build needs: nothing here is for Android or the Linux desktop, so the image builds for arm64 as well
+# as amd64 (lib32stdc++6, for the 32-bit Android SDK tools, exists only for amd64).
 RUN apt-get install -y \
   git \
   wget \
   curl \
   unzip \
-  lcov \
-  lib32stdc++6 \
-  libglu1-mesa
+  lcov
 
 ARG cachebust=1
 # Install Flutter.
@@ -29,19 +27,15 @@ ARG FLUTTER_VERSION=3.50.3
 RUN git clone --depth=1 --single-branch --branch $FLUTTER_VERSION https://github.com/flutter/flutter "${FLUTTER_ROOT}"
 ENV PATH="${FLUTTER_ROOT}/bin:${PATH}"
 
-# reset to known point as docker image is always 0.0, this is a stable version for us. Disable analytics and crash reporting on the builder.
-RUN cd $FLUTTER && flutter precache
-RUN flutter config  --no-analytics --enable-web
-
-# Perform an artifact precache so that no extra assets need to be downloaded on demand.
-RUN flutter precache
-
-# Accept licenses.
-RUN yes "y" | flutter doctor --android-licenses
+# Disable analytics and crash reporting on the builder, and turn off the platforms a web build doesn't use, so that
+# precache downloads only the web artifacts (and the Dart SDK and host tools every build needs).
+RUN flutter config --no-analytics --enable-web --no-enable-android --no-enable-ios --no-enable-linux-desktop \
+  --no-enable-macos-desktop --no-enable-windows-desktop --no-enable-fuchsia
+RUN flutter precache --web
 
 # Perform a doctor run.
 RUN flutter doctor -v
-ENV PATH $PATH:/flutter/bin/cache/dart-sdk/bin:/flutter/bin
+ENV PATH=$PATH:/flutter/bin/cache/dart-sdk/bin:/flutter/bin
 
 COPY build.sh /opt/app/build.sh
 RUN chmod ugo+x /opt/app/build.sh

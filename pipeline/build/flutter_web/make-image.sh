@@ -1,5 +1,12 @@
 #!/bin/sh
+# Builds the image for linux/amd64 and linux/arm64, so it runs natively on both (Apple silicon included).
+# With no argument it loads both into the local image store (Docker Desktop's containerd store is needed for that).
+# "sh make-image.sh --push" builds and pushes both tags as multi-arch images instead.
 VERSION=1.15
-docker build -t featurehub/flutter_web:${VERSION} .
-docker tag featurehub/flutter_web:${VERSION} us-central1-docker.pkg.dev/demohub-283022/demohub/build-images/flutter-build:${VERSION}
-
+OUTPUT=--load
+if [ "$1" = "--push" ]; then
+  OUTPUT=--push
+fi
+docker buildx build --platform linux/amd64,linux/arm64 $OUTPUT \
+  -t featurehub/flutter_web:${VERSION} \
+  -t us-central1-docker.pkg.dev/demohub-283022/demohub/build-images/flutter-build:${VERSION} .
