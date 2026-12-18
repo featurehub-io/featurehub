@@ -66,9 +66,10 @@ fun interface EndpointGate {
  * What can be decided without looking the token up is decided first, so a refused request costs little: the
  * endpoint's [EndpointGate], then the token's form, then (when the endpoint knows its organisation) whether personal
  * access tokens are turned on and not blocked there, then the token's own request limit. The block list is in memory;
- * the on/off switch is read from the database at most once per organisation per cache period, then cached. A block
- * found this way is answered 403 before the lookup, so it tells any well-formed token that the organisation is
- * blocked, as the 401 for tokens being turned off tells it they are off; neither says anything about the token.
+ * the on/off switch is read from the database on a cache miss, then cached for the cache period (requests that miss
+ * at the same moment each read it, as a miss isn't shared). A block found this way is answered 403 before the
+ * lookup, so it tells any well-formed token that the organisation is blocked, as the 401 for tokens being turned off
+ * tells it they are off; neither says anything about the token.
  *
  * The organisation's request limit is charged last, once the token is known to be one of its own, so made up tokens
  * can't use up a real organisation's limit. That means an organisation over its limit still costs a lookup for each

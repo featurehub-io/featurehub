@@ -110,10 +110,15 @@ class PersonalAccessTokenSpec extends Base2Spec {
       db.save(group)
       def inArchived = tokenValue(archivedOnly, "fwend")
       api.findActive(inGroup.token, null) // records the use, so the timed check below makes no update
-    when:
+    when: "capture is stopped even if the lookup throws, as it is global and would go on recording the later tests' SQL"
+      def foundInGroup
+      List<String> sql
       LoggedSql.start()
-      def foundInGroup = api.findActive(inGroup.token, null)
-      def sql = LoggedSql.stop()
+      try {
+        foundInGroup = api.findActive(inGroup.token, null)
+      } finally {
+        sql = LoggedSql.stop()
+      }
     then:
       sql.findAll { it.trim().toLowerCase().startsWith('select') || it.toLowerCase().contains('select ') }.size() == 1
       foundInGroup.ownerInAnyGroup
