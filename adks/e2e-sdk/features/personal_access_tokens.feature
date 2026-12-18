@@ -43,7 +43,7 @@ Feature: People can call the admin API with personal access tokens
     And I create a personal access token "sethratanapong" with the scopes "features feature-values"
     When the organisation only allows tokens with the scopes "features feature-values"
     Then the token scopes offered allow only "features feature-values"
-    And the personal access token "kornaphat" is refused as unauthorised
+    And the personal access token "kornaphat" is refused as holding scopes the organisation doesn't allow
     And the personal access token "sethratanapong" can list portfolios
     And I cannot create a full access personal access token called "chago" because the organisation doesn't allow it
     When the organisation allows every token scope

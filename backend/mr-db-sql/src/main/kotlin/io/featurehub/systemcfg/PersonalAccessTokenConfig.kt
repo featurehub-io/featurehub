@@ -93,7 +93,9 @@ class PersonalAccessTokenConfig @Inject constructor(
       ValidSystemConfig(
         cfg_allowed_scopes,
         "The scopes people's personal access tokens may hold: " + TokenScopes.known.joinToString(", ") + ". read is " +
-          "always allowed. A token holding a scope that is taken away stops working until it is allowed again.",
+          "always allowed. A token holding a scope that is taken away stops working until it is allowed again. full " +
+          "covers every other scope, so while full is allowed a full token can still do what a scope left out " +
+          "allows: take full away too to stop that.",
         false,
         stringListRef,
         false, TokenScopes.known.toList()

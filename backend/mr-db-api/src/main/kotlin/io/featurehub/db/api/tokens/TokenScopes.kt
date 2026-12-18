@@ -33,9 +33,14 @@ object TokenScopes {
   /** the scopes this version knows. Anything else in a stored value is ignored, so a token can never gain by it */
   val known: Set<String> = descriptions.keys
 
+  // requested names, trimmed and lower-cased, leaving out blank and null entries (a client sending `["read", ""]` or
+  // a null in the list means nothing by them)
+  private fun names(requested: Collection<String?>): Set<String> =
+    requested.mapNotNull { it?.trim()?.lowercase()?.takeIf { name -> name.isNotEmpty() } }.toSet()
+
   /** the stored form of a set of scopes, in the order they are offered, always with `read` */
-  fun format(scopes: Collection<String>): String {
-    val held = scopes.map { it.trim().lowercase() }.toSet() + READ
+  fun format(scopes: Collection<String?>): String {
+    val held = names(scopes) + READ
     return known.filter { it in held }.joinToString(" ")
   }
 
@@ -51,8 +56,7 @@ object TokenScopes {
     (stored ?: "").split(whitespace).map { it.lowercase() }.filter { it.isNotEmpty() && it !in known }.toSet()
 
   /** the requested names that aren't scopes this version knows */
-  fun unknownRequested(requested: Collection<String>): Set<String> =
-    requested.map { it.trim().lowercase() }.filter { it !in known }.toSet()
+  fun unknownRequested(requested: Collection<String?>): Set<String> = names(requested).filter { it !in known }.toSet()
 
   /** the scopes, in offered order, as the API returns them */
   fun ordered(scopes: Set<String>): List<String> = known.filter { it in scopes }
@@ -61,8 +65,8 @@ object TokenScopes {
    * The value of the organisation's allowed scopes setting as a set, or every scope when it isn't set. `read` is
    * always allowed: an organisation that wants no tokens turns them off instead.
    */
-  fun allowedFromSetting(names: Collection<String>?): Set<String> =
-    if (names == null) known else (names.map { it.trim().lowercase() }.filter { it in known }.toSet() + READ)
+  fun allowedFromSetting(names: Collection<String?>?): Set<String> =
+    if (names == null) known else (names(names).filter { it in known }.toSet() + READ)
 
   /** the scopes a token holds that the organisation doesn't allow, which suspend it */
   fun disallowed(held: Set<String>, allowed: Set<String>): Set<String> = held - allowed

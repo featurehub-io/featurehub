@@ -191,6 +191,14 @@ class PersonalAccessTokenSpec extends Base2Spec {
       api.findActive(full.token, null).scopes == ['read', 'full'] as Set
   }
 
+  def "blank or null entries in the requested scopes are ignored rather than refused or failing"() {
+    when:
+      def created = api.create(superuser, "tofu", ['features', null, '', '  '], null)
+    then:
+      created.scopes == ['read', 'features']
+      stored(created.id).scopes == 'read features'
+  }
+
   def "an unknown scope can't be given to a token"() {
     when:
       api.create(superuser, "chago", ['read', 'service-accounts'], null)
@@ -488,6 +496,7 @@ class PersonalAccessTokenSpec extends Base2Spec {
     where:
       value                          || accepted
       ['read', 'features']           || true
+      ['read', '', '  ']             || true
       []                             || true
       null                           || true
       ['features', 'service-account'] || false

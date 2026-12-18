@@ -57,11 +57,20 @@ class PersonalAccessTokenResource @Inject constructor(
   ): CreatedPersonalAccessToken {
     requireSession(securityContext)
 
+    // the model starts with an empty list, but a client sending "scopes": null replaces it
+    val scopes: List<String>? = createPersonalAccessToken.scopes
+    if (scopes == null) {
+      throw WebApplicationException(
+        Response.status(Response.Status.BAD_REQUEST).type(MediaType.TEXT_PLAIN_TYPE)
+          .entity("scopes is required: a list of scope names, such as [\"read\"]").build()
+      )
+    }
+
     val created = try {
       personalAccessTokenApi.create(
         authManager.who(securityContext),
         createPersonalAccessToken.name,
-        createPersonalAccessToken.scopes,
+        scopes,
         createPersonalAccessToken.expiresAt?.toInstant()
       )
     } catch (e: PersonalAccessTokenApi.InvalidNameException) {
