@@ -62,6 +62,29 @@ class RateLimiterSpec extends Specification {
       limiter.size() == 1
   }
 
+  def "a request whose bucket is dropped before it is charged charges the bucket that replaced it"() {
+    given: "kwong and orm have used their one request, and a minute later both buckets are full again"
+      def limiter = new RateLimiter(1, 2, Clock.fixed(start, ZoneOffset.UTC))
+      limiter.acquire('kwong')
+      limiter.acquire('orm')
+      limiter.clock = Clock.fixed(start.plusSeconds(60), ZoneOffset.UTC)
+    and: "a request for a new key drops them both between kwong's request finding its bucket and charging it"
+      def raced = false
+      limiter.afterLookup = { key ->
+        if (key == 'kwong' && !raced) {
+          raced = true
+          limiter.acquire('chago')
+        }
+      }
+    when:
+      def first = limiter.acquire('kwong')
+      def second = limiter.acquire('kwong')
+    then:
+      raced
+      first == 0
+      second > 0
+  }
+
   def "a limit of 0 or less is no limit"() {
     expect:
       (1..1000).every { new RateLimiter(0).acquire('juad') == 0 }
