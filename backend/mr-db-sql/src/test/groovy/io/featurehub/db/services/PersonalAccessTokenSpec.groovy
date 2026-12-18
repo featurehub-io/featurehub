@@ -619,6 +619,21 @@ class PersonalAccessTokenSpec extends Base2Spec {
       thrown(PersonalAccessTokenApi.NoGroupsException)
   }
 
+  def "someone whose password an admin has reset can't be given a token until they choose a new one"() {
+    given: "the reset has committed, as it may have between a create's session check and its lock on the owner"
+      def owner = db.find(DbPerson, superuser)
+      owner.passwordRequiresReset = true
+      db.save(owner)
+    when:
+      api.create(superuser, "keep silent", ['read'], null)
+    then:
+      thrown(PersonalAccessTokenApi.PasswordResetPendingException)
+      api.list(superuser, null, true).every { it.name != "keep silent" }
+    cleanup:
+      owner.passwordRequiresReset = false
+      db.save(owner)
+  }
+
   def "the expiry is checked again against the time once the owner's lock is held"() {
     given: "a clock that moves on between the first check and taking the lock"
       def times = [now, now.plusSeconds(5)].iterator()
