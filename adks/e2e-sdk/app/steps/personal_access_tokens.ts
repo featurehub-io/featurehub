@@ -247,10 +247,14 @@ Then('the personal access token {string} can list portfolios', async function (n
   expect(response.status).to.eq(200);
 });
 
-Then(/^the personal access token "([^"]*)" is refused as (unauthorised|turned off)$/, async function (name: string, why: string) {
+Then(/^the personal access token "([^"]*)" is refused as (unauthorised|turned off|holding scopes the organisation doesn't allow)$/, async function (name: string, why: string) {
   const world = this as SdkWorld;
-  await expectStatus(() => new PortfolioServiceApi(tokenConfig(world, name)).findPortfolios(), 401,
-    why === 'turned off' ? 'personal access tokens are turned off' : undefined);
+  const messages: Record<string, string | undefined> = {
+    'turned off': 'personal access tokens are turned off',
+    // suspended, not revoked: a revoked token would be refused without this message
+    "holding scopes the organisation doesn't allow": "this token has scopes this organisation doesn't allow: full",
+  };
+  await expectStatus(() => new PortfolioServiceApi(tokenConfig(world, name)).findPortfolios(), 401, messages[why]);
 });
 
 Then('a well formed personal access token nobody issued is refused', async function () {
@@ -335,6 +339,8 @@ Then('I cannot change the feature flag, as the token is read only', async functi
 Then('I can change the feature flag with this token', async function () {
   const world = this as SdkWorld;
   const value = await world.getFeatureValue();
+  // a new flag starts locked: unlocking it is part of the feature-values scope too
+  value.locked = false;
   value.value = !value.value;
   value.whenUpdated = undefined;
   value.whoUpdated = undefined;

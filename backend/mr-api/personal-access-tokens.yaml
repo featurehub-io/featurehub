@@ -265,7 +265,9 @@ paths:
       tags:
         - PersonalAccessTokenService
       description: "The scopes a personal access token may hold, and whether this organisation allows each one, so a
-        client can offer them without knowing them in advance."
+        client can offer them without knowing them in advance. The setting limits which scopes a token may hold, not
+        what tokens may do: full covers every other scope, so while full is allowed a full token can still do what a
+        scope left out allows."
       operationId: listAccessTokenScopes
       responses:
         200:
