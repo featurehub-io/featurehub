@@ -63,10 +63,17 @@ fun interface EndpointGate {
  * A token that is bad or unknown gets 401. A good token that may not do this gets 403, so a tool can tell the two
  * apart.
  *
- * What can be decided without looking the token up is decided first, so a refused request costs no database work:
- * the endpoint's [EndpointGate], then the token's form, then (when the endpoint knows its organisation) whether
- * personal access tokens are turned on there. An endpoint that knows its organisation only accepts that organisation's
- * tokens: one from another organisation is refused as unknown (401).
+ * What can be decided without looking the token up is decided first, so a refused request costs little: the
+ * endpoint's [EndpointGate], then the token's form, then (when the endpoint knows its organisation) whether personal
+ * access tokens are turned on and not blocked there, then the token's own request limit. The block list is in memory;
+ * the on/off switch is read from the database at most once per organisation per cache period, then cached. A block
+ * found this way is answered 403 before the lookup, so it tells any well-formed token that the organisation is
+ * blocked, as the 401 for tokens being turned off tells it they are off; neither says anything about the token.
+ *
+ * The organisation's request limit is charged last, once the token is known to be one of its own, so made up tokens
+ * can't use up a real organisation's limit. That means an organisation over its limit still costs a lookup for each
+ * of its requests; only the per-token limit sheds that work. An endpoint that knows its organisation only accepts that
+ * organisation's tokens: one from another organisation is refused as unknown (401).
  */
 class TokenAuthenticator @Inject constructor(
   private val authRepository: AuthenticationRepository,
@@ -201,8 +208,10 @@ class TokenAuthenticator @Inject constructor(
     return TokenDecision.Accepted(session)
   }
 
-  /** the answer for a token of [organisationId] when tokens are off, blocked or over the limit there; else null */
-  /** the organisation's on/off switch and the operator's block list: both in memory, and neither charges anything */
+  /**
+   * the organisation's on/off switch (cached, read from the database on a miss) and the operator's block list (in
+   * memory). Neither charges anything.
+   */
   private fun organisationSwitches(organisationId: UUID?): Response? {
     if (!personalAccessTokenApi.isEnabled(organisationId)) {
       return turnedOff()
@@ -228,7 +237,7 @@ class TokenAuthenticator @Inject constructor(
     }
 
     // nor does any token while they are turned off or blocked, when we know the organisation already: that is what
-    // someone stopping a leaked token or a runaway client needs, and both settings are in memory
+    // someone stopping a leaked token or a runaway client needs. The block list is in memory and the switch cached
     // (only the switches: the organisation's request limit is charged once the token is known to be one of its own,
     // so made up tokens can't use up a real organisation's limit)
     if (organisationId != null) {

@@ -21,13 +21,18 @@ class RateLimiter @JvmOverloads constructor(
   var clock: Clock = Clock.systemUTC(),
   private val rescanMillis: Long = 1_000,
 ) {
-  private class Bucket(var tokens: Double, var at: Long)
+  // evicted is set under the bucket's lock when it leaves the map, so a request that found it just before then
+  // charges the bucket that replaced it instead of one nothing reads any more
+  private class Bucket(var tokens: Double, var at: Long, var evicted: Boolean = false)
 
   private val buckets = ConcurrentHashMap<String, Bucket>()
 
   // until when a scan isn't worth trying, after one that freed nothing
   @Volatile
   private var noScanUntil = 0L
+
+  /** called between finding a key's bucket and locking it, for tests to run something in between */
+  internal var afterLookup: ((String) -> Unit)? = null
 
   /** how many scans for full buckets have run, for tests */
   @Volatile
@@ -58,14 +63,23 @@ class RateLimiter @JvmOverloads constructor(
       }
     }
 
-    val bucket = buckets.computeIfAbsent(key) { Bucket(perMinute.toDouble(), now) }
-    synchronized(bucket) {
-      refill(bucket, now)
-      if (bucket.tokens >= 1.0) {
-        bucket.tokens -= 1.0
-        return 0
+    while (true) {
+      val bucket = buckets.computeIfAbsent(key) { Bucket(perMinute.toDouble(), now) }
+      afterLookup?.invoke(key)
+      val wait = synchronized(bucket) {
+        if (bucket.evicted) {
+          null // dropped since we found it: charge the one in the map now
+        } else {
+          refill(bucket, now)
+          if (bucket.tokens >= 1.0) {
+            bucket.tokens -= 1.0
+            0L
+          } else {
+            ceil((1.0 - bucket.tokens) / perMilli / 1000.0).toLong().coerceAtLeast(1)
+          }
+        }
       }
-      return ceil((1.0 - bucket.tokens) / perMilli / 1000.0).toLong().coerceAtLeast(1)
+      if (wait != null) return wait
     }
   }
 
@@ -81,7 +95,8 @@ class RateLimiter @JvmOverloads constructor(
     buckets.entries.removeIf { (_, bucket) ->
       synchronized(bucket) {
         refill(bucket, now)
-        bucket.tokens >= perMinute
+        bucket.evicted = bucket.tokens >= perMinute
+        bucket.evicted
       }
     }
   }
