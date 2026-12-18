@@ -147,14 +147,16 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
   /**
    * Checks the owner and saves the token while holding the owner's row lock. Archiving a person updates that row
    * before it revokes their tokens, so an archive either waits for this token and revokes it, or finishes first and
-   * this finds the owner archived. Two creates for one owner wait for each other, so neither can get past the name
+   * this finds the owner archived. An admin's password reset is ordered the same way, so this finds the reset pending
+   * rather than saving a token the reset missed. Two creates for one owner wait for each other, so neither can get past the name
    * and number checks on a stale list. The checks throw before anything is written, so there's nothing to roll back
    * (and a surrounding transaction carries on).
    */
   @Transactional(
     noRollbackFor = [
       PersonalAccessTokenApi.NoGroupsException::class, PersonalAccessTokenApi.NameInUseException::class,
-      PersonalAccessTokenApi.TooManyTokensException::class, PersonalAccessTokenApi.InvalidExpiryException::class
+      PersonalAccessTokenApi.TooManyTokensException::class, PersonalAccessTokenApi.InvalidExpiryException::class,
+      PersonalAccessTokenApi.PasswordResetPendingException::class
     ]
   )
   protected fun createLocked(
@@ -163,6 +165,12 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
   ): DbPersonalAccessToken {
     val person = QDbPerson().id.eq(personId).whenArchived.isNull.personType.`in`(ownerTypes).forUpdate().findOne()
       ?: throw PersonalAccessTokenApi.NoGroupsException()
+
+    // an admin's password reset holds this lock while it revokes the person's tokens, so a create whose session was
+    // checked before the reset committed is refused here rather than leaving a token that survives the reset
+    if (person.isPasswordRequiresReset) {
+      throw PersonalAccessTokenApi.PasswordResetPendingException()
+    }
 
     // the time once the lock is held, as waiting for it may have taken a while
     val now = clock.instant()

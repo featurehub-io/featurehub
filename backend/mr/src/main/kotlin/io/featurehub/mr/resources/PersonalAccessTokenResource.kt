@@ -81,6 +81,8 @@ class PersonalAccessTokenResource @Inject constructor(
       throw failure(Response.Status.FORBIDDEN, e)
     } catch (e: PersonalAccessTokenApi.NoGroupsException) {
       throw failure(Response.Status.FORBIDDEN, e)
+    } catch (e: PersonalAccessTokenApi.PasswordResetPendingException) {
+      throw failure(Response.Status.FORBIDDEN, e)
     } catch (e: PersonalAccessTokenApi.NameInUseException) {
       throw failure(Response.Status.CONFLICT, e)
     } catch (e: PersonalAccessTokenApi.TooManyTokensException) {

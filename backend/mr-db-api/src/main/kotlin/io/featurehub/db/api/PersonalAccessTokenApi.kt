@@ -35,6 +35,8 @@ interface PersonalAccessTokenApi {
   class UnknownScopeException(scopes: Set<String>) : RuntimeException("unknown scopes: ${scopes.sorted().joinToString(" ")}")
   class ScopeNotAllowedException(scopes: Set<String>) :
     RuntimeException("this organisation doesn't allow tokens with these scopes: ${scopes.sorted().joinToString(" ")}")
+  class PasswordResetPendingException :
+    RuntimeException("your password has been reset, so a token can't be created until you choose a new one")
 
   /**
    * Creates a token for [personId] in the current organisation and returns it with its value, the only time the value
@@ -45,7 +47,7 @@ interface PersonalAccessTokenApi {
   @Throws(
     InvalidExpiryException::class, InvalidNameException::class, NameInUseException::class,
     TooManyTokensException::class, NoGroupsException::class, TokensDisabledException::class,
-    UnknownScopeException::class, ScopeNotAllowedException::class
+    UnknownScopeException::class, ScopeNotAllowedException::class, PasswordResetPendingException::class
   )
   fun create(personId: UUID, name: String, scopes: Collection<String>, expiresAt: Instant?): CreatedPersonalAccessToken
 
@@ -99,7 +101,8 @@ interface PersonalAccessTokenApi {
    * listed, as the record of who revoked what and when.
    *
    * At most [limit] are deleted in one call (and one statement), so a large backlog doesn't hold a long lock or fill
-   * the transaction log: call again while it returns [limit].
+   * the transaction log: call again while it returns [limit]. A [limit] above 1000 is lowered to 1000, which keeps the
+   * delete's IN list within every database's limit, so call again while it returns min([limit], 1000).
    *
    * @return how many were deleted
    */
