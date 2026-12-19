@@ -118,6 +118,12 @@
               <inputSpec>${project.basedir}/target/mr-api.yaml</inputSpec>
               <generatorName>jersey3-api</generatorName>
               <enablePostProcessFile>true</enablePostProcessFile>
+              <!-- these are oneOf schemas to give typed clients (e.g. Go) a proper type, Java keeps them as untyped Object -->
+              <schemaMappings>
+                <schemaMapping>FeatureValueData=Object</schemaMapping>
+                <schemaMapping>SystemConfigData=Object</schemaMapping>
+                <schemaMapping>RolloutStrategyArrayType=Object</schemaMapping>
+              </schemaMappings>
               <additionalProperties>
                 <additionalProperty>server-delegate</additionalProperty>
                 <additionalProperty>serviceUrlBase=/mr-api</additionalProperty>

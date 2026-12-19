@@ -121,7 +121,18 @@ components:
           type: integer
           format: int64
         value:
-          description: "Some value. This value gets stored as a faux-JSON object"
+          # Some value. This value gets stored as a faux-JSON object
+          $ref: "#/components/schemas/SystemConfigData"
+    SystemConfigData:
+      nullable: true
+      description: "A system configuration value. The faux-JSON value is a boolean, number or string, or a map of strings (e.g. headers)."
+      oneOf:
+        - type: boolean
+        - type: number
+        - type: string
+        - type: object
+          additionalProperties:
+            type: string
     UpdatedSystemConfigs:
       type: object
       properties:
@@ -145,4 +156,5 @@ components:
           type: integer
           format: int64
         value:
-          description: "Some value. This value gets stored as a faux-JSON object"
+          # Some value. This value gets stored as a faux-JSON object
+          $ref: "#/components/schemas/SystemConfigData"

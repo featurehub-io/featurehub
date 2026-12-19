@@ -29,12 +29,14 @@ paths:
           in: query
           schema:
             type: integer
+            format: int32
           required: false
         - name: page
           description: "The page number of the results. 0 indexed."
           in: query
           schema:
             type: integer
+            format: int32
           required: false
         - name: sortOrder
           in: query
@@ -225,7 +227,8 @@ components:
         strategyName:
           type: string
         value:
-          description: "value of strategy"
+          # value of strategy
+          $ref: "#/components/schemas/FeatureValueData"
     FeatureGroupFeature:
       type: object
       required:
@@ -242,7 +245,8 @@ components:
         key:
           type: string
         value:
-          description: "value (if any) associated with this feature for the associated strategy for this feature group"
+          # value (if any) associated with this feature for the associated strategy for this feature group
+          $ref: "#/components/schemas/FeatureValueData"
         type:
           $ref: "#/components/schemas/FeatureValueType"
         locked:
@@ -265,6 +269,7 @@ components:
           type: string
         order:
           type: integer
+          format: int32
         description:
           type: string
         version:
@@ -299,7 +304,8 @@ components:
           type: string
           format: uuid
         value:
-          description: "value (if any) associated with this feature for this strategy"
+          # value (if any) associated with this feature for this strategy
+          $ref: "#/components/schemas/FeatureValueData"
     GroupRolloutStrategy:
       allOf:
         - $ref: "#/components/schemas/BaseUIStrategy"
@@ -374,6 +380,7 @@ components:
         order:
           nullable: true
           type: integer
+          format: int32
         version:
           type: integer
           format: int64
@@ -401,6 +408,7 @@ components:
           format: uuid
         order:
           type: integer
+          format: int32
         name:
           type: string
         description:
@@ -427,6 +435,7 @@ components:
       properties:
         count:
           type: integer
+          format: int32
         featureGroups:
           type: array
           items:

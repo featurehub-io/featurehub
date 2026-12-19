@@ -27,11 +27,13 @@ paths:
           name: page
           schema:
             type: integer
+            format: int32
         - in: query
           required: true
           name: pageSize
           schema:
             type: integer
+            format: int32
         - in: query
           required: true
           name: cloudEventType
@@ -126,11 +128,13 @@ paths:
           required: false
           schema:
             type: integer
+            format: int32
         - name: startAt
           in: query
           required: false
           schema:
             type: integer
+            format: int32
           description: "what position in the results to start at"
         - name: order
           in: query
@@ -176,8 +180,8 @@ components:
         who:
           $ref: "#/components/schemas/AnemicPerson"
         value:
-          nullable: true
-          description: "the value, no type is passed back"
+          # the value, no type is passed back
+          $ref: "#/components/schemas/FeatureValueData"
         locked:
           type: boolean
         retired:
@@ -229,6 +233,7 @@ components:
       properties:
         status:
           type: integer
+          format: int32
         whenReceived:
           type: string
           format: date-time
@@ -237,6 +242,7 @@ components:
           type: string
         headers:
           nullable: true
+          type: object
           additionalProperties:
             type: string
 
