@@ -1,6 +1,9 @@
 import { expect, Page, test } from '@playwright/test';
 import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
 import { idle, openFeatures, signIn } from './support/admin';
+import { skipOnSaas } from './support/saas';
+
+skipOnSaas();
 
 /**
  * Locking and unlocking a value are permissions of their own (LOCK and UNLOCK), apart from changing it

@@ -1,4 +1,5 @@
 import { APIRequestContext, APIResponse, expect, request } from '@playwright/test';
+import { isSaas, saas } from './saas';
 
 /**
  * Seeds data straight through the MR API, so a test starts from a known state and only drives the UI for what it is
@@ -40,9 +41,15 @@ export interface SharedStrategy {
 }
 
 export class MrApi {
+  /** Portfolios this connection made: on SaaS they are deleted again by [dispose], as an organisation has limits. */
+  private readonly portfolioIds: string[] = [];
+
   private constructor(private readonly api: APIRequestContext, private readonly baseURL: string) {}
 
   static async connect(baseURL: string): Promise<MrApi> {
+    if (isSaas()) {
+      return MrApi.connectToSaas(process.env.FEATUREHUB_MR_URL ?? baseURL);
+    }
     const anonymous = await request.newContext({ baseURL });
     let response = await anonymous.post('/mr-api/login', { data: superuser });
     if (response.status() !== 200) {
@@ -55,6 +62,24 @@ export class MrApi {
     const { accessToken } = await response.json();
     await anonymous.dispose();
     return MrApi.withToken(baseURL, accessToken);
+  }
+
+  /**
+   * On SaaS there is no password sign-in: the MR API is called with the bearer token of someone already signed in
+   * (see saas.ts). It is sent as the Admin UI sends it, as the Authorization header and as its cookie.
+   */
+  private static async connectToSaas(baseURL: string): Promise<MrApi> {
+    const api = await request.newContext({
+      baseURL,
+      extraHTTPHeaders: { Authorization: `Bearer ${saas.token}`, Cookie: `${saas.cookie}=${saas.token}`, Accept: 'application/json' },
+    });
+    const response = await api.get('/mr-api/person/self');
+    const body = await response.text();
+    expect(response.status(), `GET ${baseURL}/mr-api/person/self with FEATUREHUB_SAAS_TOKEN: ${response.status()} ${body.slice(0, 200)}.`
+      + ' A 401 means the token has expired: copy a fresh one from your browser.').toBe(200);
+    expect(body.trimStart().startsWith('{'),
+      `${baseURL}/mr-api/person/self gave a web page, not the MR API: set FEATUREHUB_MR_URL to where the MR API is`).toBeTruthy();
+    return new MrApi(api, baseURL);
   }
 
   /**
@@ -100,6 +125,7 @@ export class MrApi {
   async seedApplicationWithServiceAccount(): Promise<Seeded> {
     const suffix = uniqueSuffix();
     const portfolio = await this.post('/portfolio', { name: `Kwong Pastry ${suffix}`, description: 'kwong pastry' });
+    this.portfolioIds.push(portfolio.id);
     const application = await this.post(`/portfolio/${portfolio.id}/application`,
       { name: `Always Wonder ${suffix}`, description: 'always wonder' });
     const environments: any[] = await this.get(`/application/${application.id}/environment`);
@@ -247,6 +273,8 @@ export class MrApi {
    * start of their email address.
    */
   async createPerson(name: string, groupIds: string[]): Promise<Person> {
+    expect(isSaas(), 'SaaS has no password sign-in, so people cannot be registered: skip this test with skipOnSaas()')
+      .toBeFalsy();
     const email = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '.')}@kwongpastry.example`;
     const password = `Juad-${uniqueSuffix()}`;
     const registration = await this.post('/person', { email, name, personType: 'PERSON', groupIds });
@@ -285,7 +313,17 @@ export class MrApi {
     return ((await this.get(`/portfolio/${portfolioId}/feature-filter`)).filters ?? []).map((f: any) => f.name);
   }
 
+  /**
+   * On SaaS (or with FEATUREHUB_CLEAN_UP=true) deletes the portfolios this connection made, with everything in them:
+   * a SaaS organisation can only have so many features. Elsewhere they are kept, to look at after a run.
+   */
   async dispose() {
+    if (isSaas() || process.env.FEATUREHUB_CLEAN_UP === 'true') {
+      for (const id of this.portfolioIds.splice(0)) {
+        const response = await this.send('DELETE', `/portfolio/${id}`);
+        if (!response.ok()) console.warn(`could not delete portfolio ${id}: ${response.status()}`);
+      }
+    }
     await this.api.dispose();
   }
 }

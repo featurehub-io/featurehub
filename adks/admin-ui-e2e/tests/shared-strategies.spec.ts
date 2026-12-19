@@ -1,6 +1,9 @@
 import { expect, Page, test } from '@playwright/test';
 import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
 import { choose, idle, menuOption, openFeatures, pickFromMenu, signIn, typeInto } from './support/admin';
+import { skipOnSaas } from './support/saas';
+
+skipOnSaas();
 
 /**
  * People who can change feature values make a shared strategy and use it in two feature values: an application

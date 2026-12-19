@@ -3,6 +3,9 @@ import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
 import {
   choose, chooseIn, closeMenu, expectMenu, idle, menuOption, MenuOption, openFeatureMenu, openFeatures, signIn, typeInto,
 } from './support/admin';
+import { skipOnSaas } from './support/saas';
+
+skipOnSaas();
 
 /**
  * New people, each in a group of their own with one set of permissions, see the menu options those permissions

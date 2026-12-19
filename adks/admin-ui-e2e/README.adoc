@@ -46,6 +46,49 @@ flutter build web --no-web-resources-cdn --target=lib/deploy_main.dart --release
 docker run -p 8085:8085 -v $PWD/build/web:/var/www/html:ro featurehub/party-server:latest
 ----
 
+== Running them against FeatureHub SaaS
+
+The same tests run against a SaaS organisation, such as the staging site https://app.test.featurehub.dev. SaaS has no
+password sign-in (only Google, GitHub, Azure and SAML), so instead of signing in the tests use the session of someone
+who already has:
+
+. Sign in to the site in your own browser, as someone who is an admin of the organisation you want to test in.
+. Open the developer tools, and copy the value of the `mf-bearer-token` cookie (Chrome: Application, Cookies;
+  Firefox: Storage, Cookies).
+. Run:
+
+[source,sh]
+----
+FEATUREHUB_ADMIN_URL=https://app.test.featurehub.dev FEATUREHUB_SAAS_TOKEN='<the cookie value>' pnpm test
+----
+
+[cols="1,3"]
+|===
+|Variable |Meaning
+
+|`FEATUREHUB_SAAS_TOKEN`
+|The bearer token of a signed-in person. Setting it is what makes the run a SaaS run.
+
+|`FEATUREHUB_MR_URL`
+|Where the MR API is, if it is not at `FEATUREHUB_ADMIN_URL`. The first test stops with a message that says so when
+`/mr-api` gives back a web page.
+
+|`FEATUREHUB_SAAS_COOKIE`
+|The cookie the SaaS Admin UI keeps its token in. Default `mf-bearer-token`.
+|===
+
+On SaaS:
+
+* Every test signs in as the person the token belongs to, who must be able to create portfolios.
+* Tests that register people with a password and sign in as them (`sign-in`, `people-permissions`,
+  `lock-permissions`, `server-permissions`, `shared-strategies`) are skipped with `skipOnSaas()`, from
+  `tests/support/saas.ts`. Put it at the top of any new test file that uses `MrApi.createPerson`.
+* The portfolios the tests make are deleted at the end of each file, as an organisation can only have so many
+  features. Set `FEATUREHUB_CLEAN_UP=true` to do the same on an open source install.
+* The token expires like any session. A run that starts with a 401 needs a fresh one.
+
+WARNING: The tests act with that person's permissions in that organisation. Use a test organisation, not a customer's.
+
 == How the Admin UI is made testable
 
 The Admin UI is Flutter. It draws onto a canvas, so a browser, and any tool driving it, sees no buttons or fields

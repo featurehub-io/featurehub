@@ -1,5 +1,6 @@
-import { expect, Locator, Page } from '@playwright/test';
+import { expect, Locator, Page, test } from '@playwright/test';
 import { superuser } from './mr';
+import { isSaas, saas } from './saas';
 
 /**
  * Types [text] into a Flutter text field. The element Playwright finds mirrors the field: Flutter moves its own input
@@ -18,6 +19,14 @@ export async function typeInto(page: Page, field: Locator, text: string) {
  * [as] is given.
  */
 export async function signIn(page: Page, as: { email: string; password: string } = superuser) {
+  if (isSaas()) {
+    // SaaS signs in through an identity provider: start with the session of whoever FEATUREHUB_SAAS_TOKEN came from
+    expect(as, 'on SaaS only the person FEATUREHUB_SAAS_TOKEN belongs to can sign in').toBe(superuser);
+    await page.context().addCookies([{ name: saas.cookie, value: saas.token!, url: test.info().project.use.baseURL! }]);
+    await page.goto('/?accessibility=on');
+    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible({ timeout: 30_000 });
+    return;
+  }
   await page.goto('/?accessibility=on');
   await typeInto(page, page.getByRole('textbox', { name: 'Email address' }), as.email);
   await typeInto(page, page.getByRole('textbox', { name: 'Password' }), as.password);
