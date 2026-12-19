@@ -1,14 +1,16 @@
 import { expect, Page, test } from '@playwright/test';
-import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
-import { choose, idle, menuOption, openFeatures, pickFromMenu, signIn, typeInto } from './support/admin';
-import { skipOnSaas } from './support/saas';
-
-skipOnSaas();
+import { MrApi, Seeded, superuser, uniqueSuffix } from './support/mr';
+import { choose, idle, menuOption, openFeatures, pickFromMenu, selectPortfolio, signIn, typeInto } from './support/admin';
+import { isSaas } from './support/saas';
 
 /**
  * People who can change feature values make a shared strategy and use it in two feature values: an application
  * strategy (country is Thailand), and, for someone who may also create and edit portfolio strategies, a portfolio
  * strategy (custom brand is "Always Wonder" or "Keep Silent"). Everything else is seeded through the MR API.
+ *
+ * On SaaS, where people cannot be registered with a password, each test is done by the person FEATUREHUB_SAAS_TOKEN
+ * belongs to instead, who can do all of it: so the strategies are still made, used, renamed and deleted, but the
+ * roles are not what is tested.
  */
 
 let mr: MrApi;
@@ -33,8 +35,12 @@ async function twoUnlockedFlags(prefix: string): Promise<string[]> {
   return keys;
 }
 
-/** A new person in a new group of the seeded portfolio that can read and change values in the seeded environment. */
-async function valueChanger(who: string, more: Parameters<MrApi['setGroupRoles']>[2]): Promise<Person> {
+/**
+ * A new person in a new group of the seeded portfolio that can read and change values in the seeded environment. On
+ * SaaS, the person signed in with FEATUREHUB_SAAS_TOKEN.
+ */
+async function valueChanger(who: string, more: Parameters<MrApi['setGroupRoles']>[2]): Promise<{ email: string; password: string }> {
+  if (isSaas()) return superuser;
   const group = await mr.createGroup(seeded.portfolio.id, `Omu and Co ${who} ${uniqueSuffix()}`);
   await mr.setGroupRoles(seeded.portfolio.id, group.id,
     { ...more, environments: { [seeded.environment.id]: ['READ', 'CHANGE_VALUE'] } });
@@ -80,6 +86,7 @@ test('someone who can change values makes an application strategy for Thailand a
 
   await signIn(page, person);
   await idle(page);
+  await selectPortfolio(page, seeded.portfolio.name);
 
   await menuOption(page, 'applicationStrategies').click();
   await choose(page, 'application-selector', seeded.application.name);
@@ -120,6 +127,7 @@ test('someone who can also edit portfolio strategies makes one for two brands an
 
   await signIn(page, person);
   await idle(page);
+  await selectPortfolio(page, seeded.portfolio.name);
 
   await menuOption(page, 'portfolioStrategies').click();
   await page.getByRole('button', { name: 'Create new strategy' }).click();
@@ -196,6 +204,7 @@ for (const kind of ['application', 'portfolio'] as const) {
   }
 
   test(`someone who can edit ${kind} strategies, but not delete them, is not offered Delete`, async ({ page }) => {
+    test.skip(isSaas(), 'needs someone without the delete role, and SaaS cannot register people with a password');
     const strategy = await seedStrategy();
     const person = await valueChanger(`${kind} strategy editor`, kind === 'application'
       ? { applicationId: seeded.application.id, application: ['APP_STRATEGY_EDIT'] }
@@ -203,6 +212,7 @@ for (const kind of ['application', 'portfolio'] as const) {
 
     await signIn(page, person);
     await idle(page);
+    await selectPortfolio(page, seeded.portfolio.name);
     await openStrategies(page);
 
     await expect(page.getByRole('button', { name: `Edit ${strategy.name}` })).toBeVisible();
@@ -220,10 +230,13 @@ for (const kind of ['application', 'portfolio'] as const) {
 
     await signIn(page, person);
     await idle(page);
+    await selectPortfolio(page, seeded.portfolio.name);
     await openStrategies(page);
 
     await page.getByRole('button', { name: `Edit ${strategy.name}` }).click();
     const name = page.getByRole('textbox', { name: 'Split strategy name' });
+    // some Flutter builds (SaaS) only give the field its value once it has the focus
+    await name.click();
     await expect(name).toHaveValue(strategy.name);
     await typeInto(page, name, newName);
     await page.getByRole('button', { name: 'Update', exact: true }).click();
@@ -246,6 +259,7 @@ for (const kind of ['application', 'portfolio'] as const) {
 
     await signIn(page, person);
     await idle(page);
+    await selectPortfolio(page, seeded.portfolio.name);
     await openStrategies(page);
 
     await expect(page.getByRole('button', { name: `Edit ${strategy.name}` })).toBeVisible();

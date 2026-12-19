@@ -334,6 +334,22 @@ export class MrApi {
     return ((await this.get(`/application/${applicationId}/feature-groups`)).featureGroups ?? []).map((g: any) => g.name);
   }
 
+  /** A new feature group in [applicationId] for [environmentId], with no features and no strategy. */
+  async createFeatureGroup(applicationId: string, environmentId: string, name: string): Promise<{ id: string; name: string }> {
+    const group = await this.post(`/application/${applicationId}/feature-groups`,
+      { name, description: `${name} description`, environmentId, features: [] });
+    return { id: group.id, name: group.name };
+  }
+
+  /** The feature group [groupId], with its features (and the value each is given) and its strategy, if any. */
+  async featureGroup(applicationId: string, groupId: string): Promise<{
+    id: string; name: string; description?: string;
+    features: Array<{ key: string; value?: any }>;
+    strategies?: Array<{ name: string; attributes?: Array<{ fieldName: string; conditional: string; values: any[] }> }>;
+  }> {
+    return this.get(`/application/${applicationId}/feature-groups/${groupId}`);
+  }
+
   /** The feature filters of [portfolioId], by name. */
   async featureFilterNames(portfolioId: string): Promise<string[]> {
     return ((await this.get(`/portfolio/${portfolioId}/feature-filter`)).filters ?? []).map((f: any) => f.name);

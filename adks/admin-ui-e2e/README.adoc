@@ -84,8 +84,11 @@ On SaaS:
 
 * Every test signs in as the person the token belongs to, who must be able to create portfolios.
 * Tests that register people with a password and sign in as them (`sign-in`, `people-permissions`,
-  `lock-permissions`, `server-permissions`, `shared-strategies`) are skipped with `skipOnSaas()`, from
-  `tests/support/saas.ts`. Put it at the top of any new test file that uses `MrApi.createPerson`.
+  `lock-permissions`, `server-permissions`) are skipped with `skipOnSaas()`, from `tests/support/saas.ts`. Put it at
+  the top of any new test file that uses `MrApi.createPerson`.
+* `shared-strategies` makes, uses, renames and deletes application and portfolio strategies as the person the token
+  belongs to, so on SaaS it tests the strategies but not the roles, and skips the one test that needs someone
+  without the delete role.
 * The portfolios the tests make are deleted at the end of each file, as an organisation can only have so many
   features. Set `FEATUREHUB_CLEAN_UP=true` to do the same on an open source install.
 * The token expires like any session. A run that starts with a 401 needs a fresh one.
@@ -162,7 +165,7 @@ Put an `FHTestId` around a single control, not around a group of them. It merges
 Covered: feature values of every type (boolean, string, number, JSON), retiring, locking and unlocking (by the LOCK,
 UNLOCK and CHANGE_VALUE roles), archiving and restoring features, environments (create, rename, delete, reorder),
 shared strategies (create, use, rename, delete), groups and group permissions, service accounts and their
-permissions, API Keys, feature groups, feature filters, Integrations, setup progress, sign-in failures and signing
+permissions, API Keys, feature groups (create, rename, add features with values and a strategy, delete), feature filters, Integrations, setup progress, sign-in failures and signing
 out, and what each role is offered in the UI and allowed by the server.
 
 Not covered here:
@@ -177,6 +180,13 @@ Not covered here:
 
 * When a Flutter control changes role (for example, a disabled step that is only text becomes a button), Flutter web
   did not put the id on the new element. `FHTestId` keys itself by its value to work around this.
+* Some Flutter builds (the SaaS one) only give a text field its value in the DOM once it has the focus: click a field
+  before `toHaveValue`.
+* A picker named by its hint (such as "Select feature to add") is named by what it picked once something is.
+* Known Admin UI races, seen most on SaaS where requests take longer: the Feature Groups page can leave out a group's
+  "Show more" menu (it checks permissions for the environment it has before one is chosen), and Integrations can
+  leave the webhook type unpicked (it reads the type once, before the types have loaded). The tests fail when they
+  happen rather than work round them.
 * A pop-up message is in the page twice: as the message, and as the announcement for screen readers. Use
   `getByText(...).first()`.
 * Many controls are merged into the accessible name of the group around them: a feature group card, a row of the
