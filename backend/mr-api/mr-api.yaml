@@ -409,11 +409,13 @@ paths:
           description: "Where in the results to start"
           schema:
             type: integer
+            format: int32
         - name: pageSize
           in: query
           description: "How many results to return"
           schema:
             type: integer
+            format: int32
         - name: includeLastLoggedIn
           in: query
           description: "Include last logged in timestamp"
@@ -2254,6 +2256,7 @@ components:
       properties:
         max:
           type: integer
+          format: int32
         people:
           type: array
           description: "This is for backwards compatibility"
@@ -2328,6 +2331,7 @@ components:
           additionalProperties:
             $ref: "#/components/schemas/IdentityProviderInfo"
         capabilityInfo:
+          type: object
           additionalProperties:
             type: string
         redirectUrl:
@@ -2355,6 +2359,7 @@ components:
           items:
             type: string
         capabilityInfo:
+          type: object
           additionalProperties:
             type: string
         providerInfo:
@@ -2380,6 +2385,7 @@ components:
           nullable: true
         capabilityInfo:
           nullable: true
+          type: object
           additionalProperties:
             type: string
         person: # do not include a description or the API changes code generation
@@ -2641,6 +2647,7 @@ components:
             $ref: "#/components/schemas/EnvironmentFeatureValues"
         maxFeatures:
           type: integer
+          format: int32
     EnvironmentFeatureValues:
       type: object
       properties:
@@ -2773,7 +2780,8 @@ components:
         locked:
           type: boolean
         value:
-          description: "Preferred now, please don't use valueX fields. valueX fields will be removed in 1.12"
+          # Preferred now, please don't use valueX fields. valueX fields will be removed in 1.12
+          $ref: "#/components/schemas/FeatureValueData"
         valueString:
           deprecated: true
           nullable: true
@@ -2861,7 +2869,8 @@ components:
         name:
           type: string
         value:
-          description: "The value for this strategy, currently always a string"
+          # The value for this strategy, currently always a string
+          $ref: "#/components/schemas/FeatureValueData"
         featureGroupId:
           type: string
           format: uuid
@@ -2878,8 +2887,8 @@ components:
           type: string
           format: uuid
         value:
-          nullable: true
-          description: "the value for this rollout strategy for this feature value"
+          # the value for this rollout strategy for this feature value
+          $ref: "#/components/schemas/FeatureValueData"
         disabled:
           nullable: true
           default: false
@@ -2989,8 +2998,10 @@ components:
           type: boolean
         featureCount:
           type: integer
+          format: int32
         environmentCount:
           type: integer
+          format: int32
     CreateApplication:
       type: object
       required:
@@ -3180,6 +3191,7 @@ components:
           format: date-time
         groupCount:
           type: integer
+          format: int32
     PersonInfo:
       type: object
       required:
@@ -3255,6 +3267,7 @@ components:
           maxLength: 400
         environmentInfo:
           nullable: true
+          type: object
           additionalProperties:
             type: string
         production:
@@ -3310,10 +3323,12 @@ components:
             environmentInfo:
               nullable: true
               default: {}
+              type: object
               additionalProperties:
                 type: string
             webhookEnvironmentInfo:
               nullable: true
+              type: object
               additionalProperties:
                 type: string
             serviceAccountPermission:
@@ -3360,11 +3375,13 @@ components:
         environmentInfo:
           nullable: true
           description: "Allows some settings that affect the behaviour of this environment. Currently `cacheControl` if set will be passed and set on the responses to GET requests, and `pollInterval` (whole seconds) if set is sent to SDKs in GET responses as the polling interval they should use for this environment."
+          type: object
           additionalProperties:
             type: string
         webhookEnvironmentInfo:
           nullable: true
           description: "Environment webhook url and headers"
+          type: object
           additionalProperties:
             type: string
         priorEnvironmentId:
@@ -3526,15 +3543,19 @@ components:
         applicationsRefreshed:
           nullable: true
           type: integer
+          format: int32
         portfoliosRefreshed:
           nullable: true
           type: integer
+          format: int32
         environmentsRefreshed:
           nullable: true
           type: integer
+          format: int32
         serviceAccountsRefreshed:
           nullable: true
           type: integer
+          format: int32
 
     Organization:
       allOf:
@@ -3590,6 +3611,7 @@ components:
           nullable: true
           description: "the colour used to display the strategy in the UI. indexed table of background/foreground combos."
           type: integer
+          format: int32
         avatar:
           nullable: true
           type: string

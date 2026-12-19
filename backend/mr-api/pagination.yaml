@@ -14,12 +14,15 @@ components:
         total:
           description: "What is the total number of records"
           type: integer
+          format: int32
         page:
           description: "What page are we on"
           type: integer
+          format: int32
         pageSize:
           description: "What was the page size chosen (if not passed)"
           type: integer
+          format: int32
     PaginationRequest:
       type: object
       description: "Use in query as style: form, explode: true"
@@ -27,9 +30,11 @@ components:
         page:
           nullable: true
           type: integer
+          format: int32
         pageSize:
           nullable: true
           type: integer
+          format: int32
         filter:
           nullable: true
           type: string
