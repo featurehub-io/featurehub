@@ -69,9 +69,12 @@ FEATUREHUB_ADMIN_URL=https://app.test.featurehub.dev FEATUREHUB_SAAS_TOKEN='<the
 |`FEATUREHUB_SAAS_TOKEN`
 |The bearer token of a signed-in person. Setting it is what makes the run a SaaS run.
 
+|`FEATUREHUB_SAAS_ORGANISATION`
+|The organisation to test in, by name or id, if the person is in more than one. Default: the first.
+
 |`FEATUREHUB_MR_URL`
-|Where the MR API is, if it is not at `FEATUREHUB_ADMIN_URL`. The first test stops with a message that says so when
-`/mr-api` gives back a web page.
+|Where the organisation's MR API is. Normally not needed: it is the organisation's `urlPrefix` from
+`/cs/organisation`, such as `https://app.test.featurehub.dev/pistachio/{organisation id}`.
 
 |`FEATUREHUB_SAAS_COOKIE`
 |The cookie the SaaS Admin UI keeps its token in. Default `mf-bearer-token`.
@@ -86,6 +89,7 @@ On SaaS:
 * The portfolios the tests make are deleted at the end of each file, as an organisation can only have so many
   features. Set `FEATUREHUB_CLEAN_UP=true` to do the same on an open source install.
 * The token expires like any session. A run that starts with a 401 needs a fresh one.
+* Behind a proxy, set `HTTPS_PROXY`: the browser and the MR API calls go through it.
 
 WARNING: The tests act with that person's permissions in that organisation. Use a test organisation, not a customer's.
 

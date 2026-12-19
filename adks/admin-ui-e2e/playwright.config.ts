@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { proxy } from './tests/support/proxy';
 
 /**
  * FEATUREHUB_ADMIN_URL is where the Admin UI is served from (party-server serves it alongside the MR API).
@@ -17,6 +18,7 @@ export default defineConfig({
     baseURL: process.env.FEATUREHUB_ADMIN_URL ?? 'http://localhost:8085',
     testIdAttribute: 'flt-semantics-identifier',
     viewport: { width: 1400, height: 900 },
+    proxy,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

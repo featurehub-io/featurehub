@@ -1,5 +1,6 @@
 import { APIRequestContext, APIResponse, expect, request } from '@playwright/test';
 import { isSaas, saas } from './saas';
+import { proxy } from './proxy';
 
 /**
  * Seeds data straight through the MR API, so a test starts from a known state and only drives the UI for what it is
@@ -10,6 +11,11 @@ export const superuser = {
   email: process.env.FEATUREHUB_ADMIN_EMAIL ?? 'irina@i.com',
   password: process.env.FEATUREHUB_ADMIN_PASSWORD ?? 'password123',
 };
+
+/** [url] ending in a slash, so the relative paths the calls use are added to any path it has. */
+function withSlash(url: string): string {
+  return url.endsWith('/') ? url : `${url}/`;
+}
 
 /** A suffix that keeps names made by different tests and runs apart. */
 export function uniqueSuffix(): string {
@@ -50,10 +56,10 @@ export class MrApi {
     if (isSaas()) {
       return MrApi.connectToSaas(process.env.FEATUREHUB_MR_URL ?? baseURL);
     }
-    const anonymous = await request.newContext({ baseURL });
-    let response = await anonymous.post('/mr-api/login', { data: superuser });
+    const anonymous = await request.newContext({ baseURL: withSlash(baseURL), proxy });
+    let response = await anonymous.post('mr-api/login', { data: superuser });
     if (response.status() !== 200) {
-      response = await anonymous.post('/mr-api/initialize', {
+      response = await anonymous.post('mr-api/initialize', {
         data: { ...superuser, emailAddress: superuser.email, name: 'Superuser',
           portfolio: 'First Portfolio', organizationName: 'SampleOrg' },
       });
@@ -66,20 +72,40 @@ export class MrApi {
 
   /**
    * On SaaS there is no password sign-in: the MR API is called with the bearer token of someone already signed in
-   * (see saas.ts). It is sent as the Admin UI sends it, as the Authorization header and as its cookie.
+   * (see saas.ts), as the Authorization header. Each organisation has its own MR API, at the urlPrefix the customer
+   * service gives for it, unless FEATUREHUB_MR_URL says where.
    */
-  private static async connectToSaas(baseURL: string): Promise<MrApi> {
-    const api = await request.newContext({
-      baseURL,
-      extraHTTPHeaders: { Authorization: `Bearer ${saas.token}`, Cookie: `${saas.cookie}=${saas.token}`, Accept: 'application/json' },
-    });
-    const response = await api.get('/mr-api/person/self');
+  private static async connectToSaas(siteURL: string): Promise<MrApi> {
+    const headers = { Authorization: `Bearer ${saas.token}`, Accept: 'application/json' };
+    let mrURL = process.env.FEATUREHUB_MR_URL;
+    if (!mrURL) {
+      const site = await request.newContext({ baseURL: withSlash(siteURL), proxy, extraHTTPHeaders: headers });
+      const response = await site.get('cs/organisation');
+      expect(response.status(), `GET ${siteURL}/cs/organisation with FEATUREHUB_SAAS_TOKEN: ${response.status()}`
+        + ` ${(await response.text()).slice(0, 200)}. A 401 means the token has expired: copy a fresh one from your browser.`)
+        .toBe(200);
+      const organisations: Array<{ id: string; name: string; urlPrefix: string }> = (await response.json()).organisations ?? [];
+      await site.dispose();
+      const wanted = saas.organisation;
+      const organisation = wanted
+        ? organisations.find(o => o.id === wanted || o.name === wanted)
+        : organisations[0];
+      expect(organisation, wanted
+        ? `no organisation "${wanted}" among ${organisations.map(o => `"${o.name}" (${o.id})`).join(', ')}`
+        : 'the person FEATUREHUB_SAAS_TOKEN belongs to is in no organisation').toBeDefined();
+      if (!wanted && organisations.length > 1) {
+        console.warn(`testing in organisation "${organisation!.name}": set FEATUREHUB_SAAS_ORGANISATION to choose another`);
+      }
+      mrURL = organisation!.urlPrefix;
+    }
+
+    const api = await request.newContext({ baseURL: withSlash(mrURL), proxy, extraHTTPHeaders: headers });
+    const response = await api.get('mr-api/person/self');
     const body = await response.text();
-    expect(response.status(), `GET ${baseURL}/mr-api/person/self with FEATUREHUB_SAAS_TOKEN: ${response.status()} ${body.slice(0, 200)}.`
-      + ' A 401 means the token has expired: copy a fresh one from your browser.').toBe(200);
+    expect(response.status(), `GET ${mrURL}/mr-api/person/self: ${response.status()} ${body.slice(0, 200)}`).toBe(200);
     expect(body.trimStart().startsWith('{'),
-      `${baseURL}/mr-api/person/self gave a web page, not the MR API: set FEATUREHUB_MR_URL to where the MR API is`).toBeTruthy();
-    return new MrApi(api, baseURL);
+      `${mrURL}/mr-api/person/self gave a web page, not the MR API: set FEATUREHUB_MR_URL to where the MR API is`).toBeTruthy();
+    return new MrApi(api, mrURL);
   }
 
   /**
@@ -87,8 +113,8 @@ export class MrApi {
    * Admin UI does not offer them. Use [send] to see the status of a call they should not be allowed to make.
    */
   static async connectAs(baseURL: string, person: { email: string; password: string }): Promise<MrApi> {
-    const anonymous = await request.newContext({ baseURL });
-    const response = await anonymous.post('/mr-api/login', { data: { email: person.email, password: person.password } });
+    const anonymous = await request.newContext({ baseURL: withSlash(baseURL), proxy });
+    const response = await anonymous.post('mr-api/login', { data: { email: person.email, password: person.password } });
     expect(response.status(), `cannot log in as ${person.email}: ${await response.text()}`).toBe(200);
     const { accessToken } = await response.json();
     await anonymous.dispose();
@@ -97,23 +123,23 @@ export class MrApi {
 
   private static async withToken(baseURL: string, accessToken: string): Promise<MrApi> {
     return new MrApi(await request.newContext({
-      baseURL, extraHTTPHeaders: { Authorization: `Bearer ${accessToken}` },
+      baseURL: withSlash(baseURL), proxy, extraHTTPHeaders: { Authorization: `Bearer ${accessToken}` },
     }), baseURL);
   }
 
   /** Makes any call to the MR API ([path] is after /mr-api) and gives back the response, whatever its status. */
   async send(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, data?: object): Promise<APIResponse> {
-    return this.api.fetch(`/mr-api${path}`, { method, data });
+    return this.api.fetch(`mr-api${path}`, { method, data });
   }
 
   private async post(path: string, data: object): Promise<any> {
-    const response = await this.api.post(`/mr-api${path}`, { data });
+    const response = await this.api.post(`mr-api${path}`, { data });
     expect(response.ok(), `POST ${path}: ${response.status()} ${await response.text()}`).toBeTruthy();
     return response.json();
   }
 
   private async get(path: string): Promise<any> {
-    const response = await this.api.get(`/mr-api${path}`);
+    const response = await this.api.get(`mr-api${path}`);
     expect(response.ok(), `GET ${path}: ${response.status()} ${await response.text()}`).toBeTruthy();
     return response.json();
   }
@@ -215,7 +241,7 @@ export class MrApi {
   async setFeatureValue(environmentId: string, key: string, changes: object) {
     const existing = await this.send('GET', `/features/${environmentId}/feature/${key}`);
     const current = existing.status() === 404 ? { locked: false } : await existing.json();
-    const response = await this.api.put(`/mr-api/features/${environmentId}/feature/${key}`,
+    const response = await this.api.put(`mr-api/features/${environmentId}/feature/${key}`,
       { data: { ...current, key, ...changes } });
     expect(response.ok(), `PUT feature value ${key}: ${response.status()} ${await response.text()}`).toBeTruthy();
   }
@@ -254,7 +280,7 @@ export class MrApi {
   }) {
     const group = await this.get(`/group/${groupId}`);
     const response = await this.api.put(
-      `/mr-api/portfolio/${portfolioId}/v2/group?updateEnvironmentGroupRoles=true&updateApplicationGroupRoles=true`, {
+      `mr-api/portfolio/${portfolioId}/v2/group?updateEnvironmentGroupRoles=true&updateApplicationGroupRoles=true`, {
         data: {
           id: groupId,
           version: group.version,
@@ -278,8 +304,8 @@ export class MrApi {
     const email = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '.')}@kwongpastry.example`;
     const password = `Juad-${uniqueSuffix()}`;
     const registration = await this.post('/person', { email, name, personType: 'PERSON', groupIds });
-    const anonymous = await request.newContext({ baseURL: this.baseURL });
-    const response = await anonymous.post('/mr-api/authentication', {
+    const anonymous = await request.newContext({ baseURL: withSlash(this.baseURL), proxy });
+    const response = await anonymous.post('mr-api/authentication', {
       data: { name, email, password, confirmPassword: password, registrationToken: registration.token },
     });
     expect(response.ok(), `register ${email}: ${response.status()} ${await response.text()}`).toBeTruthy();
@@ -296,7 +322,7 @@ export class MrApi {
   async setServiceAccountPermissions(portfolioId: string, serviceAccountId: string, environmentId: string,
                                      permissions: Array<'READ' | 'LOCK' | 'UNLOCK' | 'CHANGE_VALUE'>) {
     const serviceAccount = await this.get(`/service-account/${serviceAccountId}?includePermissions=true`);
-    const response = await this.api.put(`/mr-api/portfolio/${portfolioId}/service-account`, {
+    const response = await this.api.put(`mr-api/portfolio/${portfolioId}/service-account`, {
       data: { ...serviceAccount, permissions: [{ environmentId, permissions }] },
     });
     expect(response.ok(), `PUT service account ${serviceAccountId}: ${response.status()} ${await response.text()}`)

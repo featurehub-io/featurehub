@@ -13,6 +13,8 @@ export const saas = {
   token: process.env.FEATUREHUB_SAAS_TOKEN,
   /** The cookie the SaaS Admin UI keeps its bearer token in (open source uses `bearer-token`). */
   cookie: process.env.FEATUREHUB_SAAS_COOKIE ?? 'mf-bearer-token',
+  /** The organisation to test in, by id or name, for someone in more than one. Default: the first. */
+  organisation: process.env.FEATUREHUB_SAAS_ORGANISATION,
 };
 
 export function isSaas(): boolean {
