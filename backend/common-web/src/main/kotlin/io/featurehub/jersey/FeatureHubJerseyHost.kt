@@ -205,8 +205,9 @@ class FeatureHubJerseyHost(private val config: ResourceConfig) {
   }
 
   /**
-   * Stops the server, waiting up to the grace period for requests in progress, then its worker pool, and removes its
-   * worker thread gauge. Called when the application terminates; calling it again does nothing.
+   * Stops the server, waiting up to the grace period for requests in progress, then shuts down its Jersey application
+   * (and so the LifecycleShutdown listeners) and its worker pool, and removes its worker thread gauge. Called when the
+   * application terminates; calling it again does nothing.
    */
   fun stop() {
     val server = server ?: return
@@ -222,6 +223,9 @@ class FeatureHubJerseyHost(private val config: ResourceConfig) {
     } catch (e: ExecutionException) {
       log.error("Failed to shutdown server in {} seconds", gracePeriod)
     } finally {
+      // the graceful shutdown only closes the listeners (Grizzly 5 no longer does the rest of shutdownNow() after it).
+      // This destroys the handlers, which is what has Jersey tell the LifecycleShutdown listeners to shut down.
+      server.shutdownNow()
       workerPool?.shutdown()
       portLabel?.let { workerThreadsGauge.remove(it) }
     }
