@@ -1,0 +1,218 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mrapi/api.dart';
+import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/routes/api_keys_route.dart';
+import 'package:open_admin_app/widget_creator.dart';
+import 'package:open_admin_app/widgets/service-accounts/api_keys_extension.dart';
+import 'package:open_admin_app/widgets/service-accounts/service_accounts_env_bloc.dart';
+
+/// adds a recognisable piece to each part of the screen it can, and records what it was asked for
+class _FakeExtension implements ApiKeysExtension {
+  final bool enabled;
+  final bool hasColumn;
+  final bool hasDetail;
+  final bool hasTooltip;
+  final configsSeen = <Map<String, dynamic>>[];
+  Application? headerApplication;
+
+  _FakeExtension(
+      {this.enabled = true,
+      this.hasColumn = true,
+      this.hasDetail = true,
+      this.hasTooltip = true});
+
+  @override
+  bool isEnabled(Map<String, dynamic> config) {
+    configsSeen.add(config);
+    return enabled;
+  }
+
+  @override
+  Widget header(BuildContext context, Application application,
+      ServiceAccountEnvironments data) {
+    headerApplication = application;
+    return Text('header ${application.name} ${data.serviceAccounts.length}');
+  }
+
+  @override
+  Widget? columnHeader(BuildContext context) =>
+      hasColumn ? const Text('requests') : null;
+
+  @override
+  Widget rowCell(
+          BuildContext context, ServiceAccount serviceAccount, Environment env) =>
+      Text('cell ${serviceAccount.name} ${env.name}');
+
+  @override
+  Widget? rowDetail(
+          BuildContext context, ServiceAccount serviceAccount, Environment env) =>
+      hasDetail ? Text('detail ${serviceAccount.name} ${env.name}') : null;
+
+  @override
+  Widget? keyTooltip(BuildContext context, ServiceAccount serviceAccount,
+          Environment env, bool clientEval) =>
+      hasTooltip
+          ? Text('tip ${env.name} ${clientEval ? 'client' : 'server'}')
+          : null;
+
+  @override
+  void dispose() {}
+}
+
+class _NoClient implements ManagementRepositoryClientBloc {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+final _app = Application(id: 'app-kwong', name: 'kwong pastry', version: 1);
+final _isaan =
+    Environment(
+    id: 'env-isaan', applicationId: _app.id, name: 'isaan', version: 1);
+final _khonKaen =
+    Environment(
+    id: 'env-khon-kaen', applicationId: _app.id, name: 'khon kaen', version: 1);
+
+ServiceAccountPermission _perm(Environment env) => ServiceAccountPermission(
+    environmentId: env.id,
+    permissions: [RoleType.READ],
+    sdkUrlClientEval: '${env.id}/ling*client',
+    sdkUrlServerEval: '${env.id}/ling-server');
+
+ServiceAccountEnvironments _data({Map<String, dynamic> config = const {}}) =>
+    ServiceAccountEnvironments([
+      _isaan,
+      _khonKaen
+    ], [
+      ServiceAccount(
+          id: 'sa-orm',
+          name: 'orm',
+          permissions: [_perm(_isaan), _perm(_khonKaen)]),
+    ], config: config);
+
+Future<void> _show(WidgetTester tester,
+    {ApiKeysExtension? extension,
+    ServiceAccountEnvironments? data,
+    Application? application}) async {
+  tester.view.physicalSize = const Size(2800, 1400);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+
+  await tester.pumpWidget(MaterialApp(
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    home: Scaffold(
+      body: SingleChildScrollView(
+        child: ApiKeysDisplayWidget(
+            serviceAccountEnvs: data ?? _data(),
+            application: application ?? _app,
+            extension: extension),
+      ),
+    ),
+  ));
+}
+
+/// the extra content a tooltip of one of the copy buttons shows, if any
+List<String> _tooltipExtras(WidgetTester tester) => tester
+    .widgetList<Tooltip>(find.byType(Tooltip))
+    .map((t) => t.richMessage)
+    .whereType<WidgetSpan>()
+    .map((span) => ((span.child as Column).children[1] as Text).data!)
+    .toList();
+
+void _expectTodaysLayout(WidgetTester tester) {
+  expect(find.text('orm'), findsOneWidget);
+  expect(find.text('isaan'), findsOneWidget);
+  expect(find.text('khon kaen'), findsOneWidget);
+  expect(find.textContaining('header'), findsNothing);
+  expect(find.text('requests'), findsNothing);
+  expect(find.textContaining('cell'), findsNothing);
+  expect(find.byIcon(Icons.expand_more), findsNothing);
+  expect(_tooltipExtras(tester), isEmpty);
+  // the copy buttons keep their plain tooltip: the key itself
+  expect(find.byTooltip('env-isaan/ling*client'), findsOneWidget);
+  expect(find.byTooltip('env-khon-kaen/ling-server'), findsOneWidget);
+}
+
+void main() {
+  testWidgets('with no extension the screen is as it always was',
+      (tester) async {
+    await _show(tester);
+
+    _expectTodaysLayout(tester);
+  });
+
+  testWidgets(
+      'an extension that is not enabled for the server settings changes nothing',
+      (tester) async {
+    final ext = _FakeExtension(enabled: false);
+
+    await _show(tester, extension: ext, data: _data(config: {'chago': false}));
+
+    _expectTodaysLayout(tester);
+    expect(ext.configsSeen, [
+      {'chago': false}
+    ]);
+  });
+
+  testWidgets(
+      'an enabled extension adds its header, column, cells and key tooltips',
+      (tester) async {
+    final ext = _FakeExtension();
+
+    await _show(tester, extension: ext, data: _data(config: {'chago': true}));
+
+    expect(ext.configsSeen.first, {'chago': true});
+    expect(find.text('header kwong pastry 1'), findsOneWidget);
+    expect(ext.headerApplication, _app);
+    expect(find.text('requests'), findsOneWidget);
+    expect(find.text('cell orm isaan'), findsOneWidget);
+    expect(find.text('cell orm khon kaen'), findsOneWidget);
+    expect(
+        _tooltipExtras(tester),
+        unorderedEquals([
+          'tip isaan client',
+          'tip isaan server',
+          'tip khon kaen client',
+          'tip khon kaen server'
+        ]));
+  });
+
+  testWidgets('a row shows its detail only when it is expanded',
+      (tester) async {
+    await _show(tester, extension: _FakeExtension());
+
+    expect(find.byIcon(Icons.expand_more), findsNWidgets(2));
+    expect(find.textContaining('detail'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('api-keys-expand-sa-orm-env-isaan')));
+    await tester.pump();
+
+    expect(find.text('detail orm isaan'), findsOneWidget);
+    expect(find.text('detail orm khon kaen'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('api-keys-expand-sa-orm-env-isaan')));
+    await tester.pump();
+
+    expect(find.textContaining('detail'), findsNothing);
+  });
+
+  testWidgets(
+      'rows cannot be expanded and there is no extra column when the extension has neither',
+      (tester) async {
+    await _show(tester,
+        extension: _FakeExtension(
+            hasColumn: false, hasDetail: false, hasTooltip: false));
+
+    expect(find.text('header kwong pastry 1'), findsOneWidget);
+    expect(find.byIcon(Icons.expand_more), findsNothing);
+    expect(find.textContaining('cell'), findsNothing);
+    expect(_tooltipExtras(tester), isEmpty);
+    expect(find.byTooltip('env-isaan/ling*client'), findsOneWidget);
+  });
+
+  test('open-source FeatureHub has no API Keys extension', () {
+    expect(WidgetCreator().apiKeysExtension(_NoClient()), isNull);
+  });
+}

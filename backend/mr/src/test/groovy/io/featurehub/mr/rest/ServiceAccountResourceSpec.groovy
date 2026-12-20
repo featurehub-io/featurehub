@@ -3,8 +3,11 @@ package io.featurehub.mr.rest
 import io.featurehub.db.api.Opts
 import io.featurehub.db.api.ServiceAccountApi
 import io.featurehub.mr.auth.AuthManagerService
+import io.featurehub.db.api.FillOpts
+import io.featurehub.mr.api.ServiceAccountServiceDelegate
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.ServiceAccount
+import io.featurehub.mr.resources.ApiKeysScreenConfig
 import io.featurehub.mr.resources.ServiceAccountResource
 import jakarta.ws.rs.ForbiddenException
 import jakarta.ws.rs.NotFoundException
@@ -15,6 +18,7 @@ class ServiceAccountResourceSpec extends Specification {
   AuthManagerService authManager
   ServiceAccountApi serviceAccountApi
   ServiceAccountResource resource
+  ApiKeysScreenConfig apiKeysScreenConfig
   SecurityContext ctx
   Person ling
   UUID saId
@@ -23,12 +27,13 @@ class ServiceAccountResourceSpec extends Specification {
   def setup() {
     authManager = Mock()
     serviceAccountApi = Mock()
+    apiKeysScreenConfig = Mock()
     ctx = Mock()
     ling = new Person().name('lingling kwong')
     saId = UUID.randomUUID()
     portfolioId = UUID.randomUUID()
     authManager.from(ctx) >> ling
-    resource = new ServiceAccountResource(authManager, serviceAccountApi)
+    resource = new ServiceAccountResource(authManager, serviceAccountApi, apiKeysScreenConfig)
   }
 
   def "the admin of the service account's portfolio can delete it"() {
@@ -87,5 +92,35 @@ class ServiceAccountResourceSpec extends Specification {
     then:
       thrown(NotFoundException)
       0 * serviceAccountApi.delete(_, _)
+  }
+
+  def "the API Keys screen gets the service accounts the person can see, by name, and the host's settings for the screen"() {
+    given:
+      def appId = UUID.randomUUID()
+      def holder = new ServiceAccountServiceDelegate.GetApiKeysInPortfolioHolder(
+        filter: 'kwong', applicationId: appId, includePermissions: true, includeSdkUrls: true)
+    when:
+      def result = resource.getApiKeysInPortfolio(portfolioId, holder, ctx)
+    then:
+      1 * serviceAccountApi.search(portfolioId, 'kwong', appId, ling, { Opts o ->
+        o.contains(FillOpts.ServiceAccountPermissionFilter) && o.contains(FillOpts.Permissions) && o.contains(FillOpts.SdkURL)
+      }) >> [new ServiceAccount().id(UUID.randomUUID()).name('orm'), new ServiceAccount().id(UUID.randomUUID()).name('fiona')]
+      1 * apiKeysScreenConfig.config(portfolioId, appId, ling) >> [chago: true]
+      result.serviceAccounts*.name == ['fiona', 'orm']
+      result.config == [chago: true]
+  }
+
+  def "the API Keys screen still only gets the service account environments the person can see when they ask for no permissions"() {
+    given:
+      def holder = new ServiceAccountServiceDelegate.GetApiKeysInPortfolioHolder()
+    when:
+      def result = resource.getApiKeysInPortfolio(portfolioId, holder, ctx)
+    then:
+      1 * serviceAccountApi.search(portfolioId, null, null, ling, { Opts o ->
+        o.contains(FillOpts.ServiceAccountPermissionFilter) && !o.contains(FillOpts.Permissions) && !o.contains(FillOpts.SdkURL)
+      }) >> []
+      1 * apiKeysScreenConfig.config(portfolioId, null, ling) >> [:]
+      result.serviceAccounts == []
+      result.config == [:]
   }
 }

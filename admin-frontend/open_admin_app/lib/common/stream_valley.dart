@@ -360,6 +360,9 @@ class StreamValley {
   Stream<List<Application>> get currentPortfolioApplicationsStream =>
       _currentPortfolioApplicationsSource.stream;
 
+  List<Application> get currentPortfolioApplications =>
+      _currentPortfolioApplicationsSource.value;
+
   set currentPortfolioApplications(List<Application> value) {
     _currentPortfolioApplicationsSource.add(value);
   }
