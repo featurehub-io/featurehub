@@ -254,7 +254,7 @@ class ApiKeysDisplayWidget extends StatelessWidget {
                     child: Row(
                       children: [
                         Expanded(
-                          flex: 2,
+                          flex: 3,
                           child: Align(
                             alignment: Alignment.centerLeft,
                             child: SelectionArea(
@@ -263,8 +263,10 @@ class ApiKeysDisplayWidget extends StatelessWidget {
                             ),
                           ),
                         ),
+                        // the flexes of the headings after the name: 2 + 3 + 4, and 2
+                        // more with the extension's column
                         Expanded(
-                            flex: 6,
+                            flex: extColumnHeader != null ? 11 : 9,
                             child: Column(
                               children: [
                                 for (var env in serviceAccountEnvs.environments)
@@ -333,6 +335,11 @@ class _EnvironmentRowState extends State<_EnvironmentRow> {
                   key: Key('api-keys-expand-${widget.sa.id}-${widget.env.id}'),
                   icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
                   iconSize: 20,
+                  tooltip: _expanded
+                      ? AppLocalizations.of(context)!
+                          .apiKeysHideDetails(widget.env.name)
+                      : AppLocalizations.of(context)!
+                          .apiKeysShowDetails(widget.env.name),
                   onPressed: () => setState(() => _expanded = !_expanded),
                 ),
               Expanded(child: FHSelectableText(widget.env.name)),

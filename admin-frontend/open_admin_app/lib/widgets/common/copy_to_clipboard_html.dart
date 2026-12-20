@@ -88,7 +88,11 @@ class FHCopyToClipboard extends StatelessWidget {
       return button;
     }
 
+    // a WidgetSpan's plain text is only a placeholder character, so the tooltip's own semantics would lose the
+    // message: the button carries it for screen readers instead, merged into the button's own node so that it
+    // can't be folded into a surrounding one
     return Tooltip(
+      excludeFromSemantics: true,
       richMessage: WidgetSpan(
           child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -99,7 +103,8 @@ class FHCopyToClipboard extends StatelessWidget {
                     color: Theme.of(context).colorScheme.onInverseSurface)),
             tooltipExtra!
           ])),
-      child: button,
+      child: MergeSemantics(
+          child: Semantics(tooltip: tooltipMessage, child: button)),
     );
   }
 }

@@ -534,6 +534,17 @@
   "permissions": "Permissions",
   "@permissions": { "description": "Column header for permissions" },
 
+  "apiKeysShowDetails": "Show details for {environment}",
+  "@apiKeysShowDetails": {
+    "description": "Tooltip of the button that expands an environment's row on the API Keys page",
+    "placeholders": { "environment": { "type": "String" } }
+  },
+  "apiKeysHideDetails": "Hide details for {environment}",
+  "@apiKeysHideDetails": {
+    "description": "Tooltip of the button that collapses an environment's row on the API Keys page",
+    "placeholders": { "environment": { "type": "String" } }
+  },
+
   "clientServerApiKeys": "Client & Server API Keys",
   "@clientServerApiKeys": { "description": "Column header for client and server API keys" },
 
