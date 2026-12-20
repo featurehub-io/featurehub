@@ -145,10 +145,14 @@ export async function openFeatureMenu(page: Page, name: string) {
   await page.getByRole('menuitem').first().waitFor();
 }
 
-/** Closes an open "Show more" menu: Flutter puts a "Dismiss menu" area behind it. */
+/**
+ * Closes an open "Show more" menu: Flutter puts a "Dismiss menu" area behind it, a group up to Flutter 3.38 and a
+ * button from 3.50. Escape alone doesn't always close it, as the menu may not have the keyboard focus.
+ */
 export async function closeMenu(page: Page) {
   await page.keyboard.press('Escape');
-  const dismiss = page.getByRole('group', { name: 'Dismiss menu' });
+  const dismiss = page.getByRole('group', { name: 'Dismiss menu' })
+    .or(page.getByRole('button', { name: 'Dismiss menu' }));
   if (await dismiss.count() > 0) {
     await page.mouse.click(700, 880);
   }
