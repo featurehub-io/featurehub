@@ -1,5 +1,8 @@
 package io.featurehub.jersey
 
+import io.featurehub.lifecycle.LifecycleListeners
+import io.featurehub.lifecycle.LifecycleShutdown
+import io.featurehub.lifecycle.LifecycleStarted
 import io.prometheus.client.CollectorRegistry
 import jakarta.ws.rs.GET
 import jakarta.ws.rs.Path
@@ -40,6 +43,30 @@ class FeatureHubJerseyHostSpec extends Specification {
     @ManagedAsync
     void thread(@Suspended AsyncResponse response) {
       response.resume("${Thread.currentThread().isVirtual()} ${Thread.currentThread().name}".toString())
+    }
+  }
+
+  static class CharSiuOven implements LifecycleStarted, LifecycleShutdown {
+    static List<CharSiuOven> created = new CopyOnWriteArrayList<>()
+    static List<String> events = new CopyOnWriteArrayList<>()
+
+    CharSiuOven() { created.add(this) }
+
+    void started() { events.add("started") }
+
+    void shutdown() { events.add("shutdown") }
+  }
+
+  @Path("/info/char-siu")
+  static class SlowRoastResource {
+    static CountDownLatch entered
+
+    @GET
+    String roast() {
+      entered.countDown()
+      Thread.sleep(500)
+      CharSiuOven.events.add("served")
+      return "char-siu"
     }
   }
 
@@ -122,5 +149,28 @@ class FeatureHubJerseyHostSpec extends Specification {
       response.statusCode() == 200
       response.version() == HttpClient.Version.HTTP_2
       response.body().startsWith("true ")
+  }
+
+  def "stopping lets the request in progress finish, then shuts down the lifecycle listeners once"() {
+    given: "a host with a listener that was started"
+      port = freePort()
+      CharSiuOven.created.clear()
+      CharSiuOven.events.clear()
+      SlowRoastResource.entered = new CountDownLatch(1)
+      def config = new ResourceConfig(SlowRoastResource)
+      LifecycleListeners.@Companion.wrap(CharSiuOven, config)
+      host = new FeatureHubJerseyHost(config)
+      host.gracePeriod = 5
+      host.start(port)
+      def request = HttpRequest.newBuilder(URI.create("http://localhost:${port}/info/char-siu")).GET().build()
+    when: "it is stopped, twice, with a request in progress"
+      def response = HttpClient.newHttpClient().sendAsync(request, HttpResponse.BodyHandlers.ofString())
+      assert SlowRoastResource.entered.await(10, TimeUnit.SECONDS)
+      host.stop()
+      host.stop()
+    then:
+      response.get(10, TimeUnit.SECONDS).body() == "char-siu"
+      CharSiuOven.events == ["started", "served", "shutdown"]
+      CharSiuOven.created.size() == 1
   }
 }
