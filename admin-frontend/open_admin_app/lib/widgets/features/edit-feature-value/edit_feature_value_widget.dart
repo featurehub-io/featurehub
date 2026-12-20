@@ -765,10 +765,8 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
               index: widgets.indexOf(wid),
               child: wid)
       ],
-      onReorder: (int oldIndex, int newIndex) {
-        if (newIndex > oldIndex) {
-          newIndex -= 1;
-        }
+      // newIndex is the item's place once it has been taken out of the list
+      onReorderItem: (int oldIndex, int newIndex) {
         if (strategiesLatest != null) {
           final items = strategiesLatest.data![oldIndex];
 

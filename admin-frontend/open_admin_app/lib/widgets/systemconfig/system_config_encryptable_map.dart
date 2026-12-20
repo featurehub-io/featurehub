@@ -346,7 +346,9 @@ class _SystemConfigDataSource extends DataGridSource {
             columnName: valueRowName, value: decrypted.result ?? '');
         notifyListeners();
       }
-    } catch (e) {}
+    } catch (e) {
+      // if it can't be decrypted, the value is left showing as encrypted
+    }
   }
 
   void _clear(int rowIndex) {

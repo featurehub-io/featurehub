@@ -40,7 +40,7 @@ class EnvListState extends State<EnvListWidget> {
             //height:(snapshot.data!.length*50).toDouble(),
             height: 500.0,
             child: ReorderableListView(
-                onReorder: (int oldIndex, int newIndex) {
+                onReorderItem: (int oldIndex, int newIndex) {
                   _reorderEnvironments(oldIndex, newIndex, bloc,
               AppLocalizations.of(context)!);
                 },
@@ -79,10 +79,7 @@ class EnvListState extends State<EnvListWidget> {
     final environments = _environments!;
 
     setState(() {
-      // These two lines are workarounds for ReorderableListView problems
-      if (newIndex > environments.length) newIndex = environments.length;
-      if (oldIndex < newIndex) newIndex--;
-
+      // onReorderItem gives newIndex as the item's place once it has been taken out of the list
       final item = environments[oldIndex];
       environments.remove(item);
       environments.insert(newIndex, item);
