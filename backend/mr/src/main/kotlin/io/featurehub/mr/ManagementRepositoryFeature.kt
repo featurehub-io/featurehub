@@ -148,6 +148,7 @@ class ManagementRepositoryFeature : Feature {
         bind(PortfolioRolloutStrategyResource::class.java).to(PortfolioRolloutStrategyServiceDelegate::class.java).`in`(
           Singleton::class.java
         )
+        bind(NoApiKeysScreenConfig::class.java).to(ApiKeysScreenConfig::class.java).`in`(Singleton::class.java)
         bind(ServiceAccountResource::class.java).to(ServiceAccountServiceDelegate::class.java).`in`(
           Singleton::class.java
         )

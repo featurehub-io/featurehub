@@ -50,6 +50,7 @@ read GET PortfolioRolloutStrategyService.getPortfolioStrategy
 read GET PortfolioRolloutStrategyService.listPortfolioStrategies
 read GET PortfolioService.findPortfolios
 read GET PortfolioService.getPortfolio
+read GET ServiceAccountService.getApiKeysInPortfolio
 read GET ServiceAccountService.getServiceAccount
 read GET ServiceAccountService.searchServiceAccountsInPortfolio
 read GET SetupService.isInstalled

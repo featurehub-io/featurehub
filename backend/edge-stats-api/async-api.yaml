@@ -40,6 +40,13 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/EdgeApiStat"
+        keyType:
+          description: "Whether the API key used was the client-evaluated (it holds a *) or the server-evaluated one.
+            Missing from bundles sent by older versions."
+          nullable: true
+          x-basename: kt
+          allOf:
+            - $ref: "#/components/schemas/EdgeApiKeyType"
         organizationId:
           nullable: true
           description: "This is carried (if it exists) as it could become unpublished by the time downstream consumers are notified"
@@ -86,6 +93,12 @@ components:
         - forbidden
         - update_nonsense
         - update_no_change
+    EdgeApiKeyType:
+      x-package: io.featurehub.sse.stats.model
+      type: string
+      enum:
+        - client
+        - server
     EdgeHitSourceType:
       x-package: io.featurehub.sse.stats.model
       type: string

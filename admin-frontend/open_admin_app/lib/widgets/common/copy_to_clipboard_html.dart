@@ -65,19 +65,41 @@ class FHCopyToClipboard extends StatelessWidget {
     super.key,
     required this.tooltipMessage,
     required this.copyString,
+    this.tooltipExtra,
   });
 
   final String tooltipMessage;
   final String copyString;
 
+  /// shown in the tooltip under [tooltipMessage]
+  final Widget? tooltipExtra;
+
   @override
   Widget build(BuildContext context) {
-    return FHIconButton(
+    final button = FHIconButton(
       icon: const Icon(Icons.content_copy),
-      tooltip: tooltipMessage,
+      tooltip: tooltipExtra == null ? tooltipMessage : null,
       onPressed: () async {
         await Clipboard.setData(ClipboardData(text: copyString));
       },
+    );
+
+    if (tooltipExtra == null) {
+      return button;
+    }
+
+    return Tooltip(
+      richMessage: WidgetSpan(
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+            Text(tooltipMessage,
+                style: TextStyle(
+                    color: Theme.of(context).colorScheme.onInverseSurface)),
+            tooltipExtra!
+          ])),
+      child: button,
     );
   }
 }
