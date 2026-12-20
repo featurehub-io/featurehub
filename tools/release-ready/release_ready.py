@@ -134,11 +134,10 @@ def read_entry(path):
         end = next(i for i in range(1, len(lines)) if lines[i].strip() == "---")
     except StopIteration:
         raise ReleaseError("%s: front matter is not closed with ---" % path.name)
-    kind = None
-    for line in lines[1:end]:
-        m = re.match(r"type:\s*(\S+)\s*$", line)
-        if m:
-            kind = m.group(1)
+    kinds = [m.group(1) for m in (re.match(r"type:\s*(\S+)\s*$", line) for line in lines[1:end]) if m]
+    if len(kinds) > 1:
+        raise ReleaseError("%s: has %d type: lines, it must have exactly one" % (path.name, len(kinds)))
+    kind = kinds[0] if kinds else None
     if kind not in CHANGELOG_TYPES:
         raise ReleaseError("%s: type must be one of %s, not %s" % (path.name, ", ".join(CHANGELOG_TYPES), kind))
     text = "\n".join(lines[end + 1:]).strip()
@@ -199,26 +198,36 @@ def run(root, publish=True):
     playbook = root / "docs/antora-playbook.yml"
     new_playbook = add_playbook_tag(playbook.read_text(), version)
 
-    rc_file.write_text(version + "\n")
-    print("current-rc.txt -> %s" % version)
-
+    # if anything below fails, put these back, so a retry starts from the same place
     antora = root / "docs/antora.yml"
-    antora.write_text(set_antora_version(comment_out_prerelease(antora.read_text()), version))
-    print("docs/antora.yml: prerelease commented out, version %s" % version)
+    originals = {p: p.read_text() for p in (rc_file, antora, playbook)}
+    try:
+        rc_file.write_text(version + "\n")
+        print("current-rc.txt -> %s" % version)
 
-    playbook.write_text(new_playbook)
-    print("docs/antora-playbook.yml: v%s listed" % version)
+        antora.write_text(set_antora_version(comment_out_prerelease(antora.read_text()), version))
+        print("docs/antora.yml: prerelease commented out, version %s" % version)
 
-    if publish:
-        before = read_versions(root)
-        subprocess.run(["sh", "backend/publish-apis.sh"], cwd=str(root), check=True)
-        bumped = bump_published(root, before, read_versions(root))
-        for api, (old, new) in bumped.items():
-            print("%s API published a new version, %s -> %s in %s" % (api, old, new, APIS[api]))
-        if not bumped:
-            print("no API published a new version")
-    else:
-        print("skipped publishing the APIs")
+        playbook.write_text(new_playbook)
+        print("docs/antora-playbook.yml: v%s listed" % version)
+
+        if publish:
+            before = read_versions(root)
+            subprocess.run(["sh", "backend/publish-apis.sh"], cwd=str(root), check=True)
+            bumped = bump_published(root, before, read_versions(root))
+            for api, (old, new) in bumped.items():
+                print("%s API published a new version, %s -> %s in %s" % (api, old, new, APIS[api]))
+            if not bumped:
+                print("no API published a new version")
+        else:
+            print("skipped publishing the APIs")
+    except (subprocess.CalledProcessError, OSError) as e:
+        for path, text in originals.items():
+            path.write_text(text)
+        raise ReleaseError("publishing the APIs failed (%s). current-rc.txt, docs/antora.yml and "
+                           "docs/antora-playbook.yml are as they were, and the changelog entries are untouched. Some "
+                           "APIs may already have been published: look at `git status` under infra/ and backend/, "
+                           "undo with `git checkout -- infra backend && git clean -fd infra` and run again." % e)
 
     changelog.write_text(new_changelog)
     for f in files:

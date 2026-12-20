@@ -18,7 +18,8 @@ esac
 
 types="breaking security feature improvement bugfix docs none"
 
-added=$(git diff --diff-filter=A --name-only "$base...$head" -- changelog/ | grep -E '^changelog/[^/]+\.md$' | grep -v '^changelog/README\.md$' || true)
+# readme.md, in any case, is not an entry: release_ready.py skips it the same way
+added=$(git diff --diff-filter=A --name-only "$base...$head" -- changelog/ | grep -E '^changelog/[^/]+\.md$' | grep -viE '^changelog/readme\.md$' || true)
 
 if [ -z "$added" ]; then
   echo "changelog: this change does not add an entry. Add a file such as changelog/my-change.md - see changelog/README.md" >&2
@@ -26,14 +27,16 @@ if [ -z "$added" ]; then
 fi
 
 bad=0
-for f in $added; do
+# one name per line, so a name with spaces stays whole
+while IFS= read -r f; do
   content=$(git show "$head:$f")
   # front matter: line 1 is ---, a 'type:' line, then a closing --- ; and some text after it
-  type=$(printf '%s\n' "$content" | awk 'NR==1 && $0!="---" {exit} NR>1 && $0=="---" {exit} NR>1 && /^type:/ {sub(/^type:[ \t]*/, ""); sub(/[ \t]+$/, ""); print; exit}')
+  # exactly one type: line is allowed (release_ready.py insists on the same); two give 'duplicate', which fails
+  type=$(printf '%s\n' "$content" | awk 'NR==1 && $0!="---" {exit} NR>1 && $0=="---" {exit} NR>1 && /^type:/ {n++; sub(/^type:[ \t]*/, ""); sub(/[ \t]+$/, ""); t=$0} END {if (n>1) print "duplicate"; else if (n==1) print t}')
   ok=0
   for t in $types; do [ "$type" = "$t" ] && ok=1; done
   if [ "$ok" -ne 1 ]; then
-    echo "changelog: $f needs front matter with 'type:' one of: $types" >&2
+    echo "changelog: $f needs front matter with exactly one 'type:' line, one of: $types" >&2
     bad=1
     continue
   fi
@@ -42,7 +45,9 @@ for f in $added; do
     echo "changelog: $f has no text after the front matter" >&2
     bad=1
   fi
-done
+done <<LIST
+$added
+LIST
 
 [ "$bad" -eq 0 ] && echo "changelog: ok ($(echo "$added" | wc -l | tr -d ' ') new entr(y/ies))"
 exit "$bad"

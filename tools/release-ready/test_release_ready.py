@@ -77,6 +77,12 @@ class ChangelogTest(unittest.TestCase):
             with self.assertRaises(rr.ReleaseError, msg=bad):
                 rr.read_entry(p)
 
+    def test_two_type_lines_are_refused(self):
+        p = self.root / "changelog" / "x.md"
+        p.write_text("---\ntype: bugfix\ntype: feature\n---\ntext")
+        with self.assertRaises(rr.ReleaseError):
+            rr.read_entry(p)
+
     def test_section_groups_by_type_in_order_and_skips_none(self):
         section = rr.render_section("1.12.0", [
             ("bugfix", "Group save keeps the roles of Orm."),
@@ -134,6 +140,18 @@ class RunTest(unittest.TestCase):
         with self.assertRaises(rr.ReleaseError):
             rr.run(self.root, publish=False)
         self.assertEqual("1.12.0-RC\n", (self.root / "current-rc.txt").read_text())
+        self.assertFalse((self.root / "CHANGELOG.md").exists())
+
+    def test_a_failed_publish_leaves_the_release_files_as_they_were(self):
+        import subprocess
+        from unittest import mock
+        names = ["current-rc.txt", "docs/antora.yml", "docs/antora-playbook.yml"]
+        before = {n: (self.root / n).read_text() for n in names}
+        with mock.patch.object(rr.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "sh")):
+            with self.assertRaises(rr.ReleaseError):
+                rr.run(self.root, publish=True)
+        self.assertEqual(before, {n: (self.root / n).read_text() for n in names})
+        self.assertTrue((self.root / "changelog" / "tokens.md").exists())
         self.assertFalse((self.root / "CHANGELOG.md").exists())
 
     def test_only_apis_with_new_versions_are_bumped(self):
