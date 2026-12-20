@@ -10,6 +10,25 @@ FeatureHub is a Cloud Native feature flag and A/B testing platform. It supports 
 
 Maven builds populate `backend/*/target/` with generated `.jar`, `.class`, and other build artifacts. Never search, list, or read inside `target/` directories (or any `.jar` files) — they are build output, not source, and scanning them wastes time and context. This applies to code review, exploration, and rg/grep/find usage alike. When doing a code review, use the gh tool to determine what changes have been made against main, and focus on correctness, completeness, security (authorisation and authentication). 
 
+## Changelog (required for every PR)
+
+Every pull request created in this repository MUST add one new file to the `changelog/` folder, as part of the
+change, while developing it (features, bug fixes, security fixes and so on). The build fails without one
+(`tools/check-changelog.sh`, run from `pipeline/app-build-pipeline/cloudbuild.yaml`). Name the file after the change
+(e.g. `changelog/fix-group-save.md`), and write it as release notes for a FeatureHub user, not a reviewer:
+
+```
+---
+type: feature
+---
+What changed, for someone reading the release notes.
+```
+
+`type` is one of `breaking`, `security`, `feature`, `improvement`, `bugfix`, `docs`, `none` (nothing a user would
+notice). Add the file in the same PR, never edit another PR's entry, and never edit `CHANGELOG.md` by hand: at release,
+`tools/release-ready/release_ready.py` moves the entries into it and deletes them. Details are in
+`changelog/README.md`. Branches named `release/*` and `dependabot/*` are exempt.
+
 ## Build Commands
 
 ### Full Build (from root)
@@ -77,6 +96,7 @@ docker run -p 8085:8085 -v featurehub-party:/db featurehub/party-server:latest
 
 ### Release Build
 ```sh
+python3 tools/release-ready/release_ready.py   # turn the -RC in current-rc.txt into the release (see its README), then review and commit
 sh build_all_and_test.sh           # builds all artifacts + generates APIs
 cd backend && sh build.sh <version> # builds and tags Docker images
 cd backend && sh release.sh  # pushes Docker images

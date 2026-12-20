@@ -4,7 +4,8 @@ substitutions:
   _GCS_CACHE_BUCKET: demohub-build-cache
 
 steps:
-  - waitFor: ['-']
+  - id: checkout
+    waitFor: ['-']
     name: 'gcr.io/cloud-builders/git'
     entrypoint: 'bash'
     args:
@@ -19,6 +20,13 @@ steps:
     volumes:
       - name: user.home
         path: /root/.m2
+  # every pull request must add a changelog entry (see changelog/README.md); this fails the build early if it doesn't
+  - id: changelog
+    waitFor: ['checkout']
+    name: 'gcr.io/cloud-builders/git'
+    dir: featurehub
+    entrypoint: 'sh'
+    args: ['tools/check-changelog.sh', 'origin/main', 'HEAD', '$_HEAD_BRANCH']
     # now we need to get the maven and jib caches
   - waitFor: ['-']
     name: gcr.io/google.com/cloudsdktool/cloud-sdk
