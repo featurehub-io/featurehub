@@ -8,6 +8,7 @@ OUTPUT=--load
 if [ "$1" = "--push" ]; then
   OUTPUT=--push
 fi
-docker buildx build --platform linux/amd64,linux/arm64 $OUTPUT \
+# --pull starts from the current debian:trixie, so each build picks up the Debian security fixes
+docker buildx build --platform linux/amd64,linux/arm64 --pull $OUTPUT \
   -t featurehub/flutter_web:${VERSION} \
   -t us-central1-docker.pkg.dev/demohub-283022/demohub/build-images/flutter-build:${VERSION} .
