@@ -26,9 +26,11 @@ What it does, in order:
 5. Every file in `changelog/` (see `changelog/README.md`) goes into `CHANGELOG.md` under `## 1.12.0`, grouped by type,
    and the files are deleted.
 
-If publishing the APIs fails, `current-rc.txt`, `docs/antora.yml`, `docs/antora-playbook.yml` and the changelog
-entries are left as they were, but some APIs may already have published: check `git status` under `infra/` and
-`backend/`, undo what it shows (`git checkout -- infra backend && git clean -fd infra`), and run it again.
+If publishing the APIs fails, or is stopped (Ctrl-C), `current-rc.txt`, `docs/antora.yml`, `docs/antora-playbook.yml`
+and the changelog entries are left as they were, but some APIs may already have published: check `git status` under
+`infra/` and `backend/`, and undo what it shows. `git checkout -- infra backend` puts back the changed files. The files
+the publish added are under `infra/api-bucket/files`: see what `git clean -nd infra/api-bucket/files` would remove, then
+remove them with `git clean -fd infra/api-bucket/files`. Then run it again.
 
 Everything it can check is checked (the version, every changelog entry, that `CHANGELOG.md` has no section for the
 version yet) before it changes anything, so a mistake in an entry does not leave a half-done release. It does not

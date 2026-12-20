@@ -83,6 +83,15 @@ class ChangelogTest(unittest.TestCase):
         with self.assertRaises(rr.ReleaseError):
             rr.read_entry(p)
 
+    def test_a_second_type_line_with_no_value_is_refused(self):
+        # check-changelog.sh counts every type: line, whatever its value, so this has to be refused here too
+        p = self.root / "changelog" / "x.md"
+        for bad in ["---\ntype: bugfix\ntype:\n---\ntext", "---\ntype:\ntype: bugfix\n---\ntext",
+                    "---\ntype: bugfix\ntype: bug fix\n---\ntext"]:
+            p.write_text(bad)
+            with self.assertRaises(rr.ReleaseError, msg=bad):
+                rr.read_entry(p)
+
     def test_section_groups_by_type_in_order_and_skips_none(self):
         section = rr.render_section("1.12.0", [
             ("bugfix", "Group save keeps the roles of Orm."),
@@ -153,6 +162,25 @@ class RunTest(unittest.TestCase):
         self.assertEqual(before, {n: (self.root / n).read_text() for n in names})
         self.assertTrue((self.root / "changelog" / "tokens.md").exists())
         self.assertFalse((self.root / "CHANGELOG.md").exists())
+
+    def assert_publish_failure_restores(self, side_effect, expected):
+        from unittest import mock
+        names = ["current-rc.txt", "docs/antora.yml", "docs/antora-playbook.yml"]
+        before = {n: (self.root / n).read_text() for n in names}
+        with mock.patch.object(rr.subprocess, "run", side_effect=side_effect):
+            with self.assertRaises(expected):
+                rr.run(self.root, publish=True)
+        self.assertEqual(before, {n: (self.root / n).read_text() for n in names})
+        self.assertTrue((self.root / "changelog" / "tokens.md").exists())
+        self.assertFalse((self.root / "CHANGELOG.md").exists())
+
+    def test_ctrl_c_while_publishing_leaves_the_release_files_as_they_were(self):
+        self.assert_publish_failure_restores(KeyboardInterrupt(), KeyboardInterrupt)
+
+    def test_a_broken_releases_json_after_publishing_leaves_the_release_files_as_they_were(self):
+        def publish(*args, **kwargs):
+            (self.root / rr.RELEASES_DIR / "edge" / "releases.json").write_text("{not json")
+        self.assert_publish_failure_restores(publish, ValueError)
 
     def test_only_apis_with_new_versions_are_bumped(self):
         before = rr.read_versions(self.root)
