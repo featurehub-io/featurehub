@@ -7,7 +7,7 @@ import { APIRequestContext, APIResponse, expect, request } from '@playwright/tes
  */
 export const superuser = {
   email: process.env.FEATUREHUB_ADMIN_EMAIL ?? 'irina@i.com',
-  password: process.env.FEATUREHUB_ADMIN_PASSWORD ?? 'password123',
+  password: process.env.FEATUREHUB_ADMIN_PASSWORD ?? 'Password123',
 };
 
 /** A suffix that keeps names made by different tests and runs apart. */
