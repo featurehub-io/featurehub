@@ -3,6 +3,7 @@ package io.featurehub.mr.resources
 import io.featurehub.db.api.AuthenticationApi
 import io.featurehub.db.api.GroupApi
 import io.featurehub.db.api.PersonApi
+import io.featurehub.db.password.PasswordPolicy
 import io.featurehub.db.api.ServiceAccountApi
 import io.featurehub.mr.api.PersonServiceDelegate
 import io.featurehub.db.api.tokens.AccessTokenKind
@@ -52,7 +53,7 @@ class PortfolioAdminSuperuserScopeSpec extends Specification {
 
     personResource = new PersonResource(personApi, Mock(GroupApi), Mock(ServiceAccountApi), authManager)
     authResource = new AuthResource(authenticationApi, authManager, personApi, Mock(AuthenticationRepository),
-      Mock(AuthProviderCollection))
+      Mock(AuthProviderCollection), new PasswordPolicy(8, 40, true, true, true, false))
 
     authManager.isAnyAdmin(_ as UUID) >> true
     authManager.isAnyAdmin(_ as Person) >> true
@@ -83,7 +84,7 @@ class PortfolioAdminSuperuserScopeSpec extends Specification {
     given:
       callerIs(portfolioAdmin)
     when:
-      authResource.resetPassword(superuser.id.id, new PasswordReset().password("tofu-and-char-siu"), ctx)
+      authResource.resetPassword(superuser.id.id, new PasswordReset().password("Tofu-and-Char-siu1"), ctx)
     then:
       thrown(ForbiddenException)
       0 * authenticationApi.resetPassword(*_)
@@ -93,9 +94,9 @@ class PortfolioAdminSuperuserScopeSpec extends Specification {
     given:
       callerIs(portfolioAdmin)
     when:
-      def result = authResource.resetPassword(someone.id.id, new PasswordReset().password("tofu-and-char-siu"), ctx)
+      def result = authResource.resetPassword(someone.id.id, new PasswordReset().password("Tofu-and-Char-siu1"), ctx)
     then:
-      1 * authenticationApi.resetPassword(someone.id.id, "tofu-and-char-siu", portfolioAdmin.id.id, false) >> someone
+      1 * authenticationApi.resetPassword(someone.id.id, "Tofu-and-Char-siu1", portfolioAdmin.id.id, false) >> someone
       result == someone
   }
 
@@ -105,9 +106,9 @@ class PortfolioAdminSuperuserScopeSpec extends Specification {
       authManager.isOrgAdmin(other.id.id) >> true
       callerIs(superuser)
     when:
-      authResource.resetPassword(other.id.id, new PasswordReset().password("always-wonder"), ctx)
+      authResource.resetPassword(other.id.id, new PasswordReset().password("Always-Wonder1"), ctx)
     then:
-      1 * authenticationApi.resetPassword(other.id.id, "always-wonder", superuser.id.id, false) >> other
+      1 * authenticationApi.resetPassword(other.id.id, "Always-Wonder1", superuser.id.id, false) >> other
   }
 
   def "a portfolio admin cannot replace a superuser's expired registration token"() {

@@ -19,6 +19,9 @@ import io.featurehub.mr.model.CreateGroup
 import io.featurehub.mr.model.CreatePortfolio
 import io.featurehub.mr.model.IdentityProviderInfo
 import io.featurehub.mr.model.Organization
+import io.featurehub.mr.model.PasswordPolicy
+import io.featurehub.mr.model.PasswordPolicyRule
+import io.featurehub.mr.model.PasswordPolicyViolationReport
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.SetupMissingResponse
 import io.featurehub.mr.model.SetupResponse

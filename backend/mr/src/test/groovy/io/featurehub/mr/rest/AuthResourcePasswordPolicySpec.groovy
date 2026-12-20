@@ -113,8 +113,9 @@ class AuthResourcePasswordPolicySpec extends Specification {
   }
 
   def "an admin cannot reset someone's password to a weak temporary one"() {
-    given: "i am an admin"
+    given: "i am a superuser, so i may reset anyone's password"
       authManager.isAnyAdmin(_) >> true
+      authManager.isOrgAdmin(_) >> true
     when:
       resource.resetPassword(UUID.randomUUID(), new PasswordReset(password: WEAK_PASSWORD), null)
     then:
