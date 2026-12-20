@@ -134,7 +134,8 @@ def read_entry(path):
         end = next(i for i in range(1, len(lines)) if lines[i].strip() == "---")
     except StopIteration:
         raise ReleaseError("%s: front matter is not closed with ---" % path.name)
-    kinds = [m.group(1) for m in (re.match(r"type:\s*(\S+)\s*$", line) for line in lines[1:end]) if m]
+    # every type: line counts, whatever its value, as in tools/check-changelog.sh
+    kinds = [line[len("type:"):].strip() for line in lines[1:end] if line.startswith("type:")]
     if len(kinds) > 1:
         raise ReleaseError("%s: has %d type: lines, it must have exactly one" % (path.name, len(kinds)))
     kind = kinds[0] if kinds else None
@@ -221,13 +222,17 @@ def run(root, publish=True):
                 print("no API published a new version")
         else:
             print("skipped publishing the APIs")
-    except (subprocess.CalledProcessError, OSError) as e:
+    except BaseException as e:
+        # anything at all, Ctrl-C and a broken releases.json included
         for path, text in originals.items():
             path.write_text(text)
+        if not isinstance(e, (subprocess.CalledProcessError, OSError)):
+            raise
         raise ReleaseError("publishing the APIs failed (%s). current-rc.txt, docs/antora.yml and "
                            "docs/antora-playbook.yml are as they were, and the changelog entries are untouched. Some "
                            "APIs may already have been published: look at `git status` under infra/ and backend/, "
-                           "undo with `git checkout -- infra backend && git clean -fd infra` and run again." % e)
+                           "undo with `git checkout -- infra backend`, check what `git clean -nd infra/api-bucket/files` "
+                           "would remove and remove it with `git clean -fd infra/api-bucket/files`, and run again." % e)
 
     changelog.write_text(new_changelog)
     for f in files:
