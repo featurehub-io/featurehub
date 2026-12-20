@@ -58,6 +58,7 @@ paths:
         - FeatureService
       description: "add a new feature to this application, returns all features."
       operationId: createFeaturesForApplication
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"features\")"
       requestBody:
         required: true
         content:
@@ -102,6 +103,7 @@ paths:
           If choosing to undelete a feature, you must specify the ID and the key, as deleted keys have had a suffix attached to them and it will allow them to be renamed back to what they originally
           where as long as another feature has not come along with the same key."
       operationId: updateFeatureForApplicationOnFeature
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"features\")"
       requestBody:
         required: true
         content:
@@ -195,6 +197,7 @@ paths:
             type: boolean
       description: "updates all named features in this application, returns all features. Use this ONLY if you wish to change the key. Use updateFeatureForApplicationOnFeature and specify the feature's ID and the key as what you want it to be."
       operationId: updateFeatureForApplication
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"features\")"
       requestBody:
         required: true
         content:
@@ -227,6 +230,7 @@ paths:
         - FeatureService
       description: "updates all named features in this application, returns all features."
       operationId: deleteFeatureForApplication
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"features\")"
       responses:
         200:
           description: "All features, alphabetically sorted"
@@ -293,6 +297,7 @@ paths:
         - FeatureService
       description: "Update a list of all environments and features and their values that this user has access to"
       operationId: updateAllFeatureValuesByApplicationForKey
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"feature-values\")"
       parameters:
         - name: removeValuesNotPassed
           description: "The id of the application to find"

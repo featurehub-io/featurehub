@@ -8,10 +8,13 @@ import io.featurehub.db.messaging.FeatureMessagingPublisher
 import io.featurehub.db.model.DbOrganization
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbPortfolio
+import io.featurehub.db.model.DbEnvironment
 import io.featurehub.encryption.WebhookEncryptionService
 import io.featurehub.mr.events.common.CacheSource
 import io.featurehub.mr.model.*
 import org.apache.commons.lang3.RandomStringUtils
+
+import java.time.LocalDateTime
 
 class Environment2Spec extends Base2Spec {
   PersonSqlApi personSqlApi
@@ -177,6 +180,79 @@ class Environment2Spec extends Base2Spec {
       myApp.environments.find({it.name == 'env-3-prior-id'}).priorEnvironmentId == myApp.environments.find({it.name == 'env-2-prior-id'}).id
       myApp2.environments.find({it.name == 'env-4-prior-id'}).priorEnvironmentId == myApp.environments.find({it.name == 'env-5-prior-id'}).id
       myApp2.environments.find({it.name == 'env-5-prior-id'}).priorEnvironmentId == myApp.environments.find({it.name == 'env-3-prior-id'}).id
+  }
+
+  def "renaming an environment, or changing its settings, keeps its place in the order"() {
+    given: "production, then isaan after it, then lanna after isaan"
+      def suffix = RandomStringUtils.randomAlphabetic(6)
+      def app = appTreeEnvs
+      def production = envApi.create(new CreateEnvironment().name("production-${suffix}").description("p"), app.id, superPerson)
+      def isaan = envApi.create(new CreateEnvironment().name("isaan-${suffix}").description("i").priorEnvironmentId(production.id), app.id, superPerson)
+      def lanna = envApi.create(new CreateEnvironment().name("lanna-${suffix}").description("l").priorEnvironmentId(isaan.id), app.id, superPerson)
+    when: "isaan is renamed without saying where it goes, as the admin app does"
+      def renamed = envApi.update(app.id, new UpdateEnvironmentV2().id(isaan.id).version(isaan.version).name("khon kaen-${suffix}"), Opts.empty())
+    and: "lanna's settings are changed the older way, also without saying where it goes"
+      def changed = envApi.updateEnvironment(lanna.id, new UpdateEnvironment().version(lanna.version)
+        .environmentInfo(["pollInterval": "60"]), Opts.empty())
+    then:
+      renamed.name == "khon kaen-${suffix}"
+      renamed.priorEnvironmentId == production.id
+      changed.priorEnvironmentId == isaan.id
+      envApi.get(production.id, Opts.empty(), superPerson).priorEnvironmentId == null
+    when: "an update does say where it goes"
+      def moved = envApi.update(app.id, new UpdateEnvironmentV2().id(lanna.id).version(changed.version).priorEnvironmentId(production.id), Opts.empty())
+    then: "it moves"
+      moved.priorEnvironmentId == production.id
+  }
+
+  def "an update cannot put an environment after itself, or after one that is not a live environment of its application"() {
+    given: "production, then isaan after it, in one application, and chago in another"
+      def suffix = RandomStringUtils.randomAlphabetic(6)
+      def production = envApi.create(new CreateEnvironment().name("production-${suffix}").description("p"), appTreeEnvs.id, superPerson)
+      def isaan = envApi.create(new CreateEnvironment().name("isaan-${suffix}").description("i").priorEnvironmentId(production.id), appTreeEnvs.id, superPerson)
+      def chago = envApi.create(new CreateEnvironment().name("chago-${suffix}").description("c"), app1.id, superPerson)
+    and: "a deleted environment of the same application"
+      def juad = envApi.create(new CreateEnvironment().name("juad-${suffix}").description("j"), appTreeEnvs.id, superPerson)
+      envApi.delete(juad.id)
+    when: "isaan is put after each of them, both ways of updating it"
+      def refusedV2 = []
+      def refusedV1 = []
+      def priors = [isaan.id, chago.id, juad.id, UUID.randomUUID()]
+      priors.each { prior ->
+        try {
+          envApi.update(appTreeEnvs.id, new UpdateEnvironmentV2().id(isaan.id).version(isaan.version).priorEnvironmentId(prior), Opts.empty())
+        } catch (EnvironmentApi.InvalidEnvironmentChangeException ignored) {
+          refusedV2 << prior
+        }
+        try {
+          envApi.updateEnvironment(isaan.id, new UpdateEnvironment().version(isaan.version).priorEnvironmentId(prior), Opts.empty())
+        } catch (EnvironmentApi.InvalidEnvironmentChangeException ignored) {
+          refusedV1 << prior
+        }
+      }
+    then: "every one is refused, and isaan stays after production"
+      refusedV2 == priors
+      refusedV1 == priors
+      def after = envApi.get(isaan.id, Opts.empty(), superPerson)
+      after.priorEnvironmentId == production.id
+      after.version == isaan.version
+  }
+
+  def "an environment's own prior is accepted unchanged, even if it is no longer a live environment"() {
+    given: "kohn kaen, then omu after it"
+      def suffix = RandomStringUtils.randomAlphabetic(6)
+      def kohnKaen = envApi.create(new CreateEnvironment().name("kohn-kaen-${suffix}").description("k"), appTreeEnvs.id, superPerson)
+      def omu = envApi.create(new CreateEnvironment().name("omu-${suffix}").description("o").priorEnvironmentId(kohnKaen.id), appTreeEnvs.id, superPerson)
+    and: "kohn kaen is archived without omu being moved, as old data may have it"
+      def stored = db.find(DbEnvironment, kohnKaen.id)
+      stored.whenArchived = LocalDateTime.now()
+      db.save(stored)
+    when: "omu is updated as it was read, with only its description changed"
+      def read = envApi.get(omu.id, Opts.empty(), superPerson)
+      def updated = envApi.update(omu.id, read.description("always wonder"), Opts.empty())
+    then: "the update is accepted, and omu still comes after kohn kaen"
+      updated.priorEnvironmentId == kohnKaen.id
+      db.find(DbEnvironment, omu.id).description == "always wonder"
   }
 
   def "i can create two environments and cannot create a circular link on update"() {

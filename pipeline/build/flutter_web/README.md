@@ -13,9 +13,12 @@ To run FeatureHub, see the documentation at **https://docs.featurehub.io**.
 
 ## Contents
 
+Image `1.15` and later are multi-arch: `linux/amd64` and `linux/arm64`, so the image runs natively on Apple silicon
+and other arm64 machines.
+
 - Debian (`trixie`) with `git`, `curl`, `wget`, `unzip` and `lcov`
-- the **Flutter SDK** (pinned by the `FLUTTER_VERSION` build argument, currently `3.38.5`) at `/opt/flutter`,
-  with web support enabled, artifacts precached, and analytics turned off
+- the **Flutter SDK** (pinned by the `FLUTTER_VERSION` build argument: `3.50.3` in image `1.15`) at `/opt/flutter`, with
+  only web support enabled, the web artifacts precached, and analytics turned off
 - the Dart SDK bundled with Flutter, on the `PATH`
 
 ## Usage
@@ -34,7 +37,7 @@ the same by hand:
 
 ```sh
 docker run --rm -e BUILD_VERSION=1.11.0 -v $PWD:/opt/app --entrypoint /bin/bash \
-  featurehub/flutter_web:1.14 -c "cd /opt/app && ./build.sh"
+  featurehub/flutter_web:1.15 -c "cd /opt/app && ./build.sh"
 ```
 
 ## Tags
@@ -48,8 +51,17 @@ The source is in [`pipeline/build/flutter_web`](https://github.com/featurehub-io
 
 ```sh
 cd pipeline/build/flutter_web
-sh make-image.sh
-docker push featurehub/flutter_web:<version>
+sh make-image.sh          # builds both architectures and loads them locally
+sh make-image.sh --push   # builds both architectures and pushes both tags
+```
+
+`make-image.sh` uses `docker buildx` for both platforms at once. Docker's default builder can only do that with
+Docker Desktop's containerd image store turned on, for loading and pushing alike. Without it, push through a
+`docker-container` builder instead, which can push a multi-arch image but not load one:
+
+```sh
+docker buildx create --name multiarch --driver docker-container --use
+sh make-image.sh --push
 ```
 
 To upgrade Flutter, change `FLUTTER_VERSION` in the `Dockerfile`, bump `VERSION` in `make-image.sh`, and update the

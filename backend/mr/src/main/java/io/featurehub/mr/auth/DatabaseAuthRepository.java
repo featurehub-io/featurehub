@@ -1,20 +1,27 @@
 package io.featurehub.mr.auth;
 
+import io.featurehub.db.api.ActivePersonalAccessToken;
 import io.featurehub.db.api.DBLoginSession;
+import io.featurehub.db.api.PersonalAccessTokenApi;
+import io.featurehub.db.api.tokens.AccessTokenKind;
 import io.featurehub.db.api.SessionApi;
 import io.featurehub.mr.model.Person;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.SecurityContext;
 import org.apache.commons.lang3.RandomStringUtils;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.time.Instant;
 
 public class DatabaseAuthRepository implements AuthenticationRepository {
   private final SessionApi sessionApi;
+  private final PersonalAccessTokenApi personalAccessTokenApi;
 
   @Inject
-  public DatabaseAuthRepository(SessionApi sessionApi) {
+  public DatabaseAuthRepository(SessionApi sessionApi, PersonalAccessTokenApi personalAccessTokenApi) {
     this.sessionApi = sessionApi;
+    this.personalAccessTokenApi = personalAccessTokenApi;
   }
 
   @Override
@@ -30,6 +37,30 @@ public class DatabaseAuthRepository implements AuthenticationRepository {
     }
 
     return null;
+  }
+
+  @Override
+  public @Nullable SessionToken getPersonalAccessToken(@NotNull String token, @Nullable String ipAddress) {
+    final ActivePersonalAccessToken pat = personalAccessTokenApi.findActive(token, ipAddress);
+
+    return pat == null ? null : fromPersonalAccessToken(pat, token);
+  }
+
+  /**
+   * The session for an active personal access token. Shared so another repository can apply its own checks first.
+   */
+  public static @NotNull SessionToken fromPersonalAccessToken(@NotNull ActivePersonalAccessToken pat, @NotNull String token) {
+    return new SessionToken.Builder()
+      .person(pat.getPerson())
+      .sessionToken(token)
+      .kind(AccessTokenKind.PERSONAL)
+      .scopes(pat.getScopes())
+      .tokenId(pat.getId())
+      .tokenName(pat.getName())
+      .expiresAt(pat.getWhenExpires())
+      .organisationId(pat.getOrganisationId())
+      .ownerInAnyGroup(pat.getOwnerInAnyGroup())
+      .build();
   }
 
   @Override

@@ -5,6 +5,7 @@ import cd.connect.app.config.DeclaredConfigResolver
 import io.featurehub.db.api.*
 import io.featurehub.db.services.Conversions
 import io.featurehub.mr.api.PersonServiceDelegate
+import io.featurehub.mr.auth.AuthHolder
 import io.featurehub.mr.auth.AuthManagerService
 import io.featurehub.mr.model.*
 import jakarta.inject.Inject
@@ -44,6 +45,12 @@ class PersonResource @Inject constructor(
 
     createPersonDetails.groupIds = if (createPersonDetails.groupIds.isNullOrEmpty()) emptyList()
       else groupApi.groupsCurrentUserCanAddUsersTo(currentUser, createPersonDetails.groupIds!!)
+
+    // a new person comes with a registration token, and an admin service account with an access token: neither may
+    // be made with a token (it is @SessionOnly, this is a second line of defence)
+    if (!isSession(securityContext)) {
+      throw ForbiddenException("creating a person needs an interactive login, not a token")
+    }
 
     if (createPersonDetails.personType == PersonType.SERVICEACCOUNT) {
       return createServiceAccount(createPersonDetails, currentUser)
@@ -182,6 +189,7 @@ class PersonResource @Inject constructor(
       throw ForbiddenException("Not Admin")
     }
     val callerIsSuperuser = authManager.isOrgAdmin(currentUser)
+    val callerIsSession = isSession(securityContext)
 
     val start = if (holder.startAt == null) 0 else holder.startAt
     val page = if (holder.pageSize == null) 20 else holder.pageSize
@@ -208,7 +216,9 @@ class PersonResource @Inject constructor(
         // a registration token lets whoever holds it register as (set the password of) that person and so take their
         // access, so a portfolio admin only gets the tokens of people they may manage, and a group member manager none
         pp.personsWithOutstandingTokens.stream()
-          .filter { pt: PersonApi.PersonToken -> callerIsSuperuser || (callerIsAnyAdmin && mayManage(currentUser, pt.id)) }
+          // and a token never gets them: registering with one would turn the token into an interactive login
+          .filter { pt: PersonApi.PersonToken -> callerIsSession &&
+            (callerIsSuperuser || (callerIsAnyAdmin && mayManage(currentUser, pt.id))) }
           .map { pt: PersonApi.PersonToken ->
           OutstandingRegistration().id(pt.id).token(pt.token)
             .expired(pp.personIdsWithExpiredTokens.contains(pt.id))
@@ -290,6 +300,10 @@ class PersonResource @Inject constructor(
    * superuser, and never someone in a group of another portfolio. Otherwise, by changing their details or credentials
    * (or minting a service account's token), they could take over that access. Superusers can manage anyone.
    */
+  /** a login rather than a token: only a request with no session token at all (in tests) counts as one too */
+  private fun isSession(securityContext: SecurityContext): Boolean =
+    (securityContext.userPrincipal as? AuthHolder)?.sessionToken?.isSession != false
+
   private fun mayManage(caller: Person, targetId: UUID): Boolean =
     authManager.isOrgAdmin(caller) ||
       (!authManager.isOrgAdmin(targetId) &&

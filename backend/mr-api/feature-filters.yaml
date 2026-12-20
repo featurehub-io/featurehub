@@ -94,6 +94,7 @@ paths:
       security:
         - bearerAuth: [ ]
       operationId: deleteFeatureFilter
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"features\")"
       description: "Delete the filter, it must have the same ID and version as the existing one to be successfully deleted."
       responses:
         200:
@@ -125,6 +126,7 @@ paths:
       security:
         - bearerAuth: [ ]
       operationId: createFeatureFilter
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"features\")"
       requestBody:
         required: true
         content:
@@ -150,6 +152,7 @@ paths:
       security:
         - bearerAuth: [ ]
       operationId: updateFeatureFilter
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"features\")"
       requestBody:
         required: true
         content:

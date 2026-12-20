@@ -15,4 +15,10 @@ class BaggageSourceAuth: WebBaggageSource {
 
     return listOf()
   }
+
+  // only an authenticated request says who the caller is, and which personal access token it used (the auth
+  // listener adds x-fh-pat): one sent by the caller could name anyone, so neither is ever taken from inbound baggage,
+  // even if an operator lists it in opentelemetry.valid-baggage-headers. Any new x-fh- key the server sets about the
+  // caller belongs here too.
+  override fun ownedKeys(): Set<String> = setOf("x-fh-uid", "x-fh-pat")
 }

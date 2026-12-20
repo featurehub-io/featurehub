@@ -7,6 +7,7 @@ import io.featurehub.db.model.DbLogin
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.query.QDbLogin
 import io.featurehub.db.model.query.QDbPerson
+import io.featurehub.db.model.query.QDbPersonalAccessToken
 import io.featurehub.db.password.PasswordSalter
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.PersonId
@@ -95,6 +96,13 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
       }
   }
 
+  /**
+   * Someone else (an admin) gives this person a temporary password they must replace. That is how a compromised
+   * account is stopped, so it also ends the person's login sessions and revokes their active personal access tokens,
+   * in the same transaction (recording who revoked the tokens): refusing them only while the reset is pending isn't
+   * enough, as they would work again once the person chose a new password.
+   */
+  @Transactional
   override fun resetPassword(id: UUID, password: String, changedBy: UUID, reactivate: Boolean): Person? {
     val whoChanged = convertUtils.byPerson(changedBy) ?: return null
     val person = convertUtils.byPerson(id) ?: return null
@@ -111,6 +119,26 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
             person.whenArchived = null
           }
           updateUser(person)
+
+          // only the active ones, in every organisation (the password isn't per organisation): an expired token
+          // keeps its history as it was, as with revokeAll
+          val now = Instant.now()
+          val revoked = QDbPersonalAccessToken().person.id.eq(person.id).whenRevoked.isNull.whenExpires.gt(now)
+            .asUpdate()
+            .set("whenRevoked", now)
+            .set("whoRevoked", whoChanged.id)
+            .update()
+          if (revoked > 0) {
+            log.info("personal access token: {} active tokens of {} revoked by {} resetting their password",
+              revoked, id, whoChanged.id)
+          }
+
+          // as archiving a person does: a stolen session must not come back once the new password is set
+          val sessions = QDbLogin().person.id.eq(person.id).delete()
+          if (sessions > 0) {
+            log.info("{} login sessions of {} ended by {} resetting their password", sessions, id, whoChanged.id)
+          }
+
           log.debug("reset user {} password", id)
           convertUtils.toPerson(person)
         }

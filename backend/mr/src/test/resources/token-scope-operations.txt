@@ -1,0 +1,131 @@
+# Every operation a token may call with any scope ("read"), every operation no token may call ("session-only"), and
+# the scopes a token needs for each operation that changes something ("scope <scopes> <operation>": it needs every
+# one listed, or full). TokenScopeCoverageSpec compares this with the generated API. When an operation is added or
+# changed:
+# - a GET that changes something must be marked @SessionOnly (or not be a GET),
+# - a POST, PUT or DELETE that only reads may be marked @ReadScope,
+# - anything else needs @TokenScope naming its scopes (see the PAT design's scope table),
+# then update this list. Markers go in the component spec files with x-java-annotations.
+#
+# A method MR authenticates (it takes a SecurityContext) that Jersey doesn't invoke on a generated delegator, such as
+# a hand-written resource or one that subclasses a delegator, gets no markers from the spec. Review it, write any
+# marker it needs on the method Jersey invokes, and list it as "hand-written <Class>.<method>" followed by its
+# markers (@SessionOnly, @ReadScope). There are none today.
+read @ReadScope ApplicationRolloutStrategyService.validate
+read @ReadScope PortfolioRolloutStrategyService.portfolioStrategyValidate
+read GET ApplicationRolloutStrategyService.getApplicationStrategy
+read GET ApplicationRolloutStrategyService.listApplicationStrategies
+read GET ApplicationService.applicationPermissions
+read GET ApplicationService.findApplications
+read GET ApplicationService.getApplication
+read GET ApplicationService.summaryApplication
+read GET AuthService.getLoginUrlForProvider
+read GET AuthService.personByToken
+read GET EnvironmentFeatureService.getFeatureForEnvironment
+read GET EnvironmentFeatureService.getFeaturesForEnvironment
+read GET EnvironmentService.findEnvironments
+read GET EnvironmentService.getEnvironment
+read GET FeatureFilterService.findFeatureFilters
+read GET FeatureFilterService.getFeatureFilter
+read GET FeatureFilterService.getMatchingFilters
+read GET FeatureGroupService.getFeatureGroup
+read GET FeatureGroupService.getFeatureGroupFeatures
+read GET FeatureGroupService.listFeatureGroups
+read GET FeatureHistoryService.listFeatureHistory
+read GET FeatureService.findAllFeatureAndFeatureValuesForEnvironmentsByApplication
+read GET FeatureService.getAllFeatureValuesByApplicationForKey
+read GET FeatureService.getAllFeaturesForApplication
+read GET FeatureService.getFeatureByKey
+read GET GroupService.findGroups
+read GET GroupService.getGroup
+read GET InfoService.getInfoVersion
+read GET PersonService.findPeople
+read GET PersonService.getPerson
+read GET PersonalAccessTokenService.getCurrentAccessToken
+read GET PersonalAccessTokenService.listAccessTokenScopes
+read GET PersonalAccessTokenService.listOrganisationAccessTokens
+read GET PersonalAccessTokenService.listOwnAccessTokens
+read GET PersonalAccessTokenService.listPersonAccessTokens
+read GET PortfolioRolloutStrategyService.getPortfolioStrategy
+read GET PortfolioRolloutStrategyService.listPortfolioStrategies
+read GET PortfolioService.findPortfolios
+read GET PortfolioService.getPortfolio
+read GET ServiceAccountService.getServiceAccount
+read GET ServiceAccountService.searchServiceAccountsInPortfolio
+read GET SetupService.isInstalled
+read GET SystemConfigService.decryptSystemConfig
+read GET SystemConfigService.getSystemConfig
+read GET TrackEventsService.getTrackedEvents
+read GET UserStateService.getHiddenEnvironments
+read GET WebhookService.getWebhookDetails
+read GET WebhookService.getWebhookTypes
+read GET WebhookService.listWebhooks
+scope feature-values EnvironmentFeatureService.createFeatureForEnvironment
+scope feature-values EnvironmentFeatureService.deleteFeatureForEnvironment
+scope feature-values EnvironmentFeatureService.updateAllFeaturesForEnvironment
+scope feature-values EnvironmentFeatureService.updateFeatureForEnvironment
+scope feature-values FeatureService.updateAllFeatureValuesByApplicationForKey
+scope features ApplicationRolloutStrategyService.createApplicationStrategy
+scope features ApplicationRolloutStrategyService.deleteApplicationStrategy
+scope features ApplicationRolloutStrategyService.updateApplicationStrategy
+scope features FeatureFilterService.createFeatureFilter
+scope features FeatureFilterService.deleteFeatureFilter
+scope features FeatureFilterService.updateFeatureFilter
+scope features FeatureGroupService.createFeatureGroup
+scope features FeatureGroupService.deleteFeatureGroup
+scope features FeatureGroupService.updateFeatureGroup
+scope features FeatureService.createFeaturesForApplication
+scope features FeatureService.deleteFeatureForApplication
+scope features FeatureService.updateFeatureForApplication
+scope features FeatureService.updateFeatureForApplicationOnFeature
+scope features PortfolioRolloutStrategyService.createPortfolioStrategy
+scope features PortfolioRolloutStrategyService.deletePortfolioStrategy
+scope features PortfolioRolloutStrategyService.updatePortfolioStrategy
+scope full CacheService.cacheRefresh
+scope full PersonService.deletePerson
+scope full PersonService.updatePerson
+scope full PersonService.updatePersonV2
+scope full ServiceAccountService.createServiceAccountInPortfolio
+scope full ServiceAccountService.deleteServiceAccount
+scope full ServiceAccountService.resetApiKey
+scope full ServiceAccountService.updateServiceAccount
+scope full ServiceAccountService.updateServiceAccountOnPortfolio
+scope full SystemConfigService.createOrUpdateSystemConfigs
+scope full UserStateService.saveHiddenEnvironments
+scope group-management GroupService.createGroup
+scope group-management GroupService.deleteGroup
+scope group-management GroupService.updateGroupOnPortfolioV2
+scope group-management group-members GroupService.updateGroupOnPortfolio
+scope group-members GroupService.addPersonToGroup
+scope group-members GroupService.addPersonsToGroup
+scope group-members GroupService.deletePersonFromGroup
+scope portfolios-applications ApplicationService.createApplication
+scope portfolios-applications ApplicationService.deleteApplication
+scope portfolios-applications ApplicationService.updateApplication
+scope portfolios-applications ApplicationService.updateApplicationOnPortfolio
+scope portfolios-applications Environment2Service.updateEnvironmentV2
+scope portfolios-applications EnvironmentService.createEnvironment
+scope portfolios-applications EnvironmentService.createEnvironmentOnApplication
+scope portfolios-applications EnvironmentService.deleteEnvironment
+scope portfolios-applications EnvironmentService.environmentOrdering
+scope portfolios-applications EnvironmentService.updateEnvironment
+scope portfolios-applications EnvironmentService.updateEnvironmentOnApplication
+scope portfolios-applications PortfolioService.createPortfolio
+scope portfolios-applications PortfolioService.deletePortfolio
+scope portfolios-applications PortfolioService.updatePortfolio
+scope portfolios-applications PortfolioService.updatePortfolioOnOrganisation
+scope portfolios-applications WebhookService.testWebhook
+session-only AuthService.changePassword
+session-only AuthService.login
+session-only AuthService.logout
+session-only AuthService.registerPerson
+session-only AuthService.replaceTempPassword
+session-only AuthService.resetExpiredToken
+session-only AuthService.resetPassword
+session-only PersonService.createPerson
+session-only PersonService.resetSecurityToken
+session-only PersonalAccessTokenService.createOwnAccessToken
+session-only PersonalAccessTokenService.revokeAllPersonAccessTokens
+session-only PersonalAccessTokenService.revokeOwnAccessToken
+session-only PersonalAccessTokenService.revokePersonAccessToken
+session-only SetupService.setupSiteAdmin

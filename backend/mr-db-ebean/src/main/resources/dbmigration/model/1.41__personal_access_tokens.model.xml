@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<migration xmlns="http://ebean-orm.github.io/xml/ns/dbmigration">
+    <changeSet type="apply">
+        <createTable name="fh_personal_access_token" identityType="external" pkName="pk_fh_personal_access_token">
+            <column name="id" type="uuid" primaryKey="true" identity="true"/>
+            <column name="fk_person" type="uuid" notnull="true" references="fh_person.id" foreignKeyName="fk_fh_personal_access_token_fk_person" foreignKeyIndex="ix_fh_personal_access_token_fk_person"/>
+            <column name="fk_organization" type="uuid" references="fh_organization.id" foreignKeyName="fk_fh_personal_access_token_fk_organization" foreignKeyIndex="ix_fh_personal_access_token_fk_organization"/>
+            <column name="name" type="varchar(100)" notnull="true"/>
+            <column name="token_hash" type="varchar(64)" notnull="true"/>
+            <column name="token_hint" type="varchar(12)" notnull="true"/>
+            <column name="scope" type="varchar(10)" notnull="true" checkConstraint="check ( scope in ('READ','FULL'))" checkConstraintName="ck_fh_personal_access_token_scope"/>
+            <column name="legacy" type="boolean" defaultValue="false" notnull="true"/>
+            <column name="when_expires" type="timestamp" notnull="true"/>
+            <column name="when_last_used" type="timestamp"/>
+            <column name="last_used_ip" type="varchar(45)"/>
+            <column name="when_revoked" type="timestamp"/>
+            <column name="who_revoked" type="uuid"/>
+            <column name="when_created" type="timestamp" notnull="true"/>
+            <uniqueConstraint name="idx_pat_hash" columnNames="token_hash" oneToOne="false" nullableColumns=""/>
+        </createTable>
+        <createIndex indexName="idx_pat_person_expires" tableName="fh_personal_access_token" columns="fk_person,when_expires"/>
+        <createIndex indexName="idx_pat_expires" tableName="fh_personal_access_token" columns="when_expires"/>
+    </changeSet>
+</migration>

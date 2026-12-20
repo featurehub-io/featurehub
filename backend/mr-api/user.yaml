@@ -40,6 +40,7 @@ paths:
         - UserStateService
       description: "Saves information on which environments should be hidden for this user"
       operationId: saveHiddenEnvironments
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"full\")"
       requestBody:
         required: true
         content:

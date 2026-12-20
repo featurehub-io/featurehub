@@ -1,6 +1,7 @@
 package io.featurehub.mr
 
 import io.featurehub.app.db.utils.CommonDbFeature
+import io.featurehub.db.services.PersonalAccessTokenFeature
 import io.featurehub.db.utils.ApiToSqlApiBinder
 import io.featurehub.db.utils.ComplexUpdateMigrations
 import io.featurehub.encryption.WebhookEncryptionFeature
@@ -55,8 +56,10 @@ class ManagementRepositoryFeature : Feature {
       PortfolioRolloutStrategyServiceDelegator::class.java,
       FeatureGroupServiceDelegator::class.java,
       FeatureFilterServiceDelegator::class.java,
+      PersonalAccessTokenServiceDelegator::class.java,
       CorsFilter::class.java,
-      CacheControlFilter::class.java,  //      ConstraintExceptionHandler.class,
+      CacheControlFilter::class.java,
+      TokenValueNoStoreFilter::class.java,  //      ConstraintExceptionHandler.class,
       AuthApplicationEventListener::class.java,
       OAuth2Feature::class.java,
       SamlEnvironmentalFeature::class.java,
@@ -72,6 +75,7 @@ class ManagementRepositoryFeature : Feature {
 
     context.register(CommonDbFeature::class.java)
     context.register(ApiToSqlApiBinder::class.java)
+    context.register(PersonalAccessTokenFeature::class.java)
     context.register(ComplexUpdateMigrations())
     context.register(EventingFeature::class.java)
     context.register(ManagementRepositoryWebhookFeature::class.java)
@@ -97,6 +101,10 @@ class ManagementRepositoryFeature : Feature {
         bind(PortfolioAuthUtilsImpl::class.java).to(PortfolioAuthUtils::class.java).`in`(Singleton::class.java)
         bind(PortfolioUtilsImpl::class.java).to(PortfolioUtils::class.java).`in`(Singleton::class.java)
         bind(AuthManager::class.java).to(AuthManagerService::class.java).`in`(Singleton::class.java)
+        bind(TokenAuthenticator::class.java).to(TokenAuthenticator::class.java).`in`(Singleton::class.java)
+        bind(PersonalAccessTokenResource::class.java).to(PersonalAccessTokenServiceDelegate::class.java).`in`(
+          Singleton::class.java
+        )
         bind(ApplicationResource::class.java).to(ApplicationServiceDelegate::class.java).`in`(
           Singleton::class.java
         )

@@ -21,6 +21,7 @@ import {
   ListApplicationRolloutStrategyItem,
   Person,
   PersonServiceApi,
+  PersonalAccessTokenServiceApi,
   Portfolio, PortfolioRolloutStrategyServiceApi,
   PortfolioServiceApi,
   ServiceAccount,
@@ -41,6 +42,7 @@ import {
 } from 'featurehub-javascript-node-sdk';
 import {expect} from 'chai';
 import {edgeHost, mrHost} from './discovery';
+import {attachSessionOnlyFallback, NamedPersonalAccessToken} from './personal_access_tokens';
 
 let apiKey: string;
 
@@ -69,6 +71,7 @@ export class ApiUser {
   public readonly applicationStrategyApi: ApplicationRolloutStrategyServiceApi;
   public readonly featureFilterApi: FeatureFilterServiceApi;
   public readonly portfolioStrategyApi: PortfolioRolloutStrategyServiceApi;
+  public readonly personalAccessTokenApi: PersonalAccessTokenServiceApi;
   public readonly apiKey: string;
   public me: Person;
 
@@ -101,6 +104,7 @@ export class ApiUser {
     this.featureHistoryApi = new FeatureHistoryServiceApi(this.adminApiConfig);
     this.featureFilterApi = new FeatureFilterServiceApi(this.adminApiConfig);
     this.portfolioStrategyApi = new PortfolioRolloutStrategyServiceApi(this.adminApiConfig);
+    this.personalAccessTokenApi = new PersonalAccessTokenServiceApi(this.adminApiConfig);
 
     if (apiKey) {
       this.refreshPerson();
@@ -116,6 +120,15 @@ export class ApiUser {
   }
 
   public get personId() { return this.me.id.id; }
+
+  /** the bearer token this user's requests carry now: a login session, or a personal access token */
+  public get bearerToken(): string {
+    return this.adminApiConfig.accessToken as string;
+  }
+
+  public set bearerToken(token: string) {
+    this.adminApiConfig.accessToken = token;
+  }
 }
 
 export class SdkWorld extends World {
@@ -152,6 +165,10 @@ export class SdkWorld extends World {
   public currentUser: ApiUser;
   public dashboard: ApplicationFeatureValues | undefined;
   public namedUsers: Record<string, ApiUser> = {};
+  // the personal access tokens made in this scenario, by the name given in the step
+  public personalAccessTokens: Record<string, NamedPersonalAccessToken> = {};
+  // every token the scenario made, revoked after it (the names above can repeat between people)
+  public personalAccessTokensToRevoke: Array<NamedPersonalAccessToken> = [];
 
   constructor(props: any) {
     super(props);
@@ -173,6 +190,7 @@ export class SdkWorld extends World {
     this._edgeApi = new EdgeService(edgeConfig);
 
     axiosLoggingAttachment([this.adminApiConfig.axiosInstance]);
+    attachSessionOnlyFallback(this.axiosInstance);
     const self = this;
     this.attachBaggageInterceptors(() => {
       return self.baggageHeader();

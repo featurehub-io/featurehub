@@ -3,8 +3,8 @@ package io.featurehub.mr.auth;
 import cd.connect.app.config.ConfigKey;
 import cd.connect.app.config.DeclaredConfigResolver;
 import cd.connect.context.ConnectContext;
-import io.featurehub.lifecycle.BaggageChecker;
-import io.featurehub.mr.api.AllowedDuringPasswordReset;
+import io.featurehub.lifecycle.RequestBaggage;
+import io.featurehub.db.api.tokens.AccessTokenKind;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
@@ -17,9 +17,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Method;
+import java.net.InetAddress;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 
 /**
@@ -32,16 +34,14 @@ import java.util.concurrent.ConcurrentHashMap;
 public class AuthApplicationEventListener implements ApplicationEventListener {
   private static final Logger log = LoggerFactory.getLogger(AuthApplicationEventListener.class);
   private static final String USER = "user";
-  private final AuthenticationRepository authRepo;
-  private final BaggageChecker baggageChecker;
+  private final TokenAuthenticator tokenAuthenticator;
 
   @ConfigKey("audit.logging.user")
   protected Boolean addUserToLoggingContext = Boolean.FALSE;
 
   @Inject
-  public AuthApplicationEventListener(AuthenticationRepository authRepo, BaggageChecker baggageChecker) {
-    this.authRepo = authRepo;
-    this.baggageChecker = baggageChecker;
+  public AuthApplicationEventListener(TokenAuthenticator tokenAuthenticator) {
+    this.tokenAuthenticator = tokenAuthenticator;
 
     DeclaredConfigResolver.resolve(this);
   }
@@ -58,72 +58,99 @@ public class AuthApplicationEventListener implements ApplicationEventListener {
         !requestEvent.getUriInfo().getPath().startsWith("/features")
     ) return new AuthRequestListener();
 
-    if (requestEvent.getType() == RequestEvent.Type.FINISHED) {
-      ConnectContext.remove(USER);
-    }
-
     return null;
+  }
+
+  private static final Pattern IP_LITERAL = Pattern.compile("[0-9A-Fa-f.:]{2,45}");
+
+  /**
+   * The first address of an X-Forwarded-For header, or null when it is missing, empty or not an IP address. Anything
+   * else is dropped, so what the caller sends can't make the request fail when it is stored.
+   */
+  static String firstForwardedAddress(String forwarded) {
+    if (forwarded == null) {
+      return null;
+    }
+    final String first = forwarded.split(",", 2)[0].trim();
+    if (!IP_LITERAL.matcher(first).matches()) {
+      return null;
+    }
+    try {
+      // parses the literal only, never looks a name up
+      InetAddress.ofLiteral(first);
+      return first;
+    } catch (IllegalArgumentException e) {
+      return null;
+    }
   }
 
   static Map<Method, AuthInfo> methodRequiresAuth = new ConcurrentHashMap<>();
 
   static class AuthInfo {
-    boolean isAllowedDuringPasswordReset;
     boolean requiresAuth;
 
     public AuthInfo(Method op) {
-      isAllowedDuringPasswordReset = op.isAnnotationPresent(AllowedDuringPasswordReset.class);
       requiresAuth = Arrays.stream(op.getParameterTypes()).anyMatch(p -> p == SecurityContext.class);
     }
   }
 
   class AuthRequestListener implements RequestEventListener {
+    /*
+     * The token is checked when the request is matched, before any message body is read, so a request without a valid
+     * token is refused without its body being parsed. The logging user this sets is a thread-local on a pooled worker
+     * thread, so it is cleared again when the request finishes: the next request on the thread must not be logged, or
+     * recorded in the change log, as this caller.
+     */
     @Override
     public void onEvent(RequestEvent event) {
       if (event.getType() == RequestEvent.Type.REQUEST_MATCHED) {
         authCheck(event);
+      } else if (event.getType() == RequestEvent.Type.FINISHED && addUserToLoggingContext) {
+        // ConnectContext stores an object as JSON under "json:" + the key, and its remove only takes the plain key
+        ConnectContext.remove(USER);
+        ConnectContext.remove(ConnectContext.JSON_PREFIX + USER);
       }
-    }
-
-    Response unauthorized() {
-      return Response
-        .status(Response.Status.UNAUTHORIZED)
-        .entity("Please login.")
-        .build();
     }
 
     // WARNING: this does NOT deal with more than a single level of class with interfaces, it will not cope with
     // class inheritance
     private void authCheck(RequestEvent event) {
-      AuthInfo requiresAuth = methodRequiresAuth.computeIfAbsent(getMethod(event),
-        (AuthInfo::new));
+      final Method method = getMethod(event);
+      AuthInfo requiresAuth = methodRequiresAuth.computeIfAbsent(method, (AuthInfo::new));
 
-      if (requiresAuth.requiresAuth) {
-        String authHeader = getHttpAuthHeader(event);
-        if (authHeader != null && authHeader.toLowerCase().startsWith("bearer ")) {
-          String token = authHeader.substring("bearer ".length());
-
-          SessionToken value = authRepo.get(token);
-
-          // if they have logged in and either this API is ok during password reset or the person doesn't require it
-          if (value != null && (requiresAuth.isAllowedDuringPasswordReset || !Boolean.TRUE.equals(value.person.getPasswordRequiresReset()) )) {
-            final String userId = value.person.getId().getId().toString();
-            baggageChecker.addBaggageToCurrentContext("x-fh-uid", userId);
-            if (addUserToLoggingContext) {
-              ConnectContext.set(USER, Map.of("id", userId, "email", value.person.getEmail()));
-            }
-            event.getContainerRequest().setSecurityContext(new AuthHolder(value));
-          } else if (value != null) {
-            log.warn("Rejecting valid session for {} on {} as their password requires reset",
-              value.person.getEmail(), event.getUriInfo().getPath());
-            abort(event, unauthorized());
-          } else {
-            abort(event, unauthorized());
-          }
-        } else {
-          abort(event, unauthorized());
-        }
+      if (!requiresAuth.requiresAuth) {
+        return;
       }
+
+      String authHeader = getHttpAuthHeader(event);
+      String token = authHeader != null && authHeader.toLowerCase().startsWith("bearer ")
+        ? authHeader.substring("bearer ".length()) : null;
+
+      TokenDecision decision = tokenAuthenticator.authenticate(token, method,
+        event.getContainerRequest().getMethod(), clientAddress(event), true);
+
+      if (decision instanceof TokenDecision.Accepted accepted) {
+        SessionToken value = accepted.getToken();
+        final String userId = value.person.getId().getId().toString();
+        RequestBaggage.add(event.getContainerRequest(), "x-fh-uid", userId);
+        if (value.kind == AccessTokenKind.PERSONAL && value.tokenId != null) {
+          RequestBaggage.add(event.getContainerRequest(), "x-fh-pat", value.tokenId.toString());
+        }
+        if (addUserToLoggingContext) {
+          ConnectContext.set(USER, Map.of("id", userId, "email", value.person.getEmail()));
+        }
+        event.getContainerRequest().setSecurityContext(new AuthHolder(value));
+      } else {
+        abort(event, ((TokenDecision.Rejected) decision).getResponse());
+      }
+    }
+
+    /**
+     * Where the request came from, only to show where a token was last used. Behind a proxy that is the first
+     * X-Forwarded-For address, which the caller can set, so it is never used for any decision.
+     */
+    String clientAddress(RequestEvent event) {
+      return firstForwardedAddress(event.getContainerRequest().getHeaderString("X-Forwarded-For"));
     }
 
     String getHttpAuthHeader(RequestEvent event) {
