@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mrapi/api.dart';
@@ -210,6 +212,91 @@ void main() {
     expect(find.textContaining('cell'), findsNothing);
     expect(_tooltipExtras(tester), isEmpty);
     expect(find.byTooltip('env-isaan/ling*client'), findsOneWidget);
+  });
+
+  testWidgets('with an extra column each heading still lines up with its cells',
+      (tester) async {
+    await _show(tester, extension: _FakeExtension(hasDetail: false));
+
+    // the left edge of each heading against the left edge of its column's cells
+    void aligned(Finder heading, Finder cell) {
+      final headingX = tester.getTopLeft(heading).dx;
+      final cellX = tester.getTopLeft(cell).dx;
+      // the card's margin and the row's padding put cells a little to the right
+      expect(cellX - headingX, inInclusiveRange(0, 30),
+          reason: 'heading at $headingX, cell at $cellX');
+    }
+
+    aligned(find.text('Environments'), find.text('isaan'));
+    aligned(find.text('requests'), find.text('cell orm isaan'));
+  });
+
+  testWidgets('the expand button says what it does for which environment',
+      (tester) async {
+    await _show(tester, extension: _FakeExtension());
+
+    expect(find.byTooltip('Show details for isaan'), findsOneWidget);
+    expect(find.byTooltip('Show details for khon kaen'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('api-keys-expand-sa-orm-env-isaan')));
+    await tester.pump();
+
+    expect(find.byTooltip('Hide details for isaan'), findsOneWidget);
+    expect(find.byTooltip('Show details for khon kaen'), findsOneWidget);
+  });
+
+  testWidgets(
+      'a copy button with extra tooltip content still gives screen readers the key',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+
+    await _show(tester, extension: _FakeExtension());
+
+    for (final key in [
+      'env-isaan/ling*client',
+      'env-isaan/ling-server',
+      'env-khon-kaen/ling*client',
+      'env-khon-kaen/ling-server'
+    ]) {
+      expect(find.semantics.byPredicate((node) => node.tooltip == key),
+          findsOne,
+          reason: key);
+    }
+    expect(
+        find.semantics
+            .byPredicate((node) => node.tooltip.contains('\uFFFC')),
+        findsNothing);
+
+    semantics.dispose();
+  });
+
+  test('free-form config from the server reaches the screen as it was sent',
+      () {
+    final response = ApiKeysResponse.fromJson(jsonDecode('''
+      {"serviceAccounts": [{"id": "sa-orm", "name": "orm", "version": 1}],
+       "config": {"apiUsage": true, "limit": 3, "plan": "ling",
+                  "nested": {"chago": [1, "fiona"]}, "nothing": null}}
+    ''') as Map<String, dynamic>);
+
+    expect(response.serviceAccounts.single.name, 'orm');
+    expect(response.config['apiUsage'], isTrue);
+    expect(response.config['limit'], 3);
+    expect(response.config['plan'], 'ling');
+    expect(response.config['nested'], {
+      'chago': [1, 'fiona']
+    });
+
+    final ext = _FakeExtension();
+    expect(enabledApiKeysExtension(ext, response.config), same(ext));
+    expect(ext.configsSeen.single['apiUsage'], isTrue);
+  });
+
+  test('an empty config from the server is an empty map', () {
+    final response = ApiKeysResponse.fromJson(
+        jsonDecode('{"serviceAccounts": [], "config": {}}')
+            as Map<String, dynamic>);
+
+    expect(response.config, isEmpty);
   });
 
   test('open-source FeatureHub has no API Keys extension', () {

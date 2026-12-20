@@ -1043,6 +1043,18 @@ abstract class AppLocalizations {
   /// **'Permissions'**
   String get permissions;
 
+  /// Tooltip of the button that expands an environment's row on the API Keys page
+  ///
+  /// In en, this message translates to:
+  /// **'Show details for {environment}'**
+  String apiKeysShowDetails(String environment);
+
+  /// Tooltip of the button that collapses an environment's row on the API Keys page
+  ///
+  /// In en, this message translates to:
+  /// **'Hide details for {environment}'**
+  String apiKeysHideDetails(String environment);
+
   /// Column header for client and server API keys
   ///
   /// In en, this message translates to:

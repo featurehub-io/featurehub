@@ -520,6 +520,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get permissions => '权限';
 
   @override
+  String apiKeysShowDetails(String environment) {
+    return '显示 $environment 的详细信息';
+  }
+
+  @override
+  String apiKeysHideDetails(String environment) {
+    return '隐藏 $environment 的详细信息';
+  }
+
+  @override
   String get clientServerApiKeys => '客户端和服务端 API 密钥';
 
   @override

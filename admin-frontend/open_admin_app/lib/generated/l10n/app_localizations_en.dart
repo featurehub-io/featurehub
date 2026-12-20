@@ -539,6 +539,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get permissions => 'Permissions';
 
   @override
+  String apiKeysShowDetails(String environment) {
+    return 'Show details for $environment';
+  }
+
+  @override
+  String apiKeysHideDetails(String environment) {
+    return 'Hide details for $environment';
+  }
+
+  @override
   String get clientServerApiKeys => 'Client & Server API Keys';
 
   @override

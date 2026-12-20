@@ -155,6 +155,8 @@
   "goToServiceAccountsSettings": "前往服务账号设置",
   "noServiceAccountsAvailable": "暂无可用服务账号",
   "permissions": "权限",
+  "apiKeysShowDetails": "显示 {environment} 的详细信息",
+  "apiKeysHideDetails": "隐藏 {environment} 的详细信息",
   "clientServerApiKeys": "客户端和服务端 API 密钥",
   "clientEvalApiKey": "客户端评估 API 密钥",
   "serverEvalApiKey": "服务端评估 API 密钥",
