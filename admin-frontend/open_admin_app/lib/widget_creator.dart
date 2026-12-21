@@ -57,6 +57,10 @@ class WidgetCreator {
     return const SizedBox.shrink();
   }
 
+  /// the address a tool uses a personal access token with, before /mr-api
+  String accessTokenBaseUrl(ManagementRepositoryClientBloc client) =>
+      client.apiClient.basePath;
+
   Widget newVersionCheckWidget() => const VersionCheckWidget();
 }
 

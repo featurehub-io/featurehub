@@ -201,6 +201,15 @@ class Routes {
         routeSlots: [RouteSlot.portfolio],
         handler: handleRouteChangeRequest(routeCreator.adminServiceAccount),
         permissionType: PermissionType.portfolioadmin);
+    router.define('/access-tokens',
+        routeSlots: [RouteSlot.portfolio],
+        handler: handleRouteChangeRequest(routeCreator.accessTokens),
+        permissionType: PermissionType.personal);
+    router.define('/organization-access-tokens',
+        routeSlots: [RouteSlot.portfolio],
+        handler:
+            handleRouteChangeRequest(routeCreator.organizationAccessTokens),
+        permissionType: PermissionType.superadmin);
     router.define('/system-config',
         routeSlots: [RouteSlot.portfolio],
         handler: handleRouteChangeRequest(routeCreator.systemConfig),

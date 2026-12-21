@@ -81,6 +81,9 @@ interface PersonalAccessTokenApi {
   /** whether personal access tokens are turned on for [organisationId]. Cached briefly, as every token request asks. */
   fun isEnabled(organisationId: UUID?): Boolean
 
+  /** [isEnabled] for the current organisation */
+  fun isEnabledHere(): Boolean
+
   /**
    * The scopes [organisationId]'s members' tokens may hold (always including read). Every scope when the organisation
    * hasn't chosen. Cached briefly, like the switch.
