@@ -43,10 +43,11 @@ interface ApiKeys {
 async function openApiKeys(page: Page, as?: Person): Promise<ApiKeys> {
   await signIn(page, as);
   await selectPortfolio(page, seeded.portfolio.name);
-  await menuOption(page, 'apiKeys').click();
-  await idle(page);
+  // listening before the page opens: its only application is already selected, so opening it is what loads them
   const loaded = page.waitForResponse(r => r.url().includes(`/mr-api/portfolio/${seeded.portfolio.id}/api-keys?`)
     && r.url().includes(`applicationId=${seeded.application.id}`));
+  await menuOption(page, 'apiKeys').click();
+  await idle(page);
   await choose(page, 'application-selector', seeded.application.name);
   const response = await loaded;
   expect(response.status()).toBe(200);

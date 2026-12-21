@@ -200,6 +200,45 @@ void main() {
     expect(find.textContaining('detail'), findsNothing);
   });
 
+  testWidgets('an expanded row does not leave another application\'s expanded',
+      (tester) async {
+    final ext = _FakeExtension();
+    await _show(tester, extension: ext);
+    await tester.tap(find.byKey(const Key('api-keys-expand-sa-orm-env-isaan')));
+    await tester.pump();
+    expect(find.text('detail orm isaan'), findsOneWidget);
+
+    // the same environments again, as after a refresh: it stays expanded
+    await _show(tester, extension: ext, data: _data());
+    expect(find.text('detail orm isaan'), findsOneWidget);
+
+    // another application's environment, in the same place
+    final uni =
+        Environment(id: 'env-uni', applicationId: 'app-uni', name: 'uni', version: 1);
+    await _show(tester,
+        extension: ext,
+        data: ServiceAccountEnvironments([
+          uni
+        ], [
+          ServiceAccount(id: 'sa-orm', name: 'orm', permissions: [_perm(uni)])
+        ]));
+    expect(find.text('uni'), findsOneWidget);
+    expect(find.textContaining('detail'), findsNothing);
+
+    // and another service account in the same environment
+    await tester.tap(find.byKey(const Key('api-keys-expand-sa-orm-env-uni')));
+    await tester.pump();
+    await _show(tester,
+        extension: ext,
+        data: ServiceAccountEnvironments([
+          uni
+        ], [
+          ServiceAccount(id: 'sa-fiona', name: 'fiona', permissions: [_perm(uni)])
+        ]));
+    expect(find.text('fiona'), findsOneWidget);
+    expect(find.textContaining('detail'), findsNothing);
+  });
+
   testWidgets(
       'rows cannot be expanded and there is no extra column when the extension has neither',
       (tester) async {
