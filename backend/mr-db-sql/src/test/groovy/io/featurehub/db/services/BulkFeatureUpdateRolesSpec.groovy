@@ -7,8 +7,10 @@ import io.featurehub.db.model.DbPerson
 import io.featurehub.db.publish.CacheSourceFeatureGroupApi
 import io.featurehub.db.services.strategies.RolloutStrategyValidationUtils
 import io.featurehub.mr.model.ApplicationRoleType
+import io.featurehub.mr.model.CreateApplicationRolloutStrategy
 import io.featurehub.mr.model.CreateFeature
 import io.featurehub.mr.model.CreateGroup
+import io.featurehub.mr.model.CreatePortfolioRolloutStrategy
 import io.featurehub.mr.model.EnvironmentGroupRole
 import io.featurehub.mr.model.FeatureValue
 import io.featurehub.mr.model.FeatureValueType
@@ -258,5 +260,106 @@ class BulkFeatureUpdateRolesSpec extends Base3Spec {
       bulk(lingWith([RoleType.READ, RoleType.LOCK]), stored(key).id(null).locked(true))
     then:
       stored(key).locked
+  }
+
+  // a shared strategy of the application or the portfolio
+  UUID sharedStrategy(String kind) {
+    if (kind == 'application') {
+      return new ApplicationRolloutStrategySqlApi(convertUtils, Mock(InternalFeatureApi))
+        .createStrategy(app1.id, new CreateApplicationRolloutStrategy().name(ranName()), superPerson.id.id, Opts.empty()).id
+    }
+    return new PortfolioRolloutStrategySqlApi(convertUtils, Mock(InternalFeatureApi))
+      .createStrategy(portfolio.id, new CreatePortfolioRolloutStrategy().name(ranName()), superPerson.id.id, Opts.empty()).id
+  }
+
+  static FeatureValue shared(FeatureValue fv, String kind, List<RolloutStrategyInstance> strategies) {
+    return kind == 'application' ? fv.rolloutStrategyInstances(strategies) : fv.portfolioStrategyInstances(strategies)
+  }
+
+  static List<RolloutStrategyInstance> shared(FeatureValue fv, String kind) {
+    return kind == 'application' ? fv.rolloutStrategyInstances : fv.portfolioStrategyInstances
+  }
+
+  static RolloutStrategyInstance instance(UUID id, Object value) {
+    return new RolloutStrategyInstance().strategyId(id).value(value)
+  }
+
+  def "with no history, someone who can only lock can send a number back written another way (#sent)"() {
+    given: "5.0 in the value and in every kind of strategy"
+      def key = newFeature(FeatureValueType.NUMBER)
+      def ids = [application: sharedStrategy('application'), portfolio: sharedStrategy('portfolio')]
+      def withNumbers = { FeatureValue fv, Object number ->
+        fv.value(number).rolloutStrategies([new RolloutStrategy().id('omu1').name('chago').percentage(1000000).value(number)])
+        ids.each { kind, id -> shared(fv, kind, [instance(id, number)]) }
+        return fv
+      }
+      bulk(everything(), withNumbers(new FeatureValue().key(key).locked(false), new BigDecimal('5.0')))
+    when:
+      bulk(lingWith([RoleType.READ, RoleType.LOCK]), withNumbers(stored(key).id(null).locked(true), sent))
+    then:
+      stored(key).locked
+    when: "it is really another number"
+      bulk(lingWith([RoleType.READ, RoleType.LOCK, RoleType.UNLOCK]),
+        withNumbers(stored(key).id(null).locked(false), new BigDecimal('5.01')))
+    then:
+      thrown(FeatureApi.NoAppropriateRole)
+      stored(key).valueNumber == 5.0
+    where:
+      sent << [5, new BigDecimal('5.00'), 5.0d]
+  }
+
+  def "with no history, someone who can only lock can send back #kind strategies with no value of a boolean, read as false"() {
+    given:
+      def key = newFeature(FeatureValueType.BOOLEAN)
+      bulk(everything(), shared(stored(key).locked(false), kind, [instance(sharedStrategy(kind), null)]))
+      def loaded = stored(key)
+    expect:
+      shared(loaded, kind)*.value == [false]
+    when:
+      bulk(lingWith([RoleType.READ, RoleType.LOCK]), loaded.id(null).locked(true))
+    then:
+      stored(key).locked
+    where:
+      kind << ['application', 'portfolio']
+  }
+
+  def "with no history, someone who can only lock can't #what #kind strategies"() {
+    given:
+      def key = newFeature()
+      def id = sharedStrategy(kind)
+      bulk(everything(), shared(new FeatureValue().key(key).locked(false), kind, [instance(id, 'uni')]))
+      def update = stored(key).id(null).locked(true)
+    when:
+      bulk(lingWith([RoleType.READ, RoleType.LOCK]), shared(update, kind, change(id)))
+    then:
+      thrown(FeatureApi.NoAppropriateRole)
+      shared(stored(key), kind)*.value == ['uni']
+      !stored(key).locked
+    where:
+      [kind, scenario] << [['application', 'portfolio'], [
+        ['change the value of', { UUID strategy -> [instance(strategy, 'juad')] }],
+        ['change the percentage of', { UUID strategy -> [instance(strategy, 'uni').percentageOverride(20)] }],
+        ['remove', { UUID strategy -> [] }],
+      ]].combinations()
+      what = scenario[0]
+      change = scenario[1]
+  }
+
+  def "with no history, someone who can change values can change, add, reorder and remove #kind strategies"() {
+    given:
+      def key = newFeature()
+      def (uni, tofu, fiona) = [sharedStrategy(kind), sharedStrategy(kind), sharedStrategy(kind)]
+      bulk(everything(), shared(new FeatureValue().key(key).locked(false), kind, [instance(uni, 'uni'), instance(tofu, 'tofu')]))
+      def save = { List<RolloutStrategyInstance> strategies ->
+        bulk(lingWith([RoleType.READ, RoleType.CHANGE_VALUE]), shared(stored(key).id(null), kind, strategies))
+        shared(stored(key), kind).collect { [it.strategyId, it.value, it.percentageOverride] }
+      }
+    expect:
+      save([instance(fiona, 'fiona').percentageOverride(10), instance(uni, 'orm').percentageOverride(20), instance(tofu, 'tofu')]) ==
+        [[fiona, 'fiona', 10], [uni, 'orm', 20], [tofu, 'tofu', null]]
+      save([instance(tofu, 'tofu')]) == [[tofu, 'tofu', null]]
+      save([]) == []
+    where:
+      kind << ['application', 'portfolio']
   }
 }
