@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/theme/custom_text_style.dart';
+import 'package:open_admin_app/widgets/admin-ui-reload/close_after_save.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_info_card.dart';
@@ -30,6 +31,23 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
   bool sortToggle = true;
   int sortColumnIndex = 0;
   bool _isHistoryPresent = false;
+  bool _saving = false;
+
+  Future<void> _save(AppLocalizations l10n) async {
+    final bloc = widget.bloc;
+    final mrClient = bloc.perApplicationFeaturesBloc.mrClient;
+
+    setState(() => _saving = true);
+    await closeAfterSave(
+        route: ModalRoute.of(context),
+        check: mrClient.adminUiLevelCheck,
+        save: bloc.saveFeatureValueUpdates,
+        onSaved: () => mrClient.addSnackbar(Text(l10n.featureValueUpdated(
+            bloc.feature.name.toUpperCase(),
+            bloc.environmentFeatureValue.environmentName.toUpperCase()))),
+        onError: mrClient.dialogError);
+    if (mounted) setState(() => _saving = false);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -72,22 +90,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
                                 },
                                 child: Text(l10n.cancel))),
                             FHTestId('feature-value-save', child: FilledButton(
-                                onPressed: () async {
-                                  try {
-                                    Navigator.pop(
-                                        context); //close the side panel
-                                    await widget.bloc.saveFeatureValueUpdates();
-                                    widget.bloc.perApplicationFeaturesBloc
-                                        .mrClient
-                                        .addSnackbar(Text(l10n.featureValueUpdated(
-                                            widget.bloc.feature.name.toUpperCase(),
-                                            widget.bloc.environmentFeatureValue.environmentName.toUpperCase())));
-                                  } catch (e, s) {
-                                    widget.bloc.perApplicationFeaturesBloc
-                                        .mrClient
-                                        .dialogError(e, s);
-                                  }
-                                },
+                                onPressed: _saving ? null : () => _save(l10n),
                                 child: Text(l10n.save))),
                           ]),
                         ),

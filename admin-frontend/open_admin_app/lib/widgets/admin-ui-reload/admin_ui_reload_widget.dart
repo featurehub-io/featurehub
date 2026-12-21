@@ -50,14 +50,16 @@ class AdminUiReloadWidget extends StatelessWidget {
     final theme = Theme.of(context);
     final stillOld = state == AdminUiReload.didNotHelp;
 
-    return Center(
+    // in the corner, as panels open on the right and dialogs in the middle, and what was typed there may be needed
+    return Align(
+      alignment: Alignment.bottomLeft,
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
+          constraints: const BoxConstraints(maxWidth: 380),
           child: Card(
             child: Padding(
-              padding: const EdgeInsets.all(32),
+              padding: const EdgeInsets.all(24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
