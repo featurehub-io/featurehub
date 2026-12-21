@@ -92,8 +92,12 @@ accepts any combination, and a person can do whatever any of their roles allows.
 5. Three places look for `RoleType.CHANGE_VALUE` directly, and must accept `SET_VALUE`: `FeatureUpdate.kt` in Edge and
    `TestSDKFeatureUpdateService` (setting a value from the test SDK), and
    `FeatureGroupResource.allowedCreatePermissionsOnEnvironment` (feature groups set values). `RETIRE` gives none of them.
-6. Webhook and Slack messages already report `retiredUpdated`; no change.
-7. Group and service account update paths (`GroupSqlApi.resetEnvironmentAcl`, `ServiceAccountSqlApi`
+6. `ConvertUtils.toServiceAccountPermission` gives a person the SDK URLs (API keys) of a service account only if they hold
+   every role it has, comparing names. Someone with `CHANGE_VALUE` must count as holding `SET_VALUE` and `RETIRE`, or
+   they stop seeing the keys of an account that can do less than they can. Someone with both new roles must count as
+   holding `CHANGE_VALUE`. Compare what the roles allow, in one helper.
+7. Webhook and Slack messages already report `retiredUpdated`; no change.
+8. Group and service account update paths (`GroupSqlApi.resetEnvironmentAcl`, `ServiceAccountSqlApi`
    `convertPermissionsToString`) already persist whatever the enum holds. Nothing checks role by role that a person
    only grants roles they hold: both are gated on being an admin (`GroupResource.updatePermissionCheck` needs a
    portfolio admin or superuser, `ServiceAccountResource` a portfolio or organisation admin), and admins hold every
@@ -107,7 +111,8 @@ accepts any combination, and a person can do whatever any of their roles allows.
   group or service account holding only `SET_VALUE` or `RETIRE` loses it. That takes access away and never gives any, and
   only happens once someone has started using the new roles; an admin can grant it again. Release notes: don't use the
   new roles until every server has been upgraded.
-- **Old Admin UI pages** are made to reload, by raising the Admin UI level in this change (see `admin-ui-reload.md`).
+- **Old Admin UI pages** are made to reload, by raising the Admin UI level in this change (see `admin-ui-reload.md`,
+  added by #1494).
   That can't reach pages loaded from a version before the forced reload existed, so it is released first, ideally a
   release earlier. Skipping that release is still safe, with the limit above.
 - **An old page used by someone who only has a new role** shows them the feature as read only until it is reloaded.
@@ -147,6 +152,8 @@ accepts any combination, and a person can do whatever any of their roles allows.
   in each environment. Also an update that leaves `retired` out (decision 6).
 - Spock: groups and service accounts save and return each new role; someone who is not an admin can't grant them; and
   feature groups can be edited with `SET_VALUE` and not with `RETIRE`.
+- Spock: who is given a service account's SDK URLs, for a person and an account with each of `CHANGE_VALUE`, `SET_VALUE`,
+  `RETIRE`, and both new roles.
 - Spock, Edge and `TestSDKFeatureUpdateService`: a service account with `SET_VALUE` can set a value, one with `RETIRE`
   alone can't, and neither can retire.
 - Flutter: the helper that turns roles into ticks and back, for every combination; both permission tables; and the
@@ -163,11 +170,15 @@ accepts any combination, and a person can do whatever any of their roles allows.
 
 - In `docs/modules/ROOT/pages`, these say retiring needs `CHANGE_VALUE`: `service-accounts.adoc` (line 29),
   `features.adoc` (line 44) and `users.adoc` (line 80). Change them, and add both new roles to the permission lists
-  in the first and last. The other pages that mention `CHANGE_VALUE` (`capabilities-explained`, `troubleshooting`,
-  `feature-groups`) are about values and stay as they are. Use ordinary example data in user facing docs.
-- Release notes: an update that leaves `retired` out no longer un-retires the value, so a script that relied on that has
-  to send `false`. Also the two new roles, that `CHANGE_VALUE` still allows both, not to use the new roles until every server
-  has been upgraded, and that strict clients may need updating to read the new names.
+  in the first and last. `capabilities-explained.adoc` (line 151, updating from a test) and `feature-groups.adoc` (line
+  48) say that setting values needs `CHANGE_VALUE`: say that `SET_VALUE` is enough. `troubleshooting.adoc` only shows
+  example output and stays as it is. Use ordinary example data in user facing docs.
+- Release notes:
+  - the two new roles, and that `CHANGE_VALUE` still allows both;
+  - don't use the new roles until every server has been upgraded;
+  - an update that leaves `retired` out no longer un-retires the value, so a script that relied on that has to send
+    `false`;
+  - strict clients may need updating to read the new names.
 
 ## Suggested order of work
 
