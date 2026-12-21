@@ -143,6 +143,9 @@ class _ApiKeysRouteState extends State<ApiKeysRoute> {
                         } else {
                           // the applications can load after the service accounts
                           return StreamBuilder<List<Application>>(
+                              // when they already have, the header is there from the first frame
+                              initialData: bloc.mrClient.streamValley
+                                  .currentPortfolioApplications,
                               stream: bloc.mrClient.streamValley
                                   .currentPortfolioApplicationsStream,
                               builder: (context, appSnapshot) =>
