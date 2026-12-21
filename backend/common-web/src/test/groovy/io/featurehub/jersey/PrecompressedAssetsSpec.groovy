@@ -51,6 +51,25 @@ class PrecompressedAssetsSpec extends Specification {
       PrecompressedAssets.INSTANCE.hasVariants(js)
   }
 
+  def "the copy the client prefers is sent, brotli if it has no preference (#acceptEncoding)"() {
+    given:
+      def js = asset("main-ormkorn.js")
+      asset("main-ormkorn.js.br")
+      asset("main-ormkorn.js.gz")
+    expect:
+      PrecompressedAssets.INSTANCE.select(js, acceptEncoding)?.encoding == encoding
+    where:
+      acceptEncoding             | encoding
+      "br;q=0.1, gzip;q=1"       | "gzip"
+      "br;q=0.1, gzip"           | "gzip"
+      "gzip;q=0.5, br;q=0.8"     | "br"
+      "gzip;q=0.5, br;q=0.5"     | "br"
+      "*;q=0.2, gzip;q=0.6"      | "gzip"
+      "*, gzip;q=0.6"            | "br"
+      "br;q=0, gzip;q=0.1"       | "gzip"
+      "br;q=0, gzip;q=0"         | null
+  }
+
   def "falls back to gzip when brotli is not accepted"() {
     given:
       def js = asset("main-ormkorn.js")
