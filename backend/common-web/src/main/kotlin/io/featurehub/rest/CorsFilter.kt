@@ -39,6 +39,7 @@ class CorsFilter : ContainerRequestFilter, ContainerResponseFilter {
     val maintenanceHeaders = if (MaintenanceNotificationFilter.wireFilterCheck()) MaintenanceNotificationFilter.corsHeaders else emptyList()
     val actualExposeHeaders: Set<String> = HashSet(configExposeHeaders.map { it.lowercase() })
       .plus("etag").plus("cache-control").plus(maintenanceHeaders).plus("retry-after")
+      .plus("x-fh-admin-ui-minimum") // the oldest Admin UI the server works with, see AdminUiLevelFilter
 
     exposeHeaders = actualExposeHeaders.joinToString(separator = ",")
   }

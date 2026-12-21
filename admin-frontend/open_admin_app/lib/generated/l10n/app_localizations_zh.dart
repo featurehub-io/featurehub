@@ -2237,4 +2237,20 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get removePercentage => '移除百分比';
+
+  @override
+  String get adminUiReloadTitle => 'FeatureHub 已升级';
+
+  @override
+  String get adminUiReloadMessage => '请重新加载此页面以继续使用。未保存的内容将会丢失，请先记下来。';
+
+  @override
+  String get adminUiReloadButton => '重新加载';
+
+  @override
+  String get adminUiStillOldTitle => '此页面仍不是最新版本';
+
+  @override
+  String get adminUiStillOldMessage =>
+      '升级可能仍在进行中，请几分钟后重试。如果问题持续存在，请联系管理员升级 FeatureHub 管理界面。';
 }

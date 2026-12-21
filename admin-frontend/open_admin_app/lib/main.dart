@@ -7,6 +7,7 @@ import 'package:logging/logging.dart';
 import 'package:open_admin_app/routes/fh_navigator.dart';
 import 'package:open_admin_app/theme/theme_data.dart';
 import 'package:open_admin_app/utils/custom_scroll_behavior.dart';
+import 'package:open_admin_app/widgets/admin-ui-reload/admin_ui_reload_widget.dart';
 import 'package:open_admin_app/widgets/dynamic-locale/fh_dynamic_locale.dart';
 import 'package:open_admin_app/widgets/dynamic-theme/fh_dynamic_theme.dart';
 
@@ -71,6 +72,7 @@ class FeatureHubApp extends StatelessWidget {
                     theme: theme,
                     locale: locale,
                     scrollBehavior: CustomScrollBehavior(),
+                    builder: adminUiReloadBuilder,
                     localizationsDelegates: const [
                       AppLocalizations.delegate,
                       SfGlobalLocalizations.delegate,
