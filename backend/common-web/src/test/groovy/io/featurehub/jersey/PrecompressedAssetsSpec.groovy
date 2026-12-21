@@ -83,6 +83,23 @@ class PrecompressedAssetsSpec extends Specification {
       !PrecompressedAssets.INSTANCE.hasVariants(png)
   }
 
+  def "a copy is used unless it is older than the original by a second or more"() {
+    given:
+      def js = asset("main-ormkorn.js")
+      def gz = asset("main-ormkorn.js.gz")
+      js.lastModified = 1_700_000_000_900
+      gz.lastModified = copyModified
+    expect:
+      (PrecompressedAssets.INSTANCE.select(js, "gzip") != null) == used
+      PrecompressedAssets.INSTANCE.hasVariants(js) == used
+    where:
+      copyModified      | used
+      1_700_000_005_000 | true
+      1_700_000_000_900 | true
+      1_700_000_000_000 | true   // the same time, with the part of a second lost
+      1_699_999_999_000 | false
+  }
+
   def "a request for the compressed file itself is not double handled"() {
     given:
       asset("main-ormkorn.js")

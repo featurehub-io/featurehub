@@ -5,6 +5,7 @@ import org.glassfish.grizzly.http.server.NetworkListener
 import spock.lang.Specification
 import spock.lang.TempDir
 
+import java.nio.file.Files
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
@@ -104,5 +105,78 @@ class AdminAppStaticHttpHandlerSpec extends Specification {
       name              | contentType
       "main-chago.mjs"  | "text/javascript"
       "main-chago.wasm" | "application/wasm"
+  }
+
+  def "the brotli copy is sent to a client that accepts it"() {
+    given:
+      // the server sends the copy as it is, so it doesn't need to be real brotli
+      def compressed = "brotli of ormkorn".getBytes("UTF-8")
+      new File(webDir, "main-ormkorn.js.br").bytes = compressed
+    when:
+      def conn = get("/main-ormkorn.js", "gzip, deflate, br")
+    then:
+      conn.responseCode == 200
+      conn.getHeaderField("Content-Encoding") == "br"
+      conn.getHeaderField("Vary") == "Accept-Encoding"
+      conn.getHeaderField("Content-Length") as int == compressed.length
+      conn.contentType.contains("javascript")
+      conn.inputStream.bytes == compressed
+  }
+
+  def "a file whose type isn't known has the same type compressed as it has uncompressed"() {
+    given:
+      gzipped("tofu.charsiu", js.getBytes("UTF-8"))
+    when:
+      def compressed = get("/tofu.charsiu", "gzip")
+      def plain = get("/tofu.charsiu", "identity")
+    then:
+      compressed.getHeaderField("Content-Encoding") == "gzip"
+      plain.getHeaderField("Content-Encoding") == null
+      // not application/gzip, which is the type of the copy
+      compressed.contentType == plain.contentType
+      new GZIPInputStream(compressed.inputStream).text == js
+  }
+
+  def "the server knows the type of every kind of file the build compresses (#extension)"() {
+    given:
+      gzipped("fiona.${extension}", js.getBytes("UTF-8"))
+    when:
+      def conn = get("/fiona.${extension}", "gzip")
+    then:
+      conn.getHeaderField("Content-Encoding") == "gzip"
+      // what a file of any type it doesn't know is given
+      !conn.contentType.startsWith("text/plain")
+    where:
+      extension << ["js", "mjs", "wasm", "css", "json", "svg", "ttf", "otf"]
+  }
+
+  def "a compressed copy that leads outside the web folder is not served"() {
+    given:
+      def outside = Files.createTempFile("keep-silent", ".gz")
+      outside.toFile().text = "TOP-SECRET-CHAGO"
+      new File(webDir, "juad.js").text = js
+      Files.createSymbolicLink(new File(webDir, "juad.js.gz").toPath(), outside)
+      new File(webDir, "juad.js").lastModified = outside.toFile().lastModified()
+    when:
+      def conn = get("/juad.js", "gzip")
+    then:
+      conn.responseCode == 200
+      conn.getHeaderField("Content-Encoding") == null
+      conn.inputStream.text == js
+    cleanup:
+      Files.deleteIfExists(outside)
+  }
+
+  def "a file edited since it was compressed is sent as it is now"() {
+    given:
+      def file = new File(webDir, "main-ormkorn.js")
+      file.text = "always wonder"
+      file.lastModified = new File(webDir, "main-ormkorn.js.gz").lastModified() + 5000
+    when:
+      def conn = get("/main-ormkorn.js", "gzip")
+    then:
+      conn.responseCode == 200
+      conn.getHeaderField("Content-Encoding") == null
+      conn.inputStream.text == "always wonder"
   }
 }

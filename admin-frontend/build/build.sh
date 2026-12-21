@@ -105,6 +105,8 @@ if which brotli >/dev/null 2>&1; then
 else
   echo "brotli not found, only producing gzip assets"
 fi
+# two commands for each of the assets would swamp the build log
+set +x
 find build/web -type f -size +1k \( -name '*.js' -o -name '*.mjs' -o -name '*.wasm' -o -name '*.css' \
   -o -name '*.json' -o -name '*.svg' -o -name '*.ttf' -o -name '*.otf' \) | while read -r f; do
   gzip -9 -n -k -f "$f"
@@ -112,6 +114,7 @@ find build/web -type f -size +1k \( -name '*.js' -o -name '*.mjs' -o -name '*.wa
     brotli -q 11 -k -f "$f"
   fi
 done
+set -x
 
 echo FLUTTER: finished building, cleaning
 exit 0

@@ -19,7 +19,7 @@ object PrecompressedAssets {
    * regardless of which representation we send.
    */
   fun hasVariants(resource: File): Boolean {
-    return !isPrecompressedFile(resource) && encodings.any { (_, suffix) -> File(resource.path + suffix).isFile }
+    return !isPrecompressedFile(resource) && encodings.any { (_, suffix) -> variantFile(resource, suffix) != null }
   }
 
   fun select(resource: File, acceptEncoding: String?): Variant? {
@@ -29,14 +29,24 @@ object PrecompressedAssets {
 
     for ((encoding, suffix) in encodings) {
       if (acceptsEncoding(acceptEncoding, encoding)) {
-        val file = File(resource.path + suffix)
-        if (file.isFile) {
+        val file = variantFile(resource, suffix)
+        if (file != null) {
           return Variant(file, encoding)
         }
       }
     }
 
     return null
+  }
+
+  /**
+   * The compressed copy, unless it is older than the file it was made from: someone who edits a file in assets they
+   * mount themselves, without compressing it again, must not have the old content served. Compared in whole seconds, as
+   * not everything that copies the modified time (compressors, image layers) keeps more than that.
+   */
+  private fun variantFile(resource: File, suffix: String): File? {
+    return File(resource.path + suffix)
+      .takeIf { it.isFile && it.lastModified() / 1000 >= resource.lastModified() / 1000 }
   }
 
   private fun isPrecompressedFile(resource: File): Boolean {
