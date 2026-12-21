@@ -1004,6 +1004,10 @@ class UpdateFeatureApiImpl@Inject constructor(
         dbFeatureValue.sharedRolloutStrategies =
           updateSharedRolloutStrategies(featureValue, dbFeatureValue, dbFeatureValue.feature.parentApplication.id)
       }
+      if (featureValue.portfolioStrategyInstances != null) {
+        dbFeatureValue.sharedPortfolioRolloutStrategies =
+          updateSharedPortfolioStrategies(featureValue, dbFeatureValue, dbFeatureValue.feature.parentApplication.portfolio.id)
+      }
     }
 
     // change locked before changing value, as may not be able to change value if locked
@@ -1030,15 +1034,60 @@ class UpdateFeatureApiImpl@Inject constructor(
   private fun valueOrStrategiesDiffer(
     featureValue: FeatureValue, existing: DbFeatureValue, valueType: FeatureValueType
   ): Boolean {
-    // a boolean that was never set is sent (and read) as false
-    val existingDefault = existing.defaultValue ?: if (valueType == FeatureValueType.BOOLEAN) "false" else null
-
-    return convertFeatureValueToDefaultValue(featureValue, valueType) != existingDefault ||
-      featureValue.rolloutStrategies?.let { it != existing.rolloutStrategies.toList() } ?: false ||
+    return comparable(convertFeatureValueToDefaultValue(featureValue, valueType), valueType) !=
+        comparable(existing.defaultValue, valueType) ||
+      featureValue.rolloutStrategies?.let { sent ->
+        sent.map { comparable(it, valueType) } != existing.rolloutStrategies.map { comparable(it, valueType) }
+      } ?: false ||
       featureValue.rolloutStrategyInstances?.let { sent ->
-        sent.map { Triple(it.strategyId, it.value?.toString(), it.percentageOverride) } !=
-          existing.sharedRolloutStrategies.map { Triple(it.rolloutStrategy.id, it.value, it.percentageOverride) }
+        sent.map { comparable(it, valueType) } != existing.sharedRolloutStrategies.map {
+          Triple(it.rolloutStrategy.id, comparable(it.value, valueType), it.percentageOverride)
+        }
+      } ?: false ||
+      featureValue.portfolioStrategyInstances?.let { sent ->
+        sent.map { comparable(it, valueType) } != existing.sharedPortfolioRolloutStrategies.map {
+          Triple(it.rolloutStrategy.id, comparable(it.value, valueType), it.percentageOverride)
+        }
       } ?: false
+  }
+
+  /**
+   * A value in a form that is equal whenever it is the same value to the person who reads it and sends it back: 5, 5.0
+   * and 5.00 are one number, and a boolean that was never set is read as false.
+   */
+  private fun comparable(value: Any?, valueType: FeatureValueType): Any? {
+    val text = value?.toString()
+    return when (valueType) {
+      FeatureValueType.BOOLEAN -> text ?: "false"
+      FeatureValueType.NUMBER -> text?.toBigDecimalOrNull()?.stripTrailingZeros() ?: text
+      FeatureValueType.STRING, FeatureValueType.JSON -> text
+    }
+  }
+
+  private fun comparable(strategy: RolloutStrategyInstance, valueType: FeatureValueType) =
+    Triple(strategy.strategyId, comparable(strategy.value, valueType), strategy.percentageOverride)
+
+  // everything else about the strategy has to be equal as it is
+  private fun comparable(strategy: RolloutStrategy, valueType: FeatureValueType): RolloutStrategy =
+    strategy.copy().value(comparable(strategy.value, valueType))
+
+  private fun updateSharedPortfolioStrategies(
+    featureValue: FeatureValue,
+    dbFeatureValue: DbFeatureValue,
+    portfolioId: UUID
+  ): MutableList<DbPortfolioStrategyForFeatureValue> {
+    val existing = dbFeatureValue.sharedPortfolioRolloutStrategies.associateBy { it.rolloutStrategy.id }
+
+    // in the order they were sent, keeping the rows of the ones already attached
+    return convertPortfolioStrategiesToSharedStrategies(
+      dbFeatureValue, featureValue.portfolioStrategyInstances ?: listOf(), portfolioId
+    ).map { sent ->
+      existing[sent.rolloutStrategy.id]?.also {
+        it.value = sent.value
+        it.percentageOverride = sent.percentageOverride
+        it.sortOrder = sent.sortOrder
+      } ?: sent
+    }.toMutableList()
   }
 
   private fun updateSharedRolloutStrategies(
@@ -1055,6 +1104,7 @@ class UpdateFeatureApiImpl@Inject constructor(
       val match = existing.find { strategy -> strategy.rolloutStrategy.id == s.strategyId }
       if (match != null) { // already in the list
         match.value = s.value?.toString()
+        match.percentageOverride = s.percentageOverride
         match.sortOrder = pos
         newList.add(match)
       } else { // new shared strategy reference
@@ -1062,7 +1112,8 @@ class UpdateFeatureApiImpl@Inject constructor(
           ?.let { foundAppStrategy ->
             newList.add(
               DbStrategyForFeatureValue.Builder().featureValue(dbFeatureValue)
-                .rolloutStrategy(foundAppStrategy).value(s.value?.toString()).enabled(true).sortOrder(pos).build()
+                .rolloutStrategy(foundAppStrategy).value(s.value?.toString())
+                .percentageOverride(s.percentageOverride).enabled(true).sortOrder(pos).build()
             )
           }
       }
