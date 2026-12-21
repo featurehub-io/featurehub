@@ -59,6 +59,7 @@ class ManagementRepositoryFeature : Feature {
       PersonalAccessTokenServiceDelegator::class.java,
       CorsFilter::class.java,
       CacheControlFilter::class.java,
+      AdminUiLevelFilter::class.java,
       TokenValueNoStoreFilter::class.java,  //      ConstraintExceptionHandler.class,
       AuthApplicationEventListener::class.java,
       OAuth2Feature::class.java,

@@ -15,3 +15,12 @@ String? get documentBaseUri => null;
 
 /// Sets (or, given null, removes) an attribute of the page's root element, if there is a browser.
 void setRootAttribute(String name, String? value) {}
+
+/// Loads the page again from the server.
+void reloadPage() {}
+
+/// A value kept for this browser tab until it is closed, if there is a browser and it lets us.
+String? sessionValue(String key) => null;
+
+/// Keeps a value for this browser tab until it is closed, if there is a browser and it lets us.
+void setSessionValue(String key, String value) {}

@@ -4174,6 +4174,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove percentage'**
   String get removePercentage;
+
+  /// Title of the message that covers the page when it is too old for the upgraded server
+  ///
+  /// In en, this message translates to:
+  /// **'FeatureHub has been upgraded'**
+  String get adminUiReloadTitle;
+
+  /// No description provided for @adminUiReloadMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Reload this page to keep working. Anything you haven\'t saved will be lost, so make a note of it first.'**
+  String get adminUiReloadMessage;
+
+  /// No description provided for @adminUiReloadButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Reload'**
+  String get adminUiReloadButton;
+
+  /// Title of the same message when the page has been reloaded and is still too old
+  ///
+  /// In en, this message translates to:
+  /// **'This page is still out of date'**
+  String get adminUiStillOldTitle;
+
+  /// No description provided for @adminUiStillOldMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'The upgrade may still be in progress. Try again in a few minutes. If this keeps happening, ask your administrator to upgrade the FeatureHub Admin UI.'**
+  String get adminUiStillOldMessage;
 }
 
 class _AppLocalizationsDelegate

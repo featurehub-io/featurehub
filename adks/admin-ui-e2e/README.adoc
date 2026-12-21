@@ -86,6 +86,7 @@ Name ids for what the control is in FeatureHub's terms, not where it sits, so th
 * `feature-value-{feature key}-{environment name}` (the cell in the features table), which opens
   `feature-value-editor` (the whole editor; wait for this rather than the side sheet's label), and in the editor
   `feature-value-{boolean|string|number}`, `feature-value-retired`, `feature-value-save`, `feature-value-cancel`
+* `admin-ui-reload`
 
 For the current list, `git grep "FHTestId("`.
 
@@ -116,7 +117,8 @@ Covered: feature values of every type (boolean, string, number, JSON), retiring,
 UNLOCK and CHANGE_VALUE roles), archiving and restoring features, environments (create, rename, delete, reorder),
 shared strategies (create, use, rename, delete), groups and group permissions, service accounts and their
 permissions, API Keys, feature groups, feature filters, Integrations, setup progress, sign-in failures and signing
-out, and what each role is offered in the UI and allowed by the server.
+out, a page that is too old for the server asking to be reloaded, and what each role is offered in the UI and allowed by
+the server.
 
 Not covered here:
 

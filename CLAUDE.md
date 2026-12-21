@@ -187,6 +187,8 @@ Published API versions live in `infra/api-bucket/files/` for external consumers 
 - **Dart API client** in `admin-frontend/app_mr_layer/` (generated from MR OpenAPI spec)
 - Uses `rxdart`, `bloc_provider` for state management
 - Depends on `mrapi` (the app_mr_layer package) for all backend communication
+- If a change makes Admin UI pages that are already open unsafe to use (for example, they would save an object back
+  without a new field), raise the Admin UI level so they reload: see `docs/machine-usage/admin-ui-reload.md`
 
 #### Code the SaaS front end must not contain
 
