@@ -280,6 +280,9 @@ class ApiKeysDisplayWidget extends StatelessWidget {
                                       .permissions
                                       .isNotEmpty)
                                     _EnvironmentRow(
+                                        // so that being expanded goes with the row
+                                        key: ValueKey(
+                                            (serviceAccount.id, env.id)),
                                         env: env,
                                         sa: serviceAccount,
                                         extension: ext,
@@ -307,7 +310,8 @@ class _EnvironmentRow extends StatefulWidget {
   final bool extraColumn;
 
   const _EnvironmentRow(
-      {required this.env,
+      {super.key,
+      required this.env,
       required this.sa,
       required this.extension,
       required this.extraColumn});
