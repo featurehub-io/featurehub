@@ -68,6 +68,11 @@ class BulkFeatureUpdateRolesSpec extends Base3Spec {
     return features.getFeatureValueForEnvironment(env1.id, key, Opts.empty())
   }
 
+  // without its id there is no history to compare with
+  FeatureValue load(String key, String loaded) {
+    return loaded == 'with history' ? stored(key) : stored(key).id(null)
+  }
+
   void bulk(PersonFeaturePermission perms, FeatureValue... values) {
     features.updateAllFeatureValuesForEnvironment(env1.id, values.toList(), perms, Opts.empty())
   }
@@ -292,7 +297,7 @@ class BulkFeatureUpdateRolesSpec extends Base3Spec {
     return new RolloutStrategyInstance().strategyId(id).value(value)
   }
 
-  def "with no history, someone who can only lock can send a number back written another way (#sent)"() {
+  def "someone who can only lock can send a number back written another way (#sent, #loaded)"() {
     given: "5.0 in the value and in every kind of strategy"
       def key = newFeature(FeatureValueType.NUMBER)
       def ids = [application: sharedStrategy('application'), portfolio: sharedStrategy('portfolio')]
@@ -303,32 +308,48 @@ class BulkFeatureUpdateRolesSpec extends Base3Spec {
       }
       bulk(everything(), withNumbers(new FeatureValue().key(key).locked(false), new BigDecimal('5.0')))
     when:
-      bulk(lingWith([RoleType.READ, RoleType.LOCK]), withNumbers(stored(key).id(null).locked(true), sent))
+      bulk(lingWith([RoleType.READ, RoleType.LOCK]), withNumbers(load(key, loaded).locked(true), sent))
     then:
       stored(key).locked
     when: "it is really another number"
       bulk(lingWith([RoleType.READ, RoleType.LOCK, RoleType.UNLOCK]),
-        withNumbers(stored(key).id(null).locked(false), new BigDecimal('5.01')))
+        withNumbers(load(key, loaded).locked(false), new BigDecimal('5.01')))
     then:
       thrown(FeatureApi.NoAppropriateRole)
       stored(key).valueNumber == 5.0
     where:
-      sent << [5, new BigDecimal('5.00'), 5.0d]
+      [sent, loaded] << [[5, new BigDecimal('5.00'), 5.0d], ['with history', 'without history']].combinations()
   }
 
-  def "with no history, someone who can only lock can send back #kind strategies with no value of a boolean, read as false"() {
+  def "with history, a number sent back written another way isn't saved as a change, and another number is"() {
+    given:
+      def key = newFeature(FeatureValueType.NUMBER)
+      bulk(everything(), new FeatureValue().key(key).locked(false).value(new BigDecimal('5.0')).rolloutStrategies([strategy('5.0')]))
+      def before = stored(key)
+    when:
+      bulk(everything(), stored(key).value(5).rolloutStrategies([new RolloutStrategy().id('omu1').name('chago').percentage(1000000).value(5)]))
+    then:
+      stored(key).version == before.version
+    when:
+      bulk(everything(), stored(key).value(6))
+    then:
+      stored(key).version > before.version
+      stored(key).valueNumber == 6
+  }
+
+  def "someone who can only lock can send back #kind strategies with no value of a boolean, read as false (#loaded)"() {
     given:
       def key = newFeature(FeatureValueType.BOOLEAN)
       bulk(everything(), shared(stored(key).locked(false), kind, [instance(sharedStrategy(kind), null)]))
-      def loaded = stored(key)
+      def update = load(key, loaded)
     expect:
-      shared(loaded, kind)*.value == [false]
+      shared(update, kind)*.value == [false]
     when:
-      bulk(lingWith([RoleType.READ, RoleType.LOCK]), loaded.id(null).locked(true))
+      bulk(lingWith([RoleType.READ, RoleType.LOCK]), update.locked(true))
     then:
       stored(key).locked
     where:
-      kind << ['application', 'portfolio']
+      [kind, loaded] << [['application', 'portfolio'], ['with history', 'without history']].combinations()
   }
 
   def "with no history, someone who can only lock can't #what #kind strategies"() {
