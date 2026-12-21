@@ -984,6 +984,11 @@ class UpdateFeatureApiImpl@Inject constructor(
     val retired = convertUtils.safeConvert(featureValue.retired)
     if (retired != dbFeatureValue.retired ||
       (changingDefaultValue && valueOrStrategiesDiffer(featureValue, dbFeatureValue, valueType))) {
+      // trying to unlock it without the role for that is refused as such, as it is for a value that has history
+      if (dbFeatureValue.isLocked && updatingLock && java.lang.Boolean.FALSE == featureValue.locked && !unlocking) {
+        log.debug("trying to unlock a feature value and no permission")
+        throw FeatureApi.NoAppropriateRole()
+      }
       if (dbFeatureValue.isLocked && !unlocking) {
         log.debug("feature value is locked, its value, strategies and retired flag cannot be changed")
         throw FeatureApi.LockedException()
@@ -1078,15 +1083,19 @@ class UpdateFeatureApiImpl@Inject constructor(
   ): MutableList<DbPortfolioStrategyForFeatureValue> {
     val existing = dbFeatureValue.sharedPortfolioRolloutStrategies.associateBy { it.rolloutStrategy.id }
 
+    val sent = featureValue.portfolioStrategyInstances ?: listOf()
+    // only strategies being newly attached have to be in this portfolio and not archived
+    val added = convertPortfolioStrategiesToSharedStrategies(
+      dbFeatureValue, sent.filter { existing[it.strategyId] == null }, portfolioId
+    ).associateBy { it.rolloutStrategy.id }
+
     // in the order they were sent, keeping the rows of the ones already attached
-    return convertPortfolioStrategiesToSharedStrategies(
-      dbFeatureValue, featureValue.portfolioStrategyInstances ?: listOf(), portfolioId
-    ).map { sent ->
-      existing[sent.rolloutStrategy.id]?.also {
-        it.value = sent.value
-        it.percentageOverride = sent.percentageOverride
-        it.sortOrder = sent.sortOrder
-      } ?: sent
+    return sent.mapIndexedNotNull { pos, s ->
+      existing[s.strategyId]?.also {
+        it.value = s.value?.toString()
+        it.percentageOverride = s.percentageOverride
+        it.sortOrder = pos
+      } ?: added[s.strategyId]?.also { it.sortOrder = pos }
     }.toMutableList()
   }
 

@@ -87,6 +87,11 @@ class EnvironmentFeatureResource @Inject constructor(
     eid: UUID, featureValues: List<FeatureValue>,
     securityContext: SecurityContext
   ): List<FeatureValue> {
+    // if any of them have duplicate strategy instances
+    if (featureValues.any { featureApi.duplicateRolloutStrategyInstances(it) }) {
+      throw WebApplicationException(412)
+    }
+
     val updated: List<FeatureValue>?
     try {
       updated = featureApi.updateAllFeatureValuesForEnvironment(

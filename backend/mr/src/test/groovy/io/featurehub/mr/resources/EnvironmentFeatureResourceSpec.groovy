@@ -58,4 +58,18 @@ class EnvironmentFeatureResourceSpec extends Specification {
       new FeatureApi.NoAppropriateRole() | 403
       new FeatureApi.LockedException()   | 409
   }
+
+  def "a bulk update is refused if any value has the same strategy twice, as a single update is"() {
+    given:
+      roles([RoleType.CHANGE_VALUE] as Set, [] as Set)
+      def fine = new FeatureValue().key('kwong_pastry')
+      def duplicated = new FeatureValue().key('tofu')
+      featureApi.duplicateRolloutStrategyInstances(_) >> { FeatureValue fv -> fv.is(duplicated) }
+    when:
+      resource.updateAllFeaturesForEnvironment(envId, [fine, duplicated], sc)
+    then:
+      def e = thrown(WebApplicationException)
+      e.response.status == 412
+      0 * featureApi.updateAllFeatureValuesForEnvironment(*_)
+  }
 }
