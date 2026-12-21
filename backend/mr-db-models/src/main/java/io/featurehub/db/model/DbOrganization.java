@@ -1,6 +1,7 @@
 package io.featurehub.db.model;
 
 import io.ebean.annotation.ChangeLog;
+import io.ebean.annotation.DbDefault;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -35,6 +36,22 @@ public class DbOrganization extends DbVersionedBase {
 
   @OneToOne
   private DbGroup group;
+
+  /**
+   * Counts the revocations that covered the whole organisation. A personal access token keeps the count from when it was created,
+   * so tokens from before a revocation can be told from those made after it without comparing times. It only goes up.
+   */
+  @DbDefault("0")
+  @Column(name = "revocation_epoch", nullable = false)
+  private long revocationEpoch;
+
+  public long getRevocationEpoch() {
+    return revocationEpoch;
+  }
+
+  public void setRevocationEpoch(long revocationEpoch) {
+    this.revocationEpoch = revocationEpoch;
+  }
 
   public DbGroup getGroup() {
     return group;

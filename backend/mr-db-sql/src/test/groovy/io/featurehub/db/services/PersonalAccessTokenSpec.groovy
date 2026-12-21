@@ -17,6 +17,8 @@ import io.featurehub.db.api.tokens.AccessTokenKind
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbPersonalAccessToken
 import io.featurehub.db.model.DbSystemConfig
+import io.featurehub.db.model.query.QDbOrganization
+import io.featurehub.db.model.query.QDbPerson
 import io.featurehub.db.model.query.QDbPersonalAccessToken
 import io.featurehub.mr.model.PersonType
 import io.featurehub.mr.model.UpdatedSystemConfig
@@ -71,6 +73,36 @@ class PersonalAccessTokenSpec extends Base2Spec {
       !row.legacy
     and: "it expires in a month by default"
       row.whenExpires == now.plus(Duration.ofDays(30))
+  }
+
+  @CompileStatic
+  static void setEpochs(UUID orgId, long orgEpoch, UUID personId, long personEpoch) {
+    new QDbOrganization().id.eq(orgId).asUpdate().set("revocationEpoch", orgEpoch).update()
+    new QDbPerson().id.eq(personId).asUpdate().set("revocationEpoch", personEpoch).update()
+  }
+
+  def "a token keeps the revocation epochs its organisation and owner had when it was created"() {
+    given:
+      def before = api.create(superuser, "keep silent", ['read'], null)
+    when: "revocations have since covered the organisation and the person"
+      setEpochs(org.id, 7, superuser, 9)
+      def after = api.create(superuser, "always wonder", ['read'], null)
+    then:
+      stored(before.id).orgEpoch == 0
+      stored(before.id).memberEpoch == 0
+      stored(after.id).orgEpoch == 7
+      stored(after.id).memberEpoch == 9
+    cleanup:
+      setEpochs(org.id, 0, superuser, 0)
+  }
+
+  def "the organisation's row is locked while its epoch is read for a new token"() {
+    when:
+      LoggedSql.start()
+      api.create(superuser, "char-siu", ['read'], null)
+      def sql = LoggedSql.stop()
+    then:
+      sql.any { it.contains('revocation_epoch') && it.contains('from fh_organization') && it.contains('for update') }
   }
 
   def "the value is never listed"() {

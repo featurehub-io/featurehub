@@ -12,6 +12,7 @@ import io.featurehub.db.api.tokens.TokenScopes
 import io.featurehub.db.model.DbOrganization
 import io.featurehub.db.model.DbPersonalAccessToken
 import io.featurehub.db.model.query.QDbGroupMember
+import io.featurehub.db.model.query.QDbOrganization
 import io.featurehub.db.model.query.QDbPerson
 import io.featurehub.db.model.query.QDbPersonalAccessToken
 import io.featurehub.db.model.query.QDbSystemConfig
@@ -191,6 +192,11 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
       throw PersonalAccessTokenApi.TooManyTokensException(max)
     }
 
+    // read with the organisation's row locked, as the owner's is: a revocation of the whole organisation changes the
+    // epoch under that lock, so it either sees this token or this token has the new epoch
+    val currentOrgEpoch = QDbOrganization().select(QDbOrganization.Alias.revocationEpoch).id.eq(org.id).forUpdate()
+      .findSingleAttribute<Long>() ?: 0L
+
     val dbToken = DbPersonalAccessToken().apply {
       id = UUID.randomUUID()
       this.person = person
@@ -200,6 +206,8 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
       tokenHint = AccessTokenFormat.hint(token)
       scopes = storedScopes
       whenExpires = expires
+      orgEpoch = currentOrgEpoch
+      memberEpoch = person.revocationEpoch
     }
     dbToken.save()
     return dbToken
