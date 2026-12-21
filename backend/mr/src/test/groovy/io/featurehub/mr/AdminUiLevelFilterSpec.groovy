@@ -30,6 +30,12 @@ class AdminUiLevelFilterSpec extends Specification {
     String remove() { saves++; return "removed" }
   }
 
+  @Path("/isaan/{company}/mr-api/kwong-pastry")
+  static class PrefixedPastryResource {
+    @PUT
+    String save() { saves++; return "saved" }
+  }
+
   @Path("/features")
   static class EdgeResource {
     @PUT
@@ -44,7 +50,7 @@ class AdminUiLevelFilterSpec extends Specification {
   }
 
   void start(Object filter) {
-    def config = new ResourceConfig(PastryResource, EdgeResource).register(CorsFilter)
+    def config = new ResourceConfig(PastryResource, PrefixedPastryResource, EdgeResource).register(CorsFilter)
     server = GrizzlyHttpServerFactory.createHttpServer(URI.create("http://127.0.0.1:0/"),
       filter instanceof Class ? config.register((Class) filter) : config.register(filter))
   }
@@ -95,6 +101,17 @@ class AdminUiLevelFilterSpec extends Specification {
     where:
       baggage << [null, "x-fh-reqid=chago", "x-fh-admin-ui=3", "x-fh-admin-ui=10", "x-fh-admin-ui=", "x-fh-admin-ui=fiona",
                   "nonsense,,=", "not-x-fh-admin-ui=1"]
+  }
+
+  def "a Management API served under a longer path is covered too"() {
+    when:
+      def tooOld = send("PUT", "/isaan/omu/mr-api/kwong-pastry", "x-fh-admin-ui=2")
+      def current = send("PUT", "/isaan/omu/mr-api/kwong-pastry", "x-fh-admin-ui=3")
+    then:
+      tooOld.statusCode() == 412
+      minimum(tooOld).get() == "3"
+      current.statusCode() == 200
+      saves == 1
   }
 
   def "the Edge API served by the same server is left alone"() {

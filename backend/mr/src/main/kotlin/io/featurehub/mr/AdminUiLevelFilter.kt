@@ -41,9 +41,10 @@ class AdminUiLevelFilter(private val minimumLevel: Int) : ContainerRequestFilter
     }
   }
 
-  // party-server serves the Edge API as well, which has nothing to do with the Admin UI
+  // party-server serves the Edge API as well, which has nothing to do with the Admin UI. An application built on this
+  // one can serve the Management API under a longer path, so mr-api doesn't have to come first.
   private fun isManagementApi(request: ContainerRequestContext) =
-    request.uriInfo.path.removePrefix("/").startsWith("mr-api/")
+    "/${request.uriInfo.path}".contains("/mr-api/")
 
   /**
    * Sent as baggage rather than in a header of its own, because a server from before there were levels accepts baggage
