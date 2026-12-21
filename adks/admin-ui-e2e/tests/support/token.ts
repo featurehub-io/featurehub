@@ -1,0 +1,29 @@
+import { test } from '@playwright/test';
+
+/**
+ * Running as someone already signed in, for a FeatureHub that has no password sign-in (one that signs people in only
+ * through an identity provider). The tests then cannot sign in or register people with a password: they act as the
+ * person whose bearer token FEATUREHUB_TOKEN is, in the Admin UI and the MR API.
+ *
+ * - FEATUREHUB_TOKEN: the bearer token, such as the value of the Admin UI's token cookie in a signed-in browser.
+ * - FEATUREHUB_TOKEN_COOKIE: the cookie the Admin UI keeps that token in. Default `bearer-token`.
+ * - FEATUREHUB_MR_URL: where the MR API is, if not where the Admin UI is (FEATUREHUB_ADMIN_URL).
+ */
+export const signedIn = {
+  token: process.env.FEATUREHUB_TOKEN,
+  cookie: process.env.FEATUREHUB_TOKEN_COOKIE ?? 'bearer-token',
+  mrUrl: process.env.FEATUREHUB_MR_URL,
+};
+
+/** Whether the tests run as the person FEATUREHUB_TOKEN belongs to. */
+export function usingToken(): boolean {
+  return !!signedIn.token;
+}
+
+/**
+ * Skips every test in the file when running with FEATUREHUB_TOKEN. Call it at the top of a file whose tests sign in as
+ * people it registers with a password (MrApi.createPerson).
+ */
+export function skipWithToken(reason = 'needs people registered with a password, and FEATUREHUB_TOKEN is set') {
+  test.skip(usingToken(), reason);
+}
