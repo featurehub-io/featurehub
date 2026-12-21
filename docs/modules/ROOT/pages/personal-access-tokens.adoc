@@ -62,8 +62,9 @@ A tool can check which token it has, and what it may do, with `GET /mr-api/acces
 == Revoking a token
 
 Click the revoke button beside the token on the *Access tokens* page. Anything using it stops working straight away.
-Expired and revoked tokens can still be shown, and are deleted after 90 days (`mr.pat.retain-days` in the Management
-Repository's xref:configuration.adoc[configuration]).
+You can still choose to show expired and revoked tokens. By default they are deleted 90 days after they end. The
+Management Repository's `mr.pat.retain-days` setting changes this, and 0 or less turns the deletion off, so they are
+kept (see xref:configuration.adoc[configuration]).
 
 All your tokens are also revoked when an administrator resets your password or removes you.
 

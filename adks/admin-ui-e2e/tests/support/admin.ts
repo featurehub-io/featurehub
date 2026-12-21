@@ -158,3 +158,78 @@ export async function closeMenu(page: Page) {
   }
   await expect(page.getByRole('menuitem')).toHaveCount(0);
 }
+
+/**
+ * How well the text of [text] stands out from what is behind it, as a WCAG contrast ratio: 1 is invisible, 4.5 is the
+ * least for ordinary text, 21 is black on white. Measured from the pixels, as the Admin UI is drawn onto a canvas: the
+ * commonest colour is the background, and the text is the one furthest from it.
+ */
+export async function contrastOf(page: Page, text: Locator): Promise<number> {
+  const clip = await text.boundingBox();
+  expect(clip, 'the text has a place on the page').not.toBeNull();
+  const png = (await page.screenshot({ clip: clip! })).toString('base64');
+  return page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const context = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, image.width, image.height).data;
+    const counts = new Map<number, number>();
+    for (let i = 0; i < pixels.length; i += 4) {
+      const colour = (pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2];
+      counts.set(colour, (counts.get(colour) ?? 0) + 1);
+    }
+    const luminance = (colour: number) => [16, 8, 0]
+      .map((shift) => ((colour >> shift) & 255) / 255)
+      .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+    const behind = luminance([...counts].sort((a, b) => b[1] - a[1])[0][0]);
+    return Math.max(...[...counts.keys()].map(luminance)
+      .map((l) => (Math.max(l, behind) + 0.05) / (Math.min(l, behind) + 0.05)));
+  }, png);
+}
+
+/**
+ * Scrolls the page with the mouse wheel until [control] is in the window. The Admin UI only puts what is on screen into
+ * the page, so a control scrolled out of sight isn't there to find or click: scroll until it appears.
+ */
+export async function scrollTo(page: Page, control: Locator) {
+  const window = page.viewportSize()!;
+  for (let scrolls = 0; scrolls < 40; scrolls++) {
+    const box = await control.first().boundingBox();
+    if (box && box.y >= 0 && box.y + box.height <= window.height) return;
+    await page.mouse.move(window.width / 2, window.height / 2);
+    await page.mouse.wheel(0, box && box.y < 0 ? -300 : 300);
+    await page.waitForTimeout(150);
+  }
+  await expect(control.first()).toBeInViewport();
+}
+
+/**
+ * Finds [control] on a list of pages: scrolls down each page, then goes on with "Next page" until it is there.
+ */
+export async function findOnPages(page: Page, control: Locator) {
+  const next = page.getByRole('button', { name: 'Next page' });
+  const window = page.viewportSize()!;
+  for (let pages = 0; pages < 50; pages++) {
+    for (let scrolls = 0; scrolls < 60; scrolls++) {
+      if (await control.count() > 0) {
+        await scrollTo(page, control);
+        return;
+      }
+      if (await next.count() > 0) break; // the bottom of this page: the buttons that change page are under the list
+      await page.mouse.move(window.width / 2, window.height / 2);
+      await page.mouse.wheel(0, 300);
+      await page.waitForTimeout(150);
+    }
+    await expect(next, 'there is another page to look on').toBeEnabled();
+    await scrollTo(page, next);
+    await next.click();
+    await idle(page);
+    // the new page keeps where the last one was scrolled to: start from its top
+    await page.mouse.move(window.width / 2, window.height / 2);
+    for (let scrolls = 0; scrolls < 20; scrolls++) await page.mouse.wheel(0, -1000);
+    await page.waitForTimeout(300);
+  }
+  throw new Error('not found on any page');
+}

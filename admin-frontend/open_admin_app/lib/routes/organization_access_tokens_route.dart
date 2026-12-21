@@ -4,6 +4,7 @@ import 'package:mrapi/api.dart';
 import 'package:open_admin_app/common/ga_id.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/access_tokens/access_tokens_table.dart';
+import 'package:open_admin_app/widgets/access_tokens/labelled_checkbox.dart';
 import 'package:open_admin_app/widgets/access_tokens/organization_access_tokens_bloc.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_header.dart';
@@ -49,16 +50,12 @@ class OrganizationAccessTokensRoute extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(mainAxisSize: MainAxisSize.min, children: [
-          FHTestId('access-tokens-expiring-soon',
-              child: Checkbox(
-                  value: bloc.expiringSoon,
-                  semanticLabel: l10n.onlyTokensExpiringSoon(
-                      OrganizationAccessTokensBloc.expiringSoonDays),
-                  onChanged: (only) => bloc.showExpiringSoon(only ?? false))),
-          Text(l10n.onlyTokensExpiringSoon(
-              OrganizationAccessTokensBloc.expiringSoonDays)),
-        ]),
+        LabelledCheckbox(
+            testId: 'access-tokens-expiring-soon',
+            label: l10n.onlyTokensExpiringSoon(
+                OrganizationAccessTokensBloc.expiringSoonDays),
+            value: bloc.expiringSoon,
+            onChanged: bloc.showExpiringSoon),
         const SizedBox(height: 8.0),
         if (found.people.isEmpty) Text(l10n.noOrganizationAccessTokens),
         for (final entry in found.people) _person(context, l10n, bloc, entry),

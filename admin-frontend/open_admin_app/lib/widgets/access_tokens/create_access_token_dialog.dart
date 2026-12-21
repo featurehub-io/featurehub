@@ -45,6 +45,7 @@ class _CreateAccessTokenDialogState extends State<CreateAccessTokenDialog> {
     if (_creating || !_formKey.currentState!.validate()) return;
     final l10n = AppLocalizations.of(context)!;
     final client = widget.bloc.mrClient;
+    final session = client.session;
     setState(() {
       _creating = true;
       _error = null;
@@ -52,12 +53,15 @@ class _CreateAccessTokenDialogState extends State<CreateAccessTokenDialog> {
     try {
       final created = await widget.bloc.create(_name.text.trim(),
           _selection.requested, DateTime.now().add(Duration(days: _days)));
+      // signed out meanwhile: the value must not be shown to whoever uses this browser now. The token is in its
+      // owner's list, to revoke.
+      if (client.session != session) return;
       // whatever has happened to this dialog, the token exists now and this is the only chance to see its value
-      client.addOverlay((_) =>
-          AccessTokenRevealDialog(client: client, token: created));
+      client.addOverlay(
+          (_) => AccessTokenRevealDialog(client: client, token: created));
     } catch (e, s) {
       if (!mounted) {
-        client.dialogError(e, s);
+        if (client.session == session) client.dialogError(e, s);
         return;
       }
       // the server says why in words: the name is in use, there are too many tokens, a scope isn't allowed
@@ -90,6 +94,8 @@ class _CreateAccessTokenDialogState extends State<CreateAccessTokenDialog> {
                     controller: _name,
                     autofocus: true,
                     maxLength: 100,
+                    // once it has complained, it stops as soon as there is a name
+                    autovalidateMode: AutovalidateMode.onUserInteractionIfError,
                     decoration: InputDecoration(
                         border: const OutlineInputBorder(),
                         labelText: l10n.tokenNameLabel,
@@ -141,8 +147,8 @@ class _CreateAccessTokenDialogState extends State<CreateAccessTokenDialog> {
                           : l10n.scopeNotAllowed),
                       value: _selection.covers(scope.name) && scope.allowed,
                       onChanged: _selection.canChange(scope.name)
-                          ? (ticked) => setState(() => _selection = _selection
-                              .change(scope.name, ticked ?? false))
+                          ? (ticked) => setState(() => _selection =
+                              _selection.change(scope.name, ticked ?? false))
                           : null,
                     )),
               if (_error != null)
