@@ -8,7 +8,8 @@ OUTPUT=--load
 if [ "$1" = "--push" ]; then
   OUTPUT=--push
 fi
-# --pull starts from the current debian:trixie, so each build picks up the Debian security fixes
-docker buildx build --platform linux/amd64,linux/arm64 --pull $OUTPUT \
+# --pull starts from the current debian:trixie, and --no-cache reruns the apt-get upgrade even when that image hasn't
+# changed, so each build picks up the Debian security fixes published since the last one
+docker buildx build --platform linux/amd64,linux/arm64 --pull --no-cache $OUTPUT \
   -t featurehub/flutter_web:${VERSION} \
   -t us-central1-docker.pkg.dev/demohub-283022/demohub/build-images/flutter-build:${VERSION} .
