@@ -65,9 +65,9 @@ accepts any combination, and a person can do whatever any of their roles allows.
 4. `LOCK`, `UNLOCK` and the application's `FEATURE_CREATE` don't allow retiring. `FEATURE_EDIT_AND_DELETE` (archive the
    whole feature) stays separate.
 5. Locked values stay protected: retiring a locked value is still refused unless it is unlocked in the same update.
-6. A client that leaves `retired` out un-retires a retired value today. Someone with `SET_VALUE` alone would have that
-   whole update refused. Recommendation: make `retired` nullable with no default, and read a missing one as "leave it as
-   it is".
+6. **Decided.** An update that leaves `retired` out keeps the current setting. Today it un-retires the value, and someone
+   with `SET_VALUE` alone would have that whole update refused. So `retired` becomes nullable with no default in the API,
+   and a missing one is read as "leave it as it is". Creating a value without it still creates one that isn't retired.
 7. The forced reload of old Admin UI pages (see "Compatibility") is a separate change that is released first.
 
 ## Backend changes
@@ -165,7 +165,8 @@ accepts any combination, and a person can do whatever any of their roles allows.
   `features.adoc` (line 44) and `users.adoc` (line 80). Change them, and add both new roles to the permission lists
   in the first and last. The other pages that mention `CHANGE_VALUE` (`capabilities-explained`, `troubleshooting`,
   `feature-groups`) are about values and stay as they are. Use ordinary example data in user facing docs.
-- Release notes: the two new roles, that `CHANGE_VALUE` still allows both, not to use the new roles until every server
+- Release notes: an update that leaves `retired` out no longer un-retires the value, so a script that relied on that has
+  to send `false`. Also the two new roles, that `CHANGE_VALUE` still allows both, not to use the new roles until every server
   has been upgraded, and that strict clients may need updating to read the new names.
 
 ## Suggested order of work
