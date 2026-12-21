@@ -208,7 +208,7 @@ void main() {
     await tester.tap(find.text('Create access token'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField), '  fiona laptop ');
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Limited'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Features'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Create'));
     await tester.pumpAndSettle();
@@ -316,57 +316,89 @@ void main() {
     await _pumpOwn(tester, client, api);
     await tester.tap(find.text('Create access token'));
     await tester.pumpAndSettle();
-    expect(
-        tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Full'))
-            .onSelected,
-        isNull);
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Limited'));
-    await tester.pumpAndSettle();
-    final refused = tester.widget<CheckboxListTile>(
-        find.widgetWithText(CheckboxListTile, 'feature-values'));
-    expect(refused.onChanged, isNull);
-    expect(refused.value, isFalse);
+    for (final needsRefused in ['Full', 'Features']) {
+      expect(
+          tester
+              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, needsRefused))
+              .onSelected,
+          isNull,
+          reason: '$needsRefused needs a scope that is not allowed');
+    }
+    for (final refused in ['full', 'feature-values']) {
+      final tile = tester.widget<CheckboxListTile>(
+          find.widgetWithText(CheckboxListTile, refused));
+      expect(tile.onChanged, isNull);
+      expect(tile.value, isFalse);
+    }
   });
 
-  List<String> shownScopes(WidgetTester tester) => [
+  String chosenPreset(WidgetTester tester) => [
+        for (final chip
+            in tester.widgetList<ChoiceChip>(find.byType(ChoiceChip)))
+          if (chip.selected) (chip.label as Text).data!
+      ].single;
+
+  List<String> ticked(WidgetTester tester) => [
         for (final tile in tester.widgetList<CheckboxListTile>(find.descendant(
             of: find.byType(CreateAccessTokenDialog),
             matching: find.byType(CheckboxListTile))))
-          (tile.title as Text).data!
+          if (tile.value == true) (tile.title as Text).data!
       ];
 
+  Future<void> tap(WidgetTester tester, Type type, String text) async {
+    await tester.tap(find.widgetWithText(type, text));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets(
-      'read only shows only read, limited every scope but full, and full them all',
+      'choosing a preset ticks its scopes, and ticking scopes chooses the preset they match',
       (tester) async {
     api.refusedScopes = {};
     await _pumpOwn(tester, client, api);
     await tester.tap(find.text('Create access token'));
     await tester.pumpAndSettle();
-
-    expect(shownScopes(tester), ['read']);
-    final read = tester.widget<CheckboxListTile>(
-        find.widgetWithText(CheckboxListTile, 'read'));
-    expect(read.value, isTrue);
-    expect(read.onChanged, isNull);
-
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Limited'));
-    await tester.pumpAndSettle();
-    expect(shownScopes(tester), ['read', 'feature-values', 'features']);
-
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Full'));
-    await tester.pumpAndSettle();
-    expect(shownScopes(tester), ['read', 'feature-values', 'features', 'full']);
-
-    // unticking full goes back to limited, as it was
-    await tester.tap(find.widgetWithText(CheckboxListTile, 'full'));
-    await tester.pumpAndSettle();
+    expect(chosenPreset(tester), 'Read only');
+    expect(ticked(tester), ['read']);
+    expect(
+        tester
+            .widget<CheckboxListTile>(
+                find.widgetWithText(CheckboxListTile, 'read'))
+            .onChanged,
+        isNull);
     expect(
         tester
             .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Limited'))
-            .selected,
-        isTrue);
-    expect(shownScopes(tester), ['read', 'feature-values', 'features']);
+            .onSelected,
+        isNull,
+        reason: 'nothing has been ticked yet to go back to');
+
+    // presets tick their scopes
+    await tap(tester, ChoiceChip, 'Features');
+    expect(ticked(tester), ['read', 'feature-values', 'features']);
+    await tap(tester, ChoiceChip, 'Full');
+    expect(ticked(tester), ['read', 'feature-values', 'features', 'full']);
+    await tap(tester, ChoiceChip, 'Read only');
+    expect(ticked(tester), ['read']);
+
+    // ticking scopes chooses the preset they match
+    await tap(tester, CheckboxListTile, 'features');
+    expect(chosenPreset(tester), 'Limited');
+    await tap(tester, CheckboxListTile, 'feature-values');
+    expect(chosenPreset(tester), 'Features');
+    await tap(tester, CheckboxListTile, 'features');
+    expect(chosenPreset(tester), 'Limited');
+    await tap(tester, CheckboxListTile, 'full');
+    expect(chosenPreset(tester), 'Full');
+    await tap(tester, CheckboxListTile, 'full');
+    expect(chosenPreset(tester), 'Limited');
+    expect(ticked(tester), ['read', 'feature-values']);
+
+    // and Limited brings back the person's own choice
+    await tap(tester, ChoiceChip, 'Read only');
+    await tap(tester, ChoiceChip, 'Limited');
+    expect(ticked(tester), ['read', 'feature-values']);
+    await tap(tester, CheckboxListTile, 'feature-values');
+    expect(chosenPreset(tester), 'Read only');
   });
 
   testWidgets(

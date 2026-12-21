@@ -16,85 +16,74 @@ List<PersonalAccessTokenScopeInfo> offered({Set<String> refused = const {}}) => 
             allowed: !refused.contains(name))
     ];
 
-List<String> shown(AccessTokenScopeSelection selection) =>
-    selection.shown.map((s) => s.name).toList();
-
 void main() {
-  test('a new token starts read only, showing only read, which can not be unticked', () {
+  test('a new token starts read only, and read can not be unticked', () {
     final selection = AccessTokenScopeSelection(offered());
-    expect(selection.mode, AccessTokenScopeMode.readOnly);
-    expect(shown(selection), ['read']);
-    expect(selection.covers('read'), isTrue);
+    expect(selection.preset, AccessTokenPreset.readOnly);
     expect(selection.canChange('read'), isFalse);
     expect(selection.change('read', false).requested, ['read']);
-    expect(selection.change('features', true).requested, ['read'],
-        reason: 'nothing else can be picked in read only');
   });
 
-  test('limited shows every scope but full, starting with features and their values', () {
+  test('a preset ticks its scopes, asked for in the order the server offers', () {
     final selection =
-        AccessTokenScopeSelection(offered()).use(AccessTokenScopeMode.limited);
-    expect(shown(selection), ['read', 'feature-values', 'features', 'group-members']);
+        AccessTokenScopeSelection(offered()).use(AccessTokenPreset.features);
     expect(selection.requested, ['read', 'feature-values', 'features']);
-    expect(selection.canChange('read'), isFalse);
-    expect(selection.canChange('full'), isFalse);
-    expect(selection.change('full', true).requested,
-        ['read', 'feature-values', 'features']);
+    expect(selection.preset, AccessTokenPreset.features);
+    expect(selection.use(AccessTokenPreset.readOnly).requested, ['read']);
   });
 
-  test('in limited each scope is ticked on its own, asked for in the order the server offers', () {
-    var selection = AccessTokenScopeSelection(offered())
-        .use(AccessTokenScopeMode.limited)
-        .change('group-members', true)
+  test('ticking scopes moves to the preset they match, and to limited for any other choice', () {
+    var selection = AccessTokenScopeSelection(offered()).change('features', true);
+    expect(selection.preset, AccessTokenPreset.limited);
+    selection = selection.change('feature-values', true);
+    expect(selection.preset, AccessTokenPreset.features);
+    selection = selection.change('group-members', true);
+    expect(selection.preset, AccessTokenPreset.limited);
+    selection = selection.change('full', true);
+    expect(selection.preset, AccessTokenPreset.full);
+    selection = selection.change('full', false);
+    expect(selection.preset, AccessTokenPreset.limited);
+    selection = selection
+        .change('group-members', false)
+        .change('features', false)
         .change('feature-values', false);
-    expect(selection.requested, ['read', 'features', 'group-members']);
-    selection = selection.change('features', false);
-    expect(selection.requested, ['read', 'group-members']);
+    expect(selection.preset, AccessTokenPreset.readOnly);
   });
 
-  test('what was picked in limited comes back after another mode', () {
-    final limited = AccessTokenScopeSelection(offered())
-        .use(AccessTokenScopeMode.limited)
-        .change('group-members', true);
-    final readOnly = limited.use(AccessTokenScopeMode.readOnly);
-    expect(readOnly.requested, ['read']);
-    expect(readOnly.use(AccessTokenScopeMode.limited).requested,
-        ['read', 'feature-values', 'features', 'group-members']);
+  test('limited can only be chosen once there is a choice of its own, which it brings back', () {
+    final fresh = AccessTokenScopeSelection(offered());
+    expect(fresh.canUse(AccessTokenPreset.limited), isFalse);
+    expect(fresh.use(AccessTokenPreset.limited).requested, ['read']);
+
+    final own = fresh.change('group-members', true).change('features', true);
+    expect(own.preset, AccessTokenPreset.limited);
+    final features = own.use(AccessTokenPreset.features);
+    expect(features.requested, ['read', 'feature-values', 'features']);
+    expect(features.canUse(AccessTokenPreset.limited), isTrue);
+    final back = features.use(AccessTokenPreset.limited);
+    expect(back.preset, AccessTokenPreset.limited);
+    expect(back.requested, ['read', 'features', 'group-members']);
   });
 
-  test('full shows and covers every scope, and unticking full goes back to limited', () {
-    final full = AccessTokenScopeSelection(offered())
-        .use(AccessTokenScopeMode.limited)
-        .change('group-members', true)
-        .use(AccessTokenScopeMode.full);
-    expect(shown(full), ['read', 'feature-values', 'features', 'group-members', 'full']);
+  test('full covers every scope, and unticking it brings back what was chosen before', () {
+    final before = AccessTokenScopeSelection(offered()).change('group-members', true);
+    final full = before.use(AccessTokenPreset.full);
     expect(full.requested, ['read', 'full']);
+    expect(full.preset, AccessTokenPreset.full);
     expect(full.covers('features'), isTrue);
     expect(full.canChange('features'), isFalse);
-    expect(full.canChange('full'), isTrue);
-    final back = full.change('full', false);
-    expect(back.mode, AccessTokenScopeMode.limited);
-    expect(back.requested,
-        ['read', 'feature-values', 'features', 'group-members']);
+    expect(full.change('full', false).requested, ['read', 'group-members']);
+    expect(full.change('full', false).preset, AccessTokenPreset.limited);
   });
 
-  test('a scope the organisation does not allow can not be ticked, nor full used without it', () {
+  test('a scope the organisation does not allow can not be ticked, nor a preset that needs it', () {
     final selection =
         AccessTokenScopeSelection(offered(refused: {'full', 'feature-values'}));
-    expect(selection.canUse(AccessTokenScopeMode.full), isFalse);
-    expect(selection.use(AccessTokenScopeMode.full).requested, ['read']);
-    expect(selection.canUse(AccessTokenScopeMode.readOnly), isTrue);
-    final limited = selection.use(AccessTokenScopeMode.limited);
-    expect(limited.requested, ['read', 'features'],
-        reason: 'limited starts with only what is allowed');
-    expect(limited.canChange('feature-values'), isFalse);
-    expect(limited.change('feature-values', true).requested, ['read', 'features']);
-  });
-
-  test('limited can not be used when the organisation allows none of its scopes', () {
-    final selection = AccessTokenScopeSelection(
-        offered(refused: {'feature-values', 'features', 'group-members'}));
-    expect(selection.canUse(AccessTokenScopeMode.limited), isFalse);
-    expect(selection.canUse(AccessTokenScopeMode.full), isTrue);
+    expect(selection.canChange('full'), isFalse);
+    expect(selection.change('full', true).requested, ['read']);
+    expect(selection.canUse(AccessTokenPreset.full), isFalse);
+    expect(selection.canUse(AccessTokenPreset.features), isFalse);
+    expect(selection.use(AccessTokenPreset.features).requested, ['read']);
+    expect(selection.canUse(AccessTokenPreset.readOnly), isTrue);
   });
 }

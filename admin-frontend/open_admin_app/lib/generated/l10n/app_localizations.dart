@@ -4343,7 +4343,13 @@ abstract class AppLocalizations {
   /// **'Read only'**
   String get scopePresetReadOnly;
 
-  /// A kind of token: only the scopes ticked for it
+  /// A ready-made choice of scopes: change features and their values
+  ///
+  /// In en, this message translates to:
+  /// **'Features'**
+  String get scopePresetFeatures;
+
+  /// Any other choice of scopes: the ones ticked
   ///
   /// In en, this message translates to:
   /// **'Limited'**

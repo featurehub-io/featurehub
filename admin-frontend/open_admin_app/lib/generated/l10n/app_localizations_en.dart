@@ -2433,6 +2433,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get scopePresetReadOnly => 'Read only';
 
   @override
+  String get scopePresetFeatures => 'Features';
+
+  @override
   String get scopePresetLimited => 'Limited';
 
   @override
