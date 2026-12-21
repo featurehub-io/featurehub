@@ -204,11 +204,12 @@ class _SetupPage1State extends State<SetupPage1Widget> {
   }
 
   Widget _buildPasswordStrengthText(BuildContext context, AppLocalizations l10n) {
-    if (_passwordScore == null && _pw1.text.isEmpty) {
+    // nothing typed, or it couldn't be scored, which says nothing about the password
+    if (_passwordScore == null) {
       return const SizedBox.shrink();
     }
     String label;
-    if (_passwordScore == null || _passwordScore! < 1) {
+    if (_passwordScore! < 1) {
       label = l10n.passwordStrengthWeak;
     } else if (_passwordScore! < 2) {
       label = l10n.passwordStrengthBelowAverage;
