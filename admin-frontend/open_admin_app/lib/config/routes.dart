@@ -32,6 +32,7 @@ class Routes {
         acceptablePermissionTypes: [PermissionType.login, PermissionType.any],
         initialRoute: '/login');
 
+    // where saasBuild leaves the /setup route out (below), that build maps this slot to a route of its own
     routeSlotMappings[RouteSlot.setup] = RouteSlotMapping(
         routePermission: RouteSlot.setup,
         acceptablePermissionTypes: [PermissionType.setup, PermissionType.any],
