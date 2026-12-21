@@ -19,6 +19,9 @@ class _FakeExtension implements ApiKeysExtension {
   final configsSeen = <Map<String, dynamic>>[];
   Application? headerApplication;
 
+  /// the environments whose detail was built
+  final detailsBuilt = <String>[];
+
   _FakeExtension(
       {this.enabled = true,
       this.hasColumn = true,
@@ -48,9 +51,15 @@ class _FakeExtension implements ApiKeysExtension {
       Text('cell ${serviceAccount.name} ${env.name}');
 
   @override
-  Widget? rowDetail(
-          BuildContext context, ServiceAccount serviceAccount, Environment env) =>
-      hasDetail ? Text('detail ${serviceAccount.name} ${env.name}') : null;
+  bool hasRowDetail(ServiceAccount serviceAccount, Environment env) =>
+      hasDetail;
+
+  @override
+  Widget rowDetail(
+      BuildContext context, ServiceAccount serviceAccount, Environment env) {
+    detailsBuilt.add(env.name);
+    return Text('detail ${serviceAccount.name} ${env.name}');
+  }
 
   @override
   Widget? keyTooltip(BuildContext context, ServiceAccount serviceAccount,
@@ -198,6 +207,24 @@ void main() {
     await tester.pump();
 
     expect(find.textContaining('detail'), findsNothing);
+  });
+
+  testWidgets('a detail is only built for a row that is expanded',
+      (tester) async {
+    final ext = _FakeExtension();
+    await _show(tester, extension: ext);
+    await _show(tester, extension: ext, data: _data());
+
+    expect(find.byIcon(Icons.expand_more), findsNWidgets(2));
+    expect(ext.detailsBuilt, isEmpty);
+
+    await tester.tap(find.byKey(const Key('api-keys-expand-sa-orm-env-isaan')));
+    await tester.pump();
+    expect(ext.detailsBuilt, ['isaan']);
+
+    await tester.tap(find.byKey(const Key('api-keys-expand-sa-orm-env-isaan')));
+    await tester.pump();
+    expect(ext.detailsBuilt, ['isaan']);
   });
 
   testWidgets('an expanded row does not leave another application\'s expanded',

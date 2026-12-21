@@ -141,13 +141,19 @@ class _ApiKeysRouteState extends State<ApiKeysRoute> {
                                   .noServiceAccountsAvailable,
                               style: Theme.of(context).textTheme.bodySmall);
                         } else {
-                          return ApiKeysDisplayWidget(
-                              serviceAccountEnvs: envSnapshot.data!,
-                              application: _application(
-                                  bloc, envSnapshot.data!.environments),
-                              extension: _extension,
-                              leading:
-                                  widgetCreator.edgeUrlCopyWidget(bloc.mrClient));
+                          // the applications can load after the service accounts
+                          return StreamBuilder<List<Application>>(
+                              stream: bloc.mrClient.streamValley
+                                  .currentPortfolioApplicationsStream,
+                              builder: (context, appSnapshot) =>
+                                  ApiKeysDisplayWidget(
+                                      serviceAccountEnvs: envSnapshot.data!,
+                                      application: _application(
+                                          appSnapshot.data ?? const [],
+                                          envSnapshot.data!.environments),
+                                      extension: _extension,
+                                      leading: widgetCreator
+                                          .edgeUrlCopyWidget(bloc.mrClient)));
                         }
                       }
                     }
@@ -160,13 +166,13 @@ class _ApiKeysRouteState extends State<ApiKeysRoute> {
 
   /// the application whose environments these are, if it is known
   Application? _application(
-      ServiceAccountEnvBloc bloc, List<Environment> environments) {
+      List<Application> applications, List<Environment> environments) {
     if (environments.isEmpty) {
       return null;
     }
 
     final appId = environments.first.applicationId;
-    for (final app in bloc.mrClient.streamValley.currentPortfolioApplications) {
+    for (final app in applications) {
       if (app.id == appId) {
         return app;
       }
@@ -326,7 +332,7 @@ class _EnvironmentRowState extends State<_EnvironmentRow> {
   @override
   Widget build(BuildContext context) {
     final ext = widget.extension;
-    final detail = ext?.rowDetail(context, widget.sa, widget.env);
+    final hasDetail = ext != null && ext.hasRowDetail(widget.sa, widget.env);
 
     final row = Row(
       children: [
@@ -334,7 +340,7 @@ class _EnvironmentRowState extends State<_EnvironmentRow> {
           flex: 2,
           child: Row(
             children: [
-              if (detail != null)
+              if (hasDetail)
                 IconButton(
                   key: Key('api-keys-expand-${widget.sa.id}-${widget.env.id}'),
                   icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
@@ -365,10 +371,13 @@ class _EnvironmentRowState extends State<_EnvironmentRow> {
 
     return Padding(
       padding: const EdgeInsets.all(8.0),
-      child: detail != null && _expanded
+      child: hasDetail && _expanded
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [row, detail])
+              children: [
+                  row,
+                  ext.rowDetail(context, widget.sa, widget.env)
+                ])
           : row,
     );
   }
