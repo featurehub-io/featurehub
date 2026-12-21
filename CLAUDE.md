@@ -190,9 +190,9 @@ Published API versions live in `infra/api-bucket/files/` for external consumers 
 
 #### Code the SaaS front end must not contain
 
-The SaaS admin app (`../saas/front_end/admin_app`) is built from this package, so everything here ends up in the SaaS
-build unless it is left out. Code the SaaS front end must not contain (today: anything that sets or changes a
-password: invitation registration, first-run setup, the local sign-in and its password reset, and the edit-user
+The SaaS admin app (`front_end/admin_app` in its own repository) is built from this package, so everything here ends up
+in the SaaS build unless it is left out. Code the SaaS front end must not contain (today: anything that sets or changes
+a password: invitation registration, first-run setup, the local sign-in and its password reset, and the edit-user
 password reset) is always left out at compile time with the constant `saasBuild` from `lib/config/build_flavour.dart`,
 which the SaaS build sets with `--dart-define=featurehub.saas=true`:
 
