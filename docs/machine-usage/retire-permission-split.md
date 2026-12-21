@@ -24,10 +24,13 @@ from every SDK), and someone who can retire stale flags but must not set values.
 - `PersonFeaturePermission.hasChangeValueRole()` is the single check used by the write paths. Retire is gated by it in
   `UpdateFeatureApi.updateSelectivelyRetired` (history aware update) and in `updateFeatureValue` (value with no
   history, the path the test SDK uses).
-- `UpdateFeatureApi.onlyCreateFeatureValueForEnvironment` copies `retired` from the request onto a new value with no
-  permission check at all. `FeatureSqlApi.createFeatureValueForEnvironment` only requires change value, lock or
-  unlock to get that far. So today a lock-only person can create a value that is already retired. This is an
-  existing gap and the split must close it (see Backend).
+- Three callers create values through `UpdateFeatureApi.onlyCreateFeatureValueForEnvironment`: updating one value
+  (`FeatureSqlApi.createFeatureValueForEnvironment`, which updating a feature across environments also uses), updating
+  all of an environment's features (`FeatureSqlApi.updateAllFeatureValuesForEnvironment`), and the test SDK. On `main`
+  the second has no role check before a create, and none of them checks `retired` or strategies on a create. #1491
+  fixes both as a bug, ahead of this change: `retired` and strategies on a create then need `CHANGE_VALUE`.
+- `retired` defaults to `false` in the API, so a client that leaves it out when it updates a retired value is asking to
+  un-retire it.
 - Superusers and portfolio admins get `RoleType.values()` / `RoleType.entries` in `EnvironmentSqlApi.personRoles` and
   `ApplicationSqlApi`, so they pick up `RETIRE` automatically.
 - Edge test SDK `PUT` (`FeatureUpdate.kt`) never sends `retired`, and `TestSDKFeatureUpdateService` keeps the stored
@@ -61,20 +64,25 @@ from every SDK), and someone who can retire stale flags but must not set values.
    notes, breaking change) and a server-side safeguard, for example keeping a stored `RETIRE` when a save that holds
    `CHANGE_VALUE` omits it, until a later release. The safeguard means an admin cannot remove `RETIRE` through a client
    that does not know it, which is the point, but it also needs a way to remove it on purpose (the new Admin UI).
+9. A client that leaves `retired` out un-retires a retired value today, if it holds `CHANGE_VALUE`. After the split,
+   someone with `CHANGE_VALUE` and not `RETIRE` would have that whole update refused. Recommendation: make `retired`
+   nullable with no default, and read a missing one as "leave it as it is".
 
 ## Backend changes
 
 1. `end2end-common.yaml`: add `RETIRE` to `RoleType`. Rebuild `mr-api`. Check `merge-yaml-plugin` lists need no change
    (only the component file changes; never edit `final.yaml`). Do not touch `infra/api-bucket/files/`.
 2. `PersonFeaturePermission`: add `hasRetireRole()`. Do not fold it into `hasWriteRole()` blindly: a person with
-   only `RETIRE` must be allowed to reach the update path, so `hasWriteRole()` and the `FeatureSqlApi` condition at
-   line 101 must include it, while value changes remain gated on `hasChangeValueRole()`.
-3. `UpdateFeatureApi`: switch the two retired checks to `hasRetireRole()`, and add the missing checks in the create
-   path (`onlyCreateFeatureValueForEnvironment`): `retired=true` on creation needs `RETIRE`, and any
-   `rolloutStrategies`, `rolloutStrategyInstances` or `portfolioStrategyInstances` on creation need `CHANGE_VALUE`,
-   as they do on update. The strategy gap exists today for `LOCK`/`UNLOCK`-only people; widening `hasWriteRole()` to
-   `RETIRE` would open it to retire-only people too, so it is closed in the same change. The checks are in
-   `onlyCreateFeatureValueForEnvironment` itself, so every caller of it gets them.
+   only `RETIRE` must be allowed to reach the update path, so it must be included in:
+   - `hasWriteRole()`, which gates both creating and updating, for one value and for all of an environment's values;
+   - the create-only conditions: `FeatureSqlApi.createFeatureValueForEnvironment` (line 101) and, from #1491, the one
+     at the top of `onlyCreateFeatureValueForEnvironment`.
+
+   Value changes remain gated on `hasChangeValueRole()`.
+3. `UpdateFeatureApi`, once #1491 is merged: move `retired` from `CHANGE_VALUE` to `hasRetireRole()` in
+   `updateSelectivelyRetired`, in `updateFeatureValue` (whose check then covers the value and strategies as well as
+   `retired`, so it has to be split in two), and in `onlyCreateFeatureValueForEnvironment`. Strategies of all three
+   kinds stay on `CHANGE_VALUE`, so widening `hasWriteRole()` does not open them to retire-only people.
 4. Review the other `hasChangeValueRole()` call sites (lines 217, 426, 713, 899, 981, 1074). They are about value and
    strategies and should stay on `CHANGE_VALUE`, but each must be confirmed not to reject a request that only changes
    retired. The admin UI sends the whole value, so a retire-only person submitting an unchanged value must not be
@@ -153,8 +161,12 @@ in one transaction, one server wins the lock). Ids used so far are 1 to 5, so th
 
 - Spock, `mr-db-features`: retire allowed with `RETIRE` only; refused with `CHANGE_VALUE` only; value change allowed
   with `CHANGE_VALUE` only; both paths (history and no history); locked value; creating a value with `retired=true`
-  without `RETIRE` is refused (this fails before the change, which proves the gap); creating a value with strategies
-  (each of the three kinds) as a `RETIRE`-only and as a `LOCK`-only person is refused.
+  without `RETIRE` is refused; creating a value with strategies (each of the three kinds) as a `RETIRE`-only person is
+  refused.
+- Spock, `mr-db-sql`: the same through `updateAllFeatureValuesForEnvironment`, by adding `RETIRE`-only and
+  `CHANGE_VALUE`-only rows to `BulkFeatureUpdateRolesSpec` (from #1491), and through
+  `updateAllFeatureValuesByApplicationForKey` with different roles in each environment. Also an update that leaves
+  `retired` out (decision 9).
 - Spock, `mr-db-sql`: the migration job on a mix of groups and service accounts (has both, has only
   `CHANGE_VALUE`, already has `RETIRE`, no roles, application ACL, substring look-alikes), run twice for
   idempotence, and a failure part way leaving the job unmarked. Model it on `ComplexUpdateMigrationsSpec`.
@@ -178,7 +190,8 @@ in one transaction, one server wins the lock). Ids used so far are 1 to 5, so th
 
 ## Suggested order of work
 
-1. API enum, `PersonFeaturePermission`, `UpdateFeatureApi` checks and the create gap, with Spock tests first.
+0. Merge #1491 (roles for creating values, and for updating all of an environment's features).
+1. API enum, `PersonFeaturePermission` and `UpdateFeatureApi` checks, with Spock tests first.
 2. Migration SQL for all dialects, job, publish, with tests.
 3. Admin frontend and Flutter tests.
 4. e2e-sdk and Playwright updates.
