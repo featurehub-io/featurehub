@@ -787,7 +787,7 @@
   "tokenRevokedOn": "已于 {time} 撤销",
   "inDays": "{days} 天后",
   "scopePresetReadOnly": "只读",
-  "scopePresetFeatures": "功能",
+  "scopePresetLimited": "受限",
   "scopePresetFull": "完全",
   "scopeNotAllowed": "您的组织不允许令牌使用此权限范围。",
   "unableToCreateToken": "无法创建令牌，请重试。",

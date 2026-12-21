@@ -2335,7 +2335,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get scopePresetReadOnly => '只读';
 
   @override
-  String get scopePresetFeatures => '功能';
+  String get scopePresetLimited => '受限';
 
   @override
   String get scopePresetFull => '完全';
