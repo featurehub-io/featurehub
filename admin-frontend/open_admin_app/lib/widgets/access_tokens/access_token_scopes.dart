@@ -6,97 +6,104 @@ const readScope = 'read';
 /// everything the person may do, so it covers every other scope
 const fullScope = 'full';
 
-/// what Limited starts with, of the scopes the organisation allows
-const defaultLimitedScopes = {'features', 'feature-values'};
+/// The common kinds of token, each a choice of scopes. Limited is any other choice: the scopes the person ticked.
+/// The one shown as chosen always matches the ticked scopes, so ticking a scope can change it.
+enum AccessTokenPreset {
+  readOnly({readScope}),
+  features({readScope, 'features', 'feature-values'}),
+  limited(null),
+  full({readScope, fullScope});
 
-/// The kinds of token: one that can only read, one with the scopes picked for it, or one that can do everything the
-/// person can. Each shows only the scopes that mean something for it.
-enum AccessTokenScopeMode { readOnly, limited, full }
+  /// the scopes it ticks, or null for Limited, which is whatever was ticked
+  final Set<String>? scopes;
+
+  const AccessTokenPreset(this.scopes);
+}
 
 /// The scopes chosen for a new token, out of those the server offers.
 class AccessTokenScopeSelection {
   /// what the server knows, in the order it offers them
   final List<PersonalAccessTokenScopeInfo> offered;
-  final AccessTokenScopeMode mode;
+  final Set<String> _chosen;
 
-  /// the scopes picked for Limited, kept while another mode is shown so coming back to it finds them again
-  final Set<String> _limited;
+  /// the last choice that was Limited, which choosing Limited again brings back
+  final Set<String>? _lastLimited;
 
   AccessTokenScopeSelection(this.offered)
-      : mode = AccessTokenScopeMode.readOnly,
-        _limited = defaultLimitedScopes
-            .where((s) => offered.any((o) => o.name == s && o.allowed))
-            .toSet();
+      : _chosen = {readScope},
+        _lastLimited = null;
 
-  AccessTokenScopeSelection._(this.offered, this.mode, this._limited);
+  AccessTokenScopeSelection._(
+      this.offered, Set<String> chosen, Set<String>? lastLimited)
+      : _chosen = {...chosen, readScope},
+        _lastLimited = lastLimited;
+
+  /// this selection with [chosen] ticked, remembered if it is a Limited choice
+  AccessTokenScopeSelection _with(Set<String> chosen) {
+    final next = AccessTokenScopeSelection._(offered, chosen, _lastLimited);
+    return next.preset == AccessTokenPreset.limited
+        ? AccessTokenScopeSelection._(offered, next._chosen, next._chosen)
+        : next;
+  }
 
   bool _isAllowed(String scope) =>
       offered.any((o) => o.name == scope && o.allowed);
 
-  /// the scopes a person may pick from in Limited: all but read (always there) and full (its own mode)
-  static bool _isLimitedScope(String scope) =>
-      scope != readScope && scope != fullScope;
-
-  /// the scopes shown for this mode, in the order the server offers them
-  List<PersonalAccessTokenScopeInfo> get shown => offered
-      .where((o) => switch (mode) {
-            AccessTokenScopeMode.readOnly => o.name == readScope,
-            AccessTokenScopeMode.limited => o.name != fullScope,
-            AccessTokenScopeMode.full => true,
-          })
-      .toList();
+  bool get isFull => _chosen.contains(fullScope);
 
   /// whether a token with this choice could use [scope], which is ticked for it
-  bool covers(String scope) =>
-      scope == readScope ||
-      switch (mode) {
-        AccessTokenScopeMode.readOnly => false,
-        AccessTokenScopeMode.limited => _limited.contains(scope),
-        AccessTokenScopeMode.full => true,
-      };
+  bool covers(String scope) => isFull || _chosen.contains(scope);
 
-  /// whether the person can tick or untick [scope]: in Limited, its scopes the organisation allows; in Full, only full
-  /// (unticking it goes back to Limited)
-  bool canChange(String scope) => switch (mode) {
-        AccessTokenScopeMode.readOnly => false,
-        AccessTokenScopeMode.limited =>
-          _isLimitedScope(scope) && _isAllowed(scope),
-        AccessTokenScopeMode.full => scope == fullScope,
-      };
+  /// whether the person can tick or untick [scope]: not read (always there), not one the organisation doesn't allow,
+  /// and not one that full covers anyway
+  bool canChange(String scope) =>
+      scope != readScope &&
+      _isAllowed(scope) &&
+      (scope == fullScope || !isFull);
 
-  /// this choice with [scope] ticked or unticked
+  /// this choice with [scope] ticked or unticked. Unticking full brings back what was ticked before it.
   AccessTokenScopeSelection change(String scope, bool ticked) {
     if (!canChange(scope)) return this;
-    if (scope == fullScope) {
-      return ticked ? this : _withMode(AccessTokenScopeMode.limited);
-    }
-    return AccessTokenScopeSelection._(offered, mode,
-        ticked ? {..._limited, scope} : _limited.difference({scope}));
+    return _with(ticked ? {..._chosen, scope} : _chosen.difference({scope}));
   }
 
-  /// Read only always can be, Limited needs a scope the organisation allows to pick, and Full needs full allowed
-  bool canUse(AccessTokenScopeMode mode) => switch (mode) {
-        AccessTokenScopeMode.readOnly => true,
-        AccessTokenScopeMode.limited =>
-          offered.any((o) => _isLimitedScope(o.name) && o.allowed),
-        AccessTokenScopeMode.full => _isAllowed(fullScope),
-      };
+  /// the scopes [preset] ticks: its own, or for Limited the last Limited choice
+  Set<String>? _scopesOf(AccessTokenPreset preset) =>
+      preset.scopes ?? _lastLimited;
 
-  AccessTokenScopeSelection use(AccessTokenScopeMode mode) =>
-      canUse(mode) ? _withMode(mode) : this;
+  /// whether [preset] can be chosen: the organisation allows its scopes, and for Limited there is a choice of the
+  /// person's own to go back to (until then, Limited is chosen by ticking scopes)
+  bool canUse(AccessTokenPreset preset) =>
+      _scopesOf(preset)?.every(_isAllowed) ?? false;
 
-  AccessTokenScopeSelection _withMode(AccessTokenScopeMode mode) =>
-      AccessTokenScopeSelection._(offered, mode, _limited);
+  /// this selection with [preset]'s scopes ticked. Full is ticked on top of what is there, so unticking it again brings
+  /// that back.
+  AccessTokenScopeSelection use(AccessTokenPreset preset) {
+    if (!canUse(preset)) return this;
+    return preset == AccessTokenPreset.full
+        ? _with({..._chosen, fullScope})
+        : _with(_scopesOf(preset)!);
+  }
 
-  /// what to ask the server for, in the order it offers them
+  /// the preset the ticked scopes match, or Limited for any other choice
+  AccessTokenPreset get preset {
+    final asked = requested.toSet();
+    for (final p in AccessTokenPreset.values) {
+      final scopes = p.scopes;
+      if (scopes != null &&
+          scopes.length == asked.length &&
+          scopes.containsAll(asked)) {
+        return p;
+      }
+    }
+    return AccessTokenPreset.limited;
+  }
+
+  /// what to ask the server for, in the order it offers them. With full, the others add nothing.
   List<String> get requested => offered
       .map((o) => o.name)
-      .where((name) => switch (mode) {
-            AccessTokenScopeMode.readOnly => name == readScope,
-            AccessTokenScopeMode.limited =>
-              name == readScope || _limited.contains(name),
-            AccessTokenScopeMode.full =>
-              name == readScope || name == fullScope,
-          })
+      .where((name) => isFull
+          ? name == readScope || name == fullScope
+          : _chosen.contains(name))
       .toList();
 }

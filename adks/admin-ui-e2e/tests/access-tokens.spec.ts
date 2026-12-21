@@ -74,22 +74,21 @@ async function expectReadable(page: Page, texts: Record<string, Locator>, least 
 const scopes =
   ['read', 'feature-values', 'features', 'group-management', 'group-members', 'portfolios-applications', 'full'];
 
-/** Each mode of the create dialog shows only the scopes that mean something for it. */
-const shownIn = {
-  readOnly: ['read'],
-  limited: scopes.filter(s => s !== 'full'),
-  full: scopes,
-};
-
-/** Checks the dialog shows exactly [shown] of the scopes, and of those exactly [ticked] are ticked. */
-async function expectTicked(page: Page, shown: string[], ticked: string[]) {
+/** Checks exactly [ticked] are ticked, out of every scope the create dialog offers. */
+async function expectTicked(page: Page, ticked: string[]) {
   for (const scope of scopes) {
-    const box = page.getByTestId(`access-token-scope-${scope}`);
-    if (shown.includes(scope)) {
-      await expect(box, `${scope} is ticked`).toBeChecked({ checked: ticked.includes(scope) });
-    } else {
-      await expect(box, `${scope} is not shown`).toHaveCount(0);
-    }
+    await expect(page.getByTestId(`access-token-scope-${scope}`), `${scope} is ticked`)
+      .toBeChecked({ checked: ticked.includes(scope) });
+  }
+}
+
+const presets = ['readOnly', 'features', 'limited', 'full'];
+
+/** Checks [chosen] is the preset shown as chosen in the create dialog, and no other. */
+async function expectPreset(page: Page, chosen: string) {
+  for (const preset of presets) {
+    await expect(page.getByTestId(`access-token-preset-${preset}`), `${preset} is the chosen preset`)
+      .toBeChecked({ checked: preset === chosen });
   }
 }
 
@@ -138,18 +137,15 @@ test('a portfolio admin makes a read only token that expires when they choose, u
     await typeInto(page, page.getByRole('textbox', { name: 'Token name' }), name);
     await expect(complaining, 'it has a name now').toHaveCount(0);
     await expect(page.getByRole('textbox', { name: 'Token name' })).toBeVisible();
-    await expectTicked(page, shownIn.readOnly, ['read']);
+    await expectTicked(page, ['read']);
     await choose(page, 'access-token-lifetime', 'In 90 days');
-    await page.getByTestId('access-token-preset-limited').click();
     await expectReadable(page, {
       'the name typed': page.getByTestId('access-token-name'),
       'the lifetime': page.getByTestId('access-token-lifetime'),
-      'the chosen preset': page.getByTestId('access-token-preset-limited'),
-      'another preset': page.getByTestId('access-token-preset-readOnly'),
+      'the chosen preset': page.getByTestId('access-token-preset-readOnly'),
+      'another preset': page.getByTestId('access-token-preset-features'),
       'a scope': page.getByTestId('access-token-scope-features'),
     });
-    await page.getByTestId('access-token-preset-readOnly').click();
-    await expectTicked(page, shownIn.readOnly, ['read']);
     await expectReadable(page, {
       'the dialog\'s create button': page.getByTestId('access-token-create'),
       'the dialog\'s cancel button': page.getByRole('button', { name: 'Cancel' }),
@@ -209,28 +205,60 @@ test('the scopes ticked for a token are the ones it has, and it can do nothing e
     await signIn(page, person);
     await openAccessTokens(page);
 
-    // each mode shows only the scopes that mean something for it
+    // a new token is read only, and read can't be unticked
     await page.getByTestId('access-token-new').click();
-    await expectTicked(page, shownIn.readOnly, ['read']);
+    await expectPreset(page, 'readOnly');
+    await expectTicked(page, ['read']);
     await expect(scope('read'), 'every token can read').toBeDisabled();
-    await preset('limited').click();
-    await expectTicked(page, shownIn.limited, ['read', 'feature-values', 'features']);
-    await expect(scope('read'), 'every token can read').toBeDisabled();
+    await expect(preset('limited'), 'nothing of its own has been ticked yet').toBeDisabled();
+
+    // choosing a preset ticks its scopes
+    await preset('features').click();
+    await expectPreset(page, 'features');
+    await expectTicked(page, ['read', 'feature-values', 'features']);
     await preset('full').click();
-    await expectTicked(page, shownIn.full, scopes);
+    await expectPreset(page, 'full');
+    await expectTicked(page, scopes);
     await expect(scope('features'), 'full covers it').toBeDisabled();
     await expect(scope('full')).toBeEnabled();
     await preset('readOnly').click();
-    await expectTicked(page, shownIn.readOnly, ['read']);
+    await expectPreset(page, 'readOnly');
+    await expectTicked(page, ['read']);
 
-    // in limited each can be ticked and unticked on its own
-    await preset('limited').click();
-    await scope('group-members').click();
+    // ticking and unticking scopes chooses the preset they match
+    await scope('features').click();
+    await expectPreset(page, 'limited');
     await scope('feature-values').click();
-    await scope('group-management').click();
-    await expectTicked(page, shownIn.limited, ['read', 'features', 'group-management', 'group-members']);
+    await expectPreset(page, 'features');
     await scope('group-members').click();
-    await expectTicked(page, shownIn.limited, ['read', 'features', 'group-management']);
+    await expectPreset(page, 'limited');
+    await scope('full').click();
+    await expectPreset(page, 'full');
+    await expectTicked(page, scopes);
+    await scope('full').click();
+    await expectPreset(page, 'limited');
+    await expectTicked(page, ['read', 'feature-values', 'features', 'group-members']);
+    await scope('group-members').click();
+    await expectPreset(page, 'features');
+    await scope('features').click();
+    await scope('feature-values').click();
+    await expectPreset(page, 'readOnly');
+    await expectTicked(page, ['read']);
+
+    // Limited brings back the last choice of the person's own
+    await preset('limited').click();
+    await expectPreset(page, 'limited');
+    await expectTicked(page, ['read', 'feature-values']);
+
+    // each can be ticked and unticked on its own
+    await scope('feature-values').click();
+    await scope('group-members').click();
+    await scope('features').click();
+    await scope('group-management').click();
+    await expectPreset(page, 'limited');
+    await expectTicked(page, ['read', 'features', 'group-management', 'group-members']);
+    await scope('group-members').click();
+    await expectTicked(page, ['read', 'features', 'group-management']);
     const some = await createAndCopy(page, `uni ${uniqueSuffix()}`);
     await expect(page.getByText('read, features, group-management').first()).toBeVisible();
 

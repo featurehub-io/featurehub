@@ -123,19 +123,19 @@ class _CreateAccessTokenDialogState extends State<CreateAccessTokenDialog> {
               Text(l10n.tokenScopes, style: theme.textTheme.titleSmall),
               const SizedBox(height: 8.0),
               Wrap(spacing: 8.0, runSpacing: 8.0, children: [
-                for (final mode in AccessTokenScopeMode.values)
-                  FHTestId('access-token-preset-${mode.name}',
+                for (final preset in AccessTokenPreset.values)
+                  FHTestId('access-token-preset-${preset.name}',
                       child: ChoiceChip(
-                        label: Text(_modeName(l10n, mode)),
-                        selected: _selection.mode == mode,
-                        onSelected: _selection.canUse(mode)
+                        label: Text(_presetName(l10n, preset)),
+                        selected: _selection.preset == preset,
+                        onSelected: _selection.canUse(preset)
                             ? (_) => setState(
-                                () => _selection = _selection.use(mode))
+                                () => _selection = _selection.use(preset))
                             : null,
                       )),
               ]),
               const SizedBox(height: 8.0),
-              for (final scope in _selection.shown)
+              for (final scope in widget.scopes)
                 FHTestId('access-token-scope-${scope.name}',
                     child: CheckboxListTile(
                       dense: true,
@@ -176,10 +176,11 @@ class _CreateAccessTokenDialogState extends State<CreateAccessTokenDialog> {
     );
   }
 
-  static String _modeName(AppLocalizations l10n, AccessTokenScopeMode mode) =>
-      switch (mode) {
-        AccessTokenScopeMode.readOnly => l10n.scopePresetReadOnly,
-        AccessTokenScopeMode.limited => l10n.scopePresetLimited,
-        AccessTokenScopeMode.full => l10n.scopePresetFull,
+  static String _presetName(AppLocalizations l10n, AccessTokenPreset preset) =>
+      switch (preset) {
+        AccessTokenPreset.readOnly => l10n.scopePresetReadOnly,
+        AccessTokenPreset.features => l10n.scopePresetFeatures,
+        AccessTokenPreset.limited => l10n.scopePresetLimited,
+        AccessTokenPreset.full => l10n.scopePresetFull,
       };
 }
