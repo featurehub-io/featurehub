@@ -215,6 +215,7 @@ class UpdateFeatureApiImpl@Inject constructor(
 
     var changed = false
     val personCanChangeValues = person.hasChangeValueRole()
+    val valueType = existingDbFeatureValue.feature.valueType
 
     val historical = historicalFeatureValueVersion.sharedRolloutStrategies.toList()
     val existing = existingDbFeatureValue.sharedRolloutStrategies.map { srs ->
@@ -281,7 +282,7 @@ class UpdateFeatureApiImpl@Inject constructor(
         )
       } else {
         // its the same as the HISTORICAL one, then we have to assume that they haven't changed it, so we skip it
-        if (sameSharedStrategy(incomingSharedStrategy, historicalStrategy)) {
+        if (sameSharedStrategy(incomingSharedStrategy, historicalStrategy, valueType)) {
           continue
         }
 
@@ -294,12 +295,12 @@ class UpdateFeatureApiImpl@Inject constructor(
 
         // now we have to detect if they have changed it
         // if the strategy is the same as the CURRENT one - it doesn't matter if they changed it, its the same as the current one
-        if (sameSharedStrategy(incomingSharedStrategy, currentStrategy)) {
+        if (sameSharedStrategy(incomingSharedStrategy, currentStrategy, valueType)) {
           continue
         }
 
         // when they changed it against their historical copy, is it the same as the current version?
-        if (Objects.deepEquals(historicalStrategy, currentStrategy)) { // it hasn't changed from the historical one
+        if (sameSharedStrategy(historicalStrategy, currentStrategy, valueType)) { // it hasn't changed from the historical one
           if (!personCanChangeValues) {
             log.debug("trying to add strategy and no permission")
             throw FeatureApi.NoAppropriateRole()
@@ -424,6 +425,7 @@ class UpdateFeatureApiImpl@Inject constructor(
 
     var changed = false
     val personCanChangeValues = person.hasChangeValueRole()
+    val valueType = existingDbFeatureValue.feature.valueType
 
     val historical = historicalFeatureValueVersion.sharedPortfolioRolloutStrategies.toList()
     val existing = existingDbFeatureValue.sharedPortfolioRolloutStrategies.map { srs ->
@@ -490,7 +492,7 @@ class UpdateFeatureApiImpl@Inject constructor(
         )
       } else {
         // its the same as the HISTORICAL one, then we have to assume that they haven't changed it, so we skip it
-        if (sameSharedStrategy(incomingSharedStrategy, historicalStrategy)) {
+        if (sameSharedStrategy(incomingSharedStrategy, historicalStrategy, valueType)) {
           continue
         }
 
@@ -503,12 +505,12 @@ class UpdateFeatureApiImpl@Inject constructor(
 
         // now we have to detect if they have changed it
         // if the strategy is the same as the CURRENT one - it doesn't matter if they changed it, its the same as the current one
-        if (sameSharedStrategy(incomingSharedStrategy, currentStrategy)) {
+        if (sameSharedStrategy(incomingSharedStrategy, currentStrategy, valueType)) {
           continue
         }
 
         // when they changed it against their historical copy, is it the same as the current version?
-        if (Objects.deepEquals(historicalStrategy, currentStrategy)) { // it hasn't changed from the historical one
+        if (sameSharedStrategy(historicalStrategy, currentStrategy, valueType)) { // it hasn't changed from the historical one
           if (!personCanChangeValues) {
             log.debug("trying to add strategy and no permission")
             throw FeatureApi.NoAppropriateRole()
@@ -676,12 +678,14 @@ class UpdateFeatureApiImpl@Inject constructor(
 
   /**
    * The value of a shared strategy is stored (and so held in the current and historical copies) as a string, but a
-   * client reads it back typed (e.g. a boolean), so compare it as it is stored: otherwise every strategy sent back
+   * client reads it back typed (e.g. a boolean), so compare what the values mean: otherwise every strategy sent back
    * unchanged looks changed, which needs permission to change values (so someone who can only lock can't lock).
    */
-  private fun sameSharedStrategy(a: SharedRolloutStrategyVersion, b: SharedRolloutStrategyVersion): Boolean =
+  private fun sameSharedStrategy(
+    a: SharedRolloutStrategyVersion, b: SharedRolloutStrategyVersion, valueType: FeatureValueType
+  ): Boolean =
     a.strategyId == b.strategyId && a.version == b.version && a.isEnabled == b.isEnabled &&
-      a.value?.toString() == b.value?.toString() && a.getpOride() == b.getpOride()
+      comparable(a.value, valueType) == comparable(b.value, valueType) && a.getpOride() == b.getpOride()
 
   private fun toSharedApplicationRolloutStrategyVersion(
     appStrategy: DbApplicationRolloutStrategy,
@@ -711,6 +715,7 @@ class UpdateFeatureApiImpl@Inject constructor(
     val strategyUpdates = MultiFeatureValueUpdate<RolloutStrategyUpdate, RolloutStrategy>()
     var changed = false
     val personCanChangeValues = person.hasChangeValueRole()
+    val valueType = existing.feature.valueType
 
     val historicalStrategies = historical.rolloutStrategies.toList() // not mutable
     val existingStrategies = existing.rolloutStrategies.toMutableList()
@@ -748,7 +753,7 @@ class UpdateFeatureApiImpl@Inject constructor(
           addToStrategyUpdates(type = "added", newStrategy = strategy, strategyUpdates = strategyUpdates)
         } else {
           // its the same as the HISTORICAL one, then we have to assume that they haven't changed it, so we skip it
-          if (Objects.deepEquals(strategy, historicalStrategy)) {
+          if (comparable(strategy, valueType) == comparable(historicalStrategy, valueType)) {
             continue
           }
 
@@ -761,12 +766,12 @@ class UpdateFeatureApiImpl@Inject constructor(
 
           // now we have to detect if they have changed it
           // if the strategy is the same as the CURRENT one - it doesn't matter if they changed it, its the same as the current one
-          if (Objects.deepEquals(strategy, currentStrategy)) {
+          if (comparable(strategy, valueType) == comparable(currentStrategy, valueType)) {
             continue
           }
 
           // when they changed it against their historical copy, is it the same as the current version?
-          if (Objects.deepEquals(historicalStrategy, currentStrategy)) { // it hasn't changed from the historical one
+          if (comparable(historicalStrategy, valueType) == comparable(currentStrategy, valueType)) { // it hasn't changed from the historical one
             if (!personCanChangeValues) {
               log.debug("trying to add strategy and no permission")
               throw FeatureApi.NoAppropriateRole()
@@ -878,17 +883,21 @@ class UpdateFeatureApiImpl@Inject constructor(
     val defaultValueUpdate = SingleNullableFeatureValueUpdate<String?>()
     val defaultValueChanged: String? = convertFeatureValueToDefaultValue(featureValue, feature.valueType)
 
+    val sent = comparable(defaultValueChanged, feature.valueType)
+    val current = comparable(existing.defaultValue, feature.valueType)
+    val loaded = comparable(historical.defaultValue, feature.valueType)
+
     // they aren't changing this value, so skip out
-    if (defaultValueChanged == existing.defaultValue) {
+    if (sent == current) {
       return defaultValueUpdate // nothing is changing, don't worry about it
     }
 
     // if it changed from the historical version
-    if (defaultValueChanged == historical.defaultValue) {
+    if (sent == loaded) {
       return defaultValueUpdate
     }
     // it didn't change between the  historical version and the current version?
-    if (historical.defaultValue == existing.defaultValue) {
+    if (loaded == current) {
       if (existing.isLocked && !lockChanged) { // if its locked and we didn't change it to locked, we have to reject this change
         log.debug("feature value is locked, you cannot change it")
         throw FeatureApi.LockedException() // not really? its just locked so you can't change it
