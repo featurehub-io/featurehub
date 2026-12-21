@@ -50,7 +50,8 @@ class SystemConfigEncryptableMapWidget extends StatefulWidget {
 
 const _encryptedText = 'ENCRYPTED-TEXT';
 
-class _SystemConfigDataSource extends DataGridSource {
+@visibleForTesting
+class SystemConfigDataSource extends DataGridSource {
   final bool decryptable;
   final String systemConfigKey;
   late Map<String, String> sourceData;
@@ -66,7 +67,7 @@ class _SystemConfigDataSource extends DataGridSource {
   final SystemConfigBloc configBloc;
   final AppLocalizations l10n;
 
-  _SystemConfigDataSource(this.systemConfigKey, this.decryptable,
+  SystemConfigDataSource(this.systemConfigKey, this.decryptable,
       dynamic fieldValue, this.keyRowName, this.valueRowName, this.configBloc, this.l10n) {
     _reset(fieldValue);
   }
@@ -259,7 +260,7 @@ class _SystemConfigDataSource extends DataGridSource {
       return Row(
         children: [
           TextButton(
-            onPressed: () => _decrypt(rowIndex),
+            onPressed: () => decrypt(rowIndex),
             child: Text(l10n.decryptAction),
           ),
           Padding(
@@ -335,18 +336,24 @@ class _SystemConfigDataSource extends DataGridSource {
     notifyListeners();
   }
 
-  Future<void> _decrypt(int rowIndex) async {
+  /// Shows the plain text of the row's encrypted value, if the server can decrypt it.
+  @visibleForTesting
+  Future<void> decrypt(int rowIndex) async {
     String key = _key(rowIndex);
     try {
       final decrypted = await configBloc.systemConfigServiceApi
           .decryptSystemConfig(systemConfigKey, mapKey: key);
-      if (decrypted.result != null) {
+      // rows may have been deleted while waiting, so the row is found again by its key
+      final row = _rows.firstWhereOrNull((r) => r.getCells()[0].value == key);
+      if (decrypted.result != null && row != null) {
         _removeEncryptedKey(key);
-        _rows[rowIndex].getCells()[1] = DataGridCell(
+        row.getCells()[1] = DataGridCell(
             columnName: valueRowName, value: decrypted.result ?? '');
         notifyListeners();
       }
-    } catch (e) {}
+    } catch (e) {
+      // if it can't be decrypted, the value is left showing as encrypted
+    }
   }
 
   void _clear(int rowIndex) {
@@ -387,7 +394,7 @@ class _SystemConfigDataSource extends DataGridSource {
 class SystemConfigEncryptableMapWidgetState
     extends State<SystemConfigEncryptableMapWidget> {
   final DataGridController _dataGridController = DataGridController();
-  late _SystemConfigDataSource _dataSource;
+  late SystemConfigDataSource _dataSource;
   late SystemConfigBloc configBloc;
 
   @override
@@ -416,7 +423,7 @@ class SystemConfigEncryptableMapWidgetState
     final l10n = AppLocalizations.of(context)!;
 
     // this converts it from a Map<dynamic,dynamic> to a Map<String,String>, which is a wee bit annoying but...
-    _dataSource = _SystemConfigDataSource(
+    _dataSource = SystemConfigDataSource(
         widget.field.key,
         configBloc.mrClient.identityProviders.capabilityWebhookDecryption,
         widget.field.value,
