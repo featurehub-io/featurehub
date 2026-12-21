@@ -7,6 +7,7 @@ import 'package:bloc_provider/bloc_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
 import 'package:mrapi/api.dart';
+import 'package:open_admin_app/api/bearer_session.dart';
 import 'package:open_admin_app/api/admin_ui_level.dart';
 import 'package:open_admin_app/api/identity_providers.dart';
 import 'package:open_admin_app/api/router.dart';
@@ -550,13 +551,13 @@ class ManagementRepositoryClientBloc implements Bloc {
     organization = o;
   }
 
-  int _session = 0;
+  final _session = BearerSession();
 
   /// changes whenever someone signs in or out, so work started for one session can tell it has ended
-  int get session => _session;
+  int get session => _session.session;
 
   void setBearerToken(String? token) {
-    _session++;
+    _session.tokenSet(token);
     _client.setAuthentication('bearerAuth', OAuth(accessToken: token));
 
     if (token == null) {
