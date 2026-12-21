@@ -53,7 +53,9 @@ from every SDK), and someone who can retire stale flags but must not set values.
    `RETIRE`. A server that finds the job locked by another starts serving without waiting
    (`ComplexUpdateMigrations.runJobs`), and a failed job is logged and left for the next start. So while the
    `split-retire-permission` row in `fh_after_mig_job` is not complete, retire also accepts `CHANGE_VALUE`. The check
-   reads the row, and caches it once it is complete. This is temporary: see "Planned follow-up".
+   reads the row, and caches it once it is complete. It is applied where a person's roles are worked out, by adding
+   `RETIRE` to the roles of someone with `CHANGE_VALUE`, so the check on an update and the roles the Admin UI is sent
+   are the same, and its Retire checkbox works during this window too. This is temporary: see "Planned follow-up".
    A group saved with `CHANGE_VALUE` and not `RETIRE` in this window is still given `RETIRE` by the job.
 7. Old MR nodes: an old node saving a migrated group writes it back without `RETIRE`, and the job never runs again to
    restore it. Recommendation: stopping every old MR node before a new one starts is a required upgrade step, stated
@@ -124,6 +126,12 @@ problem back.
 9. Add `retireAware` to the operations in "Saves from older clients", and apply its rule in one place used by
    `GroupSqlApi.updateEnvironmentMembersOfGroup` and by `ServiceAccountSqlApi` for both create and update.
 
+10. While the job isn't complete, add `RETIRE` to roles that hold `CHANGE_VALUE` (decision 6) in one helper, used
+    everywhere a person's own roles are worked out: `EnvironmentSqlApi.personRoles`, the roles by environment in
+    `FeatureSqlApi` (which become `EnvironmentFeatureValues.roles`, what the Admin UI's feature editor reads), and the environment
+    permissions in `ApplicationSqlApi`. Not in what a group or service account is shown to hold (`ConvertUtils`): the
+    permission tables save that back, so it has to be what is stored.
+
 ## Migration job
 
 Use the existing after-migration mechanism (`fh_after_mig_job`, run by `ComplexUpdateMigrations` at MR start, once,
@@ -185,7 +193,8 @@ in one transaction, one server wins the lock). Ids used so far are 1 to 5, so th
    (`permChangeValue` in `app_en.arb`); rename it and add `permRetire` with a description. Update `app_zh.arb`.
 3. Retire checkbox in `edit_feature_value_widget.dart`: enabled by `RoleType.RETIRE`, not `CHANGE_VALUE`. The value
    editor, strategies (`strategy_card.dart`) and feature groups keep using `CHANGE_VALUE`. The "can save" test at
-   line 38 must also accept `RETIRE`, so a retire-only person can save.
+   line 38 must also accept `RETIRE`, so a retire-only person can save. The UI needs no knowledge of the migration: the
+   roles the server sends already hold `RETIRE` while decision 6 applies.
 4. Update the retired-status tooltip text.
 5. Send `retireAware=true` from every save of permissions: the group's (`updateGroupWithEnvironmentRoles`), and the
    service account's create, edit and permissions saves.
@@ -206,7 +215,8 @@ in one transaction, one server wins the lock). Ids used so far are 1 to 5, so th
   idempotence, and a failure part way leaving the job unmarked. Model it on `ComplexUpdateMigrationsSpec`.
 - Spock, publishing: changed service accounts are republished, unchanged ones are not, and nothing is published when
   the job fails and its transaction rolls back.
-- Spock: before the job completes, retire is allowed with `CHANGE_VALUE` only; once it has completed, it is refused.
+- Spock: before the job completes, retire is allowed with `CHANGE_VALUE` only, and the roles sent for the person hold
+  `RETIRE` while their group's still don't; once it has completed, retire is refused and the roles don't hold it.
 - Spock, for groups and service accounts: each case in "Saves from older clients" without `retireAware`; with it, removing
   `RETIRE` and keeping `CHANGE_VALUE` is saved as sent; and `RETIRE` in the list is saved as sent without it.
 - e2e-sdk cucumber (`adks/e2e-sdk`): the existing `@retired`/service account steps in `service_accounts.ts` and
@@ -239,8 +249,8 @@ in one transaction, one server wins the lock). Ids used so far are 1 to 5, so th
 ## Planned follow-up
 
 In a later release, remove the check from decision 6 that lets `CHANGE_VALUE` retire while the job isn't complete, with
-its tests. Raise an issue for it when this ships. Before removing it, make sure the job has completed: an installation that
-skips releases can upgrade straight to the one without the check, so that release should not start serving until the
+its tests. Raise an issue for it when this ships. Before removing it, make sure the job has completed: an installation
+that skips releases can upgrade straight to the one without the check, so that release should not start serving until the
 job is complete.
 
 ## Open questions
