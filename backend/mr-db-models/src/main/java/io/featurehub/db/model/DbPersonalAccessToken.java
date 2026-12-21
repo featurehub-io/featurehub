@@ -83,6 +83,16 @@ public class DbPersonalAccessToken extends Model {
   @Column(name = "who_revoked")
   private UUID whoRevoked;
 
+  /** the organisation's revocation epoch when the token was created (DbOrganization.revocationEpoch) */
+  @DbDefault("0")
+  @Column(name = "org_epoch", nullable = false)
+  private long orgEpoch;
+
+  /** the owner's revocation epoch when the token was created (DbPerson.revocationEpoch) */
+  @DbDefault("0")
+  @Column(name = "member_epoch", nullable = false)
+  private long memberEpoch;
+
   /**
    * 1 when the owner is in a live group of the token's organisation, else 0. It is not a column: it is read with the
    * token, so checking a token is one statement. CASE WHEN EXISTS, as every supported database accepts it in a select.
@@ -201,6 +211,22 @@ public class DbPersonalAccessToken extends Model {
 
   public void setWhoRevoked(@Nullable UUID whoRevoked) {
     this.whoRevoked = whoRevoked;
+  }
+
+  public long getOrgEpoch() {
+    return orgEpoch;
+  }
+
+  public void setOrgEpoch(long orgEpoch) {
+    this.orgEpoch = orgEpoch;
+  }
+
+  public long getMemberEpoch() {
+    return memberEpoch;
+  }
+
+  public void setMemberEpoch(long memberEpoch) {
+    this.memberEpoch = memberEpoch;
   }
 
   /** whether the owner is in a live group of the token's organisation, when the query read it */
