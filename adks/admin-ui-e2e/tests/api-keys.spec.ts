@@ -177,3 +177,19 @@ test('someone sees only the keys of the environments they can read', async ({ pa
     await asPerson.dispose();
   }
 });
+
+test('someone outside the portfolio is refused its service accounts', async ({ baseURL }) => {
+  const other = await mr.seedApplicationWithServiceAccount();
+  const group = await mr.createGroup(other.portfolio.id, `Fwend ${uniqueSuffix()}`);
+  const person = await mr.createPerson(`Fiona outside ${uniqueSuffix()}`, [group.id]);
+
+  const asPerson = await MrApi.connectAs(baseURL!, person);
+  try {
+    for (const operation of ['api-keys', 'service-account']) {
+      expect((await asPerson.send('GET', `/portfolio/${seeded.portfolio.id}/${operation}`)).status()).toBe(403);
+      expect((await asPerson.send('GET', `/portfolio/${other.portfolio.id}/${operation}`)).status()).toBe(200);
+    }
+  } finally {
+    await asPerson.dispose();
+  }
+});

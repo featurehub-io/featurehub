@@ -125,11 +125,15 @@ class ServiceAccountResource @Inject constructor(
       .config(apiKeysScreenConfig.config(id, holder.applicationId, person))
   }
 
-  /** the service accounts the person can see, with only the environments they can see, by name */
+  /** the portfolio's service accounts, by name: only its members and org admins may list them */
   private fun search(
     portfolioId: UUID, filter: String?, applicationId: UUID?, includePermissions: Boolean?, includeSdkUrls: Boolean?,
     person: Person
   ): List<ServiceAccount> {
+    if (!authManager.isPortfolioGroupMember(portfolioId, person) && !authManager.isOrgAdmin(person)) {
+      throw ForbiddenException()
+    }
+
     val serviceAccounts = serviceAccountApi.search(
       portfolioId, filter, applicationId,
       person,
