@@ -109,6 +109,11 @@
               <modelPackage>io.featurehub.sse.model</modelPackage>
               <inputSpec>${project.basedir}/target/edge-api.yaml</inputSpec>
               <generatorName>jersey3-api</generatorName>
+              <!-- oneOf schemas, Java keeps them as untyped Object -->
+              <schemaMappings>
+                <schemaMapping>FeatureValueData=Object</schemaMapping>
+                <schemaMapping>RolloutStrategyArrayType=Object</schemaMapping>
+              </schemaMappings>
               <additionalProperties>
                 <additionalProperty>server</additionalProperty>
                 <additionalProperty>openApiNullable=false</additionalProperty>
