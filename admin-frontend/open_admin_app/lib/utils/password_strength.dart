@@ -1,5 +1,6 @@
 // zxcvbn's dictionaries are about 0.8MB of the web build, and only the password screens need them, so the library is
 // deferred: the JavaScript build downloads it the first time a password is scored.
+import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 import 'package:zxcvbn/zxcvbn.dart' deferred as zxcvbn;
 
@@ -7,9 +8,10 @@ final _log = Logger('password-strength');
 
 /// Scores [password] from 0 (weak) to 4 (strong), loading zxcvbn first if need be. Null if it could not be scored, as
 /// when zxcvbn could not be downloaded (the next call tries again).
-Future<double?> passwordStrength(String password) => _checker.score(password);
+Future<double?> passwordStrength(String password) => passwordStrengthChecker.score(password);
 
-final _checker = PasswordStrengthChecker();
+@visibleForTesting
+PasswordStrengthChecker passwordStrengthChecker = PasswordStrengthChecker();
 
 /// Use [passwordStrength]. This is separate so that a test can stand in for the download, which only the JavaScript
 /// build really does.

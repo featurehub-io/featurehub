@@ -174,19 +174,22 @@ class RegisterURLState extends State<RegisterURLRoute> {
     if (!mounted || password != _pw1.text) {
       return;
     }
+    if (score == null) {
+      // it couldn't be scored, which says nothing about the password
+      setState(() => _passwordStrength = const Text(''));
+      return;
+    }
     var state = l10n.passwordStrengthWeak;
     if (score == 1) {
       state = l10n.passwordStrengthBelowAverage;
     } else if (score == 2) {
       state = l10n.passwordStrengthGood;
-    } else if (score != null && score >= 3) {
+    } else if (score >= 3) {
       // zxcvbn scores 0 to 4: 4 is as strong as it gets
       state = l10n.passwordStrengthStrong;
     }
     Color stateColor =
-        (score == null || score < _passwordScoreThreshold)
-            ? Colors.red
-            : Colors.green;
+        score < _passwordScoreThreshold ? Colors.red : Colors.green;
 
     if (score == 1) {
       stateColor = Colors.orange;
