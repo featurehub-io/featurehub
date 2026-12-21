@@ -49,24 +49,48 @@ from every SDK), and someone who can retire stale flags but must not set values.
 4. Does `LOCK`/`UNLOCK`/application `FEATURE_CREATE` imply `RETIRE`? No. Retire stays environment scoped, and
    `FEATURE_EDIT_AND_DELETE` (archive the whole feature) stays separate.
 5. Locked values stay protected: retiring a locked value is still refused unless unlocked in the same update.
-6. Until the migration job has run, groups and service accounts that only hold `CHANGE_VALUE` lack `RETIRE`. A server
-   that finds the job locked by another starts serving without waiting (`ComplexUpdateMigrations.runJobs`), and a
-   failed job is logged and left for the next start. Pick one rule:
-   - (recommended) while the `split-retire-permission` row in `fh_after_mig_job` is not complete, retire also accepts
-     `CHANGE_VALUE`; the check reads the row (cached once it is complete) and the fallback is removed in a later
-     release; or
-   - a server does not start serving until the job is complete, and a failed job stops it starting.
+6. **Decided.** Until the migration job has run, groups and service accounts that only hold `CHANGE_VALUE` lack
+   `RETIRE`. A server that finds the job locked by another starts serving without waiting
+   (`ComplexUpdateMigrations.runJobs`), and a failed job is logged and left for the next start. So while the
+   `split-retire-permission` row in `fh_after_mig_job` is not complete, retire also accepts `CHANGE_VALUE`. The check
+   reads the row, and caches it once it is complete. This is temporary: see "Planned follow-up".
+   A group saved with `CHANGE_VALUE` and not `RETIRE` in this window is still given `RETIRE` by the job.
 7. Old MR nodes: an old node saving a migrated group writes it back without `RETIRE`, and the job never runs again to
    restore it. Recommendation: stopping every old MR node before a new one starts is a required upgrade step, stated
    as a breaking change in the release notes, not a warning.
-8. Older clients (scripts, other tooling, an Admin UI cached from before the upgrade) that save whole permission lists
-   drop `RETIRE`. Stopping old servers does not prevent this. Choose between requiring compatible clients (release
-   notes, breaking change) and a server-side safeguard, for example keeping a stored `RETIRE` when a save that holds
-   `CHANGE_VALUE` omits it, until a later release. The safeguard means an admin cannot remove `RETIRE` through a client
-   that does not know it, which is the point, but it also needs a way to remove it on purpose (the new Admin UI).
+8. **Decided.** Older clients (scripts, other tooling, an Admin UI page still open from before the upgrade) save whole
+   permission lists without `RETIRE`, and stopping old servers does not prevent this. A client that knows `RETIRE` says
+   so, and the server treats any other save as an older client's: see "Saves from older clients".
 9. A client that leaves `retired` out un-retires a retired value today, if it holds `CHANGE_VALUE`. After the split,
    someone with `CHANGE_VALUE` and not `RETIRE` would have that whole update refused. Recommendation: make `retired`
    nullable with no default, and read a missing one as "leave it as it is".
+
+## Saves from older clients
+
+A new optional query parameter, `retireAware` (boolean), is added to every operation that saves environment
+permissions:
+- `PUT /mr-api/portfolio/{id}/v2/group` (`updateGroupOnPortfolioV2`)
+- `PUT /mr-api/portfolio/{id}/group` (`updateGroupOnPortfolio`, deprecated)
+- `PUT /mr-api/portfolio/{id}/service-account` (`updateServiceAccountOnPortfolio`)
+- `POST /mr-api/portfolio/{id}/service-account` (`createServiceAccountInPortfolio`)
+- `PUT /mr-api/service-account/{id}` (`updateServiceAccount`)
+
+It is a query parameter, like `updateEnvironmentGroupRoles`, and not a field, so a client that reads an object and sends
+it back can't send it by accident.
+
+With `retireAware=true`, or when the list for an environment holds `RETIRE`, that list is saved exactly as sent.
+Otherwise the list for each environment is compared with what is stored for it:
+- it newly grants `CHANGE_VALUE` (including where nothing was stored): `RETIRE` is added, as that is what it used to mean;
+- it leaves `CHANGE_VALUE` as it was, held or not: `RETIRE` stays as stored;
+- it removes `CHANGE_VALUE`: `RETIRE` is removed too;
+- it is empty: all the permissions are removed, as now.
+
+Always adding `RETIRE` to `CHANGE_VALUE` would be simpler, but an older client could then give it back to a group an admin
+had deliberately removed it from.
+
+Creating a group takes no environment roles, and the environment operations return these lists without saving them, so
+neither needs the parameter. The rule stays until the next breaking version of the API: removing it sooner would bring the
+problem back.
 
 ## Backend changes
 
@@ -97,6 +121,8 @@ from every SDK), and someone who can retire stale flags but must not set values.
    only grants roles they hold: both are gated on being an admin (`GroupResource.updatePermissionCheck` needs a
    portfolio admin or superuser, `ServiceAccountResource` a portfolio or organisation admin), and admins hold every
    role. So `RETIRE` needs no new check here, only a test that someone who is not an admin can't grant it.
+9. Add `retireAware` to the operations in "Saves from older clients", and apply its rule in one place used by
+   `GroupSqlApi.updateEnvironmentMembersOfGroup` and by `ServiceAccountSqlApi` for both create and update.
 
 ## Migration job
 
@@ -142,9 +168,11 @@ in one transaction, one server wins the lock). Ids used so far are 1 to 5, so th
   enum values in the generated Dacha and Edge clients. Verify this with a test against the previous release's
   generated model before shipping, and if it fails, order the upgrade as Dacha and Edge first.
 - API clients that save whole permission lists (older admin UI builds, scripts, the e2e tests, any other tooling) and
-  do not know `RETIRE` will drop it on a save (see decision 8). An Admin UI from before the upgrade does load: its
-  generated `RoleType.listFromJson` skips names it doesn't know instead of throwing. Cover that with a Flutter test (a
-  role list holding an unknown name), so it stays true for the next role added.
+  do not know `RETIRE` leave it out when they save, which the server allows for (see decision 8). Responses do hold
+  `RETIRE`, so a strict client that rejects a value it doesn't know has to be updated: say so in the release notes.
+  An Admin UI from before the upgrade does load: its generated `RoleType.listFromJson` skips names it doesn't know
+  instead of throwing. Cover that with a Flutter test (a role list holding an unknown name), so it stays true for the
+  next role added.
 - Other code built on these classes and APIs must be built against the branch and checked for anything that
   reconstructs permission lists or uses the role names.
 
@@ -159,7 +187,9 @@ in one transaction, one server wins the lock). Ids used so far are 1 to 5, so th
    editor, strategies (`strategy_card.dart`) and feature groups keep using `CHANGE_VALUE`. The "can save" test at
    line 38 must also accept `RETIRE`, so a retire-only person can save.
 4. Update the retired-status tooltip text.
-5. Tests: Flutter widget tests for the two permission tables and the retire checkbox visibility.
+5. Send `retireAware=true` from every save of permissions: the group's (`updateGroupWithEnvironmentRoles`), and the
+   service account's create, edit and permissions saves.
+6. Tests: Flutter widget tests for the two permission tables and the retire checkbox visibility.
 
 ## Tests
 
@@ -176,7 +206,9 @@ in one transaction, one server wins the lock). Ids used so far are 1 to 5, so th
   idempotence, and a failure part way leaving the job unmarked. Model it on `ComplexUpdateMigrationsSpec`.
 - Spock, publishing: changed service accounts are republished, unchanged ones are not, and nothing is published when
   the job fails and its transaction rolls back.
-- Spock: the rule chosen in decision 6 (retire during the window before the job completes).
+- Spock: before the job completes, retire is allowed with `CHANGE_VALUE` only; once it has completed, it is refused.
+- Spock, for groups and service accounts: each case in "Saves from older clients" without `retireAware`; with it, removing
+  `RETIRE` and keeping `CHANGE_VALUE` is saved as sent; and `RETIRE` in the list is saved as sent without it.
 - e2e-sdk cucumber (`adks/e2e-sdk`): the existing `@retired`/service account steps in `service_accounts.ts` and
   `group.ts` pass `CHANGE_VALUE`; add scenarios for a group with `RETIRE` only and `CHANGE_VALUE` only, and check the
   test SDK still cannot retire.
@@ -192,7 +224,8 @@ in one transaction, one server wins the lock). Ids used so far are 1 to 5, so th
   first and last. The other pages that mention `CHANGE_VALUE` (`capabilities-explained`, `troubleshooting`,
   `feature-groups`) are about values and stay as they are. Use ordinary example data in user facing docs.
 - Release notes: what changed, that existing `CHANGE_VALUE` holders were given `RETIRE`, the upgrade steps from
-  decisions 7 and 8, and how to give `RETIRE` back by hand if an old node or client removed it.
+  decision 7, how to give `RETIRE` back by hand if an old node removed it, that strict clients may need updating to read
+  the new value, and that a script has to send `retireAware=true` to remove `RETIRE` and keep `CHANGE_VALUE`.
 
 ## Suggested order of work
 
@@ -202,6 +235,13 @@ in one transaction, one server wins the lock). Ids used so far are 1 to 5, so th
 3. Admin frontend and Flutter tests.
 4. e2e-sdk and Playwright updates.
 5. Docs and release notes.
+
+## Planned follow-up
+
+In a later release, remove the check from decision 6 that lets `CHANGE_VALUE` retire while the job isn't complete, with
+its tests. Raise an issue for it when this ships. Before removing it, make sure the job has completed: an installation that
+skips releases can upgrade straight to the one without the check, so that release should not start serving until the
+job is complete.
 
 ## Open questions
 
