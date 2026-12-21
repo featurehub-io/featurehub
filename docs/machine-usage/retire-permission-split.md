@@ -65,9 +65,15 @@ accepts any combination, and a person can do whatever any of their roles allows.
 4. `LOCK`, `UNLOCK` and the application's `FEATURE_CREATE` don't allow retiring. `FEATURE_EDIT_AND_DELETE` (archive the
    whole feature) stays separate.
 5. Locked values stay protected: retiring a locked value is still refused unless it is unlocked in the same update.
+   That is about a value that exists. When one is created there is no lock to respect yet, and the existing rules on what
+   lock it may start with apply to `RETIRE` as they do to `CHANGE_VALUE`: a boolean has to start locked unless the
+   person can unlock, and any other type has to start unlocked unless they can lock. So someone with `RETIRE` alone can
+   create a boolean that is off, locked and retired, and is refused one that is unlocked.
 6. **Decided.** An update that leaves `retired` out keeps the current setting. Today it un-retires the value, and someone
    with `SET_VALUE` alone would have that whole update refused. So `retired` becomes nullable with no default in the API,
    and a missing one is read as "leave it as it is". Creating a value without it still creates one that isn't retired.
+   Clients generated from the API as it is now fill in `false` themselves, so for them nothing changes until they are
+   generated again.
 7. The forced reload of old Admin UI pages (see "Compatibility") is a separate change that is released first.
 
 ## Backend changes
@@ -102,6 +108,15 @@ accepts any combination, and a person can do whatever any of their roles allows.
    only grants roles they hold: both are gated on being an admin (`GroupResource.updatePermissionCheck` needs a
    portfolio admin or superuser, `ServiceAccountResource` a portfolio or organisation admin), and admins hold every
    role. So this needs no new check, only a test that someone who is not an admin can't grant the new roles.
+9. An update without `retired` (decision 6):
+   - `mr-api.yaml`: `FeatureValue.retired` becomes `nullable: true`, without its default. Its description says that
+     leaving it out of an update keeps the setting, and that responses always have it. Older clients rely on that.
+   - `ConvertUtils.toFeatureValue` sets it for a stored value. For a feature with no value yet it only has it from that
+     default, so it has to set `false` itself.
+   - `UpdateFeatureApi.updateSelectivelyRetired`: a missing one is no change, before anything is compared.
+   - `UpdateFeatureApi.updateFeatureValue`: a missing one is the stored setting. `safeConvert` would make it `false`.
+   - `onlyCreateFeatureValueForEnvironment` already reads a missing one as `false`. The message it publishes
+     (`publishFirstRecord`) uses `featureValue.retired` as it is, and has to use the saved value.
 
 ## Compatibility
 
@@ -139,14 +154,21 @@ accepts any combination, and a person can do whatever any of their roles allows.
    used everywhere the app looks for `RoleType.CHANGE_VALUE` today: `edit_feature_value_widget.dart` (its Retire checkbox
    needs "can retire", its "can save" test either), `strategy_card.dart`, `feature_group_settings_route.dart`,
    `feature_groups_route.dart` and `feature_group_card_widget.dart` (all "can set values").
-4. Update the retired-status tooltip text.
-5. Raise the Admin UI level, on the page and on the server.
+4. `FeatureValue.retired` becomes `bool?` in the Dart client (decision 6), and `value_cell.dart` no longer compiles. Read
+   a null as `false`, and check `editing_feature_value_block.dart` and `edit_feature_value_widget.dart`, which also use it.
+   The editor keeps sending it. The history table uses `FeatureHistoryValue`, which doesn't change.
+5. Update the retired-status tooltip text.
+6. Raise the Admin UI level, on the page and on the server.
 
 ## Tests
 
 - Spock, `mr-db-features`: for each of `CHANGE_VALUE`, `SET_VALUE` and `RETIRE` alone, and the two new ones together, what
   is allowed and refused for: changing the value, each of the three kinds of strategy, retiring, un-retiring, and
-  creating a value with each of those; with and without history; and on a locked value.
+  creating a value with each of those; with and without history; and on a locked value. For creating, include `RETIRE`
+  alone with a boolean, locked (allowed) and unlocked (refused), and with a string.
+- Spock, `mr-db-features`: an update without `retired`, of a value that is retired and one that isn't, with and without
+  history, keeps the setting, needs only `SET_VALUE`, and doesn't report `retiredUpdated`. A create without it isn't
+  retired. Responses always have it, also for a feature with no value yet.
 - Spock, `mr-db-sql`: the same roles through `updateAllFeatureValuesForEnvironment`, by adding rows to
   `BulkFeatureUpdateRolesSpec` (from #1491), and through `updateAllFeatureValuesByApplicationForKey` with different roles
   in each environment. Also an update that leaves `retired` out (decision 6).
@@ -178,7 +200,8 @@ accepts any combination, and a person can do whatever any of their roles allows.
   - don't use the new roles until every server has been upgraded;
   - an update that leaves `retired` out no longer un-retires the value, so a script that relied on that has to send
     `false`;
-  - strict clients may need updating to read the new names.
+  - strict clients may need updating to read the new names;
+  - `retired` can be null in the API, so a client generated from it has an optional field there. Responses always have it.
 
 ## Suggested order of work
 
