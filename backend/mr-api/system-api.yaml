@@ -125,11 +125,14 @@ components:
           $ref: "#/components/schemas/SystemConfigData"
     SystemConfigData:
       nullable: true
-      description: "A system configuration value. The faux-JSON value is a boolean, number or string, or a map of strings (e.g. headers)."
+      description: "A system configuration value. The faux-JSON value is a boolean, number or string, a list of strings (e.g. the allowed Slack delivery prefixes) or a map of strings (e.g. headers)."
       oneOf:
         - type: boolean
         - type: number
         - type: string
+        - type: array
+          items:
+            type: string
         - type: object
           additionalProperties:
             type: string
