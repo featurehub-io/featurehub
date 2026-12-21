@@ -345,11 +345,11 @@ class FeatureSqlApi @Inject constructor(
         }
       }
     }
-    val appRoles = QDbAcl().application.isNotNull
+    // only the roles held in this application: a group can hold roles in others in the portfolio
+    val appRoles = QDbAcl().application.id.eq(appId)
       .select(QDbAcl.Alias.roles)
       .roles.isNotNull
       .group.whenArchived.isNull
-      .group.owningPortfolio.applications.id.eq(appId)
       .group.groupMembers.person.id.eq(person.id!!.id).findList()
       .flatMap { appAcl: DbAcl -> convertUtils.splitApplicationRoles(appAcl.roles) }.toSet()
 
