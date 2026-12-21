@@ -102,7 +102,7 @@ accepts any combination, and a person can do whatever any of their roles allows.
    every role it has, comparing names. Someone with `CHANGE_VALUE` must count as holding `SET_VALUE` and `RETIRE`, or
    they stop seeing the keys of an account that can do less than they can. Someone with both new roles must count as
    holding `CHANGE_VALUE`. Compare what the roles allow, in one helper.
-7. Webhook and Slack messages already report `retiredUpdated`; no change.
+7. Webhook and Slack messages already report `retiredUpdated`; no change to them, only to when it is set (item 9).
 8. Group and service account update paths (`GroupSqlApi.resetEnvironmentAcl`, `ServiceAccountSqlApi`
    `convertPermissionsToString`) already persist whatever the enum holds. Nothing checks role by role that a person
    only grants roles they hold: both are gated on being an admin (`GroupResource.updatePermissionCheck` needs a
@@ -115,8 +115,11 @@ accepts any combination, and a person can do whatever any of their roles allows.
      default, so it has to set `false` itself.
    - `UpdateFeatureApi.updateSelectivelyRetired`: a missing one is no change, before anything is compared.
    - `UpdateFeatureApi.updateFeatureValue`: a missing one is the stored setting. `safeConvert` would make it `false`.
-   - `onlyCreateFeatureValueForEnvironment` already reads a missing one as `false`. The message it publishes
-     (`publishFirstRecord`) uses `featureValue.retired` as it is, and has to use the saved value.
+   - `onlyCreateFeatureValueForEnvironment` already reads a missing one as `false`.
+   - `publishFirstRecord` builds the message for a create and for an update without history, from `featureValue.retired`
+     as it is, and always gives `false` as the previous setting. It has to compare the saved setting with the one before:
+     `false` for a create, and for an update the stored one, noted before `updateFeatureValue` changes it. Using the saved
+     setting alone would report `retiredUpdated` for every such update of a value that was already retired.
 
 ## Compatibility
 
@@ -167,8 +170,9 @@ accepts any combination, and a person can do whatever any of their roles allows.
   creating a value with each of those; with and without history; and on a locked value. For creating, include `RETIRE`
   alone with a boolean, locked (allowed) and unlocked (refused), and with a string.
 - Spock, `mr-db-features`: an update without `retired`, of a value that is retired and one that isn't, with and without
-  history, keeps the setting, needs only `SET_VALUE`, and doesn't report `retiredUpdated`. A create without it isn't
-  retired. Responses always have it, also for a feature with no value yet.
+  history, keeps the setting, needs only `SET_VALUE`, and doesn't report `retiredUpdated`. Without history, retiring
+  and un-retiring do report it, with the right previous setting, and so does creating a retired value. A create without
+  it isn't retired. Responses always have it, also for a feature with no value yet.
 - Spock, `mr-db-sql`: the same roles through `updateAllFeatureValuesForEnvironment`, by adding rows to
   `BulkFeatureUpdateRolesSpec` (from #1491), and through `updateAllFeatureValuesByApplicationForKey` with different roles
   in each environment. Also an update that leaves `retired` out (decision 6).
