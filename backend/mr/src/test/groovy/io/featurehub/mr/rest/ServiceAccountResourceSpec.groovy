@@ -96,6 +96,7 @@ class ServiceAccountResourceSpec extends Specification {
 
   def "the API Keys screen gets the service accounts the person can see, by name, and the host's settings for the screen"() {
     given:
+      authManager.isPortfolioGroupMember(portfolioId, ling) >> true
       def appId = UUID.randomUUID()
       def holder = new ServiceAccountServiceDelegate.GetApiKeysInPortfolioHolder(
         filter: 'kwong', applicationId: appId, includePermissions: true, includeSdkUrls: true)
@@ -112,6 +113,7 @@ class ServiceAccountResourceSpec extends Specification {
 
   def "the API Keys screen still only gets the service account environments the person can see when they ask for no permissions"() {
     given:
+      authManager.isPortfolioGroupMember(portfolioId, ling) >> true
       def holder = new ServiceAccountServiceDelegate.GetApiKeysInPortfolioHolder()
     when:
       def result = resource.getApiKeysInPortfolio(portfolioId, holder, ctx)
@@ -122,5 +124,48 @@ class ServiceAccountResourceSpec extends Specification {
       1 * apiKeysScreenConfig.config(portfolioId, null, ling) >> [:]
       result.serviceAccounts == []
       result.config == [:]
+  }
+
+  def "only a member of the portfolio or an org admin can list its service accounts, by either operation"() {
+    given:
+      authManager.isPortfolioGroupMember(portfolioId, ling) >> member
+      authManager.isOrgAdmin(ling) >> orgAdmin
+      serviceAccountApi.search(portfolioId, null, null, ling, _) >> [new ServiceAccount().name('chago')]
+      apiKeysScreenConfig.config(portfolioId, null, ling) >> [:]
+    expect:
+      resource.searchServiceAccountsInPortfolio(portfolioId,
+        new ServiceAccountServiceDelegate.SearchServiceAccountsInPortfolioHolder(), ctx)*.name == ['chago']
+      resource.getApiKeysInPortfolio(portfolioId,
+        new ServiceAccountServiceDelegate.GetApiKeysInPortfolioHolder(), ctx).serviceAccounts*.name == ['chago']
+    where:
+      member | orgAdmin
+      true   | false
+      false  | true
+      true   | true
+  }
+
+  def "someone outside the portfolio is refused its service accounts"() {
+    given:
+      authManager.isPortfolioGroupMember(portfolioId, ling) >> false
+      authManager.isOrgAdmin(ling) >> false
+    when:
+      resource.searchServiceAccountsInPortfolio(portfolioId,
+        new ServiceAccountServiceDelegate.SearchServiceAccountsInPortfolioHolder(), ctx)
+    then:
+      thrown(ForbiddenException)
+      0 * serviceAccountApi.search(*_)
+  }
+
+  def "someone outside the portfolio is refused its API keys and the screen's settings"() {
+    given:
+      authManager.isPortfolioGroupMember(portfolioId, ling) >> false
+      authManager.isOrgAdmin(ling) >> false
+    when:
+      resource.getApiKeysInPortfolio(portfolioId,
+        new ServiceAccountServiceDelegate.GetApiKeysInPortfolioHolder(), ctx)
+    then:
+      thrown(ForbiddenException)
+      0 * serviceAccountApi.search(*_)
+      0 * apiKeysScreenConfig.config(*_)
   }
 }
