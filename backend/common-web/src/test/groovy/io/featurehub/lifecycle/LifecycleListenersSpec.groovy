@@ -33,6 +33,10 @@ class LifecycleListenersSpec extends Specification {
 
   Container container
 
+  // listeners can't be unregistered, and the lifecycle manager is shared with every other spec in this JVM, so the
+  // ones registered here only do anything during their own test
+  boolean listening = true
+
   def setup() {
     created.clear()
     OrmShutdownOnly.shutdowns = 0
@@ -44,6 +48,18 @@ class LifecycleListenersSpec extends Specification {
     container = Mock(Container)
     container.applicationHandler >> handler
     container.configuration >> configuration
+  }
+
+  def cleanup() {
+    listening = false
+  }
+
+  private void listen(Closure whenChanging) {
+    ApplicationLifecycleManager.@Companion.registerListener({ LifecycleTransition t ->
+      if (listening) {
+        whenChanging(t)
+      }
+    } as Consumer)
   }
 
   def "the listener that was started is the one shut down"() {
@@ -68,11 +84,11 @@ class LifecycleListenersSpec extends Specification {
     given:
       def original = ApplicationLifecycleManager.@Companion.getStatus()
       def seen = []
-      ApplicationLifecycleManager.@Companion.registerListener({ LifecycleTransition t ->
+      listen { LifecycleTransition t ->
         seen << t.next
         // registering from inside the notification used to be a concurrent modification risk
-        ApplicationLifecycleManager.@Companion.registerListener({ LifecycleTransition ignored -> } as Consumer)
-      } as Consumer)
+        listen { LifecycleTransition ignored -> }
+      }
     when:
       ApplicationLifecycleManager.@Companion.updateStatus(LifecycleStatus.STARTED)
     then:
@@ -86,18 +102,23 @@ class LifecycleListenersSpec extends Specification {
     given: "a listener that, as the host does when it stops, has Jersey report TERMINATED during TERMINATING"
       def original = ApplicationLifecycleManager.@Companion.getStatus()
       def transitions = []
-      ApplicationLifecycleManager.@Companion.registerListener({ LifecycleTransition t ->
+      listen { LifecycleTransition t ->
         transitions << "${t.current}->${t.next}".toString()
         if (t.next == LifecycleStatus.TERMINATING) {
           ApplicationLifecycleManager.@Companion.updateStatus(LifecycleStatus.TERMINATED)
         }
-      } as Consumer)
+      }
       ApplicationLifecycleManager.@Companion.updateStatus(LifecycleStatus.STARTED)
     when:
       ApplicationLifecycleManager.@Companion.updateStatus(LifecycleStatus.TERMINATING)
     then: "the status is the last one listeners were told of"
       ApplicationLifecycleManager.@Companion.getStatus() == LifecycleStatus.TERMINATED
       transitions.takeRight(2) == ["STARTED->TERMINATING", "TERMINATING->TERMINATED"]
+    when: "the listener is finished with"
+      listening = false
+      ApplicationLifecycleManager.@Companion.updateStatus(LifecycleStatus.TERMINATING)
+    then: "it no longer changes the status for anyone else"
+      ApplicationLifecycleManager.@Companion.getStatus() == LifecycleStatus.TERMINATING
     cleanup:
       ApplicationLifecycleManager.@Companion.updateStatus(original)
   }
