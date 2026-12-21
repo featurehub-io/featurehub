@@ -81,4 +81,24 @@ class LifecycleListenersSpec extends Specification {
     cleanup:
       ApplicationLifecycleManager.@Companion.updateStatus(original)
   }
+
+  def "a status set by a listener while a change is sent out is not overwritten by that change"() {
+    given: "a listener that, as the host does when it stops, has Jersey report TERMINATED during TERMINATING"
+      def original = ApplicationLifecycleManager.@Companion.getStatus()
+      def transitions = []
+      ApplicationLifecycleManager.@Companion.registerListener({ LifecycleTransition t ->
+        transitions << "${t.current}->${t.next}".toString()
+        if (t.next == LifecycleStatus.TERMINATING) {
+          ApplicationLifecycleManager.@Companion.updateStatus(LifecycleStatus.TERMINATED)
+        }
+      } as Consumer)
+      ApplicationLifecycleManager.@Companion.updateStatus(LifecycleStatus.STARTED)
+    when:
+      ApplicationLifecycleManager.@Companion.updateStatus(LifecycleStatus.TERMINATING)
+    then: "the status is the last one listeners were told of"
+      ApplicationLifecycleManager.@Companion.getStatus() == LifecycleStatus.TERMINATED
+      transitions.takeRight(2) == ["STARTED->TERMINATING", "TERMINATING->TERMINATED"]
+    cleanup:
+      ApplicationLifecycleManager.@Companion.updateStatus(original)
+  }
 }
