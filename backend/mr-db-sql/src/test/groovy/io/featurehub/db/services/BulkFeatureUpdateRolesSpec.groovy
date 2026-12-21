@@ -3,13 +3,17 @@ package io.featurehub.db.services
 import io.featurehub.db.api.FeatureApi
 import io.featurehub.db.api.Opts
 import io.featurehub.db.api.PersonFeaturePermission
+import io.featurehub.db.model.DbApplicationRolloutStrategy
+import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.DbPerson
+import io.featurehub.db.model.DbPortfolioRolloutStrategy
 import io.featurehub.db.publish.CacheSourceFeatureGroupApi
 import io.featurehub.db.services.strategies.RolloutStrategyValidationUtils
 import io.featurehub.mr.model.ApplicationRoleType
 import io.featurehub.mr.model.CreateApplicationRolloutStrategy
 import io.featurehub.mr.model.CreateFeature
 import io.featurehub.mr.model.CreateGroup
+import io.featurehub.mr.model.CreatePortfolio
 import io.featurehub.mr.model.CreatePortfolioRolloutStrategy
 import io.featurehub.mr.model.EnvironmentGroupRole
 import io.featurehub.mr.model.FeatureValue
@@ -19,6 +23,8 @@ import io.featurehub.mr.model.RoleType
 import io.featurehub.mr.model.RolloutStrategy
 import io.featurehub.mr.model.RolloutStrategyInstance
 import io.featurehub.mr.model.UpdateGroup
+
+import java.time.LocalDateTime
 
 /**
  * Updating all of an environment's features at once is held to the same roles as updating them one at a time.
@@ -204,6 +210,8 @@ class BulkFeatureUpdateRolesSpec extends Base3Spec {
           [[RoleType.LOCK, RoleType.UNLOCK], 'changing the value while unlocking', true, { it.locked(false).value('juad') }, FeatureApi.NoAppropriateRole],
           [[RoleType.CHANGE_VALUE], 'locking', false, { it.locked(true) }, FeatureApi.NoAppropriateRole],
           [[RoleType.CHANGE_VALUE, RoleType.LOCK], 'unlocking', true, { it.locked(false) }, FeatureApi.NoAppropriateRole],
+          [[RoleType.CHANGE_VALUE, RoleType.LOCK], 'changing the value while unlocking', true, { it.locked(false).value('juad') }, FeatureApi.NoAppropriateRole],
+          [[RoleType.CHANGE_VALUE], 'retiring while unlocking', true, { it.locked(false).retired(true) }, FeatureApi.NoAppropriateRole],
           [[RoleType.CHANGE_VALUE], 'changing a locked value', true, { it.value('juad') }, FeatureApi.LockedException],
         ],
         ['with history', 'without history']
@@ -361,5 +369,45 @@ class BulkFeatureUpdateRolesSpec extends Base3Spec {
       save([]) == []
     where:
       kind << ['application', 'portfolio']
+  }
+
+  def "with no history, a #kind strategy that was archived but is still attached is kept when it is sent back"() {
+    given:
+      def key = newFeature()
+      def (uni, tofu) = [sharedStrategy(kind), sharedStrategy(kind)]
+      bulk(everything(), shared(new FeatureValue().key(key).locked(false), kind, [instance(uni, 'uni'), instance(tofu, 'tofu')]))
+    and: "archived without being detached from the values that use it, which archiving it through the API does"
+      def archived = kind == 'application' ?
+        db.find(DbApplicationRolloutStrategy, uni) : db.find(DbPortfolioRolloutStrategy, uni)
+      archived.whenArchived = LocalDateTime.now()
+      db.save(archived)
+    when:
+      bulk(lingWith([RoleType.READ, RoleType.CHANGE_VALUE]),
+        shared(stored(key).id(null).value('orm'), kind, [instance(tofu, 'tofu'), instance(uni, 'uni')]))
+      def attached = db.find(DbFeatureValue, stored(key).id)
+        .with { kind == 'application' ? it.sharedRolloutStrategies : it.sharedPortfolioRolloutStrategies }
+    then:
+      stored(key).valueString == 'orm'
+      attached.sort { it.sortOrder }.collect { [it.rolloutStrategy.id, it.value] } == [[tofu, 'tofu'], [uni, 'uni']]
+    where:
+      kind << ['application', 'portfolio']
+  }
+
+  def "with no history, a portfolio strategy that is archived or another portfolio's can't be newly attached"() {
+    given:
+      def key = newFeature()
+      bulk(everything(), new FeatureValue().key(key).locked(false).valueString('tofu'))
+      def (gone, uni) = [sharedStrategy('portfolio'), sharedStrategy('portfolio')]
+      def archived = db.find(DbPortfolioRolloutStrategy, gone)
+      archived.whenArchived = LocalDateTime.now()
+      db.save(archived)
+      def elsewhere = portfolioSqlApi.createPortfolio(new CreatePortfolio().name(ranName()).description('omu&co'), Opts.empty(), superuser)
+      def foreign = new PortfolioRolloutStrategySqlApi(convertUtils, Mock(InternalFeatureApi))
+        .createStrategy(elsewhere.id, new CreatePortfolioRolloutStrategy().name(ranName()), superPerson.id.id, Opts.empty()).id
+    when:
+      bulk(lingWith([RoleType.READ, RoleType.CHANGE_VALUE]),
+        stored(key).id(null).portfolioStrategyInstances([instance(gone, 'chago'), instance(foreign, 'fiona'), instance(uni, 'uni')]))
+    then:
+      stored(key).portfolioStrategyInstances*.strategyId == [uni]
   }
 }
