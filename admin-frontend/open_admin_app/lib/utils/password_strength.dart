@@ -5,17 +5,31 @@ import 'package:zxcvbn/zxcvbn.dart' deferred as zxcvbn;
 
 final _log = Logger('password-strength');
 
-Future<void>? _loading;
-
 /// Scores [password] from 0 (weak) to 4 (strong), loading zxcvbn first if need be. Null if it could not be scored, as
 /// when zxcvbn could not be downloaded (the next call tries again).
-Future<double?> passwordStrength(String password) async {
-  try {
-    await (_loading ??= zxcvbn.loadLibrary());
-  } catch (e) {
-    _log.warning('Unable to load the password strength checker', e);
-    _loading = null;
-    return null;
+Future<double?> passwordStrength(String password) => _checker.score(password);
+
+final _checker = PasswordStrengthChecker();
+
+/// Use [passwordStrength]. This is separate so that a test can stand in for the download, which only the JavaScript
+/// build really does.
+class PasswordStrengthChecker {
+  final Future<void> Function() _load;
+  Future<void>? _loading;
+
+  PasswordStrengthChecker({Future<void> Function() load = loadZxcvbn})
+      : _load = load;
+
+  static Future<void> loadZxcvbn() => zxcvbn.loadLibrary();
+
+  Future<double?> score(String password) async {
+    try {
+      await (_loading ??= _load());
+    } catch (e) {
+      _log.warning('Unable to load the password strength checker', e);
+      _loading = null;
+      return null;
+    }
+    return zxcvbn.Zxcvbn().evaluate(password).score;
   }
-  return zxcvbn.Zxcvbn().evaluate(password).score;
 }
