@@ -1,6 +1,8 @@
 package io.featurehub.jersey
 
+import io.featurehub.lifecycle.ApplicationLifecycleManager
 import io.featurehub.lifecycle.LifecycleListeners
+import io.featurehub.lifecycle.LifecycleStatus
 import io.featurehub.lifecycle.LifecycleShutdown
 import io.featurehub.lifecycle.LifecycleStarted
 import io.prometheus.client.CollectorRegistry
@@ -84,7 +86,11 @@ class FeatureHubJerseyHostSpec extends Specification {
 
   // the clients keep their connections open, and stopping waits up to the grace period for them
   static FeatureHubJerseyHost makeHost(Class<?> resource) {
-    def h = new FeatureHubJerseyHost(new ResourceConfig(resource))
+    makeHost(new ResourceConfig(resource))
+  }
+
+  static FeatureHubJerseyHost makeHost(ResourceConfig config) {
+    def h = new FeatureHubJerseyHost(config)
     h.gracePeriod = 1
     return h
   }
@@ -172,5 +178,24 @@ class FeatureHubJerseyHostSpec extends Specification {
       response.get(10, TimeUnit.SECONDS).body() == "char-siu"
       CharSiuOven.events == ["started", "served", "shutdown"]
       CharSiuOven.created.size() == 1
+  }
+
+  def "terminating the application stops the host, and the status ends as TERMINATED"() {
+    given: "a started host whose Jersey application reports its lifecycle"
+      def original = ApplicationLifecycleManager.@Companion.getStatus()
+      port = freePort()
+      CharSiuOven.created.clear()
+      CharSiuOven.events.clear()
+      def config = new ResourceConfig(ManagedAsyncResource).register(ApplicationLifecycleListener)
+      LifecycleListeners.@Companion.wrap(CharSiuOven, config)
+      host = makeHost(config)
+      host.start(port)
+    when: "the application terminates, as the JVM shutdown hook does"
+      ApplicationLifecycleManager.@Companion.updateStatus(LifecycleStatus.TERMINATING)
+    then: "the listener shut down, and the TERMINATED that Jersey reported while stopping is kept"
+      CharSiuOven.events == ["started", "shutdown"]
+      ApplicationLifecycleManager.@Companion.getStatus() == LifecycleStatus.TERMINATED
+    cleanup:
+      ApplicationLifecycleManager.@Companion.updateStatus(original)
   }
 }
