@@ -95,6 +95,8 @@ class EnvironmentFeatureResource @Inject constructor(
       )
     } catch (e: OptimisticLockingException) {
       throw WebApplicationException(409)
+    } catch (l: FeatureApi.LockedException) {
+      throw WebApplicationException("Feature Value is locked", 409)
     } catch (noAppropriateRole: FeatureApi.NoAppropriateRole) {
       throw ForbiddenException(noAppropriateRole)
     } catch (bad: RolloutStrategyValidator.InvalidStrategyCombination) {
