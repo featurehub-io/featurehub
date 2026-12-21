@@ -46,6 +46,21 @@ from every SDK), and someone who can retire stale flags but must not set values.
 4. Does `LOCK`/`UNLOCK`/application `FEATURE_CREATE` imply `RETIRE`? No. Retire stays environment scoped, and
    `FEATURE_EDIT_AND_DELETE` (archive the whole feature) stays separate.
 5. Locked values stay protected: retiring a locked value is still refused unless unlocked in the same update.
+6. Until the migration job has run, groups and service accounts that only hold `CHANGE_VALUE` lack `RETIRE`. A server
+   that finds the job locked by another starts serving without waiting (`ComplexUpdateMigrations.runJobs`), and a
+   failed job is logged and left for the next start. Pick one rule:
+   - (recommended) while the `split-retire-permission` row in `fh_after_mig_job` is not complete, retire also accepts
+     `CHANGE_VALUE`; the check reads the row (cached once it is complete) and the fallback is removed in a later
+     release; or
+   - a server does not start serving until the job is complete, and a failed job stops it starting.
+7. Old MR nodes: an old node saving a migrated group writes it back without `RETIRE`, and the job never runs again to
+   restore it. Recommendation: stopping every old MR node before a new one starts is a required upgrade step, stated
+   as a breaking change in the release notes, not a warning.
+8. Older clients (scripts, other tooling, an Admin UI cached from before the upgrade) that save whole permission lists
+   drop `RETIRE`. Stopping old servers does not prevent this. Choose between requiring compatible clients (release
+   notes, breaking change) and a server-side safeguard, for example keeping a stored `RETIRE` when a save that holds
+   `CHANGE_VALUE` omits it, until a later release. The safeguard means an admin cannot remove `RETIRE` through a client
+   that does not know it, which is the point, but it also needs a way to remove it on purpose (the new Admin UI).
 
 ## Backend changes
 
@@ -54,8 +69,12 @@ from every SDK), and someone who can retire stale flags but must not set values.
 2. `PersonFeaturePermission`: add `hasRetireRole()`. Do not fold it into `hasWriteRole()` blindly: a person with
    only `RETIRE` must be allowed to reach the update path, so `hasWriteRole()` and the `FeatureSqlApi` condition at
    line 101 must include it, while value changes remain gated on `hasChangeValueRole()`.
-3. `UpdateFeatureApi`: switch the two retired checks to `hasRetireRole()`, and add the missing check in the create
-   path so `retired=true` on creation needs `RETIRE`.
+3. `UpdateFeatureApi`: switch the two retired checks to `hasRetireRole()`, and add the missing checks in the create
+   path (`onlyCreateFeatureValueForEnvironment`): `retired=true` on creation needs `RETIRE`, and any
+   `rolloutStrategies`, `rolloutStrategyInstances` or `portfolioStrategyInstances` on creation need `CHANGE_VALUE`,
+   as they do on update. The strategy gap exists today for `LOCK`/`UNLOCK`-only people; widening `hasWriteRole()` to
+   `RETIRE` would open it to retire-only people too, so it is closed in the same change. The checks are in
+   `onlyCreateFeatureValueForEnvironment` itself, so every caller of it gets them.
 4. Review the other `hasChangeValueRole()` call sites (lines 217, 426, 713, 899, 981, 1074). They are about value and
    strategies and should stay on `CHANGE_VALUE`, but each must be confirmed not to reject a request that only changes
    retired. The admin UI sends the whole value, so a retire-only person submitting an unchanged value must not be
@@ -90,7 +109,14 @@ in one transaction, one server wins the lock). Ids used so far are 1 to 5, so th
    at most 1000), and match the role as a whole token, never by substring.
 6. Cache and clients: service account permissions are published to Dacha and Edge, so the job must republish the
    service accounts it changed (the same publish `ServiceAccountSqlApi` does when permissions change). Group
-   changes affect only MR.
+   changes affect only MR. The job runs inside the `ComplexUpdateMigrations` transaction that marks it done, so it
+   must not publish from inside its runnable: if the job then failed, Dacha and Edge would hold permissions that were
+   rolled back. The runnable collects the changed service account ids, and they are published after that transaction
+   commits (a post-commit callback on it, or `runJobs` running a job's follow-up after `tx.commit()`).
+   Recovery: a failed publish is logged with the service account ids. Confirm during implementation that Dacha
+   reloads a service account from MR when it restarts or misses it in its cache; if it does not, publishing has to be
+   retried until it succeeds, or a start-up step has to republish every service account that holds `RETIRE` until a
+   publish has succeeded.
 7. Audit: write nothing to feature history. Log the counts (groups, service accounts) at info.
 8. "All users with the existing permission": permissions belong to groups and service accounts, not people, so
    updating the groups gives every member of them the new permission. Superusers and portfolio admins need nothing.
@@ -98,15 +124,17 @@ in one transaction, one server wins the lock). Ids used so far are 1 to 5, so th
 ## Rolling upgrade and compatibility
 
 - An old MR node, while it still runs, ignores `RETIRE` on read and any group saved by it writes back only the roles
-  it knows, silently removing `RETIRE`. Deploy by stopping old MR nodes before the new ones start or document it in the release notes. The job runs only once, so it cannot repair a group an
-  old node saved afterwards; the release notes should say to re-save or re-run.
+  it knows, silently removing `RETIRE` (see decision 7). The job runs only once, so it cannot repair a group an old
+  node saved afterwards. The repair is to give `RETIRE` back by hand to the groups or service accounts affected. Do
+  not advise re-running job 6: it adds `RETIRE` to every holder of `CHANGE_VALUE`, including those an admin has since
+  removed it from on purpose.
 - Old Dacha and Edge receiving `RETIRE` in a service account permission list depend on how Jackson handles unknown
   enum values in the generated Dacha and Edge clients. Verify this with a test against the previous release's
   generated model before shipping, and if it fails, order the upgrade as Dacha and Edge first.
-- API clients that save whole permission lists (older admin UI builds, scripts, the e2e tests, any other tooling) and do not know `RETIRE` will drop it on a save. Call this out in the release notes.
-- SaaS (`../saas`) reuses these classes and APIs, so build it against the branch and check it for anything
-  that reconstructs permission lists or uses the role names. The branch names must match (see the paired branch
-  rule).
+- API clients that save whole permission lists (older admin UI builds, scripts, the e2e tests, any other tooling) and
+  do not know `RETIRE` will drop it on a save (see decision 8).
+- Other code built on these classes and APIs must be built against the branch and checked for anything that
+  reconstructs permission lists or uses the role names.
 
 ## Admin frontend
 
@@ -125,11 +153,14 @@ in one transaction, one server wins the lock). Ids used so far are 1 to 5, so th
 
 - Spock, `mr-db-features`: retire allowed with `RETIRE` only; refused with `CHANGE_VALUE` only; value change allowed
   with `CHANGE_VALUE` only; both paths (history and no history); locked value; creating a value with `retired=true`
-  without `RETIRE` is refused (this fails before the change, which proves the gap).
+  without `RETIRE` is refused (this fails before the change, which proves the gap); creating a value with strategies
+  (each of the three kinds) as a `RETIRE`-only and as a `LOCK`-only person is refused.
 - Spock, `mr-db-sql`: the migration job on a mix of groups and service accounts (has both, has only
   `CHANGE_VALUE`, already has `RETIRE`, no roles, application ACL, substring look-alikes), run twice for
   idempotence, and a failure part way leaving the job unmarked. Model it on `ComplexUpdateMigrationsSpec`.
-- Spock, publishing: changed service accounts are republished, unchanged ones are not.
+- Spock, publishing: changed service accounts are republished, unchanged ones are not, and nothing is published when
+  the job fails and its transaction rolls back.
+- Spock: the rule chosen in decision 6 (retire during the window before the job completes).
 - e2e-sdk cucumber (`adks/e2e-sdk`): the existing `@retired`/service account steps in `service_accounts.ts` and
   `group.ts` pass `CHANGE_VALUE`; add scenarios for a group with `RETIRE` only and `CHANGE_VALUE` only, and check the
   test SDK still cannot retire.
@@ -142,8 +173,8 @@ in one transaction, one server wins the lock). Ids used so far are 1 to 5, so th
 - `docs/modules/ROOT/pages/service-accounts.adoc`, `features.adoc` (lines 44 and 63), `users.adoc`,
   `capabilities-explained.adoc`, `troubleshooting.adoc`, `feature-groups.adoc`: they say retire needs
   `CHANGE_VALUE`. Use ordinary example data in user facing docs.
-- Release notes: what changed, that existing `CHANGE_VALUE` holders were given `RETIRE`, and the upgrade order
-  warning above.
+- Release notes: what changed, that existing `CHANGE_VALUE` holders were given `RETIRE`, the upgrade steps from
+  decisions 7 and 8, and how to give `RETIRE` back by hand if an old node or client removed it.
 
 ## Suggested order of work
 
@@ -151,7 +182,7 @@ in one transaction, one server wins the lock). Ids used so far are 1 to 5, so th
 2. Migration SQL for all dialects, job, publish, with tests.
 3. Admin frontend and Flutter tests.
 4. e2e-sdk and Playwright updates.
-5. Docs and release notes, then a paired SaaS branch if it needs changes.
+5. Docs and release notes.
 
 ## Open questions
 
