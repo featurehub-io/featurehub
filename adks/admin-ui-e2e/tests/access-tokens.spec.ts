@@ -57,7 +57,7 @@ test('the access tokens page can be reached with the keyboard alone', async ({ p
   await expect(page.getByTestId('access-token-new')).toBeVisible();
 });
 
-/** The least contrast for text, and for a button: the Admin UI's blue with white on it is 4.2 in light and dark. */
+/** The least contrast for text, and for a button or an icon: the Admin UI's blue with white on it is 4.2 in light and dark. */
 const forText = 4.5;
 const forButtons = 3;
 
@@ -146,9 +146,12 @@ test('a portfolio admin makes a read only token that expires when they choose, u
     const token = await page.evaluate(() => navigator.clipboard.readText());
     expect(token).toMatch(/^fhp_/);
     await expectReadable(page, {
-      'the copy button': page.getByRole('button', { name: 'Copy access token to clipboard' }),
       'the warning that it is shown once': page.getByText('For security, you will not be able to view'),
     });
+    // an icon, so it needs the contrast of a graphic
+    await expectReadable(page, {
+      'the copy button': page.getByRole('button', { name: 'Copy access token to clipboard' }),
+    }, forButtons);
     await page.getByTestId('access-token-reveal-close').click();
     await expect(page.getByTestId('access-token-reveal-close')).toHaveCount(0);
 
