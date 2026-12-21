@@ -91,7 +91,9 @@ class SetupResource @Inject constructor(
           "featureGroupsEnabled", if (featureGroupsEnabled) "true" else "false",
           "webhook.encryption", if (WebhookEncryptionFeature.isWebhookEncryptionEnabled) "true" else "false",
           "webhook.decryption", if (WebhookEncryptionFeature.isWebhookDecryptionEnabled) "true" else "false",
-      "system.config", if (SystemConfigApi.systemConfigEnabled) "true" else "false"
+      "system.config", if (SystemConfigApi.systemConfigEnabled) "true" else "false",
+      // the Admin UI only offers personal access tokens where the server has them
+      "personal-access-tokens", "true"
     )
   }
 

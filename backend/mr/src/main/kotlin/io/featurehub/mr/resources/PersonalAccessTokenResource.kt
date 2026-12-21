@@ -14,6 +14,7 @@ import io.featurehub.mr.model.CreatedPersonalAccessToken
 import io.featurehub.mr.model.CurrentPersonalAccessToken
 import io.featurehub.mr.model.PersonAccessTokensResult
 import io.featurehub.mr.model.PersonalAccessToken
+import io.featurehub.mr.model.PersonalAccessTokenAvailability
 import io.featurehub.mr.model.PersonalAccessTokenScopeInfo
 import jakarta.inject.Inject
 import jakarta.ws.rs.BadRequestException
@@ -180,6 +181,11 @@ class PersonalAccessTokenResource @Inject constructor(
       PersonalAccessTokenScopeInfo().name(name).description(description).allowed(name in allowed)
     }
   }
+
+  override fun getAccessTokenAvailability(securityContext: SecurityContext): PersonalAccessTokenAvailability =
+    PersonalAccessTokenAvailability()
+      .enabled(personalAccessTokenApi.isEnabledHere())
+      .inAnyGroup(personalAccessTokenApi.isInAnyGroup(authManager.who(securityContext)))
 
   /** a second line of defence: these operations are marked SessionOnly, so a token never gets this far */
   private fun requireSession(securityContext: SecurityContext) {

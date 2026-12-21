@@ -8,6 +8,7 @@ import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/version.dart';
 import 'package:open_admin_app/widget_creator.dart';
 import 'package:open_admin_app/widgets/common/fh_person_avatar.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/dynamic-theme/fh_dynamic_theme.dart';
 import 'package:open_admin_app/widgets/stepper/stepper_container.dart';
 
@@ -86,10 +87,7 @@ class FHappBar extends StatelessWidget {
                   excluding: true, // prevent tabbing to the app bar
                   child: Row(
                     children: [
-                      Tooltip(
-                          message: "${person.name} \n"
-                              "${person.email}",
-                          child: PersonAvatar(person: person)),
+                      _ProfileMenu(mrBloc: mrBloc, person: person),
                       if (isWide)
                         const SizedBox(
                           width: 32.0,
@@ -132,6 +130,37 @@ class FHappBar extends StatelessWidget {
             })
       ],
     );
+  }
+}
+
+/// The signed-in person, with a menu of the pages about themselves where the server has any.
+class _ProfileMenu extends StatelessWidget {
+  final ManagementRepositoryClientBloc mrBloc;
+  final Person person;
+
+  const _ProfileMenu({required this.mrBloc, required this.person});
+
+  @override
+  Widget build(BuildContext context) {
+    final who = "${person.name} \n${person.email}";
+    final avatar = PersonAvatar(person: person);
+    if (!mrBloc.identityProviders.accessTokensSupported) {
+      return Tooltip(message: who, child: avatar);
+    }
+    return FHTestId('profile-menu',
+        child: PopupMenuButton<String>(
+          tooltip: who,
+          offset: const Offset(0, kToolbarHeight),
+          onSelected: (route) =>
+              ManagementRepositoryClientBloc.router.navigateTo(route),
+          itemBuilder: (context) => [
+            PopupMenuItem(
+                value: '/access-tokens',
+                child: FHTestId('profile-menu-access-tokens',
+                    child: Text(AppLocalizations.of(context)!.accessTokens))),
+          ],
+          child: avatar,
+        ));
   }
 }
 

@@ -358,6 +358,8 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
     return enabled
   }
 
+  override fun isEnabledHere(): Boolean = isEnabled(conversions.organizationId())
+
   override fun isInAnyGroup(personId: UUID): Boolean = inAnyGroup(personId, conversions.organizationId())
 
   override fun allowedScopes(organisationId: UUID?): Set<String> {

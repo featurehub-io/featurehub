@@ -216,6 +216,13 @@ class _SiteAdminOptionsWidget extends StatelessWidget {
                 iconData: Icons.api_outlined,
                 path: '/admin-service-accounts',
                 params: {}),
+            if (client.identityProviders.accessTokensSupported)
+              FHMenuItem(
+                  name: l10n.accessTokens,
+                  permissionType: PermissionType.superadmin,
+                  iconData: Icons.vpn_key_outlined,
+                  path: '/organization-access-tokens',
+                  params: {}),
             if (client.identityProviders.systemConfigEnabled)
               FHMenuItem(
                   name: l10n.systemConfig,
