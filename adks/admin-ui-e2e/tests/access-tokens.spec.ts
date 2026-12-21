@@ -64,9 +64,10 @@ const forButtons = 3;
 /** Checks each of [texts] can be read, by its contrast with what is behind it. */
 async function expectReadable(page: Page, texts: Record<string, Locator>, least = forText) {
   for (const [what, text] of Object.entries(texts)) {
-    // polled, as the theme fades from one to the other and dialogs fade in
-    await expect.poll(() => contrastOf(page, text.first()), { message: `${what} can be read` })
-      .toBeGreaterThanOrEqual(least);
+    // tried again until it is, as the theme fades from one to the other and dialogs fade in
+    await expect(async () => {
+      expect(await contrastOf(page, text.first()), `${what} can be read`).toBeGreaterThanOrEqual(least);
+    }).toPass({ timeout: 10_000 });
   }
 }
 

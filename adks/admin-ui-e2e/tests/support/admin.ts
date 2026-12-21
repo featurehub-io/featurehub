@@ -166,15 +166,18 @@ export async function closeMenu(page: Page) {
  *
  * A control holds more than one piece of text (a field's label, value and help, a tile's title and description) and
  * decorations (borders, a checkbox), so each piece is measured on its own and the weakest is returned: a faint piece
- * can't pass on the strength of another. A piece is a line of text (rows with something on them) split where there
- * is a wide gap across it. Borders and rules (long straight runs), lines under 5 pixels high and slivers at the box's
- * left or right edge (rounded corners) aren't text, and are left out.
+ * can't pass on the strength of another. A piece is a word: a line of text (rows with something on them) split at its
+ * spaces. Borders and rules (long straight runs, and the corners joined onto them), lines under 5 pixels high and
+ * slivers at the box's left or right edge (a filled button's corners) aren't text, and are left out.
+ *
+ * It is an error if that leaves no text, rather than a measurement of nothing. Where the text may not be drawn yet, wait
+ * with expect(...).toPass: expect.poll gives up when its function throws.
  */
 export async function contrastOf(page: Page, text: Locator): Promise<number> {
   const clip = await text.boundingBox();
   expect(clip, 'the text has a place on the page').not.toBeNull();
   const png = (await page.screenshot({ clip: clip! })).toString('base64');
-  return page.evaluate(async (base64) => {
+  const weakest = await page.evaluate(async (base64) => {
     const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
     const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
     const { width, height } = image;
@@ -211,6 +214,19 @@ export async function contrastOf(page: Page, text: Locator): Promise<number> {
     };
     for (let y = 0; y < height; y++) straight(width, (x) => y * width + x, 40);
     for (let x = 0; x < width; x++) straight(height, (y) => y * width + x, 28);
+    // and so is whatever is joined onto one: the curve of a rounded corner
+    const joined: number[] = [];
+    border.forEach((is, at) => { if (is) joined.push(at); });
+    while (joined.length > 0) {
+      const at = joined.pop()!;
+      for (let y = Math.max(0, Math.floor(at / width) - 1); y <= Math.min(height - 1, Math.floor(at / width) + 1); y++) {
+        for (let x = Math.max(0, (at % width) - 1); x <= Math.min(width - 1, (at % width) + 1); x++) {
+          if (border[y * width + x] || !marked(x, y)) continue;
+          border[y * width + x] = 1;
+          joined.push(y * width + x);
+        }
+      }
+    }
     const used = (x: number, y: number) => !border[y * width + x] && marked(x, y);
 
     const runs = (length: number, has: (i: number) => boolean, gap: number) => {
@@ -233,15 +249,23 @@ export async function contrastOf(page: Page, text: Locator): Promise<number> {
       for (const [left, right] of runs(width, inLine, 12)) {
         // a sliver at the box's edge is the curve of a rounded corner or the end of a border, not text
         if (right - left < 8 && (left <= 2 || right >= width - 3)) continue;
-        let best = 1;
-        for (let y = top; y <= bottom; y++) {
-          for (let x = left; x <= right; x++) if (used(x, y)) best = Math.max(best, ratio(lum[y * width + x]));
+        // a space is about a quarter of the text's size, and the gaps between letters are well under that
+        const space = Math.max(2, Math.round((bottom - top + 1) * 0.2));
+        for (const [start, end] of runs(right - left + 1, (x) => inLine(left + x), space)) {
+          let best = 1;
+          for (let y = top; y <= bottom; y++) {
+            for (let x = left + start; x <= left + end; x++) {
+              if (used(x, y)) best = Math.max(best, ratio(lum[y * width + x]));
+            }
+          }
+          weakest = Math.min(weakest, best);
         }
-        weakest = Math.min(weakest, best);
       }
     }
-    return weakest === Infinity ? 1 : weakest;
+    return weakest === Infinity ? null : weakest;
   }, png);
+  if (weakest === null) throw new Error(`no text to measure in ${text}`);
+  return weakest;
 }
 
 /**

@@ -44,3 +44,15 @@ test('a rounded border\'s corners are not taken for faint text', async ({ page }
     <div style="display: inline-block; border: 1px solid #6a6a80; border-radius: 10px; padding: 6px 14px; color: #ffffff">
       Features</div>`)).toBeGreaterThan(10);
 });
+
+test('a faint word beside a clear one on the same line is faint', async ({ page }) => {
+  expect(await measure(page, `
+    <div style="color: #ffffff"><span style="color: #3a3a48">chago</span> laptop</div>`)).toBeLessThan(2);
+  expect(await measure(page, `
+    <div style="color: #ffffff">kwong <span style="color: #3a3a48">pastry</span></div>`)).toBeLessThan(2);
+});
+
+test('a box with no text in it is an error, not faint text', async ({ page }) => {
+  await expect(measure(page, '<div style="height: 22px"></div>')).rejects.toThrow('no text');
+  await expect(measure(page, '<div style="height: 40px; border: 1px solid #ffffff"></div>')).rejects.toThrow('no text');
+});
