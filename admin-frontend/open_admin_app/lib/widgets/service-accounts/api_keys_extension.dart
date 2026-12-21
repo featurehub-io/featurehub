@@ -29,8 +29,12 @@ abstract class ApiKeysExtension {
     Environment environment,
   );
 
-  /// Shown under a service account's environment when it is expanded, or null if it can't be.
-  Widget? rowDetail(
+  /// Whether a service account's environment can be expanded to show [rowDetail]. Asked for every row each time the
+  /// screen is built, so it should be quick.
+  bool hasRowDetail(ServiceAccount serviceAccount, Environment environment);
+
+  /// Shown under a service account's environment when it is expanded. Only asked for while it is.
+  Widget rowDetail(
     BuildContext context,
     ServiceAccount serviceAccount,
     Environment environment,

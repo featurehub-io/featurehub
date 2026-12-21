@@ -148,7 +148,8 @@ class ManagementRepositoryFeature : Feature {
         bind(PortfolioRolloutStrategyResource::class.java).to(PortfolioRolloutStrategyServiceDelegate::class.java).`in`(
           Singleton::class.java
         )
-        bind(NoApiKeysScreenConfig::class.java).to(ApiKeysScreenConfig::class.java).`in`(Singleton::class.java)
+        // ranked below the one a host may bind
+        bind(NoApiKeysScreenConfig::class.java).to(ApiKeysScreenConfig::class.java).`in`(Singleton::class.java).ranked(-1)
         bind(ServiceAccountResource::class.java).to(ServiceAccountServiceDelegate::class.java).`in`(
           Singleton::class.java
         )
