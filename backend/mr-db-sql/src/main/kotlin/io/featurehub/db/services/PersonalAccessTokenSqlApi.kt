@@ -173,7 +173,13 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
       throw PersonalAccessTokenApi.PasswordResetPendingException()
     }
 
-    // the time once the lock is held, as waiting for it may have taken a while
+    // read with the organisation's row locked, as the owner's is: a revocation of the whole organisation changes the
+    // epoch under that lock, so it either sees this token or this token has the new epoch. The locks are always taken
+    // owner first, then organisation, so anything else that takes both must take them in that order too
+    val currentOrgEpoch = QDbOrganization().select(QDbOrganization.Alias.revocationEpoch).id.eq(org.id).forUpdate()
+      .findSingleAttribute<Long>() ?: 0L
+
+    // the time once both locks are held, as waiting for either may have taken a while
     val now = clock.instant()
     if (!expires.isAfter(now)) {
       throw PersonalAccessTokenApi.InvalidExpiryException("a token must expire in the future")
@@ -191,11 +197,6 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
     if (active.size >= max) {
       throw PersonalAccessTokenApi.TooManyTokensException(max)
     }
-
-    // read with the organisation's row locked, as the owner's is: a revocation of the whole organisation changes the
-    // epoch under that lock, so it either sees this token or this token has the new epoch
-    val currentOrgEpoch = QDbOrganization().select(QDbOrganization.Alias.revocationEpoch).id.eq(org.id).forUpdate()
-      .findSingleAttribute<Long>() ?: 0L
 
     val dbToken = DbPersonalAccessToken().apply {
       id = UUID.randomUUID()

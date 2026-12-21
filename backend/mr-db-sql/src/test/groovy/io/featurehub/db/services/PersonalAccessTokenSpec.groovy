@@ -98,11 +98,39 @@ class PersonalAccessTokenSpec extends Base2Spec {
 
   def "the organisation's row is locked while its epoch is read for a new token"() {
     when:
+      List<String> sql
       LoggedSql.start()
-      api.create(superuser, "char-siu", ['read'], null)
-      def sql = LoggedSql.stop()
+      try {
+        api.create(superuser, "char-siu", ['read'], null)
+      } finally {
+        sql = LoggedSql.stop()
+      }
     then:
       sql.any { it.contains('revocation_epoch') && it.contains('from fh_organization') && it.contains('for update') }
+  }
+
+  def "the expiry is checked against the time once the organisation's lock is held too, as that wait may be long"() {
+    given: "a clock that leaves a mark in the SQL log each time it is read"
+      api.clock = new Clock() {
+        java.time.ZoneId getZone() { ZoneOffset.UTC }
+        Clock withZone(java.time.ZoneId zone) { this }
+        Instant instant() {
+          db.sqlQuery("select 1 as clock_read").findOne()
+          now
+        }
+      }
+    when:
+      List<String> sql
+      LoggedSql.start()
+      try {
+        api.create(superuser, "keep silent", ['read'], now.plus(Duration.ofDays(1)))
+      } finally {
+        sql = LoggedSql.stop()
+      }
+      def orgLock = sql.findIndexOf { it.contains('from fh_organization') && it.contains('for update') }
+    then: "the last read of the time, which the expiry is checked against, comes after the lock"
+      orgLock >= 0
+      sql.findLastIndexOf { it.contains('clock_read') } > orgLock
   }
 
   def "the value is never listed"() {
