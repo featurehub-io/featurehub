@@ -178,6 +178,33 @@ test('someone sees only the keys of the environments they can read', async ({ pa
   }
 });
 
+test('someone who can read no environment sees no keys, whichever way the server is asked', async ({ page, baseURL }) => {
+  const group = await mr.createGroup(seeded.portfolio.id, `Omu and Co no roles ${uniqueSuffix()}`);
+  const person = await mr.createPerson(`Orm no roles ${uniqueSuffix()}`, [group.id]);
+
+  const asPerson = await MrApi.connectAs(baseURL!, person);
+  try {
+    for (const operation of ['api-keys', 'service-account']) {
+      for (const application of ['', `&applicationId=${seeded.application.id}`]) {
+        const response = await asPerson.send('GET',
+          `/portfolio/${seeded.portfolio.id}/${operation}?includePermissions=true&includeSdkUrls=true${application}`);
+        expect(response.status()).toBe(200);
+        const body = await response.text();
+        expect(body).toContain(seeded.serviceAccount.name);
+        expect(body, `${operation}${application}`).not.toMatch(/sdkUrl(Client|Server)Eval":"/);
+      }
+    }
+  } finally {
+    await asPerson.dispose();
+  }
+
+  // the page still opens for them
+  await signIn(page, person);
+  await menuOption(page, 'apiKeys').click();
+  await idle(page);
+  await expect(page.getByRole('button', { name: 'API Keys Documentation' })).toBeVisible();
+});
+
 test('someone outside the portfolio is refused its service accounts', async ({ baseURL }) => {
   const other = await mr.seedApplicationWithServiceAccount();
   const group = await mr.createGroup(other.portfolio.id, `Fwend ${uniqueSuffix()}`);
