@@ -11,7 +11,7 @@ import java.io.File
 object PrecompressedAssets {
   data class Variant(val file: File, val encoding: String)
 
-  // in order of preference
+  // in the order we prefer them, when the client has no preference
   private val encodings = listOf("br" to ".br", "gzip" to ".gz")
 
   /**
@@ -22,21 +22,21 @@ object PrecompressedAssets {
     return !isPrecompressedFile(resource) && encodings.any { (_, suffix) -> variantFile(resource, suffix) != null }
   }
 
+  /**
+   * The copy in the encoding the client gives the highest q value, or null if there is none it accepts. An accepted
+   * copy is sent even when the client would rather have the file uncompressed (identity).
+   */
   fun select(resource: File, acceptEncoding: String?): Variant? {
     if (acceptEncoding.isNullOrBlank() || isPrecompressedFile(resource)) {
       return null
     }
 
-    for ((encoding, suffix) in encodings) {
-      if (acceptsEncoding(acceptEncoding, encoding)) {
-        val file = variantFile(resource, suffix)
-        if (file != null) {
-          return Variant(file, encoding)
-        }
-      }
-    }
-
-    return null
+    // the sort is stable, so encodings the client likes equally stay in our order
+    return encodings
+      .map { (encoding, suffix) -> Triple(encoding, suffix, quality(acceptEncoding, encoding)) }
+      .filter { (_, _, quality) -> quality > 0 }
+      .sortedByDescending { (_, _, quality) -> quality }
+      .firstNotNullOfOrNull { (encoding, suffix, _) -> variantFile(resource, suffix)?.let { Variant(it, encoding) } }
   }
 
   /**
@@ -53,16 +53,18 @@ object PrecompressedAssets {
     return encodings.any { (_, suffix) -> resource.name.endsWith(suffix) }
   }
 
+  fun acceptsEncoding(acceptEncoding: String?, encoding: String): Boolean = quality(acceptEncoding, encoding) > 0
+
   /**
-   * RFC 9110 Accept-Encoding: an explicitly listed coding wins, otherwise "*" applies, otherwise not acceptable.
-   * A q value of 0 means "not acceptable". x-gzip is treated as an alias of gzip.
+   * The q value of an encoding, 0 meaning "not acceptable". RFC 9110 Accept-Encoding: an explicitly listed coding wins,
+   * otherwise "*" applies, otherwise not acceptable. x-gzip is treated as an alias of gzip.
    */
-  fun acceptsEncoding(acceptEncoding: String?, encoding: String): Boolean {
+  private fun quality(acceptEncoding: String?, encoding: String): Double {
     if (acceptEncoding.isNullOrBlank()) {
-      return false
+      return 0.0
     }
 
-    var wildcard: Boolean? = null
+    var wildcard: Double? = null
 
     for (part in acceptEncoding.split(',')) {
       val pieces = part.split(';')
@@ -81,14 +83,14 @@ object PrecompressedAssets {
         ?.substring(2)?.trim()?.toDoubleOrNull() ?: 1.0
 
       if (name == encoding) {
-        return q > 0
+        return q
       }
 
       if (name == "*") {
-        wildcard = q > 0
+        wildcard = q
       }
     }
 
-    return wildcard ?: false
+    return wildcard ?: 0.0
   }
 }

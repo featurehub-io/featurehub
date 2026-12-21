@@ -81,6 +81,16 @@ class AdminAppStaticHttpHandlerSpec extends Specification {
       conn.inputStream.text == js
   }
 
+  def "a compressed copy asked for by its own name is sent as the file it is"() {
+    when:
+      def conn = get("/main-ormkorn.js.gz", "gzip")
+    then:
+      conn.responseCode == 200
+      conn.getHeaderField("Content-Encoding") == null
+      conn.getHeaderField("Vary") == null
+      conn.inputStream.bytes == new File(webDir, "main-ormkorn.js.gz").bytes
+  }
+
   def "assets with no precompressed copy are served unchanged"() {
     when:
       def conn = get("/kwong-pastry.css", "gzip")
