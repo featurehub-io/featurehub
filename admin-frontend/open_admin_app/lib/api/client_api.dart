@@ -550,7 +550,13 @@ class ManagementRepositoryClientBloc implements Bloc {
     organization = o;
   }
 
+  int _session = 0;
+
+  /// changes whenever someone signs in or out, so work started for one session can tell it has ended
+  int get session => _session;
+
   void setBearerToken(String? token) {
+    _session++;
     _client.setAuthentication('bearerAuth', OAuth(accessToken: token));
 
     if (token == null) {

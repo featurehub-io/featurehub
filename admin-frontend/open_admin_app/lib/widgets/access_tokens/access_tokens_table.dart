@@ -29,6 +29,10 @@ class AccessTokensTable extends StatelessWidget {
       scrollDirection: Axis.horizontal,
       child: SelectionArea(
         child: DataTable(
+          columnSpacing: 24.0,
+          // as tall as a wrapped name or list of scopes needs
+          dataRowMinHeight: kMinInteractiveDimension,
+          dataRowMaxHeight: double.infinity,
           columns: [
             for (final title in [
               l10n.tokenNameLabel,
@@ -53,17 +57,19 @@ class AccessTokensTable extends StatelessWidget {
     final works =
         token.whenRevoked == null && token.whenExpires.isAfter(now);
     return DataRow(key: ValueKey(token.id), cells: [
-      DataCell(Text(token.name)),
-      DataCell(Text(token.scopes.join(', '))),
+      DataCell(_wrapped(token.name, 200)),
+      DataCell(_wrapped(token.scopes.join(', '), 200)),
       DataCell(Text(token.hint)),
       DataCell(Text(_local(token.whenCreated))),
       DataCell(_expiry(context, l10n, token, now)),
-      DataCell(Text(token.whenLastUsed == null
-          ? l10n.tokenNeverUsed
-          : [
-              _local(token.whenLastUsed!),
-              if (token.lastUsedIp != null) token.lastUsedIp!
-            ].join(' - '))),
+      DataCell(_wrapped(
+          token.whenLastUsed == null
+              ? l10n.tokenNeverUsed
+              : [
+                  _local(token.whenLastUsed!),
+                  if (token.lastUsedIp != null) token.lastUsedIp!
+                ].join('\n'),
+          130)),
       DataCell(works
           ? FHTestId('access-token-revoke-${token.name}',
               child: FHIconButton(
@@ -73,6 +79,12 @@ class AccessTokensTable extends StatelessWidget {
           : const SizedBox.shrink()),
     ]);
   }
+
+  /// text that goes onto more lines rather than pushing the revoke button out of the window
+  Widget _wrapped(String text, double width) => Container(
+      constraints: BoxConstraints(maxWidth: width),
+      padding: const EdgeInsets.symmetric(vertical: 8.0),
+      child: Text(text));
 
   Widget _expiry(BuildContext context, AppLocalizations l10n,
       PersonalAccessToken token, DateTime now) {

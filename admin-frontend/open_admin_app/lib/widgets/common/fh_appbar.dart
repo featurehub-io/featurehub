@@ -83,47 +83,50 @@ class FHappBar extends StatelessWidget {
               if (snapshot.hasData && mrBloc.isLoggedIn) {
                 final person = snapshot.data!;
                 var light = Theme.of(context).brightness == Brightness.light;
-                return ExcludeFocus(
-                  excluding: true, // prevent tabbing to the app bar
-                  child: Row(
-                    children: [
-                      _ProfileMenu(mrBloc: mrBloc, person: person),
-                      if (isWide)
-                        const SizedBox(
-                          width: 32.0,
-                        ),
-                      widgetCreator.externalDocsLinksWidget(),
-                      if (isWide)
-                        const SizedBox(
-                          width: 16.0,
-                        ),
-                      _LanguageDropdown(),
-                      IconButton(
-                          // splashRadius: 20,
-                          tooltip: light
-                              ? AppLocalizations.of(context)!.darkMode
-                              : AppLocalizations.of(context)!.lightMode,
-                          color: Theme.of(context).colorScheme.primary,
-                          icon: Icon(light
-                              ? Icons.dark_mode_outlined
-                              : Icons.light_mode_outlined),
-                          onPressed: () {
-                            DynamicTheme.of(context).setBrightness(
-                                light ? Brightness.dark : Brightness.light);
-                          }),
-                      StepperRocketButton(mrBloc: mrBloc),
-                      IconButton(
-                          onPressed: () async {
-                            await mrBloc.logout();
-                            ManagementRepositoryClientBloc.router
-                                .navigateTo('/');
-                          },
-                          color: Theme.of(context).colorScheme.primary,
-                          icon: const Icon(Icons.exit_to_app),
-                          tooltip: AppLocalizations.of(context)!.signOut),
-                    ],
-                  ),
-                );
+                return Row(children: [
+                  // the only way to the person's own pages, so it can't be left out of tabbing like the rest
+                  _ProfileMenu(mrBloc: mrBloc, person: person),
+                  ExcludeFocus(
+                    excluding: true, // prevent tabbing to the app bar
+                    child: Row(
+                      children: [
+                        if (isWide)
+                          const SizedBox(
+                            width: 32.0,
+                          ),
+                        widgetCreator.externalDocsLinksWidget(),
+                        if (isWide)
+                          const SizedBox(
+                            width: 16.0,
+                          ),
+                        _LanguageDropdown(),
+                        IconButton(
+                            // splashRadius: 20,
+                            tooltip: light
+                                ? AppLocalizations.of(context)!.darkMode
+                                : AppLocalizations.of(context)!.lightMode,
+                            color: Theme.of(context).colorScheme.primary,
+                            icon: Icon(light
+                                ? Icons.dark_mode_outlined
+                                : Icons.light_mode_outlined),
+                            onPressed: () {
+                              DynamicTheme.of(context).setBrightness(
+                                  light ? Brightness.dark : Brightness.light);
+                            }),
+                        StepperRocketButton(mrBloc: mrBloc),
+                        IconButton(
+                            onPressed: () async {
+                              await mrBloc.logout();
+                              ManagementRepositoryClientBloc.router
+                                  .navigateTo('/');
+                            },
+                            color: Theme.of(context).colorScheme.primary,
+                            icon: const Icon(Icons.exit_to_app),
+                            tooltip: AppLocalizations.of(context)!.signOut),
+                      ],
+                    ),
+                  )
+                ]);
               } else {
                 return const SizedBox.shrink();
               }

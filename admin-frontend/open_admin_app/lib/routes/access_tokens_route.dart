@@ -5,6 +5,7 @@ import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/access_tokens/access_tokens_bloc.dart';
 import 'package:open_admin_app/widgets/access_tokens/access_tokens_table.dart';
 import 'package:open_admin_app/widgets/access_tokens/create_access_token_dialog.dart';
+import 'package:open_admin_app/widgets/access_tokens/labelled_checkbox.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_header.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
@@ -63,14 +64,11 @@ class AccessTokensRoute extends StatelessWidget {
                     CreateAccessTokenDialog(bloc: bloc, scopes: found.scopes)),
               )),
         const SizedBox(height: 16.0),
-        Row(mainAxisSize: MainAxisSize.min, children: [
-          FHTestId('access-tokens-show-ended',
-              child: Checkbox(
-                  value: found.includesEnded,
-                  semanticLabel: l10n.showEndedTokens,
-                  onChanged: (show) => bloc.showEnded(show ?? false))),
-          Text(l10n.showEndedTokens),
-        ]),
+        LabelledCheckbox(
+            testId: 'access-tokens-show-ended',
+            label: l10n.showEndedTokens,
+            value: found.includesEnded,
+            onChanged: bloc.showEnded),
         const SizedBox(height: 8.0),
         if (found.tokens.isEmpty)
           Text(l10n.noAccessTokens)

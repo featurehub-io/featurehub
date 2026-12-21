@@ -25,6 +25,9 @@ class _Client implements ManagementRepositoryClientBloc {
   final ApiClient apiClient = ApiClient(basePath: 'https://omuandco.example');
 
   @override
+  int session = 1;
+
+  @override
   void addOverlay(WidgetBuilder builder) => overlay.value = builder;
 
   @override
@@ -69,6 +72,7 @@ class _Api implements PersonalAccessTokenServiceApi {
   final created = <CreatePersonalAccessToken>[];
   final calls = <String>[];
   Completer<List<PersonalAccessToken>>? slowList;
+  Completer<void>? slowCreate;
 
   @override
   Future<List<PersonalAccessToken>> listOwnAccessTokens(
@@ -107,6 +111,7 @@ class _Api implements PersonalAccessTokenServiceApi {
       CreatePersonalAccessToken request,
       {options}) async {
     if (refuseCreate != null) throw refuseCreate!;
+    if (slowCreate != null) await slowCreate!.future;
     created.add(request);
     final token = _token(request.name);
     own = [...own, token];
@@ -191,7 +196,8 @@ void main() {
     api = _Api();
   });
 
-  testWidgets('a token is created, shown once with the server address, and then gone',
+  testWidgets(
+      'a token is created, shown once with the server address, and then gone',
       (tester) async {
     await _pumpOwn(tester, client, api);
 
@@ -216,7 +222,8 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.text(_value), findsOneWidget,
-        reason: 'a stray Escape would lose a value that can not be shown again');
+        reason:
+            'a stray Escape would lose a value that can not be shown again');
 
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
@@ -224,7 +231,8 @@ void main() {
     expect(find.text('fiona laptop'), findsOneWidget);
   });
 
-  testWidgets('when the server refuses, the dialog stays with the reason and what was typed',
+  testWidgets(
+      'when the server refuses, the dialog stays with the reason and what was typed',
       (tester) async {
     api.refuseCreate =
         ApiException(409, 'an active token with this name already exists');
@@ -246,7 +254,42 @@ void main() {
     expect(find.text(_value), findsOneWidget);
   });
 
-  testWidgets('a token needs a name', (tester) async {
+  Future<void> startCreating(WidgetTester tester) async {
+    api.slowCreate = Completer();
+    await _pumpOwn(tester, client, api);
+    await tester.tap(find.text('Create access token'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), 'abu chicken kwong');
+    await tester.tap(find.text('Create'));
+    await tester.pump();
+  }
+
+  testWidgets(
+      'a token made after its dialog was cancelled is still shown, as it is the only chance to see it',
+      (tester) async {
+    await startCreating(tester);
+    client.removeOverlay();
+    await tester.pumpAndSettle();
+    api.slowCreate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text(_value), findsOneWidget);
+  });
+
+  testWidgets(
+      'a token made for a session that has since signed out is never shown',
+      (tester) async {
+    await startCreating(tester);
+    client.session++;
+    client.removeOverlay();
+    api.slowCreate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text(_value), findsNothing);
+    expect(client.overlay.value, isNull);
+    expect(client.errors, isEmpty);
+  });
+
+  testWidgets('a token needs a name, and the error goes once it has one',
+      (tester) async {
     await _pumpOwn(tester, client, api);
     await tester.tap(find.text('Create access token'));
     await tester.pumpAndSettle();
@@ -255,15 +298,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Give the token a name'), findsOneWidget);
     expect(api.created, isEmpty);
+
+    await tester.enterText(find.byType(TextFormField), 'always wonder');
+    await tester.pumpAndSettle();
+    expect(find.text('Give the token a name'), findsNothing,
+        reason: 'it has a name now, so the error must not wait for Create');
   });
 
-  testWidgets('a scope the organisation does not allow is shown, and can not be chosen',
+  testWidgets(
+      'a scope the organisation does not allow is shown, and can not be chosen',
       (tester) async {
     await _pumpOwn(tester, client, api);
     await tester.tap(find.text('Create access token'));
     await tester.pumpAndSettle();
     expect(
-        tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Full')).onSelected,
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Full'))
+            .onSelected,
         isNull);
     final full = tester.widget<CheckboxListTile>(
         find.widgetWithText(CheckboxListTile, 'full'));
@@ -271,7 +322,8 @@ void main() {
     expect(full.value, isFalse);
   });
 
-  testWidgets('no create button while tokens are turned off, but they can still be revoked',
+  testWidgets(
+      'no create button while tokens are turned off, but they can still be revoked',
       (tester) async {
     api.enabled = false;
     await _pumpOwn(tester, client, api);
@@ -303,10 +355,12 @@ void main() {
     expect(client.overlay.value, isNull);
   });
 
-  testWidgets('expired and revoked tokens are shown on request, with nothing to revoke',
+  testWidgets(
+      'expired and revoked tokens are shown on request, with nothing to revoke',
       (tester) async {
     api.own = [
-      _token('uni', expiresIn: const Duration(days: 3), lastUsed: DateTime.now()),
+      _token('uni',
+          expiresIn: const Duration(days: 3), lastUsed: DateTime.now()),
       _token('tofu', revoked: DateTime.now()),
     ];
     await _pumpOwn(tester, client, api);
@@ -314,7 +368,7 @@ void main() {
     expect(find.byIcon(Icons.warning_amber_outlined), findsOneWidget);
     expect(find.textContaining('203.0.113.9'), findsOneWidget);
 
-    await tester.tap(find.byType(Checkbox));
+    await tester.tap(find.text('Show expired and revoked tokens'));
     await tester.pumpAndSettle();
     expect(find.text('tofu'), findsOneWidget);
     expect(find.textContaining('Revoked '), findsOneWidget);
@@ -331,7 +385,8 @@ void main() {
     expect(find.text('chago'), findsOneWidget);
   });
 
-  test('a slow answer to an earlier question does not replace the latest one', () async {
+  test('a slow answer to an earlier question does not replace the latest one',
+      () async {
     final bloc = AccessTokensBloc(client, api: api);
     final seen = <AccessTokens>[];
     bloc.tokens.listen(seen.add);
@@ -347,7 +402,8 @@ void main() {
     bloc.dispose();
   });
 
-  testWidgets("a superuser revokes one or all of someone's tokens", (tester) async {
+  testWidgets("a superuser revokes one or all of someone's tokens",
+      (tester) async {
     await _pump(
         tester,
         client,
@@ -369,16 +425,20 @@ void main() {
     await tester.tap(find.text('Revoke'));
     await tester.pumpAndSettle();
     expect(api.calls, contains('revoke all orm'));
-    expect(find.text('This person has no active access tokens.'), findsOneWidget);
+    expect(
+        find.text('This person has no active access tokens.'), findsOneWidget);
   });
 
-  testWidgets('the organisation page goes back a page when its last person has no tokens left',
+  testWidgets(
+      'the organisation page goes back a page when its last person has no tokens left',
       (tester) async {
     api.people = [
       for (var i = 0; i < OrganizationAccessTokensBloc.pageSize + 1; i++)
         PersonAccessTokens(
             person: AccessTokenOwner(
-                id: 'person-$i', name: 'Fwend $i', email: 'fwend$i@isaan.example'),
+                id: 'person-$i',
+                name: 'Fwend $i',
+                email: 'fwend$i@isaan.example'),
             tokens: [_token('token-$i')])
     ];
     await _pump(
@@ -388,6 +448,13 @@ void main() {
             creator: (_, __) => OrganizationAccessTokensBloc(client, api: api),
             child: const OrganizationAccessTokensRoute()));
     expect(find.text('Fwend 0 (fwend0@isaan.example)'), findsOneWidget);
+    await tester.tap(find.text('Only those expiring within 30 days'));
+    await tester.pumpAndSettle();
+    expect(api.calls, contains('organisation page=0 within=30'));
+    await tester.tap(find.text('Only those expiring within 30 days'));
+    await tester.pumpAndSettle();
+    expect(api.calls.last, 'organisation page=0 within=null');
+
     await tester.ensureVisible(find.byTooltip('Next page'));
     await tester.tap(find.byTooltip('Next page'));
     await tester.pumpAndSettle();
