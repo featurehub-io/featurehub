@@ -18,7 +18,11 @@ You need to be in at least one group to create a token, and each of your active 
 
 == Scopes
 
-Give a token only the scopes its job needs. *Read only*, *Features* and *Full* are ready-made choices, or tick your own.
+Give a token only the scopes its job needs. When you create one, choose what kind it is:
+
+* *Read only*: the token can only read.
+* *Limited*: tick the scopes it needs. It starts with `features` and `feature-values`.
+* *Full*: the token can do everything you can.
 
 [cols="1,3"]
 |===

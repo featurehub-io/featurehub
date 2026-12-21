@@ -10,6 +10,7 @@ import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/routes/access_tokens_route.dart';
 import 'package:open_admin_app/routes/organization_access_tokens_route.dart';
 import 'package:open_admin_app/widgets/access_tokens/access_tokens_bloc.dart';
+import 'package:open_admin_app/widgets/access_tokens/create_access_token_dialog.dart';
 import 'package:open_admin_app/widgets/access_tokens/organization_access_tokens_bloc.dart';
 import 'package:open_admin_app/widgets/access_tokens/person_access_tokens_widget.dart';
 import 'package:openapi_dart_common/openapi.dart';
@@ -67,6 +68,7 @@ class _Api implements PersonalAccessTokenServiceApi {
   List<PersonAccessTokens> people = [];
   bool enabled = true;
   bool inAnyGroup = true;
+  Set<String> refusedScopes = {'full'};
   ApiException? refuseCreate;
   Object? failList;
   final created = <CreatePersonalAccessToken>[];
@@ -103,7 +105,9 @@ class _Api implements PersonalAccessTokenServiceApi {
       [
         for (final name in ['read', 'feature-values', 'features', 'full'])
           PersonalAccessTokenScopeInfo(
-              name: name, description: 'about $name', allowed: name != 'full')
+              name: name,
+              description: 'about $name',
+              allowed: !refusedScopes.contains(name))
       ];
 
   @override
@@ -204,7 +208,7 @@ void main() {
     await tester.tap(find.text('Create access token'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField), '  fiona laptop ');
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Features'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Limited'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Create'));
     await tester.pumpAndSettle();
@@ -308,6 +312,7 @@ void main() {
   testWidgets(
       'a scope the organisation does not allow is shown, and can not be chosen',
       (tester) async {
+    api.refusedScopes = {'full', 'feature-values'};
     await _pumpOwn(tester, client, api);
     await tester.tap(find.text('Create access token'));
     await tester.pumpAndSettle();
@@ -316,10 +321,52 @@ void main() {
             .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Full'))
             .onSelected,
         isNull);
-    final full = tester.widget<CheckboxListTile>(
-        find.widgetWithText(CheckboxListTile, 'full'));
-    expect(full.onChanged, isNull);
-    expect(full.value, isFalse);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Limited'));
+    await tester.pumpAndSettle();
+    final refused = tester.widget<CheckboxListTile>(
+        find.widgetWithText(CheckboxListTile, 'feature-values'));
+    expect(refused.onChanged, isNull);
+    expect(refused.value, isFalse);
+  });
+
+  List<String> shownScopes(WidgetTester tester) => [
+        for (final tile in tester.widgetList<CheckboxListTile>(find.descendant(
+            of: find.byType(CreateAccessTokenDialog),
+            matching: find.byType(CheckboxListTile))))
+          (tile.title as Text).data!
+      ];
+
+  testWidgets(
+      'read only shows only read, limited every scope but full, and full them all',
+      (tester) async {
+    api.refusedScopes = {};
+    await _pumpOwn(tester, client, api);
+    await tester.tap(find.text('Create access token'));
+    await tester.pumpAndSettle();
+
+    expect(shownScopes(tester), ['read']);
+    final read = tester.widget<CheckboxListTile>(
+        find.widgetWithText(CheckboxListTile, 'read'));
+    expect(read.value, isTrue);
+    expect(read.onChanged, isNull);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Limited'));
+    await tester.pumpAndSettle();
+    expect(shownScopes(tester), ['read', 'feature-values', 'features']);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Full'));
+    await tester.pumpAndSettle();
+    expect(shownScopes(tester), ['read', 'feature-values', 'features', 'full']);
+
+    // unticking full goes back to limited, as it was
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'full'));
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Limited'))
+            .selected,
+        isTrue);
+    expect(shownScopes(tester), ['read', 'feature-values', 'features']);
   });
 
   testWidgets(
