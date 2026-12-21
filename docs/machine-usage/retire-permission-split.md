@@ -93,8 +93,10 @@ from every SDK), and someone who can retire stale flags but must not set values.
    on `CHANGE_VALUE`.
 7. Webhook and Slack messages already report `retiredUpdated`; no change.
 8. Group and service account update paths (`GroupSqlApi.resetEnvironmentAcl`, `ServiceAccountSqlApi`
-   `convertPermissionsToString`) already persist whatever the enum holds. Confirm the check that a person can only
-   grant roles they hold treats `RETIRE` like the rest.
+   `convertPermissionsToString`) already persist whatever the enum holds. Nothing checks role by role that a person
+   only grants roles they hold: both are gated on being an admin (`GroupResource.updatePermissionCheck` needs a
+   portfolio admin or superuser, `ServiceAccountResource` a portfolio or organisation admin), and admins hold every
+   role. So `RETIRE` needs no new check here, only a test that someone who is not an admin can't grant it.
 
 ## Migration job
 
@@ -121,10 +123,10 @@ in one transaction, one server wins the lock). Ids used so far are 1 to 5, so th
    must not publish from inside its runnable: if the job then failed, Dacha and Edge would hold permissions that were
    rolled back. The runnable collects the changed service account ids, and they are published after that transaction
    commits (a post-commit callback on it, or `runJobs` running a job's follow-up after `tx.commit()`).
-   Recovery: a failed publish is logged with the service account ids. Confirm during implementation that Dacha
-   reloads a service account from MR when it restarts or misses it in its cache; if it does not, publishing has to be
-   retried until it succeeds, or a start-up step has to republish every service account that holds `RETIRE` until a
-   publish has succeeded.
+   Recovery: the publish is best effort. A failed one is logged with the service account ids and not retried, because
+   a Dacha or Edge entry without `RETIRE` changes nothing: Edge (`FeatureUpdate.kt`) only looks at `READ`, `LOCK`,
+   `UNLOCK` and `CHANGE_VALUE`, the job only adds `RETIRE` where `CHANGE_VALUE` already is, and
+   `TestSDKFeatureUpdateService` reads the permissions from MR's database, not from the cache.
 7. Audit: write nothing to feature history. Log the counts (groups, service accounts) at info.
 8. "All users with the existing permission": permissions belong to groups and service accounts, not people, so
    updating the groups gives every member of them the new permission. Superusers and portfolio admins need nothing.
@@ -140,7 +142,9 @@ in one transaction, one server wins the lock). Ids used so far are 1 to 5, so th
   enum values in the generated Dacha and Edge clients. Verify this with a test against the previous release's
   generated model before shipping, and if it fails, order the upgrade as Dacha and Edge first.
 - API clients that save whole permission lists (older admin UI builds, scripts, the e2e tests, any other tooling) and
-  do not know `RETIRE` will drop it on a save (see decision 8).
+  do not know `RETIRE` will drop it on a save (see decision 8). An Admin UI from before the upgrade does load: its
+  generated `RoleType.listFromJson` skips names it doesn't know instead of throwing. Cover that with a Flutter test (a
+  role list holding an unknown name), so it stays true for the next role added.
 - Other code built on these classes and APIs must be built against the branch and checked for anything that
   reconstructs permission lists or uses the role names.
 
@@ -177,14 +181,16 @@ in one transaction, one server wins the lock). Ids used so far are 1 to 5, so th
   `group.ts` pass `CHANGE_VALUE`; add scenarios for a group with `RETIRE` only and `CHANGE_VALUE` only, and check the
   test SDK still cannot retire.
 - Playwright (`adks/admin-ui-e2e`): update `group-permissions.spec.ts`, `people-permissions.spec.ts`,
-  `server-permissions.spec.ts` and `lock-permissions.spec.ts` for the new column, add the test ids
-  (`sa-permission-{environment}-RETIRE`) and update the README list.
+  `server-permissions.spec.ts` and `lock-permissions.spec.ts` for the new column. Add `'RETIRE'` to the two role
+  unions in `tests/support/mr.ts` (the environments given to `setGroupRoles`, and the service account permissions), and
+  to the `sa-permission-{environment name}-{...}` ids in `README.adoc`.
 
 ## Documentation
 
-- `docs/modules/ROOT/pages/service-accounts.adoc`, `features.adoc` (lines 44 and 63), `users.adoc`,
-  `capabilities-explained.adoc`, `troubleshooting.adoc`, `feature-groups.adoc`: they say retire needs
-  `CHANGE_VALUE`. Use ordinary example data in user facing docs.
+- In `docs/modules/ROOT/pages`, these say retiring needs `CHANGE_VALUE`: `service-accounts.adoc` (line 29),
+  `features.adoc` (line 44) and `users.adoc` (line 80). Change them, and add `RETIRE` to the permission lists in the
+  first and last. The other pages that mention `CHANGE_VALUE` (`capabilities-explained`, `troubleshooting`,
+  `feature-groups`) are about values and stay as they are. Use ordinary example data in user facing docs.
 - Release notes: what changed, that existing `CHANGE_VALUE` holders were given `RETIRE`, the upgrade steps from
   decisions 7 and 8, and how to give `RETIRE` back by hand if an old node or client removed it.
 
