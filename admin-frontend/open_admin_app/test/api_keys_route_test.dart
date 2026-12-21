@@ -81,52 +81,73 @@ class _Creator extends WidgetCreator {
       _HeaderExtension();
 }
 
+final _application =
+    Application(id: 'app-kwong', name: 'kwong pastry', version: 1);
+
+final _environments = ServiceAccountEnvironments([
+  Environment(
+      id: 'env-isaan', applicationId: 'app-kwong', name: 'isaan', version: 1)
+], [
+  ServiceAccount(id: 'sa-orm', name: 'orm', permissions: [
+    ServiceAccountPermission(
+        environmentId: 'env-isaan', permissions: [RoleType.READ])
+  ])
+]);
+
+/// shows the page with [_HeaderExtension], before the service accounts have loaded
+Future<_EnvBloc> _pumpRoute(WidgetTester tester, _StreamValley valley) async {
+  tester.view.physicalSize = const Size(2800, 1400);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+  final original = widgetCreator;
+  widgetCreator = _Creator();
+  addTearDown(() => widgetCreator = original);
+
+  final bloc = _EnvBloc(_Client(valley));
+  addTearDown(valley.applications.close);
+  addTearDown(bloc.environments.close);
+
+  await tester.pumpWidget(MaterialApp(
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    home: Scaffold(
+      body: SingleChildScrollView(
+        child: BlocProvider<ServiceAccountEnvBloc>(
+            creator: (_, __) => bloc, child: const ApiKeysRoute()),
+      ),
+    ),
+  ));
+  return bloc;
+}
+
 void main() {
   testWidgets(
       'the extension\'s header appears when the applications load after the service accounts',
       (tester) async {
-    tester.view.physicalSize = const Size(2800, 1400);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
-    final original = widgetCreator;
-    widgetCreator = _Creator();
-    addTearDown(() => widgetCreator = original);
-
     final valley = _StreamValley();
-    final bloc = _EnvBloc(_Client(valley));
-    addTearDown(valley.applications.close);
-    addTearDown(bloc.environments.close);
+    final bloc = await _pumpRoute(tester, valley);
 
-    await tester.pumpWidget(MaterialApp(
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: Scaffold(
-        body: SingleChildScrollView(
-          child: BlocProvider<ServiceAccountEnvBloc>(
-              creator: (_, __) => bloc, child: const ApiKeysRoute()),
-        ),
-      ),
-    ));
-
-    bloc.environments.add(ServiceAccountEnvironments([
-      Environment(
-          id: 'env-isaan',
-          applicationId: 'app-kwong',
-          name: 'isaan',
-          version: 1)
-    ], [
-      ServiceAccount(id: 'sa-orm', name: 'orm', permissions: [
-        ServiceAccountPermission(
-            environmentId: 'env-isaan', permissions: [RoleType.READ])
-      ])
-    ]));
+    bloc.environments.add(_environments);
     await tester.pumpAndSettle();
     expect(find.text('orm'), findsOneWidget);
     expect(find.textContaining('header'), findsNothing);
 
-    valley.applications.add(
-        [Application(id: 'app-kwong', name: 'kwong pastry', version: 1)]);
+    valley.applications.add([_application]);
     await tester.pumpAndSettle();
+    expect(find.text('header kwong pastry'), findsOneWidget);
+  });
+
+  testWidgets(
+      'the extension\'s header is in the first frame with the service accounts when the applications have loaded',
+      (tester) async {
+    final valley = _StreamValley()..applications.add([_application]);
+    final bloc = await _pumpRoute(tester, valley);
+    expect(find.text('orm'), findsNothing);
+
+    bloc.environments.add(_environments);
+    // one frame only: a second would show the header even if the first left it out
+    await tester.pump();
+    expect(find.text('orm'), findsOneWidget);
     expect(find.text('header kwong pastry'), findsOneWidget);
   });
 }
