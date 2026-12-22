@@ -114,8 +114,18 @@ class PersonResource @Inject constructor(
     } ?: throw BadRequestException()
     val servicePersonId = person.id!!.id
 
-    createPersonDetails.groupIds?.forEach { id ->
-      groupApi.addPersonsToGroup(id, listOf(servicePersonId), currentUser, Opts.empty())
+    val joined = createPersonDetails.groupIds?.count { id ->
+      groupApi.addPersonsToGroup(id, listOf(servicePersonId), currentUser, Opts.empty()) != null
+    } ?: 0
+
+    // every group it was to join was deleted after it was checked, leaving the account in no group: only a superadmin
+    // may make one of those, so archive it again (which revokes its token) rather than hand the token over
+    if (!callerIsSuperuser && joined == 0) {
+      personApi.delete(person.email!!, true)
+      throw WebApplicationException(
+        Response.status(Response.Status.BAD_REQUEST).type(MediaType.TEXT_PLAIN_TYPE)
+          .entity("an admin service account must be put in at least one group of a portfolio you administer").build()
+      )
     }
 
     // return registration url

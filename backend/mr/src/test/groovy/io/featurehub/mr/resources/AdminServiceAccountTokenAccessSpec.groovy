@@ -14,6 +14,7 @@ import io.featurehub.mr.auth.SessionToken
 import io.featurehub.mr.model.CreatePersonDetails
 import io.featurehub.mr.model.CreatePersonalAccessToken
 import io.featurehub.mr.model.CreatedPersonalAccessToken
+import io.featurehub.mr.model.Group
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.PersonId
 import io.featurehub.mr.model.PersonType
@@ -344,9 +345,57 @@ class AdminServiceAccountTokenAccessSpec extends Specification {
         .personType(PersonType.SERVICEACCOUNT).groupIds([isaanGroup]), new PersonServiceDelegate.CreatePersonHolder(), ctx)
     then:
       1 * personApi.createServicePerson('Isaan bot', isaanAdmin.id.id) >> new CreatedServicePerson(isaanBot, 'char-siu', expires)
-      1 * groupApi.addPersonsToGroup(isaanGroup, [isaanBot.id.id], isaanAdmin.id.id, _)
+      1 * groupApi.addPersonsToGroup(isaanGroup, [isaanBot.id.id], isaanAdmin.id.id, _) >> new Group()
       result.token == 'char-siu'
       result.whenTokenExpires == expires
+  }
+
+  def "a portfolio admin's account whose groups all went before it could join one is removed again, with its token"() {
+    given:
+      signedInAs(isaanAdmin)
+      def bot = new Person().id(isaanBot.id).email('isaan-bot@admin.sa.featurehub.io').personType(PersonType.SERVICEACCOUNT)
+      groupApi.groupsCurrentUserCanAddUsersTo(isaanAdmin.id.id, [isaanGroup]) >> [isaanGroup]
+    when:
+      personResource.createPerson(new CreatePersonDetails().name('Isaan bot')
+        .personType(PersonType.SERVICEACCOUNT).groupIds([isaanGroup]), new PersonServiceDelegate.CreatePersonHolder(), ctx)
+    then:
+      1 * personApi.createServicePerson('Isaan bot', isaanAdmin.id.id) >> new CreatedServicePerson(bot, 'orm')
+      // the group was deleted after it was checked
+      1 * groupApi.addPersonsToGroup(isaanGroup, [isaanBot.id.id], isaanAdmin.id.id, _) >> null
+      // archiving it revokes its token too
+      1 * personApi.delete('isaan-bot@admin.sa.featurehub.io', true) >> true
+      def e = thrown(WebApplicationException)
+      e.response.status == 400
+  }
+
+  def "a portfolio admin's account that joins one of its groups is kept, even when another went"() {
+    given:
+      signedInAs(isaanAdmin)
+      def gone = UUID.randomUUID()
+      groupApi.groupsCurrentUserCanAddUsersTo(isaanAdmin.id.id, [gone, isaanGroup]) >> [gone, isaanGroup]
+    when:
+      def result = personResource.createPerson(new CreatePersonDetails().name('Isaan bot')
+        .personType(PersonType.SERVICEACCOUNT).groupIds([gone, isaanGroup]), new PersonServiceDelegate.CreatePersonHolder(), ctx)
+    then:
+      1 * personApi.createServicePerson('Isaan bot', isaanAdmin.id.id) >> new CreatedServicePerson(isaanBot, 'lingling')
+      1 * groupApi.addPersonsToGroup(gone, [isaanBot.id.id], isaanAdmin.id.id, _) >> null
+      1 * groupApi.addPersonsToGroup(isaanGroup, [isaanBot.id.id], isaanAdmin.id.id, _) >> new Group()
+      0 * personApi.delete(*_)
+      result.token == 'lingling'
+  }
+
+  def "a superadmin's account is kept when its groups went, as a superadmin may make one in no group"() {
+    given:
+      signedInAs(superuser)
+      groupApi.groupsCurrentUserCanAddUsersTo(superuser.id.id, [isaanGroup]) >> [isaanGroup]
+    when:
+      def result = personResource.createPerson(new CreatePersonDetails().name('Ormkorn bot')
+        .personType(PersonType.SERVICEACCOUNT).groupIds([isaanGroup]), new PersonServiceDelegate.CreatePersonHolder(), ctx)
+    then:
+      1 * personApi.createServicePerson('Ormkorn bot', superuser.id.id) >> new CreatedServicePerson(noGroupBot, 'sirilak')
+      1 * groupApi.addPersonsToGroup(isaanGroup, [noGroupBot.id.id], superuser.id.id, _) >> null
+      0 * personApi.delete(*_)
+      result.token == 'sirilak'
   }
 
   def "a superadmin may create an admin service account in no group"() {
