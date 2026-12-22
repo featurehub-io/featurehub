@@ -27,7 +27,10 @@ class McpAccessGroupsController extends ChangeNotifier {
   bool changed = false;
   Object? error;
 
-  McpAccessGroupsController(this.mcpApi, this.portfolioApi);
+  /// the organisation's superusers group, which belongs to no portfolio, so isn't found through the portfolios
+  final Group? superusers;
+
+  McpAccessGroupsController(this.mcpApi, this.portfolioApi, {this.superusers});
 
   Future<void> load() async {
     try {
@@ -40,6 +43,11 @@ class McpAccessGroupsController extends ChangeNotifier {
           choices[group.id] =
               McpGroupChoice(group.id, group.name, portfolio.name);
         }
+      }
+      final superusersGroup = superusers;
+      if (superusersGroup != null) {
+        choices[superusersGroup.id] =
+            McpGroupChoice(superusersGroup.id, superusersGroup.name, null);
       }
       chosen.clear();
       for (final group in await saved) {

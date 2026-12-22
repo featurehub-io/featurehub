@@ -40,7 +40,8 @@ class _McpAccessGroupsState extends State<McpAccessGroupsWidget> {
   McpAccessGroupsController _fromBloc() {
     final client = BlocProvider.of<SystemConfigBloc>(context).mrClient;
     return McpAccessGroupsController(McpSessionServiceApi(client.apiClient),
-        PortfolioServiceApi(client.apiClient));
+        PortfolioServiceApi(client.apiClient),
+        superusers: client.personState.personInSuperuserGroup());
   }
 
   void _update() => setState(() {});

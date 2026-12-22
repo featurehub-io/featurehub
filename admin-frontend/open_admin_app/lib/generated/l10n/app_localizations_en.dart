@@ -2548,6 +2548,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mcpEnds => 'Ends';
 
   @override
+  String mcpNameUnverified(String name) {
+    return '$name (name not verified)';
+  }
+
+  @override
   String get mcpUnverified => '(site not verified)';
 
   @override

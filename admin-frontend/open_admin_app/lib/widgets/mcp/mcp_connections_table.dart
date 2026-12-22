@@ -60,7 +60,9 @@ class McpConnectionsTable extends StatelessWidget {
     final live = mcpLive(session, now);
     return DataRow(key: ValueKey(session.id), cells: [
       DataCell(_wrapped(
-          '${session.clientName}\n${session.redirectVerified ? session.redirectHost : l10n.mcpUnverified}',
+          // the name is what the assistant calls itself: only verified when the server says what it was verified as
+          '${session.clientVerified == null ? l10n.mcpNameUnverified(session.clientName) : session.clientName}'
+          '\n${session.redirectVerified ? session.redirectHost : l10n.mcpUnverified}',
           220)),
       if (showPerson)
         DataCell(_wrapped(

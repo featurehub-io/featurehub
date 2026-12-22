@@ -819,6 +819,7 @@
   "mcpAccess": "权限",
   "mcpConnected": "连接时间",
   "mcpEnds": "结束时间",
+  "mcpNameUnverified": "{name}（名称未验证）",
   "mcpUnverified": "（站点未验证）",
   "mcpReadOnly": "只读",
   "mcpReadAndChange": "读取和修改",

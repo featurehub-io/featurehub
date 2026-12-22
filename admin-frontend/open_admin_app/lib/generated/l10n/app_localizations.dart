@@ -4535,6 +4535,12 @@ abstract class AppLocalizations {
   /// **'Ends'**
   String get mcpEnds;
 
+  /// An assistant's name when it is only what the assistant calls itself
+  ///
+  /// In en, this message translates to:
+  /// **'{name} (name not verified)'**
+  String mcpNameUnverified(String name);
+
   /// Under an assistant's name when its sign-in doesn't go back to a verified https site
   ///
   /// In en, this message translates to:

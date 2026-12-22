@@ -236,7 +236,17 @@ void main() {
       api.own = [_session('s9', 'Ormkorn', verified: false)];
       await _pumpConnections(tester, client, api);
 
-      expect(find.text('Ormkorn\n(site not verified)'), findsOneWidget);
+      expect(find.text('Ormkorn (name not verified)\n(site not verified)'), findsOneWidget);
+    });
+
+    testWidgets('an assistant whose name was not verified says so, even with a verified site',
+        (tester) async {
+      api.own = [
+        _session('s10', 'Claude', verified: true)..clientVerified = null
+      ];
+      await _pumpConnections(tester, client, api);
+
+      expect(find.text('Claude (name not verified)\nkwongpastry.example'), findsOneWidget);
     });
 
     testWidgets('disconnecting asks first, then ends it and shows why',
@@ -365,6 +375,15 @@ void main() {
           ['Isaan: Juad', 'Isaan: Tofu', 'Khon Kaen: Uni']);
       expect(controller.unchosen.map((g) => g.groupId), ['g-tofu', 'g-uni']);
       expect(controller.changed, isFalse);
+    });
+
+    test("the organisation's superusers group can be chosen, though it is in no portfolio",
+        () async {
+      controller = McpAccessGroupsController(api, _PortfolioApi(),
+          superusers: Group(id: 'g-super', name: 'Super Users', version: 1, admin: true));
+      await controller.load();
+
+      expect(controller.unchosen.map((g) => g.label), contains('Super Users'));
     });
 
     test('a chosen group outside any portfolio stays chosen and is listed',

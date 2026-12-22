@@ -2366,6 +2366,8 @@
   "@mcpConnected": {"description": "Column: when it connected"},
   "mcpEnds": "Ends",
   "@mcpEnds": {"description": "Column: when the person must sign in again, or when it ended"},
+  "mcpNameUnverified": "{name} (name not verified)",
+  "@mcpNameUnverified": {"description": "An assistant's name when it is only what the assistant calls itself", "placeholders": {"name": {"type": "String"}}},
   "mcpUnverified": "(site not verified)",
   "@mcpUnverified": {"description": "Under an assistant's name when its sign-in doesn't go back to a verified https site"},
   "mcpReadOnly": "Read only",

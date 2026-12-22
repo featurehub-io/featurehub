@@ -2445,6 +2445,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpEnds => '结束时间';
 
   @override
+  String mcpNameUnverified(String name) {
+    return '$name（名称未验证）';
+  }
+
+  @override
   String get mcpUnverified => '（站点未验证）';
 
   @override
