@@ -184,6 +184,18 @@ class ScimResourceSpec extends Specification {
       'already there' | new ScimUserApi.ConflictException('taken')     || 409    | 'uniqueness'
       'not an email' | new ScimUserApi.InvalidException('bad userName') || 400    | 'invalidValue'
       'seat cap'     | new ScimUserApi.SeatCapException(25)            || 403    | null
+      'not allowed'  | new ScimUserApi.NotAllowedException('shared')    || 400    | 'mutability'
+  }
+
+  def "a change that can't be made just now is a 503 the identity provider retries"() {
+    given:
+      users.create(_) >> { throw new ScimUserApi.UnavailableException(7L) }
+    when:
+      def response = resource.createUser(body('{"userName": "fiona@omuandco.example"}'), sc)
+    then:
+      response.status == 503
+      response.getHeaderString('Retry-After') == '7'
+      response.mediaType.toString() == 'application/scim+json'
   }
 
   def "a body that isn't a JSON object, has no userName, or is too large is refused without reaching the database"() {
