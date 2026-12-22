@@ -117,4 +117,20 @@ class SavedNeverMatchRuleSpec extends Base3Spec {
     then:
       current(key).value == true
   }
+
+  def "a regular expression saved before the safety check keeps working, but adding an unsafe one is refused"() {
+    given:
+      def key = savedWith(rule(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, ['^(ling+)+$']))
+    when: "the value is changed and the rule left alone"
+      validating.updateFeatureValueForEnvironment(env1.id, key, current(key).value(true), all())
+    then:
+      current(key).value == true
+    when: "an unsafe pattern is added to the rule"
+      def fv = current(key)
+      fv.rolloutStrategies[0].attributes[0].values(['^(ling+)+$', '(kwong|kwongs)+$'])
+      validating.updateFeatureValueForEnvironment(env1.id, key, fv, all())
+    then:
+      def e = thrown(RolloutStrategyValidator.InvalidStrategyCombination)
+      e.failure.customStrategyViolations.values().flatten()*.violation.contains(RolloutStrategyViolationType.ATTR_VAL_UNSAFE_REGEX)
+  }
 }

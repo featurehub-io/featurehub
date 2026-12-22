@@ -164,6 +164,17 @@ class RolloutStrategyValidationUtils : RolloutStrategyValidator {
             )
           }
 
+          // every SDK runs a regular expression against each user's attributes, so one that can take exponential
+          // time is refused. A rule saved before this check, with the same values, is left alone, as above.
+          if (attr.conditional == RolloutStrategyAttributeConditional.REGEX &&
+            !conditionalNeverMatches(attr.type, attr.conditional) &&
+            attr.values?.any { v -> v != null && RegexSafety.check(v.toString()) != null &&
+              !(saved?.conditional == attr.conditional && saved.values?.any { it?.toString() == v.toString() } == true) } == true) {
+            failures.add(
+              RolloutStrategyViolation().violation(RolloutStrategyViolationType.ATTR_VAL_UNSAFE_REGEX).id(attr.id), rs
+            )
+          }
+
           // the specification's IP_ADDRESS matcher is IPv4 only, so an IPv6 value never matches
           if (attr.type == RolloutStrategyFieldType.IP_ADDRESS &&
             attr.values?.any { v -> v != null && isIpv6(v) && saved?.values?.any { it?.toString() == v.toString() } != true } == true) {
