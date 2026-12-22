@@ -1,5 +1,7 @@
 package io.featurehub.mr.scim
 
+import jakarta.persistence.PersistenceException
+import io.featurehub.db.api.ScimGroupPatch
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.unboundid.scim2.common.exceptions.BadRequestException
@@ -156,9 +158,10 @@ class ScimGroupResource @Inject constructor(
     val groupId = ScimSupport.uuid(id) ?: return@scim ScimSupport.notFound()
     val version = ScimResource.expectedVersion(ifMatch)
     val request = ScimSupport.read(body)
-    val current = groups.get(groupId, false) ?: return@scim ScimSupport.notFound()
 
-    val change = PatchState(current.displayName, current.externalId)
+    // only what the operations change: the rest is kept as the group has it when the change is made, so with no
+    // If-Match, PATCHes of the same group (such as members added and removed) don't refuse each other
+    val change = PatchState()
     val ops = ScimResource.field(request, "Operations")?.takeIf { it.isArray }
       ?: throw BadRequestException.invalidSyntax("a PatchOp request needs Operations")
     if (ops.size() > MAX_PATCH_OPERATIONS) {
@@ -166,8 +169,7 @@ class ScimGroupResource @Inject constructor(
     }
     ops.forEach { change.apply(it) }
 
-    val group = groups.patch(groupId, change.displayName, change.externalId, change.members(), version ?: current.version)
-      ?: return@scim ScimSupport.notFound()
+    val group = groups.patch(groupId, change.patch(), version) ?: return@scim ScimSupport.notFound()
     Response.noContent().header(HttpHeaders.ETAG, ScimResource.etag(group.version)).build()
   }
 
@@ -185,12 +187,20 @@ class ScimGroupResource @Inject constructor(
   }
 
   /** a PATCH's operations applied in order: the name, externalId, and the member changes */
-  private class PatchState(var displayName: String, var externalId: String?) {
+  private class PatchState {
+    private var displayName: String? = null
+    private var externalId: String? = null
+    private var setsExternalId = false
     private var replace: MutableSet<UUID>? = null
     private val add = mutableSetOf<UUID>()
     private val remove = mutableSetOf<UUID>()
 
-    fun members() = ScimMemberChanges(replace, add, remove)
+    fun patch() = ScimGroupPatch(displayName, externalId, setsExternalId, ScimMemberChanges(replace, add, remove))
+
+    private fun externalId(value: String?) {
+      externalId = value
+      setsExternalId = true
+    }
 
     private fun addMembers(ids: Set<UUID>) {
       remove.removeAll(ids)
@@ -238,7 +248,7 @@ class ScimGroupResource @Inject constructor(
         "remove" -> when {
           path.equals("members", ignoreCase = true) ->
             if (value == null || value.isNull) replaceMembers(setOf()) else removeMembers(memberIds(value))
-          path.equals("externalId", ignoreCase = true) -> externalId = null
+          path.equals("externalId", ignoreCase = true) -> externalId(null)
           else -> throw BadRequestException("$path can't be removed", BadRequestException.MUTABILITY)
         }
         else -> throw BadRequestException.invalidSyntax("op must be add, replace or remove")
@@ -252,8 +262,7 @@ class ScimGroupResource @Inject constructor(
         name.equals("displayName", ignoreCase = true) ->
           displayName = value?.takeIf { it.isTextual }?.textValue()
             ?: throw BadRequestException("displayName must be a string", BadRequestException.INVALID_VALUE)
-        name.equals("externalId", ignoreCase = true) ->
-          externalId = value?.takeIf { it.isTextual }?.textValue()
+        name.equals("externalId", ignoreCase = true) -> externalId(value?.takeIf { it.isTextual }?.textValue())
         // anything else (such as the schemas, or an id that doesn't change) isn't kept
       }
     }
@@ -278,6 +287,8 @@ class ScimGroupResource @Inject constructor(
       ScimErrors.response(412, "the group has changed since this version")
     } catch (e: io.featurehub.db.api.ScimUserApi.VersionMismatchException) {
       ScimErrors.response(412, "the group has changed since this version")
+    } catch (e: PersistenceException) {
+      ScimResource.unavailable(e)
     }
   }
 

@@ -10,7 +10,8 @@ object ScimSwitches {
   /** the directory group mappings to groups that [switch] allows */
   @JvmStatic
   fun mappingsNeeding(switch: String, orgId: UUID): Int {
-    val mappings = QDbScimGroupMapping().organization.id.eq(orgId).group.adminGroup.isTrue
+    // a mapping to an archived group gives no one anything, so it doesn't stop a switch going off
+    val mappings = QDbScimGroupMapping().organization.id.eq(orgId).group.adminGroup.isTrue.group.whenArchived.isNull
     return if (switch == ScimConfig.cfg_allow_superuser) mappings.group.owningPortfolio.isNull.findCount()
       else mappings.group.owningPortfolio.isNotNull.findCount()
   }

@@ -215,6 +215,15 @@ class ScimResourceSpec extends Specification {
 
   // ---- replacing and patching
 
+  def "a change the database can't make just now, such as one of two that deadlocked, is a 503 to retry"() {
+    when:
+      def response = resource.deleteUser(UUID.randomUUID().toString(), null, sc)
+    then:
+      1 * users.delete(*_) >> { throw new jakarta.persistence.PersistenceException('deadlock detected') }
+      response.status == 503
+      response.getHeaderString('Retry-After') == '2'
+  }
+
   def "a PUT that leaves out active keeps the person as they are, so a deactivated one stays deactivated"() {
     given:
       def person = ling(active: false)

@@ -1,5 +1,6 @@
 package io.featurehub.mr.scim
 
+import jakarta.persistence.PersistenceException
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.BooleanNode
 import com.fasterxml.jackson.databind.node.ObjectNode
@@ -74,6 +75,16 @@ class ScimResource @Inject constructor(
     private val log: Logger = LoggerFactory.getLogger(ScimResource::class.java)
 
     const val MAX_BODY_BYTES = 64 * 1024
+
+    /**
+     * A change the database couldn't make just now, such as one of two that arrived together and deadlocked: the
+     * identity provider tries it again, rather than taking a 500 as a failure
+     */
+    @JvmStatic
+    fun unavailable(e: PersistenceException): Response {
+      log.warn("scim: a change couldn't be made just now: {}", e.message)
+      return ScimErrors.response(503, "please try again shortly", retryAfterSeconds = 2)
+    }
     const val MAX_COUNT = 100
     const val MAX_PATCH_OPERATIONS = 50
     const val PATCH_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:PatchOp"
@@ -335,6 +346,8 @@ class ScimResource @Inject constructor(
       ScimErrors.response(400, e.message ?: "this change isn't allowed", BadRequestException.MUTABILITY)
     } catch (e: ScimUserApi.UnavailableException) {
       ScimErrors.response(503, e.message ?: "please try again shortly", retryAfterSeconds = e.retryAfterSeconds)
+    } catch (e: PersistenceException) {
+      unavailable(e)
     }
   }
 

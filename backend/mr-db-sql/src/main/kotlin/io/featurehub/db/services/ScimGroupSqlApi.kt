@@ -1,5 +1,7 @@
 package io.featurehub.db.services
 
+import io.featurehub.db.api.ScimGroupPatch
+import io.featurehub.db.model.query.QDbOrganization
 import io.ebean.ExpressionList
 import io.ebean.annotation.Transactional
 import io.featurehub.db.api.DirectoryGroupInfo
@@ -92,6 +94,7 @@ open class ScimGroupSqlApi @Inject constructor(
     ScimGroupApi.VersionMismatchException::class, ScimGroupApi.UnknownMemberException::class,
     ScimGroupApi.MappingNotAllowedException::class, ScimGroupApi.UnknownGroupException::class])
   protected open fun createTx(displayName: String, externalId: String?, members: Set<UUID>): ScimGroup {
+    if (externalId != null) lockOrganisation()
     checkExternalIdFree(externalId, null)
     checkMembers(members)
 
@@ -112,15 +115,14 @@ open class ScimGroupSqlApi @Inject constructor(
     id: UUID, displayName: String, externalId: String?, members: Set<UUID>, expectedVersion: Long?
   ): ScimGroup? = patch(id, displayName, externalId, ScimMemberChanges(replace = members), expectedVersion)
 
-  override fun patch(
-    id: UUID, displayName: String, externalId: String?, members: ScimMemberChanges, expectedVersion: Long?
-  ): ScimGroup? {
-    val name = validName(displayName)
-    val external = validExternalId(externalId)
+  override fun patch(id: UUID, patch: ScimGroupPatch, expectedVersion: Long?): ScimGroup? {
+    val name = patch.displayName?.let { validName(it) }
+    val external = if (patch.setsExternalId) validExternalId(patch.externalId) else null
+    val members = patch.members
     checkMemberCount(members.replace ?: setOf())
     checkMemberCount(members.add)
     checkMemberCount(members.remove)
-    return patchTx(id, name, external, members, expectedVersion)
+    return patchTx(id, name, patch.setsExternalId, external, members, expectedVersion)
   }
 
   /** its checks throw before anything is written, so there is nothing to roll back, and a surrounding transaction carries on */
@@ -128,13 +130,17 @@ open class ScimGroupSqlApi @Inject constructor(
     ScimGroupApi.VersionMismatchException::class, ScimGroupApi.UnknownMemberException::class,
     ScimGroupApi.MappingNotAllowedException::class, ScimGroupApi.UnknownGroupException::class])
   protected open fun patchTx(
-    id: UUID, displayName: String, externalId: String?, changes: ScimMemberChanges, expectedVersion: Long?
+    id: UUID, displayName: String?, setsExternalId: Boolean, newExternalId: String?, changes: ScimMemberChanges,
+    expectedVersion: Long?
   ): ScimGroup? {
     val group = lockGroup(id) ?: return null
     if (expectedVersion != null && expectedVersion != group.version) {
       throw ScimGroupApi.VersionMismatchException()
     }
+    // what the PATCH doesn't change is kept as the locked row has it, not as it was read before
+    val externalId = if (setsExternalId) newExternalId else group.externalId
     if (externalId != group.externalId) {
+      lockOrganisation()
       checkExternalIdFree(externalId, id)
     }
 
@@ -144,7 +150,7 @@ open class ScimGroupSqlApi @Inject constructor(
     val removed = current - wanted
     checkMembers(added)
 
-    group.displayName = displayName
+    displayName?.let { group.displayName = it }
     group.externalId = externalId
     // the version changes when only the members do, so an ETag a client holds is out of date
     group.markAsDirty()
@@ -221,13 +227,15 @@ open class ScimGroupSqlApi @Inject constructor(
     val groups = if (groupIds.isEmpty()) listOf() else
       QDbGroup().id.`in`(groupIds).whenArchived.isNull.owningPortfolio.fetch().findList()
         .filter { (it.owningOrganization?.id ?: it.owningPortfolio?.organization?.id) == orgId }
-    val unknown = groupIds - groups.map { it.id }.toSet()
-    if (unknown.isNotEmpty()) {
-      throw ScimGroupApi.UnknownGroupException(unknown)
-    }
 
     val existing = QDbScimGroupMapping().directoryGroup.id.eq(directoryGroupId).group.fetch().findList()
     val existingIds = existing.map { it.group.id }.toSet()
+
+    // a mapping already there is known even when its group has been archived since: it is kept or removed as asked
+    val unknown = groupIds - groups.map { it.id }.toSet() - existingIds
+    if (unknown.isNotEmpty()) {
+      throw ScimGroupApi.UnknownGroupException(unknown)
+    }
 
     // only a new mapping is checked against the switches: one that is already there stays (the sync ignores it
     // while its switch is off)
@@ -272,6 +280,11 @@ open class ScimGroupSqlApi @Inject constructor(
   }
 
   // ---- helpers
+
+  /** held while an externalId is checked and taken, so two groups can't take the same one at once */
+  private fun lockOrganisation() {
+    QDbOrganization().id.eq(conversions.organizationId()).forUpdate().findOne()
+  }
 
   private fun lockGroup(id: UUID): DbDirectoryGroup? =
     QDbDirectoryGroup().id.eq(id).organization.id.eq(conversions.organizationId()).forUpdate().findOne()
@@ -354,7 +367,9 @@ open class ScimGroupSqlApi @Inject constructor(
   private fun info(groups: List<DbDirectoryGroup>): List<DirectoryGroupInfo> {
     if (groups.isEmpty()) return listOf()
     val ids = groups.map { it.id }
+    // a mapping to an archived group gives no one anything, so it isn't shown
     val mappings = QDbScimGroupMapping().directoryGroup.id.`in`(ids)
+      .group.whenArchived.isNull
       .group.fetch().group.owningPortfolio.fetch()
       .findList()
       .groupBy { it.directoryGroup.id }

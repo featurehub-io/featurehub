@@ -1,5 +1,6 @@
 package io.featurehub.db.services
 
+import io.featurehub.db.api.ScimGroupPatch
 import groovy.transform.CompileStatic
 import io.featurehub.db.api.Opts
 import io.featurehub.db.api.ScimAttribute
@@ -194,7 +195,62 @@ class ScimGroupSpec extends Base2Spec {
       thrown(ScimGroupApi.VersionMismatchException)
   }
 
+  def "a PATCH changes only what it names, from the group as it is when the change is made"() {
+    given:
+      def group = groups.create('isaan', "entra-isaan-${ranName()}".toString(), [] as Set)
+      // renamed after a members-only PATCH read the group
+      groups.patch(group.id, new ScimGroupPatch('isaan bakers', null, false, new ScimMemberChanges()), null)
+    when: "that PATCH, which named no version, is made"
+      def changed = groups.patch(group.id,
+        new ScimGroupPatch(null, null, false, new ScimMemberChanges(null, [person()] as Set, [] as Set)), null)
+    then:
+      changed.displayName == 'isaan bakers'
+      changed.externalId == group.externalId
+      changed.members.size() == 1
+  }
+
+  def "two groups created at once can't take the same externalId"() {
+    given: "what setup made is committed, so the other thread sees it"
+      db.currentTransaction()?.commitAndContinue()
+      def external = "entra-${ranName()}".toString()
+      def second = null
+      Throwable refused = null
+    when: "this transaction takes the externalId, and the other tries before it is committed"
+      groups.create('morning bakers', external, [] as Set)
+      def other = Thread.start {
+        try {
+          second = groups.create('evening bakers', external, [] as Set)
+        } catch (Throwable t) {
+          refused = t
+        }
+      }
+      other.join(300)
+      def waited = other.isAlive()
+      db.currentTransaction()?.commitAndContinue()
+      other.join(10000)
+    then: "it waited for this one, then found the externalId taken"
+      waited
+      second == null
+      refused instanceof ScimGroupApi.ConflictException
+  }
+
   // ---- mappings and the memberships they give
+
+  def "a mapping to a group archived since stays known: sent back it is kept or dropped as asked, and isn't shown"() {
+    given:
+      def gone = groupSqlApi.createGroup(portfolio.id, new CreateGroup().name("gone ${ranName()}"), superPerson)
+      def directory = groups.create('juad', null, [person()] as Set)
+      groups.setMappings(directory.id, [gone.id] as Set, superuser)
+      groupSqlApi.deleteGroup(gone.id)
+    when: "the current mappings plus one, as the admin app sends them"
+      def kept = groups.setMappings(directory.id, [gone.id, tasters.id] as Set, superuser)
+    then:
+      kept.mappedGroups*.groupId == [tasters.id]
+    when:
+      def dropped = groups.setMappings(directory.id, [tasters.id] as Set, superuser)
+    then:
+      dropped.mappedGroups*.groupId == [tasters.id]
+  }
 
   def "mapping a directory group puts its members in the group, as they join and leave it"() {
     given:

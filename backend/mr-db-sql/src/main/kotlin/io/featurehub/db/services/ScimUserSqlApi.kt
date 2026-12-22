@@ -1,5 +1,6 @@
 package io.featurehub.db.services
 
+import io.featurehub.db.model.query.QDbDirectoryGroup
 import io.ebean.DuplicateKeyException
 import io.ebean.ExpressionList
 import io.ebean.annotation.Transactional
@@ -232,6 +233,12 @@ open class ScimUserSqlApi @Inject constructor(
   @Transactional(noRollbackFor = [ScimUserApi.ConflictException::class, ScimUserApi.SeatCapException::class,
     ScimUserApi.VersionMismatchException::class])
   protected open fun deleteLocked(id: UUID, expectedVersion: Long?): Boolean {
+    // their directory groups are locked before they are, in the order a group's change locks them (its group, then its
+    // members), so a group change and this delete arriving together wait for each other rather than deadlock
+    QDbDirectoryGroup().select(QDbDirectoryGroup.Alias.id)
+      .id.`in`(QDbDirectoryGroupMember().select(QDbDirectoryGroupMember.Alias.directoryGroup.id).person.id.eq(id)
+        .findList().map { it.directoryGroup.id })
+      .orderBy().id.asc().forUpdate().findList()
     val person = scimPeople().id.eq(id).forUpdate().findOne() ?: return false
     if (expectedVersion != null && expectedVersion != person.version) {
       throw ScimUserApi.VersionMismatchException()

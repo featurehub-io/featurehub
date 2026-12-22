@@ -7,6 +7,7 @@ import io.featurehub.db.api.ScimGroupApi
 import io.featurehub.db.api.ScimGroupMember
 import io.featurehub.db.api.ScimGroups
 import io.featurehub.db.api.ScimMemberChanges
+import io.featurehub.db.api.ScimGroupPatch
 import io.featurehub.db.api.ScimQuery
 import io.featurehub.db.api.ScimTokenApi
 import jakarta.ws.rs.core.Response
@@ -154,19 +155,19 @@ class ScimGroupResourceSpec extends Specification {
       def response = resource.patchGroup(group.id.toString(), null, body("""{
         "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], "Operations": ${operations}}"""), sc)
     then:
-      1 * groups.patch(group.id, name, externalId, changes, 2L) >> bakers([], 3)
+      1 * groups.patch(group.id, new ScimGroupPatch(name, externalId, setsExternalId, changes), null) >> bakers([], 3)
       response.status == 204
       response.getHeaderString('ETag') == 'W/"3"'
     where:
-      what                                | operations                                                                                                       || name                 | externalId     | changes
-      'add members'                       | """[{"op": "Add", "path": "members", "value": [{"value": "${LING}"}, {"value": "${ORM}"}]}]"""                    || 'Kwong Pastry Bakers' | 'entra-bakers' | new ScimMemberChanges(null, [LING, ORM] as Set, [] as Set)
-      'remove members by value (Entra)'   | """[{"op": "Remove", "path": "members", "value": [{"value": "${LING}"}]}]"""                                      || 'Kwong Pastry Bakers' | 'entra-bakers' | new ScimMemberChanges(null, [] as Set, [LING] as Set)
-      'remove a member by filter (Okta)'  | """[{"op": "remove", "path": "members[value eq \\"${ORM}\\"]"}]"""                                                || 'Kwong Pastry Bakers' | 'entra-bakers' | new ScimMemberChanges(null, [] as Set, [ORM] as Set)
-      'replace every member'              | """[{"op": "replace", "path": "members", "value": [{"value": "${ORM}"}]}]"""                                      || 'Kwong Pastry Bakers' | 'entra-bakers' | new ScimMemberChanges([ORM] as Set, [] as Set, [] as Set)
-      'remove every member'               | """[{"op": "remove", "path": "members"}]"""                                                                       || 'Kwong Pastry Bakers' | 'entra-bakers' | new ScimMemberChanges([] as Set, [] as Set, [] as Set)
-      'rename, with no path (Okta)'       | """[{"op": "replace", "value": {"id": "x", "displayName": "Isaan Bakers"}}]"""                                     || 'Isaan Bakers'        | 'entra-bakers' | new ScimMemberChanges()
-      'rename and drop externalId'        | """[{"op": "Replace", "path": "displayName", "value": "Juad"}, {"op": "remove", "path": "externalId"}]"""         || 'Juad'                | null           | new ScimMemberChanges()
-      'add then remove the same member'   | """[{"op": "add", "path": "members", "value": [{"value": "${LING}"}]}, {"op": "remove", "path": "members[value eq \\"${LING}\\"]"}]""" || 'Kwong Pastry Bakers' | 'entra-bakers' | new ScimMemberChanges(null, [] as Set, [LING] as Set)
+      what                                | operations                                                                                                       || name           | externalId | setsExternalId | changes
+      'add members'                       | """[{"op": "Add", "path": "members", "value": [{"value": "${LING}"}, {"value": "${ORM}"}]}]"""                    || null           | null       | false          | new ScimMemberChanges(null, [LING, ORM] as Set, [] as Set)
+      'remove members by value (Entra)'   | """[{"op": "Remove", "path": "members", "value": [{"value": "${LING}"}]}]"""                                      || null           | null       | false          | new ScimMemberChanges(null, [] as Set, [LING] as Set)
+      'remove a member by filter (Okta)'  | """[{"op": "remove", "path": "members[value eq \\"${ORM}\\"]"}]"""                                                || null           | null       | false          | new ScimMemberChanges(null, [] as Set, [ORM] as Set)
+      'replace every member'              | """[{"op": "replace", "path": "members", "value": [{"value": "${ORM}"}]}]"""                                      || null           | null       | false          | new ScimMemberChanges([ORM] as Set, [] as Set, [] as Set)
+      'remove every member'               | """[{"op": "remove", "path": "members"}]"""                                                                       || null           | null       | false          | new ScimMemberChanges([] as Set, [] as Set, [] as Set)
+      'rename, with no path (Okta)'       | """[{"op": "replace", "value": {"id": "x", "displayName": "Isaan Bakers"}}]"""                                     || 'Isaan Bakers' | null       | false          | new ScimMemberChanges()
+      'rename and drop externalId'        | """[{"op": "Replace", "path": "displayName", "value": "Juad"}, {"op": "remove", "path": "externalId"}]"""         || 'Juad'         | null       | true           | new ScimMemberChanges()
+      'add then remove the same member'   | """[{"op": "add", "path": "members", "value": [{"value": "${LING}"}]}, {"op": "remove", "path": "members[value eq \\"${LING}\\"]"}]""" || null | null | false | new ScimMemberChanges(null, [] as Set, [LING] as Set)
   }
 
   def "a PATCH that can't be applied is refused without changing anything"() {
@@ -190,16 +191,30 @@ class ScimGroupResourceSpec extends Specification {
       ]
   }
 
-  def "a PATCH changes the version it read, so a change made meanwhile isn't lost; and DELETE answers 204 or 404"() {
+  def "a PATCH names only the version If-Match does, and a change the database can't make now is a 503 to retry"() {
     given:
       def group = bakers()
       groups.get(group.id, false) >> group
-    when:
+    when: "no If-Match: no version, as members added and removed at once don't conflict"
       def response = resource.patchGroup(group.id.toString(), null,
+        body('{"Operations": [{"op": "add", "path": "members", "value": [{"value": "' + LING + '"}]}]}'), sc)
+    then:
+      1 * groups.patch(group.id, _ as ScimGroupPatch, null) >> bakers([], 3)
+      response.status == 204
+    when:
+      response = resource.patchGroup(group.id.toString(), 'W/"2"',
         body('{"Operations": [{"op": "replace", "path": "displayName", "value": "Tofu"}]}'), sc)
     then:
-      1 * groups.patch(group.id, 'Tofu', 'entra-bakers', _, 2L) >> { throw new ScimGroupApi.VersionMismatchException() }
+      1 * groups.patch(group.id, new ScimGroupPatch('Tofu', null, false, new ScimMemberChanges()), 2L) >>
+        { throw new ScimGroupApi.VersionMismatchException() }
       response.status == 412
+    when: "two changes that arrived together deadlocked, and this one was chosen to fail"
+      response = resource.patchGroup(group.id.toString(), null,
+        body('{"Operations": [{"op": "remove", "path": "members"}]}'), sc)
+    then:
+      1 * groups.patch(*_) >> { throw new jakarta.persistence.PersistenceException('deadlock detected') }
+      response.status == 503
+      response.getHeaderString('Retry-After') == '2'
     when:
       def deleted = resource.deleteGroup(group.id.toString(), null, sc)
       def missing = resource.deleteGroup(UUID.randomUUID().toString(), null, sc)

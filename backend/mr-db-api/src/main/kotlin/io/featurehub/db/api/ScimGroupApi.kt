@@ -29,6 +29,17 @@ data class ScimMemberChanges(
   val remove: Set<UUID> = setOf(),
 )
 
+/**
+ * What a PATCH changes. A displayName left null, or an externalId with [setsExternalId] false, is kept as the group
+ * has it when the change is made, so a PATCH that names no version changes only what it says.
+ */
+data class ScimGroupPatch(
+  val displayName: String? = null,
+  val externalId: String? = null,
+  val setsExternalId: Boolean = false,
+  val members: ScimMemberChanges = ScimMemberChanges(),
+)
+
 /** a FeatureHub group a directory group is mapped to */
 data class MappedGroup(val groupId: UUID, val groupName: String, val portfolioId: UUID?, val portfolioName: String?)
 
@@ -78,7 +89,10 @@ interface ScimGroupApi {
   /** null if there is no such group */
   fun patch(
     id: UUID, displayName: String, externalId: String?, members: ScimMemberChanges, expectedVersion: Long?
-  ): ScimGroup?
+  ): ScimGroup? = patch(id, ScimGroupPatch(displayName, externalId, true, members), expectedVersion)
+
+  /** null if there is no such group */
+  fun patch(id: UUID, patch: ScimGroupPatch, expectedVersion: Long?): ScimGroup?
 
   /** false if there is no such group; its members leave the groups it put them in */
   fun delete(id: UUID, expectedVersion: Long?): Boolean
