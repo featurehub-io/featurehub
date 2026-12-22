@@ -545,8 +545,11 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
 
   private fun toOffset(instant: Instant?): OffsetDateTime? = instant?.atOffset(ZoneOffset.UTC)
 
-  private fun toApi(token: DbPersonalAccessToken): PersonalAccessToken =
-    PersonalAccessToken()
+  private fun toApi(token: DbPersonalAccessToken): PersonalAccessToken {
+    val now = clock.instant()
+    val active = token.whenRevoked == null && token.whenExpires.isAfter(now)
+
+    return PersonalAccessToken()
       .id(token.id)
       .name(token.name)
       .hint(token.tokenHint)
@@ -556,4 +559,6 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
       .whenLastUsed(toOffset(token.whenLastUsed))
       .lastUsedIp(token.lastUsedIp)
       .whenRevoked(toOffset(token.whenRevoked))
+      .daysUntilExpiry(if (active) Duration.between(now, token.whenExpires).toDays().toInt() else null)
+  }
 }

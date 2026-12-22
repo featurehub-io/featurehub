@@ -587,6 +587,25 @@ class PersonalAccessTokenSpec extends Base2Spec {
       result.pagination.total >= 1
   }
 
+  def "each listed token says how many whole days it has left, and an ended one says nothing"() {
+    given: "tokens with names no other test uses, as the superuser's tokens are shared between tests"
+      def names = ["khon kaen ${ranName()}", "char-siu ${ranName()}", "tofu ${ranName()}", "uni ${ranName()}"]*.toString()
+      api.create(superuser, names[0], ['read'], now.plus(Duration.ofDays(12)).plus(Duration.ofHours(23)))
+      api.create(superuser, names[1], ['read'], now.plus(Duration.ofHours(5)))
+      def revoked = api.create(superuser, names[2], ['read'], now.plus(Duration.ofDays(20)))
+      api.revoke(superuser, revoked.id, null)
+      api.create(superuser, names[3], ['read'], now.plus(Duration.ofDays(2)))
+    when: "a day later, once the second token has expired"
+      api.clock = Clock.fixed(now.plus(Duration.ofDays(1)), ZoneOffset.UTC)
+      def soon = api.listOrganisation(14, 0, 100).people.find { it.person.id == superuser }.tokens
+        .findAll { it.name in names }
+      def all = api.list(superuser, null, true).findAll { it.name in names }
+    then:
+      soon.collect { [it.name, it.daysUntilExpiry] } == [[names[3], 1], [names[0], 11]]
+      all.collectEntries { [it.name, it.daysUntilExpiry] } ==
+        [(names[0]): 11, (names[1]): null, (names[2]): null, (names[3]): 1]
+  }
+
   def "turning tokens off for the organisation stops new tokens"() {
     given:
       def cfg = new DbSystemConfig(PersonalAccessTokenConfig.cfg_enabled, org.id, dbSuperPerson)
