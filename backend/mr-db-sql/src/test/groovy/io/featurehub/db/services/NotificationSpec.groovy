@@ -24,6 +24,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
+import spock.lang.Unroll
 
 /**
  * Notifications about tokens about to expire: who they are addressed to, who sees them, and that writing them again
@@ -314,6 +315,112 @@ class NotificationSpec extends Base2Spec {
     then:
       about(t.id)*.audience == ['SUPERADMIN']
       api.list(admin.id).isEmpty()
+  }
+
+  def "a portfolio admin sees the notifications of every portfolio they administer, however many there are"() {
+    given: "IN lists of one portfolio, so two portfolios need two of them"
+      api.portfolioBatch = 1
+      def p1 = portfolio()
+      def p2 = portfolio()
+      def admin = portfolioAdmin(p1, 'Lingling')
+      def group2 = groupSqlApi.getPortfolioAdminGroup(p2.id) ?:
+        groupSqlApi.createGroup(p2.id, new CreateGroup().name(ranName()).admin(true), superPerson).id
+      groupSqlApi.systemAddPersonsToGroup(group2, [admin.id], Opts.empty())
+      def sa1 = person('Isaan bot', PersonType.SERVICEACCOUNT)
+      def sa2 = person('Khon Kaen bot', PersonType.SERVICEACCOUNT)
+      inGroupOf(p1, sa1)
+      inGroupOf(p2, sa2)
+      def t1 = token(sa1, Duration.ofDays(3))
+      def t2 = token(sa2, Duration.ofDays(3))
+      commit()
+    when:
+      api.produceTokenExpiryNotifications(now)
+    then:
+      api.list(admin.id)*.subjectId.toSet() == [t1.id, t2.id].toSet()
+      api.unreadCount(admin.id) == 2
+  }
+
+  def "the earlier notice stays open for a recipient whose replacement couldn't be written"() {
+    given: "the warnings can't be written"
+      def failing = new NotificationSqlApi(convertUtils) {
+        @Override
+        protected void insertAlone(DbNotification notification) {
+          if (notification.severity == 'WARNING') throw new RuntimeException('the database said no')
+          super.insertAlone(notification)
+        }
+      }
+      failing.clock = Clock.fixed(now, ZoneOffset.UTC)
+      def fiona = person('Fiona')
+      def t = token(fiona, Duration.ofDays(20))
+      commit()
+      failing.produceTokenExpiryNotifications(now)
+    when: "two weeks later the warning should replace the notice"
+      failing.produceTokenExpiryNotifications(now.plus(Duration.ofDays(14)))
+    then: "it couldn't, so the notice is still there"
+      openAbout(t.id)*.severity == ['INFO']
+    when: "the next run can write it"
+      api.produceTokenExpiryNotifications(now.plus(Duration.ofDays(14)))
+    then:
+      openAbout(t.id)*.severity == ['WARNING']
+  }
+
+  def "revoking all of a person's tokens leaves the notice about a token that had already expired open"() {
+    given:
+      def juad = person('Juad')
+      def active = token(juad, Duration.ofDays(3), 'tofu')
+      def expired = token(juad, Duration.ofDays(-2), 'char-siu')
+      commit()
+      api.produceTokenExpiryNotifications(now)
+    expect:
+      openAbout(expired.id)*.code == ['token.expired']
+    when:
+      tokens.revokeAll(juad.id, juad.id)
+    then: "only the token it revoked has its notice resolved"
+      openAbout(active.id).isEmpty()
+      openAbout(expired.id)*.code == ['token.expired']
+  }
+
+  def "resetting an admin service account's token resolves the notice about its expired token, as it is replaced"() {
+    given:
+      def sa = person('Abu Chicken Kwong', PersonType.SERVICEACCOUNT)
+      def expired = token(sa, Duration.ofDays(-2))
+      commit()
+      api.produceTokenExpiryNotifications(now)
+      def people = new PersonSqlApi(db, convertUtils, archiveStrategy, groupSqlApi, tokens)
+    expect:
+      !openAbout(expired.id).isEmpty()
+    when:
+      people.resetServicePersonToken(sa.id)
+    then:
+      openAbout(expired.id).isEmpty()
+  }
+
+  @Unroll
+  def "a token isn't left revoked with its notices open when they can't be resolved: #operation"() {
+    given:
+      def uni = person('Uni')
+      def t = token(uni, Duration.ofDays(3))
+      commit()
+      api.produceTokenExpiryNotifications(now)
+    when: "the notifications can't be updated"
+      renameTable('fh_notification', 'fh_notification_away')
+      if (operation == 'revoke') tokens.revoke(uni.id, t.id, uni.id) else tokens.revokeAll(uni.id, uni.id)
+    then:
+      thrown(Exception)
+      whenRevoked(t.id) == null
+    cleanup:
+      renameTable('fh_notification_away', 'fh_notification')
+    where:
+      operation << ['revoke', 'revokeAll']
+  }
+
+  void renameTable(String from, String to) {
+    db.sqlUpdate("ALTER TABLE ${from} RENAME TO ${to}".toString()).execute()
+  }
+
+  @CompileStatic
+  static Instant whenRevoked(UUID tokenId) {
+    return new QDbPersonalAccessToken().id.eq(tokenId).findOne().whenRevoked
   }
 
   def "reading and dismissing are per person, and the count follows them"() {

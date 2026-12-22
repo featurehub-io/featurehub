@@ -38,6 +38,8 @@ open class NotificationSqlApi @Inject constructor(
   private val conversions: Conversions,
 ) : NotificationApi {
   var clock: Clock = Clock.systemUTC()
+  /** the most portfolios in one IN list of a visibility query (Oracle allows 1000); a field so tests can lower it */
+  var portfolioBatch = MAX_BATCH
 
   companion object {
     private val log: Logger = LoggerFactory.getLogger(NotificationSqlApi::class.java)
@@ -124,8 +126,10 @@ open class NotificationSqlApi @Inject constructor(
     if (audiences.superadmin) {
       query.audience.eq(NotificationAudience.SUPERADMIN.name)
     } else if (audiences.adminPortfolios.isNotEmpty()) {
-      query.and().audience.eq(NotificationAudience.PORTFOLIO_ADMIN.name)
-        .portfolio.id.`in`(audiences.adminPortfolios.take(MAX_BATCH)).endAnd()
+      // every portfolio they administer, in IN lists of a size every database takes
+      query.and().audience.eq(NotificationAudience.PORTFOLIO_ADMIN.name).or()
+      audiences.adminPortfolios.chunked(portfolioBatch).forEach { portfolios -> query.portfolio.id.`in`(portfolios) }
+      query.endOr().endAnd()
     }
 
     return query.endOr()
@@ -232,16 +236,18 @@ open class NotificationSqlApi @Inject constructor(
         val severity = if (threshold == expiryThresholds.min()) NotificationSeverity.WARNING else NotificationSeverity.INFO
 
         recipients(token).forEach { recipient ->
-          if (write(token, recipient, TOKEN_EXPIRING, severity, "$TOKEN_EXPIRING:${token.id}:$threshold", threshold)) {
-            written++
-          }
-        }
+          val outcome = write(token, recipient, TOKEN_EXPIRING, severity, "$TOKEN_EXPIRING:${token.id}:$threshold", threshold)
+          if (outcome == Written.NEW) written++
 
-        // the earlier warning is replaced by this one, so the token isn't listed twice
-        expiryThresholds.filter { it > threshold }.forEach { earlier ->
-          QDbNotification().subjectId.eq(token.id).code.eq(TOKEN_EXPIRING).whenResolved.isNull
-            .dedupeKey.startsWith("$TOKEN_EXPIRING:${token.id}:$earlier:")
-            .asUpdate().set("whenResolved", now).update()
+          // the recipient's earlier notice is replaced by this one, so the token isn't listed twice. Only once the
+          // replacement is there: if it couldn't be written, the earlier one stays until a later run writes it
+          if (outcome != Written.FAILED) {
+            expiryThresholds.filter { it > threshold }.forEach { earlier ->
+              QDbNotification().code.eq(TOKEN_EXPIRING).whenResolved.isNull
+                .dedupeKey.eq(dedupeKey("$TOKEN_EXPIRING:${token.id}:$earlier", recipient))
+                .asUpdate().set("whenResolved", now).update()
+            }
+          }
         }
       }
 
@@ -250,7 +256,7 @@ open class NotificationSqlApi @Inject constructor(
       .person.fetch().organization.fetch(QDbOrganization.Alias.id)
       .findEach { token ->
         recipients(token).forEach { recipient ->
-          if (write(token, recipient, TOKEN_EXPIRED, NotificationSeverity.WARNING, "$TOKEN_EXPIRED:${token.id}", null)) {
+          if (write(token, recipient, TOKEN_EXPIRED, NotificationSeverity.WARNING, "$TOKEN_EXPIRED:${token.id}", null) == Written.NEW) {
             written++
           }
         }
@@ -259,7 +265,10 @@ open class NotificationSqlApi @Inject constructor(
     return written
   }
 
-  /** @return true when the notification was written, false when it was already there or couldn't be */
+  private enum class Written { NEW, ALREADY_THERE, FAILED }
+
+  private fun dedupeKey(keyPrefix: String, recipient: Recipient) = "$keyPrefix:${recipient.audience.name}:${recipient.target}"
+
   private fun write(
     token: DbPersonalAccessToken,
     recipient: Recipient,
@@ -267,9 +276,9 @@ open class NotificationSqlApi @Inject constructor(
     severity: NotificationSeverity,
     keyPrefix: String,
     threshold: Long?
-  ): Boolean {
-    val dedupeKey = "$keyPrefix:${recipient.audience.name}:${recipient.target}"
-    if (QDbNotification().dedupeKey.eq(dedupeKey).exists()) return false
+  ): Written {
+    val dedupeKey = dedupeKey(keyPrefix, recipient)
+    if (QDbNotification().dedupeKey.eq(dedupeKey).exists()) return Written.ALREADY_THERE
 
     val params = mutableMapOf(
       "tokenName" to token.name,
@@ -296,14 +305,14 @@ open class NotificationSqlApi @Inject constructor(
 
     return try {
       insertAlone(notification)
-      true
+      Written.NEW
     } catch (e: DuplicateKeyException) {
       // another run wrote it first; its own transaction failed, so nothing else is lost
-      false
+      Written.ALREADY_THERE
     } catch (e: Exception) {
       writeFailures.inc()
       log.error("notification: could not write {}", dedupeKey, e)
-      false
+      Written.FAILED
     }
   }
 
