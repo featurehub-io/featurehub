@@ -305,7 +305,7 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
       .update()
 
     if (count > 0) {
-      NotificationSqlApi.resolveTokenNotificationsOf(personId, now)
+      NotificationSqlApi.resolveTokenNotificationsOf(personId, now, conversions.organizationId())
       log.info("personal access token: all {} active tokens of {} revoked by {}", count, personId, whoRevoked)
     }
 
