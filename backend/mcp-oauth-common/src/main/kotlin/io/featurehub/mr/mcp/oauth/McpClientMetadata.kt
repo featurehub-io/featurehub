@@ -181,8 +181,9 @@ class McpClientMetadataDocuments {
   private val cache = ConcurrentHashMap<String, Cached>()
 
   /**
-   * Hosts that couldn't be reached, by name: otherwise a stream of client ids at random paths on a host that never
-   * answers would hold every fetch slot, each until it times out
+   * Hosts that couldn't be reached, by name and by the address they resolved to: otherwise a stream of client ids at
+   * random paths on a host that never answers, or on made-up names under a wildcard DNS entry, would hold every fetch
+   * slot, each until it times out
    */
   private val unreachable = ConcurrentHashMap<String, Instant>()
 
@@ -227,11 +228,7 @@ class McpClientMetadataDocuments {
     val client = try {
       fetch(clientId)
     } catch (e: McpClientUnavailable) {
-      if (unreachable.size >= MAX_CACHED) {
-        unreachable.entries.removeIf { !it.value.isAfter(now) }
-        if (unreachable.size >= MAX_CACHED) unreachable.clear()
-      }
-      unreachable[host] = now.plus(unreachableCache)
+      markUnreachable(host, now)
       throw e
     } catch (e: Exception) {
       log.info("mcp: client metadata at {} refused: {}", clientId, e.message)
@@ -248,6 +245,14 @@ class McpClientMetadataDocuments {
     return client
   }
 
+  private fun markUnreachable(key: String, now: Instant) {
+    if (unreachable.size >= MAX_CACHED) {
+      unreachable.entries.removeIf { !it.value.isAfter(now) }
+      if (unreachable.size >= MAX_CACHED) unreachable.clear()
+    }
+    unreachable[key] = now.plus(unreachableCache)
+  }
+
   private fun fetch(clientId: String): McpClient? {
     val url = URI(clientId)
     val addresses = try {
@@ -259,14 +264,24 @@ class McpClientMetadataDocuments {
     if (addresses.isEmpty() || addresses.any { !PublicAddresses.isPublic(it) }) {
       throw IllegalStateException("its host isn't on the public internet")
     }
+    val address = addresses.first()
+    val addressKey = "address:" + address.hostAddress
+    val now = clock.instant()
+    unreachable[addressKey]?.let { until ->
+      if (until.isAfter(now)) throw McpClientUnavailable("the client's site couldn't be reached just now")
+      unreachable.remove(addressKey, until)
+    }
     val (status, body) = try {
-      transport.get(url, addresses.first(), MAX_BYTES, Duration.ofSeconds(timeoutSeconds ?: 5))
+      try {
+        transport.get(url, address, MAX_BYTES, Duration.ofSeconds(timeoutSeconds ?: 5))
+      } catch (e: java.net.SocketTimeoutException) {
+        throw McpClientUnavailable("the client's metadata took too long")
+      } catch (e: java.io.IOException) {
+        throw McpClientUnavailable("the client's metadata couldn't be fetched")
+      }
     } catch (e: McpClientUnavailable) {
+      markUnreachable(addressKey, now)
       throw e
-    } catch (e: java.net.SocketTimeoutException) {
-      throw McpClientUnavailable("the client's metadata took too long")
-    } catch (e: java.io.IOException) {
-      throw McpClientUnavailable("the client's metadata couldn't be fetched")
     }
     // redirects aren't followed: the document must be at the client id itself
     if (status != 200) throw IllegalStateException("status $status")

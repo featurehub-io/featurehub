@@ -87,6 +87,10 @@ class McpAuthorisationResource @Inject constructor(
 
     // until the client and its redirect URI are known good, nothing is sent back to it: the person sees why
     if (clientId.isNullOrBlank()) return McpPages.error(400, "This assistant didn't say who it is", "client_id is missing.")
+    // before anything is fetched for the client: with MCP turned off, nothing is looked up or fetched for anyone
+    if (policy.access == McpAccessMode.NONE) {
+      return McpPages.error(403, "AI assistants can't connect", "This FeatureHub doesn't allow AI assistants to connect.")
+    }
     if (documents.isMetadataUrl(clientId) && policy.clientPolicy == McpClientPolicy.ALLOWLIST &&
       clientId !in policy.allowedClients) {
       // checked before fetching anything for it
@@ -121,9 +125,6 @@ class McpAuthorisationResource @Inject constructor(
     if (resource != null && !sameResource(resource, McpUrls.resource(base))) {
       return McpPages.error(400, "This request can't be used",
         "It asks for a resource that isn't this server's (${McpUrls.resource(base)}).")
-    }
-    if (policy.access == McpAccessMode.NONE) {
-      return McpPages.error(403, "AI assistants can't connect", "This FeatureHub doesn't allow AI assistants to connect.")
     }
     if (!policy.allowsClient(info.clientIdentifier)) {
       return McpPages.error(403, "This assistant isn't allowed", "Your organisation only allows certain AI assistants.")
@@ -281,7 +282,12 @@ class McpAuthorisationResource @Inject constructor(
     } catch (e: McpSessionApi.NoAccessException) {
       return oauthError("invalid_grant", e.message ?: "this person may not connect an AI assistant")
     }
-    flow.api.codeGotSession(code, tokens.sessionId)
+    if (!flow.api.codeGotSession(code, tokens.sessionId)) {
+      // the code was used again while this exchange was in progress: neither use keeps what it got
+      sessions.revoke(tokens.sessionId, grant.personId, null)
+      log.warn("mcp: an authorisation code was used again during its exchange; the session it got is revoked")
+      return oauthError("invalid_grant", "this code has already been used")
+    }
 
     return json(200, tokenResponse(tokens.accessToken, tokens.refreshToken, tokens.accessExpiresAt, tokens.scope))
   }

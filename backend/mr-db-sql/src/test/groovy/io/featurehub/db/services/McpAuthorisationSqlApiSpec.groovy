@@ -98,6 +98,25 @@ class McpAuthorisationSqlApiSpec extends Base2Spec {
       api.redeem('not-a-code') == McpCodeRedemption.Unknown.INSTANCE
   }
 
+  def "a code used again while its first exchange is still in progress makes that exchange end its session"() {
+    given:
+      def request = pending('fiona')
+      api.authenticated(request.id, superPerson.id.id, 'local', clock.instant())
+      def code = api.approve(request.id, superPerson.id.id, api.newConsentToken(request.id), McpScopes.READ)
+    when: "the first exchange has used the code but not yet recorded its session"
+      def first = api.redeem(code)
+      def again = api.redeem(code)
+    then:
+      first instanceof McpCodeRedemption.Redeemed
+      again instanceof McpCodeRedemption.Reused
+      (again as McpCodeRedemption.Reused).sessionId == null
+    and: "the first exchange is told, so it ends what it got"
+      !api.codeGotSession(code, UUID.randomUUID())
+    and: "a third use still says it was used"
+      api.redeem(code) instanceof McpCodeRedemption.Reused
+      (api.redeem(code) as McpCodeRedemption.Reused).sessionId == null
+  }
+
   def "a code can be looked at without using it up, until it is used or expires"() {
     given:
       def request = pending('omu')
