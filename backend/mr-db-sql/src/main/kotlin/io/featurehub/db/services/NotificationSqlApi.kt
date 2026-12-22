@@ -240,6 +240,7 @@ open class NotificationSqlApi @Inject constructor(
 
   override fun produceTokenExpiryNotifications(now: Instant): Int {
     resolveStaleTokenNotifications(now)
+    removeFormerRecipientsOfOpenNotices()
 
     var written = 0
     val furthest = now.plus(Duration.ofDays(expiryThresholds.max()))
@@ -320,7 +321,22 @@ open class NotificationSqlApi @Inject constructor(
     }
   }
 
-  private enum class Written { NEW, ALREADY_THERE, FAILED }
+  /**
+   * The open portfolio admin notices of every token, not only of those the producer writes for now: a token.expired
+   * notice stays open past [expiredWindow] while its token is neither revoked nor its owner archived, so an account
+   * that moves portfolio after that would otherwise leave its former admins seeing it.
+   */
+  private fun removeFormerRecipientsOfOpenNotices() {
+    val withOpenNotices = QDbNotification().select(QDbNotification.Alias.subjectId).subjectType.eq(SUBJECT_PAT)
+      .audience.eq(NotificationAudience.PORTFOLIO_ADMIN.name).whenResolved.isNull
+    QDbPersonalAccessToken().id.`in`(withOpenNotices.query()).person.fetch()
+      .findEach { token -> removeFormerRecipients(token, recipients(token)) }
+  }
+
+  /** the token was revoked after the producer read it, so its notice isn't written */
+  private class TokenRevoked : RuntimeException("token revoked")
+
+  private enum class Written { NEW, ALREADY_THERE, FAILED, REVOKED }
 
   private fun dedupeKey(keyPrefix: String, recipient: Recipient) = "$keyPrefix:${recipient.audience.name}:${recipient.target}"
 
@@ -361,6 +377,8 @@ open class NotificationSqlApi @Inject constructor(
     return try {
       insertAlone(notification)
       Written.NEW
+    } catch (e: TokenRevoked) {
+      Written.REVOKED
     } catch (e: DuplicateKeyException) {
       // another run wrote it first; its own transaction failed, so nothing else is lost
       Written.ALREADY_THERE
@@ -374,9 +392,16 @@ open class NotificationSqlApi @Inject constructor(
   /**
    * Each notification is written in its own transaction: on PostgreSQL a duplicate key aborts the whole transaction, so
    * one already-written notification would otherwise lose every later one.
+   *
+   * Its token's row is locked first, and must still not be revoked: revoking it updates that row and then resolves its
+   * notices in the same transaction, so a revoke either commits first and is seen here, or waits for this insert and
+   * then resolves the notice it wrote. Otherwise a revoke between the producer reading the token and this write would
+   * leave an open notice about a revoked token.
    */
   @Transactional(type = TxType.REQUIRES_NEW)
   protected open fun insertAlone(notification: DbNotification) {
+    QDbPersonalAccessToken().select(QDbPersonalAccessToken.Alias.id).id.eq(notification.subjectId).whenRevoked.isNull
+      .forUpdate().findOne() ?: throw TokenRevoked()
     notification.insert()
   }
 
