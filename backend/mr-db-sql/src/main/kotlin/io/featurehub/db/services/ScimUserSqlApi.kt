@@ -3,6 +3,7 @@ package io.featurehub.db.services
 import io.ebean.DuplicateKeyException
 import io.ebean.ExpressionList
 import io.ebean.annotation.Transactional
+import io.ebean.annotation.TxType
 import io.featurehub.db.api.ScimAttribute
 import io.featurehub.db.api.ScimPeople
 import io.featurehub.db.api.ScimPerson
@@ -264,15 +265,24 @@ open class ScimUserSqlApi @Inject constructor(
     }
   }
 
-  /** with the organisation's row locked, so a second change waits for this one and counts it */
+  /**
+   * With the organisation's row locked, so a second change waits for this one and counts it. The seats are counted in
+   * a transaction of their own, begun once the lock is held: on MySQL and MariaDB at REPEATABLE READ, this
+   * transaction's plain reads all see the snapshot its first one took, which can be from before the change it waited
+   * for was committed, and would miss that change's person. (So it counts what is committed: SCIM's changes aren't
+   * made inside a transaction of the caller's.)
+   */
   private fun checkSeatCap() {
     val cap = scimTokens.seatCap() ?: return
     QDbOrganization().id.eq(conversions.organizationId()).forUpdate().findOne()
-    if (activeSeats() >= cap) {
+    if (activeSeatsNow() >= cap) {
       log.warn("scim: refused to add an active person, as the seat cap of {} is reached", cap)
       throw ScimUserApi.SeatCapException(cap)
     }
   }
+
+  @Transactional(type = TxType.REQUIRES_NEW)
+  protected open fun activeSeatsNow(): Int = activeSeats()
 
   private fun toScim(person: DbPerson) = ScimPerson(
     id = person.id,

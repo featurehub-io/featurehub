@@ -18,7 +18,7 @@ class AbortForMaintenanceFilter : ContainerRequestFilter {
   companion object {
     val log: Logger = LoggerFactory.getLogger(AbortForMaintenanceFilter::class.java)
 
-    val interceptPrefixes = FallbackPropertyConfig.getConfig("interceptPrefixes", "mr-api,saml,oauth,dacha2,info")
+    val interceptPrefixes = FallbackPropertyConfig.getConfig("interceptPrefixes", "mr-api,saml,oauth,scim,dacha2,info")
       .split(",")
       .map { it.trim() }
       .filter { it.isNotBlank() }

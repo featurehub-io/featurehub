@@ -215,6 +215,19 @@ class ScimResourceSpec extends Specification {
 
   // ---- replacing and patching
 
+  def "a PUT that leaves out active keeps the person as they are, so a deactivated one stays deactivated"() {
+    given:
+      def person = ling(active: false)
+      users.get(person.id) >> person
+    when:
+      def response = resource.replaceUser(person.id.toString(), 'W/"3"',
+        body('{"userName": "lingling@kwongpastry.example", "displayName": "Ling"}'), sc)
+    then:
+      1 * users.replace(person.id, new ScimPersonChange('lingling@kwongpastry.example', 'Ling', null, false), 3L) >>
+        ling(id: person.id, active: false, version: 4L)
+      response.status == 200
+  }
+
   def "PUT replaces the person at the version If-Match names, and an old version is 412"() {
     given:
       def person = ling()
@@ -227,10 +240,15 @@ class ScimResourceSpec extends Specification {
         ling(id: person.id, active: false, version: 4L)
       response.status == 200
       response.getHeaderString('ETag') == 'W/"4"'
-    when:
+    when: "an If-Match of another version than the one read is refused before anything changes"
       response = resource.replaceUser(person.id.toString(), 'W/"2"', body('{"userName": "x@omuandco.example"}'), sc)
     then:
-      1 * users.replace(person.id, _, 2L) >> { throw new ScimUserApi.VersionMismatchException() }
+      0 * users.replace(*_)
+      response.status == 412
+    when: "a change made between reading and replacing is caught by the version read"
+      response = resource.replaceUser(person.id.toString(), null, body('{"userName": "x@omuandco.example"}'), sc)
+    then:
+      1 * users.replace(person.id, _, 3L) >> { throw new ScimUserApi.VersionMismatchException() }
       response.status == 412
     when: "an If-Match that can't be a version of this person"
       response = resource.replaceUser(person.id.toString(), '"abc"', body('{"userName": "x@omuandco.example"}'), sc)
@@ -261,6 +279,9 @@ class ScimResourceSpec extends Specification {
       'new displayName and externalId'         | '[{"op": "Add", "path": "displayName", "value": "หลิงหลิง"}, {"op": "replace", "path": "externalId", "value": "entra-9"}]' || new ScimPersonChange('lingling@kwongpastry.example', 'หลิงหลิง', 'entra-9', true)
       'dotted paths with no path'              | '[{"op": "replace", "value": {"displayName": "Ling Kwong", "name.givenName": "Ling"}}]'   || new ScimPersonChange('lingling@kwongpastry.example', 'Ling Kwong', 'okta-ling', true)
       'remove externalId'                      | '[{"op": "remove", "path": "externalId"}]'                                                || new ScimPersonChange('lingling@kwongpastry.example', 'Lingling Kwong', null, true)
+      'only name.formatted'                    | '[{"op": "replace", "path": "name.formatted", "value": "Ling Kwong"}]'                   || new ScimPersonChange('lingling@kwongpastry.example', 'Ling Kwong', 'okta-ling', true)
+      'only givenName and familyName'          | '[{"op": "replace", "path": "name.givenName", "value": "Orm"}, {"op": "replace", "path": "name.familyName", "value": "Kornaphat"}]' || new ScimPersonChange('lingling@kwongpastry.example', 'Orm Kornaphat', 'okta-ling', true)
+      'only name, with no path'                | '[{"op": "replace", "value": {"name": {"formatted": "Sirilak Kwong"}}}]'                 || new ScimPersonChange('lingling@kwongpastry.example', 'Sirilak Kwong', 'okta-ling', true)
   }
 
   def "a PATCH that isn't one is refused without changing anything"() {
@@ -278,6 +299,9 @@ class ScimResourceSpec extends Specification {
         '{"Operations": [{"op": "merge", "path": "active", "value": false}]}',
         '{"Operations": [{"op": "remove"}]}',
         '{"Operations": [{"op": "replace", "value": "x"}]}',
+        '{"Operations": [{"op": "replace", "path": "displayName"}]}',
+        '{"Operations": [{"op": "add", "path": "displayName", "value": null}]}',
+        '{"Operations": [{"op": "replace", "value": {"displayName": null}}]}',
         '{"Operations": [' + (1..51).collect { '{"op": "replace", "path": "displayName", "value": "juad"}' }.join(',') + ']}',
       ]
   }
@@ -292,6 +316,24 @@ class ScimResourceSpec extends Specification {
     then:
       1 * users.replace(person.id, _, 8L) >> { throw new ScimUserApi.VersionMismatchException() }
       response.status == 412
+  }
+
+  def "PATCH with an If-Match of another version than the one read is refused before anything changes"() {
+    given:
+      def person = ling(version: 8L)
+      users.get(person.id) >> person
+    when: "the version read is older than the one named, as another change came in between"
+      def response = resource.patchUser(person.id.toString(), 'W/"9"',
+        body('{"Operations": [{"op": "replace", "path": "displayName", "value": "Tofu"}]}'), sc)
+    then:
+      0 * users.replace(*_)
+      response.status == 412
+    when: "it names the version read"
+      response = resource.patchUser(person.id.toString(), 'W/"8"',
+        body('{"Operations": [{"op": "replace", "path": "displayName", "value": "Tofu"}]}'), sc)
+    then:
+      1 * users.replace(person.id, _, 8L) >> person
+      response.status == 200
   }
 
   // ---- deleting

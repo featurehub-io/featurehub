@@ -92,9 +92,15 @@ class ScimResource @Inject constructor(
     @JvmStatic
     fun etag(version: Long) = "W/\"$version\""
 
-    /** what a SCIM body says about a person: userName is their email; active is true unless it says otherwise */
+    /**
+     * What a SCIM body says about a person: userName is their email; active is true unless it says otherwise.
+     *
+     * @param patched the body is [current] with a PATCH applied: its displayName and name.formatted start as the
+     * person's name, so the name is the first of them the PATCH changed
+     */
     @JvmStatic
-    fun change(node: JsonNode, current: ScimPerson? = null): ScimPersonChange {
+    @JvmOverloads
+    fun change(node: JsonNode, current: ScimPerson? = null, patched: Boolean = false): ScimPersonChange {
       val userName = text(node, "userName")
       val primaryEmail = primaryEmail(node)
 
@@ -106,17 +112,23 @@ class ScimResource @Inject constructor(
       } ?: throw BadRequestException("userName is required", BadRequestException.INVALID_VALUE)
 
       val nameNode = field(node, "name")
-      val name = text(node, "displayName")
-        ?: nameNode?.let { text(it, "formatted") }
-        ?: nameNode?.let { listOfNotNull(text(it, "givenName"), text(it, "familyName")).joinToString(" ") }
-          ?.ifBlank { null }
+      val names = listOfNotNull(
+        text(node, "displayName"),
+        nameNode?.let { text(it, "formatted") },
+        nameNode?.let { listOfNotNull(text(it, "givenName"), text(it, "familyName")).joinToString(" ") }
+          ?.ifBlank { null },
+      )
+      val name = if (patched && current != null) names.firstOrNull { it != current.name } ?: names.firstOrNull()
+        else names.firstOrNull()
 
-      return ScimPersonChange(email, name, text(node, "externalId"), active(field(node, "active")))
+      // a new person is active unless it says otherwise; a replaced one stays as it is, so a PUT that only changes a
+      // name doesn't reactivate someone deactivated
+      return ScimPersonChange(email, name, text(node, "externalId"), active(field(node, "active"), current?.active ?: true))
     }
 
-    /** `true` unless it is false: some identity providers send the strings "True" and "False" */
-    private fun active(value: JsonNode?): Boolean = when {
-      value == null || value.isNull -> true
+    /** [missing] unless it says: some identity providers send the strings "True" and "False" */
+    private fun active(value: JsonNode?, missing: Boolean): Boolean = when {
+      value == null || value.isNull -> missing
       value.isBoolean -> value.booleanValue()
       value.isTextual && value.textValue().equals("false", ignoreCase = true) -> false
       value.isTextual && value.textValue().equals("true", ignoreCase = true) -> true
@@ -201,8 +213,8 @@ class ScimResource @Inject constructor(
     val personId = uuid(id) ?: return@scim notFound()
     val version = expectedVersion(ifMatch)
     val node = read(body)
-    val current = users.get(personId) ?: return@scim notFound()
-    val person = users.replace(personId, change(node, current), version) ?: return@scim notFound()
+    val current = readAt(personId, version) ?: return@scim notFound()
+    val person = users.replace(personId, change(node, current), current.version) ?: return@scim notFound()
     withTag(Response.ok(json(toUser(person))), person).build()
   }
 
@@ -218,13 +230,12 @@ class ScimResource @Inject constructor(
     val personId = uuid(id) ?: return@scim notFound()
     val version = expectedVersion(ifMatch)
     val request = read(body)
-    val current = users.get(personId) ?: return@scim notFound()
+    val current = readAt(personId, version) ?: return@scim notFound()
 
     val resource = JsonUtils.valueToNode<ObjectNode>(toUser(current))
     operations(request).forEach { it.apply(resource) }
 
-    // the version read is the one changed, unless the identity provider named one
-    val person = users.replace(personId, change(resource, current), version ?: current.version)
+    val person = users.replace(personId, change(resource, current, patched = true), current.version)
       ?: return@scim notFound()
     withTag(Response.ok(json(toUser(person))), person).build()
   }
@@ -329,6 +340,17 @@ class ScimResource @Inject constructor(
 
   private fun notFound() = ScimSupport.notFound()
 
+  /**
+   * The person as they are now, which a change is made to and checked against: a version the identity provider names
+   * must be this one (or a 412), and the replace is made at the version read, so a change that came in between is
+   * refused rather than overwritten.
+   */
+  private fun readAt(personId: UUID, version: Long?): ScimPerson? {
+    val current = users.get(personId) ?: return null
+    if (version != null && version != current.version) throw ScimUserApi.VersionMismatchException()
+    return current
+  }
+
   private fun uuid(id: String): UUID? = ScimSupport.uuid(id)
 
   private fun read(body: InputStream?): ObjectNode = ScimSupport.read(body)
@@ -357,22 +379,30 @@ class ScimResource @Inject constructor(
       if (path == null) {
         if (type == PatchOpType.REMOVE) throw BadRequestException("remove needs a path", BadRequestException.NO_TARGET)
         if (value !is ObjectNode) throw BadRequestException.invalidSyntax("an operation with no path needs an object")
-        value.properties().map { (key, v) -> PatchOperation.create(type, key, normalised(key, v)) }
+        value.properties().map { (key, v) -> patch(type, key, v) }
       } else {
-        listOf(PatchOperation.create(type, path, value?.let { normalised(path, it) }))
+        listOf(patch(type, path, value))
       }
     }
   }
 
+  /** an add or replace needs a value: without one the SDK would fail it as an error, not a 400 */
+  private fun patch(type: PatchOpType, path: String, value: JsonNode?): PatchOperation {
+    if (type != PatchOpType.REMOVE && (value == null || value.isNull)) {
+      throw BadRequestException.invalidValue("$path: ${type.name.lowercase()} needs a value")
+    }
+    return PatchOperation.create(type, path, value?.let { normalised(path, it) })
+  }
+
   private fun normalised(path: String, value: JsonNode): JsonNode {
     if (path.equals("active", ignoreCase = true) && value.isTextual) {
-      return BooleanNode.valueOf(active(value))
+      return BooleanNode.valueOf(active(value, true))
     }
     if (value is ObjectNode) {
       val copy = value.deepCopy()
       field(copy, "active")?.takeIf { it.isTextual }?.let { a ->
         copy.fieldNames().asSequence().toList().filter { it.equals("active", ignoreCase = true) }
-          .forEach { copy.set<JsonNode>(it, BooleanNode.valueOf(active(a))) }
+          .forEach { copy.set<JsonNode>(it, BooleanNode.valueOf(active(a, true))) }
       }
       return copy
     }

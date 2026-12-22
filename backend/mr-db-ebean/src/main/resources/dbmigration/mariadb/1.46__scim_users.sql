@@ -18,7 +18,8 @@ create table fh_scim_token (
 );
 
 -- apply alter tables
-alter table fh_person add column external_id varchar(200);
+-- externalId is case exact (RFC 7643), so it is compared as written, not with the default case-insensitive collation
+alter table fh_person add column external_id varchar(200) character set utf8mb4 collate utf8mb4_bin;
 -- apply post alter
 alter table fh_person add constraint idx_person_external_id unique  (external_id);
 -- foreign keys and indices

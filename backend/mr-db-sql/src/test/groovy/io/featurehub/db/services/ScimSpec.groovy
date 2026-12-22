@@ -1,5 +1,6 @@
 package io.featurehub.db.services
 
+import io.ebean.test.LoggedSql
 import groovy.transform.CompileStatic
 import io.featurehub.db.api.PersonalAccessTokenApi
 import io.featurehub.db.api.ScimAttribute
@@ -416,6 +417,8 @@ class ScimSpec extends Base2Spec {
   def "the seat cap stops SCIM adding or activating anyone past it, but not adding someone inactive"() {
     given:
       def inactive = users.create(change("uni-${uniq()}@omuandco.example", 'Uni', null, false))
+      // the seats are counted in a transaction of their own, which only sees what is committed
+      db.currentTransaction()?.commitAndContinue()
       setting(ScimConfig.cfg_seat_cap, "${ScimUserSqlApi.activeSeats()}")
     when:
       users.create(change("abu-${uniq()}@omuandco.example", 'Abu Chicken Kwong'))
@@ -435,6 +438,24 @@ class ScimSpec extends Base2Spec {
       def fits = users.replace(inactive.id, change(inactive.email, 'Uni', null, true), null)
     then:
       fits.active
+  }
+
+  def "the seats are counted only once the organisation's row is locked"() {
+    given:
+      setting(ScimConfig.cfg_seat_cap, "${ScimUserSqlApi.activeSeats() + 10}")
+    when:
+      List<String> sql
+      LoggedSql.start()
+      try {
+        users.create(change("fwend-${uniq()}@omuandco.example", 'Fwend'))
+      } finally {
+        sql = LoggedSql.stop()
+      }
+    then:
+      def lock = sql.findIndexOf { it.contains('from fh_organization') && it.contains('for update') }
+      def count = sql.findIndexOf { it.contains('count(*)') && it.contains('from fh_person') }
+      lock >= 0
+      count > lock
   }
 
   def "the seat cap setting is checked when it is saved"() {
