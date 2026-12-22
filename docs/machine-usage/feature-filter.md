@@ -3,7 +3,7 @@ Create a plan for the FeatureFilter API which has been added to mr-api.yaml and 
 The purpose of this change is to allow customers who want to put all their features related to a single "application"
 in one application, but where the features are targeted at specific client types (e.g. browser, mobiler, server),
 only those clients actually get those features. Feature clients can end up with a lot of unnecessary state leaked into
-them, particularly browsers having backend only features, which is time consuming and expensive on bandwith and
+them, particularly browsers having backend only features, which is time consuming and expensive on bandwidth and
 processing, as well as potentially leaking sensitive information simply by named features. 
 
 This change is effected by allowing feature editors, portfolio admins or superusers be able to create named "feature filters" at the portfolio level. A feature (not a value) is able to be tagged with zero or more of these filters. A service
