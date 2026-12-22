@@ -315,12 +315,14 @@ class ScimResourceSpec extends Specification {
       config.etag.supported == true
       config.changePassword.supported == false
       config.authenticationSchemes*.type == ['oauthbearertoken']
-      types.Resources*.name == ['User']
-      types.Resources[0].endpoint == '/Users'
-      schemas.Resources*.id == ['urn:ietf:params:scim:schemas:core:2.0:User']
+      types.Resources*.name == ['User', 'Group']
+      types.Resources*.endpoint == ['/Users', '/Groups']
+      schemas.Resources*.id == ['urn:ietf:params:scim:schemas:core:2.0:User', 'urn:ietf:params:scim:schemas:core:2.0:Group']
       resource.resourceType('User', sc).status == 200
-      resource.resourceType('Group', sc).status == 404
+      resource.resourceType('Group', sc).status == 200
+      resource.resourceType('Role', sc).status == 404
       resource.schema('urn:ietf:params:scim:schemas:core:2.0:User', sc).status == 200
-      resource.schema('urn:ietf:params:scim:schemas:core:2.0:Group', sc).status == 404
+      resource.schema('urn:ietf:params:scim:schemas:core:2.0:Group', sc).status == 200
+      resource.schema('urn:ietf:params:scim:schemas:extension:enterprise:2.0:User', sc).status == 404
   }
 }

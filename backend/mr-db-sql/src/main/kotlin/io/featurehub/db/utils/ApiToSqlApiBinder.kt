@@ -48,6 +48,7 @@ import io.featurehub.db.services.OrganizationSqlApi
 import io.featurehub.db.services.PersonSqlApi
 import io.featurehub.db.services.PersonalAccessTokenSqlApi
 import io.featurehub.db.services.ScimTokenSqlApi
+import io.featurehub.db.services.ScimGroupSqlApi
 import io.featurehub.db.services.ScimUserSqlApi
 import io.featurehub.db.api.ScimTokenApi
 import io.featurehub.db.api.ScimUserApi
@@ -122,6 +123,7 @@ class ApiToSqlApiBinder : Feature {
         bind(PersonalAccessTokenSqlApi::class.java).to(PersonalAccessTokenApi::class.java).`in`(Singleton::class.java)
         bind(ScimTokenSqlApi::class.java).to(ScimTokenApi::class.java).`in`(Singleton::class.java)
         bind(ScimUserSqlApi::class.java).to(ScimUserApi::class.java).`in`(Singleton::class.java)
+        bind(ScimGroupSqlApi::class.java).to(io.featurehub.db.api.ScimGroupApi::class.java).`in`(Singleton::class.java)
       }
     })
 

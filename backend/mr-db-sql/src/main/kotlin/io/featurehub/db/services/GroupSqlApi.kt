@@ -306,6 +306,12 @@ open class GroupSqlApi @Inject constructor(
 
     val groupId = dbGroup.id
 
+    // someone a directory group already puts in this group is now also there by hand
+    if (personIds.isNotEmpty()) {
+      QDbGroupMember().group.id.eq(groupId).person.id.`in`(personIds).manual.isFalse.asUpdate()
+        .set("manual", true).update()
+    }
+
     // lets ensure we have a unique set of people
     val uniqueIds = personIds.toSet().toMutableSet()
     // remove folks who are already in this group
@@ -492,8 +498,12 @@ open class GroupSqlApi @Inject constructor(
     }
     deleteMember(member)
 
+    // a directory group may still put them in it through SCIM: removing someone by hand clears only that part
+    ScimMembership.reapply(listOf(person.id), this)
+
     // they actually got removed from the superusers group, so lets update the portfolios
-    if (group.isAdminGroup && group.owningPortfolio == null) {
+    if (group.isAdminGroup && group.owningPortfolio == null &&
+      !QDbGroupMember().person.id.eq(person.id).group.id.eq(group.id).exists()) {
       val sc = SuperuserChanges(group.owningOrganization)
       sc.removedSuperusers.add(person.id)
       updateSuperusersFromPortfolioGroups(sc)
@@ -955,6 +965,14 @@ open class GroupSqlApi @Inject constructor(
 
     // now remove the rest of them
     QDbGroupMember().group.id.eq(group.id).person.id.`in`(removedPerson).delete()
+
+    // a directory group may still put some of them in it through SCIM: removing by hand clears only that part
+    ScimMembership.reapply(removedPerson, this)
+    if (removedPerson.isNotEmpty()) {
+      val stillIn = QDbGroupMember().select(QDbGroupMember.Alias.person.id).group.id.eq(group.id)
+        .person.id.`in`(removedPerson).findList().map { it.person.id }.toSet()
+      removedPerson.removeAll(stillIn)
+    }
 
     internalAddGroupMembers(group, addedPeople.toList(), false,personModifiyingUserGroup)
 

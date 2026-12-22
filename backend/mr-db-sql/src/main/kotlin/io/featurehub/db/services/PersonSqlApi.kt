@@ -487,18 +487,30 @@ open class PersonSqlApi @Inject constructor(
     if (groupChangeCollection != null) {
       if (groupChangeCollection.groupsToRemove.isNotEmpty()) {
         QDbGroupMember().person.id.eq(p.id).group.id.`in`(groupChangeCollection.groupsToRemove).delete()
+        // a directory group may still put them in some of these through SCIM: removing by hand clears only that part
+        ScimMembership.reapply(listOf(p.id), internalGroupSqlApi)
       }
 
       if (groupChangeCollection.groupsToAdd.isNotEmpty()) {
         groupChangeCollection.groupsToAdd.forEach { g ->
-          if (!QDbGroupMember().person.id.eq(p.id).group.id.eq(g).exists()) {
+          val existing = QDbGroupMember().person.id.eq(p.id).group.id.eq(g).findOne()
+          if (existing == null) {
             DbGroupMember(DbGroupMemberKey(p.id, g)).save()
+          } else if (!existing.isManual) {
+            // a directory group already puts them there: now an admin has too
+            QDbGroupMember().person.id.eq(p.id).group.id.eq(g).asUpdate().set("manual", true).update()
           }
         }
       }
     }
 
     if (superuserChanges != null) {
+      // still a superuser through a directory group: they keep the portfolio admin groups that go with it
+      superuserChanges.removedSuperusers.removeIf { personId ->
+        internalGroupSqlApi.superuserGroup(superuserChanges.organization)?.let { group ->
+          QDbGroupMember().person.id.eq(personId).group.id.eq(group.id).exists()
+        } ?: false
+      }
       internalGroupSqlApi.updateSuperusersFromPortfolioGroups(superuserChanges)
     }
   }
@@ -513,6 +525,8 @@ open class PersonSqlApi @Inject constructor(
         QDbLogin().person.id.eq(p.id).delete()
         if (deleteGroups) {
           QDbGroupMember().person.id.eq(p.id).delete()
+          // or a directory group would put them back in its groups
+          QDbDirectoryGroupMember().person.id.eq(p.id).delete()
         }
         true
       }

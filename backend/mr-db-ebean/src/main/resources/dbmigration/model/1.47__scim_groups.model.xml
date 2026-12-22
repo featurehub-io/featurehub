@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<migration xmlns="http://ebean-orm.github.io/xml/ns/dbmigration">
+    <changeSet type="apply">
+        <createTable name="fh_directory_group" identityType="external" pkName="pk_fh_directory_group">
+            <column name="id" type="uuid" primaryKey="true" identity="true"/>
+            <column name="fk_organization" type="uuid" notnull="true" references="fh_organization.id" foreignKeyName="fk_fh_directory_group_fk_organization" foreignKeyIndex="ix_fh_directory_group_fk_organization"/>
+            <column name="display_name" type="varchar(255)" notnull="true"/>
+            <column name="external_id" type="varchar(200)"/>
+            <column name="when_updated" type="localdatetime" notnull="true"/>
+            <column name="when_created" type="localdatetime" notnull="true"/>
+            <column name="version" type="bigint" notnull="true"/>
+        </createTable>
+        <createTable name="fh_directory_group_member" identityType="external" pkName="pk_fh_directory_group_member">
+            <column name="id" type="uuid" primaryKey="true" identity="true"/>
+            <column name="fk_directory_group" type="uuid" notnull="true" references="fh_directory_group.id" foreignKeyName="fk_fh_directory_group_member_fk_directory_group" foreignKeyIndex="ix_fh_directory_group_member_fk_directory_group" foreignKeyOnDelete="CASCADE" foreignKeyOnUpdate="RESTRICT"/>
+            <column name="fk_person" type="uuid" notnull="true" references="fh_person.id" foreignKeyName="fk_fh_directory_group_member_fk_person" foreignKeyOnDelete="CASCADE" foreignKeyOnUpdate="RESTRICT"/>
+            <uniqueConstraint name="idx_directory_member" columnNames="fk_directory_group,fk_person" oneToOne="false" nullableColumns=""/>
+        </createTable>
+        <addColumn tableName="fh_person_group_link">
+            <column name="manual" type="boolean" defaultValue="true" notnull="true"/>
+        </addColumn>
+        <createTable name="fh_scim_group_mapping" identityType="external" pkName="pk_fh_scim_group_mapping">
+            <column name="id" type="uuid" primaryKey="true" identity="true"/>
+            <column name="fk_organization" type="uuid" notnull="true" references="fh_organization.id" foreignKeyName="fk_fh_scim_group_mapping_fk_organization" foreignKeyIndex="ix_fh_scim_group_mapping_fk_organization"/>
+            <column name="fk_directory_group" type="uuid" notnull="true" references="fh_directory_group.id" foreignKeyName="fk_fh_scim_group_mapping_fk_directory_group" foreignKeyIndex="ix_fh_scim_group_mapping_fk_directory_group" foreignKeyOnDelete="CASCADE" foreignKeyOnUpdate="RESTRICT"/>
+            <column name="fk_group" type="uuid" notnull="true" references="fh_group.id" foreignKeyName="fk_fh_scim_group_mapping_fk_group" foreignKeyOnDelete="CASCADE" foreignKeyOnUpdate="RESTRICT"/>
+            <column name="who_created" type="uuid"/>
+            <column name="when_created" type="timestamp" notnull="true"/>
+            <uniqueConstraint name="idx_scim_mapping" columnNames="fk_directory_group,fk_group" oneToOne="false" nullableColumns=""/>
+        </createTable>
+        <createIndex indexName="idx_directory_group_external" tableName="fh_directory_group" columns="fk_organization,external_id"/>
+        <createIndex indexName="idx_directory_group_name" tableName="fh_directory_group" columns="fk_organization,display_name"/>
+        <createIndex indexName="idx_directory_member_person" tableName="fh_directory_group_member" columns="fk_person"/>
+        <createIndex indexName="idx_scim_mapping_group" tableName="fh_scim_group_mapping" columns="fk_group"/>
+    </changeSet>
+</migration>

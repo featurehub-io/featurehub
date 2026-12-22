@@ -11,6 +11,7 @@ import io.featurehub.db.api.ScimQuery
 import io.featurehub.db.api.ScimTokenApi
 import io.featurehub.db.api.ScimUserApi
 import io.featurehub.db.model.DbPerson
+import io.featurehub.db.model.query.QDbDirectoryGroupMember
 import io.featurehub.db.model.query.QDbGroupMember
 import io.featurehub.db.model.query.QDbLogin
 import io.featurehub.db.model.query.QDbOrganization
@@ -238,6 +239,8 @@ open class ScimUserSqlApi @Inject constructor(
     if (person.whenArchived == null) {
       deactivate(person)
     }
+    // out of their directory groups too, or those would put them back
+    QDbDirectoryGroupMember().person.id.eq(id).delete()
     val groups = QDbGroupMember().person.id.eq(id).delete()
     log.info("scim: deleted person {}: deactivated, and taken out of {} groups", id, groups)
     return true

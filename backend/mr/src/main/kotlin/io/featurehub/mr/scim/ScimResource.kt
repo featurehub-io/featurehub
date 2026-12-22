@@ -13,6 +13,7 @@ import com.unboundid.scim2.common.types.BulkConfig
 import com.unboundid.scim2.common.types.ChangePasswordConfig
 import com.unboundid.scim2.common.types.ETagConfig
 import com.unboundid.scim2.common.types.Email
+import com.unboundid.scim2.common.types.GroupResource
 import com.unboundid.scim2.common.types.FilterConfig
 import com.unboundid.scim2.common.types.Meta
 import com.unboundid.scim2.common.types.Name
@@ -62,6 +63,7 @@ import java.util.UUID
  *   keeps who changed what. They are still returned (with `active: false`), so an identity provider can activate them
  *   again, and creating them again activates them.
  * - Filters: `eq` on userName, externalId and displayName, with `and` and `or` (see [ScimFilters]).
+ * - Groups are in [ScimGroupResource].
  */
 @Path("/scim/v2")
 class ScimResource @Inject constructor(
@@ -122,7 +124,8 @@ class ScimResource @Inject constructor(
     }
 
     /** attribute names are case insensitive in SCIM */
-    private fun field(node: JsonNode, name: String): JsonNode? {
+    @JvmStatic
+    internal fun field(node: JsonNode, name: String): JsonNode? {
       node.get(name)?.let { return it }
       val fields = node.fieldNames()
       while (fields.hasNext()) {
@@ -132,7 +135,8 @@ class ScimResource @Inject constructor(
       return null
     }
 
-    private fun text(node: JsonNode, name: String): String? =
+    @JvmStatic
+    internal fun text(node: JsonNode, name: String): String? =
       field(node, name)?.takeIf { it.isTextual }?.textValue()?.trim()?.ifEmpty { null }
 
     private fun primaryEmail(node: JsonNode): String? {
@@ -142,7 +146,8 @@ class ScimResource @Inject constructor(
       return chosen?.let { text(it, "value") }
     }
 
-    private fun calendar(instant: Instant?): Calendar? = instant?.let {
+    @JvmStatic
+    internal fun calendar(instant: Instant?): Calendar? = instant?.let {
       GregorianCalendar(TimeZone.getTimeZone("UTC")).apply { timeInMillis = it.toEpochMilli() }
     }
   }
@@ -261,32 +266,43 @@ class ScimResource @Inject constructor(
   @Path("/ResourceTypes")
   @ScimEndpoint
   fun resourceTypes(@Context securityContext: SecurityContext): Response = scim {
-    ok(ListResponse(listOf(userResourceType())))
+    ok(ListResponse(listOf(userResourceType(), groupResourceType())))
   }
 
   @GET
   @Path("/ResourceTypes/{name}")
   @ScimEndpoint
   fun resourceType(@PathParam("name") name: String, @Context securityContext: SecurityContext): Response = scim {
-    if (name != "User") notFound() else ok(userResourceType())
+    when (name) {
+      "User" -> ok(userResourceType())
+      "Group" -> ok(groupResourceType())
+      else -> notFound()
+    }
   }
 
   @GET
   @Path("/Schemas")
   @ScimEndpoint
   fun schemas(@Context securityContext: SecurityContext): Response = scim {
-    ok(ListResponse(listOf(SchemaUtils.getSchema(UserResource::class.java))))
+    ok(ListResponse(listOf(SchemaUtils.getSchema(UserResource::class.java), SchemaUtils.getSchema(GroupResource::class.java))))
   }
 
   @GET
   @Path("/Schemas/{id}")
   @ScimEndpoint
   fun schema(@PathParam("id") id: String, @Context securityContext: SecurityContext): Response = scim {
-    if (id != ScimFilters.USER_SCHEMA) notFound() else ok(SchemaUtils.getSchema(UserResource::class.java))
+    when (id) {
+      ScimFilters.USER_SCHEMA -> ok(SchemaUtils.getSchema(UserResource::class.java))
+      ScimFilters.GROUP_SCHEMA -> ok(SchemaUtils.getSchema(GroupResource::class.java))
+      else -> notFound()
+    }
   }
 
   private fun userResourceType() =
     ResourceTypeResource("User", "User", URI("/Users"), URI(ScimFilters.USER_SCHEMA))
+
+  private fun groupResourceType() =
+    ResourceTypeResource("Group", "Group", URI("/Groups"), URI(ScimFilters.GROUP_SCHEMA))
 
   // ---- helpers
 
@@ -307,27 +323,11 @@ class ScimResource @Inject constructor(
     }
   }
 
-  private fun notFound() = ScimErrors.response(404, "no such resource")
+  private fun notFound() = ScimSupport.notFound()
 
-  private fun uuid(id: String): UUID? = try {
-    UUID.fromString(id)
-  } catch (e: IllegalArgumentException) {
-    null
-  }
+  private fun uuid(id: String): UUID? = ScimSupport.uuid(id)
 
-  /** the body, at most [MAX_BODY_BYTES], as a JSON object */
-  private fun read(body: InputStream?): ObjectNode {
-    val bytes = body?.readNBytes(MAX_BODY_BYTES + 1) ?: ByteArray(0)
-    if (bytes.size > MAX_BODY_BYTES) {
-      throw ScimException(413, null, "the request may be at most $MAX_BODY_BYTES bytes")
-    }
-    val node = try {
-      JsonUtils.getObjectReader().readTree(bytes)
-    } catch (e: Exception) {
-      null
-    }
-    return node as? ObjectNode ?: throw BadRequestException.invalidSyntax("the request must be a JSON object")
-  }
+  private fun read(body: InputStream?): ObjectNode = ScimSupport.read(body)
 
   /**
    * The operations of a PatchOp request. `op` is taken in any case, as Entra ID sends "Replace"; an operation with no
@@ -398,7 +398,7 @@ class ScimResource @Inject constructor(
   private fun withTag(builder: Response.ResponseBuilder, person: ScimPerson) =
     builder.type(SCIM_JSON).header(HttpHeaders.ETAG, etag(person.version))
 
-  private fun json(value: Any): String = JsonUtils.getObjectWriter().writeValueAsString(value)
+  private fun json(value: Any): String = ScimSupport.json(value)
 
-  private fun ok(value: Any): Response = Response.ok(json(value)).type(SCIM_JSON).build()
+  private fun ok(value: Any): Response = ScimSupport.ok(value)
 }
