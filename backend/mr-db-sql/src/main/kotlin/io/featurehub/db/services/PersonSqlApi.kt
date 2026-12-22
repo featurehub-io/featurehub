@@ -442,7 +442,7 @@ open class PersonSqlApi @Inject constructor(
       tokens.revokeAll(search.id, null)
       // the new token replaces every one the account had, so the notices about them are done with, including one about
       // a token that had already expired, which revoking all leaves open
-      NotificationSqlApi.resolveTokenNotificationsOf(search.id, Instant.now(), convertUtils.organizationId())
+      NotificationSqlApi.resolveTokenNotificationsOf(search.id, tokens.now(), convertUtils.organizationId())
       val token = tokens.createForAdminServiceAccount(search.id, ADMIN_SERVICE_ACCOUNT_TOKEN_NAME)
       return CreatedServicePerson(convertUtils.toPerson(search)!!, token.token, token.whenExpires)
     }

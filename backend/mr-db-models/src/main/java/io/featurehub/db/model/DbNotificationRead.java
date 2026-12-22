@@ -23,11 +23,11 @@ public class DbNotificationRead extends Model {
   private final DbNotificationReadKey id;
 
   @ManyToOne(optional = false)
-  @JoinColumn(name = "fk_notification", referencedColumnName = "id", foreignKey = @ForeignKey(name = "fk_notification_read_notification"))
+  @JoinColumn(name = "fk_notification", referencedColumnName = "id", foreignKey = @ForeignKey(name = "fk_fh_notification_read_fk_notification"))
   private DbNotification notification;
 
   @ManyToOne(optional = false)
-  @JoinColumn(name = "fk_person", referencedColumnName = "id", foreignKey = @ForeignKey(name = "fk_notification_read_person"))
+  @JoinColumn(name = "fk_person", referencedColumnName = "id", foreignKey = @ForeignKey(name = "fk_fh_notification_read_fk_person"))
   private DbPerson person;
 
   @Column(name = "when_read")
