@@ -152,6 +152,8 @@ class SamlResource @Inject constructor(
           return Response.status(302).location(URI.create(samlFailureUrl)).build()
         }
 
+        // the request is answered first, so if recording the assertion fails for another reason than a replay (the
+        // database is unreachable, say) the person signs in again: rare, and it keeps each step a single statement
         if (!recordAssertion(samlResponse, canonical, now)) {
           log.warn("SAML response to {} refused: its assertion has already been used", registrationId)
           return Response.status(302).location(URI.create(samlFailureUrl)).build()
