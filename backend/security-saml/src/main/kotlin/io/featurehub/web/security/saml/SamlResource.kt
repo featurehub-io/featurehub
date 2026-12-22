@@ -202,7 +202,11 @@ class SamlResource @Inject constructor(
     val latest = now.plus(maximumAssertionLifetime)
     // remembered for as long as java-saml would still accept it, its clock drift included
     val expires = (samlResponse.notOnOrAfter()?.plus(allowedClockDrift) ?: now.plus(defaultAssertionLifetime)).let {
-      if (it.isAfter(latest)) latest else if (it.isBefore(now)) now.plus(defaultAssertionLifetime) else it
+      if (it.isAfter(latest)) {
+        log.warn("SAML assertion from {} is valid until {}, but is remembered for {} only: after that it could be " +
+          "replayed. Ask the provider to shorten the assertion's NotOnOrAfter.", registrationId, it, maximumAssertionLifetime)
+        latest
+      } else if (it.isBefore(now)) now.plus(defaultAssertionLifetime) else it
     }
     // the same id from two IdPs is two assertions
     return requestStore.recordAssertion("$registrationId:$id", expires, now)
