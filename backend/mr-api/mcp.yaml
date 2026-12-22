@@ -146,7 +146,6 @@ components:
         - id
         - personId
         - clientName
-        - clientVerified
         - redirectHost
         - redirectVerified
         - scope
