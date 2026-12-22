@@ -141,23 +141,27 @@ class NotificationTile extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final warning = notification.severity == mr.NotificationSeverity.WARNING;
     final colours = Theme.of(context).colorScheme;
-    return FHTestId('notification-${notification.id}',
-        child: ListTile(
-          leading: Icon(
-              warning ? Icons.warning_amber_rounded : Icons.info_outline,
-              color: warning ? colours.error : colours.primary),
-          title: Text(notificationMessage(l10n, notification),
+    // ids on the message and on each button, not around the whole row: FHTestId merges what it wraps into one node,
+    // which would hide View and Dismiss from screen readers
+    return ListTile(
+      leading: Icon(warning ? Icons.warning_amber_rounded : Icons.info_outline,
+          color: warning ? colours.error : colours.primary),
+      title: FHTestId('notification-${notification.id}',
+          child: Text(notificationMessage(l10n, notification),
               style: TextStyle(
                   fontWeight:
-                      notification.read ? FontWeight.normal : FontWeight.bold)),
-          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (notificationLink(notification) != null)
-              TextButton(onPressed: onView, child: Text(l10n.notificationView)),
-            IconButton(
+                      notification.read ? FontWeight.normal : FontWeight.bold))),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (notificationLink(notification) != null)
+          FHTestId('notification-view-${notification.id}',
+              child: TextButton(
+                  onPressed: onView, child: Text(l10n.notificationView))),
+        FHTestId('notification-dismiss-${notification.id}',
+            child: IconButton(
                 tooltip: l10n.notificationDismiss,
                 icon: const Icon(Icons.close),
-                onPressed: onDismiss),
-          ]),
-        ));
+                onPressed: onDismiss)),
+      ]),
+    );
   }
 }

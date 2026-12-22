@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:mrapi/api.dart' as mr;
@@ -185,6 +186,23 @@ void main() {
       expect(api.dismissedIds, ['1']);
       expect(find.textContaining('kwong pastry 1'), findsNothing);
       expect(find.textContaining('kwong pastry 2'), findsOneWidget);
+    });
+
+    testWidgets("each notification's View and Dismiss are controls of their own, for screen readers", (tester) async {
+      final semantics = tester.ensureSemantics();
+      final api = _Api()..all = [_notification('1')];
+      final bloc = NotificationsBloc(_Client(), api: api);
+      addTearDown(bloc.dispose);
+      await _pump(tester, NotificationsDialog(bloc: bloc));
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      // merged into the row, they would be part of the message's node, not controls of their own
+      for (final button in [find.text('View'), find.byTooltip('Dismiss')]) {
+        final data = tester.getSemantics(button).getSemanticsData();
+        expect(data.hasAction(SemanticsAction.tap), isTrue);
+        expect(data.label, isNot(contains('kwong pastry')));
+      }
+      semantics.dispose();
     });
 
     testWidgets('an empty list says so', (tester) async {
