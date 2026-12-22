@@ -13,6 +13,10 @@ import io.featurehub.mr.resources.FeatureFilterResource
 import io.featurehub.mr.auth.*
 import io.featurehub.mr.events.EventingFeature
 import io.featurehub.mr.fhos.DachaPublisherConfigSource
+import io.featurehub.mr.mcp.FeatureHubMcpTools
+import io.featurehub.mr.mcp.McpChallengeFilter
+import io.featurehub.mr.mcp.McpDiscoveryResource
+import io.featurehub.mr.mcp.McpResource
 import io.featurehub.mr.resources.*
 import io.featurehub.mr.resources.oauth2.OAuth2MRAdapter
 import io.featurehub.mr.utils.ApplicationUtils
@@ -59,6 +63,9 @@ class ManagementRepositoryFeature : Feature {
       FeatureFilterServiceDelegator::class.java,
       PersonalAccessTokenServiceDelegator::class.java,
       McpSessionServiceDelegator::class.java,
+      McpResource::class.java,
+      McpDiscoveryResource::class.java,
+      McpChallengeFilter::class.java,
       CorsFilter::class.java,
       CacheControlFilter::class.java,
       AdminUiLevelFilter::class.java,
@@ -112,6 +119,7 @@ class ManagementRepositoryFeature : Feature {
           Singleton::class.java
         )
         bind(McpSessionResource::class.java).to(McpSessionServiceDelegate::class.java).`in`(Singleton::class.java)
+        bind(FeatureHubMcpTools::class.java).to(FeatureHubMcpTools::class.java).`in`(Singleton::class.java)
         bind(ApplicationResource::class.java).to(ApplicationServiceDelegate::class.java).`in`(
           Singleton::class.java
         )

@@ -1,0 +1,245 @@
+package io.featurehub.mr.mcp
+
+import com.fasterxml.jackson.databind.JsonNode
+import io.featurehub.db.api.McpProductionWrites
+import io.featurehub.db.api.McpScopes
+import io.featurehub.jersey.config.CacheJsonMapper
+import io.featurehub.mr.api.ApplicationServiceDelegate
+import io.featurehub.mr.api.EnvironmentFeatureServiceDelegate
+import io.featurehub.mr.api.EnvironmentServiceDelegate
+import io.featurehub.mr.api.FeatureHistoryServiceDelegate
+import io.featurehub.mr.api.FeatureServiceDelegate
+import io.featurehub.mr.api.PortfolioServiceDelegate
+import io.featurehub.mr.model.Environment
+import io.featurehub.mr.model.Feature
+import io.featurehub.mr.model.FeatureValue
+import io.featurehub.mr.model.FeatureValueType
+import io.featurehub.mr.model.RolloutStrategy
+import jakarta.ws.rs.ForbiddenException
+import jakarta.ws.rs.NotFoundException
+import jakarta.ws.rs.WebApplicationException
+import jakarta.ws.rs.core.SecurityContext
+import spock.lang.Specification
+
+/**
+ * The write tools never undo someone else's change, never touch a lock, and respect the organisation's production
+ * setting; the read tools never return a secret feature's value.
+ */
+class FeatureHubMcpToolsSpec extends Specification {
+  PortfolioServiceDelegate portfolios = Mock()
+  ApplicationServiceDelegate applications = Mock()
+  EnvironmentServiceDelegate environments = Mock()
+  FeatureServiceDelegate features = Mock()
+  EnvironmentFeatureServiceDelegate values = Mock()
+  FeatureHistoryServiceDelegate history = Mock()
+  FeatureHubMcpTools tools
+  SecurityContext security = Mock()
+  UUID appId = UUID.randomUUID()
+  UUID envId = UUID.randomUUID()
+
+  def setup() {
+    tools = new FeatureHubMcpTools(portfolios, applications, environments, features, values, history)
+  }
+
+  McpToolResult call(String tool, Map args, McpProductionWrites writes = McpProductionWrites.DENY, String scope = McpScopes.FULL) {
+    JsonNode node = CacheJsonMapper.mapper.valueToTree(args)
+    def context = McpTestSupport.context(scope, writes, security)
+    try {
+      return tools.registry.find(tool).call(context, node)
+    } catch (McpInvalidArgument e) {
+      return McpToolResult.error(e.message, McpOutcome.INVALID)
+    } catch (Exception e) {
+      return McpToolErrors.INSTANCE.from(e, tool)
+    }
+  }
+
+  Environment env(boolean production = false) {
+    return new Environment().id(envId).applicationId(appId).name(production ? 'production' : 'uni').production(production)
+  }
+
+  Feature feature(FeatureValueType type = FeatureValueType.BOOLEAN, boolean secret = false) {
+    return new Feature().id(UUID.randomUUID()).key('ALWAYS_WONDER').name('Always wonder').valueType(type).version(3)
+      .secret(secret)
+  }
+
+  FeatureValue value(long version, boolean locked = false) {
+    return new FeatureValue().id(UUID.randomUUID()).key('ALWAYS_WONDER').environmentId(envId).valueBoolean(false)
+      .locked(locked).version(version)
+      .rolloutStrategies([new RolloutStrategy().name('khon kaen').percentage(200000).value(true)])
+  }
+
+  def "a value is changed only from the version that was read, keeping its strategies and lock"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7)
+    when:
+      def result = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, value: true])
+    then:
+      1 * values.updateFeatureForEnvironment(envId, 'ALWAYS_WONDER', { FeatureValue fv ->
+        fv.valueBoolean == true && fv.version == 7 && fv.locked == false && fv.rolloutStrategies*.name == ['khon kaen']
+      }, security) >> value(8).valueBoolean(true)
+      !result.isError
+      result.structured.value.version == 8
+  }
+
+  def "a value read at an older version is not changed: the current state comes back instead"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(8)
+    when:
+      def result = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, value: true])
+    then:
+      0 * values.updateFeatureForEnvironment(*_)
+      result.isError
+      result.outcome == McpOutcome.CONFLICT
+      result.structured.current.version == 8
+  }
+
+  def "a locked value can't be changed"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7, true)
+    when:
+      def result = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, value: true])
+    then:
+      0 * values.updateFeatureForEnvironment(*_)
+      result.outcome == McpOutcome.DENIED
+  }
+
+  def "production is refused unless the organisation allows it, and asking to confirm counts as refusing"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env(true)
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7)
+    when:
+      def result = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, value: true],
+        writes)
+    then:
+      (allowed ? 1 : 0) * values.updateFeatureForEnvironment(*_) >> value(8)
+      result.isError == !allowed
+    where:
+      writes                        || allowed
+      McpProductionWrites.DENY      || false
+      McpProductionWrites.CONFIRM   || false
+      McpProductionWrites.ALLOW     || true
+  }
+
+  def "retiring in production counts as a production write"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env(true)
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7)
+    when:
+      def result = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, retired: true])
+    then:
+      0 * values.updateFeatureForEnvironment(*_)
+      result.outcome == McpOutcome.DENIED
+  }
+
+  def "a value set for the first time uses version 0 and creates it"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING)
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> { throw new NotFoundException() }
+    when:
+      def result = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 0, value: 'keep silent'])
+    then:
+      1 * values.createFeatureForEnvironment(envId, 'ALWAYS_WONDER', { FeatureValue fv ->
+        fv.valueString == 'keep silent' && fv.locked == false }, security) >> value(1).valueString('keep silent')
+      !result.isError
+  }
+
+  def "a value of the wrong type is an error the model can correct, and nothing is written"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(type)
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7)
+    when:
+      def result = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, value: v])
+    then:
+      0 * values.updateFeatureForEnvironment(*_)
+      result.outcome == McpOutcome.INVALID
+    where:
+      type                     | v
+      FeatureValueType.BOOLEAN | 'true'
+      FeatureValueType.NUMBER  | 'char-siu'
+      FeatureValueType.STRING  | 4
+      FeatureValueType.JSON    | '{not json'
+  }
+
+  def "a conflict from the server (someone changed it a moment ago) is reported as one"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7)
+      values.updateFeatureForEnvironment(*_) >> { throw new WebApplicationException('Optimistic locking problem', 409) }
+    when:
+      def result = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, value: true])
+    then:
+      result.outcome == McpOutcome.CONFLICT
+  }
+
+  def "a secret feature's value is never returned"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING, true)
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >>
+        value(7).valueString('kornaphat-api-key').rolloutStrategies([new RolloutStrategy().name('fiona').value('omu&co-key')])
+    when:
+      def result = call('get_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER'], McpProductionWrites.DENY, McpScopes.READ)
+      def text = CacheJsonMapper.mapper.writeValueAsString(result.structured)
+    then:
+      !text.contains('kornaphat-api-key')
+      !text.contains('omu&co-key')
+      result.structured.value.value == '(hidden: secret feature)'
+  }
+
+  def "a feature's details change only from the version read, and only its name and description"() {
+    given:
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+    when:
+      def stale = call('update_feature_details', [applicationId: appId.toString(), key: 'ALWAYS_WONDER', version: 2, name: 'Juad'])
+    then:
+      0 * features.updateFeatureForApplication(*_)
+      stale.outcome == McpOutcome.CONFLICT
+    when:
+      def ok = call('update_feature_details', [applicationId: appId.toString(), key: 'ALWAYS_WONDER', version: 3, name: 'Juad'])
+    then:
+      1 * features.updateFeatureForApplication(appId, 'ALWAYS_WONDER', { Feature f ->
+        f.name == 'Juad' && f.key == 'ALWAYS_WONDER' && f.valueType == FeatureValueType.BOOLEAN && f.version == 3 }, _, security) >>
+        [feature().name('Juad').version(4)]
+      ok.structured.feature.name == 'Juad'
+  }
+
+  def "a refusal by the admin API is a tool error saying so"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> { throw new ForbiddenException() }
+    when:
+      def result = call('get_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER'])
+    then:
+      result.outcome == McpOutcome.DENIED
+  }
+
+  def "lists are capped"() {
+    given:
+      features.getAllFeaturesForApplication(appId, _, security) >> (1..300).collect {
+        new Feature().key("TOFU_$it").name("tofu $it").valueType(FeatureValueType.BOOLEAN)
+      }
+    when:
+      def result = call('list_features', [applicationId: appId.toString(), limit: 10])
+    then:
+      result.structured.items.size() == 10
+      result.structured.total == 300
+      result.structured.truncated
+  }
+
+  def "every tool that changes something needs full, and the catalogue has no delete"() {
+    expect:
+      tools.registry.tools.findAll { !it.readOnly }*.name.sort() == ['create_feature', 'set_feature_value', 'update_feature_details']
+      tools.registry.tools.every { it.readOnly == (it.scope == McpScopes.READ) }
+      tools.registry.tools.every { !it.name.contains('delete') }
+  }
+}

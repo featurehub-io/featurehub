@@ -1,0 +1,434 @@
+package io.featurehub.mr.mcp
+
+import com.fasterxml.jackson.databind.JsonNode
+import io.featurehub.db.api.McpProductionWrites
+import io.featurehub.db.api.McpScopes
+import io.featurehub.jersey.config.CacheJsonMapper
+import io.featurehub.mr.api.ApplicationServiceDelegate
+import io.featurehub.mr.api.EnvironmentFeatureServiceDelegate
+import io.featurehub.mr.api.EnvironmentServiceDelegate
+import io.featurehub.mr.api.FeatureHistoryServiceDelegate
+import io.featurehub.mr.api.FeatureServiceDelegate
+import io.featurehub.mr.api.PortfolioServiceDelegate
+import io.featurehub.mr.model.Application
+import io.featurehub.mr.model.CreateFeature
+import io.featurehub.mr.model.Environment
+import io.featurehub.mr.model.Feature
+import io.featurehub.mr.model.FeatureHistoryOrder
+import io.featurehub.mr.model.FeatureValue
+import io.featurehub.mr.model.FeatureValueType
+import io.featurehub.mr.model.Portfolio
+import io.featurehub.mr.model.RolloutStrategy
+import jakarta.inject.Inject
+import jakarta.ws.rs.NotFoundException
+import java.math.BigDecimal
+import java.util.UUID
+
+/**
+ * The tools an AI assistant may use: an explicit list, task shaped, with trimmed output. Each one acts through the
+ * admin API's own resources with the caller's security context, so it can do exactly what the person could do in the
+ * admin app, and is recorded as them.
+ *
+ * Never here: deleting anything; people, groups and permissions; service accounts and SDK keys; system config;
+ * webhooks; personal access tokens. The value of a secret feature is never returned, nor any feature's metadata.
+ *
+ * Writes don't undo other people's changes: every write takes the version the model read, and a write based on any
+ * other version is refused with the current state, so the model reads again. No tool locks or unlocks a value, and a
+ * locked value can't be changed. What may be written to an environment marked production is the organisation's
+ * choice (`mcp.production-writes`, DENY unless they choose otherwise).
+ */
+class FeatureHubMcpTools @Inject constructor(
+  private val portfolios: PortfolioServiceDelegate,
+  private val applications: ApplicationServiceDelegate,
+  private val environments: EnvironmentServiceDelegate,
+  private val features: FeatureServiceDelegate,
+  private val values: EnvironmentFeatureServiceDelegate,
+  private val history: FeatureHistoryServiceDelegate,
+) {
+  companion object {
+    const val MAX_LIST = 200
+    const val DEFAULT_LIST = 50
+
+    private val mapper = CacheJsonMapper.mapper
+
+    private fun schema(properties: Map<String, Map<String, Any>>, required: List<String> = listOf()): Map<String, Any> =
+      mapOf("type" to "object", "properties" to properties, "required" to required, "additionalProperties" to false)
+
+    private fun id(description: String) = mapOf("type" to "string", "format" to "uuid", "description" to description)
+    private fun text(description: String) = mapOf("type" to "string", "description" to description)
+    private fun integer(description: String, min: Int, max: Int) =
+      mapOf("type" to "integer", "minimum" to min, "maximum" to max, "description" to description)
+
+    private val featureKey = text("the feature's key, as SDKs use it")
+  }
+
+  private fun portfolioOut(p: Portfolio) = mapOf("id" to p.id, "name" to p.name, "description" to p.description)
+
+  private fun applicationOut(a: Application) =
+    mapOf("id" to a.id, "name" to a.name, "description" to a.description, "portfolioId" to a.portfolioId)
+
+  private fun environmentOut(e: Environment) = mapOf("id" to e.id, "name" to e.name, "description" to e.description,
+    "production" to (e.production == true))
+
+  private fun featureOut(f: Feature) = mapOf(
+    "id" to f.id, "key" to f.key, "name" to f.name, "type" to f.valueType?.toString(), "description" to f.description,
+    "link" to f.link, "version" to f.version, "secret" to (f.secret == true), "archived" to (f.whenArchived != null),
+  )
+
+  private fun valueOf(fv: FeatureValue, type: FeatureValueType?): Any? = when (type) {
+    FeatureValueType.BOOLEAN -> fv.valueBoolean
+    FeatureValueType.NUMBER -> fv.valueNumber
+    FeatureValueType.STRING -> fv.valueString
+    FeatureValueType.JSON -> fv.valueJson
+    null -> fv.valueBoolean ?: fv.valueNumber ?: fv.valueString ?: fv.valueJson
+  }
+
+  private fun strategyOut(s: RolloutStrategy, secret: Boolean) = mapOf(
+    "name" to s.name,
+    "percentage" to s.percentage?.let { it / 10000.0 },
+    "value" to if (secret) "(hidden: secret feature)" else s.value,
+    "disabled" to (s.disabled == true),
+    "attributes" to (s.attributes ?: listOf()).map {
+      mapOf("field" to it.fieldName, "conditional" to it.conditional?.toString(), "type" to it.type?.toString(),
+        "values" to it.values)
+    },
+  )
+
+  private fun featureValueOut(fv: FeatureValue, feature: Feature?) : Map<String, Any?> {
+    val secret = feature?.secret == true
+    return mapOf(
+      "environmentId" to fv.environmentId,
+      "key" to fv.key,
+      "type" to feature?.valueType?.toString(),
+      "value" to if (secret) "(hidden: secret feature)" else valueOf(fv, feature?.valueType),
+      "locked" to (fv.locked == true),
+      "retired" to (fv.retired == true),
+      "version" to fv.version,
+      "whenUpdated" to fv.whenUpdated?.toString(),
+      "whoUpdated" to fv.whoUpdated?.name,
+      "strategies" to (fv.rolloutStrategies ?: listOf()).map { strategyOut(it, secret) },
+      "sharedStrategies" to (fv.sharedRolloutStrategies ?: listOf()).map { it.name },
+    )
+  }
+
+  private fun environment(context: McpRequestContext, id: UUID): Environment =
+    environments.getEnvironment(id, EnvironmentServiceDelegate.GetEnvironmentHolder(), context.securityContext)
+
+  private fun feature(context: McpRequestContext, applicationId: UUID, key: String): Feature =
+    features.getFeatureByKey(applicationId, key, FeatureServiceDelegate.GetFeatureByKeyHolder(), context.securityContext)
+
+  private fun currentValue(context: McpRequestContext, environmentId: UUID, key: String): FeatureValue? = try {
+    values.getFeatureForEnvironment(environmentId, key, context.securityContext)
+  } catch (e: NotFoundException) {
+    null
+  }
+
+  private abstract inner class Tool(
+    override val name: String,
+    override val title: String,
+    override val description: String,
+    override val scope: String,
+    override val inputSchema: Map<String, Any>,
+  ) : McpTool {
+    override val readOnly: Boolean get() = scope == McpScopes.READ
+
+    override fun call(context: McpRequestContext, arguments: JsonNode): McpToolResult = run(context, McpArguments(arguments))
+
+    abstract fun run(context: McpRequestContext, args: McpArguments): McpToolResult
+  }
+
+  private fun limit(args: McpArguments) = args.optionalInt("limit", 1, MAX_LIST) ?: DEFAULT_LIST
+
+  private fun <T> capped(items: List<T>, limit: Int, out: (T) -> Any): Map<String, Any> =
+    mapOf("items" to items.take(limit).map(out), "total" to items.size, "truncated" to (items.size > limit))
+
+  private val listPortfolios = object : Tool("list_portfolios", "List portfolios",
+    "The portfolios you can see. A portfolio holds applications.", McpScopes.READ,
+    schema(mapOf("filter" to text("only names containing this"), "limit" to integer("most to return", 1, MAX_LIST)))) {
+    override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
+      val holder = PortfolioServiceDelegate.FindPortfoliosHolder().apply { filter = args.optionalString("filter") }
+      return McpToolResult.ok(capped(portfolios.findPortfolios(holder, context.securityContext), limit(args)) {
+        portfolioOut(it)
+      })
+    }
+  }
+
+  private val listApplications = object : Tool("list_applications", "List applications",
+    "The applications in a portfolio that you can see. An application holds features and environments.",
+    McpScopes.READ,
+    schema(mapOf("portfolioId" to id("the portfolio"), "filter" to text("only names containing this"),
+      "limit" to integer("most to return", 1, MAX_LIST)), listOf("portfolioId"))) {
+    override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
+      val holder = ApplicationServiceDelegate.FindApplicationsHolder().apply { filter = args.optionalString("filter") }
+      return McpToolResult.ok(capped(applications.findApplications(args.uuid("portfolioId"), holder,
+        context.securityContext), limit(args)) { applicationOut(it) })
+    }
+  }
+
+  private val listEnvironments = object : Tool("list_environments", "List environments",
+    "The environments of an application, in order, and which are marked production.", McpScopes.READ,
+    schema(mapOf("applicationId" to id("the application")), listOf("applicationId"))) {
+    override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
+      val found = environments.findEnvironments(args.uuid("applicationId"),
+        EnvironmentServiceDelegate.FindEnvironmentsHolder(), context.securityContext)
+      return McpToolResult.ok(mapOf("items" to found.map { environmentOut(it) }))
+    }
+  }
+
+  private val myPermissions = object : Tool("get_my_permissions", "What can I do here?",
+    "What you may do in an application and each of its environments, so you can say up front what isn't allowed. " +
+      "This connection may also be limited to reading, and writes to production environments may be refused.",
+    McpScopes.READ,
+    schema(mapOf("applicationId" to id("the application")), listOf("applicationId"))) {
+    override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
+      val perms = applications.applicationPermissions(args.uuid("applicationId"), context.securityContext)
+      return McpToolResult.ok(mapOf(
+        "applicationRoles" to (perms.applicationRoles ?: listOf()).map { it.toString() },
+        "environments" to (perms.environments ?: listOf()).map {
+          mapOf("id" to it.id, "name" to it.name, "roles" to (it.roles ?: listOf()).map { role -> role.toString() })
+        },
+        "connection" to mapOf(
+          "scope" to context.scope,
+          "productionWrites" to context.policy.productionWrites.name,
+        ),
+      ))
+    }
+  }
+
+  private val listFeatures = object : Tool("list_features", "List features",
+    "The features of an application: key, name, type and description, without values.", McpScopes.READ,
+    schema(mapOf("applicationId" to id("the application"), "filter" to text("only keys or names containing this"),
+      "limit" to integer("most to return", 1, MAX_LIST)), listOf("applicationId"))) {
+    override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
+      val filter = args.optionalString("filter")?.lowercase()
+      val found = features.getAllFeaturesForApplication(args.uuid("applicationId"),
+        FeatureServiceDelegate.GetAllFeaturesForApplicationHolder(), context.securityContext)
+        .filter { filter == null || it.key.lowercase().contains(filter) || it.name.lowercase().contains(filter) }
+        .sortedBy { it.key }
+      return McpToolResult.ok(capped(found, limit(args)) { featureOut(it) })
+    }
+  }
+
+  private val getFeature = object : Tool("get_feature", "Get a feature everywhere",
+    "A feature and its value in every environment of its application that you can see.", McpScopes.READ,
+    schema(mapOf("applicationId" to id("the application"), "key" to featureKey), listOf("applicationId", "key"))) {
+    override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
+      val appId = args.uuid("applicationId")
+      val key = args.string("key")
+      val feature = feature(context, appId, key)
+      val perEnvironment = features.getAllFeatureValuesByApplicationForKey(appId, key,
+        FeatureServiceDelegate.GetAllFeatureValuesByApplicationForKeyHolder(), context.securityContext)
+      return McpToolResult.ok(mapOf(
+        "feature" to featureOut(feature),
+        "environments" to perEnvironment.map { fe ->
+          mapOf(
+            "environment" to fe.environment?.let { environmentOut(it) },
+            "value" to fe.featureValue?.let { featureValueOut(it, feature) },
+            "yourRoles" to (fe.roles ?: listOf()).map { it.toString() },
+          )
+        },
+      ))
+    }
+  }
+
+  private val getFeatureValue = object : Tool("get_feature_value", "Get a feature's value",
+    "A feature's value in one environment, with its strategies and the version to pass when changing it.",
+    McpScopes.READ,
+    schema(mapOf("environmentId" to id("the environment"), "key" to featureKey), listOf("environmentId", "key"))) {
+    override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
+      val envId = args.uuid("environmentId")
+      val key = args.string("key")
+      val env = environment(context, envId)
+      val feature = feature(context, env.applicationId, key)
+      val value = currentValue(context, envId, key)
+        ?: return McpToolResult.ok(mapOf("environment" to environmentOut(env), "feature" to featureOut(feature),
+          "value" to null, "note" to "no value has been set in this environment yet: pass version 0 to set one"))
+      return McpToolResult.ok(mapOf("environment" to environmentOut(env), "feature" to featureOut(feature),
+        "value" to featureValueOut(value, feature)))
+    }
+  }
+
+  private val featureHistory = object : Tool("get_feature_history", "Get a feature's history",
+    "Who changed a feature's value, when and to what, newest first.", McpScopes.READ,
+    schema(mapOf("applicationId" to id("the application"), "key" to featureKey,
+      "environmentId" to id("only this environment"), "limit" to integer("most changes to return", 1, 100)),
+      listOf("applicationId", "key"))) {
+    override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
+      val appId = args.uuid("applicationId")
+      val key = args.string("key")
+      val feature = feature(context, appId, key)
+      val holder = FeatureHistoryServiceDelegate.ListFeatureHistoryHolder().apply {
+        featureKeys = listOf(key)
+        environmentIds = args.optionalUuid("environmentId")?.let { listOf(it) }
+        max = args.optionalInt("limit", 1, 100) ?: 20
+        order = FeatureHistoryOrder.DESC
+      }
+      val secret = feature.secret == true
+      val found = history.listFeatureHistory(appId, holder, context.securityContext)
+      return McpToolResult.ok(mapOf("items" to (found.items ?: listOf()).map { item ->
+        mapOf("environmentId" to item.envId, "changes" to (item.history ?: listOf()).map {
+          mapOf("version" to it.version, "when" to it.`when`?.toString(), "who" to it.who?.name,
+            "value" to if (secret) "(hidden: secret feature)" else it.value,
+            "locked" to it.locked, "retired" to it.retired,
+            "strategies" to (it.rolloutStrategies ?: listOf()).map { s -> s.name })
+        })
+      }))
+    }
+  }
+
+  /** why the organisation's production setting refuses this write, or null when it doesn't */
+  private fun productionRefusal(context: McpRequestContext, env: Environment): String? {
+    if (env.production != true) return null
+    return when (context.policy.productionWrites) {
+      McpProductionWrites.ALLOW -> null
+      McpProductionWrites.CONFIRM ->
+        "${env.name} is a production environment, and your organisation asks for each change there to be " +
+          "confirmed, which this server can't ask for yet: make the change in FeatureHub instead"
+      McpProductionWrites.DENY ->
+        "${env.name} is a production environment, and your organisation doesn't let AI assistants change " +
+          "production: make the change in FeatureHub instead"
+    }
+  }
+
+  private fun parseValue(type: FeatureValueType, raw: JsonNode, target: FeatureValue) {
+    when (type) {
+      FeatureValueType.BOOLEAN -> {
+        if (!raw.isBoolean) throw McpInvalidArgument("this is a boolean feature: `value` must be true or false")
+        target.valueBoolean = raw.asBoolean()
+      }
+      FeatureValueType.NUMBER -> {
+        if (!raw.isNumber) throw McpInvalidArgument("this is a number feature: `value` must be a number")
+        target.valueNumber = raw.decimalValue()
+      }
+      FeatureValueType.STRING -> {
+        if (!raw.isTextual && !raw.isNull) throw McpInvalidArgument("this is a string feature: `value` must be a string")
+        target.valueString = if (raw.isNull) null else raw.asText()
+      }
+      FeatureValueType.JSON -> {
+        // a JSON feature holds JSON text: accept JSON itself, or a string of it
+        val text = if (raw.isTextual) raw.asText() else mapper.writeValueAsString(raw)
+        try {
+          mapper.readTree(text)
+        } catch (e: Exception) {
+          throw McpInvalidArgument("this is a JSON feature: `value` must be JSON")
+        }
+        target.valueJson = text
+      }
+    }
+  }
+
+  private val setFeatureValue = object : Tool("set_feature_value", "Set a feature's value",
+    "Change a feature's value (or retire it) in one environment. Pass the version get_feature_value returned: if the " +
+      "value has changed since, nothing is changed and the current state is returned, so read it, check with the " +
+      "person, and try again. Strategies are left as they are. Locked values can't be changed, and production " +
+      "environments may be refused.",
+    McpScopes.FULL,
+    schema(mapOf(
+      "environmentId" to id("the environment"),
+      "key" to featureKey,
+      "version" to integer("the version you read; 0 when no value has been set yet", 0, Int.MAX_VALUE),
+      "value" to mapOf("description" to "the new value: true/false, a number, a string or JSON, as the feature's type"),
+      "retired" to mapOf("type" to "boolean", "description" to "retire the feature in this environment, or bring it back"),
+    ), listOf("environmentId", "key", "version"))) {
+    override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
+      val envId = args.uuid("environmentId")
+      val key = args.string("key")
+      val version = args.long("version")
+      val retired = args.optionalBoolean("retired")
+      if (!args.has("value") && retired == null) {
+        throw McpInvalidArgument("give a `value`, `retired`, or both")
+      }
+
+      val env = environment(context, envId)
+      val feature = feature(context, env.applicationId, key)
+      val current = currentValue(context, envId, key)
+
+      val currentVersion = current?.version ?: 0L
+      if (currentVersion != version) {
+        return McpToolResult.error("this value has changed since version $version: read it again and check with " +
+          "the person before changing it", McpOutcome.CONFLICT,
+          mapOf("current" to current?.let { featureValueOut(it, feature) }))
+      }
+
+      if (current?.locked == true) {
+        return McpToolResult.error("this value is locked in ${env.name}: someone must unlock it in FeatureHub first",
+          McpOutcome.DENIED)
+      }
+
+      productionRefusal(context, env)?.let { return McpToolResult.error(it, McpOutcome.DENIED) }
+
+      // a copy of what was read, with only what the model asked for changed: the MR then changes only those, and
+      // refuses if someone else changed them in the meantime
+      val update = if (current == null) FeatureValue().key(key).environmentId(envId).locked(false)
+        else mapper.convertValue(current, FeatureValue::class.java)
+      args.raw("value")?.let { parseValue(feature.valueType!!, it, update) }
+      retired?.let { update.retired = it }
+
+      val saved = if (current == null) values.createFeatureForEnvironment(envId, key, update, context.securityContext)
+        else values.updateFeatureForEnvironment(envId, key, update, context.securityContext)
+
+      return McpToolResult.ok(mapOf("environment" to environmentOut(env), "value" to featureValueOut(saved, feature)))
+    }
+  }
+
+  private val createFeature = object : Tool("create_feature", "Create a feature",
+    "Create a feature in an application. It starts with no value in any environment.", McpScopes.FULL,
+    schema(mapOf(
+      "applicationId" to id("the application"),
+      "key" to text("the key SDKs will use: letters, digits and _"),
+      "name" to text("a readable name"),
+      "type" to mapOf("type" to "string", "enum" to FeatureValueType.entries.map { it.toString() }),
+      "description" to text("what it is for"),
+    ), listOf("applicationId", "key", "name", "type"))) {
+    override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
+      val type = FeatureValueType.entries.firstOrNull { it.toString() == args.string("type") }
+        ?: throw McpInvalidArgument("`type` must be one of ${FeatureValueType.entries.joinToString(", ")}")
+      val key = args.string("key")
+      val created = features.createFeaturesForApplication(args.uuid("applicationId"),
+        CreateFeature().key(key).name(args.string("name")).valueType(type).description(args.optionalString("description")),
+        FeatureServiceDelegate.CreateFeaturesForApplicationHolder(), context.securityContext)
+      val feature = created.firstOrNull { it.key == key }
+      return McpToolResult.ok(mapOf("feature" to feature?.let { featureOut(it) }))
+    }
+  }
+
+  private val updateFeatureDetails = object : Tool("update_feature_details", "Rename or describe a feature",
+    "Change a feature's name or description (not its key or type). Pass the version list_features or get_feature " +
+      "returned: if it has changed since, nothing is changed.",
+    McpScopes.FULL,
+    schema(mapOf(
+      "applicationId" to id("the application"),
+      "key" to featureKey,
+      "version" to integer("the feature's version you read", 0, Int.MAX_VALUE),
+      "name" to text("the new name"),
+      "description" to text("the new description"),
+    ), listOf("applicationId", "key", "version"))) {
+    override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
+      val appId = args.uuid("applicationId")
+      val key = args.string("key")
+      val version = args.long("version")
+      val name = args.optionalString("name")
+      val description = args.optionalString("description")
+      if (name == null && description == null) throw McpInvalidArgument("give a `name`, a `description`, or both")
+
+      val feature = feature(context, appId, key)
+      if (feature.version != version) {
+        return McpToolResult.error("this feature has changed since version $version: read it again",
+          McpOutcome.CONFLICT, mapOf("current" to featureOut(feature)))
+      }
+
+      val update = mapper.convertValue(feature, Feature::class.java)
+      name?.let { update.name = it }
+      description?.let { update.description = it }
+
+      val saved = features.updateFeatureForApplication(appId, key, update,
+        FeatureServiceDelegate.UpdateFeatureForApplicationHolder(), context.securityContext)
+      return McpToolResult.ok(mapOf("feature" to saved.firstOrNull { it.key == key }?.let { featureOut(it) }))
+    }
+  }
+
+  val registry = McpToolRegistry(listOf(
+    listPortfolios, listApplications, listEnvironments, myPermissions, listFeatures, getFeature, getFeatureValue,
+    featureHistory, setFeatureValue, createFeature, updateFeatureDetails,
+  ))
+}

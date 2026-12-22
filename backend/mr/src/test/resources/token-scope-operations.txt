@@ -10,7 +10,7 @@
 # A method MR authenticates (it takes a SecurityContext) that Jersey doesn't invoke on a generated delegator, such as
 # a hand-written resource or one that subclasses a delegator, gets no markers from the spec. Review it, write any
 # marker it needs on the method Jersey invokes, and list it as "hand-written <Class>.<method>" followed by its
-# markers (@SessionOnly, @ReadScope). There are none today.
+# markers (@SessionOnly, @ReadScope, @McpEndpoint).
 read @ReadScope ApplicationRolloutStrategyService.validate
 read @ReadScope PortfolioRolloutStrategyService.portfolioStrategyValidate
 read GET ApplicationRolloutStrategyService.getApplicationStrategy
@@ -136,3 +136,4 @@ session-only PersonalAccessTokenService.revokeAllPersonAccessTokens
 session-only PersonalAccessTokenService.revokeOwnAccessToken
 session-only PersonalAccessTokenService.revokePersonAccessToken
 session-only SetupService.setupSiteAdmin
+hand-written McpResource.message @McpEndpoint
