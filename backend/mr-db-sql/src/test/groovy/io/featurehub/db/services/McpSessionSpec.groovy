@@ -15,6 +15,8 @@ import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbSystemConfig
 import io.featurehub.db.model.query.QDbMcpAccessGroup
 import io.featurehub.db.model.query.QDbMcpSession
+import io.featurehub.db.model.query.QDbOrganization
+import io.featurehub.db.model.DbOrganization
 import io.featurehub.db.model.query.QDbSystemConfig
 import io.featurehub.mr.model.CreateGroup
 import io.featurehub.mr.model.CreatePortfolio
@@ -423,6 +425,81 @@ class McpSessionSpec extends Base2Spec {
       (api.check(lings.accessToken, null) as McpSessionCheck.Refused).reason == McpEndReason.REVOKED
       !api.liveSessions(org.id)*.id.contains(lings.sessionId)
       api.sessionsFor(ling.id)[0].revokeReason == McpEndReason.REVOKED
+  }
+
+  def "a session of another organisation is neither listed nor ended here, even by a superuser"() {
+    given:
+      access('EVERYONE')
+      def ling = person('Ling')
+      groupWith(portfolio(), ling)
+      def here = api.create(connect(ling))
+      def elsewhere = api.create(connect(ling))
+      def other = otherOrganisation()
+      moveSession(elsewhere.sessionId, other)
+      commit()
+      // featurehub's own conversions expect one organisation, so this one is told which it serves
+      def scoped = new McpSessionSqlApi(Stub(Conversions) { organizationId() >> org.id })
+      scoped.clock = clock
+      scoped.policyCacheSeconds = 0
+    when:
+      def listed = scoped.sessionsFor(ling.id)*.id
+      def endedByOwner = scoped.revoke(elsewhere.sessionId, ling.id, ling.id)
+      def endedBySuperuser = scoped.revoke(elsewhere.sessionId, superuser, null)
+    then:
+      listed == [here.sessionId]
+      !endedByOwner
+      !endedBySuperuser
+      stored(elsewhere.sessionId).whenRevoked == null
+      scoped.revoke(here.sessionId, superuser, null)
+    cleanup:
+      removeOrganisation(elsewhere.sessionId, other.id)
+  }
+
+  static class ServingOneOrganisation extends McpSessionSqlApi {
+    ServingOneOrganisation(Conversions conversions) { super(conversions) }
+
+    McpSessionCheck checkFor(String token, String ip, UUID organisationId) { check(token, ip, organisationId) }
+  }
+
+  def "a session checked for another organisation is unknown there, and its use isn't recorded"() {
+    given:
+      access('EVERYONE')
+      def ling = person('Ling')
+      groupWith(portfolio(), ling)
+      def lings = api.create(connect(ling))
+      def serving = new ServingOneOrganisation(convertUtils)
+      serving.clock = clock
+      serving.policyCacheSeconds = 0
+    when:
+      def elsewhere = serving.checkFor(lings.accessToken, '10.1.1.1', UUID.randomUUID())
+    then:
+      elsewhere == McpSessionCheck.Unknown.INSTANCE
+      stored(lings.sessionId).whenLastUsed == null
+    when:
+      def here = serving.checkFor(lings.accessToken, '10.1.1.2', org.id)
+    then:
+      here instanceof McpSessionCheck.Active
+      stored(lings.sessionId).lastUsedIp == '10.1.1.2'
+  }
+
+  @CompileStatic
+  static DbOrganization otherOrganisation() {
+    def other = new DbOrganization.Builder().name('always wonder').build()
+    other.save()
+    return other
+  }
+
+  @CompileStatic
+  static void moveSession(UUID sessionId, DbOrganization to) {
+    def session = new QDbMcpSession().id.eq(sessionId).findOne()
+    session.organization = to
+    session.save()
+  }
+
+  @CompileStatic
+  static void removeOrganisation(UUID sessionId, UUID orgId) {
+    new QDbMcpSession().id.eq(sessionId).delete()
+    new QDbOrganization().id.eq(orgId).delete()
   }
 
   def "access groups must be groups of this organisation, and an archived group no longer counts"() {
