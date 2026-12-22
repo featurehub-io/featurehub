@@ -13,6 +13,8 @@
 # markers (@SessionOnly, @ReadScope). There are none today.
 read @ReadScope ApplicationRolloutStrategyService.validate
 read @ReadScope PortfolioRolloutStrategyService.portfolioStrategyValidate
+read @ReadScope NotificationService.dismissNotification
+read @ReadScope NotificationService.markNotificationRead
 read GET ApplicationRolloutStrategyService.getApplicationStrategy
 read GET ApplicationRolloutStrategyService.listApplicationStrategies
 read GET ApplicationService.applicationPermissions
@@ -39,6 +41,8 @@ read GET FeatureService.getFeatureByKey
 read GET GroupService.findGroups
 read GET GroupService.getGroup
 read GET InfoService.getInfoVersion
+read GET NotificationService.countNotifications
+read GET NotificationService.listNotifications
 read GET PersonService.findPeople
 read GET PersonService.getPerson
 read GET PersonalAccessTokenService.getAccessTokenAvailability

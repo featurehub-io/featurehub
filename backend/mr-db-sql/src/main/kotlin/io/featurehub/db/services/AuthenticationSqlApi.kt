@@ -129,6 +129,7 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
             .set("whoRevoked", whoChanged.id)
             .update()
           if (revoked > 0) {
+            NotificationSqlApi.resolveTokenNotificationsOf(person.id, now)
             log.info("personal access token: {} active tokens of {} revoked by {} resetting their password",
               revoked, id, whoChanged.id)
           }

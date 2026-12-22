@@ -1,0 +1,350 @@
+package io.featurehub.db.services
+
+import io.ebean.DuplicateKeyException
+import io.ebean.annotation.Transactional
+import io.ebean.annotation.TxType
+import io.featurehub.db.api.NotificationApi
+import io.featurehub.db.model.DbJobLease
+import io.featurehub.db.model.DbNotification
+import io.featurehub.db.model.DbNotificationRead
+import io.featurehub.db.model.DbNotificationReadKey
+import io.featurehub.db.model.DbPersonalAccessToken
+import io.featurehub.db.model.query.QDbGroup
+import io.featurehub.db.model.query.QDbJobLease
+import io.featurehub.db.model.query.QDbNotification
+import io.featurehub.db.model.query.QDbNotificationRead
+import io.featurehub.db.model.query.QDbOrganization
+import io.featurehub.db.model.query.QDbPerson
+import io.featurehub.db.model.query.QDbPersonalAccessToken
+import io.featurehub.db.model.query.QDbPortfolio
+import io.featurehub.metrics.MetricsCollector
+import io.featurehub.mr.model.Notification
+import io.featurehub.mr.model.NotificationAudience
+import io.featurehub.mr.model.NotificationSeverity
+import io.featurehub.mr.model.PersonType
+import jakarta.inject.Inject
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.*
+
+/**
+ * Notifications, and the producer that warns about personal access tokens about to expire (see NotificationApi).
+ */
+open class NotificationSqlApi @Inject constructor(
+  private val conversions: Conversions,
+) : NotificationApi {
+  var clock: Clock = Clock.systemUTC()
+
+  companion object {
+    private val log: Logger = LoggerFactory.getLogger(NotificationSqlApi::class.java)
+    private val writeFailures = MetricsCollector.counter(
+      "mr_notification_write_failures", "Notifications that could not be written"
+    )
+
+    const val SUBJECT_PAT = "PAT"
+    const val TOKEN_EXPIRING = "token.expiring"
+    const val TOKEN_EXPIRED = "token.expired"
+
+    /** a token is first warned about this many days before it expires, and again at the second threshold */
+    val expiryThresholds = listOf(30L, 7L)
+
+    /** a token.expired notification is only written for a token that expired this recently */
+    val expiredWindow: Duration = Duration.ofDays(7)
+
+    /** the most ids in one IN list: Oracle allows 1000 */
+    const val MAX_BATCH = 1000
+
+    /**
+     * Resolves the open notifications about tokens that no longer need attention: revoked, deleted, or owned by an
+     * archived person, and (for the expiring ones) expired too. Called where tokens are revoked, so it happens in the
+     * same transaction, and by the producer as a backstop.
+     */
+    fun resolveStaleTokenNotifications(now: Instant) {
+      val stillExpiring = QDbPersonalAccessToken().select(QDbPersonalAccessToken.Alias.id)
+        .whenRevoked.isNull.whenExpires.gt(now).person.whenArchived.isNull
+      QDbNotification().subjectType.eq(SUBJECT_PAT).code.eq(TOKEN_EXPIRING).whenResolved.isNull
+        .subjectId.notIn(stillExpiring.query())
+        .asUpdate().set("whenResolved", now).update()
+
+      val notRevoked = QDbPersonalAccessToken().select(QDbPersonalAccessToken.Alias.id)
+        .whenRevoked.isNull.person.whenArchived.isNull
+      QDbNotification().subjectType.eq(SUBJECT_PAT).code.eq(TOKEN_EXPIRED).whenResolved.isNull
+        .subjectId.notIn(notRevoked.query())
+        .asUpdate().set("whenResolved", now).update()
+    }
+
+    fun resolveTokenNotifications(tokenIds: Collection<UUID>, now: Instant) {
+      tokenIds.chunked(MAX_BATCH).forEach { ids ->
+        QDbNotification().subjectType.eq(SUBJECT_PAT).whenResolved.isNull.subjectId.`in`(ids)
+          .asUpdate().set("whenResolved", now).update()
+      }
+    }
+
+    fun resolveTokenNotificationsOf(personId: UUID, now: Instant) {
+      val tokens = QDbPersonalAccessToken().select(QDbPersonalAccessToken.Alias.id).person.id.eq(personId)
+      QDbNotification().subjectType.eq(SUBJECT_PAT).whenResolved.isNull.subjectId.`in`(tokens.query())
+        .asUpdate().set("whenResolved", now).update()
+    }
+  }
+
+  private data class Audiences(val superadmin: Boolean, val adminPortfolios: List<UUID>)
+
+  private fun audiencesOf(personId: UUID): Audiences {
+    val adminGroups = QDbGroup().whenArchived.isNull.adminGroup.isTrue.groupMembers.person.id.eq(personId)
+      .owningPortfolio.fetch(QDbPortfolio.Alias.id)
+      .findList()
+    val superadmin = adminGroups.any { it.owningPortfolio == null }
+    val portfolios = adminGroups.mapNotNull { it.owningPortfolio?.id }.distinct()
+    return Audiences(superadmin, portfolios)
+  }
+
+  /**
+   * The open notifications addressed to a person: their own, the superadmins' if they are one, and otherwise their
+   * portfolios' admins'. A superadmin doesn't get the portfolio ones as well: every notification addressed to a
+   * portfolio's admins is also addressed to the superadmins, so they would see it twice.
+   */
+  private fun visibleTo(personId: UUID): QDbNotification {
+    val audiences = audiencesOf(personId)
+    val query = QDbNotification().organization.id.eq(conversions.organizationId()).whenResolved.isNull
+
+    query.or()
+      .and().audience.eq(NotificationAudience.PERSON.name).person.id.eq(personId).endAnd()
+
+    if (audiences.superadmin) {
+      query.audience.eq(NotificationAudience.SUPERADMIN.name)
+    } else if (audiences.adminPortfolios.isNotEmpty()) {
+      query.and().audience.eq(NotificationAudience.PORTFOLIO_ADMIN.name)
+        .portfolio.id.`in`(audiences.adminPortfolios.take(MAX_BATCH)).endAnd()
+    }
+
+    return query.endOr()
+  }
+
+  override fun list(personId: UUID): List<Notification> {
+    val notifications = visibleTo(personId).orderBy().whenCreated.desc().findList()
+    val reads = readState(personId, notifications.map { it.id })
+
+    return notifications
+      .filter { reads[it.id]?.whenDismissed == null }
+      .map { toApi(it, reads[it.id]?.whenRead != null) }
+  }
+
+  override fun unreadCount(personId: UUID): Int {
+    val ids = visibleTo(personId).select(QDbNotification.Alias.id).findIds<UUID>()
+    val reads = readState(personId, ids)
+    return ids.count { id -> reads[id].let { it == null || (it.whenRead == null && it.whenDismissed == null) } }
+  }
+
+  private fun readState(personId: UUID, ids: List<UUID>): Map<UUID, DbNotificationRead> =
+    ids.chunked(MAX_BATCH).flatMap { chunk ->
+      QDbNotificationRead().id.personId.eq(personId).id.notificationId.`in`(chunk).findList()
+    }.associateBy { it.id.notificationId }
+
+  override fun markRead(personId: UUID, notificationId: UUID): Boolean =
+    updateReadState(personId, notificationId) { it.whenRead = it.whenRead ?: clock.instant() }
+
+  override fun dismiss(personId: UUID, notificationId: UUID): Boolean =
+    updateReadState(personId, notificationId) {
+      val now = clock.instant()
+      it.whenRead = it.whenRead ?: now
+      it.whenDismissed = it.whenDismissed ?: now
+    }
+
+  private fun updateReadState(personId: UUID, notificationId: UUID, change: (DbNotificationRead) -> Unit): Boolean {
+    if (!visibleTo(personId).id.eq(notificationId).exists()) return false
+
+    val key = DbNotificationReadKey(notificationId, personId)
+    val existing = QDbNotificationRead().id.eq(key).findOne()
+    if (existing != null) {
+      change(existing)
+      existing.update()
+      return true
+    }
+
+    val read = DbNotificationRead(key)
+    change(read)
+    try {
+      read.insert()
+    } catch (e: DuplicateKeyException) {
+      // the same person marked it twice at once: the other request's row is there now
+      QDbNotificationRead().id.eq(key).findOne()?.let { change(it); it.update() }
+    }
+    return true
+  }
+
+  override fun resolveForTokens(tokenIds: Collection<UUID>) {
+    resolveTokenNotifications(tokenIds, clock.instant())
+  }
+
+  override fun resolveForTokensOf(personId: UUID) {
+    resolveTokenNotificationsOf(personId, clock.instant())
+  }
+
+  private data class Recipient(val audience: NotificationAudience, val personId: UUID?, val portfolioId: UUID?) {
+    val target: String get() = (personId ?: portfolioId)?.toString() ?: "organisation"
+  }
+
+  /**
+   * Who is told about a token: its owner, or for an admin service account the superadmins, and the admins of its
+   * portfolio when all of its groups are in that one portfolio (they are the people who may rotate it). The account
+   * itself never reads notifications.
+   */
+  private fun recipients(token: DbPersonalAccessToken): List<Recipient> {
+    val owner = token.person
+    if (owner.personType != PersonType.SERVICEACCOUNT) {
+      return listOf(Recipient(NotificationAudience.PERSON, owner.id, null))
+    }
+
+    val recipients = mutableListOf(Recipient(NotificationAudience.SUPERADMIN, null, null))
+    val groups = QDbGroup().whenArchived.isNull.groupMembers.person.id.eq(owner.id)
+      .owningPortfolio.fetch(QDbPortfolio.Alias.id)
+      .findList()
+    val portfolios = groups.map { it.owningPortfolio?.id }.distinct()
+    if (portfolios.size == 1 && portfolios[0] != null) {
+      recipients.add(Recipient(NotificationAudience.PORTFOLIO_ADMIN, null, portfolios[0]))
+    }
+    return recipients
+  }
+
+  override fun produceTokenExpiryNotifications(now: Instant): Int {
+    resolveStaleTokenNotifications(now)
+
+    var written = 0
+    val furthest = now.plus(Duration.ofDays(expiryThresholds.max()))
+
+    QDbPersonalAccessToken()
+      .whenRevoked.isNull.whenExpires.gt(now).whenExpires.le(furthest).person.whenArchived.isNull
+      .person.fetch().organization.fetch(QDbOrganization.Alias.id)
+      .findEach { token ->
+        val daysLeft = Duration.between(now, token.whenExpires)
+        val threshold = expiryThresholds.filter { daysLeft <= Duration.ofDays(it) }.min()
+        val severity = if (threshold == expiryThresholds.min()) NotificationSeverity.WARNING else NotificationSeverity.INFO
+
+        recipients(token).forEach { recipient ->
+          if (write(token, recipient, TOKEN_EXPIRING, severity, "$TOKEN_EXPIRING:${token.id}:$threshold", threshold)) {
+            written++
+          }
+        }
+
+        // the earlier warning is replaced by this one, so the token isn't listed twice
+        expiryThresholds.filter { it > threshold }.forEach { earlier ->
+          QDbNotification().subjectId.eq(token.id).code.eq(TOKEN_EXPIRING).whenResolved.isNull
+            .dedupeKey.startsWith("$TOKEN_EXPIRING:${token.id}:$earlier:")
+            .asUpdate().set("whenResolved", now).update()
+        }
+      }
+
+    QDbPersonalAccessToken()
+      .whenRevoked.isNull.whenExpires.le(now).whenExpires.gt(now.minus(expiredWindow)).person.whenArchived.isNull
+      .person.fetch().organization.fetch(QDbOrganization.Alias.id)
+      .findEach { token ->
+        recipients(token).forEach { recipient ->
+          if (write(token, recipient, TOKEN_EXPIRED, NotificationSeverity.WARNING, "$TOKEN_EXPIRED:${token.id}", null)) {
+            written++
+          }
+        }
+      }
+
+    return written
+  }
+
+  /** @return true when the notification was written, false when it was already there or couldn't be */
+  private fun write(
+    token: DbPersonalAccessToken,
+    recipient: Recipient,
+    code: String,
+    severity: NotificationSeverity,
+    keyPrefix: String,
+    threshold: Long?
+  ): Boolean {
+    val dedupeKey = "$keyPrefix:${recipient.audience.name}:${recipient.target}"
+    if (QDbNotification().dedupeKey.eq(dedupeKey).exists()) return false
+
+    val params = mutableMapOf(
+      "tokenName" to token.name,
+      "tokenHint" to token.tokenHint,
+      "expiresAt" to token.whenExpires.atOffset(ZoneOffset.UTC).toString(),
+      "ownerId" to token.person.id.toString(),
+      "ownerName" to (token.person.name ?: token.person.email ?: ""),
+      "ownerType" to (token.person.personType ?: PersonType.PERSON).name,
+    )
+    threshold?.let { params["thresholdDays"] = it.toString() }
+
+    val notification = DbNotification().apply {
+      organization = token.organization
+      audience = recipient.audience.name
+      person = recipient.personId?.let { QDbPerson().id.eq(it).findOne() }
+      portfolio = recipient.portfolioId?.let { QDbPortfolio().id.eq(it).findOne() }
+      this.code = code
+      this.severity = severity.name
+      subjectType = SUBJECT_PAT
+      subjectId = token.id
+      this.params = params
+      this.dedupeKey = dedupeKey
+    }
+
+    return try {
+      insertAlone(notification)
+      true
+    } catch (e: DuplicateKeyException) {
+      // another run wrote it first; its own transaction failed, so nothing else is lost
+      false
+    } catch (e: Exception) {
+      writeFailures.inc()
+      log.error("notification: could not write {}", dedupeKey, e)
+      false
+    }
+  }
+
+  /**
+   * Each notification is written in its own transaction: on PostgreSQL a duplicate key aborts the whole transaction, so
+   * one already-written notification would otherwise lose every later one.
+   */
+  @Transactional(type = TxType.REQUIRES_NEW)
+  protected open fun insertAlone(notification: DbNotification) {
+    notification.insert()
+  }
+
+  override fun deleteResolvedBefore(before: Instant, limit: Int): Int {
+    val ids = QDbNotification().select(QDbNotification.Alias.id).whenResolved.lt(before)
+      .setMaxRows(limit.coerceIn(1, MAX_BATCH)).findIds<UUID>()
+    if (ids.isEmpty()) return 0
+
+    QDbNotificationRead().id.notificationId.`in`(ids).delete()
+    return QDbNotification().id.`in`(ids).delete()
+  }
+
+  override fun takeLease(jobName: String, holder: String, now: Instant, until: Instant): Boolean {
+    val renewed = QDbJobLease().jobName.eq(jobName)
+      .or().leaseUntil.lt(now).holder.eq(holder).endOr()
+      .asUpdate().set("holder", holder).set("leaseUntil", until).update()
+    if (renewed > 0) return true
+    if (QDbJobLease().jobName.eq(jobName).exists()) return false
+
+    return try {
+      DbJobLease(jobName, holder, until).insert()
+      true
+    } catch (e: DuplicateKeyException) {
+      false
+    }
+  }
+
+  private fun toApi(notification: DbNotification, read: Boolean): Notification {
+    val result = Notification()
+      .id(notification.id)
+      .code(notification.code)
+      .severity(NotificationSeverity.fromValue(notification.severity) ?: NotificationSeverity.INFO)
+      .audience(NotificationAudience.fromValue(notification.audience) ?: NotificationAudience.PERSON)
+    notification.portfolio?.id?.let { result.portfolioId(it) }
+    return result
+      .subjectType(notification.subjectType)
+      .subjectId(notification.subjectId)
+      .params(notification.params ?: mapOf())
+      .whenCreated(notification.whenCreated.atOffset(ZoneOffset.UTC))
+      .read(read)
+  }
+}

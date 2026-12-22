@@ -106,6 +106,7 @@ class PersonalAccessTokenCleanup @Inject constructor(
 class PersonalAccessTokenFeature : Feature {
   override fun configure(context: FeatureContext): Boolean {
     LifecycleListeners.wrap(PersonalAccessTokenCleanup::class.java, context)
+    LifecycleListeners.wrap(NotificationJob::class.java, context)
     return true
   }
 }
