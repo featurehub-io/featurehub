@@ -183,7 +183,11 @@ open class McpSessionSqlApi @Inject constructor(
   }
 
   private fun allowed(session: DbMcpSession, policy: McpPolicy, now: Instant): Allowed {
-    if (session.whenRevoked != null) return Allowed.No(McpEndReason.REVOKED, "this connection has been revoked")
+    if (session.whenRevoked != null) {
+      // why it ended: a lower maximum session length, the person being disabled, a refresh token used again
+      val reason = endReason(session.revokeReason)
+      return Allowed.No(reason, endedMessage(reason))
+    }
 
     if (!hardExpiry(session, policy).isAfter(now)) {
       return Allowed.No(McpEndReason.EXPIRED, "this connection has expired, please connect again")
@@ -252,6 +256,21 @@ open class McpSessionSqlApi @Inject constructor(
    * session made from a login before the reset either is ended by it or is refused here. The epochs are read under the
    * same locks, so a revocation by epoch either sees this session or this session has the new epoch.
    */
+  /**
+   * Rotates the session's tokens with [rotation], and remembers the refresh token it replaces as [retired], together:
+   * a rotation committed without its retired token would leave the client without the new pair and the old token
+   * unrecognised once it is no longer the previous one.
+   *
+   * @return false if another refresh, or a revocation, got there first
+   */
+  @Transactional
+  protected open fun rotate(rotation: io.ebean.UpdateQuery<DbMcpSession>, retired: DbMcpRetiredRefresh): Boolean {
+    if (rotation.update() != 1) return false
+    // every refresh token the session has used is remembered, so any of them used again ends it (replayedRefresh)
+    retired.insert()
+    return true
+  }
+
   @Transactional
   protected open fun insertLocked(
     personId: UUID, organisationId: UUID, make: (DbPerson, Long, Instant) -> DbMcpSession
@@ -303,6 +322,12 @@ open class McpSessionSqlApi @Inject constructor(
 
   private fun endReason(reason: String?): McpEndReason =
     reason?.let { r -> McpEndReason.entries.firstOrNull { it.name == r } } ?: McpEndReason.REVOKED
+
+  private fun endedMessage(reason: McpEndReason): String = when (reason) {
+    McpEndReason.EXPIRED -> "this connection has expired, please connect again"
+    McpEndReason.USER_DISABLED -> "this person can no longer use FeatureHub"
+    else -> "this connection has been revoked"
+  }
 
   override fun check(accessToken: String, ipAddress: String?): McpSessionCheck = check(accessToken, ipAddress, null)
 
@@ -391,7 +416,7 @@ open class McpSessionSqlApi @Inject constructor(
     val accessExpiry = earliest(now.plus(policy.accessTokenTtl), hardExpiry(session, policy))
 
     // only one refresh of this token can win: the update is conditional on it and the rotation it read
-    val updated = QDbMcpSession()
+    val rotation = QDbMcpSession()
       .id.eq(session.id)
       .refreshTokenHash.eq(hash)
       .rotation.eq(session.rotation)
@@ -405,18 +430,14 @@ open class McpSessionSqlApi @Inject constructor(
       .set("previousRefreshHash", hash)
       .set("previousRefreshUntil", now.plus(refreshReuseGrace))
       .set("rotation", session.rotation + 1)
-      .update()
 
-    if (updated != 1) {
+    if (!rotate(rotation, DbMcpRetiredRefresh(hash, session.id, now))) {
       // revoked between the read and the update, or refreshed by another request meanwhile
       val ended = QDbMcpSession().setPersistenceContextScope(PersistenceContextScope.QUERY)
         .select(QDbMcpSession.Alias.whenRevoked, QDbMcpSession.Alias.revokeReason).id.eq(session.id).findOne()
       if (ended?.whenRevoked != null) return McpRefreshResult.Ended(endReason(ended.revokeReason))
       return McpRefreshResult.AlreadyRefreshed
     }
-
-    // every refresh token the session has used is remembered, so any of them used again ends it (replayedRefresh)
-    DbMcpRetiredRefresh(hash, session.id, now).insert()
 
     return McpRefreshResult.Refreshed(IssuedMcpTokens(session.id, accessToken, newRefresh, accessExpiry, scope))
   }
@@ -432,7 +453,7 @@ open class McpSessionSqlApi @Inject constructor(
         .findSingleAttribute<UUID>()?.let { QDbMcpSession().id.eq(it).findOne() }
       ?: return McpRefreshResult.Ended(null)
 
-    if (session.whenRevoked != null) return McpRefreshResult.Ended(McpEndReason.REVOKED)
+    if (session.whenRevoked != null) return McpRefreshResult.Ended(endReason(session.revokeReason))
 
     val until = session.previousRefreshUntil
     if (session.previousRefreshHash == hash && until != null && until.isAfter(now)) {

@@ -221,6 +221,17 @@ class FeatureHubMcpToolsSpec extends Specification {
       result.outcome == McpOutcome.INVALID
   }
 
+  def "creating a feature whose key the application already has is an error to correct, not a conflict"() {
+    given:
+      features.createFeaturesForApplication(*_) >> { throw new WebApplicationException(409) }
+    when:
+      def result = call('create_feature', [applicationId: appId.toString(), key: 'KEEP_SILENT', name: 'Keep silent',
+                                           type: 'BOOLEAN'])
+    then:
+      result.outcome == McpOutcome.INVALID
+      result.structured.error.contains('already has a feature with key KEEP_SILENT')
+  }
+
   def "a conflict from the server (someone changed it a moment ago) is reported as one"() {
     given:
       environments.getEnvironment(envId, _, security) >> env()
