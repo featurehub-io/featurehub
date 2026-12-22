@@ -86,8 +86,11 @@ class _Api implements mr.NotificationServiceApi {
     return mr.NotificationCount(unread: all.where((n) => !n.read).length);
   }
 
+  int listCalls = 0;
+
   @override
   Future<List<mr.Notification>> listNotifications({options}) async {
+    listCalls++;
     if (listFails != null) throw ApiException(listFails!, 'no');
     return List.of(all);
   }
@@ -184,7 +187,7 @@ void main() {
 
     test("viewing a portfolio admin's notice chooses its portfolio first, if it isn't the one chosen", () {
       final client = _Client()..pid = 'isaan';
-      final bloc = NotificationsBloc(client, api: _Api());
+      final bloc = NotificationsBloc(client, api: _Api(), portfolioIds: () => Stream.value('khon-kaen'));
       bloc.choosePortfolioOf(notificationLink(_notification('8',
           ownerType: 'SERVICEACCOUNT', portfolioId: 'khon-kaen'))!);
       expect(client.chosen, ['khon-kaen']);
@@ -193,6 +196,37 @@ void main() {
           ownerType: 'SERVICEACCOUNT', portfolioId: 'khon-kaen'))!);
       bloc.choosePortfolioOf(notificationLink(_notification('10'))!);
       expect(client.chosen, ['khon-kaen'], reason: 'already chosen, or a page that is not per portfolio');
+      bloc.dispose();
+    });
+
+    test("viewing a notice in another portfolio waits until that portfolio is chosen, which happens later", () async {
+      final client = _Client()..pid = 'isaan';
+      final portfolios = StreamController<String?>.broadcast();
+      addTearDown(portfolios.close);
+      final bloc = NotificationsBloc(client, api: _Api(), portfolioIds: () => portfolios.stream);
+      var done = false;
+      final choosing = bloc.choosePortfolioOf(notificationLink(_notification('11',
+          ownerType: 'SERVICEACCOUNT', portfolioId: 'khon-kaen'))!).then((_) => done = true);
+      await Future<void>.delayed(Duration.zero);
+      expect(client.chosen, ['khon-kaen']);
+      expect(done, isFalse, reason: 'the switch is stored before it takes effect');
+
+      portfolios.add('isaan');
+      await Future<void>.delayed(Duration.zero);
+      expect(done, isFalse);
+      portfolios.add('khon-kaen');
+      await choosing;
+      expect(done, isTrue);
+      bloc.dispose();
+    });
+
+    test("a portfolio switch that never shows doesn't keep the reader waiting", () async {
+      final client = _Client()..pid = 'isaan';
+      final bloc = NotificationsBloc(client, api: _Api(), portfolioIds: () => const Stream<String?>.empty(),
+          portfolioSwitchWait: const Duration(milliseconds: 10));
+      await bloc.choosePortfolioOf(notificationLink(_notification('12',
+          ownerType: 'SERVICEACCOUNT', portfolioId: 'khon-kaen'))!);
+      expect(client.chosen, ['khon-kaen']);
       bloc.dispose();
     });
 
@@ -359,9 +393,12 @@ void main() {
               api: api,
               matches: NotificationBanner.ownTokens,
               refreshOn: tokensChanged.stream));
+      // the page's tokens arrive after the banner is shown: what the banner fetched first covers them
+      tokensChanged.add(null);
       await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
       expect(find.textContaining('kwong pastry mine'), findsOneWidget);
+      expect(api.listCalls, 1, reason: 'the first load of the tokens is not a change');
 
       // the token was revoked, which resolved its notification
       api.all = [];
@@ -369,6 +406,25 @@ void main() {
       await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
       expect(find.textContaining('kwong pastry mine'), findsNothing);
+    });
+
+    testWidgets("a token page's banner is fetched again when a notification is dismissed from the bell", (tester) async {
+      final api = _Api()..all = [_notification('mine'), _notification('also-mine')];
+      await _pump(
+          tester,
+          NotificationBanner(
+              mrClient: _Client(), api: api, matches: NotificationBanner.ownTokens));
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('kwong pastry mine'), findsOneWidget);
+
+      final bell = NotificationsBloc(_Client(), api: api);
+      addTearDown(bell.dispose);
+      await tester.runAsync(() => bell.dismiss(_notification('mine')));
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('kwong pastry mine'), findsNothing);
+      expect(find.textContaining('kwong pastry also-mine'), findsOneWidget);
     });
 
     testWidgets('a banner with nothing to show takes no space', (tester) async {

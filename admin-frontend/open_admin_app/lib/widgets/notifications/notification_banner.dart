@@ -6,6 +6,8 @@ import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/notifications/notification_message.dart';
+import 'package:open_admin_app/widgets/notifications/notifications_bloc.dart';
+import 'package:rxdart/rxdart.dart';
 
 /// Shows, on a token page, the open notifications about the tokens on it, so whoever is there sees what needs
 /// replacing. Shows nothing when there are none, or the server has no notifications.
@@ -18,8 +20,9 @@ class NotificationBanner extends StatefulWidget {
   /// for tests
   final mr.NotificationServiceApi? api;
 
-  /// the notifications are fetched again each time this emits, such as when the page's tokens change: revoking or
-  /// replacing a token resolves its notifications
+  /// the notifications are fetched again each time this emits after its first event, such as when the page's tokens
+  /// change: revoking or replacing a token resolves its notifications. The first event (the page's first load, or what
+  /// it already had) is covered by the banner's own first fetch. They are also fetched again when one is dismissed.
   final Stream<Object?>? refreshOn;
 
   const NotificationBanner(
@@ -50,13 +53,16 @@ class _NotificationBannerState extends State<NotificationBanner> {
   void initState() {
     super.initState();
     found = _fetch();
-    _refreshes = widget.refreshOn?.listen((_) {
+    _refreshes = MergeStream<Object?>([
+      if (widget.refreshOn != null) widget.refreshOn!.skip(1),
+      NotificationsBloc.dismissed,
+    ]).listen((_) {
       if (!mounted) return;
       final fetched = _fetch();
       setState(() {
         found = fetched;
       });
-    });
+    }, onError: (_) {});
   }
 
   @override

@@ -121,11 +121,14 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
                     NotificationTile(
                         notification: n,
                         onDismiss: () => _dismiss(n),
-                        onView: () {
+                        onView: () async {
                           final link = notificationLink(n);
                           if (link == null) return;
-                          widget.bloc.choosePortfolioOf(link);
-                          Navigator.of(context).pop();
+                          final navigator = Navigator.of(context);
+                          // the page checks permissions against the chosen portfolio, so it waits for the switch
+                          await widget.bloc.choosePortfolioOf(link);
+                          if (!mounted) return;
+                          navigator.pop();
                           ManagementRepositoryClientBloc.router
                               .navigateTo(link.route, params: link.params);
                         })

@@ -18,10 +18,26 @@ class NotificationsBloc implements Bloc {
   final _unread = BehaviorSubject<int>.seeded(0);
   final _notifications = BehaviorSubject<List<mr.Notification>>();
 
+  /// the chosen portfolio's id as it changes: a switch only shows here once it has taken effect
+  final Stream<String?> Function() _portfolioIds;
+
+  /// how long [choosePortfolioOf] waits for a switch before going on regardless
+  final Duration portfolioSwitchWait;
+
+  static final _dismissed = StreamController<void>.broadcast();
+
+  /// emits whenever a notification has been dismissed, so whatever else shows notifications (a page's banner) can
+  /// fetch them again
+  static Stream<void> get dismissed => _dismissed.stream;
+
   NotificationsBloc(this.mrClient,
       {mr.NotificationServiceApi? api,
-      this.pollEvery = const Duration(minutes: 5)})
-      : _api = api ?? mr.NotificationServiceApi(mrClient.apiClient) {
+      this.pollEvery = const Duration(minutes: 5),
+      Stream<String?> Function()? portfolioIds,
+      this.portfolioSwitchWait = const Duration(seconds: 5)})
+      : _api = api ?? mr.NotificationServiceApi(mrClient.apiClient),
+        _portfolioIds = portfolioIds ??
+            (() => mrClient.streamValley.currentPortfolioIdStream) {
     refreshCount();
     _timer = Timer.periodic(pollEvery, (_) => refreshCount());
   }
@@ -63,12 +79,16 @@ class NotificationsBloc implements Bloc {
   }
 
   /// Before going to [link]: an admin service account's token is seen from its portfolio, which may not be the one the
-  /// reader has chosen, and the page is only shown to an admin of the chosen portfolio.
-  void choosePortfolioOf(NotificationLink link) {
+  /// reader has chosen, and the page is only shown to an admin of the chosen portfolio. Completes once the switch has
+  /// taken effect (it is stored first), as the page checks the reader's permissions against the chosen portfolio.
+  Future<void> choosePortfolioOf(NotificationLink link) async {
     final pid = link.portfolioId;
     if (pid == null || mrClient.currentPid == pid) return;
+    final switched = _portfolioIds().firstWhere((p) => p == pid);
     mrClient.setCurrentPid(pid);
     mrClient.setCurrentAid(null);
+    // a switch that never shows (the portfolio has gone) shouldn't leave the reader waiting: the page then says no
+    await switched.timeout(portfolioSwitchWait, onTimeout: () => pid).catchError((_) => pid);
   }
 
   /// marks every unread one in the list as read: opening the list is reading them
@@ -92,6 +112,7 @@ class NotificationsBloc implements Bloc {
     } catch (_) {
       return false;
     }
+    _dismissed.add(null);
     // the bell may have gone while it was being dismissed (the person signed out)
     if (_notifications.isClosed) return true;
     final remaining = (_notifications.valueOrNull ?? [])
