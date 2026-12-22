@@ -333,9 +333,9 @@ class SamlResourceSpec extends Specification {
       resource.clock = Clock.fixed(start, ZoneOffset.UTC)
       signsInThroughSample(lingResponse(null, "assertion-juad", start.plusSeconds(5)))
     when:
-      resource.receiveSamlPayload("payload", "sample")
+      resource.receiveSamlPayload("payload", "sample", null)
       resource.clock = Clock.fixed(start.plusSeconds(60), ZoneOffset.UTC)
-      def replay = resource.receiveSamlPayload("payload", "sample")
+      def replay = resource.receiveSamlPayload("payload", "sample", null)
     then:
       1 * listener.successfulCompletion(*_) >> Response.ok().build()
       response302(replay)
@@ -350,16 +350,16 @@ class SamlResourceSpec extends Specification {
       listener.initialAppSetupComplete() >> true
       samlImplProvider.createRequest(providerConfig) >> new SamlAuthnRequest("https://idp.example", "ONELOGIN_kwong")
     when: "the login starts with one spelling, and the IdP answers to the source's own"
-      resource.authRedirect("Sample")
+      resource.authRedirect("Sample", null, null)
       samlImplProvider.decodeResponse(_, _) >> lingResponse("ONELOGIN_kwong", "assertion-kwong")
-      def login = resource.receiveSamlPayload("payload", "sample")
+      def login = resource.receiveSamlPayload("payload", "sample", null)
     then:
       1 * listener.successfulCompletion(*_) >> Response.ok().build()
       login.status == 200
     when: "an unsolicited one is posted again under another spelling"
       samlImplProvider.decodeResponse(_, _) >> lingResponse(null, "assertion-isaan")
-      resource.receiveSamlPayload("payload", "sample")
-      def replay = resource.receiveSamlPayload("payload", "SAMPLE")
+      resource.receiveSamlPayload("payload", "sample", null)
+      def replay = resource.receiveSamlPayload("payload", "SAMPLE", null)
     then:
       1 * listener.successfulCompletion(*_) >> Response.ok().build()
       response302(replay)
@@ -442,6 +442,7 @@ class SamlResourceSpec extends Specification {
       def headers = Stub(HttpHeaders)
       def config = Mock(SamlServiceProviderConfig)
       samlSources.getSourceFromRegistrationId("sample") >> config
+      config.samlProviderName >> "sample"
       samlImplProvider.createRequest(config) >> new SamlAuthnRequest("https://idp.example/sso", "ONELOGIN_omu")
     when:
       def response = resource.authRedirect("sample", "pending-omu", headers)
