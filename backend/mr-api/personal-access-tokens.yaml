@@ -389,6 +389,11 @@ components:
           type: string
           format: date-time
           nullable: true
+        daysUntilExpiry:
+          description: "Whole days left before an active token expires, counted when it was listed: 0 means it
+            expires within a day. Not set for a token that has expired or been revoked."
+          type: integer
+          nullable: true
     CreatedPersonalAccessToken:
       allOf:
         - $ref: "#/components/schemas/PersonalAccessToken"

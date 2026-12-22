@@ -80,6 +80,51 @@ All your tokens are also revoked when an administrator resets your password or r
 Organization Super Admins can see everyone's active tokens under *Access tokens* in the Organization Settings, or one
 person's on their page under *Users*, and can revoke one or all of them. A token's value is never shown.
 
+=== Finding tokens that are about to expire
+
+An Organization Super Admin can ask which tokens expire soon, for example from a scheduled job that reminds people to
+replace them. `GET /mr-api/access-tokens?expiresWithinDays=30` lists the active tokens that expire in the next 30
+days, grouped by who owns them:
+
+[source,sh]
+----
+curl -H "Authorization: Bearer $FEATUREHUB_TOKEN" \
+  "https://featurehub.example.com/mr-api/access-tokens?expiresWithinDays=30"
+----
+
+[source,json]
+----
+{
+  "people": [
+    {
+      "person": { "id": "4f1c...", "name": "Jane Smith", "email": "jane.smith@example.com" },
+      "tokens": [
+        {
+          "id": "9a2e...",
+          "name": "release pipeline",
+          "hint": "fhp_…x7Qa",
+          "scopes": ["read", "full"],
+          "whenCreated": "2026-01-14T09:30:00Z",
+          "whenExpires": "2026-02-13T09:30:00Z",
+          "daysUntilExpiry": 6
+        }
+      ]
+    }
+  ],
+  "pagination": { "total": 1, "page": 0, "pageSize": 20 }
+}
+----
+
+* `expiresWithinDays` is a number of days from 1 to 366. Leave it out to list every active token.
+* Each token gives its name, its hint (the start and end of its value, to tell tokens apart), when it expires, and
+  `daysUntilExpiry`: the whole days it has left, where 0 means it expires within a day.
+* A person's tokens come soonest to expire first. Page through the people with `page` (from 0) and `pageSize` (1 to
+  100).
+* Anyone else gets a 403. A token calling it needs only the `read` scope, so a read-only token of a Super Admin is
+  enough for such a job.
+
+You can ask the same of your own tokens with `GET /mr-api/person/self/access-tokens?expiresWithinDays=30`.
+
 Two settings of the organization limit tokens. They aren't in the Admin UI yet, so change them through the system
 configuration part of the Management API:
 
