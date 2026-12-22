@@ -1,11 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:open_admin_app/version.dart';
 import 'package:open_admin_app/widgets/common/fh_attention_widget.dart';
+import 'package:open_admin_app/widgets/version-check/version_compare.dart';
 import 'package:openapi_dart_common/openapi.dart';
 import 'package:releases/api.dart';
 
 class VersionCheckWidget extends StatefulWidget {
-  const VersionCheckWidget({super.key});
+  /// where to ask for the releases, and the version running: the published ones unless a test gives others
+  final ReleaseServiceApi? releaseServiceApi;
+  final String? runningVersion;
+
+  const VersionCheckWidget(
+      {super.key, this.releaseServiceApi, this.runningVersion});
 
   @override
   State<StatefulWidget> createState() {
@@ -14,16 +20,20 @@ class VersionCheckWidget extends StatefulWidget {
 }
 
 class VersionCheckState extends State<VersionCheckWidget> {
-  final ReleaseServiceApi _releaseServiceApi =
-      ReleaseServiceApi(ApiClient(basePath: "https://api.dev.featurehub.io"));
+  late final Future<Releases> _releases = (widget.releaseServiceApi ??
+          ReleaseServiceApi(
+              ApiClient(basePath: "https://api.dev.featurehub.io")))
+      .getReleases();
 
   @override
   Widget build(BuildContext context) {
     return FutureBuilder(
-        future: _releaseServiceApi.getReleases(),
+        future: _releases,
         builder: (ctx, snap) {
           if (snap.hasData) {
-            if (snap.data?.latest != appVersion) {
+            // only a newer release: a release candidate ahead of the latest release has nothing to upgrade to
+            if (isNewerVersion(
+                snap.data!.latest, widget.runningVersion ?? appVersion)) {
               return FhAttentionWidget(
                 text: 'New version available v${snap.data!.latest}',
               );
