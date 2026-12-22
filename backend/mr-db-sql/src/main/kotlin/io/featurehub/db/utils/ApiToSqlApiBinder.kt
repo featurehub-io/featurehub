@@ -49,6 +49,8 @@ import io.featurehub.db.services.PersonSqlApi
 import io.featurehub.db.services.PersonalAccessTokenSqlApi
 import io.featurehub.db.services.SamlReplaySqlApi
 import io.featurehub.db.api.SamlReplayApi
+import io.featurehub.db.services.NotificationSqlApi
+import io.featurehub.db.api.NotificationApi
 import io.featurehub.db.services.PortfolioRolloutStrategySqlApi
 import io.featurehub.db.services.PortfolioSqlApi
 import io.featurehub.db.services.ServiceAccountSqlApi
@@ -119,6 +121,7 @@ class ApiToSqlApiBinder : Feature {
         bind(TrackingEventSqlApi::class.java).to(TrackingEventApi::class.java).`in`(Singleton::class.java)
         bind(PersonalAccessTokenSqlApi::class.java).to(PersonalAccessTokenApi::class.java).`in`(Singleton::class.java)
         bind(SamlReplaySqlApi::class.java).to(SamlReplayApi::class.java).`in`(Singleton::class.java)
+        bind(NotificationSqlApi::class.java).to(NotificationApi::class.java).`in`(Singleton::class.java)
       }
     })
 

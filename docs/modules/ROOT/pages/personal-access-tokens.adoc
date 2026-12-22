@@ -128,6 +128,28 @@ curl -H "Authorization: Bearer $FEATUREHUB_TOKEN" \
 
 You can ask the same of your own tokens with `GET /mr-api/person/self/access-tokens?expiresWithinDays=30`.
 
+=== Expiry notifications
+
+FeatureHub also tells people about tokens that are about to expire, inside FeatureHub itself, so it doesn't depend on
+email or Slack being set up:
+
+* 30 days before a token expires, and again 7 days before, its owner gets a notification. Once it has expired, they get
+  one more, so a pipeline that stopped working has an explanation.
+* For an Admin Service Account's token, the notification goes to the Organization Super Admins instead, and to the
+  Portfolio Admins of the account's portfolio when all of its groups are in that one portfolio (the people who may
+  reset its token).
+* Revoking or replacing the token, or archiving its owner, clears its notifications.
+
+Read them with `GET /mr-api/notifications`, and get the unread count with `GET /mr-api/notifications/count`. Both
+need only the `read` scope. `PUT /mr-api/notifications/{id}/read` and `PUT /mr-api/notifications/{id}/dismiss` mark
+one read or dismissed for you only: others it is addressed to still see it.
+
+The Management Repository checks for expiring tokens every hour, on one server at a time. These settings change that:
+
+* `mr.notifications.interval-minutes` (default `60`): how often it checks.
+* `mr.notifications.token-expiry` (default `true`): `false` turns the token expiry notifications off.
+* `mr.notifications.retain-days` (default `30`): how long a cleared notification is kept before it is deleted.
+
 Two settings of the organization limit tokens. They aren't in the Admin UI yet, so change them through the system
 configuration part of the Management API:
 
