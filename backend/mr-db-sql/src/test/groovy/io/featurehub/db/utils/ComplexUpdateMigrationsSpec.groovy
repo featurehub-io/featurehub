@@ -199,4 +199,16 @@ class ComplexUpdateMigrationsSpec extends Specification {
       ran.toList() == ["isaan", "every-start"]
       db.find(DbAfterMigrationJob, 2004) == null
   }
+
+  def "if the database can't say whether the job is done, the server still goes on starting"() {
+    given:
+      Database failing = Mock(Database) {
+        _ >> { throw new IllegalStateException("kohn kaen") }
+      }
+    when:
+      migrations.runOnEveryStart(failing, "ling", everyStartWork(2005))
+    then:
+      noExceptionThrown()
+      ran.isEmpty()
+  }
 }
