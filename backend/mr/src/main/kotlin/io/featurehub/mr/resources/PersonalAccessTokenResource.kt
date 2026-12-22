@@ -26,6 +26,8 @@ import jakarta.ws.rs.WebApplicationException
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
 import jakarta.ws.rs.core.SecurityContext
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 import java.time.ZoneOffset
 import java.util.*
 
@@ -43,6 +45,7 @@ class PersonalAccessTokenResource @Inject constructor(
   companion object {
     const val DEFAULT_PAGE_SIZE = 20
     const val MAX_PAGE_SIZE = 100
+    private val log: Logger = LoggerFactory.getLogger(PersonalAccessTokenResource::class.java)
   }
 
   private val rules = PersonManagementRules(authManager, personApi)
@@ -88,7 +91,7 @@ class PersonalAccessTokenResource @Inject constructor(
     }
     val scopes = requireScopes(createPersonalAccessToken)
 
-    return creating {
+    val created = creating {
       personalAccessTokenApi.createForAdminServiceAccount(
         personId,
         createPersonalAccessToken.name,
@@ -96,6 +99,12 @@ class PersonalAccessTokenResource @Inject constructor(
         createPersonalAccessToken.expiresAt?.toInstant()
       )
     }
+    // the token isn't the creating admin's own, so record who made it
+    log.info(
+      "personal access token: {} created {} for admin service account {}", authManager.who(securityContext),
+      created.id, personId
+    )
+    return created
   }
 
   private fun requireScopes(createPersonalAccessToken: CreatePersonalAccessToken): List<String> {
