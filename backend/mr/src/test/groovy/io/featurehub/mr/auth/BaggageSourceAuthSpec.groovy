@@ -16,4 +16,25 @@ class BaggageSourceAuthSpec extends Specification {
     expect: "an unauthenticated request keeps only the keys the server doesn't own"
       map.get(request, 'baggage') == 'x-fh-reqid=kwong,cucumberScenarioId=chago'
   }
+
+  def "the SCIM token baggage the server sets can't be sent by a caller either"() {
+    given:
+      def map = new JaxRsContainerRequestMap(['x-fh-reqid', 'x-fh-scim'], [new BaggageSourceAuth()])
+      ContainerRequestContext request = Stub() {
+        getSecurityContext() >> null
+        getHeaderString('baggage') >> 'x-fh-scim=always-wonder,x-fh-reqid=kwong'
+      }
+    expect:
+      map.get(request, 'baggage') == 'x-fh-reqid=kwong'
+  }
+
+  def "a request by an identity provider's SCIM token, which acts for no person, has no user baggage"() {
+    given:
+      def holder = new AuthHolder(new SessionToken.Builder().build())
+      ContainerRequestContext request = Stub() {
+        getSecurityContext() >> holder
+      }
+    expect:
+      new BaggageSourceAuth().sourceBaggage(request) == []
+  }
 }
