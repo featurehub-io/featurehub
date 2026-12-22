@@ -62,7 +62,12 @@ class NotificationSpec extends Base2Spec {
     return p
   }
 
-  DbPersonalAccessToken token(DbPerson owner, Duration expiresIn, String name = 'kwong pastry') {
+  /**
+   * a token of [owner] expiring [expiresIn] from now, made [age] ago: long enough by default that no threshold is
+   * skipped for having been there when it was made
+   */
+  DbPersonalAccessToken token(DbPerson owner, Duration expiresIn, String name = 'kwong pastry',
+                              Duration age = Duration.ofDays(90)) {
     def t = new DbPersonalAccessToken()
     t.person = owner
     t.organization = findOrganization()
@@ -72,7 +77,21 @@ class NotificationSpec extends Base2Spec {
     t.scopes = 'read'
     t.whenExpires = now.plus(expiresIn)
     db.save(t)
+    madeAt(t.id, now.minus(age))
+    db.refresh(t)
     return t
+  }
+
+  /** when each notification about the token was resolved, read from the database rather than the beans loaded */
+  @CompileStatic
+  static List<Instant> resolvedAt(UUID tokenId) {
+    return new QDbNotification().select(QDbNotification.Alias.whenResolved).subjectId.eq(tokenId)
+      .findSingleAttributeList() as List<Instant>
+  }
+
+  @CompileStatic
+  static void madeAt(UUID tokenId, Instant when) {
+    new QDbPersonalAccessToken().id.eq(tokenId).asUpdate().set('whenCreated', when).update()
   }
 
   Portfolio portfolio() {
@@ -144,6 +163,40 @@ class NotificationSpec extends Base2Spec {
       open.size() == 1
       open[0].severity == 'WARNING'
       open[0].params.thresholdDays == '7'
+  }
+
+  def "a token made with the default lifetime isn't said to be expiring until its last threshold"() {
+    given:
+      def orm = person('Orm Kornaphat')
+      def t = token(orm, Duration.ofDays(30), 'chago', Duration.ZERO)
+      commit()
+    when: "it has just been made"
+      api.produceTokenExpiryNotifications(now)
+    then:
+      about(t.id).isEmpty()
+      api.list(orm.id).isEmpty()
+    when: "it is within 7 days of expiring"
+      api.produceTokenExpiryNotifications(now.plus(Duration.ofDays(24)))
+    then:
+      def open = openAbout(t.id)
+      open.size() == 1
+      open[0].severity == 'WARNING'
+      open[0].params.thresholdDays == '7'
+  }
+
+  def "a token made within both thresholds gets no expiring notice, only the expired one"() {
+    given:
+      def orm = person('Fiona')
+      def t = token(orm, Duration.ofDays(5), 'tofu', Duration.ZERO)
+      commit()
+    when:
+      api.produceTokenExpiryNotifications(now)
+    then:
+      about(t.id).isEmpty()
+    when:
+      api.produceTokenExpiryNotifications(now.plus(Duration.ofDays(6)))
+    then:
+      openAbout(t.id)*.code == ['token.expired']
   }
 
   def "running it again, or on another server at the same time, writes nothing new"() {
@@ -398,6 +451,25 @@ class NotificationSpec extends Base2Spec {
       people.resetServicePersonToken(sa.id)
     then:
       openAbout(expired.id).isEmpty()
+      // resolved by the same clock the tokens were revoked by
+      resolvedAt(expired.id) == [now]
+  }
+
+  def "resetting a person's password resolves the notices about the tokens it revokes, not one about a token already expired"() {
+    given:
+      def ling = person('Lingling Kwong')
+      def active = token(ling, Duration.ofDays(3), 'juad')
+      def expired = token(ling, Duration.ofDays(-2), 'char-siu')
+      commit()
+      api.produceTokenExpiryNotifications(now)
+    expect:
+      openAbout(active.id).size() == 1
+      openAbout(expired.id)*.code == ['token.expired']
+    when:
+      new AuthenticationSqlApi(convertUtils).resetPassword(ling.id, 'always-wonder-1', superuser, false)
+    then:
+      openAbout(active.id).isEmpty()
+      openAbout(expired.id)*.code == ['token.expired']
   }
 
   def "the expiring notice stays open for a recipient whose expired notice couldn't be written"() {
@@ -503,12 +575,21 @@ class NotificationSpec extends Base2Spec {
       api.list(firstAdmin.id)*.subjectId == [t.id]
     when: "it moves to the second portfolio"
       groupSqlApi.deletePersonFromGroup(group.id, sa.id, Opts.empty())
-      inGroupOf(second, sa)
+      def secondGroup = groupSqlApi.createGroup(second.id, new CreateGroup().name(ranName()), superPerson)
+      groupSqlApi.systemAddPersonsToGroup(secondGroup.id, [sa.id], Opts.empty())
       commit()
       api.produceTokenExpiryNotifications(now)
     then:
       api.list(firstAdmin.id).isEmpty()
       api.list(secondAdmin.id)*.subjectId == [t.id]
+    when: "it moves back to the first portfolio only"
+      groupSqlApi.deletePersonFromGroup(secondGroup.id, sa.id, Opts.empty())
+      groupSqlApi.systemAddPersonsToGroup(group.id, [sa.id], Opts.empty())
+      commit()
+      api.produceTokenExpiryNotifications(now)
+    then: "its admins are told again"
+      api.list(firstAdmin.id)*.subjectId == [t.id]
+      api.list(secondAdmin.id).isEmpty()
   }
 
   @Unroll

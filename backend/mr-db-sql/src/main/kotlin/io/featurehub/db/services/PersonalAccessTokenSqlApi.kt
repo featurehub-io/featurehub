@@ -301,6 +301,8 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
    * In one transaction with resolving the notifications about the tokens it revokes, so none is left revoked with them
    * open. Only those tokens' notifications: one about a token that had already expired stays, as nothing replaced it.
    */
+  override fun now(): Instant = clock.instant()
+
   @Transactional
   override fun revokeAll(personId: UUID, whoRevoked: UUID?): Int {
     // only the active ones: an expired token keeps its history as it was

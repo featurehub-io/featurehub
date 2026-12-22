@@ -51,8 +51,21 @@ open class NotificationSqlApi @Inject constructor(
     const val TOKEN_EXPIRING = "token.expiring"
     const val TOKEN_EXPIRED = "token.expired"
 
-    /** a token is first warned about this many days before it expires, and again at the second threshold */
+    /**
+     * a token is first warned about this many days before it expires, and again at the second threshold. A threshold
+     * the token was created within is skipped: its owner chose that lifetime, and a token made with the default
+     * lifetime (30 days) would otherwise be "expiring" from the moment it exists
+     */
     val expiryThresholds = listOf(30L, 7L)
+
+    /** the threshold [token] is within now, leaving out those it was created within, or null when there is none */
+    fun thresholdOf(token: DbPersonalAccessToken, now: Instant): Long? {
+      val daysLeft = Duration.between(now, token.whenExpires)
+      val lifetime = token.whenCreated?.let { Duration.between(it, token.whenExpires) }
+      return expiryThresholds
+        .filter { daysLeft <= Duration.ofDays(it) && (lifetime == null || lifetime > Duration.ofDays(it)) }
+        .minOrNull()
+    }
 
     /** a token.expired notification is only written for a token that expired this recently */
     val expiredWindow: Duration = Duration.ofDays(7)
@@ -235,12 +248,12 @@ open class NotificationSqlApi @Inject constructor(
       .whenRevoked.isNull.whenExpires.gt(now).whenExpires.le(furthest).person.whenArchived.isNull
       .person.fetch().organization.fetch(QDbOrganization.Alias.id)
       .findEach { token ->
-        val daysLeft = Duration.between(now, token.whenExpires)
-        val threshold = expiryThresholds.filter { daysLeft <= Duration.ofDays(it) }.min()
+        val threshold = thresholdOf(token, now) ?: return@findEach
         val severity = if (threshold == expiryThresholds.min()) NotificationSeverity.WARNING else NotificationSeverity.INFO
 
         val recipients = recipients(token)
-        resolveFormerRecipients(token, recipients, now)
+        removeFormerRecipients(token, recipients)
+        val replaced = mutableListOf<String>()
         recipients.forEach { recipient ->
           val outcome = write(token, recipient, TOKEN_EXPIRING, severity, "$TOKEN_EXPIRING:${token.id}:$threshold", threshold)
           if (outcome == Written.NEW) written++
@@ -248,13 +261,11 @@ open class NotificationSqlApi @Inject constructor(
           // the recipient's earlier notice is replaced by this one, so the token isn't listed twice. Only once the
           // replacement is there: if it couldn't be written, the earlier one stays until a later run writes it
           if (outcome != Written.FAILED) {
-            expiryThresholds.filter { it > threshold }.forEach { earlier ->
-              QDbNotification().code.eq(TOKEN_EXPIRING).whenResolved.isNull
-                .dedupeKey.eq(dedupeKey("$TOKEN_EXPIRING:${token.id}:$earlier", recipient))
-                .asUpdate().set("whenResolved", now).update()
-            }
+            expiryThresholds.filter { it > threshold }
+              .forEach { earlier -> replaced.add(dedupeKey("$TOKEN_EXPIRING:${token.id}:$earlier", recipient)) }
           }
         }
+        resolveOpen(replaced, now)
       }
 
     QDbPersonalAccessToken()
@@ -262,7 +273,8 @@ open class NotificationSqlApi @Inject constructor(
       .person.fetch().organization.fetch(QDbOrganization.Alias.id)
       .findEach { token ->
         val recipients = recipients(token)
-        resolveFormerRecipients(token, recipients, now)
+        removeFormerRecipients(token, recipients)
+        val replaced = mutableListOf<String>()
         recipients.forEach { recipient ->
           val outcome = write(token, recipient, TOKEN_EXPIRED, NotificationSeverity.WARNING, "$TOKEN_EXPIRED:${token.id}", null)
           if (outcome == Written.NEW) written++
@@ -270,27 +282,42 @@ open class NotificationSqlApi @Inject constructor(
           // the expiring notice is replaced by this one, once it is there (see resolveStaleTokenNotifications)
           if (outcome != Written.FAILED) {
             expiryThresholds.forEach { threshold ->
-              QDbNotification().code.eq(TOKEN_EXPIRING).whenResolved.isNull
-                .dedupeKey.eq(dedupeKey("$TOKEN_EXPIRING:${token.id}:$threshold", recipient))
-                .asUpdate().set("whenResolved", now).update()
+              replaced.add(dedupeKey("$TOKEN_EXPIRING:${token.id}:$threshold", recipient))
             }
           }
         }
+        resolveOpen(replaced, now)
       }
 
     return written
   }
 
+  /** resolves, in one update, the open expiring notices with these dedupe keys (ones that have been replaced) */
+  private fun resolveOpen(dedupeKeys: List<String>, now: Instant) {
+    dedupeKeys.chunked(MAX_BATCH).forEach { keys ->
+      QDbNotification().code.eq(TOKEN_EXPIRING).whenResolved.isNull.dedupeKey.`in`(keys)
+        .asUpdate().set("whenResolved", now).update()
+    }
+  }
+
   /**
-   * Resolves the token's open notices to the admins of a portfolio that is no longer one of its [recipients], as
-   * when an admin service account moves to another portfolio: those admins can't rotate its token any more.
+   * Removes the token's notices to the admins of a portfolio that is no longer one of its [recipients], as when an
+   * admin service account moves to another portfolio: those admins can't rotate its token any more. They are removed
+   * rather than resolved, because a resolved notice is never written again: if the account moves back, its admins are
+   * told again. Only an admin service account's token has such notices.
    */
-  private fun resolveFormerRecipients(token: DbPersonalAccessToken, recipients: List<Recipient>, now: Instant) {
+  private fun removeFormerRecipients(token: DbPersonalAccessToken, recipients: List<Recipient>) {
+    if (token.person.personType != PersonType.SERVICEACCOUNT) return
+
     val portfolios = recipients.mapNotNull { it.portfolioId }
-    var former = QDbNotification().subjectType.eq(SUBJECT_PAT).subjectId.eq(token.id).whenResolved.isNull
+    var former = QDbNotification().select(QDbNotification.Alias.id).subjectType.eq(SUBJECT_PAT).subjectId.eq(token.id)
       .audience.eq(NotificationAudience.PORTFOLIO_ADMIN.name)
     if (portfolios.isNotEmpty()) former = former.portfolio.id.notIn(portfolios)
-    former.asUpdate().set("whenResolved", now).update()
+    val ids = former.findIds<UUID>()
+    ids.chunked(MAX_BATCH).forEach { chunk ->
+      QDbNotificationRead().id.notificationId.`in`(chunk).delete()
+      QDbNotification().id.`in`(chunk).delete()
+    }
   }
 
   private enum class Written { NEW, ALREADY_THERE, FAILED }
