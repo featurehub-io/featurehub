@@ -2408,4 +2408,31 @@ class AppLocalizationsZh extends AppLocalizations {
   String pageOf(int page, int pages) {
     return '第 $page 页，共 $pages 页';
   }
+
+  @override
+  String get legacyToken => '旧版';
+
+  @override
+  String get legacyTokenTooltip =>
+      '从 1.12 版本之前该账户的令牌迁移而来，将在升级一年后过期：请创建新令牌，将使用此令牌的地方切换过去，然后撤销它。';
+
+  @override
+  String legacyTokenNotice(String date) {
+    return '此账户仍有一个 1.12 版本之前的令牌，将于 $date 过期。请创建新令牌，将使用旧令牌的地方切换过去，然后撤销旧令牌。';
+  }
+
+  @override
+  String get noAccessTokensForAccount => '此账户没有有效的访问令牌。';
+
+  @override
+  String get adminSaTokensSuperAdminOnly =>
+      '只有超级管理员才能管理不属于任何群组、或属于您未管理的产品组合群组的管理服务账户的令牌。';
+
+  @override
+  String get adminSaNeedsGroup => '请将账户加入至少一个群组。只有超级管理员才能创建不属于任何群组的管理服务账户。';
+
+  @override
+  String accessTokenExpiresOn(String date) {
+    return '此令牌将于 $date 过期。';
+  }
 }
