@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2560,6 +2559,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationView => 'View';
 
   @override
+  String get notificationDismissFailed =>
+      'That notification couldn\'t be dismissed. Try again later.';
+
+  @override
   String get notificationDismiss => 'Dismiss';
 
   @override
@@ -2590,21 +2593,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String notificationServiceAccountTokenExpiring(
-    String owner,
-    String name,
-    String hint,
-    String date,
-  ) {
+      String owner, String name, String hint, String date) {
     return 'The token \"$name\" ($hint) of Admin Service Account $owner expires on $date. Reset it and update whatever uses it before then.';
   }
 
   @override
   String notificationServiceAccountTokenExpired(
-    String owner,
-    String name,
-    String hint,
-    String date,
-  ) {
+      String owner, String name, String hint, String date) {
     return 'The token \"$name\" ($hint) of Admin Service Account $owner expired on $date. Reset it and update whatever uses it.';
   }
 }

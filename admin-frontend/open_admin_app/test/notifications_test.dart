@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,6 +54,8 @@ class _Api implements mr.NotificationServiceApi {
   bool missing = false;
   final readIds = <String>[];
   final dismissedIds = <String>[];
+  /// the status a dismiss fails with, if it does
+  int? dismissFails;
 
   @override
   Future<mr.NotificationCount> countNotifications({options}) async {
@@ -77,6 +81,7 @@ class _Api implements mr.NotificationServiceApi {
 
   @override
   Future<void> dismissNotification(String id, {options}) async {
+    if (dismissFails != null) throw ApiException(dismissFails!, 'no');
     dismissedIds.add(id);
     all = all.where((n) => n.id != id).toList();
   }
@@ -188,6 +193,30 @@ void main() {
       expect(find.textContaining('kwong pastry 2'), findsOneWidget);
     });
 
+    testWidgets('a notification already gone is dropped when dismissed, and a failed dismiss says so', (tester) async {
+      final api = _Api()..all = [_notification('1'), _notification('2')];
+      final bloc = NotificationsBloc(_Client(), api: api);
+      addTearDown(bloc.dispose);
+      await _pump(tester, NotificationsDialog(bloc: bloc));
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+
+      api.dismissFails = 500;
+      await tester.tap(find.byTooltip('Dismiss').first);
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('kwong pastry 1'), findsOneWidget);
+      expect(find.text("That notification couldn't be dismissed. Try again later."), findsOneWidget);
+
+      api.dismissFails = 404;
+      await tester.tap(find.byTooltip('Dismiss').first);
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('kwong pastry 1'), findsNothing);
+      expect(find.textContaining('kwong pastry 2'), findsOneWidget);
+      expect(find.text("That notification couldn't be dismissed. Try again later."), findsNothing);
+    });
+
     testWidgets("each notification's View and Dismiss are controls of their own, for screen readers", (tester) async {
       final semantics = tester.ensureSemantics();
       final api = _Api()..all = [_notification('1')];
@@ -243,6 +272,29 @@ void main() {
       expect(find.textContaining('kwong pastry mine'), findsOneWidget);
       expect(find.textContaining('kwong pastry sa'), findsOneWidget);
       expect(find.textContaining('kwong pastry other-sa'), findsNothing);
+    });
+
+    testWidgets("a token page's banner is fetched again when the page's tokens change", (tester) async {
+      final api = _Api()..all = [_notification('mine')];
+      final tokensChanged = StreamController<Object?>();
+      addTearDown(tokensChanged.close);
+      await _pump(
+          tester,
+          NotificationBanner(
+              mrClient: _Client(),
+              api: api,
+              matches: NotificationBanner.ownTokens,
+              refreshOn: tokensChanged.stream));
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('kwong pastry mine'), findsOneWidget);
+
+      // the token was revoked, which resolved its notification
+      api.all = [];
+      tokensChanged.add(null);
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('kwong pastry mine'), findsNothing);
     });
 
     testWidgets('a banner with nothing to show takes no space', (tester) async {

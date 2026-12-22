@@ -2368,6 +2368,8 @@
   "@notificationsLoadFailed": {"description": "The notifications list failed to load"},
   "notificationView": "View",
   "@notificationView": {"description": "Button: go to the page a notification is about"},
+  "notificationDismissFailed": "That notification couldn't be dismissed. Try again later.",
+  "@notificationDismissFailed": {"description": "Shown in the notifications list when dismissing one failed"},
   "notificationDismiss": "Dismiss",
   "@notificationDismiss": {"description": "Tooltip: dismiss a notification for yourself"},
   "notificationUnknown": "A notification this version of FeatureHub can't show. Upgrade the Admin UI to see it.",

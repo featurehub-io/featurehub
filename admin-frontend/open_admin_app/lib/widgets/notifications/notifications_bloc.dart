@@ -65,13 +65,22 @@ class NotificationsBloc implements Bloc {
     if (unread.isNotEmpty) await refreshCount();
   }
 
-  Future<void> dismiss(mr.Notification notification) async {
-    await _api.dismissNotification(notification.id);
+  /// Dismisses it for the reader. One that is already gone (resolved since the list was loaded, as when its token was
+  /// revoked) is dropped as if dismissed. False when it couldn't be dismissed: it stays in the list.
+  Future<bool> dismiss(mr.Notification notification) async {
+    try {
+      await _api.dismissNotification(notification.id);
+    } on ApiException catch (e) {
+      if (e.code != 404) return false;
+    } catch (_) {
+      return false;
+    }
     final remaining = (_notifications.valueOrNull ?? [])
         .where((n) => n.id != notification.id)
         .toList();
     _notifications.add(remaining);
     await refreshCount();
+    return true;
   }
 
   @override

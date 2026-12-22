@@ -820,6 +820,7 @@
   "noNotifications": "您没有通知。",
   "notificationsLoadFailed": "无法加载您的通知，请稍后再试。",
   "notificationView": "查看",
+  "notificationDismissFailed": "无法关闭该通知，请稍后再试。",
   "notificationDismiss": "忽略",
   "notificationUnknown": "此版本的 FeatureHub 无法显示该通知。请升级管理界面以查看。",
   "notificationsTooltip": "{count, plural, =0{通知} other{通知（{count} 条未读）}}",

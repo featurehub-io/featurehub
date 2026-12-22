@@ -34,7 +34,9 @@ class AccessTokensRoute extends StatelessWidget {
         const SizedBox(height: 16.0),
         if (bloc.mrClient.identityProviders.notificationsSupported)
           NotificationBanner(
-              mrClient: bloc.mrClient, matches: NotificationBanner.ownTokens),
+              mrClient: bloc.mrClient,
+              matches: NotificationBanner.ownTokens,
+              refreshOn: bloc.tokens),
         StreamBuilder<AccessTokens>(
             stream: bloc.tokens,
             builder: (context, snapshot) {

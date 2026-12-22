@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mrapi/api.dart' as mr;
 import 'package:open_admin_app/api/client_api.dart';
@@ -16,8 +18,16 @@ class NotificationBanner extends StatefulWidget {
   /// for tests
   final mr.NotificationServiceApi? api;
 
+  /// the notifications are fetched again each time this emits, such as when the page's tokens change: revoking or
+  /// replacing a token resolves its notifications
+  final Stream<Object?>? refreshOn;
+
   const NotificationBanner(
-      {super.key, required this.mrClient, required this.matches, this.api});
+      {super.key,
+      required this.mrClient,
+      required this.matches,
+      this.api,
+      this.refreshOn});
 
   /// a person's own tokens
   static bool ownTokens(mr.Notification n) =>
@@ -33,16 +43,35 @@ class NotificationBanner extends StatefulWidget {
 }
 
 class _NotificationBannerState extends State<NotificationBanner> {
-  late final Future<List<mr.Notification>> found;
+  late Future<List<mr.Notification>> found;
+  StreamSubscription<Object?>? _refreshes;
 
   @override
   void initState() {
     super.initState();
-    found = (widget.api ?? mr.NotificationServiceApi(widget.mrClient.apiClient))
-        .listNotifications()
-        .then((all) => all.where(widget.matches).toList())
-        .catchError((_) => <mr.Notification>[]);
+    found = _fetch();
+    _refreshes = widget.refreshOn?.listen((_) {
+      if (!mounted) return;
+      final fetched = _fetch();
+      setState(() {
+        found = fetched;
+      });
+    });
   }
+
+  @override
+  void dispose() {
+    _refreshes?.cancel();
+    super.dispose();
+  }
+
+  List<mr.Notification> _lastShown = [];
+
+  Future<List<mr.Notification>> _fetch() =>
+      (widget.api ?? mr.NotificationServiceApi(widget.mrClient.apiClient))
+          .listNotifications()
+          .then((all) => all.where(widget.matches).toList())
+          .catchError((_) => <mr.Notification>[]);
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +79,9 @@ class _NotificationBannerState extends State<NotificationBanner> {
     return FutureBuilder<List<mr.Notification>>(
         future: found,
         builder: (context, snapshot) {
-          final shown = snapshot.data ?? [];
+          // what was shown stays while it is fetched again, rather than the page jumping
+          final shown = snapshot.data ?? _lastShown;
+          _lastShown = shown;
           if (shown.isEmpty) return const SizedBox.shrink();
           final colours = Theme.of(context).colorScheme;
           return FHTestId('notification-banner',

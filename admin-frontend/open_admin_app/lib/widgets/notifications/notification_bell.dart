@@ -71,6 +71,14 @@ class NotificationsDialog extends StatefulWidget {
 }
 
 class _NotificationsDialogState extends State<NotificationsDialog> {
+  /// whether the last dismiss failed: the notification stays in the list
+  bool _dismissFailed = false;
+
+  Future<void> _dismiss(mr.Notification n) async {
+    final dismissed = await widget.bloc.dismiss(n);
+    if (mounted) setState(() => _dismissFailed = !dismissed);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -101,10 +109,18 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
               return ListView(
                 shrinkWrap: true,
                 children: [
+                  if (_dismissFailed)
+                    FHTestId('notifications-dismiss-failed',
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 8.0),
+                          child: Text(l10n.notificationDismissFailed,
+                              style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error)),
+                        )),
                   for (final n in found)
                     NotificationTile(
                         notification: n,
-                        onDismiss: () => widget.bloc.dismiss(n),
+                        onDismiss: () => _dismiss(n),
                         onView: () {
                           final link = notificationLink(n);
                           if (link == null) return;

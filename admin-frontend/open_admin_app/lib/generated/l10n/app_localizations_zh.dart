@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2454,6 +2453,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notificationView => '查看';
 
   @override
+  String get notificationDismissFailed => '无法关闭该通知，请稍后再试。';
+
+  @override
   String get notificationDismiss => '忽略';
 
   @override
@@ -2482,21 +2484,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String notificationServiceAccountTokenExpiring(
-    String owner,
-    String name,
-    String hint,
-    String date,
-  ) {
+      String owner, String name, String hint, String date) {
     return '管理服务账号 $owner 的令牌“$name”（$hint）将于 $date 过期。请在此之前重置它，并更新所有使用它的地方。';
   }
 
   @override
   String notificationServiceAccountTokenExpired(
-    String owner,
-    String name,
-    String hint,
-    String date,
-  ) {
+      String owner, String name, String hint, String date) {
     return '管理服务账号 $owner 的令牌“$name”（$hint）已于 $date 过期。请重置它，并更新所有使用它的地方。';
   }
 }
