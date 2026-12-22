@@ -386,9 +386,10 @@ class AdminServiceAccountTokenSpec extends Base2Spec {
   def "a listed token says whether it is a moved one"() {
     given:
       def account = adminServiceAccount("Char-siu")
-      def created = api.createForAdminServiceAccount(account.id, "omu&co")
+      // moved first: a token moved after this one was made would come from a reset, which replaces it
       login(account, legacyToken(), now)
       api.migrateAdminServiceAccountLogins()
+      def created = api.createForAdminServiceAccount(account.id, "omu&co")
     when:
       def listed = api.list(account.id, null, false)
     then:
