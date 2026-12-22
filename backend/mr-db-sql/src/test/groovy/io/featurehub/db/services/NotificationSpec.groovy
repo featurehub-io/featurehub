@@ -2,9 +2,14 @@ package io.featurehub.db.services
 
 import groovy.transform.CompileStatic
 import io.featurehub.db.api.Opts
+import io.featurehub.db.model.DbGroup
+import io.featurehub.db.model.DbGroupMember
+import io.featurehub.db.model.DbGroupMemberKey
 import io.featurehub.db.model.DbNotification
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbPersonalAccessToken
+import io.featurehub.db.model.query.QDbGroup
+import io.featurehub.db.model.query.QDbGroupMember
 import io.featurehub.db.model.query.QDbJobLease
 import io.featurehub.db.model.query.QDbNotification
 import io.featurehub.db.model.query.QDbNotificationRead
@@ -395,6 +400,117 @@ class NotificationSpec extends Base2Spec {
       openAbout(expired.id).isEmpty()
   }
 
+  def "the expiring notice stays open for a recipient whose expired notice couldn't be written"() {
+    given: "the expired notices can't be written"
+      def failing = new NotificationSqlApi(convertUtils) {
+        @Override
+        protected void insertAlone(DbNotification notification) {
+          if (notification.code == 'token.expired') throw new RuntimeException('the database said no')
+          super.insertAlone(notification)
+        }
+      }
+      failing.clock = Clock.fixed(now, ZoneOffset.UTC)
+      def tofu = person('Tofu')
+      def t = token(tofu, Duration.ofDays(3))
+      commit()
+      failing.produceTokenExpiryNotifications(now)
+    when: "after it has expired"
+      failing.produceTokenExpiryNotifications(now.plus(Duration.ofDays(4)))
+    then: "the expiring notice is still there"
+      openAbout(t.id)*.code == ['token.expiring']
+    when: "the next run can write the expired one"
+      api.produceTokenExpiryNotifications(now.plus(Duration.ofDays(4)))
+    then:
+      openAbout(t.id)*.code == ['token.expired']
+    when: "long after it expired, the producer no longer looks at it"
+      def stale = person('Keep Silent')
+      def old = token(stale, Duration.ofDays(3))
+      commit()
+      api.produceTokenExpiryNotifications(now)
+      api.produceTokenExpiryNotifications(now.plus(Duration.ofDays(20)))
+    then: "an expiring notice left open is resolved"
+      openAbout(old.id)*.code == ['token.expired'] || openAbout(old.id).isEmpty()
+      !openAbout(old.id).any { it.code == 'token.expiring' }
+  }
+
+  def "a reset admin service account's expired token doesn't get its notice again once resolved ones are deleted"() {
+    given:
+      def sa = person('Kwong Pastry', PersonType.SERVICEACCOUNT)
+      def expired = token(sa, Duration.ofDays(-2))
+      commit()
+      api.produceTokenExpiryNotifications(now)
+      def people = new PersonSqlApi(db, convertUtils, archiveStrategy, groupSqlApi, tokens)
+      people.resetServicePersonToken(sa.id)
+    when: "resolved notices are deleted the next day, and the producer runs again"
+      api.deleteResolvedBefore(now.plus(Duration.ofDays(1)), 1000)
+      api.produceTokenExpiryNotifications(now)
+    then:
+      openAbout(expired.id).isEmpty()
+    when: "once its token is past the window, the notice can go"
+      api.clock = Clock.fixed(now.plus(Duration.ofDays(8)), ZoneOffset.UTC)
+      def deleted = api.deleteResolvedBefore(now.plus(Duration.ofDays(8)), 1000)
+    then:
+      deleted >= 1
+      about(expired.id).isEmpty()
+  }
+
+  def "a superadmin of another organisation only doesn't see this organisation's superadmin notifications"() {
+    given:
+      // this organisation's id, read while it is the only one, as ConvertUtils looks for exactly one
+      def thisOrganisation = convertUtils.organizationId()
+      def here = new NotificationSqlApi(Stub(Conversions) { organizationId() >> thisOrganisation })
+      here.clock = Clock.fixed(now, ZoneOffset.UTC)
+      def other = otherOrganisation()
+      def orm = person('Orm')
+      def otherSuperusers = new DbGroup.Builder().name('kornaphat').adminGroup(true).owningOrganization(other).whoCreated(orm).build()
+      db.save(otherSuperusers)
+      db.save(new DbGroupMember(new DbGroupMemberKey(orm.id, otherSuperusers.id)))
+      def sa = person('Fwend', PersonType.SERVICEACCOUNT)
+      def t = token(sa, Duration.ofDays(3))
+      commit()
+      here.produceTokenExpiryNotifications(now)
+    expect: "a superadmin here sees it"
+      here.list(superuser).any { it.subjectId == t.id }
+    and: "they don't"
+      here.list(orm.id).isEmpty()
+      here.unreadCount(orm.id) == 0
+      !here.dismiss(orm.id, here.list(superuser).find { it.subjectId == t.id }.id)
+    cleanup: "open source has one organisation, which the other tests rely on"
+      removeGroupAndOrganisation(otherSuperusers.id, other.id)
+      commit()
+  }
+
+  @CompileStatic
+  static void removeGroupAndOrganisation(UUID groupId, UUID orgId) {
+    new QDbGroupMember().group.id.eq(groupId).delete()
+    new QDbGroup().id.eq(groupId).delete()
+    new QDbOrganization().id.eq(orgId).delete()
+  }
+
+  def "the admins of a portfolio an admin service account has left have its notices resolved"() {
+    given:
+      def first = portfolio()
+      def second = portfolio()
+      def firstAdmin = portfolioAdmin(first, 'Isaan')
+      def secondAdmin = portfolioAdmin(second, 'Khon Kaen')
+      def sa = person('Always Wonder', PersonType.SERVICEACCOUNT)
+      def group = groupSqlApi.createGroup(first.id, new CreateGroup().name(ranName()), superPerson)
+      groupSqlApi.systemAddPersonsToGroup(group.id, [sa.id], Opts.empty())
+      def t = token(sa, Duration.ofDays(3))
+      commit()
+      api.produceTokenExpiryNotifications(now)
+    expect:
+      api.list(firstAdmin.id)*.subjectId == [t.id]
+    when: "it moves to the second portfolio"
+      groupSqlApi.deletePersonFromGroup(group.id, sa.id, Opts.empty())
+      inGroupOf(second, sa)
+      commit()
+      api.produceTokenExpiryNotifications(now)
+    then:
+      api.list(firstAdmin.id).isEmpty()
+      api.list(secondAdmin.id)*.subjectId == [t.id]
+  }
+
   @Unroll
   def "a token isn't left revoked with its notices open when they can't be resolved: #operation"() {
     given:
@@ -404,12 +520,15 @@ class NotificationSpec extends Base2Spec {
       api.produceTokenExpiryNotifications(now)
     when: "the notifications can't be updated"
       renameTable('fh_notification', 'fh_notification_away')
+      // committed, so the rollback of the failed revocation doesn't undo it on a database with transactional DDL
+      commit()
       if (operation == 'revoke') tokens.revoke(uni.id, t.id, uni.id) else tokens.revokeAll(uni.id, uni.id)
     then:
       thrown(Exception)
       whenRevoked(t.id) == null
     cleanup:
       renameTable('fh_notification_away', 'fh_notification')
+      commit()
     where:
       operation << ['revoke', 'revokeAll']
   }
