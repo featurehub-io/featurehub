@@ -17,4 +17,13 @@ public interface AuthenticationRepository {
   default @Nullable SessionToken getPersonalAccessToken(@NotNull String token, @Nullable String ipAddress) {
     return null;
   }
+
+  /**
+   * The active legacy personal access token with this value, or null: an admin service account's token from before
+   * they were personal access tokens, which has no prefix. Returns null unless overridden, so a deployment that hasn't
+   * moved such tokens accepts none this way.
+   */
+  default @Nullable SessionToken getLegacyPersonalAccessToken(@NotNull String token, @Nullable String ipAddress) {
+    return null;
+  }
 }

@@ -3,6 +3,7 @@ package io.featurehub.db.utils
 import io.ebean.Database
 import io.featurehub.db.api.EnvironmentApi
 import io.featurehub.db.api.FeatureApi
+import io.featurehub.db.api.PersonalAccessTokenApi
 import io.featurehub.db.api.SystemConfigApi
 import io.featurehub.db.model.DbAfterMigrationJob
 import io.featurehub.db.model.query.QDbAfterMigrationJob
@@ -79,6 +80,9 @@ class ComplexUpdateMigrations : ContainerLifecycleListener {
       "encrypt-stored-webhook-secrets" -> Runnable {
         injector.getService(EnvironmentApi::class.java).encryptStoredWebhookSecrets()
         injector.getService(SystemConfigApi::class.java)?.encryptStoredSecrets()
+      }
+      "migrate-admin-service-account-tokens" -> Runnable {
+        injector.getService(PersonalAccessTokenApi::class.java).migrateAdminServiceAccountLogins()
       }
       else -> null
     }
