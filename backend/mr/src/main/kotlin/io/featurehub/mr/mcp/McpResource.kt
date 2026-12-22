@@ -1,5 +1,6 @@
 package io.featurehub.mr.mcp
 
+import io.featurehub.utils.FallbackPropertyConfig
 import io.featurehub.db.api.McpScopes
 import io.featurehub.jersey.config.CacheJsonMapper
 import io.featurehub.mr.api.McpEndpoint
@@ -46,6 +47,12 @@ object McpUrls {
     return "$proto://$host${baseUri.rawPath.trimEnd('/')}"
   }
 
+  /**
+   * The metadata names URLs built from the request's own headers, so a shared cache must not keep one request's copy
+   * for another's
+   */
+  const val METADATA_CACHE_CONTROL = "private, max-age=300"
+
   fun resource(base: String) = "$base/mcp"
 
   /** the MCP authorization server's issuer */
@@ -53,7 +60,18 @@ object McpUrls {
 
   fun resourceMetadata(base: String) = "$base/.well-known/oauth-protected-resource/mcp"
 
-  /** whether a browser's Origin is this server's own */
+  /**
+   * Whether a browser's Origin may call the MCP endpoint: one of `allowed` when the operator has listed them
+   * (mcp.allowed-origins), otherwise this server's own, as the client called it.
+   */
+  fun allowedOrigin(origin: String, base: String, allowed: List<String>): Boolean =
+    if (allowed.isEmpty()) sameOrigin(origin, base) else allowed.any { sameOrigin(origin, it) }
+
+  /** the origins listed in a comma separated setting */
+  fun origins(setting: String?): List<String> =
+    setting?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: listOf()
+
+  /** whether a browser's Origin is the same as `base`'s */
   fun sameOrigin(origin: String, base: String): Boolean = try {
     val o = URI(origin)
     val b = URI(base)
@@ -79,6 +97,13 @@ class McpResource @Inject constructor(private val tools: FeatureHubMcpTools) {
     const val MAX_BODY_BYTES = 256 * 1024
 
     private val serverVersion = McpResource::class.java.`package`?.implementationVersion ?: "dev"
+
+    /**
+     * The origins (scheme, host and port) a browser may call the MCP endpoint from, comma separated. Unset, only the
+     * server's own origin as the request names it, which refuses an ordinary cross-site page but not a DNS rebinding
+     * one, as that names the rebound host in both. Set it to the URLs FeatureHub is served at to refuse those too.
+     */
+    private val allowedOrigins = McpUrls.origins(FallbackPropertyConfig.getConfig("mcp.allowed-origins"))
   }
 
   private val dispatcher by lazy { McpDispatcher(tools.registry, serverVersion) }
@@ -93,9 +118,10 @@ class McpResource @Inject constructor(private val tools: FeatureHubMcpTools) {
     @Context headers: HttpHeaders,
     @Context uriInfo: UriInfo,
   ): Response {
-    // a page in a browser must not be able to talk to this with someone's token (DNS rebinding and the like)
+    // a page in a browser must not be able to talk to this with someone's token. Without mcp.allowed-origins this only
+    // refuses other sites, not a DNS rebinding page (which can't read anyone's token from this server either)
     headers.getHeaderString("Origin")?.let { origin ->
-      if (!McpUrls.sameOrigin(origin, McpUrls.base(uriInfo, headers))) {
+      if (!McpUrls.allowedOrigin(origin, McpUrls.base(uriInfo, headers), allowedOrigins)) {
         return Response.status(Response.Status.FORBIDDEN).type(MediaType.TEXT_PLAIN_TYPE)
           .entity("requests from other sites are refused").build()
       }
@@ -166,7 +192,7 @@ class McpDiscoveryResource {
       "scopes_supported" to McpScopes.oauthNames,
       "bearer_methods_supported" to listOf("header"),
       "resource_name" to "FeatureHub",
-    )).header("Cache-Control", "max-age=300").build()
+    )).header("Cache-Control", McpUrls.METADATA_CACHE_CONTROL).build()
 }
 
 /**
