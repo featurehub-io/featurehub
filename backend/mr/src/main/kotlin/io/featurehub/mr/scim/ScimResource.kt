@@ -119,12 +119,14 @@ class ScimResource @Inject constructor(
       val name = if (patched && current != null) names.firstOrNull { it != current.name } ?: names.firstOrNull()
         else names.firstOrNull()
 
-      return ScimPersonChange(email, name, text(node, "externalId"), active(field(node, "active")))
+      // a new person is active unless it says otherwise; a replaced one stays as it is, so a PUT that only changes a
+      // name doesn't reactivate someone deactivated
+      return ScimPersonChange(email, name, text(node, "externalId"), active(field(node, "active"), current?.active ?: true))
     }
 
-    /** `true` unless it is false: some identity providers send the strings "True" and "False" */
-    private fun active(value: JsonNode?): Boolean = when {
-      value == null || value.isNull -> true
+    /** [missing] unless it says: some identity providers send the strings "True" and "False" */
+    private fun active(value: JsonNode?, missing: Boolean): Boolean = when {
+      value == null || value.isNull -> missing
       value.isBoolean -> value.booleanValue()
       value.isTextual && value.textValue().equals("false", ignoreCase = true) -> false
       value.isTextual && value.textValue().equals("true", ignoreCase = true) -> true
@@ -394,13 +396,13 @@ class ScimResource @Inject constructor(
 
   private fun normalised(path: String, value: JsonNode): JsonNode {
     if (path.equals("active", ignoreCase = true) && value.isTextual) {
-      return BooleanNode.valueOf(active(value))
+      return BooleanNode.valueOf(active(value, true))
     }
     if (value is ObjectNode) {
       val copy = value.deepCopy()
       field(copy, "active")?.takeIf { it.isTextual }?.let { a ->
         copy.fieldNames().asSequence().toList().filter { it.equals("active", ignoreCase = true) }
-          .forEach { copy.set<JsonNode>(it, BooleanNode.valueOf(active(a))) }
+          .forEach { copy.set<JsonNode>(it, BooleanNode.valueOf(active(a, true))) }
       }
       return copy
     }

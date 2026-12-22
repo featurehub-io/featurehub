@@ -215,6 +215,19 @@ class ScimResourceSpec extends Specification {
 
   // ---- replacing and patching
 
+  def "a PUT that leaves out active keeps the person as they are, so a deactivated one stays deactivated"() {
+    given:
+      def person = ling(active: false)
+      users.get(person.id) >> person
+    when:
+      def response = resource.replaceUser(person.id.toString(), 'W/"3"',
+        body('{"userName": "lingling@kwongpastry.example", "displayName": "Ling"}'), sc)
+    then:
+      1 * users.replace(person.id, new ScimPersonChange('lingling@kwongpastry.example', 'Ling', null, false), 3L) >>
+        ling(id: person.id, active: false, version: 4L)
+      response.status == 200
+  }
+
   def "PUT replaces the person at the version If-Match names, and an old version is 412"() {
     given:
       def person = ling()
