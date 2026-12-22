@@ -17,8 +17,14 @@ import io.featurehub.mr.mcp.FeatureHubMcpTools
 import io.featurehub.mr.mcp.McpChallengeFilter
 import io.featurehub.mr.mcp.McpDiscoveryResource
 import io.featurehub.mr.mcp.McpResource
+import io.featurehub.mr.mcp.oauth.McpAuthorisationFlow
+import io.featurehub.mr.mcp.oauth.McpAuthorisationResource
+import io.featurehub.mr.mcp.oauth.McpClientMetadataDocuments
+import io.featurehub.mr.mcp.oauth.McpClientRegistrations
+import io.featurehub.mr.mcp.oauth.McpLoginContinuation
 import io.featurehub.mr.resources.*
 import io.featurehub.mr.resources.oauth2.OAuth2MRAdapter
+import io.featurehub.mr.resources.oauth2.SsoPersonResolver
 import io.featurehub.mr.utils.ApplicationUtils
 import io.featurehub.mr.utils.PortfolioFeaturePermissionUtils
 import io.featurehub.mr.utils.PortfolioAuthUtils
@@ -65,6 +71,7 @@ class ManagementRepositoryFeature : Feature {
       McpSessionServiceDelegator::class.java,
       McpResource::class.java,
       McpDiscoveryResource::class.java,
+      McpAuthorisationResource::class.java,
       McpChallengeFilter::class.java,
       CorsFilter::class.java,
       CacheControlFilter::class.java,
@@ -104,7 +111,8 @@ class ManagementRepositoryFeature : Feature {
         bind(DachaPublisherConfigSource::class.java).to(KnownSystemConfigSource::class.java).`in`(Singleton::class.java)
 
         bind(BaggageSourceAuth::class.java).to(WebBaggageSource::class.java).`in`(Singleton::class.java)
-        bind(OAuth2MRAdapter::class.java).to(SSOCompletionListener::class.java).`in`(Singleton::class.java)
+        bind(OAuth2MRAdapter::class.java).to(SSOCompletionListener::class.java).to(SsoPersonResolver::class.java)
+          .`in`(Singleton::class.java)
         bind(DatabaseAuthRepository::class.java).to(AuthenticationRepository::class.java).`in`(
           Singleton::class.java
         )
@@ -120,6 +128,12 @@ class ManagementRepositoryFeature : Feature {
         )
         bind(McpSessionResource::class.java).to(McpSessionServiceDelegate::class.java).`in`(Singleton::class.java)
         bind(FeatureHubMcpTools::class.java).to(FeatureHubMcpTools::class.java).`in`(Singleton::class.java)
+        bind(McpClientRegistrations::class.java).to(McpClientRegistrations::class.java).`in`(Singleton::class.java)
+        bind(McpClientMetadataDocuments::class.java).to(McpClientMetadataDocuments::class.java).`in`(Singleton::class.java)
+        bind(McpAuthorisationFlow::class.java).to(McpAuthorisationFlow::class.java).`in`(Singleton::class.java)
+        // SSO logins started from the MCP login page come back to it (the security modules bind a no-op at rank 0)
+        bind(McpLoginContinuation::class.java).to(SsoLoginContinuation::class.java).`in`(Singleton::class.java)
+          .ranked(10)
         bind(ApplicationResource::class.java).to(ApplicationServiceDelegate::class.java).`in`(
           Singleton::class.java
         )

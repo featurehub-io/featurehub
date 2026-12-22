@@ -1,0 +1,216 @@
+package io.featurehub.mr.mcp.oauth
+
+import cd.connect.app.config.ConfigKey
+import cd.connect.app.config.DeclaredConfigResolver
+import io.featurehub.db.api.McpAccessMode
+import io.featurehub.db.api.McpAuthorisationApi
+import io.featurehub.db.api.McpPendingRequest
+import io.featurehub.db.api.McpScopes
+import io.featurehub.db.api.McpSessionApi
+import io.featurehub.db.api.OrganizationApi
+import io.featurehub.db.api.PersonApi
+import io.featurehub.db.api.Opts
+import io.featurehub.mr.resources.oauth2.SsoPersonResolver
+import io.featurehub.web.security.oauth.AuthProviderCollection
+import io.featurehub.web.security.oauth.SsoLoginContinuation
+import io.featurehub.web.security.oauth.VerifiedSsoLogin
+import jakarta.inject.Inject
+import jakarta.ws.rs.core.HttpHeaders
+import jakarta.ws.rs.core.NewCookie
+import jakarta.ws.rs.core.Response
+import jakarta.ws.rs.core.UriBuilder
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
+import java.net.URI
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.util.UUID
+
+/**
+ * The steps of connecting an AI assistant that both this server's own pages and a returning SSO login take: binding a
+ * request to the browser that started it, the login page, the consent page, and sending the code (or a refusal) back
+ * to the client.
+ */
+class McpAuthorisationFlow @Inject constructor(
+  val api: McpAuthorisationApi,
+  val sessions: McpSessionApi,
+  val registrations: McpClientRegistrations,
+  private val providers: AuthProviderCollection,
+  private val personApi: PersonApi,
+  private val organizationApi: OrganizationApi,
+) {
+  @ConfigKey("auth.disable-login")
+  var passwordLoginDisabled: Boolean? = false
+
+  /** how recently someone must have authenticated at their identity provider, when it says */
+  @ConfigKey("mcp.authorize.fresh-login-minutes")
+  var freshLoginMinutes: Long? = 5
+
+  var clock: Clock = Clock.systemUTC()
+
+  init {
+    DeclaredConfigResolver.resolve(this)
+  }
+
+  companion object {
+    private val log: Logger = LoggerFactory.getLogger(McpAuthorisationFlow::class.java)
+    const val COOKIE = "fh-mcp-"
+    const val HOST_PREFIX = "__Host-"
+    const val COOKIE_SECONDS = 600
+    const val LOCAL_PROVIDER = "local"
+
+    private val providerNames = mapOf("oauth2-google" to "Google", "oauth2-azure" to "Microsoft",
+      "oauth2-github" to "GitHub", "oauth2-keycloak" to "Keycloak")
+  }
+
+  val passwordLogin: Boolean get() = passwordLoginDisabled != true
+
+  // the browser that started a request is the only one that may finish it: it holds a cookie only this server can make
+
+  private fun cookieName(id: UUID, secure: Boolean) = (if (secure) HOST_PREFIX else "") + COOKIE + id.toString().take(8)
+
+  private fun cookieValue(id: UUID) = "pending:$id"
+
+  /**
+   * Over https the cookie is `SameSite=None`, so it comes back with an identity provider's cross-site SAML POST, and
+   * `__Host-` prefixed. Over http (local use) it is `Lax`, which a SAML login can't carry.
+   */
+  fun bindCookie(id: UUID, secure: Boolean): NewCookie =
+    NewCookie.Builder(cookieName(id, secure)).value(registrations.mac(cookieValue(id))).path("/")
+      .maxAge(COOKIE_SECONDS).httpOnly(true).secure(secure)
+      .sameSite(if (secure) NewCookie.SameSite.NONE else NewCookie.SameSite.LAX).build()
+
+  fun clearCookies(id: UUID, headers: HttpHeaders): List<NewCookie> = listOf(true, false)
+    .filter { headers.cookies.containsKey(cookieName(id, it)) }
+    .map {
+      NewCookie.Builder(cookieName(id, it)).value("").path("/").maxAge(0).httpOnly(true).secure(it)
+        .sameSite(if (it) NewCookie.SameSite.NONE else NewCookie.SameSite.LAX).build()
+    }
+
+  fun bound(id: UUID, headers: HttpHeaders): Boolean = listOf(true, false).any { secure ->
+    headers.cookies[cookieName(id, secure)]?.value?.let { registrations.macMatches(cookieValue(id), it) } == true
+  }
+
+  fun requestId(value: String?): UUID? = try {
+    value?.let { UUID.fromString(it) }
+  } catch (e: IllegalArgumentException) {
+    null
+  }
+
+  /** the client's redirect URI with the result added (RFC 6749 4.1.2, with RFC 9207's iss) */
+  fun redirect(redirectUri: String, state: String?, issuer: String?, params: Map<String, String?>): URI {
+    val builder = UriBuilder.fromUri(redirectUri)
+    val values = params.filterValues { it != null }.toMutableMap()
+    state?.let { values["state"] = it }
+    issuer?.let { values["iss"] = it }
+    // as template values, so they are encoded once and never read as templates themselves
+    values.keys.forEach { builder.queryParam(it, "{$it}") }
+    return builder.buildFromMap(values)
+  }
+
+  fun redirect(pending: McpPendingRequest, issuer: String?, params: Map<String, String?>): URI =
+    redirect(pending.redirectUri, pending.state, issuer, params)
+
+  /** send an error back to the client (RFC 6749 4.1.2.1) */
+  fun refuse(redirectUri: String, state: String?, issuer: String?, error: String, description: String,
+             cookies: List<NewCookie> = listOf()): Response =
+    Response.seeOther(redirect(redirectUri, state, issuer, mapOf("error" to error, "error_description" to description)))
+      .header("Cache-Control", "no-store")
+      .apply { cookies.forEach { cookie(it) } }
+      .build()
+
+  fun refuse(pending: McpPendingRequest, issuer: String?, error: String, description: String,
+             cookies: List<NewCookie> = listOf()): Response {
+    api.finish(pending.id)
+    return refuse(pending.redirectUri, pending.state, issuer, error, description, cookies)
+  }
+
+  fun loginPage(here: String, pending: McpPendingRequest, error: String?, cookies: List<NewCookie> = listOf()): Response {
+    val options = providers.providers.filter { it.authInfo.exposeOnLoginPage }.mapNotNull { source ->
+      source.continuingLoginUrl(pending.id.toString())?.let {
+        McpPages.LoginOption(source.authInfo.icon?.buttonText?.takeIf { t -> t.isNotBlank() }
+          ?: providerNames[source.code] ?: source.code, it)
+      }
+    }
+    return McpPages.login(here, pending.id.toString(), pending.client.clientName, pending.client.redirectHost,
+      pending.client.redirectVerified, options, passwordLogin, error, cookies)
+  }
+
+  /** someone has logged in for [pending]: show them what they are approving */
+  fun loggedIn(here: String, pending: McpPendingRequest, personId: UUID, provider: String, at: Instant): Response {
+    if (!api.authenticated(pending.id, personId, provider, at)) {
+      return McpPages.error(400, "This request has expired", "It took too long, or has already been used.")
+    }
+    return consentPage(here, pending, personId)
+  }
+
+  fun consentPage(here: String, pending: McpPendingRequest, personId: UUID): Response {
+    val policy = sessions.policy(pending.organisationId)
+    val ceiling = if (policy.allowsClient(pending.client.clientIdentifier)) {
+      sessions.scopeCeiling(personId, pending.organisationId, policy)
+    } else null
+    if (ceiling == null) {
+      log.info("mcp: {} may not connect {}", personId, pending.client.clientName)
+      return refuse(pending, null, "access_denied", "your organisation doesn't let you connect this AI assistant")
+    }
+
+    val token = api.newConsentToken(pending.id)
+      ?: return McpPages.error(400, "This request has expired", "It took too long, or has already been used.")
+    val person = personApi.get(personId, Opts.empty())
+    val organisation = try {
+      organizationApi.get()?.name
+    } catch (e: Exception) {
+      null
+    }
+    return McpPages.consent(here, pending.id.toString(), token, person?.name ?: person?.email ?: "you", organisation,
+      pending.client.clientName, pending.client.redirectHost, pending.client.redirectVerified,
+      ceiling == McpScopes.FULL, pending.scope == McpScopes.FULL, policy.maxSessionTtl, listOf())
+  }
+
+  fun freshEnough(at: Instant?): Boolean =
+    at == null || !at.isBefore(clock.instant().minus(Duration.ofMinutes(freshLoginMinutes ?: 5)))
+}
+
+/** carries an SSO login started from the MCP login page on to the consent page */
+class McpLoginContinuation @Inject constructor(
+  private val flow: McpAuthorisationFlow,
+  private val adapter: SsoPersonResolver,
+) : SsoLoginContinuation {
+  companion object {
+    private val log: Logger = LoggerFactory.getLogger(McpLoginContinuation::class.java)
+    private const val OAUTH = "oauth:"
+    private const val SAML = "saml:"
+  }
+
+  override fun starting(waiting: String, loginKey: String, headers: HttpHeaders): Boolean {
+    val id = flow.requestId(waiting) ?: return false
+    val pending = flow.api.pending(id) ?: return false
+    if (pending.personId != null || !flow.bound(id, headers)) return false
+    return flow.api.loginStarted(id, loginKey.removePrefix(OAUTH).takeIf { loginKey.startsWith(OAUTH) },
+      loginKey.removePrefix(SAML).takeIf { loginKey.startsWith(SAML) })
+  }
+
+  override fun completed(loginKey: String, login: VerifiedSsoLogin, headers: HttpHeaders): Response? {
+    val oauth = loginKey.startsWith(OAUTH)
+    val pending = flow.api.pendingForLogin(loginKey.removePrefix(OAUTH).takeIf { oauth },
+      loginKey.removePrefix(SAML).takeIf { loginKey.startsWith(SAML) }) ?: return null
+
+    // from here on it is never an ordinary login, whatever goes wrong
+    if (!flow.bound(pending.id, headers)) {
+      log.warn("mcp: a login for a connection request came back to a browser that didn't start it")
+      return McpPages.error(403, "This sign-in can't be used",
+        "It was started in another browser, or that browser's cookie has expired.")
+    }
+    if (!flow.freshEnough(login.authenticatedAt)) {
+      return McpPages.error(403, "Please sign in again",
+        "Your identity provider used an earlier sign-in. Connecting an AI assistant needs you to sign in now.")
+    }
+    val person = adapter.personFor(login.email, login.name, login.userMustExist)
+      ?: return McpPages.error(403, "You can't sign in", "This account can't sign in to FeatureHub.")
+
+    // this page is at .../oauth/auth or .../saml/{id}/sso: the MCP pages are relative to it
+    val here = if (oauth) "../mcp/oauth/" else "../../mcp/oauth/"
+    return flow.loggedIn(here, pending, person.id!!.id, login.provider, login.authenticatedAt ?: flow.clock.instant())
+  }
+}

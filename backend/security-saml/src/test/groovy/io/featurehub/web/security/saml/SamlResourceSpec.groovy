@@ -1,6 +1,9 @@
 package io.featurehub.web.security.saml
 
 import io.featurehub.web.security.oauth.SSOCompletionListener
+import io.featurehub.web.security.oauth.SsoLoginContinuation
+import io.featurehub.web.security.oauth.VerifiedSsoLogin
+import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.NotAuthorizedException
 import jakarta.ws.rs.core.Response
 import spock.lang.Specification
@@ -14,6 +17,7 @@ class SamlResourceSpec extends Specification {
   SamlResource resource
   SamlServiceProviderConfig providerConfig
   SamlRequestStore store
+  SsoLoginContinuation continuation
   static final String failureUrl = "http://failure"
   static final String successUrl = "http://success"
 
@@ -24,13 +28,14 @@ class SamlResourceSpec extends Specification {
     providerConfig = Mock(SamlServiceProviderConfig)
 
     store = new InMemorySamlRequestStore()
-    resource = new SamlResource(samlSources, listener, samlImplProvider, store,
+    continuation = Mock(SsoLoginContinuation)
+    resource = new SamlResource(samlSources, listener, samlImplProvider, store, continuation,
       successUrl, failureUrl)
   }
 
   def "invalid parameters cause failure"() {
     when: "i make a request with no saml payload"
-      resource.receiveSamlPayload(payload, "sample")
+      resource.receiveSamlPayload(payload, "sample", null)
     then:
       thrown(NotAuthorizedException)
       0 * _
@@ -43,7 +48,7 @@ class SamlResourceSpec extends Specification {
 
   def "if a request is made for a unknown provider we get unauthorized"() {
     when: "i make a request for an unknown provider"
-      resource.receiveSamlPayload("blah", "sample")
+      resource.receiveSamlPayload("blah", "sample", null)
     then:
       1 * samlSources.getSourceFromRegistrationId("sample") >> null
       thrown(NotAuthorizedException)
@@ -58,7 +63,7 @@ class SamlResourceSpec extends Specification {
 
   def "if the setup is incomplete, expect a failure"() {
     when:
-      def response = resource.receiveSamlPayload("blah", "sample")
+      def response = resource.receiveSamlPayload("blah", "sample", null)
     then:
       1 * samlSources.getSourceFromRegistrationId("sample") >> Mock(SamlServiceProviderConfig)
       1 * listener.initialAppSetupComplete() >> false
@@ -70,7 +75,7 @@ class SamlResourceSpec extends Specification {
     given: "a mock payload decode"
       def payload = Mock(FeatureHubSamlResponse)
     when:
-      def response = resource.receiveSamlPayload("blah", "sample")
+      def response = resource.receiveSamlPayload("blah", "sample", null)
     then:
       1 * samlSources.getSourceFromRegistrationId("sample") >> Mock(SamlServiceProviderConfig)
       1 * listener.initialAppSetupComplete() >> true
@@ -86,7 +91,7 @@ class SamlResourceSpec extends Specification {
     given: "a mock payload decode"
       def payload = Mock(FeatureHubSamlResponse)
     when:
-      def response = resource.receiveSamlPayload("blah", "sample")
+      def response = resource.receiveSamlPayload("blah", "sample", null)
     then:
       1 * samlSources.getSourceFromRegistrationId("sample") >> providerConfig
       1 * providerConfig.mustMatchEmailDomains >> []
@@ -111,7 +116,7 @@ class SamlResourceSpec extends Specification {
     given: "a mock payload decode"
       def payload = Mock(FeatureHubSamlResponse)
     when:
-      def response = resource.receiveSamlPayload("blah", "sample")
+      def response = resource.receiveSamlPayload("blah", "sample", null)
     then:
       1 * samlSources.getSourceFromRegistrationId("sample") >> providerConfig
       1 * providerConfig.mustMatchEmailDomains >> ["fred.com"]
@@ -134,7 +139,7 @@ class SamlResourceSpec extends Specification {
     given: "a mock payload decode"
       def payload = Mock(FeatureHubSamlResponse)
     when:
-      def response = resource.receiveSamlPayload("blah", "sample")
+      def response = resource.receiveSamlPayload("blah", "sample", null)
     then:
       1 * samlSources.getSourceFromRegistrationId("sample") >> providerConfig
       2 * providerConfig.mustMatchEmailDomains >> ["sausage.com"]
@@ -154,7 +159,7 @@ class SamlResourceSpec extends Specification {
     given: "a mock payload decode"
       def payload = Mock(FeatureHubSamlResponse)
     when:
-      def response = resource.receiveSamlPayload("blah", "sample")
+      def response = resource.receiveSamlPayload("blah", "sample", null)
     then:
       1 * samlSources.getSourceFromRegistrationId("sample") >> providerConfig
       1 * providerConfig.mustMatchEmailDomains >> []
@@ -178,7 +183,7 @@ class SamlResourceSpec extends Specification {
     given: "a mock payload decode"
       def payload = Mock(FeatureHubSamlResponse)
     when:
-      def response = resource.receiveSamlPayload("blah", "sample")
+      def response = resource.receiveSamlPayload("blah", "sample", null)
     then:
       1 * samlSources.getSourceFromRegistrationId("sample") >> providerConfig
       1 * providerConfig.mustMatchEmailDomains >> []
@@ -196,7 +201,7 @@ class SamlResourceSpec extends Specification {
 
   def "an error in decoding the payload causes a redirect to failure"() {
     when:
-      def response = resource.receiveSamlPayload("blah", "sample")
+      def response = resource.receiveSamlPayload("blah", "sample", null)
     then:
       1 * samlSources.getSourceFromRegistrationId("sample") >> providerConfig
       1 * listener.initialAppSetupComplete() >> true
@@ -207,7 +212,7 @@ class SamlResourceSpec extends Specification {
 
   def "when we request a redirect from a non existent provider, we get a non authorized request"() {
     when:
-      def response = resource.authRedirect("blah")
+      def response = resource.authRedirect("blah", null, null)
     then:
       1 * samlSources.getSourceFromRegistrationId("blah") >> null
       thrown(NotAuthorizedException)
@@ -218,7 +223,7 @@ class SamlResourceSpec extends Specification {
     given:
       def config = Mock(SamlServiceProviderConfig)
     when:
-      def response = resource.authRedirect("blah")
+      def response = resource.authRedirect("blah", null, null)
     then:
       1 * samlSources.getSourceFromRegistrationId("blah") >> config
       1 * samlImplProvider.createRequest(config) >> new SamlAuthnRequest("http://trouper", "ONELOGIN_kwong")
@@ -233,6 +238,7 @@ class SamlResourceSpec extends Specification {
     payload.inResponseTo() >> inResponseTo
     payload.replayId() >> assertionId
     payload.notOnOrAfter() >> expires
+    payload.authnInstant() >> Instant.ofEpochSecond(1798000000)
     payload.isValid() >> true
     payload.isValid(_ as String) >> { String id -> validForRequest && id == inResponseTo }
     payload.validationException >> new RuntimeException("InResponseTo doesn't match")
@@ -253,7 +259,7 @@ class SamlResourceSpec extends Specification {
     given:
       signsInThroughSample(lingResponse(null, "assertion-orm"))
     when:
-      def response = resource.receiveSamlPayload("payload", "sample")
+      def response = resource.receiveSamlPayload("payload", "sample", null)
     then:
       1 * listener.successfulCompletion("ling@kwong.example", "Lingling Kwong", false, failureUrl, successUrl, "sample") >> Response.ok().build()
       response.status == 200
@@ -264,13 +270,13 @@ class SamlResourceSpec extends Specification {
       store.recordSent(new SamlAuthnRequest("https://idp.example", "ONELOGIN_ling"), "sample", Instant.now())
       signsInThroughSample(lingResponse("ONELOGIN_ling", "assertion-1"))
     when:
-      def first = resource.receiveSamlPayload("payload", "sample")
+      def first = resource.receiveSamlPayload("payload", "sample", null)
     then:
       1 * listener.successfulCompletion(*_) >> Response.ok().build()
       first.status == 200
     when: "a second response answers the same request, with a different assertion"
       samlImplProvider.decodeResponse(_, _) >> lingResponse("ONELOGIN_ling", "assertion-2")
-      def second = resource.receiveSamlPayload("payload", "sample")
+      def second = resource.receiveSamlPayload("payload", "sample", null)
     then:
       0 * listener.successfulCompletion(*_)
       response302(second)
@@ -280,7 +286,7 @@ class SamlResourceSpec extends Specification {
     given:
       signsInThroughSample(lingResponse("ONELOGIN_someone_else", "assertion-3"))
     when:
-      def response = resource.receiveSamlPayload("payload", "sample")
+      def response = resource.receiveSamlPayload("payload", "sample", null)
     then:
       0 * listener.successfulCompletion(*_)
       response302(response)
@@ -292,7 +298,7 @@ class SamlResourceSpec extends Specification {
       store.recordRequest("ONELOGIN_uni", "sample", Instant.now().minusSeconds(1))
     when:
       signsInThroughSample(lingResponse(requestId, "assertion-$requestId"))
-      def response = resource.receiveSamlPayload("payload", "sample")
+      def response = resource.receiveSamlPayload("payload", "sample", null)
     then:
       0 * listener.successfulCompletion(*_)
       response302(response)
@@ -304,8 +310,8 @@ class SamlResourceSpec extends Specification {
     given:
       signsInThroughSample(lingResponse(null, "assertion-chago"))
     when:
-      resource.receiveSamlPayload("payload", "sample")
-      def replay = resource.receiveSamlPayload("payload", "sample")
+      resource.receiveSamlPayload("payload", "sample", null)
+      def replay = resource.receiveSamlPayload("payload", "sample", null)
     then:
       1 * listener.successfulCompletion(*_) >> Response.ok().build()
       response302(replay)
@@ -315,7 +321,7 @@ class SamlResourceSpec extends Specification {
     given:
       signsInThroughSample(lingResponse(null, null))
     when:
-      def response = resource.receiveSamlPayload("payload", "sample")
+      def response = resource.receiveSamlPayload("payload", "sample", null)
     then:
       0 * listener.successfulCompletion(*_)
       response302(response)
@@ -326,7 +332,7 @@ class SamlResourceSpec extends Specification {
       store.recordSent(new SamlAuthnRequest("https://idp.example", "ONELOGIN_fiona"), "sample", Instant.now())
       signsInThroughSample(lingResponse("ONELOGIN_fiona", "assertion-fiona", null, false))
     when:
-      def response = resource.receiveSamlPayload("payload", "sample")
+      def response = resource.receiveSamlPayload("payload", "sample", null)
     then:
       0 * listener.successfulCompletion(*_)
       response302(response)
@@ -338,9 +344,63 @@ class SamlResourceSpec extends Specification {
       samlSources.getSourceFromRegistrationId("sample") >> config
       samlImplProvider.createRequest(config) >> new SamlAuthnRequest("https://idp.example/sso", "ONELOGIN_juad")
     when:
-      resource.authRedirect("sample")
+      resource.authRedirect("sample", null, null)
     then:
       store.answerRequest("ONELOGIN_juad", "sample", Instant.now())
       !store.answerRequest("ONELOGIN_juad", "sample", Instant.now())
+  }
+
+  def "a response to a request started for something waiting on the login carries on there"() {
+    given:
+      def headers = Stub(HttpHeaders)
+      store.recordSent(new SamlAuthnRequest("https://idp.example", "ONELOGIN_chago"), "sample", Instant.now())
+      signsInThroughSample(lingResponse("ONELOGIN_chago", "assertion-chago"))
+    when:
+      def response = resource.receiveSamlPayload("payload", "sample", headers)
+    then:
+      1 * continuation.completed("saml:ONELOGIN_chago", { VerifiedSsoLogin l ->
+        l.email == "ling@kwong.example" && l.provider == "sample" && l.authenticatedAt.epochSecond == 1798000000 }, headers) >>
+        Response.status(302).location(URI.create("https://kwong.example/mcp/oauth/consent")).build()
+      0 * listener.successfulCompletion(*_)
+      response302(response, "https://kwong.example/mcp/oauth/consent")
+  }
+
+  def "an unsolicited response never carries on anything waiting on a login"() {
+    given:
+      signsInThroughSample(lingResponse(null, "assertion-tofu"))
+    when:
+      def response = resource.receiveSamlPayload("payload", "sample", Stub(HttpHeaders))
+    then:
+      0 * continuation.completed(*_)
+      1 * listener.successfulCompletion(*_) >> Response.ok().build()
+      response.status == 200
+  }
+
+  def "a replayed response for something waiting is refused before it can carry anything on"() {
+    given:
+      store.recordSent(new SamlAuthnRequest("https://idp.example", "ONELOGIN_uni"), "sample", Instant.now())
+      signsInThroughSample(lingResponse("ONELOGIN_uni", "assertion-uni"))
+      resource.receiveSamlPayload("payload", "sample", Stub(HttpHeaders))
+    when:
+      def replay = resource.receiveSamlPayload("payload", "sample", Stub(HttpHeaders))
+    then:
+      0 * continuation.completed(*_)
+      response302(replay)
+  }
+
+  def "a login started for something waiting tells it the request's id first, and is refused when nothing waits"() {
+    given:
+      def headers = Stub(HttpHeaders)
+      def config = Mock(SamlServiceProviderConfig)
+      samlSources.getSourceFromRegistrationId("sample") >> config
+      samlImplProvider.createRequest(config) >> new SamlAuthnRequest("https://idp.example/sso", "ONELOGIN_omu")
+    when:
+      def response = resource.authRedirect("sample", "pending-omu", headers)
+    then:
+      1 * continuation.starting("pending-omu", "saml:ONELOGIN_omu", headers) >> waits
+      response302(response, waits ? "https://idp.example/sso" : failureUrl)
+      store.answerRequest("ONELOGIN_omu", "sample", Instant.now()) == waits
+    where:
+      waits << [true, false]
   }
 }

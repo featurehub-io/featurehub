@@ -1,0 +1,86 @@
+= Connecting AI Assistants (MCP)
+
+An AI assistant that supports the Model Context Protocol (MCP), such as Claude, ChatGPT, Cursor or VS Code, can
+connect to FeatureHub and work with your features for you: look up where a feature is on, explain its strategies,
+or turn it on in a test environment. It acts as you, so it can never do more than you can, and every change it makes
+is recorded under your name.
+
+== Turning it on
+
+Nobody can connect an AI assistant until a superuser allows it, in *System Configuration*:
+
+[cols="1,3"]
+|===
+|Setting |What it does
+
+|`mcp.access`
+|Who may connect: `NONE` (the default), `EVERYONE`, or `GROUPS` (only members of the groups chosen for MCP access).
+Someone in no group can never connect.
+
+|`mcp.session.max-ttl`
+|How long an assistant stays connected before the person must sign in again, such as `P1D` (the default) or `PT8H`.
+At most `P30D`. Lowering it shortens connections already made.
+
+|`mcp.access-token.ttl`
+|How long each access token lasts before the assistant refreshes it, from `PT5M` to `PT24H` (default `PT30M`).
+
+|`mcp.client-policy`
+|`ANY` assistant may connect, or only those on the `ALLOWLIST`.
+
+|`mcp.allowed-clients`
+|With `ALLOWLIST`, which assistants: the host they receive access at (for example `claude.ai` or `chatgpt.com`), or
+the https URL of their client metadata document. Names aren't accepted, as an assistant can call itself anything.
+
+|`mcp.production-writes`
+|What an assistant may change in an environment marked as production: `DENY` (the default), `CONFIRM` or `ALLOW`.
+Assistants can't be asked to confirm yet, so `CONFIRM` refuses too.
+|===
+
+== Connecting an assistant
+
+Give your assistant FeatureHub's MCP address: your FeatureHub address followed by `/mcp`, for example
+`https://flags.example.com/mcp`. The assistant then opens your browser:
+
+. Sign in. You always sign in again, even if you are already signed in to FeatureHub, with your password or your
+  identity provider (which is asked to check who you are again).
+. FeatureHub shows which assistant is asking, and where it will receive access. An assistant running on your own
+  computer (a desktop app or editor) can't be confirmed, and the page says so.
+. Choose *Read only*, or *Read and change* if you are allowed to, and click *Allow*.
+
+The assistant then stays connected for up to `mcp.session.max-ttl`, refreshing its access as it goes. Each call
+checks again that you may still use FeatureHub, are still allowed to connect, and what your permissions are now, so
+taking someone out of a group or disabling them stops their assistant at once.
+
+== What an assistant can do
+
+[cols="1,3"]
+|===
+|With |It can
+
+|Read only
+|List portfolios, applications, environments and features; read a feature's value in one environment or all of them,
+with its strategies; read a feature's history; and tell you what you are allowed to do.
+
+|Read and change
+|Also set or retire a feature's value in an environment, create a feature, and rename or describe one.
+|===
+
+Whatever it is allowed, an assistant can't:
+
+* see the value of a feature marked secret, or any feature's metadata;
+* delete anything, or lock or unlock a value (and it can't change a locked one);
+* change people, groups, permissions, service accounts, API keys, webhooks or system settings;
+* undo someone else's change: it must say which version of a value it read, and if the value has changed since, it
+  is shown the new one and must check with you again.
+
+== Running FeatureHub behind a proxy
+
+Assistants check that the addresses FeatureHub gives them match the one they connected to. Behind a proxy or load
+balancer, make sure it passes `X-Forwarded-Proto` and `X-Forwarded-Host` (or the original `Host`), and that your
+FeatureHub address uses https: signing in with SAML only works over https.
+
+If you set `jersey.prefixes` yourself, include `/mcp`, `/mcp/*` and `/.well-known/*`.
+
+Assistants that describe themselves with a client metadata document (an https URL as their client id) have it
+fetched by FeatureHub, from public addresses only. Set `mcp.client-id-metadata.enabled=false` to refuse them; they
+can still register instead.

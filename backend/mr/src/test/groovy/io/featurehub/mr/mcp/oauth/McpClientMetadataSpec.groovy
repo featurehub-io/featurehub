@@ -1,0 +1,154 @@
+package io.featurehub.mr.mcp.oauth
+
+import io.featurehub.jersey.config.CacheJsonMapper
+import spock.lang.Specification
+
+import java.time.Duration
+
+class McpClientMetadataSpec extends Specification {
+  McpClientMetadataDocuments documents
+  List<InetAddress> fetchedFrom = []
+  int fetches = 0
+  Map<String, Object> served
+  int status = 200
+
+  static final String CLIENT = 'https://kwong-pastry.example/oauth/client.json'
+
+  def setup() {
+    documents = new McpClientMetadataDocuments()
+    documents.resolver = { String host -> [InetAddress.getByName('93.184.216.34')] } as McpHostResolver
+    served = [client_id: CLIENT, client_name: 'Kwong Pastry', redirect_uris: ['https://kwong-pastry.example/cb']]
+    documents.transport = { URI url, InetAddress address, int max, Duration timeout ->
+      fetches++
+      fetchedFrom << address
+      new kotlin.Pair(status, CacheJsonMapper.mapper.writeValueAsBytes(served))
+    } as McpMetadataTransport
+  }
+
+  def "public addresses only"() {
+    expect:
+      PublicAddresses.INSTANCE.isPublic(InetAddress.getByName(address)) == ok
+    where:
+      address                    || ok
+      '93.184.216.34'            || true
+      '2606:4700::1111'          || true
+      '127.0.0.1'                || false
+      '10.1.2.3'                 || false
+      '172.16.0.1'               || false
+      '192.168.1.1'              || false
+      '169.254.169.254'          || false
+      '100.64.0.1'               || false
+      '0.0.0.0'                  || false
+      '224.0.0.1'                || false
+      '198.18.0.1'               || false
+      '::1'                      || false
+      'fe80::1'                  || false
+      'fd00::1'                  || false
+      '::ffff:127.0.0.1'         || false
+      '::ffff:10.0.0.1'          || false
+      '64:ff9b::a9fe:a9fe'       || false
+      '2001:db8::1'              || false
+  }
+
+  def "which client ids may be fetched"() {
+    expect:
+      (documents.urlProblem(url) == null) == ok
+    where:
+      url                                                || ok
+      CLIENT                                             || true
+      'http://kwong-pastry.example/client.json'          || false
+      'https://kwong-pastry.example'                     || false
+      'https://kwong-pastry.example/'                    || false
+      'https://kwong-pastry.example:8443/client.json'    || false
+      'https://kwong-pastry.example:443/client.json'     || true
+      'https://ling@kwong-pastry.example/client.json'    || false
+      'https://kwong-pastry.example/a/../client.json'    || false
+      'https://10.0.0.1/client.json'                     || false
+      'https://[::1]/client.json'                        || false
+      'https://kwong-pastry.example/c.json#x'            || false
+  }
+
+  def "a valid document is a client, fetched from the address that was checked, then cached"() {
+    when:
+      def client = documents.find(CLIENT)
+      documents.find(CLIENT)
+    then:
+      client.name == 'Kwong Pastry'
+      client.redirectUris == ['https://kwong-pastry.example/cb']
+      client.fromMetadataDocument
+      fetches == 1
+      fetchedFrom == [InetAddress.getByName('93.184.216.34')]
+  }
+
+  def "a host with any private address is never fetched"() {
+    given:
+      documents.resolver = { String host -> [InetAddress.getByName('93.184.216.34'), InetAddress.getByName('10.0.0.5')] } as McpHostResolver
+    expect:
+      documents.find(CLIENT) == null
+      fetches == 0
+  }
+
+  def "a document that doesn't describe itself properly isn't a client"() {
+    given:
+      served = document
+    expect:
+      documents.find(CLIENT) == null
+    where:
+      document << [
+        [client_id: 'https://other.example/client.json', redirect_uris: ['https://kwong-pastry.example/cb']],
+        [client_id: CLIENT],
+        [client_id: CLIENT, redirect_uris: []],
+        [client_id: CLIENT, redirect_uris: ['http://orm.example/cb']],
+        [client_id: CLIENT, redirect_uris: ['https://kwong-pastry.example/cb'], token_endpoint_auth_method: 'private_key_jwt'],
+        [client_id: CLIENT, redirect_uris: [42]],
+      ]
+  }
+
+  def "a redirect or error from the client's site isn't followed"() {
+    given:
+      status = code
+    expect:
+      documents.find(CLIENT) == null
+    where:
+      code << [301, 302, 404, 500]
+  }
+
+  def "a client with no name is named after its host"() {
+    given:
+      served = [client_id: CLIENT, redirect_uris: ['https://kwong-pastry.example/cb']]
+    expect:
+      documents.find(CLIENT).name == 'kwong-pastry.example'
+  }
+
+  def "when too many are being fetched, try again later"() {
+    given:
+      def busy = new McpClientMetadataDocuments()
+      busy.resolver = documents.resolver
+      // every slot is held by a fetch that hasn't finished
+      def entered = new java.util.concurrent.CountDownLatch(4)
+      def release = new java.util.concurrent.CountDownLatch(1)
+      busy.transport = { URI url, InetAddress address, int max, Duration timeout ->
+        entered.countDown(); release.await(10, java.util.concurrent.TimeUnit.SECONDS)
+        new kotlin.Pair(200, CacheJsonMapper.mapper.writeValueAsBytes(served))
+      } as McpMetadataTransport
+      def threads = (1..4).collect { n ->
+        Thread.start { busy.find("https://kwong-pastry.example/held/${n}.json".toString()) }
+      }
+      assert entered.await(10, java.util.concurrent.TimeUnit.SECONDS)
+    when:
+      busy.find(CLIENT)
+    then:
+      thrown(McpClientUnavailable)
+    cleanup:
+      release.countDown()
+      threads*.join()
+  }
+
+  def "turned off, no client id is fetched"() {
+    given:
+      documents.enabled = false
+    expect:
+      documents.find(CLIENT) == null
+      fetches == 0
+  }
+}

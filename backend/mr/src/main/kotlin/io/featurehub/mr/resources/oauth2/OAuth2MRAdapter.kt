@@ -35,7 +35,7 @@ class OAuth2MRAdapter @Inject constructor(
   private val authRepository: AuthenticationRepository,
   private val portfolioUtils: PortfolioUtils,
   private val organizationApi: OrganizationApi
-) : SSOCompletionListener {
+) : SSOCompletionListener, SsoPersonResolver {
   @ConfigKey("oauth2.cookie.domain")
   var cookieDomain: String? = ""
 
@@ -50,17 +50,43 @@ class OAuth2MRAdapter @Inject constructor(
     email: String, username: String?, userMustBeCreatedFirst: Boolean,
     failureUrl: String, successUrl: String, provider: String
   ): Response {
+    val p = personFor(email, username, userMustBeCreatedFirst)
+      ?: return Response.status(302).location(URI.create(failureUrl)).build()
+
+    // store user in session with bearer token
+    val token = authRepository.put(p)
+    val uri = URI.create(successUrl)
+    // add cookie. The admin app reads the token from this cookie with JavaScript, so it can't be HttpOnly. It is
+    // Secure whenever the admin app is served over https (unless oauth2.cookie.https-only says otherwise) and only
+    // sent on same-site requests.
+    return Response.status(Response.Status.FOUND).cookie(
+      NewCookie.Builder("bearer-token").value(token).path("/")
+        .domain(if (cookieDomain!!.isEmpty()) null else cookieDomain)
+        .version(Cookie.DEFAULT_VERSION)
+        .maxAge(NewCookie.DEFAULT_MAX_AGE)
+        .secure(SsoCookies.secure(successUrl))
+        .sameSite(NewCookie.SameSite.LAX)
+        .httpOnly(false).build()
+    )
+      .location(uri).build()
+  }
+
+  /**
+   * See [SsoPersonResolver]: the person an identity provider has just confirmed: created if they are new (and may be), their name updated and
+   * their last login recorded, or null when they may not sign in (deleted, or not created first when they must be).
+   */
+  override fun personFor(email: String, username: String?, userMustBeCreatedFirst: Boolean): Person? {
     // discover if they are a user and if not, add them
     var p = personApi[email, Opts.opts(FillOpts.Archived)]
     if (p != null && p.whenArchived != null) {
       log.warn("User {} attempted to login and have been deleted.", email)
-      return Response.status(302).location(URI.create(failureUrl)).build()
+      return null
     }
     if (p == null) {
       // if the user must be created in the database before they are allowed to sign in, redirect to failure.
       if (userMustBeCreatedFirst) {
         log.warn("User {} attempted to login and they aren't in the database and they need to be.", email)
-        return Response.status(302).location(URI.create(failureUrl)).build()
+        return null
       }
       p = createUser(email, username)
     } else {
@@ -81,22 +107,7 @@ class OAuth2MRAdapter @Inject constructor(
       }
     }
 
-    // store user in session with bearer token
-    val token = authRepository.put(p)
-    val uri = URI.create(successUrl)
-    // add cookie. The admin app reads the token from this cookie with JavaScript, so it can't be HttpOnly. It is
-    // Secure whenever the admin app is served over https (unless oauth2.cookie.https-only says otherwise) and only
-    // sent on same-site requests.
-    return Response.status(Response.Status.FOUND).cookie(
-      NewCookie.Builder("bearer-token").value(token).path("/")
-        .domain(if (cookieDomain!!.isEmpty()) null else cookieDomain)
-        .version(Cookie.DEFAULT_VERSION)
-        .maxAge(NewCookie.DEFAULT_MAX_AGE)
-        .secure(SsoCookies.secure(successUrl))
-        .sameSite(NewCookie.SameSite.LAX)
-        .httpOnly(false).build()
-    )
-      .location(uri).build()
+    return p
   }
 
   private fun createUser(email: String?, username: String?): Person? {
@@ -148,4 +159,10 @@ class OAuth2MRAdapter @Inject constructor(
   companion object {
     private val log = LoggerFactory.getLogger(OAuth2MRAdapter::class.java)
   }
+}
+
+/** the person an identity provider has just confirmed, as an ordinary SSO login would resolve them */
+fun interface SsoPersonResolver {
+  /** null when they may not sign in (deleted, or not created first when they must be) */
+  fun personFor(email: String, username: String?, userMustBeCreatedFirst: Boolean): Person?
 }

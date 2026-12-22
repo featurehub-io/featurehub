@@ -56,4 +56,17 @@ class OAuth2ProviderManagerSpec extends Specification {
       manager.getProviderFromState("oauth2-orm;abc")?.providerName() == "oauth2-orm"
       manager.getProviderFromState("abc") == null
   }
+
+  def "a fresh login asks the provider to authenticate again"() {
+    expect:
+      manager.authorizationUrl("oauth2-orm", "oauth2-orm;abc", true) ==
+        "https://idp.example.com/authorize?client_id=ling&state=oauth2-orm%3Babc&prompt=login&max_age=0"
+  }
+
+  def "a login that carries on something waiting starts at our login endpoint, saying what is waiting"() {
+    expect:
+      manager.continuingLoginUrl("oauth2-orm", "pending 1&2") ==
+        "https://kwong-pastry.example.com/featurehub/oauth/login/oauth2-orm?continue=pending+1%262"
+      manager.continuingLoginUrl("oauth2-chago", "x") == null
+  }
 }

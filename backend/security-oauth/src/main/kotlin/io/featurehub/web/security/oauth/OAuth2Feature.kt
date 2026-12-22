@@ -55,6 +55,10 @@ class OAuth2Feature : Feature {
             SSOProviderCollection::class.java
           ).`in`(Singleton::class.java)
 
+          // nothing waits on a login unless the server binds its own (ranked higher)
+          bind(NoLoginContinuation::class.java).to(SsoLoginContinuation::class.java).`in`(Singleton::class.java)
+            .ranked(0)
+
           // now the outbound http request to validate authorization flow
           bind(OAuth2JerseyClient::class.java).to(OAuth2Client::class.java).`in`(Singleton::class.java)
         }

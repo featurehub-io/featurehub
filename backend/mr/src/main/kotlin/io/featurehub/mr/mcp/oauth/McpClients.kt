@@ -1,0 +1,179 @@
+package io.featurehub.mr.mcp.oauth
+
+import com.fasterxml.jackson.databind.JsonNode
+import io.featurehub.db.api.McpAuthorisationApi
+import io.featurehub.db.api.McpClientInfo
+import io.featurehub.db.api.McpSigningKey
+import io.featurehub.jersey.config.CacheJsonMapper
+import jakarta.inject.Inject
+import java.net.URI
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.util.Base64
+import java.util.concurrent.atomic.AtomicReference
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
+
+/** a client that may ask to connect: registered here, or described by its client id metadata document */
+data class McpClient(
+  val clientId: String,
+  val name: String,
+  val redirectUris: List<String>,
+  /** the client id is the URL of a metadata document the client's own site served */
+  val fromMetadataDocument: Boolean,
+) {
+  /**
+   * What is known about the client once its code goes to [redirectUri]. Over https, only that site can receive the code,
+   * so the client is that site (or, for a metadata document, the document's URL); a loopback or app redirect could be
+   * any program on someone's machine, so nothing is verified.
+   */
+  fun info(redirectUri: String): McpClientInfo {
+    val uri = URI.create(redirectUri)
+    val https = uri.scheme.equals("https", ignoreCase = true)
+    val host = (uri.host ?: uri.scheme ?: "unknown").lowercase()
+    val identifier = when {
+      !https -> null
+      fromMetadataDocument -> clientId
+      else -> host
+    }
+    return McpClientInfo(clientId, name, identifier, host, https)
+  }
+}
+
+/** where an authorisation server may send a code: RFC 8252 for native apps, and https for everything else */
+object McpRedirects {
+  const val MAX_LENGTH = 1000
+  private val loopbackHosts = setOf("localhost", "127.0.0.1", "[::1]", "::1")
+  // schemes a browser runs or shows itself, which no app may claim
+  private val refusedSchemes = setOf("javascript", "data", "vbscript", "file", "about", "blob", "ws", "wss", "ftp",
+    "mailto", "chrome", "chrome-extension", "view-source")
+  private val schemePattern = Regex("^[a-z][a-z0-9+.-]*$")
+
+  fun isLoopback(uri: URI) = uri.scheme.equals("http", ignoreCase = true) && uri.host?.lowercase() in loopbackHosts
+
+  /** why this can't be a redirect URI, or null when it can */
+  fun problem(redirectUri: String): String? {
+    if (redirectUri.length > MAX_LENGTH) return "a redirect URI is too long"
+    val uri = try {
+      URI(redirectUri)
+    } catch (e: Exception) {
+      return "a redirect URI isn't a URI"
+    }
+    val scheme = uri.scheme?.lowercase() ?: return "a redirect URI must be absolute"
+    if (uri.rawFragment != null) return "a redirect URI can't have a fragment"
+    if (uri.rawUserInfo != null) return "a redirect URI can't have a user name or password"
+    return when {
+      scheme == "https" -> if (uri.host.isNullOrEmpty()) "an https redirect URI needs a host" else null
+      scheme == "http" -> if (isLoopback(uri)) null else "an http redirect URI must be to this computer (localhost)"
+      scheme in refusedSchemes || !schemePattern.matches(scheme) -> "a redirect URI can't use $scheme:"
+      else -> null // a native app's own scheme, such as cursor:
+    }
+  }
+
+  /**
+   * Whether [given] is one of the registered redirect URIs: exactly, except that a loopback one may use any port, as
+   * native apps pick a free port each time (RFC 8252 7.3).
+   */
+  fun allowed(registered: List<String>, given: String): Boolean {
+    if (given in registered) return true
+    val uri = try {
+      URI(given)
+    } catch (e: Exception) {
+      return false
+    }
+    if (!isLoopback(uri) || uri.rawFragment != null || uri.rawUserInfo != null) return false
+    return registered.any {
+      val r = try {
+        URI(it)
+      } catch (e: Exception) {
+        null
+      }
+      r != null && isLoopback(r) && r.host.equals(uri.host, ignoreCase = true) && r.rawPath == uri.rawPath &&
+        r.rawQuery == uri.rawQuery
+    }
+  }
+}
+
+/**
+ * Dynamic client registration with nothing stored: a registered client's id holds its name and redirect URIs, signed
+ * with a key of this server's, so anyone may register without filling the database, and any server can check it.
+ */
+class McpClientRegistrations @Inject constructor(private val api: McpAuthorisationApi) {
+  companion object {
+    const val PREFIX = "fhc_"
+    const val MAX_CLIENT_ID = 2000
+    const val MAX_NAME = 100
+    const val MAX_REDIRECTS = 10
+    private val mapper = CacheJsonMapper.mapper
+    private val encoder = Base64.getUrlEncoder().withoutPadding()
+    private val decoder = Base64.getUrlDecoder()
+    private val keysRefresh = Duration.ofMinutes(1)
+  }
+
+  var clock: Clock = Clock.systemUTC()
+
+  private data class Keys(val keys: List<McpSigningKey>, val at: Instant)
+
+  private val keys = AtomicReference<Keys?>(null)
+
+  /** the keys, read again at most once a minute when one we don't know turns up */
+  fun signingKeys(unknownKeyId: String? = null): List<McpSigningKey> {
+    val now = clock.instant()
+    val current = keys.get()
+    if (current != null && (unknownKeyId == null || current.keys.any { it.keyId == unknownKeyId } ||
+        current.at.plus(keysRefresh).isAfter(now))) {
+      return current.keys
+    }
+    val loaded = Keys(api.signingKeys(), now)
+    keys.set(loaded)
+    return loaded.keys
+  }
+
+  private fun sign(key: McpSigningKey, data: String): String {
+    val mac = Mac.getInstance("HmacSHA256")
+    mac.init(SecretKeySpec(key.secret, "HmacSHA256"))
+    return encoder.encodeToString(mac.doFinal(data.toByteArray(StandardCharsets.UTF_8)))
+  }
+
+  /** an HMAC of [data] with the newest key, and whether one was made with any key */
+  fun mac(data: String): String = signingKeys().first().let { it.keyId + "." + sign(it, data) }
+
+  fun macMatches(data: String, mac: String): Boolean {
+    val keyId = mac.substringBefore('.', "")
+    val key = signingKeys(keyId).firstOrNull { it.keyId == keyId } ?: return false
+    return MessageDigest.isEqual(mac.toByteArray(StandardCharsets.UTF_8),
+      (keyId + "." + sign(key, data)).toByteArray(StandardCharsets.UTF_8))
+  }
+
+  /** @throws IllegalArgumentException with what is wrong with the registration */
+  fun register(name: String?, redirectUris: List<String>): McpClient {
+    val clientName = name?.trim()?.takeIf { it.isNotEmpty() } ?: "AI assistant"
+    if (clientName.length > MAX_NAME) throw IllegalArgumentException("client_name is too long")
+    if (redirectUris.isEmpty()) throw IllegalArgumentException("redirect_uris is required")
+    if (redirectUris.size > MAX_REDIRECTS) throw IllegalArgumentException("too many redirect_uris")
+    redirectUris.forEach { uri -> McpRedirects.problem(uri)?.let { throw IllegalArgumentException(it) } }
+
+    val payload = encoder.encodeToString(mapper.writeValueAsBytes(mapOf("n" to clientName, "r" to redirectUris,
+      "t" to clock.instant().epochSecond)))
+    val clientId = PREFIX + payload + "." + mac(PREFIX + payload)
+    if (clientId.length > MAX_CLIENT_ID) throw IllegalArgumentException("the redirect URIs are too long")
+    return McpClient(clientId, clientName, redirectUris.toList(), false)
+  }
+
+  /** a client this server registered, or null if the id isn't one, or has been changed */
+  fun registered(clientId: String): McpClient? {
+    if (!clientId.startsWith(PREFIX) || clientId.length > MAX_CLIENT_ID) return null
+    val payload = clientId.substringBefore('.')
+    val mac = clientId.substringAfter('.', "")
+    if (mac.isEmpty() || !macMatches(payload, mac)) return null
+    return try {
+      val node = mapper.readTree(decoder.decode(payload.removePrefix(PREFIX)))
+      McpClient(clientId, node.get("n").asText(), node.get("r").map(JsonNode::asText), false)
+    } catch (e: Exception) {
+      null
+    }
+  }
+}

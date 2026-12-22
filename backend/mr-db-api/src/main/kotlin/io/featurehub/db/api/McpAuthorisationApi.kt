@@ -1,0 +1,107 @@
+package io.featurehub.db.api
+
+import java.time.Instant
+import java.util.UUID
+
+/** an AI assistant's request to connect, waiting while the person logs in and approves it */
+data class NewMcpPendingRequest(
+  val organisationId: UUID,
+  val client: McpClientInfo,
+  val redirectUri: String,
+  val codeChallenge: String,
+  /** what the client asked for: [McpScopes.READ] or [McpScopes.FULL] */
+  val scope: String,
+  val state: String?,
+  val resource: String?,
+)
+
+data class McpPendingRequest(
+  val id: UUID,
+  val organisationId: UUID,
+  val client: McpClientInfo,
+  val redirectUri: String,
+  val codeChallenge: String,
+  val scope: String,
+  val state: String?,
+  val resource: String?,
+  /** who logged in for it, once someone has */
+  val personId: UUID?,
+  val loginProvider: String?,
+  val whenAuthenticated: Instant?,
+  val whenExpires: Instant,
+)
+
+/** what an authorisation code was issued for */
+data class McpCodeGrant(
+  val personId: UUID,
+  val organisationId: UUID,
+  val client: McpClientInfo,
+  val redirectUri: String,
+  val codeChallenge: String,
+  val resource: String?,
+  val scope: String,
+  val loginProvider: String,
+  val whenAuthenticated: Instant,
+)
+
+sealed class McpCodeRedemption {
+  /** the code is now used up */
+  class Redeemed(val grant: McpCodeGrant) : McpCodeRedemption()
+
+  /** no such code, or it expired */
+  object Unknown : McpCodeRedemption()
+
+  /** it was used before: whatever session it got should end, as the code may have been stolen */
+  class Reused(val sessionId: UUID?, val personId: UUID) : McpCodeRedemption()
+}
+
+/** a key for signing what this server hands out and checks later (registered client ids, browser cookies) */
+data class McpSigningKey(val keyId: String, val secret: ByteArray)
+
+/**
+ * The authorisation server's own state, kept in the database so any server can carry on any step: pending requests,
+ * authorisation codes and signing keys. Codes and consent tokens are random, handed out once, and kept only as
+ * hashes.
+ */
+interface McpAuthorisationApi {
+  fun createPending(request: NewMcpPendingRequest): McpPendingRequest
+
+  /** a request still waiting (not expired, not finished) */
+  fun pending(id: UUID): McpPendingRequest?
+
+  /**
+   * A login has started for this request: an OAuth2 state nonce or a SAML AuthnRequest ID. A request waits on one login
+   * at a time; starting another replaces it.
+   */
+  fun loginStarted(id: UUID, oauthNonce: String?, samlRequestId: String?): Boolean
+
+  /** the request still waiting on this login */
+  fun pendingForLogin(oauthNonce: String?, samlRequestId: String?): McpPendingRequest?
+
+  /** someone has logged in for this request: it no longer waits on a login */
+  fun authenticated(id: UUID, personId: UUID, loginProvider: String, whenAuthenticated: Instant): Boolean
+
+  /**
+   * A new token for the consent page of a request someone has logged in for, which must come back with their approval.
+   * It is handed out once; a new one replaces it (the page shown again).
+   */
+  fun newConsentToken(id: UUID): String?
+
+  /**
+   * They approved: finish the request and issue a code, once. Null when the consent token isn't this request's, the
+   * request has expired or finished, or isn't for this person.
+   */
+  fun approve(id: UUID, personId: UUID, consentToken: String, scope: String): String?
+
+  /** they declined, or it can't go on: finish it */
+  fun finish(id: UUID)
+
+  /** use a code up */
+  fun redeem(code: String): McpCodeRedemption
+
+  /** the session a code got, so reusing the code can end it */
+  fun codeGotSession(code: String, sessionId: UUID)
+
+  /** the newest key first; one is created when there is none */
+  fun signingKeys(): List<McpSigningKey>
+}

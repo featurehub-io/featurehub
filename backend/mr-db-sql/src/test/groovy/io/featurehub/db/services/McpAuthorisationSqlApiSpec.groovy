@@ -1,0 +1,138 @@
+package io.featurehub.db.services
+
+import io.featurehub.db.api.McpClientInfo
+import io.featurehub.db.api.McpCodeRedemption
+import io.featurehub.db.api.McpScopes
+import io.featurehub.db.api.NewMcpPendingRequest
+
+import java.time.Duration
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+
+/**
+ * The authorisation server's state: a request waits on one login, is approved once with its consent token, and its
+ * code is used once.
+ */
+class McpAuthorisationSqlApiSpec extends Base2Spec {
+  McpAuthorisationSqlApi api
+  McpSessionSpec.MovableClock clock
+  static McpClientInfo claude = new McpClientInfo('fhc_ling', 'Claude', 'claude.ai', 'claude.ai', true)
+
+  def setup() {
+    clock = new McpSessionSpec.MovableClock(Instant.now().truncatedTo(ChronoUnit.MILLIS))
+    api = new McpAuthorisationSqlApi()
+    api.clock = clock
+    db.currentTransaction()?.commitAndContinue()
+  }
+
+  def pending(String state = 'always-wonder') {
+    return api.createPending(new NewMcpPendingRequest(org.id, claude, 'https://claude.ai/api/mcp/auth_callback',
+      'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM', McpScopes.FULL, state, 'https://flags.kwong.example/mcp'))
+  }
+
+  def "a request waits on the login started for it, and then on nobody's"() {
+    given:
+      def request = pending()
+    when:
+      api.loginStarted(request.id, 'nonce-orm', null)
+    then:
+      api.pendingForLogin('nonce-orm', null).id == request.id
+      api.pendingForLogin(null, 'ONELOGIN_orm') == null
+    when: "a SAML login replaces it"
+      api.loginStarted(request.id, null, 'ONELOGIN_orm')
+    then:
+      api.pendingForLogin('nonce-orm', null) == null
+      api.pendingForLogin(null, 'ONELOGIN_orm').id == request.id
+    when: "someone logs in"
+      api.authenticated(request.id, superPerson.id.id, 'oauth2-google', clock.instant())
+    then: "the login can't be used for it again"
+      api.pendingForLogin(null, 'ONELOGIN_orm') == null
+      api.pending(request.id).personId == superPerson.id.id
+  }
+
+  def "approving needs the latest consent token, and happens once"() {
+    given:
+      def request = pending()
+      api.authenticated(request.id, superPerson.id.id, 'local', clock.instant())
+      def first = api.newConsentToken(request.id)
+      def second = api.newConsentToken(request.id)
+    expect: "a page shown earlier can't approve"
+      api.approve(request.id, superPerson.id.id, first, McpScopes.READ) == null
+    and: "nor can someone else"
+      api.approve(request.id, UUID.randomUUID(), second, McpScopes.READ) == null
+    when:
+      def code = api.approve(request.id, superPerson.id.id, second, McpScopes.READ)
+    then:
+      code != null
+      api.approve(request.id, superPerson.id.id, second, McpScopes.READ) == null
+      api.pending(request.id) == null
+  }
+
+  def "nobody can get a consent token before someone has logged in"() {
+    expect:
+      api.newConsentToken(pending().id) == null
+  }
+
+  def "a code is used once; using it again says which session it got"() {
+    given:
+      def request = pending('juad')
+      api.authenticated(request.id, superPerson.id.id, 'local', clock.instant())
+      def code = api.approve(request.id, superPerson.id.id, api.newConsentToken(request.id), McpScopes.READ)
+      def session = UUID.randomUUID()
+    when:
+      def first = api.redeem(code)
+      api.codeGotSession(code, session)
+    then:
+      first instanceof McpCodeRedemption.Redeemed
+      (first as McpCodeRedemption.Redeemed).grant.with {
+        personId == superPerson.id.id && scope == McpScopes.READ && client.clientId == 'fhc_ling' &&
+          redirectUri == 'https://claude.ai/api/mcp/auth_callback' && resource == 'https://flags.kwong.example/mcp' &&
+          loginProvider == 'local'
+      }
+    when:
+      def again = api.redeem(code)
+    then:
+      again instanceof McpCodeRedemption.Reused
+      (again as McpCodeRedemption.Reused).sessionId == session
+    and:
+      api.redeem('not-a-code') == McpCodeRedemption.Unknown.INSTANCE
+  }
+
+  def "a code that wasn't exchanged in time is no good"() {
+    given:
+      def request = pending()
+      api.authenticated(request.id, superPerson.id.id, 'local', clock.instant())
+      def code = api.approve(request.id, superPerson.id.id, api.newConsentToken(request.id), McpScopes.READ)
+    when:
+      clock.move(Duration.ofSeconds(121))
+    then:
+      api.redeem(code) == McpCodeRedemption.Unknown.INSTANCE
+  }
+
+  def "a request that waits too long expires"() {
+    given:
+      def request = pending()
+    when:
+      clock.move(Duration.ofMinutes(11))
+    then:
+      api.pending(request.id) == null
+      !api.loginStarted(request.id, 'nonce-fiona', null)
+      !api.authenticated(request.id, superPerson.id.id, 'local', clock.instant())
+  }
+
+  def "a finished request can't go on"() {
+    given:
+      def request = pending()
+    when:
+      api.finish(request.id)
+    then:
+      api.pending(request.id) == null
+  }
+
+  def "there is always a signing key, the same one each time"() {
+    expect:
+      api.signingKeys().size() >= 1
+      api.signingKeys().first().keyId == api.signingKeys().first().keyId
+      api.signingKeys().first().secret.length >= 32
+  }
+}

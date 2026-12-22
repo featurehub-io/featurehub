@@ -5,6 +5,7 @@ import io.featurehub.jersey.config.CacheJsonMapper
 import io.featurehub.mr.api.McpEndpoint
 import io.featurehub.mr.auth.AuthHolder
 import jakarta.annotation.Priority
+import io.featurehub.mr.mcp.oauth.McpClientMetadataDocuments
 import jakarta.inject.Inject
 import jakarta.ws.rs.Consumes
 import jakarta.ws.rs.DELETE
@@ -145,7 +146,7 @@ class McpResource @Inject constructor(private val tools: FeatureHubMcpTools) {
 
 /** where an MCP client learns how to get a token (RFC 9728) */
 @Path("/.well-known")
-class McpDiscoveryResource {
+class McpDiscoveryResource @Inject constructor(private val documents: McpClientMetadataDocuments) {
   @GET
   @Path("oauth-protected-resource/mcp")
   @Produces(MediaType.APPLICATION_JSON)
@@ -167,6 +168,38 @@ class McpDiscoveryResource {
       "bearer_methods_supported" to listOf("header"),
       "resource_name" to "FeatureHub",
     )).header("Cache-Control", "max-age=300").build()
+
+  /** RFC 8414, at the issuer's path inserted after the well-known part */
+  @GET
+  @Path("oauth-authorization-server/mcp/oauth")
+  @Produces(MediaType.APPLICATION_JSON)
+  fun authorizationServer(@Context headers: HttpHeaders, @Context uriInfo: UriInfo): Response =
+    serverMetadata(McpUrls.base(uriInfo, headers))
+
+  /** for clients that only look at the root */
+  @GET
+  @Path("oauth-authorization-server")
+  @Produces(MediaType.APPLICATION_JSON)
+  fun rootAuthorizationServer(@Context headers: HttpHeaders, @Context uriInfo: UriInfo): Response =
+    serverMetadata(McpUrls.base(uriInfo, headers))
+
+  private fun serverMetadata(base: String): Response {
+    val issuer = McpUrls.issuer(base)
+    return Response.ok(mapOf(
+      "issuer" to issuer,
+      "authorization_endpoint" to "$issuer/authorize",
+      "token_endpoint" to "$issuer/token",
+      "registration_endpoint" to "$issuer/register",
+      "scopes_supported" to McpScopes.oauthNames,
+      "response_types_supported" to listOf("code"),
+      "response_modes_supported" to listOf("query"),
+      "grant_types_supported" to listOf("authorization_code", "refresh_token"),
+      "code_challenge_methods_supported" to listOf("S256"),
+      "token_endpoint_auth_methods_supported" to listOf("none"),
+      "authorization_response_iss_parameter_supported" to true,
+      "client_id_metadata_document_supported" to (documents.enabled == true),
+    )).header("Cache-Control", "max-age=300").build()
+  }
 }
 
 /**

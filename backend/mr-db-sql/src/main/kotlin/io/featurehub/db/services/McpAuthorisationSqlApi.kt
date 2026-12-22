@@ -1,0 +1,202 @@
+package io.featurehub.db.services
+
+import cd.connect.app.config.ConfigKey
+import cd.connect.app.config.DeclaredConfigResolver
+import io.ebean.annotation.Transactional
+import io.featurehub.db.api.McpAuthorisationApi
+import io.featurehub.db.api.McpClientInfo
+import io.featurehub.db.api.McpCodeGrant
+import io.featurehub.db.api.McpCodeRedemption
+import io.featurehub.db.api.McpPendingRequest
+import io.featurehub.db.api.McpSigningKey
+import io.featurehub.db.api.NewMcpPendingRequest
+import io.featurehub.db.api.tokens.AccessTokenFormat
+import io.featurehub.db.model.DbMcpAuthCode
+import io.featurehub.db.model.DbMcpPendingRequest
+import io.featurehub.db.model.DbMcpSigningKey
+import io.featurehub.db.model.DbOrganization
+import io.featurehub.db.model.DbPerson
+import io.featurehub.db.model.query.QDbMcpAuthCode
+import io.featurehub.db.model.query.QDbMcpPendingRequest
+import io.featurehub.db.model.query.QDbMcpSigningKey
+import java.security.SecureRandom
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.util.Base64
+import java.util.UUID
+
+/** See [McpAuthorisationApi]. */
+open class McpAuthorisationSqlApi : McpAuthorisationApi {
+  /** how long someone has to log in and approve a connection */
+  @ConfigKey("mcp.authorize.pending-minutes")
+  var pendingMinutes: Long? = 10
+
+  /** how long a client has to exchange its code */
+  @ConfigKey("mcp.authorize.code-seconds")
+  var codeSeconds: Long? = 120
+
+  var clock: Clock = Clock.systemUTC()
+
+  init {
+    DeclaredConfigResolver.resolve(this)
+  }
+
+  companion object {
+    private val random = SecureRandom()
+
+    fun randomSecret(bytes: Int = 32): String {
+      val b = ByteArray(bytes)
+      random.nextBytes(b)
+      return Base64.getUrlEncoder().withoutPadding().encodeToString(b)
+    }
+  }
+
+  private fun live(now: Instant): QDbMcpPendingRequest =
+    QDbMcpPendingRequest().whenCompleted.isNull.whenExpires.gt(now)
+
+  private fun client(p: DbMcpPendingRequest) =
+    McpClientInfo(p.clientId, p.clientName, p.clientIdentifier, p.redirectHost, p.isRedirectVerified)
+
+  private fun pendingOf(p: DbMcpPendingRequest) = McpPendingRequest(
+    p.id, p.organization.id, client(p), p.redirectUri, p.codeChallenge, p.scopes, p.state, p.resource, p.personId,
+    p.loginProvider, p.whenAuthenticated, p.whenExpires,
+  )
+
+  override fun createPending(request: NewMcpPendingRequest): McpPendingRequest {
+    val now = clock.instant()
+    val db = DbMcpPendingRequest().apply {
+      id = UUID.randomUUID()
+      organization = DbOrganization().apply { id = request.organisationId }
+      clientId = request.client.clientId
+      clientName = request.client.clientName.take(200)
+      clientIdentifier = request.client.clientIdentifier
+      redirectHost = request.client.redirectHost.take(255)
+      isRedirectVerified = request.client.redirectVerified
+      redirectUri = request.redirectUri
+      codeChallenge = request.codeChallenge
+      scopes = request.scope
+      state = request.state
+      resource = request.resource
+      whenExpires = now.plus(Duration.ofMinutes(pendingMinutes ?: 10))
+    }
+    db.save()
+    return pendingOf(db)
+  }
+
+  override fun pending(id: UUID): McpPendingRequest? = live(clock.instant()).id.eq(id).findOne()?.let { pendingOf(it) }
+
+  override fun loginStarted(id: UUID, oauthNonce: String?, samlRequestId: String?): Boolean =
+    live(clock.instant()).id.eq(id).asUpdate()
+      .set("loginNonce", oauthNonce)
+      .set("samlRequestId", samlRequestId)
+      .update() == 1
+
+  override fun pendingForLogin(oauthNonce: String?, samlRequestId: String?): McpPendingRequest? {
+    if (oauthNonce == null && samlRequestId == null) return null
+    val query = live(clock.instant())
+    if (oauthNonce != null) query.loginNonce.eq(oauthNonce) else query.samlRequestId.eq(samlRequestId)
+    return query.findOne()?.let { pendingOf(it) }
+  }
+
+  override fun authenticated(id: UUID, personId: UUID, loginProvider: String, whenAuthenticated: Instant): Boolean =
+    // the login is used up: it can't be used to authenticate this request again
+    live(clock.instant()).id.eq(id).asUpdate()
+      .setNull("loginNonce")
+      .setNull("samlRequestId")
+      .setNull("consentTokenHash")
+      .set("personId", personId)
+      .set("loginProvider", loginProvider.take(100))
+      .set("whenAuthenticated", whenAuthenticated)
+      .update() == 1
+
+  override fun newConsentToken(id: UUID): String? {
+    val consentToken = randomSecret()
+    val updated = live(clock.instant()).id.eq(id).personId.isNotNull.asUpdate()
+      .set("consentTokenHash", AccessTokenFormat.hash(consentToken))
+      .update()
+    return if (updated == 1) consentToken else null
+  }
+
+  override fun approve(id: UUID, personId: UUID, consentToken: String, scope: String): String? {
+    val now = clock.instant()
+    val pending = live(now).id.eq(id).personId.eq(personId)
+      .consentTokenHash.eq(AccessTokenFormat.hash(consentToken)).findOne() ?: return null
+
+    val code = randomSecret()
+    return if (issue(pending, code, scope, now)) code else null
+  }
+
+  /** finishing the request and issuing its code happen together, once */
+  @Transactional
+  protected open fun issue(pending: DbMcpPendingRequest, code: String, scope: String, now: Instant): Boolean {
+    val provider = pending.loginProvider ?: return false
+    val authenticatedAt = pending.whenAuthenticated ?: return false
+    val finished = QDbMcpPendingRequest().id.eq(pending.id).whenCompleted.isNull.asUpdate()
+      .set("whenCompleted", now).setNull("consentTokenHash").update()
+    if (finished != 1) return false
+
+    DbMcpAuthCode().apply {
+      codeHash = AccessTokenFormat.hash(code)
+      person = DbPerson().apply { id = pending.personId }
+      organization = pending.organization
+      clientId = pending.clientId
+      clientName = pending.clientName
+      clientIdentifier = pending.clientIdentifier
+      redirectHost = pending.redirectHost
+      isRedirectVerified = pending.isRedirectVerified
+      redirectUri = pending.redirectUri
+      codeChallenge = pending.codeChallenge
+      resource = pending.resource
+      scopes = scope
+      loginProvider = provider
+      whenAuthenticated = authenticatedAt
+      whenExpires = now.plus(Duration.ofSeconds(codeSeconds ?: 120))
+    }.save()
+    return true
+  }
+
+  override fun finish(id: UUID) {
+    QDbMcpPendingRequest().id.eq(id).whenCompleted.isNull.asUpdate()
+      .set("whenCompleted", clock.instant()).setNull("consentTokenHash").update()
+  }
+
+  override fun redeem(code: String): McpCodeRedemption {
+    val now = clock.instant()
+    val hash = AccessTokenFormat.hash(code)
+    val found = QDbMcpAuthCode().codeHash.eq(hash).findOne() ?: return McpCodeRedemption.Unknown
+
+    if (found.whenRedeemed != null) return McpCodeRedemption.Reused(found.sessionId, found.person.id)
+    if (!found.whenExpires.isAfter(now)) return McpCodeRedemption.Unknown
+
+    // only one of two concurrent exchanges gets it
+    val won = QDbMcpAuthCode().codeHash.eq(hash).whenRedeemed.isNull.asUpdate().set("whenRedeemed", now).update() == 1
+    if (!won) return McpCodeRedemption.Reused(null, found.person.id)
+
+    return McpCodeRedemption.Redeemed(McpCodeGrant(
+      found.person.id, found.organization.id,
+      McpClientInfo(found.clientId, found.clientName, found.clientIdentifier, found.redirectHost,
+        found.isRedirectVerified),
+      found.redirectUri, found.codeChallenge, found.resource, found.scopes, found.loginProvider,
+      found.whenAuthenticated,
+    ))
+  }
+
+  override fun codeGotSession(code: String, sessionId: UUID) {
+    QDbMcpAuthCode().codeHash.eq(AccessTokenFormat.hash(code)).asUpdate().set("sessionId", sessionId).update()
+  }
+
+  override fun signingKeys(): List<McpSigningKey> {
+    val keys = QDbMcpSigningKey().orderBy().whenCreated.desc().findList()
+    if (keys.isNotEmpty()) return keys.map { McpSigningKey(it.keyId, Base64.getUrlDecoder().decode(it.secret)) }
+
+    // the first server to need one makes it; if two race, the key id makes both rows distinct and both are kept
+    val key = DbMcpSigningKey().apply {
+      keyId = randomSecret(9)
+      secret = randomSecret(48)
+    }
+    key.save()
+    return QDbMcpSigningKey().orderBy().whenCreated.desc().findList()
+      .map { McpSigningKey(it.keyId, Base64.getUrlDecoder().decode(it.secret)) }
+  }
+}
