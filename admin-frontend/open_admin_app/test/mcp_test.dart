@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/api/identity_providers.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/routes/ai_assistants_route.dart';
 import 'package:open_admin_app/widgets/mcp/mcp_connections_bloc.dart';
@@ -18,6 +19,10 @@ class _Client implements ManagementRepositoryClientBloc {
 
   @override
   final ApiClient apiClient = ApiClient(basePath: 'https://omuandco.example/');
+
+  @override
+  late final ServerCapabilities identityProviders =
+      ServerCapabilities(this, apiClient);
 
   @override
   void addOverlay(WidgetBuilder builder) => overlay.value = builder;
@@ -197,6 +202,20 @@ void main() {
       expect(find.text('Read only'), findsOneWidget);
       // whose it is only matters on the page of everyone's
       expect(find.text('Person'), findsNothing);
+    });
+
+    testWidgets('the address is the one the server gives, when it gives one',
+        (tester) async {
+      client.identityProviders.capabilities = {
+        'mcp': 'true',
+        'mcp.address': 'https://flags.kwongpastry.example/isaan/mcp/omu-and-co'
+      };
+      await _pumpConnections(tester, client, api);
+
+      expect(
+          find.text('https://flags.kwongpastry.example/isaan/mcp/omu-and-co'),
+          findsOneWidget);
+      expect(find.text('https://omuandco.example/mcp'), findsNothing);
     });
 
     testWidgets('a superuser sees everyone\'s, with whose each is',

@@ -21,8 +21,10 @@ class McpConnectionsBloc implements Bloc {
     load();
   }
 
-  /// where an assistant connects: this server's address with /mcp
+  /// where an assistant connects: the address the server gives, or else this server's address with /mcp
   String get mcpAddress {
+    final given = mrClient.identityProviders.mcpAddress;
+    if (given != null) return given;
     final base = mrClient.apiClient.basePath;
     return '${base.endsWith('/') ? base.substring(0, base.length - 1) : base}/mcp';
   }
