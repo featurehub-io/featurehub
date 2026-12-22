@@ -19,3 +19,5 @@ needs to change in your automation. Please read the following before upgrading:
 - **Some calls need an interactive login.** A token can't create people or Admin Service Accounts, reset an Admin
   Service Account's token, reset a password, or create or revoke tokens (`403`). Automation that does these with an
   Admin Service Account token must be done by a person signed in to the Admin Console instead.
+
+See "1.12.0" on the Breaking Changes page of the documentation for the details.
