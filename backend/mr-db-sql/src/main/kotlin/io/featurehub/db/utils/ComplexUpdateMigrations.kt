@@ -28,7 +28,32 @@ class ComplexUpdateMigrations : ContainerLifecycleListener {
     val injector = container.applicationHandler
       .injectionManager.getInstance(ServiceLocator::class.java)
 
-    runJobs(injector.getService(Database::class.java)) { job -> jobRunner(job.jobName, injector) }
+    val db = injector.getService(Database::class.java)
+    runJobs(db) { job -> jobRunner(job.jobName, injector) }
+
+    // a server from before the move can still add tokens to move (during a rolling upgrade, or after a rollback)
+    runOnEveryStart(db, "migrate-admin-service-account-tokens") {
+      injector.getService(PersonalAccessTokenApi::class.java).migrateAdminServiceAccountLogins()
+    }
+  }
+
+  /**
+   * Runs [task] in a transaction of its own, if the job named [afterJob] is done: work that job does the first time,
+   * and that needs doing again on every start after it. A failure is logged and rolled back, and the server carries
+   * on starting, as it does when a job fails.
+   */
+  fun runOnEveryStart(db: Database, afterJob: String, task: Runnable) {
+    if (!QDbAfterMigrationJob().jobName.eq(afterJob).completed.isTrue.exists()) return
+
+    try {
+      db.beginTransaction().use { tx ->
+        task.run()
+        tx.commit()
+      }
+    } catch (ex: Exception) {
+      log.error("work run on every start after the after-migration job {} failed; it will be tried again on the next start",
+        afterJob, ex)
+    }
   }
 
   /**

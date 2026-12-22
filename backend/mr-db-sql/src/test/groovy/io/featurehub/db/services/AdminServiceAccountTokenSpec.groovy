@@ -1,6 +1,8 @@
 package io.featurehub.db.services
 
 import groovy.transform.CompileStatic
+import io.ebean.test.LoggedSql
+import io.featurehub.db.api.CreatedServicePerson
 import io.featurehub.db.api.PersonalAccessTokenApi
 import io.featurehub.db.api.tokens.AccessTokenFormat
 import io.featurehub.db.api.tokens.AccessTokenKind
@@ -70,6 +72,11 @@ class AdminServiceAccountTokenSpec extends Base2Spec {
   @CompileStatic
   static List<String> loginsOf(UUID personId) {
     return new QDbLogin().person.id.eq(personId).findList().collect { it.token }
+  }
+
+  @CompileStatic
+  static int peopleNamed(String name) {
+    return new QDbPerson().name.eq(name).findCount()
   }
 
   @CompileStatic
@@ -217,18 +224,108 @@ class AdminServiceAccountTokenSpec extends Base2Spec {
       tokensOf(account.id).size() == 2
   }
 
-  def "a moved token's name doesn't clash with a token the account already has"() {
-    given:
+  def "a token an older server gave an account that already has tokens replaces them, as the reset that made it meant to"() {
+    given: "an account whose token was moved, then reset by a server from before the move (a rollback, or a rolling upgrade)"
       def account = adminServiceAccount("Sirilak")
-      def existing = api.createForAdminServiceAccount(account.id, "Migrated token")
+      def moved = legacyToken()
+      login(account, moved, now.minus(Duration.ofDays(2)))
+      api.migrateAdminServiceAccountLogins()
+      def movedId = api.findActiveLegacy(moved, null).id
+      def fromOlderServer = legacyToken()
+      login(account, fromOlderServer, now)
+    when: "a server on this version starts"
+      def count = api.migrateAdminServiceAccountLogins()
+    then: "the token the reset replaced no longer works, and the one it gave does"
+      count == 1
+      api.findActiveLegacy(moved, null) == null
+      stored(movedId).whenRevoked == now
+      api.findActiveLegacy(fromOlderServer, null).person.id.id == account.id
+      loginsOf(account.id).isEmpty()
+    and: "the revoked token's name is free again"
+      tokensOf(account.id).findAll { it.whenRevoked == null }*.name == ['Migrated token']
+  }
+
+  def "an account an older server made after the move has its token moved on the next start"() {
+    given:
+      api.migrateAdminServiceAccountLogins()
+      def account = adminServiceAccount("Keep Silent")
       def token = legacyToken()
       login(account, token, now)
     when:
       api.migrateAdminServiceAccountLogins()
     then:
-      tokensOf(account.id)*.name == ['Migrated token', 'Migrated token (2)']
-      stored(existing.id).name == 'Migrated token'
-      api.findActiveLegacy(token, null) != null
+      api.findActiveLegacy(token, null).person.id.id == account.id
+      loginsOf(account.id).isEmpty()
+  }
+
+  def "a reset while the migration is moving the account's tokens leaves only the reset's token working"() {
+    given: "other tests' tokens are moved already, so this account is the only one the migration locks"
+      api.migrateAdminServiceAccountLogins()
+      commit()
+      def created = personSqlApi.createServicePerson("Kornaphat", superuser)
+      def account = dbPerson(created.person.id.id)
+      def old = legacyToken()
+      login(account, old, now)
+    and: "a clock that, the first time the migration reads it (with the account locked), resets the account from another server and gives it a moment"
+      CreatedServicePerson reset = null
+      def resetting = new Thread({ reset = personSqlApi.resetServicePersonToken(account.id) })
+      def fired = new java.util.concurrent.atomic.AtomicBoolean()
+      api.clock = new Clock() {
+        java.time.ZoneId getZone() { ZoneOffset.UTC }
+        Clock withZone(java.time.ZoneId zone) { this }
+        Instant instant() {
+          if (fired.compareAndSet(false, true)) {
+            resetting.start()
+            // with the account locked, the reset can't finish until the migration has
+            resetting.join(1000)
+          }
+          now
+        }
+      }
+    when:
+      api.migrateAdminServiceAccountLogins()
+      commit()
+      resetting.join(10000)
+    then: "the reset ran, and the token it replaced doesn't work"
+      reset != null
+      api.findActiveLegacy(old, null) == null
+      api.findActive(created.token, null) == null
+      api.findActive(reset.token, null).person.id.id == account.id
+      tokensOf(account.id).count { it.whenRevoked == null } == 1
+  }
+
+  def "a reset locks the account before it revokes its tokens, the order archiving and the migration use"() {
+    given:
+      def created = personSqlApi.createServicePerson("Omu", superuser)
+    when:
+      List<String> sql
+      LoggedSql.start()
+      try {
+        personSqlApi.resetServicePersonToken(created.person.id.id)
+      } finally {
+        sql = LoggedSql.stop()
+      }
+      def personLock = sql.findIndexOf { it.contains('from fh_person ') && it.contains('for update') }
+      def revoke = sql.findIndexOf { it.contains('update fh_personal_access_token') && it.contains('when_revoked') }
+    then:
+      personLock >= 0
+      revoke > personLock
+  }
+
+  def "without the token API, an admin service account is refused rather than given a token some other way"() {
+    given:
+      def withoutTokens = new PersonSqlApi(db, convertUtils, archiveStrategy, groupSqlApi)
+      def account = personSqlApi.createServicePerson("Uni", superuser)
+    when:
+      withoutTokens.createServicePerson("Chago Tofu", superuser)
+    then:
+      thrown(UnsupportedOperationException)
+      peopleNamed("Chago Tofu") == 0
+    when:
+      withoutTokens.resetServicePersonToken(account.person.id.id)
+    then:
+      thrown(UnsupportedOperationException)
+      api.findActive(account.token, null) != null
   }
 
   def "only a moved token is found as a legacy one"() {

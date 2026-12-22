@@ -100,8 +100,10 @@ interface PersonalAccessTokenApi {
 
   /**
    * Moves every admin service account token still kept as a login session into a legacy personal access token, so
-   * existing automation keeps working, and deletes the sessions. Runs once, from the migration that asks for it,
-   * inside the caller's transaction; running it again finds nothing left to move.
+   * existing automation keeps working, and deletes the sessions. The migration that asks for it runs it first, and
+   * then it runs on every start, to move what a server from before the move added since (during a rolling upgrade,
+   * or after a rollback): such a token comes from resetting the account, so the account's other tokens are revoked,
+   * as a reset does. Each account is locked while it is moved, as a reset locks it. Joins the caller's transaction.
    *
    * @return how many tokens were moved
    */
