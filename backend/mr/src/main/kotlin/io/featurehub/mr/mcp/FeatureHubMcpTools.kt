@@ -407,9 +407,18 @@ class FeatureHubMcpTools @Inject constructor(
       val type = FeatureValueType.entries.firstOrNull { it.toString() == args.string("type") }
         ?: throw McpInvalidArgument("`type` must be one of ${FeatureValueType.entries.joinToString(", ")}")
       val key = args.string("key")
-      val created = features.createFeaturesForApplication(args.uuid("applicationId"),
-        CreateFeature().key(key).name(args.string("name")).valueType(type).description(args.optionalString("description")),
-        FeatureServiceDelegate.CreateFeaturesForApplicationHolder(), context.securityContext)
+      val created = try {
+        features.createFeaturesForApplication(args.uuid("applicationId"),
+          CreateFeature().key(key).name(args.string("name")).valueType(type)
+            .description(args.optionalString("description")),
+          FeatureServiceDelegate.CreateFeaturesForApplicationHolder(), context.securityContext)
+      } catch (e: WebApplicationException) {
+        // a feature with this key already exists: a different key is needed, there is nothing to read again
+        if (e.response.status == 409) {
+          return McpToolResult.error("this application already has a feature with key $key", McpOutcome.INVALID)
+        }
+        throw e
+      }
       val feature = created.firstOrNull { it.key == key }
       return McpToolResult.ok(mapOf("feature" to feature?.let { featureOut(it) }))
     }
