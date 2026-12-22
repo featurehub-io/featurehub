@@ -129,6 +129,7 @@ components:
         portfolioId:
           type: string
           format: uuid
+          nullable: true
           description: "The portfolio, when the audience is PORTFOLIO_ADMIN"
         subjectType:
           type: string
