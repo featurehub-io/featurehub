@@ -31,8 +31,9 @@ class RegisterURLState extends State<RegisterURLRoute> {
   final _pw2 = TextEditingController();
   Text _passwordStrength = const Text('');
 
-  /// Populated when the server rejects a password this form accepted - the server is authoritative.
-  List<PasswordPolicyRule>? _serverRejectedRules;
+  /// Set when the server rejects a password this form accepted - the server is authoritative - until the password
+  /// is changed.
+  PasswordPolicyViolationReport? _serverRejection;
 
   @override
   Widget build(BuildContext context) {
@@ -132,7 +133,7 @@ class RegisterURLState extends State<RegisterURLRoute> {
             child: PasswordRequirementsWidget(
               policy: bloc.mrClient.passwordPolicy,
               password: _pw1.text,
-              serverRejectedRules: _serverRejectedRules,
+              serverRejection: _serverRejection,
             ),
           ),
           Padding(
@@ -173,11 +174,10 @@ class RegisterURLState extends State<RegisterURLRoute> {
 
                         if (rejected != null) {
                           // the server disagreed with us about the password - it wins
-                          setState(() => _serverRejectedRules = rejected);
+                          setState(() => _serverRejection = rejected);
                           return;
                         }
 
-                        setState(() => _serverRejectedRules = null);
                         ManagementRepositoryClientBloc.router.navigateTo('/');
                       }
                     },
@@ -194,7 +194,7 @@ class RegisterURLState extends State<RegisterURLRoute> {
   /// touches zxcvbn.
   Future<void> setPasswordStrength(AppLocalizations l10n) async {
     // the requirements checklist follows what is typed, without waiting for the score
-    setState(() {});
+    setState(() => _serverRejection = null);
     final password = _pw1.text;
     final score = await passwordStrength(password);
     // the password may have changed, or the page gone, while zxcvbn loaded

@@ -20,13 +20,13 @@ PasswordPolicy get defaultPasswordPolicy => PasswordPolicy(
 /// Returns every rule [password] fails, in the same order the rules are presented to the user.
 /// Empty means it passes.
 ///
-/// This mirrors the server's validator, including trimming first - the server trims before hashing,
-/// so padding whitespace must not count toward the length.
+/// This mirrors the server's validator (PasswordPolicy.java): whitespace around the password is stored with it, so
+/// it counts toward the maximum length, but it doesn't help meet any other rule.
 List<PasswordPolicyRule> validatePassword(
     String? password, PasswordPolicy? policy) {
   final p = policy ?? defaultPasswordPolicy;
-  final candidate = (password ?? '').trim();
-  final runes = candidate.runes.toList();
+  final stored = (password ?? '').runes.toList();
+  final runes = _trimmed(stored);
 
   final violations = <PasswordPolicyRule>[];
 
@@ -34,7 +34,7 @@ List<PasswordPolicyRule> validatePassword(
     violations.add(PasswordPolicyRule.MIN_LENGTH);
   }
 
-  if (runes.length > p.maxLength) {
+  if (stored.length > p.maxLength) {
     violations.add(PasswordPolicyRule.MAX_LENGTH);
   }
 
@@ -104,10 +104,20 @@ String? passwordValidationMessage(
   return violations.map((r) => describeRule(r, policy, l10n)).join('\n');
 }
 
-/// Pulls the violated rules out of a failed API call, or null if [e] was not a password policy
-/// rejection. The server sends a PasswordPolicyViolationReport with a 400 on every password-setting
+/// [policy] with the lengths the server gave when it rejected a password. They can differ from the policy this page
+/// loaded, if the server's was changed since.
+PasswordPolicy rejectingPolicy(
+    PasswordPolicyViolationReport rejection, PasswordPolicy? policy) {
+  final p = policy ?? defaultPasswordPolicy;
+  return p.copyWith(
+      minLength: rejection.minLength ?? p.minLength,
+      maxLength: rejection.maxLength ?? p.maxLength);
+}
+
+/// Pulls the violated rules, and the lengths they were checked against, out of a failed API call, or null if [e] was
+/// not a password policy rejection. The server sends a PasswordPolicyViolationReport with a 400 on every password-setting
 /// endpoint.
-List<PasswordPolicyRule>? passwordPolicyRejection(Object e) {
+PasswordPolicyViolationReport? passwordPolicyRejection(Object e) {
   if (e is! ApiException || e.code != 400 || e.message == null) return null;
 
   try {
@@ -116,7 +126,7 @@ List<PasswordPolicyRule>? passwordPolicyRejection(Object e) {
 
     if (report is PasswordPolicyViolationReport &&
         report.violatedRules.isNotEmpty) {
-      return report.violatedRules;
+      return report;
     }
   } catch (_) {
     // a 400 that is not a policy report - some other bad request. Let the caller handle it.
@@ -125,19 +135,23 @@ List<PasswordPolicyRule>? passwordPolicyRejection(Object e) {
   return null;
 }
 
-bool _isUppercase(int rune) {
-  final s = String.fromCharCode(rune);
-  return s.toLowerCase() != s;
+/// As Java's String.trim(), which the server uses: Dart's own also removes other whitespace, such as a no-break space.
+List<int> _trimmed(List<int> runes) {
+  final start = runes.indexWhere((r) => r > 0x20);
+  if (start < 0) return const [];
+  return runes.sublist(start, runes.lastIndexWhere((r) => r > 0x20) + 1);
 }
 
-bool _isLowercase(int rune) {
-  final s = String.fromCharCode(rune);
-  return s.toUpperCase() != s;
-}
+// These are what Java's Character.isUpperCase, isLowerCase, isDigit and isLetter, which the server uses, look at
+final _uppercase = RegExp(r'^\p{Uppercase}$', unicode: true);
+final _lowercase = RegExp(r'^\p{Lowercase}$', unicode: true);
+final _digit = RegExp(r'^\p{Nd}$', unicode: true);
+final _letter = RegExp(r'^\p{L}$', unicode: true);
 
-bool _isDigit(int rune) => rune >= 0x30 && rune <= 0x39;
+bool _isUppercase(int rune) => _uppercase.hasMatch(String.fromCharCode(rune));
 
-bool _isLetter(int rune) {
-  final s = String.fromCharCode(rune);
-  return s.toLowerCase() != s.toUpperCase();
-}
+bool _isLowercase(int rune) => _lowercase.hasMatch(String.fromCharCode(rune));
+
+bool _isDigit(int rune) => _digit.hasMatch(String.fromCharCode(rune));
+
+bool _isLetter(int rune) => _letter.hasMatch(String.fromCharCode(rune));

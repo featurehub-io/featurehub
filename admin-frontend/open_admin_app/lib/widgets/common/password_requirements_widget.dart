@@ -12,15 +12,15 @@ class PasswordRequirementsWidget extends StatelessWidget {
   final PasswordPolicy? policy;
   final String? password;
 
-  /// Rules the *server* rejected. Shown separately - if these appear it means the server and this
-  /// client disagree, and the server wins.
-  final List<PasswordPolicyRule>? serverRejectedRules;
+  /// Why the *server* rejected the password. Shown separately - if this appears it means the server and this
+  /// client disagree, and the server wins. Only give it for as long as [password] is the one that was rejected.
+  final PasswordPolicyViolationReport? serverRejection;
 
   const PasswordRequirementsWidget({
     super.key,
     required this.policy,
     this.password,
-    this.serverRejectedRules,
+    this.serverRejection,
   });
 
   @override
@@ -66,7 +66,7 @@ class PasswordRequirementsWidget extends StatelessWidget {
             ),
           );
         }),
-        if (serverRejectedRules != null && serverRejectedRules!.isNotEmpty)
+        if (serverRejection != null)
           Padding(
             padding: const EdgeInsets.only(top: 8.0),
             child: Column(
@@ -75,8 +75,8 @@ class PasswordRequirementsWidget extends StatelessWidget {
                 Text(l10n.passwordRejectedByServer,
                     style: theme.textTheme.bodySmall
                         ?.copyWith(color: theme.colorScheme.error)),
-                ...serverRejectedRules!.map((rule) => Text(
-                      '• ${describeRule(rule, policy, l10n)}',
+                ...serverRejection!.violatedRules.map((rule) => Text(
+                      '• ${describeRule(rule, rejectingPolicy(serverRejection!, policy), l10n)}',
                       style: theme.textTheme.bodySmall
                           ?.copyWith(color: theme.colorScheme.error),
                     )),

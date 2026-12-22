@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/utils/password_policy_validator.dart';
 import 'package:open_admin_app/utils/utils.dart';
@@ -31,9 +30,6 @@ class _SetupPage1State extends State<SetupPage1Widget> {
 
   double? _passwordScore;
   Color _passwordStrengthColor = Colors.white;
-
-  /// Populated when the server rejects a password this form accepted - the server is authoritative.
-  List<PasswordPolicyRule>? _serverRejectedRules;
 
   final _formKey = GlobalKey<FormState>(debugLabel: 'setup_page1');
 
@@ -172,8 +168,10 @@ class _SetupPage1State extends State<SetupPage1Widget> {
                     child: PasswordRequirementsWidget(
                       policy: widget.bloc.mrClient.passwordPolicy,
                       password: _pw1.text,
-                      serverRejectedRules: _serverRejectedRules ??
-                          widget.bloc.serverRejectedPasswordRules,
+                      // only while it is still the password that was rejected
+                      serverRejection: _pw1.text == widget.bloc.pw1
+                          ? widget.bloc.serverRejection
+                          : null,
                     ),
                   ),
                 ),

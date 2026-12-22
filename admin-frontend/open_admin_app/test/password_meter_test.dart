@@ -35,7 +35,7 @@ class _FakeSetupBloc implements SetupBloc {
   @override
   final ManagementRepositoryClientBloc mrClient = _FakeClient();
   @override
-  List<PasswordPolicyRule>? serverRejectedPasswordRules;
+  PasswordPolicyViolationReport? serverRejection;
   @override
   String? name, email, pw1, pw2;
   @override

@@ -194,8 +194,9 @@ class _UserPasswordUpdateDialogWidgetState
   final TextEditingController _password = TextEditingController();
   final TextEditingController _passwordConfirm = TextEditingController();
 
-  /// Populated when the server rejects a password this form accepted - the server is authoritative.
-  List<PasswordPolicyRule>? _serverRejectedRules;
+  /// Set when the server rejects a password this form accepted - the server is authoritative - until the password
+  /// is changed.
+  PasswordPolicyViolationReport? _serverRejection;
 
   _UserPasswordUpdateDialogWidgetState();
 
@@ -217,7 +218,7 @@ class _UserPasswordUpdateDialogWidgetState
               ),
               TextFormField(
                   controller: _password,
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (_) => setState(() => _serverRejection = null),
                   decoration: InputDecoration(
                     border: const OutlineInputBorder(),
                     labelText: l10n.newPasswordLabel,
@@ -236,7 +237,7 @@ class _UserPasswordUpdateDialogWidgetState
                   child: PasswordRequirementsWidget(
                     policy: widget.bloc.mrClient.passwordPolicy,
                     password: _password.text,
-                    serverRejectedRules: _serverRejectedRules,
+                    serverRejection: _serverRejection,
                   ),
                 ),
               ),
@@ -272,13 +273,17 @@ class _UserPasswordUpdateDialogWidgetState
                 if (_formKey.currentState!.validate()) {
                   try {
                     await widget.bloc.resetUserPassword(_password.text);
-                    widget.bloc.mrClient.removeOverlay();
+                    // if it was cancelled meanwhile, any overlay there is now is another one
+                    if (mounted) {
+                      widget.bloc.mrClient.removeOverlay();
+                    }
                   } catch (e, s) {
                     final rejected = passwordPolicyRejection(e);
                     if (rejected != null) {
+                      if (!mounted) return; // cancelled, so there is no password to correct
                       // the server disagreed with us about the password - it wins, and it says
                       // which rules failed, so show those against the field rather than a dialog
-                      setState(() => _serverRejectedRules = rejected);
+                      setState(() => _serverRejection = rejected);
                       return;
                     }
                     await widget.bloc.mrClient.dialogError(e, s);

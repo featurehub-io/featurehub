@@ -54,10 +54,10 @@ class RegisterBloc implements Bloc {
 
   /// Completes registration.
   ///
-  /// Returns the rules the server rejected the password for, or null if it succeeded or failed for
+  /// Returns why the server rejected the password, or null if it succeeded or failed for
   /// some other reason. The server is the authority on the password policy, so a rejection here is
   /// shown against the field rather than as a generic error dialog.
-  Future<List<PasswordPolicyRule>?> completeRegistration(String token,
+  Future<PasswordPolicyViolationReport?> completeRegistration(String token,
       String email, String name, String password, String confirmPassword) async {
     try {
       final data = await mrClient.authServiceApi.registerPerson(

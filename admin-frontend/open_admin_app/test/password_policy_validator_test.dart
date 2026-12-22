@@ -49,6 +49,33 @@ void main() {
         validatePassword(null, policy()), contains(PasswordPolicyRule.MIN_LENGTH));
   });
 
+  test('whitespace around the password counts toward the maximum, as it is stored too', () {
+    final eight = policy(maxLength: 8);
+    expect(validatePassword('Ormkorn1', eight), isEmpty);
+    expect(validatePassword(' Ormkorn1 ', eight),
+        equals([PasswordPolicyRule.MAX_LENGTH]));
+  });
+
+  test('only what Java trims is trimmed: a no-break space is part of the password', () {
+    expect(validatePassword('\u00A0Abcde12\u00A0', policy()), isEmpty);
+    expect(validatePassword(' \tAbcde12\n ', policy()),
+        equals([PasswordPolicyRule.MIN_LENGTH]));
+  });
+
+  test('digits, letters and cases of other scripts are what Java says they are', () {
+    // an Arabic-Indic digit is a digit, a Roman numeral is upper case, and a feminine ordinal is lower case
+    expect(validatePassword('Kwongling\u0661', policy()), isEmpty);
+    expect(validatePassword('\u2164wongling1', policy()), isEmpty);
+    expect(validatePassword('KWONGLING1\u00AA', policy()), isEmpty);
+    // Chinese and Thai letters have no case, but they are letters, not symbols
+    final symbol = policy(requireSymbol: true);
+    for (final password in ['Kwongling1鄺', 'Kwongling1ก']) {
+      expect(validatePassword(password, symbol),
+          equals([PasswordPolicyRule.REQUIRE_SYMBOL]));
+    }
+    expect(validatePassword('Kwongling1!', symbol), isEmpty);
+  });
+
   test('a relaxed policy accepts a simple password', () {
     expect(
         validatePassword(

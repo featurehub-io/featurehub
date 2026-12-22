@@ -24,8 +24,9 @@ class _ResetPasswordState extends State<ResetPasswordWidget> {
   final _password = TextEditingController();
   final _formKey = GlobalKey<FormState>(debugLabel: 'reset_password_widget');
 
-  /// Populated when the server rejects a password this form accepted - the server is authoritative.
-  List<PasswordPolicyRule>? _serverRejectedRules;
+  /// Set when the server rejects a password this form accepted - the server is authoritative - until the password
+  /// is changed.
+  PasswordPolicyViolationReport? _serverRejection;
 
   @override
   Widget build(BuildContext context) {
@@ -65,7 +66,7 @@ class _ResetPasswordState extends State<ResetPasswordWidget> {
                       obscureText: true,
                       autofocus: true,
                       textInputAction: TextInputAction.next,
-                      onChanged: (_) => setState(() {}),
+                      onChanged: (_) => setState(() => _serverRejection = null),
                       validator: (v) {
                         if (v == null || v.isEmpty) {
                           return l10n.newPasswordRequired;
@@ -80,7 +81,7 @@ class _ResetPasswordState extends State<ResetPasswordWidget> {
                     child: PasswordRequirementsWidget(
                       policy: bloc.passwordPolicy,
                       password: _password.text,
-                      serverRejectedRules: _serverRejectedRules,
+                      serverRejection: _serverRejection,
                     ),
                   ),
                   TextFormField(
@@ -116,12 +117,13 @@ class _ResetPasswordState extends State<ResetPasswordWidget> {
                             try {
                               await bloc.replaceTempPassword(
                                   widget.personId, _password.text);
-                              setState(() => _serverRejectedRules = null);
                             } catch (e, s) {
                               final rejected = passwordPolicyRejection(e);
                               if (rejected != null) {
                                 // the server disagreed with us about the password - it wins
-                                setState(() => _serverRejectedRules = rejected);
+                                if (mounted) {
+                                  setState(() => _serverRejection = rejected);
+                                }
                                 return;
                               }
                               await bloc.dialogError(e, s);

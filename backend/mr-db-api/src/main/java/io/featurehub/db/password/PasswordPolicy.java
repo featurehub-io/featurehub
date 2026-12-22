@@ -108,8 +108,9 @@ public class PasswordPolicy {
    * @throws PasswordPolicyViolationException listing every rule the password violates
    */
   public void validate(String password) {
-    // PasswordSalter trims before hashing, so validate what will actually be stored - otherwise
-    // padding whitespace could satisfy a length rule and then be discarded.
+    // PasswordSalter hashes exactly what it is given, so whitespace around the password counts toward the
+    // maximum. It doesn't help meet any other rule: padding would make a weak password look stronger than it is.
+    final int storedLength = password == null ? 0 : password.codePointCount(0, password.length());
     final String candidate = password == null ? "" : password.trim();
 
     final List<PasswordPolicyRule> violations = new ArrayList<>();
@@ -120,7 +121,7 @@ public class PasswordPolicy {
       violations.add(PasswordPolicyRule.MIN_LENGTH);
     }
 
-    if (length > maxLength) {
+    if (storedLength > maxLength) {
       violations.add(PasswordPolicyRule.MAX_LENGTH);
     }
 

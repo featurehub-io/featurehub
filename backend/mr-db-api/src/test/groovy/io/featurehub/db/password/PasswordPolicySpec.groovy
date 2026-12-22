@@ -84,13 +84,21 @@ class PasswordPolicySpec extends Specification {
       notThrown(PasswordPolicyViolationException)
   }
 
-  def "the password is validated as trimmed, because that is what gets stored"() {
+  def "whitespace around the password does not help it meet the policy"() {
     expect: "padding whitespace does not count toward the minimum length"
       violationsOf(defaultPolicy(), '   aB1   ').contains(PasswordPolicyRule.MIN_LENGTH)
     and: "a whitespace only password is too short"
       violationsOf(defaultPolicy(), '        ').contains(PasswordPolicyRule.MIN_LENGTH)
     and: "so is a null one"
       violationsOf(defaultPolicy(), null).contains(PasswordPolicyRule.MIN_LENGTH)
+  }
+
+  def "whitespace around the password counts toward the maximum, because it is stored too"() {
+    given: "a policy of exactly 8 characters"
+      def policy = new PasswordPolicy(8, 8, true, true, true, false)
+    expect:
+      violationsOf(policy, 'Ormkorn1').isEmpty()
+      violationsOf(policy, ' Ormkorn1 ') == [PasswordPolicyRule.MAX_LENGTH]
   }
 
   def "a password longer than the maximum is rejected by the policy"() {

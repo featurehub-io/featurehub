@@ -29,9 +29,9 @@ class SetupBloc implements Bloc {
 
   late SetupPage current;
 
-  /// Rules the server rejected the password for. The password lives on page 1, so when this is set
+  /// Why the server rejected the password [pw1]. The password lives on page 1, so when this is set
   /// we send the user back there to fix it rather than showing raw JSON on the final page.
-  List<PasswordPolicyRule>? serverRejectedPasswordRules;
+  PasswordPolicyViolationReport? serverRejection;
 
   late bool _canGoToPage1;
 
@@ -61,6 +61,7 @@ class SetupBloc implements Bloc {
   }
 
   void _setup() {
+    serverRejection = null;
     _setupSource.add(false); // busy
 
     var s = SetupSiteAdmin(
@@ -96,9 +97,10 @@ class SetupBloc implements Bloc {
 
       if (rejected != null) {
         // the password is entered on page 1, so take them back there with the rules shown
-        serverRejectedPasswordRules = rejected;
-        _setupSource.add(true); // no longer busy
+        serverRejection = rejected;
         current = SetupPage.page1;
+        // page 3's overlay covers every page, and setupState must stay false: true means it is set up
+        mrClient.removeOverlay();
         _pageSource.add(current);
         return;
       }

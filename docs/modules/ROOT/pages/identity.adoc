@@ -57,7 +57,8 @@ auth.password.require-symbol=false
 
 - `auth.password.min-length` - minimum number of characters. Default 8.
 - `auth.password.max-length` - maximum number of characters. Default 40, which is also the largest
-value the API accepts; setting it higher is logged as an error and clamped.
+value the API accepts; setting it higher is logged as an error and clamped. Spaces around the password
+count towards the maximum, but not towards the minimum.
 - `auth.password.require-uppercase` - require at least one uppercase letter. Default true.
 - `auth.password.require-lowercase` - require at least one lowercase letter. Default true.
 - `auth.password.require-numeric` - require at least one digit. Default true.
@@ -77,8 +78,7 @@ compliant password themselves. Nobody is forced to rotate a password because you
 tightened this policy.
 
 WARNING: If you provision users by scripting the FeatureHub API, calls that set a weak password will
-start failing with a `400` once you upgrade. To restore the previous, entirely permissive behaviour,
-set:
+start failing with a `400` once you upgrade. To accept any password of 1 to 40 characters, set:
 
 ----
 auth.password.min-length=1
@@ -87,6 +87,9 @@ auth.password.require-lowercase=false
 auth.password.require-numeric=false
 auth.password.require-symbol=false
 ----
+
+The 40 character maximum can't be turned off. Earlier releases accepted longer passwords when a user changed their own,
+so a script that sets one longer than 40 characters has to use a shorter one.
 
 NOTE: The uppercase and lowercase rules are expressed in terms of letter case, which scripts such as
 Chinese, Japanese, Arabic and Hebrew do not have. If your users choose passwords written entirely in

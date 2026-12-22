@@ -12,6 +12,18 @@ const superuserEmailAddress = 'irina@i.com';
 // Must satisfy the server's password complexity policy (see backend PasswordPolicy). 'password123'
 // had no uppercase letter and is rejected from 1.9.x onwards.
 const superuserPassword = 'Password123';
+// what a FeatureHub these tests set up before there was a policy still has: it only applies to setting a password
+const superuserPasswordBeforePolicy = 'password123';
+
+async function login(loginApi: AuthServiceApi) {
+  const as = (password: string) => loginApi.login(new UserCredentials({ password, email: superuserEmailAddress }));
+  try {
+    return await as(superuserPassword);
+  } catch (e: any) {
+    if (e.response?.status !== 404) throw e; // 404 is a wrong email or password
+    return as(superuserPasswordBeforePolicy);
+  }
+}
 
 async function ensureLoggedIn(world: SdkWorld) {
   const portfolioService: PortfolioServiceApi = world.portfolioApi;
@@ -23,10 +35,7 @@ async function ensureLoggedIn(world: SdkWorld) {
       const loginApi: AuthServiceApi = world.loginApi;
 
       try {
-        const loginResult = await loginApi.login(new UserCredentials({
-          password: superuserPassword,
-          email: superuserEmailAddress,
-        }));
+        const loginResult = await login(loginApi);
 
         console.log('logged in', loginResult.data);
         world.apiKey = loginResult.data;
