@@ -166,6 +166,11 @@ open class ScimUserSqlApi @Inject constructor(
     person.name = change.name ?: person.name ?: change.email
     person.externalId = change.externalId
     person.whenArchived = if (change.active) null else (person.whenArchived ?: LocalDateTime.now())
+    if (existing != null && change.active) {
+      // someone deleted, perhaps for cause, comes back with no password, as a new person would: an old local password
+      // must not let them in. Signing in with SSO clears this
+      person.isPasswordRequiresReset = true
+    }
     person.save()
 
     log.info("scim: {} person {} ({})", if (existing == null) "created" else "activated again", person.id,
@@ -213,8 +218,10 @@ open class ScimUserSqlApi @Inject constructor(
     when {
       wasActive && !change.active -> deactivate(person)
       !wasActive && change.active -> {
-        // their old tokens stay revoked: archiving revoked them
+        // their old tokens stay revoked: archiving revoked them. And their old local password no longer lets them in,
+        // as for someone created again (signing in with SSO clears this)
         person.whenArchived = null
+        person.isPasswordRequiresReset = true
         person.save()
         log.info("scim: activated person {} again", id)
       }

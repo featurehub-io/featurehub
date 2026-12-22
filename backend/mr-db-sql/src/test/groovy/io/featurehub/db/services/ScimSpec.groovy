@@ -369,6 +369,8 @@ class ScimSpec extends Base2Spec {
       storedPerson(person.id).whenArchived == null
     and: "the old token stays revoked"
       patRevoked(pat.id)
+    and: "their old local password no longer lets them in"
+      storedPerson(person.id).passwordRequiresReset
   }
 
   def "creating someone who was deactivated activates them again rather than failing"() {
@@ -382,6 +384,7 @@ class ScimSpec extends Base2Spec {
       again.id == person.id
       again.active
       again.name == 'Fiona Kwong'
+      storedPerson(person.id).passwordRequiresReset
   }
 
   def "deleting deactivates the person and takes them out of every group"() {
