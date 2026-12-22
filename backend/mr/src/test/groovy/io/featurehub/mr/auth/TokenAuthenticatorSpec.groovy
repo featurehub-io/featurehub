@@ -686,6 +686,16 @@ class TokenAuthenticatorSpec extends Specification {
       !decision.token.isSession()
   }
 
+  def "a SCIM token only works at its own organisation's endpoint, as if it were unknown elsewhere"() {
+    given:
+      scimApi.isEnabled() >> true
+      scimApi.findActive(scimToken, null) >> activeScim()
+    expect:
+      status(authenticator.authenticate(scimToken, findUsers, 'GET', null, true, UUID.randomUUID())) == 401
+      authenticator.authenticate(scimToken, findUsers, 'GET', null, true, orgId) instanceof TokenDecision.Accepted
+      authenticator.authenticate(scimToken, findUsers, 'GET', null, true) instanceof TokenDecision.Accepted
+  }
+
   def "an unknown, revoked or expired SCIM token gets 401"() {
     given:
       scimApi.isEnabled() >> true
