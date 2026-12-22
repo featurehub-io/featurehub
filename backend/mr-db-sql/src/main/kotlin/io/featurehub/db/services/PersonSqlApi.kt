@@ -23,13 +23,20 @@ open class PersonSqlApi @Inject constructor(
   private val convertUtils: Conversions,
   private val archiveStrategy: ArchiveStrategy,
   private val internalGroupSqlApi: InternalGroupSqlApi,
-  private val personalAccessTokenApi: PersonalAccessTokenApi,
+  private val personalAccessTokenApi: PersonalAccessTokenApi?,
 ) : PersonApi, InternalPersonApi {
-  /** for subclasses and tests that don't give the token API: it is made from [convertUtils] */
+  /**
+   * For subclasses and tests that don't give the token API. Such an instance can't create an admin service account
+   * or reset its token: a token API made here would not be the one the server is bound to (its caches, or another
+   * implementation altogether), so those are refused instead.
+   */
   constructor(
     database: Database, convertUtils: Conversions, archiveStrategy: ArchiveStrategy,
     internalGroupSqlApi: InternalGroupSqlApi
-  ) : this(database, convertUtils, archiveStrategy, internalGroupSqlApi, PersonalAccessTokenSqlApi(convertUtils))
+  ) : this(database, convertUtils, archiveStrategy, internalGroupSqlApi, null)
+
+  private fun tokens(): PersonalAccessTokenApi = personalAccessTokenApi
+    ?: throw UnsupportedOperationException("admin service account tokens need the bound PersonalAccessTokenApi")
 
   private val passwordSalter = PasswordSalter()
 
@@ -394,6 +401,8 @@ open class PersonSqlApi @Inject constructor(
 
   @Transactional(type = TxType.REQUIRES_NEW)
   override fun createServicePerson(name: String, createdBy: UUID?): CreatedServicePerson? {
+    val tokens = tokens()
+
     val created = if (createdBy == null) null else convertUtils.byPerson(createdBy)
     if (createdBy != null && created == null) {
       return null
@@ -411,23 +420,26 @@ open class PersonSqlApi @Inject constructor(
 
     // in this transaction, so if the token can't be made (tokens are turned off, or full isn't allowed) neither is
     // the account
-    val token = personalAccessTokenApi.createForAdminServiceAccount(servicePerson.id, ADMIN_SERVICE_ACCOUNT_TOKEN_NAME)
+    val token = tokens.createForAdminServiceAccount(servicePerson.id, ADMIN_SERVICE_ACCOUNT_TOKEN_NAME)
 
     return CreatedServicePerson(convertUtils.toPerson(servicePerson)!!, token.token, token.whenExpires)
   }
 
   @Transactional(type = TxType.REQUIRES_NEW)
   override fun resetServicePersonToken(serviceAccountId: UUID): CreatedServicePerson? {
+    val tokens = tokens()
+    // locked before its tokens are touched, as archiving and moving its old tokens lock it: so a reset waits for a
+    // move of its old tokens in progress, and then revokes what was moved, and the locks are always taken in one order
     val search = QDbPerson().id.eq(serviceAccountId)
       .personType.eq(PersonType.SERVICEACCOUNT)
-      .whenArchived.isNull.findOne()
+      .whenArchived.isNull.forUpdate().findOne()
 
     if (search != null) {
       // a reset replaces every token the account has with one new one, as it always has. Any login row is a token
       // from before they were personal access tokens that the migration didn't move: it goes too
       QDbLogin().person.eq(search).delete()
-      personalAccessTokenApi.revokeAll(search.id, null)
-      val token = personalAccessTokenApi.createForAdminServiceAccount(search.id, ADMIN_SERVICE_ACCOUNT_TOKEN_NAME)
+      tokens.revokeAll(search.id, null)
+      val token = tokens.createForAdminServiceAccount(search.id, ADMIN_SERVICE_ACCOUNT_TOKEN_NAME)
       return CreatedServicePerson(convertUtils.toPerson(search)!!, token.token, token.whenExpires)
     }
 

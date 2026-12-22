@@ -452,6 +452,29 @@ class TokenAuthenticatorSpec extends Specification {
       'request with none'   | null                                                         | null
   }
 
+  def "a legacy token that isn't a session is asked of the gate again as a personal token, before it is looked up"() {
+    given: "a gate that lets sessions through but not personal tokens"
+      def asked = []
+      EndpointGate gate = { k, org -> asked << k; k == AccessTokenKind.PERSONAL ? Response.status(404).build() : null }
+      repository.get(LEGACY) >> null
+    when:
+      def decision = authenticator.authenticate(LEGACY, listTokens, 'GET', null, true, orgId, gate)
+    then:
+      0 * repository.getLegacyPersonalAccessToken(_, _)
+      status(decision) == 404
+      asked == [null, AccessTokenKind.PERSONAL]
+  }
+
+  def "a legacy token goes on as usual when the gate lets personal tokens through"() {
+    given:
+      EndpointGate gate = { k, org -> null }
+      repository.get(LEGACY) >> null
+      repository.getLegacyPersonalAccessToken(LEGACY, null) >> legacySession()
+      patApi.isEnabled(orgId) >> true
+    expect:
+      status(authenticator.authenticate(LEGACY, listTokens, 'GET', null, true, orgId, gate)) == 200
+  }
+
   def "a request goes on as usual when the endpoint's gate lets it through"() {
     given:
       repository.get('ormkorn-session') >> session()

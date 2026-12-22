@@ -54,7 +54,8 @@ fun interface EndpointGate {
  *
  * - A token without one of our prefixes is an interactive session, checked as it always was. If it isn't one, and is
  *   [LEGACY_TOKEN_LENGTH] letters and digits, it may be a legacy token: an admin service account's token from before
- *   those were personal access tokens. That is looked up as one, and held to every rule below but the format.
+ *   those were personal access tokens. That is looked up as one, and held to every rule below but the format,
+ *   starting with the endpoint's gate, which is asked again, as for a personal access token.
  * - A personal access token (`fhp_`) must be well formed, active, turned on for its organisation, and its owner must
  *   not have to reset their password and must be in a group of the organisation. Then its scope must allow the
  *   operation: never one marked [SessionOnly]; a read (a GET, or one marked [ReadScope]) with any scope; anything
@@ -193,7 +194,7 @@ class TokenAuthenticator @Inject constructor(
 
     return try {
       when (kind) {
-        null -> session(bearerToken, rules, enforcePasswordReset, httpMethod, ipAddress, organisationId)
+        null -> session(bearerToken, rules, enforcePasswordReset, httpMethod, ipAddress, organisationId, gate)
         AccessTokenKind.PERSONAL ->
           personalAccessToken(bearerToken, rules, httpMethod, ipAddress, organisationId, legacy = false)
         else -> TokenDecision.Rejected(unauthorized())
@@ -212,10 +213,13 @@ class TokenAuthenticator @Inject constructor(
 
   private fun session(
     token: String, rules: OperationRules, enforcePasswordReset: Boolean, httpMethod: String, ipAddress: String?,
-    organisationId: UUID?,
+    organisationId: UUID?, gate: EndpointGate?,
   ): TokenDecision {
     val session = authRepository.get(token)
       ?: return if (mayBeLegacy(token)) {
+        // the gate was asked about a session, which this isn't: a legacy token is a personal access token, so an
+        // endpoint that turns those away must turn this away too
+        gate?.check(AccessTokenKind.PERSONAL, organisationId)?.let { return TokenDecision.Rejected(it) }
         personalAccessToken(token, rules, httpMethod, ipAddress, organisationId, legacy = true)
       } else {
         TokenDecision.Rejected(unauthorized())

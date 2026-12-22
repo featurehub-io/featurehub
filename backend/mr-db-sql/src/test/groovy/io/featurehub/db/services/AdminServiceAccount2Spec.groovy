@@ -5,7 +5,7 @@ class AdminServiceAccount2Spec extends Base2Spec {
   AuthenticationSqlApi authenticationSqlApi
 
   def setup() {
-    personSqlApi = new PersonSqlApi(db, convertUtils, archiveStrategy, groupSqlApi)
+    personSqlApi = new PersonSqlApi(db, convertUtils, archiveStrategy, groupSqlApi, new PersonalAccessTokenSqlApi(convertUtils))
     authenticationSqlApi = new AuthenticationSqlApi(convertUtils)
     db.currentTransaction().commitAndContinue()
   }

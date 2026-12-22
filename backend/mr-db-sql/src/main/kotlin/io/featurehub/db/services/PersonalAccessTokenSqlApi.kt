@@ -423,34 +423,54 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
     allowedCache.clear()
   }
 
+  @Transactional
   override fun migrateAdminServiceAccountLogins(): Int {
-    val logins = QDbLogin().person.personType.eq(PersonType.SERVICEACCOUNT).person.fetch().findList()
-    if (logins.isEmpty()) return 0
+    // the accounts with a token still in the session table, in id order, so two servers starting together lock them
+    // in the same order
+    val ownerIds = QDbLogin().person.personType.eq(PersonType.SERVICEACCOUNT)
+      .person.fetch(QDbPerson.Alias.id).findList().map { it.person.id }.toSortedSet()
+    if (ownerIds.isEmpty()) return 0
 
-    val now = clock.instant()
-    val expires = now.plus(adminServiceAccountLifetime)
     // open source has one organisation, and there are no tokens without one
     val org = conversions.dbOrganization()
     var migrated = 0
 
-    logins.groupBy { it.person.id }.values.forEach { rows ->
-      val owner = rows.first().person
+    ownerIds.forEach { ownerId ->
+      // a reset of this account takes this lock before it touches its tokens, so it either finishes first (and the
+      // rows read below are its own, or gone), or waits for this transaction and then revokes what it moved
+      val owner = QDbPerson().id.eq(ownerId).forUpdate().findOne() ?: return@forEach
+      val rows = QDbLogin().person.id.eq(ownerId).findList()
+      if (rows.isEmpty()) return@forEach
+
+      // read once the lock is held, as waiting for it may take a while
+      val now = clock.instant()
+      val expires = now.plus(adminServiceAccountLifetime)
 
       // an archived account's tokens no longer work: they are dropped, not moved
       if (owner.whenArchived == null) {
+        val toMove = rows.filter { login ->
+          val moved = QDbPersonalAccessToken().tokenHash.eq(AccessTokenFormat.hash(login.token)).exists()
+          if (moved) {
+            log.warn("personal access token: a token of admin service account {} was already moved", owner.id)
+          }
+          !moved
+        }
+
+        // a token here that isn't moved yet, on an account that already has tokens, was given by a server from
+        // before tokens were moved (during a rolling upgrade, or after a rollback), and only a reset of the account
+        // could give it one. A reset replaces every token the account has, so the ones it has here are revoked too,
+        // as a reset on this version would
+        if (toMove.isNotEmpty()) {
+          revokeAll(owner.id, null)
+        }
+
         val namesInUse = activeTokens(now).person.id.eq(owner.id).organization.id.eq(org.id)
           .findList().map { it.name.lowercase() }.toMutableSet()
 
         // an account can have several (a race between two resets can leave two), and active names must differ:
         // the most recently used is "Migrated token", then "Migrated token (2)" and so on
         var next = 1
-        rows.sortedByDescending { it.lastSeen ?: Instant.EPOCH }.forEach { login ->
-          val hash = AccessTokenFormat.hash(login.token)
-          if (QDbPersonalAccessToken().tokenHash.eq(hash).exists()) {
-            log.warn("personal access token: a token of admin service account {} was already moved", owner.id)
-            return@forEach
-          }
-
+        toMove.sortedByDescending { it.lastSeen ?: Instant.EPOCH }.forEach { login ->
           var name: String
           do {
             name = if (next == 1) MIGRATED_TOKEN_NAME else "$MIGRATED_TOKEN_NAME ($next)"
@@ -463,7 +483,7 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
             person = owner
             organization = org
             this.name = name
-            tokenHash = hash
+            tokenHash = AccessTokenFormat.hash(login.token)
             tokenHint = AccessTokenFormat.hint(login.token)
             scopes = TokenScopes.format(listOf(TokenScopes.READ, TokenScopes.FULL))
             isLegacy = true
@@ -479,8 +499,10 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
       QDbLogin().token.`in`(rows.map { it.token }).delete()
     }
 
-    log.info("personal access token: moved {} admin service account tokens to legacy personal access tokens, " +
-      "each expiring {}", migrated, expires)
+    if (migrated > 0) {
+      log.info("personal access token: moved {} admin service account tokens to legacy personal access tokens, " +
+        "each expiring a year from now", migrated)
+    }
 
     return migrated
   }
