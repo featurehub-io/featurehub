@@ -10,7 +10,10 @@ class NotificationLink {
   final String route;
   final Map<String, List<String>> params;
 
-  const NotificationLink(this.route, [this.params = const {}]);
+  /// the portfolio to choose before going there, when the page is per portfolio
+  final String? portfolioId;
+
+  const NotificationLink(this.route, [this.params = const {}, this.portfolioId]);
 }
 
 bool isAdminServiceAccountToken(mr.Notification n) =>
@@ -42,15 +45,12 @@ String notificationMessage(AppLocalizations l10n, mr.Notification n) {
   }
 }
 
-/// Where to see and replace the token: the person's own token page, or the admin service account's page.
+/// Where to see and replace the token: the person's own token page, or the admin service accounts, where an account's
+/// token is reset, in the portfolio the notification is for (a portfolio admin's).
 NotificationLink? notificationLink(mr.Notification n) {
   if (n.subjectType != 'PAT') return null;
   if (isAdminServiceAccountToken(n)) {
-    final owner = n.params['ownerId'];
-    if (owner == null) return null;
-    return NotificationLink('/edit-admin-service-account', {
-      'id': [owner]
-    });
+    return NotificationLink('/admin-service-accounts', const {}, n.portfolioId);
   }
   return const NotificationLink('/access-tokens');
 }

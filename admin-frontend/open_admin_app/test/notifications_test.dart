@@ -18,6 +18,21 @@ class _Client implements ManagementRepositoryClientBloc {
   @override
   final ApiClient apiClient = ApiClient(basePath: 'https://omuandco.example');
 
+  String? pid;
+  final chosen = <String?>[];
+
+  @override
+  String? get currentPid => pid;
+
+  @override
+  void setCurrentPid(String? pid) {
+    chosen.add(pid);
+    this.pid = pid;
+  }
+
+  @override
+  void setCurrentAid(String? aid) {}
+
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
@@ -26,6 +41,7 @@ mr.Notification _notification(String id,
         {String code = 'token.expiring',
         String ownerType = 'PERSON',
         String ownerId = 'ling',
+        String? portfolioId,
         bool read = false,
         mr.NotificationAudience audience = mr.NotificationAudience.PERSON,
         mr.NotificationSeverity severity = mr.NotificationSeverity.WARNING}) =>
@@ -34,7 +50,7 @@ mr.Notification _notification(String id,
         code: code,
         severity: severity,
         audience: audience,
-        portfolioId: null,
+        portfolioId: portfolioId,
         subjectType: 'PAT',
         subjectId: 'token-$id',
         params: {
@@ -57,6 +73,12 @@ class _Api implements mr.NotificationServiceApi {
   /// the status a dismiss fails with, if it does
   int? dismissFails;
 
+  /// the status loading the list fails with, if it does
+  int? listFails;
+
+  /// when set, a dismiss waits for it
+  Completer<void>? holdDismiss;
+
   @override
   Future<mr.NotificationCount> countNotifications({options}) async {
     countCalls++;
@@ -65,8 +87,10 @@ class _Api implements mr.NotificationServiceApi {
   }
 
   @override
-  Future<List<mr.Notification>> listNotifications({options}) async =>
-      List.of(all);
+  Future<List<mr.Notification>> listNotifications({options}) async {
+    if (listFails != null) throw ApiException(listFails!, 'no');
+    return List.of(all);
+  }
 
   @override
   Future<void> markNotificationRead(String id, {options}) async {
@@ -82,6 +106,7 @@ class _Api implements mr.NotificationServiceApi {
   @override
   Future<void> dismissNotification(String id, {options}) async {
     if (dismissFails != null) throw ApiException(dismissFails!, 'no');
+    if (holdDismiss != null) await holdDismiss!.future;
     dismissedIds.add(id);
     all = all.where((n) => n.id != id).toList();
   }
@@ -131,12 +156,12 @@ void main() {
           l10n.notificationUnknown);
     });
 
-    test("links go to the person's tokens, or the admin service account's page", () {
+    test("links go to the person's tokens, or the admin service accounts, where a token is reset, of its portfolio", () {
       expect(notificationLink(_notification('6'))!.route, '/access-tokens');
-      final sa = notificationLink(
-          _notification('7', ownerType: 'SERVICEACCOUNT', ownerId: 'chago'))!;
-      expect(sa.route, '/edit-admin-service-account');
-      expect(sa.params['id'], ['chago']);
+      final sa = notificationLink(_notification('7',
+          ownerType: 'SERVICEACCOUNT', ownerId: 'chago', portfolioId: 'khon-kaen'))!;
+      expect(sa.route, '/admin-service-accounts');
+      expect(sa.portfolioId, 'khon-kaen');
     });
   });
 
@@ -155,6 +180,45 @@ void main() {
       await bloc.refreshCount();
       expect(api.countCalls, calls, reason: 'it stops asking once the server says it has none');
       bloc.dispose();
+    });
+
+    test("viewing a portfolio admin's notice chooses its portfolio first, if it isn't the one chosen", () {
+      final client = _Client()..pid = 'isaan';
+      final bloc = NotificationsBloc(client, api: _Api());
+      bloc.choosePortfolioOf(notificationLink(_notification('8',
+          ownerType: 'SERVICEACCOUNT', portfolioId: 'khon-kaen'))!);
+      expect(client.chosen, ['khon-kaen']);
+
+      bloc.choosePortfolioOf(notificationLink(_notification('9',
+          ownerType: 'SERVICEACCOUNT', portfolioId: 'khon-kaen'))!);
+      bloc.choosePortfolioOf(notificationLink(_notification('10'))!);
+      expect(client.chosen, ['khon-kaen'], reason: 'already chosen, or a page that is not per portfolio');
+      bloc.dispose();
+    });
+
+    test('a failed load reaches the list as an error, rather than the last list', () async {
+      final api = _Api()..all = [_notification('1')];
+      final bloc = NotificationsBloc(_Client(), api: api);
+      final seen = <Object>[];
+      final sub = bloc.notifications.listen(seen.add, onError: seen.add);
+      await bloc.load();
+      api.listFails = 500;
+      await expectLater(bloc.load(), throwsA(isA<ApiException>()));
+      await Future<void>.delayed(Duration.zero);
+      expect(seen.last, isA<ApiException>());
+      await sub.cancel();
+      bloc.dispose();
+    });
+
+    test('a dismiss that finishes after the bell has gone does nothing more', () async {
+      final api = _Api()..all = [_notification('1')];
+      final bloc = NotificationsBloc(_Client(), api: api);
+      await bloc.load();
+      api.holdDismiss = Completer<void>();
+      final dismissing = bloc.dismiss(api.all.first);
+      bloc.dispose();
+      api.holdDismiss!.complete();
+      expect(await dismissing, isTrue);
     });
 
     test('opening the list marks only the unread ones read', () async {
@@ -232,6 +296,16 @@ void main() {
         expect(data.label, isNot(contains('kwong pastry')));
       }
       semantics.dispose();
+    });
+
+    testWidgets("a list that can't be loaded says so", (tester) async {
+      final api = _Api()..listFails = 500;
+      final bloc = NotificationsBloc(_Client(), api: api);
+      addTearDown(bloc.dispose);
+      await _pump(tester, NotificationsDialog(bloc: bloc));
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.notificationsLoadFailed), findsOneWidget);
     });
 
     testWidgets('an empty list says so', (tester) async {

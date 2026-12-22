@@ -124,6 +124,7 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
                         onView: () {
                           final link = notificationLink(n);
                           if (link == null) return;
+                          widget.bloc.choosePortfolioOf(link);
                           Navigator.of(context).pop();
                           ManagementRepositoryClientBloc.router
                               .navigateTo(link.route, params: link.params);

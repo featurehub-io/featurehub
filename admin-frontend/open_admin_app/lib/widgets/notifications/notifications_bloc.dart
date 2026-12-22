@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:mrapi/api.dart' as mr;
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/widgets/notifications/notification_message.dart';
 import 'package:openapi_dart_common/openapi.dart';
 import 'package:rxdart/rxdart.dart';
 
@@ -48,10 +49,26 @@ class NotificationsBloc implements Bloc {
     }
   }
 
+  /// The list, again. A failure is also put on [notifications], so the list says it couldn't be loaded rather than
+  /// waiting for ever, or showing the last list as if it were current.
   Future<List<mr.Notification>> load() async {
-    final found = await _api.listNotifications();
-    _notifications.add(found);
-    return found;
+    try {
+      final found = await _api.listNotifications();
+      if (!_notifications.isClosed) _notifications.add(found);
+      return found;
+    } catch (e, s) {
+      if (!_notifications.isClosed) _notifications.addError(e, s);
+      rethrow;
+    }
+  }
+
+  /// Before going to [link]: an admin service account's token is seen from its portfolio, which may not be the one the
+  /// reader has chosen, and the page is only shown to an admin of the chosen portfolio.
+  void choosePortfolioOf(NotificationLink link) {
+    final pid = link.portfolioId;
+    if (pid == null || mrClient.currentPid == pid) return;
+    mrClient.setCurrentPid(pid);
+    mrClient.setCurrentAid(null);
   }
 
   /// marks every unread one in the list as read: opening the list is reading them
@@ -75,6 +92,8 @@ class NotificationsBloc implements Bloc {
     } catch (_) {
       return false;
     }
+    // the bell may have gone while it was being dismissed (the person signed out)
+    if (_notifications.isClosed) return true;
     final remaining = (_notifications.valueOrNull ?? [])
         .where((n) => n.id != notification.id)
         .toList();
