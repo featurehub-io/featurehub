@@ -173,14 +173,20 @@ open class McpAuthorisationSqlApi : McpAuthorisationApi {
     val won = QDbMcpAuthCode().codeHash.eq(hash).whenRedeemed.isNull.asUpdate().set("whenRedeemed", now).update() == 1
     if (!won) return McpCodeRedemption.Reused(null, found.person.id)
 
-    return McpCodeRedemption.Redeemed(McpCodeGrant(
-      found.person.id, found.organization.id,
-      McpClientInfo(found.clientId, found.clientName, found.clientIdentifier, found.redirectHost,
-        found.isRedirectVerified),
-      found.redirectUri, found.codeChallenge, found.resource, found.scopes, found.loginProvider,
-      found.whenAuthenticated,
-    ))
+    return McpCodeRedemption.Redeemed(grant(found))
   }
+
+  override fun peek(code: String): McpCodeGrant? =
+    QDbMcpAuthCode().codeHash.eq(AccessTokenFormat.hash(code)).whenRedeemed.isNull.whenExpires.gt(clock.instant())
+      .findOne()?.let { grant(it) }
+
+  private fun grant(found: DbMcpAuthCode) = McpCodeGrant(
+    found.person.id, found.organization.id,
+    McpClientInfo(found.clientId, found.clientName, found.clientIdentifier, found.redirectHost,
+      found.isRedirectVerified),
+    found.redirectUri, found.codeChallenge, found.resource, found.scopes, found.loginProvider,
+    found.whenAuthenticated,
+  )
 
   override fun codeGotSession(code: String, sessionId: UUID) {
     QDbMcpAuthCode().codeHash.eq(AccessTokenFormat.hash(code)).asUpdate().set("sessionId", sessionId).update()

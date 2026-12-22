@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import io.featurehub.db.api.AuthenticationApi
 import io.featurehub.db.api.McpAccessMode
 import io.featurehub.db.api.McpClientPolicy
+import io.featurehub.db.api.McpCodeGrant
 import io.featurehub.db.api.McpCodeRedemption
 import io.featurehub.db.api.McpRefreshResult
 import io.featurehub.db.api.McpScopes
@@ -247,6 +248,21 @@ class McpAuthorisationResource @Inject constructor(
       return oauthError("invalid_request", "a code_verifier of 43 to 128 characters is required")
     }
 
+    fun refusal(grant: McpCodeGrant): Response? {
+      if (grant.client.clientId != clientId) return oauthError("invalid_grant", "this code was issued to another client")
+      if (grant.redirectUri != redirectUri) return oauthError("invalid_grant", "redirect_uri doesn't match")
+      if (!MessageDigest.isEqual(s256(verifier).toByteArray(), grant.codeChallenge.toByteArray())) {
+        return oauthError("invalid_grant", "the code_verifier doesn't match")
+      }
+      if (resource != null && !sameResource(resource, grant.resource ?: ourResource)) {
+        return oauthError("invalid_target", "this code is for ${grant.resource ?: ourResource}")
+      }
+      return null
+    }
+
+    // checked before the code is used up, so a request that gets it wrong doesn't spend the client's code
+    flow.api.peek(code)?.let { grant -> refusal(grant)?.let { return it } }
+
     val grant = when (val redeemed = flow.api.redeem(code)) {
       is McpCodeRedemption.Redeemed -> redeemed.grant
       is McpCodeRedemption.Reused -> {
@@ -257,15 +273,7 @@ class McpAuthorisationResource @Inject constructor(
       }
       McpCodeRedemption.Unknown -> return oauthError("invalid_grant", "this code isn't valid or has expired")
     }
-
-    if (grant.client.clientId != clientId) return oauthError("invalid_grant", "this code was issued to another client")
-    if (grant.redirectUri != redirectUri) return oauthError("invalid_grant", "redirect_uri doesn't match")
-    if (!MessageDigest.isEqual(s256(verifier).toByteArray(), grant.codeChallenge.toByteArray())) {
-      return oauthError("invalid_grant", "the code_verifier doesn't match")
-    }
-    if (resource != null && !sameResource(resource, grant.resource ?: ourResource)) {
-      return oauthError("invalid_target", "this code is for ${grant.resource ?: ourResource}")
-    }
+    refusal(grant)?.let { return it }
 
     val tokens = try {
       sessions.create(NewMcpSession(grant.personId, grant.organisationId, grant.client, grant.scope,

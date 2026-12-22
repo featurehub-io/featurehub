@@ -393,6 +393,19 @@ class McpAuthorisationResourceSpec extends Specification {
       [resource: 'https://other.example/mcp']                     || 'invalid_target'
   }
 
+  def "a request that gets the code's client, redirect, verifier or resource wrong leaves the code unused"() {
+    given:
+      api.peek('code-kwong') >> grant()
+    when:
+      def response = exchange(overrides)
+    then:
+      0 * api.redeem(_)
+      response.status == 400
+    where:
+      overrides << [[code_verifier: VERIFIER.reverse()], [client_id: 'fhc_someone.else'],
+                    [redirect_uri: 'http://localhost:9/cb'], [resource: 'https://other.example/mcp']]
+  }
+
   def "a code used twice ends whatever session it got"() {
     given:
       def session = UUID.randomUUID()

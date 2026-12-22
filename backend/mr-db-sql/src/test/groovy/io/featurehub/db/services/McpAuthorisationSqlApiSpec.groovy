@@ -98,6 +98,26 @@ class McpAuthorisationSqlApiSpec extends Base2Spec {
       api.redeem('not-a-code') == McpCodeRedemption.Unknown.INSTANCE
   }
 
+  def "a code can be looked at without using it up, until it is used or expires"() {
+    given:
+      def request = pending('omu')
+      api.authenticated(request.id, superPerson.id.id, 'local', clock.instant())
+      def code = api.approve(request.id, superPerson.id.id, api.newConsentToken(request.id), McpScopes.READ)
+      def expiring = pending('uni')
+      api.authenticated(expiring.id, superPerson.id.id, 'local', clock.instant())
+      def later = api.approve(expiring.id, superPerson.id.id, api.newConsentToken(expiring.id), McpScopes.READ)
+    expect:
+      api.peek(code).client.clientId == 'fhc_ling'
+      api.peek(code).personId == superPerson.id.id
+      api.redeem(code) instanceof McpCodeRedemption.Redeemed
+      api.peek(code) == null
+      api.peek('not-a-code') == null
+    when:
+      clock.move(Duration.ofSeconds(121))
+    then:
+      api.peek(later) == null
+  }
+
   def "a code that wasn't exchanged in time is no good"() {
     given:
       def request = pending()
