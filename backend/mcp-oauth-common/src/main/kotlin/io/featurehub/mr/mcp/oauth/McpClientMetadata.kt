@@ -164,6 +164,8 @@ class McpClientMetadataDocuments {
     const val MAX_BYTES = 32 * 1024
     const val MAX_CACHED = 1000
     private val failureCache = Duration.ofMinutes(5)
+    /** how long a host that couldn't be reached is not tried again, for any client id on it */
+    private val unreachableCache = Duration.ofMinutes(1)
     private val log: Logger = LoggerFactory.getLogger(McpClientMetadataDocuments::class.java)
     private val mapper = CacheJsonMapper.mapper
   }
@@ -177,6 +179,12 @@ class McpClientMetadataDocuments {
   private data class Cached(val client: McpClient?, val until: Instant)
 
   private val cache = ConcurrentHashMap<String, Cached>()
+
+  /**
+   * Hosts that couldn't be reached, by name: otherwise a stream of client ids at random paths on a host that never
+   * answers would hold every fetch slot, each until it times out
+   */
+  private val unreachable = ConcurrentHashMap<String, Instant>()
 
   fun isMetadataUrl(clientId: String) = clientId.startsWith("https://", ignoreCase = true)
 
@@ -209,10 +217,21 @@ class McpClientMetadataDocuments {
     val now = clock.instant()
     cache[clientId]?.takeIf { it.until.isAfter(now) }?.let { return it.client }
 
+    val host = URI(clientId).host.lowercase()
+    unreachable[host]?.let { until ->
+      if (until.isAfter(now)) throw McpClientUnavailable("the client's site couldn't be reached just now")
+      unreachable.remove(host, until)
+    }
+
     if (!fetches.tryAcquire()) throw McpClientUnavailable("too many client metadata documents are being fetched")
     val client = try {
       fetch(clientId)
     } catch (e: McpClientUnavailable) {
+      if (unreachable.size >= MAX_CACHED) {
+        unreachable.entries.removeIf { !it.value.isAfter(now) }
+        if (unreachable.size >= MAX_CACHED) unreachable.clear()
+      }
+      unreachable[host] = now.plus(unreachableCache)
       throw e
     } catch (e: Exception) {
       log.info("mcp: client metadata at {} refused: {}", clientId, e.message)

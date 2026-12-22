@@ -103,26 +103,29 @@ class McpAuthorisationResource @Inject constructor(
     }
 
     val info = client.info(redirectUri)
-    val issuer = McpUrls.issuer(base)
     val pending = NewMcpPendingRequest(organisationId, info, redirectUri, codeChallenge ?: "", McpScopes.requested(scope),
       state, resource)
-    fun refuse(error: String, description: String) = flow.refuse(redirectUri, state, issuer, error, description)
 
+    // nor is anything sent back before someone has signed in: anyone can register a redirect URI, so redirecting to
+    // one for a request no-one has signed in to would make this an open redirector
     if (state != null && state.length > MAX_STATE) {
       return McpPages.error(400, "This request can't be used", "Its state is too long.")
     }
-    if (responseType != "code") return refuse("unsupported_response_type", "only response_type=code is supported")
+    if (responseType != "code") {
+      return McpPages.error(400, "This request can't be used", "The assistant must ask for an authorization code.")
+    }
     if (codeChallengeMethod != "S256" || codeChallenge == null || !challengePattern.matches(codeChallenge)) {
-      return refuse("invalid_request", "PKCE with code_challenge_method=S256 is required")
+      return McpPages.error(400, "This request can't be used", "The assistant must use PKCE with S256.")
     }
     if (resource != null && !sameResource(resource, McpUrls.resource(base))) {
-      return refuse("invalid_target", "this server's MCP resource is ${McpUrls.resource(base)}")
+      return McpPages.error(400, "This request can't be used",
+        "It asks for a resource that isn't this server's (${McpUrls.resource(base)}).")
     }
     if (policy.access == McpAccessMode.NONE) {
-      return refuse("access_denied", "this FeatureHub doesn't allow AI assistants to connect")
+      return McpPages.error(403, "AI assistants can't connect", "This FeatureHub doesn't allow AI assistants to connect.")
     }
     if (!policy.allowsClient(info.clientIdentifier)) {
-      return refuse("access_denied", "your organisation doesn't allow this AI assistant")
+      return McpPages.error(403, "This assistant isn't allowed", "Your organisation only allows certain AI assistants.")
     }
 
     val created = flow.api.createPending(pending)
@@ -141,6 +144,7 @@ class McpAuthorisationResource @Inject constructor(
     @FormParam("request") request: String?,
     @FormParam("email") email: String?,
     @FormParam("password") password: String?,
+    @Context uriInfo: UriInfo,
     @Context headers: HttpHeaders,
   ): Response {
     if (!flow.passwordLogin) return McpPages.error(403, "Sign in another way", "Password sign-in is turned off.")
@@ -153,7 +157,8 @@ class McpAuthorisationResource @Inject constructor(
       authenticationApi.login(email.trim(), password)
     if (person == null) return flow.loginPage("", pending, "That email and password didn't match.")
 
-    return flow.loggedIn("", pending, person.id!!.id, McpAuthorisationFlow.LOCAL_PROVIDER, clock.instant())
+    return flow.loggedIn("", pending, person.id!!.id, McpAuthorisationFlow.LOCAL_PROVIDER, clock.instant(),
+      McpUrls.issuer(McpUrls.base(uriInfo, headers)))
   }
 
   /** a browser that says where a form came from must say it came from here */
@@ -224,7 +229,7 @@ class McpAuthorisationResource @Inject constructor(
     when (grantType) {
       "authorization_code" -> exchangeCode(code, redirectUri, clientId, codeVerifier, resource,
         McpUrls.resource(McpUrls.base(uriInfo, headers)))
-      "refresh_token" -> refresh(refreshToken)
+      "refresh_token" -> refresh(refreshToken, clientId)
       else -> oauthError("unsupported_grant_type", "use authorization_code or refresh_token")
     }
   } catch (e: PersistenceException) {
@@ -281,8 +286,14 @@ class McpAuthorisationResource @Inject constructor(
     "scope" to McpScopes.oauth(scope),
   )
 
-  private fun refresh(refreshToken: String?): Response {
+  private fun refresh(refreshToken: String?, clientId: String?): Response {
     if (refreshToken.isNullOrBlank()) return oauthError("invalid_request", "refresh_token is required")
+    // a refresh token is only good for the client it was issued to, when the client says who it is
+    if (!clientId.isNullOrBlank()) {
+      sessions.refreshClient(refreshToken)?.let { issuedTo ->
+        if (issuedTo != clientId) return oauthError("invalid_grant", "this refresh token was issued to another client")
+      }
+    }
     return when (val result = sessions.refresh(refreshToken)) {
       is McpRefreshResult.Refreshed -> result.tokens.let {
         json(200, tokenResponse(it.accessToken, it.refreshToken, it.accessExpiresAt, it.scope))

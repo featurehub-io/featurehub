@@ -228,6 +228,9 @@ interface McpSessionApi {
    */
   fun refresh(refreshToken: String): McpRefreshResult
 
+  /** the client id of the session this refresh token (or the one it just replaced) belongs to, or null if none */
+  fun refreshClient(refreshToken: String): String? = null
+
   /** the person's own sessions, live ones first, then ended ones still kept */
   fun sessionsFor(personId: UUID): List<McpSessionSummary>
 

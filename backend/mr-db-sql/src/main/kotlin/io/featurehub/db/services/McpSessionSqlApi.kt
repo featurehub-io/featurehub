@@ -331,6 +331,14 @@ open class McpSessionSqlApi @Inject constructor(
       .update()
   }
 
+  override fun refreshClient(refreshToken: String): String? {
+    if (!AccessTokenFormat.isWellFormed(refreshToken, AccessTokenKind.MCP_REFRESH)) return null
+    val hash = AccessTokenFormat.hash(refreshToken)
+    return QDbMcpSession().select(QDbMcpSession.Alias.clientId)
+      .or().refreshTokenHash.eq(hash).previousRefreshHash.eq(hash).endOr()
+      .findList().singleOrNull()?.clientId
+  }
+
   override fun refresh(refreshToken: String): McpRefreshResult {
     if (!AccessTokenFormat.isWellFormed(refreshToken, AccessTokenKind.MCP_REFRESH)) {
       return McpRefreshResult.Ended(null)

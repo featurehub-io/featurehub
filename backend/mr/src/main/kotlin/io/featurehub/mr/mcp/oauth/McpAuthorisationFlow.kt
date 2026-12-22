@@ -1,5 +1,6 @@
 package io.featurehub.mr.mcp.oauth
 
+import io.featurehub.mr.mcp.McpUrls
 import cd.connect.app.config.ConfigKey
 import cd.connect.app.config.DeclaredConfigResolver
 import io.featurehub.db.api.McpAccessMode
@@ -138,21 +139,23 @@ class McpAuthorisationFlow @Inject constructor(
   }
 
   /** someone has logged in for [pending]: show them what they are approving */
-  fun loggedIn(here: String, pending: McpPendingRequest, personId: UUID, provider: String, at: Instant): Response {
+  /** someone has logged in for [pending]: show them what they are approving. [issuer] goes on a refusal, as iss */
+  fun loggedIn(here: String, pending: McpPendingRequest, personId: UUID, provider: String, at: Instant,
+               issuer: String?): Response {
     if (!api.authenticated(pending.id, personId, provider, at)) {
       return McpPages.error(400, "This request has expired", "It took too long, or has already been used.")
     }
-    return consentPage(here, pending, personId)
+    return consentPage(here, pending, personId, issuer)
   }
 
-  fun consentPage(here: String, pending: McpPendingRequest, personId: UUID): Response {
+  fun consentPage(here: String, pending: McpPendingRequest, personId: UUID, issuer: String?): Response {
     val policy = sessions.policy(pending.organisationId)
     val ceiling = if (policy.allowsClient(pending.client.clientIdentifier)) {
       sessions.scopeCeiling(personId, pending.organisationId, policy)
     } else null
     if (ceiling == null) {
       log.info("mcp: {} may not connect {}", personId, pending.client.clientName)
-      return refuse(pending, null, "access_denied", "your organisation doesn't let you connect this AI assistant")
+      return refuse(pending, issuer, "access_denied", "your organisation doesn't let you connect this AI assistant")
     }
 
     val token = api.newConsentToken(pending.id)
@@ -211,6 +214,8 @@ class McpLoginContinuation @Inject constructor(
 
     // this page is at .../oauth/auth or .../saml/{id}/sso: the MCP pages are relative to it
     val here = if (oauth) "../mcp/oauth/" else "../../mcp/oauth/"
-    return flow.loggedIn(here, pending, person.id!!.id, login.provider, login.authenticatedAt ?: flow.clock.instant())
+    val issuer = login.serverBase?.let { McpUrls.issuer(McpUrls.base(it) { name -> headers.getHeaderString(name) }) }
+    return flow.loggedIn(here, pending, person.id!!.id, login.provider, login.authenticatedAt ?: flow.clock.instant(),
+      issuer)
   }
 }

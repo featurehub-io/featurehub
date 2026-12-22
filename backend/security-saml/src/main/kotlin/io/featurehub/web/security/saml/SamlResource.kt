@@ -15,6 +15,7 @@ import jakarta.ws.rs.core.Context
 import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
+import jakarta.ws.rs.core.UriInfo
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import com.onelogin.saml2.util.Util
@@ -119,6 +120,10 @@ class SamlResource @Inject constructor(
 
   var clock: Clock = Clock.systemUTC()
 
+  /** the request's URIs (a proxy, from Jersey), so what a login carries on can name this server */
+  @field:Context
+  var uriInfo: UriInfo? = null
+
   companion object {
     /** an assertion that doesn't say when it expires is remembered this long, to refuse a replay */
     val defaultAssertionLifetime: Duration = Duration.ofMinutes(10)
@@ -201,7 +206,7 @@ class SamlResource @Inject constructor(
         // waiting on a login; an unsolicited one is always an ordinary login
         if (inResponseTo != null && headers != null) {
           continuation.completed(loginKey(inResponseTo), VerifiedSsoLogin(email, name, registrationId,
-            samlSource.userMustExist, samlResponse.authnInstant()), headers)?.let { return it }
+            samlSource.userMustExist, samlResponse.authnInstant(), uriInfo?.baseUri), headers)?.let { return it }
         }
 
         return completionListener.successfulCompletion(

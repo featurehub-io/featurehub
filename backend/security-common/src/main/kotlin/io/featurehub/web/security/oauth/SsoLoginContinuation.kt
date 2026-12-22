@@ -2,10 +2,11 @@ package io.featurehub.web.security.oauth
 
 import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.core.Response
+import java.net.URI
 import java.time.Instant
 
 /** a login an identity provider has confirmed */
-data class VerifiedSsoLogin(
+data class VerifiedSsoLogin @JvmOverloads constructor(
   val email: String,
   val name: String?,
   /** the provider's code (an OAuth2 provider's name, or a SAML registration id) */
@@ -13,6 +14,8 @@ data class VerifiedSsoLogin(
   val userMustExist: Boolean,
   /** when the person actually authenticated at the provider, when it says (OIDC auth_time, SAML AuthnInstant) */
   val authenticatedAt: Instant?,
+  /** the base URI of the server the login came back to, so what carries on can name it */
+  val serverBase: URI? = null,
 )
 
 /**

@@ -306,6 +306,19 @@ class McpSessionSpec extends Base2Spec {
       stored(first.sessionId).revokeReason == 'REFRESH_REUSED'
   }
 
+  def "a refresh token, current or just replaced, names the client its session was made for"() {
+    given:
+      access('EVERYONE')
+      def ling = person('Ling')
+      groupWith(portfolio(), ling)
+      def first = api.create(connect(ling))
+      def second = (api.refresh(first.refreshToken) as McpRefreshResult.Refreshed).tokens
+    expect:
+      api.refreshClient(second.refreshToken) == 'https://claude.ai/oauth/mcp-client'
+      api.refreshClient(first.refreshToken) == 'https://claude.ai/oauth/mcp-client'
+      api.refreshClient('fhmr_unknown') == null
+  }
+
   def "two refreshes at once leave one working pair"() {
     given:
       access('EVERYONE')
