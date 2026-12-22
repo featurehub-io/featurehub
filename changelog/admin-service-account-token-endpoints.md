@@ -9,4 +9,5 @@ Service Account, or resetting its token, now also says when the token expires (`
 
 A Portfolio Admin can no longer create an Admin Service Account that isn't in one of their groups (`400`), or reset
 the token of one that is in no group (`403`). Its token would get whatever groups the account is put in later, so
-only a Super Admin can do these.
+only a Super Admin can do these. See "Portfolio Admins and Admin Service Accounts in no group" under 1.12.0 on the
+Breaking Changes page of the documentation.
