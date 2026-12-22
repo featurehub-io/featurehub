@@ -16,7 +16,10 @@ To run FeatureHub, see the documentation at **https://docs.featurehub.io**.
 Image `1.15` and later are multi-arch: `linux/amd64` and `linux/arm64`, so the image runs natively on Apple silicon
 and other arm64 machines.
 
-- Debian (`trixie`) with `git`, `curl`, `wget`, `unzip` and `lcov`
+- Debian (`trixie`), with all packages upgraded when the image is built, plus `git`, `curl`, `wget`, `unzip`, `zip`,
+  `xz-utils`, `file` and `lcov`
+- `brotli`, so the build can write `.br` copies of the web assets next to the `.gz` ones
+- git set to trust every directory, so it works on mounted sources that belong to another user
 - the **Flutter SDK** (pinned by the `FLUTTER_VERSION` build argument: `3.50.3` in image `1.15`) at `/opt/flutter`, with
   only web support enabled, the web artifacts precached, and analytics turned off
 - the Dart SDK bundled with Flutter, on the `PATH`
@@ -65,7 +68,10 @@ sh make-image.sh --push
 ```
 
 To upgrade Flutter, change `FLUTTER_VERSION` in the `Dockerfile`, bump `VERSION` in `make-image.sh`, and update the
-tag in `admin-frontend/build-frontend.sh`.
+tag in `admin-frontend/build-frontend.sh` and `pipeline/app-build-pipeline/cloudbuild.yaml` once it is pushed.
+Rebuild with a new tag regularly even without a Flutter change: the weekly image CVE scan reports the Debian fixes a
+rebuild would pick up. `make-image.sh` builds with `--pull --no-cache`, so a rebuild always reruns the package upgrade
+rather than reusing a cached layer from an earlier build.
 
 ## More information
 

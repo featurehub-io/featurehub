@@ -78,8 +78,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -87,9 +86,7 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
     delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
+    ...GlobalMaterialLocalizations.delegates,
   ];
 
   /// A list of this localizations delegate's supported locales.
@@ -1045,6 +1042,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Permissions'**
   String get permissions;
+
+  /// Tooltip of the button that expands an environment's row on the API Keys page
+  ///
+  /// In en, this message translates to:
+  /// **'Show details for {environment}'**
+  String apiKeysShowDetails(String environment);
+
+  /// Tooltip of the button that collapses an environment's row on the API Keys page
+  ///
+  /// In en, this message translates to:
+  /// **'Hide details for {environment}'**
+  String apiKeysHideDetails(String environment);
 
   /// Column header for client and server API keys
   ///
@@ -4237,6 +4246,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove percentage'**
   String get removePercentage;
+
+  /// Title of the message that covers the page when it is too old for the upgraded server
+  ///
+  /// In en, this message translates to:
+  /// **'FeatureHub has been upgraded'**
+  String get adminUiReloadTitle;
+
+  /// No description provided for @adminUiReloadMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Reload this page to keep working. Anything you haven\'t saved will be lost, so make a note of it first.'**
+  String get adminUiReloadMessage;
+
+  /// No description provided for @adminUiReloadButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Reload'**
+  String get adminUiReloadButton;
+
+  /// Title of the same message when the page has been reloaded and is still too old
+  ///
+  /// In en, this message translates to:
+  /// **'This page is still out of date'**
+  String get adminUiStillOldTitle;
+
+  /// No description provided for @adminUiStillOldMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'The upgrade may still be in progress. Try again in a few minutes. If this keeps happening, ask your administrator to upgrade the FeatureHub Admin UI.'**
+  String get adminUiStillOldMessage;
 }
 
 class _AppLocalizationsDelegate

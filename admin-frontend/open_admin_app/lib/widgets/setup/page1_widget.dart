@@ -9,7 +9,7 @@ import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/password_requirements_widget.dart';
 import 'package:open_admin_app/widgets/setup/setup_bloc.dart';
 import 'package:open_admin_app/widgets/user/signin/signin_provider_button.dart';
-import 'package:zxcvbn/zxcvbn.dart';
+import 'package:open_admin_app/utils/password_strength.dart';
 
 class SetupPage1Widget extends StatefulWidget {
   final SetupBloc bloc;
@@ -32,9 +32,6 @@ class _SetupPage1State extends State<SetupPage1Widget> {
   double? _passwordScore;
   Color _passwordStrengthColor = Colors.white;
 
-  /// Set when zxcvbn could not score the password at all - distinct from "scored as weak".
-  bool _passwordStrengthUnavailable = false;
-
   /// Populated when the server rejects a password this form accepted - the server is authoritative.
   List<PasswordPolicyRule>? _serverRejectedRules;
 
@@ -52,37 +49,32 @@ class _SetupPage1State extends State<SetupPage1Widget> {
     _pw1.addListener(setPasswordStrength);
   }
 
-  /// The strength meter is advisory only - what is actually enforced comes from the password
-  /// policy, which never touches zxcvbn. zxcvbn throws a RangeError on an empty password (it
-  /// unwinds its scoring table from index length-1) and has a history of similar failures on other
-  /// inputs, so any failure here hides the meter instead of taking the app down.
-  void setPasswordStrength() {
+  /// The strength meter is advisory only - what is actually enforced comes from the password policy, which never
+  /// touches zxcvbn.
+  Future<void> setPasswordStrength() async {
+    // the requirements checklist follows what is typed, without waiting for the score
+    setState(() {});
+    final password = _pw1.text;
     double? score;
     Color stateColor = Colors.white;
-    var unavailable = false;
 
-    if (_pw1.text.isNotEmpty) {
-      try {
-        final result = Zxcvbn().evaluate(_pw1.text);
-        score = result.score;
-        stateColor =
-            (result.score == null || result.score! < _passwordScoreThreshold)
-                ? Colors.red
-                : Colors.green;
-        if (result.score != null && result.score! < 2) {
-          stateColor = Colors.orange;
-        }
-      } catch (e) {
-        // Hide the meter rather than fall through to the null-score branch, which would label a
-        // password we simply could not evaluate as "weak".
-        unavailable = true;
+    if (password.isNotEmpty) {
+      score = await passwordStrength(password);
+      // the password may have changed, or the page gone, while zxcvbn loaded
+      if (!mounted || password != _pw1.text) {
+        return;
+      }
+      stateColor = (score == null || score < _passwordScoreThreshold)
+          ? Colors.red
+          : Colors.green;
+      if (score != null && score < 2) {
+        stateColor = Colors.orange;
       }
     }
 
     setState(() {
       _passwordScore = score;
       _passwordStrengthColor = stateColor;
-      _passwordStrengthUnavailable = unavailable;
     });
   }
 
@@ -225,12 +217,12 @@ class _SetupPage1State extends State<SetupPage1Widget> {
   }
 
   Widget _buildPasswordStrengthText(BuildContext context, AppLocalizations l10n) {
-    if (_passwordStrengthUnavailable ||
-        (_passwordScore == null && _pw1.text.isEmpty)) {
+    // nothing typed, or it couldn't be scored, which says nothing about the password
+    if (_passwordScore == null) {
       return const SizedBox.shrink();
     }
     String label;
-    if (_passwordScore == null || _passwordScore! < 1) {
+    if (_passwordScore! < 1) {
       label = l10n.passwordStrengthWeak;
     } else if (_passwordScore! < 2) {
       label = l10n.passwordStrengthBelowAverage;

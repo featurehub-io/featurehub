@@ -33,6 +33,10 @@ class AdminAppStaticHttpHandler constructor(private val offsetBaseUrl: String) :
     MimeType.add("wasm", "application/wasm")
     // the WebAssembly build's JavaScript support module: browsers refuse a module served as anything but JavaScript
     MimeType.add("mjs", "text/javascript")
+    // Grizzly doesn't know these, and would send them as text/plain
+    MimeType.add("json", "application/json")
+    MimeType.add("ttf", "font/ttf")
+    MimeType.add("otf", "font/otf")
 
     DeclaredConfigResolver.resolve(this)
 
@@ -165,8 +169,10 @@ class AdminAppStaticHttpHandler constructor(private val offsetBaseUrl: String) :
     var found = false
     val fileFolders = docRoots.array ?: return false
     var resource: File? = null
+    var root: File? = null
     for (i in fileFolders.indices) {
       val webDir = fileFolders[i]
+      root = webDir
       // local file
       resource = File(webDir, uri)
 
@@ -219,7 +225,24 @@ class AdminAppStaticHttpHandler constructor(private val offsetBaseUrl: String) :
     }
 
     response.setHeader("Cache-Control", restCacheControlHeader)
+    // content type must come from the original file name, sendFile won't override it once set
     pickupContentType(response, resource!!.path)
+
+    if (PrecompressedAssets.hasVariants(resource)) {
+      response.addHeader(Header.Vary, "Accept-Encoding")
+
+      val variant = if (response.response.isContentTypeSet)
+        PrecompressedAssets.select(resource, request.getHeader(Header.AcceptEncoding))
+          // the copy is another file, so it is checked for leading outside the folder as the original was
+          ?.takeIf { isWithin(root!!, it.file) } else null
+
+      if (variant != null) {
+        response.setHeader(Header.ContentEncoding, variant.encoding)
+        sendFile(response, variant.file)
+        return true
+      }
+    }
+
     addToFileCache(request, response, resource)
     sendFile(response, resource)
     return true

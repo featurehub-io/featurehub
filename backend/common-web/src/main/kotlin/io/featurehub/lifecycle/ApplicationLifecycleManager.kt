@@ -22,6 +22,10 @@ class ApplicationLifecycleManager {
     // read from request threads (health checks) while the lifecycle thread changes it
     @Volatile
     private var status: LifecycleStatus = LifecycleStatus.STARTING
+    // the last status listeners were told of. A listener can change the status while it is told of a change (the
+    // host, stopping on TERMINATING, has Jersey report TERMINATED), so this moves on before the listeners run.
+    @Volatile
+    private var announced: LifecycleStatus = LifecycleStatus.STARTING
     // listeners can register while a status change is being sent out
     private val stateChangeListeners: MutableList<Consumer<LifecycleTransition>> = CopyOnWriteArrayList()
     private val log: Logger = LoggerFactory.getLogger(ApplicationLifecycleManager::class.java)
@@ -43,7 +47,8 @@ class ApplicationLifecycleManager {
     fun updateStatus(newStatus: LifecycleStatus, appEvent: ApplicationEvent?) {
       log.debug("Setting status to {}", newStatus)
       savedAppEvent = appEvent ?: savedAppEvent
-      val trans = LifecycleTransition(status, newStatus, savedAppEvent)
+      val trans = LifecycleTransition(announced, newStatus, savedAppEvent)
+      announced = newStatus
       val listeners = stateChangeListeners.toList()
 
       listeners.forEach { s ->
@@ -59,7 +64,10 @@ class ApplicationLifecycleManager {
         }
       }
 
-      status = newStatus
+      // a listener announced a later status while this one was sent out: keep that one
+      if (announced == newStatus) {
+        status = newStatus
+      }
     }
 
     fun updateStatus(newStatus: LifecycleStatus) {

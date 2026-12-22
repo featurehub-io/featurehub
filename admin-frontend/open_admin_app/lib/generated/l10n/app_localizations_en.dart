@@ -539,6 +539,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get permissions => 'Permissions';
 
   @override
+  String apiKeysShowDetails(String environment) {
+    return 'Show details for $environment';
+  }
+
+  @override
+  String apiKeysHideDetails(String environment) {
+    return 'Hide details for $environment';
+  }
+
+  @override
   String get clientServerApiKeys => 'Client & Server API Keys';
 
   @override
@@ -2365,4 +2375,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get removePercentage => 'Remove percentage';
+
+  @override
+  String get adminUiReloadTitle => 'FeatureHub has been upgraded';
+
+  @override
+  String get adminUiReloadMessage =>
+      'Reload this page to keep working. Anything you haven\'t saved will be lost, so make a note of it first.';
+
+  @override
+  String get adminUiReloadButton => 'Reload';
+
+  @override
+  String get adminUiStillOldTitle => 'This page is still out of date';
+
+  @override
+  String get adminUiStillOldMessage =>
+      'The upgrade may still be in progress. Try again in a few minutes. If this keeps happening, ask your administrator to upgrade the FeatureHub Admin UI.';
 }

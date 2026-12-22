@@ -9,7 +9,7 @@ import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/password_requirements_widget.dart';
 import 'package:open_admin_app/widgets/user/register/register_url_bloc.dart';
 import 'package:openapi_dart_common/openapi.dart';
-import 'package:zxcvbn/zxcvbn.dart';
+import 'package:open_admin_app/utils/password_strength.dart';
 
 class RegisterURLRoute extends StatefulWidget {
   final String token;
@@ -190,44 +190,41 @@ class RegisterURLState extends State<RegisterURLRoute> {
     );
   }
 
-  /// The strength meter is advisory only - what is actually enforced comes from the password
-  /// policy, which never touches zxcvbn. zxcvbn throws a RangeError on an empty password (it
-  /// unwinds its scoring table from index length-1) and has a history of similar failures on other
-  /// inputs, so any failure here hides the meter instead of taking the app down.
-  ///
-  /// setState runs either way, so the requirements checklist re-renders as the field changes.
-  void setPasswordStrength(AppLocalizations l10n) {
-    Text strength = const Text('');
+  /// The strength meter is advisory only - what is actually enforced comes from the password policy, which never
+  /// touches zxcvbn.
+  Future<void> setPasswordStrength(AppLocalizations l10n) async {
+    // the requirements checklist follows what is typed, without waiting for the score
+    setState(() {});
+    final password = _pw1.text;
+    final score = await passwordStrength(password);
+    // the password may have changed, or the page gone, while zxcvbn loaded
+    if (!mounted || password != _pw1.text) {
+      return;
+    }
+    if (score == null) {
+      // it couldn't be scored, which says nothing about the password
+      setState(() => _passwordStrength = const Text(''));
+      return;
+    }
+    var state = l10n.passwordStrengthWeak;
+    if (score == 1) {
+      state = l10n.passwordStrengthBelowAverage;
+    } else if (score == 2) {
+      state = l10n.passwordStrengthGood;
+    } else if (score >= 3) {
+      // zxcvbn scores 0 to 4: 4 is as strong as it gets
+      state = l10n.passwordStrengthStrong;
+    }
+    Color stateColor =
+        score < _passwordScoreThreshold ? Colors.red : Colors.green;
 
-    if (_pw1.text.isNotEmpty) {
-      try {
-        final result = Zxcvbn().evaluate(_pw1.text);
-
-        var state = l10n.passwordStrengthWeak;
-        if (result.score == 1) {
-          state = l10n.passwordStrengthBelowAverage;
-        } else if (result.score == 2) {
-          state = l10n.passwordStrengthGood;
-        } else if (result.score == 3) {
-          state = l10n.passwordStrengthStrong;
-        }
-        Color stateColor =
-            (result.score == null || result.score! < _passwordScoreThreshold)
-                ? Colors.red
-                : Colors.green;
-
-        if (result.score == 1) {
-          stateColor = Colors.orange;
-        }
-
-        strength = Text(state, style: TextStyle(color: stateColor));
-      } catch (e) {
-        // Leave the meter hidden - the enforced rules are shown by the requirements checklist.
-      }
+    if (score == 1) {
+      stateColor = Colors.orange;
     }
 
+    final stateText = Text(state, style: TextStyle(color: stateColor));
     setState(() {
-      _passwordStrength = strength;
+      _passwordStrength = stateText;
     });
   }
 }

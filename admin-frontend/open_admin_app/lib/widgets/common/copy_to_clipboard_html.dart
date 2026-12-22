@@ -65,19 +65,46 @@ class FHCopyToClipboard extends StatelessWidget {
     super.key,
     required this.tooltipMessage,
     required this.copyString,
+    this.tooltipExtra,
   });
 
   final String tooltipMessage;
   final String copyString;
 
+  /// shown in the tooltip under [tooltipMessage]
+  final Widget? tooltipExtra;
+
   @override
   Widget build(BuildContext context) {
-    return FHIconButton(
+    final button = FHIconButton(
       icon: const Icon(Icons.content_copy),
-      tooltip: tooltipMessage,
+      tooltip: tooltipExtra == null ? tooltipMessage : null,
       onPressed: () async {
         await Clipboard.setData(ClipboardData(text: copyString));
       },
+    );
+
+    if (tooltipExtra == null) {
+      return button;
+    }
+
+    // a WidgetSpan's plain text is only a placeholder character, so the tooltip's own semantics would lose the
+    // message: the button carries it for screen readers instead, merged into the button's own node so that it
+    // can't be folded into a surrounding one
+    return Tooltip(
+      excludeFromSemantics: true,
+      richMessage: WidgetSpan(
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+            Text(tooltipMessage,
+                style: TextStyle(
+                    color: Theme.of(context).colorScheme.onInverseSurface)),
+            tooltipExtra!
+          ])),
+      child: MergeSemantics(
+          child: Semantics(tooltip: tooltipMessage, child: button)),
     );
   }
 }

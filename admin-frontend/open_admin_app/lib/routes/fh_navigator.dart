@@ -99,7 +99,6 @@ class FHRouteDelegate extends RouterDelegate<FHRoutePath>
         child: wrapWidget ? RouteWrapperWidget(child: child) : child);
   }
 
-  @override
   FHRouteDelegate(this.bloc)
       : _navigatorKey = GlobalKey<NavigatorState>(),
         _path = FHRoutePath('/') {

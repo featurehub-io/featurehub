@@ -48,7 +48,7 @@ class CorsFilterSpec extends Specification {
       filter.filter(request, response)
     then:
       headers.get("Access-Control-Allow-Origin") == ["*"]
-      headers.get("Access-Control-Expose-Headers") == ["etag,cache-control,retry-after"]
+      headers.get("Access-Control-Expose-Headers") == ["etag,cache-control,retry-after,x-fh-admin-ui-minimum"]
     and: "no preflight-only headers"
       !headers.containsKey("Access-Control-Allow-Methods")
       !headers.containsKey("Access-Control-Allow-Headers")
@@ -87,7 +87,7 @@ class CorsFilterSpec extends Specification {
       filter.filter(request, response)
     then:
       headers.get("Access-Control-Allow-Origin") == ["*"]
-      headers.get("Access-Control-Expose-Headers") == ["etag,cache-control,retry-after"]
+      headers.get("Access-Control-Expose-Headers") == ["etag,cache-control,retry-after,x-fh-admin-ui-minimum"]
       headers.get("Access-Control-Max-Age") == ["86400"]
       headers.get("Access-Control-Allow-Methods") == ["GET, POST, PUT, DELETE, OPTIONS, HEAD"]
       headers.getFirst("Access-Control-Allow-Headers").toString().contains("etag")

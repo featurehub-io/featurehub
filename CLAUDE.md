@@ -187,6 +187,26 @@ Published API versions live in `infra/api-bucket/files/` for external consumers 
 - **Dart API client** in `admin-frontend/app_mr_layer/` (generated from MR OpenAPI spec)
 - Uses `rxdart`, `bloc_provider` for state management
 - Depends on `mrapi` (the app_mr_layer package) for all backend communication
+- If a change makes Admin UI pages that are already open unsafe to use (for example, they would save an object back
+  without a new field), raise the Admin UI level so they reload: see `docs/machine-usage/admin-ui-reload.md`
+
+#### Code the SaaS front end must not contain
+
+The SaaS admin app (`front_end/admin_app` in its own repository) is built from this package, so everything here ends up
+in the SaaS build unless it is left out. Code the SaaS front end must not contain (today: anything that sets or changes
+a password: invitation registration, first-run setup, the local sign-in and its password reset, and the edit-user
+password reset) is always left out at compile time with the constant `saasBuild` from `lib/config/build_flavour.dart`,
+which the SaaS build sets with `--dart-define=featurehub.saas=true`:
+
+- Guard the place that makes the code reachable (the route definition, the button, the widget factory method) with
+  `if (!saasBuild)`, `!saasBuild && ...` or `saasBuild ? throw UnsupportedError(...) : ...`. Because the condition is
+  a constant, dart2js drops the guarded code and everything only it reaches; a runtime check (such as
+  `identityProviders.hasLocal`) or a SaaS override of a `WidgetCreator`/`RouteCreator` method does not, since the
+  open-source implementation stays reachable.
+- Use this one flag for everything the SaaS build leaves out, never a second one, and extend the comment on
+  `saasBuild` with what else it now excludes.
+- Check it worked: build the SaaS app with `--dump-info` and confirm the excluded classes (and any packages only they
+  use) no longer appear in `build/web/main.dart.js.info.json`.
 
 ### E2E Tests (adks/e2e-sdk)
 
