@@ -43,9 +43,10 @@ class ComplexUpdateMigrations : ContainerLifecycleListener {
    * on starting, as it does when a job fails.
    */
   fun runOnEveryStart(db: Database, afterJob: String, task: Runnable) {
-    if (!QDbAfterMigrationJob().jobName.eq(afterJob).completed.isTrue.exists()) return
-
     try {
+      // inside the try: if the database can't even say whether the job is done, the server still goes on starting
+      if (!QDbAfterMigrationJob(db).jobName.eq(afterJob).completed.isTrue.exists()) return
+
       db.beginTransaction().use { tx ->
         task.run()
         tx.commit()
