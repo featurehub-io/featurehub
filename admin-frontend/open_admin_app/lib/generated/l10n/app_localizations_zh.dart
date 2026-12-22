@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1921,7 +1920,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get strategyAttrValUnsafeRegex =>
-      '此正则表达式可能需要很长时间才能完成检查，这会拖慢所有使用该功能的应用（例如 (a+)+ 这样的重复分组，或 (a|aa)+ 这样的选择分支）。请简化它，并保持在 1000 个字符以内。';
+      '此正则表达式在 FeatureHub 用于检查的 (Java) 语法中无效，或可能需要很长时间才能完成检查，这会拖慢所有使用该功能的应用（例如 (a+)+ 这样的重复分组，或 (a|aa)+ 这样的选择分支）。请简化它，并保持在 1000 个字符以内。';
 
   @override
   String get strategySavedInvalid => '此策略保存时包含的规则已不再有效（见下文）。在修复这些规则之前，无法更新此策略。';
