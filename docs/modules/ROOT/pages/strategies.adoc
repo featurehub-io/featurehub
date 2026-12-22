@@ -107,12 +107,18 @@ NOTE: if you do not set the value in the _user context_ in the SDK, and the rule
 
 A `regex` condition is checked by the SDK in every application that uses the feature, each time it evaluates the
 feature for a user. A regular expression that can take a very long time on some input would slow those applications
-down, so FeatureHub refuses one when the rule is saved if:
+down, so FeatureHub refuses one when the rule is saved, in a feature value or in an application or portfolio
+strategy, if:
 
 - it is longer than 1000 characters, or isn't a valid regular expression;
+- it counts a repetition above 1000, such as `a{5000}`;
 - it repeats a group that contains something already repeated without limit, such as `(a+)+` or `(\w*)*`;
-- it repeats a group whose alternatives can start the same way, such as `(a|aa)+` or `(.|x)*`;
+- it repeats a group whose alternatives can start with the same character, such as `(a|aa)+`, `(a|[ab])+` or
+  `(.|x)*`;
 - it takes too long to check a few test strings made from its own characters.
+
+These checks are a safeguard, not a guarantee: they refuse the forms known to be slow, but a slow pattern can still
+get past them, so keep patterns simple.
 
 Most patterns are unaffected: `^[a-z0-9.]+@example\.com$`, `(red|green|blue)` and `^(abc)+$` are all fine. If a
 pattern is refused, rewrite it so each part of the text can only be matched one way, for example `a+` instead of

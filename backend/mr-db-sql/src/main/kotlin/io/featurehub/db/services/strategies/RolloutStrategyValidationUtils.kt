@@ -166,10 +166,7 @@ class RolloutStrategyValidationUtils : RolloutStrategyValidator {
 
           // every SDK runs a regular expression against each user's attributes, so one that can take exponential
           // time is refused. A rule saved before this check, with the same values, is left alone, as above.
-          if (attr.conditional == RolloutStrategyAttributeConditional.REGEX &&
-            !conditionalNeverMatches(attr.type, attr.conditional) &&
-            attr.values?.any { v -> v != null && RegexSafety.check(v.toString()) != null &&
-              !(saved?.conditional == attr.conditional && saved.values?.any { it?.toString() == v.toString() } == true) } == true) {
+          if (unsafeRegex(attr, if (saved?.conditional == attr.conditional) values(saved) else setOf())) {
             failures.add(
               RolloutStrategyViolation().violation(RolloutStrategyViolationType.ATTR_VAL_UNSAFE_REGEX).id(attr.id), rs
             )
@@ -272,6 +269,32 @@ class RolloutStrategyValidationUtils : RolloutStrategyValidator {
         RolloutStrategyAttributeConditional.LESS, RolloutStrategyAttributeConditional.LESS_EQUALS
       ),
     )
+
+    /**
+     * Whether [attr] is a regular expression rule with a pattern [RegexSafety] refuses, other than one of [saved]: the
+     * patterns the rule already had, which keep working. [saved] is looked at first, as it is cheaper than the check.
+     */
+    @JvmStatic
+    fun unsafeRegex(attr: RolloutStrategyAttribute, saved: Set<String>): Boolean =
+      attr.conditional == RolloutStrategyAttributeConditional.REGEX &&
+        !conditionalNeverMatches(attr.type, attr.conditional) &&
+        attr.values?.any { v -> v != null && v.toString() !in saved && RegexSafety.check(v.toString()) != null } == true
+
+    /**
+     * The ids of an application or portfolio strategy's rules that have a pattern [RegexSafety] refuses. A pattern any
+     * of its [saved] regular expression rules already has is left alone, so a strategy saved before the check can still
+     * be updated.
+     */
+    @JvmStatic
+    fun unsafeRegexRules(attributes: List<RolloutStrategyAttribute>?, saved: List<RolloutStrategyAttribute>?): List<String> {
+      val savedPatterns = (saved ?: listOf())
+        .filter { it.conditional == RolloutStrategyAttributeConditional.REGEX }
+        .flatMap { values(it) }.toSet()
+      return (attributes ?: listOf()).filter { unsafeRegex(it, savedPatterns) }.map { it.id ?: it.fieldName ?: "" }
+    }
+
+    private fun values(attr: RolloutStrategyAttribute): Set<String> =
+      (attr.values ?: listOf()).mapNotNull { it?.toString() }.toSet()
 
     @JvmStatic
     fun conditionalNeverMatches(
