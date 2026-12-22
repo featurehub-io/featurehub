@@ -6,6 +6,7 @@ import io.featurehub.db.api.McpClientInfo
 import io.featurehub.db.api.McpEndReason
 import io.featurehub.db.api.McpRefreshResult
 import io.featurehub.db.api.McpScopes
+import io.featurehub.db.api.McpPolicy
 import io.featurehub.db.api.McpSessionApi
 import io.featurehub.db.api.McpSessionCheck
 import io.featurehub.db.api.NewMcpSession
@@ -15,6 +16,8 @@ import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbSystemConfig
 import io.featurehub.db.model.query.QDbMcpAccessGroup
 import io.featurehub.db.model.query.QDbMcpSession
+import io.featurehub.db.model.DbMcpAuthCode
+import io.featurehub.db.model.query.QDbMcpAuthCode
 import io.featurehub.db.model.query.QDbOrganization
 import io.featurehub.db.model.DbOrganization
 import io.featurehub.db.model.query.QDbSystemConfig
@@ -304,6 +307,129 @@ class McpSessionSpec extends Base2Spec {
       (api.check(second.accessToken, null) as McpSessionCheck.Refused).reason == McpEndReason.REVOKED
       (api.refresh(second.refreshToken) as McpRefreshResult.Ended).reason == McpEndReason.REVOKED
       stored(first.sessionId).revokeReason == 'REFRESH_REUSED'
+  }
+
+  def "any refresh token used before, however long ago, ends the session when it comes back"() {
+    given:
+      access('EVERYONE')
+      def ling = person('Ling')
+      groupWith(portfolio(), ling)
+      def first = api.create(connect(ling))
+    when: "someone with a copy of the first refresh token refreshes twice"
+      def second = (api.refresh(first.refreshToken) as McpRefreshResult.Refreshed).tokens
+      def third = (api.refresh(second.refreshToken) as McpRefreshResult.Refreshed).tokens
+      clock.move(Duration.ofSeconds(61))
+    and: "the real client comes back with the first one"
+      def replay = api.refresh(first.refreshToken)
+    then:
+      (replay as McpRefreshResult.Ended).reason == McpEndReason.REFRESH_REUSED
+      (api.refresh(third.refreshToken) as McpRefreshResult.Ended).reason == McpEndReason.REVOKED
+      stored(first.sessionId).revokeReason == 'REFRESH_REUSED'
+  }
+
+  def "a refresh of a session revoked while it was refreshing says so, rather than to keep the tokens"() {
+    given:
+      access('EVERYONE')
+      def ling = person('Ling')
+      groupWith(portfolio(), ling)
+      // ends the session between the refresh's read and its update, as an admin could
+      def racing = new McpSessionSqlApi(convertUtils) {
+        UUID toEnd
+        @Override
+        McpPolicy policy(UUID organisationId) {
+          if (toEnd != null) endNow(toEnd)
+          return super.policy(organisationId)
+        }
+      }
+      racing.clock = clock
+      racing.policyCacheSeconds = 0
+      def first = racing.create(connect(ling))
+      racing.toEnd = first.sessionId
+    when:
+      def result = racing.refresh(first.refreshToken)
+    then:
+      (result as McpRefreshResult.Ended).reason == McpEndReason.REVOKED
+  }
+
+  @CompileStatic
+  static void endNow(UUID sessionId) {
+    new QDbMcpSession().id.eq(sessionId).whenRevoked.isNull().asUpdate()
+      .set('whenRevoked', Instant.now()).set('revokeReason', 'REVOKED').update()
+  }
+
+  def "someone who must choose a new password, or isn't a person, can't connect, and a connection records the epochs"() {
+    given:
+      access('EVERYONE')
+      def ling = person('Ling')
+      def orm = person('Orm')
+      def sa = person('Abu Chicken Kwong')
+      groupWith(portfolio(), ling, orm, sa)
+      orm.passwordRequiresReset = true
+      db.save(orm)
+      sa.personType = PersonType.SERVICEACCOUNT
+      db.save(sa)
+      def organisation = db.find(DbOrganization, org.id)
+      organisation.revocationEpoch = 7
+      db.save(organisation)
+      commit()
+    when:
+      api.create(connect(orm))
+    then:
+      thrown(McpSessionApi.NoAccessException)
+    when:
+      api.create(connect(sa))
+    then:
+      thrown(McpSessionApi.NoAccessException)
+    when:
+      def lings = api.create(connect(ling))
+    then:
+      stored(lings.sessionId).orgEpoch == 7
+    cleanup:
+      resetEpoch(org.id)
+  }
+
+  @CompileStatic
+  static void resetEpoch(UUID orgId) {
+    new QDbOrganization().id.eq(orgId).asUpdate().set('revocationEpoch', 0L).update()
+  }
+
+  DbMcpAuthCode unredeemedCode(DbPerson who) {
+    def code = new DbMcpAuthCode()
+    code.codeHash = UUID.randomUUID().toString().replace('-', '')
+    code.person = who
+    code.organization = db.find(DbOrganization, org.id)
+    code.clientId = 'https://claude.ai/oauth/mcp-client'
+    code.clientName = 'Claude'
+    code.redirectHost = 'claude.ai'
+    code.redirectVerified = true
+    code.redirectUri = 'https://claude.ai/api/mcp/auth_callback'
+    code.codeChallenge = 'always-wonder'
+    code.scopes = McpScopes.FULL
+    code.loginProvider = 'local'
+    code.whenAuthenticated = clock.instant()
+    code.whenExpires = clock.instant().plusSeconds(60)
+    db.save(code)
+    return code
+  }
+
+  @CompileStatic
+  static boolean codeExists(String hash) {
+    return new QDbMcpAuthCode().codeHash.eq(hash).exists()
+  }
+
+  def "a code from a login before a password reset, or before being archived, can't be exchanged afterwards"() {
+    given:
+      def ling = person('Ling')
+      def orm = person('Orm')
+      def lings = unredeemedCode(ling)
+      def orms = unredeemedCode(orm)
+      commit()
+    when:
+      new AuthenticationSqlApi(convertUtils).resetPassword(ling.id, 'keep-silent-1', superuser, false)
+      archiveStrategy.archivePerson(orm)
+    then:
+      !codeExists(lings.codeHash)
+      !codeExists(orms.codeHash)
   }
 
   def "two refreshes at once leave one working pair"() {

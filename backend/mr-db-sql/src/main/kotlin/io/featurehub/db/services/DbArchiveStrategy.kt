@@ -13,6 +13,7 @@ import io.featurehub.db.model.DbPortfolio
 import io.featurehub.db.model.DbServiceAccount
 import io.featurehub.db.model.query.QDbEnvironment
 import io.featurehub.db.api.McpEndReason
+import io.featurehub.db.model.query.QDbMcpAuthCode
 import io.featurehub.db.model.query.QDbMcpSession
 import io.featurehub.db.model.query.QDbPersonalAccessToken
 import io.featurehub.db.services.ArchiveStrategy.Companion.isoDate
@@ -145,6 +146,8 @@ class DbArchiveStrategy @Inject constructor(private val cacheSource: CacheSource
       .set("whenRevoked", now)
       .set("revokeReason", McpEndReason.USER_DISABLED.name)
       .update()
+    // and a code from a login before now can't be exchanged for a new one
+    QDbMcpAuthCode().person.id.eq(person.id).whenRedeemed.isNull.delete()
   }
 
   @Transactional

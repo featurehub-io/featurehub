@@ -22,6 +22,7 @@ import io.featurehub.db.api.tokens.AccessTokenFormat
 import io.featurehub.db.api.tokens.AccessTokenKind
 import io.featurehub.db.model.DbGroup
 import io.featurehub.db.model.DbMcpAccessGroup
+import io.featurehub.db.model.DbMcpRetiredRefresh
 import io.featurehub.db.model.DbMcpSession
 import io.featurehub.db.model.DbOrganization
 import io.featurehub.db.model.DbPerson
@@ -30,6 +31,8 @@ import io.featurehub.db.model.query.QDbGroupMember
 import io.featurehub.db.model.query.QDbMcpAccessGroup
 import io.featurehub.db.model.query.QDbMcpAuthCode
 import io.featurehub.db.model.query.QDbMcpPendingRequest
+import io.featurehub.db.model.query.QDbMcpRetiredRefresh
+import io.featurehub.db.model.query.QDbOrganization
 import io.featurehub.db.model.query.QDbMcpSession
 import io.featurehub.db.model.query.QDbPerson
 import io.featurehub.db.model.query.QDbSystemConfig
@@ -229,21 +232,55 @@ open class McpSessionSqlApi @Inject constructor(
     val ceiling = scopeCeiling(session.personId, session.organisationId, policy)
       ?: throw McpSessionApi.NoAccessException("your organisation hasn't enabled AI assistant access for you")
 
-    val person = QDbPerson().id.eq(session.personId).whenArchived.isNull.findOne()
-      ?: throw McpSessionApi.NoAccessException("this person can no longer use FeatureHub")
-    val organisation = DbOrganization().apply { id = session.organisationId }
-
-    val now = clock.instant()
     val scope = McpScopes.min(McpScopes.parse(session.scope), ceiling)
     val accessToken = AccessTokenFormat.generate(AccessTokenKind.MCP)
     val refreshToken = AccessTokenFormat.generate(AccessTokenKind.MCP_REFRESH)
+
+    val db = insertLocked(session.personId, session.organisationId) { person, orgEpoch, now ->
+      sessionOf(session, person, orgEpoch, now, scope, accessToken, refreshToken, policy)
+    }
+
+    log.info("mcp: {} connected {} ({}), scope {}", session.personId, db.clientName,
+      db.clientIdentifier ?: "unverified", scope)
+
+    return IssuedMcpTokens(db.id, accessToken, refreshToken, db.accessExpiresAt, scope)
+  }
+
+  /**
+   * Inserts the session made by [make] with the person's row locked, then the organisation's (the order a token's
+   * create takes them in). A password reset or archive holds the person's lock while it ends their sessions, so a
+   * session made from a login before the reset either is ended by it or is refused here. The epochs are read under the
+   * same locks, so a revocation by epoch either sees this session or this session has the new epoch.
+   */
+  @Transactional
+  protected open fun insertLocked(
+    personId: UUID, organisationId: UUID, make: (DbPerson, Long, Instant) -> DbMcpSession
+  ): DbMcpSession {
+    val person = QDbPerson().id.eq(personId).whenArchived.isNull.personType.eq(PersonType.PERSON).forUpdate().findOne()
+      ?: throw McpSessionApi.NoAccessException("this person can no longer use FeatureHub")
+    if (person.isPasswordRequiresReset) {
+      throw McpSessionApi.NoAccessException("this person must choose a new password before connecting an AI assistant")
+    }
+    val orgEpoch = QDbOrganization().select(QDbOrganization.Alias.revocationEpoch).id.eq(organisationId).forUpdate()
+      .findSingleAttribute<Long>() ?: 0L
+
+    // the time once both locks are held, as waiting for either may have taken a while
+    val session = make(person, orgEpoch, clock.instant())
+    session.insert()
+    return session
+  }
+
+  private fun sessionOf(
+    session: NewMcpSession, person: DbPerson, orgEpoch: Long, now: Instant, scope: String,
+    accessToken: String, refreshToken: String, policy: McpPolicy
+  ): DbMcpSession {
     val hardExpiry = now.plus(policy.maxSessionTtl)
     val accessExpiry = earliest(now.plus(policy.accessTokenTtl), hardExpiry)
 
-    val db = DbMcpSession().apply {
+    return DbMcpSession().apply {
       id = UUID.randomUUID()
       this.person = person
-      organization = organisation
+      organization = DbOrganization().apply { id = session.organisationId }
       clientId = session.client.clientId.take(2000)
       clientName = session.client.clientName.take(200)
       clientIdentifier = session.client.clientIdentifier?.take(2000)
@@ -257,22 +294,15 @@ open class McpSessionSqlApi @Inject constructor(
       refreshTokenHash = AccessTokenFormat.hash(refreshToken)
       hardExpiresAt = hardExpiry
       whenCreated = now
+      this.orgEpoch = orgEpoch
       memberEpoch = person.revocationEpoch
     }
-    insert(db)
-
-    log.info("mcp: {} connected {} ({}), scope {}", session.personId, db.clientName,
-      db.clientIdentifier ?: "unverified", scope)
-
-    return IssuedMcpTokens(db.id, accessToken, refreshToken, accessExpiry, scope)
-  }
-
-  @Transactional
-  protected open fun insert(session: DbMcpSession) {
-    session.insert()
   }
 
   private fun earliest(a: Instant, b: Instant) = if (a.isBefore(b)) a else b
+
+  private fun endReason(reason: String?): McpEndReason =
+    reason?.let { r -> McpEndReason.entries.firstOrNull { it.name == r } } ?: McpEndReason.REVOKED
 
   override fun check(accessToken: String, ipAddress: String?): McpSessionCheck = check(accessToken, ipAddress, null)
 
@@ -370,8 +400,15 @@ open class McpSessionSqlApi @Inject constructor(
       .update()
 
     if (updated != 1) {
+      // revoked between the read and the update, or refreshed by another request meanwhile
+      val ended = QDbMcpSession().setPersistenceContextScope(PersistenceContextScope.QUERY)
+        .select(QDbMcpSession.Alias.whenRevoked, QDbMcpSession.Alias.revokeReason).id.eq(session.id).findOne()
+      if (ended?.whenRevoked != null) return McpRefreshResult.Ended(endReason(ended.revokeReason))
       return McpRefreshResult.AlreadyRefreshed
     }
+
+    // every refresh token the session has used is remembered, so any of them used again ends it (replayedRefresh)
+    DbMcpRetiredRefresh(hash, session.id, now).insert()
 
     return McpRefreshResult.Refreshed(IssuedMcpTokens(session.id, accessToken, newRefresh, accessExpiry, scope))
   }
@@ -381,12 +418,16 @@ open class McpSessionSqlApi @Inject constructor(
    * than that, a copy of it is being used, so neither copy may go on: the session ends.
    */
   private fun replayedRefresh(hash: String, now: Instant): McpRefreshResult {
-    val session = QDbMcpSession().previousRefreshHash.eq(hash).findOne() ?: return McpRefreshResult.Ended(null)
+    // the one just replaced may be the client racing itself; any older one is a copy
+    val session = QDbMcpSession().previousRefreshHash.eq(hash).findOne()
+      ?: QDbMcpRetiredRefresh().select(QDbMcpRetiredRefresh.Alias.sessionId).refreshHash.eq(hash)
+        .findSingleAttribute<UUID>()?.let { QDbMcpSession().id.eq(it).findOne() }
+      ?: return McpRefreshResult.Ended(null)
 
     if (session.whenRevoked != null) return McpRefreshResult.Ended(McpEndReason.REVOKED)
 
     val until = session.previousRefreshUntil
-    if (until != null && until.isAfter(now)) {
+    if (session.previousRefreshHash == hash && until != null && until.isAfter(now)) {
       return McpRefreshResult.AlreadyRefreshed
     }
 
@@ -559,9 +600,10 @@ open class McpSessionSqlApi @Inject constructor(
       .findList()
       .map { it.id }
 
-    // the codes that made them go first
+    // the codes that made them, and the refresh tokens they used, go first
     if (ids.isNotEmpty()) {
       QDbMcpAuthCode().sessionId.`in`(ids).delete()
+      QDbMcpRetiredRefresh().sessionId.`in`(ids).delete()
       QDbMcpSession().id.`in`(ids).delete()
     }
 
