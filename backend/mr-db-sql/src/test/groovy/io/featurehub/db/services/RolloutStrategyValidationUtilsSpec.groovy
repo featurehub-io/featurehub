@@ -350,7 +350,11 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   // alternatives that start differently but can match the same character
                   '^foo(a|[ab])+$', '^(\\d|[0-9a-f])+$', '^([a-c]|b)+$', '(?i)^(K|kwong)+$',
                   // matching work the probes can't see, as it reads no characters
-                  '(?:){1000000000}', '(?:){1001}', 'a{0,5000}']
+                  '(?:){1000000000}', '(?:){1001}', 'a{0,5000}',
+                  // comments mode can hide what is repeated, so it is refused
+                  '(?x)^(\\x41+#\n)+$', '(?x)^(\\x41+#)\n)+$', '(?ix)^ling$', '(?x:orm)',
+                  // something repeated that nothing ends before the group starts again
+                  '((a|aa))+$', '(\\.?\\w+)*$', '(a+b?)+$', '(\\w+\\w)+$', '(\\w+(\\.|))+$', '(\\w+\\b)+$']
   }
 
   def "an ordinary regular expression is accepted: #pattern"() {
@@ -363,12 +367,19 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
       pattern << ['^ling.*kwong$', '^[a-z0-9._%+-]+@omuandco\\.example$', '(chago|fiona|uni)', '^\\d{3}-\\d{4}$',
                   '[+*]+', '\\(a+\\)+', 'khon (kaen)?', '^(isaan)+$', 'a{2}b{1,3}', '(?i)^orm(korn)?\\b',
                   '^(cat|dog)+$', '((chago)|(fiona))+', '(?:juad|tofu)*', '(?<name>ling)+',
-                  '^(\\d|[a-z])+$', '^([a-c]|[x-z])+$', '^((?:orm)|(?:kornaphat))+$', 'a{1000}', '^\\d{1,1000}$']
+                  '^(\\d|[a-z])+$', '^([a-c]|[x-z])+$', '^((?:orm)|(?:kornaphat))+$', 'a{1000}', '^\\d{1,1000}$',
+                  // quoted text is literal, so it repeats nothing
+                  '\\Q{1001}\\E', '\\Q(a+)+\\E', '(?-x)^ling$',
+                  // what must be there between the repetitions ends what is repeated inside
+                  '^\\w+(\\.\\w+)*@omuandco\\.example$', '^[a-z]+(-[a-z]+)*$', '([a-z0-9-]+\\.)+[a-z]{2,}',
+                  '^(ling\\d+,)+$', '^\\x6b+(\\x2e\\x6b+)*$',
+                  // what can't be backtracked into
+                  '(?>a+)+$', '(a++)+$', '^[a-z]++(-[a-z]++)*$']
   }
 
   def "dates and date-times are checked too, as they match regular expressions as strings"() {
     given:
-      def fv = [kwongStrategy(type, RolloutStrategyAttributeConditional.REGEX, ['^(2026-)+$'.replace('2026-', '\\d+-')])]
+      def fv = [kwongStrategy(type, RolloutStrategyAttributeConditional.REGEX, ['^(\\d+-?)+$'])]
     expect:
       (validator.validateStrategies(FeatureValueType.BOOLEAN, fv, []).customStrategyViolations[fv[0]] ?: [])
         .any { it.violation == RolloutStrategyViolationType.ATTR_VAL_UNSAFE_REGEX }

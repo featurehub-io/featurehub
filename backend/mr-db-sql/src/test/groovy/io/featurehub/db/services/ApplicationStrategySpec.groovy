@@ -56,6 +56,7 @@ class ApplicationStrategySpec extends Base3Spec {
       list.items[0].strategy.name == "phred22"
   }
 
+  /** an id saving keeps is at most 4 characters */
   private static RolloutStrategyAttribute regexRule(String id, List<String> patterns) {
     new RolloutStrategyAttribute().id(id).type(RolloutStrategyFieldType.STRING).fieldName('city')
       .conditional(RolloutStrategyAttributeConditional.REGEX).values(patterns)
@@ -64,7 +65,7 @@ class ApplicationStrategySpec extends Base3Spec {
   def "an application strategy with an unsafe regular expression is refused when created"() {
     when:
       appStrategyApi.createStrategy(app1.id, new CreateApplicationRolloutStrategy().name(ranName()).disabled(false)
-        .attributes([regexRule('isaan', ['^khon kaen$']), regexRule('kwong', ['^(a+)+$'])]), superuser, Opts.empty())
+        .attributes([regexRule('uni', ['^khon kaen$']), regexRule('ling', ['^(a+)+$'])]), superuser, Opts.empty())
     then:
       def e = thrown(RolloutStrategyValidator.UnsafeRegexException)
       e.attributeIds.size() == 1 // the rule's id, which saving gives it
@@ -73,18 +74,25 @@ class ApplicationStrategySpec extends Base3Spec {
   def "an application strategy's unsafe regular expression saved earlier is left alone, but a new one is refused"() {
     given: "a strategy saved before the check, with an unsafe pattern"
       def strat = appStrategyApi.createStrategy(app1.id, new CreateApplicationRolloutStrategy().name(ranName())
-        .disabled(false).attributes([regexRule('kwong', ['^khon kaen$'])]), superuser, Opts.empty())
-      saveAttributesDirectly(strat.id, [regexRule('kwong', ['^(a+)+$'])])
+        .disabled(false).attributes([regexRule('ling', ['^khon kaen$'])]), superuser, Opts.empty())
+      saveAttributesDirectly(strat.id, [regexRule('ling', ['^(a+)+$'])])
     when: "it is updated with the same pattern"
       def updated = appStrategyApi.updateStrategy(app1.id, strat.id, new UpdateApplicationRolloutStrategy()
-        .attributes([regexRule('kwong', ['^(a+)+$'])]).percentage(5000), superuser, Opts.empty())
+        .attributes([regexRule('ling', ['^(a+)+$'])]).percentage(5000), superuser, Opts.empty())
     then:
       updated.percentage == 5000
     when: "an unsafe pattern is added"
       appStrategyApi.updateStrategy(app1.id, strat.id, new UpdateApplicationRolloutStrategy()
-        .attributes([regexRule('kwong', ['^(a+)+$', '(ling|lingling)+$'])]), superuser, Opts.empty())
+        .attributes([regexRule('ling', ['^(a+)+$', '(ling|lingling)+$'])]), superuser, Opts.empty())
     then:
       thrown(RolloutStrategyValidator.UnsafeRegexException)
+    when: "the saved pattern is copied into a new rule, or into the same rule as another type"
+      appStrategyApi.updateStrategy(app1.id, strat.id, new UpdateApplicationRolloutStrategy()
+        .attributes([copied]), superuser, Opts.empty())
+    then:
+      thrown(RolloutStrategyValidator.UnsafeRegexException)
+    where:
+      copied << [regexRule('orm', ['^(a+)+$']), regexRule('ling', ['^(a+)+$']).type(RolloutStrategyFieldType.DATE)]
   }
 
   void randomStrategies(String prefix, int count, UUID appId) {

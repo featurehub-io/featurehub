@@ -281,16 +281,18 @@ class RolloutStrategyValidationUtils : RolloutStrategyValidator {
         attr.values?.any { v -> v != null && v.toString() !in saved && RegexSafety.check(v.toString()) != null } == true
 
     /**
-     * The ids of an application or portfolio strategy's rules that have a pattern [RegexSafety] refuses. A pattern any
-     * of its [saved] regular expression rules already has is left alone, so a strategy saved before the check can still
-     * be updated.
+     * The ids of an application or portfolio strategy's rules that have a pattern [RegexSafety] refuses. A rule keeps
+     * the patterns it was saved with ([saved], found by the rule's id, with the same type and conditional), so a
+     * strategy saved before the check can still be updated; a pattern copied into another rule is checked.
      */
     @JvmStatic
     fun unsafeRegexRules(attributes: List<RolloutStrategyAttribute>?, saved: List<RolloutStrategyAttribute>?): List<String> {
-      val savedPatterns = (saved ?: listOf())
-        .filter { it.conditional == RolloutStrategyAttributeConditional.REGEX }
-        .flatMap { values(it) }.toSet()
-      return (attributes ?: listOf()).filter { unsafeRegex(it, savedPatterns) }.map { it.id ?: it.fieldName ?: "" }
+      val savedById = (saved ?: listOf()).filter { it.id != null }.associateBy { it.id }
+      return (attributes ?: listOf()).filter { attr ->
+        val before = attr.id?.let { savedById[it] }
+          ?.takeIf { it.type == attr.type && it.conditional == attr.conditional }
+        unsafeRegex(attr, if (before != null) values(before) else setOf())
+      }.map { it.id ?: it.fieldName ?: "" }
     }
 
     private fun values(attr: RolloutStrategyAttribute): Set<String> =
