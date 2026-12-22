@@ -38,6 +38,8 @@ class AdminServiceAccountTokenSpec extends Base2Spec {
     api.clock = Clock.fixed(now, ZoneOffset.UTC)
     personSqlApi = new PersonSqlApi(db, convertUtils, archiveStrategy, groupSqlApi, api)
     authenticationSqlApi = new AuthenticationSqlApi(convertUtils)
+    // the superuser and organisation the base spec made, so the new transactions below can see them
+    commit()
   }
 
   def cleanup() {
