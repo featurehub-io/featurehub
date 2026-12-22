@@ -80,6 +80,9 @@ All your tokens are also revoked when an administrator resets your password or r
 Organization Super Admins can see everyone's active tokens under *Access tokens* in the Organization Settings, or one
 person's on their page under *Users*, and can revoke one or all of them. A token's value is never shown.
 
+Nobody can create a token for someone else. An Admin Service Account is the exception: its tokens are created by the
+admins who manage it. See xref:admin-service-accounts.adoc[Admin Service Accounts].
+
 === Finding tokens that are about to expire
 
 An Organization Super Admin can ask which tokens expire soon, for example from a scheduled job that reminds people to
