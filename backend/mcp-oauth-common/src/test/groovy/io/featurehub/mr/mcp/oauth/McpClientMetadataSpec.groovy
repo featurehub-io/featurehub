@@ -144,6 +144,24 @@ class McpClientMetadataSpec extends Specification {
       threads*.join()
   }
 
+  def "a site that can't be reached isn't tried again for a while, for any client id on it"() {
+    given:
+      documents.transport = { URI url, InetAddress address, int max, Duration timeout ->
+        fetches++
+        throw new McpClientUnavailable('omu&co never answers')
+      } as McpMetadataTransport
+    when:
+      documents.find(CLIENT)
+    then:
+      thrown(McpClientUnavailable)
+      fetches == 1
+    when: "another made-up path on the same site"
+      documents.find('https://kwong-pastry.example/random/abu-chicken-kwong.json')
+    then:
+      thrown(McpClientUnavailable)
+      fetches == 1
+  }
+
   def "turned off, no client id is fetched"() {
     given:
       documents.enabled = false

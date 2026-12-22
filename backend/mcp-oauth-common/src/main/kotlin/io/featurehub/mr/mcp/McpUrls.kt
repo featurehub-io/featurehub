@@ -25,6 +25,12 @@ object McpUrls {
     return "$proto://$host${baseUri.rawPath.trimEnd('/')}"
   }
 
+  /**
+   * The metadata names URLs built from the request's own headers, so a shared cache must not keep one request's copy
+   * for another's
+   */
+  const val METADATA_CACHE_CONTROL = "private, max-age=300"
+
   fun resource(base: String) = "$base/mcp"
 
   /** the MCP authorization server's issuer */
@@ -32,7 +38,18 @@ object McpUrls {
 
   fun resourceMetadata(base: String) = "$base/.well-known/oauth-protected-resource/mcp"
 
-  /** whether a browser's Origin is this server's own */
+  /**
+   * Whether a browser's Origin may call the MCP endpoint: one of `allowed` when the operator has listed them
+   * (mcp.allowed-origins), otherwise this server's own, as the client called it.
+   */
+  fun allowedOrigin(origin: String, base: String, allowed: List<String>): Boolean =
+    if (allowed.isEmpty()) sameOrigin(origin, base) else allowed.any { sameOrigin(origin, it) }
+
+  /** the origins listed in a comma separated setting */
+  fun origins(setting: String?): List<String> =
+    setting?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: listOf()
+
+  /** whether a browser's Origin is the same as `base`'s */
   fun sameOrigin(origin: String, base: String): Boolean = try {
     val o = URI(origin)
     val b = URI(base)

@@ -137,9 +137,9 @@ class TokenAuthenticatorMcpSpec extends Specification {
       status(decision) == 503
   }
 
-  def "a session making too many calls is slowed before its lookup"() {
+  def "a token making too many calls is slowed before its session is looked up"() {
     given:
-      ThreadLocalConfigurationSource.createContext(['mcp.rate-limit.per-session-per-minute': '2'])
+      ThreadLocalConfigurationSource.createContext(['mcp.rate-limit.per-token-per-minute': '2'])
       def patApi = Mock(PersonalAccessTokenApi)
       authenticator = new TokenAuthenticator(repository, patApi)
       ThreadLocalConfigurationSource.clearContext()

@@ -15,6 +15,7 @@ import jakarta.ws.rs.core.Cookie
 import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.core.NewCookie
 import jakarta.ws.rs.core.Response
+import jakarta.ws.rs.core.UriInfo
 import org.slf4j.LoggerFactory
 import java.net.URI
 import java.nio.charset.StandardCharsets
@@ -62,6 +63,10 @@ class OauthResource @Inject constructor(
   // the callback the provider sends the browser to (.../oauth/auth). The state cookie is scoped to its directory.
   @ConfigKey("oauth2.redirectUrl")
   protected var redirectUrl: String? = null
+
+  /** the request's URIs (a proxy, from Jersey), so what a login carries on can name this server */
+  @field:Context
+  var uriInfo: UriInfo? = null
 
   @Path("/login/{provider}")
   @Prometheus(name = "oauth2_login", help = "OAuth2 login start API")
@@ -142,7 +147,8 @@ class OauthResource @Inject constructor(
 
     // the state has been matched to this browser's cookie, so only this browser can carry on what was waiting on it
     continuation.completed(loginKey(nonceOf(state)!!), VerifiedSsoLogin(providerUser.email!!, providerUser.name,
-      providerFromState.providerName(), userMustBeCreatedFirst!!, authTime(authed.idToken)), headers)?.let {
+      providerFromState.providerName(), userMustBeCreatedFirst!!, authTime(authed.idToken), uriInfo?.baseUri),
+      headers)?.let {
       return it
     }
 

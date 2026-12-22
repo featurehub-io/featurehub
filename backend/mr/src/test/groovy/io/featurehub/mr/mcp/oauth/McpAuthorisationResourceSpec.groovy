@@ -158,27 +158,24 @@ class McpAuthorisationResourceSpec extends Specification {
       ]
   }
 
-  def "a bad request from a known client goes back to it with the error"() {
-    given:
+  def "a request refused before anyone has signed in shows why, and is never sent back to the client"() {
+    given: "anyone can register a redirect URI, so sending these back would make this an open redirector"
       sessions.policy(org) >> chosen
     when:
       def response = authorize(overrides)
     then:
       0 * api.createPending(_)
-      response.status == 303
-      response.location.toString().startsWith(CALLBACK)
-      query(response).error == error
-      query(response).state == 'char-siu'
-      query(response).iss == "$BASE/mcp/oauth"
+      response.status == status
+      response.location == null
     where:
-      overrides                                  | chosen                                                    || error
-      [response_type: 'token']                   | policy()                                                  || 'unsupported_response_type'
-      [code_challenge: null]                     | policy()                                                  || 'invalid_request'
-      [code_challenge_method: 'plain']           | policy()                                                  || 'invalid_request'
-      [code_challenge: 'too-short']              | policy()                                                  || 'invalid_request'
-      [resource: 'https://other.example/mcp']    | policy()                                                  || 'invalid_target'
-      [:]                                        | policy(McpAccessMode.NONE)                                || 'access_denied'
-      [:]                                        | policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST) || 'access_denied'
+      overrides                                  | chosen                                                    || status
+      [response_type: 'token']                   | policy()                                                  || 400
+      [code_challenge: null]                     | policy()                                                  || 400
+      [code_challenge_method: 'plain']           | policy()                                                  || 400
+      [code_challenge: 'too-short']              | policy()                                                  || 400
+      [resource: 'https://other.example/mcp']    | policy()                                                  || 400
+      [:]                                        | policy(McpAccessMode.NONE)                                || 403
+      [:]                                        | policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST) || 403
   }
 
   def "an allowed client on the allowlist may connect"() {
@@ -198,7 +195,7 @@ class McpAuthorisationResourceSpec extends Specification {
       // another request's cookie, under this request's cookie name
       def cookies = otherBrowser ? bound(UUID.randomUUID()).collectEntries { k, v ->
         [k.replace(k[-8..-1], requestId.toString().take(8)), v] } : [:]
-      def response = resource.login(requestId.toString(), 'ling@kwong.example', 'tofu', browser(cookies))
+      def response = resource.login(requestId.toString(), 'ling@kwong.example', 'tofu', uri(), browser(cookies))
     then:
       0 * authenticationApi.login(*_)
       response.status == 400
@@ -212,12 +209,12 @@ class McpAuthorisationResourceSpec extends Specification {
       sessions.policy(org) >> policy()
       sessions.scopeCeiling(ling, org, _) >> McpScopes.FULL
     when:
-      def wrong = resource.login(requestId.toString(), 'ling@kwong.example', 'juad', browser(bound()))
+      def wrong = resource.login(requestId.toString(), 'ling@kwong.example', 'juad', uri(), browser(bound()))
     then:
       1 * authenticationApi.login('ling@kwong.example', 'juad') >> null
       wrong.entity.toString().contains("didn&#39;t match")
     when:
-      def right = resource.login(requestId.toString(), 'ling@kwong.example', 'tofu', browser(bound()))
+      def right = resource.login(requestId.toString(), 'ling@kwong.example', 'tofu', uri(), browser(bound()))
     then:
       1 * authenticationApi.login('ling@kwong.example', 'tofu') >> new Person().id(new PersonId().id(ling))
       1 * api.authenticated(requestId, ling, 'local', _) >> true
@@ -237,7 +234,7 @@ class McpAuthorisationResourceSpec extends Specification {
       api.authenticated(*_) >> true
       api.newConsentToken(_) >> 'consent-uni'
     when:
-      def page = resource.login(requestId.toString(), 'ling@kwong.example', 'tofu', browser(bound()))
+      def page = resource.login(requestId.toString(), 'ling@kwong.example', 'tofu', uri(), browser(bound()))
     then:
       !page.entity.toString().contains('value="full"')
       page.entity.toString().contains('value="read" checked')
@@ -251,18 +248,35 @@ class McpAuthorisationResourceSpec extends Specification {
       authenticationApi.login(*_) >> new Person().id(new PersonId().id(ling))
       api.authenticated(*_) >> true
     when:
-      def response = resource.login(requestId.toString(), 'ling@kwong.example', 'tofu', browser(bound()))
+      def response = resource.login(requestId.toString(), 'ling@kwong.example', 'tofu', uri(), browser(bound()))
     then:
       0 * api.newConsentToken(_)
       1 * api.finish(requestId)
       query(response).error == 'access_denied'
+      query(response).iss == "$BASE/mcp/oauth"
+  }
+
+  def "someone refused after an SSO sign-in is sent back with the issuer, as after a password one"() {
+    given:
+      api.pendingForLogin('nonce-orm', null) >> pendingRequest()
+      sessions.policy(org) >> policy()
+      sessions.scopeCeiling(*_) >> null
+      adapter.personFor(*_) >> new Person().id(new PersonId().id(ling))
+      api.authenticated(*_) >> true
+    when:
+      def response = continuation.completed('oauth:nonce-orm',
+        new VerifiedSsoLogin('ling@kwong.example', 'Ling', 'oauth2-google', false, null, new URI("$BASE/")),
+        browser(bound()))
+    then:
+      query(response).error == 'access_denied'
+      query(response).iss == "$BASE/mcp/oauth"
   }
 
   def "with password sign-in turned off, only SSO is offered"() {
     given:
       flow.passwordLoginDisabled = true
     expect:
-      resource.login(requestId.toString(), 'ling@kwong.example', 'tofu', browser(bound())).status == 403
+      resource.login(requestId.toString(), 'ling@kwong.example', 'tofu', uri(), browser(bound())).status == 403
   }
 
   def "approval sends the code back with the state and issuer, at no more than was asked for or is allowed"() {
@@ -421,6 +435,17 @@ class McpAuthorisationResourceSpec extends Specification {
       new McpRefreshResult.Refreshed(new IssuedMcpTokens(UUID.randomUUID(), 'fhm_new', 'fhmr_new', Instant.now().plusSeconds(60), 'read')) || 200 | 'access_token' | 'fhm_new'
       new McpRefreshResult.Ended(McpEndReason.REVOKED)                                                         || 400    | 'error'        | 'invalid_grant'
       McpRefreshResult.AlreadyRefreshed.INSTANCE                                                              || 400    | 'error'        | 'invalid_grant'
+  }
+
+  def "a refresh token is refused for a client it wasn't issued to, and not rotated"() {
+    given:
+      sessions.refreshClient('fhmr_old') >> client.clientId
+    when:
+      def response = resource.token('refresh_token', null, null, 'fhc_another.client', null, 'fhmr_old', null, uri(), browser())
+    then:
+      0 * sessions.refresh(_)
+      response.status == 400
+      tokenJson(response).error == 'invalid_grant'
   }
 
   def "an unknown grant type is refused"() {
