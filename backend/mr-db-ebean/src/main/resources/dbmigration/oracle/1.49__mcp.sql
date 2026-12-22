@@ -56,6 +56,13 @@ create table fh_mcp_pending_request (
   constraint pk_fh_mcp_pending_request primary key (id)
 );
 
+create table fh_mcp_retired_refresh (
+  refresh_hash                  varchar2(64) not null,
+  session_id                    varchar2(40) not null,
+  when_retired                  timestamp not null,
+  constraint pk_fh_mcp_retired_refresh primary key (refresh_hash)
+);
+
 create table fh_mcp_session (
   id                            varchar2(40) not null,
   fk_person                     varchar2(40) not null,
@@ -126,3 +133,4 @@ create index idx_mcp_session_prev_access on fh_mcp_session (previous_access_hash
 create index idx_mcp_session_prev_refresh on fh_mcp_session (previous_refresh_hash);
 create index idx_mcp_session_person on fh_mcp_session (fk_person,hard_expires_at);
 create index idx_mcp_session_expires on fh_mcp_session (hard_expires_at);
+create index idx_mcp_retired_refresh_session on fh_mcp_retired_refresh (session_id);
