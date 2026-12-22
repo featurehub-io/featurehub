@@ -194,9 +194,14 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
   }
 
   override fun findSession(token: String): DBLoginSession? {
+    // only a person has sessions. An admin service account's tokens are personal access tokens: one still kept here
+    // (from before they were) must not be accepted as a session, as that would skip every rule a token is held to
+    // (a legacy token is looked up as a token instead, see TokenAuthenticator)
     // severely limit the data for person
     return QDbLogin().token
-      .eq(token).person
+      .eq(token)
+      .person.personType.eq(PersonType.PERSON)
+      .person
       .fetch(
         QDbPerson.Alias.id,
         QDbPerson.Alias.passwordRequiresReset,

@@ -1,5 +1,26 @@
 == Breaking Changes
 
+=== Admin Service Account tokens are personal access tokens (1.12)
+
+An Admin Service Account's token is now a xref:personal-access-tokens.adoc[personal access token], held to the same
+rules as anyone's. Existing tokens keep working: the first time the Management Repository starts on 1.12 or later, it
+moves each account's token into a personal access token.
+
+- **Tokens expire.** A moved token expires one year after the upgrade, and a token from creating an account or
+  resetting its token lasts a year too. Reset the token before it expires.
+- **A short outage while upgrading.** During a rolling upgrade, servers still on an older version reject these
+  tokens, and on the first start they are rejected until the move finishes (usually seconds). Expect a few minutes
+  of `401` responses for automation using them: upgrade when it isn't running, or let it retry. This happens
+  whichever version you upgrade from, including when you skip versions.
+- **Rolling back needs a reset.** Versions before 1.12 can't find the moved tokens. If you roll back, reset each
+  Admin Service Account's token.
+- **Refused while tokens can't be used.** The tokens are refused while personal access tokens are turned off for the
+  organisation, while it doesn't allow the `full` scope, and while the account is in no group (`403`). Creating an
+  account or resetting its token returns `403` while tokens are turned off or `full` isn't allowed.
+- **No calls that need an interactive login.** A token can't create people or Admin Service Accounts, reset an Admin
+  Service Account's token or a password, or create or revoke tokens (`403`). Have a person signed in to the Admin
+  Console do these instead.
+
 In 1.11, we have made some important API changes
 that have been sitting in the API for some releases,
 but have not been bought forward.

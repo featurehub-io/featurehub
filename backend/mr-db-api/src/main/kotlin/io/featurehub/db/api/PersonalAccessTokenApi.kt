@@ -52,6 +52,19 @@ interface PersonalAccessTokenApi {
   fun create(personId: UUID, name: String, scopes: Collection<String>, expiresAt: Instant?): CreatedPersonalAccessToken
 
   /**
+   * Creates the token that creating or resetting an admin service account hands back: `full` scope, expiring a year
+   * from now, the nearest the token rules come to the never-expiring token such an account used to have. Unlike
+   * [create], the account may be in no group yet (it is created before it joins any): the token is refused until it
+   * joins one.
+   */
+  @Throws(
+    NameInUseException::class, TooManyTokensException::class, TokensDisabledException::class,
+    ScopeNotAllowedException::class, NoGroupsException::class
+  )
+  fun createForAdminServiceAccount(personId: UUID, name: String): CreatedPersonalAccessToken =
+    throw UnsupportedOperationException("admin service account tokens are not supported here")
+
+  /**
    * A person's tokens in the current organisation, soonest to expire first.
    *
    * @param expiresWithinDays only active tokens that expire within this many days
@@ -77,6 +90,22 @@ interface PersonalAccessTokenApi {
    * records that the token was used (at most once a minute, see `auth.session.last-seen-update-seconds`).
    */
   fun findActive(token: String, ipAddress: String?): ActivePersonalAccessToken?
+
+  /**
+   * The active legacy token this value belongs to, or null: a token an admin service account had before its tokens
+   * became personal access tokens, moved by [migrateAdminServiceAccountLogins]. Such a token has no prefix or
+   * checksum, so only its length tells it apart from a session. Records its use as [findActive] does.
+   */
+  fun findActiveLegacy(token: String, ipAddress: String?): ActivePersonalAccessToken? = null
+
+  /**
+   * Moves every admin service account token still kept as a login session into a legacy personal access token, so
+   * existing automation keeps working, and deletes the sessions. Runs once, from the migration that asks for it,
+   * inside the caller's transaction; running it again finds nothing left to move.
+   *
+   * @return how many tokens were moved
+   */
+  fun migrateAdminServiceAccountLogins(): Int = 0
 
   /** whether personal access tokens are turned on for [organisationId]. Cached briefly, as every token request asks. */
   fun isEnabled(organisationId: UUID?): Boolean
