@@ -103,6 +103,22 @@ await fhContext.attributeValue('languages', ['italian', 'english', 'german']).bu
 
 NOTE: if you do not set the value in the _user context_ in the SDK, and the rule indicates to match `blank` value then this rule will evaluate to true.
 
+=== Regular expressions
+
+A `regex` condition is checked by the SDK in every application that uses the feature, each time it evaluates the
+feature for a user. A regular expression that can take a very long time on some input would slow those applications
+down, so FeatureHub refuses one when the rule is saved if:
+
+- it is longer than 1000 characters, or isn't a valid regular expression;
+- it repeats a group that contains something already repeated without limit, such as `(a+)+` or `(\w*)*`;
+- it repeats a group whose alternatives can start the same way, such as `(a|aa)+` or `(.|x)*`;
+- it takes too long to check a few test strings made from its own characters.
+
+Most patterns are unaffected: `^[a-z0-9.]+@example\.com$`, `(red|green|blue)` and `^(abc)+$` are all fine. If a
+pattern is refused, rewrite it so each part of the text can only be matched one way, for example `a+` instead of
+`(a+)+`. A rule saved before this check keeps working, and its feature can still be updated, until the pattern is
+changed.
+
 == Percentage split rule
 
 As well as setting up targeting rules you can also set up a special rule type - percentage split. Percentage rules lets you roll out a feature value to an approximate percentage of your user base.

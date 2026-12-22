@@ -334,4 +334,64 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
       ['2001:db8::1']  | ['2001:db8::1']                 || false
       ['2001:db8::1']  | ['2001:db8::1', '::1']          || true
   }
+
+  def "a regular expression that can take exponential time is refused: #pattern"() {
+    given:
+      def fv = [kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, [pattern])]
+    when:
+      def violations = validator.validateStrategies(FeatureValueType.BOOLEAN, fv, []).customStrategyViolations[fv[0]] ?: []
+    then:
+      violations.find { it.violation == RolloutStrategyViolationType.ATTR_VAL_UNSAFE_REGEX }?.id == "ling"
+    where:
+      pattern << ['^(a+)+$', '(\\w*)*kwong', '(x+x+)+y', '(ling|lingling)+$', '(a|aa)+$', '((ab)*)+c', '([a-z]+){2,}$',
+                  '(orm', 'ling' * 600, '(.|x)*y', '(|a)+b', '(?:uni|unicorn)+$']
+  }
+
+  def "an ordinary regular expression is accepted: #pattern"() {
+    given:
+      def fv = [kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, [pattern])]
+    expect:
+      !(validator.validateStrategies(FeatureValueType.BOOLEAN, fv, []).customStrategyViolations[fv[0]] ?: [])
+        .any { it.violation == RolloutStrategyViolationType.ATTR_VAL_UNSAFE_REGEX }
+    where:
+      pattern << ['^ling.*kwong$', '^[a-z0-9._%+-]+@omuandco\\.example$', '(chago|fiona|uni)', '^\\d{3}-\\d{4}$',
+                  '[+*]+', '\\(a+\\)+', 'khon (kaen)?', '^(isaan)+$', 'a{2}b{1,3}', '(?i)^orm(korn)?\\b',
+                  '^(cat|dog)+$', '((chago)|(fiona))+', '(?:juad|tofu)*', '(?<name>ling)+']
+  }
+
+  def "dates and date-times are checked too, as they match regular expressions as strings"() {
+    given:
+      def fv = [kwongStrategy(type, RolloutStrategyAttributeConditional.REGEX, ['^(2026-)+$'.replace('2026-', '\\d+-')])]
+    expect:
+      (validator.validateStrategies(FeatureValueType.BOOLEAN, fv, []).customStrategyViolations[fv[0]] ?: [])
+        .any { it.violation == RolloutStrategyViolationType.ATTR_VAL_UNSAFE_REGEX }
+    where:
+      type << [RolloutStrategyFieldType.DATE, RolloutStrategyFieldType.DATETIME]
+  }
+
+  def "an unsafe regular expression already saved in the rule is left alone, but a new one is refused"() {
+    given:
+      def saved = [kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, savedValues)]
+      def incoming = [kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, values)]
+    when:
+      def violations = validator.validateStrategies(FeatureValueType.BOOLEAN, incoming, [], null, saved)
+        .customStrategyViolations[incoming[0]] ?: []
+    then:
+      violations.any { it.violation == RolloutStrategyViolationType.ATTR_VAL_UNSAFE_REGEX } == rejected
+    where:
+      savedValues      | values                        || rejected
+      ['^(a+)+$']      | ['^(a+)+$']                   || false
+      ['^(a+)+$']      | ['^(a+)+$', '(x+x+)+y']       || true
+      []               | ['^(a+)+$']                   || true
+  }
+
+  def "a regular expression on a type that never matches one is only reported as never matching"() {
+    given:
+      def fv = [kwongStrategy(RolloutStrategyFieldType.NUMBER, RolloutStrategyAttributeConditional.REGEX, ['^(a+)+$'])]
+    when:
+      def violations = validator.validateStrategies(FeatureValueType.BOOLEAN, fv, []).customStrategyViolations[fv[0]]
+    then:
+      violations*.violation.contains(RolloutStrategyViolationType.ATTR_CONDITIONAL_NEVER_MATCHES)
+      !violations*.violation.contains(RolloutStrategyViolationType.ATTR_VAL_UNSAFE_REGEX)
+  }
 }
