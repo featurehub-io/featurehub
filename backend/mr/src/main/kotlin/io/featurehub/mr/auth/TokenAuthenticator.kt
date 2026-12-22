@@ -201,7 +201,7 @@ class TokenAuthenticator @Inject constructor(
 
     // SCIM endpoints take SCIM tokens and nothing else; they are refused everywhere else, as below
     if (rules.scimEndpoint) {
-      return scim(bearerToken, kind, ipAddress)
+      return scim(bearerToken, kind, ipAddress, organisationId)
     }
 
     gate?.check(kind, organisationId)?.let { return TokenDecision.Rejected(it) }
@@ -229,7 +229,11 @@ class TokenAuthenticator @Inject constructor(
     }
   }
 
-  private fun scim(token: String?, kind: AccessTokenKind?, ipAddress: String?): TokenDecision {
+  /**
+   * @param organisationId the organisation whose SCIM endpoint was called, when its path names it: a token only works
+   * for its own organisation, as personal access tokens do
+   */
+  private fun scim(token: String?, kind: AccessTokenKind?, ipAddress: String?, organisationId: UUID?): TokenDecision {
     return try {
       // turned off, SCIM isn't there: the same 404 whatever is sent, and no token is looked up
       if (!scimTokenApi.isEnabled()) {
@@ -249,6 +253,7 @@ class TokenAuthenticator @Inject constructor(
       }
 
       val found = scimTokenApi.findActive(token, ipAddress)
+        ?.takeIf { organisationId == null || it.organisationId == organisationId }
         ?: return TokenDecision.Rejected(ScimErrors.response(401, "this SCIM token is unknown, revoked or expired"))
 
       TokenDecision.Accepted(
