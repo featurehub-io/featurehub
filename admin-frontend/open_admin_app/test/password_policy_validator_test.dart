@@ -56,6 +56,12 @@ void main() {
         equals([PasswordPolicyRule.MAX_LENGTH]));
   });
 
+  test('the maximum counts an emoji as two, as the API does', () {
+    expect(validatePassword('aB3${'\u{1F600}' * 20}', policy()),
+        equals([PasswordPolicyRule.MAX_LENGTH]));
+    expect(validatePassword('aB3${'\u{1F600}' * 18}', policy()), isEmpty);
+  });
+
   test('only what Java trims is trimmed: a no-break space is part of the password', () {
     expect(validatePassword('\u00A0Abcde12\u00A0', policy()), isEmpty);
     expect(validatePassword(' \tAbcde12\n ', policy()),

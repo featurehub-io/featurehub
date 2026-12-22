@@ -101,6 +101,12 @@ class PasswordPolicySpec extends Specification {
       violationsOf(policy, ' Ormkorn1 ') == [PasswordPolicyRule.MAX_LENGTH]
   }
 
+  def "the maximum counts a character outside the basic plane as two, as the api's own limit does"() {
+    expect: "20 of them and 3 letters are 43 to the api, which would refuse them without saying why"
+      violationsOf(defaultPolicy(), 'aB3' + ('\uD83D\uDE00' * 20)) == [PasswordPolicyRule.MAX_LENGTH]
+      violationsOf(defaultPolicy(), 'aB3' + ('\uD83D\uDE00' * 18)).isEmpty()
+  }
+
   def "a password longer than the maximum is rejected by the policy"() {
     when: "i validate a 41 character otherwise compliant password"
       def password = 'aB3' + ('x' * 38)

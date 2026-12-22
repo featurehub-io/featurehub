@@ -110,7 +110,8 @@ public class PasswordPolicy {
   public void validate(String password) {
     // PasswordSalter hashes exactly what it is given, so whitespace around the password counts toward the
     // maximum. It doesn't help meet any other rule: padding would make a weak password look stronger than it is.
-    final int storedLength = password == null ? 0 : password.codePointCount(0, password.length());
+    // Counted as the API's own maxLength is, in UTF-16 units, or it could refuse one that passes here.
+    final int storedLength = password == null ? 0 : password.length();
     final String candidate = password == null ? "" : password.trim();
 
     final List<PasswordPolicyRule> violations = new ArrayList<>();

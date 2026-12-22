@@ -25,8 +25,8 @@ PasswordPolicy get defaultPasswordPolicy => PasswordPolicy(
 List<PasswordPolicyRule> validatePassword(
     String? password, PasswordPolicy? policy) {
   final p = policy ?? defaultPasswordPolicy;
-  final stored = (password ?? '').runes.toList();
-  final runes = _trimmed(stored);
+  final stored = password ?? '';
+  final runes = _trimmed(stored.runes.toList());
 
   final violations = <PasswordPolicyRule>[];
 
@@ -34,6 +34,7 @@ List<PasswordPolicyRule> validatePassword(
     violations.add(PasswordPolicyRule.MIN_LENGTH);
   }
 
+  // in UTF-16 units, as the server counts it
   if (stored.length > p.maxLength) {
     violations.add(PasswordPolicyRule.MAX_LENGTH);
   }
