@@ -30,6 +30,8 @@ class CorsFilter : ContainerRequestFilter, ContainerResponseFilter {
       .plus("baggage").plus("if-none-match").plus("etag").plus("x-requested-with")
       .plus("authorization").plus("content-type").plus("accept-version").plus("content-md5")
       .plus("csrf-token").plus("x-ijt").plus("cache-control").plus("x-featurehub")
+      // an MCP client in a browser sends these after initialising (see mcp.allowed-origins)
+      .plus("mcp-protocol-version").plus("mcp-session-id").plus("last-event-id")
 
 //    headers = java.lang.String.join(",", actualHeaders)
     headers = actualHeaders.joinToString(separator = ",")
@@ -40,6 +42,8 @@ class CorsFilter : ContainerRequestFilter, ContainerResponseFilter {
     val actualExposeHeaders: Set<String> = HashSet(configExposeHeaders.map { it.lowercase() })
       .plus("etag").plus("cache-control").plus(maintenanceHeaders).plus("retry-after")
       .plus("x-fh-admin-ui-minimum") // the oldest Admin UI the server works with, see AdminUiLevelFilter
+      // an MCP client in a browser reads where to log in from a 401's challenge
+      .plus("www-authenticate").plus("mcp-session-id")
 
     exposeHeaders = actualExposeHeaders.joinToString(separator = ",")
   }

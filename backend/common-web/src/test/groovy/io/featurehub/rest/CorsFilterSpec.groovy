@@ -48,7 +48,7 @@ class CorsFilterSpec extends Specification {
       filter.filter(request, response)
     then:
       headers.get("Access-Control-Allow-Origin") == ["*"]
-      headers.get("Access-Control-Expose-Headers") == ["etag,cache-control,retry-after,x-fh-admin-ui-minimum"]
+      (headers.getFirst("Access-Control-Expose-Headers") as String).split(",") as Set == expose
     and: "no preflight-only headers"
       !headers.containsKey("Access-Control-Allow-Methods")
       !headers.containsKey("Access-Control-Allow-Headers")
@@ -87,7 +87,7 @@ class CorsFilterSpec extends Specification {
       filter.filter(request, response)
     then:
       headers.get("Access-Control-Allow-Origin") == ["*"]
-      headers.get("Access-Control-Expose-Headers") == ["etag,cache-control,retry-after,x-fh-admin-ui-minimum"]
+      (headers.getFirst("Access-Control-Expose-Headers") as String).split(",") as Set == expose
       headers.get("Access-Control-Max-Age") == ["86400"]
       headers.get("Access-Control-Allow-Methods") == ["GET, POST, PUT, DELETE, OPTIONS, HEAD"]
       headers.getFirst("Access-Control-Allow-Headers").toString().contains("etag")
@@ -103,5 +103,19 @@ class CorsFilterSpec extends Specification {
       filter.filter(request, response)
     then:
       headers.get("Access-Control-Allow-Origin") == ["*"]
+  }
+
+  static Set<String> expose = ["etag", "cache-control", "retry-after", "x-fh-admin-ui-minimum", "www-authenticate", "mcp-session-id"] as Set
+
+  def "a browser MCP client on an allowed origin can send MCP's headers and read the login challenge"() {
+    given:
+      request.getHeaderString("Origin") >> "https://kwong.example.com"
+      request.getMethod() >> "OPTIONS"
+    when:
+      filter.filter(request, response)
+    then:
+      def allowed = (headers.getFirst("Access-Control-Allow-Headers") as String).split(",") as Set
+      allowed.containsAll(["mcp-protocol-version", "mcp-session-id", "authorization"])
+      ((headers.getFirst("Access-Control-Expose-Headers") as String).split(",") as Set).contains("www-authenticate")
   }
 }

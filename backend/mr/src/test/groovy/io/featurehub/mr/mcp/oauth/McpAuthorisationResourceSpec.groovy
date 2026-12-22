@@ -178,6 +178,22 @@ class McpAuthorisationResourceSpec extends Specification {
       [:]                                        | policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST) || 403
   }
 
+  def "with AI assistants turned off, nothing is fetched for a client id, whoever asks"() {
+    given:
+      sessions.policy(org) >> policy(McpAccessMode.NONE)
+      def fetched = 0
+      documents.enabled = true
+      documents.resolver = { String host -> fetched++; [InetAddress.getByName('93.184.216.34')] } as McpHostResolver
+      documents.transport = { URI url, InetAddress address, int max, Duration timeout ->
+        fetched++; throw new McpClientUnavailable('kwong pastry is closed')
+      } as McpMetadataTransport
+    when:
+      def response = authorize(client_id: 'https://always-wonder.example/client.json')
+    then:
+      response.status == 403
+      fetched == 0
+  }
+
   def "an allowed client on the allowlist may connect"() {
     given:
       sessions.policy(org) >> policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST, ['claude.ai'] as Set)
@@ -365,7 +381,7 @@ class McpAuthorisationResourceSpec extends Specification {
       1 * api.redeem('code-kwong') >> new McpCodeRedemption.Redeemed(grant())
       1 * sessions.create({ it.personId == ling && it.scope == McpScopes.FULL && it.client.clientIdentifier == 'claude.ai' }) >>
         new IssuedMcpTokens(UUID.randomUUID(), 'fhm_access', 'fhmr_refresh', Instant.now().plusSeconds(1800), McpScopes.FULL)
-      1 * api.codeGotSession('code-kwong', _)
+      1 * api.codeGotSession('code-kwong', _) >> true
       response.status == 200
       response.headers.getFirst('Cache-Control') == 'no-store'
       tokenJson(response).with {
@@ -393,6 +409,19 @@ class McpAuthorisationResourceSpec extends Specification {
       [resource: 'https://other.example/mcp']                     || 'invalid_target'
   }
 
+  def "a request that gets the code's client, redirect, verifier or resource wrong leaves the code unused"() {
+    given:
+      api.peek('code-kwong') >> grant()
+    when:
+      def response = exchange(overrides)
+    then:
+      0 * api.redeem(_)
+      response.status == 400
+    where:
+      overrides << [[code_verifier: VERIFIER.reverse()], [client_id: 'fhc_someone.else'],
+                    [redirect_uri: 'http://localhost:9/cb'], [resource: 'https://other.example/mcp']]
+  }
+
   def "a code used twice ends whatever session it got"() {
     given:
       def session = UUID.randomUUID()
@@ -402,6 +431,20 @@ class McpAuthorisationResourceSpec extends Specification {
       1 * api.redeem('code-kwong') >> new McpCodeRedemption.Reused(session, ling)
       1 * sessions.revoke(session, ling, null)
       0 * sessions.create(_)
+      tokenJson(response).error == 'invalid_grant'
+  }
+
+  def "a code used again while it was being exchanged ends the session the exchange got"() {
+    given:
+      def session = UUID.randomUUID()
+      api.redeem('code-kwong') >> new McpCodeRedemption.Redeemed(grant())
+      sessions.create(_) >> new IssuedMcpTokens(session, 'fhm_access', 'fhmr_refresh', Instant.now().plusSeconds(1800),
+        McpScopes.FULL)
+    when:
+      def response = exchange()
+    then:
+      1 * api.codeGotSession('code-kwong', session) >> false
+      1 * sessions.revoke(session, ling, null)
       tokenJson(response).error == 'invalid_grant'
   }
 

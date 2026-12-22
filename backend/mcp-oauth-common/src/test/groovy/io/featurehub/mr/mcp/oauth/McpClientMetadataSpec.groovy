@@ -162,6 +162,24 @@ class McpClientMetadataSpec extends Specification {
       fetches == 1
   }
 
+  def "made-up names that resolve to an address that can't be reached aren't tried again for a while either"() {
+    given: "a wildcard DNS entry: every name resolves to the same address, which never answers"
+      documents.transport = { URI url, InetAddress address, int max, Duration timeout ->
+        fetches++
+        throw new McpClientUnavailable('the blackhole never answers')
+      } as McpMetadataTransport
+    when:
+      documents.find('https://a1.blackhole.example/client.json')
+    then:
+      thrown(McpClientUnavailable)
+      fetches == 1
+    when: "another made-up name under it"
+      documents.find('https://a2.blackhole.example/client.json')
+    then:
+      thrown(McpClientUnavailable)
+      fetches == 1
+  }
+
   def "turned off, no client id is fetched"() {
     given:
       documents.enabled = false

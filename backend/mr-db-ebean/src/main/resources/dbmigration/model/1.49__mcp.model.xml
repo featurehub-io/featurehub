@@ -84,6 +84,11 @@
             <uniqueConstraint name="idx_mcp_session_access" columnNames="access_token_hash" oneToOne="false" nullableColumns=""/>
             <uniqueConstraint name="idx_mcp_session_refresh" columnNames="refresh_token_hash" oneToOne="false" nullableColumns=""/>
         </createTable>
+        <createTable name="fh_mcp_retired_refresh" identityType="external" pkName="pk_fh_mcp_retired_refresh">
+            <column name="refresh_hash" type="varchar(64)" primaryKey="true"/>
+            <column name="session_id" type="uuid" notnull="true"/>
+            <column name="when_retired" type="timestamp" notnull="true"/>
+        </createTable>
         <createTable name="fh_mcp_signing_key" identityType="external" pkName="pk_fh_mcp_signing_key">
             <column name="key_id" type="varchar(40)" primaryKey="true"/>
             <column name="secret" type="varchar(100)" notnull="true"/>
@@ -98,5 +103,6 @@
         <createIndex indexName="idx_mcp_session_prev_refresh" tableName="fh_mcp_session" columns="previous_refresh_hash"/>
         <createIndex indexName="idx_mcp_session_person" tableName="fh_mcp_session" columns="fk_person,hard_expires_at"/>
         <createIndex indexName="idx_mcp_session_expires" tableName="fh_mcp_session" columns="hard_expires_at"/>
+        <createIndex indexName="idx_mcp_retired_refresh_session" tableName="fh_mcp_retired_refresh" columns="session_id"/>
     </changeSet>
 </migration>

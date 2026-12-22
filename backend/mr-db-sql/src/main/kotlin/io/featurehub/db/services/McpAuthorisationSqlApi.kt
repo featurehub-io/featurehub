@@ -43,6 +43,9 @@ open class McpAuthorisationSqlApi : McpAuthorisationApi {
   }
 
   companion object {
+    /** in place of a session id: the code was used again before its first exchange recorded the session it got */
+    val REUSED_MARK: UUID = UUID(0L, 0L)
+
     private val random = SecureRandom()
 
     fun randomSecret(bytes: Int = 32): String {
@@ -166,25 +169,45 @@ open class McpAuthorisationSqlApi : McpAuthorisationApi {
     val hash = AccessTokenFormat.hash(code)
     val found = QDbMcpAuthCode().codeHash.eq(hash).findOne() ?: return McpCodeRedemption.Unknown
 
-    if (found.whenRedeemed != null) return McpCodeRedemption.Reused(found.sessionId, found.person.id)
+    if (found.whenRedeemed != null) return reused(hash, found.person.id)
     if (!found.whenExpires.isAfter(now)) return McpCodeRedemption.Unknown
 
     // only one of two concurrent exchanges gets it
     val won = QDbMcpAuthCode().codeHash.eq(hash).whenRedeemed.isNull.asUpdate().set("whenRedeemed", now).update() == 1
-    if (!won) return McpCodeRedemption.Reused(null, found.person.id)
+    if (!won) return reused(hash, found.person.id)
 
-    return McpCodeRedemption.Redeemed(McpCodeGrant(
-      found.person.id, found.organization.id,
-      McpClientInfo(found.clientId, found.clientName, found.clientIdentifier, found.redirectHost,
-        found.isRedirectVerified),
-      found.redirectUri, found.codeChallenge, found.resource, found.scopes, found.loginProvider,
-      found.whenAuthenticated,
-    ))
+    return McpCodeRedemption.Redeemed(grant(found))
   }
 
-  override fun codeGotSession(code: String, sessionId: UUID) {
-    QDbMcpAuthCode().codeHash.eq(AccessTokenFormat.hash(code)).asUpdate().set("sessionId", sessionId).update()
+  override fun peek(code: String): McpCodeGrant? =
+    QDbMcpAuthCode().codeHash.eq(AccessTokenFormat.hash(code)).whenRedeemed.isNull.whenExpires.gt(clock.instant())
+      .findOne()?.let { grant(it) }
+
+  private fun grant(found: DbMcpAuthCode) = McpCodeGrant(
+    found.person.id, found.organization.id,
+    McpClientInfo(found.clientId, found.clientName, found.clientIdentifier, found.redirectHost,
+      found.isRedirectVerified),
+    found.redirectUri, found.codeChallenge, found.resource, found.scopes, found.loginProvider,
+    found.whenAuthenticated,
+  )
+
+  /**
+   * A code used again: the session its first use got, to be ended. If the first exchange hasn't recorded one yet, the
+   * code is marked with [REUSED_MARK] instead, so that exchange ends the session it makes (codeGotSession).
+   */
+  private fun reused(hash: String, personId: UUID): McpCodeRedemption.Reused {
+    val marked = QDbMcpAuthCode().codeHash.eq(hash).sessionId.isNull.asUpdate().set("sessionId", REUSED_MARK)
+      .update() == 1
+    if (marked) return McpCodeRedemption.Reused(null, personId)
+
+    val sessionId = QDbMcpAuthCode().select(QDbMcpAuthCode.Alias.sessionId).codeHash.eq(hash)
+      .findSingleAttribute<UUID>()
+    return McpCodeRedemption.Reused(sessionId?.takeIf { it != REUSED_MARK }, personId)
   }
+
+  override fun codeGotSession(code: String, sessionId: UUID): Boolean =
+    QDbMcpAuthCode().codeHash.eq(AccessTokenFormat.hash(code)).sessionId.isNull.asUpdate().set("sessionId", sessionId)
+      .update() == 1
 
   override fun signingKeys(): List<McpSigningKey> {
     val keys = QDbMcpSigningKey().orderBy().whenCreated.desc().findList()

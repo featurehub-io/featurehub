@@ -99,8 +99,18 @@ interface McpAuthorisationApi {
   /** use a code up */
   fun redeem(code: String): McpCodeRedemption
 
-  /** the session a code got, so reusing the code can end it */
-  fun codeGotSession(code: String, sessionId: UUID)
+  /**
+   * What a code that is still good grants, without using it up: so a request with the wrong client, redirect or
+   * verifier is refused before it spends the code. Null when it isn't good (or this store can't tell, when the checks
+   * are made after [redeem] instead).
+   */
+  fun peek(code: String): McpCodeGrant? = null
+
+  /**
+   * The session a code got, so reusing the code can end it.
+   * @return false if the code was used again while this exchange was in progress: the session it got must be ended
+   */
+  fun codeGotSession(code: String, sessionId: UUID): Boolean
 
   /** the newest key first; one is created when there is none */
   fun signingKeys(): List<McpSigningKey>

@@ -47,7 +47,8 @@ class LocalExceptionMapperSpec extends Specification {
   }
 
   int put(String body) {
-    def request = HttpRequest.newBuilder(URI.create("http://localhost:${port}/kwong-pastry"))
+    // the address the server listens on: "localhost" can be ::1, where another test's server may have the same port
+    def request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:${port}/kwong-pastry"))
       .header('Content-Type', 'application/json')
       .PUT(HttpRequest.BodyPublishers.ofString(body)).build()
     return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.discarding()).statusCode()
