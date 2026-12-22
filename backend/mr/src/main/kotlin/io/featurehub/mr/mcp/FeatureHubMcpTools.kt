@@ -1,5 +1,7 @@
 package io.featurehub.mr.mcp
 
+import jakarta.ws.rs.WebApplicationException
+import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.JsonNode
 import io.featurehub.db.api.McpProductionWrites
 import io.featurehub.db.api.McpScopes
@@ -50,6 +52,10 @@ class FeatureHubMcpTools @Inject constructor(
     const val DEFAULT_LIST = 50
 
     private val mapper = CacheJsonMapper.mapper
+
+    // all of the text must be one JSON value: by default Jackson ignores what follows the first
+
+    private val strictJson = mapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
 
     private fun schema(properties: Map<String, Map<String, Any>>, required: List<String> = listOf()): Map<String, Any> =
       mapOf("type" to "object", "properties" to properties, "required" to required, "additionalProperties" to false)
@@ -312,15 +318,24 @@ class FeatureHubMcpTools @Inject constructor(
         target.value = target.valueString
       }
       FeatureValueType.JSON -> {
-        // a JSON feature holds JSON text: accept JSON itself, or a string of it
-        val text = if (raw.isTextual) raw.asText() else mapper.writeValueAsString(raw)
-        try {
-          mapper.readTree(text)
-        } catch (e: Exception) {
-          throw McpInvalidArgument("this is a JSON feature: `value` must be JSON")
+        if (raw.isNull) {
+          // no value, as a string feature's null is
+          target.valueJson = null
+          target.value = null
+        } else {
+          // a JSON feature holds JSON text: accept JSON itself, or a string of it, but only all of it being JSON
+          val text = if (raw.isTextual) raw.asText() else mapper.writeValueAsString(raw)
+          val parsed = try {
+            strictJson.readTree(text)
+          } catch (e: Exception) {
+            null
+          }
+          if (parsed == null || parsed.isMissingNode) {
+            throw McpInvalidArgument("this is a JSON feature: `value` must be JSON")
+          }
+          target.valueJson = text
+          target.value = text
         }
-        target.valueJson = text
-        target.value = text
       }
     }
   }
@@ -429,8 +444,20 @@ class FeatureHubMcpTools @Inject constructor(
       name?.let { update.name = it }
       description?.let { update.description = it }
 
-      val saved = features.updateFeatureForApplication(appId, key, update,
-        FeatureServiceDelegate.UpdateFeatureForApplicationHolder(), context.securityContext)
+      val saved = try {
+        features.updateFeatureForApplication(appId, key, update,
+          FeatureServiceDelegate.UpdateFeatureForApplicationHolder(), context.securityContext)
+      } catch (e: WebApplicationException) {
+        when (e.response.status) {
+          // someone changed it between the check above and the save
+          422 -> return McpToolResult.error("this feature has changed since version $version: read it again",
+            McpOutcome.CONFLICT, mapOf("current" to featureOut(feature(context, appId, key))))
+          // here a duplicate, not a change by someone else
+          409 -> return McpToolResult.error("another feature of this application already has that name",
+            McpOutcome.INVALID)
+          else -> throw e
+        }
+      }
       return McpToolResult.ok(mapOf("feature" to saved.firstOrNull { it.key == key }?.let { featureOut(it) }))
     }
   }

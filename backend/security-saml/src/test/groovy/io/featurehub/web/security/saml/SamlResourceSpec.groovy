@@ -9,6 +9,8 @@ import jakarta.ws.rs.core.Response
 import spock.lang.Specification
 
 import java.time.Instant
+import java.time.ZoneOffset
+import java.time.Clock
 
 class SamlResourceSpec extends Specification {
   SamlConfigSources samlSources
@@ -94,6 +96,7 @@ class SamlResourceSpec extends Specification {
       def response = resource.receiveSamlPayload("blah", "sample", null)
     then:
       1 * samlSources.getSourceFromRegistrationId("sample") >> providerConfig
+      _ * providerConfig.samlProviderName >> "sample"
       1 * providerConfig.mustMatchEmailDomains >> []
       1 * listener.initialAppSetupComplete() >> true
       1 * payload.attributes >> [:]
@@ -119,6 +122,7 @@ class SamlResourceSpec extends Specification {
       def response = resource.receiveSamlPayload("blah", "sample", null)
     then:
       1 * samlSources.getSourceFromRegistrationId("sample") >> providerConfig
+      _ * providerConfig.samlProviderName >> "sample"
       1 * providerConfig.mustMatchEmailDomains >> ["fred.com"]
       1 * providerConfig.userMustExist >> false
       1 * listener.initialAppSetupComplete() >> true
@@ -143,7 +147,8 @@ class SamlResourceSpec extends Specification {
     then:
       1 * samlSources.getSourceFromRegistrationId("sample") >> providerConfig
       2 * providerConfig.mustMatchEmailDomains >> ["sausage.com"]
-      1 * providerConfig.samlProviderName >> "sausage"
+      // read once to record the assertion under, and once to log the refusal
+      2 * providerConfig.samlProviderName >> "sausage"
       1 * listener.initialAppSetupComplete() >> true
       1 * payload.nameId >> "fred@fred.com"
       1 * payload.valid >> true
@@ -162,6 +167,7 @@ class SamlResourceSpec extends Specification {
       def response = resource.receiveSamlPayload("blah", "sample", null)
     then:
       1 * samlSources.getSourceFromRegistrationId("sample") >> providerConfig
+      _ * providerConfig.samlProviderName >> "sample"
       1 * providerConfig.mustMatchEmailDomains >> []
       1 * providerConfig.userMustExist >> false
       1 * listener.initialAppSetupComplete() >> true
@@ -186,6 +192,7 @@ class SamlResourceSpec extends Specification {
       def response = resource.receiveSamlPayload("blah", "sample", null)
     then:
       1 * samlSources.getSourceFromRegistrationId("sample") >> providerConfig
+      _ * providerConfig.samlProviderName >> "sample"
       1 * providerConfig.mustMatchEmailDomains >> []
       1 * listener.initialAppSetupComplete() >> true
       1 * payload.attributes >> ["urn:oid:2.5.4.42":["fred"]]
@@ -204,6 +211,7 @@ class SamlResourceSpec extends Specification {
       def response = resource.receiveSamlPayload("blah", "sample", null)
     then:
       1 * samlSources.getSourceFromRegistrationId("sample") >> providerConfig
+      _ * providerConfig.samlProviderName >> "sample"
       1 * listener.initialAppSetupComplete() >> true
       1 * samlImplProvider.decodeResponse(_, "blah") >> { throw new RuntimeException("bad") }
       response302(response)
@@ -226,6 +234,7 @@ class SamlResourceSpec extends Specification {
       def response = resource.authRedirect("blah", null, null)
     then:
       1 * samlSources.getSourceFromRegistrationId("blah") >> config
+      1 * config.samlProviderName >> "blah"
       1 * samlImplProvider.createRequest(config) >> new SamlAuthnRequest("http://trouper", "ONELOGIN_kwong")
       response302(response, "http://trouper")
       0 * _
@@ -249,6 +258,7 @@ class SamlResourceSpec extends Specification {
 
   void signsInThroughSample(FeatureHubSamlResponse payload) {
     samlSources.getSourceFromRegistrationId("sample") >> providerConfig
+    providerConfig.samlProviderName >> "sample"
     providerConfig.mustMatchEmailDomains >> []
     providerConfig.userMustExist >> false
     listener.initialAppSetupComplete() >> true
@@ -317,6 +327,44 @@ class SamlResourceSpec extends Specification {
       response302(replay)
   }
 
+  def "an assertion posted again after its NotOnOrAfter, while the clock drift still lets it through, is refused"() {
+    given:
+      def start = Instant.parse('2026-12-23T09:00:00Z')
+      resource.clock = Clock.fixed(start, ZoneOffset.UTC)
+      signsInThroughSample(lingResponse(null, "assertion-juad", start.plusSeconds(5)))
+    when:
+      resource.receiveSamlPayload("payload", "sample")
+      resource.clock = Clock.fixed(start.plusSeconds(60), ZoneOffset.UTC)
+      def replay = resource.receiveSamlPayload("payload", "sample")
+    then:
+      1 * listener.successfulCompletion(*_) >> Response.ok().build()
+      response302(replay)
+  }
+
+  def "a source found whatever the case of its name records under its own name, so a login works and a replay is refused"() {
+    given: "the source is found by any spelling of its name"
+      samlSources.getSourceFromRegistrationId(_) >> providerConfig
+      providerConfig.samlProviderName >> "sample"
+      providerConfig.mustMatchEmailDomains >> []
+      providerConfig.userMustExist >> false
+      listener.initialAppSetupComplete() >> true
+      samlImplProvider.createRequest(providerConfig) >> new SamlAuthnRequest("https://idp.example", "ONELOGIN_kwong")
+    when: "the login starts with one spelling, and the IdP answers to the source's own"
+      resource.authRedirect("Sample")
+      samlImplProvider.decodeResponse(_, _) >> lingResponse("ONELOGIN_kwong", "assertion-kwong")
+      def login = resource.receiveSamlPayload("payload", "sample")
+    then:
+      1 * listener.successfulCompletion(*_) >> Response.ok().build()
+      login.status == 200
+    when: "an unsolicited one is posted again under another spelling"
+      samlImplProvider.decodeResponse(_, _) >> lingResponse(null, "assertion-isaan")
+      resource.receiveSamlPayload("payload", "sample")
+      def replay = resource.receiveSamlPayload("payload", "SAMPLE")
+    then:
+      1 * listener.successfulCompletion(*_) >> Response.ok().build()
+      response302(replay)
+  }
+
   def "a response with nothing to identify its assertion by is refused"() {
     given:
       signsInThroughSample(lingResponse(null, null))
@@ -342,6 +390,7 @@ class SamlResourceSpec extends Specification {
     given:
       def config = Mock(SamlServiceProviderConfig)
       samlSources.getSourceFromRegistrationId("sample") >> config
+      config.samlProviderName >> "sample"
       samlImplProvider.createRequest(config) >> new SamlAuthnRequest("https://idp.example/sso", "ONELOGIN_juad")
     when:
       resource.authRedirect("sample", null, null)

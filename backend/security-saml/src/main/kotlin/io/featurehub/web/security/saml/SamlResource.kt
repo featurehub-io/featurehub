@@ -18,6 +18,7 @@ import jakarta.ws.rs.core.Response
 import jakarta.ws.rs.core.UriInfo
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
+import com.onelogin.saml2.util.Constants
 import com.onelogin.saml2.util.Util
 import java.net.URI
 import java.nio.charset.StandardCharsets
@@ -129,6 +130,8 @@ class SamlResource @Inject constructor(
     val defaultAssertionLifetime: Duration = Duration.ofMinutes(10)
     /** and one that does is remembered at most this long */
     val maximumAssertionLifetime: Duration = Duration.ofDays(1)
+    /** java-saml still accepts an assertion this long after its NotOnOrAfter, so it is remembered that much longer */
+    val allowedClockDrift: Duration = Duration.ofSeconds(Constants.ALOWED_CLOCK_DRIFT.toLong())
 
     fun loginKey(requestId: String) = "saml:$requestId"
   }
@@ -166,13 +169,16 @@ class SamlResource @Inject constructor(
       val valid = if (inResponseTo == null) samlResponse.isValid() else samlResponse.isValid(inResponseTo)
       if (valid) {
         val now = clock.instant()
-        if (inResponseTo != null && !requestStore.answerRequest(inResponseTo, registrationId, now)) {
+        // requests and assertions are recorded under the source's own name, not the path's, which a source may look up
+        // ignoring case: otherwise each spelling of the path would be a new key for the same assertion
+        val canonical = samlSource.samlProviderName
+        if (inResponseTo != null && !requestStore.answerRequest(inResponseTo, canonical, now)) {
           log.warn("SAML response to {} refused: it answers a request this server didn't send, has expired, or was " +
             "already answered", registrationId)
           return Response.status(302).location(URI.create(samlFailureUrl)).build()
         }
 
-        if (!recordAssertion(samlResponse, registrationId, now)) {
+        if (!recordAssertion(samlResponse, canonical, now)) {
           log.warn("SAML response to {} refused: its assertion has already been used", registrationId)
           return Response.status(302).location(URI.create(samlFailureUrl)).build()
         }
@@ -227,8 +233,13 @@ class SamlResource @Inject constructor(
   private fun recordAssertion(samlResponse: FeatureHubSamlResponse, registrationId: String, now: Instant): Boolean {
     val id = samlResponse.replayId() ?: return false
     val latest = now.plus(maximumAssertionLifetime)
-    val expires = (samlResponse.notOnOrAfter() ?: now.plus(defaultAssertionLifetime)).let {
-      if (it.isAfter(latest)) latest else if (it.isBefore(now)) now.plus(defaultAssertionLifetime) else it
+    // remembered for as long as java-saml would still accept it, its clock drift included
+    val expires = (samlResponse.notOnOrAfter()?.plus(allowedClockDrift) ?: now.plus(defaultAssertionLifetime)).let {
+      if (it.isAfter(latest)) {
+        log.warn("SAML assertion from {} is valid until {}, but is remembered for {} only: after that it could be " +
+          "replayed. Ask the provider to shorten the assertion's NotOnOrAfter.", registrationId, it, maximumAssertionLifetime)
+        latest
+      } else if (it.isBefore(now)) now.plus(defaultAssertionLifetime) else it
     }
     // the same id from two IdPs is two assertions
     return requestStore.recordAssertion("$registrationId:$id", expires, now)
@@ -268,7 +279,8 @@ class SamlResource @Inject constructor(
         log.warn("SAML login refused: what it was started for has gone, or was started in another browser")
         return Response.status(302).location(URI.create(samlFailureUrl)).build()
       }
-      requestStore.recordSent(request, registrationId, clock.instant())
+      // under the source's own name, as the response comes back to its assertion consumer URL
+      requestStore.recordSent(request, config.samlProviderName, clock.instant())
       return Response.status(302).location(URI.create(request.url)).build()
     } catch (e: Exception) {
       log.error("Unable to create issuer request", e)

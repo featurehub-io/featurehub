@@ -8,6 +8,7 @@ import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.query.QDbLogin
 import io.featurehub.db.model.query.QDbPerson
 import io.featurehub.db.api.McpEndReason
+import io.featurehub.db.model.query.QDbMcpAuthCode
 import io.featurehub.db.model.query.QDbMcpSession
 import io.featurehub.db.model.query.QDbPersonalAccessToken
 import io.featurehub.db.password.PasswordSalter
@@ -145,6 +146,9 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
             log.info("{} AI assistant connections of {} ended by {} resetting their password", mcpSessions, id,
               whoChanged.id)
           }
+          // a code from a login with the old password can't be exchanged for a connection either, even once the new
+          // password is chosen
+          QDbMcpAuthCode().person.id.eq(person.id).whenRedeemed.isNull.delete()
 
           // as archiving a person does: a stolen session must not come back once the new password is set
           val sessions = QDbLogin().person.id.eq(person.id).delete()
