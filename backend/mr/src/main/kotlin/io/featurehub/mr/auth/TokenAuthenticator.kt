@@ -3,13 +3,16 @@ package io.featurehub.mr.auth
 import cd.connect.app.config.ConfigKey
 import cd.connect.app.config.DeclaredConfigResolver
 import io.featurehub.db.api.PersonalAccessTokenApi
+import io.featurehub.db.api.ScimTokenApi
 import io.featurehub.db.api.tokens.AccessTokenFormat
 import io.featurehub.db.api.tokens.AccessTokenKind
 import io.featurehub.db.api.tokens.TokenScopes
 import io.featurehub.mr.api.AllowedDuringPasswordReset
 import io.featurehub.mr.api.ReadScope
+import io.featurehub.mr.api.ScimEndpoint
 import io.featurehub.mr.api.SessionOnly
 import io.featurehub.mr.api.TokenScope
+import io.featurehub.mr.scim.ScimErrors
 import jakarta.inject.Inject
 import jakarta.persistence.PersistenceException
 import jakarta.ws.rs.WebApplicationException
@@ -61,6 +64,9 @@ fun interface EndpointGate {
  *   operation: never one marked [SessionOnly]; a read (a GET, or one marked [ReadScope]) with any scope; anything
  *   else needs `full`, or every scope the operation's [TokenScope] names. A token holding a scope the organisation no
  *   longer allows is suspended (401).
+ * - A SCIM endpoint (marked [ScimEndpoint]) takes only a SCIM token (`fhs_`), and only while SCIM is turned on:
+ *   while it is off every call gets 404, as if SCIM didn't exist, before anything is looked up. Its answers are SCIM
+ *   errors, as an identity provider expects.
  * - Any other kind of token is refused here: those belong to other endpoints.
  *
  * A token that is bad or unknown gets 401. A good token that may not do this gets 403, so a tool can tell the two
@@ -82,11 +88,13 @@ fun interface EndpointGate {
 class TokenAuthenticator @Inject constructor(
   private val authRepository: AuthenticationRepository,
   private val personalAccessTokenApi: PersonalAccessTokenApi,
+  private val scimTokenApi: ScimTokenApi,
 ) {
   private class OperationRules(op: Method) {
     val allowedDuringPasswordReset = op.isAnnotationPresent(AllowedDuringPasswordReset::class.java)
     val sessionOnly = op.isAnnotationPresent(SessionOnly::class.java)
     val readScope = op.isAnnotationPresent(ReadScope::class.java)
+    val scimEndpoint = op.isAnnotationPresent(ScimEndpoint::class.java)
     /** the scopes a token needs for this operation if it changes something: none listed means only full will do */
     val tokenScopes: Set<String> = op.getAnnotation(TokenScope::class.java)?.value?.map { it.lowercase() }?.toSet()
       ?: setOf()
@@ -109,7 +117,12 @@ class TokenAuthenticator @Inject constructor(
   @ConfigKey("pat.rate-limit.per-organisation-per-minute")
   var perOrganisationPerMinute: Int? = 6000
 
+  /** the most requests one SCIM token may make a minute, on each server; 0 or less for no limit */
+  @ConfigKey("scim.rate-limit.per-token-per-minute")
+  var perScimTokenPerMinute: Int? = 1200
+
   private val blockedOrganisations: Set<UUID>
+  internal val perScimToken: RateLimiter
   internal val perToken: RateLimiter
   internal val perOrganisation: RateLimiter
 
@@ -125,6 +138,7 @@ class TokenAuthenticator @Inject constructor(
         }
       }.toSet()
     perToken = RateLimiter(perTokenPerMinute ?: 0)
+    perScimToken = RateLimiter(perScimTokenPerMinute ?: 0)
     perOrganisation = RateLimiter(perOrganisationPerMinute ?: 0)
   }
 
@@ -183,14 +197,18 @@ class TokenAuthenticator @Inject constructor(
     gate: EndpointGate? = null,
   ): TokenDecision {
     val kind = if (bearerToken.isNullOrBlank()) null else AccessTokenKind.of(bearerToken)
+    val rules = rules.computeIfAbsent(operation) { OperationRules(it) }
+
+    // SCIM endpoints take SCIM tokens and nothing else; they are refused everywhere else, as below
+    if (rules.scimEndpoint) {
+      return scim(bearerToken, kind, ipAddress)
+    }
 
     gate?.check(kind, organisationId)?.let { return TokenDecision.Rejected(it) }
 
     if (bearerToken.isNullOrBlank()) {
       return TokenDecision.Rejected(unauthorized())
     }
-
-    val rules = rules.computeIfAbsent(operation) { OperationRules(it) }
 
     return try {
       when (kind) {
@@ -208,6 +226,45 @@ class TokenAuthenticator @Inject constructor(
       // won't help
       log.error("authentication: could not check a token, answering 503", e)
       TokenDecision.Rejected(unavailable())
+    }
+  }
+
+  private fun scim(token: String?, kind: AccessTokenKind?, ipAddress: String?): TokenDecision {
+    return try {
+      // turned off, SCIM isn't there: the same 404 whatever is sent, and no token is looked up
+      if (!scimTokenApi.isEnabled()) {
+        return TokenDecision.Rejected(ScimErrors.response(404, "SCIM is not turned on"))
+      }
+
+      if (token.isNullOrBlank() || kind != AccessTokenKind.SCIM ||
+        !AccessTokenFormat.isWellFormed(token, AccessTokenKind.SCIM)) {
+        return TokenDecision.Rejected(ScimErrors.response(401, "a SCIM token is needed"))
+      }
+
+      // keyed by the hash, so the map holds no token values
+      val wait = perScimToken.acquire(AccessTokenFormat.hash(token))
+      if (wait > 0) {
+        return TokenDecision.Rejected(ScimErrors.response(429, "this token has made too many requests",
+          retryAfterSeconds = wait))
+      }
+
+      val found = scimTokenApi.findActive(token, ipAddress)
+        ?: return TokenDecision.Rejected(ScimErrors.response(401, "this SCIM token is unknown, revoked or expired"))
+
+      TokenDecision.Accepted(
+        SessionToken.Builder()
+          .kind(AccessTokenKind.SCIM)
+          .tokenId(found.id)
+          .tokenName(found.name)
+          .expiresAt(found.whenExpires)
+          .organisationId(found.organisationId)
+          .build()
+      )
+    } catch (e: PersistenceException) {
+      // as for every other token: a database failure is never a 401, which an identity provider takes as a dead token
+      log.error("authentication: could not check a SCIM token, answering 503", e)
+      TokenDecision.Rejected(ScimErrors.response(503, "authentication is unavailable, please try again shortly",
+        retryAfterSeconds = retryAfterSeconds.toLong()))
     }
   }
 

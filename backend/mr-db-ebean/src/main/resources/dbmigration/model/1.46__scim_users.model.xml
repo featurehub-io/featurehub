@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<migration xmlns="http://ebean-orm.github.io/xml/ns/dbmigration">
+    <changeSet type="apply">
+        <addColumn tableName="fh_person">
+            <column name="external_id" type="varchar(200)"/>
+        </addColumn>
+        <addUniqueConstraint constraintName="idx_person_external_id" tableName="fh_person" columnNames="external_id" oneToOne="false" nullableColumns="external_id"/>
+        <createTable name="fh_scim_token" identityType="external" pkName="pk_fh_scim_token">
+            <column name="id" type="uuid" primaryKey="true" identity="true"/>
+            <column name="fk_organization" type="uuid" notnull="true" references="fh_organization.id" foreignKeyName="fk_fh_scim_token_fk_organization" foreignKeyIndex="ix_fh_scim_token_fk_organization"/>
+            <column name="name" type="varchar(100)" notnull="true"/>
+            <column name="token_hash" type="varchar(64)" notnull="true"/>
+            <column name="token_hint" type="varchar(12)" notnull="true"/>
+            <column name="who_created" type="uuid"/>
+            <column name="when_expires" type="timestamp" notnull="true"/>
+            <column name="when_last_used" type="timestamp"/>
+            <column name="last_used_ip" type="varchar(45)"/>
+            <column name="when_revoked" type="timestamp"/>
+            <column name="who_revoked" type="uuid"/>
+            <column name="org_epoch" type="bigint" defaultValue="0" notnull="true"/>
+            <column name="when_created" type="timestamp" notnull="true"/>
+            <uniqueConstraint name="idx_scim_token_hash" columnNames="token_hash" oneToOne="false" nullableColumns=""/>
+        </createTable>
+        <createIndex indexName="idx_scim_token_org" tableName="fh_scim_token" columns="fk_organization,when_expires"/>
+    </changeSet>
+</migration>

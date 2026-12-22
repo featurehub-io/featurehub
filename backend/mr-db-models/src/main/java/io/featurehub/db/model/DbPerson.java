@@ -22,6 +22,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 @Index(unique = true, name = "idx_person_email", columnNames = {"email"})
+@Index(unique = true, name = "idx_person_external_id", columnNames = {"external_id"})
 @Entity
 @Table(name = "fh_person")
 @ChangeLog
@@ -74,6 +75,21 @@ public class DbPerson extends DbVersionedBase {
   @DbDefault("0")
   @Column(name = "revocation_epoch", nullable = false)
   private long revocationEpoch;
+
+  /**
+   * The identity provider's id for this person, set through SCIM (its externalId). Unique, so an identity provider's
+   * id names one person. Null for anyone SCIM hasn't touched.
+   */
+  @Column(name = "external_id", length = 200)
+  private String externalId;
+
+  public String getExternalId() {
+    return externalId;
+  }
+
+  public void setExternalId(String externalId) {
+    this.externalId = externalId;
+  }
 
   public long getRevocationEpoch() {
     return revocationEpoch;

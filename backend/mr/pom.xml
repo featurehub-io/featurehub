@@ -109,6 +109,20 @@
       <version>1.1-SNAPSHOT</version>
     </dependency>
 
+    <!-- SCIM 2 models, filter parser and PATCH: Apache License 2.0. Version 5 uses Jackson 2, as FeatureHub does -->
+    <dependency>
+      <groupId>com.unboundid.product.scim2</groupId>
+      <artifactId>scim2-sdk-common</artifactId>
+      <version>5.1.1</version>
+      <exclusions>
+        <!-- FeatureHub's own Jackson is used -->
+        <exclusion>
+          <groupId>com.fasterxml.jackson.core</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+
     <dependency>
       <groupId>io.featurehub.composites</groupId>
       <artifactId>composite-test</artifactId>

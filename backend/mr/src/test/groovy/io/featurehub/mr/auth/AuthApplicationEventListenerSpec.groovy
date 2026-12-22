@@ -1,6 +1,11 @@
 package io.featurehub.mr.auth
 
+import io.featurehub.db.api.ActiveScimToken
 import io.featurehub.db.api.PersonalAccessTokenApi
+import io.featurehub.db.api.ScimTokenApi
+import io.featurehub.db.api.tokens.AccessTokenFormat
+import io.featurehub.db.api.tokens.AccessTokenKind
+import io.featurehub.mr.api.ScimEndpoint
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.PersonId
 import jakarta.ws.rs.POST
@@ -27,13 +32,25 @@ class AuthApplicationEventListenerSpec extends Specification {
     }
   }
 
+  @Path("/scim/v2/Users")
+  static class DirectoryResource {
+    @POST
+    @ScimEndpoint
+    String create(@Context SecurityContext securityContext, String user) {
+      return user
+    }
+  }
+
   AuthenticationRepository repository
+  ScimTokenApi scimApi
   AuthApplicationEventListener listener
   ResourceMethod bake = Resource.from(PastryResource).resourceMethods.first()
+  ResourceMethod createUser = Resource.from(DirectoryResource).resourceMethods.first()
 
   def setup() {
     repository = Mock()
-    listener = new AuthApplicationEventListener(new TokenAuthenticator(repository, Mock(PersonalAccessTokenApi)))
+    scimApi = Mock()
+    listener = new AuthApplicationEventListener(new TokenAuthenticator(repository, Mock(PersonalAccessTokenApi), scimApi))
     listener.addUserToLoggingContext = true
   }
 
@@ -53,10 +70,10 @@ class AuthApplicationEventListenerSpec extends Specification {
     return request
   }
 
-  RequestEvent event(RequestEvent.Type type, ContainerRequest request) {
+  RequestEvent event(RequestEvent.Type type, ContainerRequest request, ResourceMethod method = bake) {
     ExtendedUriInfo uriInfo = Stub() {
       getPath() >> "kwong-pastry"
-      getMatchedResourceMethod() >> bake
+      getMatchedResourceMethod() >> method
     }
     RequestEvent event = Stub() {
       getType() >> type
@@ -107,5 +124,23 @@ class AuthApplicationEventListenerSpec extends Specification {
     then:
       request.abortResponse?.status == 401
       !read
+  }
+
+  def "an identity provider's SCIM token, which has no person, is accepted and logged by its token id"() {
+    given:
+      def token = AccessTokenFormat.INSTANCE.generate(AccessTokenKind.SCIM)
+      def tokenId = UUID.randomUUID()
+      scimApi.isEnabled() >> true
+      scimApi.findActive(token, _) >> new ActiveScimToken(tokenId, 'okta', UUID.randomUUID(), java.time.Instant.now().plusSeconds(60))
+      def request = request(token)
+      def perRequest = listener.onRequest(event(RequestEvent.Type.START, request, createUser))
+    when:
+      perRequest.onEvent(event(RequestEvent.Type.REQUEST_MATCHED, request, createUser))
+    then:
+      request.abortResponse == null
+      (request.securityContext as AuthHolder).sessionToken.tokenId == tokenId
+      (request.securityContext as AuthHolder).person == null
+      (request.securityContext as AuthHolder).name == 'scim'
+      ConnectContext.get('user')?.contains(tokenId.toString())
   }
 }

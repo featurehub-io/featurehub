@@ -131,6 +131,16 @@ public class AuthApplicationEventListener implements ApplicationEventListener {
 
       if (decision instanceof TokenDecision.Accepted accepted) {
         SessionToken value = accepted.getToken();
+        if (value.kind == AccessTokenKind.SCIM) {
+          // an identity provider, acting for the organisation rather than as a person
+          final String tokenId = String.valueOf(value.tokenId);
+          RequestBaggage.add(event.getContainerRequest(), "x-fh-scim", tokenId);
+          if (addUserToLoggingContext) {
+            ConnectContext.set(USER, Map.of("scim", tokenId));
+          }
+          event.getContainerRequest().setSecurityContext(new AuthHolder(value));
+          return;
+        }
         final String userId = value.person.getId().getId().toString();
         RequestBaggage.add(event.getContainerRequest(), "x-fh-uid", userId);
         if (value.kind == AccessTokenKind.PERSONAL && value.tokenId != null) {
