@@ -25,7 +25,7 @@ Give a token only the scopes its job needs. Tick them yourself, or start from on
 * *Full*: it can do everything you can.
 
 Any other combination of ticked scopes is shown as *Limited*. Choosing *Limited* again brings back the last
-combination you ticked.
+combination that was shown as *Limited*, so check the ticked scopes before you create the token.
 
 [cols="1,3"]
 |===
