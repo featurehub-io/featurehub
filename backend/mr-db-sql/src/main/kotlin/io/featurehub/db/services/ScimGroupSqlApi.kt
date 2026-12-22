@@ -156,7 +156,7 @@ open class ScimGroupSqlApi @Inject constructor(
     addMembers(group, added)
 
     if ((added.isNotEmpty() || removed.isNotEmpty()) && hasMappings(id)) {
-      ScimMembership.recompute(added + removed, internalGroups)
+      ScimMembership.recompute(added + removed, conversions.organizationId(), internalGroups)
     }
 
     if (added.isNotEmpty() || removed.isNotEmpty()) {
@@ -185,7 +185,7 @@ open class ScimGroupSqlApi @Inject constructor(
     group.delete()
 
     if (mapped) {
-      ScimMembership.recompute(members, internalGroups)
+      ScimMembership.recompute(members, conversions.organizationId(), internalGroups)
     }
     log.info("scim: deleted directory group {} ({}), which had {} members", id, group.displayName, members.size)
     return true
@@ -249,7 +249,7 @@ open class ScimGroupSqlApi @Inject constructor(
     if (removed.isNotEmpty() || added.isNotEmpty()) {
       log.info("scim: {} mapped directory group {} ({}) to groups {} (added {}, removed {})", changedBy,
         directoryGroupId, directoryGroup.displayName, groupIds, added.map { it.id }, removed.map { it.group.id })
-      ScimMembership.recompute(memberIds(directoryGroupId), internalGroups)
+      ScimMembership.recompute(memberIds(directoryGroupId), conversions.organizationId(), internalGroups)
     }
 
     return info(listOf(directoryGroup)).first()
@@ -267,7 +267,7 @@ open class ScimGroupSqlApi @Inject constructor(
     val deleted = QDbScimGroupMapping().directoryGroup.id.eq(directoryGroupId).group.id.eq(groupId).delete()
     if (deleted == 0) return false
     log.info("scim: {} removed the mapping from directory group {} to group {}", changedBy, directoryGroupId, groupId)
-    ScimMembership.recompute(memberIds(directoryGroupId), internalGroups)
+    ScimMembership.recompute(memberIds(directoryGroupId), conversions.organizationId(), internalGroups)
     return true
   }
 
@@ -290,12 +290,18 @@ open class ScimGroupSqlApi @Inject constructor(
   /** members must be people SCIM manages (not service accounts or FeatureHub's own) */
   private fun checkMembers(ids: Set<UUID>) {
     if (ids.isEmpty()) return
-    val found = ScimUserSqlApi.scimPeople().select(QDbPerson.Alias.id).id.`in`(ids).findList().map { it.id }.toSet()
-    val unknown = ids - found
+    val unknown = ids - knownMembers(ids)
     if (unknown.isNotEmpty()) {
       throw ScimGroupApi.UnknownMemberException(unknown)
     }
   }
+
+  /**
+   * Those of [ids] that may be a group's members: the people SCIM manages. A server holding more than one
+   * organisation narrows this to the current organisation's people.
+   */
+  protected open fun knownMembers(ids: Set<UUID>): Set<UUID> =
+    ScimUserSqlApi.scimPeople().select(QDbPerson.Alias.id).id.`in`(ids).findList().map { it.id }.toSet()
 
   private fun checkMemberCount(ids: Set<UUID>) {
     if (ids.size > ScimGroupApi.MAX_MEMBERS_PER_CHANGE) {

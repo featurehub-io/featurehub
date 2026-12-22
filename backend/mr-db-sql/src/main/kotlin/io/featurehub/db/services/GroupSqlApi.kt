@@ -499,7 +499,7 @@ open class GroupSqlApi @Inject constructor(
     deleteMember(member)
 
     // a directory group may still put them in it through SCIM: removing someone by hand clears only that part
-    ScimMembership.reapply(listOf(person.id), this)
+    ScimMembership.reapply(listOf(person.id), ScimMembership.organisationOf(group), this)
 
     // they actually got removed from the superusers group, so lets update the portfolios
     if (group.isAdminGroup && group.owningPortfolio == null &&
@@ -967,7 +967,7 @@ open class GroupSqlApi @Inject constructor(
     QDbGroupMember().group.id.eq(group.id).person.id.`in`(removedPerson).delete()
 
     // a directory group may still put some of them in it through SCIM: removing by hand clears only that part
-    ScimMembership.reapply(removedPerson, this)
+    ScimMembership.reapply(removedPerson, ScimMembership.organisationOf(group), this)
     if (removedPerson.isNotEmpty()) {
       val stillIn = QDbGroupMember().select(QDbGroupMember.Alias.person.id).group.id.eq(group.id)
         .person.id.`in`(removedPerson).findList().map { it.person.id }.toSet()

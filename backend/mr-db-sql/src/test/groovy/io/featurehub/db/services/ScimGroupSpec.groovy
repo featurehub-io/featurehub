@@ -8,6 +8,9 @@ import io.featurehub.db.api.ScimMemberChanges
 import io.featurehub.db.api.ScimPersonChange
 import io.featurehub.db.api.ScimQuery
 import io.featurehub.db.model.DbGroup
+import io.featurehub.db.model.query.QDbPerson
+import io.featurehub.db.model.DbDirectoryGroupMember
+import io.featurehub.db.model.DbOrganization
 import io.featurehub.db.model.DbGroupMember
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbScimGroupMapping
@@ -157,6 +160,26 @@ class ScimGroupSpec extends Base2Spec {
       thrown(ScimGroupApi.ConflictException)
   }
 
+  def "the people a group may have can be narrowed, and both a create and a change are checked against them"() {
+    given: "only orm may be a member"
+      def orm = person('orm')
+      def ling = person('ling')
+      def narrowed = new ScimGroupSqlApi(convertUtils, groupSqlApi) {
+        @Override
+        protected Set<UUID> knownMembers(Set<UUID> ids) { return ids.findAll { it == orm } as Set }
+      }
+    when:
+      narrowed.create('omu&co', null, [orm, ling] as Set)
+    then:
+      def e = thrown(ScimGroupApi.UnknownMemberException)
+      e.ids == [ling] as Set
+    when:
+      def made = narrowed.create('omu&co', null, [orm] as Set)
+      narrowed.patch(made.id, 'omu&co', null, new ScimMemberChanges(null, [ling] as Set, [] as Set), null)
+    then:
+      thrown(ScimGroupApi.UnknownMemberException)
+  }
+
   def "a change to the members alone changes the version, and an old version is refused"() {
     given:
       def group = groups.create('chago', null, [] as Set)
@@ -286,10 +309,57 @@ class ScimGroupSpec extends Base2Spec {
       groups.setMappings(directory.id, [bakers.id] as Set, superuser)
     when:
       users.delete(ling, null)
-      ScimMembership.recompute([ling], groupSqlApi)
+      ScimMembership.recompute([ling], org.id, groupSqlApi)
     then:
       !inGroup(ling, bakers.id)
       groups.get(directory.id, true).members.isEmpty()
+  }
+
+  /**
+   * another organisation's group, with a directory group of its own mapped to it that has [personId] in it. A server
+   * here has one organisation, so this is made last and removed by [removeOrganisation].
+   */
+  @CompileStatic
+  static UUID otherOrganisationGroupWith(UUID personId, UUID createdBy) {
+    def other = new DbOrganization.Builder().name("omu&co ${UUID.randomUUID()}").build()
+    other.save()
+    def group = new DbGroup.Builder().name('juad').owningOrganization(other)
+      .whoCreated(new QDbPerson().id.eq(createdBy).findOne()).build()
+    group.save()
+    def directory = new io.featurehub.db.model.DbDirectoryGroup()
+    directory.organization = other
+    directory.displayName = 'char-siu'
+    directory.save()
+    new DbDirectoryGroupMember(directory, new QDbPerson().id.eq(personId).findOne()).save()
+    new DbScimGroupMapping(other, directory, group, createdBy).save()
+    return group.id
+  }
+
+  @CompileStatic
+  static void removeOrganisationOf(UUID groupId) {
+    def group = new QDbGroup().id.eq(groupId).owningOrganization.fetch().findOne()
+    def orgId = group.owningOrganization.id
+    new QDbScimGroupMapping().organization.id.eq(orgId).delete()
+    new QDbDirectoryGroupMember().directoryGroup.organization.id.eq(orgId).delete()
+    new QDbDirectoryGroup().organization.id.eq(orgId).delete()
+    new QDbGroupMember().group.id.eq(groupId).delete()
+    group.delete()
+    new io.featurehub.db.model.query.QDbOrganization().id.eq(orgId).delete()
+  }
+
+  def "an organisation's directory groups and memberships are worked out alone: another organisation's are left as they are"() {
+    given: "ling is in another organisation's directory group, which its sync hasn't applied yet"
+      def ling = person()
+      def directory = groups.create('bakers', null, [ling] as Set)
+      groups.setMappings(directory.id, [bakers.id] as Set, superuser)
+      def otherGroup = otherOrganisationGroupWith(ling, superuser)
+    when: "this organisation's memberships are worked out again"
+      ScimMembership.reapply([ling], org.id, groupSqlApi)
+    then:
+      inGroup(ling, bakers.id)
+      link(ling, otherGroup) == null
+    cleanup:
+      if (otherGroup) removeOrganisationOf(otherGroup)
   }
 
   // ---- the switches

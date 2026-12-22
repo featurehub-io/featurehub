@@ -488,7 +488,7 @@ open class PersonSqlApi @Inject constructor(
       if (groupChangeCollection.groupsToRemove.isNotEmpty()) {
         QDbGroupMember().person.id.eq(p.id).group.id.`in`(groupChangeCollection.groupsToRemove).delete()
         // a directory group may still put them in some of these through SCIM: removing by hand clears only that part
-        ScimMembership.reapply(listOf(p.id), internalGroupSqlApi)
+        ScimMembership.reapply(listOf(p.id), convertUtils.organizationId(), internalGroupSqlApi)
       }
 
       if (groupChangeCollection.groupsToAdd.isNotEmpty()) {
