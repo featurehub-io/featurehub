@@ -10,19 +10,25 @@ import java.util.regex.PatternSyntaxException
  *
  * - it is longer than [MAX_LENGTH] characters;
  * - it doesn't compile;
- * - a repeated group contains something repeated without limit, such as `(a+)+` or `(\w*)*`;
+ * - it counts a repetition above [MAX_COUNT], such as `a{5000}` or `(?:){1000000000}`: that is work the probes below
+ *   can't measure when what is repeated reads no characters;
+ * - a repeated group contains something repeated without limit, such as `(a+)+` or `(\w*)*`, or alternatives that can
+ *   start with the same character, such as `(a|aa)+` or `(a|[ab])+`;
  * - a match attempt against a few probe strings built from the pattern's own characters takes more than
  *   [STEP_BUDGET] steps, which catches the rest of the common forms, such as `(a|aa)+$`.
  *
- * It can't prove a pattern safe in every engine an SDK uses, but it refuses the patterns that are known to blow up.
+ * This is a heuristic. It refuses the forms that are known to blow up, but it can't prove a pattern safe in every
+ * engine an SDK uses, and some slow patterns get past it.
  */
 object RegexSafety {
   const val MAX_LENGTH = 1000
+  /** the largest count a repetition may have, as in `{n}`, `{n,}` or `{n,m}` */
+  const val MAX_COUNT = 1000
   private const val STEP_BUDGET = 200_000L
   private const val PROBE_LENGTH = 32
   private const val MAX_PROBE_CHARACTERS = 12
 
-  enum class Problem { TOO_LONG, INVALID, NESTED_REPETITION, TOO_SLOW }
+  enum class Problem { TOO_LONG, INVALID, COUNT_TOO_LARGE, NESTED_REPETITION, TOO_SLOW }
 
   /** null when the pattern is safe, otherwise why it isn't. */
   fun check(pattern: String): Problem? {
@@ -34,7 +40,7 @@ object RegexSafety {
       return Problem.INVALID
     }
 
-    if (hasNestedRepetition(pattern)) return Problem.NESTED_REPETITION
+    scan(pattern)?.let { return it }
 
     return if (probes(pattern).any { tooSlow(compiled, it) }) Problem.TOO_SLOW else null
   }
@@ -43,13 +49,18 @@ object RegexSafety {
    * Whether a repeated group (`*`, `+`, `{n,}` or a large `{n,m}`) can match the same text in more than one way, which
    * is what makes a backtracking engine take exponential time:
    * - it contains something that is itself repeated without limit, such as `(a+)+`;
-   * - or two of its alternatives can start with the same character, such as `(a|aa)+` or `(.|x)*`.
+   * - or two of its alternatives can start with the same character, such as `(a|aa)+`, `(.|x)*` or `(a|[ab])+`. An
+   *   alternative that starts with a group starts with whatever that group's alternatives start with.
    *
    * Escapes and character classes are read as single tokens, so `[+*]` and `\+` aren't quantifiers.
    */
-  fun hasNestedRepetition(pattern: String): Boolean {
+  fun hasNestedRepetition(pattern: String): Boolean = scan(pattern) == Problem.NESTED_REPETITION
+
+  /** [Problem.COUNT_TOO_LARGE] or [Problem.NESTED_REPETITION], whichever it finds first, or null */
+  private fun scan(pattern: String): Problem? {
+    val overlap = TokenOverlap(pattern)
     val groups = ArrayDeque<Group>()
-    groups.addLast(Group())
+    groups.addLast(Group(overlap))
     // what the atom just finished was, if it was a group: whether a repetition of it is ambiguous
     var lastGroupAmbiguous = false
     var i = 0
@@ -72,20 +83,21 @@ object RegexSafety {
           i = end
         }
         '(' -> {
-          groups.last().first(OPEN_GROUP)
-          groups.addLast(Group())
+          groups.last().groupOpened()
+          groups.addLast(Group(overlap))
           lastGroupAmbiguous = false
           i = skipGroupPrefix(pattern, i + 1)
           continue
         }
         '|' -> groups.last().alternative()
         ')' -> {
-          val group = if (groups.size > 1) groups.removeLast() else Group()
+          val group = if (groups.size > 1) groups.removeLast() else Group(overlap)
+          groups.last().groupClosed(group)
           if (group.repeats) groups.last().repeats = true
           lastGroupAmbiguous = group.repeats || group.alternativesOverlap()
         }
         '*', '+' -> {
-          if (lastGroupAmbiguous) return true
+          if (lastGroupAmbiguous) return Problem.NESTED_REPETITION
           groups.last().repeats = true
           lastGroupAmbiguous = false
           i = skipModifier(pattern, i + 1)
@@ -93,11 +105,13 @@ object RegexSafety {
         }
         '{' -> {
           val end = pattern.indexOf('}', i)
-          val repeats = if (end > i) repetitionIsLarge(pattern.substring(i + 1, end)) else null
+          val bounds = if (end > i) pattern.substring(i + 1, end) else ""
+          val repeats = if (end > i) repetitionIsLarge(bounds) else null
           if (repeats == null) {
             token(c.toString())
           } else {
-            if (repeats && lastGroupAmbiguous) return true
+            if (largestCount(bounds) > MAX_COUNT) return Problem.COUNT_TOO_LARGE
+            if (repeats && lastGroupAmbiguous) return Problem.NESTED_REPETITION
             if (repeats) groups.last().repeats = true
             lastGroupAmbiguous = false
             i = skipModifier(pattern, end + 1)
@@ -113,35 +127,83 @@ object RegexSafety {
       i++
     }
 
-    return false
+    return null
   }
 
-  private const val OPEN_GROUP = "("
+  /** the largest number in a quantifier's `n`, `n,` or `n,m` */
+  private fun largestCount(bounds: String): Long =
+    bounds.split(",").maxOf { it.toLongOrNull() ?: if (it.isEmpty()) 0L else Long.MAX_VALUE }
 
-  /** tokens that match nearly any character, so they overlap with whatever another alternative starts with */
-  private fun isWide(token: String) =
-    token == "." || token.startsWith("[^") || token in setOf("\\w", "\\W", "\\s", "\\S", "\\D", "\\X")
+  /**
+   * Whether two tokens can match the same character: tried against the ASCII characters, the pattern's own and a few
+   * others, so `a` and `[ab]` overlap and `\d` and `[a-z]` don't. A token that can't be tried on its own (such as a
+   * back reference) only overlaps a token written the same way.
+   */
+  private class TokenOverlap(pattern: String) {
+    private val flags = if (Regex("""\(\?[a-zA-Z]*i""").containsMatchIn(pattern))
+      Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE else 0
+    private val samples = ((0..0x7f).map { it.toChar() } + pattern.toList() +
+      listOf('\u00a0', '\u00e9', '\u00df', '\u0e2b', '\u9127', '\u2028')).distinct().map { it.toString() }
+    private val matched = HashMap<String, Set<String>?>()
 
-  private class Group {
-    var repeats = false
-    private val firsts = mutableListOf<String?>(null)
-
-    /** records [token] as the first token of the current alternative, if it doesn't have one yet */
-    fun first(token: String) {
-      if (firsts.last() == null) firsts[firsts.size - 1] = token
+    private fun matches(token: String): Set<String>? = matched.getOrPut(token) {
+      try {
+        val p = Pattern.compile(if (token.length == 1 && token != ".") Pattern.quote(token) else token, flags)
+        samples.filter { p.matcher(it).matches() }.toSet()
+      } catch (e: PatternSyntaxException) {
+        null
+      }
     }
+
+    fun overlap(a: String, b: String): Boolean {
+      if (a == b) return true
+      val inA = matches(a) ?: return false
+      val inB = matches(b) ?: return false
+      return inA.any { it in inB }
+    }
+  }
+
+  private class Group(private val overlap: TokenOverlap) {
+    var repeats = false
+    /** for each alternative, the tokens it can start with; null until something is seen in it */
+    private val firsts = mutableListOf<MutableSet<String>?>(null)
+    /** whether the current alternative starts with a group that is still open: it starts as that group does */
+    private var startsWithOpenGroup = false
+
+    /** records [token] as how the current alternative starts, if nothing has been seen in it yet */
+    fun first(token: String) {
+      if (firsts.last() == null) firsts[firsts.size - 1] = mutableSetOf(token)
+    }
+
+    fun groupOpened() {
+      if (firsts.last() == null) {
+        firsts[firsts.size - 1] = mutableSetOf()
+        startsWithOpenGroup = true
+      }
+    }
+
+    fun groupClosed(group: Group) {
+      if (startsWithOpenGroup) {
+        firsts.last()!!.addAll(group.starts())
+        startsWithOpenGroup = false
+      }
+    }
+
+    /** every token an alternative of this group can start with */
+    fun starts(): Set<String> = firsts.filterNotNull().flatten().toSet()
 
     fun alternative() {
       firsts.add(null)
+      startsWithOpenGroup = false
     }
 
     fun alternativesOverlap(): Boolean {
       if (firsts.size < 2) return false
-      // an alternative that starts with a group isn't looked into: that is rare, and refusing it would refuse
-      // ordinary patterns such as ((cat)|(dog))+
-      val known = firsts.filterNotNull().filter { it != OPEN_GROUP }
       if (firsts.any { it == null }) return true // an empty alternative matches alongside any other
-      return known.size != known.toSet().size || (known.size > 1 && known.any { isWide(it) })
+      val starts = firsts.map { it!! }
+      return starts.indices.any { i ->
+        (i + 1 until starts.size).any { j -> starts[i].any { a -> starts[j].any { b -> overlap.overlap(a, b) } } }
+      }
     }
   }
 

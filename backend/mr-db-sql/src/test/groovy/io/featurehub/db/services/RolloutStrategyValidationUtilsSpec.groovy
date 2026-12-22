@@ -344,7 +344,13 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
       violations.find { it.violation == RolloutStrategyViolationType.ATTR_VAL_UNSAFE_REGEX }?.id == "ling"
     where:
       pattern << ['^(a+)+$', '(\\w*)*kwong', '(x+x+)+y', '(ling|lingling)+$', '(a|aa)+$', '((ab)*)+c', '([a-z]+){2,}$',
-                  '(orm', 'ling' * 600, '(.|x)*y', '(|a)+b', '(?:uni|unicorn)+$']
+                  '(orm', 'ling' * 600, '(.|x)*y', '(|a)+b', '(?:uni|unicorn)+$',
+                  // alternatives that start with a group are looked into
+                  '^((ab)|(abab))+$', '^((?:ling)|(?:lingling))+$',
+                  // alternatives that start differently but can match the same character
+                  '^foo(a|[ab])+$', '^(\\d|[0-9a-f])+$', '^([a-c]|b)+$', '(?i)^(K|kwong)+$',
+                  // matching work the probes can't see, as it reads no characters
+                  '(?:){1000000000}', '(?:){1001}', 'a{0,5000}']
   }
 
   def "an ordinary regular expression is accepted: #pattern"() {
@@ -356,7 +362,8 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
     where:
       pattern << ['^ling.*kwong$', '^[a-z0-9._%+-]+@omuandco\\.example$', '(chago|fiona|uni)', '^\\d{3}-\\d{4}$',
                   '[+*]+', '\\(a+\\)+', 'khon (kaen)?', '^(isaan)+$', 'a{2}b{1,3}', '(?i)^orm(korn)?\\b',
-                  '^(cat|dog)+$', '((chago)|(fiona))+', '(?:juad|tofu)*', '(?<name>ling)+']
+                  '^(cat|dog)+$', '((chago)|(fiona))+', '(?:juad|tofu)*', '(?<name>ling)+',
+                  '^(\\d|[a-z])+$', '^([a-c]|[x-z])+$', '^((?:orm)|(?:kornaphat))+$', 'a{1000}', '^\\d{1,1000}$']
   }
 
   def "dates and date-times are checked too, as they match regular expressions as strings"() {
