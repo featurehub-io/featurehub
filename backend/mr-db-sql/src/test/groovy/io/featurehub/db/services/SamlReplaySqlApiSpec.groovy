@@ -90,14 +90,17 @@ class SamlReplaySqlApiSpec extends Specification {
   def "a request just expired by this server's clock is kept a while, but still can't be answered once expired"() {
     given:
       def justExpired = id('just-expired-request')
+      def keptButExpired = id('kept-but-expired-request')
       api.recordRequest(justExpired, 'sample', now.minusSeconds(60))
+      api.recordRequest(keptButExpired, 'sample', now.minusSeconds(60))
     when:
       api.recordAssertion(id('juad'), now.plusSeconds(60), now)
     then: "a server whose clock is behind can still answer it"
       requestExists(justExpired)
       api.answerRequest(justExpired, 'sample', now.minusSeconds(90))
-    and: "one whose clock is past its expiry can't"
-      !api.answerRequest(id('never'), 'sample', now)
+    and: "one whose clock is past its expiry can't, though the request is still kept"
+      requestExists(keptButExpired)
+      !api.answerRequest(keptButExpired, 'sample', now)
   }
 
   def "a provider's name longer than the column still records and answers its requests"() {
