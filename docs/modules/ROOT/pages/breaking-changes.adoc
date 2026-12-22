@@ -35,6 +35,20 @@ including when you skip versions. People signed in to the Admin Console, and SDK
   Service Account's token or a password, or create or revoke tokens (`403`). Have a person signed in to the Admin
   Console do these instead.
 
+==== Portfolio Admins and Admin Service Accounts in no group
+
+An Admin Service Account's token gets whatever groups the account is put in later, including groups in portfolios the
+Portfolio Admin who made it doesn't administer. So only a Super Admin can now handle an account that is in no group:
+
+- A Portfolio Admin creating an Admin Service Account must put it in at least one group of a portfolio they
+  administer. Creating one in no group returns `400 Bad Request`.
+- A Portfolio Admin resetting the token of an Admin Service Account that is in no group gets `403 Forbidden`, as they
+  do for listing, creating or revoking its tokens.
+
+If you have Admin SDK automation that runs as a Portfolio Admin and creates Admin Service Accounts, give it the groups
+to put each account in. To reset the token of an account in no group, run it as a Super Admin, or put the account in
+a group first.
+
 === 1.11.0
 
 In 1.11, we have made some important API changes
