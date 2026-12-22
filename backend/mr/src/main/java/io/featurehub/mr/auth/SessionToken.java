@@ -1,5 +1,6 @@
 package io.featurehub.mr.auth;
 
+import io.featurehub.db.api.ActiveMcpSession;
 import io.featurehub.db.api.tokens.AccessTokenKind;
 import io.featurehub.mr.model.Person;
 import org.jetbrains.annotations.Nullable;
@@ -41,6 +42,10 @@ public class SessionToken {
    * session.
    */
   public boolean ownerInAnyGroup;
+  /**
+   * the MCP session, for an MCP access token: its client, and the organisation's MCP settings it was checked against
+   */
+  public @Nullable ActiveMcpSession mcpSession;
 
   private SessionToken(Builder builder) {
     person = builder.person;
@@ -53,6 +58,7 @@ public class SessionToken {
     expiresAt = builder.expiresAt;
     organisationId = builder.organisationId;
     ownerInAnyGroup = builder.ownerInAnyGroup;
+    mcpSession = builder.mcpSession;
   }
 
   /**
@@ -73,6 +79,7 @@ public class SessionToken {
     private Instant expiresAt;
     private UUID organisationId;
     private boolean ownerInAnyGroup;
+    private ActiveMcpSession mcpSession;
 
     public Builder() {
     }
@@ -124,6 +131,11 @@ public class SessionToken {
 
     public Builder ownerInAnyGroup(boolean val) {
       ownerInAnyGroup = val;
+      return this;
+    }
+
+    public Builder mcpSession(ActiveMcpSession val) {
+      mcpSession = val;
       return this;
     }
 

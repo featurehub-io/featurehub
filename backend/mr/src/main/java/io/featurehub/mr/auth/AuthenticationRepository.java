@@ -1,5 +1,6 @@
 package io.featurehub.mr.auth;
 
+import io.featurehub.db.api.McpSessionCheck;
 import io.featurehub.mr.model.Person;
 import jakarta.ws.rs.core.SecurityContext;
 import org.jetbrains.annotations.NotNull;
@@ -25,5 +26,14 @@ public interface AuthenticationRepository {
    */
   default @Nullable SessionToken getLegacyPersonalAccessToken(@NotNull String token, @Nullable String ipAddress) {
     return null;
+  }
+
+  /**
+   * The MCP session holding this access token, checked against its organisation's settings and its person. The value
+   * has already passed the format check. Unknown unless overridden, so a deployment that hasn't wired MCP in accepts
+   * no MCP token.
+   */
+  default @NotNull McpSessionCheck checkMcpSession(@NotNull String token, @Nullable String ipAddress) {
+    return McpSessionCheck.Unknown.INSTANCE;
   }
 }

@@ -7,6 +7,8 @@ import io.featurehub.db.model.DbLogin
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.query.QDbLogin
 import io.featurehub.db.model.query.QDbPerson
+import io.featurehub.db.api.McpEndReason
+import io.featurehub.db.model.query.QDbMcpSession
 import io.featurehub.db.model.query.QDbPersonalAccessToken
 import io.featurehub.db.password.PasswordSalter
 import io.featurehub.mr.model.Person
@@ -131,6 +133,17 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
           if (revoked > 0) {
             log.info("personal access token: {} active tokens of {} revoked by {} resetting their password",
               revoked, id, whoChanged.id)
+          }
+
+          // an AI assistant connected with the old password must be connected again with the new one
+          val mcpSessions = QDbMcpSession().person.id.eq(person.id).whenRevoked.isNull.asUpdate()
+            .set("whenRevoked", now)
+            .set("whoRevoked", whoChanged.id)
+            .set("revokeReason", McpEndReason.USER_DISABLED.name)
+            .update()
+          if (mcpSessions > 0) {
+            log.info("{} AI assistant connections of {} ended by {} resetting their password", mcpSessions, id,
+              whoChanged.id)
           }
 
           // as archiving a person does: a stolen session must not come back once the new password is set

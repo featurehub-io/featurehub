@@ -58,6 +58,7 @@ class ManagementRepositoryFeature : Feature {
       FeatureGroupServiceDelegator::class.java,
       FeatureFilterServiceDelegator::class.java,
       PersonalAccessTokenServiceDelegator::class.java,
+      McpSessionServiceDelegator::class.java,
       CorsFilter::class.java,
       CacheControlFilter::class.java,
       AdminUiLevelFilter::class.java,
@@ -110,6 +111,7 @@ class ManagementRepositoryFeature : Feature {
         bind(PersonalAccessTokenResource::class.java).to(PersonalAccessTokenServiceDelegate::class.java).`in`(
           Singleton::class.java
         )
+        bind(McpSessionResource::class.java).to(McpSessionServiceDelegate::class.java).`in`(Singleton::class.java)
         bind(ApplicationResource::class.java).to(ApplicationServiceDelegate::class.java).`in`(
           Singleton::class.java
         )
