@@ -306,20 +306,8 @@ open class GroupSqlApi @Inject constructor(
 
     val groupId = dbGroup.id
 
-    // someone a directory group already puts in this group is now also there by hand
-    if (personIds.isNotEmpty()) {
-      QDbGroupMember().group.id.eq(groupId).person.id.`in`(personIds).manual.isFalse.asUpdate()
-        .set("manual", true).update()
-    }
-
-    // lets ensure we have a unique set of people
+    // lets ensure we have a unique set of people: those the adder may put here, once the restrictions below are applied
     val uniqueIds = personIds.toSet().toMutableSet()
-    // remove folks who are already in this group
-    QDbGroupMember()
-      .select(QDbGroupMember.Alias.person.id)
-      .person.id.`in`(personIds)
-      .group.id.eq(groupId)
-      .findList().forEach { personId -> uniqueIds.remove(personId.person.id) }
 
     // a Group Member Manager can add or remove any non-GMM user to/from ANY non-superadmin group. That is the purpose
     // of the role. They exist to add or remove people to and from groups. They can add themselves to other GMM groups,
@@ -372,6 +360,21 @@ open class GroupSqlApi @Inject constructor(
         }
       }
     }
+
+    // folks who are already in this group aren't added again. Those a directory group put here are now also here by
+    // hand, but only those the adder could have added: otherwise adding someone they may not would make a membership
+    // that outlives the identity provider removing it
+    val alreadyIn = if (personIds.isEmpty()) setOf() else QDbGroupMember()
+      .select(QDbGroupMember.Alias.person.id)
+      .person.id.`in`(personIds)
+      .group.id.eq(groupId)
+      .findList().map { it.person.id }.toSet()
+    val byHand = uniqueIds.intersect(alreadyIn)
+    if (byHand.isNotEmpty()) {
+      QDbGroupMember().group.id.eq(groupId).person.id.`in`(byHand).manual.isFalse.asUpdate()
+        .set("manual", true).update()
+    }
+    uniqueIds.removeAll(alreadyIn)
 
     if (uniqueIds.isNotEmpty()) {
       val realIds = QDbPerson().select(QDbPerson.Alias.id).id.`in`(uniqueIds).findList().map { it.id }
@@ -753,6 +756,12 @@ open class GroupSqlApi @Inject constructor(
           }
         }
       }
+    }
+
+    // a directory group may still make someone who stopped being a superuser an admin of some portfolios: the
+    // memberships it gives are put back, whatever order the caller removed and propagated in
+    if (superuserChanges.removedSuperusers.isNotEmpty()) {
+      ScimMembership.reapply(superuserChanges.removedSuperusers.toList(), superuserChanges.organization.id, this)
     }
   }
 

@@ -455,6 +455,73 @@ class ScimGroupSpec extends Base2Spec {
       !inGroup(ling, portfolioAdmin.id)
   }
 
+  def "a portfolio admin group a directory group gives is kept when its member stops being a superuser by hand: #how"() {
+    given: "ling is a superuser by hand, and a directory group also makes them a portfolio admin"
+      setSwitches(false, true)
+      def ling = person()
+      groupSqlApi.addPersonsToGroup(superuserGroup.id, [ling], superuser, Opts.empty())
+      def directory = groups.create('pastry admins', null, [ling] as Set)
+      groups.setMappings(directory.id, [portfolioAdmin.id] as Set, superuser)
+    when: "an admin takes them out of the superuser group"
+      removeSuperuserByHand(how, ling)
+    then: "they are no longer a superuser, but the directory group still makes them an admin of the portfolio"
+      !inGroup(ling, superuserGroup.id)
+      inGroup(ling, portfolioAdmin.id)
+      !manual(ling, portfolioAdmin.id)
+    where:
+      how << ['removing them from it', 'saving the group without them', 'saving the person without it']
+  }
+
+  void removeSuperuserByHand(String how, UUID p) {
+    switch (how) {
+      case 'removing them from it':
+        assert groupSqlApi.deletePersonFromGroup(superuserGroup.id, p, Opts.empty()) != null
+        break
+      case 'saving the group without them':
+        def g = groupSqlApi.getGroup(superuserGroup.id, Opts.opts(io.featurehub.db.api.FillOpts.Members), superPerson)
+        assert groupSqlApi.updateGroupV1(superuserGroup.id, g.members(g.members.findAll { it.id.id != p }), null, true,
+          false, false, superuser, Opts.empty()) != null
+        break
+      default:
+        db.currentTransaction()?.commitAndContinue()
+        def stored = convertUtils.byPerson(p)
+        assert personSqlApi.updateV2(p, new UpdatePerson().version(stored.version).groups([portfolioAdmin.id]), superuser) != null
+    }
+  }
+
+  def "a superuser keeps a portfolio admin group a directory group gave them when it stops giving it"() {
+    given: "a directory group makes ling an admin of the portfolio, and then an admin makes them a superuser"
+      setSwitches(false, true)
+      def ling = person()
+      def directory = groups.create('pastry admins', null, [ling] as Set)
+      groups.setMappings(directory.id, [portfolioAdmin.id] as Set, superuser)
+      groupSqlApi.addPersonsToGroup(superuserGroup.id, [ling], superuser, Opts.empty())
+    when: "they leave the directory group"
+      groups.patch(directory.id, 'pastry admins', null, new ScimMemberChanges([] as Set, [] as Set, [] as Set), null)
+    then: "as a superuser, they stay an admin of every portfolio"
+      inGroup(ling, superuserGroup.id)
+      inGroup(ling, portfolioAdmin.id)
+  }
+
+  def "a group member manager who may not add someone doesn't make a directory group's membership of them manual"() {
+    given: "fiona manages group members, and ling, also in a group member manager group, is put in bakers by a directory group"
+      def managers = groupSqlApi.createGroup(portfolio.id, new CreateGroup().name('pastry managers')
+        .addPortfolioRolesItem(io.featurehub.mr.model.PortfolioGroupRoleType.GROUP_MEMBER_MANAGER), superPerson)
+      def fiona = person('fiona')
+      def ling = person()
+      groupSqlApi.addPersonsToGroup(managers.id, [fiona, ling], superuser, Opts.empty())
+      def directory = groups.create('bakers', null, [ling] as Set)
+      groups.setMappings(directory.id, [bakers.id] as Set, superuser)
+    when: "fiona adds ling to bakers, which a group member manager may not do"
+      groupSqlApi.addPersonsToGroup(bakers.id, [ling], fiona, Opts.empty())
+    then:
+      !manual(ling, bakers.id)
+    when: "the directory group lets them go"
+      groups.delete(directory.id, null)
+    then:
+      !inGroup(ling, bakers.id)
+  }
+
   def "a mapping left from before its switch went off gives nothing"() {
     given: "a mapping to the portfolio admin group made directly, as if the switch went off at the same moment"
       def ling = person()

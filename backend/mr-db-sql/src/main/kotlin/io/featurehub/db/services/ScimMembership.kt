@@ -122,7 +122,14 @@ object ScimMembership {
 
     val superuserChanges = mutableMapOf<UUID, SuperuserChanges>()
 
-    links.filter { !it.isManual && !provided.containsKey(it.group.id) }.forEach { link ->
+    // a superuser is in every portfolio admin group whatever their directory groups say, so while they stay one (by
+    // hand, or through a directory group) those rows aren't theirs to remove
+    val staysSuperuser = links.any { isSuperuserGroup(it.group) && (it.isManual || provided.containsKey(it.group.id)) } ||
+      provided.values.any { isSuperuserGroup(it) }
+
+    links.filter { !it.isManual && !provided.containsKey(it.group.id) }
+      .filter { !(staysSuperuser && it.group.isAdminGroup && it.group.owningPortfolio != null) }
+      .forEach { link ->
       QDbGroupMember().person.id.eq(personId).group.id.eq(link.group.id).delete()
       log.info("scim: person {} left group {} as no directory group puts them there", personId, link.group.id)
       if (isSuperuserGroup(link.group)) {
