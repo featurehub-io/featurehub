@@ -7,6 +7,7 @@ import 'package:open_admin_app/widgets/common/fh_external_link_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_header.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
+import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_system_config_widget.dart';
 import 'package:open_admin_app/widgets/systemconfig/site/site_system_config_widget.dart';
 import 'package:open_admin_app/widgets/systemconfig/slack/slack_system_config_widget.dart';
 import 'package:open_admin_app/widgets/systemconfig/systemconfig_bloc.dart';
@@ -85,6 +86,17 @@ class SystemConfigPanel extends StatelessWidget {
                     Card(child: SlackSystemConfigWidget(knownConfigs: config))
                 ],
               ),
+              if (config.any((cfg) => cfg.key == 'mcp.access'))
+                ExpansionTile(
+                  title: FHSelectableText(
+                    l10n.mcpConfigurationTitle,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  subtitle: Text(l10n.mcpConfigurationSubtitle,
+                      style: Theme.of(context).textTheme.titleSmall),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  children: const [Card(child: McpSystemConfigWidget())],
+                ),
               if (config.any((cfg) => cfg.key == 'refresh.cache'))
                   ExpansionTile(
                     title: FHSelectableText(l10n.refreshCacheTitle, style: Theme.of(context).textTheme.titleLarge),

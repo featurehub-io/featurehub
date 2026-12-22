@@ -66,4 +66,7 @@ class ServerCapabilities {
   /// whether the server has personal access tokens. An organisation can still turn them off.
   bool get accessTokensSupported =>
       _capabilities['personal-access-tokens'] == 'true';
+
+  /// whether AI assistants can connect to the server through MCP. An organisation decides who may.
+  bool get mcpSupported => _capabilities['mcp'] == 'true';
 }

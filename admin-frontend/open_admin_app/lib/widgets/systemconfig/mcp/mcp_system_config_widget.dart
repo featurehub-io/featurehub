@@ -1,0 +1,167 @@
+import 'package:flutter/material.dart';
+import 'package:mrapi/api.dart';
+import 'package:open_admin_app/fhos_logger.dart';
+import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
+import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_access_groups_widget.dart';
+import 'package:open_admin_app/widgets/systemconfig/system_config_mixin.dart';
+import 'package:open_admin_app/widgets/systemconfig/system_config_text_field.dart';
+
+/// an ISO-8601 duration of days, hours and minutes, as the server accepts them (P1D, PT8H, PT30M, P1DT12H)
+final _duration = RegExp(r'^P(\d+D)?(T(\d+H)?(\d+M)?)?$');
+
+/// whether [value] is a duration the MCP settings accept
+bool mcpDurationValid(String? value) {
+  final v = value?.trim().toUpperCase() ?? '';
+  return v.length > 1 && v != 'PT' && _duration.hasMatch(v) && !v.endsWith('T');
+}
+
+/// the allowed-clients setting as the server keeps it: one entry per line, blank lines left out
+List<String> mcpAllowedClients(String text) => text
+    .split(RegExp(r'[\n,]'))
+    .map((e) => e.trim())
+    .where((e) => e.isNotEmpty)
+    .toList();
+
+/// Who may connect AI assistants through MCP, for how long, which ones, and what they may change in production.
+class McpSystemConfigWidget extends StatefulWidget {
+  const McpSystemConfigWidget({super.key});
+
+  @override
+  State<StatefulWidget> createState() => McpSystemConfigState();
+}
+
+class McpSystemConfigState extends State<McpSystemConfigWidget>
+    with SystemConfigMixin {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final _allowed = TextEditingController();
+
+  @override
+  List<String> get filters => ['mcp.'];
+
+  @override
+  String get namedSection => 'MCP';
+
+  @override
+  void stateReset() {
+    final clients = settings['mcp.allowed-clients']?.value;
+    _allowed.text =
+        clients is List ? clients.map((e) => e.toString()).join('\n') : '';
+  }
+
+  Widget _choice(String testId, SystemConfig? field, String label,
+      Map<String, String> options) {
+    if (field == null) return const SizedBox.shrink();
+    final current = field.value?.toString();
+    return Padding(
+      padding: const EdgeInsets.only(top: 16.0),
+      child: FHTestId(testId,
+          child: DropdownButtonFormField<String>(
+            initialValue: options.containsKey(current) ? current : null,
+            decoration: InputDecoration(
+                border: const OutlineInputBorder(), labelText: label),
+            items: [
+              for (final e in options.entries)
+                DropdownMenuItem(value: e.key, child: Text(e.value))
+            ],
+            onChanged: (val) => setState(() => field.value = val),
+          )),
+    );
+  }
+
+  Widget _duration(String key, String label, String hint, AppLocalizations l10n) {
+    final field = settings[key];
+    if (field == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 16.0),
+      child: SystemConfigTextField(
+        field: field,
+        decoration: InputDecoration(
+            border: const OutlineInputBorder(), labelText: label, hintText: hint),
+        validator: (val) => mcpDurationValid(val) ? null : l10n.mcpDurationInvalid,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (settings.isEmpty || loading) {
+      return const FHLoadingIndicator();
+    }
+    final l10n = AppLocalizations.of(context)!;
+
+    try {
+      final access = settings['mcp.access'];
+      final clientPolicy = settings['mcp.client-policy'];
+      final allowed = settings['mcp.allowed-clients'];
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Form(
+            key: _formKey,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _choice('mcp-access', access, l10n.mcpWhoMayConnect, {
+                    'NONE': l10n.mcpAccessNone,
+                    'EVERYONE': l10n.mcpAccessEveryone,
+                    'GROUPS': l10n.mcpAccessGroups,
+                  }),
+                  _duration('mcp.session.max-ttl', l10n.mcpSessionLength, 'P1D', l10n),
+                  _duration('mcp.access-token.ttl', l10n.mcpAccessTokenLength, 'PT30M', l10n),
+                  _choice('mcp-client-policy', clientPolicy, l10n.mcpWhichAssistants, {
+                    'ANY': l10n.mcpClientsAny,
+                    'ALLOWLIST': l10n.mcpClientsAllowlist,
+                  }),
+                  if (allowed != null && clientPolicy?.value == 'ALLOWLIST')
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16.0),
+                      child: FHTestId('mcp-allowed-clients',
+                          child: TextFormField(
+                            controller: _allowed,
+                            minLines: 2,
+                            maxLines: 6,
+                            decoration: InputDecoration(
+                                border: const OutlineInputBorder(),
+                                labelText: l10n.mcpAllowedClients,
+                                helperText: l10n.mcpAllowedClientsHelp,
+                                hintText: 'claude.ai\nchatgpt.com'),
+                            onSaved: (val) =>
+                                allowed.value = mcpAllowedClients(val ?? ''),
+                          )),
+                    ),
+                  _choice('mcp-production-writes', settings['mcp.production-writes'],
+                      l10n.mcpProductionWrites, {
+                    'DENY': l10n.mcpProductionDeny,
+                    'CONFIRM': l10n.mcpProductionConfirm,
+                    'ALLOW': l10n.mcpProductionAllow,
+                  }),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(8.0),
+            child: FHTestId('mcp-settings-save',
+                child: FilledButton(
+                    onPressed: () async {
+                      if (_formKey.currentState!.validate()) {
+                        _formKey.currentState!.save();
+                        await save();
+                      }
+                    },
+                    child: Text(l10n.save))),
+          ),
+          if (access?.value == 'GROUPS') const McpAccessGroupsWidget(),
+        ],
+      );
+    } catch (e, s) {
+      fhosLogger.severe("failed $e: $s");
+      return const SizedBox.shrink();
+    }
+  }
+}

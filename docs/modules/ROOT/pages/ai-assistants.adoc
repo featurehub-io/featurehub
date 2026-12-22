@@ -7,7 +7,8 @@ is recorded under your name.
 
 == Turning it on
 
-Nobody can connect an AI assistant until a superuser allows it, in *System Configuration*:
+Nobody can connect an AI assistant until a superuser allows it, in *System Configuration*, under *AI assistants
+(MCP)*. The settings there are:
 
 [cols="1,3"]
 |===
@@ -36,6 +37,16 @@ the https URL of their client metadata document. Names aren't accepted, as an as
 Assistants can't be asked to confirm yet, so `CONFIRM` refuses too.
 |===
 
+=== Choosing the groups that may connect
+
+With *Who may connect an AI assistant* set to *Members of chosen groups* (`GROUPS`), the same section lists the groups
+whose members may connect. Add a group from any portfolio, and choose the most its members' assistants may do:
+*Read only* or *Read and change*. Someone in several of these groups gets the most any of them gives, and never more
+than their own permissions. Click *Save groups* to keep the list: nobody can connect while it is empty.
+
+Taking someone out of a group, removing a group, or lowering what it gives takes effect on their assistant's next
+call.
+
 == Connecting an assistant
 
 Give your assistant FeatureHub's MCP address: your FeatureHub address followed by `/mcp`, for example
@@ -50,6 +61,20 @@ Give your assistant FeatureHub's MCP address: your FeatureHub address followed b
 The assistant then stays connected for up to `mcp.session.max-ttl`, refreshing its access as it goes. Each call
 checks again that you may still use FeatureHub, are still allowed to connect, and what your permissions are now, so
 taking someone out of a group or disabling them stops their assistant at once.
+
+== Seeing and ending connections
+
+Choose *AI assistants* in the menu under your picture to see the assistants connected as you: which assistant, where
+it receives access, what it may do, when it connected, when you must sign in again and when it was last used. The page
+also shows the MCP address to give an assistant. Click the disconnect button on a connection you no longer use: the
+assistant is refused from its next call, and must be connected again.
+
+Superusers can see every connection in the organization, and whose it is, under *AI assistant connections* in the
+menu, and disconnect any of them.
+
+A connection that ended says why: disconnected, expired, no longer allowed (the settings or groups changed),
+the person was deactivated, or its token was reused. A reused token means an old copy of the assistant's access was
+used after it had been replaced, which can mean it was copied, so FeatureHub ends the connection to be safe.
 
 == What an assistant can do
 
