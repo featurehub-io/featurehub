@@ -290,19 +290,26 @@ class FeatureHubMcpTools @Inject constructor(
     }
   }
 
+  /**
+   * Sets the new value in the typed field and in `value`, which the MR reads first: a copy of what was read carries
+   * the old one there.
+   */
   private fun parseValue(type: FeatureValueType, raw: JsonNode, target: FeatureValue) {
     when (type) {
       FeatureValueType.BOOLEAN -> {
         if (!raw.isBoolean) throw McpInvalidArgument("this is a boolean feature: `value` must be true or false")
         target.valueBoolean = raw.asBoolean()
+        target.value = target.valueBoolean
       }
       FeatureValueType.NUMBER -> {
         if (!raw.isNumber) throw McpInvalidArgument("this is a number feature: `value` must be a number")
         target.valueNumber = raw.decimalValue()
+        target.value = target.valueNumber
       }
       FeatureValueType.STRING -> {
         if (!raw.isTextual && !raw.isNull) throw McpInvalidArgument("this is a string feature: `value` must be a string")
         target.valueString = if (raw.isNull) null else raw.asText()
+        target.value = target.valueString
       }
       FeatureValueType.JSON -> {
         // a JSON feature holds JSON text: accept JSON itself, or a string of it
@@ -313,6 +320,7 @@ class FeatureHubMcpTools @Inject constructor(
           throw McpInvalidArgument("this is a JSON feature: `value` must be JSON")
         }
         target.valueJson = text
+        target.value = text
       }
     }
   }

@@ -242,4 +242,21 @@ class FeatureHubMcpToolsSpec extends Specification {
       tools.registry.tools.every { it.readOnly == (it.scope == McpScopes.READ) }
       tools.registry.tools.every { !it.name.contains('delete') }
   }
+
+  def "the new value replaces the generic value the server reads first, not just the typed one"() {
+    given: "what was read carries its value in both forms, as the admin API returns it"
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(type)
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7).value(old)
+    when:
+      call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, value: sent])
+    then:
+      1 * values.updateFeatureForEnvironment(envId, 'ALWAYS_WONDER', { FeatureValue fv -> fv.value == expected }, security) >> value(8)
+    where:
+      type                     | old                 | sent              || expected
+      FeatureValueType.BOOLEAN | false               | true              || true
+      FeatureValueType.NUMBER  | 1                   | 12.5              || new BigDecimal('12.5')
+      FeatureValueType.STRING  | 'chago'             | 'fiona'           || 'fiona'
+      FeatureValueType.JSON    | '{"tofu":1}'        | [uni: 'juad']     || '{"uni":"juad"}'
+  }
 }
