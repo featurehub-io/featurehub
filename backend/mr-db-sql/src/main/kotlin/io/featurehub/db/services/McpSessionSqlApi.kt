@@ -414,7 +414,9 @@ open class McpSessionSqlApi @Inject constructor(
     )
 
   override fun sessionsFor(personId: UUID): List<McpSessionSummary> {
-    val sessions = sessionQuery().person.id.eq(personId).orderBy().whenCreated.desc().findList()
+    // only this organisation's: a person in several sees and ends each organisation's connections in that one
+    val sessions = sessionQuery().person.id.eq(personId).organization.id.eq(organisationHere())
+      .orderBy().whenCreated.desc().findList()
     val policies = sessions.map { it.organization.id }.distinct().associateWith { policy(it) }
     val now = clock.instant()
 
@@ -437,7 +439,8 @@ open class McpSessionSqlApi @Inject constructor(
   }
 
   override fun revoke(sessionId: UUID, revokedBy: UUID, ownerId: UUID?): Boolean {
-    var query = QDbMcpSession().id.eq(sessionId)
+    // a superuser can end any of their organisation's sessions, never another organisation's
+    var query = QDbMcpSession().id.eq(sessionId).organization.id.eq(organisationHere())
     if (ownerId != null) {
       query = query.person.id.eq(ownerId)
     }

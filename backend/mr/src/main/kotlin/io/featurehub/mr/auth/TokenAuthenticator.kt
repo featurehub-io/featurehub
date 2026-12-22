@@ -117,13 +117,17 @@ class TokenAuthenticator @Inject constructor(
   @ConfigKey("pat.rate-limit.per-organisation-per-minute")
   var perOrganisationPerMinute: Int? = 6000
 
-  /** the most requests one MCP session may make a minute, on each server; 0 or less for no limit */
-  @ConfigKey("mcp.rate-limit.per-session-per-minute")
-  var perMcpSessionPerMinute: Int? = 600
+  /**
+   * The most requests one MCP access token may make a minute, on each server; 0 or less for no limit. Counted by token,
+   * before the session is looked up, so a flood never reaches the database. A refreshed token starts a new count, so
+   * around a refresh, while the previous token is still accepted, a session can make up to twice this.
+   */
+  @ConfigKey("mcp.rate-limit.per-token-per-minute")
+  var perMcpTokenPerMinute: Int? = 600
 
   private val blockedOrganisations: Set<UUID>
   internal val perToken: RateLimiter
-  internal val perMcpSession: RateLimiter
+  internal val perMcpToken: RateLimiter
   internal val perOrganisation: RateLimiter
 
   init {
@@ -138,7 +142,7 @@ class TokenAuthenticator @Inject constructor(
         }
       }.toSet()
     perToken = RateLimiter(perTokenPerMinute ?: 0)
-    perMcpSession = RateLimiter(perMcpSessionPerMinute ?: 0)
+    perMcpToken = RateLimiter(perMcpTokenPerMinute ?: 0)
     perOrganisation = RateLimiter(perOrganisationPerMinute ?: 0)
   }
 
@@ -367,9 +371,9 @@ class TokenAuthenticator @Inject constructor(
       return TokenDecision.Rejected(unauthorized())
     }
 
-    val wait = perMcpSession.acquire(AccessTokenFormat.hash(token))
+    val wait = perMcpToken.acquire(AccessTokenFormat.hash(token))
     if (wait > 0) {
-      return TokenDecision.Rejected(tooManyRequests(wait, "this connection has made too many requests"))
+      return TokenDecision.Rejected(tooManyRequests(wait, "this connection's token has made too many requests"))
     }
 
     return when (val check = authRepository.checkMcpSession(token, ipAddress)) {
