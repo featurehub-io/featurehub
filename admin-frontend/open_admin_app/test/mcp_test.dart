@@ -333,6 +333,13 @@ void main() {
           ['claude.ai', 'chatgpt.com', 'https://kwongpastry.example/client.json']);
       expect(mcpAllowedClients('  \n'), isEmpty);
     });
+
+    test('allowed assistants that are unchanged keep their value, so saving them sends nothing', () {
+      final current = ['claude.ai', 'chatgpt.com'];
+      expect(identical(mcpAllowedClientsValue(current, 'claude.ai\nchatgpt.com\n'), current), isTrue);
+      expect(mcpAllowedClientsValue(current, 'claude.ai'), ['claude.ai']);
+      expect(mcpAllowedClientsValue(null, 'kwongpastry.example'), ['kwongpastry.example']);
+    });
   });
 
   group('access groups', () {

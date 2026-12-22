@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/fhos_logger.dart';
@@ -24,6 +25,16 @@ List<String> mcpAllowedClients(String text) => text
     .where((e) => e.isNotEmpty)
     .toList();
 
+/// The allowed-clients value to save from [text]: [current] itself when the list is the same, as a setting only
+/// counts as changed (and is sent) when its value isn't the one it was
+Object? mcpAllowedClientsValue(Object? current, String text) {
+  final wanted = mcpAllowedClients(text);
+  if (current is List && listEquals(current.map((e) => e.toString()).toList(), wanted)) {
+    return current;
+  }
+  return wanted;
+}
+
 /// Who may connect AI assistants through MCP, for how long, which ones, and what they may change in production.
 class McpSystemConfigWidget extends StatefulWidget {
   const McpSystemConfigWidget({super.key});
@@ -36,6 +47,12 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
     with SystemConfigMixin {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final _allowed = TextEditingController();
+
+  @override
+  void dispose() {
+    _allowed.dispose();
+    super.dispose();
+  }
 
   @override
   List<String> get filters => ['mcp.'];
@@ -130,8 +147,8 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
                                 labelText: l10n.mcpAllowedClients,
                                 helperText: l10n.mcpAllowedClientsHelp,
                                 hintText: 'claude.ai\nchatgpt.com'),
-                            onSaved: (val) =>
-                                allowed.value = mcpAllowedClients(val ?? ''),
+                            onSaved: (val) => allowed.value =
+                                mcpAllowedClientsValue(allowed.value, val ?? ''),
                           )),
                     ),
                   _choice('mcp-production-writes', settings['mcp.production-writes'],
