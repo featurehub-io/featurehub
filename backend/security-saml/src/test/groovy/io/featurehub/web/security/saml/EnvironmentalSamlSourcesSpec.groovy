@@ -7,7 +7,11 @@ import jakarta.ws.rs.client.WebTarget
 import jakarta.ws.rs.core.Response
 import spock.lang.Specification
 
+import java.time.Instant
+
 class EnvironmentalSamlSourcesSpec extends Specification {
+  InMemorySamlRequestStore store = new InMemorySamlRequestStore()
+
 
   def cleanup() {
     ThreadLocalConfigurationSource.clearContext()
@@ -15,7 +19,7 @@ class EnvironmentalSamlSourcesSpec extends Specification {
 
   def "no saml means no environmental saml sources"() {
     when: "i create an environmental saml source with no config"
-      def source = new EnvironmentSamlSources(Mock(EnvironmentSamlSourceProvider))
+      def source = new EnvironmentSamlSources(Mock(EnvironmentSamlSourceProvider), new InMemorySamlRequestStore())
     then:
       source.providers.isEmpty()
   }
@@ -27,7 +31,7 @@ class EnvironmentalSamlSourcesSpec extends Specification {
     and: "i have mocked out the provider"
       def provider = Mock(EnvironmentSamlSourceProvider)
     when: "i ask to create the environmental sources"
-      def source = new EnvironmentSamlSources(provider)
+      def source = new EnvironmentSamlSources(provider, new InMemorySamlRequestStore())
     then:
       source.providers.size() == 2
       1 * provider.create("sampleX", _) >> Mock(SamlServiceProviderConfig)
@@ -137,11 +141,28 @@ vPAw98CTIIgwcWti8n9Xch0v
         "saml.sample.idp.metadata-file": getClass().getResource("/file-metadata.xml").file,
       ])
     when: "i ask to create the environmental sources"
-      def source = new EnvironmentSamlSources(new EnvironmentSamlSourceProviderImpl())
+      def source = new EnvironmentSamlSources(new EnvironmentSamlSourceProviderImpl(), store)
     then:
       source.providers.size() == 1
       source.getSourceFromRegistrationId("sample").idpEntityId == "http://entityid"
-      source.requestRedirectUrl("sample") != null
+      def url = source.requestRedirectUrl("sample")
+      url != null
+    and: "the request it sends is remembered, so its answer is accepted once"
+      def id = requestId(url)
+      id
+      store.answerRequest(id, "sample", Instant.now())
+      !store.answerRequest(id, "sample", Instant.now())
+  }
+
+  /** the ID of the AuthnRequest in a redirect URL: base64, then raw deflate */
+  static String requestId(String url) {
+    def encoded = url.split('[?&]').find { it.startsWith('SAMLRequest=') }.substring('SAMLRequest='.length())
+    def compressed = Base64.decoder.decode(URLDecoder.decode(encoded, 'UTF-8'))
+    def inflater = new java.util.zip.Inflater(true)
+    inflater.setInput(compressed)
+    def out = new byte[8192]
+    def xml = new String(out, 0, inflater.inflate(out), 'UTF-8')
+    return (xml =~ /ID="([^"]+)"/)[0][1]
   }
 
   def "we have metadata as a file source"() {

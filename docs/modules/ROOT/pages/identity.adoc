@@ -289,6 +289,19 @@ in a similar fashion.
 
 This is a checkbox on Google for example.
 
+==== Requests, replays and signing in from your provider
+
+FeatureHub checks each SAML response before signing anyone in:
+
+* A response that answers a login FeatureHub started (from the login button) must answer a request FeatureHub really
+  sent, within `saml.request-ttl-minutes` (default `10`), and only once.
+* A response your provider sends without a request, for example when someone opens FeatureHub from your provider's
+  app dashboard, is still accepted.
+* The same assertion is never accepted twice, even from an unsolicited response.
+
+Where you run more than one Management Repository, they share these checks through the database, so the provider can
+post its response to any of them.
+
 === Appearance
 
 You must specify the appearance of the button as it appears for login for FeatureHub. If you don't specify these, then

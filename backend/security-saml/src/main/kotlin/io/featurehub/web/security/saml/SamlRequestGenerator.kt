@@ -21,7 +21,7 @@ class SamlRequestGenerator(private val config: SamlServiceProviderConfig) {
    * returns a url that should be sent as a 302 to the browser. We should do this with each config to ensure it can
    * actually be used, probably on startup?
    */
-  fun createRequest(): String {
+  fun createRequest(): SamlAuthnRequest {
     // get the settings and geneate the request construct
     val settings = config.saml2Settings()
     val req = AuthnRequest(settings, AuthnRequestParams(true, false, true))
@@ -39,7 +39,7 @@ class SamlRequestGenerator(private val config: SamlServiceProviderConfig) {
     val sep = if (idpUrl.contains("?")) "&" else "?"
     val samlReq = "${idpUrl}${sep}SAMLRequest=${enc(samlRequest)}&RelayState=${enc(acsUrl)}${params}"
     log.trace("SAML request {}", samlReq)
-    return samlReq
+    return SamlAuthnRequest(samlReq, req.id)
   }
 
   private fun enc(data: String): String {

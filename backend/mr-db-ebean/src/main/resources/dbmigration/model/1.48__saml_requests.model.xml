@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<migration xmlns="http://ebean-orm.github.io/xml/ns/dbmigration">
+    <changeSet type="apply">
+        <createTable name="fh_saml_assertion" identityType="external" pkName="pk_fh_saml_assertion">
+            <column name="assertion_id" type="varchar(400)" primaryKey="true"/>
+            <column name="when_expires" type="timestamp" notnull="true"/>
+        </createTable>
+        <createTable name="fh_saml_request" identityType="external" pkName="pk_fh_saml_request">
+            <column name="request_id" type="varchar(255)" primaryKey="true"/>
+            <column name="registration_id" type="varchar(100)" notnull="true"/>
+            <column name="when_expires" type="timestamp" notnull="true"/>
+            <column name="when_answered" type="timestamp"/>
+        </createTable>
+        <createIndex indexName="idx_saml_assertion_expires" tableName="fh_saml_assertion" columns="when_expires"/>
+        <createIndex indexName="idx_saml_request_expires" tableName="fh_saml_request" columns="when_expires"/>
+    </changeSet>
+</migration>

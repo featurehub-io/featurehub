@@ -13,24 +13,64 @@ import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
+import com.onelogin.saml2.util.Util
 import java.net.URI
+import java.nio.charset.StandardCharsets
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
 
 interface FeatureHubSamlResponse {
   fun isValid(): Boolean
+
+  /** valid, and answering this request (the library checks InResponseTo, including in the subject confirmation) */
+  fun isValid(requestId: String): Boolean
   fun getNameId(): String
 
   fun getAttributes(): Map<String, List<String>>
 
   fun getValidationException(): java.lang.Exception
+
+  /** the request this answers, or null for an unsolicited (IdP-initiated) response */
+  fun inResponseTo(): String?
+
+  /** the assertion's id, or the response's when it has none, to refuse a replay */
+  fun replayId(): String?
+
+  /** when the assertion stops being accepted, or null if it doesn't say */
+  fun notOnOrAfter(): Instant?
 }
 
 class FeatureHubSamlResponseImpl(settings: Saml2Settings,
-                                 samlResponse: String) : SamlResponse(settings,
-  settings.spAssertionConsumerServiceUrl.toExternalForm(), samlResponse), FeatureHubSamlResponse
+                                 private val payload: String) : SamlResponse(settings,
+  settings.spAssertionConsumerServiceUrl.toExternalForm(), payload), FeatureHubSamlResponse {
+
+  override fun inResponseTo(): String? = inResponseToOf(payload)
+
+  companion object {
+    /**
+     * The InResponseTo of a base64 SAML response, or null when it has none. The library doesn't expose it, so it is read
+     * from the response element with the library's hardened parser (no external entities).
+     */
+    @JvmStatic
+    fun inResponseToOf(payload: String): String? {
+      val document = Util.loadXML(String(Util.base64decoder(payload), StandardCharsets.UTF_8)) ?: return null
+      return document.documentElement?.getAttribute("InResponseTo")?.takeIf { it.isNotBlank() }
+    }
+  }
+
+  override fun replayId(): String? = assertionId?.takeIf { it.isNotBlank() } ?: id?.takeIf { it.isNotBlank() }
+
+  override fun notOnOrAfter(): Instant? =
+    assertionNotOnOrAfter?.mapNotNull { it?.millis }?.maxOrNull()?.let { Instant.ofEpochMilli(it) }
+}
+
+/** an AuthnRequest: the URL to send the browser to, and the request's id */
+data class SamlAuthnRequest(val url: String, val id: String)
 
 interface SamlImplementationProvider {
   fun decodeResponse(config: SamlServiceProviderConfig, payload: String): FeatureHubSamlResponse
-  fun createRequest(config: SamlServiceProviderConfig): String
+  fun createRequest(config: SamlServiceProviderConfig): SamlAuthnRequest
 }
 
 class SamlResponseProviderImpl : SamlImplementationProvider {
@@ -40,7 +80,7 @@ class SamlResponseProviderImpl : SamlImplementationProvider {
     return FeatureHubSamlResponseImpl(settings, payload)
   }
 
-  override fun createRequest(config: SamlServiceProviderConfig): String {
+  override fun createRequest(config: SamlServiceProviderConfig): SamlAuthnRequest {
     return SamlRequestGenerator(config).createRequest()
   }
 }
@@ -50,6 +90,7 @@ class SamlResource @Inject constructor(
   private val samlSources: SamlConfigSources,
   private val completionListener: SSOCompletionListener,
   private val samlImplProvider: SamlImplementationProvider,
+  private val requestStore: SamlRequestStore,
   @FeatureHubConfig("saml.adminUiUrlSuccess", required = true) private val samlSuccessUrl: String,
   @FeatureHubConfig("saml.adminUiUrlFailure", required = true) private val samlFailureUrl: String
 ) {
@@ -57,6 +98,15 @@ class SamlResource @Inject constructor(
 
   @ConfigKey("saml.misconfigured-url")
   var samlMisconfiguredUrl: String? = "https://docs.featurehub.io/featurehub/latest/identity.html#_saml"
+
+  var clock: Clock = Clock.systemUTC()
+
+  companion object {
+    /** an assertion that doesn't say when it expires is remembered this long, to refuse a replay */
+    val defaultAssertionLifetime: Duration = Duration.ofMinutes(10)
+    /** and one that does is remembered at most this long */
+    val maximumAssertionLifetime: Duration = Duration.ofDays(1)
+  }
 
   init {
     DeclaredConfigResolver.resolve(this)
@@ -84,7 +134,23 @@ class SamlResource @Inject constructor(
 
     try {
       val samlResponse = samlImplProvider.decodeResponse(samlSource, samlPayload)
-      if (samlResponse.isValid()) {
+      // an unsolicited (IdP-initiated) response, such as from an app tile, has no InResponseTo and is accepted for an
+      // ordinary login. One that answers a request must answer one this server sent, and only once.
+      val inResponseTo = samlResponse.inResponseTo()
+      val valid = if (inResponseTo == null) samlResponse.isValid() else samlResponse.isValid(inResponseTo)
+      if (valid) {
+        val now = clock.instant()
+        if (inResponseTo != null && !requestStore.answerRequest(inResponseTo, registrationId, now)) {
+          log.warn("SAML response to {} refused: it answers a request this server didn't send, has expired, or was " +
+            "already answered", registrationId)
+          return Response.status(302).location(URI.create(samlFailureUrl)).build()
+        }
+
+        if (!recordAssertion(samlResponse, registrationId, now)) {
+          log.warn("SAML response to {} refused: its assertion has already been used", registrationId)
+          return Response.status(302).location(URI.create(samlFailureUrl)).build()
+        }
+
         val email = samlResponse.getNameId()
 
         if (!matchEmail(email, samlSource.mustMatchEmailDomains)) {
@@ -124,6 +190,17 @@ class SamlResource @Inject constructor(
     return Response.status(302).location(URI.create(samlFailureUrl)).build()
   }
 
+  /** @return false for a replay, or an assertion with nothing to identify it by */
+  private fun recordAssertion(samlResponse: FeatureHubSamlResponse, registrationId: String, now: Instant): Boolean {
+    val id = samlResponse.replayId() ?: return false
+    val latest = now.plus(maximumAssertionLifetime)
+    val expires = (samlResponse.notOnOrAfter() ?: now.plus(defaultAssertionLifetime)).let {
+      if (it.isAfter(latest)) latest else if (it.isBefore(now)) now.plus(defaultAssertionLifetime) else it
+    }
+    // the same id from two IdPs is two assertions
+    return requestStore.recordAssertion("$registrationId:$id", expires, now)
+  }
+
   protected fun matchEmail(email: String, mustMatchEmailDomains: List<String>): Boolean {
     val pos = email.indexOf("@")
 
@@ -148,7 +225,9 @@ class SamlResource @Inject constructor(
       samlSources.getSourceFromRegistrationId(registrationId) ?: throw NotAuthorizedException("No such registration id")
 
     try {
-      return Response.status(302).location(URI.create(samlImplProvider.createRequest(config))).build()
+      val request = samlImplProvider.createRequest(config)
+      requestStore.recordSent(request, registrationId, clock.instant())
+      return Response.status(302).location(URI.create(request.url)).build()
     } catch (e: Exception) {
       log.error("Unable to create issuer request", e)
       throw BadRequestException()
