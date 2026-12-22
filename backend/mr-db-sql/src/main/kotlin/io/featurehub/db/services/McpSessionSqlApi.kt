@@ -274,7 +274,13 @@ open class McpSessionSqlApi @Inject constructor(
 
   private fun earliest(a: Instant, b: Instant) = if (a.isBefore(b)) a else b
 
-  override fun check(accessToken: String, ipAddress: String?): McpSessionCheck {
+  override fun check(accessToken: String, ipAddress: String?): McpSessionCheck = check(accessToken, ipAddress, null)
+
+  /**
+   * As check, for a server that only accepts sessions of `organisationId`: another organisation's session is unknown,
+   * and its use isn't recorded.
+   */
+  protected fun check(accessToken: String, ipAddress: String?, organisationId: UUID?): McpSessionCheck {
     if (!AccessTokenFormat.isWellFormed(accessToken, AccessTokenKind.MCP)) return McpSessionCheck.Unknown
 
     val now = clock.instant()
@@ -286,6 +292,8 @@ open class McpSessionSqlApi @Inject constructor(
         .and().previousAccessHash.eq(hash).previousAccessUntil.gt(now).endAnd()
       .endOr()
       .findOne() ?: return McpSessionCheck.Unknown
+
+    if (organisationId != null && session.organization.id != organisationId) return McpSessionCheck.Unknown
 
     val policy = policy(session.organization.id)
 

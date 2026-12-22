@@ -455,6 +455,33 @@ class McpSessionSpec extends Base2Spec {
       removeOrganisation(elsewhere.sessionId, other.id)
   }
 
+  static class ServingOneOrganisation extends McpSessionSqlApi {
+    ServingOneOrganisation(Conversions conversions) { super(conversions) }
+
+    McpSessionCheck checkFor(String token, String ip, UUID organisationId) { check(token, ip, organisationId) }
+  }
+
+  def "a session checked for another organisation is unknown there, and its use isn't recorded"() {
+    given:
+      access('EVERYONE')
+      def ling = person('Ling')
+      groupWith(portfolio(), ling)
+      def lings = api.create(connect(ling))
+      def serving = new ServingOneOrganisation(convertUtils)
+      serving.clock = clock
+      serving.policyCacheSeconds = 0
+    when:
+      def elsewhere = serving.checkFor(lings.accessToken, '10.1.1.1', UUID.randomUUID())
+    then:
+      elsewhere == McpSessionCheck.Unknown.INSTANCE
+      stored(lings.sessionId).whenLastUsed == null
+    when:
+      def here = serving.checkFor(lings.accessToken, '10.1.1.2', org.id)
+    then:
+      here instanceof McpSessionCheck.Active
+      stored(lings.sessionId).lastUsedIp == '10.1.1.2'
+  }
+
   @CompileStatic
   static DbOrganization otherOrganisation() {
     def other = new DbOrganization.Builder().name('always wonder').build()
