@@ -8,7 +8,9 @@ import io.featurehub.db.model.DbPersonalAccessToken
 import io.featurehub.db.model.query.QDbJobLease
 import io.featurehub.db.model.query.QDbNotification
 import io.featurehub.db.model.query.QDbNotificationRead
+import io.featurehub.db.model.DbOrganization
 import io.featurehub.db.model.query.QDbOrganization
+import io.featurehub.db.model.query.QDbPersonalAccessToken
 import io.featurehub.db.model.query.QDbPerson
 import io.featurehub.mr.model.CreateGroup
 import io.featurehub.mr.model.CreatePortfolio
@@ -208,6 +210,45 @@ class NotificationSpec extends Base2Spec {
     then:
       openAbout(t2.id).isEmpty()
       api.list(chago.id).isEmpty()
+  }
+
+  def "revoking all of a person's tokens leaves the notifications about their tokens of another organisation open"() {
+    given:
+      def chago = person('Chago')
+      def here = token(chago, Duration.ofDays(3), 'omu&co')
+      // this organisation's id, read while it is the only one, as ConvertUtils looks for exactly one
+      def thisOrganisation = convertUtils.organizationId()
+      def elsewhere = token(chago, Duration.ofDays(3), 'kwong pastry')
+      elsewhere.organization = otherOrganisation()
+      db.save(elsewhere)
+      commit()
+      api.produceTokenExpiryNotifications(now)
+    and:
+      def tokensHere = new PersonalAccessTokenSqlApi(Stub(Conversions) { organizationId() >> thisOrganisation })
+      tokensHere.clock = Clock.fixed(now, ZoneOffset.UTC)
+    when:
+      tokensHere.revokeAll(chago.id, chago.id)
+    then:
+      openAbout(here.id).isEmpty()
+      openAbout(elsewhere.id).size() == 1
+    cleanup: "open source has one organisation, which the other tests rely on"
+      removeOrganisationOf(elsewhere)
+      commit()
+  }
+
+  @CompileStatic
+  static void removeOrganisationOf(DbPersonalAccessToken token) {
+    def orgId = token.organization.id
+    new QDbNotification().subjectId.eq(token.id).delete()
+    new QDbPersonalAccessToken().id.eq(token.id).delete()
+    new QDbOrganization().id.eq(orgId).delete()
+  }
+
+  @CompileStatic
+  static DbOrganization otherOrganisation() {
+    def other = new DbOrganization.Builder().name('always wonder').build()
+    other.save()
+    return other
   }
 
   def "archiving a person resolves the notifications about their tokens"() {

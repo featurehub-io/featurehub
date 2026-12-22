@@ -84,8 +84,15 @@ open class NotificationSqlApi @Inject constructor(
       }
     }
 
-    fun resolveTokenNotificationsOf(personId: UUID, now: Instant) {
-      val tokens = QDbPersonalAccessToken().select(QDbPersonalAccessToken.Alias.id).person.id.eq(personId)
+    /**
+     * @param organisationId only the person's tokens of this organisation, as when only those were revoked: a
+     * notification resolved here is never written again, so one about a token still in use must stay open
+     */
+    fun resolveTokenNotificationsOf(personId: UUID, now: Instant, organisationId: UUID? = null) {
+      var tokens = QDbPersonalAccessToken().select(QDbPersonalAccessToken.Alias.id).person.id.eq(personId)
+      if (organisationId != null) {
+        tokens = tokens.organization.id.eq(organisationId)
+      }
       QDbNotification().subjectType.eq(SUBJECT_PAT).whenResolved.isNull.subjectId.`in`(tokens.query())
         .asUpdate().set("whenResolved", now).update()
     }
