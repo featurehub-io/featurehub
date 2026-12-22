@@ -1,5 +1,6 @@
 package io.featurehub.db.services
 
+import io.ebean.DB
 import groovy.transform.CompileStatic
 import io.featurehub.db.api.McpAccessGroup
 import io.featurehub.db.api.McpClientInfo
@@ -304,8 +305,8 @@ class McpSessionSpec extends Base2Spec {
       def replay = api.refresh(first.refreshToken)
     then:
       (replay as McpRefreshResult.Ended).reason == McpEndReason.REFRESH_REUSED
-      (api.check(second.accessToken, null) as McpSessionCheck.Refused).reason == McpEndReason.REVOKED
-      (api.refresh(second.refreshToken) as McpRefreshResult.Ended).reason == McpEndReason.REVOKED
+      (api.check(second.accessToken, null) as McpSessionCheck.Refused).reason == McpEndReason.REFRESH_REUSED
+      (api.refresh(second.refreshToken) as McpRefreshResult.Ended).reason == McpEndReason.REFRESH_REUSED
       stored(first.sessionId).revokeReason == 'REFRESH_REUSED'
   }
 
@@ -323,7 +324,7 @@ class McpSessionSpec extends Base2Spec {
       def replay = api.refresh(first.refreshToken)
     then:
       (replay as McpRefreshResult.Ended).reason == McpEndReason.REFRESH_REUSED
-      (api.refresh(third.refreshToken) as McpRefreshResult.Ended).reason == McpEndReason.REVOKED
+      (api.refresh(third.refreshToken) as McpRefreshResult.Ended).reason == McpEndReason.REFRESH_REUSED
       stored(first.sessionId).revokeReason == 'REFRESH_REUSED'
   }
 
@@ -432,6 +433,27 @@ class McpSessionSpec extends Base2Spec {
       !codeExists(orms.codeHash)
   }
 
+  def "a refresh whose old token can't be remembered changes nothing, so the client can refresh again"() {
+    given:
+      access('EVERYONE')
+      def ling = person('Ling')
+      groupWith(portfolio(), ling)
+      def first = api.create(connect(ling))
+    when: "remembering the retired refresh token fails"
+      DB.sqlUpdate('ALTER TABLE fh_mcp_retired_refresh RENAME TO fh_mcp_retired_refresh_away').execute()
+      api.refresh(first.refreshToken)
+    then:
+      thrown(Exception)
+    when:
+      DB.sqlUpdate('ALTER TABLE fh_mcp_retired_refresh_away RENAME TO fh_mcp_retired_refresh').execute()
+      def again = api.refresh(first.refreshToken)
+    then: "the tokens weren't rotated, so the same refresh token works"
+      again instanceof McpRefreshResult.Refreshed
+      api.check(first.accessToken, null) instanceof McpSessionCheck.Active
+    cleanup:
+      DB.sqlUpdate('ALTER TABLE IF EXISTS fh_mcp_retired_refresh_away RENAME TO fh_mcp_retired_refresh').execute()
+  }
+
   def "two refreshes at once leave one working pair"() {
     given:
       access('EVERYONE')
@@ -494,7 +516,7 @@ class McpSessionSpec extends Base2Spec {
       setting(McpConfig.cfg_max_session_ttl, '"P1D"')
       api.forgetPolicy()
     then:
-      (api.refresh(old.refreshToken) as McpRefreshResult.Ended).reason == McpEndReason.REVOKED
+      (api.refresh(old.refreshToken) as McpRefreshResult.Ended).reason == McpEndReason.EXPIRED
       api.check(recent.accessToken, null) instanceof McpSessionCheck.Active
     when: "the lowered hard expiry stays lowered"
       clock.move(Duration.ofMinutes(121))
@@ -530,7 +552,7 @@ class McpSessionSpec extends Base2Spec {
       db.save(orm)
       commit()
     then:
-      (api.check(lings.accessToken, null) as McpSessionCheck.Refused).reason in [McpEndReason.USER_DISABLED, McpEndReason.REVOKED]
+      (api.check(lings.accessToken, null) as McpSessionCheck.Refused).reason == McpEndReason.USER_DISABLED
       stored(lings.sessionId).revokeReason == 'USER_DISABLED'
       (api.check(orms.accessToken, null) as McpSessionCheck.Refused).reason == McpEndReason.USER_DISABLED
   }
