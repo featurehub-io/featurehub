@@ -129,6 +129,18 @@ interface ScimUserApi {
   class VersionMismatchException : RuntimeException("the person has changed")
 
   /**
+   * A change this organisation may not make, such as to something about a person that other organisations share.
+   * Never thrown where there is one organisation.
+   */
+  class NotAllowedException(message: String) : RuntimeException(message)
+
+  /** something the change needs can't be reached just now: the identity provider should try again shortly */
+  class UnavailableException @JvmOverloads constructor(
+    val retryAfterSeconds: Long,
+    message: String = "please try again shortly",
+  ) : RuntimeException(message)
+
+  /**
    * @param startIndex 1 based, as SCIM counts
    * @param count at most this many, after any limit applied by the caller
    */

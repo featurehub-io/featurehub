@@ -320,6 +320,10 @@ class ScimResource @Inject constructor(
       ScimErrors.response(403, "the organisation has used all ${e.cap} of its seats")
     } catch (e: ScimUserApi.VersionMismatchException) {
       ScimErrors.response(412, "the person has changed since this version")
+    } catch (e: ScimUserApi.NotAllowedException) {
+      ScimErrors.response(400, e.message ?: "this change isn't allowed", BadRequestException.MUTABILITY)
+    } catch (e: ScimUserApi.UnavailableException) {
+      ScimErrors.response(503, e.message ?: "please try again shortly", retryAfterSeconds = e.retryAfterSeconds)
     }
   }
 
