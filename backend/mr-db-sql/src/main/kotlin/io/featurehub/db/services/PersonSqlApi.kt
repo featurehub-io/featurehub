@@ -13,6 +13,7 @@ import io.featurehub.mr.model.*
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import org.slf4j.LoggerFactory
+import java.time.Instant
 import java.time.LocalDateTime
 import java.util.*
 import java.util.concurrent.ExecutionException
@@ -439,6 +440,9 @@ open class PersonSqlApi @Inject constructor(
       // from before they were personal access tokens that the migration didn't move: it goes too
       QDbLogin().person.eq(search).delete()
       tokens.revokeAll(search.id, null)
+      // the new token replaces every one the account had, so the notices about them are done with, including one about
+      // a token that had already expired, which revoking all leaves open
+      NotificationSqlApi.resolveTokenNotificationsOf(search.id, Instant.now(), convertUtils.organizationId())
       val token = tokens.createForAdminServiceAccount(search.id, ADMIN_SERVICE_ACCOUNT_TOKEN_NAME)
       return CreatedServicePerson(convertUtils.toPerson(search)!!, token.token, token.whenExpires)
     }
