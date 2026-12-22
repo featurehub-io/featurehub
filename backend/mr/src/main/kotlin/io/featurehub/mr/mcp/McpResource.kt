@@ -197,7 +197,9 @@ class McpDiscoveryResource {
 
 /**
  * A 401 from the MCP endpoint tells the client where to find out how to log in (RFC 9728), whichever check refused
- * it, including the authentication done before the endpoint runs.
+ * it, including the authentication done before the endpoint runs. It names no scope: a client asks for the scope a
+ * challenge names, so naming one would cap every connection at it; without one, it asks for the metadata's
+ * `scopes_supported`, and the person's groups decide what they get.
  */
 @Provider
 @Priority(100)
@@ -209,7 +211,7 @@ class McpChallengeFilter : ContainerResponseFilter {
 
     val base = McpUrls.base(request.uriInfo.baseUri) { request.getHeaderString(it) }
     response.headers.putSingle(HttpHeaders.WWW_AUTHENTICATE,
-      "Bearer resource_metadata=\"${McpUrls.resourceMetadata(base)}\", scope=\"${McpScopes.OAUTH_READ}\"")
+      "Bearer resource_metadata=\"${McpUrls.resourceMetadata(base)}\"")
   }
 
 }

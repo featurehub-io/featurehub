@@ -41,8 +41,9 @@ class FeatureHubMcpToolsSpec extends Specification {
     tools = new FeatureHubMcpTools(portfolios, applications, environments, features, values, history)
   }
 
-  McpToolResult call(String tool, Map args, McpProductionWrites writes = McpProductionWrites.DENY, String scope = McpScopes.FULL) {
-    JsonNode node = CacheJsonMapper.mapper.valueToTree(args)
+  McpToolResult call(String tool, Object args, McpProductionWrites writes = McpProductionWrites.DENY, String scope = McpScopes.FULL) {
+    // a JsonNode as it is (the mapper leaves out a null), anything else converted
+    JsonNode node = args instanceof JsonNode ? args : CacheJsonMapper.mapper.valueToTree(args)
     def context = McpTestSupport.context(scope, writes, security)
     try {
       return tools.registry.find(tool).call(context, node)
@@ -168,6 +169,56 @@ class FeatureHubMcpToolsSpec extends Specification {
       FeatureValueType.NUMBER  | 'char-siu'
       FeatureValueType.STRING  | 4
       FeatureValueType.JSON    | '{not json'
+  }
+
+  def "a JSON value must be JSON all through, and nothing is written otherwise"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.JSON)
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7)
+    when:
+      def result = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, value: v])
+    then:
+      0 * values.updateFeatureForEnvironment(*_)
+      result.outcome == McpOutcome.INVALID
+    where:
+      v << ['{"tofu":1} and then some', '', '   ']
+  }
+
+  def "a JSON null clears a JSON feature's value, rather than storing the text null"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.JSON)
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7).valueJson('{"juad":true}')
+    when:
+      def args = CacheJsonMapper.mapper.createObjectNode().put('environmentId', envId.toString())
+        .put('key', 'ALWAYS_WONDER').put('version', 7).putNull('value')
+      def result = call('set_feature_value', args)
+    then:
+      1 * values.updateFeatureForEnvironment(envId, 'ALWAYS_WONDER', { FeatureValue fv -> fv.valueJson == null }, security) >>
+        value(8)
+      !result.isError
+  }
+
+  def "a feature's details changed by someone else between the check and the save is a conflict, with the current feature"() {
+    given:
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >>> [feature(), feature().name('Fwend').version(4)]
+      features.updateFeatureForApplication(*_) >> { throw new WebApplicationException(422) }
+    when:
+      def result = call('update_feature_details', [applicationId: appId.toString(), key: 'ALWAYS_WONDER', version: 3, name: 'Juad'])
+    then:
+      result.outcome == McpOutcome.CONFLICT
+      result.structured.current.name == 'Fwend'
+  }
+
+  def "a feature's details that would duplicate another feature are an error to correct, not a conflict"() {
+    given:
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      features.updateFeatureForApplication(*_) >> { throw new WebApplicationException(409) }
+    when:
+      def result = call('update_feature_details', [applicationId: appId.toString(), key: 'ALWAYS_WONDER', version: 3, name: 'Chago'])
+    then:
+      result.outcome == McpOutcome.INVALID
   }
 
   def "a conflict from the server (someone changed it a moment ago) is reported as one"() {
