@@ -1,5 +1,6 @@
 package io.featurehub.db.services
 
+import io.ebean.TxScope
 import groovy.transform.CompileStatic
 import io.featurehub.db.api.Opts
 import io.featurehub.db.model.DbGroup
@@ -592,6 +593,76 @@ class NotificationSpec extends Base2Spec {
       api.list(secondAdmin.id).isEmpty()
   }
 
+  def "the admins of a portfolio an admin service account leaves long after its token expired don't keep its notice"() {
+    given:
+      def first = portfolio()
+      def second = portfolio()
+      def firstAdmin = portfolioAdmin(first, 'Ormkorn')
+      def sa = person('Keep Silent', PersonType.SERVICEACCOUNT)
+      def group = groupSqlApi.createGroup(first.id, new CreateGroup().name(ranName()), superPerson)
+      groupSqlApi.systemAddPersonsToGroup(group.id, [sa.id], Opts.empty())
+      def t = token(sa, Duration.ofDays(-2))
+      commit()
+      api.produceTokenExpiryNotifications(now)
+    expect:
+      api.list(firstAdmin.id)*.subjectId == [t.id]
+    when: "it moves to the second portfolio when its token expired longer ago than notices are written for"
+      groupSqlApi.deletePersonFromGroup(group.id, sa.id, Opts.empty())
+      def secondGroup = groupSqlApi.createGroup(second.id, new CreateGroup().name(ranName()), superPerson)
+      groupSqlApi.systemAddPersonsToGroup(secondGroup.id, [sa.id], Opts.empty())
+      commit()
+      api.produceTokenExpiryNotifications(now.plus(Duration.ofDays(10)))
+    then:
+      api.list(firstAdmin.id).isEmpty()
+  }
+
+  @CompileStatic
+  static void revokedAt(UUID tokenId, Instant when) {
+    new QDbPersonalAccessToken().id.eq(tokenId).asUpdate().set('whenRevoked', when).update()
+  }
+
+  def "a token revoked after the producer read it doesn't get a notice"() {
+    given: "the token is revoked, and committed, just before its notice is written"
+      def racing = new NotificationSqlApi(convertUtils) {
+        @Override
+        protected void insertAlone(DbNotification notification) {
+          def revoke = db.beginTransaction(TxScope.requiresNew())
+          try {
+            revokedAt(notification.subjectId, now)
+            revoke.commit()
+          } finally {
+            revoke.end()
+          }
+          super.insertAlone(notification)
+        }
+      }
+      racing.clock = Clock.fixed(now, ZoneOffset.UTC)
+      def tofu = person('Tofu')
+      def t = token(tofu, Duration.ofDays(3))
+      commit()
+    when:
+      def written = racing.produceTokenExpiryNotifications(now)
+    then:
+      written == 0
+      openAbout(t.id).isEmpty()
+      whenRevoked(t.id) != null
+  }
+
+  def "resetting an admin service account before its expired token's notice is written means none is written"() {
+    given:
+      def sa = person('Char Siu', PersonType.SERVICEACCOUNT)
+      def expired = token(sa, Duration.ofDays(-2))
+      commit()
+      def people = new PersonSqlApi(db, convertUtils, archiveStrategy, groupSqlApi, tokens)
+    when: "it is reset before the producer has run"
+      people.resetServicePersonToken(sa.id)
+      commit()
+      api.produceTokenExpiryNotifications(now)
+    then: "the token it replaced isn't said to have expired"
+      openAbout(expired.id).isEmpty()
+      whenRevoked(expired.id) == now
+  }
+
   @Unroll
   def "a token isn't left revoked with its notices open when they can't be resolved: #operation"() {
     given:
@@ -620,7 +691,9 @@ class NotificationSpec extends Base2Spec {
 
   @CompileStatic
   static Instant whenRevoked(UUID tokenId) {
-    return new QDbPersonalAccessToken().id.eq(tokenId).findOne().whenRevoked
+    // the column, not a bean the persistence context may already hold
+    return new QDbPersonalAccessToken().select(QDbPersonalAccessToken.Alias.whenRevoked).id.eq(tokenId)
+      .findSingleAttribute() as Instant
   }
 
   def "reading and dismissing are per person, and the count follows them"() {
