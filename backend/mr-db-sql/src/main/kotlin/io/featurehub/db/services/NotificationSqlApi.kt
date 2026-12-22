@@ -62,12 +62,13 @@ open class NotificationSqlApi @Inject constructor(
 
     /**
      * Resolves the open notifications about tokens that no longer need attention: revoked, deleted, or owned by an
-     * archived person, and (for the expiring ones) expired too. Called where tokens are revoked, so it happens in the
-     * same transaction, and by the producer as a backstop.
+     * archived person, and (for the expiring ones) expired longer ago than [expiredWindow]. A token that has expired
+     * more recently keeps its expiring notice until the producer has written the expired one that replaces it.
+     * Called where tokens are revoked, so it happens in the same transaction, and by the producer as a backstop.
      */
     fun resolveStaleTokenNotifications(now: Instant) {
       val stillExpiring = QDbPersonalAccessToken().select(QDbPersonalAccessToken.Alias.id)
-        .whenRevoked.isNull.whenExpires.gt(now).person.whenArchived.isNull
+        .whenRevoked.isNull.whenExpires.gt(now.minus(expiredWindow)).person.whenArchived.isNull
       QDbNotification().subjectType.eq(SUBJECT_PAT).code.eq(TOKEN_EXPIRING).whenResolved.isNull
         .subjectId.notIn(stillExpiring.query())
         .asUpdate().set("whenResolved", now).update()
@@ -102,12 +103,15 @@ open class NotificationSqlApi @Inject constructor(
 
   private data class Audiences(val superadmin: Boolean, val adminPortfolios: List<UUID>)
 
+  /** the admin groups the person is in, of this organisation only: a person can belong to several */
   private fun audiencesOf(personId: UUID): Audiences {
-    val adminGroups = QDbGroup().whenArchived.isNull.adminGroup.isTrue.groupMembers.person.id.eq(personId)
-      .owningPortfolio.fetch(QDbPortfolio.Alias.id)
-      .findList()
-    val superadmin = adminGroups.any { it.owningPortfolio == null }
-    val portfolios = adminGroups.mapNotNull { it.owningPortfolio?.id }.distinct()
+    val orgId = conversions.organizationId()
+    val superadmin = QDbGroup().whenArchived.isNull.adminGroup.isTrue.owningPortfolio.isNull
+      .owningOrganization.id.eq(orgId).groupMembers.person.id.eq(personId).exists()
+    val portfolios = QDbGroup().select(QDbGroup.Alias.owningPortfolio.id)
+      .whenArchived.isNull.adminGroup.isTrue.owningPortfolio.organization.id.eq(orgId)
+      .groupMembers.person.id.eq(personId)
+      .findList().mapNotNull { it.owningPortfolio?.id }.distinct()
     return Audiences(superadmin, portfolios)
   }
 
@@ -235,7 +239,9 @@ open class NotificationSqlApi @Inject constructor(
         val threshold = expiryThresholds.filter { daysLeft <= Duration.ofDays(it) }.min()
         val severity = if (threshold == expiryThresholds.min()) NotificationSeverity.WARNING else NotificationSeverity.INFO
 
-        recipients(token).forEach { recipient ->
+        val recipients = recipients(token)
+        resolveFormerRecipients(token, recipients, now)
+        recipients.forEach { recipient ->
           val outcome = write(token, recipient, TOKEN_EXPIRING, severity, "$TOKEN_EXPIRING:${token.id}:$threshold", threshold)
           if (outcome == Written.NEW) written++
 
@@ -255,14 +261,36 @@ open class NotificationSqlApi @Inject constructor(
       .whenRevoked.isNull.whenExpires.le(now).whenExpires.gt(now.minus(expiredWindow)).person.whenArchived.isNull
       .person.fetch().organization.fetch(QDbOrganization.Alias.id)
       .findEach { token ->
-        recipients(token).forEach { recipient ->
-          if (write(token, recipient, TOKEN_EXPIRED, NotificationSeverity.WARNING, "$TOKEN_EXPIRED:${token.id}", null) == Written.NEW) {
-            written++
+        val recipients = recipients(token)
+        resolveFormerRecipients(token, recipients, now)
+        recipients.forEach { recipient ->
+          val outcome = write(token, recipient, TOKEN_EXPIRED, NotificationSeverity.WARNING, "$TOKEN_EXPIRED:${token.id}", null)
+          if (outcome == Written.NEW) written++
+
+          // the expiring notice is replaced by this one, once it is there (see resolveStaleTokenNotifications)
+          if (outcome != Written.FAILED) {
+            expiryThresholds.forEach { threshold ->
+              QDbNotification().code.eq(TOKEN_EXPIRING).whenResolved.isNull
+                .dedupeKey.eq(dedupeKey("$TOKEN_EXPIRING:${token.id}:$threshold", recipient))
+                .asUpdate().set("whenResolved", now).update()
+            }
           }
         }
       }
 
     return written
+  }
+
+  /**
+   * Resolves the token's open notices to the admins of a portfolio that is no longer one of its [recipients], as
+   * when an admin service account moves to another portfolio: those admins can't rotate its token any more.
+   */
+  private fun resolveFormerRecipients(token: DbPersonalAccessToken, recipients: List<Recipient>, now: Instant) {
+    val portfolios = recipients.mapNotNull { it.portfolioId }
+    var former = QDbNotification().subjectType.eq(SUBJECT_PAT).subjectId.eq(token.id).whenResolved.isNull
+      .audience.eq(NotificationAudience.PORTFOLIO_ADMIN.name)
+    if (portfolios.isNotEmpty()) former = former.portfolio.id.notIn(portfolios)
+    former.asUpdate().set("whenResolved", now).update()
   }
 
   private enum class Written { NEW, ALREADY_THERE, FAILED }
@@ -326,7 +354,10 @@ open class NotificationSqlApi @Inject constructor(
   }
 
   override fun deleteResolvedBefore(before: Instant, limit: Int): Int {
+    // an expired notice is kept while its token could still get one (it is the record that it was written): one
+    // resolved early, as when an admin service account's token is reset, would otherwise be written again
     val ids = QDbNotification().select(QDbNotification.Alias.id).whenResolved.lt(before)
+      .or().code.ne(TOKEN_EXPIRED).whenCreated.lt(clock.instant().minus(expiredWindow)).endOr()
       .setMaxRows(limit.coerceIn(1, MAX_BATCH)).findIds<UUID>()
     if (ids.isEmpty()) return 0
 
