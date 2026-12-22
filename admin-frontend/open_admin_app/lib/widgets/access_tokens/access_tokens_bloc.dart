@@ -9,18 +9,24 @@ class AccessTokens {
   /// whether expired and revoked tokens are among them
   final bool includesEnded;
 
-  /// only for the person's own tokens: whether they can create one, and the scopes it may have
+  /// only for the person's own tokens: whether they can create one
   final PersonalAccessTokenAvailability? availability;
+
+  /// the scopes a new token may have: for the person's own tokens, and an admin service account's
   final List<PersonalAccessTokenScopeInfo> scopes;
 
   AccessTokens(this.tokens,
       {required this.includesEnded, this.availability, this.scopes = const []});
 }
 
-/// One person's access tokens: the signed-in person's own, or (for a superuser) those of [personId].
+/// One person's access tokens: the signed-in person's own, or those of [personId] (anyone's for a superuser, or an
+/// admin service account's for an admin who manages it). An admin service account's tokens are created here too.
 class AccessTokensBloc implements Bloc {
   final ManagementRepositoryClientBloc mrClient;
   final String? personId;
+
+  /// whether [personId] is an admin service account, whose tokens its admins create
+  final bool serviceAccount;
   final PersonalAccessTokenServiceApi _api;
   final _tokens = BehaviorSubject<AccessTokens>();
   bool _includeEnded = false;
@@ -29,7 +35,9 @@ class AccessTokensBloc implements Bloc {
   Stream<AccessTokens> get tokens => _tokens.stream;
 
   AccessTokensBloc(this.mrClient,
-      {this.personId, PersonalAccessTokenServiceApi? api})
+      {this.personId,
+      this.serviceAccount = false,
+      PersonalAccessTokenServiceApi? api})
       : _api = api ?? PersonalAccessTokenServiceApi(mrClient.apiClient) {
     load();
   }
@@ -52,6 +60,13 @@ class AccessTokensBloc implements Bloc {
             includesEnded: includeEnded,
             availability: await availability,
             scopes: await scopes);
+      } else if (serviceAccount) {
+        final tokens =
+            _api.listPersonAccessTokens(personId!, includeExpired: includeEnded);
+        final scopes = _api.listAccessTokenScopes();
+        await Future.wait([tokens, scopes]);
+        found = AccessTokens(await tokens,
+            includesEnded: includeEnded, scopes: await scopes);
       } else {
         found = AccessTokens(
             await _api.listPersonAccessTokens(personId!,
@@ -72,8 +87,11 @@ class AccessTokensBloc implements Bloc {
   /// the new token, with the only copy of its value there will ever be: it isn't kept here
   Future<CreatedPersonalAccessToken> create(
       String name, List<String> scopes, DateTime expiresAt) async {
-    final created = await _api.createOwnAccessToken(CreatePersonalAccessToken(
-        name: name, scopes: scopes, expiresAt: expiresAt.toUtc()));
+    final request = CreatePersonalAccessToken(
+        name: name, scopes: scopes, expiresAt: expiresAt.toUtc());
+    final created = isOwn
+        ? await _api.createOwnAccessToken(request)
+        : await _api.createPersonAccessToken(personId!, request);
     load();
     return created;
   }

@@ -2511,4 +2511,33 @@ class AppLocalizationsEn extends AppLocalizations {
   String pageOf(int page, int pages) {
     return 'Page $page of $pages';
   }
+
+  @override
+  String get legacyToken => 'Legacy';
+
+  @override
+  String get legacyTokenTooltip =>
+      'Moved from the account\'s token before version 1.12. It expires a year after the upgrade: create a new token, switch whatever uses this one over, then revoke it.';
+
+  @override
+  String legacyTokenNotice(String date) {
+    return 'This account still has a token from before version 1.12, which expires on $date. Create a new token, switch whatever uses the old one over to it, then revoke the old one.';
+  }
+
+  @override
+  String get noAccessTokensForAccount =>
+      'This account has no active access tokens.';
+
+  @override
+  String get adminSaTokensSuperAdminOnly =>
+      'Only a Super Admin can manage the tokens of an Admin Service Account in no group, or in a group of a portfolio you don\'t administer.';
+
+  @override
+  String get adminSaNeedsGroup =>
+      'Add the account to at least one group. Only a Super Admin can create an Admin Service Account in no group.';
+
+  @override
+  String accessTokenExpiresOn(String date) {
+    return 'This token expires on $date.';
+  }
 }
