@@ -10,6 +10,7 @@ import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
 import 'package:open_admin_app/widgets/common/fh_footer_button_bar.dart';
 import 'package:open_admin_app/widgets/common/fh_header.dart';
+import 'package:open_admin_app/widgets/notifications/notification_banner.dart';
 import 'package:open_admin_app/widgets/user/common/admin_checkbox.dart';
 import 'package:open_admin_app/widgets/user/common/portfolio_group_selector_widget.dart';
 import 'package:open_admin_app/widgets/user/edit/edit_user_bloc.dart';
@@ -79,6 +80,11 @@ class EditUserFormState extends State<EditAdminServiceAccountFormWidget> {
             ],
           ),
           const SizedBox(height: 8.0),
+          if (bloc.mrClient.identityProviders.notificationsSupported)
+            NotificationBanner(
+                mrClient: bloc.mrClient,
+                matches: NotificationBanner.serviceAccountTokens(
+                    widget.person.id?.id ?? "")),
           Container(
             constraints: const BoxConstraints(maxWidth: 400),
             child: Column(

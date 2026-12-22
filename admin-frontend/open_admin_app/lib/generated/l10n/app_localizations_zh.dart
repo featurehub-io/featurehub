@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2438,5 +2439,64 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String accessTokenExpiresOn(String date) {
     return '此令牌将于 $date 过期。';
+  }
+
+  @override
+  String get notifications => '通知';
+
+  @override
+  String get noNotifications => '您没有通知。';
+
+  @override
+  String get notificationsLoadFailed => '无法加载您的通知，请稍后再试。';
+
+  @override
+  String get notificationView => '查看';
+
+  @override
+  String get notificationDismiss => '忽略';
+
+  @override
+  String get notificationUnknown => '此版本的 FeatureHub 无法显示该通知。请升级管理界面以查看。';
+
+  @override
+  String notificationsTooltip(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '通知（$count 条未读）',
+      zero: '通知',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String notificationTokenExpiring(String name, String hint, String date) {
+    return '您的访问令牌“$name”（$hint）将于 $date 过期。请在此之前创建新令牌并替换它。';
+  }
+
+  @override
+  String notificationTokenExpired(String name, String hint, String date) {
+    return '您的访问令牌“$name”（$hint）已于 $date 过期。仍在使用它的请求将被拒绝。';
+  }
+
+  @override
+  String notificationServiceAccountTokenExpiring(
+    String owner,
+    String name,
+    String hint,
+    String date,
+  ) {
+    return '管理服务账号 $owner 的令牌“$name”（$hint）将于 $date 过期。请在此之前重置它，并更新所有使用它的地方。';
+  }
+
+  @override
+  String notificationServiceAccountTokenExpired(
+    String owner,
+    String name,
+    String hint,
+    String date,
+  ) {
+    return '管理服务账号 $owner 的令牌“$name”（$hint）已于 $date 过期。请重置它，并更新所有使用它的地方。';
   }
 }

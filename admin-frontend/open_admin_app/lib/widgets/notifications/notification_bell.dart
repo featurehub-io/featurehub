@@ -1,0 +1,163 @@
+import 'package:flutter/material.dart';
+import 'package:mrapi/api.dart' as mr;
+import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
+import 'package:open_admin_app/widgets/notifications/notification_message.dart';
+import 'package:open_admin_app/widgets/notifications/notifications_bloc.dart';
+
+/// A bell in the app bar with the unread count. Opening it lists the notifications and marks them read.
+class NotificationBell extends StatefulWidget {
+  final ManagementRepositoryClientBloc mrBloc;
+
+  /// for tests: the bloc to use instead of making one
+  final NotificationsBloc? bloc;
+
+  const NotificationBell({super.key, required this.mrBloc, this.bloc});
+
+  @override
+  State<NotificationBell> createState() => _NotificationBellState();
+}
+
+class _NotificationBellState extends State<NotificationBell> {
+  late final NotificationsBloc bloc;
+  late final bool ownsBloc;
+
+  @override
+  void initState() {
+    super.initState();
+    ownsBloc = widget.bloc == null;
+    bloc = widget.bloc ?? NotificationsBloc(widget.mrBloc);
+  }
+
+  @override
+  void dispose() {
+    if (ownsBloc) bloc.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return StreamBuilder<int>(
+        stream: bloc.unread,
+        builder: (context, snapshot) {
+          if (!bloc.available) return const SizedBox.shrink();
+          final unread = snapshot.data ?? 0;
+          return FHTestId('notifications-bell',
+              child: IconButton(
+                  tooltip: l10n.notificationsTooltip(unread),
+                  color: Theme.of(context).colorScheme.primary,
+                  icon: Badge(
+                      isLabelVisible: unread > 0,
+                      label: Text(unread > 99 ? '99+' : '$unread'),
+                      child: Icon(unread > 0
+                          ? Icons.notifications_active_outlined
+                          : Icons.notifications_none)),
+                  onPressed: () => showDialog(
+                      context: context,
+                      builder: (_) => NotificationsDialog(bloc: bloc))));
+        });
+  }
+}
+
+class NotificationsDialog extends StatefulWidget {
+  final NotificationsBloc bloc;
+
+  const NotificationsDialog({super.key, required this.bloc});
+
+  @override
+  State<NotificationsDialog> createState() => _NotificationsDialogState();
+}
+
+class _NotificationsDialogState extends State<NotificationsDialog> {
+  @override
+  void initState() {
+    super.initState();
+    widget.bloc.load().then(widget.bloc.markAllRead).catchError((_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return AlertDialog(
+      title: Text(l10n.notifications),
+      content: SizedBox(
+        width: 520,
+        child: StreamBuilder<List<mr.Notification>>(
+            stream: widget.bloc.notifications,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) return Text(l10n.notificationsLoadFailed);
+              if (!snapshot.hasData) {
+                return const SizedBox(
+                    height: 80,
+                    child: Center(child: CircularProgressIndicator()));
+              }
+              final found = snapshot.data!;
+              if (found.isEmpty) {
+                return FHTestId('notifications-empty',
+                    child: Text(l10n.noNotifications));
+              }
+              return ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final n in found)
+                    NotificationTile(
+                        notification: n,
+                        onDismiss: () => widget.bloc.dismiss(n),
+                        onView: () {
+                          final link = notificationLink(n);
+                          if (link == null) return;
+                          Navigator.of(context).pop();
+                          ManagementRepositoryClientBloc.router
+                              .navigateTo(link.route, params: link.params);
+                        })
+                ],
+              );
+            }),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(l10n.close))
+      ],
+    );
+  }
+}
+
+class NotificationTile extends StatelessWidget {
+  final mr.Notification notification;
+  final VoidCallback onDismiss;
+  final VoidCallback onView;
+
+  const NotificationTile(
+      {super.key,
+      required this.notification,
+      required this.onDismiss,
+      required this.onView});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final warning = notification.severity == mr.NotificationSeverity.WARNING;
+    final colours = Theme.of(context).colorScheme;
+    return FHTestId('notification-${notification.id}',
+        child: ListTile(
+          leading: Icon(
+              warning ? Icons.warning_amber_rounded : Icons.info_outline,
+              color: warning ? colours.error : colours.primary),
+          title: Text(notificationMessage(l10n, notification),
+              style: TextStyle(
+                  fontWeight:
+                      notification.read ? FontWeight.normal : FontWeight.bold)),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (notificationLink(notification) != null)
+              TextButton(onPressed: onView, child: Text(l10n.notificationView)),
+            IconButton(
+                tooltip: l10n.notificationDismiss,
+                icon: const Icon(Icons.close),
+                onPressed: onDismiss),
+          ]),
+        ));
+  }
+}

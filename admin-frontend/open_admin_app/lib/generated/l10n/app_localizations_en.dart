@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2543,5 +2544,67 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String accessTokenExpiresOn(String date) {
     return 'This token expires on $date.';
+  }
+
+  @override
+  String get notifications => 'Notifications';
+
+  @override
+  String get noNotifications => 'You have no notifications.';
+
+  @override
+  String get notificationsLoadFailed =>
+      'Your notifications couldn\'t be loaded. Try again later.';
+
+  @override
+  String get notificationView => 'View';
+
+  @override
+  String get notificationDismiss => 'Dismiss';
+
+  @override
+  String get notificationUnknown =>
+      'A notification this version of FeatureHub can\'t show. Upgrade the Admin UI to see it.';
+
+  @override
+  String notificationsTooltip(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Notifications ($count unread)',
+      one: 'Notifications (1 unread)',
+      zero: 'Notifications',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String notificationTokenExpiring(String name, String hint, String date) {
+    return 'Your access token \"$name\" ($hint) expires on $date. Create a new one and replace it before then.';
+  }
+
+  @override
+  String notificationTokenExpired(String name, String hint, String date) {
+    return 'Your access token \"$name\" ($hint) expired on $date. Anything still using it is being refused.';
+  }
+
+  @override
+  String notificationServiceAccountTokenExpiring(
+    String owner,
+    String name,
+    String hint,
+    String date,
+  ) {
+    return 'The token \"$name\" ($hint) of Admin Service Account $owner expires on $date. Reset it and update whatever uses it before then.';
+  }
+
+  @override
+  String notificationServiceAccountTokenExpired(
+    String owner,
+    String name,
+    String hint,
+    String date,
+  ) {
+    return 'The token \"$name\" ($hint) of Admin Service Account $owner expired on $date. Reset it and update whatever uses it.';
   }
 }

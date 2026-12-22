@@ -63,7 +63,7 @@ import 'app_localizations_zh.dart';
 /// property.
 abstract class AppLocalizations {
   AppLocalizations(String locale)
-      : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
 
   final String localeName;
 
@@ -85,14 +85,14 @@ abstract class AppLocalizations {
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
-    delegate,
-    ...GlobalMaterialLocalizations.delegates,
-  ];
+        delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ];
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
     Locale('en'),
-    Locale('zh')
+    Locale('zh'),
   ];
 
   /// Description in the RefreshCacheSystemConfigWidget widget
@@ -4516,6 +4516,82 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This token expires on {date}.'**
   String accessTokenExpiresOn(String date);
+
+  /// Title of the notifications list
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get notifications;
+
+  /// The notifications list is empty
+  ///
+  /// In en, this message translates to:
+  /// **'You have no notifications.'**
+  String get noNotifications;
+
+  /// The notifications list failed to load
+  ///
+  /// In en, this message translates to:
+  /// **'Your notifications couldn\'t be loaded. Try again later.'**
+  String get notificationsLoadFailed;
+
+  /// Button: go to the page a notification is about
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get notificationView;
+
+  /// Tooltip: dismiss a notification for yourself
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get notificationDismiss;
+
+  /// A notification with a code the Admin UI doesn't know
+  ///
+  /// In en, this message translates to:
+  /// **'A notification this version of FeatureHub can\'t show. Upgrade the Admin UI to see it.'**
+  String get notificationUnknown;
+
+  /// Tooltip of the notification bell
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Notifications} =1{Notifications (1 unread)} other{Notifications ({count} unread)}}'**
+  String notificationsTooltip(int count);
+
+  /// A person's own token is about to expire
+  ///
+  /// In en, this message translates to:
+  /// **'Your access token \"{name}\" ({hint}) expires on {date}. Create a new one and replace it before then.'**
+  String notificationTokenExpiring(String name, String hint, String date);
+
+  /// A person's own token has expired
+  ///
+  /// In en, this message translates to:
+  /// **'Your access token \"{name}\" ({hint}) expired on {date}. Anything still using it is being refused.'**
+  String notificationTokenExpired(String name, String hint, String date);
+
+  /// An admin service account's token is about to expire
+  ///
+  /// In en, this message translates to:
+  /// **'The token \"{name}\" ({hint}) of Admin Service Account {owner} expires on {date}. Reset it and update whatever uses it before then.'**
+  String notificationServiceAccountTokenExpiring(
+    String owner,
+    String name,
+    String hint,
+    String date,
+  );
+
+  /// An admin service account's token has expired
+  ///
+  /// In en, this message translates to:
+  /// **'The token \"{name}\" ({hint}) of Admin Service Account {owner} expired on {date}. Reset it and update whatever uses it.'**
+  String notificationServiceAccountTokenExpired(
+    String owner,
+    String name,
+    String hint,
+    String date,
+  );
 }
 
 class _AppLocalizationsDelegate
@@ -4545,8 +4621,9 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   }
 
   throw FlutterError(
-      'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
-      'an issue with the localizations generation tool. Please file an issue '
-      'on GitHub with a reproducible sample app and the gen-l10n configuration '
-      'that was used.');
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
 }

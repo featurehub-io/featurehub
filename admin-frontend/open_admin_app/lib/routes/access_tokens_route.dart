@@ -11,6 +11,7 @@ import 'package:open_admin_app/widgets/common/fh_header.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
+import 'package:open_admin_app/widgets/notifications/notification_banner.dart';
 
 /// The signed-in person's own access tokens.
 class AccessTokensRoute extends StatelessWidget {
@@ -31,6 +32,9 @@ class AccessTokensRoute extends StatelessWidget {
         const SizedBox(height: 8.0),
         const FHPageDivider(),
         const SizedBox(height: 16.0),
+        if (bloc.mrClient.identityProviders.notificationsSupported)
+          NotificationBanner(
+              mrClient: bloc.mrClient, matches: NotificationBanner.ownTokens),
         StreamBuilder<AccessTokens>(
             stream: bloc.tokens,
             builder: (context, snapshot) {

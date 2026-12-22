@@ -1,0 +1,83 @@
+import 'dart:async';
+
+import 'package:bloc_provider/bloc_provider.dart';
+import 'package:mrapi/api.dart' as mr;
+import 'package:open_admin_app/api/client_api.dart';
+import 'package:openapi_dart_common/openapi.dart';
+import 'package:rxdart/rxdart.dart';
+
+/// The signed-in person's notifications: the unread count for the bell, kept fresh by polling, and the list.
+class NotificationsBloc implements Bloc {
+  final ManagementRepositoryClientBloc mrClient;
+  final mr.NotificationServiceApi _api;
+  final Duration pollEvery;
+  Timer? _timer;
+  bool _unavailable = false;
+
+  final _unread = BehaviorSubject<int>.seeded(0);
+  final _notifications = BehaviorSubject<List<mr.Notification>>();
+
+  NotificationsBloc(this.mrClient,
+      {mr.NotificationServiceApi? api,
+      this.pollEvery = const Duration(minutes: 5)})
+      : _api = api ?? mr.NotificationServiceApi(mrClient.apiClient) {
+    refreshCount();
+    _timer = Timer.periodic(pollEvery, (_) => refreshCount());
+  }
+
+  Stream<int> get unread => _unread.stream;
+
+  Stream<List<mr.Notification>> get notifications => _notifications.stream;
+
+  /// false once the server has said it has no notifications (an older server), so the bell hides itself
+  bool get available => !_unavailable;
+
+  Future<void> refreshCount() async {
+    if (_unavailable) return;
+    try {
+      final count = await _api.countNotifications();
+      _unread.add(count.unread);
+    } on ApiException catch (e) {
+      if (e.code == 404) {
+        _unavailable = true;
+        _timer?.cancel();
+        _unread.add(0);
+      }
+    } catch (_) {
+      // a failed poll is tried again at the next one
+    }
+  }
+
+  Future<List<mr.Notification>> load() async {
+    final found = await _api.listNotifications();
+    _notifications.add(found);
+    return found;
+  }
+
+  /// marks every unread one in the list as read: opening the list is reading them
+  Future<void> markAllRead(List<mr.Notification> shown) async {
+    final unread = shown.where((n) => !n.read).toList();
+    for (final n in unread) {
+      try {
+        await _api.markNotificationRead(n.id);
+      } catch (_) {}
+    }
+    if (unread.isNotEmpty) await refreshCount();
+  }
+
+  Future<void> dismiss(mr.Notification notification) async {
+    await _api.dismissNotification(notification.id);
+    final remaining = (_notifications.valueOrNull ?? [])
+        .where((n) => n.id != notification.id)
+        .toList();
+    _notifications.add(remaining);
+    await refreshCount();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _unread.close();
+    _notifications.close();
+  }
+}

@@ -1,0 +1,85 @@
+import 'package:flutter/material.dart';
+import 'package:mrapi/api.dart' as mr;
+import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
+import 'package:open_admin_app/widgets/notifications/notification_message.dart';
+
+/// Shows, on a token page, the open notifications about the tokens on it, so whoever is there sees what needs
+/// replacing. Shows nothing when there are none, or the server has no notifications.
+class NotificationBanner extends StatefulWidget {
+  final ManagementRepositoryClientBloc mrClient;
+
+  /// which notifications belong on this page
+  final bool Function(mr.Notification) matches;
+
+  /// for tests
+  final mr.NotificationServiceApi? api;
+
+  const NotificationBanner(
+      {super.key, required this.mrClient, required this.matches, this.api});
+
+  /// a person's own tokens
+  static bool ownTokens(mr.Notification n) =>
+      n.subjectType == 'PAT' && n.audience == mr.NotificationAudience.PERSON;
+
+  /// one admin service account's tokens
+  static bool Function(mr.Notification) serviceAccountTokens(
+          String accountId) =>
+      (n) => n.subjectType == 'PAT' && n.params['ownerId'] == accountId;
+
+  @override
+  State<NotificationBanner> createState() => _NotificationBannerState();
+}
+
+class _NotificationBannerState extends State<NotificationBanner> {
+  late final Future<List<mr.Notification>> found;
+
+  @override
+  void initState() {
+    super.initState();
+    found = (widget.api ?? mr.NotificationServiceApi(widget.mrClient.apiClient))
+        .listNotifications()
+        .then((all) => all.where(widget.matches).toList())
+        .catchError((_) => <mr.Notification>[]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return FutureBuilder<List<mr.Notification>>(
+        future: found,
+        builder: (context, snapshot) {
+          final shown = snapshot.data ?? [];
+          if (shown.isEmpty) return const SizedBox.shrink();
+          final colours = Theme.of(context).colorScheme;
+          return FHTestId('notification-banner',
+              child: Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 16.0),
+                padding: const EdgeInsets.all(12.0),
+                decoration: BoxDecoration(
+                    color: colours.errorContainer,
+                    borderRadius: BorderRadius.circular(6.0)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final n in shown)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2.0),
+                        child: Row(children: [
+                          Icon(Icons.warning_amber_rounded,
+                              color: colours.onErrorContainer, size: 18),
+                          const SizedBox(width: 8.0),
+                          Expanded(
+                              child: Text(notificationMessage(l10n, n),
+                                  style: TextStyle(
+                                      color: colours.onErrorContainer))),
+                        ]),
+                      ),
+                  ],
+                ),
+              ));
+        });
+  }
+}

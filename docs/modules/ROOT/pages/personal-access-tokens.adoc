@@ -143,6 +143,10 @@ email or Slack being set up:
   notifications. Creating a new personal token doesn't clear the old one's: revoke the old token once its replacement
   is in use, or dismiss its notification.
 
+In the Admin UI, a bell beside your name shows how many notifications you haven't read. Open it to see them, go to
+the token they are about, or dismiss one. Your own token page, and an Admin Service Account's page, also show a banner
+for its tokens that are about to expire or have expired.
+
 Read them with `GET /mr-api/notifications`, and get the unread count with `GET /mr-api/notifications/count`. Both
 need only the `read` scope. `PUT /mr-api/notifications/{id}/read` and `PUT /mr-api/notifications/{id}/dismiss` mark
 one read or dismissed for you only: others it is addressed to still see it.

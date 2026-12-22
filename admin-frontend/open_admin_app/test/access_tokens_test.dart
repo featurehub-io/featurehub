@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/api/identity_providers.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/routes/access_tokens_route.dart';
 import 'package:open_admin_app/routes/organization_access_tokens_route.dart';
@@ -27,6 +28,11 @@ class _Client implements ManagementRepositoryClientBloc {
 
   @override
   int session = 1;
+
+  // a server without notifications, so the token pages show no banner
+  @override
+  late final ServerCapabilities identityProviders =
+      ServerCapabilities(this, apiClient);
 
   @override
   void addOverlay(WidgetBuilder builder) => overlay.value = builder;

@@ -1,0 +1,239 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
+import 'package:mrapi/api.dart' as mr;
+import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/generated/l10n/app_localizations_en.dart';
+import 'package:open_admin_app/widgets/notifications/notification_banner.dart';
+import 'package:open_admin_app/widgets/notifications/notification_bell.dart';
+import 'package:open_admin_app/widgets/notifications/notification_message.dart';
+import 'package:open_admin_app/widgets/notifications/notifications_bloc.dart';
+import 'package:openapi_dart_common/openapi.dart';
+
+class _Client implements ManagementRepositoryClientBloc {
+  @override
+  final ApiClient apiClient = ApiClient(basePath: 'https://omuandco.example');
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+mr.Notification _notification(String id,
+        {String code = 'token.expiring',
+        String ownerType = 'PERSON',
+        String ownerId = 'ling',
+        bool read = false,
+        mr.NotificationAudience audience = mr.NotificationAudience.PERSON,
+        mr.NotificationSeverity severity = mr.NotificationSeverity.WARNING}) =>
+    mr.Notification(
+        id: id,
+        code: code,
+        severity: severity,
+        audience: audience,
+        portfolioId: null,
+        subjectType: 'PAT',
+        subjectId: 'token-$id',
+        params: {
+          'tokenName': 'kwong pastry $id',
+          'tokenHint': 'fhp_…x7Qa',
+          'expiresAt': '2027-01-14T09:30:00Z',
+          'ownerId': ownerId,
+          'ownerName': ownerType == 'PERSON' ? 'Ling' : 'Always Wonder',
+          'ownerType': ownerType,
+        },
+        whenCreated: DateTime.utc(2026, 12, 22),
+        read: read);
+
+class _Api implements mr.NotificationServiceApi {
+  List<mr.Notification> all = [];
+  int countCalls = 0;
+  bool missing = false;
+  final readIds = <String>[];
+  final dismissedIds = <String>[];
+
+  @override
+  Future<mr.NotificationCount> countNotifications({options}) async {
+    countCalls++;
+    if (missing) throw ApiException(404, 'not found');
+    return mr.NotificationCount(unread: all.where((n) => !n.read).length);
+  }
+
+  @override
+  Future<List<mr.Notification>> listNotifications({options}) async =>
+      List.of(all);
+
+  @override
+  Future<void> markNotificationRead(String id, {options}) async {
+    readIds.add(id);
+    all = [
+      for (final n in all)
+        n.id == id
+            ? (mr.Notification.fromJson(n.toJson())..read = true)
+            : n
+    ];
+  }
+
+  @override
+  Future<void> dismissNotification(String id, {options}) async {
+    dismissedIds.add(id);
+    all = all.where((n) => n.id != id).toList();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Future<void> _pump(WidgetTester tester, Widget child) async {
+  tester.view.physicalSize = const Size(2000, 1600);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(MaterialApp(
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    home: Scaffold(body: Center(child: child)),
+  ));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  final l10n = AppLocalizationsEn();
+  final day = DateFormat('yyyy-MM-dd').format(DateTime.parse('2027-01-14T09:30:00Z').toLocal());
+
+  group('messages', () {
+    test("a person's own token", () {
+      expect(notificationMessage(l10n, _notification('1')),
+          'Your access token "kwong pastry 1" (fhp_…x7Qa) expires on $day. Create a new one and replace it before then.');
+      expect(notificationMessage(l10n, _notification('2', code: 'token.expired')),
+          startsWith('Your access token "kwong pastry 2" (fhp_…x7Qa) expired on $day.'));
+    });
+
+    test("an admin service account's token names the account", () {
+      final n = _notification('3', ownerType: 'SERVICEACCOUNT');
+      expect(notificationMessage(l10n, n),
+          startsWith('The token "kwong pastry 3" (fhp_…x7Qa) of Admin Service Account Always Wonder expires on'));
+      expect(
+          notificationMessage(
+              l10n,
+              _notification('4',
+                  ownerType: 'SERVICEACCOUNT', code: 'token.expired')),
+          contains('expired on'));
+    });
+
+    test('a code this version does not know still says something', () {
+      expect(notificationMessage(l10n, _notification('5', code: 'usage.limit')),
+          l10n.notificationUnknown);
+    });
+
+    test("links go to the person's tokens, or the admin service account's page", () {
+      expect(notificationLink(_notification('6'))!.route, '/access-tokens');
+      final sa = notificationLink(
+          _notification('7', ownerType: 'SERVICEACCOUNT', ownerId: 'chago'))!;
+      expect(sa.route, '/edit-admin-service-account');
+      expect(sa.params['id'], ['chago']);
+    });
+  });
+
+  group('bloc', () {
+    test('the count comes from the server, and an older server hides the bell', () async {
+      final api = _Api()..all = [_notification('1'), _notification('2', read: true)];
+      final bloc = NotificationsBloc(_Client(), api: api);
+      await bloc.refreshCount();
+      expect(await bloc.unread.first, 1);
+      expect(bloc.available, isTrue);
+
+      api.missing = true;
+      await bloc.refreshCount();
+      expect(bloc.available, isFalse);
+      final calls = api.countCalls;
+      await bloc.refreshCount();
+      expect(api.countCalls, calls, reason: 'it stops asking once the server says it has none');
+      bloc.dispose();
+    });
+
+    test('opening the list marks only the unread ones read', () async {
+      final api = _Api()..all = [_notification('1'), _notification('2', read: true)];
+      final bloc = NotificationsBloc(_Client(), api: api);
+      await bloc.markAllRead(await bloc.load());
+      expect(api.readIds, ['1']);
+      expect(await bloc.unread.first, 0);
+      bloc.dispose();
+    });
+  });
+
+  group('widgets', () {
+    testWidgets('the bell shows the unread count, and the list dismisses one for the reader', (tester) async {
+      final api = _Api()
+        ..all = [_notification('1'), _notification('2', severity: mr.NotificationSeverity.INFO)];
+      final bloc = NotificationsBloc(_Client(), api: api);
+      addTearDown(bloc.dispose);
+      await _pump(tester, NotificationBell(mrBloc: _Client(), bloc: bloc));
+      await tester.runAsync(bloc.refreshCount);
+      await tester.pumpAndSettle();
+      expect(find.text('2'), findsOneWidget);
+
+      await tester.tap(find.byType(IconButton));
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('kwong pastry 1'), findsOneWidget);
+      expect(find.textContaining('kwong pastry 2'), findsOneWidget);
+      expect(api.readIds.toSet(), {'1', '2'});
+
+      await tester.tap(find.byTooltip('Dismiss').first);
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(api.dismissedIds, ['1']);
+      expect(find.textContaining('kwong pastry 1'), findsNothing);
+      expect(find.textContaining('kwong pastry 2'), findsOneWidget);
+    });
+
+    testWidgets('an empty list says so', (tester) async {
+      final api = _Api();
+      final bloc = NotificationsBloc(_Client(), api: api);
+      addTearDown(bloc.dispose);
+      await _pump(tester, NotificationsDialog(bloc: bloc));
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.text('You have no notifications.'), findsOneWidget);
+    });
+
+    testWidgets("a token page's banner shows only the notifications about its tokens", (tester) async {
+      final api = _Api()
+        ..all = [
+          _notification('mine'),
+          _notification('sa', ownerType: 'SERVICEACCOUNT', ownerId: 'tofu',
+              audience: mr.NotificationAudience.SUPERADMIN),
+          _notification('other-sa', ownerType: 'SERVICEACCOUNT', ownerId: 'uni',
+              audience: mr.NotificationAudience.SUPERADMIN),
+        ];
+      await _pump(
+          tester,
+          Column(children: [
+            NotificationBanner(
+                key: const ValueKey('own'),
+                mrClient: _Client(),
+                api: api,
+                matches: NotificationBanner.ownTokens),
+            NotificationBanner(
+                key: const ValueKey('sa'),
+                mrClient: _Client(),
+                api: api,
+                matches: NotificationBanner.serviceAccountTokens('tofu')),
+          ]));
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('kwong pastry mine'), findsOneWidget);
+      expect(find.textContaining('kwong pastry sa'), findsOneWidget);
+      expect(find.textContaining('kwong pastry other-sa'), findsNothing);
+    });
+
+    testWidgets('a banner with nothing to show takes no space', (tester) async {
+      await _pump(
+          tester,
+          NotificationBanner(
+              mrClient: _Client(), api: _Api(), matches: NotificationBanner.ownTokens));
+      expect(find.byKey(const ValueKey('notification-banner')), findsNothing);
+      expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
+    });
+  });
+}
