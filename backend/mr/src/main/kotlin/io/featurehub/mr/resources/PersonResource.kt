@@ -26,6 +26,7 @@ class PersonResource @Inject constructor(
   private val serviceAccountApi: ServiceAccountApi,
   private val authManager: AuthManagerService
 ) : PersonServiceDelegate {
+  private val rules = PersonManagementRules(authManager, personApi)
 
   @ConfigKey("register.url")
   private var registrationUrl: String? = "http://localhost:register-url?token=%s"
@@ -54,7 +55,7 @@ class PersonResource @Inject constructor(
     }
 
     if (createPersonDetails.personType == PersonType.SERVICEACCOUNT) {
-      return createServiceAccount(createPersonDetails, currentUser)
+      return createServiceAccount(createPersonDetails, currentUser, authManager.isOrgAdmin(currentUser))
     }
 
     if (createPersonDetails.email == null) {
@@ -92,13 +93,23 @@ class PersonResource @Inject constructor(
 
   private fun createServiceAccount(
     createPersonDetails: CreatePersonDetails,
-    currentUser: UUID
+    currentUser: UUID,
+    callerIsSuperuser: Boolean
   ): RegistrationUrl {
     if (createPersonDetails.name == null) {
       throw BadRequestException("Name is required parameter")
     }
 
-    val (person, token) = adminServiceAccountToken {
+    // its token would get whatever groups the account is put in later, maybe ones this admin doesn't administer, so
+    // only a superadmin may make an account in no group (groupIds only holds the groups this caller may add it to)
+    if (!callerIsSuperuser && createPersonDetails.groupIds.isNullOrEmpty()) {
+      throw WebApplicationException(
+        Response.status(Response.Status.BAD_REQUEST).type(MediaType.TEXT_PLAIN_TYPE)
+          .entity("an admin service account must be put in at least one group of a portfolio you administer").build()
+      )
+    }
+
+    val (person, token, whenTokenExpires) = adminServiceAccountToken {
       personApi.createServicePerson(createPersonDetails.name!!, currentUser)
     } ?: throw BadRequestException()
     val servicePersonId = person.id!!.id
@@ -111,6 +122,7 @@ class PersonResource @Inject constructor(
     return RegistrationUrl()
       .personId(servicePersonId)
       .token(token)
+      .whenTokenExpires(whenTokenExpires)
   }
 
   /**
@@ -258,10 +270,11 @@ class PersonResource @Inject constructor(
 
   override fun resetSecurityToken(id: UUID, securityContext: SecurityContext): AdminServiceResetTokenResponse {
     val currentUser = authManager.from(securityContext)
-    if (authManager.isAnyAdmin(currentUser.id!!.id) && mayManage(currentUser, id)) {
+    if (rules.mayManageTokensOf(currentUser, id)) {
       val updatedServicePerson = adminServiceAccountToken { personApi.resetServicePersonToken(id) }
       if (updatedServicePerson != null) {
         return AdminServiceResetTokenResponse().token(updatedServicePerson.token)
+          .whenTokenExpires(updatedServicePerson.whenTokenExpires)
       }
       throw NotFoundException()
     }
@@ -325,10 +338,7 @@ class PersonResource @Inject constructor(
   private fun isSession(securityContext: SecurityContext): Boolean =
     (securityContext.userPrincipal as? AuthHolder)?.sessionToken?.isSession != false
 
-  private fun mayManage(caller: Person, targetId: UUID): Boolean =
-    authManager.isOrgAdmin(caller) ||
-      (!authManager.isOrgAdmin(targetId) &&
-        personApi.groupPortfolioIds(targetId).all { authManager.isPortfolioAdmin(it, caller.id!!.id) })
+  private fun mayManage(caller: Person, targetId: UUID): Boolean = rules.mayManage(caller, targetId)
 
   companion object {
     private val log = LoggerFactory.getLogger(PersonResource::class.java)
