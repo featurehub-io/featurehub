@@ -84,6 +84,7 @@
     <module>backend/mr-api</module>
     <module>backend/mr-api-java-server</module>
     <module>backend/mr-db-api</module>
+    <module>backend/mcp-oauth-common</module>
     <module>backend/mr-db-sql</module>
     <module>backend/mr-db-features</module>
     <module>backend/mr-dacha-api</module>
