@@ -134,7 +134,8 @@ FeatureHub also tells people about tokens that are about to expire, inside Featu
 email or Slack being set up:
 
 * 30 days before a token expires, and again 7 days before, its owner gets a notification. Once it has expired, they get
-  one more, so a pipeline that stopped working has an explanation.
+  one more, so a pipeline that stopped working has an explanation. A token made with 30 days or less to live gets no
+  30-day notification, and one made with 7 days or less gets only the one when it expires.
 * For an Admin Service Account's token, the notification goes to the Organization Super Admins instead, and to the
   Portfolio Admins of the account's portfolio when all of its groups are in that one portfolio (the people who may
   reset its token).
