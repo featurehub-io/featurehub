@@ -62,7 +62,7 @@ enum class McpProductionWrites { ALLOW, CONFIRM, DENY }
 enum class McpEndReason { REVOKED, EXPIRED, POLICY_DENIED, USER_DISABLED, REFRESH_REUSED }
 
 /** an organisation's MCP settings, from System Config */
-data class McpPolicy(
+data class McpPolicy @JvmOverloads constructor(
   val access: McpAccessMode,
   val maxSessionTtl: Duration,
   val accessTokenTtl: Duration,
@@ -70,10 +70,20 @@ data class McpPolicy(
   /** https client metadata URLs, and https redirect hosts (no scheme) */
   val allowedClients: Set<String>,
   val productionWrites: McpProductionWrites,
+  /**
+   * With the allowlist, whether assistants on the person's own computer (a loopback or app redirect, such as desktop
+   * and editor assistants) may also connect. Which program they are can't be verified, so they can't be listed by name
+   * (System Config `mcp.allow-local-assistants`)
+   */
+  val allowLocalAssistants: Boolean = false,
 ) {
-  /** whether a client verified as [clientIdentifier] (null when nothing was verified) may be used */
+  /**
+   * Whether a client verified as [clientIdentifier] may be used. Null means nothing was verified: the client receives
+   * access on the person's own computer.
+   */
   fun allowsClient(clientIdentifier: String?): Boolean =
-    clientPolicy == McpClientPolicy.ANY || (clientIdentifier != null && clientIdentifier in allowedClients)
+    clientPolicy == McpClientPolicy.ANY ||
+      (if (clientIdentifier == null) allowLocalAssistants else clientIdentifier in allowedClients)
 
   companion object {
     val DEFAULT_MAX_SESSION_TTL: Duration = Duration.ofDays(1)

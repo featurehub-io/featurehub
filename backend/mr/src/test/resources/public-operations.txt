@@ -68,4 +68,5 @@ public io.featurehub.mr.mcp.oauth.McpAuthorisationResource.authorize
 public io.featurehub.mr.mcp.oauth.McpAuthorisationResource.consent
 public io.featurehub.mr.mcp.oauth.McpAuthorisationResource.login
 public io.featurehub.mr.mcp.oauth.McpAuthorisationResource.register
+public io.featurehub.mr.mcp.oauth.McpAuthorisationResource.sso
 public io.featurehub.mr.mcp.oauth.McpAuthorisationResource.token

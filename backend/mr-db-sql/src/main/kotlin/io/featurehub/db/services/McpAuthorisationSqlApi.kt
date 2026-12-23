@@ -69,7 +69,7 @@ open class McpAuthorisationSqlApi : McpAuthorisationApi {
   override fun createPending(request: NewMcpPendingRequest): McpPendingRequest {
     val now = clock.instant()
     val db = DbMcpPendingRequest().apply {
-      id = UUID.randomUUID()
+      id = request.id
       organization = DbOrganization().apply { id = request.organisationId }
       clientId = request.client.clientId
       clientName = request.client.clientName.take(200)
@@ -81,9 +81,10 @@ open class McpAuthorisationSqlApi : McpAuthorisationApi {
       scopes = request.scope
       state = request.state
       resource = request.resource
-      whenExpires = now.plus(Duration.ofMinutes(pendingMinutes ?: 10))
+      whenExpires = request.whenExpires ?: now.plus(Duration.ofMinutes(pendingMinutes ?: 10))
     }
-    db.save()
+    // an insert: a request kept before (even one finished since) is a duplicate key, never replaced
+    db.insert()
     return pendingOf(db)
   }
 

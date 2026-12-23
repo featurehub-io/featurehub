@@ -3,19 +3,23 @@ package io.featurehub.mr.mcp.oauth
 import io.featurehub.mr.mcp.McpUrls
 import cd.connect.app.config.ConfigKey
 import cd.connect.app.config.DeclaredConfigResolver
-import io.featurehub.db.api.McpAccessMode
 import io.featurehub.db.api.McpAuthorisationApi
+import io.featurehub.db.api.McpClientInfo
 import io.featurehub.db.api.McpPendingRequest
 import io.featurehub.db.api.McpScopes
 import io.featurehub.db.api.McpSessionApi
 import io.featurehub.db.api.OrganizationApi
 import io.featurehub.db.api.PersonApi
 import io.featurehub.db.api.Opts
+import io.featurehub.db.api.NewMcpPendingRequest
+import io.featurehub.jersey.config.CacheJsonMapper
 import io.featurehub.mr.resources.oauth2.SsoPersonResolver
 import io.featurehub.web.security.oauth.AuthProviderCollection
+import io.featurehub.web.security.oauth.AuthProviderSource
 import io.featurehub.web.security.oauth.SsoLoginContinuation
 import io.featurehub.web.security.oauth.VerifiedSsoLogin
 import jakarta.inject.Inject
+import jakarta.persistence.PersistenceException
 import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.core.NewCookie
 import jakarta.ws.rs.core.Response
@@ -26,6 +30,7 @@ import java.net.URI
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.util.Base64
 import java.util.UUID
 
 /**
@@ -44,6 +49,10 @@ class McpAuthorisationFlow @Inject constructor(
   @ConfigKey("auth.disable-login")
   var passwordLoginDisabled: Boolean? = false
 
+  /** how long someone has to log in and approve a connection (as the store's own setting of the same name) */
+  @ConfigKey("mcp.authorize.pending-minutes")
+  var pendingMinutes: Long? = 10
+
   /** how recently someone must have authenticated at their identity provider, when it says */
   @ConfigKey("mcp.authorize.fresh-login-minutes")
   var freshLoginMinutes: Long? = 5
@@ -60,6 +69,11 @@ class McpAuthorisationFlow @Inject constructor(
     const val HOST_PREFIX = "__Host-"
     const val COOKIE_SECONDS = 600
     const val LOCAL_PROVIDER = "local"
+
+    private const val TICKET = "ticket:"
+    private val mapper = CacheJsonMapper.mapper
+    private val encoder = Base64.getUrlEncoder().withoutPadding()
+    private val decoder = Base64.getUrlDecoder()
 
     private val providerNames = mapOf("oauth2-google" to "Google", "oauth2-azure" to "Microsoft",
       "oauth2-github" to "GitHub", "oauth2-keycloak" to "Keycloak")
@@ -99,6 +113,64 @@ class McpAuthorisationFlow @Inject constructor(
     null
   }
 
+  /*
+   * A request to connect is handed out signed, in the login page, and only kept once someone signs in for it (or starts
+   * signing in with SSO): asking to connect, which anyone can do, writes nothing. The cookie binds the ticket's id to
+   * the browser, as it does a kept request's. Its id is the kept request's id, so a ticket is kept at most once.
+   */
+
+  /** a new request, to be kept when someone signs in for it */
+  fun newRequest(request: NewMcpPendingRequest): NewMcpPendingRequest =
+    request.copy(id = UUID.randomUUID(), whenExpires = clock.instant().plus(Duration.ofMinutes(pendingMinutes ?: 10)))
+
+  fun ticket(request: NewMcpPendingRequest): String {
+    val c = request.client
+    val payload = encoder.encodeToString(mapper.writeValueAsBytes(mapOf(
+      "i" to request.id.toString(), "o" to request.organisationId.toString(), "e" to request.whenExpires!!.epochSecond,
+      "ci" to c.clientId, "cn" to c.clientName, "cv" to c.clientIdentifier, "rh" to c.redirectHost,
+      "rv" to c.redirectVerified, "r" to request.redirectUri, "cc" to request.codeChallenge, "sc" to request.scope,
+      "st" to request.state, "re" to request.resource,
+    )))
+    return payload + "." + registrations.mac(TICKET + payload)
+  }
+
+  /** the request a ticket this server signed carries, or null when it isn't one, or has expired */
+  fun fromTicket(ticket: String?): NewMcpPendingRequest? {
+    if (ticket == null) return null
+    val payload = ticket.substringBefore('.')
+    val mac = ticket.substringAfter('.', "")
+    if (mac.isEmpty() || !registrations.macMatches(TICKET + payload, mac)) return null
+    return try {
+      val n = mapper.readTree(decoder.decode(payload))
+      fun text(key: String): String? = n.get(key)?.takeIf { !it.isNull }?.asText()
+      val expires = Instant.ofEpochSecond(n.get("e").asLong())
+      if (!expires.isAfter(clock.instant())) return null
+      NewMcpPendingRequest(UUID.fromString(text("o")),
+        McpClientInfo(text("ci")!!, text("cn")!!, text("cv"), text("rh")!!, n.get("rv").asBoolean()),
+        text("r")!!, text("cc")!!, text("sc")!!, text("st"), text("re"), UUID.fromString(text("i")), expires)
+    } catch (e: Exception) {
+      null
+    }
+  }
+
+  /**
+   * The kept request for a ticket, keeping it now if it isn't yet. Null if nobody may sign in for it any more: it has
+   * finished, someone has already signed in for it, or it expired.
+   */
+  fun keep(request: NewMcpPendingRequest): McpPendingRequest? {
+    val kept = api.pending(request.id) ?: try {
+      api.createPending(request)
+    } catch (e: PersistenceException) {
+      // kept before: by a sign-in at the same moment (still waiting), or one long finished (not live any more)
+      api.pending(request.id)
+    }
+    return kept?.takeIf { it.personId == null }
+  }
+
+  /** a way of signing in the login page offers */
+  fun loginSource(code: String?): AuthProviderSource? =
+    providers.providers.firstOrNull { it.code == code && it.authInfo.exposeOnLoginPage }
+
   /** the client's redirect URI with the result added (RFC 6749 4.1.2, with RFC 9207's iss) */
   fun redirect(redirectUri: String, state: String?, issuer: String?, params: Map<String, String?>): URI {
     val builder = UriBuilder.fromUri(redirectUri)
@@ -127,15 +199,18 @@ class McpAuthorisationFlow @Inject constructor(
     return refuse(pending.redirectUri, pending.state, issuer, error, description, cookies)
   }
 
-  fun loginPage(here: String, pending: McpPendingRequest, error: String?, cookies: List<NewCookie> = listOf()): Response {
+  /** the login page for a request not kept yet: every way of signing in posts its [ticket] back here */
+  fun loginPage(here: String, ticket: String, request: NewMcpPendingRequest, error: String?,
+                cookies: List<NewCookie> = listOf()): Response {
+    // a provider is only offered if it can carry on a login afterwards; the URL itself is only asked for once chosen
     val options = providers.providers.filter { it.authInfo.exposeOnLoginPage }.mapNotNull { source ->
-      source.continuingLoginUrl(pending.id.toString())?.let {
+      source.continuingLoginUrl(request.id.toString())?.let {
         McpPages.LoginOption(source.authInfo.icon?.buttonText?.takeIf { t -> t.isNotBlank() }
-          ?: providerNames[source.code] ?: source.code, it)
+          ?: providerNames[source.code] ?: source.code, "${here}sso", source.code)
       }
     }
-    return McpPages.login(here, pending.id.toString(), pending.client.clientName, pending.client.redirectHost,
-      pending.client.redirectVerified, options, passwordLogin, error, cookies)
+    return McpPages.login(here, ticket, request.client.clientName, request.client.redirectHost,
+      request.client.redirectVerified, options, passwordLogin, error, cookies)
   }
 
   /** someone has logged in for [pending]: show them what they are approving */
