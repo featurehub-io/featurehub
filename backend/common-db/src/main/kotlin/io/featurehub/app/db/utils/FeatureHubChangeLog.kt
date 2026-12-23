@@ -24,6 +24,10 @@ class FeatureHubChangeLog : ChangeLogPrepare {
         user?.get("email")?.let {
           changeSet.userContext.put("email", it.toString())
         }
+        // a change an identity provider made through SCIM: no person made it, so the token that did is recorded
+        user?.get("scim")?.let {
+          changeSet.userContext.put("scim", it.toString())
+        }
       }
     }
 
