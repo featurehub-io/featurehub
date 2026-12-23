@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { MrApi, uniqueSuffix } from './support/mr';
 import { signIn, typeInto } from './support/admin';
+import { skipWithToken } from './support/token';
+
+skipWithToken();
 
 /**
  * Signing in with a wrong password, and signing out. The sign-in form is a group named "Sign in to FeatureHub", and an

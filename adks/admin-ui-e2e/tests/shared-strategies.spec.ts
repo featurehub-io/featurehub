@@ -1,11 +1,16 @@
 import { expect, Page, test } from '@playwright/test';
-import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
-import { choose, idle, menuOption, openFeatures, pickFromMenu, signIn, typeInto } from './support/admin';
+import { MrApi, Seeded, superuser, uniqueSuffix } from './support/mr';
+import { choose, idle, menuOption, openFeatures, pickFromMenu, selectPortfolio, signIn, typeInto } from './support/admin';
+import { usingToken } from './support/token';
 
 /**
  * People who can change feature values make a shared strategy and use it in two feature values: an application
  * strategy (country is Thailand), and, for someone who may also create and edit portfolio strategies, a portfolio
  * strategy (custom brand is "Always Wonder" or "Keep Silent"). Everything else is seeded through the MR API.
+ *
+ * With FEATUREHUB_TOKEN, where people cannot be registered with a password, each test is done by the person the token
+ * belongs to instead, who can do all of it: so the strategies are still made, used, renamed and deleted, but the
+ * roles are not what is tested.
  */
 
 let mr: MrApi;
@@ -30,8 +35,20 @@ async function twoUnlockedFlags(prefix: string): Promise<string[]> {
   return keys;
 }
 
-/** A new person in a new group of the seeded portfolio that can read and change values in the seeded environment. */
-async function valueChanger(who: string, more: Parameters<MrApi['setGroupRoles']>[2]): Promise<Person> {
+/**
+ * With FEATUREHUB_TOKEN, picks the seeded portfolio, as the token's person is in others too. A person registered here is
+ * only in the seeded portfolio, which the Admin UI opens for them, as it always has.
+ */
+async function toSeededPortfolio(page: Page) {
+  if (usingToken()) await selectPortfolio(page, seeded.portfolio.name);
+}
+
+/**
+ * A new person in a new group of the seeded portfolio that can read and change values in the seeded environment. With
+ * FEATUREHUB_TOKEN, the person it belongs to.
+ */
+async function valueChanger(who: string, more: Parameters<MrApi['setGroupRoles']>[2]): Promise<{ email: string; password: string }> {
+  if (usingToken()) return superuser;
   const group = await mr.createGroup(seeded.portfolio.id, `Omu and Co ${who} ${uniqueSuffix()}`);
   await mr.setGroupRoles(seeded.portfolio.id, group.id,
     { ...more, environments: { [seeded.environment.id]: ['READ', 'CHANGE_VALUE'] } });
@@ -77,6 +94,7 @@ test('someone who can change values makes an application strategy for Thailand a
 
   await signIn(page, person);
   await idle(page);
+  await toSeededPortfolio(page);
 
   await menuOption(page, 'applicationStrategies').click();
   await choose(page, 'application-selector', seeded.application.name);
@@ -117,6 +135,7 @@ test('someone who can also edit portfolio strategies makes one for two brands an
 
   await signIn(page, person);
   await idle(page);
+  await toSeededPortfolio(page);
 
   await menuOption(page, 'portfolioStrategies').click();
   await page.getByRole('button', { name: 'Create new strategy' }).click();
@@ -193,6 +212,7 @@ for (const kind of ['application', 'portfolio'] as const) {
   }
 
   test(`someone who can edit ${kind} strategies, but not delete them, is not offered Delete`, async ({ page }) => {
+    test.skip(usingToken(), 'needs someone without the delete role, and FEATUREHUB_TOKEN is set');
     const strategy = await seedStrategy();
     const person = await valueChanger(`${kind} strategy editor`, kind === 'application'
       ? { applicationId: seeded.application.id, application: ['APP_STRATEGY_EDIT'] }
@@ -200,6 +220,7 @@ for (const kind of ['application', 'portfolio'] as const) {
 
     await signIn(page, person);
     await idle(page);
+    await toSeededPortfolio(page);
     await openStrategies(page);
 
     await expect(page.getByRole('button', { name: `Edit ${strategy.name}` })).toBeVisible();
@@ -217,10 +238,13 @@ for (const kind of ['application', 'portfolio'] as const) {
 
     await signIn(page, person);
     await idle(page);
+    await toSeededPortfolio(page);
     await openStrategies(page);
 
     await page.getByRole('button', { name: `Edit ${strategy.name}` }).click();
     const name = page.getByRole('textbox', { name: 'Split strategy name' });
+    // some Flutter web builds only give the field its value in the page once it has the focus
+    await name.click();
     await expect(name).toHaveValue(strategy.name);
     await typeInto(page, name, newName);
     await page.getByRole('button', { name: 'Update', exact: true }).click();
@@ -243,6 +267,7 @@ for (const kind of ['application', 'portfolio'] as const) {
 
     await signIn(page, person);
     await idle(page);
+    await toSeededPortfolio(page);
     await openStrategies(page);
 
     await expect(page.getByRole('button', { name: `Edit ${strategy.name}` })).toBeVisible();

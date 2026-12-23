@@ -1,5 +1,8 @@
 import { APIResponse, expect, test } from '@playwright/test';
 import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
+import { skipWithToken } from './support/token';
+
+skipWithToken();
 
 /**
  * The other tests show that the Admin UI hides what someone may not do. These check that the server refuses it too:

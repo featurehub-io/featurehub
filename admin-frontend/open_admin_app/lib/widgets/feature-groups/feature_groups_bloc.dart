@@ -21,6 +21,8 @@ class FeatureGroupsBloc implements Bloc, ManagementRepositoryAwareBloc {
   String? currentEnvId;
   String? appId;
   ApplicationPermissions? userRoles;
+  // which call of getPermissions is the latest, so an earlier one that answers late is ignored
+  int _permissionsRequest = 0;
   bool triggerEnvironmentListener = true;
 
   FeatureGroupsBloc(this._mrClient) {
@@ -72,6 +74,14 @@ class FeatureGroupsBloc implements Bloc, ManagementRepositoryAwareBloc {
 
   void _updateEnvId(String? envId) {
     currentEnvId = envId;
+    // the roles are for one environment: the application's may have arrived before it was chosen
+    _publishEnvRoles(envId);
+  }
+
+  void _publishEnvRoles(String? envId) {
+    final envRoles = userRoles?.environments
+        .firstWhereOrNull((env) => env.id == envId);
+    _envRoleTypeStream.add(envRoles?.roles ?? []);
   }
 
   Future<void> _refreshInitialData(String? appId) async {
@@ -91,18 +101,16 @@ class FeatureGroupsBloc implements Bloc, ManagementRepositoryAwareBloc {
   }
 
   Future<void> getPermissions(String? appId, {String? envId}) async {
+    final request = ++_permissionsRequest;
     if (appId != null) {
-      userRoles = await applicationServiceApi.applicationPermissions(appId);
-      if (userRoles != null) {
-        var envRoles = userRoles!.environments
-            .firstWhereOrNull((env) => env.id == (envId ?? currentEnvId));
-
-        if (envRoles != null) {
-          _envRoleTypeStream.add(envRoles.roles);
-        }
-      }
+      final roles = await applicationServiceApi.applicationPermissions(appId);
+      // permissions asked for since (another application chosen meanwhile) may already be in: these would replace them
+      if (request != _permissionsRequest) return;
+      userRoles = roles;
+      _publishEnvRoles(envId ?? currentEnvId);
     } else {
       userRoles = null;
+      _publishEnvRoles(null);
     }
   }
 
