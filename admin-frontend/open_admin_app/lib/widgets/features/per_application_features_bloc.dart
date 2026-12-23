@@ -95,8 +95,8 @@ class PerApplicationFeaturesBloc
   // strategy-id -> shared strategy definition, so the dashboard can show the
   // rules of application / portfolio strategies (feature values only carry
   // a reference to them)
-  final _applicationStrategies = <String, ApplicationRolloutStrategy>{};
-  final _portfolioStrategies = <String, PortfolioRolloutStrategy>{};
+  var _applicationStrategies = <String, ApplicationRolloutStrategy>{};
+  var _portfolioStrategies = <String, PortfolioRolloutStrategy>{};
 
   ApplicationRolloutStrategy? applicationStrategy(String strategyId) =>
       _applicationStrategies[strategyId];
@@ -159,7 +159,8 @@ class PerApplicationFeaturesBloc
     // choosing environments, which load it even while a refresh runs
     if (env != null && !identical(env, _refreshedEnvironments)) {
       await getApplicationFeatureValuesData(applicationId!, searchFieldTerm,
-          selectedFeatureTypesByUser, currentRowsPerPage, currentPageIndex);
+          selectedFeatureTypesByUser, currentRowsPerPage, currentPageIndex,
+          featureFilterIds: selectedFeatureFilterIdsByUser);
     }
   }
 
@@ -186,10 +187,10 @@ class PerApplicationFeaturesBloc
   ManagementRepositoryClientBloc get mrClient => _mrClient;
 
   Future<void> fetchEnvironmentsAvailableToApp() async {
-    final appId = applicationId!;
-    final envs = await _environmentServiceApi.findEnvironments(appId);
-    if (appId != applicationId) {
-      return; // another application was picked meanwhile, and these aren't its environments
+    final selection = _applicationSelection;
+    final envs = await _environmentServiceApi.findEnvironments(applicationId!);
+    if (selection != _applicationSelection) {
+      return; // an application was picked meanwhile, and is loading its own
     }
     _environments.clear();
     _environments.addAll(envs);
@@ -204,6 +205,8 @@ class PerApplicationFeaturesBloc
     try {
       _log.fine("setAppId: $appId");
       applicationId = appId;
+      _applicationSelection++;
+      selectedFeatureFilterIdsByUser = [];
 
       if (applicationId != null) {
         currentRowsPerPage = (await prefs.getInt(_rppKey(applicationId!))) ?? 5;
@@ -317,6 +320,7 @@ class PerApplicationFeaturesBloc
     if (!appList.any((app) => app.id == applicationId)) {
       //if applicationId not found in the system - set it to null
       applicationId = null;
+      _applicationSelection++;
     }
   }
 
@@ -452,15 +456,18 @@ class PerApplicationFeaturesBloc
                 ? null
                 : hiddenEnvs.environmentIds);
 
-    await sharedStrategies;
+    final (applicationStrategies, portfolioStrategies) = await sharedStrategies;
 
     // a later load, or another application, has taken over the table
     if (generation != _tableLoadGeneration || appId != applicationId) {
       return;
     }
 
-    _appFeatureValues
-        .add(CollectedFeatureTableData(allFeatureValues, _environments));
+    _applicationStrategies = applicationStrategies;
+    _portfolioStrategies = portfolioStrategies;
+    // a copy, as the environments change before the table that goes with them has loaded
+    _appFeatureValues.add(CollectedFeatureTableData(
+        allFeatureValues, List.of(_environments)));
     // group strategy details only feed the hover cards, so load them after
     // the table is shown rather than holding it up
     unawaited(_loadGroupStrategies(appId, allFeatureValues));
@@ -474,35 +481,34 @@ class PerApplicationFeaturesBloc
   /// Loads the application and portfolio strategy definitions used to build
   /// the dashboard tooltips. Failures are logged and ignored, the tooltips
   /// just fall back to having no rule detail.
-  Future<void> _loadSharedStrategies(String appId) async {
+  Future<
+      (
+        Map<String, ApplicationRolloutStrategy>,
+        Map<String, PortfolioRolloutStrategy>
+      )> _loadSharedStrategies(String appId) async {
     final pid = portfolioId;
+    final application = <String, ApplicationRolloutStrategy>{};
+    final portfolio = <String, PortfolioRolloutStrategy>{};
     await Future.wait([
       _rolloutStrategyServiceApi
           .listApplicationStrategies(appId, includeArchived: true, max: 1000)
           .then((list) {
-        _applicationStrategies
-          ..clear()
-          ..addEntries(
-              list.items.map((i) => MapEntry(i.strategy.id, i.strategy)));
+        application.addEntries(
+            list.items.map((i) => MapEntry(i.strategy.id, i.strategy)));
       }).catchError((e) {
-        _applicationStrategies.clear();
         _log.fine("unable to load application strategies for $appId", e);
       }),
-      if (pid == null)
-        Future.sync(_portfolioStrategies.clear)
-      else
+      if (pid != null)
         _portfolioRolloutStrategyServiceApi
             .listPortfolioStrategies(pid, includeArchived: true, max: 1000)
             .then((list) {
-          _portfolioStrategies
-            ..clear()
-            ..addEntries(
-                list.items.map((i) => MapEntry(i.strategy.id, i.strategy)));
+          portfolio.addEntries(
+              list.items.map((i) => MapEntry(i.strategy.id, i.strategy)));
         }).catchError((e) {
-          _portfolioStrategies.clear();
           _log.fine("unable to load portfolio strategies for $pid", e);
         }),
     ]);
+    return (application, portfolio);
   }
 
   /// Loads the strategy of each feature group referenced by the feature values
@@ -551,6 +557,9 @@ class PerApplicationFeaturesBloc
 
   bool _refreshing = false;
 
+  // changes each time an application is picked, even the same one again: what was asked for before is out of date
+  int _applicationSelection = 0;
+
   // the environments shown, as the latest refresh read them
   HiddenEnvironments? _refreshedEnvironments;
 
@@ -568,12 +577,13 @@ class PerApplicationFeaturesBloc
     }
 
     _refreshing = true;
+    final selection = _applicationSelection;
     final shownBefore = _hiddenEnvironmentSource.valueOrNull;
     try {
       await fetchEnvironmentsAvailableToApp();
       final envs = await _userStateServiceApi.getHiddenEnvironments(appId);
-      if (appId != applicationId) {
-        return; // another application was picked meanwhile, and is loading its own
+      if (selection != _applicationSelection) {
+        return; // an application was picked meanwhile, and is loading its own
       }
       final shownNow = _hiddenEnvironmentSource.valueOrNull;
       if (shownNow != null && !identical(shownNow, shownBefore)) {
@@ -586,6 +596,10 @@ class PerApplicationFeaturesBloc
       }
       await updateApplicationFeatureValuesStream();
     } catch (e, s) {
+      if (selection != _applicationSelection) {
+        _log.fine("a refresh of $appId failed after it was left", e, s);
+        return;
+      }
       await _mrClient.dialogError(e, s);
     } finally {
       _refreshing = false;

@@ -32,6 +32,8 @@ class _Request {
       query.where((q) => q.name == name).map((q) => q.value);
 
   void answer(Object json) => _answer.complete(json);
+
+  void fail() => _answer.completeError(ApiException(500, 'juad'));
 }
 
 /// The server: it answers with what it has when asked, or for the kinds of request in [held], when the test says so.
@@ -40,6 +42,7 @@ class _Server extends ApiClient {
   static const shown = 'shown';
   static const save = 'save';
   static const features = 'features';
+  static const strategies = 'strategies';
 
   final requests = <_Request>[];
   final held = <String>{};
@@ -49,6 +52,9 @@ class _Server extends ApiClient {
     _chago: ['tofu'],
   };
   final shownIds = <String, List<String>>{};
+
+  // the shared strategy each application and portfolio has, by name
+  final strategyNames = <String, String>{};
 
   Object environmentsOf(String appId) => [
         for (final name in environmentNames[appId]!)
@@ -70,6 +76,25 @@ class _Server extends ApiClient {
           environments: [],
           maxFeatures: maxFeatures).toJson();
 
+  Object strategiesOf(String id) => {
+        'max': 1,
+        'page': 0,
+        'items': [
+          if (strategyNames.containsKey(id))
+            {
+              'strategy': {
+                'id': 'strategy-$id',
+                'name': strategyNames[id],
+                'disabled': false,
+              },
+              'whenUpdated': '2026-12-23T00:00:00Z',
+              'whenCreated': '2026-12-23T00:00:00Z',
+              'updatedBy': {'name': 'orm', 'email': 'orm@kwong.example'},
+              'usage': [],
+            }
+        ]
+      };
+
   @override
   Future<ApiResponse> invokeAPI(String path, Iterable<QueryParam> queryParams,
       Object? body, List<String> authNames, Options options) async {
@@ -82,7 +107,7 @@ class _Server extends ApiClient {
     } else if (path.endsWith('/all-feature-environment')) {
       kind = features;
     } else {
-      kind = 'strategies';
+      kind = strategies;
     }
 
     final request = _Request(kind, appId, queryParams.toList());
@@ -97,7 +122,7 @@ class _Server extends ApiClient {
         shown => shownIn(appId),
         save => body!,
         features => featuresOf(appId),
-        _ => {'max': 0, 'items': []},
+        _ => strategiesOf(appId),
       };
     }
     return ApiResponse(200, {}, Stream.value(utf8.encode(jsonEncode(json))));
@@ -373,6 +398,141 @@ void main() {
     }
     await refreshed;
     expect(bloc.selectedFeatureTypesByUser, [FeatureValueType.STRING]);
+  });
+
+  test('choosing environments keeps the feature filter, also while a refresh runs',
+      () async {
+    await open(_pastry);
+    await bloc.getApplicationFeatureValuesData(_pastry, '', [], 5, 0,
+        featureFilterIds: ['filter-orm']);
+    await bloc.updateShownEnvironments(['isaan']);
+    await pumpEventQueue();
+    expect(server.of(_Server.features).last.param('featureFilter'),
+        ['filter-orm']);
+
+    server.held.add(_Server.shown);
+    final refreshed = bloc.refresh();
+    await pumpEventQueue();
+    await bloc.updateShownEnvironments(['kohn-kaen']);
+    await pumpEventQueue();
+    server.of(_Server.shown).single.answer(server.shownIn(_pastry));
+    await refreshed;
+
+    expect(server.of(_Server.features).last.param('featureFilter'),
+        ['filter-orm']);
+    expect(bloc.selectedFeatureFilterIdsByUser, ['filter-orm']);
+  });
+
+  test('switching application clears the feature filter', () async {
+    await open(_pastry);
+    await bloc.getApplicationFeatureValuesData(_pastry, '', [], 5, 0,
+        featureFilterIds: ['filter-orm']);
+
+    client.streamValley.appId.add(_chago);
+    await pumpEventQueue();
+
+    final load = server.of(_Server.features).last;
+    expect(load.appId, _chago);
+    expect(load.param('featureFilter'), isEmpty);
+    expect(bloc.selectedFeatureFilterIdsByUser, isEmpty);
+  });
+
+  test(
+      'a refresh doesn\'t carry on when its application is left and come back to',
+      () async {
+    await open(_pastry);
+    server.held.add(_Server.environments);
+    final refreshed = bloc.refresh();
+    await pumpEventQueue();
+    server.held.clear();
+    final old = server.of(_Server.environments).single;
+    final oldEnvironments = server.environmentsOf(_pastry);
+
+    client.streamValley.appId.add(_chago);
+    await pumpEventQueue();
+    server.environmentNames[_pastry]!.add('juad');
+    client.streamValley.appId.add(_pastry);
+    await pumpEventQueue();
+    final loads = server.of(_Server.features).length;
+
+    old.answer(oldEnvironments);
+    await refreshed;
+    await pumpEventQueue();
+
+    expect(bloc.selectedEnvironmentNamesByUser, ['isaan', 'kohn-kaen', 'juad']);
+    expect(tables.last.availableEnvironments.map((e) => e.name),
+        ['isaan', 'kohn-kaen', 'juad']);
+    expect(server.of(_Server.features), hasLength(loads));
+  });
+
+  test('a refresh that fails after its application is left shows no error',
+      () async {
+    await open(_pastry);
+    server.held.add(_Server.shown);
+    final refreshed = bloc.refresh();
+    await pumpEventQueue();
+    server.held.clear();
+
+    client.streamValley.appId.add(_chago);
+    await pumpEventQueue();
+    server.of(_Server.shown).first.fail();
+    await refreshed;
+
+    expect(client.errors, isEmpty);
+    expect(tables.last.applicationFeatureValues.applicationId, _chago);
+  });
+
+  test('a refresh that fails for the application showing shows the error',
+      () async {
+    await open(_pastry);
+    server.held.add(_Server.shown);
+    final refreshed = bloc.refresh();
+    await pumpEventQueue();
+    server.of(_Server.shown).single.fail();
+    await refreshed;
+
+    expect(client.errors.single, isA<ApiException>());
+    client.errors.clear();
+  });
+
+  test('the table shown keeps its environments until a refresh has loaded it',
+      () async {
+    await open(_pastry);
+    server.environmentNames[_pastry]!.add('juad');
+    server.held.add(_Server.features);
+    final refreshed = bloc.refresh();
+    await pumpEventQueue();
+    expect(tables.last.availableEnvironments.map((e) => e.name),
+        ['isaan', 'kohn-kaen']);
+
+    server.of(_Server.features).single.answer(server.featuresOf(_pastry));
+    await refreshed;
+    await pumpEventQueue();
+    expect(tables.last.availableEnvironments.map((e) => e.name),
+        ['isaan', 'kohn-kaen', 'juad']);
+  });
+
+  test('shared strategies of a load that isn\'t shown don\'t replace newer ones',
+      () async {
+    const portfolio = 'portfolio-kwong';
+    bloc.portfolioId = portfolio;
+    await open(_pastry);
+    server.held.add(_Server.strategies);
+    final refreshed = bloc.refresh();
+    await pumpEventQueue();
+    final old = server.of(_Server.strategies);
+    expect(old.map((r) => r.appId), [_pastry, portfolio]);
+    server.held.clear();
+
+    server.strategyNames.addAll({_pastry: 'abu', portfolio: 'fwend'});
+    await bloc.updateApplicationFeatureValuesStream();
+    server.strategyNames.addAll({_pastry: 'old abu', portfolio: 'old fwend'});
+    old.first.answer(server.strategiesOf(_pastry));
+    old.last.fail();
+    await refreshed;
+
+    expect(bloc.applicationStrategy('strategy-$_pastry')?.name, 'abu');
+    expect(bloc.portfolioStrategy('strategy-$portfolio')?.name, 'fwend');
   });
 
   testWidgets(
