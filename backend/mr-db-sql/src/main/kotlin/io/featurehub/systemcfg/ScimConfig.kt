@@ -33,7 +33,7 @@ class ScimConfig @Inject constructor(
       if (change.value != true) {
         val needing = ScimSwitches.mappingsNeeding(switch, orgId)
         if (needing > 0) {
-          val what = if (switch == cfg_allow_superuser) "the superuser group" else "portfolio admin groups"
+          val what = if (switch == cfg_allow_superuser) "the superuser group" else "portfolio admin and group member manager groups"
           return "remove the $needing ${if (needing == 1) "mapping" else "mappings"} to $what first"
         }
       }

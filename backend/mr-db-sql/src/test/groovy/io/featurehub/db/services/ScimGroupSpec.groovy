@@ -455,6 +455,25 @@ class ScimGroupSpec extends Base2Spec {
       'group member manager' | ScimConfig.cfg_allow_portfolio_admin
   }
 
+  def "the portfolio admin switch can't be turned off while a mapping to a group member manager group needs it"() {
+    given:
+      setSwitches(false, true)
+      def managers = groupSqlApi.createGroup(portfolio.id, new CreateGroup().name("managers ${ranName()}")
+        .addPortfolioRolesItem(io.featurehub.mr.model.PortfolioGroupRoleType.GROUP_MEMBER_MANAGER), superPerson).id
+      def plain = groupSqlApi.createGroup(portfolio.id, new CreateGroup().name("bakers ${ranName()}"), superPerson).id
+      def directory = groups.create('kwong pastry managers', null, [] as Set)
+      def check = { new ScimConfig(Mock(org.glassfish.hk2.api.IterableProvider)).presaveUpdateCheck(
+        [new UpdatedSystemConfig().key(ScimConfig.cfg_allow_portfolio_admin).value(false)], org.id) }
+    when: "a mapping to an ordinary portfolio group needs no switch"
+      groups.setMappings(directory.id, [plain] as Set, superuser)
+    then:
+      check() == null
+    when:
+      groups.setMappings(directory.id, [plain, managers] as Set, superuser)
+    then:
+      check() == 'remove the 1 mapping to portfolio admin and group member manager groups first'
+  }
+
   def "with its switch on, a directory group can make someone a superuser, which also puts them in every portfolio admin group"() {
     given:
       setSwitches(true, false)

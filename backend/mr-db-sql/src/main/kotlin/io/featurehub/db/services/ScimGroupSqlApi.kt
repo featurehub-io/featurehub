@@ -97,6 +97,7 @@ open class ScimGroupSqlApi @Inject constructor(
   protected open fun createTx(displayName: String, externalId: String?, members: Set<UUID>): ScimGroup {
     if (externalId != null) lockOrganisation()
     checkExternalIdFree(externalId, null)
+    lockMembers(members)
     checkMembers(members)
 
     val group = DbDirectoryGroup()
@@ -149,6 +150,7 @@ open class ScimGroupSqlApi @Inject constructor(
     val wanted = ((changes.replace ?: current) + changes.add) - changes.remove
     val added = wanted - current
     val removed = current - wanted
+    lockMembers(added + removed)
     checkMembers(added)
 
     displayName?.let { group.displayName = it }
@@ -309,6 +311,14 @@ open class ScimGroupSqlApi @Inject constructor(
       throw ScimGroupApi.UnknownMemberException(unknown)
     }
   }
+
+  /**
+   * Called with everyone a change adds to or takes from a group, before they are checked. Nothing is locked here, as
+   * [ScimMembership.recompute] locks each person, in id order, when it changes their memberships. A server whose
+   * check must also hold people until the change commits locks them all here, in id order: a lock taken on only some
+   * of them before recompute would take people out of that order, so two group changes could deadlock.
+   */
+  protected open fun lockMembers(ids: Set<UUID>) {}
 
   /**
    * Those of [ids] that may be a group's members: the people SCIM manages. A server holding more than one
