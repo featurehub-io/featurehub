@@ -7,10 +7,11 @@ import io.featurehub.db.api.RolloutStrategyUpdate
 import io.featurehub.db.api.SingleFeatureValueUpdate
 import io.featurehub.db.api.SingleNullableFeatureValueUpdate
 import io.featurehub.db.model.DbFeatureValue
+import io.featurehub.mr.model.FeatureValueType
 import io.featurehub.mr.model.RolloutStrategy
 import java.util.UUID
 
-data class FeatureMessagingParameter(
+data class FeatureMessagingParameter @JvmOverloads constructor(
   val featureValue: DbFeatureValue,
   val lockUpdate: SingleFeatureValueUpdate<Boolean>,
   val defaultValueUpdate: SingleNullableFeatureValueUpdate<String?>,
@@ -20,7 +21,10 @@ data class FeatureMessagingParameter(
   val portfolioStrategyUpdates: MultiFeatureValueUpdate<RolloutStrategyUpdate, RolloutStrategy>,
   val versionUpdate: SingleNullableFeatureValueUpdate<Long>,
   val featureGroupStrategyUpdates: MultiFeatureValueUpdate<RolloutStrategyUpdate, RolloutStrategy> = MultiFeatureValueUpdate(),
-  val operation: FeatureMessagingOperation
+  val operation: FeatureMessagingOperation,
+  // the feature's own key and type, which change for every value of the feature at once
+  val keyUpdate: SingleNullableFeatureValueUpdate<String> = SingleNullableFeatureValueUpdate(),
+  val valueTypeUpdate: SingleNullableFeatureValueUpdate<FeatureValueType> = SingleNullableFeatureValueUpdate(),
 )
 
 interface FeatureMessagingPublisher {

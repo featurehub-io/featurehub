@@ -46,6 +46,8 @@ class FeatureHistorySqlApi : InternalFeatureHistoryApi, FeatureHistoryApi {
         QDbFeatureValueVersion.Alias.sharedPortfolioRolloutStrategies,
         QDbFeatureValueVersion.Alias.featureGroupStrategies,
         QDbFeatureValueVersion.Alias.whenCreated,
+        QDbFeatureValueVersion.Alias.featureKey,
+        QDbFeatureValueVersion.Alias.valueType,
       )
       .whoUpdated.fetch(QDbPerson.Alias.id, QDbPerson.Alias.name, QDbPerson.Alias.personType, QDbPerson.Alias.email)
       .featureValue.fetch(QDbFeatureValue.Alias.id, QDbFeatureValue.Alias.environment.id)
@@ -93,6 +95,9 @@ class FeatureHistorySqlApi : InternalFeatureHistoryApi, FeatureHistoryApi {
         items[key] = item
       }
 
+      // the value is stored as text, so read it with the type the feature had when this version was recorded
+      val valueType = it.valueType ?: it.feature.valueType
+
       // order matters, FG strategies occur before app strategies
       if (it.featureGroupStrategies.isNotEmpty()) {
         // these are already fully resolved (not an id reference to a shared/versioned strategy), as a feature
@@ -112,7 +117,7 @@ class FeatureHistorySqlApi : InternalFeatureHistoryApi, FeatureHistoryApi {
           foundSharedStrategies.find { it.id == strategy.strategyId }?.let { pairedStrategy ->
             val rs = RolloutStrategy()
               .id(pairedStrategy.shortUniqueCode)
-              .value(convert(strategy.value, it.feature.valueType))
+              .value(convert(strategy.value, valueType))
               .name(pairedStrategy.name)
 
             copySharedRules(rs, pairedStrategy.strategy?.attributes, pairedStrategy.strategy?.percentage,
@@ -138,7 +143,7 @@ class FeatureHistorySqlApi : InternalFeatureHistoryApi, FeatureHistoryApi {
           foundSharedStrategies.find { it.id == strategy.strategyId }?.let { pairedStrategy ->
             val rs = RolloutStrategy()
               .id(pairedStrategy.shortUniqueCode)
-              .value(convert(strategy.value, it.feature.valueType))
+              .value(convert(strategy.value, valueType))
               .name(pairedStrategy.name)
 
             copySharedRules(rs, pairedStrategy.strategy?.attributes, pairedStrategy.strategy?.percentage,
@@ -156,7 +161,8 @@ class FeatureHistorySqlApi : InternalFeatureHistoryApi, FeatureHistoryApi {
       item!!.addHistoryItem(
         FeatureHistoryValue()
           .versionFrom(it.versionFrom)
-          .value(convert(it.defaultValue, it.feature.valueType)).version(it.id.version).retired(it.isRetired)
+          .key(it.featureKey).type(it.valueType)
+          .value(convert(it.defaultValue, valueType)).version(it.id.version).retired(it.isRetired)
           .locked(it.isLocked).rolloutStrategies(it.rolloutStrategies).`when`(it.whenCreated.atOffset(ZoneOffset.UTC))
           .who(
             AnemicPerson().id(it.whoUpdated.id).name(it.whoUpdated.name).type(it.whoUpdated.personType)

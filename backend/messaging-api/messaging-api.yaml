@@ -2,7 +2,7 @@ openapi: 3.0.1
 info:
   title: Feature Messaging API
   description: This is an OpenAPI document for featurehub messaging data. It is used to publish feature updates to messaging listeners.
-  version: "1.3.3"
+  version: "1.3.4"
 paths:
   /v2/fake:
     get:
@@ -21,7 +21,7 @@ components:
       x-publish-include: messaging
       x-package: io.featurehub.messaging.model
       x-implements: io.featurehub.events.messaging.AdditionalInfoMessage
-      description: "Changes made to a specific feature and optionally value and who changed it. This will currently only occur when a feature value changes, not on feature creation or deletion."
+      description: "Changes made to a specific feature and optionally value and who changed it. This occurs when a feature value changes, including when the feature's key or type changes (which gives each of its values a new version), not on feature creation or deletion."
       type: object
       properties:
         environmentName:
@@ -116,6 +116,16 @@ components:
           #description: "Retired changes"
           allOf:
             - $ref: '#/components/schemas/MessagingRetiredUpdate'
+        featureKeyUpdated:
+          nullable: true
+          description: "Set when the feature's key was changed: every value of the feature gets a new version"
+          allOf:
+            - $ref: '#/components/schemas/MessagingFeatureKeyUpdate'
+        featureValueTypeUpdated:
+          nullable: true
+          description: "Set when the feature's type was changed: every value of the feature gets a new version"
+          allOf:
+            - $ref: '#/components/schemas/MessagingFeatureValueTypeUpdate'
         strategiesUpdated:
           nullable: true
           description: "Strategies changes"
@@ -200,6 +210,36 @@ components:
         previous:
           type: boolean
           description: "Previous lock value"
+    MessagingFeatureKeyUpdate:
+      x-package: io.featurehub.messaging.model
+      type: object
+      description: "The feature's key changed"
+      required:
+        - updated
+        - previous
+      properties:
+        updated:
+          type: string
+          description: "The feature's new key"
+        previous:
+          type: string
+          description: "The feature's previous key"
+    MessagingFeatureValueTypeUpdate:
+      x-package: io.featurehub.messaging.model
+      type: object
+      description: "The feature's type changed"
+      required:
+        - updated
+        - previous
+      properties:
+        updated:
+          description: "The feature's new type"
+          allOf:
+            - $ref: "#/components/schemas/FeatureValueType"
+        previous:
+          description: "The feature's previous type"
+          allOf:
+            - $ref: "#/components/schemas/FeatureValueType"
     MessagingRetiredUpdate:
       x-package: io.featurehub.messaging.model
       type: object

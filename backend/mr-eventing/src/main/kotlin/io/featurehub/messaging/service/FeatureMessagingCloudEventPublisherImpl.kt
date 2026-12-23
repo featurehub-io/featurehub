@@ -13,6 +13,8 @@ import io.featurehub.messaging.model.FeatureMessagingOperation
 import io.featurehub.messaging.model.FeatureMessagingUpdate
 import io.featurehub.messaging.model.MessagingFeatureValueUpdate
 import io.featurehub.messaging.model.MessagingLockUpdate
+import io.featurehub.messaging.model.MessagingFeatureKeyUpdate
+import io.featurehub.messaging.model.MessagingFeatureValueTypeUpdate
 import io.featurehub.messaging.model.MessagingRetiredUpdate
 import io.featurehub.messaging.model.MessagingRolloutStrategy
 import io.featurehub.messaging.model.MessagingRolloutStrategyAttribute
@@ -154,6 +156,28 @@ open class FeatureMessagingCloudEventPublisherImpl @Inject constructor(
               MessagingRetiredUpdate()
               .updated(retiredUpdated)
               .previous(retiredPrevious)
+            ) else it
+        }
+        .let {
+          val keyUpdate = featureMessagingParameter.keyUpdate
+          val keyUpdated = keyUpdate.updated
+          val keyPrevious = keyUpdate.previous
+          if (keyUpdate.hasChanged && keyUpdated != null && keyPrevious != null)
+            it.featureKeyUpdated(
+              MessagingFeatureKeyUpdate()
+                .updated(keyUpdated)
+                .previous(keyPrevious)
+            ) else it
+        }
+        .let {
+          val valueTypeUpdate = featureMessagingParameter.valueTypeUpdate
+          val valueTypeUpdated = valueTypeUpdate.updated
+          val valueTypePrevious = valueTypeUpdate.previous
+          if (valueTypeUpdate.hasChanged && valueTypeUpdated != null && valueTypePrevious != null)
+            it.featureValueTypeUpdated(
+              MessagingFeatureValueTypeUpdate()
+                .updated(valueTypeUpdated)
+                .previous(valueTypePrevious)
             ) else it
         }
         .let {

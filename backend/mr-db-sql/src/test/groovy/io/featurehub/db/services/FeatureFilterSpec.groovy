@@ -358,7 +358,7 @@ class FeatureFilterSpec extends Base3Spec {
       applicationSqlApi.updateApplicationFeature(app1.id, feature.key,
         new Feature().key(feature.key).id(feature.id).name(feature.name)
           .valueType(feature.valueType).version(feature.version)
-          .featureFilter([ff.id]), false,
+          .featureFilter([ff.id]), false, superPerson,
         Opts.empty())
     then: "the filter is now attached"
       def dbFeature = Finder.findApplicationFeatureWithFilters(feature.id)
@@ -381,7 +381,7 @@ class FeatureFilterSpec extends Base3Spec {
       applicationSqlApi.updateApplicationFeature(app1.id, feature.key,
         new Feature().key(current.key).id(current.id).name(current.name)
           .valueType(current.valueType).version(current.version)
-          .featureFilter([own.id, other.id]), false,
+          .featureFilter([own.id, other.id]), false, superPerson,
         Opts.empty())
     then: "only its own portfolio's filter is attached"
       def dbFeature = Finder.findApplicationFeatureWithFilters(feature.id)
@@ -399,7 +399,7 @@ class FeatureFilterSpec extends Base3Spec {
       applicationSqlApi.updateApplicationFeature(app1.id, feature.key,
         new Feature().key(current.key).id(current.id).name(current.name)
           .valueType(current.valueType).version(current.version)
-          .featureFilter([ff2.id]),false,
+          .featureFilter([ff2.id]), false, superPerson,
         Opts.empty())
     then:
       def dbFeature = Finder.findApplicationFeatureWithFilters(feature.id)
@@ -416,7 +416,7 @@ class FeatureFilterSpec extends Base3Spec {
       applicationSqlApi.updateApplicationFeature(app1.id, feature.key,
         new Feature().key(current.key).id(current.id).name(current.name)
           .valueType(current.valueType).version(current.version)
-          .featureFilter([]),false,
+          .featureFilter([]), false, superPerson,
         Opts.empty())
     then:
       def dbFeature = Finder.findApplicationFeatureWithFilters(feature.id)

@@ -1,7 +1,17 @@
 package io.featurehub.messaging.slack
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import io.featurehub.messaging.model.FeatureMessagingOperation
+import io.featurehub.messaging.model.FeatureMessagingUpdate
+import io.featurehub.mr.model.FeatureVersion
+import io.featurehub.messaging.model.MessagingFeatureKeyUpdate
+import io.featurehub.messaging.model.MessagingFeatureValueTypeUpdate
+import io.featurehub.messaging.utils.FeatureMessageFormatterImpl
+import io.featurehub.mr.model.FeatureValueType
 import spock.lang.Specification
+
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 
 class SlackWebClientSpec extends Specification {
   def mapper = new ObjectMapper()
@@ -39,5 +49,42 @@ class SlackWebClientSpec extends Specification {
       SlackWebClient.messageFormat(info) == SlackWebClient.DEFAULT_MESSAGE_FORMAT
     where:
       info << [[:], ["slack.messageFormat": ""], ["slack.messageFormat": "   "], ["slack.channel": "#releases"]]
+  }
+
+  def "the default message says when the feature's key or type was changed"() {
+    given: "a message about a feature whose key and type were both changed"
+      def update = new FeatureMessagingUpdate()
+        .featureName("Kwong Pastry").featureKey("KWONG_PASTRY").featureValueType(FeatureValueType.STRING)
+        .environmentName("production").portfolioName("omu&co").appName("chago").whoUpdated("Orm Kornaphat")
+        .whenUpdated(OffsetDateTime.of(2026, 12, 24, 1, 2, 3, 0, ZoneOffset.UTC))
+        .operation(FeatureMessagingOperation.UPDATE)
+        .version(new FeatureVersion().curr(4).prev(3))
+        .featureKeyUpdated(new MessagingFeatureKeyUpdate().previous("LING_PASTRY").updated("KWONG_PASTRY"))
+        .featureValueTypeUpdated(new MessagingFeatureValueTypeUpdate()
+          .previous(FeatureValueType.BOOLEAN).updated(FeatureValueType.STRING))
+      def formatter = new FeatureMessageFormatterImpl()
+    when:
+      def message = formatter.formatMessage(formatter.enhanceMessagingUpdateForHandlebars(update),
+        SlackWebClient.DEFAULT_MESSAGE_FORMAT)
+    then:
+      message.contains("Feature key changed from `LING_PASTRY` to `KWONG_PASTRY`")
+      message.contains("Feature type changed from `BOOLEAN` to `STRING`")
+  }
+
+  def "the default message says nothing about the key or type when neither was changed"() {
+    given:
+      def update = new FeatureMessagingUpdate()
+        .featureName("Kwong Pastry").featureKey("KWONG_PASTRY").featureValueType(FeatureValueType.STRING)
+        .environmentName("production").portfolioName("omu&co").appName("chago").whoUpdated("Orm Kornaphat")
+        .whenUpdated(OffsetDateTime.of(2026, 12, 24, 1, 2, 3, 0, ZoneOffset.UTC))
+        .operation(FeatureMessagingOperation.UPDATE)
+        .version(new FeatureVersion().curr(4).prev(3))
+      def formatter = new FeatureMessageFormatterImpl()
+    when:
+      def message = formatter.formatMessage(formatter.enhanceMessagingUpdateForHandlebars(update),
+        SlackWebClient.DEFAULT_MESSAGE_FORMAT)
+    then:
+      !message.contains("Feature key changed")
+      !message.contains("Feature type changed")
   }
 }

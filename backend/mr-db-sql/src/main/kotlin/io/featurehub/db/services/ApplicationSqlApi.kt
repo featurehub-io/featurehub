@@ -379,7 +379,7 @@ class ApplicationSqlApi @JvmOverloads @Inject constructor(
       .map { af: DbApplicationFeature? -> convertUtils.toApplicationFeature(af, opts)!! }
   }
 
-  override fun updateApplicationFeature(appId: UUID, feature: Feature, unarchiveFeature: Boolean, opts: Opts): List<Feature>? {
+  override fun updateApplicationFeature(appId: UUID, feature: Feature, unarchiveFeature: Boolean, person: Person, opts: Opts): List<Feature>? {
     val app = convertUtils.byApplication(appId) ?: return ArrayList()
 
     // we can only change the key by specifying the id of the feature
@@ -390,14 +390,14 @@ class ApplicationSqlApi @JvmOverloads @Inject constructor(
         .findOne() ?: return null
 
       // we pass the existing appFeature.key as updateAppFeature checks for key change with the feature object
-      return updateAppFeature(app, appFeature.key, feature, appFeature, unarchiveFeature, opts)
+      return updateAppFeature(app, appFeature.key, feature, appFeature, unarchiveFeature, person, opts)
     }
 
-    return updateApplicationFeature(appId, feature.key, feature, unarchiveFeature, opts)
+    return updateApplicationFeature(appId, feature.key, feature, unarchiveFeature, person, opts)
   }
 
   @Throws(ApplicationApi.DuplicateFeatureException::class, OptimisticLockingException::class)
-  override fun updateApplicationFeature(appId: UUID, key: String, feature: Feature, unarchiveFeature: Boolean, opts: Opts): List<Feature>? {
+  override fun updateApplicationFeature(appId: UUID, key: String, feature: Feature, unarchiveFeature: Boolean, person: Person, opts: Opts): List<Feature>? {
     val app = convertUtils.byApplication(appId) ?: return ArrayList()
 
     val appFeature = QDbApplicationFeature()
@@ -405,10 +405,10 @@ class ApplicationSqlApi @JvmOverloads @Inject constructor(
       .parentApplication.eq(app)
       .findOne() ?: return null
 
-    return updateAppFeature(app, key, feature, appFeature, unarchiveFeature, opts)
+    return updateAppFeature(app, key, feature, appFeature, unarchiveFeature, person, opts)
   }
 
-  private fun updateAppFeature(app: DbApplication, key: String?, feature: Feature, appFeature: DbApplicationFeature, unarchiveFeature: Boolean, opts: Opts ): List<Feature>? {
+  private fun updateAppFeature(app: DbApplication, key: String?, feature: Feature, appFeature: DbApplicationFeature, unarchiveFeature: Boolean, person: Person, opts: Opts ): List<Feature>? {
     if (appFeature.version != feature.version) {
       throw OptimisticLockingException()
     }
@@ -425,6 +425,11 @@ class ApplicationSqlApi @JvmOverloads @Inject constructor(
     // back to what it originally was. If that is the case, they can use the UI to rename the old
     // key by themselves
     val changed = feature.key != appFeature.key || feature.valueType != appFeature.valueType || (unarchiveFeature && feature.whenArchived != null)
+    // an archived feature's key has the archive suffix added, so unarchiving it under its original key is not a change
+    // of key
+    val previousKey = if (appFeature.whenArchived != null && unarchiveFeature)
+      appFeature.key.split(Conversions.archiveSuffix)[0] else appFeature.key
+    val previousValueType = appFeature.valueType
     appFeature.name = feature.name
     appFeature.alias = feature.alias
     appFeature.key = feature.key
@@ -465,24 +470,92 @@ class ApplicationSqlApi @JvmOverloads @Inject constructor(
       bumpVersionOfAllEnvironmentsWithFeatureChanged(app.id)
     }
 
-    try {
-      updateApplicationFeature(appFeature, forceUpdateFeature)
+    // SDKs and webhooks only see the version of a feature's value, so when the key or type changes, every value of the
+    // feature gets a new version (and so a history record and a webhook) as well. An archived feature has nothing
+    // published to change.
+    val keyUpdate = SingleNullableFeatureValueUpdate(previousKey != appFeature.key, appFeature.key, previousKey)
+    val valueTypeUpdate =
+      SingleNullableFeatureValueUpdate(previousValueType != appFeature.valueType, appFeature.valueType, previousValueType)
+    val whoChanged = if ((keyUpdate.hasChanged || valueTypeUpdate.hasChanged) && appFeature.whenArchived == null)
+      convertUtils.byPerson(person) else null
+
+    val updatedValues = try {
+      updateApplicationFeature(appFeature, forceUpdateFeature, whoChanged)
     } catch (e: DuplicateKeyException) {
       throw ApplicationApi.DuplicateFeatureException()
+    }
+
+    updatedValues.forEach { (fv, previousVersion) ->
+      publishFeatureKeyOrTypeChangedMessage(fv, previousVersion, keyUpdate, valueTypeUpdate)
     }
 
     return getAppFeatures(app, opts)
   }
 
+  /**
+   * Updates the feature and, if a person is given (because its key or type changed), gives each of its values in an
+   * environment that isn't archived a new version, attributed to them. They are saved in the same transaction as
+   * the feature, so what is published to Edge once it commits carries the new versions.
+   *
+   * @return each value given a new version, with the version it had before
+   */
   @Transactional
-  private fun updateApplicationFeature(appFeature: DbApplicationFeature, forceUpdate: Boolean) {
+  private fun updateApplicationFeature(
+    appFeature: DbApplicationFeature,
+    forceUpdate: Boolean,
+    valuesChangedBy: DbPerson?
+  ): List<Pair<DbFeatureValue, Long>> {
     val changedVersion = appFeature.version
     if (forceUpdate) {
       appFeature.markAsDirty() // force a version update
     }
     appFeature.update()
+
+    val updatedValues = valuesChangedBy?.let { person ->
+      QDbFeatureValue()
+        .feature.id.eq(appFeature.id)
+        .environment.whenArchived.isNull
+        .findList()
+        .map { fv ->
+          val previousVersion = fv.version
+          fv.whoUpdated = person
+          internalFeatureSqlApi.saveFeatureValue(fv, true)
+          fv to previousVersion
+        }
+    } ?: listOf()
+
     if (appFeature.version != changedVersion) {
       cacheSource.publishFeatureChange(appFeature, PublishAction.UPDATE)
+    }
+
+    return updatedValues
+  }
+
+  private fun publishFeatureKeyOrTypeChangedMessage(
+    fv: DbFeatureValue,
+    previousVersion: Long,
+    keyUpdate: SingleNullableFeatureValueUpdate<String>,
+    valueTypeUpdate: SingleNullableFeatureValueUpdate<FeatureValueType>
+  ) {
+    try {
+      featureMessagePublisher.publish(
+        FeatureMessagingParameter(
+          fv,
+          SingleFeatureValueUpdate(hasChanged = false, updated = false, previous = false),
+          SingleNullableFeatureValueUpdate(false, null, null),
+          SingleFeatureValueUpdate(hasChanged = false, updated = false, previous = false),
+          MultiFeatureValueUpdate(), MultiFeatureValueUpdate(), MultiFeatureValueUpdate(),
+          SingleNullableFeatureValueUpdate(true, fv.version, previousVersion),
+          operation = FeatureMessagingOperation.UPDATE,
+          keyUpdate = keyUpdate,
+          valueTypeUpdate = valueTypeUpdate
+        ), convertUtils.organizationId()
+      )
+    } catch (e: Exception) {
+      log.error(
+        "failed to publish the key or type change of feature {} (id {}) for value {}",
+        fv.feature.key, fv.feature.id, fv.id, e
+      )
     }
   }
 
