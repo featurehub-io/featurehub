@@ -126,7 +126,9 @@ open class ScimUserSqlApi @Inject constructor(
 
   override fun find(query: ScimQuery?, startIndex: Int, count: Int): ScimPeople {
     // userName is looked up as SCIM keeps it, lower case, which the email index finds. Only if that finds no one is it
-    // looked up again without case, for an address an admin typed in capitals: a search the index can't help
+    // looked up again without case, for an address an admin typed in capitals: a search the index can't help. So a
+    // filter that also matches someone else on another attribute (`userName eq ... or externalId eq ...`) finds only
+    // them, and not a person whose address differs from the userName only in its capitals
     var q = people(query, exactEmail = true)
     var total = q.findCount()
     if (total == 0 && query != null && namesUserName(query)) {

@@ -78,8 +78,11 @@ class ScimResource @Inject constructor(
     const val MAX_PATCH_OPERATIONS = 50
     /** how often a change sent without If-Match is made, when the person keeps changing after it was read */
     const val VERSION_TRIES = 3
-    /** the User attributes FeatureHub keeps, in lower case: a PATCH of any other is ignored */
-    private val KEPT_ATTRIBUTES = setOf("username", "displayname", "name", "active", "externalid", "emails")
+    /**
+     * the User attributes a PATCH can change, in lower case: a PATCH of any other is ignored. `emails` isn't one: the
+     * email is the userName, and a filtered `emails` path that matched nothing would refuse the whole PATCH
+     */
+    private val KEPT_ATTRIBUTES = setOf("username", "displayname", "name", "active", "externalid")
 
     private val versionTag = Regex("^(?:W/)?\"(\\d+)\"$")
 

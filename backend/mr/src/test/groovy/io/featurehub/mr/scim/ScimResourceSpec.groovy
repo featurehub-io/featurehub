@@ -432,6 +432,7 @@ class ScimResourceSpec extends Specification {
       'a removed number'           | '{"op": "Remove", "path": "phoneNumbers[type eq \\"fax\\"].value"}'
       'a work address'             | '{"op": "Replace", "path": "addresses[type eq \\"work\\"].locality", "value": "Khon Kaen"}'
       'a title'                    | '{"op": "Replace", "path": "title", "value": "Pastry chef"}'
+      'an email of another type'   | '{"op": "Replace", "path": "emails[type eq \\"other\\"].value", "value": "ling@omuandco.example"}'
       'an enterprise attribute'    | '{"op": "Replace", "path": "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:department", "value": "Isaan"}'
       'an enterprise manager'      | '{"op": "Add", "path": "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:manager", "value": "orm"}'
       'several, with no path'      | '{"op": "Replace", "value": {"title": "Baker", "phoneNumbers[type eq \\"mobile\\"].value": "+66 81"}}'
