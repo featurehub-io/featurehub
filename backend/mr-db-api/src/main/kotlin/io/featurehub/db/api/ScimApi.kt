@@ -32,6 +32,10 @@ data class ScimSettings @JvmOverloads constructor(
   val baseUrlWarning: String?,
   val seatCap: Int?,
   val activeSeats: Int,
+  /** scim.mapping.allow-superuser */
+  val allowSuperuserMapping: Boolean = false,
+  /** scim.mapping.allow-portfolio-admin */
+  val allowPortfolioAdminMapping: Boolean = false,
   /** scim.allow-superuser-email-change */
   val allowSuperuserEmailChange: Boolean = false,
 )

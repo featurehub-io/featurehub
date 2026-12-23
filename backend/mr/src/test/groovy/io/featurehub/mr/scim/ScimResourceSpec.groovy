@@ -259,6 +259,15 @@ class ScimResourceSpec extends Specification {
 
   // ---- replacing and patching
 
+  def "a change the database can't make just now, such as one of two that deadlocked, is a 503 to retry"() {
+    when:
+      def response = resource.deleteUser(UUID.randomUUID().toString(), null, sc)
+    then:
+      1 * users.delete(*_) >> { throw new jakarta.persistence.PersistenceException('deadlock detected') }
+      response.status == 503
+      response.getHeaderString('Retry-After') == '5'
+  }
+
   def "a PUT that leaves out active keeps the person as they are, so a deactivated one stays deactivated"() {
     given:
       def person = ling(active: false)
@@ -580,12 +589,14 @@ class ScimResourceSpec extends Specification {
       config.etag.supported == true
       config.changePassword.supported == false
       config.authenticationSchemes*.type == ['oauthbearertoken']
-      types.Resources*.name == ['User']
-      types.Resources[0].endpoint == '/Users'
-      schemas.Resources*.id == ['urn:ietf:params:scim:schemas:core:2.0:User']
+      types.Resources*.name == ['User', 'Group']
+      types.Resources*.endpoint == ['/Users', '/Groups']
+      schemas.Resources*.id == ['urn:ietf:params:scim:schemas:core:2.0:User', 'urn:ietf:params:scim:schemas:core:2.0:Group']
       resource.resourceType('User', sc).status == 200
-      resource.resourceType('Group', sc).status == 404
+      resource.resourceType('Group', sc).status == 200
+      resource.resourceType('Role', sc).status == 404
       resource.schema('urn:ietf:params:scim:schemas:core:2.0:User', sc).status == 200
-      resource.schema('urn:ietf:params:scim:schemas:core:2.0:Group', sc).status == 404
+      resource.schema('urn:ietf:params:scim:schemas:core:2.0:Group', sc).status == 200
+      resource.schema('urn:ietf:params:scim:schemas:extension:enterprise:2.0:User', sc).status == 404
   }
 }

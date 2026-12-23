@@ -1,6 +1,12 @@
 package io.featurehub.mr.scim
 
 import io.featurehub.db.api.CreatedScimTokenInfo
+import io.featurehub.db.api.DirectoryGroupInfo
+import io.featurehub.db.api.DirectoryGroupPage
+import io.featurehub.db.api.MappedGroup
+import io.featurehub.db.api.ScimGroupApi
+import io.featurehub.mr.api.ScimServiceDelegate
+import io.featurehub.mr.model.DirectoryGroupMappings
 import io.featurehub.db.api.ScimSettings
 import io.featurehub.db.api.ScimTokenApi
 import io.featurehub.db.api.ScimTokenInfo
@@ -24,13 +30,15 @@ import java.time.ZoneOffset
 class ScimAdminResourceSpec extends Specification {
   AuthManagerService authManager
   ScimTokenApi tokens
+  ScimGroupApi groups
   ScimAdminResource resource
   UUID superuser = UUID.randomUUID()
 
   def setup() {
     authManager = Mock()
     tokens = Mock()
-    resource = new ScimAdminResource(authManager, tokens)
+    groups = Mock()
+    resource = new ScimAdminResource(authManager, tokens, groups)
     authManager.who(_) >> superuser
   }
 
@@ -66,7 +74,7 @@ class ScimAdminResourceSpec extends Specification {
 
   def "the settings leave out what isn't set"() {
     given:
-      tokens.settings() >> new ScimSettings(true, 'https://flags.omuandco.example/scim/v2', null, null, 4)
+      tokens.settings() >> new ScimSettings(true, 'https://flags.omuandco.example/scim/v2', null, null, 4, true, false)
       tokens.list() >> [info(), info(Instant.parse('2026-12-20T00:00:00Z'))]
     when:
       def config = resource.getScimConfig(context(true))
@@ -76,13 +84,15 @@ class ScimAdminResourceSpec extends Specification {
       config.baseUrlWarning == null
       config.seatCap == null
       config.activeSeats == 4
+      config.allowSuperuserMapping
+      !config.allowPortfolioAdminMapping
       !config.allowSuperuserEmailChange
       config.tokens*.whenLastUsed == [null, Instant.parse('2026-12-20T00:00:00Z').atOffset(ZoneOffset.UTC)]
   }
 
   def "the settings say whether SCIM may change a superuser's email address"() {
     given:
-      tokens.settings() >> new ScimSettings(true, 'https://flags.omuandco.example/scim/v2', null, null, 4, true)
+      tokens.settings() >> new ScimSettings(true, 'https://flags.omuandco.example/scim/v2', null, null, 4, false, false, true)
       tokens.list() >> []
     expect:
       resource.getScimConfig(context(true)).allowSuperuserEmailChange
@@ -139,6 +149,75 @@ class ScimAdminResourceSpec extends Specification {
       resource.revokeScimToken(id, context(true))
     then:
       1 * tokens.revoke(id, superuser) >> false
+      thrown(NotFoundException)
+  }
+
+  // ---- directory groups
+
+  static DirectoryGroupInfo bakersInfo(UUID id = UUID.randomUUID()) {
+    return new DirectoryGroupInfo(id, 'Kwong Pastry Bakers', null, 3,
+      [new MappedGroup(UUID.randomUUID(), 'bakers', UUID.randomUUID(), 'Kwong Pastry'),
+       new MappedGroup(UUID.randomUUID(), 'superusers', null, null)])
+  }
+
+  def "only a superuser may see or change directory groups and their mappings"() {
+    given:
+      def holder = new ScimServiceDelegate.ListDirectoryGroupsHolder()
+    when:
+      resource.listDirectoryGroups(holder, context(false))
+    then:
+      thrown(ForbiddenException)
+    when:
+      resource.setDirectoryGroupMappings(UUID.randomUUID(), new DirectoryGroupMappings().groupIds([]), context(false))
+    then:
+      thrown(ForbiddenException)
+    when:
+      resource.removeDirectoryGroupMapping(UUID.randomUUID(), UUID.randomUUID(), context(false))
+    then:
+      thrown(ForbiddenException)
+      0 * groups._
+  }
+
+  def "directory groups are listed a page at a time, with their mappings"() {
+    given:
+      def holder = new ScimServiceDelegate.ListDirectoryGroupsHolder()
+      holder.filter = 'bake'
+      holder.page = 2
+    when:
+      def page = resource.listDirectoryGroups(holder, context(true))
+    then:
+      1 * groups.directoryGroups('bake', 20, 2) >> new DirectoryGroupPage(41, [bakersInfo()])
+      page.total == 41
+      page.groups[0].memberCount == 3
+      page.groups[0].mappedGroups*.portfolioName == ['Kwong Pastry', null]
+  }
+
+  def "setting mappings: who set them is recorded, and a refusal is a 400, 403 or 404"() {
+    given:
+      def id = UUID.randomUUID()
+      def group = UUID.randomUUID()
+      groups.setMappings(id, [group] as Set, superuser) >> { throw problem }
+    when:
+      resource.setDirectoryGroupMappings(id, new DirectoryGroupMappings().groupIds([group]), context(true))
+    then:
+      def e = thrown(jakarta.ws.rs.WebApplicationException)
+      e.response.status == status
+    where:
+      problem                                                                         || status
+      new ScimGroupApi.UnknownGroupException([UUID.randomUUID()])                     || 400
+      new ScimGroupApi.MappingNotAllowedException('scim.mapping.allow-superuser', 'x') || 403
+  }
+
+  def "setting mappings on a directory group that doesn't exist is 404, and so is removing a mapping that doesn't"() {
+    when:
+      resource.setDirectoryGroupMappings(UUID.randomUUID(), new DirectoryGroupMappings().groupIds([]), context(true))
+    then:
+      1 * groups.setMappings(_, [] as Set, superuser) >> null
+      thrown(NotFoundException)
+    when:
+      resource.removeDirectoryGroupMapping(UUID.randomUUID(), UUID.randomUUID(), context(true))
+    then:
+      1 * groups.removeMapping(_, _, superuser) >> false
       thrown(NotFoundException)
   }
 }

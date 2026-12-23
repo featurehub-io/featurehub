@@ -197,12 +197,16 @@ open class ScimTokenSqlApi @Inject constructor(
   override fun settings(): ScimSettings {
     val now = current()
     val baseUrl = now.baseUrl
+    // read now rather than cached: the settings page shows them, and the sync goes by them
+    val (allowSuperuser, allowPortfolioAdmin) = ScimSwitches.stored(conversions.organizationId())
     return ScimSettings(
       enabled = now.enabled,
       baseUrl = baseUrl,
       baseUrlWarning = baseUrlWarning(baseUrl),
       seatCap = now.seatCap,
       activeSeats = ScimUserSqlApi.activeSeats(),
+      allowSuperuserMapping = allowSuperuser,
+      allowPortfolioAdminMapping = allowPortfolioAdmin,
       allowSuperuserEmailChange = ScimUserSqlApi.allowsSuperuserEmailChange(conversions.organizationId()),
     )
   }

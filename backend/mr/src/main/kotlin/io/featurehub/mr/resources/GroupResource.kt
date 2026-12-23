@@ -288,6 +288,9 @@ class GroupResource @Inject constructor(
         throw BadRequestException()
       } catch (_: GroupApi.CannotCombineGroupManagerRole) {
         throw BadRequestException()
+      } catch (_: GroupApi.GroupManagerRoleNeedsScimSwitch) {
+        throw BadRequestException("a directory group is mapped to this group: turn on scim.mapping.allow-portfolio-admin " +
+          "before making it a group member manager group")
       }
     }
 
@@ -333,6 +336,9 @@ class GroupResource @Inject constructor(
         throw BadRequestException()
       } catch (_: GroupApi.CannotCombineGroupManagerRole) {
         throw BadRequestException()
+      } catch (_: GroupApi.GroupManagerRoleNeedsScimSwitch) {
+        throw BadRequestException("a directory group is mapped to this group: turn on scim.mapping.allow-portfolio-admin " +
+          "before making it a group member manager group")
       }
     }
 

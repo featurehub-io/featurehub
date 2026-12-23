@@ -12,6 +12,12 @@
 # marker it needs on the method Jersey invokes, and list it as "hand-written <Class>.<method>" followed by its
 # markers (@SessionOnly, @ReadScope, @ScimEndpoint). @ScimEndpoint methods take only SCIM tokens, which nothing
 # else takes.
+hand-written ScimGroupResource.createGroup @ScimEndpoint
+hand-written ScimGroupResource.deleteGroup @ScimEndpoint
+hand-written ScimGroupResource.findGroups @ScimEndpoint
+hand-written ScimGroupResource.getGroup @ScimEndpoint
+hand-written ScimGroupResource.patchGroup @ScimEndpoint
+hand-written ScimGroupResource.replaceGroup @ScimEndpoint
 hand-written ScimResource.createUser @ScimEndpoint
 hand-written ScimResource.deleteUser @ScimEndpoint
 hand-written ScimResource.findUsers @ScimEndpoint
@@ -71,6 +77,7 @@ read GET PortfolioRolloutStrategyService.listPortfolioStrategies
 read GET PortfolioService.findPortfolios
 read GET PortfolioService.getPortfolio
 read GET ScimService.getScimConfig
+read GET ScimService.listDirectoryGroups
 read GET ServiceAccountService.getApiKeysInPortfolio
 read GET ServiceAccountService.getServiceAccount
 read GET ServiceAccountService.searchServiceAccountsInPortfolio
@@ -107,6 +114,8 @@ scope full CacheService.cacheRefresh
 scope full PersonService.deletePerson
 scope full PersonService.updatePerson
 scope full PersonService.updatePersonV2
+scope full ScimService.removeDirectoryGroupMapping
+scope full ScimService.setDirectoryGroupMappings
 scope full ServiceAccountService.createServiceAccountInPortfolio
 scope full ServiceAccountService.deleteServiceAccount
 scope full ServiceAccountService.resetApiKey

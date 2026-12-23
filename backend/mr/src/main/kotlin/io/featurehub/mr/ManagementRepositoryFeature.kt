@@ -5,6 +5,7 @@ import io.featurehub.db.services.PersonalAccessTokenFeature
 import io.featurehub.mr.api.ScimServiceDelegate
 import io.featurehub.mr.api.ScimServiceDelegator
 import io.featurehub.mr.scim.ScimAdminResource
+import io.featurehub.mr.scim.ScimGroupResource
 import io.featurehub.mr.scim.ScimResource
 import io.featurehub.db.utils.ApiToSqlApiBinder
 import io.featurehub.db.utils.ComplexUpdateMigrations
@@ -64,6 +65,7 @@ class ManagementRepositoryFeature : Feature {
       PersonalAccessTokenServiceDelegator::class.java,
       ScimServiceDelegator::class.java,
       ScimResource::class.java,
+      ScimGroupResource::class.java,
       McpSessionServiceDelegator::class.java,
       NotificationServiceDelegator::class.java,
       CorsFilter::class.java,

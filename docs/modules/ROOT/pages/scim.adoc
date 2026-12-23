@@ -118,9 +118,75 @@ provider doesn't manage if you want to avoid that.
 
 SCIM never sees or changes service accounts, and no one can be given a service account's email address.
 
+== Groups
+
+Your identity provider can also push its groups (in Entra ID and Okta, the groups assigned to the FeatureHub
+application). FeatureHub calls these *directory groups*. A directory group gives no access by itself: a superuser maps
+it to one or more FeatureHub groups, and then everyone in the directory group is in those groups, for as long as they
+are in the directory group.
+
+To map one, find it with `GET /mr-api/scim/directory-groups` (which shows each one's members and mappings), then set
+the FeatureHub groups it maps to with `PUT /mr-api/scim/directory-groups/{id}/mappings`, giving the group ids. Its
+members join the newly mapped groups straight away. `DELETE /mr-api/scim/directory-groups/{id}/mappings/{groupId}`
+removes one mapping.
+
+Someone can be in a FeatureHub group in two ways at once, and FeatureHub keeps track of both:
+
+* *added by an admin*, in the Admin UI or the API, as before;
+* *through a directory group*.
+
+They are in the group while either holds. So:
+
+* when they leave the directory group (or it is deleted, or its mapping removed), they leave the FeatureHub group
+  only if no admin added them and no other directory group puts them there;
+* when an admin removes them from a group a directory group puts them in, they stay in it: the admin's change
+  takes away only the membership an admin gave. Remove them in your identity provider instead;
+* when an admin adds someone a directory group already puts in the group, they stay in it if they later leave the
+  directory group.
+
+Saving a person or a group counts as adding everyone the save lists. If an admin opened a person or group before the
+identity provider took someone out of a group, and then saves it, the save puts them back, and this time as added by
+an admin, so it outlives the identity provider. Reload a person or group before saving it while SCIM is on.
+
+Deleting someone through SCIM takes them out of every directory group as well as every FeatureHub group.
+
+=== Administrator groups
+
+By default a directory group can't be mapped to the superuser group, or to a portfolio's administrator group: whoever
+controls group membership in your identity provider would control who administers FeatureHub. Two System Config
+settings allow it:
+
+[cols="1,3"]
+|===
+|Setting |Allows mapping to
+
+|`scim.mapping.allow-superuser`
+|the superuser group
+
+|`scim.mapping.allow-portfolio-admin`
+|any portfolio's administrator group, and any group whose members manage a portfolio's group members (they can add
+anyone to that portfolio's administrator group). While it is off, a group a directory group is mapped to can't be
+made a group member manager group.
+|===
+
+A setting can't be turned off while a mapping still needs it: remove those mappings first.
+
+A superuser is an administrator of every portfolio. Someone who is a superuser only through a directory group
+(including someone whose superuser membership an admin removed while a directory group still gave it) is an
+administrator of the portfolios only through it too: when the identity provider takes them out of that directory
+group, they stop being an administrator of every portfolio. If an admin had made them an administrator of a portfolio
+by hand before a directory group made them a superuser, they stay one of that portfolio, unless an admin later removed
+their superuser membership by hand while the directory group still gave it: then that portfolio follows the directory
+group too. Make them an administrator of it by hand again afterwards if they should keep it.
+
 == What FeatureHub supports
 
 * `/Users`: list, get, create (`POST`), replace (`PUT`), change (`PATCH`) and delete.
+* `/Groups`: the same. Members must be people SCIM manages. `PATCH` adds and removes members a few at a time, as
+  Entra ID and Okta send them (`add` and `remove` on `members`, or `remove` with
+  `members[value eq "..."]`), and answers `204` with the group's new `ETag`. `excludedAttributes=members` leaves
+  out the members, which identity providers ask for with large groups. Groups can be filtered on `displayName`
+  and `externalId`. One request may add, remove or set at most 10,000 members.
 * Filters: `eq` on `userName`, `externalId` and `displayName`, joined with `and` and `or`, such as
   `userName eq "alex@example.com"`. Other filters are refused with `400` (`invalidFilter`).
 * Paging with `startIndex` and `count`; at most 100 people are returned at a time.
@@ -129,7 +195,7 @@ SCIM never sees or changes service accounts, and no one can be given a service a
   being made is made again on the person as they are then, and is a `412` only if that keeps happening.
 * `/ServiceProviderConfig`, `/ResourceTypes` and `/Schemas`, which also need the token.
 
-Groups, bulk operations, sorting and changing passwords are not supported.
+Nested groups, bulk operations, sorting and changing passwords are not supported.
 
 A SCIM token may make 1200 requests a minute on each server (`scim.rate-limit.per-token-per-minute` in the server
 configuration); after that FeatureHub answers `429` with `Retry-After`, and identity providers try again.
