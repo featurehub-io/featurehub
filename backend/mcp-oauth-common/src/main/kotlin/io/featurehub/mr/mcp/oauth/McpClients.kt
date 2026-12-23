@@ -71,7 +71,8 @@ object McpRedirects {
       !ipv4Literal.matches(host)
   }
 
-  private val ipv4Literal = Regex("^[0-9]+(\\.[0-9]+){0,3}$")
+  // the forms a browser reads as an IPv4 address: decimal, octal or hex parts, one to four of them (127.1, 0x7f000001)
+  private val ipv4Literal = Regex("^(0x[0-9a-f]*|[0-9]+)(\\.(0x[0-9a-f]*|[0-9]+)){0,3}$")
 
   fun isLoopback(uri: URI) = uri.scheme.equals("http", ignoreCase = true) && uri.host?.lowercase() in loopbackHosts
 

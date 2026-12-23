@@ -80,6 +80,11 @@ class McpClientsSpec extends Specification {
       true        | 'https://kwong.localhost/cb'                 || null        | 'kwong.localhost'       | false
       false       | 'https://127.0.0.1/cb'                       || null        | '127.0.0.1'             | false
       false       | 'https://10.0.0.7/cb'                        || null        | '10.0.0.7'              | false
+      // the hex form a browser also reads as 127.0.0.1 (java.net.URI finds no host at all in dotted ones like 0x7f.0.0.1)
+      false       | 'https://0x7f000001/cb'                      || null        | '0x7f000001'            | false
+      false       | 'https://0X7F000001/cb'                      || null        | '0x7f000001'            | false
+      // a host name that only starts like one is verifiable
+      false       | 'https://0xcafe.example/cb'                  || '0xcafe.example' | '0xcafe.example'   | true
       false       | 'https://[::1]/cb'                           || null        | '[::1]'                 | false
   }
 
