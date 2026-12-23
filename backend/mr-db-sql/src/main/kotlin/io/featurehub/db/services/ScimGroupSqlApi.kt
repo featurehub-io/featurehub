@@ -15,6 +15,7 @@ import io.featurehub.db.api.ScimGroups
 import io.featurehub.db.api.ScimMemberChanges
 import io.featurehub.db.api.ScimQuery
 import io.featurehub.db.model.DbDirectoryGroup
+import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbDirectoryGroupMember
 import io.featurehub.db.model.DbScimGroupMapping
 import io.featurehub.db.model.query.QDbDirectoryGroup
@@ -347,12 +348,22 @@ open class ScimGroupSqlApi @Inject constructor(
     return trimmed
   }
 
+  /**
+   * The name each person is shown by in a group's members list, which should be the name `/Users` shows them by:
+   * their own name, or else their email.
+   */
+  protected open fun memberNames(people: Collection<DbPerson>): Map<UUID, String> =
+    people.associate { it.id to (it.name ?: it.email) }
+
   private fun toScim(groups: List<DbDirectoryGroup>, withMembers: Boolean): List<ScimGroup> {
-    val members = if (!withMembers || groups.isEmpty()) mapOf() else
-      QDbDirectoryGroupMember().directoryGroup.id.`in`(groups.map { it.id })
+    val members = if (!withMembers || groups.isEmpty()) mapOf() else {
+      val found = QDbDirectoryGroupMember().directoryGroup.id.`in`(groups.map { it.id })
         .person.fetch(QDbPerson.Alias.id, QDbPerson.Alias.name, QDbPerson.Alias.email)
         .findList()
-        .groupBy({ it.directoryGroup.id }, { ScimGroupMember(it.person.id, it.person.name ?: it.person.email) })
+      val names = memberNames(found.map { it.person }.distinctBy { it.id })
+      found.groupBy({ it.directoryGroup.id },
+        { ScimGroupMember(it.person.id, names[it.person.id] ?: it.person.name ?: it.person.email) })
+    }
 
     return groups.map { g ->
       ScimGroup(
