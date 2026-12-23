@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/widgets/features/feature-data-table/features_data_source.dart';
 import 'package:open_admin_app/widgets/features/feature_dashboard_constants.dart';
 import 'package:syncfusion_flutter_datagrid/datagrid.dart';

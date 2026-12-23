@@ -1,5 +1,5 @@
 import 'package:bloc_provider/bloc_provider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
@@ -38,7 +38,7 @@ void main() {
 
   final pages = <String, Widget Function()>{
     'registration': () => BlocProvider<RegisterBloc>(
-        creator: (_, __) => _FakeRegisterBloc(), child: const RegisterURLRoute('chago')),
+        creator: (_, _) => _FakeRegisterBloc(), child: const RegisterURLRoute('chago')),
     'setup': () => SetupPage1Widget(bloc: _FakeSetupBloc()),
   };
 

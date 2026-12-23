@@ -121,7 +121,7 @@ Covered: feature values of every type (boolean, string, number, JSON), retiring,
 UNLOCK and CHANGE_VALUE roles), archiving and restoring features, environments (create, rename, delete, reorder),
 shared strategies (create, use, rename, delete), groups and group permissions, service accounts and their
 permissions, API Keys, feature groups, feature filters, Integrations, setup progress, sign-in failures and signing
-out, personal access tokens (create, choose scopes, use, revoke, and that they can be read in dark mode), a page that is too old for the server asking to be reloaded, and what each role is offered in the UI and allowed by
+out, personal access tokens (create, choose scopes, use, revoke, and that they can be read in dark mode), a page that is too old for the server asking to be reloaded, a regular expression that could take too long to check being refused in a strategy (and an ordinary one saved), and what each role is offered in the UI and allowed by
 the server.
 
 Not covered here:

@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/common/fh_alert_dialog.dart';
 import 'package:open_admin_app/widgets/common/fh_delete_thing.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
 import 'package:open_admin_app/widgets/user/list/list_users_bloc.dart';
+import 'package:openapi_dart_common/openapi.dart';
 
 import 'admin_sa_access_key_display_widget.dart';
 
@@ -25,13 +26,12 @@ class AdminSAKeyResetDialogWidget extends StatelessWidget {
       isResetThing: true,
       deleteSelected: () async {
         try {
-          var token = await bloc.resetApiKey(person);
+          final reset = await bloc.resetApiKey(person);
 
           bloc.mrClient.addOverlay((context) => FHAlertDialog(
                 title: Text(l10n.adminSdkTokenReset),
-                content: SizedBox(
-                    height: 150,
-                    child: AdminSAKeyShowDialogWidget(token: token)),
+                content: AdminSAKeyShowDialogWidget(
+                    token: reset.token, expires: reset.whenTokenExpires),
                 actions: [
                   FHFlatButtonTransparent(
                     keepCase: true,
@@ -44,8 +44,12 @@ class AdminSAKeyResetDialogWidget extends StatelessWidget {
               ));
           bloc.mrClient.addSnackbar(Text(l10n.adminSdkTokenResetSnackbar));
         } catch (e) {
-          bloc.mrClient
-              .customError(messageTitle: l10n.unableToResetToken);
+          // the server says why it refused: tokens are turned off, or only a Super Admin may reset this account's
+          final reason = e is ApiException && e.code >= 400 && e.code < 500
+              ? e.message?.trim() ?? ''
+              : '';
+          bloc.mrClient.customError(
+              messageTitle: l10n.unableToResetToken, messageBody: reason);
         }
 
         return true;
@@ -55,11 +59,13 @@ class AdminSAKeyResetDialogWidget extends StatelessWidget {
 }
 
 class AdminSAKeyShowDialogWidget extends StatelessWidget {
-  const AdminSAKeyShowDialogWidget({super.key, required this.token});
+  const AdminSAKeyShowDialogWidget(
+      {super.key, required this.token, this.expires});
   final String token;
+  final DateTime? expires;
 
   @override
   Widget build(BuildContext context) {
-    return AdminAccessKeyDisplayWidget(token: token);
+    return AdminAccessKeyDisplayWidget(token: token, expires: expires);
   }
 }

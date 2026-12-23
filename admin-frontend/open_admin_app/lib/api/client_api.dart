@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:open_admin_app/maintenance/maintenance_info.dart';
 import 'package:dio/dio.dart';
 import 'package:bloc_provider/bloc_provider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:logging/logging.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/bearer_session.dart';

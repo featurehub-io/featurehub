@@ -1,7 +1,7 @@
 import 'package:open_admin_app/utils/browser/browser.dart' as browser;
 
 import 'package:bloc_provider/bloc_provider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 
 import 'package:mrapi/api.dart';

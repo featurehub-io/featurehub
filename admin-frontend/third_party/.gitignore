@@ -1,0 +1,4 @@
+# each package is resolved on its own when analysed (build/test.sh), so these are local only
+.dart_tool/
+build/
+pubspec.lock
