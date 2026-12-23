@@ -6,7 +6,7 @@ import 'dart:math' as math;
 
 import 'package:advanced_datatable/advanced_datatable_source.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 typedef GetWidgetCallBack = Widget Function();
 typedef GetFooterCallBack = Widget Function(
@@ -524,7 +524,7 @@ class PaginatedDataTableState extends State<AdvancedPaginatedDataTable> {
     var startPadding = 24.0;
     if (_selectedRowCount == 0 && widget.header != null) {
       headerWidgets.add(Expanded(child: widget.header!));
-      if (widget.header is ButtonBar) {
+      if (widget.header is OverflowBar) {
         // We adjust the padding when a button bar is present, because the
         // ButtonBar introduces 2 pixels of outside padding, plus 2 pixels
         // around each button on each side, and the button itself will have 8

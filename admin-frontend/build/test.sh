@@ -19,6 +19,11 @@ done
 (cd app_mr_layer && flutter pub get)
 (cd releases_api && flutter pub get)
 
+# the copies of third-party packages the app depends on by path (third_party/README.md) are checked too
+for pkg in third_party/*/; do
+  (cd "$pkg" && flutter pub get && flutter analyze --no-fatal-infos --no-fatal-warnings)
+done
+
 cd open_admin_app
 flutter pub get
 

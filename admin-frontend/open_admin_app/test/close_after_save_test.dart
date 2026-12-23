@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_admin_app/api/admin_ui_level.dart';
 import 'package:open_admin_app/widgets/admin-ui-reload/close_after_save.dart';
@@ -13,7 +13,7 @@ void main() {
 
   setUp(() {
     check = AdminUiLevelCheck(
-        level: 1, read: (_) => null, write: (_, __) {}, reload: () {});
+        level: 1, read: (_) => null, write: (_, _) {}, reload: () {});
     told = [];
   });
 
