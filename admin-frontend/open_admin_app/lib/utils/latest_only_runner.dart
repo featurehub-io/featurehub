@@ -12,8 +12,7 @@ class LatestOnlyRunner<T> {
   Future<void>? _running;
 
   LatestOnlyRunner(this._task,
-      {required void Function(Object error, StackTrace stackTrace) onError})
-      : _onError = onError;
+      {required this._onError});
 
   /// is there a newer value waiting to run? a task can use this to skip work the next run will redo
   bool get hasPending => _hasPending;
@@ -54,8 +53,7 @@ class KeyedLatestOnlyRunner<K, T> {
   final _runners = <K, LatestOnlyRunner<T>>{};
 
   KeyedLatestOnlyRunner(this._task,
-      {required void Function(Object error, StackTrace stackTrace) onError})
-      : _onError = onError;
+      {required this._onError});
 
   /// is there a newer value for [key] waiting to run?
   bool hasPending(K key) => _runners[key]?.hasPending ?? false;
