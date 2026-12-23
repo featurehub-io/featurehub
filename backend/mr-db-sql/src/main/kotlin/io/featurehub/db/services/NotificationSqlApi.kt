@@ -119,8 +119,15 @@ open class NotificationSqlApi @Inject constructor(
 
   private data class Audiences(val superadmin: Boolean, val adminPortfolios: List<UUID>)
 
-  /** the admin groups the person is in, of this organisation only: a person can belong to several */
+  /**
+   * the admin groups the person is in, of this organisation only: a person can belong to several. An admin service
+   * account is in none as far as notifications go, even when it is in an admin group: the notices about it go to the
+   * people who look after it, and it would otherwise read those about every other account in its portfolio
+   */
   private fun audiencesOf(personId: UUID): Audiences {
+    if (QDbPerson().id.eq(personId).personType.eq(PersonType.SERVICEACCOUNT).exists()) {
+      return Audiences(false, emptyList())
+    }
     val orgId = conversions.organizationId()
     val superadmin = QDbGroup().whenArchived.isNull.adminGroup.isTrue.owningPortfolio.isNull
       .owningOrganization.id.eq(orgId).groupMembers.person.id.eq(personId).exists()
@@ -235,7 +242,7 @@ open class NotificationSqlApi @Inject constructor(
   /**
    * Who is told about a token: its owner, or for an admin service account the superadmins, and the admins of its
    * portfolio when all of its groups are in that one portfolio (they are the people who may rotate it). The account
-   * itself never reads notifications.
+   * itself never reads notifications, even from an admin group it is in (see [audiencesOf]).
    */
   private fun recipients(token: DbPersonalAccessToken): List<Recipient> {
     val owner = token.person
