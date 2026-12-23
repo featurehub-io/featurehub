@@ -24,6 +24,12 @@ interface InternalGroupSqlApi {
   fun superuserGroup(orgId: UUID): DbGroup?
 
   /**
+   * After an admin takes people out of the superuser group by hand: those of [personIds] a directory group still makes
+   * superusers now hold their portfolio admin groups through it, so the rows go when the directory group stops
+   */
+  fun superuserOnlyFromDirectory(organisationId: UUID, personIds: Collection<UUID>)
+
+  /**
    * This returns an anemic list of groups that is populated ONLY by the "adminGroup" field and the
    * "owningPortfolio.id" (which might be null on a superuser group)
    */

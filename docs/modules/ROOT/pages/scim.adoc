@@ -140,6 +140,10 @@ They are in the group while either holds. So:
 * when an admin adds someone a directory group already puts in the group, they stay in it if they later leave the
   directory group.
 
+Saving a person or a group counts as adding everyone the save lists. If an admin opened a person or group before the
+identity provider took someone out of a group, and then saves it, the save puts them back, and this time as added by
+an admin, so it outlives the identity provider. Reload a person or group before saving it while SCIM is on.
+
 Deleting someone through SCIM takes them out of every directory group as well as every FeatureHub group.
 
 === Administrator groups
@@ -162,6 +166,12 @@ made a group member manager group.
 |===
 
 A setting can't be turned off while a mapping still needs it: remove those mappings first.
+
+A superuser is an administrator of every portfolio. Someone who is a superuser only through a directory group
+(including someone whose superuser membership an admin removed while a directory group still gave it) is an
+administrator of the portfolios only through it too: when the identity provider takes them out of that directory
+group, they stop being an administrator of every portfolio. If an admin had made them an administrator of a portfolio
+by hand before a directory group made them a superuser, they stay one of that portfolio.
 
 == What FeatureHub supports
 

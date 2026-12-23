@@ -508,11 +508,13 @@ open class PersonSqlApi @Inject constructor(
 
     if (superuserChanges != null) {
       // still a superuser through a directory group: they keep the portfolio admin groups that go with it
-      superuserChanges.removedSuperusers.removeIf { personId ->
+      val stillSuperusers = superuserChanges.removedSuperusers.filter { personId ->
         internalGroupSqlApi.superuserGroup(superuserChanges.organization)?.let { group ->
           QDbGroupMember().person.id.eq(personId).group.id.eq(group.id).exists()
         } ?: false
       }
+      superuserChanges.removedSuperusers.removeAll(stillSuperusers.toSet())
+      internalGroupSqlApi.superuserOnlyFromDirectory(superuserChanges.organization.id, stillSuperusers)
       internalGroupSqlApi.updateSuperusersFromPortfolioGroups(superuserChanges)
     }
   }

@@ -548,6 +548,48 @@ class ScimGroupSpec extends Base2Spec {
       inGroup(orm, portfolioAdmin.id)
   }
 
+  def "someone a directory group made a superuser isn't left an admin of a portfolio made meanwhile once it stops"() {
+    given: "a directory group makes orm a superuser, and then a portfolio is made"
+      setSwitches(true, false)
+      def orm = person('orm')
+      def directory = groups.create('omu superusers', null, [orm] as Set)
+      groups.setMappings(directory.id, [superuserGroup.id] as Set, superuser)
+      def later = portfolioSqlApi.createPortfolio(new CreatePortfolio().name("always wonder ${ranName()}"), Opts.empty(), superuser)
+      def laterAdmin = adminGroupOf(later.id) ?: dbGroup(groupSqlApi.createGroup(later.id,
+        new CreateGroup().name('always wonder admins').admin(true), superPerson).id)
+      assert inGroup(orm, laterAdmin.id)
+    when: "they leave the directory group"
+      groups.patch(directory.id, 'omu superusers', null, new ScimMemberChanges([] as Set, [] as Set, [] as Set), null)
+    then: "they are an admin of neither portfolio"
+      !inGroup(orm, superuserGroup.id)
+      !inGroup(orm, portfolioAdmin.id)
+      !inGroup(orm, laterAdmin.id)
+    cleanup: "nothing of orm's is left for other specs, whatever was committed"
+      forget(orm)
+  }
+
+  def "a superuser by hand who is left one only by a directory group loses the portfolios when it stops: #how"() {
+    given: "orm is a superuser by hand, so an admin of every portfolio, and a directory group makes them one too"
+      setSwitches(true, false)
+      def orm = person('orm')
+      groupSqlApi.addPersonsToGroup(superuserGroup.id, [orm], superuser, Opts.empty())
+      def directory = groups.create('omu superusers', null, [orm] as Set)
+      groups.setMappings(directory.id, [superuserGroup.id] as Set, superuser)
+    and: "an admin takes them out of the superuser group by hand, leaving it to the directory group"
+      removeSuperuserByHand(how, orm)
+      assert inGroup(orm, superuserGroup.id)
+      assert inGroup(orm, portfolioAdmin.id)
+    when: "they leave the directory group"
+      groups.patch(directory.id, 'omu superusers', null, new ScimMemberChanges([] as Set, [] as Set, [] as Set), null)
+    then: "they are no longer a superuser, nor an admin of the portfolio"
+      !inGroup(orm, superuserGroup.id)
+      !inGroup(orm, portfolioAdmin.id)
+    cleanup: "nothing of orm's is left for other specs, whatever was committed"
+      forget(orm)
+    where:
+      how << ['removing them from it', 'saving the group without them', 'saving the person without it']
+  }
+
   def "a portfolio admin group a directory group gives is kept when its member stops being a superuser by hand: #how"() {
     given: "ling is a superuser by hand, and a directory group also makes them a portfolio admin"
       setSwitches(false, true)
@@ -563,6 +605,13 @@ class ScimGroupSpec extends Base2Spec {
       !manual(ling, portfolioAdmin.id)
     where:
       how << ['removing them from it', 'saving the group without them', 'saving the person without it']
+  }
+
+  /** some paths commit part way, so a rollback alone could leave [p] a superuser of the shared organisation */
+  void forget(UUID p) {
+    db.find(DbDirectoryGroupMember).where().eq('person.id', p).delete()
+    db.find(DbGroupMember).where().eq('person.id', p).delete()
+    db.currentTransaction()?.commitAndContinue()
   }
 
   void removeSuperuserByHand(String how, UUID p) {

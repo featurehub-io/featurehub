@@ -228,14 +228,39 @@ open class GroupSqlApi @Inject constructor(
 
   @Transactional
   private fun copySuperusersToPortfolioGroup(dbGroup: DbGroup) {
-    superuserGroupMembers(dbGroup.owningPortfolio!!.organization)
+    val organization = dbGroup.owningPortfolio!!.organization
+    // someone who is a superuser only through a directory group is admin here only through it too, so the row goes
+    // when the directory group stops making them a superuser
+    val fromDirectory = superuserGroup(organization)?.let { superuserGroup ->
+      QDbGroupMember().select(QDbGroupMember.Alias.person.id).group.id.eq(superuserGroup.id).manual.isFalse
+        .findList().map { it.person.id }.toSet()
+    } ?: setOf()
+    superuserGroupMembers(organization)
       .forEach { p: DbPerson ->
         if (!QDbGroupMember().person.id.eq(p.id).group.id.eq(dbGroup.id)
             .exists()
         ) {
-          DbGroupMember(DbGroupMemberKey(p.id, dbGroup.id)).save()
+          val member = DbGroupMember(DbGroupMemberKey(p.id, dbGroup.id))
+          member.isManual = !fromDirectory.contains(p.id)
+          member.save()
         }
       }
+  }
+
+  override fun superuserOnlyFromDirectory(organisationId: UUID, personIds: Collection<UUID>) {
+    if (personIds.isEmpty()) return
+    val superuserGroup = superuserGroup(organisationId) ?: return
+    val fromDirectory = QDbGroupMember().select(QDbGroupMember.Alias.person.id)
+      .group.id.eq(superuserGroup.id).person.id.`in`(personIds.toSet()).manual.isFalse
+      .findList().map { it.person.id }
+    if (fromDirectory.isEmpty()) return
+    // the portfolio admin rows that came with being a superuser by hand now come with the directory group instead.
+    // Removing a superuser by hand always took all of them away, so none of them outlives the identity provider
+    val adminGroups = QDbGroup().select(QDbGroup.Alias.id).adminGroup.isTrue.whenArchived.isNull
+      .owningPortfolio.organization.id.eq(organisationId).findList().map { it.id }
+    if (adminGroups.isEmpty()) return
+    QDbGroupMember().person.id.`in`(fromDirectory).group.id.`in`(adminGroups).manual.isTrue.asUpdate()
+      .set("manual", false).update()
   }
 
   override fun addPersonsToGroup(
@@ -484,6 +509,8 @@ open class GroupSqlApi @Inject constructor(
     }
   }
 
+  // one transaction, so a failed recompute leaves the membership as it was rather than removed with nothing put back
+  @Transactional
   override fun deletePersonFromGroup(groupId: UUID, personId: UUID, opts: Opts): Group? {
     val person = convertUtils.byPerson(personId) ?: return null
     val member =
@@ -499,17 +526,22 @@ open class GroupSqlApi @Inject constructor(
     ) {
       return null
     }
+    // the lock a SCIM recompute of them takes, before any of their memberships
+    ScimMembership.lockForHandRemoval(listOf(person.id), ScimMembership.organisationOf(group))
     deleteMember(member)
 
     // a directory group may still put them in it through SCIM: removing someone by hand clears only that part
     ScimMembership.reapply(listOf(person.id), ScimMembership.organisationOf(group), this)
 
     // they actually got removed from the superusers group, so lets update the portfolios
-    if (group.isAdminGroup && group.owningPortfolio == null &&
-      !QDbGroupMember().person.id.eq(person.id).group.id.eq(group.id).exists()) {
-      val sc = SuperuserChanges(group.owningOrganization)
-      sc.removedSuperusers.add(person.id)
-      updateSuperusersFromPortfolioGroups(sc)
+    if (group.isAdminGroup && group.owningPortfolio == null) {
+      if (!QDbGroupMember().person.id.eq(person.id).group.id.eq(group.id).exists()) {
+        val sc = SuperuserChanges(group.owningOrganization)
+        sc.removedSuperusers.add(person.id)
+        updateSuperusersFromPortfolioGroups(sc)
+      } else {
+        superuserOnlyFromDirectory(group.owningOrganization.id, listOf(person.id))
+      }
     }
 
     return convertUtils.toGroup(group, opts)!!
@@ -992,6 +1024,7 @@ open class GroupSqlApi @Inject constructor(
       val stillIn = QDbGroupMember().select(QDbGroupMember.Alias.person.id).group.id.eq(group.id)
         .person.id.`in`(removedPerson).findList().map { it.person.id }.toSet()
       removedPerson.removeAll(stillIn)
+      if (isSuperuserGroup) superuserOnlyFromDirectory(group.owningOrganization.id, stillIn)
     }
 
     internalAddGroupMembers(group, addedPeople.toList(), false,personModifiyingUserGroup)
