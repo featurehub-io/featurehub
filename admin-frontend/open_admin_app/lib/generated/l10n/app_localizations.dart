@@ -4175,12 +4175,6 @@ abstract class AppLocalizations {
   /// **'Close menu'**
   String get closeMenu;
 
-  /// Accessible name and tooltip of the button that loads the features table again from the server
-  ///
-  /// In en, this message translates to:
-  /// **'Refresh'**
-  String get refreshFeatures;
-
   /// Accessible name and tooltip of the button that clears a search field
   ///
   /// In en, this message translates to:

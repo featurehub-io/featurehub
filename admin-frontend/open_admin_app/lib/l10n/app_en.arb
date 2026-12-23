@@ -2249,8 +2249,6 @@
   "@openMenu": {"description": "Accessible name and tooltip of the button that opens the side menu"},
   "closeMenu": "Close menu",
   "@closeMenu": {"description": "Accessible name and tooltip of the button that closes the side menu"},
-  "refreshFeatures": "Refresh",
-  "@refreshFeatures": {"description": "Accessible name and tooltip of the button that loads the features table again from the server"},
   "clearSearch": "Clear search",
   "@clearSearch": {"description": "Accessible name and tooltip of the button that clears a search field"},
   "removePercentage": "Remove percentage",

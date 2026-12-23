@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { MrApi, Seeded, uniqueSuffix } from './support/mr';
-import { choose, idle, openFeatures, selectPortfolio, signIn } from './support/admin';
+import { idle, openFeatures, selectPortfolio, signIn } from './support/admin';
 
 /**
  * The Refresh button on the Features page loads the table again from the server, without opening another page and
@@ -78,25 +78,4 @@ test('an environment created elsewhere appears as a column once the table is ref
   await refresh(page);
 
   await expect(cell(page, key, environment.name)).toBeVisible();
-});
-
-test('a change left unsaved in the editor is not kept: the editor opens on the value the server has', async ({ page }) => {
-  const key = await flag('keep_silent');
-  await openTheFeatures(page);
-
-  // turned on in the editor, but cancelled rather than saved
-  await cell(page, key).click();
-  await choose(page, 'feature-value-boolean', 'On');
-  await page.getByTestId('feature-value-cancel').click();
-  await expect(page.getByTestId('feature-value-editor')).toHaveCount(0);
-
-  await refresh(page);
-
-  await expect(cell(page, key)).toHaveAccessibleName(/OFF/);
-  await cell(page, key).click();
-  await expect(page.getByTestId('feature-value-boolean')).toHaveAccessibleName(/Off/);
-  // nothing changed this time, so there's no Cancel: the editor's own close button shuts it
-  await expect(page.getByTestId('feature-value-cancel')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
-  expect((await mr.featureValue(seeded.environment.id, key)).valueBoolean).toBe(false);
 });

@@ -2336,9 +2336,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get closeMenu => 'Close menu';
 
   @override
-  String get refreshFeatures => 'Refresh';
-
-  @override
   String get clearSearch => 'Clear search';
 
   @override

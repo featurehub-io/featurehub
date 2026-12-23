@@ -388,7 +388,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
           builder: (context, snapshot) {
             final refreshing = snapshot.data == true;
             return IconButton(
-              tooltip: l10n.refreshFeatures,
+              tooltip: l10n.refresh,
               onPressed: refreshing ? null : widget.bloc.refresh,
               icon: refreshing
                   ? const SizedBox(

@@ -165,9 +165,15 @@ class PerApplicationFeaturesBloc
   }
 
   Future<void> updateHiddenEnvironments() async {
+    final selection = _applicationSelection;
+    final request = ++_shownRequested;
     HiddenEnvironments envs =
         await _userStateServiceApi.getHiddenEnvironments(applicationId!);
+    if (selection != _applicationSelection || request < _shownAnswered) {
+      return; // another application was picked, or this was read before what is shown now
+    }
 
+    _shownAnswered = request;
     _hiddenEnvironmentSource.add(envs);
     _updateSelectedEnvironmentNames(envs);
   }
@@ -286,6 +292,7 @@ class PerApplicationFeaturesBloc
       return;
     }
 
+    _shownAnswered = ++_shownRequested; // whatever is still being read may be from before this save
     _shownEnvironmentsSource.add(envs.environmentIds);
     _hiddenEnvironmentSource.add(envs);
 
@@ -597,12 +604,18 @@ class PerApplicationFeaturesBloc
 
   void _applicationPicked() {
     _applicationSelection++;
-    _refreshing.add(false);
+    if (!_refreshing.isClosed) {
+      _refreshing.add(false);
+    }
   }
 
   // of the requests for the environments that overlap, one asked for earlier never replaces a later one's answer
   int _environmentsRequested = 0;
   int _environmentsAnswered = 0;
+
+  // the same for which environments are shown, where saving a choice counts as the latest request
+  int _shownRequested = 0;
+  int _shownAnswered = 0;
 
   // the environments shown, as the latest refresh read them
   HiddenEnvironments? _refreshedEnvironments;
@@ -622,18 +635,18 @@ class PerApplicationFeaturesBloc
 
     _refreshing.add(true);
     final selection = _applicationSelection;
-    final shownBefore = _hiddenEnvironmentSource.valueOrNull;
     try {
       await fetchEnvironmentsAvailableToApp();
+      final request = ++_shownRequested;
       final envs = await _userStateServiceApi.getHiddenEnvironments(appId);
       if (selection != _applicationSelection) {
         return; // an application was picked meanwhile, and is loading its own
       }
-      final shownNow = _hiddenEnvironmentSource.valueOrNull;
-      if (shownNow != null && !identical(shownNow, shownBefore)) {
+      if (request < _shownAnswered) {
         // others were chosen meanwhile, and may have been saved after these were read
-        _updateSelectedEnvironmentNames(shownNow);
+        _updateSelectedEnvironmentNames(_hiddenEnvironmentSource.value!);
       } else {
+        _shownAnswered = request;
         _refreshedEnvironments = envs;
         _hiddenEnvironmentSource.add(envs);
         _updateSelectedEnvironmentNames(envs);

@@ -2243,9 +2243,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get closeMenu => '关闭菜单';
 
   @override
-  String get refreshFeatures => '刷新';
-
-  @override
   String get clearSearch => '清除搜索';
 
   @override

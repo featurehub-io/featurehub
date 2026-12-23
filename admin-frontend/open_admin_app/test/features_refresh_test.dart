@@ -739,6 +739,83 @@ void main() {
     expect(bloc.portfolioStrategy('strategy-$portfolio')?.name, 'fwend');
   });
 
+  test(
+      'environments chosen before the page has read which are shown aren\'t replaced by the old ones',
+      () async {
+    server.held.add(_Server.shown);
+    client.streamValley.appId.add(_pastry);
+    await pumpEventQueue();
+
+    await bloc.updateShownEnvironments(['isaan']);
+    await pumpEventQueue();
+    // read before the save
+    server.of(_Server.shown).single.answer(server.shownIn(_pastry));
+    await pumpEventQueue();
+
+    expect(bloc.selectedEnvironmentNamesByUser, ['isaan']);
+    expect(server.of(_Server.features).last.param('environmentIds'),
+        ['$_pastry-isaan']);
+  });
+
+  test(
+      'a refresh keeps the environments it read when the page\'s own earlier read of them comes last',
+      () async {
+    server.held.add(_Server.shown);
+    client.streamValley.appId.add(_pastry);
+    await pumpEventQueue();
+    final refreshed = bloc.refresh();
+    await pumpEventQueue();
+    final [first, latest] = server.of(_Server.shown);
+    final before = server.shownIn(_pastry);
+    // chosen in another tab
+    server.shownIds[_pastry] = ['$_pastry-kohn-kaen'];
+
+    latest.answer(server.shownIn(_pastry));
+    await refreshed;
+    first.answer(before);
+    await pumpEventQueue();
+
+    expect(bloc.selectedEnvironmentNamesByUser, ['kohn-kaen']);
+    expect(server.of(_Server.features).last.param('environmentIds'),
+        ['$_pastry-kohn-kaen']);
+  });
+
+  test(
+      'a refresh shows the environments it read when the page\'s own earlier read of them comes first',
+      () async {
+    server.held.add(_Server.shown);
+    client.streamValley.appId.add(_pastry);
+    await pumpEventQueue();
+    final refreshed = bloc.refresh();
+    await pumpEventQueue();
+    final [first, latest] = server.of(_Server.shown);
+
+    first.answer(server.shownIn(_pastry));
+    await pumpEventQueue();
+    server.shownIds[_pastry] = ['$_pastry-kohn-kaen'];
+    latest.answer(server.shownIn(_pastry));
+    await refreshed;
+    await pumpEventQueue();
+
+    expect(bloc.selectedEnvironmentNamesByUser, ['kohn-kaen']);
+    expect(server.of(_Server.features).last.param('environmentIds'),
+        ['$_pastry-kohn-kaen']);
+  });
+
+  test('leaving the page while the portfolio\'s applications load is no error',
+      () async {
+    await open(_pastry);
+    server.held.add(_Server.strategies);
+    final loaded = bloc.addApplicationsToStream('portfolio-kwong');
+    await pumpEventQueue();
+
+    bloc.dispose();
+    // the application that was showing is no longer one of them
+    server.requests.last.answer([]);
+
+    await expectLater(loaded, completes);
+  });
+
   testWidgets(
       'an application with no environments has the refresh button, which shows the table once one is created elsewhere',
       (tester) async {
@@ -775,11 +852,11 @@ void main() {
     expect(find.text(l10n.noEnvironmentsForApp), findsOneWidget);
 
     server.environmentNames[_pastry] = ['isaan'];
-    await tester.tap(find.byTooltip(l10n.refreshFeatures));
+    await tester.tap(find.byTooltip(l10n.refresh));
     await settle();
 
     expect(find.text(l10n.noEnvironmentsForApp), findsNothing);
     expect(find.text(l10n.noFeaturesToDisplay), findsOneWidget);
-    expect(find.byTooltip(l10n.refreshFeatures), findsOneWidget);
+    expect(find.byTooltip(l10n.refresh), findsOneWidget);
   });
 }
