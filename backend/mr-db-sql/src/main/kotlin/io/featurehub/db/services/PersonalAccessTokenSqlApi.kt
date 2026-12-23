@@ -279,6 +279,8 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
       .pagination(PaginationResult().total(byPerson.size).page(page).pageSize(pageSize))
   }
 
+  /** in one transaction with resolving its notifications, so a token is never left revoked with them open */
+  @Transactional
   override fun revoke(personId: UUID, tokenId: UUID, whoRevoked: UUID?): Boolean {
     val token = QDbPersonalAccessToken().id.eq(tokenId).person.id.eq(personId)
       .organization.id.eq(conversions.organizationId()).findOne() ?: return false
@@ -288,22 +290,36 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
         .set("whenRevoked", clock.instant())
         .set("whoRevoked", whoRevoked)
         .update()
+      NotificationSqlApi.resolveTokenNotifications(listOf(tokenId), clock.instant())
       log.info("personal access token: {} ({}) of {} revoked by {}", tokenId, token.name, personId, whoRevoked)
     }
 
     return true
   }
 
+  override fun now(): Instant = clock.instant()
+
+  /**
+   * In one transaction with resolving the notifications about the tokens it revokes, so none is left revoked with them
+   * open. Only those tokens' notifications: one about a token that had already expired stays, as nothing replaced it.
+   */
+  @Transactional
   override fun revokeAll(personId: UUID, whoRevoked: UUID?): Int {
     // only the active ones: an expired token keeps its history as it was
     val now = clock.instant()
-    val count = QDbPersonalAccessToken().person.id.eq(personId).organization.id.eq(conversions.organizationId())
-      .whenRevoked.isNull.whenExpires.gt(now).asUpdate()
-      .set("whenRevoked", now)
-      .set("whoRevoked", whoRevoked)
-      .update()
+    val ids = QDbPersonalAccessToken().select(QDbPersonalAccessToken.Alias.id)
+      .person.id.eq(personId).organization.id.eq(conversions.organizationId())
+      .whenRevoked.isNull.whenExpires.gt(now).forUpdate().findIds<UUID>()
+
+    val count = ids.chunked(MAX_DELETE_BATCH).sumOf { batch ->
+      QDbPersonalAccessToken().id.`in`(batch).whenRevoked.isNull.asUpdate()
+        .set("whenRevoked", now)
+        .set("whoRevoked", whoRevoked)
+        .update()
+    }
 
     if (count > 0) {
+      NotificationSqlApi.resolveTokenNotifications(ids, now)
       log.info("personal access token: all {} active tokens of {} revoked by {}", count, personId, whoRevoked)
     }
 

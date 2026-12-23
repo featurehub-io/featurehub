@@ -137,6 +137,8 @@ class DbArchiveStrategy @Inject constructor(private val cacheSource: CacheSource
     QDbPersonalAccessToken().person.id.eq(person.id).whenRevoked.isNull.whenExpires.gt(now).asUpdate()
       .set("whenRevoked", now)
       .update()
+    // nobody needs telling about an archived person's tokens any more, expired ones included
+    NotificationSqlApi.resolveTokenNotificationsOf(person.id, now)
   }
 
   @Transactional
