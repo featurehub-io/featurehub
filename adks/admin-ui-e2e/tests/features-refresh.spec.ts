@@ -4,8 +4,7 @@ import { idle, openFeatures, selectPortfolio, signIn } from './support/admin';
 
 /**
  * The Refresh button on the Features page loads the table again from the server, without opening another page and
- * coming back: values changed, features added and environments created elsewhere (here, through the MR API) appear,
- * and nothing left unsaved on the page is kept.
+ * coming back: values changed, features added and environments created elsewhere (here, through the MR API) appear.
  */
 
 let mr: MrApi;
