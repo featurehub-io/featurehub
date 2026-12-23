@@ -351,6 +351,13 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   '^foo(a|[ab])+$', '^(\\d|[0-9a-f])+$', '^([a-c]|b)+$', '(?i)^(K|kwong)+$',
                   // matching work the probes can't see, as it reads no characters
                   '(?:){1000000000}', '(?:){1001}', 'a{0,5000}',
+                  // counts inside counts multiply, and a group that can match nothing is repeated without reading
+                  '^(?:(?:(?:){1000}){1000}){1000}$', '(?:(?:(?:(?:){1000}){1000}){1000}){1000}', '((?:a){100}){100}',
+                  '(?:){2}', '(a?|b?)*x',
+                  // with (?s) a dot matches a new line; and in Python it matches \r anyway
+                  '(?s)^(.|\\n)*x$', '^(?s:.|\\n)+x$', '^(?:.|\\r)*x$',
+                  // a back reference to a group that isn't there is an octal character in JavaScript and Python
+                  '^(?:a|\\141)+$', '\\1ling', '(a)\\10',
                   // comments mode can hide what is repeated, so it is refused
                   '(?x)^(\\x41+#\n)+$', '(?x)^(\\x41+#)\n)+$', '(?ix)^ling$', '(?x:orm)',
                   // something repeated that nothing ends before the group starts again
@@ -379,7 +386,9 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   // what can't be backtracked into
                   '(?>a+)+$', '(a++)+$', '^[a-z]++(-[a-z]++)*$',
                   // counts that can vary are fine when what must follow ends them
-                  '^([a-z]{2,3}-)+$', '^(\\d{1,3}\\.){3}\\d{1,3}$', '(ab?)+$', '(?:GET|POST)(?:,(?:GET|POST))*']
+                  '^([a-z]{2,3}-)+$', '^(\\d{1,3}\\.){3}\\d{1,3}$', '(ab?)+$', '(?:GET|POST)(?:,(?:GET|POST))*',
+                  // counts inside counts that multiply to no more than the limit, and a back reference to a group
+                  '((?:ab){10}){10}', '^(ling)-\\1$']
   }
 
   def "dates and date-times are checked too, as they match regular expressions as strings"() {
