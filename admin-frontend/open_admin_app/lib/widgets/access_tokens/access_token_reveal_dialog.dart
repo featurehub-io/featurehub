@@ -32,7 +32,8 @@ class AccessTokenRevealDialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            AdminAccessKeyDisplayWidget(token: token.token),
+            AdminAccessKeyDisplayWidget(
+                token: token.token, expires: token.whenExpires),
             const SizedBox(height: 16.0),
             Text(l10n.accessTokenBaseUrl,
                 style: Theme.of(context).textTheme.titleSmall),

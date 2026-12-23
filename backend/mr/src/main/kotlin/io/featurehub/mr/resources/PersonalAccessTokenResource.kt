@@ -16,6 +16,8 @@ import io.featurehub.mr.model.PersonAccessTokensResult
 import io.featurehub.mr.model.PersonalAccessToken
 import io.featurehub.mr.model.PersonalAccessTokenAvailability
 import io.featurehub.mr.model.PersonalAccessTokenScopeInfo
+import io.featurehub.mr.model.Person
+import io.featurehub.mr.model.PersonType
 import jakarta.inject.Inject
 import jakarta.ws.rs.BadRequestException
 import jakarta.ws.rs.ForbiddenException
@@ -24,12 +26,16 @@ import jakarta.ws.rs.WebApplicationException
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
 import jakarta.ws.rs.core.SecurityContext
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 import java.time.ZoneOffset
 import java.util.*
 
 /**
  * Personal access tokens. Listing is an ordinary read, so a token may list tokens; creating and revoking need an
- * interactive session (the operations are marked SessionOnly, and this checks again).
+ * interactive session (the operations are marked SessionOnly, and this checks again). Superadmins may see and revoke
+ * anyone's tokens; an admin may see, create and revoke those of an admin service account they may manage (see
+ * [PersonManagementRules.mayManageTokensOf]).
  */
 class PersonalAccessTokenResource @Inject constructor(
   private val authManager: AuthManagerService,
@@ -39,7 +45,10 @@ class PersonalAccessTokenResource @Inject constructor(
   companion object {
     const val DEFAULT_PAGE_SIZE = 20
     const val MAX_PAGE_SIZE = 100
+    private val log: Logger = LoggerFactory.getLogger(PersonalAccessTokenResource::class.java)
   }
+
+  private val rules = PersonManagementRules(authManager, personApi)
 
   override fun listOwnAccessTokens(
     holder: PersonalAccessTokenServiceDelegate.ListOwnAccessTokensHolder,
@@ -57,23 +66,59 @@ class PersonalAccessTokenResource @Inject constructor(
     securityContext: SecurityContext
   ): CreatedPersonalAccessToken {
     requireSession(securityContext)
+    val scopes = requireScopes(createPersonalAccessToken)
 
-    // the model starts with an empty list, but a client sending "scopes": null replaces it
-    val scopes: List<String>? = createPersonalAccessToken.scopes
-    if (scopes == null) {
-      throw WebApplicationException(
-        Response.status(Response.Status.BAD_REQUEST).type(MediaType.TEXT_PLAIN_TYPE)
-          .entity("scopes is required: a list of scope names, such as [\"read\"]").build()
-      )
-    }
-
-    val created = try {
+    return creating {
       personalAccessTokenApi.create(
         authManager.who(securityContext),
         createPersonalAccessToken.name,
         scopes,
         createPersonalAccessToken.expiresAt?.toInstant()
       )
+    }
+  }
+
+  override fun createPersonAccessToken(
+    personId: UUID,
+    createPersonalAccessToken: CreatePersonalAccessToken,
+    securityContext: SecurityContext
+  ): CreatedPersonalAccessToken {
+    requireSession(securityContext)
+    val person = requireMayManageTokens(personId, securityContext)
+    // a person makes their own tokens: no one else may make one that acts as them
+    if (person.personType != PersonType.SERVICEACCOUNT) {
+      throw ForbiddenException("only an admin service account's tokens can be created by someone else")
+    }
+    val scopes = requireScopes(createPersonalAccessToken)
+
+    val created = creating {
+      personalAccessTokenApi.createForAdminServiceAccount(
+        personId,
+        createPersonalAccessToken.name,
+        scopes,
+        createPersonalAccessToken.expiresAt?.toInstant()
+      )
+    }
+    // the token isn't the creating admin's own, so record who made it
+    log.info(
+      "personal access token: {} created {} for admin service account {}", authManager.who(securityContext),
+      created.id, personId
+    )
+    return created
+  }
+
+  private fun requireScopes(createPersonalAccessToken: CreatePersonalAccessToken): List<String> {
+    // the model starts with an empty list, but a client sending "scopes": null replaces it
+    return createPersonalAccessToken.scopes ?: throw WebApplicationException(
+      Response.status(Response.Status.BAD_REQUEST).type(MediaType.TEXT_PLAIN_TYPE)
+        .entity("scopes is required: a list of scope names, such as [\"read\"]").build()
+    )
+  }
+
+  /** the refusals of creating a token, as the responses the API documents */
+  private fun creating(create: () -> CreatedPersonalAccessToken): CreatedPersonalAccessToken {
+    return try {
+      create()
     } catch (e: PersonalAccessTokenApi.InvalidNameException) {
       throw failure(Response.Status.BAD_REQUEST, e)
     } catch (e: PersonalAccessTokenApi.InvalidExpiryException) {
@@ -93,8 +138,6 @@ class PersonalAccessTokenResource @Inject constructor(
     } catch (e: PersonalAccessTokenApi.ScopeNotAllowedException) {
       throw failure(Response.Status.FORBIDDEN, e)
     }
-
-    return created
   }
 
   override fun revokeOwnAccessToken(tokenId: UUID, securityContext: SecurityContext) {
@@ -111,16 +154,15 @@ class PersonalAccessTokenResource @Inject constructor(
     holder: PersonalAccessTokenServiceDelegate.ListPersonAccessTokensHolder,
     securityContext: SecurityContext
   ): List<PersonalAccessToken> {
-    requireSuperadmin(securityContext)
     checkExpiryQuery(holder.expiresWithinDays, holder.includeExpired)
-    requirePerson(personId)
+    requireMayManageTokens(personId, securityContext)
 
     return personalAccessTokenApi.list(personId, holder.expiresWithinDays, holder.includeExpired == true)
   }
 
   override fun revokePersonAccessToken(personId: UUID, tokenId: UUID, securityContext: SecurityContext) {
     requireSession(securityContext)
-    requireSuperadmin(securityContext)
+    requireMayManageTokens(personId, securityContext)
 
     if (!personalAccessTokenApi.revoke(personId, tokenId, authManager.who(securityContext))) {
       throw NotFoundException()
@@ -129,8 +171,7 @@ class PersonalAccessTokenResource @Inject constructor(
 
   override fun revokeAllPersonAccessTokens(personId: UUID, securityContext: SecurityContext) {
     requireSession(securityContext)
-    requireSuperadmin(securityContext)
-    requirePerson(personId)
+    requireMayManageTokens(personId, securityContext)
 
     personalAccessTokenApi.revokeAll(personId, authManager.who(securityContext))
   }
@@ -200,8 +241,22 @@ class PersonalAccessTokenResource @Inject constructor(
     }
   }
 
-  private fun requirePerson(personId: UUID) {
-    personApi[personId, Opts.empty()] ?: throw NotFoundException()
+  /**
+   * The person whose tokens these are, if the caller may see and change them: anyone's for a superadmin, and an admin
+   * service account's for an admin who may manage it. Anyone else gets a 403 whether or not the person exists.
+   */
+  private fun requireMayManageTokens(personId: UUID, securityContext: SecurityContext): Person {
+    val caller = authManager.from(securityContext)
+    val person = personApi[personId, Opts.empty()]
+    if (authManager.isOrgAdmin(caller)) {
+      return person ?: throw NotFoundException()
+    }
+
+    if (person == null || person.personType != PersonType.SERVICEACCOUNT || !rules.mayManageTokensOf(caller, personId)) {
+      throw ForbiddenException("you may only see or change the tokens of admin service accounts you manage")
+    }
+
+    return person
   }
 
   private fun checkExpiryQuery(expiresWithinDays: Int?, includeExpired: Boolean?) {
