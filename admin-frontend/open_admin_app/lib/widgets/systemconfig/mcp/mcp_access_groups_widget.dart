@@ -27,10 +27,14 @@ class _McpAccessGroupsState extends State<McpAccessGroupsWidget> {
 
   McpAccessGroupsController get controller => _controller!;
 
+  /// whether this state made the controller, so it is this state's to dispose
+  bool _ownsController = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_controller == null) {
+      _ownsController = widget.controller == null;
       final made = widget.controller ?? _fromBloc();
       _controller = made..addListener(_update);
       made.load();
@@ -49,6 +53,7 @@ class _McpAccessGroupsState extends State<McpAccessGroupsWidget> {
   @override
   void dispose() {
     _controller?.removeListener(_update);
+    if (_ownsController) _controller?.dispose();
     super.dispose();
   }
 

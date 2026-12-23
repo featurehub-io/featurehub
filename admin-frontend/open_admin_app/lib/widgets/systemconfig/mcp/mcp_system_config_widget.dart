@@ -9,8 +9,9 @@ import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_access_groups_widget
 import 'package:open_admin_app/widgets/systemconfig/system_config_mixin.dart';
 import 'package:open_admin_app/widgets/systemconfig/system_config_text_field.dart';
 
-/// an ISO-8601 duration of days, hours and minutes, as the server accepts them (P1D, PT8H, PT30M, P1DT12H)
-final _duration = RegExp(r'^P(\d+D)?(T(\d+H)?(\d+M)?)?$');
+/// an ISO-8601 duration of days, hours, minutes and seconds, as the server reads them (Java's Duration.parse: P1D,
+/// PT8H, PT30M, P1DT12H, PT300S, PT1.5S); the server checks how long it may be
+final _duration = RegExp(r'^P(\d+D)?(T(\d+H)?(\d+M)?(\d+([.,]\d{1,9})?S)?)?$');
 
 /// whether [value] is a duration the MCP settings accept
 bool mcpDurationValid(String? value) {
@@ -18,11 +19,14 @@ bool mcpDurationValid(String? value) {
   return v.length > 1 && v != 'PT' && _duration.hasMatch(v) && !v.endsWith('T');
 }
 
-/// the allowed-clients setting as the server keeps it: one entry per line, blank lines left out
+/// the allowed-clients setting as the server keeps it: one entry per line, blank lines left out. A host name is
+/// lowercased, as the server only accepts it so and host names don't depend on case; a metadata document's URL is
+/// kept as it is, as its path may
 List<String> mcpAllowedClients(String text) => text
     .split(RegExp(r'[\n,]'))
     .map((e) => e.trim())
     .where((e) => e.isNotEmpty)
+    .map((e) => e.toLowerCase().startsWith('https://') ? e : e.toLowerCase())
     .toList();
 
 /// The allowed-clients value to save from [text]: [current] itself when the list is the same, as a setting only

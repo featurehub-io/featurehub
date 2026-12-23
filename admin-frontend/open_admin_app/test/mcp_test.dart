@@ -330,10 +330,10 @@ void main() {
 
   group('settings', () {
     test('durations the server accepts', () {
-      for (final ok in ['P1D', 'PT8H', 'PT30M', 'P1DT12H', 'p30d', ' PT5M ']) {
+      for (final ok in ['P1D', 'PT8H', 'PT30M', 'P1DT12H', 'p30d', ' PT5M ', 'PT300S', 'PT90S', 'PT1.5S', 'P1DT1H1M1S']) {
         expect(mcpDurationValid(ok), isTrue, reason: ok);
       }
-      for (final bad in ['', 'P', 'PT', 'P1DT', '1D', 'P1W', 'PT1.5H', 'tofu', null]) {
+      for (final bad in ['', 'P', 'PT', 'P1DT', '1D', 'P1W', 'PT1.5H', 'PT1.S', 'PT5S1M', 'tofu', null]) {
         expect(mcpDurationValid(bad), isFalse, reason: '$bad');
       }
     });
@@ -342,6 +342,11 @@ void main() {
       expect(mcpAllowedClients('claude.ai\n\n  chatgpt.com , https://kwongpastry.example/client.json\n'),
           ['claude.ai', 'chatgpt.com', 'https://kwongpastry.example/client.json']);
       expect(mcpAllowedClients('  \n'), isEmpty);
+    });
+
+    test('allowed host names are lowercased, as the server only accepts them so, but a metadata URL is kept', () {
+      expect(mcpAllowedClients('Claude.ai\nChatGPT.com\nhttps://KwongPastry.example/Client.json'),
+          ['claude.ai', 'chatgpt.com', 'https://KwongPastry.example/Client.json']);
     });
 
     test('allowed assistants that are unchanged keep their value, so saving them sends nothing', () {
@@ -397,6 +402,13 @@ void main() {
           ['Isaan: Juad', 'Isaan: Tofu', 'Khon Kaen: Uni']);
       expect(controller.unchosen.map((g) => g.groupId), ['g-tofu', 'g-uni']);
       expect(controller.changed, isFalse);
+    });
+
+    test('a load that finishes after the page has gone, taking its controller with it, does nothing', () async {
+      final loading = controller.load();
+      controller.dispose();
+      await loading;
+      expect(controller.loaded, isTrue);
     });
 
     test("the organisation's superusers group can be chosen, though it is in no portfolio",

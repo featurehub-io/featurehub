@@ -32,6 +32,20 @@ class McpAccessGroupsController extends ChangeNotifier {
 
   McpAccessGroupsController(this.mcpApi, this.portfolioApi, {this.superusers});
 
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  /// a load or save can finish after the page has gone, and its controller with it
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   Future<void> load() async {
     try {
       final saved = mcpApi.getMcpAccessGroups();
