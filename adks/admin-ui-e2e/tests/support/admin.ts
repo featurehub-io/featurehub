@@ -1,5 +1,28 @@
-import { expect, Locator, Page } from '@playwright/test';
+import { BrowserContext, expect, Locator, Page } from '@playwright/test';
 import { superuser } from './mr';
+
+/**
+ * Lets the pages of [context] use the clipboard, for a test that clicks a copy button and then reads what it copied
+ * with navigator.clipboard.readText(). Call it before the page is opened.
+ *
+ * A browser offers navigator.clipboard only on a secure page (https, or localhost), and the Admin UI copies only
+ * through it. Where the tests reach the Admin UI over plain http on another host (http://mr-server:8085 in the e2e
+ * build's docker network) there is none, so such a page is given a stand-in that keeps what is written to it, as the
+ * real one does for an install served over https. On a secure page, the browser's own clipboard is used.
+ */
+export async function useClipboard(context: BrowserContext) {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await context.addInitScript(() => {
+    if (window.isSecureContext || navigator.clipboard) return;
+    let copied = '';
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text: string) => { copied = text; },
+        readText: async () => copied,
+      },
+    });
+  });
+}
 
 /**
  * Types [text] into a Flutter text field. The element Playwright finds mirrors the field: Flutter moves its own input

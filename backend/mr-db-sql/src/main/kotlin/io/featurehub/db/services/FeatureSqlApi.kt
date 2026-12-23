@@ -99,6 +99,18 @@ class FeatureSqlApi @Inject constructor(
         updatingLock = true
       )
     } else if (person.hasChangeValueRole() || person.hasLockRole() || person.hasUnlockRole()) {
+      // the first value of a feature in an environment is checked as every later one is: only boolean features have
+      // one made for them, so for the others this is the first time their strategies are seen
+      val valueType = QDbApplicationFeature().select(QDbApplicationFeature.Alias.valueType)
+        .key.eq(key).parentApplication.environments.id.eq(eid).findOne()?.valueType
+      rolloutStrategyValidator.validateStrategies(
+        valueType,
+        featureValue.rolloutStrategies ?: listOf(),
+        featureValue.rolloutStrategyInstances ?: listOf(),
+        null,
+        listOf()
+      ).hasFailedValidation()
+
       updateFeatureApi.onlyCreateFeatureValueForEnvironment(eid, key, featureValue, person)
     } else {
       log.info(

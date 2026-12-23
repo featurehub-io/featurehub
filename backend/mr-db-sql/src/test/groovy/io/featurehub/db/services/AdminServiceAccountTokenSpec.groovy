@@ -335,4 +335,65 @@ class AdminServiceAccountTokenSpec extends Base2Spec {
       api.findActive(created.token, null) != null
       api.findActiveLegacy(created.token, null) == null
   }
+
+  def "an admin may give an admin service account a token with the scopes and expiry they choose, even in no group"() {
+    given:
+      def account = adminServiceAccount("Fiona")
+      def expires = now.plus(Duration.ofDays(90))
+    when:
+      def created = api.createForAdminServiceAccount(account.id, "isaan pipeline", ['read', 'features'], expires)
+      def found = api.findActive(created.token, null)
+    then:
+      AccessTokenFormat.INSTANCE.isWellFormed(created.token, AccessTokenKind.PERSONAL)
+      found.person.id.id == account.id
+      found.scopes == ['read', 'features'] as Set
+      found.whenExpires == expires
+      !found.ownerInAnyGroup
+      created.legacy == false
+  }
+
+  def "a token an admin gives an admin service account lasts a month unless they say otherwise"() {
+    given:
+      def account = adminServiceAccount("Tofu")
+    when:
+      def created = api.createForAdminServiceAccount(account.id, "keep silent", ['read'], null)
+    then:
+      created.whenExpires.toInstant() == now.plus(Duration.ofDays(30))
+  }
+
+  def "a token made for an admin service account is still held to the token rules"() {
+    given:
+      def account = adminServiceAccount("Juad")
+    when:
+      api.createForAdminServiceAccount(account.id, "always wonder", scopes, expires == null ? null : now.plus(expires))
+    then:
+      thrown(refusal)
+    where:
+      scopes            | expires               | refusal
+      ['read', 'juad']  | null                  | PersonalAccessTokenApi.UnknownScopeException
+      ['read']          | Duration.ofDays(400)  | PersonalAccessTokenApi.InvalidExpiryException
+      ['read']          | Duration.ofDays(-1)   | PersonalAccessTokenApi.InvalidExpiryException
+  }
+
+  def "a token made for an admin service account can't be one for a person"() {
+    when:
+      api.createForAdminServiceAccount(superuser, "lingling", ['read'], null)
+    then:
+      thrown(PersonalAccessTokenApi.NoGroupsException)
+      tokensOf(superuser).isEmpty()
+  }
+
+  def "a listed token says whether it is a moved one"() {
+    given:
+      def account = adminServiceAccount("Char-siu")
+      // moved first: a token moved after this one was made would come from a reset, which replaces it
+      login(account, legacyToken(), now)
+      api.migrateAdminServiceAccountLogins()
+      def created = api.createForAdminServiceAccount(account.id, "omu&co")
+    when:
+      def listed = api.list(account.id, null, false)
+    then:
+      listed.find { it.id == created.id }.legacy == false
+      listed.find { it.name == 'Migrated token' }.legacy == true
+  }
 }

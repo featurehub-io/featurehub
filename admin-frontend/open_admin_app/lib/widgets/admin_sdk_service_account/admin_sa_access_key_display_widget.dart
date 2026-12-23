@@ -1,15 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/common/copy_to_clipboard_html.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
 class AdminAccessKeyDisplayWidget extends StatelessWidget {
-  const AdminAccessKeyDisplayWidget({super.key, required this.token});
+  const AdminAccessKeyDisplayWidget(
+      {super.key, required this.token, this.expires});
 
   final String token;
+
+  /// when the token expires, if it does
+  final DateTime? expires;
 
   @override
   Widget build(BuildContext context) {
     return Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Padding(
@@ -35,6 +42,13 @@ class AdminAccessKeyDisplayWidget extends StatelessWidget {
             text: token,
             caption: ' ${AppLocalizations.of(context)!.copyAccessToken}',
           ),
+          if (expires != null)
+            FHTestId('access-token-expires',
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 8.0),
+                  child: Text(AppLocalizations.of(context)!.accessTokenExpiresOn(
+                      DateFormat.yMMMd().format(expires!.toLocal()))),
+                )),
           const SizedBox(height: 8.0),
           Text(
             AppLocalizations.of(context)!.accessTokenSecurityNote,

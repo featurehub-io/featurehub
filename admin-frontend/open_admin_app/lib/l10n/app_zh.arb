@@ -623,6 +623,7 @@
   "strategyAttrMissingValue": "请为此规则提供一个值",
   "strategyConditionNeverMatches": "永远不会匹配",
   "strategyAttrConditionalNeverMatches": "此条件永远不会匹配这种类型的值，因此该规则不会生效。请选择其他条件。",
+  "strategyAttrValUnsafeRegex": "此正则表达式在 FeatureHub 用于检查的 (Java) 语法中无效，或可能需要很长时间才能完成检查，这会拖慢所有使用该功能的应用（例如 (a+)+ 这样的重复分组，或 (a|aa)+ 这样的选择分支）。请简化它，并保持在 1000 个字符以内。",
   "strategySavedInvalid": "此策略保存时包含的规则已不再有效（见下文）。在修复这些规则之前，无法更新此策略。",
   "strategyInvalidCantUpdate": "此策略包含一条永远无法匹配的规则（条件永远无法匹配其值类型，或使用了 IPv6 地址）。在修复该规则之前，无法更新此策略。",
   "strategyAttrMissingConditional": "请为此规则选择匹配条件",
@@ -807,5 +808,12 @@
   "noOrganizationAccessTokens": "没有可显示的有效访问令牌。",
   "previousPage": "上一页",
   "nextPage": "下一页",
-  "pageOf": "第 {page} 页，共 {pages} 页"
+  "pageOf": "第 {page} 页，共 {pages} 页",
+  "legacyToken": "旧版",
+  "legacyTokenTooltip": "从 1.12 版本之前该账户的令牌迁移而来，将在升级一年后过期：请创建新令牌，将使用此令牌的地方切换过去，然后撤销它。",
+  "legacyTokenNotice": "此账户仍有一个 1.12 版本之前的令牌，将于 {date} 过期。请创建新令牌，将使用旧令牌的地方切换过去，然后撤销旧令牌。",
+  "noAccessTokensForAccount": "此账户没有有效的访问令牌。",
+  "adminSaTokensSuperAdminOnly": "只有超级管理员才能管理不属于任何群组、或属于您未管理的产品组合群组的管理服务账户的令牌。",
+  "adminSaNeedsGroup": "请将账户加入至少一个群组。只有超级管理员才能创建不属于任何群组的管理服务账户。",
+  "accessTokenExpiresOn": "此令牌将于 {date} 过期。"
 }

@@ -65,6 +65,23 @@ interface PersonalAccessTokenApi {
     throw UnsupportedOperationException("admin service account tokens are not supported here")
 
   /**
+   * Creates a token for the admin service account [personId], on behalf of an admin who may manage it: the token rules
+   * of [create] (scopes, expiry, name), except that the account may be in no group yet, as with
+   * [createForAdminServiceAccount]. Refused with [NoGroupsException] if [personId] isn't an active admin service account.
+   *
+   * @param expiresAt defaults to a month from now, and may be at most a year from now
+   */
+  @Throws(
+    InvalidExpiryException::class, InvalidNameException::class, NameInUseException::class,
+    TooManyTokensException::class, NoGroupsException::class, TokensDisabledException::class,
+    UnknownScopeException::class, ScopeNotAllowedException::class
+  )
+  fun createForAdminServiceAccount(
+    personId: UUID, name: String, scopes: Collection<String>, expiresAt: Instant?
+  ): CreatedPersonalAccessToken =
+    throw UnsupportedOperationException("admin service account tokens are not supported here")
+
+  /**
    * A person's tokens in the current organisation, soonest to expire first.
    *
    * @param expiresWithinDays only active tokens that expire within this many days

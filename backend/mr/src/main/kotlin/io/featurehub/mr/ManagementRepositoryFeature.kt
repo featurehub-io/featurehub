@@ -12,6 +12,7 @@ import io.featurehub.encryption.WebhookEncryptionFeature
 import io.featurehub.lifecycle.WebBaggageSource
 import io.featurehub.messaging.InternalDeliveryFeature
 import io.featurehub.mr.api.*
+import io.featurehub.web.security.saml.SamlRequestStore
 import io.featurehub.mr.resources.FeatureFilterResource
 import io.featurehub.mr.auth.*
 import io.featurehub.mr.events.EventingFeature
@@ -109,6 +110,9 @@ class ManagementRepositoryFeature : Feature {
         bind(PortfolioUtilsImpl::class.java).to(PortfolioUtils::class.java).`in`(Singleton::class.java)
         bind(AuthManager::class.java).to(AuthManagerService::class.java).`in`(Singleton::class.java)
         bind(TokenAuthenticator::class.java).to(TokenAuthenticator::class.java).`in`(Singleton::class.java)
+        // above the in-memory store SAML binds, so every MR shares the SAML requests and used assertions
+        bind(DatabaseSamlRequestStore::class.java).to(SamlRequestStore::class.java).`in`(Singleton::class.java)
+          .ranked(10)
         bind(PersonalAccessTokenResource::class.java).to(PersonalAccessTokenServiceDelegate::class.java).`in`(
           Singleton::class.java
         )
