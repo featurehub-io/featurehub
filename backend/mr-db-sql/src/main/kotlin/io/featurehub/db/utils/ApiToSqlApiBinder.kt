@@ -11,6 +11,7 @@ import io.featurehub.db.api.FeatureHistoryApi
 import io.featurehub.db.api.GroupApi
 import io.featurehub.db.api.OrganizationApi
 import io.featurehub.db.api.PersonApi
+import io.featurehub.db.api.McpSessionApi
 import io.featurehub.db.api.PersonalAccessTokenApi
 import io.featurehub.db.api.PortfolioApi
 import io.featurehub.db.api.PortfolioRolloutStrategyApi
@@ -46,6 +47,7 @@ import io.featurehub.db.services.InternalPersonApi
 import io.featurehub.db.services.InternalServiceAccountApi
 import io.featurehub.db.services.OrganizationSqlApi
 import io.featurehub.db.services.PersonSqlApi
+import io.featurehub.db.services.McpSessionSqlApi
 import io.featurehub.db.services.PersonalAccessTokenSqlApi
 import io.featurehub.db.services.ScimTokenSqlApi
 import io.featurehub.db.services.ScimUserSqlApi
@@ -126,6 +128,7 @@ class ApiToSqlApiBinder : Feature {
         bind(PersonalAccessTokenSqlApi::class.java).to(PersonalAccessTokenApi::class.java).`in`(Singleton::class.java)
         bind(ScimTokenSqlApi::class.java).to(ScimTokenApi::class.java).`in`(Singleton::class.java)
         bind(ScimUserSqlApi::class.java).to(ScimUserApi::class.java).`in`(Singleton::class.java)
+        bind(McpSessionSqlApi::class.java).to(McpSessionApi::class.java).`in`(Singleton::class.java)
         bind(SamlReplaySqlApi::class.java).to(SamlReplayApi::class.java).`in`(Singleton::class.java)
         bind(NotificationSqlApi::class.java).to(NotificationApi::class.java).`in`(Singleton::class.java)
       }

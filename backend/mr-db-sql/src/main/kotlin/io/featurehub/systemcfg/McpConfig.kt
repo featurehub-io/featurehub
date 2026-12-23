@@ -1,0 +1,219 @@
+package io.featurehub.systemcfg
+
+import com.fasterxml.jackson.core.type.TypeReference
+import io.featurehub.db.api.McpAccessMode
+import io.featurehub.db.api.McpClientPolicy
+import io.featurehub.db.api.McpPolicy
+import io.featurehub.db.api.McpProductionWrites
+import io.featurehub.db.api.McpSessionApi
+import io.featurehub.db.services.SystemConfigChange
+import io.featurehub.jersey.config.CacheJsonMapper
+import io.featurehub.mr.model.UpdatedSystemConfig
+import jakarta.inject.Inject
+import org.glassfish.hk2.api.IterableProvider
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
+import java.net.URI
+import java.time.Duration
+import java.time.format.DateTimeParseException
+import java.util.UUID
+
+/**
+ * An organisation's settings for AI assistants connecting through MCP. Only superusers change System Config. Nobody
+ * may connect until `mcp.access` is set, and MCP may not write to production environments until
+ * `mcp.production-writes` allows it.
+ */
+class McpConfig @Inject constructor(
+  // none where MCP isn't served
+  private val sessionApis: IterableProvider<McpSessionApi>
+) : KnownSystemConfigSource {
+  override fun presaveUpdateCheck(changes: List<UpdatedSystemConfig>, orgId: UUID): String? {
+    for (change in changes) {
+      val value = change.value
+      val problem = when (change.key) {
+        cfg_access -> enumProblem(cfg_access, value, McpAccessMode.entries)
+        cfg_client_policy -> enumProblem(cfg_client_policy, value, McpClientPolicy.entries)
+        cfg_production_writes -> enumProblem(cfg_production_writes, value, McpProductionWrites.entries)
+        cfg_max_session_ttl -> durationProblem(cfg_max_session_ttl, value, Duration.ofMinutes(5),
+          McpPolicy.LONGEST_SESSION_TTL)
+        cfg_access_token_ttl -> durationProblem(cfg_access_token_ttl, value, McpPolicy.SHORTEST_ACCESS_TOKEN_TTL,
+          McpPolicy.LONGEST_ACCESS_TOKEN_TTL)
+        cfg_allowed_clients -> allowedClientsProblem(value)
+        else -> null
+      }
+      if (problem != null) return problem
+    }
+
+    return null
+  }
+
+  override fun configUpdateCheck(changes: Map<String, SystemConfigChange>, orgId: UUID) {
+    if (changes.keys.none { it.startsWith(prefix) }) return
+
+    sessionApis.forEach { api ->
+      api.forgetPolicy()
+      // a lower limit applies to sessions already running; a higher one only to new ones
+      if (changes.containsKey(cfg_max_session_ttl)) {
+        api.applyMaxSessionTtl(orgId, api.policy(orgId).maxSessionTtl)
+      }
+    }
+  }
+
+  companion object {
+    private val log: Logger = LoggerFactory.getLogger(McpConfig::class.java)
+
+    const val prefix = "mcp."
+    const val cfg_access = "mcp.access"
+    const val cfg_max_session_ttl = "mcp.session.max-ttl"
+    const val cfg_access_token_ttl = "mcp.access-token.ttl"
+    const val cfg_client_policy = "mcp.client-policy"
+    const val cfg_allowed_clients = "mcp.allowed-clients"
+    const val cfg_production_writes = "mcp.production-writes"
+
+    private val stringListRef = object : TypeReference<List<String>>() {}
+
+    private fun <T : Enum<T>> enumProblem(key: String, value: Any?, values: List<T>): String? {
+      if (value == null) return null
+      return if (value is String && values.any { it.name == value }) null
+        else "$key must be one of ${values.joinToString(", ") { it.name }}"
+    }
+
+    private fun durationProblem(key: String, value: Any?, shortest: Duration, longest: Duration): String? {
+      if (value == null) return null
+      val duration = (value as? String)?.let { parseDuration(it) }
+        ?: return "$key must be an ISO-8601 duration, such as P1D or PT30M"
+      if (duration < shortest || duration > longest) {
+        return "$key must be from $shortest to $longest"
+      }
+      return null
+    }
+
+    fun parseDuration(value: String): Duration? = try {
+      Duration.parse(value.trim())
+    } catch (e: DateTimeParseException) {
+      null
+    }
+
+    /**
+     * An allowed client is something a client can't choose for itself: the https URL of its metadata document
+     * (matched exactly), or an https redirect host, with a port only if it isn't 443. Never a client's name.
+     */
+    fun allowedClientProblem(entry: String): String? {
+      if (entry.startsWith("https://")) {
+        val uri = try {
+          URI(entry)
+        } catch (e: Exception) {
+          return "`$entry` is not a URL"
+        }
+        if (uri.host.isNullOrEmpty() || uri.userInfo != null || uri.fragment != null) {
+          return "`$entry` must be an https URL with a host and no user or fragment"
+        }
+        if (uri.path.isNullOrEmpty() || uri.path == "/") {
+          return "`$entry` must be a client metadata document URL, with a path; for a redirect host give the host alone"
+        }
+        return null
+      }
+
+      if (entry.contains("://")) {
+        return "`$entry` must be an https metadata URL or a host name"
+      }
+
+      return if (hostPattern.matches(entry)) null
+        else "`$entry` must be a host name such as claude.ai (with :port only if it isn't 443), no wildcards"
+    }
+
+    private val hostPattern =
+      Regex("^(?=.{1,253}(:\\d{1,5})?$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+(:\\d{1,5})?$")
+
+    private fun allowedClientsProblem(value: Any?): String? {
+      if (value == null) return null
+      if (value !is List<*> || value.any { it !is String }) return "$cfg_allowed_clients must be a list"
+      for (entry in value) {
+        allowedClientProblem(entry as String)?.let { return "$cfg_allowed_clients: $it" }
+      }
+      return null
+    }
+
+    /**
+     * The policy from the stored (JSON) values, keyed by setting. Anything that can't be read falls back to the
+     * safest value: no access, the default lifetimes, the allowlist with nothing on it, and no production writes.
+     */
+    @JvmStatic
+    fun policyFrom(stored: Map<String, String?>): McpPolicy {
+      fun text(key: String): String? = stored[key]?.let {
+        try {
+          // a stored JSON null can't be read either: only a setting that isn't stored at all takes its default
+          CacheJsonMapper.mapper.readValue(it, String::class.java)
+            ?: throw IllegalArgumentException("it is null")
+        } catch (e: Exception) {
+          log.warn("mcp: the stored {} can't be read, so its safest value applies: {}", key, e.message)
+          ""
+        }
+      }
+
+      fun <T : Enum<T>> enum(key: String, values: List<T>, default: T, unreadable: T): T {
+        val value = text(key) ?: return default
+        return values.firstOrNull { it.name == value } ?: unreadable
+      }
+
+      fun duration(key: String, default: Duration, longest: Duration): Duration {
+        val value = text(key) ?: return default
+        return parseDuration(value)?.takeIf { !it.isNegative && !it.isZero }?.coerceAtMost(longest) ?: default
+      }
+
+      val allowed = stored[cfg_allowed_clients]?.let {
+        try {
+          CacheJsonMapper.mapper.readValue(it, stringListRef).filter { entry -> allowedClientProblem(entry) == null }
+        } catch (e: Exception) {
+          log.warn("mcp: the stored {} can't be read, so no client is allowed by it: {}", cfg_allowed_clients, e.message)
+          listOf()
+        }
+      } ?: listOf()
+
+      return McpPolicy(
+        access = enum(cfg_access, McpAccessMode.entries, McpAccessMode.NONE, McpAccessMode.NONE),
+        maxSessionTtl = duration(cfg_max_session_ttl, McpPolicy.DEFAULT_MAX_SESSION_TTL, McpPolicy.LONGEST_SESSION_TTL),
+        accessTokenTtl = duration(cfg_access_token_ttl, McpPolicy.DEFAULT_ACCESS_TOKEN_TTL,
+          McpPolicy.LONGEST_ACCESS_TOKEN_TTL),
+        clientPolicy = enum(cfg_client_policy, McpClientPolicy.entries, McpClientPolicy.ANY, McpClientPolicy.ALLOWLIST),
+        allowedClients = allowed.toSet(),
+        productionWrites = enum(cfg_production_writes, McpProductionWrites.entries, McpProductionWrites.DENY,
+          McpProductionWrites.DENY),
+      )
+    }
+
+    private val stringRef = KnownSystemConfigSource.stringRef
+
+    val config = listOf(
+      ValidSystemConfig(cfg_access,
+        "Who may connect an AI assistant (such as Claude or ChatGPT) to FeatureHub through MCP: NONE, EVERYONE, or " +
+          "GROUPS (members of the groups chosen in the MCP access settings). Someone in no group can never connect.",
+        false, stringRef, true, McpAccessMode.NONE.name),
+      ValidSystemConfig(cfg_max_session_ttl,
+        "How long an AI assistant stays connected before the person must log in again, as an ISO-8601 duration. " +
+          "At most P30D. Lowering it shortens connections already made.",
+        false, stringRef, true, "P1D"),
+      ValidSystemConfig(cfg_access_token_ttl,
+        "How long each MCP access token lasts before the assistant refreshes it, from PT5M to PT24H.",
+        false, stringRef, true, "PT30M"),
+      ValidSystemConfig(cfg_client_policy,
+        "ANY: any AI assistant may be connected. ALLOWLIST: only those in mcp.allowed-clients.",
+        false, stringRef, true, McpClientPolicy.ANY.name),
+      ValidSystemConfig(cfg_allowed_clients,
+        "With mcp.client-policy ALLOWLIST, the assistants that may connect: the https URL of a client's metadata " +
+          "document, or an https redirect host such as claude.ai. Client names aren't accepted, as anyone can choose one.",
+        false, stringListRef, true, listOf<String>()),
+      ValidSystemConfig(cfg_production_writes,
+        "What an AI assistant may change in an environment marked production: DENY (the default), CONFIRM (ask the " +
+          "person each time; assistants that can't ask are denied) or ALLOW.",
+        false, stringRef, true, McpProductionWrites.DENY.name),
+    )
+  }
+
+  override val name: String
+    get() = "mcp"
+  override val knownConfig: List<ValidSystemConfig>
+    get() = config
+  override val readOnlyConfg: List<ReadOnlySystemConfig>
+    get() = listOf()
+}

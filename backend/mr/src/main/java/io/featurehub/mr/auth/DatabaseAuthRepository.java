@@ -2,6 +2,8 @@ package io.featurehub.mr.auth;
 
 import io.featurehub.db.api.ActivePersonalAccessToken;
 import io.featurehub.db.api.DBLoginSession;
+import io.featurehub.db.api.McpSessionApi;
+import io.featurehub.db.api.McpSessionCheck;
 import io.featurehub.db.api.PersonalAccessTokenApi;
 import io.featurehub.db.api.tokens.AccessTokenKind;
 import io.featurehub.db.api.SessionApi;
@@ -12,16 +14,32 @@ import org.apache.commons.lang3.RandomStringUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.UUID;
+
 import java.time.Instant;
 
 public class DatabaseAuthRepository implements AuthenticationRepository {
   private final SessionApi sessionApi;
   private final PersonalAccessTokenApi personalAccessTokenApi;
+  private final McpSessionApi mcpSessionApi;
 
   @Inject
-  public DatabaseAuthRepository(SessionApi sessionApi, PersonalAccessTokenApi personalAccessTokenApi) {
+  public DatabaseAuthRepository(SessionApi sessionApi, PersonalAccessTokenApi personalAccessTokenApi,
+                                McpSessionApi mcpSessionApi) {
     this.sessionApi = sessionApi;
     this.personalAccessTokenApi = personalAccessTokenApi;
+    this.mcpSessionApi = mcpSessionApi;
+  }
+
+  @Override
+  public @NotNull McpSessionCheck checkMcpSession(@NotNull String token, @Nullable String ipAddress) {
+    return mcpSessionApi.check(token, ipAddress);
+  }
+
+  @Override
+  public @NotNull McpSessionCheck checkMcpSession(@NotNull String token, @Nullable String ipAddress,
+                                                 @Nullable UUID organisationId) {
+    return mcpSessionApi.check(token, ipAddress, organisationId);
   }
 
   @Override

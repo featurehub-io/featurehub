@@ -143,6 +143,7 @@
                 <file>${project.basedir}/groups.yaml</file>
                 <file>${project.basedir}/personal-access-tokens.yaml</file>
                 <file>${project.basedir}/scim-admin.yaml</file>
+                <file>${project.basedir}/mcp.yaml</file>
                 <file>${project.basedir}/notifications.yaml</file>
               </files>
               <finalYaml>${project.basedir}/final.yaml</finalYaml>
