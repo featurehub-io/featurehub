@@ -580,6 +580,96 @@ void main() {
     expect(bloc.selectedEnvironmentNamesByUser, ['tofu']);
   });
 
+  test('environments asked for before a refresh\'s don\'t replace them',
+      () async {
+    await open(_pastry);
+    server.held.add(_Server.environments);
+    client.streamValley.appId.add(_pastry); // picked again
+    await pumpEventQueue();
+    final old = server.of(_Server.environments).single;
+    final oldEnvironments = server.environmentsOf(_pastry);
+
+    server.held.clear();
+    server.environmentNames[_pastry]!.add('juad');
+    await bloc.refresh();
+    old.answer(oldEnvironments);
+    await pumpEventQueue();
+
+    expect(tables.last.availableEnvironments.map((e) => e.name),
+        ['isaan', 'kohn-kaen', 'juad']);
+    expect(bloc.selectedEnvironmentNamesByUser, ['isaan', 'kohn-kaen', 'juad']);
+  });
+
+  test(
+      'environments that arrive while a refresh waits for newer ones are shown until those come',
+      () async {
+    await open(_pastry);
+    server.held.add(_Server.environments);
+    client.streamValley.appId.add(_chago);
+    await pumpEventQueue();
+    final refreshed = bloc.refresh();
+    await pumpEventQueue();
+    final [picked, refresh] = server.of(_Server.environments);
+
+    picked.answer(server.environmentsOf(_chago));
+    await pumpEventQueue();
+    expect(tables.last.availableEnvironments.map((e) => e.name), ['tofu']);
+
+    server.environmentNames[_chago]!.add('uni');
+    refresh.answer(server.environmentsOf(_chago));
+    await refreshed;
+    await pumpEventQueue();
+    expect(
+        tables.last.availableEnvironments.map((e) => e.name), ['tofu', 'uni']);
+  });
+
+  test(
+      'an application picked while another refreshes can be refreshed itself, until its own refresh ends',
+      () async {
+    await open(_pastry);
+    server.held.add(_Server.features);
+    final pastry = bloc.refresh();
+    await pumpEventQueue();
+    expect(bloc.refreshing, isTrue);
+    server.held.clear();
+
+    client.streamValley.appId.add(_chago);
+    await pumpEventQueue();
+    expect(bloc.refreshing, isFalse);
+
+    server.requests.removeWhere((r) => r.appId == _chago);
+    server.held.add(_Server.features);
+    final chago = bloc.refresh();
+    await pumpEventQueue();
+    final [left, showing] = server.of(_Server.features);
+    expect(showing.appId, _chago);
+
+    left.answer(server.featuresOf(_pastry));
+    await pastry;
+    expect(bloc.refreshing, isTrue);
+
+    showing.answer(server.featuresOf(_chago));
+    await chago;
+    expect(bloc.refreshing, isFalse);
+  });
+
+  test(
+      'a refresh whose table load fails after a newer one was shown shows no error',
+      () async {
+    await open(_pastry);
+    server.held.add(_Server.features);
+    final refreshed = bloc.refresh();
+    await pumpEventQueue();
+    server.held.clear();
+
+    await bloc.getApplicationFeatureValuesData(_pastry, 'fiona', [], 5, 0);
+    server.of(_Server.features).first.fail();
+    await refreshed;
+
+    expect(client.errors, isEmpty);
+    expect(bloc.searchFieldTerm, 'fiona');
+  });
+
   for (final kind in [_Server.environments, _Server.shown, _Server.features]) {
     test('leaving the page while a refresh loads the $kind shows no error',
         () async {

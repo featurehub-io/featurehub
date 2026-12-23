@@ -188,10 +188,15 @@ class PerApplicationFeaturesBloc
 
   Future<void> fetchEnvironmentsAvailableToApp() async {
     final selection = _applicationSelection;
+    final request = ++_environmentsRequested;
     final envs = await _environmentServiceApi.findEnvironments(applicationId!);
     if (selection != _applicationSelection) {
       return; // an application was picked meanwhile, and is loading its own
     }
+    if (request < _environmentsAnswered) {
+      return; // asked for before the ones it has now
+    }
+    _environmentsAnswered = request;
     _environments.clear();
     _environments.addAll(envs);
   }
@@ -205,7 +210,7 @@ class PerApplicationFeaturesBloc
     try {
       _log.fine("setAppId: $appId");
       applicationId = appId;
-      _applicationSelection++;
+      _applicationPicked();
       _tableLoadGeneration++; // a load still running was for the filters cleared here
       selectedFeatureFilterIdsByUser = [];
 
@@ -332,7 +337,7 @@ class PerApplicationFeaturesBloc
     if (!appList.any((app) => app.id == applicationId)) {
       //if applicationId not found in the system - set it to null
       applicationId = null;
-      _applicationSelection++;
+      _applicationPicked();
     }
   }
 
@@ -437,6 +442,7 @@ class PerApplicationFeaturesBloc
     _featureMetadataStream.close();
     _groupStrategiesSource.close();
     _appFeatureValues.close();
+    _refreshing.close();
   }
 
   Future<void> getApplicationFeatureValuesData(String appId, String searchTerm,
@@ -458,18 +464,27 @@ class PerApplicationFeaturesBloc
 
     final hiddenEnvs = _hiddenEnvironmentSource.value!;
     final sharedStrategies = _loadSharedStrategies(appId);
-    var allFeatureValues = await _featureServiceApi
-        .findAllFeatureAndFeatureValuesForEnvironmentsByApplication(appId,
-            max: rowsPerPage,
-            page: pageOffset,
-            filter: searchTerm,
-            featureTypes: featureTypes,
-            featureFilter: featureFilterIds,
-            includeArchived: includeArchived,
-            environmentIds: (hiddenEnvs.environmentIds.isEmpty &&
-                    (hiddenEnvs.noneSelected != true))
-                ? null
-                : hiddenEnvs.environmentIds);
+    final ApplicationFeatureValues allFeatureValues;
+    try {
+      allFeatureValues = await _featureServiceApi
+          .findAllFeatureAndFeatureValuesForEnvironmentsByApplication(appId,
+              max: rowsPerPage,
+              page: pageOffset,
+              filter: searchTerm,
+              featureTypes: featureTypes,
+              featureFilter: featureFilterIds,
+              includeArchived: includeArchived,
+              environmentIds: (hiddenEnvs.environmentIds.isEmpty &&
+                      (hiddenEnvs.noneSelected != true))
+                  ? null
+                  : hiddenEnvs.environmentIds);
+    } catch (e, s) {
+      if (generation != _tableLoadGeneration || appId != applicationId) {
+        _log.fine("a load of $appId failed after another took over", e, s);
+        return;
+      }
+      rethrow;
+    }
 
     final (applicationStrategies, portfolioStrategies) = await sharedStrategies;
 
@@ -570,10 +585,24 @@ class PerApplicationFeaturesBloc
     }
   }
 
-  bool _refreshing = false;
+  // whether the application showing is being refreshed: a refresh of one that was left doesn't count
+  final _refreshing = BehaviorSubject<bool>.seeded(false);
+
+  Stream<bool> get refreshingStream => _refreshing.stream;
+
+  bool get refreshing => _refreshing.value;
 
   // changes each time an application is picked, even the same one again: what was asked for before is out of date
   int _applicationSelection = 0;
+
+  void _applicationPicked() {
+    _applicationSelection++;
+    _refreshing.add(false);
+  }
+
+  // of the requests for the environments that overlap, one asked for earlier never replaces a later one's answer
+  int _environmentsRequested = 0;
+  int _environmentsAnswered = 0;
 
   // the environments shown, as the latest refresh read them
   HiddenEnvironments? _refreshedEnvironments;
@@ -587,11 +616,11 @@ class PerApplicationFeaturesBloc
   /// the server sends, so nothing changed on the page and not saved is kept.
   Future<void> refresh() async {
     final appId = applicationId;
-    if (appId == null || _refreshing) {
+    if (appId == null || refreshing) {
       return;
     }
 
-    _refreshing = true;
+    _refreshing.add(true);
     final selection = _applicationSelection;
     final shownBefore = _hiddenEnvironmentSource.valueOrNull;
     try {
@@ -617,7 +646,9 @@ class PerApplicationFeaturesBloc
       }
       await _mrClient.dialogError(e, s);
     } finally {
-      _refreshing = false;
+      if (selection == _applicationSelection) {
+        _refreshing.add(false);
+      }
     }
   }
 

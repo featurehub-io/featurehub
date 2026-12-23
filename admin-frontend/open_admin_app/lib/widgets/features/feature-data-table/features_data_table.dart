@@ -36,7 +36,6 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
   final CustomColumnSizer _customColumnSizer = CustomColumnSizer();
   final TextEditingController _searchTermController = TextEditingController(text: '');
   late FeatureFilterBloc _filterBloc;
-  bool _refreshing = false;
 
   @override
   void initState() {
@@ -383,27 +382,22 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
   }
 
   Widget _refreshButton(AppLocalizations l10n) => FHTestId('features-refresh',
-      child: IconButton(
-        tooltip: l10n.refreshFeatures,
-        onPressed: _refreshing ? null : _refresh,
-        icon: _refreshing
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2))
-            : const Icon(Icons.refresh, size: 18),
-      ));
-
-  Future<void> _refresh() async {
-    setState(() => _refreshing = true);
-    try {
-      await widget.bloc.refresh();
-    } finally {
-      if (mounted) {
-        setState(() => _refreshing = false);
-      }
-    }
-  }
+      child: StreamBuilder<bool>(
+          stream: widget.bloc.refreshingStream,
+          initialData: widget.bloc.refreshing,
+          builder: (context, snapshot) {
+            final refreshing = snapshot.data == true;
+            return IconButton(
+              tooltip: l10n.refreshFeatures,
+              onPressed: refreshing ? null : widget.bloc.refresh,
+              icon: refreshing
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.refresh, size: 18),
+            );
+          }));
 
   void _bounceSearchTerm() {
     setState(() {
