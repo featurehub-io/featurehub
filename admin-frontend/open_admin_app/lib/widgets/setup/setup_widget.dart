@@ -1,5 +1,5 @@
 import 'package:bloc_provider/bloc_provider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/widgets/setup/page1_widget.dart';
 import 'package:open_admin_app/widgets/setup/page2_widget.dart';
 import 'package:open_admin_app/widgets/setup/page3_widget.dart';

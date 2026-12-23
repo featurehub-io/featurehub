@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
