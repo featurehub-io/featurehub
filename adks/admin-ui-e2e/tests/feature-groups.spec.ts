@@ -38,11 +38,10 @@ function card(page: Page, name: string) {
 /** Picks [item] (Manage Group, Edit or Delete) from the "Show more" menu of the group called [name]. */
 async function groupMenu(page: Page, name: string, item: 'Manage Group' | 'Edit' | 'Delete') {
   const showMore = card(page, name).getByRole('button', { name: 'Show more' });
-  // The menu is only there for someone who can change values in the environment. The page works that out once, when
-  // the application is picked, from the environment it has then: if that is not yet the one shown (or is left from
-  // another application), the menu is missing until the page is reloaded. A known Admin UI race, which this shows.
-  await expect(showMore, 'the group has no "Show more" menu: the Feature Groups page checked permissions for the wrong '
-    + 'environment (FeatureGroupsBloc.getPermissions uses currentEnvId before the environment is chosen)').toBeVisible();
+  // The menu is only there for someone who can change values in the environment shown. FeatureGroupsBloc works the
+  // roles out again whenever the environment changes: before it did, the menu could be missing after the page opened.
+  await expect(showMore, 'the group has no "Show more" menu: the Feature Groups page has the roles of another '
+    + 'environment than the one shown (FeatureGroupsBloc._publishEnvRoles)').toBeVisible();
   await showMore.click();
   await page.getByRole('menuitem', { name: item }).click();
 }

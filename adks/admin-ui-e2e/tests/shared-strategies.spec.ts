@@ -36,6 +36,14 @@ async function twoUnlockedFlags(prefix: string): Promise<string[]> {
 }
 
 /**
+ * With FEATUREHUB_TOKEN, picks the seeded portfolio, as the token's person is in others too. A person registered here is
+ * only in the seeded portfolio, which the Admin UI opens for them, as it always has.
+ */
+async function toSeededPortfolio(page: Page) {
+  if (usingToken()) await selectPortfolio(page, seeded.portfolio.name);
+}
+
+/**
  * A new person in a new group of the seeded portfolio that can read and change values in the seeded environment. With
  * FEATUREHUB_TOKEN, the person it belongs to.
  */
@@ -86,7 +94,7 @@ test('someone who can change values makes an application strategy for Thailand a
 
   await signIn(page, person);
   await idle(page);
-  await selectPortfolio(page, seeded.portfolio.name);
+  await toSeededPortfolio(page);
 
   await menuOption(page, 'applicationStrategies').click();
   await choose(page, 'application-selector', seeded.application.name);
@@ -127,7 +135,7 @@ test('someone who can also edit portfolio strategies makes one for two brands an
 
   await signIn(page, person);
   await idle(page);
-  await selectPortfolio(page, seeded.portfolio.name);
+  await toSeededPortfolio(page);
 
   await menuOption(page, 'portfolioStrategies').click();
   await page.getByRole('button', { name: 'Create new strategy' }).click();
@@ -212,7 +220,7 @@ for (const kind of ['application', 'portfolio'] as const) {
 
     await signIn(page, person);
     await idle(page);
-    await selectPortfolio(page, seeded.portfolio.name);
+    await toSeededPortfolio(page);
     await openStrategies(page);
 
     await expect(page.getByRole('button', { name: `Edit ${strategy.name}` })).toBeVisible();
@@ -230,7 +238,7 @@ for (const kind of ['application', 'portfolio'] as const) {
 
     await signIn(page, person);
     await idle(page);
-    await selectPortfolio(page, seeded.portfolio.name);
+    await toSeededPortfolio(page);
     await openStrategies(page);
 
     await page.getByRole('button', { name: `Edit ${strategy.name}` }).click();
@@ -259,7 +267,7 @@ for (const kind of ['application', 'portfolio'] as const) {
 
     await signIn(page, person);
     await idle(page);
-    await selectPortfolio(page, seeded.portfolio.name);
+    await toSeededPortfolio(page);
     await openStrategies(page);
 
     await expect(page.getByRole('button', { name: `Edit ${strategy.name}` })).toBeVisible();

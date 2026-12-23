@@ -17,7 +17,8 @@ export default defineConfig({
     baseURL: process.env.FEATUREHUB_ADMIN_URL ?? 'http://localhost:8085',
     testIdAttribute: 'flt-semantics-identifier',
     viewport: { width: 1400, height: 900 },
-    trace: 'retain-on-failure',
+    // with FEATUREHUB_TOKEN, a real person's token: a trace would keep it, in its requests, for anyone given the report
+    trace: process.env.FEATUREHUB_TOKEN ? 'off' : 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
 });

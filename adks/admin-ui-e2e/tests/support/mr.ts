@@ -46,7 +46,7 @@ export interface SharedStrategy {
 }
 
 export class MrApi {
-  /** Portfolios this connection made: with FEATUREHUB_TOKEN, [dispose] deletes them again. */
+  /** Portfolios this connection made (every POST to /portfolio): with FEATUREHUB_TOKEN, [dispose] deletes them again. */
   private readonly portfolioIds: string[] = [];
 
   private constructor(private readonly api: APIRequestContext, private readonly baseURL: string) {}
@@ -97,7 +97,9 @@ export class MrApi {
   private async post(path: string, data: object): Promise<any> {
     const response = await this.api.post(`mr-api${path}`, { data });
     expect(response.ok(), `POST ${path}: ${response.status()} ${await response.text()}`).toBeTruthy();
-    return response.json();
+    const made = await response.json();
+    if (path === '/portfolio') this.portfolioIds.push(made.id);
+    return made;
   }
 
   private async get(path: string): Promise<any> {
@@ -113,7 +115,6 @@ export class MrApi {
   async seedApplicationWithServiceAccount(): Promise<Seeded> {
     const suffix = uniqueSuffix();
     const portfolio = await this.post('/portfolio', { name: `Kwong Pastry ${suffix}`, description: 'kwong pastry' });
-    this.portfolioIds.push(portfolio.id);
     const application = await this.post(`/portfolio/${portfolio.id}/application`,
       { name: `Always Wonder ${suffix}`, description: 'always wonder' });
     const environments: any[] = await this.get(`/application/${application.id}/environment`);
@@ -320,12 +321,24 @@ export class MrApi {
    * likely not only for tests. Otherwise they are kept, to look at after a run.
    */
   async dispose() {
-    if (usingToken()) {
-      for (const id of this.portfolioIds.splice(0)) {
-        const response = await this.send('DELETE', `/portfolio/${id}`);
-        if (!response.ok()) console.warn(`could not delete portfolio ${id}: ${response.status()}`);
+    try {
+      if (usingToken()) {
+        // each one on its own, so one that fails, even with no response at all, leaves the rest to be deleted
+        for (const id of [...this.portfolioIds]) {
+          try {
+            const response = await this.send('DELETE', `/portfolio/${id}`);
+            if (response.ok()) {
+              this.portfolioIds.splice(this.portfolioIds.indexOf(id), 1);
+            } else {
+              console.warn(`could not delete portfolio ${id}: ${response.status()}`);
+            }
+          } catch (e) {
+            console.warn(`could not delete portfolio ${id}: ${e}`);
+          }
+        }
       }
+    } finally {
+      await this.api.dispose();
     }
-    await this.api.dispose();
   }
 }

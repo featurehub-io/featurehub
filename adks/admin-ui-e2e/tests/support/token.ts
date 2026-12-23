@@ -7,7 +7,10 @@ import { test } from '@playwright/test';
  *
  * - FEATUREHUB_TOKEN: the bearer token, such as the value of the Admin UI's token cookie in a signed-in browser.
  * - FEATUREHUB_TOKEN_COOKIE: the cookie the Admin UI keeps that token in. Default `bearer-token`.
- * - FEATUREHUB_MR_URL: where the MR API is, if not where the Admin UI is (FEATUREHUB_ADMIN_URL).
+ * - FEATUREHUB_MR_URL: the URL that `/mr-api` is under, if not FEATUREHUB_ADMIN_URL. For an MR API at
+ *   `https://host/prefix/mr-api`, it is `https://host/prefix`.
+ *
+ * The token belongs to a real person, so with it set playwright.config.ts records no traces, which would keep it.
  */
 export const signedIn = {
   token: process.env.FEATUREHUB_TOKEN,

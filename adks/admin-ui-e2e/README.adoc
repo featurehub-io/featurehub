@@ -37,6 +37,31 @@ created.
 WARNING: On a FeatureHub that has not been set up yet, the tests create the superuser, with the default password
 unless you set `FEATUREHUB_ADMIN_PASSWORD`. Only point them at a test install.
 
+=== As someone already signed in
+
+A FeatureHub that signs people in only through an identity provider (OAuth or SAML) has no password to sign in with.
+Set `FEATUREHUB_TOKEN` and the tests act as the person that bearer token belongs to, in the Admin UI and the MR API.
+
+[cols="1,3"]
+|===
+|Variable |Meaning
+
+|`FEATUREHUB_TOKEN`
+|A bearer token, such as the value of the Admin UI's token cookie in a browser that is signed in. The person must be a
+superuser: the tests make portfolios of their own.
+
+|`FEATUREHUB_TOKEN_COOKIE`
+|The cookie the Admin UI keeps the token in. Default `bearer-token`.
+
+|`FEATUREHUB_MR_URL`
+|The URL that `/mr-api` is under, if not `FEATUREHUB_ADMIN_URL`. For an MR API at `https://host/prefix/mr-api`, it is
+`https://host/prefix`.
+|===
+
+Tests that sign in as people they register with a password are skipped. The portfolios the tests make are deleted
+when they finish. No traces are recorded, as a trace would keep the token: still, don't share `test-results/` or the
+report from such a run without looking at them first.
+
 To test Admin UI changes before they are in an image, build the app and serve it from party-server:
 
 [source,sh]
