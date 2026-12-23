@@ -201,6 +201,8 @@ class RouteCreator {
       {Map<String, List<String>> params = const {}}) {
     final select = SelectPortfolioGroupBloc(mrBloc);
     return BlocProvider<SelectPortfolioGroupBloc>(
+        // a notification can lead from one account's page to another's: that is a new page, not the same one kept
+        key: ValueKey('edit-admin-service-account-${params['id']?.elementAt(0)}'),
         creator: (context, bag) => select,
         child: BlocProvider<EditUserBloc>(
             creator: (context, bag) => EditUserBloc(

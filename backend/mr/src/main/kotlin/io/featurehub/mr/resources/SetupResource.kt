@@ -93,7 +93,9 @@ class SetupResource @Inject constructor(
           "webhook.decryption", if (WebhookEncryptionFeature.isWebhookDecryptionEnabled) "true" else "false",
       "system.config", if (SystemConfigApi.systemConfigEnabled) "true" else "false",
       // the Admin UI only offers personal access tokens where the server has them
-      "personal-access-tokens", "true"
+      "personal-access-tokens", "true",
+      // and only shows its notification bell where the server keeps notifications
+      "notifications", "true"
     )
   }
 

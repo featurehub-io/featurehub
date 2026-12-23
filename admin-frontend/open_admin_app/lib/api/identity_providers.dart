@@ -66,4 +66,7 @@ class ServerCapabilities {
   /// whether the server has personal access tokens. An organisation can still turn them off.
   bool get accessTokensSupported =>
       _capabilities['personal-access-tokens'] == 'true';
+
+  /// whether the server keeps notifications (such as tokens about to expire) for the bell in the app bar
+  bool get notificationsSupported => _capabilities['notifications'] == 'true';
 }
