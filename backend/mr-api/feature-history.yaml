@@ -179,6 +179,15 @@ components:
           format: date-time
         who:
           $ref: "#/components/schemas/AnemicPerson"
+        key:
+          nullable: true
+          description: "The feature's key when this version was recorded. Missing for versions recorded before the key was kept."
+          type: string
+        type:
+          nullable: true
+          description: "The feature's type when this version was recorded. Missing for versions recorded before the type was kept."
+          allOf:
+            - $ref: "#/components/schemas/FeatureValueType"
         value:
           # the value, no type is passed back
           $ref: "#/components/schemas/FeatureValueData"

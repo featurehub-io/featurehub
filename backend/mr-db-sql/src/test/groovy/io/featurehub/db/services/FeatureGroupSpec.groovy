@@ -217,7 +217,7 @@ class FeatureGroupSpec extends Base3Spec {
       getit.features.find({ it.key == feature2.key }) != null
     when: "i undelete the first feature"
       def deletedFeature = applicationSqlApi.getApplicationFeatureByKey(app1.id, feature.key, Opts.opts(FillOpts.Archived))
-      applicationSqlApi.updateApplicationFeature(app1.id, deletedFeature, true, Opts.empty())
+      applicationSqlApi.updateApplicationFeature(app1.id, deletedFeature, true, superPerson, Opts.empty())
     and: "i get the feature group again"
       getit = fgApi.getGroup(app1.id, created.id)
     then:
