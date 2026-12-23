@@ -315,8 +315,9 @@ open class ScimGroupSqlApi @Inject constructor(
   /**
    * Called with everyone a change adds to or takes from a group, before they are checked. Nothing is locked here, as
    * [ScimMembership.recompute] locks each person, in id order, when it changes their memberships. A server whose
-   * check must also hold people until the change commits locks them all here, in id order: a lock taken on only some
-   * of them before recompute would take people out of that order, so two group changes could deadlock.
+   * check must also hold people until the change commits locks them all here, one at a time in [UUID] order as
+   * recompute does (a database's `order by` sorts them differently): a lock taken on only some of them, or in another
+   * order, before recompute would take people out of that order, so two group changes could deadlock.
    */
   protected open fun lockMembers(ids: Set<UUID>) {}
 
