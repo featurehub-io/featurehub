@@ -18,7 +18,6 @@ class WebhookEnvironment extends StatefulWidget {
 
 class _WebhookEnvironmentState extends State<WebhookEnvironment> {
   late WebhookEnvironmentBloc bloc;
-  WebhookTypeDetail? _currentWebhookType;
   String? _envId;
 
   @override
@@ -26,7 +25,6 @@ class _WebhookEnvironmentState extends State<WebhookEnvironment> {
     super.initState();
 
     bloc = BlocProvider.of<WebhookEnvironmentBloc>(context);
-    _currentWebhookType = bloc.currentWebhookType;
     _envId = bloc.current?.id;
   }
 
@@ -71,16 +69,17 @@ class _WebhookEnvironmentState extends State<WebhookEnvironment> {
           StreamBuilder<EnvironmentAndWebhookType>(
             stream: bloc.environmentStream,
             builder: (context, snapshot) {
-              if (snapshot.data == null || _currentWebhookType == null) {
+              final type = snapshot.data?.type;
+              if (type == null) {
                 return const SizedBox.shrink();
               }
 
-              if (_currentWebhookType?.messageType ==
+              if (type.messageType ==
                   "webhook-environment-result-v1") {
                 return WebhookEnvironmentTable(snapshot.data!, bloc);
               }
 
-              if (_currentWebhookType?.messageType == "integration/slack-v1") {
+              if (type.messageType == "integration/slack-v1") {
                 return SlackPanelWidget(snapshot.data!, bloc);
               }
 
@@ -107,7 +106,10 @@ class _WebhookEnvironmentState extends State<WebhookEnvironment> {
               if (snapshot.hasError) {
                 return const FHLoadingError();
               } else if (snapshot.hasData) {
-                return webhookDetail(snapshot.data!);
+                return StreamBuilder<EnvironmentAndWebhookType>(
+                    stream: bloc.environmentStream,
+                    builder: (context, current) =>
+                        webhookDetail(snapshot.data!, current.data?.type));
               }
             }
 
@@ -118,7 +120,8 @@ class _WebhookEnvironmentState extends State<WebhookEnvironment> {
     );
   }
 
-  Widget webhookDetail(List<WebhookTypeDetail> details) {
+  Widget webhookDetail(
+      List<WebhookTypeDetail> details, WebhookTypeDetail? selected) {
     return DropdownButton<WebhookTypeDetail>(
       hint: Text(
         AppLocalizations.of(context)!.selectWebhookType,
@@ -143,12 +146,9 @@ class _WebhookEnvironmentState extends State<WebhookEnvironment> {
             ));
       }).toList(),
       onChanged: (WebhookTypeDetail? value) {
-        setState(() {
-          _currentWebhookType = value;
-          bloc.webhookType = value;
-        });
+        bloc.webhookType = value;
       },
-      value: _currentWebhookType,
+      value: selected,
     );
   }
 

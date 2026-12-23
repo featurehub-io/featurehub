@@ -539,6 +539,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get permissions => 'Permissions';
 
   @override
+  String apiKeysShowDetails(String environment) {
+    return 'Show details for $environment';
+  }
+
+  @override
+  String apiKeysHideDetails(String environment) {
+    return 'Hide details for $environment';
+  }
+
+  @override
   String get clientServerApiKeys => 'Client & Server API Keys';
 
   @override
@@ -2330,4 +2340,175 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get removePercentage => 'Remove percentage';
+
+  @override
+  String get adminUiReloadTitle => 'FeatureHub has been upgraded';
+
+  @override
+  String get adminUiReloadMessage =>
+      'Reload this page to keep working. Anything you haven\'t saved will be lost, so make a note of it first.';
+
+  @override
+  String get adminUiReloadButton => 'Reload';
+
+  @override
+  String get adminUiStillOldTitle => 'This page is still out of date';
+
+  @override
+  String get adminUiStillOldMessage =>
+      'The upgrade may still be in progress. Try again in a few minutes. If this keeps happening, ask your administrator to upgrade the FeatureHub Admin UI.';
+
+  @override
+  String get accessTokens => 'Access tokens';
+
+  @override
+  String get accessTokensDescription =>
+      'Personal access tokens let a script, a CLI or another tool use FeatureHub as you, without your password. A token can never do more than you can.';
+
+  @override
+  String get accessTokensTurnedOff =>
+      'Your organization has turned personal access tokens off, so none can be created and existing ones don\'t work.';
+
+  @override
+  String get accessTokensNeedGroup =>
+      'You aren\'t in any group, so a token would have no access. Ask an administrator to add you to one.';
+
+  @override
+  String get createAccessToken => 'Create access token';
+
+  @override
+  String get noAccessTokens => 'You have no access tokens.';
+
+  @override
+  String get noAccessTokensForPerson =>
+      'This person has no active access tokens.';
+
+  @override
+  String get showEndedTokens => 'Show expired and revoked tokens';
+
+  @override
+  String get tokenNameLabel => 'Token name';
+
+  @override
+  String get tokenNameHelp =>
+      'What it is for, such as the tool or machine that will use it';
+
+  @override
+  String get tokenNameRequired => 'Give the token a name';
+
+  @override
+  String get tokenScopes => 'Scopes';
+
+  @override
+  String get tokenCreated => 'Created';
+
+  @override
+  String get tokenExpires => 'Expires';
+
+  @override
+  String get tokenLastUsed => 'Last used';
+
+  @override
+  String get tokenNeverUsed => 'Never';
+
+  @override
+  String get tokenExpiresSoon => 'Expires within a week';
+
+  @override
+  String tokenExpiredOn(String time) {
+    return 'Expired $time';
+  }
+
+  @override
+  String tokenRevokedOn(String time) {
+    return 'Revoked $time';
+  }
+
+  @override
+  String inDays(int days) {
+    return 'In $days days';
+  }
+
+  @override
+  String get scopePresetReadOnly => 'Read only';
+
+  @override
+  String get scopePresetFeatures => 'Features';
+
+  @override
+  String get scopePresetLimited => 'Limited';
+
+  @override
+  String get scopePresetFull => 'Full';
+
+  @override
+  String get scopeNotAllowed =>
+      'Your organization doesn\'t allow tokens with this scope.';
+
+  @override
+  String get unableToCreateToken =>
+      'The token couldn\'t be created. Please try again.';
+
+  @override
+  String accessTokenCreated(String name) {
+    return 'Access token \'$name\' created';
+  }
+
+  @override
+  String get accessTokenBaseUrl => 'Use it with this address';
+
+  @override
+  String get revoke => 'Revoke';
+
+  @override
+  String revokeNamed(String name) {
+    return 'Revoke $name';
+  }
+
+  @override
+  String revokeTokenTitle(String name) {
+    return 'Revoke \'$name\'?';
+  }
+
+  @override
+  String get revokeAllTokens => 'Revoke all';
+
+  @override
+  String revokeAllTokensTitle(String name) {
+    return 'Revoke all of $name\'s access tokens?';
+  }
+
+  @override
+  String get revokeTokenWarning =>
+      'Anything using it stops working straight away. This can\'t be undone.';
+
+  @override
+  String get tokenRevoked => 'Access revoked';
+
+  @override
+  String get organizationAccessTokens => 'Organization access tokens';
+
+  @override
+  String get organizationAccessTokensDescription =>
+      'Everyone\'s active personal access tokens. A token\'s value can\'t be seen here.';
+
+  @override
+  String onlyTokensExpiringSoon(int days) {
+    return 'Only those expiring within $days days';
+  }
+
+  @override
+  String get noOrganizationAccessTokens =>
+      'There are no active access tokens to show.';
+
+  @override
+  String get previousPage => 'Previous page';
+
+  @override
+  String get nextPage => 'Next page';
+
+  @override
+  String pageOf(int page, int pages) {
+    return 'Page $page of $pages';
+  }
 }

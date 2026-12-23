@@ -3,18 +3,23 @@ import 'package:flutter/widgets.dart';
 import 'package:open_admin_app/utils/utils.dart';
 import 'package:open_admin_app/widgets/common/external_docs_links_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_error_message_details_widget.dart';
+import 'package:open_admin_app/widgets/service-accounts/api_keys_extension.dart';
 import 'package:open_admin_app/widgets/user/common/select_portfolio_group_bloc.dart';
 import 'package:open_admin_app/widgets/user/edit/edit_user_bloc.dart';
 import 'package:open_admin_app/widgets/user/signin/signin_widget.dart';
 import 'package:open_admin_app/widgets/version-check/version_check_widget.dart';
 
 import 'api/client_api.dart';
+import 'config/build_flavour.dart';
 
 class WidgetCreator {
   bool canSeeOrganisationMenuDrawer(ManagementRepositoryClientBloc client) =>
       client.userIsSuperAdmin;
-  Widget createSigninWidget(ManagementRepositoryClientBloc client) =>
-      SigninWidget(client);
+  // the SaaS build replaces the sign-in widget with its own; leaving this one out drops the local sign-in, and the
+  // password reset it can lead to, from that build
+  Widget createSigninWidget(ManagementRepositoryClientBloc client) => saasBuild
+      ? throw UnsupportedError('the SaaS build provides its own sign-in widget')
+      : SigninWidget(client);
   Widget orgNameContainer(ManagementRepositoryClientBloc client) =>
       const SizedBox.shrink();
   Widget setBillingAdminCheckbox() => const SizedBox.shrink();
@@ -38,6 +43,10 @@ class WidgetCreator {
   Widget edgeUrlCopyWidget(ManagementRepositoryClientBloc mrClient) =>
       const SizedBox.shrink();
 
+  /// Extra content for the API Keys screen. Open-source FeatureHub has none.
+  ApiKeysExtension? apiKeysExtension(ManagementRepositoryClientBloc client) =>
+      null;
+
   EditUserBloc createEditUserBloc(ManagementRepositoryClientBloc mrBloc, String? personId,
       {required SelectPortfolioGroupBloc selectGroupBloc}) {
     return EditUserBloc(mrBloc, personId, selectGroupBloc: selectGroupBloc);
@@ -47,6 +56,10 @@ class WidgetCreator {
   Widget adminSdkBaseUrlWidget(ManagementRepositoryClientBloc mrClient) {
     return const SizedBox.shrink();
   }
+
+  /// the address a tool uses a personal access token with, before /mr-api
+  String accessTokenBaseUrl(ManagementRepositoryClientBloc client) =>
+      client.apiClient.basePath;
 
   Widget newVersionCheckWidget() => const VersionCheckWidget();
 }

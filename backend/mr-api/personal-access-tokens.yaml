@@ -280,8 +280,40 @@ paths:
                   $ref: "#/components/schemas/PersonalAccessTokenScopeInfo"
         401:
           description: "no permission"
+  /mr-api/access-tokens/availability:
+    get:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - PersonalAccessTokenService
+      description: "Whether the caller could create a personal access token at the moment, and why not, so a client can say
+        so before they try."
+      operationId: getAccessTokenAvailability
+      responses:
+        200:
+          description: "Whether tokens are turned on, and whether the caller is in a group"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonalAccessTokenAvailability"
+        401:
+          description: "no permission"
 components:
   schemas:
+    PersonalAccessTokenAvailability:
+      type: object
+      required:
+        - enabled
+        - inAnyGroup
+      properties:
+        enabled:
+          description: "Whether personal access tokens are turned on for the organisation. While they are off no token
+            works, and none can be created."
+          type: boolean
+        inAnyGroup:
+          description: "Whether the caller is in at least one group. A token of someone in no group could do nothing, so
+            they can't create one."
+          type: boolean
     PersonalAccessTokenScopes:
       description: "The scopes a token holds, such as read, features and feature-values. Every token may read, so read is
         always among them. full allows anything the person may do. They are names, not an enum, so a later version can
@@ -356,6 +388,11 @@ components:
         whenRevoked:
           type: string
           format: date-time
+          nullable: true
+        daysUntilExpiry:
+          description: "Whole days left before an active token expires, counted when it was listed: 0 means it
+            expires within a day. Not set for a token that has expired or been revoked."
+          type: integer
           nullable: true
     CreatedPersonalAccessToken:
       allOf:

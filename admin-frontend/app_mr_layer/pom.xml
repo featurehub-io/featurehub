@@ -73,6 +73,7 @@
                 <file>${project.basedir}/../../backend/mr-api/groups.yaml</file>
                 <file>${project.basedir}/../../backend/mr-api/features.yaml</file>
                 <file>${project.basedir}/../../backend/mr-api/portfolio-strategies.yaml</file>
+                <file>${project.basedir}/../../backend/mr-api/personal-access-tokens.yaml</file>
               </files>
               <finalYaml>${project.basedir}/final.yaml</finalYaml>
             </configuration>

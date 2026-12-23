@@ -7,6 +7,8 @@ import 'package:bloc_provider/bloc_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
 import 'package:mrapi/api.dart';
+import 'package:open_admin_app/api/bearer_session.dart';
+import 'package:open_admin_app/api/admin_ui_level.dart';
 import 'package:open_admin_app/api/identity_providers.dart';
 import 'package:open_admin_app/api/router.dart';
 import 'package:open_admin_app/api/web_interface/url_handler.dart';
@@ -276,6 +278,9 @@ class ManagementRepositoryClientBloc implements Bloc {
   /// the requests sent and not yet answered, shown on the page for browser automation to wait on
   final requestsInFlight = RequestsInFlight();
 
+  /// whether this page is too old for the server, and has to be reloaded
+  final adminUiLevelCheck = AdminUiLevelCheck();
+
   static const _countedInFlight = 'fh-counted-in-flight';
 
   /// only a request that onRequest counted is finished, and only once: an error can come from a request that was
@@ -289,9 +294,9 @@ class ManagementRepositoryClientBloc implements Bloc {
   void addInterceptorToDio(Dio client) {
     client.interceptors.add(InterceptorsWrapper(
         onRequest: (RequestOptions options, RequestInterceptorHandler handler) {
-      // attach a request id from this client to every outgoing request
+      // attach a request id from this client, and its level, to every outgoing request
       options.headers
-          .putIfAbsent("baggage", () => "x-fh-reqid=${requestIdCounter++}");
+          .putIfAbsent("baggage", () => "x-fh-reqid=${requestIdCounter++},${adminUiLevelCheck.baggage}");
       options.extra[_countedInFlight] = true;
       requestsInFlight.started();
       return handler.next(options);
@@ -302,6 +307,7 @@ class ManagementRepositoryClientBloc implements Bloc {
       try {
         if (err.response != null) {
           final response = err.response!;
+          adminUiLevelCheck.seen(response.headers);
 
           // the maintenance responder (or the server) says it is in maintenance. This is the only thing that starts
           // maintenance, and it does whatever the announced window says: the window is a best-effort estimate, and
@@ -327,6 +333,7 @@ class ManagementRepositoryClientBloc implements Bloc {
       }
     }, onResponse: (Response response, ResponseInterceptorHandler handler) {
       _finishedInFlight(response.requestOptions);
+      adminUiLevelCheck.seen(response.headers);
       final maintenanceInfo = MaintenanceInfo.fromHeaders(response.headers);
 
       // the server answered, so this never starts maintenance (only the maintenance responder's 503 does), see
@@ -544,7 +551,13 @@ class ManagementRepositoryClientBloc implements Bloc {
     organization = o;
   }
 
+  final _session = BearerSession();
+
+  /// changes whenever someone signs in or out, so work started for one session can tell it has ended
+  int get session => _session.session;
+
   void setBearerToken(String? token) {
+    _session.tokenSet(token);
     _client.setAuthentication('bearerAuth', OAuth(accessToken: token));
 
     if (token == null) {

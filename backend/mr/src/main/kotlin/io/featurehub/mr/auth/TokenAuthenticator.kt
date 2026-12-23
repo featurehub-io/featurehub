@@ -52,7 +52,10 @@ fun interface EndpointGate {
  * authenticates the admin API applies the same rules. A listener finds the operation and its own context (such as an
  * organisation in the path), then asks this.
  *
- * - A token without one of our prefixes is an interactive session, checked as it always was.
+ * - A token without one of our prefixes is an interactive session, checked as it always was. If it isn't one, and is
+ *   [LEGACY_TOKEN_LENGTH] letters and digits, it may be a legacy token: an admin service account's token from before
+ *   those were personal access tokens. That is looked up as one, and held to every rule below but the format,
+ *   starting with the endpoint's gate, which is asked again, as for a personal access token.
  * - A personal access token (`fhp_`) must be well formed, active, turned on for its organisation, and its owner must
  *   not have to reset their password and must be in a group of the organisation. Then its scope must allow the
  *   operation: never one marked [SessionOnly]; a read (a GET, or one marked [ReadScope]) with any scope; anything
@@ -137,6 +140,15 @@ class TokenAuthenticator @Inject constructor(
     /** how many seconds a client is asked to wait when a token can't be checked */
     const val retryAfterSeconds = 5
 
+    /**
+     * The length of an admin service account's token from before those were personal access tokens. Sessions are
+     * shorter, so only an unprefixed token of this length that isn't a session costs a second lookup.
+     */
+    const val LEGACY_TOKEN_LENGTH = 48
+
+    private fun mayBeLegacy(token: String): Boolean =
+      token.length == LEGACY_TOKEN_LENGTH && token.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }
+
     fun unavailable(): Response =
       Response.status(Response.Status.SERVICE_UNAVAILABLE).type(MediaType.TEXT_PLAIN_TYPE)
         .header(HttpHeaders.RETRY_AFTER, retryAfterSeconds)
@@ -182,8 +194,9 @@ class TokenAuthenticator @Inject constructor(
 
     return try {
       when (kind) {
-        null -> session(bearerToken, rules, enforcePasswordReset)
-        AccessTokenKind.PERSONAL -> personalAccessToken(bearerToken, rules, httpMethod, ipAddress, organisationId)
+        null -> session(bearerToken, rules, enforcePasswordReset, httpMethod, ipAddress, organisationId, gate)
+        AccessTokenKind.PERSONAL ->
+          personalAccessToken(bearerToken, rules, httpMethod, ipAddress, organisationId, legacy = false)
         else -> TokenDecision.Rejected(unauthorized())
       }
     } catch (e: WebApplicationException) {
@@ -198,8 +211,19 @@ class TokenAuthenticator @Inject constructor(
     }
   }
 
-  private fun session(token: String, rules: OperationRules, enforcePasswordReset: Boolean): TokenDecision {
-    val session = authRepository.get(token) ?: return TokenDecision.Rejected(unauthorized())
+  private fun session(
+    token: String, rules: OperationRules, enforcePasswordReset: Boolean, httpMethod: String, ipAddress: String?,
+    organisationId: UUID?, gate: EndpointGate?,
+  ): TokenDecision {
+    val session = authRepository.get(token)
+      ?: return if (mayBeLegacy(token)) {
+        // the gate was asked about a session, which this isn't: a legacy token is a personal access token, so an
+        // endpoint that turns those away must turn this away too
+        gate?.check(AccessTokenKind.PERSONAL, organisationId)?.let { return TokenDecision.Rejected(it) }
+        personalAccessToken(token, rules, httpMethod, ipAddress, organisationId, legacy = true)
+      } else {
+        TokenDecision.Rejected(unauthorized())
+      }
 
     if (enforcePasswordReset && !rules.allowedDuringPasswordReset && session.person.passwordRequiresReset == true) {
       log.warn("Rejecting valid session for {} as their password requires reset", session.person.email)
@@ -231,9 +255,10 @@ class TokenAuthenticator @Inject constructor(
     httpMethod: String,
     ipAddress: String?,
     organisationId: UUID?,
+    legacy: Boolean,
   ): TokenDecision {
-    // a mistyped or made up token never reaches the database
-    if (!AccessTokenFormat.isWellFormed(token, AccessTokenKind.PERSONAL)) {
+    // a mistyped or made up token never reaches the database. A legacy token has no checksum: its length was checked
+    if (!legacy && !AccessTokenFormat.isWellFormed(token, AccessTokenKind.PERSONAL)) {
       return TokenDecision.Rejected(unauthorized())
     }
 
@@ -252,7 +277,8 @@ class TokenAuthenticator @Inject constructor(
       return TokenDecision.Rejected(tooManyRequests(wait, "this token has made too many requests"))
     }
 
-    val pat = authRepository.getPersonalAccessToken(token, ipAddress)
+    val pat = (if (legacy) authRepository.getLegacyPersonalAccessToken(token, ipAddress)
+      else authRepository.getPersonalAccessToken(token, ipAddress))
       ?: return TokenDecision.Rejected(unauthorized())
 
     // a token belongs to one organisation: on another organisation's endpoint it is as good as unknown

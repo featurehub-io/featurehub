@@ -6,16 +6,13 @@ import io.ebean.annotation.TxType
 import io.featurehub.db.api.*
 import io.featurehub.db.model.DbGroupMember
 import io.featurehub.db.model.DbGroupMemberKey
-import io.featurehub.db.model.DbLogin
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.query.*
 import io.featurehub.db.password.PasswordSalter
 import io.featurehub.mr.model.*
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
-import org.apache.commons.lang3.RandomStringUtils
 import org.slf4j.LoggerFactory
-import java.time.Instant
 import java.time.LocalDateTime
 import java.util.*
 import java.util.concurrent.ExecutionException
@@ -25,8 +22,22 @@ open class PersonSqlApi @Inject constructor(
   private val database: Database,
   private val convertUtils: Conversions,
   private val archiveStrategy: ArchiveStrategy,
-  private val internalGroupSqlApi: InternalGroupSqlApi
+  private val internalGroupSqlApi: InternalGroupSqlApi,
+  private val personalAccessTokenApi: PersonalAccessTokenApi?,
 ) : PersonApi, InternalPersonApi {
+  /**
+   * For subclasses and tests that don't give the token API. Such an instance can't create an admin service account
+   * or reset its token: a token API made here would not be the one the server is bound to (its caches, or another
+   * implementation altogether), so those are refused instead.
+   */
+  constructor(
+    database: Database, convertUtils: Conversions, archiveStrategy: ArchiveStrategy,
+    internalGroupSqlApi: InternalGroupSqlApi
+  ) : this(database, convertUtils, archiveStrategy, internalGroupSqlApi, null)
+
+  private fun tokens(): PersonalAccessTokenApi = personalAccessTokenApi
+    ?: throw UnsupportedOperationException("admin service account tokens need the bound PersonalAccessTokenApi")
+
   private val passwordSalter = PasswordSalter()
 
   @Throws(OptimisticLockingException::class)
@@ -390,6 +401,8 @@ open class PersonSqlApi @Inject constructor(
 
   @Transactional(type = TxType.REQUIRES_NEW)
   override fun createServicePerson(name: String, createdBy: UUID?): CreatedServicePerson? {
+    val tokens = tokens()
+
     val created = if (createdBy == null) null else convertUtils.byPerson(createdBy)
     if (createdBy != null && created == null) {
       return null
@@ -405,27 +418,29 @@ open class PersonSqlApi @Inject constructor(
       save()
     }
 
-    val token = createAdminServiceAccountToken(servicePerson)
+    // in this transaction, so if the token can't be made (tokens are turned off, or full isn't allowed) neither is
+    // the account
+    val token = tokens.createForAdminServiceAccount(servicePerson.id, ADMIN_SERVICE_ACCOUNT_TOKEN_NAME)
 
-    return CreatedServicePerson(convertUtils.toPerson(servicePerson)!!, token)
-  }
-
-  private fun createAdminServiceAccountToken(person: DbPerson): String {
-    val token = RandomStringUtils.secure().nextAlphanumeric(48)
-    DbLogin.Builder().person(person).token(token).lastSeen(Instant.now()).build().save()
-    return token
+    return CreatedServicePerson(convertUtils.toPerson(servicePerson)!!, token.token, token.whenExpires)
   }
 
   @Transactional(type = TxType.REQUIRES_NEW)
   override fun resetServicePersonToken(serviceAccountId: UUID): CreatedServicePerson? {
+    val tokens = tokens()
+    // locked before its tokens are touched, as archiving and moving its old tokens lock it: so a reset waits for a
+    // move of its old tokens in progress, and then revokes what was moved, and the locks are always taken in one order
     val search = QDbPerson().id.eq(serviceAccountId)
       .personType.eq(PersonType.SERVICEACCOUNT)
-      .whenArchived.isNull.findOne()
+      .whenArchived.isNull.forUpdate().findOne()
 
     if (search != null) {
+      // a reset replaces every token the account has with one new one, as it always has. Any login row is a token
+      // from before they were personal access tokens that the migration didn't move: it goes too
       QDbLogin().person.eq(search).delete()
-      val token = createAdminServiceAccountToken(search)
-      return CreatedServicePerson(convertUtils.toPerson(search)!!, token)
+      tokens.revokeAll(search.id, null)
+      val token = tokens.createForAdminServiceAccount(search.id, ADMIN_SERVICE_ACCOUNT_TOKEN_NAME)
+      return CreatedServicePerson(convertUtils.toPerson(search)!!, token.token, token.whenExpires)
     }
 
     return null
@@ -508,6 +523,8 @@ open class PersonSqlApi @Inject constructor(
   companion object {
     private val log = LoggerFactory.getLogger(PersonSqlApi::class.java)
     const val MAX_SEARCH = 100
+    /** the name of the token creating or resetting an admin service account gives it */
+    const val ADMIN_SERVICE_ACCOUNT_TOKEN_NAME = "Admin service account token"
 
     fun toSearchPerson(person: Person, groupCountsByPersonId: Map<UUID, Int>): SearchPerson {
       return SearchPerson()

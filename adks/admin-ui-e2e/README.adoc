@@ -111,6 +111,11 @@ Name ids for what the control is in FeatureHub's terms, not where it sits, so th
 * `feature-value-{feature key}-{environment name}` (the cell in the features table), which opens
   `feature-value-editor` (the whole editor; wait for this rather than the side sheet's label), and in the editor
   `feature-value-{boolean|string|number}`, `feature-value-retired`, `feature-value-save`, `feature-value-cancel`
+* `profile-menu`, `profile-menu-access-tokens`, `access-token-new`, and in the dialog it opens `access-token-name`,
+  `access-token-lifetime`, `access-token-preset-{readOnly|features|full}`, `access-token-scope-{scope}`,
+  `access-token-create`, then `access-token-reveal-close`
+* `access-token-revoke-{token name}`, `access-tokens-revoke-all-{email}`, `access-token-revoke-confirm`
+* `admin-ui-reload`
 
 For the current list, `git grep "FHTestId("`.
 
@@ -141,14 +146,16 @@ Covered: feature values of every type (boolean, string, number, JSON), retiring,
 UNLOCK and CHANGE_VALUE roles), archiving and restoring features, environments (create, rename, delete, reorder),
 shared strategies (create, use, rename, delete), groups and group permissions, service accounts and their
 permissions, API Keys, feature groups, feature filters, Integrations, setup progress, sign-in failures and signing
-out, and what each role is offered in the UI and allowed by the server.
+out, personal access tokens (create, choose scopes, use, revoke, and that they can be read in dark mode), a page that is too old for the server asking to be reloaded, and what each role is offered in the UI and allowed by
+the server.
 
 Not covered here:
 
 * *Delivery to SDKs.* These tests check what MR stores. `adks/e2e-sdk` checks that SDKs receive it through Dacha and
   Edge.
 * *Superuser-only pages* (Portfolios, Users, Admin Service Accounts, System Config), on purpose: the tests run as a
-  shared superuser, and changing organisation settings would affect every other test.
+  shared superuser, and changing organisation settings would affect every other test. The exception is revoking one test
+  person's access tokens.
 * *Registering and resetting a password*, which need a link sent by email.
 
 == Things learnt so far

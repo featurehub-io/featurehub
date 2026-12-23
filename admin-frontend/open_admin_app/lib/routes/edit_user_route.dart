@@ -1,9 +1,11 @@
+import 'package:open_admin_app/config/build_flavour.dart';
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widget_creator.dart';
+import 'package:open_admin_app/widgets/access_tokens/person_access_tokens_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_alert_dialog.dart';
 import 'package:open_admin_app/widgets/common/fh_card.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
@@ -79,7 +81,7 @@ class EditUserFormState extends State<EditUserFormWidget> {
               FHHeader(
                 title: l10n.editUser,
                 children: <Widget>[
-                  if (bloc.mrClient.identityProviders.hasLocal)
+                  if (!saasBuild && bloc.mrClient.identityProviders.hasLocal)
                     FHFlatButtonTransparent(
                       onPressed: () => bloc.mrClient.addOverlay(
                           (BuildContext context) =>
@@ -169,6 +171,12 @@ class EditUserFormState extends State<EditUserFormWidget> {
                     title: l10n.saveAndClose,
                     keepCase: true))
           ]),
+          if (bloc.mrClient.userIsSuperAdmin &&
+              bloc.mrClient.identityProviders.accessTokensSupported)
+            PersonAccessTokensWidget(
+                client: bloc.mrClient,
+                personId: widget.person.id!.id,
+                personName: widget.person.name ?? widget.person.email!),
         ],
       ),
     );

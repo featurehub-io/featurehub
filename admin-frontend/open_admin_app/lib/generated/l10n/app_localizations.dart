@@ -1043,6 +1043,18 @@ abstract class AppLocalizations {
   /// **'Permissions'**
   String get permissions;
 
+  /// Tooltip of the button that expands an environment's row on the API Keys page
+  ///
+  /// In en, this message translates to:
+  /// **'Show details for {environment}'**
+  String apiKeysShowDetails(String environment);
+
+  /// Tooltip of the button that collapses an environment's row on the API Keys page
+  ///
+  /// In en, this message translates to:
+  /// **'Hide details for {environment}'**
+  String apiKeysHideDetails(String environment);
+
   /// Column header for client and server API keys
   ///
   /// In en, this message translates to:
@@ -4174,6 +4186,288 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove percentage'**
   String get removePercentage;
+
+  /// Title of the message that covers the page when it is too old for the upgraded server
+  ///
+  /// In en, this message translates to:
+  /// **'FeatureHub has been upgraded'**
+  String get adminUiReloadTitle;
+
+  /// No description provided for @adminUiReloadMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Reload this page to keep working. Anything you haven\'t saved will be lost, so make a note of it first.'**
+  String get adminUiReloadMessage;
+
+  /// No description provided for @adminUiReloadButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Reload'**
+  String get adminUiReloadButton;
+
+  /// Title of the same message when the page has been reloaded and is still too old
+  ///
+  /// In en, this message translates to:
+  /// **'This page is still out of date'**
+  String get adminUiStillOldTitle;
+
+  /// No description provided for @adminUiStillOldMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'The upgrade may still be in progress. Try again in a few minutes. If this keeps happening, ask your administrator to upgrade the FeatureHub Admin UI.'**
+  String get adminUiStillOldMessage;
+
+  /// Name of the pages listing personal access tokens
+  ///
+  /// In en, this message translates to:
+  /// **'Access tokens'**
+  String get accessTokens;
+
+  /// Introduction of the page of the signed-in person's own tokens
+  ///
+  /// In en, this message translates to:
+  /// **'Personal access tokens let a script, a CLI or another tool use FeatureHub as you, without your password. A token can never do more than you can.'**
+  String get accessTokensDescription;
+
+  /// Shown in place of the create button
+  ///
+  /// In en, this message translates to:
+  /// **'Your organization has turned personal access tokens off, so none can be created and existing ones don\'t work.'**
+  String get accessTokensTurnedOff;
+
+  /// Shown in place of the create button
+  ///
+  /// In en, this message translates to:
+  /// **'You aren\'t in any group, so a token would have no access. Ask an administrator to add you to one.'**
+  String get accessTokensNeedGroup;
+
+  /// Button and dialog title
+  ///
+  /// In en, this message translates to:
+  /// **'Create access token'**
+  String get createAccessToken;
+
+  /// Shown in place of an empty table
+  ///
+  /// In en, this message translates to:
+  /// **'You have no access tokens.'**
+  String get noAccessTokens;
+
+  /// Shown in place of an empty table
+  ///
+  /// In en, this message translates to:
+  /// **'This person has no active access tokens.'**
+  String get noAccessTokensForPerson;
+
+  /// Checkbox label
+  ///
+  /// In en, this message translates to:
+  /// **'Show expired and revoked tokens'**
+  String get showEndedTokens;
+
+  /// Field label and column header
+  ///
+  /// In en, this message translates to:
+  /// **'Token name'**
+  String get tokenNameLabel;
+
+  /// Help under the name field
+  ///
+  /// In en, this message translates to:
+  /// **'What it is for, such as the tool or machine that will use it'**
+  String get tokenNameHelp;
+
+  /// Validation message
+  ///
+  /// In en, this message translates to:
+  /// **'Give the token a name'**
+  String get tokenNameRequired;
+
+  /// What a token may do: column header and section title
+  ///
+  /// In en, this message translates to:
+  /// **'Scopes'**
+  String get tokenScopes;
+
+  /// Column header
+  ///
+  /// In en, this message translates to:
+  /// **'Created'**
+  String get tokenCreated;
+
+  /// Column header and field label
+  ///
+  /// In en, this message translates to:
+  /// **'Expires'**
+  String get tokenExpires;
+
+  /// Column header
+  ///
+  /// In en, this message translates to:
+  /// **'Last used'**
+  String get tokenLastUsed;
+
+  /// In the last used column
+  ///
+  /// In en, this message translates to:
+  /// **'Never'**
+  String get tokenNeverUsed;
+
+  /// Tooltip of the warning icon
+  ///
+  /// In en, this message translates to:
+  /// **'Expires within a week'**
+  String get tokenExpiresSoon;
+
+  /// In the expires column
+  ///
+  /// In en, this message translates to:
+  /// **'Expired {time}'**
+  String tokenExpiredOn(String time);
+
+  /// In the expires column
+  ///
+  /// In en, this message translates to:
+  /// **'Revoked {time}'**
+  String tokenRevokedOn(String time);
+
+  /// How long until a new token expires
+  ///
+  /// In en, this message translates to:
+  /// **'In {days} days'**
+  String inDays(int days);
+
+  /// A ready-made choice of scopes
+  ///
+  /// In en, this message translates to:
+  /// **'Read only'**
+  String get scopePresetReadOnly;
+
+  /// A ready-made choice of scopes: change features and their values
+  ///
+  /// In en, this message translates to:
+  /// **'Features'**
+  String get scopePresetFeatures;
+
+  /// Any other choice of scopes: the ones ticked
+  ///
+  /// In en, this message translates to:
+  /// **'Limited'**
+  String get scopePresetLimited;
+
+  /// A ready-made choice of scopes: everything the person may do
+  ///
+  /// In en, this message translates to:
+  /// **'Full'**
+  String get scopePresetFull;
+
+  /// Shown in place of a scope's description
+  ///
+  /// In en, this message translates to:
+  /// **'Your organization doesn\'t allow tokens with this scope.'**
+  String get scopeNotAllowed;
+
+  /// Error in the create dialog
+  ///
+  /// In en, this message translates to:
+  /// **'The token couldn\'t be created. Please try again.'**
+  String get unableToCreateToken;
+
+  /// Title of the dialog showing a new token
+  ///
+  /// In en, this message translates to:
+  /// **'Access token \'{name}\' created'**
+  String accessTokenCreated(String name);
+
+  /// Label above the server address a tool needs
+  ///
+  /// In en, this message translates to:
+  /// **'Use it with this address'**
+  String get accessTokenBaseUrl;
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke'**
+  String get revoke;
+
+  /// Accessible name and tooltip of a row's revoke button
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke {name}'**
+  String revokeNamed(String name);
+
+  /// Title of the confirmation
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke \'{name}\'?'**
+  String revokeTokenTitle(String name);
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke all'**
+  String get revokeAllTokens;
+
+  /// Title of the confirmation
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke all of {name}\'s access tokens?'**
+  String revokeAllTokensTitle(String name);
+
+  /// Content of the confirmation
+  ///
+  /// In en, this message translates to:
+  /// **'Anything using it stops working straight away. This can\'t be undone.'**
+  String get revokeTokenWarning;
+
+  /// Message after revoking one or all tokens
+  ///
+  /// In en, this message translates to:
+  /// **'Access revoked'**
+  String get tokenRevoked;
+
+  /// Title of the superusers' page
+  ///
+  /// In en, this message translates to:
+  /// **'Organization access tokens'**
+  String get organizationAccessTokens;
+
+  /// Introduction of the superusers' page
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone\'s active personal access tokens. A token\'s value can\'t be seen here.'**
+  String get organizationAccessTokensDescription;
+
+  /// Checkbox label
+  ///
+  /// In en, this message translates to:
+  /// **'Only those expiring within {days} days'**
+  String onlyTokensExpiringSoon(int days);
+
+  /// Shown in place of an empty list
+  ///
+  /// In en, this message translates to:
+  /// **'There are no active access tokens to show.'**
+  String get noOrganizationAccessTokens;
+
+  /// Tooltip
+  ///
+  /// In en, this message translates to:
+  /// **'Previous page'**
+  String get previousPage;
+
+  /// Tooltip
+  ///
+  /// In en, this message translates to:
+  /// **'Next page'**
+  String get nextPage;
+
+  /// Between the previous and next page buttons
+  ///
+  /// In en, this message translates to:
+  /// **'Page {page} of {pages}'**
+  String pageOf(int page, int pages);
 }
 
 class _AppLocalizationsDelegate

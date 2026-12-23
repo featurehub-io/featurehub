@@ -1,10 +1,47 @@
 == Breaking Changes
 
+=== 1.12.0
+
+==== A brief outage for Admin Service Account tokens while upgrading
+
+An Admin Service Account's token is now a xref:personal-access-tokens.adoc[personal access token], held to the same
+rules as anyone's. Existing tokens keep working, so nothing in your automation needs to change, but they are moved
+across during the upgrade, and for a few minutes they don't work:
+
+- The first time the Management Repository starts on 1.12.0 or later, it moves each Admin Service Account's token into
+  a personal access token. Until the move has finished (usually seconds), these tokens are refused.
+- During a rolling upgrade, Management Repository servers still on an older version can't find the moved tokens, and
+  refuse them until they are replaced.
+- An Admin Service Account created, or whose token was reset, on a server still on an older version gets a token that
+  servers on 1.12.0 can't use until it has been moved. The Management Repository moves such tokens each time it starts.
+  If the last server on 1.12.0 started before that account was created or reset, restart one Management Repository
+  server, or reset the account's token again, once the upgrade has finished.
+
+So expect a few minutes in which anything using an Admin Service Account token gets `401 Unauthorized` responses.
+Upgrade when your automation isn't running, or make sure it retries. This happens whichever version you upgrade from,
+including when you skip versions. People signed in to the Admin Console, and SDKs using API keys, are not affected.
+
+==== Admin Service Account tokens follow the personal access token rules
+
+- **Tokens expire.** A moved token expires one year after the upgrade, and a token from creating an account or
+  resetting its token lasts a year too. Reset the token before it expires.
+- **Rolling back needs a reset.** Versions before 1.12.0 can't find the moved tokens. If you roll back, reset each
+  Admin Service Account's token. When you upgrade again, the Management Repository moves the tokens those resets
+  gave, and revokes the tokens they replaced, so a token you replaced while rolled back stays replaced.
+- **Refused while tokens can't be used.** The tokens are refused while personal access tokens are turned off for the
+  organisation, while it doesn't allow the `full` scope, and while the account is in no group (`403`). Creating an
+  account or resetting its token returns `403` while tokens are turned off or `full` isn't allowed.
+- **No calls that need an interactive login.** A token can't create people or Admin Service Accounts, reset an Admin
+  Service Account's token or a password, or create or revoke tokens (`403`). Have a person signed in to the Admin
+  Console do these instead.
+
+=== 1.11.0
+
 In 1.11, we have made some important API changes
 that have been sitting in the API for some releases,
 but have not been bought forward.
 
-=== Feature Values
+==== Feature Values
 
 While feature values still return and honour
 their `valueX`(e.g. `valueBoolean`) fields, they
@@ -15,7 +52,7 @@ updating it and sending it back, you need to
 change to the `value`field instead, otherwise it
 will not recognize any change.
 
-=== Portfolio Admins managing users and Admin Service Accounts
+==== Portfolio Admins managing users and Admin Service Accounts
 
 This change is in 1.11 and has been backported to 1.10.2.
 
@@ -33,7 +70,7 @@ If you have Admin SDK automation that runs as a Portfolio Admin and resets token
 other portfolios, run it as a Super Admin instead, or as an account that administers every portfolio involved. See
 link:users{outfilesuffix}#portfolio-admin-people[Managing users and Admin Service Accounts as a Portfolio Admin].
 
-=== Java heap settings
+==== Java heap settings
 
 The heap settings have moved from the `java` command line to the image's `JDK_JAVA_OPTIONS` environment variable, so
 you can now override them. Before, nothing could override them short of replacing the image's entrypoint.

@@ -31,6 +31,8 @@ class WebhookEnvironmentBloc extends Bloc {
   late BehaviorSubject<EnvironmentAndWebhookType> _environmentSource;
   Stream<EnvironmentAndWebhookType> get environmentStream => _environmentSource.stream;
 
+  late final StreamSubscription<List<WebhookTypeDetail>?> _webhookTypesSubscription;
+
   final _viewWebookSource = BehaviorSubject<WebhookDetail?>();
   Stream<WebhookDetail?> get viewWebhookStream => _viewWebookSource.stream;
 
@@ -42,10 +44,18 @@ class WebhookEnvironmentBloc extends Bloc {
     } else {
       _environmentSource = BehaviorSubject<EnvironmentAndWebhookType>.seeded(EnvironmentAndWebhookType(mrBloc.streamValley.firstWebhookType, null));
     }
+
+    // the types may not have been loaded yet, so the first is chosen when they are
+    _webhookTypesSubscription = mrBloc.streamValley.webhookTypeStream.listen((types) {
+      if (currentWebhookType == null && types?.isNotEmpty == true) {
+        webhookType = types!.first;
+      }
+    });
   }
 
   @override
   void dispose() {
+    _webhookTypesSubscription.cancel();
     _environmentSource.close();
   }
 

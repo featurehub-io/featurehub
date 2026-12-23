@@ -166,3 +166,157 @@ export async function closeMenu(page: Page) {
   }
   await expect(page.getByRole('menuitem')).toHaveCount(0);
 }
+
+/**
+ * How well the text of [text] stands out from what is behind it, as a WCAG contrast ratio: 1 is invisible, 4.5 is the
+ * least for ordinary text, 21 is black on white. Measured from the pixels, as the Admin UI is drawn onto a canvas: the
+ * commonest colour is the background.
+ *
+ * A control holds more than one piece of text (a field's label, value and help, a tile's title and description) and
+ * decorations (borders, a checkbox), so each piece is measured on its own and the weakest is returned: a faint piece
+ * can't pass on the strength of another. A piece is a word: a line of text (rows with something on them) split at its
+ * spaces. Borders and rules (long straight runs, and the corners joined onto them), lines under 5 pixels high and
+ * slivers at the box's left or right edge (a filled button's corners) aren't text, and are left out.
+ *
+ * It is an error if that leaves no text, rather than a measurement of nothing. Where the text may not be drawn yet, wait
+ * with expect(...).toPass: expect.poll gives up when its function throws.
+ */
+export async function contrastOf(page: Page, text: Locator): Promise<number> {
+  const clip = await text.boundingBox();
+  expect(clip, 'the text has a place on the page').not.toBeNull();
+  const png = (await page.screenshot({ clip: clip! })).toString('base64');
+  const weakest = await page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const { width, height } = image;
+    const context = new OffscreenCanvas(width, height).getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, width, height).data;
+    const luminance = (rgb: number[]) => rgb
+      .map((c) => c / 255)
+      .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+    const counts = new Map<number, number>();
+    const lum = new Float64Array(width * height);
+    for (let i = 0; i < width * height; i++) {
+      const rgb = [pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2]];
+      const colour = (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
+      counts.set(colour, (counts.get(colour) ?? 0) + 1);
+      lum[i] = luminance(rgb);
+    }
+    const commonest = [...counts].sort((a, b) => b[1] - a[1])[0][0];
+    const behind = luminance([16, 8, 0].map((shift) => (commonest >> shift) & 255));
+    const ratio = (l: number) => (Math.max(l, behind) + 0.05) / (Math.min(l, behind) + 0.05);
+    // anything that differs from the background at all, so the faint edges of smoothed text still count as part of it
+    const marked = (x: number, y: number) => ratio(lum[y * width + x]) >= 1.1;
+
+    // a border or a rule is a long straight run, longer across than a word's strokes and taller than a line of text
+    const border = new Uint8Array(width * height);
+    const straight = (count: number, at: (i: number) => number, least: number) => {
+      let from = 0;
+      for (let i = 0; i <= count; i++) {
+        if (i < count && marked(...([at(i) % width, Math.floor(at(i) / width)] as [number, number]))) continue;
+        if (i - from >= least) for (let j = from; j < i; j++) border[at(j)] = 1;
+        from = i + 1;
+      }
+    };
+    for (let y = 0; y < height; y++) straight(width, (x) => y * width + x, 40);
+    for (let x = 0; x < width; x++) straight(height, (y) => y * width + x, 28);
+    // and so is whatever is joined onto one: the curve of a rounded corner
+    const joined: number[] = [];
+    border.forEach((is, at) => { if (is) joined.push(at); });
+    while (joined.length > 0) {
+      const at = joined.pop()!;
+      for (let y = Math.max(0, Math.floor(at / width) - 1); y <= Math.min(height - 1, Math.floor(at / width) + 1); y++) {
+        for (let x = Math.max(0, (at % width) - 1); x <= Math.min(width - 1, (at % width) + 1); x++) {
+          if (border[y * width + x] || !marked(x, y)) continue;
+          border[y * width + x] = 1;
+          joined.push(y * width + x);
+        }
+      }
+    }
+    const used = (x: number, y: number) => !border[y * width + x] && marked(x, y);
+
+    const runs = (length: number, has: (i: number) => boolean, gap: number) => {
+      const found: [number, number][] = [];
+      let from = -1; let last = -1;
+      for (let i = 0; i < length; i++) {
+        if (!has(i)) continue;
+        if (from >= 0 && i - last > gap) { found.push([from, last]); from = -1; }
+        if (from < 0) from = i;
+        last = i;
+      }
+      if (from >= 0) found.push([from, last]);
+      return found;
+    };
+
+    let weakest = Infinity;
+    for (const [top, bottom] of runs(height, (y) => [...Array(width).keys()].some((x) => used(x, y)), 1)) {
+      if (bottom - top + 1 < 5) continue;
+      const inLine = (x: number) => { for (let y = top; y <= bottom; y++) if (used(x, y)) return true; return false; };
+      for (const [left, right] of runs(width, inLine, 12)) {
+        // a sliver at the box's edge is the curve of a rounded corner or the end of a border, not text
+        if (right - left < 8 && (left <= 2 || right >= width - 3)) continue;
+        // a space is about a quarter of the text's size, and the gaps between letters are well under that
+        const space = Math.max(2, Math.round((bottom - top + 1) * 0.2));
+        for (const [start, end] of runs(right - left + 1, (x) => inLine(left + x), space)) {
+          let best = 1;
+          for (let y = top; y <= bottom; y++) {
+            for (let x = left + start; x <= left + end; x++) {
+              if (used(x, y)) best = Math.max(best, ratio(lum[y * width + x]));
+            }
+          }
+          weakest = Math.min(weakest, best);
+        }
+      }
+    }
+    return weakest === Infinity ? null : weakest;
+  }, png);
+  if (weakest === null) throw new Error(`no text to measure in ${text}`);
+  return weakest;
+}
+
+/**
+ * Scrolls the page with the mouse wheel until [control] is in the window. The Admin UI only puts what is on screen into
+ * the page, so a control scrolled out of sight isn't there to find or click: scroll until it appears.
+ */
+export async function scrollTo(page: Page, control: Locator) {
+  const window = page.viewportSize()!;
+  for (let scrolls = 0; scrolls < 40; scrolls++) {
+    const box = await control.first().boundingBox();
+    if (box && box.y >= 0 && box.y + box.height <= window.height) return;
+    await page.mouse.move(window.width / 2, window.height / 2);
+    await page.mouse.wheel(0, box && box.y < 0 ? -300 : 300);
+    await page.waitForTimeout(150);
+  }
+  await expect(control.first()).toBeInViewport();
+}
+
+/**
+ * Finds [control] on a list of pages: scrolls down each page, then goes on with "Next page" until it is there.
+ */
+export async function findOnPages(page: Page, control: Locator) {
+  const next = page.getByRole('button', { name: 'Next page' });
+  const window = page.viewportSize()!;
+  for (let pages = 0; pages < 50; pages++) {
+    for (let scrolls = 0; scrolls < 60; scrolls++) {
+      if (await control.count() > 0) {
+        await scrollTo(page, control);
+        return;
+      }
+      if (await next.count() > 0) break; // the bottom of this page: the buttons that change page are under the list
+      await page.mouse.move(window.width / 2, window.height / 2);
+      await page.mouse.wheel(0, 300);
+      await page.waitForTimeout(150);
+    }
+    await expect(next, 'there is another page to look on').toBeEnabled();
+    await scrollTo(page, next);
+    await next.click();
+    await idle(page);
+    // the new page keeps where the last one was scrolled to: start from its top
+    await page.mouse.move(window.width / 2, window.height / 2);
+    for (let scrolls = 0; scrolls < 20; scrolls++) await page.mouse.wheel(0, -1000);
+    await page.waitForTimeout(300);
+  }
+  throw new Error('not found on any page');
+}

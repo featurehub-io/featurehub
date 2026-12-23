@@ -28,3 +28,26 @@ void setRootAttribute(String name, String? value) {
     root?.setAttribute(name, value);
   }
 }
+
+/// Loads the page again from the server.
+void reloadPage() {
+  web.window.location.reload();
+}
+
+/// A value kept for this browser tab until it is closed, if there is a browser and it lets us.
+String? sessionValue(String key) {
+  try {
+    return web.window.sessionStorage.getItem(key);
+  } catch (_) {
+    return null; // the browser is set to refuse storage
+  }
+}
+
+/// Keeps a value for this browser tab until it is closed, if there is a browser and it lets us.
+void setSessionValue(String key, String value) {
+  try {
+    web.window.sessionStorage.setItem(key, value);
+  } catch (_) {
+    // the browser is set to refuse storage
+  }
+}

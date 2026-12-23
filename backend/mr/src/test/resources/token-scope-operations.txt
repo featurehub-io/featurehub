@@ -41,6 +41,7 @@ read GET GroupService.getGroup
 read GET InfoService.getInfoVersion
 read GET PersonService.findPeople
 read GET PersonService.getPerson
+read GET PersonalAccessTokenService.getAccessTokenAvailability
 read GET PersonalAccessTokenService.getCurrentAccessToken
 read GET PersonalAccessTokenService.listAccessTokenScopes
 read GET PersonalAccessTokenService.listOrganisationAccessTokens
@@ -50,6 +51,7 @@ read GET PortfolioRolloutStrategyService.getPortfolioStrategy
 read GET PortfolioRolloutStrategyService.listPortfolioStrategies
 read GET PortfolioService.findPortfolios
 read GET PortfolioService.getPortfolio
+read GET ServiceAccountService.getApiKeysInPortfolio
 read GET ServiceAccountService.getServiceAccount
 read GET ServiceAccountService.searchServiceAccountsInPortfolio
 read GET SetupService.isInstalled

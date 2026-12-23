@@ -62,4 +62,8 @@ class ServerCapabilities {
   bool get integrationsEnabled => true;
   bool get featurePropertyExtendedDataEnabled => true;
   bool get systemConfigEnabled => _capabilities['system.config'] == 'true';
+
+  /// whether the server has personal access tokens. An organisation can still turn them off.
+  bool get accessTokensSupported =>
+      _capabilities['personal-access-tokens'] == 'true';
 }

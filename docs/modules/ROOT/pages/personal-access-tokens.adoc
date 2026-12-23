@@ -1,0 +1,134 @@
+= Personal Access Tokens
+
+A personal access token lets a script, a CLI, a CI pipeline or another tool call the FeatureHub Management API as you,
+without your password. A token can never do more than you can: your own permissions are checked on every request, so if
+you lose access to a portfolio, your tokens lose it too.
+
+Tokens are for the Management API. SDKs use the API keys of a xref:service-accounts.adoc[service account] instead.
+
+== Creating a token
+
+. Click your initial at the top of the page, and choose *Access tokens*.
+. Click *Create access token*, and give the token a name that says what it is for, such as `release pipeline`.
+. Choose when it expires. A token lasts a year at most, and can't be extended: create a new one before it expires.
+. Choose its scopes, and click *Create*.
+. Copy the token. This is the only time it is shown.
+
+You need to be in at least one group to create a token, and each of your active tokens needs its own name.
+
+== Scopes
+
+Give a token only the scopes its job needs. Tick them yourself, or start from one of the common choices:
+
+* *Read only*: the token can only read.
+* *Features*: it can also change features and their values (`features` and `feature-values`).
+* *Full*: it can do everything you can.
+
+Any other combination of ticked scopes is shown as *Limited*. Choosing *Limited* again brings back the last
+combination that was shown as *Limited*, so check the ticked scopes before you create the token.
+
+[cols="1,3"]
+|===
+|Scope |Allows
+
+|`read`
+|Reading anything you can see. Every token has it.
+
+|`feature-values`
+|Changing feature values: locking, setting values, retiring and strategies in an environment
+
+|`features`
+|Creating, changing and deleting features, feature groups, feature filters, and application and portfolio strategies
+
+|`group-management`
+|Creating, changing and deleting groups, and their permissions
+
+|`group-members`
+|Adding people to groups and removing them
+
+|`portfolios-applications`
+|Creating, changing and deleting portfolios, applications and environments
+
+|`full`
+|Everything you can do, including the scopes above
+|===
+
+No token can create or revoke tokens, whatever its scopes. That needs you to be signed in.
+
+== Using a token
+
+Send it as a bearer token, to the address shown when the token was created:
+
+[source,sh]
+----
+curl -H "Authorization: Bearer $FEATUREHUB_TOKEN" https://featurehub.example.com/mr-api/person/self
+----
+
+A tool can check which token it has, and what it may do, with `GET /mr-api/access-token/current`.
+
+== Revoking a token
+
+Click the revoke button beside the token on the *Access tokens* page. Anything using it stops working straight away.
+You can still choose to show expired and revoked tokens. By default they are deleted 90 days after they end. The
+Management Repository's `mr.pat.retain-days` setting changes this, and 0 or less turns the deletion off, so they are
+kept (see xref:configuration.adoc[configuration]).
+
+All your tokens are also revoked when an administrator resets your password or removes you.
+
+== For administrators
+
+Organization Super Admins can see everyone's active tokens under *Access tokens* in the Organization Settings, or one
+person's on their page under *Users*, and can revoke one or all of them. A token's value is never shown.
+
+=== Finding tokens that are about to expire
+
+An Organization Super Admin can ask which tokens expire soon, for example from a scheduled job that reminds people to
+replace them. `GET /mr-api/access-tokens?expiresWithinDays=30` lists the active tokens that expire in the next 30
+days, grouped by who owns them:
+
+[source,sh]
+----
+curl -H "Authorization: Bearer $FEATUREHUB_TOKEN" \
+  "https://featurehub.example.com/mr-api/access-tokens?expiresWithinDays=30"
+----
+
+[source,json]
+----
+{
+  "people": [
+    {
+      "person": { "id": "4f1c...", "name": "Jane Smith", "email": "jane.smith@example.com" },
+      "tokens": [
+        {
+          "id": "9a2e...",
+          "name": "release pipeline",
+          "hint": "fhp_…x7Qa",
+          "scopes": ["read", "full"],
+          "whenCreated": "2026-01-14T09:30:00Z",
+          "whenExpires": "2026-02-13T09:30:00Z",
+          "daysUntilExpiry": 6
+        }
+      ]
+    }
+  ],
+  "pagination": { "total": 1, "page": 0, "pageSize": 20 }
+}
+----
+
+* `expiresWithinDays` is a number of days from 1 to 366. Leave it out to list every active token.
+* Each token gives its name, its hint (the start and end of its value, to tell tokens apart), when it expires, and
+  `daysUntilExpiry`: the whole days it has left, where 0 means it expires within a day.
+* A person's tokens come soonest to expire first. Page through the people with `page` (from 0) and `pageSize` (1 to
+  100).
+* Anyone else gets a 403. A token calling it needs only the `read` scope, so a read-only token of a Super Admin is
+  enough for such a job.
+
+You can ask the same of your own tokens with `GET /mr-api/person/self/access-tokens?expiresWithinDays=30`.
+
+Two settings of the organization limit tokens. They aren't in the Admin UI yet, so change them through the system
+configuration part of the Management API:
+
+* `security.personal-access-tokens.enabled`: `false` turns tokens off. None can be created, and existing ones stop
+  working until tokens are turned on again.
+* `security.personal-access-tokens.allowed-scopes`: a list of the scopes tokens may have. A token with any other scope
+  stops working until that scope is allowed again. `full` covers every scope, so leave it out too if you leave any out.

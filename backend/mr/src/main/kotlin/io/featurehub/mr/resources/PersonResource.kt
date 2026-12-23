@@ -13,6 +13,7 @@ import jakarta.ws.rs.BadRequestException
 import jakarta.ws.rs.ForbiddenException
 import jakarta.ws.rs.NotFoundException
 import jakarta.ws.rs.WebApplicationException
+import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
 import jakarta.ws.rs.core.SecurityContext
 import org.slf4j.LoggerFactory
@@ -97,10 +98,9 @@ class PersonResource @Inject constructor(
       throw BadRequestException("Name is required parameter")
     }
 
-    val (person, token) = personApi.createServicePerson(
-      createPersonDetails.name!!,
-      currentUser
-    ) ?: throw BadRequestException()
+    val (person, token) = adminServiceAccountToken {
+      personApi.createServicePerson(createPersonDetails.name!!, currentUser)
+    } ?: throw BadRequestException()
     val servicePersonId = person.id!!.id
 
     createPersonDetails.groupIds?.forEach { id ->
@@ -112,6 +112,27 @@ class PersonResource @Inject constructor(
       .personId(servicePersonId)
       .token(token)
   }
+
+  /**
+   * An admin service account's token is a personal access token, so making one can be refused as any token can:
+   * tokens are turned off for the organisation, or it doesn't allow the full scope these get. Those are 403s that
+   * say why, not errors.
+   */
+  private fun <T> adminServiceAccountToken(make: () -> T): T {
+    return try {
+      make()
+    } catch (e: PersonalAccessTokenApi.TokensDisabledException) {
+      throw tokenRefused(e)
+    } catch (e: PersonalAccessTokenApi.ScopeNotAllowedException) {
+      throw tokenRefused(e)
+    }
+  }
+
+  private fun tokenRefused(e: Exception): WebApplicationException =
+    WebApplicationException(
+      Response.status(Response.Status.FORBIDDEN).type(MediaType.TEXT_PLAIN_TYPE)
+        .entity("an admin service account's token is a personal access token: ${e.message}").build()
+    )
 
   private fun peopleOpts(includeAcls: Boolean?, includeGroups: Boolean?): Opts {
     return Opts()
@@ -238,7 +259,7 @@ class PersonResource @Inject constructor(
   override fun resetSecurityToken(id: UUID, securityContext: SecurityContext): AdminServiceResetTokenResponse {
     val currentUser = authManager.from(securityContext)
     if (authManager.isAnyAdmin(currentUser.id!!.id) && mayManage(currentUser, id)) {
-      val updatedServicePerson = personApi.resetServicePersonToken(id)
+      val updatedServicePerson = adminServiceAccountToken { personApi.resetServicePersonToken(id) }
       if (updatedServicePerson != null) {
         return AdminServiceResetTokenResponse().token(updatedServicePerson.token)
       }

@@ -1,6 +1,7 @@
 package io.featurehub.edge.stats
 
 import io.featurehub.edge.KeyParts
+import io.featurehub.sse.stats.model.EdgeApiKeyType
 import io.featurehub.sse.stats.model.EdgeHitResultType
 import io.featurehub.sse.stats.model.EdgeHitSourceType
 import spock.lang.Specification
@@ -36,5 +37,25 @@ class StatKeyEventCollectionSpec extends Specification {
       squashed.environmentId == envId
       squashed.counters.size() == (EdgeHitResultType.values().size() * EdgeHitSourceType.values().size())
       squashed.counters.each {it.count == 6}
+  }
+
+  def "the bundle says whether the key was the client-evaluated one (it holds a *) or the server-evaluated one"() {
+    given:
+      def key = new KeyParts('default', UUID.randomUUID(), serviceKey)
+      key.serviceKeyId = serviceKeyId
+      def sc = new StatKeyEventCollection(key)
+      sc.add(EdgeHitResultType.SUCCESS, EdgeHitSourceType.POLL)
+    when:
+      def squashed = sc.squash()
+    then:
+      squashed.keyType == keyType
+      squashed.serviceKeyId == (serviceKeyId?.toString() ?: serviceKey)
+    where:
+      serviceKey                  | serviceKeyId      || keyType
+      'kwong-pastry*isaan'        | UUID.randomUUID() || EdgeApiKeyType.CLIENT
+      'kwong-pastry-isaan'        | UUID.randomUUID() || EdgeApiKeyType.SERVER
+      // a key that wasn't found still says which kind it was
+      'unknown*orm'               | null              || EdgeApiKeyType.CLIENT
+      'unknown-orm'               | null              || EdgeApiKeyType.SERVER
   }
 }

@@ -118,6 +118,103 @@ class TokenAuthenticatorSpec extends Specification {
       status(authenticator.authenticate('ormkorn-session', listTokens, 'GET', null, true)) == 401
   }
 
+  // an admin service account's token from before those were personal access tokens: 48 letters and digits
+  static final String LEGACY = 'KwongPastryIsaanKhonKaen0123456789ormkornLingOrm'
+
+  SessionToken legacySession(Set<String> scopes = FULL_ACCESS, boolean inGroup = true) {
+    return new SessionToken.Builder()
+      .person(person().personType(io.featurehub.mr.model.PersonType.SERVICEACCOUNT))
+      .sessionToken(LEGACY)
+      .kind(AccessTokenKind.PERSONAL)
+      .scopes(scopes)
+      .tokenId(UUID.randomUUID())
+      .organisationId(orgId)
+      .ownerInAnyGroup(inGroup)
+      .build()
+  }
+
+  def "the legacy token used here is the length of one"() {
+    expect:
+      LEGACY.length() == TokenAuthenticator.LEGACY_TOKEN_LENGTH
+  }
+
+  @Unroll
+  def "a legacy token that isn't a session is looked up as a token, and calling #name (#httpMethod) gets #expected"() {
+    given:
+      repository.get(LEGACY) >> null
+      repository.getLegacyPersonalAccessToken(LEGACY, '198.51.100.7') >> legacySession()
+      patApi.isEnabled(orgId) >> true
+    expect:
+      status(authenticator.authenticate(LEGACY, method, httpMethod, '198.51.100.7', true)) == expected
+    where:
+      name           | method      | httpMethod || expected
+      'a GET'        | listTokens  | 'GET'      || 200
+      'a write'      | saveHidden  | 'PUT'      || 200
+      '@SessionOnly' | createToken | 'POST'     || 403
+  }
+
+  def "a legacy token is refused while its owner is in no group"() {
+    given:
+      repository.get(LEGACY) >> null
+      repository.getLegacyPersonalAccessToken(LEGACY, null) >> legacySession(FULL_ACCESS, false)
+      patApi.isEnabled(orgId) >> true
+    expect:
+      status(authenticator.authenticate(LEGACY, listTokens, 'GET', null, true)) == 403
+  }
+
+  def "a legacy token is refused while its organisation has tokens turned off"() {
+    given:
+      repository.get(LEGACY) >> null
+      repository.getLegacyPersonalAccessToken(LEGACY, null) >> legacySession()
+      patApi.isEnabled(orgId) >> false
+    expect:
+      status(authenticator.authenticate(LEGACY, listTokens, 'GET', null, true)) == 401
+  }
+
+  def "a legacy token held to a read only scope can't make changes"() {
+    given:
+      repository.get(LEGACY) >> null
+      repository.getLegacyPersonalAccessToken(LEGACY, null) >> legacySession(READ_ONLY)
+      patApi.isEnabled(orgId) >> true
+    expect:
+      status(authenticator.authenticate(LEGACY, saveHidden, 'PUT', null, true)) == 403
+  }
+
+  def "an unknown legacy token is a 401"() {
+    given:
+      repository.get(LEGACY) >> null
+      repository.getLegacyPersonalAccessToken(LEGACY, null) >> null
+    expect:
+      status(authenticator.authenticate(LEGACY, listTokens, 'GET', null, true)) == 401
+  }
+
+  @Unroll
+  def "an unknown session that can't be a legacy token (#why) costs no second lookup"() {
+    when:
+      def decision = authenticator.authenticate(token, listTokens, 'GET', null, true)
+    then:
+      1 * repository.get(token) >> null
+      0 * repository.getLegacyPersonalAccessToken(_, _)
+      status(decision) == 401
+    where:
+      why                  | token
+      'a session\'s length' | 'ormkorn-session'
+      '36 characters'      | 'a' * 36
+      '47 characters'      | LEGACY.substring(1)
+      '49 characters'      | LEGACY + 'x'
+      'not only letters and digits' | LEGACY.substring(1) + '-'
+  }
+
+  def "a session of a legacy token's length is still a session"() {
+    given:
+      repository.get(LEGACY) >> new SessionToken.Builder().person(person()).sessionToken(LEGACY).build()
+    when:
+      def decision = authenticator.authenticate(LEGACY, createToken, 'POST', null, true)
+    then:
+      0 * repository.getLegacyPersonalAccessToken(_, _)
+      status(decision) == 200
+  }
+
   def "a session whose password must be reset may only call what allows it"() {
     given:
       repository.get('ormkorn-session') >> session(true)
@@ -353,6 +450,29 @@ class TokenAuthenticatorSpec extends Specification {
       'personal token'      | AccessTokenFormat.INSTANCE.generate(AccessTokenKind.PERSONAL) | AccessTokenKind.PERSONAL
       'session'             | 'ormkorn-session'                                            | null
       'request with none'   | null                                                         | null
+  }
+
+  def "a legacy token that isn't a session is asked of the gate again as a personal token, before it is looked up"() {
+    given: "a gate that lets sessions through but not personal tokens"
+      def asked = []
+      EndpointGate gate = { k, org -> asked << k; k == AccessTokenKind.PERSONAL ? Response.status(404).build() : null }
+      repository.get(LEGACY) >> null
+    when:
+      def decision = authenticator.authenticate(LEGACY, listTokens, 'GET', null, true, orgId, gate)
+    then:
+      0 * repository.getLegacyPersonalAccessToken(_, _)
+      status(decision) == 404
+      asked == [null, AccessTokenKind.PERSONAL]
+  }
+
+  def "a legacy token goes on as usual when the gate lets personal tokens through"() {
+    given:
+      EndpointGate gate = { k, org -> null }
+      repository.get(LEGACY) >> null
+      repository.getLegacyPersonalAccessToken(LEGACY, null) >> legacySession()
+      patApi.isEnabled(orgId) >> true
+    expect:
+      status(authenticator.authenticate(LEGACY, listTokens, 'GET', null, true, orgId, gate)) == 200
   }
 
   def "a request goes on as usual when the endpoint's gate lets it through"() {

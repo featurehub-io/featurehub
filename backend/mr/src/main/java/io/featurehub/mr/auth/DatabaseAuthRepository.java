@@ -46,6 +46,13 @@ public class DatabaseAuthRepository implements AuthenticationRepository {
     return pat == null ? null : fromPersonalAccessToken(pat, token);
   }
 
+  @Override
+  public @Nullable SessionToken getLegacyPersonalAccessToken(@NotNull String token, @Nullable String ipAddress) {
+    final ActivePersonalAccessToken pat = personalAccessTokenApi.findActiveLegacy(token, ipAddress);
+
+    return pat == null ? null : fromPersonalAccessToken(pat, token);
+  }
+
   /**
    * The session for an active personal access token. Shared so another repository can apply its own checks first.
    */

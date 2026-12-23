@@ -8,6 +8,7 @@ import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/version.dart';
 import 'package:open_admin_app/widget_creator.dart';
 import 'package:open_admin_app/widgets/common/fh_person_avatar.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/dynamic-theme/fh_dynamic_theme.dart';
 import 'package:open_admin_app/widgets/stepper/stepper_container.dart';
 
@@ -82,56 +83,87 @@ class FHappBar extends StatelessWidget {
               if (snapshot.hasData && mrBloc.isLoggedIn) {
                 final person = snapshot.data!;
                 var light = Theme.of(context).brightness == Brightness.light;
-                return ExcludeFocus(
-                  excluding: true, // prevent tabbing to the app bar
-                  child: Row(
-                    children: [
-                      Tooltip(
-                          message: "${person.name} \n"
-                              "${person.email}",
-                          child: PersonAvatar(person: person)),
-                      if (isWide)
-                        const SizedBox(
-                          width: 32.0,
-                        ),
-                      widgetCreator.externalDocsLinksWidget(),
-                      if (isWide)
-                        const SizedBox(
-                          width: 16.0,
-                        ),
-                      _LanguageDropdown(),
-                      IconButton(
-                          // splashRadius: 20,
-                          tooltip: light
-                              ? AppLocalizations.of(context)!.darkMode
-                              : AppLocalizations.of(context)!.lightMode,
-                          color: Theme.of(context).colorScheme.primary,
-                          icon: Icon(light
-                              ? Icons.dark_mode_outlined
-                              : Icons.light_mode_outlined),
-                          onPressed: () {
-                            DynamicTheme.of(context).setBrightness(
-                                light ? Brightness.dark : Brightness.light);
-                          }),
-                      StepperRocketButton(mrBloc: mrBloc),
-                      IconButton(
-                          onPressed: () async {
-                            await mrBloc.logout();
-                            ManagementRepositoryClientBloc.router
-                                .navigateTo('/');
-                          },
-                          color: Theme.of(context).colorScheme.primary,
-                          icon: const Icon(Icons.exit_to_app),
-                          tooltip: AppLocalizations.of(context)!.signOut),
-                    ],
-                  ),
-                );
+                return Row(children: [
+                  // the only way to the person's own pages, so it can't be left out of tabbing like the rest
+                  _ProfileMenu(mrBloc: mrBloc, person: person),
+                  ExcludeFocus(
+                    excluding: true, // prevent tabbing to the app bar
+                    child: Row(
+                      children: [
+                        if (isWide)
+                          const SizedBox(
+                            width: 32.0,
+                          ),
+                        widgetCreator.externalDocsLinksWidget(),
+                        if (isWide)
+                          const SizedBox(
+                            width: 16.0,
+                          ),
+                        _LanguageDropdown(),
+                        IconButton(
+                            // splashRadius: 20,
+                            tooltip: light
+                                ? AppLocalizations.of(context)!.darkMode
+                                : AppLocalizations.of(context)!.lightMode,
+                            color: Theme.of(context).colorScheme.primary,
+                            icon: Icon(light
+                                ? Icons.dark_mode_outlined
+                                : Icons.light_mode_outlined),
+                            onPressed: () {
+                              DynamicTheme.of(context).setBrightness(
+                                  light ? Brightness.dark : Brightness.light);
+                            }),
+                        StepperRocketButton(mrBloc: mrBloc),
+                        IconButton(
+                            onPressed: () async {
+                              await mrBloc.logout();
+                              ManagementRepositoryClientBloc.router
+                                  .navigateTo('/');
+                            },
+                            color: Theme.of(context).colorScheme.primary,
+                            icon: const Icon(Icons.exit_to_app),
+                            tooltip: AppLocalizations.of(context)!.signOut),
+                      ],
+                    ),
+                  )
+                ]);
               } else {
                 return const SizedBox.shrink();
               }
             })
       ],
     );
+  }
+}
+
+/// The signed-in person, with a menu of the pages about themselves where the server has any.
+class _ProfileMenu extends StatelessWidget {
+  final ManagementRepositoryClientBloc mrBloc;
+  final Person person;
+
+  const _ProfileMenu({required this.mrBloc, required this.person});
+
+  @override
+  Widget build(BuildContext context) {
+    final who = "${person.name} \n${person.email}";
+    final avatar = PersonAvatar(person: person);
+    if (!mrBloc.identityProviders.accessTokensSupported) {
+      return Tooltip(message: who, child: avatar);
+    }
+    return FHTestId('profile-menu',
+        child: PopupMenuButton<String>(
+          tooltip: who,
+          offset: const Offset(0, kToolbarHeight),
+          onSelected: (route) =>
+              ManagementRepositoryClientBloc.router.navigateTo(route),
+          itemBuilder: (context) => [
+            PopupMenuItem(
+                value: '/access-tokens',
+                child: FHTestId('profile-menu-access-tokens',
+                    child: Text(AppLocalizations.of(context)!.accessTokens))),
+          ],
+          child: avatar,
+        ));
   }
 }
 

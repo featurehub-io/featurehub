@@ -12,6 +12,8 @@ import io.featurehub.db.api.tokens.TokenScopes
 import io.featurehub.db.model.DbOrganization
 import io.featurehub.db.model.DbPersonalAccessToken
 import io.featurehub.db.model.query.QDbGroupMember
+import io.featurehub.db.model.query.QDbLogin
+import io.featurehub.db.model.query.QDbOrganization
 import io.featurehub.db.model.query.QDbPerson
 import io.featurehub.db.model.query.QDbPersonalAccessToken
 import io.featurehub.db.model.query.QDbSystemConfig
@@ -77,6 +79,9 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
     /** the most ids in one delete's IN list: Oracle allows 1000 */
     const val MAX_DELETE_BATCH = 1000
     private val ownerTypes = listOf(PersonType.PERSON, PersonType.SERVICEACCOUNT)
+    /** how long the token from creating or resetting an admin service account lasts, and a migrated token */
+    val adminServiceAccountLifetime: Duration = Duration.ofDays(365)
+    const val MIGRATED_TOKEN_NAME = "Migrated token"
   }
 
   override fun create(
@@ -84,6 +89,25 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
     name: String,
     scopes: Collection<String>,
     expiresAt: Instant?
+  ): CreatedPersonalAccessToken = createToken(personId, name, scopes, expiresAt, requireGroup = true)
+
+  override fun createForAdminServiceAccount(personId: UUID, name: String): CreatedPersonalAccessToken =
+    createToken(
+      personId, name, listOf(TokenScopes.READ, TokenScopes.FULL), clock.instant().plus(adminServiceAccountLifetime),
+      requireGroup = false, ownerType = PersonType.SERVICEACCOUNT
+    )
+
+  /**
+   * @param requireGroup whether the owner must already be in a group of the organisation
+   * @param ownerType only an owner of this type, or of either type a token may belong to when null
+   */
+  private fun createToken(
+    personId: UUID,
+    name: String,
+    scopes: Collection<String>,
+    expiresAt: Instant?,
+    requireGroup: Boolean,
+    ownerType: PersonType? = null,
   ): CreatedPersonalAccessToken {
     val now = clock.instant()
 
@@ -119,7 +143,7 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
     for (attempt in 1..2) {
       val token = AccessTokenFormat.generate(AccessTokenKind.PERSONAL)
       val dbToken = try {
-        createLocked(personId, org, trimmedName, stored, expires, token)
+        createLocked(personId, org, trimmedName, stored, expires, token, requireGroup, ownerType)
       } catch (e: DuplicateKeyException) {
         if (attempt == 2) throw e
         continue
@@ -161,9 +185,10 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
   )
   protected fun createLocked(
     personId: UUID, org: DbOrganization, name: String, storedScopes: String, expires: Instant,
-    token: String
+    token: String, requireGroup: Boolean, ownerType: PersonType?
   ): DbPersonalAccessToken {
-    val person = QDbPerson().id.eq(personId).whenArchived.isNull.personType.`in`(ownerTypes).forUpdate().findOne()
+    val person = QDbPerson().id.eq(personId).whenArchived.isNull
+      .personType.`in`(if (ownerType == null) ownerTypes else listOf(ownerType)).forUpdate().findOne()
       ?: throw PersonalAccessTokenApi.NoGroupsException()
 
     // an admin's password reset holds this lock while it revokes the person's tokens, so a create whose session was
@@ -172,13 +197,19 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
       throw PersonalAccessTokenApi.PasswordResetPendingException()
     }
 
-    // the time once the lock is held, as waiting for it may have taken a while
+    // read with the organisation's row locked, as the owner's is: a revocation of the whole organisation changes the
+    // epoch under that lock, so it either sees this token or this token has the new epoch. The locks are always taken
+    // owner first, then organisation, so anything else that takes both must take them in that order too
+    val currentOrgEpoch = QDbOrganization().select(QDbOrganization.Alias.revocationEpoch).id.eq(org.id).forUpdate()
+      .findSingleAttribute<Long>() ?: 0L
+
+    // the time once both locks are held, as waiting for either may have taken a while
     val now = clock.instant()
     if (!expires.isAfter(now)) {
       throw PersonalAccessTokenApi.InvalidExpiryException("a token must expire in the future")
     }
 
-    if (!inAnyGroup(personId, org.id)) {
+    if (requireGroup && !inAnyGroup(personId, org.id)) {
       throw PersonalAccessTokenApi.NoGroupsException()
     }
 
@@ -200,6 +231,8 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
       tokenHint = AccessTokenFormat.hint(token)
       scopes = storedScopes
       whenExpires = expires
+      orgEpoch = currentOrgEpoch
+      memberEpoch = person.revocationEpoch
     }
     dbToken.save()
     return dbToken
@@ -293,11 +326,21 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
     return count
   }
 
-  override fun findActive(token: String, ipAddress: String?): ActivePersonalAccessToken? {
+  override fun findActive(token: String, ipAddress: String?): ActivePersonalAccessToken? =
+    findActive(token, ipAddress, legacyOnly = false)
+
+  override fun findActiveLegacy(token: String, ipAddress: String?): ActivePersonalAccessToken? =
+    findActive(token, ipAddress, legacyOnly = true)
+
+  private fun findActive(token: String, ipAddress: String?, legacyOnly: Boolean): ActivePersonalAccessToken? {
     val now = clock.instant()
 
-    val found = activeTokens(now)
-      .tokenHash.eq(AccessTokenFormat.hash(token))
+    var query = activeTokens(now).tokenHash.eq(AccessTokenFormat.hash(token))
+    if (legacyOnly) {
+      query = query.legacy.isTrue
+    }
+
+    val found = query
       .person.fetch(
         QDbPerson.Alias.id,
         QDbPerson.Alias.email,
@@ -349,6 +392,8 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
     return enabled
   }
 
+  override fun isEnabledHere(): Boolean = isEnabled(conversions.organizationId())
+
   override fun isInAnyGroup(personId: UUID): Boolean = inAnyGroup(personId, conversions.organizationId())
 
   override fun allowedScopes(organisationId: UUID?): Set<String> {
@@ -376,6 +421,90 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
     enabledGeneration.incrementAndGet()
     enabledCache.clear()
     allowedCache.clear()
+  }
+
+  @Transactional
+  override fun migrateAdminServiceAccountLogins(): Int {
+    // the accounts with a token still in the session table, in id order, so two servers starting together lock them
+    // in the same order
+    val ownerIds = QDbLogin().person.personType.eq(PersonType.SERVICEACCOUNT)
+      .person.fetch(QDbPerson.Alias.id).findList().map { it.person.id }.toSortedSet()
+    if (ownerIds.isEmpty()) return 0
+
+    // open source has one organisation, and there are no tokens without one
+    val org = conversions.dbOrganization()
+    var migrated = 0
+
+    ownerIds.forEach { ownerId ->
+      // a reset of this account takes this lock before it touches its tokens, so it either finishes first (and the
+      // rows read below are its own, or gone), or waits for this transaction and then revokes what it moved
+      val owner = QDbPerson().id.eq(ownerId).forUpdate().findOne() ?: return@forEach
+      val rows = QDbLogin().person.id.eq(ownerId).findList()
+      if (rows.isEmpty()) return@forEach
+
+      // read once the lock is held, as waiting for it may take a while
+      val now = clock.instant()
+      val expires = now.plus(adminServiceAccountLifetime)
+
+      // an archived account's tokens no longer work: they are dropped, not moved
+      if (owner.whenArchived == null) {
+        val toMove = rows.filter { login ->
+          val moved = QDbPersonalAccessToken().tokenHash.eq(AccessTokenFormat.hash(login.token)).exists()
+          if (moved) {
+            log.warn("personal access token: a token of admin service account {} was already moved", owner.id)
+          }
+          !moved
+        }
+
+        // a token here that isn't moved yet, on an account that already has tokens, was given by a server from
+        // before tokens were moved (during a rolling upgrade, or after a rollback), and only a reset of the account
+        // could give it one. A reset replaces every token the account has, so the ones it has here are revoked too,
+        // as a reset on this version would
+        if (toMove.isNotEmpty()) {
+          revokeAll(owner.id, null)
+        }
+
+        val namesInUse = activeTokens(now).person.id.eq(owner.id).organization.id.eq(org.id)
+          .findList().map { it.name.lowercase() }.toMutableSet()
+
+        // an account can have several (a race between two resets can leave two), and active names must differ:
+        // the most recently used is "Migrated token", then "Migrated token (2)" and so on
+        var next = 1
+        toMove.sortedByDescending { it.lastSeen ?: Instant.EPOCH }.forEach { login ->
+          var name: String
+          do {
+            name = if (next == 1) MIGRATED_TOKEN_NAME else "$MIGRATED_TOKEN_NAME ($next)"
+            next++
+          } while (name.lowercase() in namesInUse)
+          namesInUse.add(name.lowercase())
+
+          DbPersonalAccessToken().apply {
+            id = UUID.randomUUID()
+            person = owner
+            organization = org
+            this.name = name
+            tokenHash = AccessTokenFormat.hash(login.token)
+            tokenHint = AccessTokenFormat.hint(login.token)
+            scopes = TokenScopes.format(listOf(TokenScopes.READ, TokenScopes.FULL))
+            isLegacy = true
+            whenExpires = expires
+            whenLastUsed = login.lastSeen
+            orgEpoch = org.revocationEpoch
+            memberEpoch = owner.revocationEpoch
+          }.save()
+          migrated++
+        }
+      }
+
+      QDbLogin().token.`in`(rows.map { it.token }).delete()
+    }
+
+    if (migrated > 0) {
+      log.info("personal access token: moved {} admin service account tokens to legacy personal access tokens, " +
+        "each expiring a year from now", migrated)
+    }
+
+    return migrated
   }
 
   private fun inAnyGroup(personId: UUID, organisationId: UUID): Boolean =
@@ -416,8 +545,11 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
 
   private fun toOffset(instant: Instant?): OffsetDateTime? = instant?.atOffset(ZoneOffset.UTC)
 
-  private fun toApi(token: DbPersonalAccessToken): PersonalAccessToken =
-    PersonalAccessToken()
+  private fun toApi(token: DbPersonalAccessToken): PersonalAccessToken {
+    val now = clock.instant()
+    val active = token.whenRevoked == null && token.whenExpires.isAfter(now)
+
+    return PersonalAccessToken()
       .id(token.id)
       .name(token.name)
       .hint(token.tokenHint)
@@ -427,4 +559,6 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
       .whenLastUsed(toOffset(token.whenLastUsed))
       .lastUsedIp(token.lastUsedIp)
       .whenRevoked(toOffset(token.whenRevoked))
+      .daysUntilExpiry(if (active) Duration.between(now, token.whenExpires).toDays().toInt() else null)
+  }
 }

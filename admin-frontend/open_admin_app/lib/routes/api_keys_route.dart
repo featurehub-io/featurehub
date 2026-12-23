@@ -15,11 +15,37 @@ import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/common/fh_underline_button.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/service-accounts/api_keys_extension.dart';
 import 'package:open_admin_app/widgets/service-accounts/service_accounts_env_bloc.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
-class ApiKeysRoute extends StatelessWidget {
+class ApiKeysRoute extends StatefulWidget {
   const ApiKeysRoute({super.key});
+
+  @override
+  State<ApiKeysRoute> createState() => _ApiKeysRouteState();
+}
+
+class _ApiKeysRouteState extends State<ApiKeysRoute> {
+  // what the host adds to this screen, for as long as it is shown
+  ApiKeysExtension? _extension;
+  bool _extensionCreated = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_extensionCreated) {
+      _extensionCreated = true;
+      _extension = widgetCreator
+          .apiKeysExtension(BlocProvider.of<ServiceAccountEnvBloc>(context).mrClient);
+    }
+  }
+
+  @override
+  void dispose() {
+    _extension?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -115,9 +141,22 @@ class ApiKeysRoute extends StatelessWidget {
                                   .noServiceAccountsAvailable,
                               style: Theme.of(context).textTheme.bodySmall);
                         } else {
-                          return _ApiKeysDisplayWidget(
-                              serviceAccountEnvs: envSnapshot.data!,
-                              bloc: bloc);
+                          // the applications can load after the service accounts
+                          return StreamBuilder<List<Application>>(
+                              // when they already have, the header is there from the first frame
+                              initialData: bloc.mrClient.streamValley
+                                  .currentPortfolioApplications,
+                              stream: bloc.mrClient.streamValley
+                                  .currentPortfolioApplicationsStream,
+                              builder: (context, appSnapshot) =>
+                                  ApiKeysDisplayWidget(
+                                      serviceAccountEnvs: envSnapshot.data!,
+                                      application: _application(
+                                          appSnapshot.data ?? const [],
+                                          envSnapshot.data!.environments),
+                                      extension: _extension,
+                                      leading: widgetCreator
+                                          .edgeUrlCopyWidget(bloc.mrClient)));
                         }
                       }
                     }
@@ -127,22 +166,54 @@ class ApiKeysRoute extends StatelessWidget {
           ),
         ]);
   }
+
+  /// the application whose environments these are, if it is known
+  Application? _application(
+      List<Application> applications, List<Environment> environments) {
+    if (environments.isEmpty) {
+      return null;
+    }
+
+    final appId = environments.first.applicationId;
+    for (final app in applications) {
+      if (app.id == appId) {
+        return app;
+      }
+    }
+
+    return null;
+  }
 }
 
-class _ApiKeysDisplayWidget extends StatelessWidget {
+/// The service accounts and their API keys for each environment, with what [extension] adds when it is enabled for
+/// the server's settings ([ServiceAccountEnvironments.config]).
+class ApiKeysDisplayWidget extends StatelessWidget {
   final ServiceAccountEnvironments serviceAccountEnvs;
-  final ServiceAccountEnvBloc bloc;
+  final Application? application;
+  final ApiKeysExtension? extension;
 
-  const _ApiKeysDisplayWidget(
-      {required this.serviceAccountEnvs, required this.bloc});
+  /// shown above everything else
+  final Widget leading;
+
+  const ApiKeysDisplayWidget(
+      {super.key,
+      required this.serviceAccountEnvs,
+      this.application,
+      this.extension,
+      this.leading = const SizedBox.shrink()});
 
   @override
   Widget build(BuildContext context) {
+    final ext = enabledApiKeysExtension(extension, serviceAccountEnvs.config);
+    final extColumnHeader = ext?.columnHeader(context);
+
     // filter out SA that don't have any permissions
 
     return Column(
       children: [
-        widgetCreator.edgeUrlCopyWidget(bloc.mrClient),
+        leading,
+        if (ext != null && application != null)
+          ext.header(context, application!, serviceAccountEnvs),
         Padding(
           padding: const EdgeInsets.all(8.0),
           child: Row(
@@ -167,6 +238,8 @@ class _ApiKeysDisplayWidget extends StatelessWidget {
                   flex: 3,
                   child: Text(AppLocalizations.of(context)!.permissions,
                       style: const TextStyle(fontWeight: FontWeight.bold))),
+              if (extColumnHeader != null)
+                Expanded(flex: 2, child: extColumnHeader),
               Expanded(
                   flex: 4,
                   child: Text(AppLocalizations.of(context)!.clientServerApiKeys,
@@ -190,7 +263,7 @@ class _ApiKeysDisplayWidget extends StatelessWidget {
                     child: Row(
                       children: [
                         Expanded(
-                          flex: 2,
+                          flex: 3,
                           child: Align(
                             alignment: Alignment.centerLeft,
                             child: SelectionArea(
@@ -199,8 +272,10 @@ class _ApiKeysDisplayWidget extends StatelessWidget {
                             ),
                           ),
                         ),
+                        // the flexes of the headings after the name: 2 + 3 + 4, and 2
+                        // more with the extension's column
                         Expanded(
-                            flex: 6,
+                            flex: extColumnHeader != null ? 11 : 9,
                             child: Column(
                               children: [
                                 for (var env in serviceAccountEnvs.environments)
@@ -213,31 +288,14 @@ class _ApiKeysDisplayWidget extends StatelessWidget {
                                                   environmentId: env.id))
                                       .permissions
                                       .isNotEmpty)
-                                    Padding(
-                                      padding: const EdgeInsets.all(8.0),
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            flex: 2,
-                                            child: FHSelectableText(
-                                              env.name,
-                                            ),
-                                          ),
-                                          Expanded(
-                                              flex: 3,
-                                              child:
-                                                  _ServiceAccountPermissionWidget(
-                                                      env: env,
-                                                      sa: serviceAccount)),
-                                          Expanded(
-                                              flex: 4,
-                                              child: _ServiceAccountCopyWidget(
-                                                  env: env,
-                                                  sa: serviceAccount,
-                                                  bloc: bloc))
-                                        ],
-                                      ),
-                                    )
+                                    _EnvironmentRow(
+                                        // so that being expanded goes with the row
+                                        key: ValueKey(
+                                            (serviceAccount.id, env.id)),
+                                        env: env,
+                                        sa: serviceAccount,
+                                        extension: ext,
+                                        extraColumn: extColumnHeader != null)
                               ],
                             )),
                       ],
@@ -249,6 +307,81 @@ class _ApiKeysDisplayWidget extends StatelessWidget {
               }
             }),
       ],
+    );
+  }
+}
+
+/// a service account's permissions and API keys in one environment
+class _EnvironmentRow extends StatefulWidget {
+  final Environment env;
+  final ServiceAccount sa;
+  final ApiKeysExtension? extension;
+  final bool extraColumn;
+
+  const _EnvironmentRow(
+      {super.key,
+      required this.env,
+      required this.sa,
+      required this.extension,
+      required this.extraColumn});
+
+  @override
+  State<_EnvironmentRow> createState() => _EnvironmentRowState();
+}
+
+class _EnvironmentRowState extends State<_EnvironmentRow> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = widget.extension;
+    final hasDetail = ext != null && ext.hasRowDetail(widget.sa, widget.env);
+
+    final row = Row(
+      children: [
+        Expanded(
+          flex: 2,
+          child: Row(
+            children: [
+              if (hasDetail)
+                IconButton(
+                  key: Key('api-keys-expand-${widget.sa.id}-${widget.env.id}'),
+                  icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
+                  iconSize: 20,
+                  tooltip: _expanded
+                      ? AppLocalizations.of(context)!
+                          .apiKeysHideDetails(widget.env.name)
+                      : AppLocalizations.of(context)!
+                          .apiKeysShowDetails(widget.env.name),
+                  onPressed: () => setState(() => _expanded = !_expanded),
+                ),
+              Expanded(child: FHSelectableText(widget.env.name)),
+            ],
+          ),
+        ),
+        Expanded(
+            flex: 3,
+            child: _ServiceAccountPermissionWidget(
+                env: widget.env, sa: widget.sa)),
+        if (ext != null && widget.extraColumn)
+          Expanded(flex: 2, child: ext.rowCell(context, widget.sa, widget.env)),
+        Expanded(
+            flex: 4,
+            child: _ServiceAccountCopyWidget(
+                env: widget.env, sa: widget.sa, extension: ext))
+      ],
+    );
+
+    return Padding(
+      padding: const EdgeInsets.all(8.0),
+      child: hasDetail && _expanded
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                  row,
+                  ext.rowDetail(context, widget.sa, widget.env)
+                ])
+          : row,
     );
   }
 }
@@ -288,10 +421,10 @@ class _ServiceAccountPermissionWidget extends StatelessWidget {
 class _ServiceAccountCopyWidget extends StatelessWidget {
   final ServiceAccount sa;
   final Environment env;
-  final ServiceAccountEnvBloc bloc;
+  final ApiKeysExtension? extension;
 
   const _ServiceAccountCopyWidget(
-      {required this.sa, required this.env, required this.bloc});
+      {required this.sa, required this.env, required this.extension});
 
   @override
   Widget build(BuildContext context) {
@@ -316,7 +449,9 @@ class _ServiceAccountCopyWidget extends StatelessWidget {
                     ),
                     FHCopyToClipboard(
                         copyString: saPermission.sdkUrlClientEval!,
-                        tooltipMessage: saPermission.sdkUrlClientEval!),
+                        tooltipMessage: saPermission.sdkUrlClientEval!,
+                        tooltipExtra:
+                            extension?.keyTooltip(context, sa, env, true)),
                   ],
                 ),
               ),
@@ -332,7 +467,9 @@ class _ServiceAccountCopyWidget extends StatelessWidget {
                     ),
                     FHCopyToClipboard(
                         copyString: saPermission.sdkUrlServerEval!,
-                        tooltipMessage: saPermission.sdkUrlServerEval!),
+                        tooltipMessage: saPermission.sdkUrlServerEval!,
+                        tooltipExtra:
+                            extension?.keyTooltip(context, sa, env, false)),
                   ],
                 ),
               ),

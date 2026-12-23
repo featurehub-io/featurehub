@@ -17,6 +17,8 @@ import io.featurehub.db.api.tokens.AccessTokenKind
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbPersonalAccessToken
 import io.featurehub.db.model.DbSystemConfig
+import io.featurehub.db.model.query.QDbOrganization
+import io.featurehub.db.model.query.QDbPerson
 import io.featurehub.db.model.query.QDbPersonalAccessToken
 import io.featurehub.mr.model.PersonType
 import io.featurehub.mr.model.UpdatedSystemConfig
@@ -71,6 +73,64 @@ class PersonalAccessTokenSpec extends Base2Spec {
       !row.legacy
     and: "it expires in a month by default"
       row.whenExpires == now.plus(Duration.ofDays(30))
+  }
+
+  @CompileStatic
+  static void setEpochs(UUID orgId, long orgEpoch, UUID personId, long personEpoch) {
+    new QDbOrganization().id.eq(orgId).asUpdate().set("revocationEpoch", orgEpoch).update()
+    new QDbPerson().id.eq(personId).asUpdate().set("revocationEpoch", personEpoch).update()
+  }
+
+  def "a token keeps the revocation epochs its organisation and owner had when it was created"() {
+    given:
+      def before = api.create(superuser, "keep silent", ['read'], null)
+    when: "revocations have since covered the organisation and the person"
+      setEpochs(org.id, 7, superuser, 9)
+      def after = api.create(superuser, "always wonder", ['read'], null)
+    then:
+      stored(before.id).orgEpoch == 0
+      stored(before.id).memberEpoch == 0
+      stored(after.id).orgEpoch == 7
+      stored(after.id).memberEpoch == 9
+    cleanup:
+      setEpochs(org.id, 0, superuser, 0)
+  }
+
+  def "the organisation's row is locked while its epoch is read for a new token"() {
+    when:
+      List<String> sql
+      LoggedSql.start()
+      try {
+        api.create(superuser, "char-siu", ['read'], null)
+      } finally {
+        sql = LoggedSql.stop()
+      }
+    then:
+      sql.any { it.contains('revocation_epoch') && it.contains('from fh_organization') && it.contains('for update') }
+  }
+
+  def "the expiry is checked against the time once the organisation's lock is held too, as that wait may be long"() {
+    given: "a clock that leaves a mark in the SQL log each time it is read"
+      api.clock = new Clock() {
+        java.time.ZoneId getZone() { ZoneOffset.UTC }
+        Clock withZone(java.time.ZoneId zone) { this }
+        Instant instant() {
+          db.sqlQuery("select 1 as clock_read").findOne()
+          now
+        }
+      }
+    when:
+      List<String> sql
+      LoggedSql.start()
+      try {
+        api.create(superuser, "keep silent", ['read'], now.plus(Duration.ofDays(1)))
+      } finally {
+        sql = LoggedSql.stop()
+      }
+      def orgLock = sql.findIndexOf { it.contains('from fh_organization') && it.contains('for update') }
+    then: "the last read of the time, which the expiry is checked against, comes after the lock"
+      orgLock >= 0
+      sql.findLastIndexOf { it.contains('clock_read') } > orgLock
   }
 
   def "the value is never listed"() {
@@ -525,6 +585,25 @@ class PersonalAccessTokenSpec extends Base2Spec {
     then:
       owner.tokens*.name == ["pastry"]
       result.pagination.total >= 1
+  }
+
+  def "each listed token says how many whole days it has left, and an ended one says nothing"() {
+    given: "tokens with names no other test uses, as the superuser's tokens are shared between tests"
+      def names = ["khon kaen ${ranName()}", "char-siu ${ranName()}", "tofu ${ranName()}", "uni ${ranName()}"]*.toString()
+      api.create(superuser, names[0], ['read'], now.plus(Duration.ofDays(12)).plus(Duration.ofHours(23)))
+      api.create(superuser, names[1], ['read'], now.plus(Duration.ofHours(5)))
+      def revoked = api.create(superuser, names[2], ['read'], now.plus(Duration.ofDays(20)))
+      api.revoke(superuser, revoked.id, null)
+      api.create(superuser, names[3], ['read'], now.plus(Duration.ofDays(2)))
+    when: "a day later, once the second token has expired"
+      api.clock = Clock.fixed(now.plus(Duration.ofDays(1)), ZoneOffset.UTC)
+      def soon = api.listOrganisation(14, 0, 100).people.find { it.person.id == superuser }.tokens
+        .findAll { it.name in names }
+      def all = api.list(superuser, null, true).findAll { it.name in names }
+    then:
+      soon.collect { [it.name, it.daysUntilExpiry] } == [[names[3], 1], [names[0], 11]]
+      all.collectEntries { [it.name, it.daysUntilExpiry] } ==
+        [(names[0]): 11, (names[1]): null, (names[2]): null, (names[3]): 1]
   }
 
   def "turning tokens off for the organisation stops new tokens"() {

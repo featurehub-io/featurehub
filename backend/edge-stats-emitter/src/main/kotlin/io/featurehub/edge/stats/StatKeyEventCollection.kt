@@ -1,6 +1,7 @@
 package io.featurehub.edge.stats
 
 import io.featurehub.edge.KeyParts
+import io.featurehub.sse.stats.model.EdgeApiKeyType
 import io.featurehub.sse.stats.model.EdgeApiStat
 import io.featurehub.sse.stats.model.EdgeHitResultType
 import io.featurehub.sse.stats.model.EdgeHitSourceType
@@ -54,8 +55,13 @@ class StatKeyEventCollection(private val apiKey: KeyParts) {
       .organizationId(apiKey.organisationId)
       .portfolioId(apiKey.portfolioId)
       .applicationId(apiKey.applicationId)
+      .keyType(keyType(apiKey.serviceKey))
       .counters(squashCounters())
   }
+
+  /** client-evaluated keys have a * in them, server-evaluated ones don't. It is known even when the key wasn't found. */
+  private fun keyType(serviceKey: String): EdgeApiKeyType =
+    if (serviceKey.contains('*')) EdgeApiKeyType.CLIENT else EdgeApiKeyType.SERVER
 
   private fun squashCounters(): List<EdgeApiStat> {
     return counters.entries.map { c ->

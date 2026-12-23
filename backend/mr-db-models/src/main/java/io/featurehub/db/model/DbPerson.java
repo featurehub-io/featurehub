@@ -67,6 +67,22 @@ public class DbPerson extends DbVersionedBase {
   @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
   private List<DbGroupMember> groupMembers;
 
+  /**
+   * Counts the revocations that covered this person. A personal access token keeps the count from when it was created,
+   * so tokens from before a revocation can be told from those made after it without comparing times. It only goes up.
+   */
+  @DbDefault("0")
+  @Column(name = "revocation_epoch", nullable = false)
+  private long revocationEpoch;
+
+  public long getRevocationEpoch() {
+    return revocationEpoch;
+  }
+
+  public void setRevocationEpoch(long revocationEpoch) {
+    this.revocationEpoch = revocationEpoch;
+  }
+
   public String getPasswordAlgorithm() {
     return passwordAlgorithm;
   }

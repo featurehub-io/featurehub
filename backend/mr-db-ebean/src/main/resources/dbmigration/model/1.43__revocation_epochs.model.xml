@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<migration xmlns="http://ebean-orm.github.io/xml/ns/dbmigration">
+    <changeSet type="apply">
+        <addColumn tableName="fh_organization">
+            <column name="revocation_epoch" type="bigint" defaultValue="0" notnull="true"/>
+        </addColumn>
+        <addColumn tableName="fh_person">
+            <column name="revocation_epoch" type="bigint" defaultValue="0" notnull="true"/>
+        </addColumn>
+        <addColumn tableName="fh_personal_access_token">
+            <column name="org_epoch" type="bigint" defaultValue="0" notnull="true"/>
+            <column name="member_epoch" type="bigint" defaultValue="0" notnull="true"/>
+        </addColumn>
+    </changeSet>
+</migration>

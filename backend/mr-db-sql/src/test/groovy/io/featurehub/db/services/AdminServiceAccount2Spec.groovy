@@ -5,7 +5,7 @@ class AdminServiceAccount2Spec extends Base2Spec {
   AuthenticationSqlApi authenticationSqlApi
 
   def setup() {
-    personSqlApi = new PersonSqlApi(db, convertUtils, archiveStrategy, groupSqlApi)
+    personSqlApi = new PersonSqlApi(db, convertUtils, archiveStrategy, groupSqlApi, new PersonalAccessTokenSqlApi(convertUtils))
     authenticationSqlApi = new AuthenticationSqlApi(convertUtils)
     db.currentTransaction().commitAndContinue()
   }
@@ -22,8 +22,8 @@ class AdminServiceAccount2Spec extends Base2Spec {
       authenticationSqlApi.replaceTemporaryPassword(sa1.person.id.id, 'new-password') == null
     and: "i can't change my password"
       authenticationSqlApi.changePassword(sa1.person.id.id, '', 'new-password') == null
-    and: 'i can get the person by token'
-      authenticationSqlApi.findSession(sa1.token).person.id.id == sa1.person.id.id
+    and: 'its token is a personal access token, never a session'
+      authenticationSqlApi.findSession(sa1.token) == null
 //    and: "i delete the token but i can still use it because it won't delete"
 //      authenticationSqlApi.invalidateSession(sa1.token)
 //      authenticationSqlApi.findSession(sa1.token).person.id.id == sa1.person.id.id

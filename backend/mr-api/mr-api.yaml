@@ -2,7 +2,7 @@ openapi: 3.0.1
 info:
   title: ManagementResourceApi
   description: This describes the API clients use for accessing features. This reflects the API from 1.11.0 onwards.
-  version: "1.3.1"
+  version: "1.3.2"
 #  CRUD for portfolios, environments, features, service account, people, and groups (edited)
 #  roles are fixed
 #  then people<->group association
@@ -1962,6 +1962,56 @@ paths:
           description: "trying to update SA that doesn't exist"
         422:
           description: "trying to update old version"
+  /mr-api/portfolio/{id}/api-keys:
+    parameters:
+      - name: id
+        description: "the portfolio the service accounts belong to"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags:
+        - ServiceAccountService
+      security:
+        - bearerAuth: [ ]
+      description: "The service accounts for the API Keys screen, as searchServiceAccountsInPortfolio finds them, and
+        settings the host gives that screen"
+      parameters:
+        - name: filter
+          description: "only service accounts whose name contains this"
+          in: query
+          schema:
+            type: string
+        - name: applicationId
+          description: "Application ID to filter on"
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: includePermissions
+          description: "include permissions in return"
+          in: query
+          schema:
+            type: boolean
+        - name: includeSdkUrls
+          description: "Include the SDKs for environments the user has access to"
+          in: query
+          schema:
+            type: boolean
+      operationId: getApiKeysInPortfolio
+      responses:
+        200:
+          description: "The service accounts found, and the screen's settings"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeysResponse"
+        400:
+          description: "Bad Request"
+        401:
+          description: "no permission"
   /mr-api/service-account/{id}:
     get:
       parameters:
@@ -3392,6 +3442,21 @@ components:
           nullable: true
           type: string
           format: date-time
+    ApiKeysResponse:
+      type: object
+      required:
+        - serviceAccounts
+        - config
+      properties:
+        serviceAccounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/ServiceAccount"
+        config:
+          description: "Settings the host uses to adjust the API Keys screen. Open-source FeatureHub always returns an
+            empty map. Clients must ignore keys they don't understand."
+          type: object
+          additionalProperties: true
     ServiceAccountPermission:
       type: object
       description: "this represents a specific set of permissions for a SDK service account in an environment"

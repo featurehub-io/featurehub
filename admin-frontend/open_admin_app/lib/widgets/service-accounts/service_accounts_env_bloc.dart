@@ -10,7 +10,11 @@ class ServiceAccountEnvironments {
   final List<Environment> environments;
   final List<ServiceAccount> serviceAccounts;
 
-  ServiceAccountEnvironments(this.environments, this.serviceAccounts);
+  /// the server's settings for the API Keys screen, see [ApiKeysResponse.config]
+  final Map<String, dynamic> config;
+
+  ServiceAccountEnvironments(this.environments, this.serviceAccounts,
+      {this.config = const {}});
 }
 
 class ServiceAccountEnvBloc implements Bloc, ManagementRepositoryAwareBloc {
@@ -45,14 +49,15 @@ class ServiceAccountEnvBloc implements Bloc, ManagementRepositoryAwareBloc {
             ServiceAccountEnvironments(<Environment>[], <ServiceAccount>[]));
       } else {
         try {
-          final serviceAccounts = await _serviceAccountServiceApi
-              .searchServiceAccountsInPortfolio(_mrClient.currentPortfolio!.id,
+          final apiKeys = await _serviceAccountServiceApi
+              .getApiKeysInPortfolio(_mrClient.currentPortfolio!.id,
               applicationId: envs[0].applicationId,
               includePermissions: true,
               includeSdkUrls: true);
 
-          _serviceAccountEnvironmentsSource
-              .add(ServiceAccountEnvironments(envs, serviceAccounts));
+          _serviceAccountEnvironmentsSource.add(ServiceAccountEnvironments(
+              envs, apiKeys.serviceAccounts,
+              config: apiKeys.config));
         } catch (e, s) {
           _mrClient.dialogError(e, s);
         }

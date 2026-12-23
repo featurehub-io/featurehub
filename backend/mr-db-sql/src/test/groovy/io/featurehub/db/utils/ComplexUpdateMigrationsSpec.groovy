@@ -145,4 +145,70 @@ class ComplexUpdateMigrationsSpec extends Specification {
       ran.toList() == known
       (1..5).every { completed(it) }
   }
+
+  // work done on every start after a job has run: a row of its own, so a rolled back run leaves none
+  Runnable everyStartWork(int workId, boolean failing = false) {
+    return {
+      ran.add("every-start")
+      def work = new DbAfterMigrationJob()
+      work.id = workId
+      work.jobName = "every-start-work"
+      work.completed = true
+      db.save(work)
+      if (failing) {
+        throw new IllegalStateException("fwend")
+      }
+    } as Runnable
+  }
+
+  def "work for every start runs, in a transaction of its own, once its job is done"() {
+    given:
+      job(1, "ling")
+      migrations.runJobs(db, runners(["ling"]))
+    when:
+      migrations.runOnEveryStart(db, "ling", everyStartWork(2001))
+    then:
+      ran.toList() == ["ling", "every-start"]
+      db.find(DbAfterMigrationJob, 2001) != null
+    when: "the server starts again"
+      db.find(DbAfterMigrationJob, 2001).delete()
+      migrations.runOnEveryStart(db, "ling", everyStartWork(2001))
+    then: "it runs again"
+      ran.toList() == ["ling", "every-start", "every-start"]
+      db.find(DbAfterMigrationJob, 2001) != null
+  }
+
+  def "work for every start waits until its job is done, as the job does it the first time"() {
+    given:
+      job(1, "orm")
+    when: "the job hasn't run, or isn't there"
+      migrations.runOnEveryStart(db, "orm", everyStartWork(2002))
+      migrations.runOnEveryStart(db, "kwong", everyStartWork(2003))
+    then:
+      ran.isEmpty()
+  }
+
+  def "work for every start that fails is rolled back, and the server goes on starting"() {
+    given:
+      job(1, "isaan")
+      migrations.runJobs(db, runners(["isaan"]))
+    when:
+      migrations.runOnEveryStart(db, "isaan", everyStartWork(2004, true))
+    then:
+      noExceptionThrown()
+      ran.toList() == ["isaan", "every-start"]
+      db.find(DbAfterMigrationJob, 2004) == null
+  }
+
+  def "if the database can't say whether the job is done, the server still goes on starting"() {
+    given:
+      Database failing = Mock(Database) {
+        _ >> { throw new IllegalStateException("kohn kaen") }
+      }
+    when:
+      migrations.runOnEveryStart(failing, "ling", everyStartWork(2005))
+    then:
+      noExceptionThrown()
+      ran.isEmpty()
+  }
 }

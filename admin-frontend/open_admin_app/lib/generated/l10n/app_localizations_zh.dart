@@ -520,6 +520,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get permissions => '权限';
 
   @override
+  String apiKeysShowDetails(String environment) {
+    return '显示 $environment 的详细信息';
+  }
+
+  @override
+  String apiKeysHideDetails(String environment) {
+    return '隐藏 $environment 的详细信息';
+  }
+
+  @override
   String get clientServerApiKeys => '客户端和服务端 API 密钥';
 
   @override
@@ -2237,4 +2247,165 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get removePercentage => '移除百分比';
+
+  @override
+  String get adminUiReloadTitle => 'FeatureHub 已升级';
+
+  @override
+  String get adminUiReloadMessage => '请重新加载此页面以继续使用。未保存的内容将会丢失，请先记下来。';
+
+  @override
+  String get adminUiReloadButton => '重新加载';
+
+  @override
+  String get adminUiStillOldTitle => '此页面仍不是最新版本';
+
+  @override
+  String get adminUiStillOldMessage =>
+      '升级可能仍在进行中，请几分钟后重试。如果问题持续存在，请联系管理员升级 FeatureHub 管理界面。';
+
+  @override
+  String get accessTokens => '访问令牌';
+
+  @override
+  String get accessTokensDescription =>
+      '个人访问令牌让脚本、命令行或其他工具以您的身份使用 FeatureHub，而无需您的密码。令牌的权限不会超过您自己的权限。';
+
+  @override
+  String get accessTokensTurnedOff => '您的组织已关闭个人访问令牌，因此无法创建令牌，现有令牌也不可用。';
+
+  @override
+  String get accessTokensNeedGroup => '您不属于任何群组，因此令牌没有任何访问权限。请联系管理员将您加入群组。';
+
+  @override
+  String get createAccessToken => '创建访问令牌';
+
+  @override
+  String get noAccessTokens => '您没有访问令牌。';
+
+  @override
+  String get noAccessTokensForPerson => '此用户没有有效的访问令牌。';
+
+  @override
+  String get showEndedTokens => '显示已过期和已撤销的令牌';
+
+  @override
+  String get tokenNameLabel => '令牌名称';
+
+  @override
+  String get tokenNameHelp => '令牌的用途，例如使用它的工具或机器';
+
+  @override
+  String get tokenNameRequired => '请输入令牌名称';
+
+  @override
+  String get tokenScopes => '权限范围';
+
+  @override
+  String get tokenCreated => '创建时间';
+
+  @override
+  String get tokenExpires => '过期时间';
+
+  @override
+  String get tokenLastUsed => '上次使用';
+
+  @override
+  String get tokenNeverUsed => '从未使用';
+
+  @override
+  String get tokenExpiresSoon => '将在一周内过期';
+
+  @override
+  String tokenExpiredOn(String time) {
+    return '已于 $time 过期';
+  }
+
+  @override
+  String tokenRevokedOn(String time) {
+    return '已于 $time 撤销';
+  }
+
+  @override
+  String inDays(int days) {
+    return '$days 天后';
+  }
+
+  @override
+  String get scopePresetReadOnly => '只读';
+
+  @override
+  String get scopePresetFeatures => '功能';
+
+  @override
+  String get scopePresetLimited => '受限';
+
+  @override
+  String get scopePresetFull => '完全';
+
+  @override
+  String get scopeNotAllowed => '您的组织不允许令牌使用此权限范围。';
+
+  @override
+  String get unableToCreateToken => '无法创建令牌，请重试。';
+
+  @override
+  String accessTokenCreated(String name) {
+    return '访问令牌“$name”已创建';
+  }
+
+  @override
+  String get accessTokenBaseUrl => '请使用此地址';
+
+  @override
+  String get revoke => '撤销';
+
+  @override
+  String revokeNamed(String name) {
+    return '撤销 $name';
+  }
+
+  @override
+  String revokeTokenTitle(String name) {
+    return '撤销“$name”？';
+  }
+
+  @override
+  String get revokeAllTokens => '全部撤销';
+
+  @override
+  String revokeAllTokensTitle(String name) {
+    return '撤销 $name 的所有访问令牌？';
+  }
+
+  @override
+  String get revokeTokenWarning => '正在使用它的工具将立即停止工作。此操作无法撤消。';
+
+  @override
+  String get tokenRevoked => '访问权限已撤销';
+
+  @override
+  String get organizationAccessTokens => '组织访问令牌';
+
+  @override
+  String get organizationAccessTokensDescription => '所有人的有效个人访问令牌。此处无法查看令牌的值。';
+
+  @override
+  String onlyTokensExpiringSoon(int days) {
+    return '仅显示 $days 天内过期的令牌';
+  }
+
+  @override
+  String get noOrganizationAccessTokens => '没有可显示的有效访问令牌。';
+
+  @override
+  String get previousPage => '上一页';
+
+  @override
+  String get nextPage => '下一页';
+
+  @override
+  String pageOf(int page, int pages) {
+    return '第 $page 页，共 $pages 页';
+  }
 }

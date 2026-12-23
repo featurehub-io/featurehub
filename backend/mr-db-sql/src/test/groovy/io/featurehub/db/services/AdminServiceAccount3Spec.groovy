@@ -13,7 +13,7 @@ class AdminServiceAccount3Spec extends Base3Spec {
   PersonSqlApi personSqlApi
 
   def setup() {
-    personSqlApi = new PersonSqlApi(db, convertUtils, archiveStrategy, groupSqlApi)
+    personSqlApi = new PersonSqlApi(db, convertUtils, archiveStrategy, groupSqlApi, new PersonalAccessTokenSqlApi(convertUtils))
   }
 
   def "i can update the groups of a service account user"() {

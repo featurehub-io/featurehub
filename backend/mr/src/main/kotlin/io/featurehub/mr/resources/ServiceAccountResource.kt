@@ -8,7 +8,9 @@ import io.featurehub.db.api.ServiceAccountApi
 import io.featurehub.db.services.Conversions
 import io.featurehub.mr.api.ServiceAccountServiceDelegate
 import io.featurehub.mr.auth.AuthManagerService
+import io.featurehub.mr.model.ApiKeysResponse
 import io.featurehub.mr.model.CreateServiceAccount
+import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.ResetApiKeyType
 import io.featurehub.mr.model.ServiceAccount
 import io.featurehub.mr.model.ServiceAccountPermission
@@ -24,7 +26,8 @@ import java.util.*
 
 class ServiceAccountResource @Inject constructor(
   private val authManager: AuthManagerService,
-  private val serviceAccountApi: ServiceAccountApi
+  private val serviceAccountApi: ServiceAccountApi,
+  private val apiKeysScreenConfig: ApiKeysScreenConfig
 ) : ServiceAccountServiceDelegate {
   override fun createServiceAccountInPortfolio(
     id: UUID, serviceAccount: CreateServiceAccount,
@@ -107,13 +110,36 @@ class ServiceAccountResource @Inject constructor(
     id: UUID, holder: ServiceAccountServiceDelegate.SearchServiceAccountsInPortfolioHolder,
     securityContext: SecurityContext
   ): List<ServiceAccount> {
+    return search(id, holder.filter, holder.applicationId, holder.includePermissions, holder.includeSdkUrls,
+      authManager.from(securityContext))
+  }
+
+  override fun getApiKeysInPortfolio(
+    id: UUID, holder: ServiceAccountServiceDelegate.GetApiKeysInPortfolioHolder,
+    securityContext: SecurityContext
+  ): ApiKeysResponse {
     val person = authManager.from(securityContext)
+
+    return ApiKeysResponse()
+      .serviceAccounts(search(id, holder.filter, holder.applicationId, holder.includePermissions, holder.includeSdkUrls, person))
+      .config(apiKeysScreenConfig.config(id, holder.applicationId, person))
+  }
+
+  /** the portfolio's service accounts, by name: only its members and org admins may list them */
+  private fun search(
+    portfolioId: UUID, filter: String?, applicationId: UUID?, includePermissions: Boolean?, includeSdkUrls: Boolean?,
+    person: Person
+  ): List<ServiceAccount> {
+    if (!authManager.isPortfolioGroupMember(portfolioId, person) && !authManager.isOrgAdmin(person)) {
+      throw ForbiddenException()
+    }
+
     val serviceAccounts = serviceAccountApi.search(
-      id, holder.filter, holder.applicationId,
+      portfolioId, filter, applicationId,
       person,
       Opts().add(FillOpts.ServiceAccountPermissionFilter)
-        .add(FillOpts.Permissions, holder.includePermissions)
-        .add(FillOpts.SdkURL, holder.includeSdkUrls)
+        .add(FillOpts.Permissions, includePermissions)
+        .add(FillOpts.SdkURL, includeSdkUrls)
     ).toMutableList()
     serviceAccounts.sortWith(Comparator.comparing { obj: ServiceAccount -> obj.name })
     return serviceAccounts

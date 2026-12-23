@@ -52,6 +52,19 @@ interface PersonalAccessTokenApi {
   fun create(personId: UUID, name: String, scopes: Collection<String>, expiresAt: Instant?): CreatedPersonalAccessToken
 
   /**
+   * Creates the token that creating or resetting an admin service account hands back: `full` scope, expiring a year
+   * from now, the nearest the token rules come to the never-expiring token such an account used to have. Unlike
+   * [create], the account may be in no group yet (it is created before it joins any): the token is refused until it
+   * joins one.
+   */
+  @Throws(
+    NameInUseException::class, TooManyTokensException::class, TokensDisabledException::class,
+    ScopeNotAllowedException::class, NoGroupsException::class
+  )
+  fun createForAdminServiceAccount(personId: UUID, name: String): CreatedPersonalAccessToken =
+    throw UnsupportedOperationException("admin service account tokens are not supported here")
+
+  /**
    * A person's tokens in the current organisation, soonest to expire first.
    *
    * @param expiresWithinDays only active tokens that expire within this many days
@@ -78,8 +91,29 @@ interface PersonalAccessTokenApi {
    */
   fun findActive(token: String, ipAddress: String?): ActivePersonalAccessToken?
 
+  /**
+   * The active legacy token this value belongs to, or null: a token an admin service account had before its tokens
+   * became personal access tokens, moved by [migrateAdminServiceAccountLogins]. Such a token has no prefix or
+   * checksum, so only its length tells it apart from a session. Records its use as [findActive] does.
+   */
+  fun findActiveLegacy(token: String, ipAddress: String?): ActivePersonalAccessToken? = null
+
+  /**
+   * Moves every admin service account token still kept as a login session into a legacy personal access token, so
+   * existing automation keeps working, and deletes the sessions. The migration that asks for it runs it first, and
+   * then it runs on every start, to move what a server from before the move added since (during a rolling upgrade,
+   * or after a rollback): such a token comes from resetting the account, so the account's other tokens are revoked,
+   * as a reset does. Each account is locked while it is moved, as a reset locks it. Joins the caller's transaction.
+   *
+   * @return how many tokens were moved
+   */
+  fun migrateAdminServiceAccountLogins(): Int = 0
+
   /** whether personal access tokens are turned on for [organisationId]. Cached briefly, as every token request asks. */
   fun isEnabled(organisationId: UUID?): Boolean
+
+  /** [isEnabled] for the current organisation */
+  fun isEnabledHere(): Boolean
 
   /**
    * The scopes [organisationId]'s members' tokens may hold (always including read). Every scope when the organisation
