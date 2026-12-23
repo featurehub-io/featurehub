@@ -135,6 +135,17 @@ class NotificationSpec extends Base2Spec {
   }
 
   @CompileStatic
+  static UUID superusersGroupOf(UUID superuserId) {
+    return new QDbGroup().whenArchived.isNull().adminGroup.isTrue().owningPortfolio.isNull()
+      .groupMembers.person.id.eq(superuserId).findOne().id
+  }
+
+  @CompileStatic
+  static void removeFromGroup(UUID personId, UUID groupId) {
+    new QDbGroupMember().person.id.eq(personId).group.id.eq(groupId).delete()
+  }
+
+  @CompileStatic
   static void deleteLease(String name) {
     new QDbJobLease().jobName.eq(name).delete()
   }
@@ -423,6 +434,48 @@ class NotificationSpec extends Base2Spec {
     and: "the account itself and an unrelated person see nothing"
       api.list(sa.id).isEmpty()
       api.list(person('Keep Silent').id).isEmpty()
+  }
+
+  def "an admin service account in its portfolio's admin group reads no notifications with its token"() {
+    given:
+      def p = portfolio()
+      def admin = portfolioAdmin(p, 'Sirilak')
+      def sa = person('Uni bot', PersonType.SERVICEACCOUNT)
+      def other = person('Tofu bot', PersonType.SERVICEACCOUNT)
+      groupSqlApi.systemAddPersonsToGroup(groupSqlApi.getPortfolioAdminGroup(p.id), [sa.id], Opts.empty())
+      inGroupOf(p, other)
+      def t = token(other, Duration.ofDays(3))
+      commit()
+      api.produceTokenExpiryNotifications(now)
+      def notice = api.list(admin.id).find { it.subjectId == t.id }
+    expect: "the portfolio's admins see the notice about the other account"
+      notice.audience == NotificationAudience.PORTFOLIO_ADMIN
+    and: "the account in their group sees nothing and can mark nothing"
+      api.list(sa.id).isEmpty()
+      api.unreadCount(sa.id) == 0
+      !api.markRead(sa.id, notice.id)
+      !api.dismiss(sa.id, notice.id)
+  }
+
+  def "an admin service account in the superadmins' group reads no notifications with its token"() {
+    given:
+      def sa = person('Juad bot', PersonType.SERVICEACCOUNT)
+      groupSqlApi.systemAddPersonsToGroup(superusersGroupOf(superuser), [sa.id], Opts.empty())
+      def other = person('Fiona bot', PersonType.SERVICEACCOUNT)
+      def t = token(other, Duration.ofDays(3))
+      commit()
+      api.produceTokenExpiryNotifications(now)
+      def notice = api.list(superuser).find { it.subjectId == t.id }
+    expect:
+      notice.audience == NotificationAudience.SUPERADMIN
+    and:
+      api.list(sa.id).isEmpty()
+      api.unreadCount(sa.id) == 0
+      !api.markRead(sa.id, notice.id)
+      !api.dismiss(sa.id, notice.id)
+    cleanup: "the other tests count the superadmins' group's members"
+      removeFromGroup(sa.id, superusersGroupOf(superuser))
+      commit()
   }
 
   def "an admin service account in two portfolios is a notification to the superadmins only"() {
