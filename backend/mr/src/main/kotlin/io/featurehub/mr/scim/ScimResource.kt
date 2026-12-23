@@ -247,7 +247,7 @@ class ScimResource @Inject constructor(
       }
     }
 
-    refusePartOfAName(nameGiven)
+    ignorePartOfAName(nameGiven)
 
     val person = users.replace(personId, change(resource, current, nameFrom = nameGiven), current.version)
       ?: return@scim notFound()
@@ -363,13 +363,18 @@ class ScimResource @Inject constructor(
    * A person's name is kept as one string, so a PATCH of only `name.givenName` or only `name.familyName` can't be
    * applied: the rest of the name isn't kept apart to put it with. It would become the whole name, so it is refused.
    */
-  private fun refusePartOfAName(nameGiven: JsonNode) {
+  /**
+   * A name is kept whole, so a PATCH of only name.givenName or only name.familyName (as Entra ID sends when one of
+   * them changes) can't be applied: that part is ignored and the name stays as it is. The rest of the PATCH still
+   * applies, so it never stops a deactivation sent with it.
+   */
+  private fun ignorePartOfAName(nameGiven: ObjectNode) {
     if (field(nameGiven, "displayName") != null) return
     val name = field(nameGiven, "name") ?: return
     if (field(name, "formatted") != null) return
     if ((field(name, "givenName") != null) != (field(name, "familyName") != null)) {
-      throw BadRequestException.invalidValue(
-        "a name is kept whole: give name.givenName and name.familyName together, or name.formatted or displayName")
+      log.debug("scim: a PATCH gave only part of a name, which is kept whole: the name is left as it is")
+      nameGiven.remove(nameGiven.fieldNames().asSequence().first { it.equals("name", ignoreCase = true) })
     }
   }
 

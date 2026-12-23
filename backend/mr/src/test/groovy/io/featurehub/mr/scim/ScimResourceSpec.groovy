@@ -324,7 +324,7 @@ class ScimResourceSpec extends Specification {
   }
 
   @Unroll
-  def "a PATCH of only one part of the name is refused, as the rest of the name isn't kept apart: #operations"() {
+  def "a PATCH of only one part of the name leaves the name as it is, as the rest isn't kept apart: #operations"() {
     given:
       def person = ling()
       users.get(person.id) >> person
@@ -334,14 +334,29 @@ class ScimResourceSpec extends Specification {
         "Operations": ${operations}
       }"""), sc)
     then:
-      response.status == 400
-      0 * users.replace(*_)
+      1 * users.replace(person.id, { it.name == 'Lingling Kwong' && it.active }, 3L) >> person
+      response.status == 200
     where:
       operations << [
         '[{"op": "replace", "path": "name.givenName", "value": "Ling"}]',
         '[{"op": "replace", "path": "name.familyName", "value": "Sethratanapong"}]',
         '[{"op": "replace", "value": {"name": {"givenName": "Orm"}}}]',
       ]
+  }
+
+  def "a deactivation sent with only one part of the name still deactivates, as Entra ID sends them together"() {
+    given:
+      def person = ling()
+      users.get(person.id) >> person
+    when:
+      def response = resource.patchUser(person.id.toString(), null, body("""{
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        "Operations": [{"op": "Replace", "path": "active", "value": "False"},
+          {"op": "Replace", "path": "name.givenName", "value": "Ling"}]
+      }"""), sc)
+    then:
+      1 * users.replace(person.id, new ScimPersonChange('lingling@kwongpastry.example', 'Lingling Kwong', 'okta-ling', false), 3L) >> person
+      response.status == 200
   }
 
   def "a PATCH that changes nothing about the name keeps it"() {

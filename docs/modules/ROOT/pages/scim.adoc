@@ -70,7 +70,9 @@ Map these attributes:
 address in `emails` that differs from it is ignored, so map the address people sign in with to `userName`.
 
 |`displayName`, or `name.formatted`, or `name.givenName` and `name.familyName`
-|The person's name, in that order of preference.
+|The person's name, in that order of preference. FeatureHub keeps the name whole, so an update that changes only
+`name.givenName` or only `name.familyName` leaves the name as it is (the rest of the update still applies). Map the
+full name to `displayName` if your identity provider sends name parts on their own.
 
 |`externalId`
 |Your identity provider's id for the person. No two people may have the same one.
