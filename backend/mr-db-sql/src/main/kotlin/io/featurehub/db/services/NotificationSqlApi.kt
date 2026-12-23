@@ -441,8 +441,14 @@ open class NotificationSqlApi @Inject constructor(
    * leave an open notice about a revoked token.
    *
    * Its owner must still not be archived either: archiving doesn't revoke a token that has already expired, it only
-   * resolves the notices. The owner's row isn't locked (archiving locks it before the tokens, so locking it here would
-   * risk a deadlock), so this narrows the window rather than closing it; the next run resolves any notice that slips in.
+   * resolves the notices. The owner's row isn't locked for this (archiving locks it before the tokens, so locking it
+   * here would risk a deadlock), so this narrows the window rather than closing it; the next run resolves any notice
+   * that slips in.
+   *
+   * On MySQL and MariaDB the insert itself still takes a shared lock on the owner's row, to check the foreign key of a
+   * notice addressed to them. Archiving the owner at that moment can then deadlock with it, and the database rolls one
+   * of the two back: usually this insert, which the next run tries again, but it can be the archiving. On PostgreSQL
+   * the foreign key's lock doesn't conflict with archiving's update.
    */
   @Transactional(type = TxType.REQUIRES_NEW)
   protected open fun insertAlone(notification: DbNotification) {
@@ -483,6 +489,12 @@ open class NotificationSqlApi @Inject constructor(
     } catch (e: DuplicateKeyException) {
       false
     }
+  }
+
+  override fun releaseLease(jobName: String, holder: String, now: Instant) {
+    // takeLease wants a lease that ended before its own now, so another server can take it in the same instant
+    QDbJobLease().jobName.eq(jobName).holder.eq(holder).leaseUntil.ge(now)
+      .asUpdate().set("leaseUntil", now.minusMillis(1)).update()
   }
 
   private fun toApi(notification: DbNotification, read: Boolean): Notification {

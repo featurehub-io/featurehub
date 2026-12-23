@@ -51,6 +51,7 @@ class NotificationJob @Inject constructor(
     private val log: Logger = LoggerFactory.getLogger(NotificationJob::class.java)
     private val failures = MetricsCollector.counter("mr_notification_job_failures", "Notification job runs that failed")
     const val LEASE = "notifications"
+    private const val STOP_WAIT_SECONDS = 5L
   }
 
   override fun started() {
@@ -92,8 +93,23 @@ class NotificationJob @Inject constructor(
     }
   }
 
+  /**
+   * Gives up the lease if this server has it, so after a deploy the new servers don't wait up to two intervals for it
+   * to run out. A run that doesn't stop in time keeps it, as it is still working.
+   */
   override fun shutdown() {
-    executor?.shutdownNow()
+    val stopping = executor ?: return
     executor = null
+    try {
+      stopping.shutdownNow()
+      if (stopping.awaitTermination(STOP_WAIT_SECONDS, TimeUnit.SECONDS)) {
+        notificationApi.releaseLease(LEASE, holder, clock.instant())
+      }
+    } catch (e: InterruptedException) {
+      Thread.currentThread().interrupt()
+    } catch (e: Exception) {
+      // the lease then runs out by itself
+      log.warn("notifications: couldn't give up the job's lease", e)
+    }
   }
 }
