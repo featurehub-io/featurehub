@@ -53,13 +53,16 @@ class _Server extends ApiClient {
   };
   final shownIds = <String, List<String>>{};
 
+  // the first name of an environment that was renamed, which its id is made from
+  final firstNames = <String, String>{};
+
   // the shared strategy each application and portfolio has, by name
   final strategyNames = <String, String>{};
 
   Object environmentsOf(String appId) => [
         for (final name in environmentNames[appId]!)
           Environment(
-                  id: '$appId-$name',
+                  id: '$appId-${firstNames[name] ?? name}',
                   name: name,
                   applicationId: appId,
                   version: 1)
@@ -510,6 +513,117 @@ void main() {
     await pumpEventQueue();
     expect(tables.last.availableEnvironments.map((e) => e.name),
         ['isaan', 'kohn-kaen', 'juad']);
+  });
+
+  test('a load still running when its application is picked again isn\'t shown',
+      () async {
+    await open(_pastry);
+    server.held.addAll([_Server.features, _Server.shown]);
+    final filtered = bloc.getApplicationFeatureValuesData(
+        _pastry, '', [], 5, 0,
+        featureFilterIds: ['filter-orm']);
+    await pumpEventQueue();
+    final old = server.of(_Server.features).single;
+    tables.clear();
+
+    client.streamValley.appId.add(_pastry);
+    await pumpEventQueue();
+    old.answer(server.featuresOf(_pastry, 1));
+    await filtered;
+    await pumpEventQueue();
+    expect(bloc.selectedFeatureFilterIdsByUser, isEmpty);
+    expect(tables, isEmpty);
+
+    server.of(_Server.shown).single.answer(server.shownIn(_pastry));
+    await pumpEventQueue();
+    final load = server.of(_Server.features).last;
+    expect(load.param('featureFilter'), isEmpty);
+    load.answer(server.featuresOf(_pastry, 2));
+    await pumpEventQueue();
+    expect(tables.single.applicationFeatureValues.maxFeatures, 2);
+  });
+
+  test(
+      'environments chosen by the names on the page are saved when a refresh finds one renamed and another deleted',
+      () async {
+    server.environmentNames[_pastry]!.add('juad');
+    await open(_pastry);
+    server.held.add(_Server.shown);
+    server.environmentNames[_pastry] = ['fiona', 'kohn-kaen'];
+    server.firstNames['fiona'] = 'isaan';
+    final refreshed = bloc.refresh();
+    await pumpEventQueue();
+
+    await bloc.updateShownEnvironments(['isaan', 'juad']);
+    server.of(_Server.shown).single.answer(server.shownIn(_pastry));
+    await refreshed;
+    await pumpEventQueue();
+
+    expect(server.of(_Server.features).last.param('environmentIds'),
+        ['$_pastry-isaan']);
+    expect(bloc.selectedEnvironmentNamesByUser, ['fiona']);
+  });
+
+  test(
+      'environments chosen on the table of the application being left aren\'t saved for the new one',
+      () async {
+    await open(_pastry);
+    server.held.add(_Server.environments);
+    client.streamValley.appId.add(_chago);
+    await pumpEventQueue();
+
+    await bloc.updateShownEnvironments(['isaan']);
+    expect(server.of(_Server.save), isEmpty);
+
+    server.of(_Server.environments).single.answer(server.environmentsOf(_chago));
+    await pumpEventQueue();
+    expect(bloc.selectedEnvironmentNamesByUser, ['tofu']);
+  });
+
+  for (final kind in [_Server.environments, _Server.shown, _Server.features]) {
+    test('leaving the page while a refresh loads the $kind shows no error',
+        () async {
+      await open(_pastry);
+      server.held.add(kind);
+      final refreshed = bloc.refresh();
+      await pumpEventQueue();
+      server.held.clear();
+
+      bloc.dispose();
+      server.of(kind).single.answer(switch (kind) {
+        _Server.environments => server.environmentsOf(_pastry),
+        _Server.shown => server.shownIn(_pastry),
+        _ => server.featuresOf(_pastry),
+      });
+      await refreshed;
+
+      expect(client.errors, isEmpty);
+    });
+  }
+
+  test('leaving the page while a refresh is failing shows no error', () async {
+    await open(_pastry);
+    server.held.add(_Server.features);
+    final refreshed = bloc.refresh();
+    await pumpEventQueue();
+
+    bloc.dispose();
+    server.of(_Server.features).single.fail();
+    await refreshed;
+
+    expect(client.errors, isEmpty);
+  });
+
+  test('leaving the page while a filter loads the table is no error', () async {
+    await open(_pastry);
+    server.held.add(_Server.features);
+    final filtered =
+        bloc.getApplicationFeatureValuesData(_pastry, 'abu', [], 5, 0);
+    await pumpEventQueue();
+
+    bloc.dispose();
+    server.of(_Server.features).single.answer(server.featuresOf(_pastry));
+    await filtered;
   });
 
   test('shared strategies of a load that isn\'t shown don\'t replace newer ones',

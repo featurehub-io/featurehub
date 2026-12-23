@@ -206,6 +206,7 @@ class PerApplicationFeaturesBloc
       _log.fine("setAppId: $appId");
       applicationId = appId;
       _applicationSelection++;
+      _tableLoadGeneration++; // a load still running was for the filters cleared here
       selectedFeatureFilterIdsByUser = [];
 
       if (applicationId != null) {
@@ -245,10 +246,21 @@ class PerApplicationFeaturesBloc
       return Future.value();
     }
 
+    // the names are those of the table on the page, which a refresh may already have newer environments than
+    final table = _appFeatureValues.valueOrNull;
+    if (table != null &&
+        table.applicationFeatureValues.applicationId != appId) {
+      return Future.value(); // chosen for the application being left
+    }
+    final known = _environments.map((e) => e.id).toSet();
+    final shown = (table?.availableEnvironments ?? _environments)
+        .where((e) => known.contains(e.id))
+        .toList();
+
     // which application, and which of its environments, are taken now: by the time a queued save runs, another
     // application (with environments of the same names) may be showing
     return _shownEnvironmentsSaver.run(
-        appId, shownEnvironmentIds(_environments, appId, environmentNames));
+        appId, shownEnvironmentIds(shown, appId, environmentNames));
   }
 
   Future<void> _saveShownEnvironments(String appId, List<String> envIds) async {
@@ -415,6 +427,9 @@ class PerApplicationFeaturesBloc
 
   @override
   void dispose() {
+    // what is still loading has nowhere to be shown, nor its errors
+    _applicationSelection++;
+    _tableLoadGeneration++;
     _currentPid.cancel();
     _currentAppId.cancel();
     _currentEnvironmentFilter.cancel();
