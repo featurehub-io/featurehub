@@ -94,8 +94,9 @@ your identity provider sends name parts on their own.
 |Whether they may sign in.
 |===
 
-FeatureHub keeps only these attributes. A PATCH of any other (phone numbers, addresses, a title, the enterprise
-extension) is ignored, and the rest of the PATCH still applies.
+FeatureHub keeps only these attributes. A PATCH of any other (`emails`, phone numbers, addresses, a title, the
+enterprise extension) is ignored, and the rest of the PATCH still applies. To change someone's email address, change
+their `userName`.
 
 == What each change does
 

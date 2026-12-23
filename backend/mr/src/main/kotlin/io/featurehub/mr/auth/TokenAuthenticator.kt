@@ -2,12 +2,15 @@ package io.featurehub.mr.auth
 
 import cd.connect.app.config.ConfigKey
 import cd.connect.app.config.DeclaredConfigResolver
+import io.featurehub.db.api.McpScopes
+import io.featurehub.db.api.McpSessionCheck
 import io.featurehub.db.api.PersonalAccessTokenApi
 import io.featurehub.db.api.ScimTokenApi
 import io.featurehub.db.api.tokens.AccessTokenFormat
 import io.featurehub.db.api.tokens.AccessTokenKind
 import io.featurehub.db.api.tokens.TokenScopes
 import io.featurehub.mr.api.AllowedDuringPasswordReset
+import io.featurehub.mr.api.McpEndpoint
 import io.featurehub.mr.api.ReadScope
 import io.featurehub.mr.api.ScimEndpoint
 import io.featurehub.mr.api.SessionOnly
@@ -67,6 +70,10 @@ fun interface EndpointGate {
  * - A SCIM endpoint (marked [ScimEndpoint]) takes only a SCIM token (`fhs_`), and only while SCIM is turned on:
  *   while it is off every call gets 404, as if SCIM didn't exist, before anything is looked up. Its answers are SCIM
  *   errors, as an identity provider expects.
+ * - An MCP access token (`fhm_`) is accepted only by the MCP endpoint (marked [McpEndpoint]), which accepts nothing
+ *   else. Its session must be live, within today's `mcp.session.max-ttl`, for a person who may still use FeatureHub,
+ *   in a group the organisation lets connect, and with a client the organisation still allows. The HTTP method says
+ *   nothing about an MCP message, so no scope rule is applied here: each tool checks the session's scope itself.
  * - Any other kind of token is refused here: those belong to other endpoints.
  *
  * A token that is bad or unknown gets 401. A good token that may not do this gets 403, so a tool can tell the two
@@ -95,6 +102,7 @@ class TokenAuthenticator @Inject constructor(
     val sessionOnly = op.isAnnotationPresent(SessionOnly::class.java)
     val readScope = op.isAnnotationPresent(ReadScope::class.java)
     val scimEndpoint = op.isAnnotationPresent(ScimEndpoint::class.java)
+    val mcpEndpoint = op.isAnnotationPresent(McpEndpoint::class.java)
     /** the scopes a token needs for this operation if it changes something: none listed means only full will do */
     val tokenScopes: Set<String> = op.getAnnotation(TokenScope::class.java)?.value?.map { it.lowercase() }?.toSet()
       ?: setOf()
@@ -121,9 +129,18 @@ class TokenAuthenticator @Inject constructor(
   @ConfigKey("scim.rate-limit.per-token-per-minute")
   var perScimTokenPerMinute: Int? = 1200
 
+  /**
+   * The most requests one MCP access token may make a minute, on each server; 0 or less for no limit. Counted by token,
+   * before the session is looked up, so a flood never reaches the database. A refreshed token starts a new count, so
+   * around a refresh, while the previous token is still accepted, a session can make up to twice this.
+   */
+  @ConfigKey("mcp.rate-limit.per-token-per-minute")
+  var perMcpTokenPerMinute: Int? = 600
+
   private val blockedOrganisations: Set<UUID>
   internal val perScimToken: RateLimiter
   internal val perToken: RateLimiter
+  internal val perMcpToken: RateLimiter
   internal val perOrganisation: RateLimiter
 
   init {
@@ -139,6 +156,7 @@ class TokenAuthenticator @Inject constructor(
       }.toSet()
     perToken = RateLimiter(perTokenPerMinute ?: 0)
     perScimToken = RateLimiter(perScimTokenPerMinute ?: 0)
+    perMcpToken = RateLimiter(perMcpTokenPerMinute ?: 0)
     perOrganisation = RateLimiter(perOrganisationPerMinute ?: 0)
   }
 
@@ -208,6 +226,19 @@ class TokenAuthenticator @Inject constructor(
 
     if (bearerToken.isNullOrBlank()) {
       return TokenDecision.Rejected(unauthorized())
+    }
+
+    // the MCP endpoint takes MCP access tokens and nothing else; they are refused everywhere else, as below
+    if (rules.mcpEndpoint) {
+      return try {
+        if (kind == AccessTokenKind.MCP) mcpSession(bearerToken, ipAddress, organisationId)
+          else TokenDecision.Rejected(unauthorized())
+      } catch (e: WebApplicationException) {
+        throw e
+      } catch (e: PersistenceException) {
+        log.error("authentication: could not check an MCP token, answering 503", e)
+        TokenDecision.Rejected(unavailable())
+      }
     }
 
     return try {
@@ -395,5 +426,42 @@ class TokenAuthenticator @Inject constructor(
     }
 
     return TokenDecision.Accepted(pat)
+  }
+
+  private fun mcpSession(token: String, ipAddress: String?, organisationId: UUID?): TokenDecision {
+    if (!AccessTokenFormat.isWellFormed(token, AccessTokenKind.MCP)) {
+      return TokenDecision.Rejected(unauthorized())
+    }
+
+    val wait = perMcpToken.acquire(AccessTokenFormat.hash(token))
+    if (wait > 0) {
+      return TokenDecision.Rejected(tooManyRequests(wait, "this connection's token has made too many requests"))
+    }
+
+    // the organisation goes with it, so a session of another one is turned away before its use is recorded
+    return when (val check = authRepository.checkMcpSession(token, ipAddress, organisationId)) {
+      is McpSessionCheck.Unknown -> TokenDecision.Rejected(unauthorized())
+      // every refusal is a 401: the client starts a new login, and the person is told why there
+      is McpSessionCheck.Refused -> TokenDecision.Rejected(unauthorized(check.message))
+      is McpSessionCheck.Active -> {
+        val active = check.session
+        // a session belongs to one organisation: anywhere else it is as good as unknown
+        if (organisationId != null && active.organisationId != organisationId) {
+          return TokenDecision.Rejected(unauthorized())
+        }
+
+        TokenDecision.Accepted(SessionToken.Builder()
+          .person(active.person)
+          .sessionToken(token)
+          .kind(AccessTokenKind.MCP)
+          .scopes(McpScopes.expand(active.scope))
+          .tokenId(active.id)
+          .tokenName(active.client.clientName)
+          .organisationId(active.organisationId)
+          .ownerInAnyGroup(true)
+          .mcpSession(active)
+          .build())
+      }
+    }
   }
 }

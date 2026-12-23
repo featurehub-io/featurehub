@@ -1,0 +1,271 @@
+package io.featurehub.db.api
+
+import io.featurehub.mr.model.Person
+import java.time.Duration
+import java.time.Instant
+import java.util.UUID
+
+/**
+ * The scopes an MCP session may hold. OAuth clients ask for `mcp:read` and `mcp:full`; they are stored as `read` and
+ * `full`, the same names personal access tokens use, and mean the same: `read` allows the read tools, `full` every
+ * tool. A scope only ever narrows what the person may do: their own permissions are always checked too.
+ */
+object McpScopes {
+  const val READ = "read"
+  const val FULL = "full"
+
+  /** the OAuth scope names, as clients ask for them and the discovery documents list them */
+  const val OAUTH_READ = "mcp:read"
+  const val OAUTH_FULL = "mcp:full"
+
+  val oauthNames = listOf(OAUTH_READ, OAUTH_FULL)
+
+  private val rank = mapOf(READ to 1, FULL to 2)
+
+  /**
+   * What a client asked for, as one of [READ] or [FULL]. Asking for nothing, or only for names we don't know, gets
+   * [READ], never [FULL]: clients differ in how they ask, so the least is assumed.
+   */
+  fun requested(scope: String?): String {
+    val names = (scope ?: "").split(Regex("\\s+")).map { it.trim().lowercase() }
+    return if (OAUTH_FULL in names || FULL in names) FULL else READ
+  }
+
+  /** the lower of two scopes */
+  fun min(a: String, b: String): String = if ((rank[a] ?: 1) <= (rank[b] ?: 1)) a else b
+
+  /** the higher of two scopes */
+  fun max(a: String, b: String): String = if ((rank[a] ?: 1) >= (rank[b] ?: 1)) a else b
+
+  /** the stored value as one scope: anything not known reads as [READ] */
+  fun parse(stored: String?): String = if (stored?.trim()?.lowercase() == FULL) FULL else READ
+
+  /** the scopes a session with this one may use: full includes read */
+  fun expand(scope: String): Set<String> = if (scope == FULL) setOf(READ, FULL) else setOf(READ)
+
+  /** the OAuth form, for a token response */
+  fun oauth(scope: String): String = if (scope == FULL) "$OAUTH_READ $OAUTH_FULL" else OAUTH_READ
+
+  fun isKnown(scope: String?): Boolean = scope == READ || scope == FULL
+}
+
+/** who may connect an AI assistant (System Config `mcp.access`) */
+enum class McpAccessMode { NONE, EVERYONE, GROUPS }
+
+/** whether any client may connect, or only those on the allowlist (System Config `mcp.client-policy`) */
+enum class McpClientPolicy { ANY, ALLOWLIST }
+
+/** what MCP may change in a production environment (System Config `mcp.production-writes`) */
+enum class McpProductionWrites { ALLOW, CONFIRM, DENY }
+
+/** why a session stopped working. Refusing a refresh with one of these makes the person log in again */
+enum class McpEndReason { REVOKED, EXPIRED, POLICY_DENIED, USER_DISABLED, REFRESH_REUSED }
+
+/** an organisation's MCP settings, from System Config */
+data class McpPolicy(
+  val access: McpAccessMode,
+  val maxSessionTtl: Duration,
+  val accessTokenTtl: Duration,
+  val clientPolicy: McpClientPolicy,
+  /** https client metadata URLs, and https redirect hosts (no scheme) */
+  val allowedClients: Set<String>,
+  val productionWrites: McpProductionWrites,
+) {
+  /** whether a client verified as [clientIdentifier] (null when nothing was verified) may be used */
+  fun allowsClient(clientIdentifier: String?): Boolean =
+    clientPolicy == McpClientPolicy.ANY || (clientIdentifier != null && clientIdentifier in allowedClients)
+
+  companion object {
+    val DEFAULT_MAX_SESSION_TTL: Duration = Duration.ofDays(1)
+    val LONGEST_SESSION_TTL: Duration = Duration.ofDays(30)
+    val DEFAULT_ACCESS_TOKEN_TTL: Duration = Duration.ofMinutes(30)
+    val SHORTEST_ACCESS_TOKEN_TTL: Duration = Duration.ofMinutes(5)
+    val LONGEST_ACCESS_TOKEN_TTL: Duration = Duration.ofHours(24)
+
+    /** what an organisation that has set nothing gets: nobody may connect */
+    val DEFAULT = McpPolicy(McpAccessMode.NONE, DEFAULT_MAX_SESSION_TTL, DEFAULT_ACCESS_TOKEN_TTL,
+      McpClientPolicy.ANY, setOf(), McpProductionWrites.DENY)
+  }
+}
+
+/** who a session's client is, as far as anything was verified */
+data class McpClientInfo(
+  /** the client_id it used: a metadata document URL, or the signed id registration returned */
+  val clientId: String,
+  /** what the client calls itself. Never trusted on its own */
+  val clientName: String,
+  /** what was verified: its https metadata URL, or the https host all its redirect URIs are on. Null for nothing */
+  val clientIdentifier: String?,
+  /** where the authorization code went */
+  val redirectHost: String,
+  /** whether that redirect was https, so only that host could receive the code */
+  val redirectVerified: Boolean,
+)
+
+data class NewMcpSession(
+  val personId: UUID,
+  val organisationId: UUID,
+  val client: McpClientInfo,
+  /** what the person approved: [McpScopes.READ] or [McpScopes.FULL] */
+  val scope: String,
+  /** `local`, or the identity provider's code */
+  val loginProvider: String,
+  val whenAuthenticated: Instant,
+)
+
+/** tokens to hand to the client once; only their hashes are kept */
+data class IssuedMcpTokens(
+  val sessionId: UUID,
+  val accessToken: String,
+  val refreshToken: String,
+  val accessExpiresAt: Instant,
+  /** what the session may do now, which may be less than was granted */
+  val scope: String,
+)
+
+sealed class McpRefreshResult {
+  class Refreshed(val tokens: IssuedMcpTokens) : McpRefreshResult()
+
+  /** the session has ended (or never existed): the person must log in again */
+  class Ended(val reason: McpEndReason?) : McpRefreshResult()
+
+  /**
+   * the refresh token was used a moment ago, by another refresh from the same client that won the race. The session
+   * is left alone, and the client keeps the tokens that refresh got.
+   */
+  object AlreadyRefreshed : McpRefreshResult()
+}
+
+/** a session that may make this call */
+data class ActiveMcpSession(
+  val id: UUID,
+  /** only the id, email, name, person type and whether the password must be reset are filled in */
+  val person: Person,
+  val organisationId: UUID,
+  /** what was approved */
+  val grantedScope: String,
+  /** what it may do now: the granted scope capped by the person's groups */
+  val scope: String,
+  val client: McpClientInfo,
+  val policy: McpPolicy,
+)
+
+sealed class McpSessionCheck {
+  /** no session has this token, or its access token has expired: the client should refresh */
+  object Unknown : McpSessionCheck()
+
+  /** the session exists but may not be used now */
+  class Refused(val reason: McpEndReason, val message: String) : McpSessionCheck()
+
+  class Active(val session: ActiveMcpSession) : McpSessionCheck()
+}
+
+/** a session as people and admins see it in lists */
+data class McpSessionSummary(
+  val id: UUID,
+  val personId: UUID,
+  val personName: String?,
+  val personEmail: String?,
+  val client: McpClientInfo,
+  val scope: String,
+  val loginProvider: String,
+  val whenCreated: Instant,
+  val whenAuthenticated: Instant,
+  /** when the person must log in again, with today's limit applied */
+  val expiresAt: Instant,
+  val whenLastUsed: Instant?,
+  val whenRevoked: Instant?,
+  val revokeReason: McpEndReason?,
+)
+
+data class McpAccessGroup(
+  val groupId: UUID,
+  val maxScope: String,
+)
+
+data class McpAccessGroupDetail(
+  val groupId: UUID,
+  val groupName: String,
+  /** null for the superuser group, which is in no portfolio */
+  val portfolioId: UUID?,
+  val portfolioName: String?,
+  val maxScope: String,
+)
+
+interface McpSessionApi {
+  class NoAccessException(message: String) : RuntimeException(message)
+  class UnknownGroupException(groupId: UUID) : RuntimeException("there is no group $groupId in this organisation")
+
+  /** the organisation this server serves */
+  fun organisationHere(): UUID
+
+  /** the organisation's settings, from a short cache */
+  fun policy(organisationId: UUID): McpPolicy
+
+  /** forget cached settings, after they change */
+  fun forgetPolicy()
+
+  /**
+   * The most an AI assistant may do for this person, given the organisation's settings and the person's groups now,
+   * or null for nothing. Someone in no group of the organisation may do nothing, whatever the settings.
+   */
+  fun scopeCeiling(personId: UUID, organisationId: UUID, policy: McpPolicy): String?
+
+  /**
+   * A new session for an approved client, after a login. The scope is capped by [scopeCeiling].
+   *
+   * @throws NoAccessException when the person may not connect an AI assistant, or not this client
+   */
+  fun create(session: NewMcpSession): IssuedMcpTokens
+
+  /** the session holding this access token, checked against today's settings, its person and its groups */
+  fun check(accessToken: String, ipAddress: String?): McpSessionCheck
+
+  /**
+   * As [check], for a server that only accepts sessions of `organisationId` (any, when it is null): another
+   * organisation's session is unknown, and its use isn't recorded.
+   */
+  fun check(accessToken: String, ipAddress: String?, organisationId: UUID?): McpSessionCheck
+
+  /**
+   * New tokens for a refresh token, with the same checks as [check]. The old refresh token is single use: presented
+   * again within a few seconds it lost a race and changes nothing; after that, it was copied, so the session is
+   * revoked. The old access token still works for a minute, for calls already on their way.
+   */
+  fun refresh(refreshToken: String): McpRefreshResult
+
+  /** the person's own sessions, live ones first, then ended ones still kept */
+  fun sessionsFor(personId: UUID): List<McpSessionSummary>
+
+  /** every live session in the organisation */
+  fun liveSessions(organisationId: UUID): List<McpSessionSummary>
+
+  /**
+   * End a session. With [ownerId], only if it is theirs.
+   * @return whether a live session was ended
+   */
+  fun revoke(sessionId: UUID, revokedBy: UUID, ownerId: UUID?): Boolean
+
+  /** end every live session of this person, such as when they are disabled or must reset their password */
+  fun revokeAllFor(personId: UUID, revokedBy: UUID?, reason: McpEndReason): Int
+
+  /**
+   * Apply a lower `mcp.session.max-ttl` to live sessions: those already past it end, the others' hard expiry comes
+   * down. Raising it later never brings an ended session back.
+   */
+  fun applyMaxSessionTtl(organisationId: UUID, maxSessionTtl: Duration): Int
+
+  fun accessGroups(organisationId: UUID): List<McpAccessGroupDetail>
+
+  /**
+   * Replace the groups whose members may connect when `mcp.access` is GROUPS.
+   * @throws UnknownGroupException for a group not in the organisation
+   */
+  fun replaceAccessGroups(organisationId: UUID, groups: List<McpAccessGroup>, changedBy: UUID): List<McpAccessGroupDetail>
+
+  /**
+   * Delete sessions that ended before [before], and expired authorization codes and pending requests.
+   * @return how many sessions were deleted
+   */
+  fun deleteEndedBefore(before: Instant, limit: Int): Int
+}

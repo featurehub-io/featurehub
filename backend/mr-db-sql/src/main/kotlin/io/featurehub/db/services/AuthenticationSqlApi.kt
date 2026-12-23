@@ -7,6 +7,9 @@ import io.featurehub.db.model.DbLogin
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.query.QDbLogin
 import io.featurehub.db.model.query.QDbPerson
+import io.featurehub.db.api.McpEndReason
+import io.featurehub.db.model.query.QDbMcpAuthCode
+import io.featurehub.db.model.query.QDbMcpSession
 import io.featurehub.db.model.query.QDbPersonalAccessToken
 import io.featurehub.db.password.PasswordSalter
 import io.featurehub.mr.model.Person
@@ -123,15 +126,36 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
           // only the active ones, in every organisation (the password isn't per organisation): an expired token
           // keeps its history as it was, as with revokeAll
           val now = Instant.now()
-          val revoked = QDbPersonalAccessToken().person.id.eq(person.id).whenRevoked.isNull.whenExpires.gt(now)
-            .asUpdate()
-            .set("whenRevoked", now)
-            .set("whoRevoked", whoChanged.id)
-            .update()
+          val active = QDbPersonalAccessToken().select(QDbPersonalAccessToken.Alias.id)
+            .person.id.eq(person.id).whenRevoked.isNull.whenExpires.gt(now).forUpdate().findIds<UUID>()
+          val revoked = active.chunked(NotificationSqlApi.MAX_BATCH).sumOf { batch ->
+            QDbPersonalAccessToken().id.`in`(batch).whenRevoked.isNull
+              .asUpdate()
+              .set("whenRevoked", now)
+              .set("whoRevoked", whoChanged.id)
+              .update()
+          }
           if (revoked > 0) {
+            // only the notices about the tokens revoked here: one about a token that had already expired stays, as
+            // revokeAll leaves it
+            NotificationSqlApi.resolveTokenNotifications(active, now)
             log.info("personal access token: {} active tokens of {} revoked by {} resetting their password",
               revoked, id, whoChanged.id)
           }
+
+          // an AI assistant connected with the old password must be connected again with the new one
+          val mcpSessions = QDbMcpSession().person.id.eq(person.id).whenRevoked.isNull.asUpdate()
+            .set("whenRevoked", now)
+            .set("whoRevoked", whoChanged.id)
+            .set("revokeReason", McpEndReason.USER_DISABLED.name)
+            .update()
+          if (mcpSessions > 0) {
+            log.info("{} AI assistant connections of {} ended by {} resetting their password", mcpSessions, id,
+              whoChanged.id)
+          }
+          // a code from a login with the old password can't be exchanged for a connection either, even once the new
+          // password is chosen
+          QDbMcpAuthCode().person.id.eq(person.id).whenRedeemed.isNull.delete()
 
           // as archiving a person does: a stolen session must not come back once the new password is set
           val sessions = QDbLogin().person.id.eq(person.id).delete()

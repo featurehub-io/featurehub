@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:logging/logging.dart';
@@ -95,8 +96,8 @@ class PerApplicationFeaturesBloc
   // strategy-id -> shared strategy definition, so the dashboard can show the
   // rules of application / portfolio strategies (feature values only carry
   // a reference to them)
-  final _applicationStrategies = <String, ApplicationRolloutStrategy>{};
-  final _portfolioStrategies = <String, PortfolioRolloutStrategy>{};
+  var _applicationStrategies = <String, ApplicationRolloutStrategy>{};
+  var _portfolioStrategies = <String, PortfolioRolloutStrategy>{};
 
   ApplicationRolloutStrategy? applicationStrategy(String strategyId) =>
       _applicationStrategies[strategyId];
@@ -155,16 +156,25 @@ class PerApplicationFeaturesBloc
   }
 
   Future<void> hiddenEnvironmentChanged(HiddenEnvironments? env) async {
-    if (env != null) {
+    // a refresh loads the table itself for the environments it read. Any others came from switching application or
+    // choosing environments, which load it even while a refresh runs
+    if (env != null && !identical(env, _refreshedEnvironments)) {
       await getApplicationFeatureValuesData(applicationId!, searchFieldTerm,
-          selectedFeatureTypesByUser, currentRowsPerPage, currentPageIndex);
+          selectedFeatureTypesByUser, currentRowsPerPage, currentPageIndex,
+          featureFilterIds: selectedFeatureFilterIdsByUser);
     }
   }
 
   Future<void> updateHiddenEnvironments() async {
+    final selection = _applicationSelection;
+    final request = ++_shownRequested;
     HiddenEnvironments envs =
         await _userStateServiceApi.getHiddenEnvironments(applicationId!);
+    if (selection != _applicationSelection || request < _shownAnswered) {
+      return; // another application was picked, or this was read before what is shown now
+    }
 
+    _shownAnswered = request;
     _hiddenEnvironmentSource.add(envs);
     _updateSelectedEnvironmentNames(envs);
   }
@@ -184,7 +194,16 @@ class PerApplicationFeaturesBloc
   ManagementRepositoryClientBloc get mrClient => _mrClient;
 
   Future<void> fetchEnvironmentsAvailableToApp() async {
+    final selection = _applicationSelection;
+    final request = ++_environmentsRequested;
     final envs = await _environmentServiceApi.findEnvironments(applicationId!);
+    if (selection != _applicationSelection) {
+      return; // an application was picked meanwhile, and is loading its own
+    }
+    if (request < _environmentsAnswered) {
+      return; // asked for before the ones it has now
+    }
+    _environmentsAnswered = request;
     _environments.clear();
     _environments.addAll(envs);
   }
@@ -198,6 +217,9 @@ class PerApplicationFeaturesBloc
     try {
       _log.fine("setAppId: $appId");
       applicationId = appId;
+      _applicationPicked();
+      _tableLoadGeneration++; // a load still running was for the filters cleared here
+      selectedFeatureFilterIdsByUser = [];
 
       if (applicationId != null) {
         currentRowsPerPage = (await prefs.getInt(_rppKey(applicationId!))) ?? 5;
@@ -236,10 +258,21 @@ class PerApplicationFeaturesBloc
       return Future.value();
     }
 
+    // the names are those of the table on the page, which a refresh may already have newer environments than
+    final table = _appFeatureValues.valueOrNull;
+    if (table != null &&
+        table.applicationFeatureValues.applicationId != appId) {
+      return Future.value(); // chosen for the application being left
+    }
+    final known = _environments.map((e) => e.id).toSet();
+    final shown = (table?.availableEnvironments ?? _environments)
+        .where((e) => known.contains(e.id))
+        .toList();
+
     // which application, and which of its environments, are taken now: by the time a queued save runs, another
     // application (with environments of the same names) may be showing
     return _shownEnvironmentsSaver.run(
-        appId, shownEnvironmentIds(_environments, appId, environmentNames));
+        appId, shownEnvironmentIds(shown, appId, environmentNames));
   }
 
   Future<void> _saveShownEnvironments(String appId, List<String> envIds) async {
@@ -260,6 +293,7 @@ class PerApplicationFeaturesBloc
       return;
     }
 
+    _shownAnswered = ++_shownRequested; // whatever is still being read may be from before this save
     _shownEnvironmentsSource.add(envs.environmentIds);
     _hiddenEnvironmentSource.add(envs);
 
@@ -311,6 +345,7 @@ class PerApplicationFeaturesBloc
     if (!appList.any((app) => app.id == applicationId)) {
       //if applicationId not found in the system - set it to null
       applicationId = null;
+      _applicationPicked();
     }
   }
 
@@ -405,6 +440,9 @@ class PerApplicationFeaturesBloc
 
   @override
   void dispose() {
+    // what is still loading has nowhere to be shown, nor its errors
+    _applicationSelection++;
+    _tableLoadGeneration++;
     _currentPid.cancel();
     _currentAppId.cancel();
     _currentEnvironmentFilter.cancel();
@@ -412,6 +450,7 @@ class PerApplicationFeaturesBloc
     _featureMetadataStream.close();
     _groupStrategiesSource.close();
     _appFeatureValues.close();
+    _refreshing.close();
   }
 
   Future<void> getApplicationFeatureValuesData(String appId, String searchTerm,
@@ -423,35 +462,63 @@ class PerApplicationFeaturesBloc
       return;
     }
 
-    final hiddenEnvs = _hiddenEnvironmentSource.value!;
-    final sharedStrategies = _loadSharedStrategies(appId);
-    var allFeatureValues = await _featureServiceApi
-        .findAllFeatureAndFeatureValuesForEnvironmentsByApplication(appId,
-            max: rowsPerPage,
-            page: pageOffset,
-            filter: searchTerm,
-            featureTypes: featureTypes,
-            featureFilter: featureFilterIds,
-            includeArchived: includeArchived,
-            environmentIds: (hiddenEnvs.environmentIds.isEmpty &&
-                    (hiddenEnvs.noneSelected != true))
-                ? null
-                : hiddenEnvs.environmentIds);
-
-    await sharedStrategies;
-
-    _appFeatureValues
-        .add(CollectedFeatureTableData(allFeatureValues, _environments));
-    // group strategy details only feed the hover cards, so load them after
-    // the table is shown rather than holding it up
-    unawaited(_loadGroupStrategies(appId, allFeatureValues));
-    // set current values
+    // what was asked for, straight away: a refresh started or still running meanwhile loads the table for it too
+    final generation = ++_tableLoadGeneration;
     searchFieldTerm = searchTerm;
-    totalFeatures = allFeatureValues.maxFeatures;
     currentPageIndex = pageOffset;
     selectedFeatureTypesByUser = featureTypes;
     selectedFeatureFilterIdsByUser = featureFilterIds ?? [];
     currentRowsPerPage = rowsPerPage;
+
+    final hiddenEnvs = _hiddenEnvironmentSource.value!;
+    final sharedStrategies = _loadSharedStrategies(appId);
+    final ApplicationFeatureValues allFeatureValues;
+    try {
+      allFeatureValues = await _featureServiceApi
+          .findAllFeatureAndFeatureValuesForEnvironmentsByApplication(appId,
+              max: rowsPerPage,
+              page: pageOffset,
+              filter: searchTerm,
+              featureTypes: featureTypes,
+              featureFilter: featureFilterIds,
+              includeArchived: includeArchived,
+              environmentIds: (hiddenEnvs.environmentIds.isEmpty &&
+                      (hiddenEnvs.noneSelected != true))
+                  ? null
+                  : hiddenEnvs.environmentIds);
+    } catch (e, s) {
+      if (generation != _tableLoadGeneration || appId != applicationId) {
+        _log.fine("a load of $appId failed after another took over", e, s);
+        return;
+      }
+      rethrow;
+    }
+
+    final (applicationStrategies, portfolioStrategies) = await sharedStrategies;
+
+    // a later load, or another application, has taken over the table
+    if (generation != _tableLoadGeneration || appId != applicationId) {
+      return;
+    }
+
+    // someone else may have deleted or archived enough features that this page is gone: show the last one there is
+    final lastPage =
+        max(0, (allFeatureValues.maxFeatures / rowsPerPage).ceil() - 1);
+    if (pageOffset > lastPage) {
+      return getApplicationFeatureValuesData(
+          appId, searchTerm, featureTypes, rowsPerPage, lastPage,
+          featureFilterIds: featureFilterIds);
+    }
+
+    _applicationStrategies = applicationStrategies;
+    _portfolioStrategies = portfolioStrategies;
+    // a copy, as the environments change before the table that goes with them has loaded
+    _appFeatureValues.add(CollectedFeatureTableData(
+        allFeatureValues, List.of(_environments)));
+    // group strategy details only feed the hover cards, so load them after
+    // the table is shown rather than holding it up
+    unawaited(_loadGroupStrategies(appId, allFeatureValues));
+    totalFeatures = allFeatureValues.maxFeatures;
     prefs.saveInt(_rppKey(appId), rowsPerPage);
     prefs.saveInt(_pageKey(appId), pageOffset);
     fhosLogger.fine(
@@ -461,35 +528,34 @@ class PerApplicationFeaturesBloc
   /// Loads the application and portfolio strategy definitions used to build
   /// the dashboard tooltips. Failures are logged and ignored, the tooltips
   /// just fall back to having no rule detail.
-  Future<void> _loadSharedStrategies(String appId) async {
+  Future<
+      (
+        Map<String, ApplicationRolloutStrategy>,
+        Map<String, PortfolioRolloutStrategy>
+      )> _loadSharedStrategies(String appId) async {
     final pid = portfolioId;
+    final application = <String, ApplicationRolloutStrategy>{};
+    final portfolio = <String, PortfolioRolloutStrategy>{};
     await Future.wait([
       _rolloutStrategyServiceApi
           .listApplicationStrategies(appId, includeArchived: true, max: 1000)
           .then((list) {
-        _applicationStrategies
-          ..clear()
-          ..addEntries(
-              list.items.map((i) => MapEntry(i.strategy.id, i.strategy)));
+        application.addEntries(
+            list.items.map((i) => MapEntry(i.strategy.id, i.strategy)));
       }).catchError((e) {
-        _applicationStrategies.clear();
         _log.fine("unable to load application strategies for $appId", e);
       }),
-      if (pid == null)
-        Future.sync(_portfolioStrategies.clear)
-      else
+      if (pid != null)
         _portfolioRolloutStrategyServiceApi
             .listPortfolioStrategies(pid, includeArchived: true, max: 1000)
             .then((list) {
-          _portfolioStrategies
-            ..clear()
-            ..addEntries(
-                list.items.map((i) => MapEntry(i.strategy.id, i.strategy)));
+          portfolio.addEntries(
+              list.items.map((i) => MapEntry(i.strategy.id, i.strategy)));
         }).catchError((e) {
-          _portfolioStrategies.clear();
           _log.fine("unable to load portfolio strategies for $pid", e);
         }),
     ]);
+    return (application, portfolio);
   }
 
   /// Loads the strategy of each feature group referenced by the feature values
@@ -533,6 +599,79 @@ class PerApplicationFeaturesBloc
     if (generation == _groupStrategiesLoadGeneration &&
         !_groupStrategiesSource.isClosed) {
       _groupStrategiesSource.add(GroupStrategyDetails(strategies: loaded));
+    }
+  }
+
+  // whether the application showing is being refreshed: a refresh of one that was left doesn't count
+  final _refreshing = BehaviorSubject<bool>.seeded(false);
+
+  Stream<bool> get refreshingStream => _refreshing.stream;
+
+  bool get refreshing => _refreshing.value;
+
+  // changes each time an application is picked, even the same one again: what was asked for before is out of date
+  int _applicationSelection = 0;
+
+  void _applicationPicked() {
+    _applicationSelection++;
+    if (!_refreshing.isClosed) {
+      _refreshing.add(false);
+    }
+  }
+
+  // of the requests for the environments that overlap, one asked for earlier never replaces a later one's answer
+  int _environmentsRequested = 0;
+  int _environmentsAnswered = 0;
+
+  // the same for which environments are shown, where saving a choice counts as the latest request
+  int _shownRequested = 0;
+  int _shownAnswered = 0;
+
+  // the environments shown, as the latest refresh read them
+  HiddenEnvironments? _refreshedEnvironments;
+
+  // of the loads of the table that overlap, only the latest is shown
+  int _tableLoadGeneration = 0;
+
+  /// Loads the Features table again from the server, as opening the page does: the application's environments (one
+  /// may have been added, renamed or deleted since), which of them this person shows, the shared strategies and the
+  /// features and their values, for the search, filters and page already chosen. The table is rebuilt only from what
+  /// the server sends, so nothing changed on the page and not saved is kept.
+  Future<void> refresh() async {
+    final appId = applicationId;
+    if (appId == null || refreshing) {
+      return;
+    }
+
+    _refreshing.add(true);
+    final selection = _applicationSelection;
+    try {
+      await fetchEnvironmentsAvailableToApp();
+      final request = ++_shownRequested;
+      final envs = await _userStateServiceApi.getHiddenEnvironments(appId);
+      if (selection != _applicationSelection) {
+        return; // an application was picked meanwhile, and is loading its own
+      }
+      if (request < _shownAnswered) {
+        // others were chosen meanwhile, and may have been saved after these were read
+        _updateSelectedEnvironmentNames(_hiddenEnvironmentSource.value!);
+      } else {
+        _shownAnswered = request;
+        _refreshedEnvironments = envs;
+        _hiddenEnvironmentSource.add(envs);
+        _updateSelectedEnvironmentNames(envs);
+      }
+      await updateApplicationFeatureValuesStream();
+    } catch (e, s) {
+      if (selection != _applicationSelection) {
+        _log.fine("a refresh of $appId failed after it was left", e, s);
+        return;
+      }
+      await _mrClient.dialogError(e, s);
+    } finally {
+      if (selection == _applicationSelection) {
+        _refreshing.add(false);
+      }
     }
   }
 

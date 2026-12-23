@@ -102,10 +102,15 @@ class PersonalAccessTokenCleanup @Inject constructor(
   }
 }
 
-/** registers the personal access token clean-up, so a server that keeps tokens can register this one feature */
+/**
+ * registers the personal access token and MCP connection clean-ups, so a server that keeps tokens can register this one
+ * feature
+ */
 class PersonalAccessTokenFeature : Feature {
   override fun configure(context: FeatureContext): Boolean {
     LifecycleListeners.wrap(PersonalAccessTokenCleanup::class.java, context)
+    LifecycleListeners.wrap(McpSessionCleanup::class.java, context)
+    LifecycleListeners.wrap(NotificationJob::class.java, context)
     return true
   }
 }
