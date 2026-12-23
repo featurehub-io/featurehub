@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:logging/logging.dart';
@@ -498,6 +499,15 @@ class PerApplicationFeaturesBloc
     // a later load, or another application, has taken over the table
     if (generation != _tableLoadGeneration || appId != applicationId) {
       return;
+    }
+
+    // someone else may have deleted or archived enough features that this page is gone: show the last one there is
+    final lastPage =
+        max(0, (allFeatureValues.maxFeatures / rowsPerPage).ceil() - 1);
+    if (pageOffset > lastPage) {
+      return getApplicationFeatureValuesData(
+          appId, searchTerm, featureTypes, rowsPerPage, lastPage,
+          featureFilterIds: featureFilterIds);
     }
 
     _applicationStrategies = applicationStrategies;

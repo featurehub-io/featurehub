@@ -59,6 +59,9 @@ class _Server extends ApiClient {
   // the shared strategy each application and portfolio has, by name
   final strategyNames = <String, String>{};
 
+  // how many features each application has
+  final featureCounts = <String, int>{};
+
   Object environmentsOf(String appId) => [
         for (final name in environmentNames[appId]!)
           Environment(
@@ -124,7 +127,7 @@ class _Server extends ApiClient {
         environments => environmentsOf(appId),
         shown => shownIn(appId),
         save => body!,
-        features => featuresOf(appId),
+        features => featuresOf(appId, featureCounts[appId] ?? 0),
         _ => strategiesOf(appId),
       };
     }
@@ -206,6 +209,7 @@ void main() {
 
   test('a refresh loads the table once, keeping the search and filters',
       () async {
+    server.featureCounts[_pastry] = 30;
     await open(_pastry);
     await bloc.getApplicationFeatureValuesData(
         _pastry, 'char-siu', [FeatureValueType.STRING], 10, 2,
@@ -223,6 +227,47 @@ void main() {
     expect(load.param('max'), ['10']);
     expect(load.param('page'), ['2']);
     expect(bloc.selectedEnvironmentNamesByUser, ['isaan', 'kohn-kaen', 'juad']);
+  });
+
+  test(
+      'a refresh of a page that is gone, as others deleted its features, shows the last page there is',
+      () async {
+    server.featureCounts[_pastry] = 30;
+    await open(_pastry);
+    await bloc.getApplicationFeatureValuesData(
+        _pastry, 'char-siu', [FeatureValueType.STRING], 10, 2,
+        featureFilterIds: ['filter-orm']);
+    await pumpEventQueue();
+    server.requests.clear();
+    tables.clear();
+    server.featureCounts[_pastry] = 11;
+
+    await bloc.refresh();
+    await pumpEventQueue();
+
+    final [gone, last] = server.of(_Server.features);
+    expect(gone.param('page'), ['2']);
+    expect(last.param('page'), ['1']);
+    expect(last.param('filter'), ['char-siu']);
+    expect(last.param('featureTypes'), ['STRING']);
+    expect(last.param('featureFilter'), ['filter-orm']);
+    expect(last.param('max'), ['10']);
+    expect(bloc.currentPageIndex, 1);
+    expect(tables, hasLength(1), reason: 'the empty page is never shown');
+  });
+
+  test('a refresh when every feature is gone goes back to the first page',
+      () async {
+    server.featureCounts[_pastry] = 30;
+    await open(_pastry);
+    await bloc.getApplicationFeatureValuesData(_pastry, '', [], 10, 2);
+    server.featureCounts[_pastry] = 0;
+
+    await bloc.refresh();
+    await pumpEventQueue();
+
+    expect(bloc.currentPageIndex, 0);
+    expect(tables.last.applicationFeatureValues.maxFeatures, 0);
   });
 
   test(
