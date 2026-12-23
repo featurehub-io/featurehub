@@ -74,6 +74,9 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
   /// whether the last dismiss failed: the notification stays in the list
   bool _dismissFailed = false;
 
+  /// the notification whose View is choosing its portfolio: until it has, no View can be pressed again
+  String? _opening;
+
   Future<void> _dismiss(mr.Notification n) async {
     final dismissed = await widget.bloc.dismiss(n);
     if (mounted) setState(() => _dismissFailed = !dismissed);
@@ -121,13 +124,16 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
                     NotificationTile(
                         notification: n,
                         onDismiss: () => _dismiss(n),
-                        onView: () async {
+                        opening: _opening == n.id,
+                        onView: _opening != null ? null : () async {
                           final link = notificationLink(n);
                           if (link == null) return;
                           final navigator = Navigator.of(context);
+                          setState(() => _opening = n.id);
                           // the page checks permissions against the chosen portfolio, so it waits for the switch
                           await widget.bloc.choosePortfolioOf(link);
                           if (!mounted) return;
+                          setState(() => _opening = null);
                           navigator.pop();
                           ManagementRepositoryClientBloc.router
                               .navigateTo(link.route, params: link.params);
@@ -148,13 +154,19 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
 class NotificationTile extends StatelessWidget {
   final mr.Notification notification;
   final VoidCallback onDismiss;
-  final VoidCallback onView;
+
+  /// null while another notification's View is opening
+  final VoidCallback? onView;
+
+  /// whether this one's View is waiting for its portfolio to be chosen
+  final bool opening;
 
   const NotificationTile(
       {super.key,
       required this.notification,
       required this.onDismiss,
-      required this.onView});
+      required this.onView,
+      this.opening = false});
 
   @override
   Widget build(BuildContext context) {
@@ -174,8 +186,11 @@ class NotificationTile extends StatelessWidget {
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
         if (notificationLink(notification) != null)
           FHTestId('notification-view-${notification.id}',
-              child: TextButton(
-                  onPressed: onView, child: Text(l10n.notificationView))),
+              child: opening
+                  ? const SizedBox(
+                      width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                  : TextButton(
+                      onPressed: onView, child: Text(l10n.notificationView))),
         FHTestId('notification-dismiss-${notification.id}',
             child: IconButton(
                 tooltip: l10n.notificationDismiss,

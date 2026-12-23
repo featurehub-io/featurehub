@@ -79,6 +79,10 @@ class _Api implements mr.NotificationServiceApi {
   /// when set, a dismiss waits for it
   Completer<void>? holdDismiss;
 
+  /// when set, marking read waits for it; [readsStarted] counts the ones begun
+  Completer<void>? holdRead;
+  int readsStarted = 0;
+
   @override
   Future<mr.NotificationCount> countNotifications({options}) async {
     countCalls++;
@@ -97,6 +101,8 @@ class _Api implements mr.NotificationServiceApi {
 
   @override
   Future<void> markNotificationRead(String id, {options}) async {
+    readsStarted++;
+    if (holdRead != null) await holdRead!.future;
     readIds.add(id);
     all = [
       for (final n in all)
@@ -165,6 +171,13 @@ void main() {
           ownerType: 'SERVICEACCOUNT', ownerId: 'chago', portfolioId: 'khon-kaen'))!;
       expect(sa.route, '/admin-service-accounts');
       expect(sa.portfolioId, 'khon-kaen');
+    });
+
+    test("a superadmin's notice, which is for no portfolio, opens the portfolio the account is in", () {
+      final notice = _notification('9', ownerType: 'SERVICEACCOUNT', ownerId: 'chago',
+          audience: mr.NotificationAudience.SUPERADMIN);
+      notice.params['accountPortfolioId'] = 'isaan';
+      expect(notificationLink(notice)!.portfolioId, 'isaan');
     });
   });
 
@@ -255,6 +268,33 @@ void main() {
       expect(await dismissing, isTrue);
     });
 
+    test("a portfolio switch that never shows stops being watched for once it has waited", () async {
+      var cancelled = false;
+      final portfolios = StreamController<String?>(onCancel: () => cancelled = true);
+      final client = _Client()..pid = 'isaan';
+      final bloc = NotificationsBloc(client, api: _Api(), portfolioIds: () => portfolios.stream,
+          portfolioSwitchWait: const Duration(milliseconds: 10));
+      await bloc.choosePortfolioOf(notificationLink(_notification('13',
+          ownerType: 'SERVICEACCOUNT', portfolioId: 'khon-kaen'))!);
+      expect(cancelled, isTrue);
+      bloc.dispose();
+      await portfolios.close();
+    });
+
+    test('opening the list marks the unread ones read all at once, not one after another', () async {
+      final api = _Api()
+        ..all = [_notification('1'), _notification('2'), _notification('3')]
+        ..holdRead = Completer<void>();
+      final bloc = NotificationsBloc(_Client(), api: api);
+      final marking = bloc.markAllRead(await bloc.load());
+      await Future.delayed(Duration.zero);
+      expect(api.readsStarted, 3);
+      api.holdRead!.complete();
+      await marking;
+      expect(api.readIds.toSet(), {'1', '2', '3'});
+      bloc.dispose();
+    });
+
     test('opening the list marks only the unread ones read', () async {
       final api = _Api()..all = [_notification('1'), _notification('2', read: true)];
       final bloc = NotificationsBloc(_Client(), api: api);
@@ -330,6 +370,31 @@ void main() {
         expect(data.label, isNot(contains('kwong pastry')));
       }
       semantics.dispose();
+    });
+
+    testWidgets("while one notice's View waits for its portfolio, it shows that, and no View can be pressed again",
+        (tester) async {
+      final api = _Api()
+        ..all = [
+          _notification('1', ownerType: 'SERVICEACCOUNT', portfolioId: 'khon-kaen'),
+          _notification('2', ownerType: 'SERVICEACCOUNT', portfolioId: 'khon-kaen'),
+        ];
+      final client = _Client()..pid = 'isaan';
+      final bloc = NotificationsBloc(client, api: api, portfolioIds: () => const Stream<String?>.empty(),
+          portfolioSwitchWait: const Duration(seconds: 5));
+      addTearDown(bloc.dispose);
+      await _pump(tester, NotificationsDialog(bloc: bloc));
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('View').first);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'View')).onPressed, isNull);
+
+      // gone before the wait ends, so it doesn't go on to the page
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 6));
     });
 
     testWidgets("a list that can't be loaded says so", (tester) async {

@@ -84,21 +84,26 @@ class NotificationsBloc implements Bloc {
   Future<void> choosePortfolioOf(NotificationLink link) async {
     final pid = link.portfolioId;
     if (pid == null || mrClient.currentPid == pid) return;
-    final switched = _portfolioIds().firstWhere((p) => p == pid);
+    final switched = Completer<void>();
+    final watching = _portfolioIds().listen((p) {
+      if (p == pid && !switched.isCompleted) switched.complete();
+    }, onError: (_) {});
     mrClient.setCurrentPid(pid);
     mrClient.setCurrentAid(null);
-    // a switch that never shows (the portfolio has gone) shouldn't leave the reader waiting: the page then says no
-    await switched.timeout(portfolioSwitchWait, onTimeout: () => pid).catchError((_) => pid);
+    // a switch that never shows (the portfolio has gone) shouldn't leave the reader waiting: the page then says no.
+    // Either way it stops watching for it
+    try {
+      await switched.future.timeout(portfolioSwitchWait, onTimeout: () {});
+    } finally {
+      await watching.cancel();
+    }
   }
 
   /// marks every unread one in the list as read: opening the list is reading them
   Future<void> markAllRead(List<mr.Notification> shown) async {
     final unread = shown.where((n) => !n.read).toList();
-    for (final n in unread) {
-      try {
-        await _api.markNotificationRead(n.id);
-      } catch (_) {}
-    }
+    // all at once, so many unread ones don't keep the badge waiting on one request after another
+    await Future.wait(unread.map((n) => _api.markNotificationRead(n.id).catchError((_) {})));
     if (unread.isNotEmpty) await refreshCount();
   }
 

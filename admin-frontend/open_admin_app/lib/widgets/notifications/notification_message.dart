@@ -46,11 +46,13 @@ String notificationMessage(AppLocalizations l10n, mr.Notification n) {
 }
 
 /// Where to see and replace the token: the person's own token page, or the admin service accounts, where an account's
-/// token is reset, in the portfolio the notification is for (a portfolio admin's).
+/// token is reset, in the portfolio the notification is for (a portfolio admin's), or the one the account is in (a
+/// superadmin's notice is for no portfolio, so the server says which the account is in when it is in only one).
 NotificationLink? notificationLink(mr.Notification n) {
   if (n.subjectType != 'PAT') return null;
   if (isAdminServiceAccountToken(n)) {
-    return NotificationLink('/admin-service-accounts', const {}, n.portfolioId);
+    return NotificationLink('/admin-service-accounts', const {},
+        n.portfolioId ?? n.params['accountPortfolioId']?.toString());
   }
   return const NotificationLink('/access-tokens');
 }
