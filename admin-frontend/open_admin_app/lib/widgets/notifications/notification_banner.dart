@@ -77,7 +77,8 @@ class _NotificationBannerState extends State<NotificationBanner> {
       (widget.api ?? mr.NotificationServiceApi(widget.mrClient.apiClient))
           .listNotifications()
           .then((all) => all.where(widget.matches).toList())
-          .catchError((_) => <mr.Notification>[]);
+          // a failed fetch keeps what was shown: the notifications haven't been resolved because the server didn't answer
+          .catchError((_) => _lastShown);
 
   @override
   Widget build(BuildContext context) {
@@ -90,13 +91,17 @@ class _NotificationBannerState extends State<NotificationBanner> {
           _lastShown = shown;
           if (shown.isEmpty) return const SizedBox.shrink();
           final colours = Theme.of(context).colorScheme;
+          // a warning only when something on it needs attention soon: a month-ahead reminder (INFO) isn't an error
+          final warning = shown.any((n) => n.severity != mr.NotificationSeverity.INFO);
+          final background = warning ? colours.errorContainer : colours.secondaryContainer;
+          final foreground = warning ? colours.onErrorContainer : colours.onSecondaryContainer;
           return FHTestId('notification-banner',
               child: Container(
                 width: double.infinity,
                 margin: const EdgeInsets.only(bottom: 16.0),
                 padding: const EdgeInsets.all(12.0),
                 decoration: BoxDecoration(
-                    color: colours.errorContainer,
+                    color: background,
                     borderRadius: BorderRadius.circular(6.0)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -105,13 +110,17 @@ class _NotificationBannerState extends State<NotificationBanner> {
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 2.0),
                         child: Row(children: [
-                          Icon(Icons.warning_amber_rounded,
-                              color: colours.onErrorContainer, size: 18),
+                          Icon(
+                              n.severity == mr.NotificationSeverity.INFO
+                                  ? Icons.info_outline
+                                  : Icons.warning_amber_rounded,
+                              color: foreground,
+                              size: 18),
                           const SizedBox(width: 8.0),
                           Expanded(
                               child: Text(notificationMessage(l10n, n),
                                   style: TextStyle(
-                                      color: colours.onErrorContainer))),
+                                      color: foreground))),
                         ]),
                       ),
                   ],

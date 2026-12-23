@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:mrapi/api.dart' as mr;
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/utils/page_visibility.dart'
+    if (dart.library.js_interop) 'package:open_admin_app/utils/page_visibility_web.dart';
 import 'package:open_admin_app/widgets/notifications/notification_message.dart';
 import 'package:openapi_dart_common/openapi.dart';
 import 'package:rxdart/rxdart.dart';
@@ -14,6 +16,12 @@ class NotificationsBloc implements Bloc {
   final Duration pollEvery;
   Timer? _timer;
   bool _unavailable = false;
+
+  /// counts the count requests: an answer to one that isn't the latest is dropped, as it may be from before a change
+  int _counts = 0;
+
+  /// whether the browser tab is hidden: no poll is made then, as each one marks the session as seen
+  final bool Function() _pageHidden;
 
   final _unread = BehaviorSubject<int>.seeded(0);
   final _notifications = BehaviorSubject<List<mr.Notification>>();
@@ -34,12 +42,18 @@ class NotificationsBloc implements Bloc {
       {mr.NotificationServiceApi? api,
       this.pollEvery = const Duration(minutes: 5),
       Stream<String?> Function()? portfolioIds,
-      this.portfolioSwitchWait = const Duration(seconds: 5)})
+      this.portfolioSwitchWait = const Duration(seconds: 5),
+      bool Function()? pageHidden})
       : _api = api ?? mr.NotificationServiceApi(mrClient.apiClient),
+        _pageHidden = pageHidden ?? isPageHidden,
         _portfolioIds = portfolioIds ??
             (() => mrClient.streamValley.currentPortfolioIdStream) {
     refreshCount();
-    _timer = Timer.periodic(pollEvery, (_) => refreshCount());
+    // a hidden tab isn't polled, so leaving one open doesn't keep the person looking active: the next poll once it is
+    // shown again brings the count up to date
+    _timer = Timer.periodic(pollEvery, (_) {
+      if (!_pageHidden()) refreshCount();
+    });
   }
 
   Stream<int> get unread => _unread.stream;
@@ -51,14 +65,16 @@ class NotificationsBloc implements Bloc {
 
   Future<void> refreshCount() async {
     if (_unavailable) return;
+    final asked = ++_counts;
     try {
       final count = await _api.countNotifications();
-      _unread.add(count.unread);
+      // a later count has been asked for since, and its answer is the current one; the bell may also have gone
+      if (asked == _counts && !_unread.isClosed) _unread.add(count.unread);
     } on ApiException catch (e) {
       if (e.code == 404) {
         _unavailable = true;
         _timer?.cancel();
-        _unread.add(0);
+        if (!_unread.isClosed) _unread.add(0);
       }
     } catch (_) {
       // a failed poll is tried again at the next one

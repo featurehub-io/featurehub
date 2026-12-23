@@ -25,9 +25,9 @@ String notificationMessage(AppLocalizations l10n, mr.Notification n) {
   final hint = n.params['tokenHint'] ?? '';
   final owner = n.params['ownerName'] ?? '';
   final expires = n.params['expiresAt'];
-  final when = expires == null
-      ? ''
-      : _date.format(DateTime.parse(expires).toLocal());
+  // from stored data, so one that can't be read leaves the date out rather than failing the whole list
+  final expiry = expires == null ? null : DateTime.tryParse(expires);
+  final when = expiry == null ? '' : _date.format(expiry.toLocal());
 
   switch (n.code) {
     case 'token.expiring':

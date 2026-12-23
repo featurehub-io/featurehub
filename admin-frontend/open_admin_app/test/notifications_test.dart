@@ -92,20 +92,34 @@ class _Api implements mr.NotificationServiceApi {
   Completer<void>? holdRead;
   int readsStarted = 0;
 
+  /// when set, the next count is worked out at once but only answered when it completes
+  Completer<void>? holdCount;
+
   @override
   Future<mr.NotificationCount> countNotifications({options}) async {
     countCalls++;
+    final unread = all.where((n) => !n.read).length;
+    final hold = holdCount;
+    holdCount = null;
+    if (hold != null) await hold.future;
     if (missing) throw ApiException(404, 'not found');
-    return mr.NotificationCount(unread: all.where((n) => !n.read).length);
+    return mr.NotificationCount(unread: unread);
   }
+
+  /// when set, the next list is worked out at once but only answered when it completes
+  Completer<void>? holdList;
 
   int listCalls = 0;
 
   @override
   Future<List<mr.Notification>> listNotifications({options}) async {
     listCalls++;
+    final found = List.of(all);
+    final hold = holdList;
+    holdList = null;
+    if (hold != null) await hold.future;
     if (listFails != null) throw ApiException(listFails!, 'no');
-    return List.of(all);
+    return found;
   }
 
   @override
@@ -145,6 +159,15 @@ Future<void> _pump(WidgetTester tester, Widget child) async {
   await tester.pumpAndSettle();
 }
 
+/// pumps one frame, for what shows before anything has loaded
+Future<void> _pumpOnce(WidgetTester tester, Widget child) async {
+  await tester.pumpWidget(MaterialApp(
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    home: Scaffold(body: Center(child: child)),
+  ));
+}
+
 void main() {
   final l10n = AppLocalizationsEn();
   final day = DateFormat('yyyy-MM-dd').format(DateTime.parse('2027-01-14T09:30:00Z').toLocal());
@@ -168,6 +191,11 @@ void main() {
               _notification('4',
                   ownerType: 'SERVICEACCOUNT', code: 'token.expired')),
           allOf(contains('expired on'), contains('then revoke the old one'), isNot(contains('eset'))));
+    });
+
+    test("an expiry date that can't be read leaves the date out, rather than failing the whole list", () {
+      final n = _notification('1')..params['expiresAt'] = 'next isaan festival';
+      expect(notificationMessage(l10n, n), contains('kwong pastry 1'));
     });
 
     test('a code this version does not know still says something', () {
@@ -207,6 +235,48 @@ void main() {
       await bloc.refreshCount();
       expect(api.countCalls, calls, reason: 'it stops asking once the server says it has none');
       bloc.dispose();
+    });
+
+    test("an older server's answer that arrives after the bell has gone (signed out) does nothing", () async {
+      final api = _Api()
+        ..missing = true
+        ..holdCount = Completer<void>();
+      final hold = api.holdCount!;
+      final bloc = NotificationsBloc(_Client(), api: api);
+      bloc.dispose();
+      hold.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    });
+
+    test("a count that answers after a later one is dropped, so the badge doesn't go back to an old number", () async {
+      final api = _Api()..all = [_notification('1'), _notification('2')];
+      final bloc = NotificationsBloc(_Client(), api: api, pollEvery: const Duration(hours: 1));
+      addTearDown(bloc.dispose);
+      await bloc.refreshCount();
+      // a poll starts while both are unread, and is slow to answer
+      api.holdCount = Completer<void>();
+      final slow = api.holdCount!;
+      final poll = bloc.refreshCount();
+      // both are read, and the count after that answers first
+      api.all = [_notification('1', read: true), _notification('2', read: true)];
+      await bloc.refreshCount();
+      expect(await bloc.unread.first, 0);
+      slow.complete();
+      await poll;
+      expect(await bloc.unread.first, 0);
+    });
+
+    test("it doesn't poll while the page is hidden, so a tab left open doesn't count as being active", () async {
+      final api = _Api();
+      var hidden = true;
+      final bloc = NotificationsBloc(_Client(),
+          api: api, pollEvery: const Duration(milliseconds: 10), pageHidden: () => hidden);
+      addTearDown(bloc.dispose);
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(api.countCalls, 1, reason: 'only the count when the bell first shows');
+      hidden = false;
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(api.countCalls, greaterThan(1));
     });
 
     test("viewing a portfolio admin's notice chooses its portfolio first, if it isn't the one chosen", () {
@@ -441,6 +511,32 @@ void main() {
       expect(find.text(l10n.notificationsLoadFailed), findsOneWidget);
     });
 
+    testWidgets("reopening the list shows it loading, not the last list, which may have notices resolved since", (tester) async {
+      final api = _Api()..all = [_notification('revoked')];
+      final bloc = NotificationsBloc(_Client(), api: api);
+      addTearDown(bloc.dispose);
+      await _pump(tester, NotificationsDialog(bloc: bloc));
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('kwong pastry revoked'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      // its token was revoked, and the list is slow to come
+      api.all = [];
+      api.holdList = Completer<void>();
+      final slow = api.holdList!;
+      await _pumpOnce(tester, NotificationsDialog(bloc: bloc));
+      // a frame more, for the last list to reach the dialog if it is going to
+      await tester.pump();
+      expect(find.textContaining('kwong pastry revoked'), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      slow.complete();
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.text('You have no notifications.'), findsOneWidget);
+    });
+
     testWidgets('an empty list says so', (tester) async {
       final api = _Api();
       final bloc = NotificationsBloc(_Client(), api: api);
@@ -524,6 +620,45 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('kwong pastry mine'), findsNothing);
       expect(find.textContaining('kwong pastry also-mine'), findsOneWidget);
+    });
+
+    testWidgets("a banner stays as it was when fetching it again fails", (tester) async {
+      final api = _Api()..all = [_notification('mine')];
+      final tokensChanged = StreamController<Object?>();
+      addTearDown(tokensChanged.close);
+      await _pump(
+          tester,
+          NotificationBanner(
+              mrClient: _Client(),
+              api: api,
+              matches: NotificationBanner.ownTokens,
+              refreshOn: tokensChanged.stream));
+      tokensChanged.add(null);
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('kwong pastry mine'), findsOneWidget);
+
+      api.listFails = 503;
+      tokensChanged.add(null);
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('kwong pastry mine'), findsOneWidget);
+    });
+
+    testWidgets("a month-ahead reminder in the banner isn't shown as a warning", (tester) async {
+      final api = _Api()
+        ..all = [
+          _notification('soon', severity: mr.NotificationSeverity.INFO),
+        ];
+      await _pump(
+          tester,
+          NotificationBanner(
+              mrClient: _Client(), api: api, matches: NotificationBanner.ownTokens));
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('kwong pastry soon'), findsOneWidget);
+      expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
+      expect(find.byIcon(Icons.info_outline), findsOneWidget);
     });
 
     testWidgets('a banner with nothing to show takes no space', (tester) async {

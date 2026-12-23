@@ -77,6 +77,10 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
   /// the notification whose View is choosing its portfolio: until it has, no View can be pressed again
   String? _opening;
 
+  /// whether this opening's list has loaded: until it has, the list from the last opening (which may have notices
+  /// resolved since) isn't shown
+  bool _loaded = false;
+
   Future<void> _dismiss(mr.Notification n) async {
     final dismissed = await widget.bloc.dismiss(n);
     if (mounted) setState(() => _dismissFailed = !dismissed);
@@ -85,7 +89,9 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
   @override
   void initState() {
     super.initState();
-    widget.bloc.load().then(widget.bloc.markAllRead).catchError((_) {});
+    widget.bloc.load().whenComplete(() {
+      if (mounted) setState(() => _loaded = true);
+    }).then(widget.bloc.markAllRead).catchError((_) {});
   }
 
   @override
@@ -98,8 +104,8 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
         child: StreamBuilder<List<mr.Notification>>(
             stream: widget.bloc.notifications,
             builder: (context, snapshot) {
-              if (snapshot.hasError) return Text(l10n.notificationsLoadFailed);
-              if (!snapshot.hasData) {
+              if (_loaded && snapshot.hasError) return Text(l10n.notificationsLoadFailed);
+              if (!_loaded || !snapshot.hasData) {
                 return const SizedBox(
                     height: 80,
                     child: Center(child: CircularProgressIndicator()));
