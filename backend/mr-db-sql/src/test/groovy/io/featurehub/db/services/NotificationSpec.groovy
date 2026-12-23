@@ -2,6 +2,7 @@ package io.featurehub.db.services
 
 import io.ebean.TxScope
 import groovy.transform.CompileStatic
+import io.featurehub.db.api.NotificationApi
 import io.featurehub.db.api.Opts
 import io.featurehub.db.model.DbGroup
 import io.featurehub.db.model.DbGroupMember
@@ -901,5 +902,45 @@ class NotificationSpec extends Base2Spec {
       job.run() == -1
     cleanup:
       deleteLease(NotificationJob.LEASE)
+  }
+
+  def "a server shutting down gives up its lease, so another can run the job straight away"() {
+    given:
+      def job = new NotificationJob(api)
+      job.clock = Clock.fixed(now, ZoneOffset.UTC)
+      job.started()
+      api.takeLease(NotificationJob.LEASE, job.holder, now, now.plusSeconds(7200))
+    when:
+      job.shutdown()
+    then:
+      api.takeLease(NotificationJob.LEASE, 'orm', now, now.plusSeconds(60))
+    cleanup:
+      deleteLease(NotificationJob.LEASE)
+  }
+
+  def "a server shutting down leaves another's lease alone"() {
+    given:
+      def job = new NotificationJob(api)
+      job.clock = Clock.fixed(now, ZoneOffset.UTC)
+      job.started()
+      api.takeLease(NotificationJob.LEASE, 'kwong', now, now.plusSeconds(600))
+    when:
+      job.shutdown()
+    then:
+      !api.takeLease(NotificationJob.LEASE, 'orm', now.plusSeconds(10), now.plusSeconds(60))
+    cleanup:
+      deleteLease(NotificationJob.LEASE)
+  }
+
+  def "a lease that can't be given up doesn't stop the server shutting down"() {
+    given:
+      def broken = Mock(NotificationApi)
+      def job = new NotificationJob(broken)
+      job.started()
+    when:
+      job.shutdown()
+    then:
+      1 * broken.releaseLease(NotificationJob.LEASE, job.holder, _) >> { throw new RuntimeException('chago') }
+      noExceptionThrown()
   }
 }

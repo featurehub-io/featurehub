@@ -43,4 +43,7 @@ interface NotificationApi {
    * @return true when this holder has the lease until `until`
    */
   fun takeLease(jobName: String, holder: String, now: Instant, until: Instant): Boolean
+
+  /** Ends this holder's lease on a job now, so another server needn't wait for it to run out. Another's is left alone. */
+  fun releaseLease(jobName: String, holder: String, now: Instant)
 }

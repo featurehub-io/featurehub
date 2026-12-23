@@ -140,7 +140,10 @@ components:
         params:
           type: object
           description: "The values the message needs. For a token: tokenName, tokenHint, expiresAt, ownerId, ownerName
-            and ownerType (PERSON or SERVICEACCOUNT)."
+            and ownerType (PERSON or SERVICEACCOUNT). A token.expiring notification also has thresholdDays, how many days
+            before the token expires it was due (30 or 7). A SUPERADMIN or PORTFOLIO_ADMIN notification about an admin
+            service account's token also has accountPortfolioId, the portfolio the account is in, when all of its groups
+            are in that one portfolio. Values are always strings."
           additionalProperties:
             type: string
         whenCreated:
