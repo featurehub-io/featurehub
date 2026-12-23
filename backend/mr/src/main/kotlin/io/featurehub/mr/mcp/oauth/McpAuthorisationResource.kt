@@ -29,6 +29,7 @@ import jakarta.ws.rs.core.UriInfo
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.io.InputStream
+import java.net.URI
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.time.Clock
@@ -91,8 +92,11 @@ class McpAuthorisationResource @Inject constructor(
     if (policy.access == McpAccessMode.NONE) {
       return McpPages.error(403, "AI assistants can't connect", "This FeatureHub doesn't allow AI assistants to connect.")
     }
+    // an assistant on the person's own computer can't be verified, so its metadata document doesn't matter to whether
+    // it may connect: only whether local assistants are allowed does
+    val local = redirectUri != null && !redirectUri.startsWith("https:", ignoreCase = true)
     if (documents.isMetadataUrl(clientId) && policy.clientPolicy == McpClientPolicy.ALLOWLIST &&
-      clientId !in policy.allowedClients) {
+      clientId !in policy.allowedClients && !(local && policy.allowLocalAssistants)) {
       // checked before fetching anything for it
       return McpPages.error(403, "This assistant isn't allowed", "Your organisation only allows certain AI assistants.")
     }
@@ -108,8 +112,8 @@ class McpAuthorisationResource @Inject constructor(
     }
 
     val info = client.info(redirectUri)
-    val pending = NewMcpPendingRequest(organisationId, info, redirectUri, codeChallenge ?: "", McpScopes.requested(scope),
-      state, resource)
+    val pending = flow.newRequest(NewMcpPendingRequest(organisationId, info, redirectUri, codeChallenge ?: "",
+      McpScopes.requested(scope), state, resource))
 
     // nor is anything sent back before someone has signed in: anyone can register a redirect URI, so redirecting to
     // one for a request no-one has signed in to would make this an open redirector
@@ -130,13 +134,40 @@ class McpAuthorisationResource @Inject constructor(
       return McpPages.error(403, "This assistant isn't allowed", "Your organisation only allows certain AI assistants.")
     }
 
-    val created = flow.api.createPending(pending)
-    // the page is at .../mcp/oauth/authorize, so its forms post next to it
-    return flow.loginPage("", created, null, listOf(flow.bindCookie(created.id, base.startsWith("https:"))))
+    // nothing is kept until someone signs in for it: the request goes out signed in the page, and comes back with the
+    // sign-in. The page is at .../mcp/oauth/authorize, so its forms post next to it
+    return flow.loginPage("", flow.ticket(pending), pending, null,
+      listOf(flow.bindCookie(pending.id, base.startsWith("https:"))))
   }
 
   private fun boundPending(request: String?, headers: HttpHeaders) = flow.requestId(request)?.let { id ->
     flow.api.pending(id)?.takeIf { flow.bound(id, headers) }
+  }
+
+  /** a request from a login page ([ticket]), when this is the browser it was given to */
+  private fun boundTicket(ticket: String?, headers: HttpHeaders) =
+    flow.fromTicket(ticket)?.takeIf { flow.bound(it.id, headers) }
+
+  private fun expired() = McpPages.error(400, "This request has expired",
+    "It took too long, has already been used, or was started in another browser.")
+
+  /** start signing in with an identity provider: the request is kept now, so the login can carry it on */
+  @POST
+  @Path("/sso")
+  @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+  fun sso(
+    @FormParam("request") request: String?,
+    @FormParam("provider") provider: String?,
+    @Context headers: HttpHeaders,
+  ): Response {
+    if (!sameSite(headers)) return McpPages.error(403, "This request can't be used", "It came from another site.")
+    val ticketed = boundTicket(request, headers) ?: return expired()
+    val source = flow.loginSource(provider)
+      ?: return McpPages.error(400, "Sign in another way", "That way of signing in isn't available.")
+    val pending = flow.keep(ticketed) ?: return expired()
+    val url = source.continuingLoginUrl(pending.id.toString())
+      ?: return McpPages.error(400, "Sign in another way", "That way of signing in isn't available.")
+    return Response.seeOther(URI.create(url)).header("Cache-Control", "no-store").build()
   }
 
   @POST
@@ -151,14 +182,14 @@ class McpAuthorisationResource @Inject constructor(
   ): Response {
     if (!flow.passwordLogin) return McpPages.error(403, "Sign in another way", "Password sign-in is turned off.")
     if (!sameSite(headers)) return McpPages.error(403, "This request can't be used", "It came from another site.")
-    val pending = boundPending(request, headers)
-      ?: return McpPages.error(400, "This request has expired", "It took too long, or was started in another browser.")
-    if (pending.personId != null) return McpPages.error(400, "This request has expired", "It has already been used.")
+    val ticketed = boundTicket(request, headers) ?: return expired()
 
     val person = if (email.isNullOrBlank() || password.isNullOrBlank()) null else
       authenticationApi.login(email.trim(), password)
-    if (person == null) return flow.loginPage("", pending, "That email and password didn't match.")
+    // the request is still only in the page: a wrong password keeps nothing
+    if (person == null) return flow.loginPage("", request!!, ticketed, "That email and password didn't match.")
 
+    val pending = flow.keep(ticketed) ?: return expired()
     return flow.loggedIn("", pending, person.id!!.id, McpAuthorisationFlow.LOCAL_PROVIDER, clock.instant(),
       McpUrls.issuer(McpUrls.base(uriInfo, headers)))
   }

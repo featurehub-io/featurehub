@@ -4,7 +4,7 @@ import java.time.Instant
 import java.util.UUID
 
 /** an AI assistant's request to connect, waiting while the person logs in and approves it */
-data class NewMcpPendingRequest(
+data class NewMcpPendingRequest @JvmOverloads constructor(
   val organisationId: UUID,
   val client: McpClientInfo,
   val redirectUri: String,
@@ -13,6 +13,10 @@ data class NewMcpPendingRequest(
   val scope: String,
   val state: String?,
   val resource: String?,
+  /** decided before it is kept, when the request was handed out signed first and is kept once someone signs in */
+  val id: UUID = UUID.randomUUID(),
+  /** null for the store's own lifetime from now */
+  val whenExpires: Instant? = null,
 )
 
 data class McpPendingRequest(
@@ -64,6 +68,7 @@ data class McpSigningKey(val keyId: String, val secret: ByteArray)
  * hashes.
  */
 interface McpAuthorisationApi {
+  /** @throws jakarta.persistence.PersistenceException (a duplicate key) when a request with its id was kept before */
   fun createPending(request: NewMcpPendingRequest): McpPendingRequest
 
   /** a request still waiting (not expired, not finished) */

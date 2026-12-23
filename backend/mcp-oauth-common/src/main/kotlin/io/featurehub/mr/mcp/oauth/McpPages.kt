@@ -53,7 +53,11 @@ color:#fff;font-size:1rem;text-decoration:none;cursor:pointer;margin:.3rem .3rem
     respond(status, page(title, "<h1>${escape(title)}</h1><p>${escape(message)}</p>" +
       "<p class=\"muted\">You can close this window and try connecting again from your AI assistant.</p>"), cookies)
 
-  data class LoginOption(val name: String, val url: String)
+  /**
+   * A way of signing in: a link to [url], or with [provider], a form posting the request and the provider to [url] (so
+   * starting it can keep the request first).
+   */
+  data class LoginOption @JvmOverloads constructor(val name: String, val url: String, val provider: String? = null)
 
   /** the client, as the person should judge it */
   private fun clientLine(clientName: String, redirectHost: String, verified: Boolean): String =
@@ -80,7 +84,14 @@ color:#fff;font-size:1rem;text-decoration:none;cursor:pointer;margin:.3rem .3rem
         "autocomplete=\"current-password\" required><p><button type=\"submit\">Sign in</button></p></form>")
     }
     providers.forEach {
-      body.append("<p><a class=\"button secondary\" href=\"${escape(it.url)}\">Sign in with ${escape(it.name)}</a></p>")
+      if (it.provider == null) {
+        body.append("<p><a class=\"button secondary\" href=\"${escape(it.url)}\">Sign in with ${escape(it.name)}</a></p>")
+      } else {
+        body.append("<form method=\"post\" action=\"${escape(it.url)}\">" +
+          "<input type=\"hidden\" name=\"request\" value=\"${escape(requestId)}\">" +
+          "<input type=\"hidden\" name=\"provider\" value=\"${escape(it.provider)}\">" +
+          "<p><button type=\"submit\" class=\"secondary\">Sign in with ${escape(it.name)}</button></p></form>")
+      }
     }
     if (!passwordLogin && providers.isEmpty()) {
       body.append("<p class=\"error\">There is no way to sign in here that can connect an AI assistant.</p>")

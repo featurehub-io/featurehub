@@ -24,6 +24,8 @@ import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.PersonId
 import io.featurehub.mr.resources.oauth2.SsoPersonResolver
 import io.featurehub.web.security.oauth.AuthProviderCollection
+import io.featurehub.web.security.oauth.AuthProviderInfo
+import io.featurehub.web.security.oauth.AuthProviderSource
 import io.featurehub.web.security.oauth.VerifiedSsoLogin
 import jakarta.persistence.PersistenceException
 import jakarta.ws.rs.core.Cookie
@@ -55,6 +57,8 @@ class McpAuthorisationResourceSpec extends Specification {
   McpAuthorisationResource resource
   McpLoginContinuation continuation
   McpClient client
+  /** the ways of signing in the login page offers */
+  List<AuthProviderSource> sources = []
   UUID org = UUID.randomUUID()
   UUID ling = UUID.randomUUID()
   UUID requestId = UUID.randomUUID()
@@ -65,8 +69,9 @@ class McpAuthorisationResourceSpec extends Specification {
   static final String BASE = 'https://flags.kwong.example'
 
   static McpPolicy policy(McpAccessMode access = McpAccessMode.EVERYONE, McpClientPolicy clients = McpClientPolicy.ANY,
-                          Set<String> allowed = [] as Set) {
-    new McpPolicy(access, Duration.ofDays(1), Duration.ofMinutes(30), clients, allowed, McpProductionWrites.DENY)
+                          Set<String> allowed = [] as Set, boolean allowLocal = false) {
+    new McpPolicy(access, Duration.ofDays(1), Duration.ofMinutes(30), clients, allowed, McpProductionWrites.DENY,
+      allowLocal)
   }
 
   def setup() {
@@ -77,7 +82,7 @@ class McpAuthorisationResourceSpec extends Specification {
     flow = new McpAuthorisationFlow(api, sessions, registrations, providers, personApi, organizationApi)
     resource = new McpAuthorisationResource(flow, documents, sessions, authenticationApi)
     continuation = new McpLoginContinuation(flow, adapter)
-    providers.providers >> []
+    providers.providers >> { sources }
     sessions.organisationHere() >> org
     client = registrations.register('Claude', [CALLBACK])
     personApi.get(ling, _) >> new Person().name('Lingling Kwong')
@@ -102,6 +107,36 @@ class McpAuthorisationResourceSpec extends Specification {
     return [(cookie.name): cookie.value]
   }
 
+  /** the request a login page carries, signed, before anything is kept */
+  String ticket(UUID id = requestId, Instant expires = Instant.now().plusSeconds(600)) {
+    flow.ticket(new NewMcpPendingRequest(org, client.info(CALLBACK), CALLBACK, CHALLENGE, McpScopes.FULL, 'char-siu',
+      "$BASE/mcp", id, expires))
+  }
+
+  AuthProviderInfo providerInfo(String code, boolean exposed) {
+    def info = Stub(AuthProviderInfo)
+    info.code >> code
+    info.exposeOnLoginPage >> exposed
+    info.icon >> null
+    return info
+  }
+
+  /** a ticket as a test chose it: good, changed, expired, or not a ticket at all */
+  String ticketAs(String kind) {
+    switch (kind) {
+      case 'good': return ticket()
+      case 'changed': return ticket().with { it.substring(0, 10) + (it[10] == 'A' ? 'B' : 'A') + it.substring(11) }
+      case 'expired': return ticket(requestId, Instant.now().minusSeconds(1))
+      case 'an id': return requestId.toString()
+      default: return null
+    }
+  }
+
+  /** the ticket a login page carries */
+  static String ticketIn(Response page) {
+    (page.entity.toString() =~ /name="request" value="([^"]+)"/)[0][1]
+  }
+
   McpPendingRequest pendingRequest(UUID person = null, String scope = McpScopes.FULL) {
     new McpPendingRequest(requestId, org, client.info(CALLBACK), CALLBACK, CHALLENGE, scope, 'char-siu',
       "$BASE/mcp", person, person ? 'local' : null, person ? Instant.now() : null, Instant.now().plusSeconds(600))
@@ -120,24 +155,124 @@ class McpAuthorisationResourceSpec extends Specification {
     }
   }
 
-  def "a good request is kept, bound to this browser, and the person is asked to sign in"() {
+  def "a good request is bound to this browser and the person is asked to sign in, with nothing kept yet"() {
     given:
       sessions.policy(org) >> policy()
     when:
       def response = authorize()
-    then:
-      1 * api.createPending({ NewMcpPendingRequest r ->
-        r.scope == McpScopes.FULL && r.codeChallenge == CHALLENGE && r.client.clientIdentifier == 'claude.ai' &&
-          r.state == 'char-siu' }) >> pendingRequest()
+    then: "asking to connect, which anyone can do, writes nothing: the request goes out signed in the page"
+      0 * api.createPending(_)
       response.status == 200
       response.entity.toString().contains('Claude')
       response.headers.getFirst('X-Frame-Options') == 'DENY'
       response.headers.getFirst('Content-Security-Policy').toString().contains("frame-ancestors 'none'")
-    and: "the cookie can only come back to this server, over https, but does come back from a SAML IdP's POST"
+    and:
+      def carried = flow.fromTicket(ticketIn(response))
+      carried.scope == McpScopes.FULL && carried.codeChallenge == CHALLENGE && carried.client.clientIdentifier == 'claude.ai'
+      carried.state == 'char-siu' && carried.organisationId == org && carried.redirectUri == CALLBACK
+      carried.whenExpires.isAfter(Instant.now().plusSeconds(500))
+    and: "the cookie is for the ticket's request, can only come back to this server, over https, but does come back from a SAML IdP's POST"
       def cookie = response.cookies.values().first()
-      cookie.name.startsWith('__Host-fh-mcp-')
+      cookie.name == '__Host-fh-mcp-' + carried.id.toString().take(8)
       cookie.secure && cookie.httpOnly && cookie.path == '/'
       cookie.sameSite == NewCookie.SameSite.NONE
+  }
+
+  def "a ticket that was changed, has expired, or isn't one can't be used to sign in"() {
+    given:
+      sessions.policy(org) >> policy()
+    when:
+      def response = resource.login(ticketAs(chosen), 'ling@kwong.example', 'tofu', uri(), browser(bound()))
+    then:
+      0 * authenticationApi.login(*_)
+      0 * api.createPending(_)
+      response.status == 400
+    where:
+      chosen << ['changed', 'expired', 'an id', 'none']
+  }
+
+  def "a wrong password keeps nothing; the right one keeps the request, once"() {
+    given:
+      sessions.policy(org) >> policy()
+      sessions.scopeCeiling(ling, org, _) >> McpScopes.FULL
+      authenticationApi.login('ling@kwong.example', 'juad') >> null
+      authenticationApi.login('ling@kwong.example', 'tofu') >> new Person().id(new PersonId().id(ling))
+      api.newConsentToken(requestId) >> 'consent-omu'
+    when:
+      def wrong = resource.login(ticket(), 'ling@kwong.example', 'juad', uri(), browser(bound()))
+    then:
+      0 * api.createPending(_)
+      wrong.status == 200
+      flow.fromTicket(ticketIn(wrong)).id == requestId
+    when:
+      def right = resource.login(ticket(), 'ling@kwong.example', 'tofu', uri(), browser(bound()))
+    then:
+      1 * api.pending(requestId) >> null
+      1 * api.createPending({ NewMcpPendingRequest r -> r.id == requestId && r.state == 'char-siu' &&
+        r.client.clientIdentifier == 'claude.ai' && r.whenExpires != null }) >> pendingRequest()
+      1 * api.authenticated(requestId, ling, 'local', _) >> true
+      right.status == 200
+      right.entity.toString().contains('consent-omu')
+  }
+
+  def "a ticket already used, or used by someone else at the same moment, can't sign in again"() {
+    given:
+      authenticationApi.login(*_) >> new Person().id(new PersonId().id(ling))
+    when:
+      def response = resource.login(ticket(), 'ling@kwong.example', 'tofu', uri(), browser(bound()))
+    then: "its request was kept before: a duplicate, and no longer waiting for anyone to sign in"
+      2 * api.pending(requestId) >> null >> (signedIn ? pendingRequest(UUID.randomUUID()) : null)
+      1 * api.createPending(_) >> { throw new PersistenceException('duplicate key: kwong pastry') }
+      0 * api.authenticated(*_)
+      response.status == 400
+    where:
+      signedIn << [false, true]
+  }
+
+  def "an SSO sign-in keeps the request when it starts, then goes to the identity provider"() {
+    given:
+      def google = Stub(AuthProviderSource)
+      google.code >> 'oauth2-google'
+      google.authInfo >> providerInfo('oauth2-google', true)
+      google.continuingLoginUrl(_) >> { String waiting -> "https://accounts.example/start?waiting=$waiting" }
+      sources = [google]
+      sessions.policy(org) >> policy()
+    when: "the login page offers it as a form, so following it can keep the request"
+      def page = authorize()
+    then:
+      0 * api.createPending(_)
+      page.entity.toString().contains('name="provider" value="oauth2-google"')
+      page.entity.toString().contains('action="sso"')
+    when:
+      def response = resource.sso(ticket(), 'oauth2-google', browser(bound(), ['Sec-Fetch-Site': 'same-origin']))
+    then:
+      1 * api.pending(requestId) >> null
+      1 * api.createPending({ NewMcpPendingRequest r -> r.id == requestId }) >> pendingRequest()
+      response.status == 303
+      response.location.toString() == "https://accounts.example/start?waiting=$requestId"
+  }
+
+  def "an SSO start from another site or browser, with a provider not offered, or an old ticket keeps nothing"() {
+    given:
+      def google = Stub(AuthProviderSource)
+      google.code >> 'oauth2-google'
+      google.authInfo >> providerInfo('oauth2-google', exposed)
+      google.continuingLoginUrl(_) >> 'https://accounts.example/start'
+      sources = [google]
+    when:
+      def response = resource.sso(ticketAs(chosen), provider, browser(cookies ? bound() : [:], ['Sec-Fetch-Site': site]))
+    then:
+      0 * api.createPending(_)
+      response.status in [400, 403]
+      response.location == null
+    where:
+      chosen    | provider        | exposed | cookies | site
+      'good'    | 'oauth2-google' | true    | true    | 'cross-site'
+      'good'    | 'oauth2-google' | true    | false   | 'same-origin'
+      'good'    | 'oauth2-github' | true    | true    | 'same-origin'
+      'good'    | 'oauth2-google' | false   | true    | 'same-origin'
+      'expired' | 'oauth2-google' | true    | true    | 'same-origin'
+      'changed' | 'oauth2-google' | true    | true    | 'same-origin'
   }
 
   def "nothing is sent to a client that isn't known, or to a redirect it didn't register"() {
@@ -200,8 +335,50 @@ class McpAuthorisationResourceSpec extends Specification {
     when:
       def response = authorize()
     then:
-      1 * api.createPending(_) >> pendingRequest()
       response.status == 200
+  }
+
+  def "with the allowlist, an assistant on the person's own computer connects only when local assistants are allowed"() {
+    given: "a desktop assistant: its code goes to a loopback address, so which program it is can't be verified"
+      def desktop = registrations.register('Kwong desktop', ['http://127.0.0.1:33418/callback'])
+      sessions.policy(org) >> policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST, ['claude.ai'] as Set, allowLocal)
+    when:
+      def response = authorize(client_id: desktop.clientId, redirect_uri: 'http://127.0.0.1:33418/callback')
+    then:
+      response.status == status
+      response.location == null
+    where:
+      allowLocal || status
+      false      || 403
+      true       || 200
+  }
+
+  def "allowing local assistants doesn't let an https assistant that isn't on the allowlist connect"() {
+    given:
+      sessions.policy(org) >> policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST, ['chatgpt.com'] as Set, true)
+    expect:
+      authorize().status == 403
+  }
+
+  def "with the allowlist, a metadata document is only fetched for a local assistant when local assistants are allowed"() {
+    given:
+      sessions.policy(org) >> policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST, ['claude.ai'] as Set, allowLocal)
+      def fetched = 0
+      documents.enabled = true
+      documents.resolver = { String host -> fetched++; [InetAddress.getByName('93.184.216.34')] } as McpHostResolver
+      documents.transport = { URI url, InetAddress address, int max, Duration timeout ->
+        fetched++; throw new McpClientUnavailable('kwong pastry is closed')
+      } as McpMetadataTransport
+    when:
+      def response = authorize(client_id: 'https://always-wonder.example/client.json', redirect_uri: redirect)
+    then:
+      response.status == status
+      (fetched > 0) == fetchedAny
+    where:
+      allowLocal | redirect                              || status | fetchedAny
+      false      | 'http://127.0.0.1:33418/callback'     || 403    | false
+      true       | 'http://127.0.0.1:33418/callback'     || 503    | true
+      true       | 'https://always-wonder.example/back'  || 403    | false
   }
 
   def "a password sign-in only counts from the browser that started the request"() {
@@ -211,7 +388,7 @@ class McpAuthorisationResourceSpec extends Specification {
       // another request's cookie, under this request's cookie name
       def cookies = otherBrowser ? bound(UUID.randomUUID()).collectEntries { k, v ->
         [k.replace(k[-8..-1], requestId.toString().take(8)), v] } : [:]
-      def response = resource.login(requestId.toString(), 'ling@kwong.example', 'tofu', uri(), browser(cookies))
+      def response = resource.login(ticket(), 'ling@kwong.example', 'tofu', uri(), browser(cookies))
     then:
       0 * authenticationApi.login(*_)
       response.status == 400
@@ -225,12 +402,12 @@ class McpAuthorisationResourceSpec extends Specification {
       sessions.policy(org) >> policy()
       sessions.scopeCeiling(ling, org, _) >> McpScopes.FULL
     when:
-      def wrong = resource.login(requestId.toString(), 'ling@kwong.example', 'juad', uri(), browser(bound()))
+      def wrong = resource.login(ticket(), 'ling@kwong.example', 'juad', uri(), browser(bound()))
     then:
       1 * authenticationApi.login('ling@kwong.example', 'juad') >> null
       wrong.entity.toString().contains("didn&#39;t match")
     when:
-      def right = resource.login(requestId.toString(), 'ling@kwong.example', 'tofu', uri(), browser(bound()))
+      def right = resource.login(ticket(), 'ling@kwong.example', 'tofu', uri(), browser(bound()))
     then:
       1 * authenticationApi.login('ling@kwong.example', 'tofu') >> new Person().id(new PersonId().id(ling))
       1 * api.authenticated(requestId, ling, 'local', _) >> true
@@ -250,7 +427,7 @@ class McpAuthorisationResourceSpec extends Specification {
       api.authenticated(*_) >> true
       api.newConsentToken(_) >> 'consent-uni'
     when:
-      def page = resource.login(requestId.toString(), 'ling@kwong.example', 'tofu', uri(), browser(bound()))
+      def page = resource.login(ticket(), 'ling@kwong.example', 'tofu', uri(), browser(bound()))
     then:
       !page.entity.toString().contains('value="full"')
       page.entity.toString().contains('value="read" checked')
@@ -264,7 +441,7 @@ class McpAuthorisationResourceSpec extends Specification {
       authenticationApi.login(*_) >> new Person().id(new PersonId().id(ling))
       api.authenticated(*_) >> true
     when:
-      def response = resource.login(requestId.toString(), 'ling@kwong.example', 'tofu', uri(), browser(bound()))
+      def response = resource.login(ticket(), 'ling@kwong.example', 'tofu', uri(), browser(bound()))
     then:
       0 * api.newConsentToken(_)
       1 * api.finish(requestId)
@@ -292,7 +469,7 @@ class McpAuthorisationResourceSpec extends Specification {
     given:
       flow.passwordLoginDisabled = true
     expect:
-      resource.login(requestId.toString(), 'ling@kwong.example', 'tofu', uri(), browser(bound())).status == 403
+      resource.login(ticket(), 'ling@kwong.example', 'tofu', uri(), browser(bound())).status == 403
   }
 
   def "approval sends the code back with the state and issuer, at no more than was asked for or is allowed"() {

@@ -27,6 +27,22 @@ class McpConfigSpec extends Specification {
       policy.clientPolicy == McpClientPolicy.ANY
       policy.allowedClients.isEmpty()
       policy.productionWrites == McpProductionWrites.DENY
+      !policy.allowLocalAssistants
+  }
+
+  def "with the allowlist, assistants on the person's own computer connect only when local assistants are allowed"() {
+    given: "a null identifier: the assistant receives access at a loopback or app address, so nothing is verified"
+      def stored = ['mcp.client-policy': '"ALLOWLIST"', 'mcp.allowed-clients': '["claude.ai"]']
+    expect:
+      !McpConfig.policyFrom(stored).allowsClient(null)
+      McpConfig.policyFrom(stored + ['mcp.allow-local-assistants': 'true']).allowsClient(null)
+    and: "it doesn't let in an https assistant that isn't listed"
+      !McpConfig.policyFrom(stored + ['mcp.allow-local-assistants': 'true']).allowsClient('chatgpt.com')
+      McpConfig.policyFrom(stored + ['mcp.allow-local-assistants': 'true']).allowsClient('claude.ai')
+    and: "anything but a stored true is off"
+      !McpConfig.policyFrom(stored + ['mcp.allow-local-assistants': value]).allowLocalAssistants
+    where:
+      value << ['false', '"true"', 'not json', 'null']
   }
 
   def "stored values are read"() {
@@ -74,6 +90,9 @@ class McpConfigSpec extends Specification {
     where:
       key                        | value                                 || ok
       'mcp.access'               | 'GROUPS'                              || true
+      'mcp.allow-local-assistants' | true                                || true
+      'mcp.allow-local-assistants' | false                               || true
+      'mcp.allow-local-assistants' | 'true'                              || false
       'mcp.access'               | 'groups'                              || false
       'mcp.access'               | true                                  || false
       'mcp.session.max-ttl'      | 'P30D'                                || true

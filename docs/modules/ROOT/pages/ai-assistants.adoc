@@ -31,6 +31,15 @@ At most `P30D`. Lowering it shortens connections already made.
 |`mcp.allowed-clients`
 |With `ALLOWLIST`, which assistants: the host they receive access at (for example `claude.ai` or `chatgpt.com`), or
 the https URL of their client metadata document. Names aren't accepted, as an assistant can call itself anything.
+Only assistants that receive access at an https site can be listed: see `mcp.allow-local-assistants` for desktop and
+editor assistants.
+
+|`mcp.allow-local-assistants`
+|With `ALLOWLIST`, whether assistants running on the person's own computer may also connect: `false` (the default) or
+`true`. Desktop and editor assistants, such as Claude Code, Cursor or VS Code, receive access at a `localhost` or app
+address, where any program on that computer could be listening, so FeatureHub can't confirm which program they are and
+they can't be listed one by one. With `true`, they may all connect, and the approval page says FeatureHub can't confirm
+which app it is. With `ANY`, they may connect whatever this is set to.
 
 |`mcp.production-writes`
 |What an assistant may change in an environment marked as production: `DENY` (the default), `CONFIRM` or `ALLOW`.

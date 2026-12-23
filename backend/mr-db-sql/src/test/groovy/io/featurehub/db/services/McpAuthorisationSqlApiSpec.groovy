@@ -30,6 +30,25 @@ class McpAuthorisationSqlApiSpec extends Base2Spec {
       'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM', McpScopes.FULL, state, 'https://flags.kwong.example/mcp'))
   }
 
+  def "a request handed out before it was kept is kept under its own id and expiry, once"() {
+    given:
+      def id = UUID.randomUUID()
+      def expires = clock.instant().plusSeconds(300)
+      def request = new NewMcpPendingRequest(org.id, claude, 'https://claude.ai/api/mcp/auth_callback',
+        'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM', McpScopes.FULL, 'kwong-pastry', null, id, expires)
+    when:
+      def kept = api.createPending(request)
+    then:
+      kept.id == id
+      kept.whenExpires == expires
+      api.pending(id).state == 'kwong-pastry'
+    when: "kept again, even once it has finished"
+      api.finish(id)
+      api.createPending(request)
+    then:
+      thrown(jakarta.persistence.PersistenceException)
+  }
+
   def "a request waits on the login started for it, and then on nobody's"() {
     given:
       def request = pending()
