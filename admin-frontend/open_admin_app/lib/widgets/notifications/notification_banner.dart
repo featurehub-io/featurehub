@@ -20,9 +20,9 @@ class NotificationBanner extends StatefulWidget {
   /// for tests
   final mr.NotificationServiceApi? api;
 
-  /// the notifications are fetched again each time this emits after its first event, such as when the page's tokens
-  /// change: revoking or replacing a token resolves its notifications. The first event (the page's first load, or what
-  /// it already had) is covered by the banner's own first fetch. They are also fetched again when one is dismissed.
+  /// the notifications are fetched again each time this emits, such as when the page's tokens change: revoking or
+  /// replacing a token resolves its notifications. That includes its first event, which may be from a load after a
+  /// change made on the page rather than the page's first. They are also fetched again when one is dismissed.
   final Stream<Object?>? refreshOn;
 
   const NotificationBanner(
@@ -54,7 +54,7 @@ class _NotificationBannerState extends State<NotificationBanner> {
     super.initState();
     found = _fetch();
     _refreshes = MergeStream<Object?>([
-      if (widget.refreshOn != null) widget.refreshOn!.skip(1),
+      if (widget.refreshOn != null) widget.refreshOn!,
       NotificationsBloc.dismissed,
     ]).listen((_) {
       if (!mounted) return;

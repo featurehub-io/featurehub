@@ -20,6 +20,9 @@ class NotificationsBloc implements Bloc {
   /// counts the count requests: an answer to one that isn't the latest is dropped, as it may be from before a change
   int _counts = 0;
 
+  /// counts the list requests, as [_counts] does the count's
+  int _lists = 0;
+
   /// whether the browser tab is hidden: no poll is made then, as each one marks the session as seen
   final bool Function() _pageHidden;
 
@@ -83,13 +86,17 @@ class NotificationsBloc implements Bloc {
 
   /// The list, again. A failure is also put on [notifications], so the list says it couldn't be loaded rather than
   /// waiting for ever, or showing the last list as if it were current.
+  ///
+  /// Only the latest load's answer is put on [notifications]: an earlier one (from a list opened before) that answers
+  /// last could bring back one dismissed since. Each caller still gets its own answer.
   Future<List<mr.Notification>> load() async {
+    final asked = ++_lists;
     try {
       final found = await _api.listNotifications();
-      if (!_notifications.isClosed) _notifications.add(found);
+      if (asked == _lists && !_notifications.isClosed) _notifications.add(found);
       return found;
     } catch (e, s) {
-      if (!_notifications.isClosed) _notifications.addError(e, s);
+      if (asked == _lists && !_notifications.isClosed) _notifications.addError(e, s);
       rethrow;
     }
   }

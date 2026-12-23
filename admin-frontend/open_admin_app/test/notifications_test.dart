@@ -248,6 +248,22 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     });
 
+    test("a list that answers after a later one is dropped, so a notice dismissed since doesn't come back", () async {
+      final api = _Api()..all = [_notification('1'), _notification('2')];
+      final bloc = NotificationsBloc(_Client(), api: api, pollEvery: const Duration(hours: 1));
+      addTearDown(bloc.dispose);
+      // the first opening's list is slow
+      api.holdList = Completer<void>();
+      final slow = api.holdList!;
+      final first = bloc.load();
+      // the list is opened again, and one is dismissed from it
+      api.all = [_notification('2')];
+      expect((await bloc.load()).map((n) => n.id), ['2']);
+      slow.complete();
+      expect((await first).map((n) => n.id), ['1', '2'], reason: 'its caller still gets its answer');
+      expect((await bloc.notifications.first).map((n) => n.id), ['2']);
+    });
+
     test("a count that answers after a later one is dropped, so the badge doesn't go back to an old number", () async {
       final api = _Api()..all = [_notification('1'), _notification('2')];
       final bloc = NotificationsBloc(_Client(), api: api, pollEvery: const Duration(hours: 1));
@@ -602,12 +618,13 @@ void main() {
               api: api,
               matches: NotificationBanner.ownTokens,
               refreshOn: tokensChanged.stream));
-      // the page's tokens arrive after the banner is shown: what the banner fetched first covers them
+      // the page's tokens arrive after the banner is shown: they may come from a load after a change made on the page,
+      // so the banner is fetched again
       tokensChanged.add(null);
       await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
       expect(find.textContaining('kwong pastry mine'), findsOneWidget);
-      expect(api.listCalls, 1, reason: 'the first load of the tokens is not a change');
+      expect(api.listCalls, 2);
 
       // the token was revoked, which resolved its notification
       api.all = [];
@@ -615,6 +632,27 @@ void main() {
       await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
       expect(find.textContaining('kwong pastry mine'), findsNothing);
+    });
+
+    testWidgets("the page's first tokens, loaded after a token was revoked on it, fetch the banner again", (tester) async {
+      final api = _Api()..all = [_notification('revoked')];
+      final tokensChanged = StreamController<Object?>();
+      addTearDown(tokensChanged.close);
+      await _pump(
+          tester,
+          NotificationBanner(
+              mrClient: _Client(),
+              api: api,
+              matches: NotificationBanner.ownTokens,
+              refreshOn: tokensChanged.stream));
+      expect(find.textContaining('kwong pastry revoked'), findsOneWidget);
+
+      // revoking it resolved its notification, and the load after the revoke is the page's first
+      api.all = [];
+      tokensChanged.add(null);
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('kwong pastry revoked'), findsNothing);
     });
 
     testWidgets("a token page's banner is fetched again when a notification is dismissed from the bell", (tester) async {
