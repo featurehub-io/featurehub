@@ -52,11 +52,12 @@ class ScimGroupResource @Inject constructor(
     /** whether to include members: not when they are excluded, or when other attributes are asked for alone */
     @JvmStatic
     fun withMembers(attributes: String?, excludedAttributes: String?): Boolean {
-      // each as the attribute it is in: members.value or members.display (RFC 7644 3.10) asks for, or leaves out, members
-      fun names(list: String?) = list?.split(",")
-        ?.map { it.trim().lowercase().substringAfterLast(':').substringBefore('.') }?.toSet()
+      fun names(list: String?) = list?.split(",")?.map { it.trim().lowercase().substringAfterLast(':') }
+      // only members itself leaves them out: excluding a sub-attribute (members.display) leaves out that part of each
+      // member (RFC 7644 3.10), not the members
       if (names(excludedAttributes)?.contains("members") == true) return false
-      val asked = names(attributes) ?: return true
+      // asking for a sub-attribute (members.value) asks for the members
+      val asked = names(attributes)?.map { it.substringBefore('.') } ?: return true
       return asked.contains("members")
     }
 

@@ -187,6 +187,17 @@ class ScimResourceSpec extends Specification {
       'not allowed'  | new ScimUserApi.NotAllowedException('shared')    || 400    | 'mutability'
   }
 
+  def "a database failure is a 503 the identity provider retries, not a 500"() {
+    given:
+      users.create(_) >> { throw new jakarta.persistence.PersistenceException('connection pool exhausted') }
+    when:
+      def response = resource.createUser(body('{"userName": "fiona@omuandco.example"}'), sc)
+    then:
+      response.status == 503
+      response.getHeaderString('Retry-After') == '5'
+      response.mediaType.toString() == 'application/scim+json'
+  }
+
   def "a change that can't be made just now is a 503 the identity provider retries"() {
     given:
       users.create(_) >> { throw new ScimUserApi.UnavailableException(7L) }
@@ -221,7 +232,7 @@ class ScimResourceSpec extends Specification {
     then:
       1 * users.delete(*_) >> { throw new jakarta.persistence.PersistenceException('deadlock detected') }
       response.status == 503
-      response.getHeaderString('Retry-After') == '2'
+      response.getHeaderString('Retry-After') == '5'
   }
 
   def "a PUT that leaves out active keeps the person as they are, so a deactivated one stays deactivated"() {
@@ -235,6 +246,19 @@ class ScimResourceSpec extends Specification {
       1 * users.replace(person.id, new ScimPersonChange('lingling@kwongpastry.example', 'Ling', null, false), 3L) >>
         ling(id: person.id, active: false, version: 4L)
       response.status == 200
+  }
+
+  def "a PUT whose userName and primary email differ keeps the userName as the email, however often it is sent"() {
+    given:
+      def person = ling()
+      users.get(person.id) >> person
+      def put = '''{"userName": "lingling@kwongpastry.example", "displayName": "Lingling Kwong",
+        "emails": [{"value": "ling@omuandco.example", "type": "work", "primary": true}]}'''
+    when:
+      resource.replaceUser(person.id.toString(), null, body(put), sc)
+      resource.replaceUser(person.id.toString(), null, body(put), sc)
+    then:
+      2 * users.replace(person.id, { it.email == 'lingling@kwongpastry.example' }, 3L) >> person
   }
 
   def "PUT replaces the person at the version If-Match names, and an old version is 412"() {
@@ -284,13 +308,77 @@ class ScimResourceSpec extends Specification {
       'deactivate, with a string'              | '[{"op": "Replace", "path": "active", "value": "False"}]'                                 || new ScimPersonChange('lingling@kwongpastry.example', 'Lingling Kwong', 'okta-ling', false)
       'deactivate, with no path'               | '[{"op": "replace", "value": {"active": false}}]'                                         || new ScimPersonChange('lingling@kwongpastry.example', 'Lingling Kwong', 'okta-ling', false)
       'new userName'                           | '[{"op": "replace", "path": "userName", "value": "ling@omuandco.example"}]'               || new ScimPersonChange('ling@omuandco.example', 'Lingling Kwong', 'okta-ling', true)
-      'new primary email, by filter path'      | '[{"op": "Replace", "path": "emails[type eq \\"work\\"].value", "value": "ling@omuandco.example"}]' || new ScimPersonChange('ling@omuandco.example', 'Lingling Kwong', 'okta-ling', true)
+      'new primary email, which userName wins over' | '[{"op": "Replace", "path": "emails[type eq \\"work\\"].value", "value": "ling@omuandco.example"}]' || new ScimPersonChange('lingling@kwongpastry.example', 'Lingling Kwong', 'okta-ling', true)
       'new displayName and externalId'         | '[{"op": "Add", "path": "displayName", "value": "หลิงหลิง"}, {"op": "replace", "path": "externalId", "value": "entra-9"}]' || new ScimPersonChange('lingling@kwongpastry.example', 'หลิงหลิง', 'entra-9', true)
       'dotted paths with no path'              | '[{"op": "replace", "value": {"displayName": "Ling Kwong", "name.givenName": "Ling"}}]'   || new ScimPersonChange('lingling@kwongpastry.example', 'Ling Kwong', 'okta-ling', true)
       'remove externalId'                      | '[{"op": "remove", "path": "externalId"}]'                                                || new ScimPersonChange('lingling@kwongpastry.example', 'Lingling Kwong', null, true)
       'only name.formatted'                    | '[{"op": "replace", "path": "name.formatted", "value": "Ling Kwong"}]'                   || new ScimPersonChange('lingling@kwongpastry.example', 'Ling Kwong', 'okta-ling', true)
       'only givenName and familyName'          | '[{"op": "replace", "path": "name.givenName", "value": "Orm"}, {"op": "replace", "path": "name.familyName", "value": "Kornaphat"}]' || new ScimPersonChange('lingling@kwongpastry.example', 'Orm Kornaphat', 'okta-ling', true)
       'only name, with no path'                | '[{"op": "replace", "value": {"name": {"formatted": "Sirilak Kwong"}}}]'                 || new ScimPersonChange('lingling@kwongpastry.example', 'Sirilak Kwong', 'okta-ling', true)
+  }
+
+  def "the same PATCH of displayName and name.givenName sent again keeps the same name"() {
+    given:
+      def person = ling()
+      def renamed = new ScimPerson(person.id, person.email, 'Ling Kwong', person.externalId, true, person.version,
+        person.whenCreated, person.whenUpdated)
+      users.get(person.id) >>> [person, renamed]
+      def patch = '''{"schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        "Operations": [{"op": "replace", "value": {"displayName": "Ling Kwong", "name.givenName": "Ling"}}]}'''
+    when:
+      resource.patchUser(person.id.toString(), null, body(patch), sc)
+      resource.patchUser(person.id.toString(), null, body(patch), sc)
+    then:
+      2 * users.replace(person.id, { it.name == 'Ling Kwong' }, 3L) >> renamed
+  }
+
+  @Unroll
+  def "a PATCH of only one part of the name leaves the name as it is, as the rest isn't kept apart: #operations"() {
+    given:
+      def person = ling()
+      users.get(person.id) >> person
+    when:
+      def response = resource.patchUser(person.id.toString(), null, body("""{
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        "Operations": ${operations}
+      }"""), sc)
+    then:
+      1 * users.replace(person.id, { it.name == 'Lingling Kwong' && it.active }, 3L) >> person
+      response.status == 200
+    where:
+      operations << [
+        '[{"op": "replace", "path": "name.givenName", "value": "Ling"}]',
+        '[{"op": "replace", "path": "name.familyName", "value": "Sethratanapong"}]',
+        '[{"op": "replace", "value": {"name": {"givenName": "Orm"}}}]',
+      ]
+  }
+
+  def "a deactivation sent with only one part of the name still deactivates, as Entra ID sends them together"() {
+    given:
+      def person = ling()
+      users.get(person.id) >> person
+    when:
+      def response = resource.patchUser(person.id.toString(), null, body("""{
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        "Operations": [{"op": "Replace", "path": "active", "value": "False"},
+          {"op": "Replace", "path": "name.givenName", "value": "Ling"}]
+      }"""), sc)
+    then:
+      1 * users.replace(person.id, new ScimPersonChange('lingling@kwongpastry.example', 'Lingling Kwong', 'okta-ling', false), 3L) >> person
+      response.status == 200
+  }
+
+  def "a PATCH that changes nothing about the name keeps it"() {
+    given:
+      def person = ling()
+      users.get(person.id) >> person
+    when:
+      resource.patchUser(person.id.toString(), null, body("""{
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        "Operations": [{"op": "remove", "path": "name.familyName"}, {"op": "replace", "path": "active", "value": true}]
+      }"""), sc)
+    then:
+      1 * users.replace(person.id, { it.name == 'Lingling Kwong' }, 3L) >> person
   }
 
   def "a PATCH that isn't one is refused without changing anything"() {

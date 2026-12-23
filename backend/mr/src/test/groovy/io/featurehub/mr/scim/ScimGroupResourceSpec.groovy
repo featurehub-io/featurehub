@@ -82,7 +82,9 @@ class ScimGroupResourceSpec extends Specification {
       // a sub-attribute asks for, or leaves out, the members (RFC 7644 3.10)
       'members.value'           | null      || true
       'displayName,members.display' | null  || true
-      null                      | 'members.value' || false
+      null                      | 'members.value' || true
+      null                      | 'members.display' || true
+      null                      | 'displayName,members' || false
       'urn:ietf:params:scim:schemas:core:2.0:Group:members.value' | null || true
   }
 
@@ -219,7 +221,7 @@ class ScimGroupResourceSpec extends Specification {
     then:
       1 * groups.patch(*_) >> { throw new jakarta.persistence.PersistenceException('deadlock detected') }
       response.status == 503
-      response.getHeaderString('Retry-After') == '2'
+      response.getHeaderString('Retry-After') == '5'
     when:
       def deleted = resource.deleteGroup(group.id.toString(), null, sc)
       def missing = resource.deleteGroup(UUID.randomUUID().toString(), null, sc)

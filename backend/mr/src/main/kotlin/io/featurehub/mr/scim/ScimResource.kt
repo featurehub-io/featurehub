@@ -72,6 +72,7 @@ class ScimResource @Inject constructor(
   private val tokens: ScimTokenApi,
 ) {
   companion object {
+    private const val DATABASE_RETRY_SECONDS = 5L
     private val log: Logger = LoggerFactory.getLogger(ScimResource::class.java)
 
     const val MAX_BODY_BYTES = 64 * 1024
@@ -81,9 +82,13 @@ class ScimResource @Inject constructor(
      * identity provider tries it again, rather than taking a 500 as a failure
      */
     @JvmStatic
+    /**
+     * the database failed (Ebean wraps SQL and connection pool failures in this): the identity provider should try
+     * again shortly, as it does for a 503, rather than take a 500 as the change failing for good
+     */
     fun unavailable(e: PersistenceException): Response {
-      log.warn("scim: a change couldn't be made just now: {}", e.message)
-      return ScimErrors.response(503, "please try again shortly", retryAfterSeconds = 2)
+      log.error("SCIM: the database failed, answering 503", e)
+      return ScimErrors.response(503, "please try again shortly", retryAfterSeconds = DATABASE_RETRY_SECONDS)
     }
     const val MAX_COUNT = 100
     const val MAX_PATCH_OPERATIONS = 50
@@ -106,35 +111,38 @@ class ScimResource @Inject constructor(
     /**
      * What a SCIM body says about a person: userName is their email; active is true unless it says otherwise.
      *
-     * @param patched the body is [current] with a PATCH applied: its displayName and name.formatted start as the
-     * person's name, so the name is the first of them the PATCH changed
+     * @param nameFrom for a PATCH: only the name attributes it sets. The body is [current] with the PATCH applied, and
+     * its displayName and name.formatted start as the person's name, so they can't tell what the PATCH gave from what
+     * was there. With none set, the name stays as it is
      */
     @JvmStatic
     @JvmOverloads
-    fun change(node: JsonNode, current: ScimPerson? = null, patched: Boolean = false): ScimPersonChange {
+    fun change(node: JsonNode, current: ScimPerson? = null, nameFrom: JsonNode? = null): ScimPersonChange {
       val userName = text(node, "userName")
       val primaryEmail = primaryEmail(node)
 
-      val email = when {
-        current == null -> userName ?: primaryEmail
-        userName != null && !userName.equals(current.email, ignoreCase = true) -> userName
-        primaryEmail != null && !primaryEmail.equals(current.email, ignoreCase = true) -> primaryEmail
-        else -> userName ?: current.email
-      } ?: throw BadRequestException("userName is required", BadRequestException.INVALID_VALUE)
+      // userName alone decides: identity providers often send a primary email that differs from it (Entra ID's mail
+      // beside its userPrincipalName), and letting that win would swap the email on every other sync, so a search by
+      // userName would miss the person. The primary email is only used for someone new sent without a userName
+      val email = userName ?: current?.email ?: primaryEmail
+        ?: throw BadRequestException("userName is required", BadRequestException.INVALID_VALUE)
 
-      val nameNode = field(node, "name")
-      val names = listOfNotNull(
-        text(node, "displayName"),
-        nameNode?.let { text(it, "formatted") },
-        nameNode?.let { listOfNotNull(text(it, "givenName"), text(it, "familyName")).joinToString(" ") }
-          ?.ifBlank { null },
-      )
-      val name = if (patched && current != null) names.firstOrNull { it != current.name } ?: names.firstOrNull()
-        else names.firstOrNull()
+      // one stable order, whichever attributes are given: displayName, name.formatted, then the parts of the name
+      val name = if (nameFrom != null) nameIn(nameFrom) ?: current?.name else nameIn(node)
 
       // a new person is active unless it says otherwise; a replaced one stays as it is, so a PUT that only changes a
       // name doesn't reactivate someone deactivated
       return ScimPersonChange(email, name, text(node, "externalId"), active(field(node, "active"), current?.active ?: true))
+    }
+
+    private fun nameIn(node: JsonNode): String? {
+      val nameNode = field(node, "name")
+      return listOfNotNull(
+        text(node, "displayName"),
+        nameNode?.let { text(it, "formatted") },
+        nameNode?.let { listOfNotNull(text(it, "givenName"), text(it, "familyName")).joinToString(" ") }
+          ?.ifBlank { null },
+      ).firstOrNull()
     }
 
     /** [missing] unless it says: some identity providers send the strings "True" and "False" */
@@ -244,9 +252,23 @@ class ScimResource @Inject constructor(
     val current = readAt(personId, version) ?: return@scim notFound()
 
     val resource = JsonUtils.valueToNode<ObjectNode>(toUser(current))
-    operations(request).forEach { it.apply(resource) }
+    // the same PATCH applied with no name to start from, so what it says about the name is all that is there
+    val nameGiven = resource.deepCopy().apply {
+      remove("displayName")
+      remove("name")
+    }
+    operations(request).forEach { op ->
+      op.apply(resource)
+      // removing a part of the name that isn't there is nothing to say about the name
+      try {
+        op.apply(nameGiven)
+      } catch (e: ScimException) {
+      }
+    }
 
-    val person = users.replace(personId, change(resource, current, patched = true), current.version)
+    ignorePartOfAName(nameGiven)
+
+    val person = users.replace(personId, change(resource, current, nameFrom = nameGiven), current.version)
       ?: return@scim notFound()
     withTag(Response.ok(json(toUser(person))), person).build()
   }
@@ -365,6 +387,21 @@ class ScimResource @Inject constructor(
   }
 
   private fun uuid(id: String): UUID? = ScimSupport.uuid(id)
+
+  /**
+   * A name is kept whole, so a PATCH of only name.givenName or only name.familyName (as Entra ID sends when one of
+   * them changes) can't be applied: that part is ignored and the name stays as it is. The rest of the PATCH still
+   * applies, so it never stops a deactivation sent with it.
+   */
+  private fun ignorePartOfAName(nameGiven: ObjectNode) {
+    if (field(nameGiven, "displayName") != null) return
+    val name = field(nameGiven, "name") ?: return
+    if (field(name, "formatted") != null) return
+    if ((field(name, "givenName") != null) != (field(name, "familyName") != null)) {
+      log.debug("scim: a PATCH gave only part of a name, which is kept whole: the name is left as it is")
+      nameGiven.remove(nameGiven.fieldNames().asSequence().first { it.equals("name", ignoreCase = true) })
+    }
+  }
 
   private fun read(body: InputStream?): ObjectNode = ScimSupport.read(body)
 
