@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:dio/dio.dart' show Options;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
@@ -882,9 +882,9 @@ void main() {
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
         body: BlocProvider<FeatureFilterBloc>(
-          creator: (_, __) => FeatureFilterBloc(client),
+          creator: (_, _) => FeatureFilterBloc(client),
           child: BlocProvider<PerApplicationFeaturesBloc>(
-            creator: (_, __) => bloc,
+            creator: (_, _) => bloc,
             autoDispose: false,
             child: FeaturesDataTable(bloc: bloc),
           ),
