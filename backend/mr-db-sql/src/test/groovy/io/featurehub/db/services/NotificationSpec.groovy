@@ -31,6 +31,9 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.TimeUnit
 import spock.lang.Unroll
 
 /**
@@ -227,6 +230,77 @@ class NotificationSpec extends Base2Spec {
       second == 0
       third == 0
       about(t.id).size() == 1
+  }
+
+  def "two servers writing the same notice at the same moment leave one, and neither fails"() {
+    given: "a token due a notice"
+      def orm = person('Orm Kornaphat')
+      def t = token(orm, Duration.ofDays(5))
+      commit()
+    and: "two servers that both get past the check for an existing notice before either writes"
+      def bothChecked = new CyclicBarrier(2)
+      def servers = (1..2).collect {
+        new NotificationSqlApi(convertUtils) {
+          @Override
+          protected void insertAlone(DbNotification notification) {
+            bothChecked.await(10, TimeUnit.SECONDS)
+            super.insertAlone(notification)
+          }
+        }
+      }
+    when:
+      def failed = Collections.synchronizedList([])
+      def written = Collections.synchronizedList([])
+      def threads = servers.collect { server ->
+        Thread.start {
+          try {
+            written.add(server.produceTokenExpiryNotifications(now))
+          } catch (Throwable e) {
+            failed.add(e)
+          }
+        }
+      }
+      threads*.join(20_000)
+    then:
+      failed.isEmpty()
+      written.sort() == [0, 1]
+      about(t.id).size() == 1
+  }
+
+  def "a server that chose the 30-day notice, and only writes it after another wrote the 7-day one, writes nothing"() {
+    given: "a token 20 days from expiring, so due the 30-day notice now and the 7-day one in two weeks"
+      def ling = person('Lingling Kwong')
+      def t = token(ling, Duration.ofDays(20))
+      commit()
+    and: "a server that has chosen the 30-day notice and is held before writing it"
+      def entered = new CountDownLatch(1)
+      def go = new CountDownLatch(1)
+      def slow = new NotificationSqlApi(convertUtils) {
+        @Override
+        protected void insertAlone(DbNotification notification) {
+          entered.countDown()
+          go.await(10, TimeUnit.SECONDS)
+          super.insertAlone(notification)
+        }
+      }
+      Throwable failed = null
+      def held = Thread.start {
+        try {
+          slow.produceTokenExpiryNotifications(now)
+        } catch (Throwable e) {
+          failed = e
+        }
+      }
+      assert entered.await(10, TimeUnit.SECONDS)
+    when: "another server, whose run is two weeks on, writes the 7-day notice first"
+      new NotificationSqlApi(convertUtils).produceTokenExpiryNotifications(now.plus(Duration.ofDays(14)))
+      commit()
+    and: "the held server goes on"
+      go.countDown()
+      held.join(20_000)
+    then: "only the 7-day notice is open"
+      failed == null
+      openAbout(t.id)*.params*.thresholdDays == ['7']
   }
 
   def "a notification already written doesn't stop the next one being written"() {
