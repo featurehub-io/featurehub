@@ -457,10 +457,11 @@ open class NotificationSqlApi @Inject constructor(
    * here would risk a deadlock), so this narrows the window rather than closing it; the next run resolves any notice
    * that slips in.
    *
-   * An expiring notice isn't written if the same recipient already has an open one for a later (smaller) threshold of
-   * the same token: a run that chose the 30-day notice and only writes it after another run has written the 7-day one
-   * (and resolved the 30-day ones there were, none yet) would otherwise leave both open. The token's lock orders the
-   * two writes, so one of them always sees the other.
+   * An expiring notice isn't written if the same recipient already has an open one that replaces it: one for a later
+   * (smaller) threshold of the same token, or its expired notice. A run that chose the 30-day notice and only writes it
+   * after another run has written the 7-day one (and resolved the 30-day ones there were, none yet) would otherwise
+   * leave both open, as would a 7-day notice written after the expired one. The token's lock orders the two writes, so
+   * one of them always sees the other.
    *
    * On MySQL and MariaDB the insert itself still takes a shared lock on the owner's row, to check the foreign key of a
    * notice addressed to them. Archiving the owner at that moment can then deadlock with it, and the database rolls one
@@ -472,20 +473,24 @@ open class NotificationSqlApi @Inject constructor(
     QDbPersonalAccessToken().select(QDbPersonalAccessToken.Alias.id).id.eq(notification.subjectId).whenRevoked.isNull
       .forUpdate().findOne() ?: throw TokenRevoked()
     if (!QDbPersonalAccessToken().id.eq(notification.subjectId).person.whenArchived.isNull.exists()) throw TokenRevoked()
-    val later = laterThresholdKeys(notification)
-    if (later.isNotEmpty() && QDbNotification().dedupeKey.`in`(later).whenResolved.isNull.exists()) throw Superseded()
+    val replacing = replacingKeys(notification)
+    if (replacing.isNotEmpty() && QDbNotification().dedupeKey.`in`(replacing).whenResolved.isNull.exists()) throw Superseded()
     notification.insert()
   }
 
-  /** the dedupe keys the same recipient's notices for the token's later (smaller) expiry thresholds would have */
-  private fun laterThresholdKeys(notification: DbNotification): List<String> {
+  /**
+   * the dedupe keys of the same recipient's notices that replace this expiring one: those for the token's later
+   * (smaller) expiry thresholds, and its expired notice
+   */
+  private fun replacingKeys(notification: DbNotification): List<String> {
     if (notification.code != TOKEN_EXPIRING) return listOf()
     val threshold = notification.params?.get("thresholdDays")?.toLongOrNull() ?: return listOf()
     val prefix = "$TOKEN_EXPIRING:${notification.subjectId}:$threshold:"
     val key = notification.dedupeKey ?: return listOf()
     if (!key.startsWith(prefix)) return listOf()
     val recipient = key.removePrefix(prefix)
-    return expiryThresholds.filter { it < threshold }.map { "$TOKEN_EXPIRING:${notification.subjectId}:$it:$recipient" }
+    return expiryThresholds.filter { it < threshold }.map { "$TOKEN_EXPIRING:${notification.subjectId}:$it:$recipient" } +
+      "$TOKEN_EXPIRED:${notification.subjectId}:$recipient"
   }
 
   /** deletes these notifications and who has read them, together, so neither is left without the other */

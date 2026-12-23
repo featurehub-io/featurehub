@@ -19,6 +19,7 @@ import io.featurehub.db.model.DbOrganization
 import io.featurehub.db.model.query.QDbOrganization
 import io.featurehub.db.model.query.QDbPersonalAccessToken
 import io.featurehub.db.model.query.QDbPerson
+import io.featurehub.metrics.MetricsCollector
 import io.featurehub.mr.model.CreateGroup
 import io.featurehub.mr.model.CreatePortfolio
 import io.featurehub.mr.model.NotificationAudience
@@ -115,6 +116,26 @@ class NotificationSpec extends Base2Spec {
   void inGroupOf(Portfolio p, DbPerson member) {
     def group = groupSqlApi.createGroup(p.id, new CreateGroup().name(ranName()), superPerson)
     groupSqlApi.systemAddPersonsToGroup(group.id, [member.id], Opts.empty())
+  }
+
+  /** how many notifications have failed to be written: a failure is caught and counted, not thrown */
+  static double writeFailures() {
+    return MetricsCollector.counters['mr_notification_write_failures']?.get() ?: 0d
+  }
+
+  /**
+   * a server whose write of each notice waits, once it has chosen it, until [go] is released, after counting down
+   * [entered]; it fails the test if it isn't released in time, rather than writing in the wrong order
+   */
+  NotificationSqlApi heldServer(CountDownLatch entered, CountDownLatch go) {
+    return new NotificationSqlApi(convertUtils) {
+      @Override
+      protected void insertAlone(DbNotification notification) {
+        entered.countDown()
+        if (!go.await(10, TimeUnit.SECONDS)) throw new IllegalStateException('the held write was never released')
+        super.insertAlone(notification)
+      }
+    }
   }
 
   @CompileStatic
@@ -249,6 +270,7 @@ class NotificationSpec extends Base2Spec {
         }
       }
     when:
+      def failuresBefore = writeFailures()
       def failed = Collections.synchronizedList([])
       def written = Collections.synchronizedList([])
       def threads = servers.collect { server ->
@@ -261,9 +283,11 @@ class NotificationSpec extends Base2Spec {
         }
       }
       threads*.join(20_000)
-    then:
+    then: "one wrote it, the other found it there, and neither failed to write"
+      threads.every { !it.alive }
       failed.isEmpty()
       written.sort() == [0, 1]
+      writeFailures() == failuresBefore
       about(t.id).size() == 1
   }
 
@@ -272,21 +296,16 @@ class NotificationSpec extends Base2Spec {
       def ling = person('Lingling Kwong')
       def t = token(ling, Duration.ofDays(20))
       commit()
+      def failuresBefore = writeFailures()
     and: "a server that has chosen the 30-day notice and is held before writing it"
       def entered = new CountDownLatch(1)
       def go = new CountDownLatch(1)
-      def slow = new NotificationSqlApi(convertUtils) {
-        @Override
-        protected void insertAlone(DbNotification notification) {
-          entered.countDown()
-          go.await(10, TimeUnit.SECONDS)
-          super.insertAlone(notification)
-        }
-      }
+      def slow = heldServer(entered, go)
       Throwable failed = null
+      Integer heldWrote = null
       def held = Thread.start {
         try {
-          slow.produceTokenExpiryNotifications(now)
+          heldWrote = slow.produceTokenExpiryNotifications(now)
         } catch (Throwable e) {
           failed = e
         }
@@ -298,9 +317,52 @@ class NotificationSpec extends Base2Spec {
     and: "the held server goes on"
       go.countDown()
       held.join(20_000)
-    then: "only the 7-day notice is open"
+    then: "it wrote nothing, didn't fail to write, and only the 7-day notice is open"
+      !held.alive
       failed == null
+      heldWrote == 0
+      writeFailures() == failuresBefore
       openAbout(t.id)*.params*.thresholdDays == ['7']
+    cleanup:
+      go?.countDown()
+      held?.join(20_000)
+  }
+
+  def "a server that chose the 7-day notice, and only writes it after another wrote the expired one, writes nothing"() {
+    given: "a token 5 days from expiring, so due the 7-day notice now and the expired one in six days"
+      def orm = person('Orm Kornaphat')
+      def t = token(orm, Duration.ofDays(5))
+      commit()
+      def failuresBefore = writeFailures()
+    and: "a server that has chosen the 7-day notice and is held before writing it"
+      def entered = new CountDownLatch(1)
+      def go = new CountDownLatch(1)
+      def slow = heldServer(entered, go)
+      Throwable failed = null
+      Integer heldWrote = null
+      def held = Thread.start {
+        try {
+          heldWrote = slow.produceTokenExpiryNotifications(now)
+        } catch (Throwable e) {
+          failed = e
+        }
+      }
+      assert entered.await(10, TimeUnit.SECONDS)
+    when: "another server, whose run is after the token expired, writes the expired notice first"
+      new NotificationSqlApi(convertUtils).produceTokenExpiryNotifications(now.plus(Duration.ofDays(6)))
+      commit()
+    and: "the held server goes on"
+      go.countDown()
+      held.join(20_000)
+    then: "it wrote nothing, and only the expired notice is open"
+      !held.alive
+      failed == null
+      heldWrote == 0
+      writeFailures() == failuresBefore
+      openAbout(t.id)*.code == ['token.expired']
+    cleanup:
+      go?.countDown()
+      held?.join(20_000)
   }
 
   def "a notification already written doesn't stop the next one being written"() {
@@ -419,6 +481,11 @@ class NotificationSpec extends Base2Spec {
       def racing = new NotificationSqlApi(convertUtils) {
         @Override
         protected void insertAlone(DbNotification notification) {
+          // only chago's: the run also tries again the notices of other tests' tokens that were skipped
+          if (notification.subjectId != t.id) {
+            super.insertAlone(notification)
+            return
+          }
           attempts++
           // on a thread of its own, as an admin's request would be: here it would join the producer's transaction
           Thread.start { archiveStrategy.archivePerson(chago) }.join()
