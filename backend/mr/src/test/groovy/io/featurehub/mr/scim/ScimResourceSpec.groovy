@@ -284,6 +284,55 @@ class ScimResourceSpec extends Specification {
       'only name, with no path'                | '[{"op": "replace", "value": {"name": {"formatted": "Sirilak Kwong"}}}]'                 || new ScimPersonChange('lingling@kwongpastry.example', 'Sirilak Kwong', 'okta-ling', true)
   }
 
+  def "the same PATCH of displayName and name.givenName sent again keeps the same name"() {
+    given:
+      def person = ling()
+      def renamed = new ScimPerson(person.id, person.email, 'Ling Kwong', person.externalId, true, person.version,
+        person.whenCreated, person.whenUpdated)
+      users.get(person.id) >>> [person, renamed]
+      def patch = '''{"schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        "Operations": [{"op": "replace", "value": {"displayName": "Ling Kwong", "name.givenName": "Ling"}}]}'''
+    when:
+      resource.patchUser(person.id.toString(), null, body(patch), sc)
+      resource.patchUser(person.id.toString(), null, body(patch), sc)
+    then:
+      2 * users.replace(person.id, { it.name == 'Ling Kwong' }, 3L) >> renamed
+  }
+
+  @Unroll
+  def "a PATCH of only one part of the name is refused, as the rest of the name isn't kept apart: #operations"() {
+    given:
+      def person = ling()
+      users.get(person.id) >> person
+    when:
+      def response = resource.patchUser(person.id.toString(), null, body("""{
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        "Operations": ${operations}
+      }"""), sc)
+    then:
+      response.status == 400
+      0 * users.replace(*_)
+    where:
+      operations << [
+        '[{"op": "replace", "path": "name.givenName", "value": "Ling"}]',
+        '[{"op": "replace", "path": "name.familyName", "value": "Sethratanapong"}]',
+        '[{"op": "replace", "value": {"name": {"givenName": "Orm"}}}]',
+      ]
+  }
+
+  def "a PATCH that changes nothing about the name keeps it"() {
+    given:
+      def person = ling()
+      users.get(person.id) >> person
+    when:
+      resource.patchUser(person.id.toString(), null, body("""{
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        "Operations": [{"op": "remove", "path": "name.familyName"}, {"op": "replace", "path": "active", "value": true}]
+      }"""), sc)
+    then:
+      1 * users.replace(person.id, { it.name == 'Lingling Kwong' }, 3L) >> person
+  }
+
   def "a PATCH that isn't one is refused without changing anything"() {
     given:
       def person = ling()

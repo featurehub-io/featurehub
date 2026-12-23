@@ -93,12 +93,13 @@ class ScimResource @Inject constructor(
     /**
      * What a SCIM body says about a person: userName is their email; active is true unless it says otherwise.
      *
-     * @param patched the body is [current] with a PATCH applied: its displayName and name.formatted start as the
-     * person's name, so the name is the first of them the PATCH changed
+     * @param nameFrom for a PATCH: only the name attributes it sets. The body is [current] with the PATCH applied, and
+     * its displayName and name.formatted start as the person's name, so they can't tell what the PATCH gave from what
+     * was there. With none set, the name stays as it is
      */
     @JvmStatic
     @JvmOverloads
-    fun change(node: JsonNode, current: ScimPerson? = null, patched: Boolean = false): ScimPersonChange {
+    fun change(node: JsonNode, current: ScimPerson? = null, nameFrom: JsonNode? = null): ScimPersonChange {
       val userName = text(node, "userName")
       val primaryEmail = primaryEmail(node)
 
@@ -109,19 +110,22 @@ class ScimResource @Inject constructor(
         else -> userName ?: current.email
       } ?: throw BadRequestException("userName is required", BadRequestException.INVALID_VALUE)
 
-      val nameNode = field(node, "name")
-      val names = listOfNotNull(
-        text(node, "displayName"),
-        nameNode?.let { text(it, "formatted") },
-        nameNode?.let { listOfNotNull(text(it, "givenName"), text(it, "familyName")).joinToString(" ") }
-          ?.ifBlank { null },
-      )
-      val name = if (patched && current != null) names.firstOrNull { it != current.name } ?: names.firstOrNull()
-        else names.firstOrNull()
+      // one stable order, whichever attributes are given: displayName, name.formatted, then the parts of the name
+      val name = if (nameFrom != null) nameIn(nameFrom) ?: current?.name else nameIn(node)
 
       // a new person is active unless it says otherwise; a replaced one stays as it is, so a PUT that only changes a
       // name doesn't reactivate someone deactivated
       return ScimPersonChange(email, name, text(node, "externalId"), active(field(node, "active"), current?.active ?: true))
+    }
+
+    private fun nameIn(node: JsonNode): String? {
+      val nameNode = field(node, "name")
+      return listOfNotNull(
+        text(node, "displayName"),
+        nameNode?.let { text(it, "formatted") },
+        nameNode?.let { listOfNotNull(text(it, "givenName"), text(it, "familyName")).joinToString(" ") }
+          ?.ifBlank { null },
+      ).firstOrNull()
     }
 
     /** [missing] unless it says: some identity providers send the strings "True" and "False" */
@@ -228,9 +232,23 @@ class ScimResource @Inject constructor(
     val current = readAt(personId, version) ?: return@scim notFound()
 
     val resource = JsonUtils.valueToNode<ObjectNode>(toUser(current))
-    operations(request).forEach { it.apply(resource) }
+    // the same PATCH applied with no name to start from, so what it says about the name is all that is there
+    val nameGiven = resource.deepCopy().apply {
+      remove("displayName")
+      remove("name")
+    }
+    operations(request).forEach { op ->
+      op.apply(resource)
+      // removing a part of the name that isn't there is nothing to say about the name
+      try {
+        op.apply(nameGiven)
+      } catch (e: ScimException) {
+      }
+    }
 
-    val person = users.replace(personId, change(resource, current, patched = true), current.version)
+    refusePartOfAName(nameGiven)
+
+    val person = users.replace(personId, change(resource, current, nameFrom = nameGiven), current.version)
       ?: return@scim notFound()
     withTag(Response.ok(json(toUser(person))), person).build()
   }
@@ -333,6 +351,20 @@ class ScimResource @Inject constructor(
     val current = users.get(personId) ?: return null
     if (version != null && version != current.version) throw ScimUserApi.VersionMismatchException()
     return current
+  }
+
+  /**
+   * A person's name is kept as one string, so a PATCH of only `name.givenName` or only `name.familyName` can't be
+   * applied: the rest of the name isn't kept apart to put it with. It would become the whole name, so it is refused.
+   */
+  private fun refusePartOfAName(nameGiven: JsonNode) {
+    if (field(nameGiven, "displayName") != null) return
+    val name = field(nameGiven, "name") ?: return
+    if (field(name, "formatted") != null) return
+    if ((field(name, "givenName") != null) != (field(name, "familyName") != null)) {
+      throw BadRequestException.invalidValue(
+        "a name is kept whole: give name.givenName and name.familyName together, or name.formatted or displayName")
+    }
   }
 
   private fun uuid(id: String): UUID? = try {
