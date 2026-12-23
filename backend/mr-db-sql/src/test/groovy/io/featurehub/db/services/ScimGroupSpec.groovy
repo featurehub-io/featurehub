@@ -437,18 +437,22 @@ class ScimGroupSpec extends Base2Spec {
 
   // ---- the switches
 
-  def "the superuser and portfolio admin groups can't be mapped while their switches are off"() {
-    given:
+  def "the superuser, portfolio admin and group member manager groups can't be mapped while their switches are off"() {
+    given: "a group member manager can put anyone in the portfolio's admin group, so it needs that switch too"
       def directory = groups.create('admins', null, [] as Set)
+      def target = which == 'superuser' ? superuserGroup.id : which == 'portfolio admin' ? portfolioAdmin.id :
+        groupSqlApi.createGroup(portfolio.id, new CreateGroup().name("managers ${ranName()}")
+          .addPortfolioRolesItem(io.featurehub.mr.model.PortfolioGroupRoleType.GROUP_MEMBER_MANAGER), superPerson).id
     when:
-      groups.setMappings(directory.id, [(which == 'superuser' ? superuserGroup : portfolioAdmin).id] as Set, superuser)
+      groups.setMappings(directory.id, [target] as Set, superuser)
     then:
       def e = thrown(ScimGroupApi.MappingNotAllowedException)
       e.switch == switchName
     where:
-      which             | switchName
-      'superuser'       | ScimConfig.cfg_allow_superuser
-      'portfolio admin' | ScimConfig.cfg_allow_portfolio_admin
+      which                  | switchName
+      'superuser'            | ScimConfig.cfg_allow_superuser
+      'portfolio admin'      | ScimConfig.cfg_allow_portfolio_admin
+      'group member manager' | ScimConfig.cfg_allow_portfolio_admin
   }
 
   def "with its switch on, a directory group can make someone a superuser, which also puts them in every portfolio admin group"() {

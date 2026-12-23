@@ -90,7 +90,7 @@ class ScimGroupResourceSpec extends Specification {
 
   def "groups are found by displayName or externalId, without members when the identity provider asks"() {
     when:
-      def response = resource.findGroups('displayName eq "Kwong Pastry Bakers"', null, 500, null, 'members', sc)
+      def response = resource.findGroups('displayName eq "Kwong Pastry Bakers"', null, '500', null, 'members', sc)
     then:
       1 * groups.find(new ScimQuery.Eq(ScimAttribute.DISPLAY_NAME, 'Kwong Pastry Bakers'), 1, 100, false) >>
         new ScimGroups(1, [bakers(null)])
@@ -174,7 +174,19 @@ class ScimGroupResourceSpec extends Specification {
       'remove every member'               | """[{"op": "remove", "path": "members"}]"""                                                                       || null           | null       | false          | new ScimMemberChanges([] as Set, [] as Set, [] as Set)
       'rename, with no path (Okta)'       | """[{"op": "replace", "value": {"id": "x", "displayName": "Isaan Bakers"}}]"""                                     || 'Isaan Bakers' | null       | false          | new ScimMemberChanges()
       'rename and drop externalId'        | """[{"op": "Replace", "path": "displayName", "value": "Juad"}, {"op": "remove", "path": "externalId"}]"""         || 'Juad'         | null       | true           | new ScimMemberChanges()
+      'add members, schema named'         | """[{"op": "add", "path": "urn:ietf:params:scim:schemas:core:2.0:Group:members", "value": [{"value": "${LING}"}]}]""" || null | null | false | new ScimMemberChanges(null, [LING] as Set, [] as Set)
+      'rename, schema named'              | """[{"op": "replace", "path": "urn:ietf:params:scim:schemas:core:2.0:Group:displayName", "value": "Juad"}]""" || 'Juad' | null | false | new ScimMemberChanges()
+      'remove every member, schema named' | """[{"op": "remove", "path": "urn:ietf:params:scim:schemas:core:2.0:Group:members"}]""" || null | null | false | new ScimMemberChanges([] as Set, [] as Set, [] as Set)
       'add then remove the same member'   | """[{"op": "add", "path": "members", "value": [{"value": "${LING}"}]}, {"op": "remove", "path": "members[value eq \\"${LING}\\"]"}]""" || null | null | false | new ScimMemberChanges(null, [] as Set, [LING] as Set)
+  }
+
+  def "a paging number that isn't one is refused as SCIM's invalidValue"() {
+    when:
+      def response = resource.findGroups(null, '2', 'lots', null, null, sc)
+    then:
+      response.status == 400
+      (response.entity as String).contains('invalidValue')
+      0 * groups.find(*_)
   }
 
   def "a PATCH that can't be applied is refused without changing anything"() {
@@ -192,6 +204,9 @@ class ScimGroupResourceSpec extends Specification {
         '{"Operations": [{"op": "merge", "path": "members", "value": []}]}',
         '{"Operations": [{"op": "remove"}]}',
         '{"Operations": [{"op": "remove", "path": "displayName"}]}',
+        '{"Operations": [{"op": "replace", "path": "urn:ietf:params:scim:schemas:core:2.0:User:displayName", "value": "Chago"}]}',
+        '{"Operations": [{"op": "replace", "path": "members.display", "value": "Chago"}]}',
+        '{"Operations": [{"op": "add", "path": "description", "value": "Kwong Pastry"}]}',
         '{"Operations": [{"op": "add", "path": "members[value eq \\"x\\"]", "value": []}]}',
         '{"Operations": [{"op": "remove", "path": "members[display eq \\"Ling\\"]"}]}',
         '{"Operations": [{"op": "add", "path": "members", "value": [{"value": "not-an-id"}]}]}',

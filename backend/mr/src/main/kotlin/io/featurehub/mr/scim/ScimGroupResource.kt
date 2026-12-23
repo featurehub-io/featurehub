@@ -91,15 +91,15 @@ class ScimGroupResource @Inject constructor(
   @ScimEndpoint
   fun findGroups(
     @QueryParam("filter") filter: String?,
-    @QueryParam("startIndex") startIndex: Int?,
-    @QueryParam("count") count: Int?,
+    @QueryParam("startIndex") startIndex: String?,
+    @QueryParam("count") count: String?,
     @QueryParam("attributes") attributes: String?,
     @QueryParam("excludedAttributes") excludedAttributes: String?,
     @Context securityContext: SecurityContext
   ): Response = scim {
     val query = ScimFilters.parse(filter, ScimFilters.GROUP_ATTRIBUTES, ScimFilters.GROUP_SCHEMA)
-    val start = (startIndex ?: 1).coerceAtLeast(1)
-    val size = (count ?: ScimResource.MAX_COUNT).coerceIn(0, ScimResource.MAX_COUNT)
+    val start = (ScimResource.number(startIndex, "startIndex") ?: 1).coerceAtLeast(1)
+    val size = (ScimResource.number(count, "count") ?: ScimResource.MAX_COUNT).coerceIn(0, ScimResource.MAX_COUNT)
     val found = groups.find(query, start, size, withMembers(attributes, excludedAttributes))
     val resources = found.groups.map { toGroup(it) }
     ScimSupport.ok(ListResponse(found.total, resources, start, resources.size))
@@ -191,6 +191,9 @@ class ScimGroupResource @Inject constructor(
 
   /** a PATCH's operations applied in order: the name, externalId, and the member changes */
   private class PatchState {
+    /** the attributes of a group a path may name */
+    private val known = listOf("members", "displayName", "externalId")
+
     private var displayName: String? = null
     private var externalId: String? = null
     private var setsExternalId = false
@@ -239,19 +242,25 @@ class ScimGroupResource @Inject constructor(
       } catch (e: ScimException) {
         throw BadRequestException("$path is not a path", BadRequestException.INVALID_PATH)
       }
-      val element = if (parsed.size() == 1) parsed.getElement(0) else null
+      // one attribute of a group, with or without its schema (urn:...:core:2.0:Group:members): anything else, such as a
+      // sub-attribute or another schema's attribute, is refused rather than ignored, so a change is never lost unseen
+      val schema = parsed.schemaUrn
+      val element = if (parsed.size() == 1 && (schema == null || schema.equals(ScimFilters.GROUP_SCHEMA, ignoreCase = true)))
+        parsed.getElement(0) else null
       if (element != null && element.attribute.equals("members", ignoreCase = true) && element.valueFilter != null) {
         if (type != "remove") throw BadRequestException("only remove may choose members by filter", BadRequestException.INVALID_PATH)
         removeMembers(filteredMemberIds(element.valueFilter))
         return
       }
+      val name = element?.attribute?.takeIf { attr -> known.any { it.equals(attr, ignoreCase = true) } }
+        ?: throw BadRequestException("$path isn't an attribute of a group FeatureHub keeps", BadRequestException.INVALID_PATH)
 
       when (type) {
-        "add", "replace" -> attribute(type, path, value)
+        "add", "replace" -> attribute(type, name, value)
         "remove" -> when {
-          path.equals("members", ignoreCase = true) ->
+          name.equals("members", ignoreCase = true) ->
             if (value == null || value.isNull) replaceMembers(setOf()) else removeMembers(memberIds(value))
-          path.equals("externalId", ignoreCase = true) -> externalId(null)
+          name.equals("externalId", ignoreCase = true) -> externalId(null)
           else -> throw BadRequestException("$path can't be removed", BadRequestException.MUTABILITY)
         }
         else -> throw BadRequestException.invalidSyntax("op must be add, replace or remove")

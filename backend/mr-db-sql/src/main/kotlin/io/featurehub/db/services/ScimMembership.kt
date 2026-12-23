@@ -1,5 +1,6 @@
 package io.featurehub.db.services
 
+import io.featurehub.mr.model.PortfolioGroupRoleType
 import io.ebean.PersistenceContextScope
 import io.ebean.annotation.Transactional
 import io.featurehub.db.model.DbGroup
@@ -26,19 +27,23 @@ import java.util.UUID
  * Everything is worked out within one organisation, the one whose directory or groups changed: a server holding more
  * than one organisation (where a person can be in several) must never touch another organisation's memberships.
  *
- * The superuser group and portfolio admin groups are given through SCIM only while their switch
- * (scim.mapping.allow-superuser, scim.mapping.allow-portfolio-admin) is on now: a mapping left from before a switch was
+ * The superuser group, portfolio admin groups and groups that manage a portfolio's group members are given through
+ * SCIM only while their switch (scim.mapping.allow-superuser, scim.mapping.allow-portfolio-admin) is on now: a mapping left from before a switch was
  * turned off gives nothing, and saying so is logged as an error.
  */
 object ScimMembership {
   private val log: Logger = LoggerFactory.getLogger(ScimMembership::class.java)
 
-  /** the switch a mapping to [group] needs, or null if it needs none */
+  /**
+   * the switch a mapping to [group] needs, or null if it needs none. A group whose members manage the portfolio's
+   * group members needs the portfolio admin switch too: they can put anyone in the portfolio's admin group
+   */
   @JvmStatic
   fun switchNeeded(group: DbGroup): String? = when {
-    !group.isAdminGroup -> null
-    group.owningPortfolio == null -> ScimConfig.cfg_allow_superuser
-    else -> ScimConfig.cfg_allow_portfolio_admin
+    group.isAdminGroup && group.owningPortfolio == null -> ScimConfig.cfg_allow_superuser
+    group.isAdminGroup -> ScimConfig.cfg_allow_portfolio_admin
+    group.portfolioRoles.contains(PortfolioGroupRoleType.GROUP_MEMBER_MANAGER) -> ScimConfig.cfg_allow_portfolio_admin
+    else -> null
   }
 
   private fun isSuperuserGroup(group: DbGroup) = group.isAdminGroup && group.owningPortfolio == null

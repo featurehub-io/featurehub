@@ -140,7 +140,8 @@ settings allow it:
 |the superuser group
 
 |`scim.mapping.allow-portfolio-admin`
-|any portfolio's administrator group
+|any portfolio's administrator group, and any group whose members manage a portfolio's group members (they can add
+anyone to that portfolio's administrator group)
 |===
 
 A setting can't be turned off while a mapping still needs it: remove those mappings first.
