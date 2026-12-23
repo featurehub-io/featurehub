@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/utils/utils.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/features/feature-data-table/custom_column_sizer.dart';
 import 'package:open_admin_app/widgets/features/feature-data-table/features_data_source.dart';
 import 'package:open_admin_app/widgets/features/feature-data-table/handle_validation_messages.dart';
@@ -35,6 +36,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
   final CustomColumnSizer _customColumnSizer = CustomColumnSizer();
   final TextEditingController _searchTermController = TextEditingController(text: '');
   late FeatureFilterBloc _filterBloc;
+  bool _refreshing = false;
 
   @override
   void initState() {
@@ -280,6 +282,18 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
                                 ],
                               ),
                             ),
+                            FHTestId('features-refresh',
+                                child: IconButton(
+                                  tooltip: l10n.refreshFeatures,
+                                  onPressed: _refreshing ? null : _refresh,
+                                  icon: _refreshing
+                                      ? const SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(
+                                              strokeWidth: 2))
+                                      : const Icon(Icons.refresh, size: 18),
+                                )),
                           ],
                         ),
                       ],
@@ -376,6 +390,17 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
         widget.bloc.currentRowsPerPage,
         _pageIndex,
         featureFilterIds: _selectedFeatureFilterIds);
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _refreshing = true);
+    try {
+      await widget.bloc.refresh();
+    } finally {
+      if (mounted) {
+        setState(() => _refreshing = false);
+      }
+    }
   }
 
   void _bounceSearchTerm() {

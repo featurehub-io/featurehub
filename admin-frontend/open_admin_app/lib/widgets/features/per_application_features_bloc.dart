@@ -155,7 +155,8 @@ class PerApplicationFeaturesBloc
   }
 
   Future<void> hiddenEnvironmentChanged(HiddenEnvironments? env) async {
-    if (env != null) {
+    // a refresh loads the table itself once it has the environments shown
+    if (env != null && !_refreshing) {
       await getApplicationFeatureValuesData(applicationId!, searchFieldTerm,
           selectedFeatureTypesByUser, currentRowsPerPage, currentPageIndex);
     }
@@ -533,6 +534,35 @@ class PerApplicationFeaturesBloc
     if (generation == _groupStrategiesLoadGeneration &&
         !_groupStrategiesSource.isClosed) {
       _groupStrategiesSource.add(GroupStrategyDetails(strategies: loaded));
+    }
+  }
+
+  bool _refreshing = false;
+
+  /// Loads the Features table again from the server, as opening the page does: the application's environments (one
+  /// may have been added, renamed or deleted since), which of them this person shows, the shared strategies and the
+  /// features and their values, for the search, filters and page already chosen. The table is rebuilt only from what
+  /// the server sends, so nothing changed on the page and not saved is kept.
+  Future<void> refresh() async {
+    final appId = applicationId;
+    if (appId == null || _refreshing) {
+      return;
+    }
+
+    _refreshing = true;
+    try {
+      await fetchEnvironmentsAvailableToApp();
+      final envs = await _userStateServiceApi.getHiddenEnvironments(appId);
+      if (appId != applicationId) {
+        return; // another application was picked meanwhile, and is loading its own
+      }
+      _hiddenEnvironmentSource.add(envs);
+      _updateSelectedEnvironmentNames(envs);
+      await updateApplicationFeatureValuesStream();
+    } catch (e, s) {
+      await _mrClient.dialogError(e, s);
+    } finally {
+      _refreshing = false;
     }
   }
 
