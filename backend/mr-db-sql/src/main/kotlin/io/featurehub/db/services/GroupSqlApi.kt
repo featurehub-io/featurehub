@@ -370,10 +370,10 @@ open class GroupSqlApi @Inject constructor(
       .group.id.eq(groupId)
       .findList().map { it.person.id }.toSet()
     val byHand = uniqueIds.intersect(alreadyIn)
-    if (byHand.isNotEmpty()) {
+    // someone made a member by hand here was added, as far as the adder is concerned, so it isn't a refusal below
+    val madeManual = if (byHand.isEmpty()) 0 else
       QDbGroupMember().group.id.eq(groupId).person.id.`in`(byHand).manual.isFalse.asUpdate()
         .set("manual", true).update()
-    }
     uniqueIds.removeAll(alreadyIn)
 
     if (uniqueIds.isNotEmpty()) {
@@ -382,7 +382,7 @@ open class GroupSqlApi @Inject constructor(
       if (realIds.isNotEmpty()) {
         updateGroupMembership(dbGroup, realIds)
       }
-    } else if (withValidate && personIds.isNotEmpty()) {
+    } else if (withValidate && personIds.isNotEmpty() && madeManual == 0) {
       throw GroupApi.NoValidUsersToAddToGroup()
     }
 
@@ -972,7 +972,8 @@ open class GroupSqlApi @Inject constructor(
       removedPerson.remove(personModifiyingUserGroup)
     }
 
-    // now remove the rest of them
+    // now remove the rest of them, having first taken the locks a SCIM recompute of them takes
+    ScimMembership.lockForHandRemoval(removedPerson, ScimMembership.organisationOf(group))
     QDbGroupMember().group.id.eq(group.id).person.id.`in`(removedPerson).delete()
 
     // a directory group may still put some of them in it through SCIM: removing by hand clears only that part

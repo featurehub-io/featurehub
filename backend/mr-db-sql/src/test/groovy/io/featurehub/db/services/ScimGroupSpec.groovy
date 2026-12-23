@@ -2,6 +2,7 @@ package io.featurehub.db.services
 
 import io.featurehub.db.api.ScimGroupPatch
 import groovy.transform.CompileStatic
+import io.featurehub.db.api.GroupApi
 import io.featurehub.db.api.Opts
 import io.featurehub.db.api.ScimAttribute
 import io.featurehub.db.api.ScimGroupApi
@@ -288,6 +289,22 @@ class ScimGroupSpec extends Base2Spec {
       groups.patch(directory.id, 'bakers', null, new ScimMemberChanges([] as Set, [] as Set, [] as Set), null)
     then:
       inGroup(ling, bakers.id)
+  }
+
+  def "adding through the API someone a directory group already put there makes it manual, and isn't refused"() {
+    given:
+      def ling = person()
+      def directory = groups.create('bakers', null, [ling] as Set)
+      groups.setMappings(directory.id, [bakers.id] as Set, superuser)
+    when: "as the REST endpoints add them, refusing a list in which no one could be added"
+      groupSqlApi.addPersonsToGroupWithValidate(bakers.id, [ling], superuser, Opts.empty())
+    then:
+      noExceptionThrown()
+      link(ling, bakers.id).manual
+    when: "adding them again, when there is nothing left to do"
+      groupSqlApi.addPersonsToGroupWithValidate(bakers.id, [ling], superuser, Opts.empty())
+    then: "is refused as before"
+      thrown(GroupApi.NoValidUsersToAddToGroup)
   }
 
   def "an admin adding someone a directory group already put there makes it manual too"() {

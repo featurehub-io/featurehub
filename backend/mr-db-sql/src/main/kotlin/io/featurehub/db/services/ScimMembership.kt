@@ -48,6 +48,21 @@ object ScimMembership {
   fun organisationOf(group: DbGroup): UUID? = group.owningOrganization?.id ?: group.owningPortfolio?.organization?.id
 
   /**
+   * Before an admin removes people from [organisationId]'s groups by hand: locks those of them a directory group puts
+   * anywhere, in id order, as [recompute] does. A recompute holds a person's lock while it changes their memberships,
+   * so taking it here before deleting any of them keeps the two from each waiting on what the other holds.
+   */
+  @JvmStatic
+  fun lockForHandRemoval(personIds: Collection<UUID>, organisationId: UUID?) {
+    if (personIds.isEmpty() || organisationId == null) return
+    QDbDirectoryGroupMember().select(QDbDirectoryGroupMember.Alias.person.id)
+      .person.id.`in`(personIds.toSet())
+      .directoryGroup.organization.id.eq(organisationId)
+      .findList().map { it.person.id }.toSortedSet()
+      .forEach { QDbPerson().select(QDbPerson.Alias.id).id.eq(it).forUpdate().findOne() }
+  }
+
+  /**
    * After an admin removes people from [organisationId]'s groups by hand: anyone a directory group still puts in a
    * group is put back, not marked manual. Does nothing (one query) for people in none of its directory groups.
    */

@@ -79,6 +79,11 @@ class ScimGroupResourceSpec extends Specification {
       null                      | 'urn:ietf:params:scim:schemas:core:2.0:Group:members' || false
       'displayName'             | null      || false
       'displayName,members'     | null      || true
+      // a sub-attribute asks for, or leaves out, the members (RFC 7644 3.10)
+      'members.value'           | null      || true
+      'displayName,members.display' | null  || true
+      null                      | 'members.value' || false
+      'urn:ietf:params:scim:schemas:core:2.0:Group:members.value' | null || true
   }
 
   def "groups are found by displayName or externalId, without members when the identity provider asks"() {
