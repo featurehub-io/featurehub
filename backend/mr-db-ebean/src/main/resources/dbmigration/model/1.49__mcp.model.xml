@@ -103,6 +103,6 @@
         <createIndex indexName="idx_mcp_session_prev_refresh" tableName="fh_mcp_session" columns="previous_refresh_hash"/>
         <createIndex indexName="idx_mcp_session_person" tableName="fh_mcp_session" columns="fk_person,hard_expires_at"/>
         <createIndex indexName="idx_mcp_session_expires" tableName="fh_mcp_session" columns="hard_expires_at"/>
-        <createIndex indexName="idx_mcp_retired_refresh_session" tableName="fh_mcp_retired_refresh" columns="session_id"/>
+        <createIndex indexName="idx_mcp_retired_session" tableName="fh_mcp_retired_refresh" columns="session_id"/>
     </changeSet>
 </migration>
