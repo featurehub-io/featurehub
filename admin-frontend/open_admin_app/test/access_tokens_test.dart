@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:bloc_provider/bloc_provider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mrapi/api.dart';
@@ -195,7 +195,7 @@ Future<void> _pump(WidgetTester tester, _Client client, Widget page) async {
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(BlocProvider<ManagementRepositoryClientBloc>(
-      creator: (_, __) => client,
+      creator: (_, _) => client,
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -216,7 +216,7 @@ Future<void> _pumpOwn(WidgetTester tester, _Client client, _Api api) => _pump(
     tester,
     client,
     BlocProvider<AccessTokensBloc>(
-        creator: (_, __) => AccessTokensBloc(client, api: api),
+        creator: (_, _) => AccessTokensBloc(client, api: api),
         child: const AccessTokensRoute()));
 
 void main() {
@@ -552,7 +552,7 @@ void main() {
         tester,
         client,
         BlocProvider<OrganizationAccessTokensBloc>(
-            creator: (_, __) => OrganizationAccessTokensBloc(client, api: api),
+            creator: (_, _) => OrganizationAccessTokensBloc(client, api: api),
             child: const OrganizationAccessTokensRoute()));
     expect(find.text('Fwend 0 (fwend0@isaan.example)'), findsOneWidget);
     await tester.tap(find.text('Only those expiring within 30 days'));

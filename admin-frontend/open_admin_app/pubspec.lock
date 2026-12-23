@@ -4,10 +4,9 @@ packages:
   advanced_datatable:
     dependency: "direct main"
     description:
-      name: advanced_datatable
-      sha256: "3537a9a811769c121e9c9d49006357d9e99af4bac030ce059825f5c904a0fb47"
-      url: "https://pub.dev"
-    source: hosted
+      path: "../third_party/advanced_datatable"
+      relative: true
+    source: path
     version: "0.0.9"
   async:
     dependency: "direct main"
@@ -65,6 +64,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.0.9"
+  cupertino_ui:
+    dependency: "direct main"
+    description:
+      name: cupertino_ui
+      sha256: "97e193a476a8aae209594f9378dfffe4912ab9a4fe9616a8caacdcb788a8133f"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.1.8"
   dio:
     dependency: "direct main"
     description:
@@ -126,11 +133,9 @@ packages:
   flutter_signin_button:
     dependency: "direct main"
     description:
-      path: "."
-      ref: "feat/font_awesome_upgrade"
-      resolved-ref: "629a16a0dcbcd43289fe955a52ec249939a51683"
-      url: "https://github.com/abdulhaq-e/Flutter-Sign-in-Button/"
-    source: git
+      path: "../third_party/flutter_signin_button"
+      relative: true
+    source: path
     version: "2.1.1"
   flutter_test:
     dependency: "direct dev"
@@ -230,6 +235,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.13.0"
+  material_ui:
+    dependency: "direct main"
+    description:
+      name: material_ui
+      sha256: "78e38fa3f51c5210da9f4880a5ced6104286d03bec9852bc36339f204e80c626"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.14.0"
   meta:
     dependency: "direct main"
     description:
@@ -383,10 +396,9 @@ packages:
   side_sheet:
     dependency: "direct main"
     description:
-      name: side_sheet
-      sha256: "0f89482b812462f5a82c8ef9c53b0e274a4754f1580c578ba32ae70e0d3a1078"
-      url: "https://pub.dev"
-    source: hosted
+      path: "../third_party/side_sheet"
+      relative: true
+    source: path
     version: "1.0.4+1"
   sky_engine:
     dependency: transitive
@@ -429,26 +441,26 @@ packages:
     dependency: "direct main"
     description:
       name: syncfusion_flutter_core
-      sha256: "7699e129fc48dfdbb6ad7f8396eaddf5b8f06c649c5bfabdeee5a73dbaca845c"
+      sha256: "880c3048a82a80d34b38970c502b8229c3b2f44286ca959b7a97f4ba83ea6cc7"
       url: "https://pub.dev"
     source: hosted
-    version: "32.2.9"
+    version: "36.1.28"
   syncfusion_flutter_datagrid:
     dependency: "direct main"
     description:
       name: syncfusion_flutter_datagrid
-      sha256: "22251a0d8da40fd50eb8ce8bff4e08e513f7d2e7f8767c1b6a239203f900f2e5"
+      sha256: ee7ff8f8e050880099329eb83ac90497e928b72995b8969c14f4f306116444af
       url: "https://pub.dev"
     source: hosted
-    version: "32.2.8"
+    version: "36.1.28"
   syncfusion_localizations:
     dependency: "direct main"
     description:
       name: syncfusion_localizations
-      sha256: "4d4a106f6b4396becd80ea222c319ddd653e62e42c3ae94cf1bddfcdaad614be"
+      sha256: "0e33831970ca07afab9777f3c85a3e6ff488befb97290360c41145c128bd324c"
       url: "https://pub.dev"
     source: hosted
-    version: "32.2.9"
+    version: "36.1.28"
   term_glyph:
     dependency: transitive
     description:
@@ -594,5 +606,5 @@ packages:
     source: hosted
     version: "1.0.0"
 sdks:
-  dart: ">=3.13.0-0 <3.99.0"
-  flutter: ">=3.38.0"
+  dart: ">=3.13.0 <3.99.0"
+  flutter: ">=3.47.0"

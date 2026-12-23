@@ -11,11 +11,6 @@ linter:
    - library_private_types_in_public_api: false
    - strict_top_level_inference: true
 analyzer:
-  errors:
-    # Flutter 3.50 deprecates package:flutter/material.dart, cupertino.dart and their localizations in favour of the
-    # material_ui and cupertino_ui packages: nearly every file reports it. Remove this once the app has moved to them,
-    # as it hides every other deprecation too.
-    deprecated_member_use: ignore
   exclude:
     - build/**
     - web/**
