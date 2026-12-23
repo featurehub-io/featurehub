@@ -1,5 +1,5 @@
 import { APIRequestContext, APIResponse, expect, request } from '@playwright/test';
-import { signedIn, usingToken } from './token';
+import { signedIn, skipWithToken, usingToken } from './token';
 
 /**
  * Seeds data straight through the MR API, so a test starts from a known state and only drives the UI for what it is
@@ -14,6 +14,28 @@ export const superuser = {
 /** [url] ending in a slash, so the relative paths the calls use are added to any path it has. */
 function withSlash(url: string): string {
   return url.endsWith('/') ? url : `${url}/`;
+}
+
+/**
+ * [e] with any bearer token taken out. A request that gets no response at all fails with Playwright's call log, which
+ * has the request's headers in it, Authorization included: with FEATUREHUB_TOKEN, a real person's token.
+ */
+function redacted(e: unknown): Error {
+  const message = e instanceof Error ? e.message : String(e);
+  return new Error(message.replace(/Bearer\s+[^\s'"]+/gi, 'Bearer [redacted]'));
+}
+
+/** [api], but anything it throws is [redacted], so no test failure or warning prints the token it sends. */
+function redacting(api: APIRequestContext): APIRequestContext {
+  return new Proxy(api, {
+    get(target, property) {
+      const value = Reflect.get(target, property, target);
+      if (typeof value !== 'function') return value;
+      return (...args: unknown[]) => Promise.resolve()
+        .then(() => value.apply(target, args))
+        .catch((e: unknown) => { throw redacted(e); });
+    },
+  });
 }
 
 /** A suffix that keeps names made by different tests and runs apart. */
@@ -75,6 +97,7 @@ export class MrApi {
    * Admin UI does not offer them. Use [send] to see the status of a call they should not be allowed to make.
    */
   static async connectAs(baseURL: string, person: { email: string; password: string }): Promise<MrApi> {
+    skipWithToken('signs in to the MR API with a password, and FEATUREHUB_TOKEN is set');
     const anonymous = await request.newContext({ baseURL: withSlash(baseURL) });
     const response = await anonymous.post('mr-api/login', { data: { email: person.email, password: person.password } });
     expect(response.status(), `cannot log in as ${person.email}: ${await response.text()}`).toBe(200);
@@ -84,9 +107,9 @@ export class MrApi {
   }
 
   private static async withToken(baseURL: string, accessToken: string): Promise<MrApi> {
-    return new MrApi(await request.newContext({
+    return new MrApi(redacting(await request.newContext({
       baseURL: withSlash(baseURL), extraHTTPHeaders: { Authorization: `Bearer ${accessToken}` },
-    }), baseURL);
+    })), baseURL);
   }
 
   /** Makes any call to the MR API ([path] is after /mr-api) and gives back the response, whatever its status. */
@@ -259,9 +282,11 @@ export class MrApi {
 
   /**
    * A new person in [groupIds], registered with a password so they can sign in straight away. The name is also the
-   * start of their email address.
+   * start of their email address. With FEATUREHUB_TOKEN, it skips the test instead.
    */
   async createPerson(name: string, groupIds: string[]): Promise<Person> {
+    // with FEATUREHUB_TOKEN there may be no password sign-in, and signIn could only be the token's person anyway
+    skipWithToken('makes a person who signs in with a password, and FEATUREHUB_TOKEN is set');
     const email = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '.')}@kwongpastry.example`;
     const password = `Juad-${uniqueSuffix()}`;
     const registration = await this.post('/person', { email, name, personType: 'PERSON', groupIds });

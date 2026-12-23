@@ -20,7 +20,9 @@ export async function typeInto(page: Page, field: Locator, text: string) {
  */
 export async function signIn(page: Page, as: { email: string; password: string } = superuser) {
   if (usingToken()) {
-    // no password sign-in: start with the session of the person FEATUREHUB_TOKEN belongs to (see token.ts)
+    // no password sign-in: start with the session of the person FEATUREHUB_TOKEN belongs to (see token.ts). That is
+    // the only person it can be, so a test that signs in as anyone else is skipped rather than run as the wrong one.
+    test.skip(as !== superuser, `signs in as ${as.email}, and FEATUREHUB_TOKEN is set`);
     await page.context().addCookies([{ name: signedIn.cookie, value: signedIn.token!, url: test.info().project.use.baseURL! }]);
     await page.goto('/?accessibility=on');
     await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible({ timeout: 30_000 });

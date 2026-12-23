@@ -21,6 +21,8 @@ class FeatureGroupsBloc implements Bloc, ManagementRepositoryAwareBloc {
   String? currentEnvId;
   String? appId;
   ApplicationPermissions? userRoles;
+  // which call of getPermissions is the latest, so an earlier one that answers late is ignored
+  int _permissionsRequest = 0;
   bool triggerEnvironmentListener = true;
 
   FeatureGroupsBloc(this._mrClient) {
@@ -99,8 +101,12 @@ class FeatureGroupsBloc implements Bloc, ManagementRepositoryAwareBloc {
   }
 
   Future<void> getPermissions(String? appId, {String? envId}) async {
+    final request = ++_permissionsRequest;
     if (appId != null) {
-      userRoles = await applicationServiceApi.applicationPermissions(appId);
+      final roles = await applicationServiceApi.applicationPermissions(appId);
+      // permissions asked for since (another application chosen meanwhile) may already be in: these would replace them
+      if (request != _permissionsRequest) return;
+      userRoles = roles;
       _publishEnvRoles(envId ?? currentEnvId);
     } else {
       userRoles = null;

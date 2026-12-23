@@ -24,8 +24,10 @@ export function usingToken(): boolean {
 }
 
 /**
- * Skips every test in the file when running with FEATUREHUB_TOKEN. Call it at the top of a file whose tests sign in as
- * people it registers with a password (MrApi.createPerson).
+ * Skips when running with FEATUREHUB_TOKEN: every test in the file when called at the top of it, or the test it is
+ * called in. Call it at the top of a file whose tests all sign in as people it registers with a password. A test that
+ * makes one (MrApi.createPerson), signs in to the MR API as one (MrApi.connectAs) or signs in to the Admin UI as anyone
+ * else (signIn) is skipped by those already.
  */
 export function skipWithToken(reason = 'needs people registered with a password, and FEATUREHUB_TOKEN is set') {
   test.skip(usingToken(), reason);
