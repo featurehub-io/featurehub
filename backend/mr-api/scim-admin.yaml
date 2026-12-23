@@ -139,8 +139,8 @@ paths:
       description: "Set the FeatureHub groups a directory group is mapped to, replacing its mappings. Its members join
         the groups it is newly mapped to straight away, and leave the ones it no longer is (unless an admin added them,
         or another directory group puts them there). Mapping to the superuser group needs
-        scim.mapping.allow-superuser, and to a portfolio's admin group scim.mapping.allow-portfolio-admin. Superusers
-        only."
+        scim.mapping.allow-superuser, and to a portfolio's admin group or a group member manager group
+        scim.mapping.allow-portfolio-admin. Superusers only."
       operationId: setDirectoryGroupMappings
       x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"full\")"
       requestBody:

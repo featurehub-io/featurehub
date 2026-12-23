@@ -11,6 +11,11 @@ class SuperuserChanges(var organization: DbOrganization) {
   val addedSuperuserPersonIds = mutableListOf<UUID>()
   val addedSuperusers = mutableListOf<DbPerson>()
   val ignoredGroups = mutableListOf<UUID>()
+  /**
+   * A directory group made or unmade these superusers: the portfolio admin memberships that come with it are its own
+   * (not manual), and taking it away leaves those an admin gave by hand
+   */
+  var fromDirectory = false
 }
 
 interface InternalGroupSqlApi {

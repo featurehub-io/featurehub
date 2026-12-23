@@ -157,7 +157,8 @@ settings allow it:
 
 |`scim.mapping.allow-portfolio-admin`
 |any portfolio's administrator group, and any group whose members manage a portfolio's group members (they can add
-anyone to that portfolio's administrator group)
+anyone to that portfolio's administrator group). While it is off, a group a directory group is mapped to can't be
+made a group member manager group.
 |===
 
 A setting can't be turned off while a mapping still needs it: remove those mappings first.
@@ -169,7 +170,7 @@ A setting can't be turned off while a mapping still needs it: remove those mappi
   Entra ID and Okta send them (`add` and `remove` on `members`, or `remove` with
   `members[value eq "..."]`), and answers `204` with the group's new `ETag`. `excludedAttributes=members` leaves
   out the members, which identity providers ask for with large groups. Groups can be filtered on `displayName`
-  and `externalId`.
+  and `externalId`. One request may add, remove or set at most 10,000 members.
 * Filters: `eq` on `userName`, `externalId` and `displayName`, joined with `and` and `or`, such as
   `userName eq "alex@example.com"`. Other filters are refused with `400` (`invalidFilter`).
 * Paging with `startIndex` and `count`; at most 100 people are returned at a time.

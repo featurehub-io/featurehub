@@ -105,7 +105,8 @@ class ScimConfig @Inject constructor(
       ),
       ValidSystemConfig(
         cfg_allow_portfolio_admin,
-        "Allow a directory group from the identity provider to be mapped to a portfolio's admin group. Off by default.",
+        "Allow a directory group from the identity provider to be mapped to a portfolio's admin group, or to a group " +
+          "that manages a portfolio's group members (which can put anyone in the admin group). Off by default.",
         false, KnownSystemConfigSource.boolRef, true, false
       ),
       ValidSystemConfig(

@@ -20,11 +20,11 @@ internal object ScimSupport {
     null
   }
 
-  /** the body, at most [MAX_BODY_BYTES], as a JSON object */
-  fun read(body: InputStream?): ObjectNode {
-    val bytes = body?.readNBytes(MAX_BODY_BYTES + 1) ?: ByteArray(0)
-    if (bytes.size > MAX_BODY_BYTES) {
-      throw ScimException(413, null, "the request may be at most $MAX_BODY_BYTES bytes")
+  /** the body, at most [maxBytes], as a JSON object */
+  fun read(body: InputStream?, maxBytes: Int = MAX_BODY_BYTES): ObjectNode {
+    val bytes = body?.readNBytes(maxBytes + 1) ?: ByteArray(0)
+    if (bytes.size > maxBytes) {
+      throw ScimException(413, null, "the request may be at most $maxBytes bytes")
     }
     val node = try {
       JsonUtils.getObjectReader().readTree(bytes)

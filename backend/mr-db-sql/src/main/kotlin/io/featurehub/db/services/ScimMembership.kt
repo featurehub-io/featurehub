@@ -153,7 +153,7 @@ object ScimMembership {
       QDbGroupMember().person.id.eq(personId).group.id.eq(link.group.id).delete()
       log.info("scim: person {} left group {} as no directory group puts them there", personId, link.group.id)
       if (isSuperuserGroup(link.group)) {
-        superuserChanges.getOrPut(link.group.owningOrganization.id) { SuperuserChanges(link.group.owningOrganization) }
+        superuserChanges.getOrPut(link.group.owningOrganization.id) { SuperuserChanges(link.group.owningOrganization).apply { fromDirectory = true } }
           .removedSuperusers.add(personId)
       }
     }
@@ -164,7 +164,7 @@ object ScimMembership {
       member.save()
       log.info("scim: person {} joined group {} through a directory group", personId, group.id)
       if (isSuperuserGroup(group)) {
-        superuserChanges.getOrPut(group.owningOrganization.id) { SuperuserChanges(group.owningOrganization) }
+        superuserChanges.getOrPut(group.owningOrganization.id) { SuperuserChanges(group.owningOrganization).apply { fromDirectory = true } }
           .addedSuperuserPersonIds.add(personId)
       }
     }

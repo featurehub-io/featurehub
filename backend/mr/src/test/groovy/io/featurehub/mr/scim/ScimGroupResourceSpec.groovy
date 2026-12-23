@@ -124,6 +124,24 @@ class ScimGroupResourceSpec extends Specification {
       response.location.toString() == "${BASE}/Groups/${created.id}".toString()
   }
 
+  def "a group can be created with as many members as a change may have, and a body bigger than that is refused"() {
+    given: "each member as Okta sends it, with its display name and reference: far more than /Users' 64 KiB"
+      def ids = (1..ScimGroupApi.MAX_MEMBERS_PER_CHANGE).collect { UUID.randomUUID() }
+      def members = ids.collect { """{"value": "${it}", "display": "Kornaphat Sethratanapong", "\$ref": "${BASE}/Users/${it}"}""" }
+      def json = """{"displayName": "Kwong Pastry Bakers", "members": [${members.join(',')}]}""".toString()
+    when:
+      def response = resource.createGroup(body(json), sc)
+    then:
+      json.length() > 64 * 1024
+      1 * groups.create('Kwong Pastry Bakers', null, { Set<UUID> m -> m.size() == ids.size() && m.containsAll(ids) }) >> bakers()
+      response.status == 201
+    when:
+      def tooBig = resource.createGroup(body(json + (' ' * ScimGroupResource.MAX_GROUP_BODY_BYTES)), sc)
+    then:
+      0 * groups.create(*_)
+      tooBig.status == 413
+  }
+
   def "a group the server refuses is a SCIM error: #what"() {
     when:
       def response = resource.createGroup(body(request), sc)

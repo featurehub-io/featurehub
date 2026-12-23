@@ -669,6 +669,12 @@ open class GroupSqlApi @Inject constructor(
             // this is not allowed, tell the client layer
             throw GroupApi.CannotSetGroupManagerRoleOnAclGroup()
           }
+          // a directory group's members would become member managers that SCIM may not make
+          val organisationId = ScimMembership.organisationOf(group)
+          if (organisationId != null && QDbScimGroupMapping().group.id.eq(group.id).exists() &&
+            !ScimSwitches.stored(organisationId).second) {
+            throw GroupApi.GroupManagerRoleNeedsScimSwitch()
+          }
         }
         if (newRoles.size > 1) {
           throw GroupApi.CannotCombineGroupManagerRole()
@@ -737,13 +743,17 @@ open class GroupSqlApi @Inject constructor(
 
       // remove any superusers
       if (superuserChanges.removedSuperusers.isNotEmpty()) {
-        QDbGroupMember().group.id.eq(group.id).person.id.`in`(superuserChanges.removedSuperusers).delete()
+        val removing = QDbGroupMember().group.id.eq(group.id).person.id.`in`(superuserChanges.removedSuperusers)
+        // a directory group takes away only what it gave: never a membership an admin gave by hand
+        if (superuserChanges.fromDirectory) removing.manual.isFalse.delete() else removing.delete()
       }
 
       if (superuserChanges.addedSuperuserPersonIds.isNotEmpty()) {
         superuserChanges.addedSuperuserPersonIds.forEach { newSuperuserPersonId ->
           if (!QDbGroupMember().person.id.eq(newSuperuserPersonId).group.id.eq(group.id).exists()) {
-            DbGroupMember(DbGroupMemberKey(newSuperuserPersonId, group.id)).save()
+            val member = DbGroupMember(DbGroupMemberKey(newSuperuserPersonId, group.id))
+            member.isManual = !superuserChanges.fromDirectory
+            member.save()
           }
         }
       }

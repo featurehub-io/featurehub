@@ -49,6 +49,12 @@ class ScimGroupResource @Inject constructor(
   companion object {
     const val MAX_PATCH_OPERATIONS = ScimResource.MAX_PATCH_OPERATIONS
 
+    /**
+     * A group's members are listed in its body: room for [ScimGroupApi.MAX_MEMBERS_PER_CHANGE] of them, each with its
+     * display name and reference, where /Users' 64 KiB would turn away a PUT of about 1,200
+     */
+    const val MAX_GROUP_BODY_BYTES = ScimGroupApi.MAX_MEMBERS_PER_CHANGE * 200
+
     /** whether to include members: not when they are excluded, or when other attributes are asked for alone */
     @JvmStatic
     fun withMembers(attributes: String?, excludedAttributes: String?): Boolean {
@@ -122,7 +128,7 @@ class ScimGroupResource @Inject constructor(
   @POST
   @ScimEndpoint
   fun createGroup(body: InputStream?, @Context securityContext: SecurityContext): Response = scim {
-    val node = ScimSupport.read(body)
+    val node = ScimSupport.read(body, MAX_GROUP_BODY_BYTES)
     val group = groups.create(displayName(node), ScimResource.text(node, "externalId"),
       memberIds(ScimResource.field(node, "members")))
     tagged(Response.created(location(group)).entity(ScimSupport.json(toGroup(group))), group).build()
@@ -139,7 +145,7 @@ class ScimGroupResource @Inject constructor(
   ): Response = scim {
     val groupId = ScimSupport.uuid(id) ?: return@scim ScimSupport.notFound()
     val version = ScimResource.expectedVersion(ifMatch)
-    val node = ScimSupport.read(body)
+    val node = ScimSupport.read(body, MAX_GROUP_BODY_BYTES)
     val group = groups.replace(groupId, displayName(node), ScimResource.text(node, "externalId"),
       memberIds(ScimResource.field(node, "members")), version) ?: return@scim ScimSupport.notFound()
     tagged(Response.ok(ScimSupport.json(toGroup(group))), group).build()
@@ -160,7 +166,7 @@ class ScimGroupResource @Inject constructor(
   ): Response = scim {
     val groupId = ScimSupport.uuid(id) ?: return@scim ScimSupport.notFound()
     val version = ScimResource.expectedVersion(ifMatch)
-    val request = ScimSupport.read(body)
+    val request = ScimSupport.read(body, MAX_GROUP_BODY_BYTES)
 
     // only what the operations change: the rest is kept as the group has it when the change is made, so with no
     // If-Match, PATCHes of the same group (such as members added and removed) don't refuse each other

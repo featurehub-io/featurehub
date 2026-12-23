@@ -474,6 +474,45 @@ class ScimGroupSpec extends Base2Spec {
       check() == 'remove the 1 mapping to portfolio admin and group member manager groups first'
   }
 
+  def "a mapped group can only become a group member manager group while the portfolio admin switch is on"() {
+    given: "a directory group mapped to an ordinary portfolio group"
+      def bakers = groupSqlApi.createGroup(portfolio.id, new CreateGroup().name("bakers ${ranName()}"), superPerson)
+      def directory = groups.create('kwong pastry bakers', null, [] as Set)
+      groups.setMappings(directory.id, [bakers.id] as Set, superuser)
+      def unmapped = groupSqlApi.createGroup(portfolio.id, new CreateGroup().name("tofu ${ranName()}"), superPerson)
+      // committed, as the refusal rolls back the transaction it is made in
+      db.currentTransaction()?.commitAndContinue()
+    when: "a portfolio admin makes it a member manager group while the switch is off"
+      makeManagers(bakers.id)
+    then:
+      thrown(GroupApi.GroupManagerRoleNeedsScimSwitch)
+      !managers(bakers.id)
+    when: "a group no directory group is mapped to"
+      makeManagers(unmapped.id)
+    then:
+      managers(unmapped.id)
+    when: "the switch is on"
+      setSwitches(false, true)
+      makeManagers(bakers.id)
+    then:
+      managers(bakers.id)
+  }
+
+  void makeManagers(UUID groupId) {
+    groupSqlApi.updateGroup(groupId, new UpdateGroup().version(storedGroup(groupId).version)
+      .portfolioRoles([io.featurehub.mr.model.PortfolioGroupRoleType.GROUP_MEMBER_MANAGER] as Set),
+      null, false, false, superuser, Opts.empty())
+  }
+
+  boolean managers(UUID groupId) {
+    return storedGroup(groupId).portfolioRoles.contains(io.featurehub.mr.model.PortfolioGroupRoleType.GROUP_MEMBER_MANAGER)
+  }
+
+  @CompileStatic
+  static DbGroup storedGroup(UUID groupId) {
+    return new QDbGroup().id.eq(groupId).findOne()
+  }
+
   def "with its switch on, a directory group can make someone a superuser, which also puts them in every portfolio admin group"() {
     given:
       setSwitches(true, false)
@@ -493,6 +532,20 @@ class ScimGroupSpec extends Base2Spec {
     then:
       !inGroup(ling, superuserGroup.id)
       !inGroup(ling, portfolioAdmin.id)
+  }
+
+  def "a directory group that stops making someone a superuser leaves the portfolio admin groups an admin gave them"() {
+    given: "an admin made Orm a portfolio admin by hand, and a directory group then made them a superuser"
+      setSwitches(true, false)
+      def orm = person('orm')
+      groupSqlApi.addPersonsToGroup(portfolioAdmin.id, [orm], superuser, Opts.empty())
+      def directory = groups.create('omu superusers', null, [orm] as Set)
+      groups.setMappings(directory.id, [superuserGroup.id] as Set, superuser)
+    when: "they leave the directory group"
+      groups.patch(directory.id, 'omu superusers', null, new ScimMemberChanges([] as Set, [] as Set, [] as Set), null)
+    then: "they are no longer a superuser, but keep what the admin gave them"
+      !inGroup(orm, superuserGroup.id)
+      inGroup(orm, portfolioAdmin.id)
   }
 
   def "a portfolio admin group a directory group gives is kept when its member stops being a superuser by hand: #how"() {
