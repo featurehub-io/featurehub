@@ -27,6 +27,8 @@ object ScimErrors {
     val builder = Response.status(error.status).type(SCIM_JSON)
       .entity(JsonUtils.getObjectWriter().writeValueAsString(error))
     retryAfterSeconds?.let { builder.header(HttpHeaders.RETRY_AFTER, it) }
+    // how to authenticate, as RFC 6750 asks of a 401
+    if (error.status == 401) builder.header(HttpHeaders.WWW_AUTHENTICATE, "Bearer realm=\"scim\"")
     return builder.build()
   }
 }
