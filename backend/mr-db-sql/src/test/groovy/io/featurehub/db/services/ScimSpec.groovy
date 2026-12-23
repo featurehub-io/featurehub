@@ -12,7 +12,9 @@ import io.featurehub.db.api.ScimTokenApi
 import io.featurehub.db.api.ScimUserApi
 import io.featurehub.db.api.tokens.AccessTokenFormat
 import io.featurehub.db.api.tokens.AccessTokenKind
+import io.featurehub.db.model.DbGroup
 import io.featurehub.db.model.DbGroupMember
+import io.featurehub.db.model.DbOrganization
 import io.featurehub.db.model.DbGroupMemberKey
 import io.featurehub.db.model.DbLogin
 import io.featurehub.db.model.DbPerson
@@ -516,6 +518,69 @@ class ScimSpec extends Base2Spec {
       users.replace(ling.id, change(allowed, 'Lingling Kwong', 'ext-ling'), null)
     then:
       storedPerson(ling.id).externalId == 'ext-ling'
+  }
+
+  def "a superuser the identity provider deactivates is deactivated, keeping the address SCIM may not change"() {
+    given:
+      def ling = users.create(change("ling-${uniq()}@kwongpastry.example"))
+      groupSqlApi.systemAddPersonsToGroup(groupSqlApi.findOrganizationAdminGroup(org.id, Opts.empty()).id,
+        [ling.id], Opts.empty())
+    when: "the identity provider has a new address for them, and deactivates them with it, as a PUT of the whole user"
+      users.replace(ling.id, change("former-ling-${uniq()}@kwongpastry.example", 'Lingling Kwong', null, false), null)
+    then:
+      storedPerson(ling.id).whenArchived != null
+      storedPerson(ling.id).email == ling.email
+  }
+
+  def "an address in other capitals is the same address, so a superuser's can be given in lower case"() {
+    given:
+      def ling = users.create(change("ling-${uniq()}@kwongpastry.example"))
+      groupSqlApi.systemAddPersonsToGroup(groupSqlApi.findOrganizationAdminGroup(org.id, Opts.empty()).id,
+        [ling.id], Opts.empty())
+      def shouted = ling.email.toUpperCase()
+      setEmail(ling.id, shouted)
+    when:
+      users.replace(ling.id, change(ling.email, 'Lingling Kwong', 'ext-ling'), null)
+    then:
+      storedPerson(ling.id).email == ling.email
+      storedPerson(ling.id).externalId == 'ext-ling'
+  }
+
+  def "a superuser of another organisation keeps their address while that organisation doesn't allow SCIM to change it"() {
+    given: "Orm is a superuser of another organisation only"
+      def orm = users.create(change("orm-${uniq()}@kwongpastry.example"))
+      def other = superuserOfAnotherOrganisation(orm.id, dbSuperPerson)
+      setting(ScimConfig.cfg_allow_superuser_email, 'true')
+    when: "this organisation, which allows it, is asked to change their address"
+      users.replace(orm.id, change("ormkorn-${uniq()}@kwongpastry.example"), null)
+    then:
+      thrown(ScimUserApi.NotAllowedException)
+      storedPerson(orm.id).email == orm.email
+    when: "the other organisation allows it too"
+      def allowed = new DbSystemConfig(ScimConfig.cfg_allow_superuser_email, other, dbSuperPerson)
+      allowed.value = 'true'
+      db.save(allowed)
+      def moved = "ormkorn-${uniq()}@kwongpastry.example".toString()
+      users.replace(orm.id, change(moved), null)
+    then:
+      storedPerson(orm.id).email == moved
+  }
+
+  @CompileStatic
+  static void setEmail(UUID personId, String email) {
+    new QDbPerson().id.eq(personId).asUpdate().set("email", email).update()
+  }
+
+  /** another organisation, with [personId] in its superuser group: its id */
+  @CompileStatic
+  static UUID superuserOfAnotherOrganisation(UUID personId, DbPerson creator) {
+    def organisation = new DbOrganization.Builder().name("Omu & Co ${UUID.randomUUID()}").build()
+    organisation.save()
+    def admins = new DbGroup.Builder().name('Omu superusers').adminGroup(true).owningOrganization(organisation)
+      .whoCreated(creator).build()
+    admins.save()
+    new DbGroupMember(new DbGroupMemberKey(personId, admins.id)).save()
+    return organisation.id
   }
 
   def "the superuser email setting is checked when it is saved"() {

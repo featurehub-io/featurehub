@@ -51,26 +51,36 @@ open class ScimUserSqlApi @Inject constructor(
     const val MAX_NAME_LENGTH = 100
     const val MAX_EXTERNAL_ID_LENGTH = 200
 
-    /**
-     * A superuser signs in with their email address, so whoever changes it in the identity provider could take over
-     * their account: SCIM may only change it while the organisation allows that (scim.allow-superuser-email-change)
-     */
     /** read when it is asked for, as it only is for such a change: off until a superuser turns it on */
     @JvmStatic
     fun allowsSuperuserEmailChange(organisationId: UUID): Boolean =
       ScimConfig.storedEnabled(QDbSystemConfig().id.orgId.eq(organisationId)
         .id.key.eq(ScimConfig.cfg_allow_superuser_email).findOne()?.value)
 
+    /**
+     * Whether SCIM may change [personId]'s email address. A superuser signs in with it, so whoever changes it in the
+     * identity provider could take over their account: it may only change while every organisation they are a
+     * superuser of allows that (scim.allow-superuser-email-change). Every one, as a person (and so their address) may
+     * belong to more than one organisation, and the organisation changing it needn't be one they are a superuser of.
+     */
     @JvmStatic
-    fun checkSuperuserEmailChange(organisationId: UUID, personId: UUID) {
-      val superuser = QDbGroupMember().group.owningOrganization.id.eq(organisationId).group.owningPortfolio.isNull
-        .group.adminGroup.isTrue.group.whenArchived.isNull.person.id.eq(personId).exists()
-      if (superuser && !allowsSuperuserEmailChange(organisationId)) {
+    fun superuserEmailChangeAllowed(personId: UUID): Boolean =
+      QDbGroupMember().group.owningPortfolio.isNull.group.adminGroup.isTrue.group.whenArchived.isNull
+        .person.id.eq(personId).findList().mapNotNull { it.group.owningOrganization?.id }.toSet()
+        .all { allowsSuperuserEmailChange(it) }
+
+    @JvmStatic
+    fun checkSuperuserEmailChange(personId: UUID) {
+      if (!superuserEmailChangeAllowed(personId)) {
         log.warn("scim: refused to change the email address of superuser {}", personId)
         throw ScimUserApi.NotAllowedException("a superuser's userName can only be changed by SCIM when the " +
           "organisation allows it (${ScimConfig.cfg_allow_superuser_email})")
       }
     }
+
+    /** the same address, which a person may have been given in other capitals */
+    @JvmStatic
+    fun sameEmail(a: String?, b: String?): Boolean = a != null && b != null && a.equals(b, ignoreCase = true)
 
     /** the emails service accounts are given, which no person may have */
     val serviceAccountSuffixes = listOf("@admin.sa.featurehub.io", "@sdk.sa.featurehub.io")
@@ -224,9 +234,19 @@ open class ScimUserSqlApi @Inject constructor(
       throw ScimUserApi.VersionMismatchException()
     }
 
-    if (change.email != person.email) {
-      checkSuperuserEmailChange(conversions.organizationId(), id)
-      if (QDbPerson().email.eq(change.email).id.ne(id).exists()) {
+    // a superuser's address that SCIM may not change stays as it is when the request deactivates them: refusing it
+    // would leave them active, as an identity provider deactivates with the whole user, address and all
+    val email = if (change.email == person.email || sameEmail(change.email, person.email) ||
+      superuserEmailChangeAllowed(id)) change.email else if (!change.active) {
+      log.warn("scim: deactivating superuser {} without changing their email address, which SCIM may not change", id)
+      person.email
+    } else {
+      checkSuperuserEmailChange(id)
+      change.email
+    }
+
+    if (email != person.email) {
+      if (QDbPerson().email.eq(email).id.ne(id).exists()) {
         throw ScimUserApi.ConflictException("a person with this userName already exists")
       }
     }
@@ -237,7 +257,7 @@ open class ScimUserSqlApi @Inject constructor(
       checkSeatCap()
     }
 
-    person.email = change.email
+    person.email = email
     person.name = change.name ?: person.name
     person.externalId = change.externalId
 
