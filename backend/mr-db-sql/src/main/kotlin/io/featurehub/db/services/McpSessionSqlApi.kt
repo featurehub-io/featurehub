@@ -251,12 +251,6 @@ open class McpSessionSqlApi @Inject constructor(
   }
 
   /**
-   * Inserts the session made by [make] with the person's row locked, then the organisation's (the order a token's
-   * create takes them in). A password reset or archive holds the person's lock while it ends their sessions, so a
-   * session made from a login before the reset either is ended by it or is refused here. The epochs are read under the
-   * same locks, so a revocation by epoch either sees this session or this session has the new epoch.
-   */
-  /**
    * Rotates the session's tokens with [rotation], and remembers the refresh token it replaces as [retired], together:
    * a rotation committed without its retired token would leave the client without the new pair and the old token
    * unrecognised once it is no longer the previous one.
@@ -271,6 +265,12 @@ open class McpSessionSqlApi @Inject constructor(
     return true
   }
 
+  /**
+   * Inserts the session made by [make] with the person's row locked, then the organisation's (the order a token's
+   * create takes them in). A password reset or archive holds the person's lock while it ends their sessions, so a
+   * session made from a login before the reset either is ended by it or is refused here. The epochs are read under the
+   * same locks, so a revocation by epoch either sees this session or this session has the new epoch.
+   */
   @Transactional
   protected open fun insertLocked(
     personId: UUID, organisationId: UUID, make: (DbPerson, Long, Instant) -> DbMcpSession
