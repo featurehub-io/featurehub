@@ -39,9 +39,10 @@ test.beforeAll(async ({ baseURL }) => {
   person = await mr.createPerson(`Lingling Kwong ${suffix}`, [admins.id]);
   asPerson = await MrApi.connectAs(baseURL!, person);
 
-  // a token of their own that expires in five days
+  // a token of their own that expires a little over seven days from now: a warning is only written for a token whose
+  // whole life was longer than the threshold it has reached, so it gets the seven-day one within a few minutes
   const own = await asPerson.send('POST', '/person/self/access-tokens',
-    { name: personToken, scopes: ['read'], expiresAt: inDays(5) });
+    { name: personToken, scopes: ['read'], expiresAt: inDays(7 + 2 / (24 * 60)) });
   expect(own.status(), await own.text()).toBe(201);
 
   // wait for the server's scheduled run to write the notifications

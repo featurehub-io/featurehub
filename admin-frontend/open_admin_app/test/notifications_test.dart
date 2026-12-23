@@ -537,6 +537,20 @@ void main() {
       expect(find.text('You have no notifications.'), findsOneWidget);
     });
 
+    testWidgets("closing the list before it has loaded doesn't mark as read what the reader never saw", (tester) async {
+      final api = _Api()..all = [_notification('unseen')];
+      final bloc = NotificationsBloc(_Client(), api: api);
+      addTearDown(bloc.dispose);
+      api.holdList = Completer<void>();
+      final slow = api.holdList!;
+      await _pumpOnce(tester, NotificationsDialog(bloc: bloc));
+      await tester.pumpWidget(const SizedBox());
+      slow.complete();
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(api.readsStarted, 0);
+    });
+
     testWidgets('an empty list says so', (tester) async {
       final api = _Api();
       final bloc = NotificationsBloc(_Client(), api: api);

@@ -91,7 +91,10 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
     super.initState();
     widget.bloc.load().whenComplete(() {
       if (mounted) setState(() => _loaded = true);
-    }).then(widget.bloc.markAllRead).catchError((_) {});
+    }).then((shown) async {
+      // only what the reader has had the list open to see: one closed while it loaded is left unread
+      if (mounted) await widget.bloc.markAllRead(shown);
+    }).catchError((_) {});
   }
 
   @override
