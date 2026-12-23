@@ -439,6 +439,10 @@ class McpSessionSpec extends Base2Spec {
       def ling = person('Ling')
       groupWith(portfolio(), ling)
       def first = api.create(connect(ling))
+      // the test's transaction is committed and ended, so the refresh below runs in a transaction of its own: on
+      // PostgreSQL a failed statement leaves its transaction unusable, and the schema change and its undoing must
+      // not be rolled back with it
+      DB.currentTransaction().commit()
     when: "remembering the retired refresh token fails"
       DB.sqlUpdate('ALTER TABLE fh_mcp_retired_refresh RENAME TO fh_mcp_retired_refresh_away').execute()
       api.refresh(first.refreshToken)
@@ -603,33 +607,6 @@ class McpSessionSpec extends Base2Spec {
       removeOrganisation(elsewhere.sessionId, other.id)
   }
 
-  static class ServingOneOrganisation extends McpSessionSqlApi {
-    ServingOneOrganisation(Conversions conversions) { super(conversions) }
-
-    McpSessionCheck checkFor(String token, String ip, UUID organisationId) { check(token, ip, organisationId) }
-  }
-
-  def "a session checked for another organisation is unknown there, and its use isn't recorded"() {
-    given:
-      access('EVERYONE')
-      def ling = person('Ling')
-      groupWith(portfolio(), ling)
-      def lings = api.create(connect(ling))
-      def serving = new ServingOneOrganisation(convertUtils)
-      serving.clock = clock
-      serving.policyCacheSeconds = 0
-    when:
-      def elsewhere = serving.checkFor(lings.accessToken, '10.1.1.1', UUID.randomUUID())
-    then:
-      elsewhere == McpSessionCheck.Unknown.INSTANCE
-      stored(lings.sessionId).whenLastUsed == null
-    when:
-      def here = serving.checkFor(lings.accessToken, '10.1.1.2', org.id)
-    then:
-      here instanceof McpSessionCheck.Active
-      stored(lings.sessionId).lastUsedIp == '10.1.1.2'
-  }
-
   @CompileStatic
   static DbOrganization otherOrganisation() {
     def other = new DbOrganization.Builder().name('always wonder').build()
@@ -672,6 +649,50 @@ class McpSessionSpec extends Base2Spec {
     then:
       api.scopeCeiling(ling.id, org.id, api.policy(org.id)) == null
       api.accessGroups(org.id).isEmpty()
+  }
+
+  def "two replacements of the access groups at once end with one of them, never both"() {
+    given:
+      def first = groupWith(portfolio(), person('Ling'))
+      def second = groupWith(portfolio(), person('Orm'))
+      commit()
+      Throwable failed = null
+    when: "one replacement has written its group but not committed when another starts"
+      api.replaceAccessGroups(org.id, [new McpAccessGroup(first.id, 'full')], superuser)
+      def other = Thread.start {
+        try {
+          api.replaceAccessGroups(org.id, [new McpAccessGroup(second.id, 'read')], superuser)
+        } catch (Throwable e) {
+          failed = e
+        }
+      }
+      other.join(500)
+      commit()
+      other.join(5000)
+    then: "the later one replaced the first, as it would one after the other"
+      failed == null
+      api.accessGroups(org.id)*.groupId == [second.id]
+    cleanup:
+      clearAccessGroups(org.id)
+      commit()
+  }
+
+  def "a session checked for another organisation is unknown, and its use isn't recorded"() {
+    given:
+      access('EVERYONE')
+      def ling = person('Ling')
+      groupWith(portfolio(), ling)
+      def lings = api.create(connect(ling))
+    when:
+      def elsewhere = api.check(lings.accessToken, '10.1.1.3', UUID.randomUUID())
+    then:
+      elsewhere == McpSessionCheck.Unknown.INSTANCE
+      stored(lings.sessionId).whenLastUsed == null
+    when:
+      def here = api.check(lings.accessToken, '10.1.1.4', org.id)
+    then:
+      here instanceof McpSessionCheck.Active
+      stored(lings.sessionId).lastUsedIp == '10.1.1.4'
   }
 
   def "ended sessions are deleted once they are old enough"() {

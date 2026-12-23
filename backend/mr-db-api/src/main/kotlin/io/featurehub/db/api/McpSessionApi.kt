@@ -222,6 +222,12 @@ interface McpSessionApi {
   fun check(accessToken: String, ipAddress: String?): McpSessionCheck
 
   /**
+   * As [check], for a server that only accepts sessions of `organisationId` (any, when it is null): another
+   * organisation's session is unknown, and its use isn't recorded.
+   */
+  fun check(accessToken: String, ipAddress: String?, organisationId: UUID?): McpSessionCheck
+
+  /**
    * New tokens for a refresh token, with the same checks as [check]. The old refresh token is single use: presented
    * again within a few seconds it lost a race and changes nothing; after that, it was copied, so the session is
    * revoked. The old access token still works for a minute, for calls already on their way.

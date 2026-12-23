@@ -6,6 +6,8 @@ import jakarta.ws.rs.core.SecurityContext;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.UUID;
+
 public interface AuthenticationRepository {
   SessionToken get(String sessionToken);
   String put(Person person);
@@ -35,5 +37,15 @@ public interface AuthenticationRepository {
    */
   default @NotNull McpSessionCheck checkMcpSession(@NotNull String token, @Nullable String ipAddress) {
     return McpSessionCheck.Unknown.INSTANCE;
+  }
+
+  /**
+   * As checkMcpSession, for a request that only accepts a session of organisationId (any, when it is null): another
+   * organisation's session should be unknown, and its use not recorded. Unless overridden, the organisation is checked
+   * by the caller once the session is found.
+   */
+  default @NotNull McpSessionCheck checkMcpSession(@NotNull String token, @Nullable String ipAddress,
+                                                  @Nullable UUID organisationId) {
+    return checkMcpSession(token, ipAddress);
   }
 }

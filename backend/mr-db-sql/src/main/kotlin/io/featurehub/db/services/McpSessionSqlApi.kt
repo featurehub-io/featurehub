@@ -331,11 +331,7 @@ open class McpSessionSqlApi @Inject constructor(
 
   override fun check(accessToken: String, ipAddress: String?): McpSessionCheck = check(accessToken, ipAddress, null)
 
-  /**
-   * As check, for a server that only accepts sessions of `organisationId`: another organisation's session is unknown,
-   * and its use isn't recorded.
-   */
-  protected fun check(accessToken: String, ipAddress: String?, organisationId: UUID?): McpSessionCheck {
+  override fun check(accessToken: String, ipAddress: String?, organisationId: UUID?): McpSessionCheck {
     if (!AccessTokenFormat.isWellFormed(accessToken, AccessTokenKind.MCP)) return McpSessionCheck.Unknown
 
     val now = clock.instant()
@@ -584,6 +580,9 @@ open class McpSessionSqlApi @Inject constructor(
 
   @Transactional
   protected open fun replace(organisationId: UUID, wanted: Map<UUID, String>, changedBy: UUID) {
+    // the organisation first, held to the end: two replacements at once would otherwise both find what was there
+    // before either, and leave the groups of both
+    QDbOrganization().id.eq(organisationId).forUpdate().findOne()
     val existing = QDbMcpAccessGroup().organization.id.eq(organisationId).findList()
 
     existing.filter { it.group.id !in wanted }.forEach { it.delete() }
