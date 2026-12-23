@@ -17,7 +17,7 @@ import java.util.UUID;
  */
 @Entity
 @Table(name = "fh_mcp_retired_refresh")
-@Index(name = "idx_mcp_retired_refresh_session", columnNames = {"session_id"})
+@Index(name = "idx_mcp_retired_session", columnNames = {"session_id"})
 public class DbMcpRetiredRefresh extends Model {
   /** the token's hash */
   @Id

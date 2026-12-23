@@ -133,4 +133,4 @@ create index idx_mcp_session_prev_access on fh_mcp_session (previous_access_hash
 create index idx_mcp_session_prev_refresh on fh_mcp_session (previous_refresh_hash);
 create index idx_mcp_session_person on fh_mcp_session (fk_person,hard_expires_at);
 create index idx_mcp_session_expires on fh_mcp_session (hard_expires_at);
-create index idx_mcp_retired_refresh_session on fh_mcp_retired_refresh (session_id);
+create index idx_mcp_retired_session on fh_mcp_retired_refresh (session_id);
