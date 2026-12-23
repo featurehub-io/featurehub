@@ -1,6 +1,7 @@
 package io.featurehub.db.model;
 
 import io.ebean.Model;
+import io.ebean.annotation.Index;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -16,6 +17,7 @@ import java.util.UUID;
  */
 @Entity
 @Table(name = "fh_mcp_retired_refresh")
+@Index(name = "idx_mcp_retired_refresh_session", columnNames = {"session_id"})
 public class DbMcpRetiredRefresh extends Model {
   /** the token's hash */
   @Id

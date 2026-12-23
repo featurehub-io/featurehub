@@ -134,9 +134,10 @@ class FeatureHubMcpTools @Inject constructor(
     override val title: String,
     override val description: String,
     override val scope: String,
+    /** stated apart from [scope], so the registry's check that they agree compares two declarations, not one */
+    override val readOnly: Boolean,
     override val inputSchema: Map<String, Any>,
   ) : McpTool {
-    override val readOnly: Boolean get() = scope == McpScopes.READ
 
     override fun call(context: McpRequestContext, arguments: JsonNode): McpToolResult = run(context, McpArguments(arguments))
 
@@ -149,7 +150,7 @@ class FeatureHubMcpTools @Inject constructor(
     mapOf("items" to items.take(limit).map(out), "total" to items.size, "truncated" to (items.size > limit))
 
   private val listPortfolios = object : Tool("list_portfolios", "List portfolios",
-    "The portfolios you can see. A portfolio holds applications.", McpScopes.READ,
+    "The portfolios you can see. A portfolio holds applications.", McpScopes.READ, readOnly = true,
     schema(mapOf("filter" to text("only names containing this"), "limit" to integer("most to return", 1, MAX_LIST)))) {
     override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
       val holder = PortfolioServiceDelegate.FindPortfoliosHolder().apply { filter = args.optionalString("filter") }
@@ -161,7 +162,7 @@ class FeatureHubMcpTools @Inject constructor(
 
   private val listApplications = object : Tool("list_applications", "List applications",
     "The applications in a portfolio that you can see. An application holds features and environments.",
-    McpScopes.READ,
+    McpScopes.READ, readOnly = true,
     schema(mapOf("portfolioId" to id("the portfolio"), "filter" to text("only names containing this"),
       "limit" to integer("most to return", 1, MAX_LIST)), listOf("portfolioId"))) {
     override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
@@ -172,7 +173,7 @@ class FeatureHubMcpTools @Inject constructor(
   }
 
   private val listEnvironments = object : Tool("list_environments", "List environments",
-    "The environments of an application, in order, and which are marked production.", McpScopes.READ,
+    "The environments of an application, in order, and which are marked production.", McpScopes.READ, readOnly = true,
     schema(mapOf("applicationId" to id("the application")), listOf("applicationId"))) {
     override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
       val found = environments.findEnvironments(args.uuid("applicationId"),
@@ -184,7 +185,7 @@ class FeatureHubMcpTools @Inject constructor(
   private val myPermissions = object : Tool("get_my_permissions", "What can I do here?",
     "What you may do in an application and each of its environments, so you can say up front what isn't allowed. " +
       "This connection may also be limited to reading, and writes to production environments may be refused.",
-    McpScopes.READ,
+    McpScopes.READ, readOnly = true,
     schema(mapOf("applicationId" to id("the application")), listOf("applicationId"))) {
     override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
       val perms = applications.applicationPermissions(args.uuid("applicationId"), context.securityContext)
@@ -202,7 +203,7 @@ class FeatureHubMcpTools @Inject constructor(
   }
 
   private val listFeatures = object : Tool("list_features", "List features",
-    "The features of an application: key, name, type and description, without values.", McpScopes.READ,
+    "The features of an application: key, name, type and description, without values.", McpScopes.READ, readOnly = true,
     schema(mapOf("applicationId" to id("the application"), "filter" to text("only keys or names containing this"),
       "limit" to integer("most to return", 1, MAX_LIST)), listOf("applicationId"))) {
     override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
@@ -216,7 +217,7 @@ class FeatureHubMcpTools @Inject constructor(
   }
 
   private val getFeature = object : Tool("get_feature", "Get a feature everywhere",
-    "A feature and its value in every environment of its application that you can see.", McpScopes.READ,
+    "A feature and its value in every environment of its application that you can see.", McpScopes.READ, readOnly = true,
     schema(mapOf("applicationId" to id("the application"), "key" to featureKey), listOf("applicationId", "key"))) {
     override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
       val appId = args.uuid("applicationId")
@@ -239,7 +240,7 @@ class FeatureHubMcpTools @Inject constructor(
 
   private val getFeatureValue = object : Tool("get_feature_value", "Get a feature's value",
     "A feature's value in one environment, with its strategies and the version to pass when changing it.",
-    McpScopes.READ,
+    McpScopes.READ, readOnly = true,
     schema(mapOf("environmentId" to id("the environment"), "key" to featureKey), listOf("environmentId", "key"))) {
     override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
       val envId = args.uuid("environmentId")
@@ -255,7 +256,7 @@ class FeatureHubMcpTools @Inject constructor(
   }
 
   private val featureHistory = object : Tool("get_feature_history", "Get a feature's history",
-    "Who changed a feature's value, when and to what, newest first.", McpScopes.READ,
+    "Who changed a feature's value, when and to what, newest first.", McpScopes.READ, readOnly = true,
     schema(mapOf("applicationId" to id("the application"), "key" to featureKey,
       "environmentId" to id("only this environment"), "limit" to integer("most changes to return", 1, 100)),
       listOf("applicationId", "key"))) {
@@ -345,7 +346,7 @@ class FeatureHubMcpTools @Inject constructor(
       "value has changed since, nothing is changed and the current state is returned, so read it, check with the " +
       "person, and try again. Strategies are left as they are. Locked values can't be changed, and production " +
       "environments may be refused.",
-    McpScopes.FULL,
+    McpScopes.FULL, readOnly = false,
     schema(mapOf(
       "environmentId" to id("the environment"),
       "key" to featureKey,
@@ -395,7 +396,7 @@ class FeatureHubMcpTools @Inject constructor(
   }
 
   private val createFeature = object : Tool("create_feature", "Create a feature",
-    "Create a feature in an application. It starts with no value in any environment.", McpScopes.FULL,
+    "Create a feature in an application. It starts with no value in any environment.", McpScopes.FULL, readOnly = false,
     schema(mapOf(
       "applicationId" to id("the application"),
       "key" to text("the key SDKs will use: letters, digits and _"),
@@ -427,7 +428,7 @@ class FeatureHubMcpTools @Inject constructor(
   private val updateFeatureDetails = object : Tool("update_feature_details", "Rename or describe a feature",
     "Change a feature's name or description (not its key or type). Pass the version list_features or get_feature " +
       "returned: if it has changed since, nothing is changed.",
-    McpScopes.FULL,
+    McpScopes.FULL, readOnly = false,
     schema(mapOf(
       "applicationId" to id("the application"),
       "key" to featureKey,
