@@ -38,8 +38,11 @@ A change takes up to 30 seconds to reach every server.
 
 == Creating a SCIM token
 
-Your identity provider calls FeatureHub with a SCIM token, which only works for SCIM and can do nothing else. Only a
-superuser can create or revoke one, and only when signed in: a personal access token can't create or revoke one.
+Your identity provider calls FeatureHub with a SCIM token, which only works for SCIM. Through SCIM, though, it can
+deactivate, delete and change the email address of anyone in FeatureHub, superusers included, and someone who can
+change a person's email address can often sign in as them through single sign-on. Treat a SCIM token like a superuser's
+credential: keep it only in your identity provider, and revoke it if it may have been seen. Only a superuser can
+create or revoke one, and only when signed in: a personal access token can't create or revoke one.
 
 * `GET /mr-api/scim/config` shows whether SCIM is on, the address to give your identity provider, the seat cap, how
   many seats are in use, and the tokens (their names, hints, expiry and last use, never the tokens themselves).
@@ -70,9 +73,10 @@ Map these attributes:
 address in `emails` that differs from it is ignored, so map the address people sign in with to `userName`.
 
 |`displayName`, or `name.formatted`, or `name.givenName` and `name.familyName`
-|The person's name, in that order of preference. FeatureHub keeps the name whole, so an update that changes only
-`name.givenName` or only `name.familyName` leaves the name as it is (the rest of the update still applies). Map the
-full name to `displayName` if your identity provider sends name parts on their own.
+|The person's name, in that order of preference. FeatureHub keeps the name whole, so a PATCH that changes only
+`name.givenName` or only `name.familyName` leaves the name as it is (the rest of the PATCH still applies). A PUT
+replaces the whole person, so one with only a given name makes that the name. Map the full name to `displayName` if
+your identity provider sends name parts on their own.
 
 |`externalId`
 |Your identity provider's id for the person. No two people may have the same one.

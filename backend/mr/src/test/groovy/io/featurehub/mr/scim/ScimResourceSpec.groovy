@@ -10,9 +10,14 @@ import io.featurehub.db.api.ScimTokenApi
 import io.featurehub.db.api.ScimUserApi
 import jakarta.ws.rs.core.Response
 import jakarta.ws.rs.core.SecurityContext
+import org.glassfish.jersey.grizzly2.httpserver.GrizzlyHttpServerFactory
+import org.glassfish.jersey.server.ResourceConfig
 import spock.lang.Specification
 import spock.lang.Unroll
 
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
 import java.nio.charset.StandardCharsets
 import java.time.Instant
 
@@ -99,11 +104,39 @@ class ScimResourceSpec extends Specification {
       list.itemsPerPage == 1
       list.Resources.size() == 1
     where:
-      startIndex | count   || expectedStart | expectedCount
-      null       | null    || 1             | 100
-      0          | 1000000 || 1             | 100
-      5          | -3      || 5             | 0
-      2          | 10      || 2             | 10
+      startIndex | count     || expectedStart | expectedCount
+      null       | null      || 1             | 100
+      '0'        | '1000000' || 1             | 100
+      '5'        | '-3'      || 5             | 0
+      '2'        | ' 10 '    || 2             | 10
+      ''         | ''        || 1             | 100
+  }
+
+  @Unroll
+  def "a paging number that isn't one is a SCIM 400, not the 404 JAX-RS gives a parameter it can't convert: #query"() {
+    given: "the resource as Jersey serves it, so the query is converted as it is for an identity provider"
+      def server = GrizzlyHttpServerFactory.createHttpServer(URI.create("http://127.0.0.1:0/"),
+        new ResourceConfig().register(resource))
+    when:
+      def response = HttpClient.newHttpClient().send(
+        HttpRequest.newBuilder(URI.create("http://127.0.0.1:${server.listeners[0].port}/scim/v2/Users?$query")).GET().build(),
+        HttpResponse.BodyHandlers.ofString())
+    then:
+      response.statusCode() == 400
+      response.body().contains('urn:ietf:params:scim:api:messages:2.0:Error')
+      response.body().contains('invalidValue')
+      0 * users.find(*_)
+    cleanup:
+      server?.shutdownNow()
+    where:
+      query << ['count=abc', 'startIndex=1.5', 'count=12abc']
+  }
+
+  def "a paging number too large for an Int is the largest one"() {
+    when:
+      resource.findUsers(null, '99999999999', '-99999999999', sc)
+    then:
+      1 * users.find(_, Integer.MAX_VALUE, 0) >> new ScimPeople(0, [])
   }
 
   @Unroll
@@ -321,6 +354,26 @@ class ScimResourceSpec extends Specification {
       resource.patchUser(person.id.toString(), null, body(patch), sc)
     then:
       2 * users.replace(person.id, { it.name == 'Ling Kwong' }, 3L) >> renamed
+  }
+
+  @Unroll
+  def "a blank name value doesn't make a lone part of the name whole: #operations"() {
+    given:
+      def person = ling()
+      users.get(person.id) >> person
+    when:
+      resource.patchUser(person.id.toString(), null, body("""{
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        "Operations": ${operations}
+      }"""), sc)
+    then:
+      1 * users.replace(person.id, { it.name == 'Lingling Kwong' }, 3L) >> person
+    where:
+      operations << [
+        '[{"op": "replace", "path": "name", "value": {"givenName": "Jane", "formatted": ""}}]',
+        '[{"op": "replace", "value": {"displayName": " ", "name.givenName": "Orm"}}]',
+        '[{"op": "replace", "path": "name", "value": {"givenName": "Orm", "familyName": ""}}]',
+      ]
   }
 
   @Unroll
