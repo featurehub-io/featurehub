@@ -2,6 +2,7 @@ package io.featurehub.db.services
 
 import io.ebean.DuplicateKeyException
 import io.ebean.ExpressionList
+import io.ebean.Query
 import io.ebean.annotation.Transactional
 import io.ebean.annotation.TxType
 import io.featurehub.db.api.ScimAttribute
@@ -124,10 +125,14 @@ open class ScimUserSqlApi @Inject constructor(
   }
 
   override fun find(query: ScimQuery?, startIndex: Int, count: Int): ScimPeople {
-    val q = scimPeople().query()
-    query?.let { apply(it, q.where()) }
-
-    val total = q.findCount()
+    // userName is looked up as SCIM keeps it, lower case, which the email index finds. Only if that finds no one is it
+    // looked up again without case, for an address an admin typed in capitals: a search the index can't help
+    var q = people(query, exactEmail = true)
+    var total = q.findCount()
+    if (total == 0 && query != null && namesUserName(query)) {
+      q = people(query, exactEmail = false)
+      total = q.findCount()
+    }
     if (count <= 0 || startIndex > total) return ScimPeople(total, listOf())
 
     val people = q.orderBy("whenCreated asc, id asc")
@@ -137,22 +142,35 @@ open class ScimUserSqlApi @Inject constructor(
     return ScimPeople(total, people.map { toScim(it) })
   }
 
-  private fun apply(query: ScimQuery, where: ExpressionList<DbPerson>) {
+  private fun people(query: ScimQuery?, exactEmail: Boolean): Query<DbPerson> {
+    val q = scimPeople().query()
+    query?.let { apply(it, q.where(), exactEmail) }
+    return q
+  }
+
+  private fun namesUserName(query: ScimQuery): Boolean = when (query) {
+    is ScimQuery.Eq -> query.attribute == ScimAttribute.USER_NAME
+    is ScimQuery.And -> query.parts.any { namesUserName(it) }
+    is ScimQuery.Or -> query.parts.any { namesUserName(it) }
+  }
+
+  private fun apply(query: ScimQuery, where: ExpressionList<DbPerson>, exactEmail: Boolean) {
     when (query) {
       is ScimQuery.Eq -> when (query.attribute) {
-        // userName is compared without case: SCIM keeps emails lower case, but an admin may have typed one in capitals
-        ScimAttribute.USER_NAME -> where.ieq("email", query.value.trim())
+        // SCIM keeps emails lower case, but an admin may have typed one in capitals
+        ScimAttribute.USER_NAME -> if (exactEmail) where.eq("email", query.value.trim().lowercase())
+          else where.ieq("email", query.value.trim())
         ScimAttribute.EXTERNAL_ID -> where.eq("externalId", query.value)
         ScimAttribute.DISPLAY_NAME -> where.ieq("name", query.value)
       }
       is ScimQuery.And -> {
         val and = where.and()
-        query.parts.forEach { apply(it, and) }
+        query.parts.forEach { apply(it, and, exactEmail) }
         and.endAnd()
       }
       is ScimQuery.Or -> {
         val or = where.or()
-        query.parts.forEach { apply(it, or) }
+        query.parts.forEach { apply(it, or, exactEmail) }
         or.endOr()
       }
     }
@@ -179,7 +197,13 @@ open class ScimUserSqlApi @Inject constructor(
     ScimUserApi.VersionMismatchException::class])
   protected open fun createLocked(change: ScimPersonChange): ScimPerson {
     // without case, as an admin may have typed the address in capitals: it is still the same person
-    val matching = QDbPerson().email.ieq(change.email).forUpdate().findList()
+    val matching = QDbPerson().email.eq(change.email).forUpdate().findList().ifEmpty {
+      // an address an admin typed in capitals. Looked for without a lock, as a search the email index can't help would
+      // lock every row it reads on some databases, then whoever it finds is locked by id and checked again
+      val ids = QDbPerson().select(QDbPerson.Alias.id).email.ieq(change.email).findList().map { it.id }
+      if (ids.isEmpty()) listOf() else QDbPerson().id.`in`(ids).forUpdate().findList()
+        .filter { it.email.equals(change.email, ignoreCase = true) }
+    }
     if (matching.size > 1 || matching.any { it.personType != PersonType.PERSON || it.whenArchived == null }) {
       throw ScimUserApi.ConflictException("a person with this userName already exists")
     }
@@ -242,7 +266,8 @@ open class ScimUserSqlApi @Inject constructor(
     }
 
     if (email != person.email) {
-      if (QDbPerson().email.ieq(email).id.ne(id).exists()) {
+      // the index first; without case (no lock, and only when the address changes) for one typed in capitals
+      if (QDbPerson().email.eq(email).id.ne(id).exists() || QDbPerson().email.ieq(email).id.ne(id).exists()) {
         throw ScimUserApi.ConflictException("a person with this userName already exists")
       }
     }

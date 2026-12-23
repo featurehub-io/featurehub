@@ -574,6 +574,8 @@ class ScimSpec extends Base2Spec {
       def orm = users.create(change("orm-${uniq()}@kwongpastry.example")).id
     expect: "the identity provider finds them by its own lower case address"
       users.find(new ScimQuery.Eq(ScimAttribute.USER_NAME, email), 1, 10).people*.id == [ling]
+      users.find(new ScimQuery.And([new ScimQuery.Eq(ScimAttribute.USER_NAME, email),
+        new ScimQuery.Eq(ScimAttribute.DISPLAY_NAME, 'lingling kwong')]), 1, 10).people*.id == [ling]
     when: "it creates them anyway"
       users.create(change(email))
     then:
