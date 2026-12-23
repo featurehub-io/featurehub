@@ -700,8 +700,11 @@ class TokenAuthenticatorSpec extends Specification {
     given:
       scimApi.isEnabled() >> true
       scimApi.findActive(scimToken, null) >> null
-    expect:
-      status(authenticator.authenticate(scimToken, findUsers, 'GET', null, true)) == 401
+    when:
+      def decision = authenticator.authenticate(scimToken, findUsers, 'GET', null, true)
+    then: "saying how to authenticate, as RFC 6750 asks"
+      status(decision) == 401
+      (decision as TokenDecision.Rejected).response.getHeaderString('WWW-Authenticate') == 'Bearer realm="scim"'
   }
 
   def "a SCIM token is refused by every other endpoint, without being looked up"() {

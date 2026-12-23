@@ -97,13 +97,20 @@ your identity provider sends name parts on their own.
 == What each change does
 
 * *Creating* someone adds them to FeatureHub with no password: they sign in through your identity provider. If
-  someone with that email was deactivated before, they are activated again instead.
+  someone with that email (in any capitals) was deactivated before, they are activated again instead, with no password
+  and no invitation link that still works.
 * *Deactivating* someone (`active: false`) stops them signing in at once, ends their sessions and revokes their
   personal access tokens. Their groups are kept, so activating them again gives back what they had (but not their
   old tokens).
 * *Deleting* someone deactivates them and also takes them out of every group. FeatureHub keeps a record of everyone
   who has changed anything, so they stay in FeatureHub as inactive: SCIM still finds them, with `active: false`, and
   creating them again activates them.
+
+SCIM can deactivate or delete any superuser, even the last active one. If that happens by mistake, activating a
+deactivated superuser again (from your identity provider, or with a SCIM `PATCH` setting `active` to `true`) gives them
+back their groups, superuser group included. A deleted superuser comes back without their groups, so someone with
+access to FeatureHub's database has to put a person back in the superuser group. Keep a superuser that your identity
+provider doesn't manage if you want to avoid that.
 
 SCIM never sees or changes service accounts, and no one can be given a service account's email address.
 

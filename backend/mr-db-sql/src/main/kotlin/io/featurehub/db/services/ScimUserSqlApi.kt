@@ -142,8 +142,8 @@ open class ScimUserSqlApi @Inject constructor(
   private fun apply(query: ScimQuery, where: ExpressionList<DbPerson>) {
     when (query) {
       is ScimQuery.Eq -> when (query.attribute) {
-        // emails are kept lower case, and userName is compared without case
-        ScimAttribute.USER_NAME -> where.eq("email", query.value.trim().lowercase())
+        // userName is compared without case: SCIM keeps emails lower case, but an admin may have typed one in capitals
+        ScimAttribute.USER_NAME -> where.ieq("email", query.value.trim())
         ScimAttribute.EXTERNAL_ID -> where.eq("externalId", query.value)
         ScimAttribute.DISPLAY_NAME -> where.ieq("name", query.value)
       }
@@ -180,10 +180,12 @@ open class ScimUserSqlApi @Inject constructor(
   @Transactional(noRollbackFor = [ScimUserApi.ConflictException::class, ScimUserApi.SeatCapException::class,
     ScimUserApi.VersionMismatchException::class])
   protected open fun createLocked(change: ScimPersonChange): ScimPerson {
-    val existing = QDbPerson().email.eq(change.email).forUpdate().findOne()
-    if (existing != null && (existing.personType != PersonType.PERSON || existing.whenArchived == null)) {
+    // without case, as an admin may have typed the address in capitals: it is still the same person
+    val matching = QDbPerson().email.ieq(change.email).forUpdate().findList()
+    if (matching.size > 1 || matching.any { it.personType != PersonType.PERSON || it.whenArchived == null }) {
       throw ScimUserApi.ConflictException("a person with this userName already exists")
     }
+    val existing = matching.firstOrNull()
 
     checkExternalIdFree(change.externalId, existing?.id)
 
@@ -196,15 +198,11 @@ open class ScimUserSqlApi @Inject constructor(
       email = change.email
       personType = PersonType.PERSON
     }
+    person.email = change.email
     person.name = change.name ?: person.name ?: change.email
     person.externalId = change.externalId
     person.whenArchived = if (change.active) null else (person.whenArchived ?: LocalDateTime.now())
-    if (existing != null && change.active) {
-      // someone deleted, perhaps for cause, comes back with no password, as a new person would: an old local password
-      // must not let them in, so it goes. They sign in with SSO, or an admin gives them a new password
-      person.password = null
-      person.isPasswordRequiresReset = true
-    }
+    if (existing != null && change.active) forgetCredentials(person)
     person.save()
 
     log.info("scim: {} person {} ({})", if (existing == null) "created" else "activated again", person.id,
@@ -246,7 +244,7 @@ open class ScimUserSqlApi @Inject constructor(
     }
 
     if (email != person.email) {
-      if (QDbPerson().email.eq(email).id.ne(id).exists()) {
+      if (QDbPerson().email.ieq(email).id.ne(id).exists()) {
         throw ScimUserApi.ConflictException("a person with this userName already exists")
       }
     }
@@ -267,8 +265,7 @@ open class ScimUserSqlApi @Inject constructor(
         // their old tokens stay revoked: archiving revoked them. And their old local password goes, as for someone
         // created again: they sign in with SSO, or an admin gives them a new password
         person.whenArchived = null
-        person.password = null
-        person.isPasswordRequiresReset = true
+        forgetCredentials(person)
         person.save()
         log.info("scim: activated person {} again", id)
       }
@@ -306,6 +303,17 @@ open class ScimUserSqlApi @Inject constructor(
     val groups = QDbGroupMember().person.id.eq(id).delete()
     log.info("scim: deleted person {}: deactivated, and taken out of {} groups", id, groups)
     return true
+  }
+
+  /**
+   * Someone deleted, perhaps for cause, comes back as a new person would: an old local password, or an invitation
+   * they never used, must not let them in, so both go. They sign in with SSO, or an admin gives them a new password
+   */
+  private fun forgetCredentials(person: DbPerson) {
+    person.password = null
+    person.isPasswordRequiresReset = true
+    person.token = null
+    person.tokenExpiry = null
   }
 
   /** archives them, which revokes their personal access tokens, and ends their sessions */

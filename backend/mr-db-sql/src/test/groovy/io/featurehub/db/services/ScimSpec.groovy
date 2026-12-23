@@ -566,6 +566,71 @@ class ScimSpec extends Base2Spec {
       storedPerson(orm.id).email == moved
   }
 
+  def "an address an admin typed in capitals is still the same person to SCIM: found, never made twice, never taken"() {
+    given: "an admin edited Ling's address in capitals, as the admin app stores it"
+      def email = "ling-${uniq()}@kwongpastry.example".toString()
+      def ling = users.create(change(email)).id
+      setEmail(ling, email.toUpperCase())
+      def orm = users.create(change("orm-${uniq()}@kwongpastry.example")).id
+    expect: "the identity provider finds them by its own lower case address"
+      users.find(new ScimQuery.Eq(ScimAttribute.USER_NAME, email), 1, 10).people*.id == [ling]
+    when: "it creates them anyway"
+      users.create(change(email))
+    then:
+      thrown(ScimUserApi.ConflictException)
+      peopleWithEmail(email) == 1
+    when: "it gives someone else their address"
+      users.replace(orm, change(email), null)
+    then:
+      thrown(ScimUserApi.ConflictException)
+      peopleWithEmail(email) == 1
+  }
+
+  def "a deleted person created again in other capitals comes back, with the address SCIM gives"() {
+    given:
+      def email = "juad-${uniq()}@kwongpastry.example".toString()
+      def juad = users.create(change(email)).id
+      users.delete(juad, null)
+      setEmail(juad, email.toUpperCase())
+    when:
+      def back = users.create(change(email))
+    then:
+      back.id == juad
+      storedPerson(juad).whenArchived == null
+      storedPerson(juad).email == email
+  }
+
+  def "someone coming back can't use an invitation they never accepted"() {
+    given: "Fiona was invited, never registered, and was deleted"
+      def email = "fiona-${uniq()}@kwongpastry.example".toString()
+      def fiona = users.create(change(email)).id
+      setInvitation(fiona)
+      users.delete(fiona, null)
+    when: "the identity provider makes her active again"
+      users.create(change(email))
+    then:
+      storedPerson(fiona).token == null
+      storedPerson(fiona).tokenExpiry == null
+    when: "and a PUT that reactivates does the same"
+      setInvitation(fiona)
+      users.replace(fiona, change(email, 'Fiona', null, false), null)
+      setInvitation(fiona)
+      users.replace(fiona, change(email, 'Fiona'), null)
+    then:
+      storedPerson(fiona).token == null
+  }
+
+  @CompileStatic
+  static int peopleWithEmail(String email) {
+    return new QDbPerson().email.ieq(email).findCount()
+  }
+
+  @CompileStatic
+  static void setInvitation(UUID personId) {
+    new QDbPerson().id.eq(personId).asUpdate().set("token", "keep-silent-${UUID.randomUUID()}".toString())
+      .set("tokenExpiry", java.time.LocalDateTime.now().plusDays(7)).update()
+  }
+
   @CompileStatic
   static void setEmail(UUID personId, String email) {
     new QDbPerson().id.eq(personId).asUpdate().set("email", email).update()
