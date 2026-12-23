@@ -94,7 +94,8 @@ class McpAuthorisationResource @Inject constructor(
     }
     // an assistant on the person's own computer can't be verified, so its metadata document doesn't matter to whether
     // it may connect: only whether local assistants are allowed does
-    val local = redirectUri != null && !redirectUri.startsWith("https:", ignoreCase = true)
+    // (decided from a redirect URI that is good, so any string that isn't https can't stand in for one)
+    val local = McpRedirects.isLocal(redirectUri)
     if (documents.isMetadataUrl(clientId) && policy.clientPolicy == McpClientPolicy.ALLOWLIST &&
       clientId !in policy.allowedClients && !(local && policy.allowLocalAssistants)) {
       // checked before fetching anything for it

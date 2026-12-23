@@ -74,6 +74,9 @@ object PublicAddresses {
         when {
           embedded != null -> isPublic(embedded)
           (bytes[0].toInt() and 0xfe) == 0xfc -> false // unique local fc00::/7
+          // 6to4 2002::/16 and Teredo 2001::/32 carry an IPv4 address a relay may reach: both are deprecated, so refused
+          bytes[0].toInt() == 0x20 && bytes[1].toInt() == 0x02 -> false
+          bytes[0].toInt() == 0x20 && bytes[1].toInt() == 0x01 && bytes[2].toInt() == 0 && bytes[3].toInt() == 0 -> false
           bytes[0].toInt() == 0x20 && bytes[1].toInt() == 0x01 && bytes[2].toInt() == 0x0d && (bytes[3].toInt() and 0xff) == 0xb8 -> false // 2001:db8::/32
           (bytes[0].toInt() and 0xe0) != 0x20 -> false // only global unicast 2000::/3
           else -> true

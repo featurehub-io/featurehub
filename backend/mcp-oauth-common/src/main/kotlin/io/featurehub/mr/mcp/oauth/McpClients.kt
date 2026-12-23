@@ -26,20 +26,21 @@ data class McpClient(
   val fromMetadataDocument: Boolean,
 ) {
   /**
-   * What is known about the client once its code goes to [redirectUri]. Over https, only that site can receive the code,
-   * so the client is that site (or, for a metadata document, the document's URL); a loopback or app redirect could be
-   * any program on someone's machine, so nothing is verified.
+   * What is known about the client once its code goes to [redirectUri]. Over https to a named site, only that site can
+   * receive the code, so the client is that site (or, for a metadata document, the document's URL). A loopback or app
+   * redirect, or https to localhost or an IP address, could be any program on someone's machine or network, so nothing
+   * is verified.
    */
   fun info(redirectUri: String): McpClientInfo {
     val uri = URI.create(redirectUri)
-    val https = uri.scheme.equals("https", ignoreCase = true)
     val host = (uri.host ?: uri.scheme ?: "unknown").lowercase()
+    val verified = McpRedirects.isVerifiable(uri)
     val identifier = when {
-      !https -> null
+      !verified -> null
       fromMetadataDocument -> clientId
       else -> host
     }
-    return McpClientInfo(clientId, name, identifier, host, https)
+    return McpClientInfo(clientId, name, identifier, host, verified)
   }
 }
 
@@ -51,6 +52,26 @@ object McpRedirects {
   private val refusedSchemes = setOf("javascript", "data", "vbscript", "file", "about", "blob", "ws", "wss", "ftp",
     "mailto", "chrome", "chrome-extension", "view-source")
   private val schemePattern = Regex("^[a-z][a-z0-9+.-]*$")
+
+  /**
+   * Whether [redirectUri] is a good redirect to an assistant on the person's own computer: to a loopback address or a
+   * native app's own scheme, which can't be verified as an https site can. A redirect URI that isn't good isn't local.
+   */
+  fun isLocal(redirectUri: String?): Boolean =
+    redirectUri != null && problem(redirectUri) == null && !isVerifiable(URI(redirectUri))
+
+  /**
+   * Whether only one site can receive a code sent to [uri]: https to a host name. Not localhost (`*.localhost` too) or
+   * an IP address, which whatever is listening on someone's machine or network could be.
+   */
+  fun isVerifiable(uri: URI): Boolean {
+    if (!uri.scheme.equals("https", ignoreCase = true)) return false
+    val host = uri.host?.lowercase()?.trimEnd('.') ?: return false
+    return host != "localhost" && !host.endsWith(".localhost") && !host.startsWith("[") &&
+      !ipv4Literal.matches(host)
+  }
+
+  private val ipv4Literal = Regex("^[0-9]+(\\.[0-9]+){0,3}$")
 
   fun isLoopback(uri: URI) = uri.scheme.equals("http", ignoreCase = true) && uri.host?.lowercase() in loopbackHosts
 
@@ -65,6 +86,9 @@ object McpRedirects {
     val scheme = uri.scheme?.lowercase() ?: return "a redirect URI must be absolute"
     if (uri.rawFragment != null) return "a redirect URI can't have a fragment"
     if (uri.rawUserInfo != null) return "a redirect URI can't have a user name or password"
+    // `myapp:callback` can't have the code added to it as a query: a native app's URI has a path, as in `myapp:/callback`
+    // (RFC 8252 7.1)
+    if (uri.isOpaque) return "a redirect URI needs a path after its scheme, such as $scheme:/callback"
     return when {
       scheme == "https" -> if (uri.host.isNullOrEmpty()) "an https redirect URI needs a host" else null
       scheme == "http" -> if (isLoopback(uri)) null else "an http redirect URI must be to this computer (localhost)"

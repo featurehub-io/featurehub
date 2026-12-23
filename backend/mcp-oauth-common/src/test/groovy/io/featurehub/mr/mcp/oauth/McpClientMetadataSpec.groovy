@@ -48,6 +48,9 @@ class McpClientMetadataSpec extends Specification {
       '::ffff:10.0.0.1'          || false
       '64:ff9b::a9fe:a9fe'       || false
       '2001:db8::1'              || false
+      '2002:a00:1::'             || false // 6to4, carrying 10.0.0.1
+      '2002:5db8:d822::'         || false // 6to4 is deprecated, whichever IPv4 address it carries
+      '2001:0:4136:e378::1'      || false // Teredo
   }
 
   def "which client ids may be fetched"() {

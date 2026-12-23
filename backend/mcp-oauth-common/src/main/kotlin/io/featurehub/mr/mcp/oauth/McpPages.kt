@@ -114,11 +114,14 @@ color:#fff;font-size:1rem;text-decoration:none;cursor:pointer;margin:.3rem .3rem
     body.append("<div class=\"choice\"><input type=\"radio\" id=\"read\" name=\"scope\" value=\"read\"" +
       (if (!mayChooseFull || !fullRequested) " checked" else "") + "><label for=\"read\"><strong>Read only</strong>: " +
       "see portfolios, applications, environments, features and their values (never secret values).</label></div>")
-    if (mayChooseFull) {
+    // read and change only when the assistant asked for it: it is given no more than it asked for, so offering it
+    // otherwise would give a read-only connection to someone who chose to allow changes
+    if (mayChooseFull && fullRequested) {
       body.append("<div class=\"choice\"><input type=\"radio\" id=\"full\" name=\"scope\" value=\"full\"" +
         (if (fullRequested) " checked" else "") + "><label for=\"full\"><strong>Read and change</strong>: also " +
         "change feature values and create or rename features, wherever you could yourself.</label></div>")
     }
+    if (mayChooseFull && !fullRequested) body.append("<p class=\"muted\">This assistant only asked to read.</p>")
     body.append("</div><p class=\"muted\">It can do no more than you can. It stays connected for up to " +
       "${escape(describe(sessionLength))} unless you disconnect it sooner (in FeatureHub, under your AI assistant " +
       "connections).</p>")
