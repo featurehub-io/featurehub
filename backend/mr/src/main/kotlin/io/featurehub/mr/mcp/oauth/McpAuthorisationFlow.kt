@@ -67,7 +67,6 @@ class McpAuthorisationFlow @Inject constructor(
     private val log: Logger = LoggerFactory.getLogger(McpAuthorisationFlow::class.java)
     const val COOKIE = "fh-mcp-"
     const val HOST_PREFIX = "__Host-"
-    const val COOKIE_SECONDS = 600
     const val LOCAL_PROVIDER = "local"
 
     private const val TICKET = "ticket:"
@@ -85,6 +84,9 @@ class McpAuthorisationFlow @Inject constructor(
 
   private fun cookieName(id: UUID, secure: Boolean) = (if (secure) HOST_PREFIX else "") + COOKIE + id.toString().take(8)
 
+  /** how long a request can be finished, and so how long its cookie lasts */
+  private fun pendingTime(): Duration = Duration.ofMinutes(pendingMinutes ?: 10)
+
   private fun cookieValue(id: UUID) = "pending:$id"
 
   /**
@@ -93,7 +95,7 @@ class McpAuthorisationFlow @Inject constructor(
    */
   fun bindCookie(id: UUID, secure: Boolean): NewCookie =
     NewCookie.Builder(cookieName(id, secure)).value(registrations.mac(cookieValue(id))).path("/")
-      .maxAge(COOKIE_SECONDS).httpOnly(true).secure(secure)
+      .maxAge(pendingTime().seconds.toInt()).httpOnly(true).secure(secure)
       .sameSite(if (secure) NewCookie.SameSite.NONE else NewCookie.SameSite.LAX).build()
 
   fun clearCookies(id: UUID, headers: HttpHeaders): List<NewCookie> = listOf(true, false)
@@ -121,7 +123,7 @@ class McpAuthorisationFlow @Inject constructor(
 
   /** a new request, to be kept when someone signs in for it */
   fun newRequest(request: NewMcpPendingRequest): NewMcpPendingRequest =
-    request.copy(id = UUID.randomUUID(), whenExpires = clock.instant().plus(Duration.ofMinutes(pendingMinutes ?: 10)))
+    request.copy(id = UUID.randomUUID(), whenExpires = clock.instant().plus(pendingTime()))
 
   fun ticket(request: NewMcpPendingRequest): String {
     val c = request.client
