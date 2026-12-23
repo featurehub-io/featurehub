@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 const defaultTextColor = Color(0xff4DA1FF);
 const strategyTextColor = Color(0xff2DCD7A);
