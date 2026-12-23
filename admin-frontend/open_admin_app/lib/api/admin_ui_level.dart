@@ -31,13 +31,10 @@ class AdminUiLevelCheck {
 
   AdminUiLevelCheck(
       {this.level = adminUiLevel,
-      String? Function(String key) read = browser.sessionValue,
-      void Function(String key, String value) write =
+      this._read = browser.sessionValue,
+      this._write =
           browser.setSessionValue,
-      void Function() reload = browser.reloadPage})
-      : _read = read,
-        _write = write,
-        _reload = reload;
+      this._reload = browser.reloadPage});
 
   /// tells the server which level this page is
   String get baggage => '$baggageKey=$level';

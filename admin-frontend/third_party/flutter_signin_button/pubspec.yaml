@@ -1,0 +1,26 @@
+name: flutter_signin_button
+description: A Flutter plugin for iOS and Android for generating signin buttons for different
+  social media account.
+homepage: https://github.com/ZaynJarvis/Flutter-Sign-in-Button
+version: 2.1.1
+
+environment:
+  sdk: '>=3.13.0 <4.0.0'
+  flutter: '>=3.47.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.14.0
+  font_awesome_flutter: '>=11.0.0'
+
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/logos/google_light.png
+    - assets/logos/google_dark.png
+    - assets/logos/facebook_new.png
+    - assets/logos/2.0x/
+    - assets/logos/3.0x/
