@@ -1919,6 +1919,10 @@ class AppLocalizationsZh extends AppLocalizations {
       '此条件永远不会匹配这种类型的值，因此该规则不会生效。请选择其他条件。';
 
   @override
+  String get strategyAttrValUnsafeRegex =>
+      '此正则表达式在 FeatureHub 用于检查的 (Java) 语法中无效，或可能需要很长时间才能完成检查，这会拖慢所有使用该功能的应用（例如 (a+)+ 这样的重复分组，或 (a|aa)+ 这样的选择分支）。请简化它，并保持在 1000 个字符以内。';
+
+  @override
   String get strategySavedInvalid => '此策略保存时包含的规则已不再有效（见下文）。在修复这些规则之前，无法更新此策略。';
 
   @override
@@ -2578,4 +2582,31 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mcpAccessGroupsSaved => '可以连接 AI 助手的群组已保存';
+
+  @override
+  String get legacyToken => '旧版';
+
+  @override
+  String get legacyTokenTooltip =>
+      '从 1.12 版本之前该账户的令牌迁移而来，将在升级一年后过期：请创建新令牌，将使用此令牌的地方切换过去，然后撤销它。';
+
+  @override
+  String legacyTokenNotice(String date) {
+    return '此账户仍有一个 1.12 版本之前的令牌，将于 $date 过期。请创建新令牌，将使用旧令牌的地方切换过去，然后撤销旧令牌。';
+  }
+
+  @override
+  String get noAccessTokensForAccount => '此账户没有有效的访问令牌。';
+
+  @override
+  String get adminSaTokensSuperAdminOnly =>
+      '只有超级管理员才能管理不属于任何群组、或属于您未管理的产品组合群组的管理服务账户的令牌。';
+
+  @override
+  String get adminSaNeedsGroup => '请将账户加入至少一个群组。只有超级管理员才能创建不属于任何群组的管理服务账户。';
+
+  @override
+  String accessTokenExpiresOn(String date) {
+    return '此令牌将于 $date 过期。';
+  }
 }

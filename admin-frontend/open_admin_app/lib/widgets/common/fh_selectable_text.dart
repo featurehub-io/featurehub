@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// [SelectableText] that screen readers and browser automation can read. On the web, Flutter mirrors a
 /// SelectableText as a read-only text field with no name, so the text a person sees (a page title, an environment's

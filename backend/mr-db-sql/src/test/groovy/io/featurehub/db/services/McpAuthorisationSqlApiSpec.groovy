@@ -69,6 +69,18 @@ class McpAuthorisationSqlApiSpec extends Base2Spec {
       api.pending(request.id).personId == superPerson.id.id
   }
 
+  def "two people logging in for a request at once: the first to finish is the one it is for"() {
+    given: "both logins found the request before either was recorded"
+      def request = pending()
+    when:
+      def first = api.authenticated(request.id, superPerson.id.id, 'oauth2-google', clock.instant())
+      def second = api.authenticated(request.id, UUID.randomUUID(), 'local', clock.instant())
+    then:
+      first
+      !second
+      api.pending(request.id).personId == superPerson.id.id
+  }
+
   def "approving needs the latest consent token, and happens once"() {
     given:
       def request = pending()

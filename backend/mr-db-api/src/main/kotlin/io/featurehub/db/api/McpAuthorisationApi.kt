@@ -83,7 +83,7 @@ interface McpAuthorisationApi {
   /** the request still waiting on this login */
   fun pendingForLogin(oauthNonce: String?, samlRequestId: String?): McpPendingRequest?
 
-  /** someone has logged in for this request: it no longer waits on a login */
+  /** someone has logged in for this request: it no longer waits on a login. False if someone already had, or it isn't live */
   fun authenticated(id: UUID, personId: UUID, loginProvider: String, whenAuthenticated: Instant): Boolean
 
   /**

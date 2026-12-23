@@ -104,8 +104,9 @@ open class McpAuthorisationSqlApi : McpAuthorisationApi {
   }
 
   override fun authenticated(id: UUID, personId: UUID, loginProvider: String, whenAuthenticated: Instant): Boolean =
-    // the login is used up: it can't be used to authenticate this request again
-    live(clock.instant()).id.eq(id).asUpdate()
+    // the login is used up: it can't be used to authenticate this request again. Only the first person counts: two
+    // sign-ins for it in one browser can finish together, and a consent page shown to one mustn't approve for the other
+    live(clock.instant()).id.eq(id).personId.isNull.asUpdate()
       .setNull("loginNonce")
       .setNull("samlRequestId")
       .setNull("consentTokenHash")

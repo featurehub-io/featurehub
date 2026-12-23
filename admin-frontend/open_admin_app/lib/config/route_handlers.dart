@@ -1,7 +1,7 @@
 import 'package:bloc_provider/bloc_provider.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/routes/ai_assistants_route.dart';
 import 'package:open_admin_app/widgets/mcp/mcp_connections_bloc.dart';
-import 'package:flutter/material.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/api/router.dart';
 import 'package:open_admin_app/maintenance/maintenance_mode_widget.dart';

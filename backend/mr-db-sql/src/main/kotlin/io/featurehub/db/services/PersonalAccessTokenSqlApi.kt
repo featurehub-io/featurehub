@@ -97,6 +97,11 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
       requireGroup = false, ownerType = PersonType.SERVICEACCOUNT
     )
 
+  override fun createForAdminServiceAccount(
+    personId: UUID, name: String, scopes: Collection<String>, expiresAt: Instant?
+  ): CreatedPersonalAccessToken =
+    createToken(personId, name, scopes, expiresAt, requireGroup = false, ownerType = PersonType.SERVICEACCOUNT)
+
   /**
    * @param requireGroup whether the owner must already be in a group of the organisation
    * @param ownerType only an owner of this type, or of either type a token may belong to when null
@@ -162,6 +167,7 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
         .scopes(created.scopes)
         .whenCreated(created.whenCreated)
         .whenExpires(created.whenExpires)
+        .legacy(false)
         .token(token)
     }
 
@@ -560,5 +566,6 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
       .lastUsedIp(token.lastUsedIp)
       .whenRevoked(toOffset(token.whenRevoked))
       .daysUntilExpiry(if (active) Duration.between(now, token.whenExpires).toDays().toInt() else null)
+      .legacy(token.isLegacy)
   }
 }

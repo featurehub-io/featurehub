@@ -178,6 +178,21 @@ class McpAuthorisationResourceSpec extends Specification {
       cookie.sameSite == NewCookie.SameSite.NONE
   }
 
+  def "the browser's cookie lasts as long as the request it is for"() {
+    given:
+      sessions.policy(org) >> policy()
+      flow.pendingMinutes = minutes
+    when:
+      def cookie = authorize().cookies.values().first()
+    then:
+      cookie.maxAge == seconds
+    where:
+      minutes | seconds
+      10      | 600
+      30      | 1800
+      null    | 600
+  }
+
   def "a ticket that was changed, has expired, or isn't one can't be used to sign in"() {
     given:
       sessions.policy(org) >> policy()
