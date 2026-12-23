@@ -2536,6 +2536,13 @@ class AppLocalizationsZh extends AppLocalizations {
       '每行一个：助手登录所用的站点（例如 claude.ai），或其元数据文档的 https 地址';
 
   @override
+  String get mcpAllowLocalAssistants => '同时允许用户本机上的助手';
+
+  @override
+  String get mcpAllowLocalAssistantsHelp =>
+      '桌面和编辑器中的助手，例如 Claude Code、Cursor 或 VS Code。FeatureHub 无法确认它们是哪个应用，因此无法逐一列出。';
+
+  @override
   String get mcpProductionWrites => '在生产环境中的修改';
 
   @override

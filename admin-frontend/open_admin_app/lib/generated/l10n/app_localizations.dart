@@ -4703,6 +4703,18 @@ abstract class AppLocalizations {
   /// **'One per line: the site an assistant signs in through (such as claude.ai), or the https address of its metadata document'**
   String get mcpAllowedClientsHelp;
 
+  /// Setting: a switch shown with the allowed assistants
+  ///
+  /// In en, this message translates to:
+  /// **'Also allow assistants on people\'s own computers'**
+  String get mcpAllowLocalAssistants;
+
+  /// Help under the switch
+  ///
+  /// In en, this message translates to:
+  /// **'Desktop and editor assistants, such as Claude Code, Cursor or VS Code. FeatureHub can\'t confirm which app these are, so they can\'t be listed one by one.'**
+  String get mcpAllowLocalAssistantsHelp;
+
   /// Setting
   ///
   /// In en, this message translates to:

@@ -35,6 +35,32 @@ Object? mcpAllowedClientsValue(Object? current, String text) {
   return wanted;
 }
 
+/// With the allowlist, whether assistants on people's own computers (desktop and editor assistants) may also connect:
+/// which app they are can't be confirmed, so they can't be listed one by one
+class McpAllowLocalAssistants extends StatefulWidget {
+  final SystemConfig field;
+
+  const McpAllowLocalAssistants({super.key, required this.field});
+
+  @override
+  State<McpAllowLocalAssistants> createState() => _McpAllowLocalAssistantsState();
+}
+
+class _McpAllowLocalAssistantsState extends State<McpAllowLocalAssistants> {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return FHTestId('mcp-allow-local-assistants',
+        child: SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(l10n.mcpAllowLocalAssistants),
+          subtitle: Text(l10n.mcpAllowLocalAssistantsHelp),
+          value: widget.field.value == true,
+          onChanged: (val) => setState(() => widget.field.value = val),
+        ));
+  }
+}
+
 /// Who may connect AI assistants through MCP, for how long, which ones, and what they may change in production.
 class McpSystemConfigWidget extends StatefulWidget {
   const McpSystemConfigWidget({super.key});
@@ -112,6 +138,7 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
       final access = settings['mcp.access'];
       final clientPolicy = settings['mcp.client-policy'];
       final allowed = settings['mcp.allowed-clients'];
+      final allowLocal = settings['mcp.allow-local-assistants'];
 
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -150,6 +177,11 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
                             onSaved: (val) => allowed.value =
                                 mcpAllowedClientsValue(allowed.value, val ?? ''),
                           )),
+                    ),
+                  if (allowLocal != null && clientPolicy?.value == 'ALLOWLIST')
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8.0),
+                      child: McpAllowLocalAssistants(field: allowLocal),
                     ),
                   _choice('mcp-production-writes', settings['mcp.production-writes'],
                       l10n.mcpProductionWrites, {

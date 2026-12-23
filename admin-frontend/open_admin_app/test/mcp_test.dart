@@ -350,6 +350,28 @@ void main() {
       expect(mcpAllowedClientsValue(current, 'claude.ai'), ['claude.ai']);
       expect(mcpAllowedClientsValue(null, 'kwongpastry.example'), ['kwongpastry.example']);
     });
+
+    testWidgets('assistants on people\'s own computers are allowed with a switch, which says why they can\'t be listed',
+        (tester) async {
+      final field = SystemConfig(key: 'mcp.allow-local-assistants', version: 1, encrypted: false, value: false);
+      await tester.pumpWidget(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: McpAllowLocalAssistants(field: field)),
+      ));
+
+      expect(find.textContaining('Claude Code, Cursor or VS Code'), findsOneWidget);
+      expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isFalse);
+
+      await tester.tap(find.byType(SwitchListTile));
+      await tester.pump();
+      expect(field.value, isTrue);
+      expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isTrue);
+
+      await tester.tap(find.byType(SwitchListTile));
+      await tester.pump();
+      expect(field.value, isFalse);
+    });
   });
 
   group('access groups', () {

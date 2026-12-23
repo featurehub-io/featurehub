@@ -2644,6 +2644,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'One per line: the site an assistant signs in through (such as claude.ai), or the https address of its metadata document';
 
   @override
+  String get mcpAllowLocalAssistants =>
+      'Also allow assistants on people\'s own computers';
+
+  @override
+  String get mcpAllowLocalAssistantsHelp =>
+      'Desktop and editor assistants, such as Claude Code, Cursor or VS Code. FeatureHub can\'t confirm which app these are, so they can\'t be listed one by one.';
+
+  @override
   String get mcpProductionWrites => 'Changes in production environments';
 
   @override

@@ -847,6 +847,8 @@
   "mcpClientsAllowlist": "仅限所列助手",
   "mcpAllowedClients": "允许的助手",
   "mcpAllowedClientsHelp": "每行一个：助手登录所用的站点（例如 claude.ai），或其元数据文档的 https 地址",
+  "mcpAllowLocalAssistants": "同时允许用户本机上的助手",
+  "mcpAllowLocalAssistantsHelp": "桌面和编辑器中的助手，例如 Claude Code、Cursor 或 VS Code。FeatureHub 无法确认它们是哪个应用，因此无法逐一列出。",
   "mcpProductionWrites": "在生产环境中的修改",
   "mcpProductionDeny": "从不允许",
   "mcpProductionConfirm": "每次询问本人",
