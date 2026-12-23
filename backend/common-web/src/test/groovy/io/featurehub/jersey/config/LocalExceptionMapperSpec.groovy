@@ -1,17 +1,15 @@
 package io.featurehub.jersey.config
 
-import io.featurehub.jersey.FeatureHubJerseyHost
 import jakarta.ws.rs.Consumes
 import jakarta.ws.rs.PUT
 import jakarta.ws.rs.Path
 import jakarta.ws.rs.core.MediaType
 import org.glassfish.jersey.jackson.internal.jackson.jaxrs.json.JacksonJaxbJsonProvider
+import org.glassfish.jersey.internal.MapPropertiesDelegate
+import org.glassfish.jersey.server.ApplicationHandler
+import org.glassfish.jersey.server.ContainerRequest
 import org.glassfish.jersey.server.ResourceConfig
 import spock.lang.Specification
-
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 
 class LocalExceptionMapperSpec extends Specification {
   static class Pastry {
@@ -29,29 +27,24 @@ class LocalExceptionMapperSpec extends Specification {
     }
   }
 
-  FeatureHubJerseyHost host
-  int port
+  ApplicationHandler app
 
+  /**
+   * Requests go straight to Jersey rather than through a server on a port: a free port picked for one could be taken by
+   * another test's server meanwhile in a parallel build, which would then answer instead (with a 404).
+   */
   def setup() {
-    port = new ServerSocket(0).withCloseable { it.localPort }
-    def config = new ResourceConfig(PastryResource)
+    app = new ApplicationHandler(new ResourceConfig(PastryResource)
       .register(new JacksonJaxbJsonProvider(JacksonObjectProvider.mapper, JacksonJaxbJsonProvider.DEFAULT_ANNOTATIONS))
-      .register(LocalExceptionMapper)
-    host = new FeatureHubJerseyHost(config)
-    host.gracePeriod = 1
-    host.start(port)
-  }
-
-  def cleanup() {
-    host?.stop()
+      .register(LocalExceptionMapper))
   }
 
   int put(String body) {
-    // the address the server listens on: "localhost" can be ::1, where another test's server may have the same port
-    def request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:${port}/kwong-pastry"))
-      .header('Content-Type', 'application/json')
-      .PUT(HttpRequest.BodyPublishers.ofString(body)).build()
-    return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.discarding()).statusCode()
+    def request = new ContainerRequest(URI.create('http://localhost/'), URI.create('http://localhost/kwong-pastry'),
+      'PUT', null, new MapPropertiesDelegate(), null)
+    request.headers.add('Content-Type', MediaType.APPLICATION_JSON)
+    request.entityStream = new ByteArrayInputStream(body.getBytes('UTF-8'))
+    return app.apply(request).get().status
   }
 
   def "a body that is #what is a #status"() {

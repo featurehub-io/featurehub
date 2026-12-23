@@ -34,9 +34,9 @@ class ListUsersBloc implements Bloc {
         .deletePerson(personId, includeGroups: includeGroups);
   }
 
-  Future<String> resetApiKey(SearchPerson person) async {
-    return (await mrClient.personServiceApi.resetSecurityToken(person.id))
-        .token;
+  /// the account's new token, and when it expires
+  Future<AdminServiceResetTokenResponse> resetApiKey(SearchPerson person) {
+    return mrClient.personServiceApi.resetSecurityToken(person.id);
   }
 
   Future<SearchPersonResult> findPeople(

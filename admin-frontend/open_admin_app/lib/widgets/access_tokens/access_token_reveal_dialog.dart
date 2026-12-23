@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
@@ -32,7 +32,8 @@ class AccessTokenRevealDialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            AdminAccessKeyDisplayWidget(token: token.token),
+            AdminAccessKeyDisplayWidget(
+                token: token.token, expires: token.whenExpires),
             const SizedBox(height: 16.0),
             Text(l10n.accessTokenBaseUrl,
                 style: Theme.of(context).textTheme.titleSmall),

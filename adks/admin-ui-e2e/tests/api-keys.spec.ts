@@ -1,6 +1,6 @@
 import { expect, Locator, Page, test } from '@playwright/test';
 import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
-import { choose, idle, menuOption, selectPortfolio, signIn } from './support/admin';
+import { choose, idle, menuOption, selectPortfolio, signIn, useClipboard } from './support/admin';
 
 /**
  * The API Keys page: what it loads, what each copy button copies, how its columns line up, and that someone sees only
@@ -12,7 +12,9 @@ let mr: MrApi;
 let seeded: Seeded;
 let isaan: { id: string; name: string };
 
-test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
+test.beforeEach(async ({ context }) => {
+  await useClipboard(context);
+});
 
 test.beforeAll(async ({ baseURL }) => {
   mr = await MrApi.connect(baseURL!);

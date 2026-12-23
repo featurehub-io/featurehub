@@ -7,7 +7,7 @@
 //   * alternative labeling
 //   * stepper feedback in the case of high-latency interactions
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
 /// The state of a [CustomStep] which is used to control the style of the circle and

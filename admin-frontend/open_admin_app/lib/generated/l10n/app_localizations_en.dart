@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2000,6 +2001,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This condition never matches this type of value, so the rule switches nothing on. Choose another condition.';
 
   @override
+  String get strategyAttrValUnsafeRegex =>
+      'This regular expression isn\'t valid in the (Java) dialect FeatureHub checks it with, or could take too long to check, which would slow down every application using the feature (for example a repeated group like (a+)+, or alternatives like (a|aa)+). Simplify it, and keep it under 1000 characters.';
+
+  @override
   String get strategySavedInvalid =>
       'This strategy was saved with rules that are no longer valid (shown below). It can\'t be updated until they are fixed.';
 
@@ -2510,5 +2515,34 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String pageOf(int page, int pages) {
     return 'Page $page of $pages';
+  }
+
+  @override
+  String get legacyToken => 'Legacy';
+
+  @override
+  String get legacyTokenTooltip =>
+      'Moved from the account\'s token before version 1.12. It expires a year after the upgrade: create a new token, switch whatever uses this one over, then revoke it.';
+
+  @override
+  String legacyTokenNotice(String date) {
+    return 'This account still has a token from before version 1.12, which expires on $date. Create a new token, switch whatever uses the old one over to it, then revoke the old one.';
+  }
+
+  @override
+  String get noAccessTokensForAccount =>
+      'This account has no active access tokens.';
+
+  @override
+  String get adminSaTokensSuperAdminOnly =>
+      'Only a Super Admin can manage the tokens of an Admin Service Account in no group, or in a group of a portfolio you don\'t administer.';
+
+  @override
+  String get adminSaNeedsGroup =>
+      'Add the account to at least one group. Only a Super Admin can create an Admin Service Account in no group.';
+
+  @override
+  String accessTokenExpiresOn(String date) {
+    return 'This token expires on $date.';
   }
 }

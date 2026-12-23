@@ -19,8 +19,7 @@ class PasswordStrengthChecker {
   final Future<void> Function() _load;
   Future<void>? _loading;
 
-  PasswordStrengthChecker({Future<void> Function() load = loadZxcvbn})
-      : _load = load;
+  PasswordStrengthChecker({this._load = loadZxcvbn});
 
   static Future<void> loadZxcvbn() => zxcvbn.loadLibrary();
 

@@ -1,5 +1,5 @@
 import 'package:bloc_provider/bloc_provider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/admin_sdk_service_account/admin_sa_access_key_display_widget.dart';
@@ -136,7 +136,9 @@ class TopAdminSAWidgetSuccess extends StatelessWidget {
         children: <Widget>[
           Text(l10n.adminSaCreated(bloc.name!),
               style: Theme.of(context).textTheme.titleLarge),
-          AdminAccessKeyDisplayWidget(token: bloc.registrationUrl!.token),
+          AdminAccessKeyDisplayWidget(
+              token: bloc.registrationUrl!.token,
+              expires: bloc.registrationUrl!.whenTokenExpires),
           FHButtonBar(children: [
             FHFlatButtonTransparent(
                 onPressed: () {
@@ -201,6 +203,14 @@ class CreateAdminSAFormButtons extends StatelessWidget {
               onPressed: () async {
                 if (bloc.formKey!.currentState!.validate()) {
                   bloc.formKey!.currentState!.save();
+                  // its token would get whatever groups it is put in later, so the server only lets a Super Admin
+                  // make one in no group
+                  if (!bloc.client.userIsSuperAdmin &&
+                      bloc.selectGroupBloc.listOfAddedPortfolioGroups.isEmpty) {
+                    bloc.client
+                        .customError(messageTitle: l10n.adminSaNeedsGroup);
+                    return;
+                  }
                   try {
                     await bloc.createUser(null, bloc.name!);
                   } catch (e, s) {
