@@ -12,8 +12,13 @@ import java.util.regex.PatternSyntaxException
  * - it doesn't compile;
  * - it turns on comments mode (the `x` flag, as in `(?x)`), in which whitespace and `#...` are ignored, so what it
  *   repeats can't be read reliably;
- * - it counts a repetition above [MAX_COUNT], such as `a{5000}` or `(?:){1000000000}`: that is work the probes below
- *   can't measure when what is repeated reads no characters;
+ * - it counts a repetition above [MAX_COUNT], such as `a{5000}` or `(?:){1000000000}`, or repetitions inside
+ *   repetitions whose counts multiplied come to more, such as `((?:a){100}){100}`: that is work the probes below can't
+ *   measure when what is repeated reads no characters;
+ * - it repeats a group that can match nothing more than once, such as `(?:){1000}` or `(a?|b?)*`: each repetition can
+ *   be tried without reading a character, so the probes can't measure it either;
+ * - it refers back to a group that doesn't exist, such as `\141` with no groups or `\10` with fewer than ten: JavaScript
+ *   and Python read those as octal characters, so the SDKs would run a different pattern from the one checked;
  * - a repeated group can match the same text in more than one way (see [hasNestedRepetition]), such as `(a+)+`,
  *   `(\w*)*`, `(a|aa)+` or `(a|[ab])+`;
  * - a match attempt against a few probe strings built from the pattern's own characters takes more than
@@ -44,7 +49,7 @@ object RegexSafety {
       return Problem.INVALID
     }
 
-    scan(pattern)?.let { return it }
+    scan(pattern, compiled.matcher("").groupCount())?.let { return it }
 
     return if (probes(pattern).any { tooSlow(compiled, it) }) Problem.TOO_SLOW else null
   }
@@ -66,25 +71,49 @@ object RegexSafety {
    * Escapes, `\Q...\E` and character classes are read as what they match, so `[+*]`, `\+` and `\Q{5000}\E` aren't
    * quantifiers.
    */
-  fun hasNestedRepetition(pattern: String): Boolean = scan(pattern) == Problem.NESTED_REPETITION
+  fun hasNestedRepetition(pattern: String): Boolean =
+    scan(pattern, try { Pattern.compile(pattern).matcher("").groupCount() } catch (e: PatternSyntaxException) { 0 }) ==
+      Problem.NESTED_REPETITION
 
   /**
    * [variable] is whether it can match a different number of times (`?`, `*`, `+`, `{1,10}`): what it repeats can then
    * go on into what follows, as `(a{1,10})+` and `(a?a)+` show, however small its largest count
    */
   private data class Quantifier(
-    val unbounded: Boolean, val optional: Boolean, val possessive: Boolean, val variable: Boolean = unbounded || optional
+    val unbounded: Boolean, val optional: Boolean, val possessive: Boolean, val variable: Boolean = unbounded || optional,
+    /** the most times it repeats what it follows, as far as counting goes: 1 for `?`, `*` and `+` */
+    val count: Long = 1,
   ) {
+    /** whether it can repeat what it follows more than once */
+    val repeats: Boolean get() = unbounded || count > 1
+
     companion object {
       val ONCE = Quantifier(unbounded = false, optional = false, possessive = false)
     }
   }
 
-  /** a token, or a group that has been closed, with the tokens it can start with and every token in it */
-  private class Atom(val starts: Set<String>, val tokens: Set<String>, val group: Group?)
+  /**
+   * a token, or a group that has been closed, with the tokens it can start with and every token in it; [product] is the
+   * most its counted repetitions multiply to, and [canBeEmpty] whether it can match nothing
+   */
+  private class Atom(
+    val starts: Set<String>, val tokens: Set<String>, val group: Group?, val product: Long = 1,
+    val canBeEmpty: Boolean = false,
+  )
 
-  /** [Problem.COMMENTS_MODE], [Problem.COUNT_TOO_LARGE] or [Problem.NESTED_REPETITION], whichever it finds first */
-  private fun scan(pattern: String): Problem? {
+  private class CountTooLarge : RuntimeException(null, null, false, false)
+
+  /**
+   * [Problem.COMMENTS_MODE], [Problem.COUNT_TOO_LARGE], [Problem.NESTED_REPETITION] or [Problem.INVALID] (a back
+   * reference to one of more than [groupCount] groups), whichever it finds first
+   */
+  private fun scan(pattern: String, groupCount: Int): Problem? = try {
+    scanFor(pattern, groupCount)
+  } catch (e: CountTooLarge) {
+    Problem.COUNT_TOO_LARGE
+  }
+
+  private fun scanFor(pattern: String, groupCount: Int): Problem? {
     val overlap = TokenOverlap(pattern)
     val groups = ArrayDeque<Group>()
     groups.addLast(Group(overlap, GroupKind.PLAIN))
@@ -102,6 +131,12 @@ object RegexSafety {
           } else {
             val end = endOfEscape(pattern, i)
             val escape = pattern.substring(i, end)
+            // a back reference must name a group that is there, with all its digits: JavaScript and Python read `\141`
+            // with no groups, or `\10` with fewer than ten, as an octal character, where Java reads a back reference
+            if (escape.length == 2 && escape[1] in '1'..'9') {
+              val digits = pattern.substring(i + 1).takeWhile { it.isDigit() }
+              if ((digits.toBigIntegerOrNull() ?: return Problem.INVALID) > groupCount.toBigInteger()) return Problem.INVALID
+            }
             if (escape !in zeroWidth) token(escape)
             i = end
           }
@@ -123,7 +158,7 @@ object RegexSafety {
           val group = if (groups.size > 1) groups.removeLast() else Group(overlap, GroupKind.PLAIN)
           group.close()
           if (group.kind == GroupKind.LOOKAROUND) groups.last().zeroWidth()
-          else groups.last().atom(Atom(group.starts(), group.tokens, group))
+          else groups.last().atom(Atom(group.starts(), group.tokens, group, group.product, group.canBeEmpty()))
         }
         '*', '+' -> {
           val possessive = i + 1 < pattern.length && pattern[i + 1] == '+'
@@ -149,7 +184,8 @@ object RegexSafety {
             val parts = bounds.split(",")
             val optional = parts[0].toLongOrNull() == 0L
             val variable = parts.size == 2 && (parts[1].isEmpty() || parts[0].toLongOrNull() != parts[1].toLongOrNull())
-            if (!groups.last().quantified(Quantifier(large, optional, possessive, large || optional || variable))) {
+            val quantifier = Quantifier(large, optional, possessive, large || optional || variable, largestCount(bounds))
+            if (!groups.last().quantified(quantifier)) {
               return Problem.NESTED_REPETITION
             }
             i = skipModifier(pattern, end + 1)
@@ -175,8 +211,11 @@ object RegexSafety {
    * back reference) only overlaps a token written the same way.
    */
   private class TokenOverlap(pattern: String) {
-    private val flags = if (Regex("""\(\?[a-zA-Z]*i""").containsMatchIn(pattern))
-      Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE else 0
+    // `.` is taken as Python reads it, matching anything but a new line (`\r` too), as it is broadest there; and with
+    // `(?s)`, a new line as well
+    private val flags = Pattern.UNIX_LINES or
+      (if (Regex("""\(\?[a-zA-Z]*i""").containsMatchIn(pattern)) Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE else 0) or
+      (if (Regex("""\(\?[a-zA-Z]*s""").containsMatchIn(pattern)) Pattern.DOTALL else 0)
     private val samples = ((0..0x7f).map { it.toChar() } + pattern.toList() +
       listOf('\u00a0', '\u00e9', '\u00df', '\u0e2b', '\u9127', '\u2028')).distinct().map { it.toString() }
     private val matched = HashMap<String, Set<String>?>()
@@ -215,6 +254,11 @@ object RegexSafety {
     private var pending: Set<String>? = null
     /** the last atom, waiting to find out whether a quantifier follows it */
     private var last: Atom? = null
+    /** the most the counted repetitions in it multiply to */
+    var product = 1L
+      private set
+    /** for each alternative, whether it has something it must match, so it can't match nothing */
+    private val required = mutableListOf(false)
 
     fun atom(atom: Atom) {
       commit(Quantifier.ONCE)
@@ -230,7 +274,11 @@ object RegexSafety {
     fun alternative() {
       endAlternative()
       firsts.add(null)
+      required.add(false)
     }
+
+    /** whether an alternative can match nothing */
+    fun canBeEmpty(): Boolean = required.any { !it }
 
     fun close() = endAlternative()
 
@@ -247,6 +295,13 @@ object RegexSafety {
       val repeated = quantifier.unbounded && !quantifier.possessive
 
       if (repeated && group != null && group.ambiguousIfRepeated()) return false
+      // repeating what can match nothing: each repetition can be tried without reading anything
+      if (quantifier.repeats && atom.canBeEmpty) return false
+
+      val weight = atom.product * quantifier.count
+      if (weight > MAX_COUNT) throw CountTooLarge()
+      product = maxOf(product, weight)
+      if (!quantifier.optional && !atom.canBeEmpty) required[required.size - 1] = true
 
       if (firsts.last() == null) firsts[firsts.size - 1] = if (quantifier.optional) setOf(ANY) else atom.starts
       tokens.addAll(atom.tokens)
