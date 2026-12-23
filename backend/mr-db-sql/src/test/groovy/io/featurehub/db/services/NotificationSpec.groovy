@@ -356,17 +356,31 @@ class NotificationSpec extends Base2Spec {
       commit()
       api.produceTokenExpiryNotifications(now)
       def notice = openAbout(t.id)[0]
+      commit()
       def racing = new NotificationSqlApi(convertUtils) {
         @Override
         protected boolean isVisible(UUID personId, UUID notificationId) {
           def found = super.isVisible(personId, notificationId)
-          deleteWithReads([notificationId])
+          // committed by someone else, as it would be in production
+          def delete = db.beginTransaction(TxScope.requiresNew())
+          try {
+            deleteWithReads([notificationId])
+            delete.commit()
+          } finally {
+            delete.end()
+          }
           return found
         }
       }
       racing.clock = Clock.fixed(now, ZoneOffset.UTC)
-    when:
-      def marked = racing.markRead(fiona.id, notice.id)
+    when: "the read is marked in its own transaction, as a request is, so the insert that fails doesn't end the test's"
+      def marked
+      def read = db.beginTransaction(TxScope.requiresNew())
+      try {
+        marked = racing.markRead(fiona.id, notice.id)
+      } finally {
+        read.end()
+      }
     then:
       !marked
       about(t.id).isEmpty()
@@ -646,6 +660,53 @@ class NotificationSpec extends Base2Spec {
       api.list(secondAdmin.id).isEmpty()
   }
 
+  def "the superadmins' notice follows the portfolio an admin service account is in, and stays read"() {
+    given:
+      def first = portfolio()
+      def second = portfolio()
+      def sa = person('Chago', PersonType.SERVICEACCOUNT)
+      def group = groupSqlApi.createGroup(first.id, new CreateGroup().name(ranName()), superPerson)
+      groupSqlApi.systemAddPersonsToGroup(group.id, [sa.id], Opts.empty())
+      def t = token(sa, Duration.ofDays(3))
+      commit()
+      api.produceTokenExpiryNotifications(now)
+      def notice = { -> api.list(superuser).find { it.subjectId == t.id } }
+      api.markRead(superuser, notice().id)
+    expect:
+      notice().params.accountPortfolioId == first.id.toString()
+    when: "it moves to the second portfolio, at the same threshold"
+      groupSqlApi.deletePersonFromGroup(group.id, sa.id, Opts.empty())
+      def secondGroup = groupSqlApi.createGroup(second.id, new CreateGroup().name(ranName()), superPerson)
+      groupSqlApi.systemAddPersonsToGroup(secondGroup.id, [sa.id], Opts.empty())
+      commit()
+      api.produceTokenExpiryNotifications(now)
+    then:
+      notice().params.accountPortfolioId == second.id.toString()
+      notice().read
+    when: "it is in both"
+      groupSqlApi.systemAddPersonsToGroup(group.id, [sa.id], Opts.empty())
+      commit()
+      api.produceTokenExpiryNotifications(now)
+    then: "there is no one portfolio to open it in"
+      !notice().params.containsKey('accountPortfolioId')
+      notice().read
+    when: "it is in the first only, long after its token expired"
+      groupSqlApi.deletePersonFromGroup(secondGroup.id, sa.id, Opts.empty())
+      commit()
+      expiresAt(t.id, now.minus(Duration.ofDays(1)))
+      commit()
+      api.produceTokenExpiryNotifications(now)
+      api.markRead(superuser, notice().id)
+      groupSqlApi.deletePersonFromGroup(group.id, sa.id, Opts.empty())
+      groupSqlApi.systemAddPersonsToGroup(secondGroup.id, [sa.id], Opts.empty())
+      commit()
+      api.produceTokenExpiryNotifications(now.plus(Duration.ofDays(10)))
+    then: "its open expired notice follows it too"
+      notice().code == 'token.expired'
+      notice().params.accountPortfolioId == second.id.toString()
+      notice().read
+  }
+
   def "the admins of a portfolio an admin service account leaves long after its token expired don't keep its notice"() {
     given:
       def first = portfolio()
@@ -667,6 +728,11 @@ class NotificationSpec extends Base2Spec {
       api.produceTokenExpiryNotifications(now.plus(Duration.ofDays(10)))
     then:
       api.list(firstAdmin.id).isEmpty()
+  }
+
+  @CompileStatic
+  static void expiresAt(UUID tokenId, Instant when) {
+    new QDbPersonalAccessToken().id.eq(tokenId).asUpdate().set('whenExpires', when).update()
   }
 
   @CompileStatic

@@ -49,6 +49,8 @@ open class NotificationSqlApi @Inject constructor(
     )
 
     const val SUBJECT_PAT = "PAT"
+    /** in a notice about an admin service account's token: the one portfolio the account is in */
+    const val ACCOUNT_PORTFOLIO_ID = "accountPortfolioId"
     const val TOKEN_EXPIRING = "token.expiring"
     const val TOKEN_EXPIRED = "token.expired"
 
@@ -255,7 +257,7 @@ open class NotificationSqlApi @Inject constructor(
 
   override fun produceTokenExpiryNotifications(now: Instant): Int {
     resolveStaleTokenNotifications(now)
-    removeFormerRecipientsOfOpenNotices()
+    reconcileRecipientsOfOpenNotices()
 
     var written = 0
     val furthest = now.plus(Duration.ofDays(expiryThresholds.max()))
@@ -268,7 +270,7 @@ open class NotificationSqlApi @Inject constructor(
         val severity = if (threshold == expiryThresholds.min()) NotificationSeverity.WARNING else NotificationSeverity.INFO
 
         val recipients = recipients(token)
-        removeFormerRecipients(token, recipients)
+        reconcileRecipients(token, recipients)
         val replaced = mutableListOf<String>()
         recipients.forEach { recipient ->
           val outcome = write(token, recipient, TOKEN_EXPIRING, severity, "$TOKEN_EXPIRING:${token.id}:$threshold", threshold)
@@ -289,7 +291,7 @@ open class NotificationSqlApi @Inject constructor(
       .person.fetch().organization.fetch(QDbOrganization.Alias.id)
       .findEach { token ->
         val recipients = recipients(token)
-        removeFormerRecipients(token, recipients)
+        reconcileRecipients(token, recipients)
         val replaced = mutableListOf<String>()
         recipients.forEach { recipient ->
           val outcome = write(token, recipient, TOKEN_EXPIRED, NotificationSeverity.WARNING, "$TOKEN_EXPIRED:${token.id}", null)
@@ -334,15 +336,42 @@ open class NotificationSqlApi @Inject constructor(
   }
 
   /**
-   * The open portfolio admin notices of every token, not only of those the producer writes for now: a token.expired
-   * notice stays open past [expiredWindow] while its token is neither revoked nor its owner archived, so an account
-   * that moves portfolio after that would otherwise leave its former admins seeing it.
+   * The open admin notices of every token, not only of those the producer writes for now: a token.expired notice stays
+   * open past [expiredWindow] while its token is neither revoked nor its owner archived, so an account that moves
+   * portfolio after that would otherwise leave its former admins seeing it, and the superadmins' notice pointing there.
    */
-  private fun removeFormerRecipientsOfOpenNotices() {
+  private fun reconcileRecipientsOfOpenNotices() {
     val withOpenNotices = QDbNotification().select(QDbNotification.Alias.subjectId).subjectType.eq(SUBJECT_PAT)
-      .audience.eq(NotificationAudience.PORTFOLIO_ADMIN.name).whenResolved.isNull
+      .audience.`in`(NotificationAudience.PORTFOLIO_ADMIN.name, NotificationAudience.SUPERADMIN.name).whenResolved.isNull
     QDbPersonalAccessToken().id.`in`(withOpenNotices.query()).person.fetch()
-      .findEach { token -> removeFormerRecipients(token, recipients(token)) }
+      .findEach { token -> reconcileRecipients(token, recipients(token)) }
+  }
+
+  /** brings the token's open notices in line with who should be told now, and where its account is */
+  private fun reconcileRecipients(token: DbPersonalAccessToken, recipients: List<Recipient>) {
+    removeFormerRecipients(token, recipients)
+    refreshAccountPortfolio(token, recipients)
+  }
+
+  /**
+   * Points the superadmins' open notices about an admin service account's token at the portfolio the account is in
+   * now, or at none when it isn't in exactly one. A notice already written isn't written again, so without this it
+   * would keep the portfolio the account was in when it was written. Who has read it is kept apart, so it stays read.
+   */
+  private fun refreshAccountPortfolio(token: DbPersonalAccessToken, recipients: List<Recipient>) {
+    if (token.person.personType != PersonType.SERVICEACCOUNT) return
+
+    val current = recipients.firstOrNull { it.audience == NotificationAudience.SUPERADMIN }?.accountPortfolioId?.toString()
+    QDbNotification().subjectType.eq(SUBJECT_PAT).subjectId.eq(token.id)
+      .audience.eq(NotificationAudience.SUPERADMIN.name).whenResolved.isNull
+      .findList()
+      .filter { it.params?.get(ACCOUNT_PORTFOLIO_ID) != current }
+      .forEach { notice ->
+        notice.params = (notice.params ?: mapOf()).toMutableMap().apply {
+          if (current == null) remove(ACCOUNT_PORTFOLIO_ID) else put(ACCOUNT_PORTFOLIO_ID, current)
+        }
+        notice.update()
+      }
   }
 
   /** the token was revoked after the producer read it, so its notice isn't written */
@@ -372,7 +401,7 @@ open class NotificationSqlApi @Inject constructor(
       "ownerType" to (token.person.personType ?: PersonType.PERSON).name,
     )
     threshold?.let { params["thresholdDays"] = it.toString() }
-    recipient.accountPortfolioId?.let { params["accountPortfolioId"] = it.toString() }
+    recipient.accountPortfolioId?.let { params[ACCOUNT_PORTFOLIO_ID] = it.toString() }
 
     val notification = DbNotification().apply {
       organization = token.organization

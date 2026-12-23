@@ -139,7 +139,9 @@ email or Slack being set up:
 * For an Admin Service Account's token, the notification goes to the Organization Super Admins instead, and to the
   Portfolio Admins of the account's portfolio when all of its groups are in that one portfolio (the people who may
   reset its token).
-* Revoking or replacing the token, or archiving its owner, clears its notifications.
+* Revoking the token, resetting an Admin Service Account's token, or archiving the token's owner clears its
+  notifications. Creating a new personal token doesn't clear the old one's: revoke the old token once its replacement
+  is in use, or dismiss its notification.
 
 Read them with `GET /mr-api/notifications`, and get the unread count with `GET /mr-api/notifications/count`. Both
 need only the `read` scope. `PUT /mr-api/notifications/{id}/read` and `PUT /mr-api/notifications/{id}/dismiss` mark
