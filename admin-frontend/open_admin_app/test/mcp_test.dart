@@ -602,6 +602,31 @@ void main() {
           reason: 'still to be saved');
     });
 
+    testWidgets("the groups aren't loaded until members of chosen groups is first chosen", (tester) async {
+      var made = 0;
+      final configs = [
+        SystemConfig(key: 'mcp.access', encrypted: false, version: 1, value: 'NONE'),
+      ];
+      await _pump(
+          tester,
+          client,
+          BlocProvider<SystemConfigBloc>(
+              creator: (_, _) => _ConfigBloc(_ConfigApi(configs), client),
+              child: McpSystemConfigWidget(groupsController: () {
+                made++;
+                return McpAccessGroupsController(api, _PortfolioApi());
+              })));
+      expect(made, 0);
+      expect(find.text('Choose a group'), findsNothing);
+
+      await tester.tap(find.text('Nobody').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Members of chosen groups').last);
+      await tester.pumpAndSettle();
+      expect(made, 1);
+      expect(find.text('Choose a group'), findsOneWidget);
+    });
+
     testWidgets("saving can't be pressed again while it saves, and a failure says so", (tester) async {
       await _pump(tester, client, McpAccessGroupsWidget(controller: controller));
       await tester.tap(find.text('Choose a group'));

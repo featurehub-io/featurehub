@@ -88,6 +88,10 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final _allowed = TextEditingController();
 
+  /// whether the groups editor has been shown: it is only built (and its groups loaded) once GROUPS is first chosen,
+  /// then kept, so groups added but not saved survive switching away and back
+  bool _groupsShown = false;
+
   @override
   void dispose() {
     _allowed.dispose();
@@ -220,17 +224,18 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
                     child: Text(l10n.save))),
           ),
           // kept while access is switched away from GROUPS and back, so groups added but not yet saved aren't lost
-          Visibility(
-            visible: access?.value == 'GROUPS',
-            maintainState: true,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                child: Text(l10n.mcpGroupsSavedApart),
-              ),
-              McpAccessGroupsWidget(create: widget.groupsController),
-            ]),
-          ),
+          if (_groupsShown |= access?.value == 'GROUPS')
+            Visibility(
+              visible: access?.value == 'GROUPS',
+              maintainState: true,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                  child: Text(l10n.mcpGroupsSavedApart),
+                ),
+                McpAccessGroupsWidget(create: widget.groupsController),
+              ]),
+            ),
         ],
       );
     } catch (e, s) {
