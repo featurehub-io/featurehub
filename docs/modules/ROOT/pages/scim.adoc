@@ -94,6 +94,9 @@ your identity provider sends name parts on their own.
 |Whether they may sign in.
 |===
 
+FeatureHub keeps only these attributes. A PATCH of any other (phone numbers, addresses, a title, the enterprise
+extension) is ignored, and the rest of the PATCH still applies.
+
 == What each change does
 
 * *Creating* someone adds them to FeatureHub with no password: they sign in through your identity provider. If
@@ -187,7 +190,8 @@ group too. Make them an administrator of it by hand again afterwards if they sho
   `userName eq "alex@example.com"`. Other filters are refused with `400` (`invalidFilter`).
 * Paging with `startIndex` and `count`; at most 100 people are returned at a time.
 * Versions: every person has an `ETag`, and `If-Match` on `PUT`, `PATCH` and `DELETE` refuses the change with `412`
-  if the person has changed since.
+  if the person has changed since. Without `If-Match`, a `PUT` or `PATCH` that finds the person changed while it was
+  being made is made again on the person as they are then, and is a `412` only if that keeps happening.
 * `/ServiceProviderConfig`, `/ResourceTypes` and `/Schemas`, which also need the token.
 
 Nested groups, bulk operations, sorting and changing passwords are not supported.

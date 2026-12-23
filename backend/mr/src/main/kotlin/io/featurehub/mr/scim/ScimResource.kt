@@ -89,6 +89,10 @@ class ScimResource @Inject constructor(
     }
     const val MAX_COUNT = 100
     const val MAX_PATCH_OPERATIONS = 50
+    /** how often a change sent without If-Match is made, when the person keeps changing after it was read */
+    const val VERSION_TRIES = 3
+    /** the User attributes FeatureHub keeps, in lower case: a PATCH of any other is ignored */
+    private val KEPT_ATTRIBUTES = setOf("username", "displayname", "name", "active", "externalid", "emails")
 
     private val versionTag = Regex("^(?:W/)?\"(\\d+)\"$")
 
@@ -241,8 +245,7 @@ class ScimResource @Inject constructor(
     val personId = uuid(id) ?: return@scim notFound()
     val version = expectedVersion(ifMatch)
     val node = read(body)
-    val current = readAt(personId, version) ?: return@scim notFound()
-    val person = users.replace(personId, change(node, current), current.version) ?: return@scim notFound()
+    val person = replaceAt(personId, version) { current -> change(node, current) } ?: return@scim notFound()
     withTag(Response.ok(json(toUser(person))), person).build()
   }
 
@@ -258,27 +261,29 @@ class ScimResource @Inject constructor(
     val personId = uuid(id) ?: return@scim notFound()
     val version = expectedVersion(ifMatch)
     val request = read(body)
-    val current = readAt(personId, version) ?: return@scim notFound()
+    // attributes FeatureHub doesn't keep (phone numbers, addresses, the enterprise extension...) are left out: a
+    // filtered path into one of them has nothing to apply to, and would refuse the rest of the PATCH with it
+    val operations = operations(request).filter { kept(it) }
 
-    val resource = JsonUtils.valueToNode<ObjectNode>(toUser(current))
-    // the same PATCH applied with no name to start from, so what it says about the name is all that is there
-    val nameGiven = resource.deepCopy().apply {
-      remove("displayName")
-      remove("name")
-    }
-    operations(request).forEach { op ->
-      op.apply(resource)
-      // removing a part of the name that isn't there is nothing to say about the name
-      try {
-        op.apply(nameGiven)
-      } catch (e: ScimException) {
+    val person = replaceAt(personId, version) { current ->
+      val resource = JsonUtils.valueToNode<ObjectNode>(toUser(current))
+      // the same PATCH applied with no name to start from, so what it says about the name is all that is there
+      val nameGiven = resource.deepCopy().apply {
+        remove("displayName")
+        remove("name")
       }
-    }
+      operations.forEach { op ->
+        op.apply(resource)
+        // removing a part of the name that isn't there is nothing to say about the name
+        try {
+          op.apply(nameGiven)
+        } catch (e: ScimException) {
+        }
+      }
 
-    ignorePartOfAName(nameGiven)
-
-    val person = users.replace(personId, change(resource, current, nameFrom = nameGiven), current.version)
-      ?: return@scim notFound()
+      ignorePartOfAName(nameGiven)
+      change(resource, current, nameFrom = nameGiven)
+    } ?: return@scim notFound()
     withTag(Response.ok(json(toUser(person))), person).build()
   }
 
@@ -396,6 +401,38 @@ class ScimResource @Inject constructor(
   }
 
   private fun uuid(id: String): UUID? = ScimSupport.uuid(id)
+
+  /**
+   * Makes the change [make] gives for the person as they are now, at the version read. With If-Match, a change that
+   * came in between is a 412, as the identity provider asked for. Without one it asked for no precondition, so the
+   * change is made again on the person as they are then, up to [VERSION_TRIES] times, before it is a 412.
+   */
+  private fun replaceAt(personId: UUID, version: Long?, make: (ScimPerson) -> ScimPersonChange): ScimPerson? {
+    var tries = if (version == null) VERSION_TRIES else 1
+    while (true) {
+      val current = readAt(personId, version) ?: return null
+      try {
+        return users.replace(personId, make(current), current.version)
+      } catch (e: ScimUserApi.VersionMismatchException) {
+        if (--tries <= 0) throw e
+        log.debug("scim: person {} changed after it was read, making the change again", personId)
+      }
+    }
+  }
+
+  /** whether a PATCH operation is about an attribute FeatureHub keeps (the core User schema's [KEPT_ATTRIBUTES]) */
+  private fun kept(op: PatchOperation): Boolean {
+    val path = op.path
+    if (path.size() == 0) return true
+    val urn = path.schemaUrn
+    if (urn != null && !urn.equals(ScimFilters.USER_SCHEMA, ignoreCase = true)) return logIgnored(op)
+    return path.getElement(0).attribute.lowercase() in KEPT_ATTRIBUTES || logIgnored(op)
+  }
+
+  private fun logIgnored(op: PatchOperation): Boolean {
+    log.debug("scim: ignoring a PATCH of {}, which FeatureHub doesn't keep", op.path)
+    return false
+  }
 
   /**
    * A name is kept whole, so a PATCH of only name.givenName or only name.familyName (as Entra ID sends when one of

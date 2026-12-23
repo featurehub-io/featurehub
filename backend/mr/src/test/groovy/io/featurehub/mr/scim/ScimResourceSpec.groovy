@@ -312,7 +312,7 @@ class ScimResourceSpec extends Specification {
       0 * users.replace(*_)
       response.status == 412
     when: "a change made between reading and replacing is caught by the version read"
-      response = resource.replaceUser(person.id.toString(), null, body('{"userName": "x@omuandco.example"}'), sc)
+      response = resource.replaceUser(person.id.toString(), 'W/"3"', body('{"userName": "x@omuandco.example"}'), sc)
     then:
       1 * users.replace(person.id, _, 3L) >> { throw new ScimUserApi.VersionMismatchException() }
       response.status == 412
@@ -421,6 +421,75 @@ class ScimResourceSpec extends Specification {
       response.status == 200
   }
 
+  @Unroll
+  def "a PATCH of attributes FeatureHub doesn't keep is ignored, so a deactivation sent with it still happens: #what"() {
+    given:
+      def person = ling()
+      users.get(person.id) >> person
+    when:
+      def response = resource.patchUser(person.id.toString(), null, body("""{
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        "Operations": [{"op": "Replace", "path": "active", "value": "False"}, ${operation}]
+      }"""), sc)
+    then:
+      1 * users.replace(person.id, new ScimPersonChange('lingling@kwongpastry.example', 'Lingling Kwong', 'okta-ling', false), 3L) >> person
+      response.status == 200
+    where:
+      what                         | operation
+      'a mobile number'            | '{"op": "Replace", "path": "phoneNumbers[type eq \\"mobile\\"].value", "value": "+66 81 234 5678"}'
+      'a new work number'          | '{"op": "Add", "path": "phoneNumbers[type eq \\"work\\"].value", "value": "+66 43 123 456"}'
+      'a removed number'           | '{"op": "Remove", "path": "phoneNumbers[type eq \\"fax\\"].value"}'
+      'a work address'             | '{"op": "Replace", "path": "addresses[type eq \\"work\\"].locality", "value": "Khon Kaen"}'
+      'a title'                    | '{"op": "Replace", "path": "title", "value": "Pastry chef"}'
+      'an enterprise attribute'    | '{"op": "Replace", "path": "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:department", "value": "Isaan"}'
+      'an enterprise manager'      | '{"op": "Add", "path": "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:manager", "value": "orm"}'
+      'several, with no path'      | '{"op": "Replace", "value": {"title": "Baker", "phoneNumbers[type eq \\"mobile\\"].value": "+66 81"}}'
+  }
+
+  def "a PATCH sent without If-Match is made again on what is there now, when the person changed after it was read"() {
+    given:
+      def person = ling(version: 8L)
+      def changed = ling(id: person.id, name: 'Orm Kornaphat', version: 9L)
+      users.get(person.id) >>> [person, changed]
+    when:
+      def response = resource.patchUser(person.id.toString(), null,
+        body('{"Operations": [{"op": "replace", "path": "active", "value": false}]}'), sc)
+    then:
+      1 * users.replace(person.id, _, 8L) >> { throw new ScimUserApi.VersionMismatchException() }
+    then:
+      1 * users.replace(person.id, new ScimPersonChange('lingling@kwongpastry.example', 'Orm Kornaphat', 'okta-ling', false), 9L) >>
+        ling(id: person.id, name: 'Orm Kornaphat', active: false, version: 10L)
+      response.status == 200
+      response.getHeaderString('ETag') == 'W/"10"'
+  }
+
+  def "a PUT sent without If-Match is made again when the person changed after it was read"() {
+    given:
+      def person = ling(version: 8L)
+      users.get(person.id) >>> [person, ling(id: person.id, version: 9L)]
+    when:
+      def response = resource.replaceUser(person.id.toString(), null,
+        body('{"userName": "lingling@kwongpastry.example", "displayName": "Ling", "active": false}'), sc)
+    then:
+      1 * users.replace(person.id, _, 8L) >> { throw new ScimUserApi.VersionMismatchException() }
+    then:
+      1 * users.replace(person.id, new ScimPersonChange('lingling@kwongpastry.example', 'Ling', null, false), 9L) >>
+        ling(id: person.id, active: false, version: 10L)
+      response.status == 200
+  }
+
+  def "a change without If-Match that keeps losing to others is a 412 after a few tries, not a loop"() {
+    given:
+      def person = ling(version: 8L)
+      users.get(person.id) >> person
+    when:
+      def response = resource.patchUser(person.id.toString(), null,
+        body('{"Operations": [{"op": "replace", "path": "displayName", "value": "Tofu"}]}'), sc)
+    then:
+      3 * users.replace(person.id, _, 8L) >> { throw new ScimUserApi.VersionMismatchException() }
+      response.status == 412
+  }
+
   def "a PATCH that changes nothing about the name keeps it"() {
     given:
       def person = ling()
@@ -456,12 +525,12 @@ class ScimResourceSpec extends Specification {
       ]
   }
 
-  def "PATCH changes the version it read, so a change made meanwhile isn't lost"() {
+  def "PATCH with If-Match changes the version it read, so a change made meanwhile is a 412, not lost"() {
     given:
       def person = ling(version: 8L)
       users.get(person.id) >> person
     when:
-      def response = resource.patchUser(person.id.toString(), null,
+      def response = resource.patchUser(person.id.toString(), 'W/"8"',
         body('{"Operations": [{"op": "replace", "path": "displayName", "value": "Tofu"}]}'), sc)
     then:
       1 * users.replace(person.id, _, 8L) >> { throw new ScimUserApi.VersionMismatchException() }
