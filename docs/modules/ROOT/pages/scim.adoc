@@ -28,7 +28,9 @@ create anyone active or activate anyone. Leave it empty for no cap.
 |`true` lets SCIM change a superuser's email address (their `userName`). Off by default: SCIM's change is refused with
 `400` (`mutability`), and a superuser's address is changed in FeatureHub instead. A superuser signs in with that
 address, so turning this on means anyone who can change it in your identity provider could take over a superuser's
-account. Takes effect straight away.
+account. Takes effect straight away. Someone who is a superuser of more than one organisation keeps their address unless
+every one of those organisations allows the change. A request that deactivates a superuser still deactivates them,
+keeping their address as it is. An address given in other capitals is the same address, so it isn't refused.
 |===
 
 As a superuser, set them with the Management API:
