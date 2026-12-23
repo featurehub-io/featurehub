@@ -4516,6 +4516,80 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This token expires on {date}.'**
   String accessTokenExpiresOn(String date);
+
+  /// Title of the notifications list
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get notifications;
+
+  /// The notifications list is empty
+  ///
+  /// In en, this message translates to:
+  /// **'You have no notifications.'**
+  String get noNotifications;
+
+  /// The notifications list failed to load
+  ///
+  /// In en, this message translates to:
+  /// **'Your notifications couldn\'t be loaded. Try again later.'**
+  String get notificationsLoadFailed;
+
+  /// Button: go to the page a notification is about
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get notificationView;
+
+  /// Shown in the notifications list when dismissing one failed
+  ///
+  /// In en, this message translates to:
+  /// **'That notification couldn\'t be dismissed. Try again later.'**
+  String get notificationDismissFailed;
+
+  /// Tooltip: dismiss a notification for yourself
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get notificationDismiss;
+
+  /// A notification with a code the Admin UI doesn't know
+  ///
+  /// In en, this message translates to:
+  /// **'A notification this version of FeatureHub can\'t show. Upgrade the Admin UI to see it.'**
+  String get notificationUnknown;
+
+  /// Tooltip of the notification bell
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Notifications} =1{Notifications (1 unread)} other{Notifications ({count} unread)}}'**
+  String notificationsTooltip(int count);
+
+  /// A person's own token is about to expire
+  ///
+  /// In en, this message translates to:
+  /// **'Your access token \"{name}\" ({hint}) expires on {date}. Create a new one and replace it before then.'**
+  String notificationTokenExpiring(String name, String hint, String date);
+
+  /// A person's own token has expired
+  ///
+  /// In en, this message translates to:
+  /// **'Your access token \"{name}\" ({hint}) expired on {date}. Anything still using it is being refused.'**
+  String notificationTokenExpired(String name, String hint, String date);
+
+  /// An admin service account's token is about to expire
+  ///
+  /// In en, this message translates to:
+  /// **'The token \"{name}\" ({hint}) of Admin Service Account {owner} expires on {date}. Before then, create a new token, switch whatever uses the old one over to it, then revoke the old one.'**
+  String notificationServiceAccountTokenExpiring(
+      String owner, String name, String hint, String date);
+
+  /// An admin service account's token has expired
+  ///
+  /// In en, this message translates to:
+  /// **'The token \"{name}\" ({hint}) of Admin Service Account {owner} expired on {date}. Create a new token, switch whatever used the old one over to it, then revoke the old one.'**
+  String notificationServiceAccountTokenExpired(
+      String owner, String name, String hint, String date);
 }
 
 class _AppLocalizationsDelegate

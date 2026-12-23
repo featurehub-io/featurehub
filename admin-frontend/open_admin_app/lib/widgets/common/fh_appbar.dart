@@ -10,6 +10,7 @@ import 'package:open_admin_app/widget_creator.dart';
 import 'package:open_admin_app/widgets/common/fh_person_avatar.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/dynamic-theme/fh_dynamic_theme.dart';
+import 'package:open_admin_app/widgets/notifications/notification_bell.dart';
 import 'package:open_admin_app/widgets/stepper/stepper_container.dart';
 
 class FHappBar extends StatelessWidget {
@@ -84,6 +85,10 @@ class FHappBar extends StatelessWidget {
                 final person = snapshot.data!;
                 var light = Theme.of(context).brightness == Brightness.light;
                 return Row(children: [
+                  if (mrBloc.identityProviders.notificationsSupported)
+                    NotificationBell(
+                        key: ValueKey('notifications-${person.id?.id}'),
+                        mrBloc: mrBloc),
                   // the only way to the person's own pages, so it can't be left out of tabbing like the rest
                   _ProfileMenu(mrBloc: mrBloc, person: person),
                   ExcludeFocus(
