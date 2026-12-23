@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<migration xmlns="http://ebean-orm.github.io/xml/ns/dbmigration">
+    <changeSet type="apply">
+        <createTable name="fh_job_lease" identityType="external" pkName="pk_fh_job_lease">
+            <column name="job_name" type="varchar(100)" primaryKey="true"/>
+            <column name="holder" type="varchar(100)" notnull="true"/>
+            <column name="lease_until" type="timestamp" notnull="true"/>
+        </createTable>
+        <createTable name="fh_notification" identityType="external" pkName="pk_fh_notification">
+            <column name="id" type="uuid" primaryKey="true" identity="true"/>
+            <column name="fk_organization" type="uuid" notnull="true" references="fh_organization.id" foreignKeyName="fk_fh_notification_fk_organization" foreignKeyIndex="ix_fh_notification_fk_organization"/>
+            <column name="audience" type="varchar(30)" notnull="true"/>
+            <column name="fk_person" type="uuid" references="fh_person.id" foreignKeyName="fk_fh_notification_fk_person" foreignKeyIndex="ix_fh_notification_fk_person"/>
+            <column name="fk_portfolio" type="uuid" references="fh_portfolio.id" foreignKeyName="fk_fh_notification_fk_portfolio" foreignKeyIndex="ix_fh_notification_fk_portfolio"/>
+            <column name="code" type="varchar(100)" notnull="true"/>
+            <column name="severity" type="varchar(20)" notnull="true"/>
+            <column name="subject_type" type="varchar(30)" notnull="true"/>
+            <column name="subject_id" type="uuid" notnull="true"/>
+            <column name="params" type="json(2000)"/>
+            <column name="dedupe_key" type="varchar(255)" notnull="true"/>
+            <column name="when_resolved" type="timestamp"/>
+            <column name="when_created" type="timestamp" notnull="true"/>
+            <uniqueConstraint name="idx_notification_dedupe" columnNames="dedupe_key" oneToOne="false" nullableColumns=""/>
+        </createTable>
+        <createTable name="fh_notification_read" pkName="pk_fh_notification_read">
+            <column name="fk_notification" type="uuid" notnull="true" primaryKey="true" references="fh_notification.id" foreignKeyName="fk_fh_notification_read_fk_notification" foreignKeyIndex="ix_fh_notification_read_fk_notification"/>
+            <column name="fk_person" type="uuid" notnull="true" primaryKey="true" references="fh_person.id" foreignKeyName="fk_fh_notification_read_fk_person" foreignKeyIndex="ix_fh_notification_read_fk_person"/>
+            <column name="when_read" type="timestamp"/>
+            <column name="when_dismissed" type="timestamp"/>
+        </createTable>
+        <createIndex indexName="idx_notification_person" tableName="fh_notification" columns="fk_person,when_resolved"/>
+        <createIndex indexName="idx_notification_portfolio" tableName="fh_notification" columns="fk_portfolio,when_resolved"/>
+        <createIndex indexName="idx_notification_org" tableName="fh_notification" columns="fk_organization,audience,when_resolved"/>
+        <createIndex indexName="idx_notification_subject" tableName="fh_notification" columns="subject_id"/>
+    </changeSet>
+</migration>

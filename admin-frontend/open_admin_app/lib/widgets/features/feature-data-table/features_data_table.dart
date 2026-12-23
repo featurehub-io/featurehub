@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/utils/utils.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/features/feature-data-table/custom_column_sizer.dart';
 import 'package:open_admin_app/widgets/features/feature-data-table/features_data_source.dart';
 import 'package:open_admin_app/widgets/features/feature-data-table/handle_validation_messages.dart';
@@ -70,10 +71,11 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
         builder: (context, snapshot) {
           if (snapshot.hasData &&
               snapshot.data!.availableEnvironments.isEmpty) {
-            return const Column(
+            return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                NoEnvironmentMessage(),
+                const NoEnvironmentMessage(),
+                _refreshButton(l10n),
               ],
             );
           } else if (snapshot.hasData) {
@@ -280,6 +282,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
                                 ],
                               ),
                             ),
+                            _refreshButton(l10n),
                           ],
                         ),
                       ],
@@ -377,6 +380,24 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
         _pageIndex,
         featureFilterIds: _selectedFeatureFilterIds);
   }
+
+  Widget _refreshButton(AppLocalizations l10n) => FHTestId('features-refresh',
+      child: StreamBuilder<bool>(
+          stream: widget.bloc.refreshingStream,
+          initialData: widget.bloc.refreshing,
+          builder: (context, snapshot) {
+            final refreshing = snapshot.data == true;
+            return IconButton(
+              tooltip: l10n.refresh,
+              onPressed: refreshing ? null : widget.bloc.refresh,
+              icon: refreshing
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.refresh, size: 18),
+            );
+          }));
 
   void _bounceSearchTerm() {
     setState(() {
