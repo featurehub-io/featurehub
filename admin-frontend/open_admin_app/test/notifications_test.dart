@@ -64,6 +64,15 @@ mr.Notification _notification(String id,
         whenCreated: DateTime.utc(2026, 12, 22),
         read: read);
 
+/// a portfolio switch that fails, as nothing in it does today
+class _FailingSwitchBloc extends NotificationsBloc {
+  _FailingSwitchBloc(super.mrClient, mr.NotificationServiceApi api)
+      : super(api: api, portfolioIds: () => const Stream<String?>.empty());
+
+  @override
+  Future<void> choosePortfolioOf(NotificationLink link) async => throw StateError('chago');
+}
+
 class _Api implements mr.NotificationServiceApi {
   List<mr.Notification> all = [];
   int countCalls = 0;
@@ -395,6 +404,29 @@ void main() {
       // gone before the wait ends, so it doesn't go on to the page
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 6));
+    });
+
+    testWidgets("a View whose portfolio switch fails leaves every View usable again", (tester) async {
+      final api = _Api()
+        ..all = [
+          _notification('1', ownerType: 'SERVICEACCOUNT', portfolioId: 'khon-kaen'),
+          _notification('2', ownerType: 'SERVICEACCOUNT', portfolioId: 'khon-kaen'),
+        ];
+      final bloc = _FailingSwitchBloc(_Client()..pid = 'isaan', api);
+      addTearDown(bloc.dispose);
+      await _pump(tester, NotificationsDialog(bloc: bloc));
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('View').first);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isA<StateError>());
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('View'), findsNWidgets(2));
+      for (final view in tester.widgetList<TextButton>(find.widgetWithText(TextButton, 'View'))) {
+        expect(view.onPressed, isNotNull);
+      }
     });
 
     testWidgets("a list that can't be loaded says so", (tester) async {

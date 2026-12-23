@@ -131,7 +131,15 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
                           final navigator = Navigator.of(context);
                           setState(() => _opening = n.id);
                           // the page checks permissions against the chosen portfolio, so it waits for the switch
-                          await widget.bloc.choosePortfolioOf(link);
+                          try {
+                            await widget.bloc.choosePortfolioOf(link);
+                          } catch (e, s) {
+                            // every View stays usable: none is left waiting for a switch that failed
+                            if (mounted) setState(() => _opening = null);
+                            FlutterError.reportError(FlutterErrorDetails(
+                                exception: e, stack: s, library: 'notifications'));
+                            return;
+                          }
                           if (!mounted) return;
                           setState(() => _opening = null);
                           navigator.pop();
