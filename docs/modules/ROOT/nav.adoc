@@ -12,6 +12,7 @@
 ** xref:service-accounts.adoc[Service Accounts & API Keys]
 ** xref:users.adoc[Users & User Groups Permissions]
 ** xref:personal-access-tokens.adoc[Personal Access Tokens]
+** xref:scim.adoc[User Provisioning with SCIM]
 ** xref:group-member-manager.adoc[Group Member Managers]
 ** xref:app_setup_helper.adoc[Quick Setup Helper]
 ** xref:system-configuration.adoc[System Configuration]

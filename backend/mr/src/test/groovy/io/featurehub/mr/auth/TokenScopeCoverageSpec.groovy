@@ -2,6 +2,7 @@ package io.featurehub.mr.auth
 
 import io.featurehub.mr.api.AuthServiceDelegator
 import io.featurehub.mr.api.ReadScope
+import io.featurehub.mr.api.ScimEndpoint
 import io.featurehub.mr.api.SessionOnly
 import io.featurehub.mr.api.TokenScope
 import io.featurehub.db.api.tokens.TokenScopes
@@ -132,7 +133,8 @@ class TokenScopeCoverageSpec extends Specification {
   }
 
   static String markers(Method m) {
-    return (m.isAnnotationPresent(SessionOnly) ? ' @SessionOnly' : '') + (m.isAnnotationPresent(ReadScope) ? ' @ReadScope' : '')
+    return (m.isAnnotationPresent(SessionOnly) ? ' @SessionOnly' : '') + (m.isAnnotationPresent(ReadScope) ? ' @ReadScope' : '') +
+      (m.isAnnotationPresent(ScimEndpoint) ? ' @ScimEndpoint' : '')
   }
 
   static List<String> reviewed(String prefix) {
