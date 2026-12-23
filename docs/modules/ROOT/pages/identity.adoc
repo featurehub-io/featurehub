@@ -39,6 +39,64 @@ auth.session.last-seen-update-seconds=60
 - `auth.userMustBeCreatedFirst` - the user must exist in the database before they are allowed to login using an external auth provider. The default is false.
 - `auth.session.last-seen-update-seconds` - how often a user's "last seen" time is written while they are using FeatureHub, in seconds. Rather than writing it on every request, it is only written when it is older than this, so it is accurate to within this many seconds. The default is 60, and 0 writes it on every request.
 
+=== Password complexity
+
+FeatureHub enforces a password complexity policy on the server, on every operation that sets a local
+password: completing a registration, creating the initial site administrator, an administrator
+resetting someone's password, a user replacing a temporary password, and a user changing their own
+password.
+
+----
+auth.password.min-length=8
+auth.password.max-length=40
+auth.password.require-uppercase=true
+auth.password.require-lowercase=true
+auth.password.require-numeric=true
+auth.password.require-symbol=false
+----
+
+- `auth.password.min-length` - minimum number of characters. Default 8.
+- `auth.password.max-length` - maximum number of characters. Default 40, which is also the largest
+value the API accepts; setting it higher is logged as an error and clamped. Spaces around the password
+count towards the maximum, but not towards the minimum.
+- `auth.password.require-uppercase` - require at least one uppercase letter. Default true.
+- `auth.password.require-lowercase` - require at least one lowercase letter. Default true.
+- `auth.password.require-numeric` - require at least one digit. Default true.
+- `auth.password.require-symbol` - require at least one character that is neither a letter nor a
+digit. Default false, because requiring a symbol tends to push users toward predictable patterns
+like `Password1!`.
+
+A rejected password returns `400` with a list of the rules that were violated, so the admin console
+can show precise guidance. The policy is also published on the `/mr-api/initialize` response, which
+is how the console knows what rules to display before you submit.
+
+NOTE: This policy applies only when a password is being *set*. It is deliberately not applied when
+an existing password is presented for verification - signing in, or supplying your current password
+in order to change it. No earlier release validated password length, so passwords that violate the
+current policy may already be stored; their owners can still sign in and can still change to a
+compliant password themselves. Nobody is forced to rotate a password because you introduced or
+tightened this policy.
+
+WARNING: If you provision users by scripting the FeatureHub API, calls that set a weak password will
+start failing with a `400` once you upgrade. To accept any password of 1 to 40 characters, set:
+
+----
+auth.password.min-length=1
+auth.password.require-uppercase=false
+auth.password.require-lowercase=false
+auth.password.require-numeric=false
+auth.password.require-symbol=false
+----
+
+The 40 character maximum can't be turned off. Earlier releases accepted longer passwords when a user changed their own,
+so a script that sets one longer than 40 characters has to use a shorter one.
+
+NOTE: The uppercase and lowercase rules are expressed in terms of letter case, which scripts such as
+Chinese, Japanese, Arabic and Hebrew do not have. If your users choose passwords written entirely in
+such a script, they cannot satisfy those two rules and would have to include Latin characters. If
+that applies to your organisation, turn `require-uppercase` and `require-lowercase` off and consider
+raising `min-length` instead.
+
 == Logging in via your own login page
 
 All of the following options allow you to specify a "code" which identifies the identity configuration. For both OAuth2

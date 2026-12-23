@@ -1,9 +1,12 @@
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/utils/password_policy_validator.dart';
 import 'package:open_admin_app/widgets/common/fh_card.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
+import 'package:open_admin_app/widgets/common/password_requirements_widget.dart';
 import 'package:open_admin_app/widgets/user/register/register_url_bloc.dart';
 import 'package:openapi_dart_common/openapi.dart';
 import 'package:open_admin_app/utils/password_strength.dart';
@@ -27,6 +30,10 @@ class RegisterURLState extends State<RegisterURLRoute> {
   final _pw1 = TextEditingController();
   final _pw2 = TextEditingController();
   Text _passwordStrength = const Text('');
+
+  /// Set when the server rejects a password this form accepted - the server is authoritative - until the password
+  /// is changed.
+  PasswordPolicyViolationReport? _serverRejection;
 
   @override
   Widget build(BuildContext context) {
@@ -108,20 +115,27 @@ class RegisterURLState extends State<RegisterURLRoute> {
               decoration: InputDecoration(labelText: l10n.passwordLabel),
               onChanged: (_) => setPasswordStrength(l10n),
               validator: (v) {
-                if (v == null) {
+                if (v == null || v.isEmpty) {
                   return l10n.passwordRequired;
                 }
-                if (v.isEmpty) {
-                  return l10n.passwordRequired;
-                }
-                if (v.length < 7) {
-                  return l10n.passwordMustBe7Chars;
+                final policyFailure = passwordValidationMessage(
+                    v, bloc.mrClient.passwordPolicy, l10n);
+                if (policyFailure != null) {
+                  return policyFailure;
                 }
                 if (_pw2.text.isNotEmpty && v != _pw2.text) {
                   return l10n.passwordsDoNotMatch;
                 }
                 return null;
               }),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(0, 8, 0, 4),
+            child: PasswordRequirementsWidget(
+              policy: bloc.mrClient.passwordPolicy,
+              password: _pw1.text,
+              serverRejection: _serverRejection,
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(0, 5, 0, 10),
             child: _passwordStrength,
@@ -147,14 +161,23 @@ class RegisterURLState extends State<RegisterURLRoute> {
               Padding(
                 padding: const EdgeInsets.only(top: 16.0),
                 child: FHFlatButton(
-                    onPressed: () {
+                    onPressed: () async {
                       if (_formKey.currentState!.validate()) {
-                        bloc.completeRegistration(
+                        final rejected = await bloc.completeRegistration(
                             widget.token,
                             bloc.person!.email!,
                             _name.text,
                             _pw1.text,
                             _pw2.text);
+
+                        if (!context.mounted) return;
+
+                        if (rejected != null) {
+                          // the server disagreed with us about the password - it wins
+                          setState(() => _serverRejection = rejected);
+                          return;
+                        }
+
                         ManagementRepositoryClientBloc.router.navigateTo('/');
                       }
                     },
@@ -167,7 +190,11 @@ class RegisterURLState extends State<RegisterURLRoute> {
     );
   }
 
+  /// The strength meter is advisory only - what is actually enforced comes from the password policy, which never
+  /// touches zxcvbn.
   Future<void> setPasswordStrength(AppLocalizations l10n) async {
+    // the requirements checklist follows what is typed, without waiting for the score
+    setState(() => _serverRejection = null);
     final password = _pw1.text;
     final score = await passwordStrength(password);
     // the password may have changed, or the page gone, while zxcvbn loaded

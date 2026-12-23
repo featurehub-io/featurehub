@@ -7,8 +7,11 @@ import { APIRequestContext, APIResponse, expect, request } from '@playwright/tes
  */
 export const superuser = {
   email: process.env.FEATUREHUB_ADMIN_EMAIL ?? 'irina@i.com',
-  password: process.env.FEATUREHUB_ADMIN_PASSWORD ?? 'password123',
+  password: process.env.FEATUREHUB_ADMIN_PASSWORD ?? 'Password123',
 };
+
+/** What a FeatureHub these tests set up before there was a password policy still has. */
+const passwordBeforePolicy = 'password123';
 
 /** A suffix that keeps names made by different tests and runs apart. */
 export function uniqueSuffix(): string {
@@ -45,6 +48,13 @@ export class MrApi {
   static async connect(baseURL: string): Promise<MrApi> {
     const anonymous = await request.newContext({ baseURL });
     let response = await anonymous.post('/mr-api/login', { data: superuser });
+    if (response.status() === 404 && !process.env.FEATUREHUB_ADMIN_PASSWORD) {
+      const older = await anonymous.post('/mr-api/login', { data: { ...superuser, password: passwordBeforePolicy } });
+      if (older.status() === 200) {
+        superuser.password = passwordBeforePolicy; // signing in to the Admin UI uses it too
+        response = older;
+      }
+    }
     if (response.status() !== 200) {
       response = await anonymous.post('/mr-api/initialize', {
         data: { ...superuser, emailAddress: superuser.email, name: 'Superuser',
@@ -248,7 +258,8 @@ export class MrApi {
    */
   async createPerson(name: string, groupIds: string[]): Promise<Person> {
     const email = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '.')}@kwongpastry.example`;
-    const password = `Juad-${uniqueSuffix()}`;
+    // the 1 is for the password policy: the suffix is random, so it may have no digit
+    const password = `Juad1-${uniqueSuffix()}`;
     const registration = await this.post('/person', { email, name, personType: 'PERSON', groupIds });
     const anonymous = await request.newContext({ baseURL: this.baseURL });
     const response = await anonymous.post('/mr-api/authentication', {

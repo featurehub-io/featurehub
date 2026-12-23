@@ -4,6 +4,7 @@ import io.featurehub.db.api.AuthenticationApi
 import io.featurehub.db.api.GroupApi
 import io.featurehub.db.api.OrganizationApi
 import io.featurehub.db.api.PersonApi
+import io.featurehub.db.password.PasswordPolicy
 import io.featurehub.db.api.PortfolioApi
 import io.featurehub.db.api.SetupApi
 import io.featurehub.mr.auth.AuthenticationRepository
@@ -35,7 +36,8 @@ class SetupResourceSpec extends Specification {
     groupApi = Mock(GroupApi)
     providers = Mock(AuthProviderCollection)
     resource = new SetupResource(Mock(SetupApi), Mock(AuthenticationApi), organizationApi, portfolioApi, groupApi,
-      Mock(AuthenticationRepository), Mock(PersonApi), new PortfolioUtilsImpl(), providers)
+      Mock(AuthenticationRepository), Mock(PersonApi), new PortfolioUtilsImpl(), providers,
+      new PasswordPolicy(8, 40, true, true, true, false))
   }
 
   AuthProviderSource provider(String code, String redirect) {

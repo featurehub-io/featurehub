@@ -12,6 +12,10 @@ void main() {
     expect(await passwordStrength('kwong pastry, omu&co and always wonder at chago'), 4);
   });
 
+  test('nothing typed has no score', () async {
+    expect(await passwordStrength(''), isNull);
+  });
+
   test('a failed download gives no score, and the next password tries again', () async {
     var downloads = 0;
     final checker = PasswordStrengthChecker(load: () async {

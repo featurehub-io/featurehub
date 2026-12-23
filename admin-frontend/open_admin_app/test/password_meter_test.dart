@@ -2,6 +2,7 @@ import 'package:bloc_provider/bloc_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mrapi/api.dart';
+import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/routes/register_url_route.dart';
 import 'package:open_admin_app/utils/password_strength.dart';
@@ -9,7 +10,17 @@ import 'package:open_admin_app/widgets/setup/page1_widget.dart';
 import 'package:open_admin_app/widgets/setup/setup_bloc.dart';
 import 'package:open_admin_app/widgets/user/register/register_url_bloc.dart';
 
+/// The pages show the server's password policy: this one didn't give any, so they use the default.
+class _FakeClient implements ManagementRepositoryClientBloc {
+  @override
+  PasswordPolicy? passwordPolicy;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _FakeRegisterBloc implements RegisterBloc {
+  @override
+  final ManagementRepositoryClientBloc mrClient = _FakeClient();
   @override
   Person? person = Person(email: 'orm@omu.co', name: 'Orm Kornaphat');
   @override
@@ -21,6 +32,10 @@ class _FakeRegisterBloc implements RegisterBloc {
 }
 
 class _FakeSetupBloc implements SetupBloc {
+  @override
+  final ManagementRepositoryClientBloc mrClient = _FakeClient();
+  @override
+  PasswordPolicyViolationReport? serverRejection;
   @override
   String? name, email, pw1, pw2;
   @override

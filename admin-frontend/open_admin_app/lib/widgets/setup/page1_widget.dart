@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/utils/password_policy_validator.dart';
 import 'package:open_admin_app/utils/utils.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_card.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
+import 'package:open_admin_app/widgets/common/password_requirements_widget.dart';
 import 'package:open_admin_app/widgets/setup/setup_bloc.dart';
 import 'package:open_admin_app/widgets/user/signin/signin_provider_button.dart';
 import 'package:open_admin_app/utils/password_strength.dart';
@@ -43,14 +45,16 @@ class _SetupPage1State extends State<SetupPage1Widget> {
     _pw1.addListener(setPasswordStrength);
   }
 
+  /// The strength meter is advisory only - what is actually enforced comes from the password policy, which never
+  /// touches zxcvbn.
   Future<void> setPasswordStrength() async {
+    // the requirements checklist follows what is typed, without waiting for the score
+    setState(() {});
     final password = _pw1.text;
     double? score;
-    Color stateColor;
+    Color stateColor = Colors.white;
 
-    if (password.isEmpty) {
-      stateColor = Colors.white;
-    } else {
+    if (password.isNotEmpty) {
       score = await passwordStrength(password);
       // the password may have changed, or the page gone, while zxcvbn loaded
       if (!mounted || password != _pw1.text) {
@@ -154,16 +158,23 @@ class _SetupPage1State extends State<SetupPage1Widget> {
                       if (v == null || v.isEmpty) {
                         return l10n.passwordRequired;
                       }
-                      if (v.length < 7) {
-                        return l10n.passwordMustBe7Chars;
-                      }
-                      //this is quite sensitive and annoying at the moment, commenting out
-//                    Result result = Xcvbnm().estimate(v);
-//                    if (result.score < _PASSWORD_SCORE_THRESHOLD) {
-//                      return 'Password not strong enough, try adding numbers and symbols';
-//                    }
-                      return null;
+                      return passwordValidationMessage(
+                          v, widget.bloc.mrClient.passwordPolicy, l10n);
                     }),
+                Align(
+                  alignment: Alignment.topLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 8, 0, 4),
+                    child: PasswordRequirementsWidget(
+                      policy: widget.bloc.mrClient.passwordPolicy,
+                      password: _pw1.text,
+                      // only while it is still the password that was rejected
+                      serverRejection: _pw1.text == widget.bloc.pw1
+                          ? widget.bloc.serverRejection
+                          : null,
+                    ),
+                  ),
+                ),
                 Align(
                   alignment: Alignment.topLeft,
                   child: Padding(

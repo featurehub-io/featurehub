@@ -32,7 +32,22 @@ class EditUserBloc implements Bloc {
         password: password,
       );
 
-      await mrClient.authServiceApi.resetPassword(personId!, passwordReset);
+      final updated =
+          await mrClient.authServiceApi.resetPassword(personId!, passwordReset);
+
+      // Resetting a password writes to the person record, so the server bumps its version. Without
+      // syncing it here the page would still hold the pre-reset version and a subsequent
+      // "save and close" would fail optimistic locking with a 422.
+      //
+      // Only the version is taken: the person returned by resetPassword is built without groups,
+      // so replacing `person` wholesale would drop the group data this page relies on.
+      //
+      // And only if the reset was the one change since the page was loaded. If someone else changed them too, keeping
+      // the old version makes saving fail, instead of overwriting that change with what this page has.
+      final loaded = person?.version;
+      if (loaded != null && updated.version == loaded + 1) {
+        person!.version = updated.version;
+      }
     }
   }
 

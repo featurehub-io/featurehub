@@ -25,6 +25,7 @@ class PasswordStrengthChecker {
   static Future<void> loadZxcvbn() => zxcvbn.loadLibrary();
 
   Future<double?> score(String password) async {
+    if (password.isEmpty) return null;
     try {
       await (_loading ??= _load());
     } catch (e) {
@@ -32,6 +33,12 @@ class PasswordStrengthChecker {
       _loading = null;
       return null;
     }
-    return zxcvbn.Zxcvbn().evaluate(password).score;
+    try {
+      return zxcvbn.Zxcvbn().evaluate(password).score;
+    } catch (e) {
+      // it throws on some input it can't handle: hide the strength rather than break the page
+      _log.warning('Unable to score the password', e);
+      return null;
+    }
   }
 }

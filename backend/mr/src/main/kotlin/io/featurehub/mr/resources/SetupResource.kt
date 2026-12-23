@@ -11,6 +11,7 @@ import io.featurehub.db.api.PersonApi
 import io.featurehub.db.api.PortfolioApi
 import io.featurehub.db.api.SetupApi
 import io.featurehub.db.api.SystemConfigApi
+import io.featurehub.db.password.PasswordPolicyViolationException
 import io.featurehub.encryption.WebhookEncryptionFeature
 import io.featurehub.mr.api.SetupServiceDelegate
 import io.featurehub.mr.auth.AuthenticationRepository
@@ -18,6 +19,9 @@ import io.featurehub.mr.model.CreateGroup
 import io.featurehub.mr.model.CreatePortfolio
 import io.featurehub.mr.model.IdentityProviderInfo
 import io.featurehub.mr.model.Organization
+import io.featurehub.mr.model.PasswordPolicy
+import io.featurehub.mr.model.PasswordPolicyRule
+import io.featurehub.mr.model.PasswordPolicyViolationReport
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.SetupMissingResponse
 import io.featurehub.mr.model.SetupResponse
@@ -32,6 +36,7 @@ import jakarta.ws.rs.BadRequestException
 import jakarta.ws.rs.WebApplicationException
 import jakarta.ws.rs.core.Response
 import org.slf4j.LoggerFactory
+import io.featurehub.db.password.PasswordPolicy as PasswordPolicyConfig
 
 class SetupResource @Inject constructor(
   private val setupApi: SetupApi,
@@ -42,7 +47,8 @@ class SetupResource @Inject constructor(
   private val authRepository: AuthenticationRepository,
   private val personApi: PersonApi,
   private val portfolioUtils: PortfolioUtils,
-  private val authProviderCollection: AuthProviderCollection
+  private val authProviderCollection: AuthProviderCollection,
+  private val passwordPolicy: PasswordPolicyConfig
 ) : SetupServiceDelegate {
   @ConfigKey("auth.disable-login")
   protected var loginDisabled: Boolean? = false
@@ -69,6 +75,7 @@ class SetupResource @Inject constructor(
       }
 
       sr.capabilityInfo(capabilityInfo())
+      sr.passwordPolicy(publishedPasswordPolicy())
 
       return sr
     }
@@ -76,7 +83,42 @@ class SetupResource @Inject constructor(
       .capabilityInfo(java.util.Map.of("trackingId", googleTrackingId))
       .providers(providerCodes)
       .providerInfo(fillProviderInfo())
+      .passwordPolicy(publishedPasswordPolicy())
     throw WebApplicationException(Response.status(Response.Status.NOT_FOUND).entity(setupMissingResponse).build())
+  }
+
+  /**
+   * Published so password forms can show the rules and validate before submitting. This is a
+   * convenience for clients, never the enforcement point - the server always revalidates.
+   */
+  private fun publishedPasswordPolicy(): PasswordPolicy {
+    return PasswordPolicy()
+      .minLength(passwordPolicy.minLength)
+      .maxLength(passwordPolicy.maxLength)
+      .requireUppercase(passwordPolicy.isRequireUppercase)
+      .requireLowercase(passwordPolicy.isRequireLowercase)
+      .requireNumeric(passwordPolicy.isRequireNumeric)
+      .requireSymbol(passwordPolicy.isRequireSymbol)
+  }
+
+  /**
+   * Runs before anything is created, so a rejected setup leaves no half-built org/portfolio/group.
+   */
+  private fun enforcePasswordPolicy(password: String?) {
+    try {
+      passwordPolicy.validate(password)
+    } catch (e: PasswordPolicyViolationException) {
+      throw WebApplicationException(
+        Response.status(Response.Status.BAD_REQUEST)
+          .entity(
+            PasswordPolicyViolationReport()
+              .violatedRules(e.violations.map { PasswordPolicyRule.valueOf(it.name) })
+              .minLength(e.minLength)
+              .maxLength(e.maxLength)
+          )
+          .build()
+      )
+    }
   }
 
   private fun capabilityInfo(): Map<String, String> {
@@ -123,6 +165,12 @@ class SetupResource @Inject constructor(
 
     if (setupSiteAdmin.organizationName.trim { it <= ' ' }.isEmpty()) {
       throw BadRequestException("Org name cannot be 0 length")
+    }
+
+    // before createOrganization so a rejected setup leaves nothing behind. Only applies to the local
+    // password flow - an external provider setup supplies no email or password and is exempt.
+    if (setupSiteAdmin.emailAddress != null) {
+      enforcePasswordPolicy(setupSiteAdmin.password)
     }
 
     // if we don't have an email address from them, and they haven't provided an auth provider in the setup request

@@ -4,6 +4,7 @@ import 'package:bloc_provider/bloc_provider.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/api/web_interface/url_handler.dart';
+import 'package:open_admin_app/utils/password_policy_validator.dart';
 import 'package:rxdart/rxdart.dart' as rxdart;
 
 enum SetupPage { page1, page2, page3 }
@@ -27,6 +28,10 @@ class SetupBloc implements Bloc {
   Stream<bool> get setupState => _setupSource.stream;
 
   late SetupPage current;
+
+  /// Why the server rejected the password [pw1]. The password lives on page 1, so when this is set
+  /// we send the user back there to fix it rather than showing raw JSON on the final page.
+  PasswordPolicyViolationReport? serverRejection;
 
   late bool _canGoToPage1;
 
@@ -56,6 +61,7 @@ class SetupBloc implements Bloc {
   }
 
   void _setup() {
+    serverRejection = null;
     _setupSource.add(false); // busy
 
     var s = SetupSiteAdmin(
@@ -87,6 +93,18 @@ class SetupBloc implements Bloc {
       }
       //    client.setGroup(data.person.groups);
     }).catchError((e, s) {
+      final rejected = passwordPolicyRejection(e);
+
+      if (rejected != null) {
+        // the password is entered on page 1, so take them back there with the rules shown
+        serverRejection = rejected;
+        current = SetupPage.page1;
+        // page 3's overlay covers every page, and setupState must stay false: true means it is set up
+        mrClient.removeOverlay();
+        _pageSource.add(current);
+        return;
+      }
+
       _setupSource.addError(e.toString());
     });
   }

@@ -2,6 +2,7 @@ package io.featurehub.mr
 
 import io.featurehub.app.db.utils.CommonDbFeature
 import io.featurehub.db.services.PersonalAccessTokenFeature
+import io.featurehub.db.password.PasswordPolicy
 import io.featurehub.db.utils.ApiToSqlApiBinder
 import io.featurehub.db.utils.ComplexUpdateMigrations
 import io.featurehub.encryption.WebhookEncryptionFeature
@@ -110,6 +111,8 @@ class ManagementRepositoryFeature : Feature {
         bind(PersonalAccessTokenResource::class.java).to(PersonalAccessTokenServiceDelegate::class.java).`in`(
           Singleton::class.java
         )
+        // AuthResource and SetupResource must share one policy - SetupResource publishes it to clients
+        bind(PasswordPolicy::class.java).to(PasswordPolicy::class.java).`in`(Singleton::class.java)
         bind(ApplicationResource::class.java).to(ApplicationServiceDelegate::class.java).`in`(
           Singleton::class.java
         )
