@@ -52,6 +52,8 @@ import io.featurehub.db.services.ScimGroupSqlApi
 import io.featurehub.db.services.ScimUserSqlApi
 import io.featurehub.db.api.ScimTokenApi
 import io.featurehub.db.api.ScimUserApi
+import io.featurehub.db.services.SamlReplaySqlApi
+import io.featurehub.db.api.SamlReplayApi
 import io.featurehub.db.services.PortfolioRolloutStrategySqlApi
 import io.featurehub.db.services.PortfolioSqlApi
 import io.featurehub.db.services.ServiceAccountSqlApi
@@ -124,6 +126,7 @@ class ApiToSqlApiBinder : Feature {
         bind(ScimTokenSqlApi::class.java).to(ScimTokenApi::class.java).`in`(Singleton::class.java)
         bind(ScimUserSqlApi::class.java).to(ScimUserApi::class.java).`in`(Singleton::class.java)
         bind(ScimGroupSqlApi::class.java).to(io.featurehub.db.api.ScimGroupApi::class.java).`in`(Singleton::class.java)
+        bind(SamlReplaySqlApi::class.java).to(SamlReplayApi::class.java).`in`(Singleton::class.java)
       }
     })
 

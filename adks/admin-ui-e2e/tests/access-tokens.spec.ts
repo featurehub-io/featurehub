@@ -1,6 +1,6 @@
 import { expect, Locator, Page, request, test } from '@playwright/test';
 import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
-import { choose, contrastOf, findOnPages, idle, signIn, typeInto } from './support/admin';
+import { choose, contrastOf, findOnPages, idle, signIn, typeInto, useClipboard } from './support/admin';
 
 /**
  * Personal access tokens: someone makes one for themselves, uses it against the MR API, and revokes it; the scopes they
@@ -38,21 +38,32 @@ async function openAccessTokens(page: Page) {
   await idle(page);
 }
 
+/**
+ * Presses [key], then waits two frames: Flutter moves the browser's focus to the control it focused a frame later, so
+ * document.activeElement read straight away is often still the one before.
+ */
+async function press(page: Page, key: string) {
+  await page.keyboard.press(key);
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+}
+
 test('the access tokens page can be reached with the keyboard alone', async ({ page }) => {
   await signIn(page, await portfolioAdmin());
+  // the page is still loading after sign in, and a control rebuilt meanwhile loses the focus Tab gave it
+  await idle(page);
   const focusedId = () => page.evaluate(() => document.activeElement?.getAttribute('flt-semantics-identifier'));
   for (let presses = 0; presses < 40 && await focusedId() !== 'profile-menu'; presses++) {
-    await page.keyboard.press('Tab');
+    await press(page, 'Tab');
   }
   expect(await focusedId(), 'Tab reaches the profile menu').toBe('profile-menu');
-  await page.keyboard.press('Enter');
+  await press(page, 'Enter');
   await expect(page.getByRole('menuitem', { name: 'Access tokens' })).toBeVisible();
   // Tab moves into an open menu in the Admin UI (the arrow keys don't)
   await expect.poll(async () => {
-    await page.keyboard.press('Tab');
+    await press(page, 'Tab');
     return focusedId();
   }, { intervals: [200] }).toBe('profile-menu-access-tokens');
-  await page.keyboard.press('Enter');
+  await press(page, 'Enter');
   await idle(page);
   await expect(page.getByTestId('access-token-new')).toBeVisible();
 });
@@ -114,7 +125,7 @@ test('a portfolio admin makes a read only token that expires when they choose, u
   async ({ page, context, baseURL }) => {
     const person = await portfolioAdmin();
     const name = `chago laptop ${uniqueSuffix()}`;
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await useClipboard(context);
     await signIn(page, person);
     await openAccessTokens(page);
 
@@ -201,7 +212,7 @@ test('the scopes ticked for a token are the ones it has, and it can do nothing e
     const person = await portfolioAdmin();
     const scope = (name: string) => page.getByTestId(`access-token-scope-${name}`);
     const preset = (name: string) => page.getByTestId(`access-token-preset-${name}`);
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await useClipboard(context);
     await signIn(page, person);
     await openAccessTokens(page);
 

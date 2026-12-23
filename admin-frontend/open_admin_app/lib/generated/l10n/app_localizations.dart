@@ -3563,6 +3563,12 @@ abstract class AppLocalizations {
   /// **'This condition never matches this type of value, so the rule switches nothing on. Choose another condition.'**
   String get strategyAttrConditionalNeverMatches;
 
+  /// Validation: a regular expression in a rule is invalid, too long, or could take exponential time
+  ///
+  /// In en, this message translates to:
+  /// **'This regular expression isn\'t valid in the (Java) dialect FeatureHub checks it with, or could take too long to check, which would slow down every application using the feature (for example a repeated group like (a+)+, or alternatives like (a|aa)+). Simplify it, and keep it under 1000 characters.'**
+  String get strategyAttrValUnsafeRegex;
+
   /// Banner in the strategy editor when a saved strategy no longer passes validation
   ///
   /// In en, this message translates to:
@@ -4468,6 +4474,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Page {page} of {pages}'**
   String pageOf(int page, int pages);
+
+  /// Label beside a token moved from before admin service account tokens were personal access tokens
+  ///
+  /// In en, this message translates to:
+  /// **'Legacy'**
+  String get legacyToken;
+
+  /// Tooltip on the legacy label
+  ///
+  /// In en, this message translates to:
+  /// **'Moved from the account\'s token before version 1.12. It expires a year after the upgrade: create a new token, switch whatever uses this one over, then revoke it.'**
+  String get legacyTokenTooltip;
+
+  /// Shown above an admin service account's tokens while one is a legacy token
+  ///
+  /// In en, this message translates to:
+  /// **'This account still has a token from before version 1.12, which expires on {date}. Create a new token, switch whatever uses the old one over to it, then revoke the old one.'**
+  String legacyTokenNotice(String date);
+
+  /// An admin service account has no tokens
+  ///
+  /// In en, this message translates to:
+  /// **'This account has no active access tokens.'**
+  String get noAccessTokensForAccount;
+
+  /// Instead of an admin service account's tokens, when the server refuses to show them
+  ///
+  /// In en, this message translates to:
+  /// **'Only a Super Admin can manage the tokens of an Admin Service Account in no group, or in a group of a portfolio you don\'t administer.'**
+  String get adminSaTokensSuperAdminOnly;
+
+  /// Error when a portfolio admin creates an admin service account without a group
+  ///
+  /// In en, this message translates to:
+  /// **'Add the account to at least one group. Only a Super Admin can create an Admin Service Account in no group.'**
+  String get adminSaNeedsGroup;
+
+  /// Under a new admin service account token
+  ///
+  /// In en, this message translates to:
+  /// **'This token expires on {date}.'**
+  String accessTokenExpiresOn(String date);
 }
 
 class _AppLocalizationsDelegate

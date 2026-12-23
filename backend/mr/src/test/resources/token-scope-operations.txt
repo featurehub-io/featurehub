@@ -149,6 +149,7 @@ session-only AuthService.resetPassword
 session-only PersonService.createPerson
 session-only PersonService.resetSecurityToken
 session-only PersonalAccessTokenService.createOwnAccessToken
+session-only PersonalAccessTokenService.createPersonAccessToken
 session-only PersonalAccessTokenService.revokeAllPersonAccessTokens
 session-only PersonalAccessTokenService.revokeOwnAccessToken
 session-only PersonalAccessTokenService.revokePersonAccessToken

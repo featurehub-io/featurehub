@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/access_tokens/person_access_tokens_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_card.dart';
 import 'package:open_admin_app/widgets/common/fh_filled_input_decoration.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
@@ -135,6 +136,13 @@ class EditUserFormState extends State<EditAdminServiceAccountFormWidget> {
                     title: l10n.saveAndClose,
                     keepCase: true))
           ]),
+          // the server says whether this admin may manage the account's tokens
+          if (bloc.mrClient.identityProviders.accessTokensSupported)
+            PersonAccessTokensWidget(
+                client: bloc.mrClient,
+                personId: widget.person.id!.id,
+                personName: widget.person.name ?? '',
+                serviceAccount: true),
         ],
       ),
     );

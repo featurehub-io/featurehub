@@ -89,7 +89,6 @@ class ScimResource @Inject constructor(
     }
     const val MAX_COUNT = 100
     const val MAX_PATCH_OPERATIONS = 50
-    const val PATCH_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:PatchOp"
 
     private val versionTag = Regex("^(?:W/)?\"(\\d+)\"$")
 
