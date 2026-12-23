@@ -22,6 +22,9 @@ class ScimConfig @Inject constructor(
     changes.find { it.key == cfg_enabled }?.value?.let { value ->
       if (value !is Boolean) return "$cfg_enabled must be true or false"
     }
+    changes.find { it.key == cfg_allow_superuser_email }?.value?.let { value ->
+      if (value !is Boolean) return "$cfg_allow_superuser_email must be true or false"
+    }
 
     for (switch in listOf(cfg_allow_superuser, cfg_allow_portfolio_admin)) {
       val change = changes.find { it.key == switch } ?: continue
@@ -59,6 +62,7 @@ class ScimConfig @Inject constructor(
     const val cfg_seat_cap = "scim.seat-cap"
     const val cfg_allow_superuser = "scim.mapping.allow-superuser"
     const val cfg_allow_portfolio_admin = "scim.mapping.allow-portfolio-admin"
+    const val cfg_allow_superuser_email = "scim.allow-superuser-email-change"
 
     private val intRef = object : TypeReference<Int>() {}
 
@@ -102,6 +106,13 @@ class ScimConfig @Inject constructor(
       ValidSystemConfig(
         cfg_allow_portfolio_admin,
         "Allow a directory group from the identity provider to be mapped to a portfolio's admin group. Off by default.",
+        false, KnownSystemConfigSource.boolRef, true, false
+      ),
+      ValidSystemConfig(
+        cfg_allow_superuser_email,
+        "Allow SCIM to change a superuser's email address. A superuser signs in with it, so anyone who can change it " +
+          "in the identity provider could take over their account. While off, SCIM's change is refused, and a " +
+          "superuser's address is changed in FeatureHub.",
         false, KnownSystemConfigSource.boolRef, true, false
       ),
     )

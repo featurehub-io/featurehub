@@ -86,7 +86,16 @@ class ScimAdminResourceSpec extends Specification {
       config.activeSeats == 4
       config.allowSuperuserMapping
       !config.allowPortfolioAdminMapping
+      !config.allowSuperuserEmailChange
       config.tokens*.whenLastUsed == [null, Instant.parse('2026-12-20T00:00:00Z').atOffset(ZoneOffset.UTC)]
+  }
+
+  def "the settings say whether SCIM may change a superuser's email address"() {
+    given:
+      tokens.settings() >> new ScimSettings(true, 'https://flags.omuandco.example/scim/v2', null, null, 4, false, false, true)
+      tokens.list() >> []
+    expect:
+      resource.getScimConfig(context(true)).allowSuperuserEmailChange
   }
 
   def "creating or revoking a token needs a superuser, signed in rather than using a token"() {

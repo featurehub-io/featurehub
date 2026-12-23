@@ -207,6 +207,7 @@ open class ScimTokenSqlApi @Inject constructor(
       activeSeats = ScimUserSqlApi.activeSeats(),
       allowSuperuserMapping = allowSuperuser,
       allowPortfolioAdminMapping = allowPortfolioAdmin,
+      allowSuperuserEmailChange = ScimUserSqlApi.allowsSuperuserEmailChange(conversions.organizationId()),
     )
   }
 

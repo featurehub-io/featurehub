@@ -44,6 +44,7 @@ class ScimAdminResource @Inject constructor(
       .enabled(settings.enabled)
       .baseUrl(settings.baseUrl)
       .activeSeats(settings.activeSeats)
+      .allowSuperuserEmailChange(settings.allowSuperuserEmailChange)
       .tokens(scimTokenApi.list().map { toApi(it) })
       .allowSuperuserMapping(settings.allowSuperuserMapping)
       .allowPortfolioAdminMapping(settings.allowPortfolioAdminMapping)

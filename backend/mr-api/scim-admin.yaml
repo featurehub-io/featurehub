@@ -209,6 +209,7 @@ components:
         - tokens
         - allowSuperuserMapping
         - allowPortfolioAdminMapping
+        - allowSuperuserEmailChange
       properties:
         allowSuperuserMapping:
           description: "scim.mapping.allow-superuser: whether a directory group may be mapped to the superuser group"
@@ -236,6 +237,10 @@ components:
         activeSeats:
           description: "How many active people and admin service accounts there are now, as the seat cap counts them"
           type: integer
+        allowSuperuserEmailChange:
+          description: "Whether SCIM may change a superuser's email address (scim.allow-superuser-email-change). While
+            off, SCIM's change to it is refused."
+          type: boolean
         tokens:
           description: "The active SCIM tokens, oldest first"
           type: array

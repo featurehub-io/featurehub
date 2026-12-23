@@ -18,6 +18,8 @@ import io.featurehub.db.model.query.QDbGroupMember
 import io.featurehub.db.model.query.QDbLogin
 import io.featurehub.db.model.query.QDbOrganization
 import io.featurehub.db.model.query.QDbPerson
+import io.featurehub.db.model.query.QDbSystemConfig
+import io.featurehub.systemcfg.ScimConfig
 import io.featurehub.mr.model.PersonType
 import jakarta.inject.Inject
 import org.slf4j.Logger
@@ -48,6 +50,27 @@ open class ScimUserSqlApi @Inject constructor(
     const val MAX_EMAIL_LENGTH = 100
     const val MAX_NAME_LENGTH = 100
     const val MAX_EXTERNAL_ID_LENGTH = 200
+
+    /**
+     * A superuser signs in with their email address, so whoever changes it in the identity provider could take over
+     * their account: SCIM may only change it while the organisation allows that (scim.allow-superuser-email-change)
+     */
+    /** read when it is asked for, as it only is for such a change: off until a superuser turns it on */
+    @JvmStatic
+    fun allowsSuperuserEmailChange(organisationId: UUID): Boolean =
+      ScimConfig.storedEnabled(QDbSystemConfig().id.orgId.eq(organisationId)
+        .id.key.eq(ScimConfig.cfg_allow_superuser_email).findOne()?.value)
+
+    @JvmStatic
+    fun checkSuperuserEmailChange(organisationId: UUID, personId: UUID) {
+      val superuser = QDbGroupMember().group.owningOrganization.id.eq(organisationId).group.owningPortfolio.isNull
+        .group.adminGroup.isTrue.group.whenArchived.isNull.person.id.eq(personId).exists()
+      if (superuser && !allowsSuperuserEmailChange(organisationId)) {
+        log.warn("scim: refused to change the email address of superuser {}", personId)
+        throw ScimUserApi.NotAllowedException("a superuser's userName can only be changed by SCIM when the " +
+          "organisation allows it (${ScimConfig.cfg_allow_superuser_email})")
+      }
+    }
 
     /** the emails service accounts are given, which no person may have */
     val serviceAccountSuffixes = listOf("@admin.sa.featurehub.io", "@sdk.sa.featurehub.io")
@@ -194,16 +217,18 @@ open class ScimUserSqlApi @Inject constructor(
    * carries on.
    */
   @Transactional(noRollbackFor = [ScimUserApi.ConflictException::class, ScimUserApi.SeatCapException::class,
-    ScimUserApi.VersionMismatchException::class])
+    ScimUserApi.VersionMismatchException::class, ScimUserApi.NotAllowedException::class])
   protected open fun replaceLocked(id: UUID, change: ScimPersonChange, expectedVersion: Long?): ScimPerson? {
     val person = scimPeople().id.eq(id).forUpdate().findOne() ?: return null
     if (expectedVersion != null && expectedVersion != person.version) {
       throw ScimUserApi.VersionMismatchException()
     }
 
-    if (change.email != person.email &&
-      QDbPerson().email.eq(change.email).id.ne(id).exists()) {
-      throw ScimUserApi.ConflictException("a person with this userName already exists")
+    if (change.email != person.email) {
+      checkSuperuserEmailChange(conversions.organizationId(), id)
+      if (QDbPerson().email.eq(change.email).id.ne(id).exists()) {
+        throw ScimUserApi.ConflictException("a person with this userName already exists")
+      }
     }
     checkExternalIdFree(change.externalId, id)
 

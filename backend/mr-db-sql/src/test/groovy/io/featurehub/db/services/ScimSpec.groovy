@@ -1,5 +1,7 @@
 package io.featurehub.db.services
 
+import io.featurehub.db.api.Opts
+
 import io.ebean.test.LoggedSql
 import groovy.transform.CompileStatic
 import io.featurehub.db.api.PersonalAccessTokenApi
@@ -52,7 +54,7 @@ class ScimSpec extends Base2Spec {
   static void clearScim(UUID orgId) {
     new QDbScimToken().whenRevoked.isNull().asUpdate().set("whenRevoked", Instant.now()).update()
     new QDbSystemConfig().id.orgId.eq(orgId).id.key.in(ScimConfig.cfg_enabled, ScimConfig.cfg_seat_cap,
-      SiteConfig.cfg_url).delete()
+      ScimConfig.cfg_allow_superuser_email, SiteConfig.cfg_url).delete()
   }
 
   @CompileStatic
@@ -210,6 +212,15 @@ class ScimSpec extends Base2Spec {
       '"https://flags.omuandco.example/"' || 'https://flags.omuandco.example/scim/v2' | false
       '"http://flags.omuandco.example"' || 'http://flags.omuandco.example/scim/v2'   | true
       '"https://127.0.0.1"'             || 'https://127.0.0.1/scim/v2'               | true
+  }
+
+  def "the settings report whether SCIM may change a superuser's email address, off until it is turned on"() {
+    expect:
+      !tokens.settings().allowSuperuserEmailChange
+    when:
+      setting(ScimConfig.cfg_allow_superuser_email, 'true')
+    then:
+      tokens.settings().allowSuperuserEmailChange
   }
 
   def "the seat cap and the seats in use are reported"() {
@@ -476,6 +487,45 @@ class ScimSpec extends Base2Spec {
       def count = sql.findIndexOf { it.contains('count(*)') && it.contains('from fh_person') }
       lock >= 0
       count > lock
+  }
+
+  def "SCIM changes a superuser's email address only while the organisation allows it; anyone else's always"() {
+    given:
+      def ling = users.create(change("ling-${uniq()}@kwongpastry.example"))
+      def orm = users.create(change("orm-${uniq()}@kwongpastry.example"))
+      groupSqlApi.systemAddPersonsToGroup(groupSqlApi.findOrganizationAdminGroup(org.id, Opts.empty()).id,
+        [ling.id], Opts.empty())
+    when: "the identity provider moves the superuser to an address someone else may control"
+      users.replace(ling.id, change("lingling-${uniq()}@kwongpastry.example"), null)
+    then:
+      thrown(ScimUserApi.NotAllowedException)
+      storedPerson(ling.id).email == ling.email
+    when: "someone who isn't a superuser"
+      def moved = "orm-moved-${uniq()}@kwongpastry.example".toString()
+      users.replace(orm.id, change(moved), null)
+    then:
+      storedPerson(orm.id).email == moved
+    when: "the organisation allows it"
+      setting(ScimConfig.cfg_allow_superuser_email, 'true')
+      def allowed = "lingling-${uniq()}@kwongpastry.example".toString()
+      users.replace(ling.id, change(allowed), null)
+    then:
+      storedPerson(ling.id).email == allowed
+    when: "anything else about a superuser still changes while it isn't allowed"
+      setting(ScimConfig.cfg_allow_superuser_email, 'false')
+      users.replace(ling.id, change(allowed, 'Lingling Kwong', 'ext-ling'), null)
+    then:
+      storedPerson(ling.id).externalId == 'ext-ling'
+  }
+
+  def "the superuser email setting is checked when it is saved"() {
+    expect:
+      new ScimConfig(Mock(org.glassfish.hk2.api.IterableProvider)).presaveUpdateCheck([new io.featurehub.mr.model.UpdatedSystemConfig().key(ScimConfig.cfg_allow_superuser_email).value(value)], org.id) == problem
+    where:
+      value  || problem
+      true   || null
+      false  || null
+      'true' || 'scim.allow-superuser-email-change must be true or false'
   }
 
   def "the seat cap setting is checked when it is saved"() {

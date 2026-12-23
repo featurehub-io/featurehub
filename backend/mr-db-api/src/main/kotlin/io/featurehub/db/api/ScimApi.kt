@@ -25,7 +25,7 @@ data class ActiveScimToken(
 )
 
 /** what the settings page needs about SCIM in this organisation */
-data class ScimSettings(
+data class ScimSettings @JvmOverloads constructor(
   val enabled: Boolean,
   val baseUrl: String,
   /** set when an identity provider probably can't reach [baseUrl] */
@@ -36,6 +36,8 @@ data class ScimSettings(
   val allowSuperuserMapping: Boolean = false,
   /** scim.mapping.allow-portfolio-admin */
   val allowPortfolioAdminMapping: Boolean = false,
+  /** scim.allow-superuser-email-change */
+  val allowSuperuserEmailChange: Boolean = false,
 )
 
 /**
@@ -129,8 +131,8 @@ interface ScimUserApi {
   class VersionMismatchException : RuntimeException("the person has changed")
 
   /**
-   * A change this organisation may not make, such as to something about a person that other organisations share.
-   * Never thrown where there is one organisation.
+   * A change this organisation may not make: a superuser's email address while that isn't allowed
+   * (scim.allow-superuser-email-change), or something about a person that other organisations share.
    */
   class NotAllowedException(message: String) : RuntimeException(message)
 
