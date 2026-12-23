@@ -189,6 +189,11 @@ class McpAuthorisationResource @Inject constructor(
       authenticationApi.login(email.trim(), password)
     // the request is still only in the page: a wrong password keeps nothing
     if (person == null) return flow.loginPage("", request!!, ticketed, "That email and password didn't match.")
+    // a temporary password, which whoever reset it knows, never connects an assistant: they choose their own first
+    if (person.passwordRequiresReset == true) {
+      return McpPages.error(403, "Choose a new password first",
+        "Your password was reset. Sign in to FeatureHub and choose a new password, then connect your AI assistant again.")
+    }
 
     val pending = flow.keep(ticketed) ?: return expired()
     return flow.loggedIn("", pending, person.id!!.id, McpAuthorisationFlow.LOCAL_PROVIDER, clock.instant(),

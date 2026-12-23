@@ -215,6 +215,20 @@ class McpAuthorisationResourceSpec extends Specification {
       right.entity.toString().contains('consent-omu')
   }
 
+  def "someone whose password was reset can't sign in with it to connect an assistant, and nothing is kept"() {
+    given: "the temporary password is right, but whoever reset it knows it too"
+      authenticationApi.login('orm@kwong.example', 'tofu') >>
+        new Person().id(new PersonId().id(ling)).passwordRequiresReset(true)
+    when:
+      def response = resource.login(ticket(), 'orm@kwong.example', 'tofu', uri(), browser(bound()))
+    then:
+      0 * api.createPending(_)
+      0 * api.authenticated(*_)
+      0 * api.newConsentToken(_)
+      response.status == 403
+      response.entity.toString().contains('choose a new password')
+  }
+
   def "a ticket already used, or used by someone else at the same moment, can't sign in again"() {
     given:
       authenticationApi.login(*_) >> new Person().id(new PersonId().id(ling))
