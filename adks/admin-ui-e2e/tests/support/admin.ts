@@ -324,7 +324,15 @@ export async function findOnPages(page: Page, control: Locator) {
       await page.mouse.wheel(0, 300);
       await page.waitForTimeout(150);
     }
-    await expect(next, 'there is another page to look on').toBeEnabled();
+    // the buttons that change page are drawn before the rows of a list that is still loading, so the rows may arrive
+    // now: wait for the control, or for there to be another page to look on
+    const nextEnabled = page.getByRole('button', { name: 'Next page', disabled: false });
+    await expect.poll(async () => await control.count() > 0 || await nextEnabled.count() > 0,
+      { message: 'there is another page to look on' }).toBe(true);
+    if (await control.count() > 0) {
+      await scrollTo(page, control);
+      return;
+    }
     await scrollTo(page, next);
     await next.click();
     await idle(page);
