@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,10 +8,12 @@ import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/api/identity_providers.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/routes/ai_assistants_route.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/mcp/mcp_connections_bloc.dart';
 import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_access_groups_controller.dart';
 import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_access_groups_widget.dart';
 import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_system_config_widget.dart';
+import 'package:open_admin_app/widgets/systemconfig/systemconfig_bloc.dart';
 import 'package:openapi_dart_common/openapi.dart';
 
 class _Client implements ManagementRepositoryClientBloc {
@@ -77,6 +81,11 @@ class _McpApi implements McpSessionServiceApi {
   List<McpAccessGroupUpdate>? replaced;
   Object? failGroups;
 
+  /// when set, a replace waits for it; [replaces] counts the ones begun
+  Completer<void>? holdReplace;
+  int replaces = 0;
+  Object? failReplace;
+
   @override
   Future<List<McpSession>> listOwnMcpSessions({options}) async {
     calls.add('own');
@@ -110,6 +119,9 @@ class _McpApi implements McpSessionServiceApi {
   Future<List<McpAccessGroup>> replaceMcpAccessGroups(
       List<McpAccessGroupUpdate> updates,
       {options}) async {
+    replaces++;
+    if (holdReplace != null) await holdReplace!.future;
+    if (failReplace != null) throw failReplace!;
     replaced = updates;
     return [
       for (final u in updates)
@@ -180,6 +192,34 @@ Future<void> _pumpConnections(
             creator: (_, _) =>
                 McpConnectionsBloc(client, everyone: everyone, api: api),
             child: const AiAssistantsRoute()));
+
+class _ConfigApi implements SystemConfigServiceApi {
+  final List<SystemConfig> configs;
+
+  _ConfigApi(this.configs);
+
+  @override
+  Future<SystemConfigs> getSystemConfig({options, List<String>? filters}) async =>
+      SystemConfigs(configs: configs);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ConfigBloc implements SystemConfigBloc {
+  @override
+  final SystemConfigServiceApi systemConfigServiceApi;
+  @override
+  final ManagementRepositoryClientBloc mrClient;
+
+  _ConfigBloc(this.systemConfigServiceApi, this.mrClient);
+
+  @override
+  void dispose() {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   late _Client client;
@@ -278,6 +318,13 @@ void main() {
       expect(api.calls, ['own']);
     });
 
+    test("a connection the browser's clock, a little ahead, thinks has just expired is still live", () {
+      final now = DateTime.now();
+      final session = _session('s9', 'Juad', endsIn: const Duration(seconds: -30));
+      expect(mcpLive(session, now), isTrue);
+      expect(mcpLive(_session('s10', 'Juad', endsIn: const Duration(minutes: -10)), now), isFalse);
+    });
+
     testWidgets('an expired connection has no disconnect button',
         (tester) async {
       api.own = [
@@ -338,15 +385,15 @@ void main() {
       }
     });
 
-    test('allowed assistants are one per line, or comma separated', () {
-      expect(mcpAllowedClients('claude.ai\n\n  chatgpt.com , https://kwongpastry.example/client.json\n'),
-          ['claude.ai', 'chatgpt.com', 'https://kwongpastry.example/client.json']);
+    test('allowed assistants are one per line, so a metadata URL may have a comma in it', () {
+      expect(mcpAllowedClients('claude.ai\n\n  chatgpt.com \nhttps://kwongpastry.example/client.json?a=1,2\n'),
+          ['claude.ai', 'chatgpt.com', 'https://kwongpastry.example/client.json?a=1,2']);
       expect(mcpAllowedClients('  \n'), isEmpty);
     });
 
-    test('allowed host names are lowercased, as the server only accepts them so, but a metadata URL is kept', () {
-      expect(mcpAllowedClients('Claude.ai\nChatGPT.com\nhttps://KwongPastry.example/Client.json'),
-          ['claude.ai', 'chatgpt.com', 'https://KwongPastry.example/Client.json']);
+    test("allowed host names are lowercased, as the server only accepts them so, and so are a metadata URL's scheme and host, but not its path", () {
+      expect(mcpAllowedClients('Claude.ai\nChatGPT.com\nHTTPS://KwongPastry.example/Client.json'),
+          ['claude.ai', 'chatgpt.com', 'https://kwongpastry.example/Client.json']);
     });
 
     test('allowed assistants that are unchanged keep their value, so saving them sends nothing', () {
@@ -511,6 +558,70 @@ void main() {
 
       expect(api.replaced!.map((u) => '${u.groupId}=${u.maxScope}'),
           ['g-uni=McpScope.read']);
+      final ids = tester.widgetList<FHTestId>(find.byType(FHTestId)).map((t) => t.id).toList();
+      expect(ids, containsAll(['mcp-group-scope-g-uni', 'mcp-group-remove-g-uni']),
+          reason: "a group's ids are by its id, as two portfolios can have groups of the same name");
+    });
+
+    testWidgets("groups added but not saved stay while who may connect is switched away from groups and back",
+        (tester) async {
+      var made = 0;
+      final configs = [
+        SystemConfig(key: 'mcp.access', encrypted: false, version: 1, value: 'GROUPS'),
+      ];
+      await _pump(
+          tester,
+          client,
+          BlocProvider<SystemConfigBloc>(
+              creator: (_, _) => _ConfigBloc(_ConfigApi(configs), client),
+              child: McpSystemConfigWidget(groupsController: () {
+                made++;
+                return McpAccessGroupsController(api, _PortfolioApi());
+              })));
+      await tester.tap(find.text('Choose a group'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Khon Kaen: Uni').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Add'));
+      await tester.pumpAndSettle();
+      expect(find.text('Khon Kaen: Uni'), findsOneWidget);
+
+      Future<void> access(String from, String to) async {
+        await tester.tap(find.text(from).last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(to).last);
+        await tester.pumpAndSettle();
+      }
+
+      await access('Members of chosen groups', 'Everyone');
+      await access('Everyone', 'Members of chosen groups');
+
+      expect(made, 1, reason: 'the same groups, not ones loaded again from the server');
+      expect(find.text('Khon Kaen: Uni'), findsOneWidget);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save groups')).onPressed, isNotNull,
+          reason: 'still to be saved');
+    });
+
+    testWidgets("saving can't be pressed again while it saves, and a failure says so", (tester) async {
+      await _pump(tester, client, McpAccessGroupsWidget(controller: controller));
+      await tester.tap(find.text('Choose a group'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Khon Kaen: Uni').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Add'));
+      await tester.pumpAndSettle();
+
+      api.holdReplace = Completer<void>();
+      final save = find.widgetWithText(FilledButton, 'Save groups');
+      await tester.tap(save);
+      await tester.pump();
+      expect(tester.widget<FilledButton>(save).onPressed, isNull, reason: 'it is saving');
+      api.failReplace = ApiException(500, 'chago');
+      api.holdReplace!.complete();
+      await tester.pumpAndSettle();
+      expect(api.replaces, 1);
+      expect(find.text("The groups couldn't be saved. Try again."), findsOneWidget);
+      expect(tester.widget<FilledButton>(save).onPressed, isNotNull, reason: 'it can be tried again');
     });
   });
 }

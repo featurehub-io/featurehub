@@ -94,7 +94,8 @@ Name ids for what the control is in FeatureHub's terms, not where it sits, so th
 * `profile-menu-ai-assistants`, `mcp-address`, `mcp-disconnect-{connection id}`, `mcp-disconnect-confirm`; in the
   System Config section for AI assistants `mcp-access`, `mcp-client-policy`, `mcp-allowed-clients`,
   `mcp-production-writes`, `mcp-settings-save`, then `mcp-group-add-choice`, `mcp-group-add-scope`, `mcp-group-add`,
-  `mcp-group-scope-{group name}`, `mcp-group-remove-{group name}`, `mcp-groups-save`
+  `mcp-group-scope-{group id}`, `mcp-group-remove-{group id}`, `mcp-groups-save`, `mcp-groups-save-failed`,
+  `mcp-allow-local-assistants`
 
 For the current list, `git grep "FHTestId("`.
 

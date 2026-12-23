@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2689,6 +2690,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mcpSaveGroups => 'Save groups';
+
+  @override
+  String get mcpGroupsSavedApart =>
+      'The groups below are saved with their own button, apart from the settings above.';
+
+  @override
+  String get mcpAccessGroupsSaveFailed =>
+      'The groups couldn\'t be saved. Try again.';
 
   @override
   String get mcpAccessGroupsSaved =>

@@ -144,7 +144,7 @@ test('a superuser lets the members of chosen groups connect AI assistants, and h
       `${seeded.portfolio.name}: Kwong Pastry Bakers ${suffix}`);
     await choose(page, 'mcp-group-add-scope', 'Read and change');
     await page.getByTestId('mcp-group-add').click();
-    await expect(page.getByTestId(`mcp-group-scope-Kwong Pastry Bakers ${suffix}`)).toContainText('Read and change');
+    await expect(page.getByTestId(`mcp-group-scope-${bakers.id}`)).toContainText('Read and change');
     await page.getByTestId('mcp-groups-save').click();
     await expect(page.getByText('Groups that may connect AI assistants saved')).toBeVisible();
 

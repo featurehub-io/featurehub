@@ -53,6 +53,10 @@ class McpConnectionsBloc implements Bloc {
   }
 }
 
-/// whether a connection can still be used
+/// how far ahead the browser's clock may be of the server's before a connection the server still counts as live is
+/// shown as expired
+const _clockSkew = Duration(minutes: 2);
+
+/// whether a connection can still be used, allowing for the browser's clock being a little ahead of the server's
 bool mcpLive(McpSession session, DateTime now) =>
-    session.whenRevoked == null && session.expiresAt.isAfter(now);
+    session.whenRevoked == null && session.expiresAt.isAfter(now.subtract(_clockSkew));

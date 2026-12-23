@@ -861,6 +861,8 @@
   "mcpAddGroup": "添加",
   "mcpRemoveGroup": "移除",
   "mcpSaveGroups": "保存群组",
+  "mcpGroupsSavedApart": "下面的群组使用它们自己的按钮保存，与上面的设置分开。",
+  "mcpAccessGroupsSaveFailed": "无法保存这些群组。请重试。",
   "mcpAccessGroupsSaved": "可以连接 AI 助手的群组已保存",
   "legacyToken": "旧版",
   "legacyTokenTooltip": "从 1.12 版本之前该账户的令牌迁移而来，将在升级一年后过期：请创建新令牌，将使用此令牌的地方切换过去，然后撤销它。",

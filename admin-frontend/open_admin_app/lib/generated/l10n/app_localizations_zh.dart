@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2579,6 +2580,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mcpSaveGroups => '保存群组';
+
+  @override
+  String get mcpGroupsSavedApart => '下面的群组使用它们自己的按钮保存，与上面的设置分开。';
+
+  @override
+  String get mcpAccessGroupsSaveFailed => '无法保存这些群组。请重试。';
 
   @override
   String get mcpAccessGroupsSaved => '可以连接 AI 助手的群组已保存';

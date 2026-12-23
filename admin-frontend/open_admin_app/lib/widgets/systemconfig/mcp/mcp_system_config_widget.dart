@@ -5,6 +5,7 @@ import 'package:open_admin_app/fhos_logger.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
+import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_access_groups_controller.dart';
 import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_access_groups_widget.dart';
 import 'package:open_admin_app/widgets/systemconfig/system_config_mixin.dart';
 import 'package:open_admin_app/widgets/systemconfig/system_config_text_field.dart';
@@ -19,14 +20,20 @@ bool mcpDurationValid(String? value) {
   return v.length > 1 && v != 'PT' && _duration.hasMatch(v) && !v.endsWith('T');
 }
 
-/// the allowed-clients setting as the server keeps it: one entry per line, blank lines left out. A host name is
-/// lowercased, as the server only accepts it so and host names don't depend on case; a metadata document's URL is
-/// kept as it is, as its path may
+/// a metadata document's URL: its scheme and host, then the rest
+final _metadataUrl = RegExp(r'^(https://[^/?#]*)(.*)$', caseSensitive: false);
+
+/// the allowed-clients setting as the server keeps it: one entry per line (a metadata URL may have a comma in it),
+/// blank lines left out. A host name is lowercased, as the server only accepts it so and host names don't depend on
+/// case; so are a metadata document URL's scheme and host, but not the rest, as its path may
 List<String> mcpAllowedClients(String text) => text
-    .split(RegExp(r'[\n,]'))
+    .split('\n')
     .map((e) => e.trim())
     .where((e) => e.isNotEmpty)
-    .map((e) => e.toLowerCase().startsWith('https://') ? e : e.toLowerCase())
+    .map((e) {
+      final url = _metadataUrl.firstMatch(e);
+      return url == null ? e.toLowerCase() : '${url.group(1)!.toLowerCase()}${url.group(2)}';
+    })
     .toList();
 
 /// The allowed-clients value to save from [text]: [current] itself when the list is the same, as a setting only
@@ -67,7 +74,10 @@ class _McpAllowLocalAssistantsState extends State<McpAllowLocalAssistants> {
 
 /// Who may connect AI assistants through MCP, for how long, which ones, and what they may change in production.
 class McpSystemConfigWidget extends StatefulWidget {
-  const McpSystemConfigWidget({super.key});
+  /// for tests: makes the access groups' controller
+  final McpAccessGroupsController Function()? groupsController;
+
+  const McpSystemConfigWidget({super.key, this.groupsController});
 
   @override
   State<StatefulWidget> createState() => McpSystemConfigState();
@@ -209,7 +219,18 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
                     },
                     child: Text(l10n.save))),
           ),
-          if (access?.value == 'GROUPS') const McpAccessGroupsWidget(),
+          // kept while access is switched away from GROUPS and back, so groups added but not yet saved aren't lost
+          Visibility(
+            visible: access?.value == 'GROUPS',
+            maintainState: true,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                child: Text(l10n.mcpGroupsSavedApart),
+              ),
+              McpAccessGroupsWidget(create: widget.groupsController),
+            ]),
+          ),
         ],
       );
     } catch (e, s) {

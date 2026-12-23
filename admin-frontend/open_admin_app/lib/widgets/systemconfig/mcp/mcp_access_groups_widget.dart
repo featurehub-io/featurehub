@@ -14,7 +14,10 @@ class McpAccessGroupsWidget extends StatefulWidget {
   /// for tests: otherwise made from the system config bloc's client
   final McpAccessGroupsController? controller;
 
-  const McpAccessGroupsWidget({super.key, this.controller});
+  /// for tests: makes the controller this widget owns (and disposes), in place of one from the system config bloc
+  final McpAccessGroupsController Function()? create;
+
+  const McpAccessGroupsWidget({super.key, this.controller, this.create});
 
   @override
   State<McpAccessGroupsWidget> createState() => _McpAccessGroupsState();
@@ -24,6 +27,12 @@ class _McpAccessGroupsState extends State<McpAccessGroupsWidget> {
   McpAccessGroupsController? _controller;
   McpGroupChoice? _adding;
   McpScope _addingScope = McpScope.read;
+
+  /// while the groups are being saved: Save can't be pressed again
+  bool _saving = false;
+
+  /// whether the last save failed
+  bool _saveFailed = false;
 
   McpAccessGroupsController get controller => _controller!;
 
@@ -35,7 +44,7 @@ class _McpAccessGroupsState extends State<McpAccessGroupsWidget> {
     super.didChangeDependencies();
     if (_controller == null) {
       _ownsController = widget.controller == null;
-      final made = widget.controller ?? _fromBloc();
+      final made = widget.controller ?? widget.create?.call() ?? _fromBloc();
       _controller = made..addListener(_update);
       made.load();
     }
@@ -101,9 +110,10 @@ class _McpAccessGroupsState extends State<McpAccessGroupsWidget> {
                 Expanded(
                     child: Text(controller.choice(group.groupId)?.label ??
                         group.groupName)),
-                _scope('mcp-group-scope-${group.groupName}', group.maxScope,
+                // by id: two portfolios can have groups of the same name
+                _scope('mcp-group-scope-${group.groupId}', group.maxScope,
                     (s) => controller.setScope(group.groupId, s), l10n),
-                FHTestId('mcp-group-remove-${group.groupName}',
+                FHTestId('mcp-group-remove-${group.groupId}',
                     child: FHIconButton(
                         icon: const Icon(Icons.delete_outline),
                         tooltip: l10n.mcpRemoveGroup,
@@ -143,20 +153,34 @@ class _McpAccessGroupsState extends State<McpAccessGroupsWidget> {
           const SizedBox(height: 8.0),
           FHTestId('mcp-groups-save',
               child: FilledButton(
-                  onPressed: controller.changed
+                  onPressed: controller.changed && !_saving
                       ? () async {
                           final client = widget.controller == null
                               ? BlocProvider.of<SystemConfigBloc>(context).mrClient
                               : null;
+                          setState(() {
+                            _saving = true;
+                            _saveFailed = false;
+                          });
                           try {
                             await controller.save();
                             client?.addSnackbar(Text(l10n.mcpAccessGroupsSaved));
                           } catch (e, s) {
+                            if (mounted) setState(() => _saveFailed = true);
                             client?.dialogError(e, s);
+                          } finally {
+                            if (mounted) setState(() => _saving = false);
                           }
                         }
                       : null,
                   child: Text(l10n.mcpSaveGroups))),
+          if (_saveFailed)
+            FHTestId('mcp-groups-save-failed',
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 8.0),
+                  child: Text(l10n.mcpAccessGroupsSaveFailed,
+                      style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                )),
         ],
       ),
     );
