@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:open_admin_app/widgets/common/fh_external_link_widget.dart';
 

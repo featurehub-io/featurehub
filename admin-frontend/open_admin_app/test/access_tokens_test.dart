@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:bloc_provider/bloc_provider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mrapi/api.dart';
@@ -51,7 +51,8 @@ class _Client implements ManagementRepositoryClientBloc {
 PersonalAccessToken _token(String name,
         {Duration expiresIn = const Duration(days: 30),
         DateTime? revoked,
-        DateTime? lastUsed}) =>
+        DateTime? lastUsed,
+        bool? legacy}) =>
     PersonalAccessToken(
         id: 'id-$name',
         name: name,
@@ -61,7 +62,8 @@ PersonalAccessToken _token(String name,
         whenExpires: DateTime.now().add(expiresIn),
         whenLastUsed: lastUsed,
         lastUsedIp: lastUsed == null ? null : '203.0.113.9',
-        whenRevoked: revoked);
+        whenRevoked: revoked,
+        legacy: legacy);
 
 class _Api implements PersonalAccessTokenServiceApi {
   List<PersonalAccessToken> own = [_token('chago')];
@@ -75,6 +77,7 @@ class _Api implements PersonalAccessTokenServiceApi {
   final calls = <String>[];
   Completer<List<PersonalAccessToken>>? slowList;
   Completer<void>? slowCreate;
+  Object? failPersonList;
 
   @override
   Future<List<PersonalAccessToken>> listOwnAccessTokens(
@@ -91,6 +94,7 @@ class _Api implements PersonalAccessTokenServiceApi {
   Future<List<PersonalAccessToken>> listPersonAccessTokens(String personId,
       {options, int? expiresWithinDays, bool? includeExpired}) async {
     calls.add('list $personId');
+    if (failPersonList != null) throw failPersonList!;
     return own;
   }
 
@@ -116,6 +120,24 @@ class _Api implements PersonalAccessTokenServiceApi {
       {options}) async {
     if (refuseCreate != null) throw refuseCreate!;
     if (slowCreate != null) await slowCreate!.future;
+    created.add(request);
+    final token = _token(request.name);
+    own = [...own, token];
+    return CreatedPersonalAccessToken(
+        id: token.id,
+        name: token.name,
+        hint: token.hint,
+        scopes: request.scopes,
+        whenCreated: token.whenCreated,
+        whenExpires: token.whenExpires,
+        token: _value);
+  }
+
+  @override
+  Future<CreatedPersonalAccessToken> createPersonAccessToken(
+      String personId, CreatePersonalAccessToken request,
+      {options}) async {
+    calls.add('create for $personId');
     created.add(request);
     final token = _token(request.name);
     own = [...own, token];
@@ -167,7 +189,7 @@ Future<void> _pump(WidgetTester tester, _Client client, Widget page) async {
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(BlocProvider<ManagementRepositoryClientBloc>(
-      creator: (_, __) => client,
+      creator: (_, _) => client,
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -188,7 +210,7 @@ Future<void> _pumpOwn(WidgetTester tester, _Client client, _Api api) => _pump(
     tester,
     client,
     BlocProvider<AccessTokensBloc>(
-        creator: (_, __) => AccessTokensBloc(client, api: api),
+        creator: (_, _) => AccessTokensBloc(client, api: api),
         child: const AccessTokensRoute()));
 
 void main() {
@@ -524,7 +546,7 @@ void main() {
         tester,
         client,
         BlocProvider<OrganizationAccessTokensBloc>(
-            creator: (_, __) => OrganizationAccessTokensBloc(client, api: api),
+            creator: (_, _) => OrganizationAccessTokensBloc(client, api: api),
             child: const OrganizationAccessTokensRoute()));
     expect(find.text('Fwend 0 (fwend0@isaan.example)'), findsOneWidget);
     await tester.tap(find.text('Only those expiring within 30 days'));
@@ -546,5 +568,89 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Fwend 0 (fwend0@isaan.example)'), findsOneWidget);
     expect(find.textContaining('Page '), findsNothing);
+  });
+
+  group("an admin service account's tokens", () {
+    Future<void> pumpAccount(WidgetTester tester,
+            {bool serviceAccount = true}) =>
+        _pump(
+            tester,
+            client,
+            PersonAccessTokensWidget(
+                client: client,
+                personId: 'isaan-bot',
+                personName: 'Isaan bot',
+                serviceAccount: serviceAccount,
+                bloc: AccessTokensBloc(client,
+                    personId: 'isaan-bot',
+                    serviceAccount: serviceAccount,
+                    api: api)));
+
+    testWidgets('its admins create one for the account, not for themselves',
+        (tester) async {
+      await pumpAccount(tester);
+      await tester.tap(find.text('Create access token'));
+      await tester.pumpAndSettle();
+      // the scopes the organisation doesn't allow are offered as they are for your own tokens
+      expect(find.text('full'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField), 'kohn kaen pipeline');
+      await tester.tap(find.text('Create'));
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('create for isaan-bot'));
+      expect(api.created.single.name, 'kohn kaen pipeline');
+      expect(find.text(_value), findsOneWidget);
+      // and when it expires
+      expect(find.textContaining('This token expires on'), findsOneWidget);
+    });
+
+    testWidgets("a person's tokens can only be revoked, never created",
+        (tester) async {
+      await pumpAccount(tester, serviceAccount: false);
+      expect(find.text('Create access token'), findsNothing);
+    });
+
+    testWidgets('an account with no tokens can still be given one',
+        (tester) async {
+      api.own = [];
+      await pumpAccount(tester);
+      expect(find.text('This account has no active access tokens.'),
+          findsOneWidget);
+      expect(find.text('Create access token'), findsOneWidget);
+    });
+
+    testWidgets(
+        'a token moved from before 1.12 is marked, and the account is asked to replace it',
+        (tester) async {
+      api.own = [
+        _token('Migrated token', legacy: true, expiresIn: const Duration(days: 200)),
+        _token('chago')
+      ];
+      await pumpAccount(tester);
+      expect(find.text('Legacy'), findsOneWidget);
+      expect(find.textContaining('still has a token from before version 1.12'),
+          findsOneWidget);
+    });
+
+    testWidgets('a revoked legacy token is marked, but nothing asks to replace it',
+        (tester) async {
+      api.own = [
+        _token('Migrated token', legacy: true, revoked: DateTime.now()),
+        _token('chago')
+      ];
+      await pumpAccount(tester);
+      expect(find.text('Legacy'), findsOneWidget);
+      expect(find.textContaining('still has a token from before version 1.12'),
+          findsNothing);
+    });
+
+    testWidgets(
+        'when the server refuses, it says only a Super Admin can manage them, rather than a bare error',
+        (tester) async {
+      api.failPersonList = ApiException(403, 'no');
+      await pumpAccount(tester);
+      expect(find.textContaining('Only a Super Admin can manage the tokens'),
+          findsOneWidget);
+      expect(find.text('Create access token'), findsNothing);
+    });
   });
 }

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/strategies/strategy_card_widget.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/valueeditors/edit_boolean_value_dropdown_widget.dart';

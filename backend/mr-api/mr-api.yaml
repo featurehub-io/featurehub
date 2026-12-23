@@ -2,7 +2,7 @@ openapi: 3.0.1
 info:
   title: ManagementResourceApi
   description: This describes the API clients use for accessing features. This reflects the API from 1.11.0 onwards.
-  version: "1.3.2"
+  version: "1.3.3"
 #  CRUD for portfolios, environments, features, service account, people, and groups (edited)
 #  roles are fixed
 #  then people<->group association
@@ -2400,6 +2400,11 @@ components:
           format: uuid
         token:
           type: string
+        whenTokenExpires:
+          description: "When an admin service account's token expires. Absent for a person."
+          type: string
+          format: date-time
+          nullable: true
     PersonRegistrationDetails:
       type: object
       required:
@@ -2437,6 +2442,11 @@ components:
       properties:
         token:
           type: string
+        whenTokenExpires:
+          description: "When an admin service account's token expires."
+          type: string
+          format: date-time
+          nullable: true
     CreatePersonDetails:
       type: object
       required:
@@ -2579,6 +2589,7 @@ components:
         - attr_val_not_cidr
         - attr_unknown_failure
         - attr_conditional_never_matches
+        - attr_val_unsafe_regex
     RolloutStrategyCollectionViolationType:
       type: string
       enum:

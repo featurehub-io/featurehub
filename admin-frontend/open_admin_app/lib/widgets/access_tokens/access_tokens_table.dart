@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
@@ -57,7 +57,18 @@ class AccessTokensTable extends StatelessWidget {
     final works =
         token.whenRevoked == null && token.whenExpires.isAfter(now);
     return DataRow(key: ValueKey(token.id), cells: [
-      DataCell(_wrapped(token.name, 200)),
+      DataCell(token.legacy == true
+          ? Row(mainAxisSize: MainAxisSize.min, children: [
+              _wrapped(token.name, 200),
+              const SizedBox(width: 8.0),
+              FHTestId('access-token-legacy-${token.name}',
+                  child: Tooltip(
+                      message: l10n.legacyTokenTooltip,
+                      child: Chip(
+                          label: Text(l10n.legacyToken),
+                          visualDensity: VisualDensity.compact))),
+            ])
+          : _wrapped(token.name, 200)),
       DataCell(_wrapped(token.scopes.join(', '), 200)),
       DataCell(Text(token.hint)),
       DataCell(Text(_local(token.whenCreated))),

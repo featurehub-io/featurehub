@@ -111,7 +111,8 @@ paths:
         - bearerAuth: [ ]
       tags:
         - PersonalAccessTokenService
-      description: "List a person's tokens. Superadmins only."
+      description: "List a person's tokens. Superadmins may list anyone's; an admin may list an admin service account's when they may manage it: every group it is
+        in belongs to a portfolio they administer, it isn't a superadmin, and it is in at least one group."
       operationId: listPersonAccessTokens
       parameters:
         - name: expiresWithinDays
@@ -142,15 +143,52 @@ paths:
         401:
           description: "no permission"
         403:
-          description: "The caller is not a superadmin"
+          description: "The caller may not manage this person's tokens"
         404:
           description: "No such person"
+    post:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - PersonalAccessTokenService
+      description: "Create a token for an admin service account, from an interactive session. The value is returned once
+        and never again. Superadmins may create one for any admin service account; another admin only for one they may
+        manage: every group it is in belongs to a portfolio they administer, it isn't a superadmin, and it is in at
+        least one group. The account may be in no group, but the token can do nothing until it joins one."
+      operationId: createPersonAccessToken
+      x-java-annotations: "@io.featurehub.mr.api.SessionOnly"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePersonalAccessToken"
+      responses:
+        201:
+          description: "The new token, with its value"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedPersonalAccessToken"
+        400:
+          description: "The name, expiry or a scope is invalid (unknown scopes are refused)"
+        401:
+          description: "no permission"
+        403:
+          description: "Personal access tokens are turned off, the organisation doesn't allow one of the scopes, the
+            caller is using a token, the person isn't an admin service account, or the caller may not manage it"
+        404:
+          description: "No such person"
+        409:
+          description: "The account already has an active token with this name, or has reached the maximum number of
+            active tokens"
     delete:
       security:
         - bearerAuth: [ ]
       tags:
         - PersonalAccessTokenService
-      description: "Revoke every active token of a person in this organisation. Superadmins only, from an interactive session."
+      description: "Revoke every active token of a person in this organisation, from an interactive session. Superadmins
+        may revoke anyone's; an admin may revoke an admin service account's when they may manage it (see listing them)."
       operationId: revokeAllPersonAccessTokens
       x-java-annotations: "@io.featurehub.mr.api.SessionOnly"
       responses:
@@ -159,7 +197,7 @@ paths:
         401:
           description: "no permission"
         403:
-          description: "The caller is not a superadmin, or is using a token"
+          description: "The caller may not manage this person's tokens, or is using a token"
         404:
           description: "No such person"
   /mr-api/person/{personId}/access-tokens/{tokenId}:
@@ -183,7 +221,8 @@ paths:
         - bearerAuth: [ ]
       tags:
         - PersonalAccessTokenService
-      description: "Revoke one of a person's tokens. Superadmins only, from an interactive session."
+      description: "Revoke one of a person's tokens, from an interactive session. Superadmins may revoke anyone's; an
+        admin may revoke an admin service account's when they may manage it (see listing them)."
       operationId: revokePersonAccessToken
       x-java-annotations: "@io.featurehub.mr.api.SessionOnly"
       responses:
@@ -192,7 +231,7 @@ paths:
         401:
           description: "no permission"
         403:
-          description: "The caller is not a superadmin, or is using a token"
+          description: "The caller may not manage this person's tokens, or is using a token"
         404:
           description: "No such token of this person's"
   /mr-api/access-tokens:
@@ -393,6 +432,11 @@ components:
           description: "Whole days left before an active token expires, counted when it was listed: 0 means it
             expires within a day. Not set for a token that has expired or been revoked."
           type: integer
+          nullable: true
+        legacy:
+          description: "An admin service account's token from before its tokens were personal access tokens, moved
+            across on upgrade. It has no prefix, and expires a year after the upgrade: replace it with a new token."
+          type: boolean
           nullable: true
     CreatedPersonalAccessToken:
       allOf:

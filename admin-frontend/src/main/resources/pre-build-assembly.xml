@@ -35,5 +35,15 @@
         <exclude>pom.xml</exclude>
       </excludes>
     </fileSet>
+    <!-- copies of packages the Admin app depends on by path: see third_party/README.md -->
+    <fileSet>
+      <directory>third_party</directory>
+      <outputDirectory>third_party</outputDirectory>
+      <excludes>
+        <exclude>**/.dart_tool/**/*</exclude>
+        <exclude>**/build/**/*</exclude>
+        <exclude>**/pubspec.lock</exclude>
+      </excludes>
+    </fileSet>
   </fileSets>
 </assembly>
