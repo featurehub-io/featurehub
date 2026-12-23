@@ -21,6 +21,9 @@ class ScimConfig @Inject constructor(
     changes.find { it.key == cfg_enabled }?.value?.let { value ->
       if (value !is Boolean) return "$cfg_enabled must be true or false"
     }
+    changes.find { it.key == cfg_allow_superuser_email }?.value?.let { value ->
+      if (value !is Boolean) return "$cfg_allow_superuser_email must be true or false"
+    }
 
     changes.find { it.key == cfg_seat_cap }?.let { change ->
       val value = change.value ?: return null // cleared: no cap
@@ -42,6 +45,7 @@ class ScimConfig @Inject constructor(
   companion object {
     const val cfg_enabled = "scim.enabled"
     const val cfg_seat_cap = "scim.seat-cap"
+    const val cfg_allow_superuser_email = "scim.allow-superuser-email-change"
 
     private val intRef = object : TypeReference<Int>() {}
 
@@ -74,6 +78,13 @@ class ScimConfig @Inject constructor(
         "The most active people and admin service accounts SCIM may bring the organisation to. SCIM can't add or " +
           "activate anyone past it; adding people in the admin app isn't limited by it. Empty for no cap.",
         false, intRef, false, null
+      ),
+      ValidSystemConfig(
+        cfg_allow_superuser_email,
+        "Allow SCIM to change a superuser's email address. A superuser signs in with it, so anyone who can change it " +
+          "in the identity provider could take over their account. While off, SCIM's change is refused, and a " +
+          "superuser's address is changed in FeatureHub.",
+        false, KnownSystemConfigSource.boolRef, true, false
       ),
     )
   }

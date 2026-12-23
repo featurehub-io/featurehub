@@ -23,6 +23,12 @@ there. Two System Config settings control it:
 |`scim.seat-cap`
 |The most active people and admin service accounts the organisation may have. While the cap is reached, SCIM can't
 create anyone active or activate anyone. Leave it empty for no cap.
+
+|`scim.allow-superuser-email-change`
+|`true` lets SCIM change a superuser's email address (their `userName`). Off by default: SCIM's change is refused with
+`400` (`mutability`), and a superuser's address is changed in FeatureHub instead. A superuser signs in with that
+address, so turning this on means anyone who can change it in your identity provider could take over a superuser's
+account. Takes effect straight away.
 |===
 
 As a superuser, set them with the Management API:
@@ -39,8 +45,9 @@ A change takes up to 30 seconds to reach every server.
 == Creating a SCIM token
 
 Your identity provider calls FeatureHub with a SCIM token, which only works for SCIM. Through SCIM, though, it can
-deactivate, delete and change the email address of anyone in FeatureHub, superusers included, and someone who can
-change a person's email address can often sign in as them through single sign-on. Treat a SCIM token like a superuser's
+deactivate and delete anyone in FeatureHub, superusers included, and change the email address of anyone who isn't a
+superuser (and of superusers too, if `scim.allow-superuser-email-change` is on). Someone who can change a person's
+email address can often sign in as them through single sign-on. Treat a SCIM token like a superuser's
 credential: keep it only in your identity provider, and revoke it if it may have been seen. Only a superuser can
 create or revoke one, and only when signed in: a personal access token can't create or revoke one.
 

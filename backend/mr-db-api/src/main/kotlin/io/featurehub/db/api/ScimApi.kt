@@ -125,8 +125,8 @@ interface ScimUserApi {
   class VersionMismatchException : RuntimeException("the person has changed")
 
   /**
-   * A change this organisation may not make, such as to something about a person that other organisations share.
-   * Never thrown where there is one organisation.
+   * A change this organisation may not make: a superuser's email address while that isn't allowed
+   * (scim.allow-superuser-email-change), or something about a person that other organisations share.
    */
   class NotAllowedException(message: String) : RuntimeException(message)
 
