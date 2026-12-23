@@ -37,6 +37,7 @@ import java.time.temporal.ChronoUnit
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * AI assistant connections: who may connect, what each call checks, and refreshing them.
@@ -657,24 +658,60 @@ class McpSessionSpec extends Base2Spec {
       def second = groupWith(portfolio(), person('Orm'))
       commit()
       Throwable failed = null
+      def entered = new CountDownLatch(1)
+      // says when the second replacement has started its transaction, so the test knows it is there to wait
+      def waiting = new McpSessionSqlApi(convertUtils) {
+        @Override
+        protected void replace(UUID organisationId, Map<UUID, String> wanted, UUID changedBy) {
+          entered.countDown()
+          super.replace(organisationId, wanted, changedBy)
+        }
+      }
+      waiting.clock = clock
+      waiting.policyCacheSeconds = 0
     when: "one replacement has written its group but not committed when another starts"
       api.replaceAccessGroups(org.id, [new McpAccessGroup(first.id, 'full')], superuser)
       def other = Thread.start {
         try {
-          api.replaceAccessGroups(org.id, [new McpAccessGroup(second.id, 'read')], superuser)
+          waiting.replaceAccessGroups(org.id, [new McpAccessGroup(second.id, 'read')], superuser)
         } catch (Throwable e) {
           failed = e
         }
       }
+      def started = entered.await(5, TimeUnit.SECONDS)
       other.join(500)
+    then: "the second waits for the first, rather than reading what was there before it"
+      started
+      other.isAlive()
+    when:
       commit()
       other.join(5000)
     then: "the later one replaced the first, as it would one after the other"
+      !other.isAlive()
       failed == null
       api.accessGroups(org.id)*.groupId == [second.id]
     cleanup:
       clearAccessGroups(org.id)
       commit()
+  }
+
+  def "a session made while the cached settings still have a longer limit gets the limit stored now"() {
+    given:
+      access('EVERYONE')
+      def ling = person('Ling')
+      groupWith(portfolio(), ling)
+      // as on a server that hasn't heard of the change yet: the default limit is cached, and stays cached
+      api.policyCacheSeconds = 3600
+      api.forgetPolicy()
+      api.policy(org.id).maxSessionTtl == McpPolicy.DEFAULT_MAX_SESSION_TTL
+      setting(McpConfig.cfg_max_session_ttl, '"PT2H"')
+    when:
+      def made = api.create(connect(ling))
+    then:
+      stored(made.sessionId).hardExpiresAt == stored(made.sessionId).whenCreated.plus(Duration.ofHours(2))
+      !stored(made.sessionId).accessExpiresAt.isAfter(stored(made.sessionId).hardExpiresAt)
+    cleanup:
+      api.forgetPolicy()
   }
 
   def "a session checked for another organisation is unknown, and its use isn't recorded"() {
