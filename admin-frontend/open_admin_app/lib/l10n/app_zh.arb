@@ -826,6 +826,6 @@
   "notificationsTooltip": "{count, plural, =0{通知} other{通知（{count} 条未读）}}",
   "notificationTokenExpiring": "您的访问令牌“{name}”（{hint}）将于 {date} 过期。请在此之前创建新令牌并替换它。",
   "notificationTokenExpired": "您的访问令牌“{name}”（{hint}）已于 {date} 过期。仍在使用它的请求将被拒绝。",
-  "notificationServiceAccountTokenExpiring": "管理服务账号 {owner} 的令牌“{name}”（{hint}）将于 {date} 过期。请在此之前重置它，并更新所有使用它的地方。",
-  "notificationServiceAccountTokenExpired": "管理服务账号 {owner} 的令牌“{name}”（{hint}）已于 {date} 过期。请重置它，并更新所有使用它的地方。"
+  "notificationServiceAccountTokenExpiring": "管理服务账号 {owner} 的令牌“{name}”（{hint}）将于 {date} 过期。请在此之前创建新令牌，将所有使用旧令牌的地方切换到新令牌，然后撤销旧令牌。",
+  "notificationServiceAccountTokenExpired": "管理服务账号 {owner} 的令牌“{name}”（{hint}）已于 {date} 过期。请创建新令牌，将所有使用旧令牌的地方切换到新令牌，然后撤销旧令牌。"
 }

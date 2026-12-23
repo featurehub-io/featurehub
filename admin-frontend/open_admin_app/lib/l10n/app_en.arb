@@ -2380,8 +2380,8 @@
   "@notificationTokenExpiring": {"description": "A person's own token is about to expire", "placeholders": {"name": {"type": "String"}, "hint": {"type": "String"}, "date": {"type": "String"}}},
   "notificationTokenExpired": "Your access token \"{name}\" ({hint}) expired on {date}. Anything still using it is being refused.",
   "@notificationTokenExpired": {"description": "A person's own token has expired", "placeholders": {"name": {"type": "String"}, "hint": {"type": "String"}, "date": {"type": "String"}}},
-  "notificationServiceAccountTokenExpiring": "The token \"{name}\" ({hint}) of Admin Service Account {owner} expires on {date}. Reset it and update whatever uses it before then.",
+  "notificationServiceAccountTokenExpiring": "The token \"{name}\" ({hint}) of Admin Service Account {owner} expires on {date}. Before then, create a new token, switch whatever uses the old one over to it, then revoke the old one.",
   "@notificationServiceAccountTokenExpiring": {"description": "An admin service account's token is about to expire", "placeholders": {"owner": {"type": "String"}, "name": {"type": "String"}, "hint": {"type": "String"}, "date": {"type": "String"}}},
-  "notificationServiceAccountTokenExpired": "The token \"{name}\" ({hint}) of Admin Service Account {owner} expired on {date}. Reset it and update whatever uses it.",
+  "notificationServiceAccountTokenExpired": "The token \"{name}\" ({hint}) of Admin Service Account {owner} expired on {date}. Create a new token, switch whatever used the old one over to it, then revoke the old one.",
   "@notificationServiceAccountTokenExpired": {"description": "An admin service account's token has expired", "placeholders": {"owner": {"type": "String"}, "name": {"type": "String"}, "hint": {"type": "String"}, "date": {"type": "String"}}}
 }

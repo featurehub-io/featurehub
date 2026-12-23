@@ -160,13 +160,14 @@ void main() {
     test("an admin service account's token names the account", () {
       final n = _notification('3', ownerType: 'SERVICEACCOUNT');
       expect(notificationMessage(l10n, n),
-          startsWith('The token "kwong pastry 3" (fhp_…x7Qa) of Admin Service Account Always Wonder expires on'));
+          'The token "kwong pastry 3" (fhp_…x7Qa) of Admin Service Account Always Wonder expires on $day. Before then, '
+          'create a new token, switch whatever uses the old one over to it, then revoke the old one.');
       expect(
           notificationMessage(
               l10n,
               _notification('4',
                   ownerType: 'SERVICEACCOUNT', code: 'token.expired')),
-          contains('expired on'));
+          allOf(contains('expired on'), contains('then revoke the old one'), isNot(contains('eset'))));
     });
 
     test('a code this version does not know still says something', () {
@@ -174,11 +175,12 @@ void main() {
           l10n.notificationUnknown);
     });
 
-    test("links go to the person's tokens, or the admin service accounts, where a token is reset, of its portfolio", () {
+    test("links go to the person's tokens, or the page of the admin service account whose token it is, in its portfolio", () {
       expect(notificationLink(_notification('6'))!.route, '/access-tokens');
       final sa = notificationLink(_notification('7',
           ownerType: 'SERVICEACCOUNT', ownerId: 'chago', portfolioId: 'khon-kaen'))!;
-      expect(sa.route, '/admin-service-accounts');
+      expect(sa.route, '/edit-admin-service-account');
+      expect(sa.params, {'id': ['chago']});
       expect(sa.portfolioId, 'khon-kaen');
     });
 

@@ -21,7 +21,8 @@ class PersonAccessTokensWidget extends StatefulWidget {
   /// whether this is an admin service account, whose tokens can be created here
   final bool serviceAccount;
 
-  /// for tests
+  /// the tokens, when something else on the page follows them too. Whoever made it disposes of it; without one the
+  /// widget has its own.
   final AccessTokensBloc? bloc;
 
   const PersonAccessTokensWidget(
@@ -44,7 +45,7 @@ class _PersonAccessTokensWidgetState extends State<PersonAccessTokensWidget> {
 
   @override
   void dispose() {
-    _bloc.dispose();
+    if (widget.bloc == null) _bloc.dispose();
     super.dispose();
   }
 

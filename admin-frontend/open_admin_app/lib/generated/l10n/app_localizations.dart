@@ -4580,14 +4580,14 @@ abstract class AppLocalizations {
   /// An admin service account's token is about to expire
   ///
   /// In en, this message translates to:
-  /// **'The token \"{name}\" ({hint}) of Admin Service Account {owner} expires on {date}. Reset it and update whatever uses it before then.'**
+  /// **'The token \"{name}\" ({hint}) of Admin Service Account {owner} expires on {date}. Before then, create a new token, switch whatever uses the old one over to it, then revoke the old one.'**
   String notificationServiceAccountTokenExpiring(
       String owner, String name, String hint, String date);
 
   /// An admin service account's token has expired
   ///
   /// In en, this message translates to:
-  /// **'The token \"{name}\" ({hint}) of Admin Service Account {owner} expired on {date}. Reset it and update whatever uses it.'**
+  /// **'The token \"{name}\" ({hint}) of Admin Service Account {owner} expired on {date}. Create a new token, switch whatever used the old one over to it, then revoke the old one.'**
   String notificationServiceAccountTokenExpired(
       String owner, String name, String hint, String date);
 }

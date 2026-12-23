@@ -2485,12 +2485,12 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String notificationServiceAccountTokenExpiring(
       String owner, String name, String hint, String date) {
-    return '管理服务账号 $owner 的令牌“$name”（$hint）将于 $date 过期。请在此之前重置它，并更新所有使用它的地方。';
+    return '管理服务账号 $owner 的令牌“$name”（$hint）将于 $date 过期。请在此之前创建新令牌，将所有使用旧令牌的地方切换到新令牌，然后撤销旧令牌。';
   }
 
   @override
   String notificationServiceAccountTokenExpired(
       String owner, String name, String hint, String date) {
-    return '管理服务账号 $owner 的令牌“$name”（$hint）已于 $date 过期。请重置它，并更新所有使用它的地方。';
+    return '管理服务账号 $owner 的令牌“$name”（$hint）已于 $date 过期。请创建新令牌，将所有使用旧令牌的地方切换到新令牌，然后撤销旧令牌。';
   }
 }
