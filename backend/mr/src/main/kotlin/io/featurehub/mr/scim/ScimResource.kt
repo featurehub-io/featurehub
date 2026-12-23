@@ -78,14 +78,11 @@ class ScimResource @Inject constructor(
     const val MAX_BODY_BYTES = 64 * 1024
 
     /**
-     * A change the database couldn't make just now, such as one of two that arrived together and deadlocked: the
-     * identity provider tries it again, rather than taking a 500 as a failure
+     * A change the database couldn't make just now, such as one of two that arrived together and deadlocked, or a
+     * failure Ebean wraps (SQL, the connection pool): the identity provider tries it again shortly, as it does for a
+     * 503, rather than taking a 500 as the change failing for good
      */
     @JvmStatic
-    /**
-     * the database failed (Ebean wraps SQL and connection pool failures in this): the identity provider should try
-     * again shortly, as it does for a 503, rather than take a 500 as the change failing for good
-     */
     fun unavailable(e: PersistenceException): Response {
       log.error("SCIM: the database failed, answering 503", e)
       return ScimErrors.response(503, "please try again shortly", retryAfterSeconds = DATABASE_RETRY_SECONDS)
@@ -166,6 +163,19 @@ class ScimResource @Inject constructor(
       return null
     }
 
+    /**
+     * A paging number from the query. Taken as text, so one that isn't a number is a SCIM 400 the identity provider
+     * understands, rather than the plain 404 JAX-RS gives a parameter it can't convert. Beyond an Int is the most an
+     * Int can be, as paging only goes so far.
+     */
+    @JvmStatic
+    fun number(value: String?, name: String): Int? {
+      if (value.isNullOrBlank()) return null
+      val parsed = value.trim().toBigIntegerOrNull()
+        ?: throw BadRequestException.invalidValue("$name must be a whole number")
+      return parsed.coerceIn(Int.MIN_VALUE.toBigInteger(), Int.MAX_VALUE.toBigInteger()).toInt()
+    }
+
     @JvmStatic
     internal fun text(node: JsonNode, name: String): String? =
       field(node, name)?.takeIf { it.isTextual }?.textValue()?.trim()?.ifEmpty { null }
@@ -190,14 +200,14 @@ class ScimResource @Inject constructor(
   @ScimEndpoint
   fun findUsers(
     @QueryParam("filter") filter: String?,
-    @QueryParam("startIndex") startIndex: Int?,
-    @QueryParam("count") count: Int?,
+    @QueryParam("startIndex") startIndex: String?,
+    @QueryParam("count") count: String?,
     @Context securityContext: SecurityContext
   ): Response = scim {
     val query = ScimFilters.parse(filter)
     // RFC 7644 3.4.2.4: below 1 is 1, a negative count is 0; and we return at most MAX_COUNT
-    val start = (startIndex ?: 1).coerceAtLeast(1)
-    val size = (count ?: MAX_COUNT).coerceIn(0, MAX_COUNT)
+    val start = (number(startIndex, "startIndex") ?: 1).coerceAtLeast(1)
+    val size = (number(count, "count") ?: MAX_COUNT).coerceIn(0, MAX_COUNT)
     val found = users.find(query, start, size)
     val resources = found.people.map { toUser(it) }
     ok(ListResponse(found.total, resources, start, resources.size))
@@ -394,10 +404,11 @@ class ScimResource @Inject constructor(
    * applies, so it never stops a deactivation sent with it.
    */
   private fun ignorePartOfAName(nameGiven: ObjectNode) {
-    if (field(nameGiven, "displayName") != null) return
+    // only values that can be a name count, as in nameIn: a blank formatted name doesn't make a lone givenName whole
+    if (text(nameGiven, "displayName") != null) return
     val name = field(nameGiven, "name") ?: return
-    if (field(name, "formatted") != null) return
-    if ((field(name, "givenName") != null) != (field(name, "familyName") != null)) {
+    if (text(name, "formatted") != null) return
+    if ((text(name, "givenName") != null) != (text(name, "familyName") != null)) {
       log.debug("scim: a PATCH gave only part of a name, which is kept whole: the name is left as it is")
       nameGiven.remove(nameGiven.fieldNames().asSequence().first { it.equals("name", ignoreCase = true) })
     }
