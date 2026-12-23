@@ -155,8 +155,9 @@ class PerApplicationFeaturesBloc
   }
 
   Future<void> hiddenEnvironmentChanged(HiddenEnvironments? env) async {
-    // a refresh loads the table itself once it has the environments shown
-    if (env != null && !_refreshing) {
+    // a refresh loads the table itself for the environments it read. Any others came from switching application or
+    // choosing environments, which load it even while a refresh runs
+    if (env != null && !identical(env, _refreshedEnvironments)) {
       await getApplicationFeatureValuesData(applicationId!, searchFieldTerm,
           selectedFeatureTypesByUser, currentRowsPerPage, currentPageIndex);
     }
@@ -185,7 +186,11 @@ class PerApplicationFeaturesBloc
   ManagementRepositoryClientBloc get mrClient => _mrClient;
 
   Future<void> fetchEnvironmentsAvailableToApp() async {
-    final envs = await _environmentServiceApi.findEnvironments(applicationId!);
+    final appId = applicationId!;
+    final envs = await _environmentServiceApi.findEnvironments(appId);
+    if (appId != applicationId) {
+      return; // another application was picked meanwhile, and these aren't its environments
+    }
     _environments.clear();
     _environments.addAll(envs);
   }
@@ -424,6 +429,14 @@ class PerApplicationFeaturesBloc
       return;
     }
 
+    // what was asked for, straight away: a refresh started or still running meanwhile loads the table for it too
+    final generation = ++_tableLoadGeneration;
+    searchFieldTerm = searchTerm;
+    currentPageIndex = pageOffset;
+    selectedFeatureTypesByUser = featureTypes;
+    selectedFeatureFilterIdsByUser = featureFilterIds ?? [];
+    currentRowsPerPage = rowsPerPage;
+
     final hiddenEnvs = _hiddenEnvironmentSource.value!;
     final sharedStrategies = _loadSharedStrategies(appId);
     var allFeatureValues = await _featureServiceApi
@@ -441,18 +454,17 @@ class PerApplicationFeaturesBloc
 
     await sharedStrategies;
 
+    // a later load, or another application, has taken over the table
+    if (generation != _tableLoadGeneration || appId != applicationId) {
+      return;
+    }
+
     _appFeatureValues
         .add(CollectedFeatureTableData(allFeatureValues, _environments));
     // group strategy details only feed the hover cards, so load them after
     // the table is shown rather than holding it up
     unawaited(_loadGroupStrategies(appId, allFeatureValues));
-    // set current values
-    searchFieldTerm = searchTerm;
     totalFeatures = allFeatureValues.maxFeatures;
-    currentPageIndex = pageOffset;
-    selectedFeatureTypesByUser = featureTypes;
-    selectedFeatureFilterIdsByUser = featureFilterIds ?? [];
-    currentRowsPerPage = rowsPerPage;
     prefs.saveInt(_rppKey(appId), rowsPerPage);
     prefs.saveInt(_pageKey(appId), pageOffset);
     fhosLogger.fine(
@@ -539,6 +551,12 @@ class PerApplicationFeaturesBloc
 
   bool _refreshing = false;
 
+  // the environments shown, as the latest refresh read them
+  HiddenEnvironments? _refreshedEnvironments;
+
+  // of the loads of the table that overlap, only the latest is shown
+  int _tableLoadGeneration = 0;
+
   /// Loads the Features table again from the server, as opening the page does: the application's environments (one
   /// may have been added, renamed or deleted since), which of them this person shows, the shared strategies and the
   /// features and their values, for the search, filters and page already chosen. The table is rebuilt only from what
@@ -550,14 +568,22 @@ class PerApplicationFeaturesBloc
     }
 
     _refreshing = true;
+    final shownBefore = _hiddenEnvironmentSource.valueOrNull;
     try {
       await fetchEnvironmentsAvailableToApp();
       final envs = await _userStateServiceApi.getHiddenEnvironments(appId);
       if (appId != applicationId) {
         return; // another application was picked meanwhile, and is loading its own
       }
-      _hiddenEnvironmentSource.add(envs);
-      _updateSelectedEnvironmentNames(envs);
+      final shownNow = _hiddenEnvironmentSource.valueOrNull;
+      if (shownNow != null && !identical(shownNow, shownBefore)) {
+        // others were chosen meanwhile, and may have been saved after these were read
+        _updateSelectedEnvironmentNames(shownNow);
+      } else {
+        _refreshedEnvironments = envs;
+        _hiddenEnvironmentSource.add(envs);
+        _updateSelectedEnvironmentNames(envs);
+      }
       await updateApplicationFeatureValuesStream();
     } catch (e, s) {
       await _mrClient.dialogError(e, s);

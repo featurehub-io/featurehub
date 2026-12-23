@@ -72,10 +72,11 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
         builder: (context, snapshot) {
           if (snapshot.hasData &&
               snapshot.data!.availableEnvironments.isEmpty) {
-            return const Column(
+            return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                NoEnvironmentMessage(),
+                const NoEnvironmentMessage(),
+                _refreshButton(l10n),
               ],
             );
           } else if (snapshot.hasData) {
@@ -282,18 +283,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
                                 ],
                               ),
                             ),
-                            FHTestId('features-refresh',
-                                child: IconButton(
-                                  tooltip: l10n.refreshFeatures,
-                                  onPressed: _refreshing ? null : _refresh,
-                                  icon: _refreshing
-                                      ? const SizedBox(
-                                          width: 18,
-                                          height: 18,
-                                          child: CircularProgressIndicator(
-                                              strokeWidth: 2))
-                                      : const Icon(Icons.refresh, size: 18),
-                                )),
+                            _refreshButton(l10n),
                           ],
                         ),
                       ],
@@ -391,6 +381,18 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
         _pageIndex,
         featureFilterIds: _selectedFeatureFilterIds);
   }
+
+  Widget _refreshButton(AppLocalizations l10n) => FHTestId('features-refresh',
+      child: IconButton(
+        tooltip: l10n.refreshFeatures,
+        onPressed: _refreshing ? null : _refresh,
+        icon: _refreshing
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.refresh, size: 18),
+      ));
 
   Future<void> _refresh() async {
     setState(() => _refreshing = true);
