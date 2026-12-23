@@ -203,6 +203,7 @@ open class ScimTokenSqlApi @Inject constructor(
       baseUrlWarning = baseUrlWarning(baseUrl),
       seatCap = now.seatCap,
       activeSeats = ScimUserSqlApi.activeSeats(),
+      allowSuperuserEmailChange = ScimUserSqlApi.allowsSuperuserEmailChange(conversions.organizationId()),
     )
   }
 

@@ -214,6 +214,15 @@ class ScimSpec extends Base2Spec {
       '"https://127.0.0.1"'             || 'https://127.0.0.1/scim/v2'               | true
   }
 
+  def "the settings report whether SCIM may change a superuser's email address, off until it is turned on"() {
+    expect:
+      !tokens.settings().allowSuperuserEmailChange
+    when:
+      setting(ScimConfig.cfg_allow_superuser_email, 'true')
+    then:
+      tokens.settings().allowSuperuserEmailChange
+  }
+
   def "the seat cap and the seats in use are reported"() {
     when:
       setting(ScimConfig.cfg_seat_cap, '250')

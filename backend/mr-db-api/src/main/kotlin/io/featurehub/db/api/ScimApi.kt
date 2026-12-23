@@ -25,13 +25,15 @@ data class ActiveScimToken(
 )
 
 /** what the settings page needs about SCIM in this organisation */
-data class ScimSettings(
+data class ScimSettings @JvmOverloads constructor(
   val enabled: Boolean,
   val baseUrl: String,
   /** set when an identity provider probably can't reach [baseUrl] */
   val baseUrlWarning: String?,
   val seatCap: Int?,
   val activeSeats: Int,
+  /** scim.allow-superuser-email-change */
+  val allowSuperuserEmailChange: Boolean = false,
 )
 
 /**

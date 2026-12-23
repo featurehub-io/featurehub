@@ -36,6 +36,7 @@ class ScimAdminResource @Inject constructor(
       .enabled(settings.enabled)
       .baseUrl(settings.baseUrl)
       .activeSeats(settings.activeSeats)
+      .allowSuperuserEmailChange(settings.allowSuperuserEmailChange)
       .tokens(scimTokenApi.list().map { toApi(it) })
     settings.baseUrlWarning?.let { config.baseUrlWarning(it) }
     settings.seatCap?.let { config.seatCap(it) }
