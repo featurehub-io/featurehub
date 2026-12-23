@@ -14,6 +14,7 @@ import io.featurehub.db.model.DbGroupMember
 import io.featurehub.db.model.DbGroupMemberKey
 import io.featurehub.db.model.DbLogin
 import io.featurehub.db.model.DbPerson
+import io.featurehub.db.password.PasswordSalter
 import io.featurehub.db.model.DbScimToken
 import io.featurehub.db.model.DbSystemConfig
 import io.featurehub.db.model.query.QDbGroupMember
@@ -352,6 +353,8 @@ class ScimSpec extends Base2Spec {
       new DbGroupMember(new DbGroupMemberKey(person.id, groupSqlApi.findOrganizationAdminGroup(org.id, io.featurehub.db.api.Opts.empty()).id)).save()
       def pat = pats.create(person.id, 'orm laptop', ['read'], null)
       new DbLogin.Builder().person(storedPerson(person.id)).token("session-${uniq()}").lastSeen(now).build().save()
+      givePassword(person.id, 'keep-silent-1')
+      assert canSignIn(person.email, 'keep-silent-1')
     when:
       def replaced = users.replace(person.id, change(person.email, 'Orm Kornaphat', null, false), null)
     then:
@@ -371,11 +374,24 @@ class ScimSpec extends Base2Spec {
       patRevoked(pat.id)
     and: "their old local password no longer lets them in"
       storedPerson(person.id).passwordRequiresReset
+      !canSignIn(person.email, 'keep-silent-1')
+  }
+
+  void givePassword(UUID personId, String password) {
+    def stored = storedPerson(personId)
+    stored.password = new PasswordSalter().saltAnyPassword(password, DbPerson.DEFAULT_PASSWORD_ALGORITHM)
+    stored.passwordAlgorithm = DbPerson.DEFAULT_PASSWORD_ALGORITHM
+    stored.save()
+  }
+
+  boolean canSignIn(String email, String password) {
+    return new AuthenticationSqlApi(convertUtils).login(email, password) != null
   }
 
   def "creating someone who was deactivated activates them again rather than failing"() {
     given:
       def person = users.create(change("fiona-${uniq()}@omuandco.example", 'Fiona', null, false))
+      givePassword(person.id, 'always-wonder-2')
     expect:
       !person.active
     when:
@@ -385,6 +401,7 @@ class ScimSpec extends Base2Spec {
       again.active
       again.name == 'Fiona Kwong'
       storedPerson(person.id).passwordRequiresReset
+      !canSignIn(person.email, 'always-wonder-2')
   }
 
   def "deleting deactivates the person and takes them out of every group"() {
