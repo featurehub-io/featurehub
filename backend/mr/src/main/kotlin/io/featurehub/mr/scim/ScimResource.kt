@@ -28,6 +28,7 @@ import io.featurehub.db.api.ScimPersonChange
 import io.featurehub.db.api.ScimTokenApi
 import io.featurehub.db.api.ScimUserApi
 import io.featurehub.mr.api.ScimEndpoint
+import jakarta.persistence.PersistenceException
 import jakarta.inject.Inject
 import jakarta.ws.rs.DELETE
 import jakarta.ws.rs.GET
@@ -69,6 +70,7 @@ class ScimResource @Inject constructor(
   private val tokens: ScimTokenApi,
 ) {
   companion object {
+    private const val DATABASE_RETRY_SECONDS = 5L
     private val log: Logger = LoggerFactory.getLogger(ScimResource::class.java)
 
     const val MAX_BODY_BYTES = 64 * 1024
@@ -103,12 +105,11 @@ class ScimResource @Inject constructor(
       val userName = text(node, "userName")
       val primaryEmail = primaryEmail(node)
 
-      val email = when {
-        current == null -> userName ?: primaryEmail
-        userName != null && !userName.equals(current.email, ignoreCase = true) -> userName
-        primaryEmail != null && !primaryEmail.equals(current.email, ignoreCase = true) -> primaryEmail
-        else -> userName ?: current.email
-      } ?: throw BadRequestException("userName is required", BadRequestException.INVALID_VALUE)
+      // userName alone decides: identity providers often send a primary email that differs from it (Entra ID's mail
+      // beside its userPrincipalName), and letting that win would swap the email on every other sync, so a search by
+      // userName would miss the person. The primary email is only used for someone new sent without a userName
+      val email = userName ?: current?.email ?: primaryEmail
+        ?: throw BadRequestException("userName is required", BadRequestException.INVALID_VALUE)
 
       // one stable order, whichever attributes are given: displayName, name.formatted, then the parts of the name
       val name = if (nameFrom != null) nameIn(nameFrom) ?: current?.name else nameIn(node)
@@ -337,6 +338,11 @@ class ScimResource @Inject constructor(
       ScimErrors.response(400, e.message ?: "this change isn't allowed", BadRequestException.MUTABILITY)
     } catch (e: ScimUserApi.UnavailableException) {
       ScimErrors.response(503, e.message ?: "please try again shortly", retryAfterSeconds = e.retryAfterSeconds)
+    } catch (e: PersistenceException) {
+      // the database failed (Ebean wraps SQL and connection pool failures in this): the identity provider should try
+      // again shortly, as it does for a 503, rather than take a 500 as the change failing for good
+      log.error("SCIM: the database failed, answering 503", e)
+      ScimErrors.response(503, "please try again shortly", retryAfterSeconds = DATABASE_RETRY_SECONDS)
     }
   }
 

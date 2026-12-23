@@ -187,6 +187,17 @@ class ScimResourceSpec extends Specification {
       'not allowed'  | new ScimUserApi.NotAllowedException('shared')    || 400    | 'mutability'
   }
 
+  def "a database failure is a 503 the identity provider retries, not a 500"() {
+    given:
+      users.create(_) >> { throw new jakarta.persistence.PersistenceException('connection pool exhausted') }
+    when:
+      def response = resource.createUser(body('{"userName": "fiona@omuandco.example"}'), sc)
+    then:
+      response.status == 503
+      response.getHeaderString('Retry-After') == '5'
+      response.mediaType.toString() == 'application/scim+json'
+  }
+
   def "a change that can't be made just now is a 503 the identity provider retries"() {
     given:
       users.create(_) >> { throw new ScimUserApi.UnavailableException(7L) }
@@ -226,6 +237,19 @@ class ScimResourceSpec extends Specification {
       1 * users.replace(person.id, new ScimPersonChange('lingling@kwongpastry.example', 'Ling', null, false), 3L) >>
         ling(id: person.id, active: false, version: 4L)
       response.status == 200
+  }
+
+  def "a PUT whose userName and primary email differ keeps the userName as the email, however often it is sent"() {
+    given:
+      def person = ling()
+      users.get(person.id) >> person
+      def put = '''{"userName": "lingling@kwongpastry.example", "displayName": "Lingling Kwong",
+        "emails": [{"value": "ling@omuandco.example", "type": "work", "primary": true}]}'''
+    when:
+      resource.replaceUser(person.id.toString(), null, body(put), sc)
+      resource.replaceUser(person.id.toString(), null, body(put), sc)
+    then:
+      2 * users.replace(person.id, { it.email == 'lingling@kwongpastry.example' }, 3L) >> person
   }
 
   def "PUT replaces the person at the version If-Match names, and an old version is 412"() {
@@ -275,7 +299,7 @@ class ScimResourceSpec extends Specification {
       'deactivate, with a string'              | '[{"op": "Replace", "path": "active", "value": "False"}]'                                 || new ScimPersonChange('lingling@kwongpastry.example', 'Lingling Kwong', 'okta-ling', false)
       'deactivate, with no path'               | '[{"op": "replace", "value": {"active": false}}]'                                         || new ScimPersonChange('lingling@kwongpastry.example', 'Lingling Kwong', 'okta-ling', false)
       'new userName'                           | '[{"op": "replace", "path": "userName", "value": "ling@omuandco.example"}]'               || new ScimPersonChange('ling@omuandco.example', 'Lingling Kwong', 'okta-ling', true)
-      'new primary email, by filter path'      | '[{"op": "Replace", "path": "emails[type eq \\"work\\"].value", "value": "ling@omuandco.example"}]' || new ScimPersonChange('ling@omuandco.example', 'Lingling Kwong', 'okta-ling', true)
+      'new primary email, which userName wins over' | '[{"op": "Replace", "path": "emails[type eq \\"work\\"].value", "value": "ling@omuandco.example"}]' || new ScimPersonChange('lingling@kwongpastry.example', 'Lingling Kwong', 'okta-ling', true)
       'new displayName and externalId'         | '[{"op": "Add", "path": "displayName", "value": "หลิงหลิง"}, {"op": "replace", "path": "externalId", "value": "entra-9"}]' || new ScimPersonChange('lingling@kwongpastry.example', 'หลิงหลิง', 'entra-9', true)
       'dotted paths with no path'              | '[{"op": "replace", "value": {"displayName": "Ling Kwong", "name.givenName": "Ling"}}]'   || new ScimPersonChange('lingling@kwongpastry.example', 'Ling Kwong', 'okta-ling', true)
       'remove externalId'                      | '[{"op": "remove", "path": "externalId"}]'                                                || new ScimPersonChange('lingling@kwongpastry.example', 'Lingling Kwong', null, true)

@@ -66,7 +66,8 @@ Map these attributes:
 |SCIM attribute |In FeatureHub
 
 |`userName`
-|The person's email address, which is how FeatureHub knows them. It must be an email address. Required.
+|The person's email address, which is how FeatureHub knows them. It must be an email address. Required. A primary
+address in `emails` that differs from it is ignored, so map the address people sign in with to `userName`.
 
 |`displayName`, or `name.formatted`, or `name.givenName` and `name.familyName`
 |The person's name, in that order of preference.
