@@ -171,7 +171,9 @@ A superuser is an administrator of every portfolio. Someone who is a superuser o
 (including someone whose superuser membership an admin removed while a directory group still gave it) is an
 administrator of the portfolios only through it too: when the identity provider takes them out of that directory
 group, they stop being an administrator of every portfolio. If an admin had made them an administrator of a portfolio
-by hand before a directory group made them a superuser, they stay one of that portfolio.
+by hand before a directory group made them a superuser, they stay one of that portfolio, unless an admin later removed
+their superuser membership by hand while the directory group still gave it: then that portfolio follows the directory
+group too. Make them an administrator of it by hand again afterwards if they should keep it.
 
 == What FeatureHub supports
 
