@@ -1,5 +1,5 @@
 import 'package:bloc_provider/bloc_provider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
@@ -153,7 +153,7 @@ Future<void> _pump(WidgetTester tester, _Client client, Widget page) async {
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(BlocProvider<ManagementRepositoryClientBloc>(
-      creator: (_, __) => client,
+      creator: (_, _) => client,
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -177,7 +177,7 @@ Future<void> _pumpConnections(
         tester,
         client,
         BlocProvider<McpConnectionsBloc>(
-            creator: (_, __) =>
+            creator: (_, _) =>
                 McpConnectionsBloc(client, everyone: everyone, api: api),
             child: const AiAssistantsRoute()));
 
