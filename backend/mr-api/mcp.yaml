@@ -1,0 +1,237 @@
+openapi: 3.0.1
+info:
+  title: ManagementResourceApi
+  description: "AI assistants connected to FeatureHub through MCP: the people who connected them can see and end
+    them, and superusers can see and end any, and choose which groups may connect."
+paths:
+  /mr-api/mcp/sessions:
+    get:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - McpSessionService
+      description: "The caller's own AI assistant connections, live ones first, then ended ones still kept."
+      operationId: listOwnMcpSessions
+      responses:
+        200:
+          description: "The caller's connections"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/McpSession"
+        401:
+          description: "no permission"
+  /mr-api/mcp/sessions/all:
+    get:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - McpSessionService
+      description: "Every live AI assistant connection in the organisation. Superusers only."
+      operationId: listAllMcpSessions
+      responses:
+        200:
+          description: "Every live connection, newest first"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/McpSession"
+        401:
+          description: "no permission"
+        403:
+          description: "the caller isn't a superuser"
+  /mr-api/mcp/sessions/{sessionId}:
+    parameters:
+      - name: sessionId
+        in: path
+        required: true
+        description: "The id of the connection"
+        schema:
+          type: string
+          format: uuid
+    delete:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - McpSessionService
+      description: "End an AI assistant connection: its next call is refused, and it can't refresh. People may end their
+        own; superusers may end anyone's. Needs an interactive session, so a leaked token can't hide its tracks."
+      operationId: revokeMcpSession
+      x-java-annotations: "@io.featurehub.mr.api.SessionOnly"
+      responses:
+        204:
+          description: "Ended"
+        401:
+          description: "no permission"
+        404:
+          description: "No live connection with this id that the caller may end"
+  /mr-api/mcp/access-groups:
+    get:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - McpSessionService
+      description: "The groups whose members may connect an AI assistant when mcp.access is GROUPS, and the most each
+        lets the assistant do. Superusers only."
+      operationId: getMcpAccessGroups
+      responses:
+        200:
+          description: "The groups"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/McpAccessGroup"
+        401:
+          description: "no permission"
+        403:
+          description: "the caller isn't a superuser"
+    put:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - McpSessionService
+      description: "Replace the groups whose members may connect an AI assistant. A person in several gets the highest
+        scope among them. Superusers only, from an interactive session."
+      operationId: replaceMcpAccessGroups
+      x-java-annotations: "@io.featurehub.mr.api.SessionOnly"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              maxItems: 500
+              items:
+                $ref: "#/components/schemas/McpAccessGroupUpdate"
+      responses:
+        200:
+          description: "The groups now"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/McpAccessGroup"
+        400:
+          description: "A group isn't in this organisation, or a scope isn't read or full"
+        401:
+          description: "no permission"
+        403:
+          description: "the caller isn't a superuser, or is using a token"
+components:
+  schemas:
+    McpScope:
+      type: string
+      description: "read allows the read tools; full allows every tool. The person's own permissions always apply too."
+      enum:
+        - read
+        - full
+    McpEndReason:
+      type: string
+      enum:
+        - REVOKED
+        - EXPIRED
+        - POLICY_DENIED
+        - USER_DISABLED
+        - REFRESH_REUSED
+    McpSession:
+      type: object
+      required:
+        - id
+        - personId
+        - clientName
+        - redirectHost
+        - redirectVerified
+        - scope
+        - loginProvider
+        - whenCreated
+        - expiresAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        personId:
+          type: string
+          format: uuid
+        personName:
+          type: string
+          nullable: true
+        personEmail:
+          type: string
+          nullable: true
+        clientName:
+          type: string
+          description: "What the client calls itself. Unverified unless clientVerified says otherwise"
+        clientVerified:
+          type: string
+          nullable: true
+          description: "What the client was verified as (its metadata URL, or the https host every redirect went to), or
+            null when nothing was: then show it as unverified"
+        redirectHost:
+          type: string
+        redirectVerified:
+          type: boolean
+          description: "false when the code went to a loopback or custom-scheme redirect, which any program on the
+            person's machine could receive: show it as a desktop app, unverified"
+        scope:
+          $ref: "#/components/schemas/McpScope"
+        loginProvider:
+          type: string
+        whenCreated:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          description: "When the person must log in again, with today's limit applied"
+        whenLastUsed:
+          type: string
+          format: date-time
+          nullable: true
+        whenRevoked:
+          type: string
+          format: date-time
+          nullable: true
+        revokeReason:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/McpEndReason"
+    McpAccessGroup:
+      type: object
+      required:
+        - groupId
+        - groupName
+        - maxScope
+      properties:
+        groupId:
+          type: string
+          format: uuid
+        groupName:
+          type: string
+        portfolioId:
+          type: string
+          format: uuid
+          nullable: true
+          description: "null for the superuser group"
+        portfolioName:
+          type: string
+          nullable: true
+        maxScope:
+          $ref: "#/components/schemas/McpScope"
+    McpAccessGroupUpdate:
+      type: object
+      required:
+        - groupId
+        - maxScope
+      properties:
+        groupId:
+          type: string
+          format: uuid
+        maxScope:
+          $ref: "#/components/schemas/McpScope"

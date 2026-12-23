@@ -41,6 +41,9 @@ read GET FeatureService.getFeatureByKey
 read GET GroupService.findGroups
 read GET GroupService.getGroup
 read GET InfoService.getInfoVersion
+read GET McpSessionService.getMcpAccessGroups
+read GET McpSessionService.listAllMcpSessions
+read GET McpSessionService.listOwnMcpSessions
 read GET NotificationService.countNotifications
 read GET NotificationService.listNotifications
 read GET PersonService.findPeople
@@ -128,6 +131,8 @@ session-only AuthService.registerPerson
 session-only AuthService.replaceTempPassword
 session-only AuthService.resetExpiredToken
 session-only AuthService.resetPassword
+session-only McpSessionService.replaceMcpAccessGroups
+session-only McpSessionService.revokeMcpSession
 session-only PersonService.createPerson
 session-only PersonService.resetSecurityToken
 session-only PersonalAccessTokenService.createOwnAccessToken
