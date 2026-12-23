@@ -1,6 +1,6 @@
 import { expect, Page, request, test } from '@playwright/test';
 import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
-import { findOnPages, idle, menuOption, signIn, typeInto } from './support/admin';
+import { findOnPages, idle, menuOption, signIn, typeInto, useClipboard } from './support/admin';
 
 /**
  * An admin service account's tokens are personal access tokens. A superuser creates, sees and revokes them on the
@@ -58,7 +58,8 @@ test('a superuser gives an admin service account another token, which it uses, a
     const accountName = `Isaan bot ${uniqueSuffix()}`;
     const account = await adminServiceAccount(accountName, [admins.id]);
     const tokenName = `khon kaen pipeline ${uniqueSuffix()}`;
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    // the e2e build reaches the Admin UI over plain http, where a page has no navigator.clipboard of its own
+    await useClipboard(context);
 
     await signIn(page);
     await openAccount(page, accountName);
