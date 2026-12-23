@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/widgets/strategyeditor/attribute_value_chip_widget.dart';
 
 typedef MultiSelectMapEnumToDisplayName = String Function(dynamic value);

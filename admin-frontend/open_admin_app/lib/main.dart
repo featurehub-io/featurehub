@@ -1,6 +1,8 @@
 import 'package:bloc_provider/bloc_provider.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+// Material's and Cupertino's localizations now come from material_ui and cupertino_ui: only the widgets' are still here
+import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
+import 'package:material_ui/material_ui.dart';
 import 'package:syncfusion_localizations/syncfusion_localizations.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:logging/logging.dart';
