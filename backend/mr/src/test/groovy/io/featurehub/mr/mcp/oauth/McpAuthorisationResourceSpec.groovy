@@ -379,6 +379,8 @@ class McpAuthorisationResourceSpec extends Specification {
       false      | 'http://127.0.0.1:33418/callback'     || 403    | false
       true       | 'http://127.0.0.1:33418/callback'     || 503    | true
       true       | 'https://always-wonder.example/back'  || 403    | false
+      true       | 'x:'                                  || 403    | false
+      true       | 'javascript:alert(1)'                 || 403    | false
   }
 
   def "a password sign-in only counts from the browser that started the request"() {
@@ -416,6 +418,22 @@ class McpAuthorisationResourceSpec extends Specification {
       right.entity.toString().contains('Lingling Kwong')
       right.entity.toString().contains('consent-omu')
       right.entity.toString().contains('value="full" checked')
+  }
+
+  def "an assistant that only asked to read isn't offered changes, as it would only be given reading"() {
+    given:
+      api.pending(requestId) >> pendingRequest(null, McpScopes.READ)
+      sessions.policy(org) >> policy()
+      sessions.scopeCeiling(ling, org, _) >> McpScopes.FULL
+      authenticationApi.login(*_) >> new Person().id(new PersonId().id(ling))
+      api.authenticated(*_) >> true
+      api.newConsentToken(_) >> 'consent-uni'
+    when:
+      def page = resource.login(ticket(), 'ling@kwong.example', 'tofu', uri(), browser(bound()))
+    then:
+      !page.entity.toString().contains('value="full"')
+      page.entity.toString().contains('value="read" checked')
+      page.entity.toString().contains('only asked to read')
   }
 
   def "someone who may only read is only offered reading"() {
@@ -698,6 +716,7 @@ class McpAuthorisationResourceSpec extends Specification {
       [redirect_uris: ['https://claude.ai/cb'], grant_types: ['client_credentials']]            || 'invalid_client_metadata'
       [redirect_uris: ['https://claude.ai/cb'], response_types: ['token']]                      || 'invalid_client_metadata'
       [redirect_uris: ['http://chago.example/cb']]                                              || 'invalid_redirect_uri'
+      [redirect_uris: ['kwongpastry:callback']]                                                 || 'invalid_redirect_uri'
       [client_name: 'Claude']                                                                   || 'invalid_redirect_uri'
       'not json'                                                                                || 'invalid_client_metadata'
       [client_name: 'x' * 20000, redirect_uris: ['https://claude.ai/cb']]                       || 'invalid_client_metadata'

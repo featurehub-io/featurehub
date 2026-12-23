@@ -28,6 +28,9 @@ class McpClientsSpec extends Specification {
       'http://127.0.0.1/cb'                            || true
       'http://[::1]:9000/cb'                           || true
       'cursor://anysphere.cursor-mcp/oauth/callback'   || true
+      'com.kwongpastry.app:/oauth/callback'            || true
+      'kwongpastry:callback'                           || false
+      'kwongpastry:'                                   || false
       'http://orm.example/callback'                    || false
       'https://claude.ai/cb#frag'                      || false
       'https://ling:pw@claude.ai/cb'                   || false
@@ -72,6 +75,12 @@ class McpClientsSpec extends Specification {
       true        | 'https://claude.ai/api/mcp/auth_callback'    || 'fhc_x'     | 'claude.ai'             | true
       false       | 'http://127.0.0.1:4000/cb'                   || null        | '127.0.0.1'             | false
       true        | 'cursor://anysphere.cursor-mcp/oauth/cb'     || null        | 'anysphere.cursor-mcp'  | false
+      // https, but to whatever is listening on someone's machine or network
+      false       | 'https://localhost:4000/cb'                  || null        | 'localhost'             | false
+      true        | 'https://kwong.localhost/cb'                 || null        | 'kwong.localhost'       | false
+      false       | 'https://127.0.0.1/cb'                       || null        | '127.0.0.1'             | false
+      false       | 'https://10.0.0.7/cb'                        || null        | '10.0.0.7'              | false
+      false       | 'https://[::1]/cb'                           || null        | '[::1]'                 | false
   }
 
   def "a registered client id holds its registration, and any change to it is refused"() {
