@@ -323,6 +323,55 @@ class NotificationSpec extends Base2Spec {
       openAbout(t.id).isEmpty()
   }
 
+  def "an expired token whose owner is archived while its notice is being written gets no open notice"() {
+    given: "a token that expired yesterday"
+      def chago = person('Chago')
+      def t = token(chago, Duration.ofDays(-1))
+      commit()
+    and: "chago is archived after the producer read the token, just before its notice is written"
+      def attempts = 0
+      def racing = new NotificationSqlApi(convertUtils) {
+        @Override
+        protected void insertAlone(DbNotification notification) {
+          attempts++
+          // on a thread of its own, as an admin's request would be: here it would join the producer's transaction
+          Thread.start { archiveStrategy.archivePerson(chago) }.join()
+          super.insertAlone(notification)
+        }
+      }
+      racing.clock = Clock.fixed(now, ZoneOffset.UTC)
+    when:
+      racing.produceTokenExpiryNotifications(now)
+      chago.refresh()
+    then: "it tried to write the notice, chago was archived first, and nothing was written"
+      attempts == 1
+      chago.whenArchived != null
+      about(t.id).isEmpty()
+  }
+
+  def "marking a notification read that was deleted after it was found is as if it was never there"() {
+    given: "it is found, then deleted before the read is written"
+      def fiona = person('Fiona')
+      def t = token(fiona, Duration.ofDays(3))
+      commit()
+      api.produceTokenExpiryNotifications(now)
+      def notice = openAbout(t.id)[0]
+      def racing = new NotificationSqlApi(convertUtils) {
+        @Override
+        protected boolean isVisible(UUID personId, UUID notificationId) {
+          def found = super.isVisible(personId, notificationId)
+          deleteWithReads([notificationId])
+          return found
+        }
+      }
+      racing.clock = Clock.fixed(now, ZoneOffset.UTC)
+    when:
+      def marked = racing.markRead(fiona.id, notice.id)
+    then:
+      !marked
+      about(t.id).isEmpty()
+  }
+
   def "an expired token gets a final notification, and the expiring one is resolved"() {
     given:
       def juad = person('Juad')
@@ -351,6 +400,8 @@ class NotificationSpec extends Base2Spec {
     then:
       about(t.id)*.audience.toSet() == ['SUPERADMIN', 'PORTFOLIO_ADMIN'].toSet()
       about(t.id).find { it.audience == 'PORTFOLIO_ADMIN' }.portfolio.id == p.id
+    and: "both say which portfolio the account is in, as the superadmins' notice has no portfolio to open it in"
+      about(t.id)*.params*.accountPortfolioId.toSet() == [p.id.toString()].toSet()
     and: "the portfolio's admin sees it, and so does a superadmin, once each"
       api.list(admin.id).collect { it.audience } == [NotificationAudience.PORTFOLIO_ADMIN]
       api.list(superuser).findAll { it.subjectId == t.id }*.audience == [NotificationAudience.SUPERADMIN]
@@ -374,6 +425,8 @@ class NotificationSpec extends Base2Spec {
     then:
       about(t.id)*.audience == ['SUPERADMIN']
       api.list(admin.id).isEmpty()
+    and: "it has no one portfolio to say it is in"
+      about(t.id)[0].params.accountPortfolioId == null
   }
 
   def "a portfolio admin sees the notifications of every portfolio they administer, however many there are"() {

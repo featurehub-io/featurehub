@@ -1,5 +1,6 @@
 package io.featurehub.db.services
 
+import io.ebean.DataIntegrityException
 import io.ebean.DuplicateKeyException
 import io.ebean.annotation.Transactional
 import io.ebean.annotation.TxType
@@ -182,8 +183,12 @@ open class NotificationSqlApi @Inject constructor(
       it.whenDismissed = it.whenDismissed ?: now
     }
 
+  /** whether [personId] may see the notification: it is open and addressed to them */
+  protected open fun isVisible(personId: UUID, notificationId: UUID): Boolean =
+    visibleTo(personId).id.eq(notificationId).exists()
+
   private fun updateReadState(personId: UUID, notificationId: UUID, change: (DbNotificationRead) -> Unit): Boolean {
-    if (!visibleTo(personId).id.eq(notificationId).exists()) return false
+    if (!isVisible(personId, notificationId)) return false
 
     val key = DbNotificationReadKey(notificationId, personId)
     val existing = QDbNotificationRead().id.eq(key).findOne()
@@ -200,6 +205,9 @@ open class NotificationSqlApi @Inject constructor(
     } catch (e: DuplicateKeyException) {
       // the same person marked it twice at once: the other request's row is there now
       QDbNotificationRead().id.eq(key).findOne()?.let { change(it); it.update() }
+    } catch (e: DataIntegrityException) {
+      // the notification was deleted (resolved long enough ago) since it was found: it is gone, as if never there
+      return false
     }
     return true
   }
@@ -212,7 +220,13 @@ open class NotificationSqlApi @Inject constructor(
     resolveTokenNotificationsOf(personId, clock.instant())
   }
 
-  private data class Recipient(val audience: NotificationAudience, val personId: UUID?, val portfolioId: UUID?) {
+  /**
+   * [accountPortfolioId]: the portfolio an admin service account is in, when it is in only one, where its token is reset.
+   * It goes in the notice's params, as a superadmin's notice has no portfolio of its own to open the account in.
+   */
+  private data class Recipient(
+    val audience: NotificationAudience, val personId: UUID?, val portfolioId: UUID?, val accountPortfolioId: UUID? = null
+  ) {
     val target: String get() = (personId ?: portfolioId)?.toString() ?: "organisation"
   }
 
@@ -227,13 +241,14 @@ open class NotificationSqlApi @Inject constructor(
       return listOf(Recipient(NotificationAudience.PERSON, owner.id, null))
     }
 
-    val recipients = mutableListOf(Recipient(NotificationAudience.SUPERADMIN, null, null))
     val groups = QDbGroup().whenArchived.isNull.groupMembers.person.id.eq(owner.id)
       .owningPortfolio.fetch(QDbPortfolio.Alias.id)
       .findList()
     val portfolios = groups.map { it.owningPortfolio?.id }.distinct()
-    if (portfolios.size == 1 && portfolios[0] != null) {
-      recipients.add(Recipient(NotificationAudience.PORTFOLIO_ADMIN, null, portfolios[0]))
+    val only = portfolios.singleOrNull()
+    val recipients = mutableListOf(Recipient(NotificationAudience.SUPERADMIN, null, null, only))
+    if (only != null) {
+      recipients.add(Recipient(NotificationAudience.PORTFOLIO_ADMIN, null, only, only))
     }
     return recipients
   }
@@ -315,10 +330,7 @@ open class NotificationSqlApi @Inject constructor(
       .audience.eq(NotificationAudience.PORTFOLIO_ADMIN.name)
     if (portfolios.isNotEmpty()) former = former.portfolio.id.notIn(portfolios)
     val ids = former.findIds<UUID>()
-    ids.chunked(MAX_BATCH).forEach { chunk ->
-      QDbNotificationRead().id.notificationId.`in`(chunk).delete()
-      QDbNotification().id.`in`(chunk).delete()
-    }
+    ids.chunked(MAX_BATCH).forEach { deleteWithReads(it) }
   }
 
   /**
@@ -360,6 +372,7 @@ open class NotificationSqlApi @Inject constructor(
       "ownerType" to (token.person.personType ?: PersonType.PERSON).name,
     )
     threshold?.let { params["thresholdDays"] = it.toString() }
+    recipient.accountPortfolioId?.let { params["accountPortfolioId"] = it.toString() }
 
     val notification = DbNotification().apply {
       organization = token.organization
@@ -397,12 +410,24 @@ open class NotificationSqlApi @Inject constructor(
    * notices in the same transaction, so a revoke either commits first and is seen here, or waits for this insert and
    * then resolves the notice it wrote. Otherwise a revoke between the producer reading the token and this write would
    * leave an open notice about a revoked token.
+   *
+   * Its owner must still not be archived either: archiving doesn't revoke a token that has already expired, it only
+   * resolves the notices. The owner's row isn't locked (archiving locks it before the tokens, so locking it here would
+   * risk a deadlock), so this narrows the window rather than closing it; the next run resolves any notice that slips in.
    */
   @Transactional(type = TxType.REQUIRES_NEW)
   protected open fun insertAlone(notification: DbNotification) {
     QDbPersonalAccessToken().select(QDbPersonalAccessToken.Alias.id).id.eq(notification.subjectId).whenRevoked.isNull
       .forUpdate().findOne() ?: throw TokenRevoked()
+    if (!QDbPersonalAccessToken().id.eq(notification.subjectId).person.whenArchived.isNull.exists()) throw TokenRevoked()
     notification.insert()
+  }
+
+  /** deletes these notifications and who has read them, together, so neither is left without the other */
+  @Transactional
+  protected open fun deleteWithReads(ids: Collection<UUID>): Int {
+    QDbNotificationRead().id.notificationId.`in`(ids).delete()
+    return QDbNotification().id.`in`(ids).delete()
   }
 
   override fun deleteResolvedBefore(before: Instant, limit: Int): Int {
@@ -413,8 +438,7 @@ open class NotificationSqlApi @Inject constructor(
       .setMaxRows(limit.coerceIn(1, MAX_BATCH)).findIds<UUID>()
     if (ids.isEmpty()) return 0
 
-    QDbNotificationRead().id.notificationId.`in`(ids).delete()
-    return QDbNotification().id.`in`(ids).delete()
+    return deleteWithReads(ids)
   }
 
   override fun takeLease(jobName: String, holder: String, now: Instant, until: Instant): Boolean {
