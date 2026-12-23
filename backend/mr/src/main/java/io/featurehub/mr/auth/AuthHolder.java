@@ -45,7 +45,8 @@ public class AuthHolder implements SecurityContext, Principal {
   @Override
   @JsonIgnore
   public String getName() {
-    return sessionToken.person.getName();
+    // an identity provider's SCIM token acts for the organisation, not as a person
+    return sessionToken.person == null ? "scim" : sessionToken.person.getName();
   }
 
   @JsonIgnore

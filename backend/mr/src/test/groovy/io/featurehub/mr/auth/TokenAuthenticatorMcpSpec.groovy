@@ -7,6 +7,7 @@ import io.featurehub.db.api.McpPolicy
 import io.featurehub.db.api.McpScopes
 import io.featurehub.db.api.McpSessionCheck
 import io.featurehub.db.api.PersonalAccessTokenApi
+import io.featurehub.db.api.ScimTokenApi
 import io.featurehub.db.api.tokens.AccessTokenFormat
 import io.featurehub.db.api.tokens.AccessTokenKind
 import io.featurehub.db.api.tokens.TokenScopes
@@ -42,7 +43,7 @@ class TokenAuthenticatorMcpSpec extends Specification {
     def patApi = Mock(PersonalAccessTokenApi)
     patApi.allowedScopes(_) >> TokenScopes.INSTANCE.known
     patApi.isEnabled(_) >> true
-    authenticator = new TokenAuthenticator(repository, patApi)
+    authenticator = new TokenAuthenticator(repository, patApi, Mock(ScimTokenApi))
     token = AccessTokenFormat.INSTANCE.generate(AccessTokenKind.MCP)
     orgId = UUID.randomUUID()
   }
@@ -151,7 +152,7 @@ class TokenAuthenticatorMcpSpec extends Specification {
     given:
       ThreadLocalConfigurationSource.createContext(['mcp.rate-limit.per-token-per-minute': '2'])
       def patApi = Mock(PersonalAccessTokenApi)
-      authenticator = new TokenAuthenticator(repository, patApi)
+      authenticator = new TokenAuthenticator(repository, patApi, Mock(ScimTokenApi))
       ThreadLocalConfigurationSource.clearContext()
       repository.checkMcpSession(token, _, _) >> new McpSessionCheck.Active(active())
     when:

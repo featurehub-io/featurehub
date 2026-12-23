@@ -10,7 +10,19 @@
 # A method MR authenticates (it takes a SecurityContext) that Jersey doesn't invoke on a generated delegator, such as
 # a hand-written resource or one that subclasses a delegator, gets no markers from the spec. Review it, write any
 # marker it needs on the method Jersey invokes, and list it as "hand-written <Class>.<method>" followed by its
-# markers (@SessionOnly, @ReadScope). There are none today.
+# markers (@SessionOnly, @ReadScope, @ScimEndpoint). @ScimEndpoint methods take only SCIM tokens, which nothing
+# else takes.
+hand-written ScimResource.createUser @ScimEndpoint
+hand-written ScimResource.deleteUser @ScimEndpoint
+hand-written ScimResource.findUsers @ScimEndpoint
+hand-written ScimResource.getUser @ScimEndpoint
+hand-written ScimResource.patchUser @ScimEndpoint
+hand-written ScimResource.replaceUser @ScimEndpoint
+hand-written ScimResource.resourceType @ScimEndpoint
+hand-written ScimResource.resourceTypes @ScimEndpoint
+hand-written ScimResource.schema @ScimEndpoint
+hand-written ScimResource.schemas @ScimEndpoint
+hand-written ScimResource.serviceProviderConfig @ScimEndpoint
 read @ReadScope ApplicationRolloutStrategyService.validate
 read @ReadScope PortfolioRolloutStrategyService.portfolioStrategyValidate
 read @ReadScope NotificationService.dismissNotification
@@ -58,6 +70,7 @@ read GET PortfolioRolloutStrategyService.getPortfolioStrategy
 read GET PortfolioRolloutStrategyService.listPortfolioStrategies
 read GET PortfolioService.findPortfolios
 read GET PortfolioService.getPortfolio
+read GET ScimService.getScimConfig
 read GET ServiceAccountService.getApiKeysInPortfolio
 read GET ServiceAccountService.getServiceAccount
 read GET ServiceAccountService.searchServiceAccountsInPortfolio
@@ -140,4 +153,6 @@ session-only PersonalAccessTokenService.createPersonAccessToken
 session-only PersonalAccessTokenService.revokeAllPersonAccessTokens
 session-only PersonalAccessTokenService.revokeOwnAccessToken
 session-only PersonalAccessTokenService.revokePersonAccessToken
+session-only ScimService.createScimToken
+session-only ScimService.revokeScimToken
 session-only SetupService.setupSiteAdmin

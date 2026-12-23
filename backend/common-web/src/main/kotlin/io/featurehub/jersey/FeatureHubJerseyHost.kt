@@ -56,7 +56,7 @@ class FeatureHubJerseyHost(private val config: ResourceConfig) {
   private var workerPool: ExecutorService? = null
   private var portLabel: String? = null
   private val stopped = AtomicBoolean(false)
-  private var jerseyPrefixes = listOf("/mr-api/*", "/saml/*", "/oauth/*", "/features", "/features/*", "/info/*", "/dacha2/*")
+  private var jerseyPrefixes = listOf("/mr-api/*", "/saml/*", "/oauth/*", "/scim/*", "/features", "/features/*", "/info/*", "/dacha2/*")
 
   init {
     DeclaredConfigResolver.resolve(this)
