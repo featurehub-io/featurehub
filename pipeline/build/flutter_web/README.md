@@ -68,7 +68,7 @@ sh make-image.sh --push
 ```
 
 To upgrade Flutter, change `FLUTTER_VERSION` in the `Dockerfile`, bump `VERSION` in `make-image.sh`, and update the
-tag in `admin-frontend/build-frontend.sh` and `pipeline/app-build-pipeline/cloudbuild.yaml` once it is pushed.
+tag in `admin-frontend/build-frontend.sh` once it is pushed.
 Rebuild with a new tag regularly even without a Flutter change: the weekly image CVE scan reports the Debian fixes a
 rebuild would pick up. `make-image.sh` builds with `--pull --no-cache`, so a rebuild always reruns the package upgrade
 rather than reusing a cached layer from an earlier build.

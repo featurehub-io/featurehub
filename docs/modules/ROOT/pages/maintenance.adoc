@@ -81,7 +81,7 @@ The Maintenance Responder *will not start* unless all three `maintenance.*` prop
 
 - `maintenance.start`, `maintenance.end`, `maintenance.message` - as described
 <<_configuring_a_maintenance_window,above>>. Use the same values as on MR.
-- `interceptPrefixes` - a comma-separated list of path prefixes that get a 503 (default `mr-api,saml,oauth,dacha2`).
+- `interceptPrefixes` - a comma-separated list of path prefixes that get a 503 (default `mr-api,saml,oauth,scim,dacha2,info`).
 - `server.port` - the HTTP port (default `8553`). Many installs set this to match MR, for example `8085`.
 - `monitor.port` - the metrics and health check port (default `8701`).
 - `featurehub.url-path` - set this if FeatureHub is served under a context path other than `/`, the same as on MR.

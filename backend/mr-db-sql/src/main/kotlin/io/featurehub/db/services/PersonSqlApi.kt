@@ -13,6 +13,7 @@ import io.featurehub.mr.model.*
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import org.slf4j.LoggerFactory
+import java.time.Instant
 import java.time.LocalDateTime
 import java.util.*
 import java.util.concurrent.ExecutionException
@@ -439,6 +440,13 @@ open class PersonSqlApi @Inject constructor(
       // from before they were personal access tokens that the migration didn't move: it goes too
       QDbLogin().person.eq(search).delete()
       tokens.revokeAll(search.id, null)
+      // the new token replaces every one the account had, including one that had already expired, which revoking all
+      // leaves as it was: it is marked revoked here, so the producer doesn't tell anyone it expired once it has been
+      // replaced. And the notices about them all are done with
+      val now = tokens.now()
+      QDbPersonalAccessToken().person.id.eq(search.id).organization.id.eq(convertUtils.organizationId())
+        .whenRevoked.isNull.whenExpires.le(now).asUpdate().set("whenRevoked", now).update()
+      NotificationSqlApi.resolveTokenNotificationsOf(search.id, now, convertUtils.organizationId())
       val token = tokens.createForAdminServiceAccount(search.id, ADMIN_SERVICE_ACCOUNT_TOKEN_NAME)
       return CreatedServicePerson(convertUtils.toPerson(search)!!, token.token, token.whenExpires)
     }
@@ -486,19 +494,35 @@ open class PersonSqlApi @Inject constructor(
 
     if (groupChangeCollection != null) {
       if (groupChangeCollection.groupsToRemove.isNotEmpty()) {
+        // the lock a SCIM recompute of them takes, before any of their memberships
+        ScimMembership.lockForHandRemoval(listOf(p.id), convertUtils.organizationId())
         QDbGroupMember().person.id.eq(p.id).group.id.`in`(groupChangeCollection.groupsToRemove).delete()
+        // a directory group may still put them in some of these through SCIM: removing by hand clears only that part
+        ScimMembership.reapply(listOf(p.id), convertUtils.organizationId(), internalGroupSqlApi)
       }
 
       if (groupChangeCollection.groupsToAdd.isNotEmpty()) {
         groupChangeCollection.groupsToAdd.forEach { g ->
-          if (!QDbGroupMember().person.id.eq(p.id).group.id.eq(g).exists()) {
+          val existing = QDbGroupMember().person.id.eq(p.id).group.id.eq(g).findOne()
+          if (existing == null) {
             DbGroupMember(DbGroupMemberKey(p.id, g)).save()
+          } else if (!existing.isManual) {
+            // a directory group already puts them there: now an admin has too
+            QDbGroupMember().person.id.eq(p.id).group.id.eq(g).asUpdate().set("manual", true).update()
           }
         }
       }
     }
 
     if (superuserChanges != null) {
+      // still a superuser through a directory group: they keep the portfolio admin groups that go with it
+      val stillSuperusers = superuserChanges.removedSuperusers.filter { personId ->
+        internalGroupSqlApi.superuserGroup(superuserChanges.organization)?.let { group ->
+          QDbGroupMember().person.id.eq(personId).group.id.eq(group.id).exists()
+        } ?: false
+      }
+      superuserChanges.removedSuperusers.removeAll(stillSuperusers.toSet())
+      internalGroupSqlApi.superuserOnlyFromDirectory(superuserChanges.organization.id, stillSuperusers)
       internalGroupSqlApi.updateSuperusersFromPortfolioGroups(superuserChanges)
     }
   }
@@ -513,6 +537,8 @@ open class PersonSqlApi @Inject constructor(
         QDbLogin().person.id.eq(p.id).delete()
         if (deleteGroups) {
           QDbGroupMember().person.id.eq(p.id).delete()
+          // or a directory group would put them back in its groups
+          QDbDirectoryGroupMember().person.id.eq(p.id).delete()
         }
         true
       }

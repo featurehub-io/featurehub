@@ -10,9 +10,29 @@
 # A method MR authenticates (it takes a SecurityContext) that Jersey doesn't invoke on a generated delegator, such as
 # a hand-written resource or one that subclasses a delegator, gets no markers from the spec. Review it, write any
 # marker it needs on the method Jersey invokes, and list it as "hand-written <Class>.<method>" followed by its
-# markers (@SessionOnly, @ReadScope, @McpEndpoint).
+# markers (@SessionOnly, @ReadScope, @McpEndpoint, @ScimEndpoint). @McpEndpoint and @ScimEndpoint methods take only MCP
+# and SCIM tokens respectively, which nothing else takes.
+hand-written ScimGroupResource.createGroup @ScimEndpoint
+hand-written ScimGroupResource.deleteGroup @ScimEndpoint
+hand-written ScimGroupResource.findGroups @ScimEndpoint
+hand-written ScimGroupResource.getGroup @ScimEndpoint
+hand-written ScimGroupResource.patchGroup @ScimEndpoint
+hand-written ScimGroupResource.replaceGroup @ScimEndpoint
+hand-written ScimResource.createUser @ScimEndpoint
+hand-written ScimResource.deleteUser @ScimEndpoint
+hand-written ScimResource.findUsers @ScimEndpoint
+hand-written ScimResource.getUser @ScimEndpoint
+hand-written ScimResource.patchUser @ScimEndpoint
+hand-written ScimResource.replaceUser @ScimEndpoint
+hand-written ScimResource.resourceType @ScimEndpoint
+hand-written ScimResource.resourceTypes @ScimEndpoint
+hand-written ScimResource.schema @ScimEndpoint
+hand-written ScimResource.schemas @ScimEndpoint
+hand-written ScimResource.serviceProviderConfig @ScimEndpoint
 read @ReadScope ApplicationRolloutStrategyService.validate
 read @ReadScope PortfolioRolloutStrategyService.portfolioStrategyValidate
+read @ReadScope NotificationService.dismissNotification
+read @ReadScope NotificationService.markNotificationRead
 read GET ApplicationRolloutStrategyService.getApplicationStrategy
 read GET ApplicationRolloutStrategyService.listApplicationStrategies
 read GET ApplicationService.applicationPermissions
@@ -42,6 +62,8 @@ read GET InfoService.getInfoVersion
 read GET McpSessionService.getMcpAccessGroups
 read GET McpSessionService.listAllMcpSessions
 read GET McpSessionService.listOwnMcpSessions
+read GET NotificationService.countNotifications
+read GET NotificationService.listNotifications
 read GET PersonService.findPeople
 read GET PersonService.getPerson
 read GET PersonalAccessTokenService.getAccessTokenAvailability
@@ -54,6 +76,8 @@ read GET PortfolioRolloutStrategyService.getPortfolioStrategy
 read GET PortfolioRolloutStrategyService.listPortfolioStrategies
 read GET PortfolioService.findPortfolios
 read GET PortfolioService.getPortfolio
+read GET ScimService.getScimConfig
+read GET ScimService.listDirectoryGroups
 read GET ServiceAccountService.getApiKeysInPortfolio
 read GET ServiceAccountService.getServiceAccount
 read GET ServiceAccountService.searchServiceAccountsInPortfolio
@@ -90,6 +114,8 @@ scope full CacheService.cacheRefresh
 scope full PersonService.deletePerson
 scope full PersonService.updatePerson
 scope full PersonService.updatePersonV2
+scope full ScimService.removeDirectoryGroupMapping
+scope full ScimService.setDirectoryGroupMappings
 scope full ServiceAccountService.createServiceAccountInPortfolio
 scope full ServiceAccountService.deleteServiceAccount
 scope full ServiceAccountService.resetApiKey
@@ -136,5 +162,7 @@ session-only PersonalAccessTokenService.createPersonAccessToken
 session-only PersonalAccessTokenService.revokeAllPersonAccessTokens
 session-only PersonalAccessTokenService.revokeOwnAccessToken
 session-only PersonalAccessTokenService.revokePersonAccessToken
+session-only ScimService.createScimToken
+session-only ScimService.revokeScimToken
 session-only SetupService.setupSiteAdmin
 hand-written McpResource.message @McpEndpoint

@@ -126,12 +126,19 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
           // only the active ones, in every organisation (the password isn't per organisation): an expired token
           // keeps its history as it was, as with revokeAll
           val now = Instant.now()
-          val revoked = QDbPersonalAccessToken().person.id.eq(person.id).whenRevoked.isNull.whenExpires.gt(now)
-            .asUpdate()
-            .set("whenRevoked", now)
-            .set("whoRevoked", whoChanged.id)
-            .update()
+          val active = QDbPersonalAccessToken().select(QDbPersonalAccessToken.Alias.id)
+            .person.id.eq(person.id).whenRevoked.isNull.whenExpires.gt(now).forUpdate().findIds<UUID>()
+          val revoked = active.chunked(NotificationSqlApi.MAX_BATCH).sumOf { batch ->
+            QDbPersonalAccessToken().id.`in`(batch).whenRevoked.isNull
+              .asUpdate()
+              .set("whenRevoked", now)
+              .set("whoRevoked", whoChanged.id)
+              .update()
+          }
           if (revoked > 0) {
+            // only the notices about the tokens revoked here: one about a token that had already expired stays, as
+            // revokeAll leaves it
+            NotificationSqlApi.resolveTokenNotifications(active, now)
             log.info("personal access token: {} active tokens of {} revoked by {} resetting their password",
               revoked, id, whoChanged.id)
           }

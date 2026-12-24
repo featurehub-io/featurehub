@@ -148,6 +148,8 @@ class DbArchiveStrategy @Inject constructor(private val cacheSource: CacheSource
       .update()
     // and a code from a login before now can't be exchanged for a new one
     QDbMcpAuthCode().person.id.eq(person.id).whenRedeemed.isNull.delete()
+    // nobody needs telling about an archived person's tokens any more, expired ones included
+    NotificationSqlApi.resolveTokenNotificationsOf(person.id, now)
   }
 
   @Transactional
