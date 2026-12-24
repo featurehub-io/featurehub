@@ -21,6 +21,7 @@ import io.featurehub.mr.model.FeatureValue
 import io.featurehub.mr.model.FeatureValueType
 import io.featurehub.mr.model.Portfolio
 import io.featurehub.mr.model.RolloutStrategy
+import io.featurehub.mr.model.RolloutStrategyInstance
 import jakarta.inject.Inject
 import jakarta.ws.rs.NotFoundException
 import java.math.BigDecimal
@@ -100,6 +101,13 @@ class FeatureHubMcpTools @Inject constructor(
     },
   )
 
+  private fun sharedStrategyOut(s: RolloutStrategyInstance, from: String, secret: Boolean) = mapOf(
+    "name" to s.name,
+    "from" to from,
+    "value" to if (secret) "(hidden: secret feature)" else s.value,
+    "disabled" to (s.disabled == true),
+  )
+
   private fun featureValueOut(fv: FeatureValue, feature: Feature?) : Map<String, Any?> {
     val secret = feature?.secret == true
     return mapOf(
@@ -113,7 +121,9 @@ class FeatureHubMcpTools @Inject constructor(
       "whenUpdated" to fv.whenUpdated?.toString(),
       "whoUpdated" to fv.whoUpdated?.name,
       "strategies" to (fv.rolloutStrategies ?: listOf()).map { strategyOut(it, secret) },
-      "sharedStrategies" to (fv.sharedRolloutStrategies ?: listOf()).map { it.name },
+      // the admin API returns the shared strategies a value uses as instances: the application's, then the portfolio's
+      "sharedStrategies" to (fv.rolloutStrategyInstances ?: listOf()).map { sharedStrategyOut(it, "application", secret) } +
+        (fv.portfolioStrategyInstances ?: listOf()).map { sharedStrategyOut(it, "portfolio", secret) },
     )
   }
 
@@ -141,7 +151,16 @@ class FeatureHubMcpTools @Inject constructor(
     override val inputSchema: Map<String, Any>,
   ) : McpTool {
 
-    override fun call(context: McpRequestContext, arguments: JsonNode): McpToolResult = run(context, McpArguments(arguments))
+    override fun call(context: McpRequestContext, arguments: JsonNode): McpToolResult {
+      // the schema says no other arguments: refuse a misspelt one rather than doing less than was asked
+      val known = (inputSchema["properties"] as? Map<*, *>)?.keys ?: setOf<Any>()
+      val unknown = arguments.fieldNames().asSequence().filter { it !in known }.toList()
+      if (unknown.isNotEmpty()) {
+        throw McpInvalidArgument("$name doesn't take ${unknown.joinToString(", ") { "`$it`" }}: its arguments are " +
+          known.joinToString(", ") { "`$it`" })
+      }
+      return run(context, McpArguments(arguments))
+    }
 
     abstract fun run(context: McpRequestContext, args: McpArguments): McpToolResult
   }
@@ -224,9 +243,10 @@ class FeatureHubMcpTools @Inject constructor(
     override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
       val appId = args.uuid("applicationId")
       val key = args.string("key")
-      val feature = feature(context, appId, key)
       val perEnvironment = features.getAllFeatureValuesByApplicationForKey(appId, key,
         FeatureServiceDelegate.GetAllFeatureValuesByApplicationForKeyHolder(), context.securityContext)
+      // read after the values, so a feature made secret meanwhile hides them
+      val feature = feature(context, appId, key)
       return McpToolResult.ok(mapOf(
         "feature" to featureOut(feature),
         "environments" to perEnvironment.map { fe ->
@@ -249,8 +269,10 @@ class FeatureHubMcpTools @Inject constructor(
       val envId = args.uuid("environmentId")
       val key = args.string("key")
       val env = environment(context, envId)
+      val found = currentValue(context, envId, key)
+      // read after the value, so a feature made secret meanwhile hides it
       val feature = feature(context, env.applicationId, key)
-      val value = currentValue(context, envId, key)
+      val value = found
         ?: return McpToolResult.ok(mapOf("environment" to environmentOut(env), "feature" to featureOut(feature),
           "value" to null, "note" to "no value has been set in this environment yet: pass version 0 to set one"))
       return McpToolResult.ok(mapOf("environment" to environmentOut(env), "feature" to featureOut(feature),
@@ -266,15 +288,15 @@ class FeatureHubMcpTools @Inject constructor(
     override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
       val appId = args.uuid("applicationId")
       val key = args.string("key")
-      val feature = feature(context, appId, key)
       val holder = FeatureHistoryServiceDelegate.ListFeatureHistoryHolder().apply {
         featureKeys = listOf(key)
         environmentIds = args.optionalUuid("environmentId")?.let { listOf(it) }
         max = args.optionalInt("limit", 1, 100) ?: 20
         order = FeatureHistoryOrder.DESC
       }
-      val secret = feature.secret == true
       val found = history.listFeatureHistory(appId, holder, context.securityContext)
+      // read after the history, so a feature made secret meanwhile hides its values
+      val secret = feature(context, appId, key).secret == true
       return McpToolResult.ok(mapOf("items" to (found.items ?: listOf()).map { item ->
         mapOf("environmentId" to item.envId, "changes" to (item.history ?: listOf()).map {
           mapOf("version" to it.version, "when" to it.`when`?.toString(), "who" to it.who?.name,
@@ -426,7 +448,8 @@ class FeatureHubMcpTools @Inject constructor(
   private val createFeature = object : Tool("create_feature", "Create a feature",
     "Create a feature in an application. A boolean feature starts false and locked in every environment, production " +
       "included, so set_feature_value can't change it until someone unlocks it in FeatureHub; a feature of any other " +
-      "type starts with no value in any environment.", McpScopes.FULL, readOnly = false,
+      "type starts with no value in any environment. Creating a feature isn't covered by the organisation's production " +
+      "setting, as it changes no value anyone has set.", McpScopes.FULL, readOnly = false,
     schema(mapOf(
       "applicationId" to id("the application"),
       "key" to text("the key SDKs will use: letters, digits and _"),

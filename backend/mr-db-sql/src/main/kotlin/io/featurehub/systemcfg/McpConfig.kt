@@ -20,8 +20,9 @@ import java.util.UUID
 
 /**
  * An organisation's settings for AI assistants connecting through MCP. Only superusers change System Config. Nobody
- * may connect until `mcp.access` is set, and MCP may not write to production environments until
- * `mcp.production-writes` allows it.
+ * may connect until `mcp.access` is set, and MCP may not change values in production environments until
+ * `mcp.production-writes` allows it. Creating a feature isn't covered: a new boolean feature starts false and locked
+ * in every environment, production included, as it does through the admin API.
  */
 class McpConfig @Inject constructor(
   // none where MCP isn't served

@@ -215,7 +215,6 @@ class McpAuthorisationFlow @Inject constructor(
       request.client.redirectVerified, options, passwordLogin, error, cookies)
   }
 
-  /** someone has logged in for [pending]: show them what they are approving */
   /** someone has logged in for [pending]: show them what they are approving. [issuer] goes on a refusal, as iss */
   fun loggedIn(here: String, pending: McpPendingRequest, personId: UUID, provider: String, at: Instant,
                issuer: String?): Response {
