@@ -46,8 +46,37 @@ Object? mcpAllowedClientsValue(Object? current, String text) {
   return wanted;
 }
 
-/// With the allowlist, whether assistants on people's own computers (desktop and editor assistants) may also connect:
-/// which app they are can't be confirmed, so they can't be listed one by one
+/// an app link's scheme, as the server accepts it: lowercase, and never http or https, which aren't app links
+final _appScheme = RegExp(r'^[a-z][a-z0-9+.-]*$');
+const _notAppSchemes = {'http', 'https', 'javascript', 'data', 'vbscript', 'file', 'about', 'blob', 'ws', 'wss', 'ftp',
+  'mailto', 'chrome', 'chrome-extension', 'view-source'};
+
+/// the trusted app-link schemes in [text] as the server keeps them: one per line (or separated by commas or spaces),
+/// lowercased, each once, with a colon or `://` typed after one left out, as the scheme alone is listed
+List<String> mcpTrustedAppSchemes(String text) => text
+    .split(RegExp(r'[\s,]+'))
+    .map((e) => e.trim().toLowerCase().replaceFirst(RegExp(r':(//)?$'), ''))
+    .where((e) => e.isNotEmpty)
+    .toSet()
+    .toList();
+
+/// whether any of the trusted app-link schemes in [text] isn't one the server would accept
+bool mcpTrustedAppSchemesProblem(String? text) =>
+    mcpTrustedAppSchemes(text ?? '').any((e) => !_appScheme.hasMatch(e) || _notAppSchemes.contains(e));
+
+/// The trusted app-link schemes to save from [text]: [current] itself when the list is the same, as a setting only
+/// counts as changed (and is sent) when its value isn't the one it was
+Object? mcpTrustedAppSchemesValue(Object? current, String text) {
+  final wanted = mcpTrustedAppSchemes(text);
+  if (current is List && listEquals(current.map((e) => e.toString()).toList(), wanted)) {
+    return current;
+  }
+  return wanted;
+}
+
+/// With the allowlist, whether assistants on people's own computers that receive access at localhost or a loopback
+/// address may also connect: which program they are can't be confirmed, so they can't be listed one by one. App links
+/// are trusted by their scheme instead
 class McpAllowLocalAssistants extends StatefulWidget {
   final SystemConfig field;
 
@@ -87,6 +116,7 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
     with SystemConfigMixin {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final _allowed = TextEditingController();
+  final _schemes = TextEditingController();
 
   /// whether the groups editor has been shown: it is only built (and its groups loaded) once GROUPS is first chosen,
   /// then kept, so groups added but not saved survive switching away and back
@@ -95,6 +125,7 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
   @override
   void dispose() {
     _allowed.dispose();
+    _schemes.dispose();
     super.dispose();
   }
 
@@ -109,6 +140,9 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
     final clients = settings['mcp.allowed-clients']?.value;
     _allowed.text =
         clients is List ? clients.map((e) => e.toString()).join('\n') : '';
+    final schemes = settings['mcp.trusted-app-schemes']?.value;
+    _schemes.text =
+        schemes is List ? schemes.map((e) => e.toString()).join('\n') : '';
   }
 
   Widget _choice(String testId, SystemConfig? field, String label,
@@ -163,6 +197,7 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
       final clientPolicy = settings['mcp.client-policy'];
       final allowed = settings['mcp.allowed-clients'];
       final allowLocal = settings['mcp.allow-local-assistants'];
+      final trustedSchemes = settings['mcp.trusted-app-schemes'];
 
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -206,6 +241,28 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
                     Padding(
                       padding: const EdgeInsets.only(top: 8.0),
                       child: McpAllowLocalAssistants(field: allowLocal),
+                    ),
+                  if (trustedSchemes != null && clientPolicy?.value == 'ALLOWLIST')
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8.0),
+                      child: FHTestId('mcp-trusted-app-schemes',
+                          child: TextFormField(
+                            controller: _schemes,
+                            minLines: 2,
+                            maxLines: 6,
+                            decoration: InputDecoration(
+                                border: const OutlineInputBorder(),
+                                labelText: l10n.mcpTrustedAppSchemes,
+                                helperText: l10n.mcpTrustedAppSchemesHelp,
+                                // wraps at large text sizes rather than being cut off
+                                helperMaxLines: 6,
+                                hintText: 'cursor'),
+                            validator: (val) => mcpTrustedAppSchemesProblem(val)
+                                ? l10n.mcpTrustedAppSchemesInvalid
+                                : null,
+                            onSaved: (val) => trustedSchemes.value =
+                                mcpTrustedAppSchemesValue(trustedSchemes.value, val ?? ''),
+                          )),
                     ),
                   _choice('mcp-production-writes', settings['mcp.production-writes'],
                       l10n.mcpProductionWrites, {

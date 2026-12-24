@@ -33,17 +33,27 @@ At most `P30D`. Lowering it shortens connections already made.
 access at (for example `claude.ai` or `chatgpt.com`). An assistant that uses an https URL as its client id (a client
 metadata document) is listed by that exact URL, such as `https://example.com/oauth/client.json`: listing its host
 isn't enough. Names aren't accepted, as an assistant can call itself anything. Only assistants that receive access at
-an https site can be listed: see `mcp.allow-local-assistants` for desktop and editor assistants.
+an https site can be listed: see `mcp.allow-local-assistants` and `mcp.trusted-app-schemes` for desktop and editor
+assistants.
 
 |`mcp.allow-local-assistants`
-|With `ALLOWLIST`, whether desktop and editor assistants, such as Claude Code, Cursor or VS Code, may also connect:
-`false` (the default) or `true`. They receive access at a `localhost` address or through an app's own links (such as
-`cursor://`), where any program on that computer could be listening, so FeatureHub can't confirm which program they are
-and they can't be listed one by one. With `true`, every assistant that receives access in either way may connect, and
-the approval page says FeatureHub can't confirm which app it is. Some app links are opened by a web browser, which passes
-access on to a website, and FeatureHub can't tell which those are: with `true`, an assistant that isn't on the person's
-computer could connect this way if they approve it. The approval page shows the link and warns of this. An assistant that receives access over https at an IP address isn't one of them, as that address
-could be anywhere: it can only connect with `ANY`. With `ANY`, they may connect whatever this is set to.
+|With `ALLOWLIST`, whether desktop and editor assistants that receive access at `localhost` or a loopback address (such
+as `http://127.0.0.1`), such as Claude Code, may also connect: `false` (the default) or `true`. Any program on that
+computer could be listening there, so FeatureHub can't confirm which program they are and they can't be listed one by
+one. With `true`, every assistant that receives access in this way may connect, and the approval page says it is an
+app on this computer and that FeatureHub can't confirm which. It doesn't cover assistants that receive access through
+an app's own links (such as `cursor://`): see `mcp.trusted-app-schemes`. An assistant that receives access over https
+at an IP address isn't covered either, as that address could be anywhere: it can only connect with `ANY`. With `ANY`,
+they may connect whatever this is set to.
+
+|`mcp.trusted-app-schemes`
+|With `ALLOWLIST`, the app links that may receive access, listed by their scheme alone, in lowercase and without the
+colon: for example `cursor` lets in assistants that receive access at a `cursor://` link. Empty by default, so no
+assistant that receives access through an app's link can connect. FeatureHub can't confirm which app opens a link,
+and some links are opened by a web browser, which passes access on to a website (such as `x-safari-https`,
+`googlechromes` or `intent`): never list those, nor a scheme you don't recognise. List only the schemes of apps you
+trust. The approval page shows the link and says FeatureHub can't confirm which app opens it. With `ANY`, assistants
+using any app link may connect, whatever this is set to.
 
 |`mcp.production-writes`
 |What an assistant may change in an environment marked as production: `DENY` (the default), `CONFIRM` or `ALLOW`.
@@ -76,7 +86,9 @@ Give your assistant FeatureHub's MCP address: your FeatureHub address followed b
   is older than a few minutes. A provider that doesn't say when you signed in, such as GitHub, may use the session
   you already have with it without asking you again.
 . FeatureHub shows which assistant is asking, and where it will receive access. An assistant running on your own
-  computer (a desktop app or editor) can't be confirmed, and the page says so.
+  computer (a desktop app or editor) can't be confirmed, and the page says so. For one that receives access through
+  an app's link, the page shows the link: FeatureHub can't confirm which app opens it, and it could pass access on to
+  a website, so only approve a link you expected.
 . Choose *Read only*, or *Read and change* if you are allowed to, and click *Allow*.
 
 The assistant then stays connected for up to `mcp.session.max-ttl`, refreshing its access as it goes. Each call

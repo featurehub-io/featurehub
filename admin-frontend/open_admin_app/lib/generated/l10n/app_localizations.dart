@@ -4718,8 +4718,26 @@ abstract class AppLocalizations {
   /// Help under the switch
   ///
   /// In en, this message translates to:
-  /// **'Desktop and editor assistants, such as Claude Code, Cursor or VS Code. FeatureHub can\'t confirm which app these are, so they can\'t be listed one by one.'**
+  /// **'Desktop and editor assistants that receive access at localhost or a loopback address, such as Claude Code. FeatureHub can\'t confirm which program these are, so they can\'t be listed one by one. App links are trusted below.'**
   String get mcpAllowLocalAssistantsHelp;
+
+  /// Setting: the app-link schemes (such as cursor) whose links may receive access
+  ///
+  /// In en, this message translates to:
+  /// **'Trusted app links'**
+  String get mcpTrustedAppSchemes;
+
+  /// Help under the trusted app links
+  ///
+  /// In en, this message translates to:
+  /// **'One per line: the scheme of an app link that may receive access, such as cursor. FeatureHub can\'t confirm which app opens a link, and a browser\'s own links (such as x-safari-https or googlechromes) pass access on to a website, so only list apps you trust.'**
+  String get mcpTrustedAppSchemesHelp;
+
+  /// Shown when a trusted app link isn't a scheme
+  ///
+  /// In en, this message translates to:
+  /// **'Each line must be an app link\'s scheme alone, such as cursor: not http or https'**
+  String get mcpTrustedAppSchemesInvalid;
 
   /// Setting
   ///

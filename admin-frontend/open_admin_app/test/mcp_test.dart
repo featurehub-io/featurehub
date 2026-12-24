@@ -193,14 +193,26 @@ Future<void> _pumpConnections(
                 McpConnectionsBloc(client, everyone: everyone, api: api),
             child: const AiAssistantsRoute()));
 
+Finder _testId(String id) => find.byWidgetPredicate((w) => w is FHTestId && w.id == id);
+
 class _ConfigApi implements SystemConfigServiceApi {
   final List<SystemConfig> configs;
+
+  /// what each save sent
+  final saved = <UpdatedSystemConfigs>[];
 
   _ConfigApi(this.configs);
 
   @override
   Future<SystemConfigs> getSystemConfig({options, List<String>? filters}) async =>
       SystemConfigs(configs: configs);
+
+  @override
+  Future<SystemConfigs> createOrUpdateSystemConfigs(UpdatedSystemConfigs updatedSystemConfigs,
+      {options}) async {
+    saved.add(updatedSystemConfigs);
+    return SystemConfigs(configs: configs);
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -403,6 +415,86 @@ void main() {
       expect(mcpAllowedClientsValue(null, 'kwongpastry.example'), ['kwongpastry.example']);
     });
 
+    test('trusted app links are their schemes alone, lowercased, one per line or separated by commas or spaces', () {
+      expect(mcpTrustedAppSchemes('cursor\n\n  VSCode \ncom.kwongpastry.app'), ['cursor', 'vscode', 'com.kwongpastry.app']);
+      expect(mcpTrustedAppSchemes('cursor, vscode ormkorn'), ['cursor', 'vscode', 'ormkorn']);
+      expect(mcpTrustedAppSchemes('cursor:\nvscode://\nCursor'), ['cursor', 'vscode'],
+          reason: 'what follows the scheme is left out, and each is listed once');
+      expect(mcpTrustedAppSchemes('  \n'), isEmpty);
+    });
+
+    test("a trusted app link must be a scheme that can be an app's link", () {
+      for (final ok in ['cursor', 'vscode', 'com.kwongpastry.app', 'x-lingorm+app', '', 'cursor\nvscode:']) {
+        expect(mcpTrustedAppSchemesProblem(ok), isFalse, reason: ok);
+      }
+      for (final bad in ['https', 'http://', 'javascript', '1password', 'kwong_pastry', 'cursor://anysphere', 'หลิงหลิง']) {
+        expect(mcpTrustedAppSchemesProblem(bad), isTrue, reason: bad);
+      }
+    });
+
+    test('trusted app links that are unchanged keep their value, so saving them sends nothing', () {
+      final current = ['cursor', 'vscode'];
+      expect(identical(mcpTrustedAppSchemesValue(current, 'cursor\nvscode:\n'), current), isTrue);
+      expect(mcpTrustedAppSchemesValue(current, 'cursor'), ['cursor']);
+      expect(mcpTrustedAppSchemesValue(null, 'Cursor'), ['cursor']);
+    });
+
+    testWidgets("with the allowlist, superusers list the app links they trust, warned that a browser's passes access to a website",
+        (tester) async {
+      final configs = [
+        SystemConfig(key: 'mcp.client-policy', encrypted: false, version: 1, value: 'ALLOWLIST'),
+        SystemConfig(key: 'mcp.allowed-clients', encrypted: false, version: 1, value: ['claude.ai']),
+        SystemConfig(key: 'mcp.allow-local-assistants', encrypted: false, version: 1, value: true),
+        SystemConfig(key: 'mcp.trusted-app-schemes', encrypted: false, version: 3, value: ['cursor']),
+      ];
+      final configApi = _ConfigApi(configs);
+      await _pump(
+          tester,
+          client,
+          BlocProvider<SystemConfigBloc>(
+              creator: (_, _) => _ConfigBloc(configApi, client),
+              child: McpSystemConfigWidget(groupsController: () => McpAccessGroupsController(api, _PortfolioApi()))));
+
+      final field = find.descendant(of: _testId('mcp-trusted-app-schemes'), matching: find.byType(TextFormField));
+      expect(field, findsOneWidget);
+      expect(tester.widget<EditableText>(find.descendant(of: field, matching: find.byType(EditableText))).controller.text,
+          'cursor');
+      expect(find.textContaining('x-safari-https'), findsOneWidget);
+      expect(find.textContaining('pass access on to a website'), findsOneWidget);
+      expect(find.textContaining('localhost'), findsWidgets, reason: 'the switch is only for this computer');
+
+      // a scheme that can't be an app's link is refused, and nothing is saved
+      await tester.enterText(field, 'cursor\nhttps');
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(find.text("Each line must be an app link's scheme alone, such as cursor: not http or https"), findsOneWidget);
+      expect(configApi.saved, isEmpty);
+
+      await tester.enterText(field, 'Cursor:\nvscode://');
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(configApi.saved, hasLength(1));
+      final sent = configApi.saved.single.configs.singleWhere((c) => c.key == 'mcp.trusted-app-schemes');
+      expect(sent.value, ['cursor', 'vscode']);
+      expect(sent.version, 3);
+      expect(configApi.saved.single.configs.map((c) => c.key), ['mcp.trusted-app-schemes'],
+          reason: 'nothing else changed');
+    });
+
+    testWidgets('trusted app links are only shown with the allowlist, as any assistant may connect without it', (tester) async {
+      final configs = [
+        SystemConfig(key: 'mcp.client-policy', encrypted: false, version: 1, value: 'ANY'),
+        SystemConfig(key: 'mcp.trusted-app-schemes', encrypted: false, version: 1, value: ['cursor']),
+      ];
+      await _pump(
+          tester,
+          client,
+          BlocProvider<SystemConfigBloc>(
+              creator: (_, _) => _ConfigBloc(_ConfigApi(configs), client),
+              child: McpSystemConfigWidget(groupsController: () => McpAccessGroupsController(api, _PortfolioApi()))));
+      expect(_testId('mcp-trusted-app-schemes'), findsNothing);
+    });
+
     testWidgets('assistants on people\'s own computers are allowed with a switch, which says why they can\'t be listed',
         (tester) async {
       final field = SystemConfig(key: 'mcp.allow-local-assistants', version: 1, encrypted: false, value: false);
@@ -412,7 +504,8 @@ void main() {
         home: Scaffold(body: McpAllowLocalAssistants(field: field)),
       ));
 
-      expect(find.textContaining('Claude Code, Cursor or VS Code'), findsOneWidget);
+      expect(find.textContaining('localhost or a loopback address, such as Claude Code'), findsOneWidget);
+      expect(find.textContaining('Cursor'), findsNothing, reason: 'its app links are trusted by scheme instead');
       expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isFalse);
 
       await tester.tap(find.byType(SwitchListTile));

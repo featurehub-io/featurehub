@@ -34,6 +34,7 @@ class McpConfigSpec extends Specification {
       policy.allowedClients.isEmpty()
       policy.productionWrites == McpProductionWrites.DENY
       !policy.allowLocalAssistants
+      policy.trustedAppSchemes.isEmpty()
   }
 
   def "with the allowlist, assistants on the person's own computer connect only when local assistants are allowed"() {
@@ -65,12 +66,35 @@ class McpConfigSpec extends Specification {
       '[::1]'                   || true
       'localhost'               || true
       'kornaphat.localhost'     || true
-      'anysphere.cursor-mcp'    || true    // cursor://anysphere.cursor-mcp/oauth/cb
-      'vscode'                  || true    // an app scheme with no host, vscode:/callback
+      // an app's link is never this computer: only a trusted scheme lets it in
+      'cursor://anysphere.cursor-mcp' || false // cursor://anysphere.cursor-mcp/oauth/cb
+      'vscode:'                 || false   // an app scheme with no host, vscode:/callback
+      'x-safari-https://chago.example' || false
       '93.184.216.34'           || false   // https://93.184.216.34/cb: a server somewhere
       '0x5db8d822'              || false   // the same, as a browser reads hex
       '[2606:4700::1111]'       || false
       '10.0.0.5'                || false
+  }
+
+  def "with the allowlist, an app's link connects only when its scheme is trusted, whether or not local assistants are"() {
+    given:
+      def stored = ['mcp.client-policy': '"ALLOWLIST"', 'mcp.allowed-clients': '["claude.ai"]',
+                    'mcp.allow-local-assistants': 'true']
+    expect:
+      McpConfig.policyFrom(stored + ['mcp.trusted-app-schemes': trusted]).allowsClient(client(null, redirectHost)) == allowed
+    where:
+      trusted                  | redirectHost                       || allowed
+      '["cursor", "vscode"]'   | 'cursor://anysphere.cursor-mcp'    || true
+      '["cursor", "vscode"]'   | 'vscode:'                          || true
+      '["cursor", "vscode"]'   | 'x-safari-https://chago.example'   || false
+      '["cursor", "vscode"]'   | 'googlechromes://chago.example'    || false
+      '["vscode"]'             | 'cursor://anysphere.cursor-mcp'    || false
+      // what can't be read trusts nothing; an entry that isn't a scheme is left out
+      '"cursor"'               | 'cursor://anysphere.cursor-mcp'    || false
+      'not json'               | 'cursor://anysphere.cursor-mcp'    || false
+      'null'                   | 'cursor://anysphere.cursor-mcp'    || false
+      '["Cursor:", "vscode"]'  | 'cursor://anysphere.cursor-mcp'    || false
+      '["Cursor:", "vscode"]'  | 'vscode:'                          || true
   }
 
   def "stored values are read"() {
@@ -157,6 +181,16 @@ class McpConfigSpec extends Specification {
       'mcp.allowed-clients'      | ['https://claude.ai']                 || false
       'mcp.allowed-clients'      | ['https://ling@claude.ai/c.json']     || false
       'mcp.allowed-clients'      | 'claude.ai'                           || false
+      'mcp.trusted-app-schemes'  | ['cursor', 'vscode', 'com.kwong.app'] || true
+      'mcp.trusted-app-schemes'  | []                                    || true
+      'mcp.trusted-app-schemes'  | ['Cursor']                            || false
+      'mcp.trusted-app-schemes'  | ['cursor:']                           || false
+      'mcp.trusted-app-schemes'  | ['cursor://']                         || false
+      'mcp.trusted-app-schemes'  | ['https']                             || false
+      'mcp.trusted-app-schemes'  | ['http']                              || false
+      'mcp.trusted-app-schemes'  | ['javascript']                        || false
+      'mcp.trusted-app-schemes'  | ['1password']                         || false
+      'mcp.trusted-app-schemes'  | 'cursor'                              || false
   }
 
   def "changing the session limit applies it to sessions already running"() {

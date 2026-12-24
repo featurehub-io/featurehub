@@ -29,7 +29,7 @@ data class McpClient(
    * What is known about the client once its code goes to [redirectUri]. Over https to a named site, only that site can
    * receive the code, so the client is that site (or, for a metadata document, the document's URL). A loopback or app
    * redirect, or https to localhost or an IP address, could be any program on someone's machine or network, so nothing
-   * is verified.
+   * is verified. For an app's link, its scheme is kept, as superusers choose which they trust.
    */
   fun info(redirectUri: String): McpClientInfo {
     val uri = URI.create(redirectUri)
@@ -48,29 +48,25 @@ data class McpClient(
 object McpRedirects {
   const val MAX_LENGTH = 1000
   private val loopbackHosts = setOf("localhost", "127.0.0.1", "[::1]", "::1")
-  // schemes a browser runs or shows itself, which no app may claim
-  private val refusedSchemes = setOf("javascript", "data", "vbscript", "file", "about", "blob", "ws", "wss", "ftp",
-    "mailto", "chrome", "chrome-extension", "view-source")
+  private val refusedSchemes = McpClientInfo.REFUSED_SCHEMES
   private val schemePattern = Regex("^[a-z][a-z0-9+.-]*$")
 
   /**
-   * Whether [redirectUri] is a good redirect to a desktop or editor assistant: to a loopback address, localhost or a
-   * native app's own scheme, which can't be verified as an https site can. A redirect URI that isn't good isn't local,
-   * and nor is https to another IP address, which could be anywhere. The same as [McpClientInfo.local] for the client
-   * [McpClient.info] makes from it.
-   *
-   * An app's scheme only says that an app opens the redirect, not that the code stays with it: a browser's own schemes
-   * (`x-safari-https:`, `googlechromes:`) open a website. Nothing can tell which those are, so what the person is told
-   * goes by [isThisComputer] and [appLink] instead.
+   * Whether [redirectUri] is a good redirect to the person's own computer: http or https to a loopback address or
+   * localhost, which can't be verified as an https site can, as desktop and editor assistants use. Not an app's link:
+   * that only says an app opens the redirect, not that the code stays with it, as a browser's own schemes
+   * (`x-safari-https:`, `googlechromes:`) open a website. Nothing can tell which those are, so an app's link is only let
+   * in when superusers trust its scheme. A redirect URI that isn't good isn't local, and nor is https to another IP
+   * address, which could be anywhere. The same as [McpClientInfo.local] for the client [McpClient.info] makes from it.
    */
   fun isLocal(redirectUri: String?): Boolean {
     if (redirectUri == null || problem(redirectUri) != null) return false
     val uri = URI(redirectUri)
-    return !isVerifiable(uri) && McpClientInfo.isLocalHost(redirectHost(uri))
+    return !isVerifiable(uri) && linkOf(uri) == null && McpClientInfo.isLocalHost(redirectHost(uri))
   }
 
   /** whether a code sent to [redirectUri] certainly goes to this computer: http or https to a loopback address or localhost */
-  fun isThisComputer(redirectUri: String?): Boolean = isLocal(redirectUri) && appLink(redirectUri) == null
+  fun isThisComputer(redirectUri: String?): Boolean = isLocal(redirectUri)
 
   /**
    * For a redirect to a native app's own scheme, the kind of link its app opens, as far as its host: `cursor://host` or
@@ -78,14 +74,31 @@ object McpRedirects {
    */
   fun appLink(redirectUri: String?): String? {
     if (redirectUri == null || problem(redirectUri) != null) return null
-    val uri = URI(redirectUri)
-    val scheme = uri.scheme.lowercase()
+    return linkOf(URI(redirectUri))
+  }
+
+  private fun linkOf(uri: URI): String? {
+    val scheme = uri.scheme?.lowercase() ?: return null
     if (scheme == "http" || scheme == "https") return null
     return scheme + ":" + (uri.rawAuthority?.let { "//$it" } ?: "")
   }
 
-  /** what a redirect's receiver is called: its host, or its scheme when it has none */
-  fun redirectHost(uri: URI): String = (uri.host ?: uri.scheme ?: "unknown").lowercase()
+  /**
+   * What a redirect's receiver is called, as a session keeps it: its host, or for an app's link, the link as far as its
+   * host (`cursor://anysphere.cursor-mcp`, `vscode:`), so its scheme can be checked whenever the session is used
+   */
+  fun redirectHost(uri: URI): String = (linkOf(uri) ?: uri.host ?: uri.scheme ?: "unknown").lowercase()
+
+  /**
+   * The client [clientId] as far as anything is known before its metadata is fetched, when [redirectUri] is a good
+   * redirect that can't be verified: where it receives access, and nothing verified. Null otherwise.
+   */
+  fun unverifiedClient(clientId: String, redirectUri: String?): McpClientInfo? {
+    if (redirectUri == null || problem(redirectUri) != null) return null
+    val uri = URI(redirectUri)
+    if (isVerifiable(uri)) return null
+    return McpClientInfo(clientId, clientId, null, redirectHost(uri), false)
+  }
 
   /**
    * Whether only one site can receive a code sent to [uri]: https to a host name. Not localhost (`*.localhost` too) or
