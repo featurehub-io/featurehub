@@ -55,7 +55,10 @@ enum class McpAccessMode { NONE, EVERYONE, GROUPS }
 /** whether any client may connect, or only those on the allowlist (System Config `mcp.client-policy`) */
 enum class McpClientPolicy { ANY, ALLOWLIST }
 
-/** what MCP may change in a production environment (System Config `mcp.production-writes`) */
+/**
+ * what MCP may change in a production environment (System Config `mcp.production-writes`). It covers changing a value;
+ * creating a feature isn't covered, although a new boolean feature starts false and locked in every environment
+ */
 enum class McpProductionWrites { ALLOW, CONFIRM, DENY }
 
 /** why a session stopped working. Refusing a refresh with one of these makes the person log in again */
