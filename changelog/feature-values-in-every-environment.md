@@ -8,14 +8,15 @@ restored feature gets one in any environment added while it was archived.
 
 On upgrade, a one-off job gives each feature a value, with no value set and unlocked, in every environment where it
 has none, which is what SDKs were already being sent for it. Each value gets a history entry but no webhook, and each
-environment changed is sent to Edge once. It runs as the Management Repository starts, and again on each later start
-for any environment still missing a value (one that couldn't be done, or one a server of an older version left out
-during an upgrade).
+environment changed is sent to Edge once, unless it is no longer published. It runs as the Management Repository
+starts, and again on each later start for any environment still missing a value (one that couldn't be done, or one a
+server of an older version left out during an upgrade).
 
 Setting a feature's first value works as before: a request with no version (or version 0) changes the value the
 feature started with, as long as no one has changed it since. It needs the same permissions as any other change to the
 value.
 
 The Admin UI no longer shows a made-up value for a feature with no value in an environment: if one is still missing
-(for example while a server of an older version is still running during an upgrade), the cell shows it as not set
-until the page is reloaded.
+(for example one left out by a server of an older version during an upgrade), the cell shows it as not set. It stays
+that way until the Management Repository next starts and gives it a value, or something sets it: a request to the API,
+a test SDK, or a feature group the feature is in.

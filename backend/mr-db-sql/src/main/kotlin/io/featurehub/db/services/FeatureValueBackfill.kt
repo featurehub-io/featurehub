@@ -22,9 +22,10 @@ import java.util.UUID
  * A value made here has no value and is unlocked and not retired, which is what Edge served for a missing value, so
  * SDKs see what they saw before. Each gets a history entry, in the name of a superuser of the organisation (or, in one
  * with none, of whoever made the application), but no webhook, and each environment given values is published to Edge
- * once. An environment that can't be done is logged and left as it was, so the others, and the after-migration jobs
- * after this one, still run. It runs again on every start after the job is done (see [io.featurehub.db.utils.ComplexUpdateMigrations]), which
- * makes the values of an environment left out, and any an older server left missing during a rolling upgrade.
+ * once (one that is unpublished, or in an archived organisation, isn't published). An environment that can't be done
+ * is logged and left as it was, so the others, and the after-migration jobs after this one, still run. It runs again on
+ * every start after the job is done (see [io.featurehub.db.utils.ComplexUpdateMigrations]), which makes the values of an
+ * environment left out, and any an older server left missing during a rolling upgrade.
  *
  * Each environment is done in a transaction of its own, so a large database is done a piece at a time, and a server
  * stopped part way through carries on from where it was the next time the job runs: an environment with all its
@@ -115,7 +116,11 @@ open class FeatureValueBackfill @Inject constructor(
     // a new version, so Edge takes the environment as published with its new values
     env.markAsDirty()
     env.save()
-    cacheSource.updateEnvironment(env, PublishAction.UPDATE)
+
+    // one no longer published (or in an archived organisation) has its values made, but stays out of the caches
+    if (env.whenUnpublished == null && env.parentApplication.portfolio.organization.whenArchived == null) {
+      cacheSource.updateEnvironment(env, PublishAction.UPDATE)
+    }
 
     return missing.size
   }
