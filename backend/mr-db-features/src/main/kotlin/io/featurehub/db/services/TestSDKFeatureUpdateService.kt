@@ -99,7 +99,9 @@ class TestSDKFeatureUpdateServiceImpl @Inject constructor(private val updateFeat
           // in data from before every feature had a value in every environment: made as it would have been, then updated
           log.trace("test-sdk: no value yet, making it")
           try {
-            updateFeatureApi.updateMissingFeatureValueForEnvironment(envId, featureKey, newValue, perms, updatingValue, updatingLock)
+            // the test SDK doesn't send retired, so it stays as the value is made (as matchExisting does for one there)
+            updateFeatureApi.updateMissingFeatureValueForEnvironment(envId, featureKey, newValue, perms, updatingValue,
+              updatingLock, keepRetired = true)
           } catch (e: FeatureApi.LockedException) {
             // as for a value that was there: a boolean starts locked, so its value can't change unless this unlocks it
             log.warn("test-sdk: feature {} is locked in environment {}, ignoring value change", featureKey, envId)

@@ -98,8 +98,9 @@ class WebhookEnvironmentBloc extends Bloc {
       ..removeWhere((key, value) => key.startsWith(prefix))
       ..addAll(updatedData);
 
+    // the version just read, which the webhook data above comes from: the page's may be older, and is then refused
     final newEnvData = await mrBloc.environmentServiceApi.updateEnvironmentOnApplication(appId,
-        UpdateEnvironmentV2(version: env.version, id: env.id, webhookEnvironmentInfo: envWebEnvData), includeDetails: true);
+        UpdateEnvironmentV2(version: envData.version, id: env.id, webhookEnvironmentInfo: envWebEnvData), includeDetails: true);
 
     _environmentSource.add(_currentSource.fromEnv(newEnvData));
   }

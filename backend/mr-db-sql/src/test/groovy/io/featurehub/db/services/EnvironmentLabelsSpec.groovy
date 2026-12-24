@@ -482,7 +482,8 @@ class EnvironmentLabelsSpec extends Base2Spec {
       dbEnv(envId).productionEnvironment == production
       dbEnv(envId).labels*.id == (labelled ? [live.id] : [])
     when: "by the other update"
-      environmentSqlApi.update(app.id, new UpdateEnvironmentV2().id(envId).description("kornaphat"), Opts.empty(), superPerson)
+      environmentSqlApi.update(app.id, new UpdateEnvironmentV2().id(envId).version(dbEnv(envId).version)
+        .description("kornaphat"), Opts.empty(), superPerson)
       commit()
     then:
       dbEnv(envId).description == "kornaphat"
@@ -515,6 +516,82 @@ class EnvironmentLabelsSpec extends Base2Spec {
       dbEnv(marked).labels.isEmpty()
       !dbEnv(unmarked).productionEnvironment
       dbEnv(unmarked).labels*.id == [live.id]
+  }
+
+  def "an edit sent with an older version than the environment has is refused as a conflict, and changes nothing: #description"() {
+    given: "an environment read at one version, then given the production label by someone else"
+      def l1 = label("ling " + ranName(), null, null)
+      def l3 = label("orm " + ranName(), null, null)
+      def envId = environment("kohn kaen", [l1])
+      def read = dbEnv(envId).version
+      environmentSqlApi.update(app.id, new UpdateEnvironmentV2().id(envId).version(read).production(true),
+        Opts.empty(), superPerson)
+      commit()
+      def productionLabel = dbPortfolio(portfolio.id).productionLabel.id
+    when: "the edit made from what was read is sent"
+      environmentSqlApi.update(app.id, update.id(envId).version(read), Opts.empty(), orm)
+    then:
+      thrown(OptimisticLockingException)
+    when:
+      commit()
+    then: "it still has the production label, and its description"
+      dbEnv(envId).labels*.id.sort() == [l1.id, productionLabel].sort()
+      dbEnv(envId).productionEnvironment
+      dbEnv(envId).description == "kohn kaen"
+    where:
+      description          | update
+      "labels"             | new UpdateEnvironmentV2().labels([])
+      "a description"      | new UpdateEnvironmentV2().description("chago")
+  }
+
+  def "an environment told it is not a production one while a label it keeps is made shown as production is not one"() {
+    given: "a production environment, which also has a label there for information only"
+      def eu = label("eu", null, null)
+      def envId = environment("kohn kaen", [eu])
+      environmentSqlApi.update(app.id, new UpdateEnvironmentV2().id(envId).version(dbEnv(envId).version).production(true),
+        Opts.empty(), superPerson)
+      commit()
+      def read = dbEnv(envId).version
+    when: "this transaction makes that label shown as production, and the other says the environment is not a production one"
+      labelApi.update(portfolio.id, eu.id, new UpdateEnvironmentLabel().name("eu").shownAsProduction(true)
+        .version(eu.version), superPerson)
+      def failed = whileThisCommits {
+        environmentSqlApi.update(app.id, new UpdateEnvironmentV2().id(envId).version(read).production(false),
+          Opts.empty(), orm)
+      }
+    then: "every label shown as production is taken off it, as it now is"
+      failed == null
+      !dbEnv(envId).productionEnvironment
+      dbEnv(envId).labels.empty
+  }
+
+  def "a new environment's values start as its label says, if the label is changed once it is saved and before they are made"() {
+    given: "a string, which starts unlocked unless a label says otherwise"
+      def key = key("CHAR_SIU")
+      createFeature(key, FeatureValueType.STRING)
+      def eu = label("eu " + ranName(), null, null)
+      Thread changing = null
+      boolean waited = false
+    and: "the values are made once someone has started to make the label lock new values"
+      def making = new EnvironmentSqlApi(db, convertUtils, Mock(CacheSource), archiveStrategy, Mock(InternalFeatureApi) {
+        createMissingFeatureValues(_ as Collection, _ as DbEnvironment, _ as DbPerson) >> { Collection features, DbEnvironment env, DbPerson who ->
+          changing = Thread.start {
+            labelApi.update(portfolio.id, eu.id, new UpdateEnvironmentLabel().name(eu.name).lockDefault(true)
+              .version(eu.version), superPerson)
+          }
+          changing.join(300)
+          waited = changing.isAlive()
+          return internalFeatureApi.createMissingFeatureValues(features, env, who)
+        }
+      }, Mock(WebhookEncryptionService))
+    when:
+      def envId = making.create(new CreateEnvironment().name("khon kaen " + ranName()).description("sirilak").labels([eu.id]),
+        app.id, superPerson).id
+      changing.join(10000)
+      commit()
+    then: "the change waited for the values to be made, so they start as the label said when they were"
+      waited
+      !value(envId, key).locked
   }
 
   def "an environment edited while its label is being made shown as production is refused as a conflict, and is a production one"() {

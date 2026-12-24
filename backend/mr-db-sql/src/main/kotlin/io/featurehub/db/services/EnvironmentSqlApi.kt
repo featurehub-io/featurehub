@@ -110,9 +110,16 @@ class EnvironmentSqlApi @Inject constructor(
     return null
   }
 
+  @Throws(OptimisticLockingException::class)
   override fun update(application: UUID, env: UpdateEnvironmentV2, opts: Opts, updatedBy: Person?): Environment? {
     val environment =
       QDbEnvironment().parentApplication.id.eq(application).id.eq(env.id).whenArchived.isNull.findOne() ?: return null
+
+    // the save checks the version it reads here, so only this catches a change made since the client read it: one
+    // that, say, sends the labels it saw would otherwise take off a label someone has given it since
+    if (environment.version != env.version) {
+      throw OptimisticLockingException()
+    }
 
     if (env.name != null) {
       dupeEnvironmentNameCheck(env.name!!, environment)
@@ -227,7 +234,7 @@ class EnvironmentSqlApi @Inject constructor(
 
     if (production != null) {
       EnvironmentLabels.setProduction(environment, portfolio, production, convertUtils.byPerson(updatedBy))
-      return EnvironmentLabels.Change.PRODUCTION
+      return if (production) EnvironmentLabels.Change.PRODUCTION else EnvironmentLabels.Change.NOT_PRODUCTION
     }
 
     return EnvironmentLabels.Change.NONE
@@ -435,10 +442,14 @@ class EnvironmentSqlApi @Inject constructor(
   private fun createFeatureValuesForThisEnvironment(
     createdEnvironment: DbEnvironment,
     whoCreated: DbPerson
-  ): List<DbFeatureValue> =
-    internalFeatureApi.createMissingFeatureValues(
+  ): List<DbFeatureValue> {
+    // the environment was committed, and its labels let go, before this: a label changed since is seen here
+    EnvironmentLabels.lockForNewValues(createdEnvironment)
+
+    return internalFeatureApi.createMissingFeatureValues(
       QDbApplicationFeature().whenArchived.isNull.parentApplication.eq(createdEnvironment.parentApplication).findList(),
       createdEnvironment, whoCreated)
+  }
 
   private fun promotionSortedEnvironments(environments: List<DbEnvironment>?) {
     EnvironmentUtils.sortEnvironments(environments)

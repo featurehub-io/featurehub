@@ -141,8 +141,11 @@ object EnvironmentLabels {
     /** nothing: its labels and production flag stay as they are */
     NONE,
 
-    /** whether it is a production one */
+    /** that it is a production one */
     PRODUCTION,
+
+    /** that it is not a production one: every label shown as production is taken off it */
+    NOT_PRODUCTION,
 
     /** which labels it has */
     LABELS
@@ -170,7 +173,15 @@ object EnvironmentLabels {
 
     if (change == Change.NONE) return
 
-    val given = locked.filter { it.id in wanted }
+    if (change == Change.NOT_PRODUCTION) {
+      // which to take off was decided from the labels as they were read: one it keeps may have been made shown as
+      // production since, without changing its version, as it was a production one
+      val nowProduction = locked.filter { it.isLegacyProduction }.map { it.id }.toSet()
+      environment.labels.removeIf { it.id in nowProduction }
+    }
+
+    val keeps = environment.labels.map { it.id }.toSet()
+    val given = locked.filter { it.id in keeps }
     if (change == Change.LABELS && given.size != wanted.size) {
       throw EnvironmentLabelApi.LabelNotInPortfolioException()
     }
@@ -179,6 +190,24 @@ object EnvironmentLabels {
 
     // they were read before they were locked, and how the values of a new environment start comes from them
     given.forEach { now -> environment.labels.find { it.id == now.id && it.version != now.version }?.refresh() }
+  }
+
+  /**
+   * Called in the transaction that makes a new environment's values, once the environment is saved: locks its labels,
+   * in order of id as [lockLabels] does, and gives the environment them as they are now, so the values start as they
+   * say. A change to one of them committed since the environment was saved is seen here, and one made now waits for
+   * the values.
+   */
+  fun lockForNewValues(environment: DbEnvironment) {
+    val id = environment.id ?: return
+    val ids = QDbEnvironmentLabel().environments.id.eq(id).findIds<UUID>()
+    val locked = if (ids.isEmpty()) listOf() else
+      QDbEnvironmentLabel().id.`in`(ids).orderBy().id.asc().forUpdate().findList()
+    val lockedIds = locked.map { it.id }.toSet()
+
+    // only to make its values: the environment isn't saved again here
+    environment.labels.removeIf { it.id !in lockedIds }
+    locked.forEach { now -> environment.labels.find { it.id == now.id && it.version != now.version }?.refresh() }
   }
 
   /**

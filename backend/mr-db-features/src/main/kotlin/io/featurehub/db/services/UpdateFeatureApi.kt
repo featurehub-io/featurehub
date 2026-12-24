@@ -50,7 +50,8 @@ interface UpdateFeatureApi {
    * during an upgrade). The missing value is first made as it would have been (see [FeatureValueDefaults]), which
    * needs no permission of the person's, and [featureValue] is then applied to it as an update, checked as any update
    * is. The caller can't have read a version of a value that wasn't there, so whatever id and version it sent stand
-   * for the value just made.
+   * for the value just made. With [keepRetired], from a caller that doesn't send retired (the test SDK), the value
+   * stays retired or not as it was made, whatever [featureValue] says.
    *
    * @return the value, or null if the environment or the feature isn't there (or is archived), or the person isn't
    * found
@@ -61,6 +62,7 @@ interface UpdateFeatureApi {
     person: PersonFeaturePermission,
     changingDefaultValue: Boolean = true,
     updatingLock: Boolean = true,
+    keepRetired: Boolean = false,
   ): FeatureValue?
 
   @Throws(OptimisticLockingException::class, FeatureApi.NoAppropriateRole::class)
@@ -1188,6 +1190,7 @@ class UpdateFeatureApiImpl@Inject constructor(
     person: PersonFeaturePermission,
     changingDefaultValue: Boolean,
     updatingLock: Boolean,
+    keepRetired: Boolean,
   ): FeatureValue? {
     // someone who can change nothing has no reason to have the value made
     if (!person.hasWriteRole()) {
@@ -1213,7 +1216,7 @@ class UpdateFeatureApiImpl@Inject constructor(
     featureValue.id(created.id).version(created.version)
     // what the caller didn't send stays as the value was made
     if (featureValue.locked == null) featureValue.locked(created.isLocked)
-    if (featureValue.retired == null) featureValue.retired(created.retired)
+    if (keepRetired || featureValue.retired == null) featureValue.retired(created.retired)
 
     return onlyUpdateFeatureValueForEnvironment(featureValue, person, created, changingDefaultValue, updatingLock)
   }
