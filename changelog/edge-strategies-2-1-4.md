@@ -1,0 +1,4 @@
+---
+type: breaking
+---
+Edge now matches strategy rules exactly as the SDKs do (rollout-strategies 2.1.4), so some saved rules give a different result with a server evaluated API key. Before you upgrade, look for rules like these and rewrite the ones that would change. **Regular expressions** are now read as JavaScript's, as in the SDKs, and no longer as Java's: a pattern with inline flags such as `(?i)`, a possessive repeat such as `a++` or an atomic group `(?>...)` never matches; `\p{L}` is the letters `p{L}` and not any letter; `\Z`, `\A`, `\Q...\E` and `\h` are plain letters; `&&` in square brackets is two ampersands; and `$` no longer matches before a line break at the end. **IP address rules** that list an IPv6 or invalid value ignore it for `equals` and `includes substring`, wherever it is in the list, and so match on the valid values after it. **Dates and times** with an offset beyond 18 hours, up to 23:59, are accepted.
