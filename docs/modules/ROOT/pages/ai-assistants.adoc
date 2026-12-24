@@ -7,8 +7,8 @@ is recorded under your name.
 
 == Turning it on
 
-Nobody can connect an AI assistant until a superuser allows it with the settings below. The Admin UI doesn't show
-them yet, so a superuser sets them through the Management Repository API (see <<Changing the settings>>):
+Nobody can connect an AI assistant until a superuser allows it, in *System Configuration*, under *AI assistants
+(MCP)*. The settings there are:
 
 [cols="1,3"]
 |===
@@ -51,32 +51,20 @@ Assistants can't be asked to confirm yet, so `CONFIRM` refuses too. Creating a f
 gets its starting value in every environment, production ones included.
 |===
 
-=== Changing the settings
+=== Choosing the groups that may connect
 
-Until the Admin UI shows them, a superuser changes these settings with the Management Repository API. A personal access
-token can change the settings, but not the groups in the last step: those need the token of your own sign-in. It is the
-`accessToken` that `POST /mr-api/login` returns for your email and password. If you sign in another way, copy it from
-the `Authorization` header of a request the Admin UI makes, in your browser's developer tools. Send either token as
-`Authorization: Bearer <token>`.
+With *Who may connect an AI assistant* set to *Members of chosen groups* (`GROUPS`), the same section lists the groups
+whose members may connect. Add a group from any portfolio, and choose the most its members' assistants may do:
+*Read only* or *Read and change*. Someone in several of these groups gets the most any of them gives, and never more
+than their own permissions. Click *Save groups* to keep the list: nobody can connect while it is empty.
 
-. Read the current values and their versions: `GET /mr-api/system-api?filters=mcp.` returns each setting with its
-  `version` (`-1` for one never set).
-. Save the ones to change, each with the version just read:
-+
-[source,json]
-----
-POST /mr-api/system-api
-{
-  "configs": [
-    { "key": "mcp.access", "version": -1, "value": "GROUPS" },
-    { "key": "mcp.production-writes", "version": -1, "value": "DENY" }
-  ]
-}
-----
-. With `mcp.access` set to `GROUPS`, choose the groups whose members may connect, and the most each gives (`read` or
-  `full`). With the token of your own sign-in, send `PUT /mr-api/mcp/access-groups` with a body such as
-  `[{"groupId": "<group id>", "maxScope": "read"}]`. `GET /mr-api/mcp/access-groups` lists them. Nobody can connect
-  while the list is empty.
+Taking someone out of a group, removing a group, or lowering what it gives takes effect on their assistant's next
+call.
+
+These settings can also be changed with the Management Repository API, using a superuser's bearer token (such as a
+personal access token): `GET /mr-api/system-api?filters=mcp.` and `POST /mr-api/system-api`. The groups can be read with
+`GET /mr-api/mcp/access-groups`, but only changed (`PUT`) with the token of your own sign-in: a personal access token is
+refused.
 
 == Connecting an assistant
 
@@ -94,6 +82,20 @@ Give your assistant FeatureHub's MCP address: your FeatureHub address followed b
 The assistant then stays connected for up to `mcp.session.max-ttl`, refreshing its access as it goes. Each call
 checks again that you may still use FeatureHub, are still allowed to connect, and what your permissions are now, so
 taking someone out of a group or disabling them stops their assistant at once.
+
+== Seeing and ending connections
+
+Choose *AI assistants* in the menu under your picture to see the assistants connected as you: which assistant, where
+it receives access, what it may do, when it connected, when you must sign in again and when it was last used. The page
+also shows the MCP address to give an assistant. Click the disconnect button on a connection you no longer use: the
+assistant is refused from its next call, and must be connected again.
+
+Superusers can see every connection in the organization, and whose it is, under *AI assistant connections* in the
+menu, and disconnect any of them.
+
+A connection that ended says why: disconnected, expired, no longer allowed (the settings or groups changed),
+the person was deactivated, or its token was reused. A reused token means an old copy of the assistant's access was
+used after it had been replaced, which can mean it was copied, so FeatureHub ends the connection to be safe.
 
 == What an assistant can do
 

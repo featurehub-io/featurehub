@@ -205,6 +205,14 @@ class Routes {
         routeSlots: [RouteSlot.portfolio],
         handler: handleRouteChangeRequest(routeCreator.accessTokens),
         permissionType: PermissionType.personal);
+    router.define('/ai-assistants',
+        routeSlots: [RouteSlot.portfolio],
+        handler: handleRouteChangeRequest(routeCreator.aiAssistants),
+        permissionType: PermissionType.personal);
+    router.define('/organization-ai-assistants',
+        routeSlots: [RouteSlot.portfolio],
+        handler: handleRouteChangeRequest(routeCreator.organizationAiAssistants),
+        permissionType: PermissionType.superadmin);
     router.define('/organization-access-tokens',
         routeSlots: [RouteSlot.portfolio],
         handler:
