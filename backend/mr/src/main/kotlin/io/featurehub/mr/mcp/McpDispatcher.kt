@@ -80,9 +80,14 @@ class McpDispatcher(private val registry: McpToolRegistry, private val serverVer
 
     McpMetrics.message(method.asText())
 
-    if (id == null || id.isNull) {
-      // a notification: nothing to answer
+    if (id == null) {
+      // a notification (a message with no id at all): nothing to answer
       return Outcome.Accepted
+    }
+
+    if (id.isNull) {
+      // a request's id must not be null (MCP): answered rather than dropped as if it were a notification
+      return Outcome.Reply(error(null, INVALID_REQUEST, "id must be a string or a number, not null"), 400)
     }
 
     if (!id.isTextual && !id.isIntegralNumber) {
@@ -153,7 +158,11 @@ class McpDispatcher(private val registry: McpToolRegistry, private val serverVer
           "organisation allows it", mapOf("requiredScope" to tool.scope))
     }
 
-    val arguments = params.get("arguments")?.takeIf { it.isObject } ?: json.objectNode()
+    val given = params.get("arguments")
+    if (given != null && !given.isNull && !given.isObject) {
+      return error(id, INVALID_PARAMS, "a tool's arguments must be an object of named values")
+    }
+    val arguments = given?.takeIf { it.isObject } ?: json.objectNode()
 
     val outcome = try {
       tool.call(context, arguments)

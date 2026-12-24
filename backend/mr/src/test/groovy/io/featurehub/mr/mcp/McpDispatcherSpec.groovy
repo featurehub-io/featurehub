@@ -65,6 +65,27 @@ class McpDispatcherSpec extends Specification {
         instanceof McpDispatcher.Outcome.Accepted
   }
 
+  def "a request whose id is null is refused, not taken for a notification and dropped"() {
+    when:
+      def outcome = dispatcher.dispatch('{"jsonrpc":"2.0","id":null,"method":"tools/call","params":{"name":"set_tofu"}}',
+        McpTestSupport.context(McpScopes.FULL))
+    then:
+      outcome instanceof McpDispatcher.Outcome.Reply
+      outcome.body.at('/error/code').asInt() == -32600
+      outcome.body.get('id').isNull()
+      !writeCalled
+  }
+
+  def "arguments that aren't an object are invalid params, rather than taken as none"() {
+    when:
+      def body = send([jsonrpc: '2.0', id: 'juad', method: 'tools/call', params: [name: 'list_tofu', arguments: given]])
+    then:
+      body.at('/error/code').asInt() == -32602
+      body.at('/error/message').asText().contains('arguments')
+    where:
+      given << [['silken'], 'firm', 3]
+  }
+
   def "a batch, a body that isn't JSON, or a request with no method is refused"() {
     expect:
       (dispatcher.dispatch(body, McpTestSupport.context('read')) as McpDispatcher.Outcome.Reply).httpStatus == 400

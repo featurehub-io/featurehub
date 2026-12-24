@@ -117,8 +117,10 @@ class FeatureHubMcpTools @Inject constructor(
     )
   }
 
+  /** with its details, for its description: only what [environmentOut] picks is returned */
   private fun environment(context: McpRequestContext, id: UUID): Environment =
-    environments.getEnvironment(id, EnvironmentServiceDelegate.GetEnvironmentHolder(), context.securityContext)
+    environments.getEnvironment(id, EnvironmentServiceDelegate.GetEnvironmentHolder().apply { includeDetails = true },
+      context.securityContext)
 
   private fun feature(context: McpRequestContext, applicationId: UUID, key: String): Feature =
     features.getFeatureByKey(applicationId, key, FeatureServiceDelegate.GetFeatureByKeyHolder(), context.securityContext)
@@ -177,7 +179,7 @@ class FeatureHubMcpTools @Inject constructor(
     schema(mapOf("applicationId" to id("the application")), listOf("applicationId"))) {
     override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
       val found = environments.findEnvironments(args.uuid("applicationId"),
-        EnvironmentServiceDelegate.FindEnvironmentsHolder(), context.securityContext)
+        EnvironmentServiceDelegate.FindEnvironmentsHolder().apply { includeDetails = true }, context.securityContext)
       return McpToolResult.ok(mapOf("items" to found.map { environmentOut(it) }))
     }
   }
@@ -396,7 +398,9 @@ class FeatureHubMcpTools @Inject constructor(
   }
 
   private val createFeature = object : Tool("create_feature", "Create a feature",
-    "Create a feature in an application. It starts with no value in any environment.", McpScopes.FULL, readOnly = false,
+    "Create a feature in an application. A boolean feature starts false and locked in every environment, production " +
+      "included, so set_feature_value can't change it until someone unlocks it in FeatureHub; a feature of any other " +
+      "type starts with no value in any environment.", McpScopes.FULL, readOnly = false,
     schema(mapOf(
       "applicationId" to id("the application"),
       "key" to text("the key SDKs will use: letters, digits and _"),
@@ -421,7 +425,10 @@ class FeatureHubMcpTools @Inject constructor(
         throw e
       }
       val feature = created.firstOrNull { it.key == key }
-      return McpToolResult.ok(mapOf("feature" to feature?.let { featureOut(it) }))
+      val note = if (type == FeatureValueType.BOOLEAN)
+        "it is false and locked in every environment: someone must unlock it in FeatureHub before its value can be changed"
+        else "it has no value in any environment yet: pass version 0 to set_feature_value to set one"
+      return McpToolResult.ok(mapOf("feature" to feature?.let { featureOut(it) }, "note" to note))
     }
   }
 
