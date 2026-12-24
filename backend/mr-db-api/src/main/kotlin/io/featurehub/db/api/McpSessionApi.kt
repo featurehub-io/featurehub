@@ -57,7 +57,9 @@ enum class McpClientPolicy { ANY, ALLOWLIST }
 
 /**
  * what MCP may change in a production environment (System Config `mcp.production-writes`). It covers changing a value;
- * creating a feature isn't covered, although a new boolean feature starts false and locked in every environment
+ * creating a feature isn't covered, although a new boolean feature starts false and locked in every environment.
+ * The check uses the environment as it was read at the start of the call, so an environment marked production while a
+ * change is being saved isn't caught: an accepted gap, as permissions by environment label will replace this.
  */
 enum class McpProductionWrites { ALLOW, CONFIRM, DENY }
 

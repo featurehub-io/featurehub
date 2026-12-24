@@ -23,7 +23,7 @@ import spock.lang.Specification
 
 /**
  * The write tools never undo someone else's change, never touch a lock, and respect the organisation's production
- * setting; the read tools never return a secret feature's value.
+ * setting. A feature marked secret gets no special handling.
  */
 class FeatureHubMcpToolsSpec extends Specification {
   PortfolioServiceDelegate portfolios = Mock()
@@ -244,75 +244,6 @@ class FeatureHubMcpToolsSpec extends Specification {
       result.outcome == McpOutcome.CONFLICT
   }
 
-  def "a secret feature's value is never returned"() {
-    given:
-      environments.getEnvironment(envId, _, security) >> env()
-      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING, true)
-      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >>
-        value(7).valueString('kornaphat-api-key').rolloutStrategies([new RolloutStrategy().name('fiona').value('omu&co-key')])
-    when:
-      def result = call('get_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER'], McpProductionWrites.DENY, McpScopes.READ)
-      def text = CacheJsonMapper.mapper.writeValueAsString(result.structured)
-    then:
-      !text.contains('kornaphat-api-key')
-      !text.contains('omu&co-key')
-      result.structured.value.value == '(hidden: secret feature)'
-  }
-
-  def "a secret feature's value is hidden in every environment of get_feature"() {
-    given:
-      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING, true)
-      features.getAllFeatureValuesByApplicationForKey(appId, 'ALWAYS_WONDER', _, security) >> [
-        new io.featurehub.mr.model.FeatureEnvironment().environment(env())
-          .featureValue(value(7).valueString('kornaphat-api-key')
-            .rolloutStrategies([new RolloutStrategy().name('fiona').value('omu&co-key')]))
-      ]
-    when:
-      def result = call('get_feature', [applicationId: appId.toString(), key: 'ALWAYS_WONDER'], McpProductionWrites.DENY, McpScopes.READ)
-      def text = CacheJsonMapper.mapper.writeValueAsString(result.structured)
-    then:
-      !text.contains('kornaphat-api-key')
-      !text.contains('omu&co-key')
-      result.structured.environments[0].value.value == '(hidden: secret feature)'
-  }
-
-  def "a secret feature's value is hidden in its history"() {
-    given:
-      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING, true)
-      history.listFeatureHistory(appId, _, security) >> new io.featurehub.mr.model.FeatureHistoryList().items([
-        new io.featurehub.mr.model.FeatureHistoryItem().envId(envId).history([
-          new io.featurehub.mr.model.FeatureHistoryValue().version(2).value('kornaphat-api-key')
-        ])
-      ])
-    when:
-      def result = call('get_feature_history', [applicationId: appId.toString(), key: 'ALWAYS_WONDER'], McpProductionWrites.DENY, McpScopes.READ)
-      def text = CacheJsonMapper.mapper.writeValueAsString(result.structured)
-    then:
-      !text.contains('kornaphat-api-key')
-      result.structured.items[0].changes[0].value == '(hidden: secret feature)'
-  }
-
-  def "a secret feature's value is hidden when it is set, and in the current state a conflict returns"() {
-    given:
-      environments.getEnvironment(envId, _, security) >> env()
-      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING, true)
-      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7).valueString('kornaphat-api-key')
-      values.updateFeatureForEnvironment(envId, 'ALWAYS_WONDER', _, security) >> { args -> args[2] }
-    when: "it is set"
-      def set = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, value: 'sirilak-api-key'])
-    and: "it is set from an older version"
-      def conflict = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 6, value: 'sirilak-api-key'])
-    then:
-      set.outcome == McpOutcome.OK
-      conflict.outcome == McpOutcome.CONFLICT
-      [set, conflict].every { r ->
-        def text = CacheJsonMapper.mapper.writeValueAsString(r.structured)
-        !text.contains('kornaphat-api-key') && !text.contains('sirilak-api-key')
-      }
-      set.structured.value.value == '(hidden: secret feature)'
-      conflict.structured.current.value == '(hidden: secret feature)'
-  }
-
   def "get_feature leaves out the environment's description, which it isn't given, rather than saying there is none"() {
     given:
       features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
@@ -373,40 +304,10 @@ class FeatureHubMcpToolsSpec extends Specification {
       result.structured.current.retired == true
   }
 
-  def "get_feature_value reads the feature after the value, so a value made secret meanwhile is still hidden"() {
+  def "a value's application and portfolio shared strategies are returned"() {
     given:
       environments.getEnvironment(envId, _, security) >> env()
-    when:
-      def result = call('get_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER'], McpProductionWrites.DENY, McpScopes.READ)
-    then:
-      1 * values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7).valueString('kornaphat-api-key')
-    then:
-      1 * features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING, true)
-      result.structured.value.value == '(hidden: secret feature)'
-  }
-
-  def "get_feature reads the feature after its values"() {
-    when:
-      call('get_feature', [applicationId: appId.toString(), key: 'ALWAYS_WONDER'], McpProductionWrites.DENY, McpScopes.READ)
-    then:
-      1 * features.getAllFeatureValuesByApplicationForKey(appId, 'ALWAYS_WONDER', _, security) >> []
-    then:
-      1 * features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
-  }
-
-  def "get_feature_history reads the feature after the history"() {
-    when:
-      call('get_feature_history', [applicationId: appId.toString(), key: 'ALWAYS_WONDER'], McpProductionWrites.DENY, McpScopes.READ)
-    then:
-      1 * history.listFeatureHistory(appId, _, security) >> new io.featurehub.mr.model.FeatureHistoryList().items([])
-    then:
-      1 * features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
-  }
-
-  def "a value's application and portfolio shared strategies are returned, with a secret feature's values hidden"() {
-    given:
-      environments.getEnvironment(envId, _, security) >> env()
-      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING, secret)
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING)
       values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7).valueString('chago')
         .rolloutStrategyInstances([new io.featurehub.mr.model.RolloutStrategyInstance().name('juad').value('tofu')])
         .portfolioStrategyInstances([new io.featurehub.mr.model.RolloutStrategyInstance().name('fwend').value('uni').disabled(true)])
@@ -417,11 +318,19 @@ class FeatureHubMcpToolsSpec extends Specification {
       shared*.name == ['juad', 'fwend']
       shared*.from == ['application', 'portfolio']
       shared*.disabled == [false, true]
-      shared*.value == expected
-    where:
-      secret | expected
-      false  | ['tofu', 'uni']
-      true   | ['(hidden: secret feature)', '(hidden: secret feature)']
+      shared*.value == ['tofu', 'uni']
+  }
+
+  def "a feature marked secret gets no special handling: its value is returned like any other"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING, true)
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7).valueString('kornaphat')
+    when:
+      def result = call('get_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER'], McpProductionWrites.DENY, McpScopes.READ)
+    then:
+      result.structured.value.value == 'kornaphat'
+      tools.registry.find('get_feature_value').description.contains('marked secret is returned like any other')
   }
 
   def "an argument a tool doesn't take is refused, so a misspelt one isn't silently ignored"() {
@@ -439,8 +348,9 @@ class FeatureHubMcpToolsSpec extends Specification {
       result.structured.error.contains('`retired`')
   }
 
-  def "create_feature says creating a feature isn't covered by the production setting"() {
+  def "create_feature says a creator sets starting values everywhere, so the production setting doesn't cover it"() {
     expect:
+      tools.registry.find('create_feature').description.contains("including ones they have no access to")
       tools.registry.find('create_feature').description.contains("isn't covered by the organisation's production setting")
   }
 
