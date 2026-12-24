@@ -27,11 +27,13 @@ paths:
           name: page
           schema:
             type: integer
+            format: int32
         - in: query
           required: true
           name: pageSize
           schema:
             type: integer
+            format: int32
         - in: query
           required: true
           name: cloudEventType
@@ -86,7 +88,7 @@ paths:
             type: string
             format: uuid
         - name: featureKeys
-          description: "Allows you to search by keys. If featureIds are provided, keys are ignored"
+          description: "Allows you to search by keys. A key finds every version of the feature that has that key now, and the versions recorded while a feature had that key (a feature whose key has changed). Versions recorded before the key was kept are only found by the current key. If featureIds are provided, keys are ignored"
           required: false
           in: query
           schema:
@@ -126,11 +128,13 @@ paths:
           required: false
           schema:
             type: integer
+            format: int32
         - name: startAt
           in: query
           required: false
           schema:
             type: integer
+            format: int32
           description: "what position in the results to start at"
         - name: order
           in: query
@@ -175,9 +179,18 @@ components:
           format: date-time
         who:
           $ref: "#/components/schemas/AnemicPerson"
-        value:
+        key:
           nullable: true
-          description: "the value, no type is passed back"
+          description: "The feature's key when this version was recorded. Missing for versions recorded before the key was kept."
+          type: string
+        type:
+          nullable: true
+          description: "The feature's type when this version was recorded. Missing for versions recorded before the type was kept."
+          allOf:
+            - $ref: "#/components/schemas/FeatureValueType"
+        value:
+          # the value, no type is passed back
+          $ref: "#/components/schemas/FeatureValueData"
         locked:
           type: boolean
         retired:
@@ -229,6 +242,7 @@ components:
       properties:
         status:
           type: integer
+          format: int32
         whenReceived:
           type: string
           format: date-time
@@ -237,6 +251,7 @@ components:
           type: string
         headers:
           nullable: true
+          type: object
           additionalProperties:
             type: string
 

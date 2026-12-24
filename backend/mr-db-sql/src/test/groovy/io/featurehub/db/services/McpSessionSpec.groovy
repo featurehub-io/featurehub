@@ -1,5 +1,7 @@
 package io.featurehub.db.services
 
+import io.ebean.test.LoggedSql
+
 import io.ebean.DB
 import groovy.transform.CompileStatic
 import io.featurehub.db.api.McpAccessGroup
@@ -39,7 +41,6 @@ import java.time.temporal.ChronoUnit
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 /**
  * AI assistant connections: who may connect, what each call checks, and refreshing them.
@@ -150,6 +151,26 @@ class McpSessionSpec extends Base2Spec {
       api.create(connect(ling))
     then:
       thrown(McpSessionApi.NoAccessException)
+  }
+
+  def "a new session locks the organisation, then the person: the order SCIM's directory group changes take them in"() {
+    given:
+      access('EVERYONE')
+      def ling = person('Lingling Kwong')
+      groupWith(portfolio(), ling)
+    when:
+      List<String> sql
+      LoggedSql.start()
+      try {
+        api.create(connect(ling))
+      } finally {
+        sql = LoggedSql.stop()
+      }
+    then:
+      def organisation = sql.findIndexOf { it.contains('from fh_organization') && it.contains('for update') }
+      def person = sql.findIndexOf { it.contains('from fh_person') && it.contains('for update') }
+      organisation >= 0
+      person > organisation
   }
 
   def "with everyone allowed, a person in a group connects with what they asked for, and each call checks it"() {
@@ -730,38 +751,15 @@ class McpSessionSpec extends Base2Spec {
       def first = groupWith(portfolio(), person('Ling'))
       def second = groupWith(portfolio(), person('Orm'))
       commit()
-      Throwable failed = null
-      def entered = new CountDownLatch(1)
-      // says when the second replacement has started its transaction, so the test knows it is there to wait
-      def waiting = new McpSessionSqlApi(convertUtils) {
-        @Override
-        protected void replace(UUID organisationId, Map<UUID, String> wanted, UUID changedBy) {
-          entered.countDown()
-          super.replace(organisationId, wanted, changedBy)
-        }
-      }
-      waiting.clock = clock
-      waiting.policyCacheSeconds = 0
     when: "one replacement has written its group but not committed when another starts"
       api.replaceAccessGroups(org.id, [new McpAccessGroup(first.id, 'full')], superuser)
-      def other = Thread.start {
-        try {
-          waiting.replaceAccessGroups(org.id, [new McpAccessGroup(second.id, 'read')], superuser)
-        } catch (Throwable e) {
-          failed = e
-        }
+      def other = LockWaits.race(db) {
+        api.replaceAccessGroups(org.id, [new McpAccessGroup(second.id, 'read')], superuser)
       }
-      def started = entered.await(5, TimeUnit.SECONDS)
-      other.join(500)
     then: "the second waits for the first, rather than reading what was there before it"
-      started
-      other.isAlive()
-    when:
-      commit()
-      other.join(5000)
-    then: "the later one replaced the first, as it would one after the other"
-      !other.isAlive()
-      failed == null
+      other.waited
+    and: "the later one replaced the first, as it would one after the other"
+      other.error == null
       api.accessGroups(org.id)*.groupId == [second.id]
     cleanup:
       clearAccessGroups(org.id)

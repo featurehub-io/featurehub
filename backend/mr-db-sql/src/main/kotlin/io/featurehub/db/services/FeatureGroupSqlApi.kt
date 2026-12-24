@@ -98,12 +98,16 @@ class FeatureGroupSqlApi @Inject constructor(
         .environmentId.eq(env.id).findSingleAttribute() ?: 0) + 10
 
     // we have to create it without the features as we don't know the ID yet
-    val fg = createFeatureGroup(env, person, mappedFeatures, highest, featureGroup)
+    val made = mutableListOf<DbFeatureValue>()
+    val fg = createFeatureGroup(env, person, mappedFeatures, highest, featureGroup, made)
     fg.refresh()
 
     if (mappedFeatures.isNotEmpty() && featureGroup.strategies?.isNotEmpty() == true) {
       // the group didn't exist before, so there is nothing to diff against - every feature is gaining a strategy
       republishFeatureValues(fg.environment, featureGroup.features.map { it.id }, person, emptyMap())
+    } else {
+      // nothing else publishes them, and a value made may start otherwise than Edge served a missing one (locked)
+      made.forEach { cacheSource.publishFeatureChange(it) }
     }
 
     return toFeatureGroup(fg)
@@ -146,6 +150,7 @@ class FeatureGroupSqlApi @Inject constructor(
       return
     }
 
+    // only the group's strategies changed: the value's lock and default value are as they were
     val noChange = SingleFeatureValueUpdate(hasChanged = false, updated = false, previous = false)
 
     try {
@@ -200,7 +205,8 @@ class FeatureGroupSqlApi @Inject constructor(
     person: DbPerson,
     mappedFeatures: List<DbApplicationFeature>,
     highest: Int,
-    featureGroup: FeatureGroupCreate
+    featureGroup: FeatureGroupCreate,
+    made: MutableList<DbFeatureValue>,
   ): DbFeatureGroup {
     val fg = with(DbFeatureGroup(featureGroup.name, env)) {
       order = highest
@@ -231,47 +237,34 @@ class FeatureGroupSqlApi @Inject constructor(
         save()
       }
 
-      ensureFeatureValueExists(feat, env, person)
+      made.addAll(ensureFeatureValueExists(feat, env, person))
     }
 
     return fg
   }
 
-  private fun ensureFeatureValueExists(feat: DbApplicationFeature, env: DbEnvironment, person: DbPerson) {
-    val valueExists = QDbFeatureValue().feature.id.eq(feat.id).environment.id.eq(env.id).exists()
-    if (!valueExists) {
-      val fv = DbFeatureValue(person, false, feat, env, null)
-      internalFeatureApi.saveFeatureValue(fv)
-      publishFeatureValueCreatedMessage(fv)
-    }
+  // a value is made with a feature, and with an environment, so these only find one missing in data from before that.
+  // They return the values made, which the caller publishes to Edge
+  private fun ensureFeatureValueExists(feat: DbApplicationFeature, env: DbEnvironment, person: DbPerson): List<DbFeatureValue> {
+    return ensureFeatureValuesExist(listOf(feat), env, person)
   }
 
-  private fun ensureFeatureValuesExist(features: List<DbApplicationFeature>, env: DbEnvironment, person: DbPerson) {
-    val values = QDbFeatureValue().select(QDbFeatureValue.Alias.id, QDbFeatureValue.Alias.feature.id)
-      .feature.id.`in`(features.map { it.id }).environment.id.eq(env.id).findList().map { it.feature.id }
-
-    features.forEach { feat ->
-      if (!values.contains(feat.id)) {
-        val fv = DbFeatureValue(person, false, feat, env, null)
-        internalFeatureApi.saveFeatureValue(fv)
-        publishFeatureValueCreatedMessage(fv)
-      }
-    }
+  private fun ensureFeatureValuesExist(features: List<DbApplicationFeature>, env: DbEnvironment, person: DbPerson): List<DbFeatureValue> {
+    return internalFeatureApi.createMissingFeatureValues(features, env, person).onEach { publishFeatureValueCreatedMessage(it) }
   }
 
   /**
-   * ensureFeatureValueExists/ensureFeatureValuesExist create a brand new, blank feature value for a feature
-   * that just joined a feature group and never had a value in this environment before. That's never gone
+   * ensureFeatureValueExists/ensureFeatureValuesExist make the value a feature starts with in an environment, as it
+   * would have had, for a feature that joined a feature group and had no value in this environment. That's never gone
    * through the normal feature-value create/update path, so it never fired a "created" webhook - fix that here.
    */
   private fun publishFeatureValueCreatedMessage(fv: DbFeatureValue) {
-    val noChange = SingleFeatureValueUpdate(hasChanged = false, updated = false, previous = false)
-
     try {
       featureMessagePublisher.publish(
         FeatureMessagingParameter(
-          fv, noChange,
-          SingleNullableFeatureValueUpdate(false, null, null), noChange,
+          fv, SingleFeatureValueUpdate(hasChanged = fv.isLocked, updated = fv.isLocked, previous = false),
+          SingleNullableFeatureValueUpdate(fv.defaultValue != null, fv.defaultValue, null),
+          SingleFeatureValueUpdate(hasChanged = false, updated = false, previous = false),
           MultiFeatureValueUpdate(), MultiFeatureValueUpdate(), MultiFeatureValueUpdate(),
           SingleNullableFeatureValueUpdate(true, fv.version, null),
           operation = FeatureMessagingOperation.CREATE

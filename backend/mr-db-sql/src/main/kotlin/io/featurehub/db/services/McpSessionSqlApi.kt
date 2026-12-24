@@ -266,8 +266,8 @@ open class McpSessionSqlApi @Inject constructor(
   }
 
   /**
-   * Inserts the session made by [make] with the person's row locked, then the organisation's (the order a token's
-   * create takes them in). A password reset or archive holds the person's lock while it ends their sessions, so a
+   * Inserts the session made by [make] with the organisation's row locked, then the person's (the order a token's
+   * create, and SCIM's directory group changes, take them in). A password reset or archive holds the person's lock while it ends their sessions, so a
    * session made from a login before the reset either is ended by it or is refused here. The epochs are read under the
    * same locks, so a revocation by epoch either sees this session or this session has the new epoch. So is the maximum
    * session length, from what is stored rather than the policy cache: a lower one either was applied before this
@@ -277,13 +277,13 @@ open class McpSessionSqlApi @Inject constructor(
   protected open fun insertLocked(
     personId: UUID, organisationId: UUID, make: (DbPerson, Long, Instant, Duration) -> DbMcpSession
   ): DbMcpSession {
+    val orgEpoch = QDbOrganization().select(QDbOrganization.Alias.revocationEpoch).id.eq(organisationId).forUpdate()
+      .findSingleAttribute<Long>() ?: 0L
     val person = QDbPerson().id.eq(personId).whenArchived.isNull.personType.eq(PersonType.PERSON).forUpdate().findOne()
       ?: throw McpSessionApi.NoAccessException("this person can no longer use FeatureHub")
     if (person.isPasswordRequiresReset) {
       throw McpSessionApi.NoAccessException("this person must choose a new password before connecting an AI assistant")
     }
-    val orgEpoch = QDbOrganization().select(QDbOrganization.Alias.revocationEpoch).id.eq(organisationId).forUpdate()
-      .findSingleAttribute<Long>() ?: 0L
 
     // the time once both locks are held, as waiting for either may have taken a while
     val session = make(person, orgEpoch, clock.instant(), storedMaxSessionTtl(organisationId))

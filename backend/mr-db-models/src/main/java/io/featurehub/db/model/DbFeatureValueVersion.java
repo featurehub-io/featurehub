@@ -1,10 +1,13 @@
 package io.featurehub.db.model;
 
 import io.ebean.annotation.DbJson;
+import io.featurehub.mr.model.FeatureValueType;
 import io.featurehub.mr.model.RolloutStrategy;
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MapsId;
@@ -71,6 +74,20 @@ public class DbFeatureValueVersion extends DbBaseFeatureValue {
   @Column(name = "v_from")
   @Nullable
   private Long versionFrom;
+
+  /**
+   * The feature's key and type when this version was recorded. A feature's key and type can change, and the value
+   * is stored as text that is read by its type, so history needs both to show what the value was. Versions recorded
+   * before these were kept have neither, and are read with the feature's current key and type.
+   */
+  @Column(name = "f_key")
+  @Nullable
+  private String featureKey;
+
+  @Enumerated(value = EnumType.STRING)
+  @Column(name = "v_type")
+  @Nullable
+  private FeatureValueType valueType;
 
   @DbJson
   @Column(name = "shared_strat")
@@ -144,6 +161,9 @@ public class DbFeatureValueVersion extends DbBaseFeatureValue {
       versionFrom
     );
 
+    newVersion.featureKey = from.getFeature().getKey();
+    newVersion.valueType = from.getFeature().getValueType();
+
     return newVersion;
   }
 
@@ -161,5 +181,21 @@ public class DbFeatureValueVersion extends DbBaseFeatureValue {
 
   public @Nullable Long getVersionFrom() {
     return versionFrom;
+  }
+
+  public @Nullable String getFeatureKey() {
+    return featureKey;
+  }
+
+  public void setFeatureKey(@Nullable String featureKey) {
+    this.featureKey = featureKey;
+  }
+
+  public @Nullable FeatureValueType getValueType() {
+    return valueType;
+  }
+
+  public void setValueType(@Nullable FeatureValueType valueType) {
+    this.valueType = valueType;
   }
 }

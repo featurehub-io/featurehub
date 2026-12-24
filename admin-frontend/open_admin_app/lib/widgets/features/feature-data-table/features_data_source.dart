@@ -31,19 +31,11 @@ class FeaturesDataSource extends DataGridSource {
               afv: data.applicationFeatureValues,
               efv: entry.value,
               feature: feature,
+              // every feature has a value in every environment: if one is still missing, the cell shows it as
+              // not set rather than offering to edit a value that doesn't exist
               fv: entry.value.features
-                  .firstWhere((fv) => fv.key == feature.key, orElse: () {
-                return FeatureValue(
-                    value: feature.valueType == FeatureValueType.BOOLEAN ? false : null,
-                    retired: false,
-                    rolloutStrategies: [],
-                    rolloutStrategyInstances: [],
-                    sharedRolloutStrategies: [],
-                    version: -1,
-                    key: feature.key,
-                    locked: false,
-                    environmentId: entry.value.environmentId); // workaround for feature values that are not set yet and are null
-              }))))
+                  .where((fv) => fv.key == feature.key)
+                  .firstOrNull)))
           .toList();
       return DataGridRow(cells: [
         DataGridCell<Feature>(columnName: 'feature name', value: feature),

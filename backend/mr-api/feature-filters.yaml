@@ -89,6 +89,7 @@ paths:
           required: true
           schema:
             type: integer
+            format: int32
       tags:
         - FeatureFilterService
       security:
@@ -193,12 +194,14 @@ paths:
           in: query
           schema:
             type: integer
+            format: int32
           required: false
         - name: page
           description: "The page number of the results. 0 indexed."
           in: query
           schema:
             type: integer
+            format: int32
           required: false
         - name: sortOrder
           in: query
@@ -272,6 +275,7 @@ components:
         version:
           nullable: false
           type: integer
+          format: int32
         whoCreated:
           $ref: "#/components/schemas/OptionalAnemicPerson"
     SearchFeatureFilterServiceAccount:

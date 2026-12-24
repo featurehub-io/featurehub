@@ -33,7 +33,8 @@ import java.util.UUID
 /**
  * Directory groups and their mappings. A change to who is in a directory group, or to what it is mapped to,
  * recomputes the FeatureHub group memberships of everyone it touches (ScimMembership), in the same transaction.
- * Changes to one directory group are serialised by its row lock, taken first; people's rows are locked after it.
+ * Changes to one directory group are serialised by its row lock, taken first. The organisation's row is locked
+ * after it where one is needed (an externalId, or a mapping: see [ScimSwitches]), and people's rows, in id order, last.
  */
 open class ScimGroupSqlApi @Inject constructor(
   private val conversions: Conversions,
@@ -95,7 +96,9 @@ open class ScimGroupSqlApi @Inject constructor(
     ScimGroupApi.VersionMismatchException::class, ScimGroupApi.UnknownMemberException::class,
     ScimGroupApi.MappingNotAllowedException::class, ScimGroupApi.UnknownGroupException::class])
   protected open fun createTx(displayName: String, externalId: String?, members: Set<UUID>): ScimGroup {
-    if (externalId != null) lockOrganisation()
+    // the organisation's row before its members', the order a mapping change takes them in: saving the group needs the
+    // organisation's row too (its foreign key), so taking the members' first could deadlock with one
+    lockOrganisation()
     checkExternalIdFree(externalId, null)
     lockMembers(members)
     checkMembers(members)
@@ -234,6 +237,9 @@ open class ScimGroupSqlApi @Inject constructor(
       throw ScimGroupApi.MappingsChangedException()
     }
     val orgId = directoryGroup.organization.id
+    // held until this commits: a switch going off, or a group becoming a group member manager group, meanwhile waits
+    // for this and then sees the mapping, and the groups and switches read below are as they are now
+    ScimSwitches.lock(orgId)
 
     val groups = if (groupIds.isEmpty()) listOf() else
       QDbGroup().id.`in`(groupIds).whenArchived.isNull.owningPortfolio.fetch().findList()
@@ -332,13 +338,15 @@ open class ScimGroupSqlApi @Inject constructor(
   }
 
   /**
-   * Called with everyone a change adds to or takes from a group, before they are checked. Nothing is locked here, as
-   * [ScimMembership.recompute] locks each person, in id order, when it changes their memberships. A server whose
-   * check must also hold people until the change commits locks them all here, one at a time in [UUID] order as
-   * recompute does (a database's `order by` sorts them differently): a lock taken on only some of them, or in another
-   * order, before recompute would take people out of that order, so two group changes could deadlock.
+   * Called with everyone a change adds to or takes from a group, before they are checked or their membership rows are
+   * written. Locks them all, one at a time in [UUID] order as [ScimMembership.recompute] does (a database's `order by`
+   * sorts them differently). Writing a directory group membership takes a lock on the person's row too (PostgreSQL's
+   * foreign key check), so without this two directory groups adding the same people could each hold one and wait for
+   * the other's when recompute locks them.
    */
-  protected open fun lockMembers(ids: Set<UUID>) {}
+  protected open fun lockMembers(ids: Set<UUID>) {
+    ids.toSortedSet().forEach { QDbPerson().select(QDbPerson.Alias.id).id.eq(it).forUpdate().findOne() }
+  }
 
   /**
    * Those of [ids] that may be a group's members: the people SCIM manages. A server holding more than one

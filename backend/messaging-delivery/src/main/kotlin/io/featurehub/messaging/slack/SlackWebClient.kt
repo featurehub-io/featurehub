@@ -144,6 +144,10 @@ Summary of changes:
 {{/if}}
 {{~#retiredUpdated}}
 >• {{~#if wasRetired}} Feature set to `retired`{{/if}}{{#unless wasRetired}} Feature set to `unretired`{{/unless}}{{/retiredUpdated}}
+{{~#featureKeyUpdated}}
+>• Feature key changed from `{{previous}}` to `{{updated}}`{{/featureKeyUpdated}}
+{{~#featureValueTypeUpdated}}
+>• Feature type changed from `{{previous}}` to `{{updated}}`{{/featureValueTypeUpdated}}
 
 Portfolio: *{{ pName }}*, Application: *{{ aName }}*
 ----------------------------------------------------------------------------"""

@@ -1,0 +1,4 @@
+---
+type: improvement
+---
+The Management Repository OpenAPI spec now declares the types of feature and configuration values, maps and integers, so typed client generators (such as ogen for Go) produce usable clients. Feature and strategy values are typed as a boolean, number or string, and system config values as one of those or a list or map of strings. The JSON sent and received is unchanged, and so are the Java and Dart clients built in this repository. If you generate your own client from the published spec (for example with openapi-generator for Java, Kotlin, C# or Python), values now come out as oneOf wrapper types (`FeatureValueData`, `SystemConfigData`) where they were `Object` or `Any`: after regenerating you may need code changes, or a schema mapping of those two types to `Object`.

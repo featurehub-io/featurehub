@@ -109,6 +109,9 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
    */
   @Transactional
   override fun resetPassword(id: UUID, password: String, changedBy: UUID, reactivate: Boolean): Person? {
+    // both, in id order, before either is read: saving the person locks the admin too (who changed them), and a change to
+    // a directory group they are both in locks them in that order
+    ScimMembership.lockPeople(listOf(id, changedBy))
     val whoChanged = convertUtils.byPerson(changedBy) ?: return null
     val person = convertUtils.byPerson(id) ?: return null
     if (person.id != whoChanged.id && person.personType == PersonType.PERSON) {
