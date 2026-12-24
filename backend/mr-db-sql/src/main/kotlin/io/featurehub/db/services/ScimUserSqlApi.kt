@@ -186,6 +186,7 @@ open class ScimUserSqlApi @Inject constructor(
   @Transactional(noRollbackFor = [ScimUserApi.ConflictException::class, ScimUserApi.SeatCapException::class,
     ScimUserApi.VersionMismatchException::class])
   protected open fun createLocked(change: ScimPersonChange): ScimPerson {
+    lockOrganisationBeforePerson(change.active)
     // emails are stored in lower case, as change.email is, so the index finds the same person
     val matching = QDbPerson().email.eq(change.email).forUpdate().findList()
     if (matching.size > 1 || matching.any { it.personType != PersonType.PERSON || it.whenArchived == null }) {
@@ -226,13 +227,18 @@ open class ScimUserSqlApi @Inject constructor(
   }
 
   /**
-   * The person's row is locked first, then the organisation's if the seat cap is counted: the order tokens use.
-   * Its checks throw before anything is written, so there is nothing to roll back, and a surrounding transaction
-   * carries on.
+   * The organisation's row is locked first if the seat cap may be counted, then the person's: the order SCIM's
+   * directory group changes use. (Someone deactivated in the moment between the look and the lock is activated with the
+   * organisation's row locked after theirs, as before.) Its checks throw before anything is written, so there is
+   * nothing to roll back, and a surrounding transaction carries on.
    */
   @Transactional(noRollbackFor = [ScimUserApi.ConflictException::class, ScimUserApi.SeatCapException::class,
     ScimUserApi.VersionMismatchException::class, ScimUserApi.NotAllowedException::class])
   protected open fun replaceLocked(id: UUID, change: ScimPersonChange, expectedVersion: Long?): ScimPerson? {
+    // only a change that activates someone counts the seat cap: whether they are inactive is looked at without a lock,
+    // so a change that keeps someone active (most of them) doesn't wait for the organisation
+    lockOrganisationBeforePerson(change.active &&
+      scimPeople().select(QDbPerson.Alias.id).id.eq(id).whenArchived.isNotNull.exists())
     val person = scimPeople().id.eq(id).forUpdate().findOne() ?: return null
     if (expectedVersion != null && expectedVersion != person.version) {
       throw ScimUserApi.VersionMismatchException()
@@ -347,6 +353,17 @@ open class ScimUserSqlApi @Inject constructor(
    * for was committed, and would miss that change's person. (So it counts what is committed: SCIM's changes aren't
    * made inside a transaction of the caller's.)
    */
+  /**
+   * A change that may make someone active, while there is a seat cap, locks the organisation's row before the person's,
+   * as [checkSeatCap] will need it: a directory group change holds the organisation's row while it locks the people it
+   * changes, so taking the two the other way round could deadlock with it.
+   */
+  private fun lockOrganisationBeforePerson(mayActivate: Boolean) {
+    if (mayActivate && scimTokens.seatCap() != null) {
+      QDbOrganization().select(QDbOrganization.Alias.id).id.eq(conversions.organizationId()).forUpdate().findOne()
+    }
+  }
+
   private fun checkSeatCap() {
     val cap = scimTokens.seatCap() ?: return
     QDbOrganization().id.eq(conversions.organizationId()).forUpdate().findOne()

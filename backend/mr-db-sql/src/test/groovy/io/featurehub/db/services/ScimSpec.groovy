@@ -492,6 +492,32 @@ class ScimSpec extends Base2Spec {
       count > lock
   }
 
+  def "activating someone under a seat cap locks the organisation before them, the order SCIM's group changes use: #how"() {
+    given: "a directory group change locks the organisation, then the people it changes, so this must not lock the other way"
+      def inactive = users.create(change("juad-${uniq()}@omuandco.example", 'Juad', null, false))
+      db.currentTransaction()?.commitAndContinue()
+      setting(ScimConfig.cfg_seat_cap, "${ScimUserSqlApi.activeSeats() + 10}")
+    when:
+      List<String> sql
+      LoggedSql.start()
+      try {
+        if (how == 'activated again') {
+          users.replace(inactive.id, change(inactive.email, 'Juad', null, true), null)
+        } else {
+          users.create(change("tofu-${uniq()}@omuandco.example", 'Tofu'))
+        }
+      } finally {
+        sql = LoggedSql.stop()
+      }
+    then:
+      def organisation = sql.findIndexOf { it.contains('from fh_organization') && it.contains('for update') }
+      def person = sql.findIndexOf { it.contains('from fh_person') && it.contains('for update') }
+      organisation >= 0
+      person > organisation
+    where:
+      how << ['activated again', 'created active']
+  }
+
   def "SCIM changes a superuser's email address only while the organisation allows it; anyone else's always"() {
     given:
       def ling = users.create(change("ling-${uniq()}@kwongpastry.example"))
