@@ -13,6 +13,10 @@ import java.util.UUID
  * others have done, so each holds the organisation's row lock while it checks and until it commits: otherwise two of
  * them at once could each pass their check against what was there before the other, and leave a mapping the switches
  * don't allow. The lock order is a directory group's row, then the organisation's, then people's (in id order).
+ *
+ * What each reads once it holds the lock is what is committed then, as every connection is READ COMMITTED (the Ebean
+ * datasource's default, which MySQL and MariaDB connections are set to too): at REPEATABLE READ, reads after the wait
+ * could still see a snapshot from before the change it waited for.
  */
 object ScimSwitches {
   /** the organisation's row lock that serialises the switches with the mappings and roles that need them */

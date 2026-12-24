@@ -53,19 +53,16 @@ object ScimMembership {
   fun organisationOf(group: DbGroup): UUID? = group.owningOrganization?.id ?: group.owningPortfolio?.organization?.id
 
   /**
-   * Before an admin adds people to, or removes them from, [organisationId]'s groups by hand: locks those of them a
-   * directory group puts anywhere, in id order, as [recompute] does. A recompute holds a person's lock while it changes
-   * their memberships, so taking it here before reading or changing any of them means the two take turns: a recompute
-   * can't delete a membership an admin has just made manual, and neither waits on what the other holds.
+   * Before an admin adds people to, or removes them from, [organisationId]'s groups by hand: locks each of them, in id
+   * order, as [recompute] does. A recompute holds a person's lock while it changes their memberships, so taking it here
+   * before reading or changing any of them means the two take turns: a recompute can't delete a membership an admin has
+   * just made manual, and neither waits on what the other holds. Everyone is locked, not only those a directory group
+   * already puts somewhere: a directory group adding someone for the first time, not yet committed, holds their lock too.
    */
   @JvmStatic
   fun lockForHandChange(personIds: Collection<UUID>, organisationId: UUID?) {
     if (personIds.isEmpty() || organisationId == null) return
-    QDbDirectoryGroupMember().select(QDbDirectoryGroupMember.Alias.person.id)
-      .person.id.`in`(personIds.toSet())
-      .directoryGroup.organization.id.eq(organisationId)
-      .findList().map { it.person.id }.toSortedSet()
-      .forEach { QDbPerson().select(QDbPerson.Alias.id).id.eq(it).forUpdate().findOne() }
+    personIds.toSortedSet().forEach { QDbPerson().select(QDbPerson.Alias.id).id.eq(it).forUpdate().findOne() }
   }
 
   /**
