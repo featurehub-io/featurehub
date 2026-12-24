@@ -340,6 +340,37 @@ class FeatureHubMcpToolsSpec extends Specification {
       result.structured.current.version == 8
   }
 
+  def "retiring only, while someone else changes the value, is saved and is not a conflict"() {
+    given: "it is 'ling' at version 7 when read, and someone changes it to 'orm' before the retirement is saved"
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING)
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7).valueString('ling')
+      values.updateFeatureForEnvironment(envId, 'ALWAYS_WONDER', _, security) >> value(8).valueString('orm').retired(true)
+    when: "the model asks only to retire it"
+      def result = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, retired: true])
+    then:
+      result.outcome == McpOutcome.OK
+      result.structured.value.retired == true
+      result.structured.value.value == 'orm'
+  }
+
+  def "a value that lost to someone else's change while the retirement was saved says the retirement was saved"() {
+    given: "it is 'ling' at version 7 when read, and someone changes it to 'orm' before the save"
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING)
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7).valueString('ling')
+      values.updateFeatureForEnvironment(envId, 'ALWAYS_WONDER', _, security) >> value(8).valueString('orm').retired(true)
+    when: "the model asks for 'ling' and to retire it"
+      def result = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, value: 'ling',
+                                              retired: true])
+    then: "it is a conflict, which doesn't claim nothing changed: the retirement was saved and the value wasn't"
+      result.outcome == McpOutcome.CONFLICT
+      result.structured.error.contains('retired')
+      result.structured.error.contains('was saved')
+      result.structured.current.value == 'orm'
+      result.structured.current.retired == true
+  }
+
   def "an environment's description is returned, so it is asked for"() {
     given:
       environments.findEnvironments(appId, { it.includeDetails == true }, security) >>
