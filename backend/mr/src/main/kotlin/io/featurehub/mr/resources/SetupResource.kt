@@ -95,7 +95,9 @@ class SetupResource @Inject constructor(
       // the Admin UI only offers personal access tokens where the server has them
       "personal-access-tokens", "true",
       // and only shows its notification bell where the server keeps notifications
-      "notifications", "true"
+      "notifications", "true",
+      // SCIM is turned on with a System Config setting, so the Admin UI offers it only where those can be changed
+      "scim", if (SystemConfigApi.systemConfigEnabled) "true" else "false"
     )
   }
 

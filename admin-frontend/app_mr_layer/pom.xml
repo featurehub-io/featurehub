@@ -76,6 +76,7 @@
                 <file>${project.basedir}/../../backend/mr-api/personal-access-tokens.yaml</file>
                 <file>${project.basedir}/../../backend/mr-api/mcp.yaml</file>
                 <file>${project.basedir}/../../backend/mr-api/notifications.yaml</file>
+                <file>${project.basedir}/../../backend/mr-api/scim-admin.yaml</file>
               </files>
               <finalYaml>${project.basedir}/final.yaml</finalYaml>
             </configuration>

@@ -216,15 +216,23 @@ open class ScimGroupSqlApi @Inject constructor(
     QDbDirectoryGroup().id.eq(id).organization.id.eq(conversions.organizationId()).findOne()
       ?.let { info(listOf(it)).first() }
 
-  override fun setMappings(directoryGroupId: UUID, groupIds: Set<UUID>, changedBy: UUID): DirectoryGroupInfo? =
-    setMappingsTx(directoryGroupId, groupIds, changedBy)
+  override fun setMappings(
+    directoryGroupId: UUID, groupIds: Set<UUID>, changedBy: UUID, expectedVersion: Long?
+  ): DirectoryGroupInfo? = setMappingsTx(directoryGroupId, groupIds, changedBy, expectedVersion)
 
   /** its checks throw before anything is written, so there is nothing to roll back, and a surrounding transaction carries on */
   @Transactional(noRollbackFor = [ScimGroupApi.ConflictException::class, ScimGroupApi.InvalidException::class,
     ScimGroupApi.VersionMismatchException::class, ScimGroupApi.UnknownMemberException::class,
-    ScimGroupApi.MappingNotAllowedException::class, ScimGroupApi.UnknownGroupException::class])
-  protected open fun setMappingsTx(directoryGroupId: UUID, groupIds: Set<UUID>, changedBy: UUID): DirectoryGroupInfo? {
+    ScimGroupApi.MappingNotAllowedException::class, ScimGroupApi.UnknownGroupException::class,
+    ScimGroupApi.MappingsChangedException::class])
+  protected open fun setMappingsTx(
+    directoryGroupId: UUID, groupIds: Set<UUID>, changedBy: UUID, expectedVersion: Long?
+  ): DirectoryGroupInfo? {
     val directoryGroup = lockGroup(directoryGroupId) ?: return null
+    // checked holding the group's lock, which every change to its mappings takes
+    if (expectedVersion != null && expectedVersion != directoryGroup.mappingsVersion) {
+      throw ScimGroupApi.MappingsChangedException()
+    }
     val orgId = directoryGroup.organization.id
 
     val groups = if (groupIds.isEmpty()) listOf() else
@@ -258,6 +266,7 @@ open class ScimGroupSqlApi @Inject constructor(
     added.forEach { DbScimGroupMapping(organization, directoryGroup, it, changedBy).save() }
 
     if (removed.isNotEmpty() || added.isNotEmpty()) {
+      mappingsChanged(directoryGroup)
       log.info("scim: {} mapped directory group {} ({}) to groups {} (added {}, removed {})", changedBy,
         directoryGroupId, directoryGroup.displayName, groupIds, added.map { it.id }, removed.map { it.group.id })
       ScimMembership.recompute(memberIds(directoryGroupId), conversions.organizationId(), internalGroups)
@@ -274,9 +283,10 @@ open class ScimGroupSqlApi @Inject constructor(
     ScimGroupApi.VersionMismatchException::class, ScimGroupApi.UnknownMemberException::class,
     ScimGroupApi.MappingNotAllowedException::class, ScimGroupApi.UnknownGroupException::class])
   protected open fun removeMappingTx(directoryGroupId: UUID, groupId: UUID, changedBy: UUID): Boolean {
-    lockGroup(directoryGroupId) ?: return false
+    val directoryGroup = lockGroup(directoryGroupId) ?: return false
     val deleted = QDbScimGroupMapping().directoryGroup.id.eq(directoryGroupId).group.id.eq(groupId).delete()
     if (deleted == 0) return false
+    mappingsChanged(directoryGroup)
     log.info("scim: {} removed the mapping from directory group {} to group {}", changedBy, directoryGroupId, groupId)
     ScimMembership.recompute(memberIds(directoryGroupId), conversions.organizationId(), internalGroups)
     return true
@@ -287,6 +297,15 @@ open class ScimGroupSqlApi @Inject constructor(
   /** held while an externalId is checked and taken, so two groups can't take the same one at once */
   private fun lockOrganisation() {
     QDbOrganization().id.eq(conversions.organizationId()).forUpdate().findOne()
+  }
+
+  /**
+   * counts a change to [group]'s mappings, which its lock is held for. Only this column is written, so the group's own
+   * version, which the identity provider's If-Match names, stays as it is
+   */
+  private fun mappingsChanged(group: DbDirectoryGroup) {
+    group.mappingsVersion += 1
+    QDbDirectoryGroup().id.eq(group.id).asUpdate().set("mappingsVersion", group.mappingsVersion).update()
   }
 
   private fun lockGroup(id: UUID): DbDirectoryGroup? =
@@ -402,7 +421,8 @@ open class ScimGroupSqlApi @Inject constructor(
         QDbDirectoryGroupMember().directoryGroup.id.eq(g.id).findCount(),
         (mappings[g.id] ?: listOf()).map {
           MappedGroup(it.group.id, it.group.name, it.group.owningPortfolio?.id, it.group.owningPortfolio?.name)
-        }.sortedWith(compareBy({ it.portfolioName ?: "" }, { it.groupName }))
+        }.sortedWith(compareBy({ it.portfolioName ?: "" }, { it.groupName })),
+        g.mappingsVersion
       )
     }
   }

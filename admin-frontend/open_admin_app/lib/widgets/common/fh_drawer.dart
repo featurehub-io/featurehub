@@ -223,6 +223,13 @@ class _SiteAdminOptionsWidget extends StatelessWidget {
                   iconData: Icons.vpn_key_outlined,
                   path: '/organization-access-tokens',
                   params: {}),
+            if (client.identityProviders.scimSupported)
+              FHMenuItem(
+                  name: l10n.scimMenu,
+                  permissionType: PermissionType.superadmin,
+                  iconData: Icons.sync_alt,
+                  path: '/scim',
+                  params: {}),
             if (client.identityProviders.systemConfigEnabled)
               FHMenuItem(
                   name: l10n.systemConfig,
