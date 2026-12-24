@@ -380,7 +380,7 @@ class FeatureAuditingSpec extends Base2Spec {
       withHistory << [true, false]
   }
 
-  def "a test sdk update never creates a missing boolean value"() {
+  def "a test sdk update makes a missing boolean value as it would have started, then changes it"() {
     given: "a boolean feature whose value in this environment is missing"
       def feature = applicationSqlApi.createApplicationLevelFeature(app.id,
         new CreateFeature().name("TSDK-NO-BOOL").description("x").key("TSDK-NO-BOOL").valueType(FeatureValueType.BOOLEAN),
@@ -394,8 +394,30 @@ class FeatureAuditingSpec extends Base2Spec {
       testSdkApi.updateFeatureFromTestSdk(sa.apiKeyServerSide, env.id, feature.key, true, true, { type ->
         new FeatureValue().locked(false).value(true)
       })
+    then: "made locked and false, then unlocked and set by the update, so it has two history entries"
+      def made = db.find(DbFeatureValue).where().eq("environment.id", env.id).eq("feature.key", feature.key).findOne()
+      made.defaultValue == 'true'
+      !made.locked
+      db.find(DbFeatureValueVersion).where().eq("id.id", made.id).findList()*.locked == [true, false]
+  }
+
+  def "a test sdk update can't set a missing boolean value without the role to unlock it, as it starts locked"() {
+    given: "a boolean feature whose value in this environment is missing"
+      def feature = applicationSqlApi.createApplicationLevelFeature(app.id,
+        new CreateFeature().name("TSDK-NO-BOOL2").description("x").key("TSDK-NO-BOOL2").valueType(FeatureValueType.BOOLEAN),
+        superPerson, Opts.empty())
+      def fvId = db.find(DbFeatureValue).where().eq("environment.id", env.id).eq("feature.key", feature.key).findOne().id
+      db.find(DbFeatureValueVersion).where().eq("id.id", fvId).delete()
+      db.find(DbFeatureValue, fvId).delete()
+      db.currentTransaction()?.commit()
+      def sa = serviceAccount("kornaphat", [RoleType.READ, RoleType.CHANGE_VALUE])
+    when:
+      testSdkApi.updateFeatureFromTestSdk(sa.apiKeyServerSide, env.id, feature.key, true, false, { type ->
+        new FeatureValue().value(true)
+      })
     then:
-      noExceptionThrown()
-      db.find(DbFeatureValue).where().eq("environment.id", env.id).eq("feature.key", feature.key).findCount() == 0
+      def made = db.find(DbFeatureValue).where().eq("environment.id", env.id).eq("feature.key", feature.key).findOne()
+      made.defaultValue == 'false'
+      made.locked
   }
 }
