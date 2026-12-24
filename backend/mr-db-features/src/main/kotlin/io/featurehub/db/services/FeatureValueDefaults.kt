@@ -4,6 +4,7 @@ import io.featurehub.db.model.DbApplicationFeature
 import io.featurehub.db.model.DbEnvironment
 import io.featurehub.db.model.DbEnvironmentLabel
 import io.featurehub.db.model.DbFeatureValue
+import io.featurehub.db.model.DbFeatureValueVersion
 import io.featurehub.db.model.DbPerson
 import io.featurehub.mr.model.FeatureValueType
 
@@ -44,6 +45,15 @@ object FeatureValueDefaults {
     return (asMade || backfilled) && value.rolloutStrategies.isEmpty() && value.sharedRolloutStrategies.isEmpty() &&
       value.sharedPortfolioRolloutStrategies.isEmpty()
   }
+
+  /**
+   * Whether [entry], one of [value]'s history, holds what [value] does now. Strategies are not compared, so this is only
+   * for a value with none ([isAsItStarted]): any [entry] has is a change.
+   */
+  fun isUnchanged(value: DbFeatureValue, entry: DbFeatureValueVersion): Boolean =
+    entry.defaultValue == value.defaultValue && entry.isLocked == value.isLocked && entry.isRetired == value.retired &&
+      entry.rolloutStrategies.isEmpty() && entry.sharedRolloutStrategies.isEmpty() &&
+      entry.sharedPortfolioRolloutStrategies.isEmpty()
 
   private fun startsLocked(boolean: Boolean, labels: Collection<DbEnvironmentLabel>): Boolean =
     stricter(labels.mapNotNull(DbEnvironmentLabel::getLockDefault)) ?: boolean

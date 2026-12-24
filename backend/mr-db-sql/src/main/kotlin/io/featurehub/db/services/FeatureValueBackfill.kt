@@ -1,5 +1,6 @@
 package io.featurehub.db.services
 
+import io.ebean.DuplicateKeyException
 import io.ebean.annotation.Transactional
 import io.ebean.annotation.TxType
 import io.featurehub.dacha.model.PublishAction
@@ -60,11 +61,19 @@ open class FeatureValueBackfill @Inject constructor(
       .findList()
       .map { it.id to it.parentApplication.portfolio.organization.id }
 
-    environmentsAndOrganisations.forEach { (envId, orgId) ->
+    if (environmentsAndOrganisations.isNotEmpty()) {
+      log.info("making the missing feature values of {} environments", environmentsAndOrganisations.size)
+    }
+
+    environmentsAndOrganisations.forEachIndexed { index, (envId, orgId) ->
       // one environment that can't be done mustn't stop the rest, nor the after-migration jobs after this one: it is
       // left as it was, and the run on a later start makes its values
       val count = try {
         inOrganisation(orgId) { backfillEnvironment(envId, blame) }
+      } catch (e: DuplicateKeyException) {
+        // someone set one of its values as they were being made. What is still missing is made on the next start
+        log.info("a feature value of environment {} was set while its missing ones were being made", envId)
+        0
       } catch (e: Exception) {
         log.error("could not make the missing feature values of environment {}: it is left as it was", envId, e)
         failed++
@@ -73,6 +82,10 @@ open class FeatureValueBackfill @Inject constructor(
       if (count > 0) {
         made += count
         environments++
+      }
+      // the server is waiting for this, so show that it is getting on with it
+      if ((index + 1) % PROGRESS_EVERY == 0) {
+        log.info("{} of {} environments done, with {} feature values made", index + 1, environmentsAndOrganisations.size, made)
       }
     }
 
@@ -91,7 +104,8 @@ open class FeatureValueBackfill @Inject constructor(
 
   @Transactional(type = TxType.REQUIRES_NEW)
   open fun backfillEnvironment(envId: UUID, blame: MutableMap<UUID, DbPerson?>): Int {
-    val env = QDbEnvironment().id.eq(envId).whenArchived.isNull.findOne() ?: return 0
+    // locked, so of servers starting together one makes its values, and the others wait and then find none missing
+    val env = QDbEnvironment().id.eq(envId).whenArchived.isNull.forUpdate().findOne() ?: return 0
 
     val withValues = QDbFeatureValue().select(QDbFeatureValue.Alias.feature.id)
       .environment.id.eq(envId).findList().map { it.feature.id }.toSet()
@@ -123,5 +137,9 @@ open class FeatureValueBackfill @Inject constructor(
     }
 
     return missing.size
+  }
+
+  companion object {
+    private const val PROGRESS_EVERY = 100
   }
 }

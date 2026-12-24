@@ -416,34 +416,40 @@ class EnvironmentSqlApi @Inject constructor(
       EnvironmentLabels.Change.NONE
     }
 
-    val createdEnvironment = update(newEnv, labelChange)
-    createFeatureValuesForThisEnvironment(createdEnvironment, dbPerson)
-    return convertUtils.toEnvironment(createdEnvironment, Opts.empty())
+    saveNewEnvironment(newEnv, labelChange)
+    try {
+      createFeatureValuesForThisEnvironment(newEnv, dbPerson)
+    } finally {
+      // once, with all of its values: a message for each feature would be thousands in a large application. It is
+      // saved whether or not they could be made, so it is published either way
+      cacheSource.updateEnvironment(newEnv, PublishAction.UPDATE)
+    }
+    return convertUtils.toEnvironment(newEnv, Opts.empty())
   }
 
   /**
    * Every feature of the application, whatever its type, starts with a value in a new environment. Each gets a history
-   * entry, but no webhook.
+   * entry, but no webhook. They are published with the environment, by the caller.
    */
+  @Transactional(type = TxType.REQUIRES_NEW)
   private fun createFeatureValuesForThisEnvironment(
     createdEnvironment: DbEnvironment,
     whoCreated: DbPerson
-  ) {
-
-    for (nf in saveAllFeatures(createdEnvironment, whoCreated)) {
-      cacheSource.publishFeatureChange(nf)
-    }
-  }
-
-  @Transactional(type = TxType.REQUIRES_NEW)
-  private fun saveAllFeatures(createdEnvironment: DbEnvironment,
-                              whoCreated: DbPerson): List<DbFeatureValue> =
+  ): List<DbFeatureValue> =
     internalFeatureApi.createMissingFeatureValues(
       QDbApplicationFeature().whenArchived.isNull.parentApplication.eq(createdEnvironment.parentApplication).findList(),
       createdEnvironment, whoCreated)
 
   private fun promotionSortedEnvironments(environments: List<DbEnvironment>?) {
     EnvironmentUtils.sortEnvironments(environments)
+  }
+
+  // committed before its values are made, so a feature created meanwhile sees it, and is given a value in it
+  @Transactional(type = TxType.REQUIRES_NEW)
+  @Throws(EnvironmentLabelApi.LabelNotInPortfolioException::class)
+  private fun saveNewEnvironment(env: DbEnvironment, labelChange: EnvironmentLabels.Change) {
+    EnvironmentLabels.lockLabels(env, labelChange)
+    env.save()
   }
 
   @Transactional(type = TxType.REQUIRES_NEW)
