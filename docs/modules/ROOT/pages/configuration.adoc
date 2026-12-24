@@ -40,9 +40,10 @@ default to `REPEATABLE READ`, but that doesn't apply to FeatureHub's connections
 setting.
 
 Do not change it. Some changes take a lock and then check what other changes have committed (for example, the
-SCIM settings that decide whether a person or group may be changed by hand). Under `REPEATABLE READ` on MySQL or MariaDB,
-that check reads the snapshot the transaction started with, not what was committed while it waited for the
-lock. Two changes made at the same moment could then both pass a check that only one of them should.
+SCIM settings that decide which groups a directory group may be mapped to). Under `REPEATABLE READ`, a transaction keeps
+reading the snapshot taken by its first read, on PostgreSQL as well as on MySQL and MariaDB. The check could then miss
+what was committed while it waited for the lock, and two changes made at the same moment could both pass a check that
+only one of them should.
 
 If your configuration sets the isolation level, set it back to read committed:
 

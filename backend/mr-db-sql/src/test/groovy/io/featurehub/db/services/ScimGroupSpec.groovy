@@ -2,6 +2,7 @@ package io.featurehub.db.services
 
 import io.featurehub.db.api.ScimGroupPatch
 import groovy.transform.CompileStatic
+import io.ebean.test.LoggedSql
 import io.featurehub.db.api.GroupApi
 import io.featurehub.db.api.Opts
 import io.featurehub.db.api.ScimAttribute
@@ -34,6 +35,7 @@ import io.featurehub.mr.model.UpdateGroup
 import io.featurehub.mr.model.UpdatePerson
 import io.featurehub.mr.model.UpdatedSystemConfig
 import io.featurehub.systemcfg.ScimConfig
+import spock.lang.Unroll
 
 class ScimGroupSpec extends Base2Spec {
   ScimTokenSqlApi tokens
@@ -684,6 +686,91 @@ class ScimGroupSpec extends Base2Spec {
       added.waited
       inGroup(kwong, bakers.id)
       manual(kwong, bakers.id)
+  }
+
+  /** the SQL [change] sends, in order */
+  static List<String> sqlOf(Closure change) {
+    List<String> sql = []
+    LoggedSql.start()
+    try {
+      change()
+    } finally {
+      sql.addAll(LoggedSql.stop())
+    }
+    return sql
+  }
+
+  static int organisationLock(List<String> sql) {
+    return sql.findIndexOf { it.contains('from fh_organization ') && it.contains('for update') }
+  }
+
+  // H2 doesn't lock the rows a foreign key names, so it can't show these deadlocks: the order of the SQL is checked
+  @Unroll
+  def "making #what locks the organisation before the insert locks whoever makes it"() {
+    given: "a change to an existing setting, which locks whoever makes it, comes before one to a new setting"
+      removeSetting(org.id, ScimConfig.cfg_seat_cap)
+      def version = switchVersion(org.id, ScimConfig.cfg_allow_superuser)
+      def changes = [
+        'fh_portfolio': { portfolioSqlApi.createPortfolio(new CreatePortfolio().name("always wonder ${ranName()}"), Opts.empty(), superuser) },
+        'fh_group'    : { groupSqlApi.createGroup(portfolio.id, new CreateGroup().name("isaan ${ranName()}"), superPerson) },
+        'fh_sysconfig': { configApi().updateConfigs([
+          new UpdatedSystemConfig().key(ScimConfig.cfg_allow_superuser).value(true).version(version),
+          new UpdatedSystemConfig().key(ScimConfig.cfg_seat_cap).value(88).version(-1L)], superuser, false) }
+      ]
+    when:
+      def sql = sqlOf(changes[table])
+      def write = sql.findIndexOf { it.contains("insert into ${table} ") || it.contains("update ${table} ") }
+    then:
+      write > 0
+      organisationLock(sql) >= 0
+      organisationLock(sql) < write
+    where:
+      what                        | table
+      'a portfolio'               | 'fh_portfolio'
+      'a group'                   | 'fh_group'
+      'a change to the settings'  | 'fh_sysconfig'
+  }
+
+  def "resetting someone's password locks them and the admin in id order, before changing them"() {
+    given:
+      def ling = person('ling')
+      def orm = person('orm')
+      def auth = new AuthenticationSqlApi(convertUtils)
+    when: "each resets the other's, so in one of the two the admin comes first"
+      def both = [[ling, orm], [orm, ling]].collect { pair ->
+        sqlOf { auth.resetPassword(pair[0], 'keep silent', pair[1], false) }
+      }
+    then:
+      both.every { sql ->
+        def locks = sql.findIndexValues { it.contains('from fh_person ') && it.contains('for update') }
+        def update = sql.findIndexOf { it.contains('update fh_person ') }
+        assert locks.size() == 2
+        assert [ling, orm].sort().withIndex().every { id, pos -> sql[locks[pos] as int].contains(id.toString()) }
+        assert update > locks[1]
+        true
+      }
+  }
+
+  def "someone whose directory group stops them being a superuser as a portfolio's admin group is made isn't left in it"() {
+    given: "a directory group makes orm a superuser, and there is a new portfolio with no admin group"
+      setSwitches(true, false)
+      def orm = person('orm')
+      def directory = groups.create('omu superusers', null, [orm] as Set)
+      groups.setMappings(directory.id, [superuserGroup.id] as Set, superuser, null)
+      def later = portfolioSqlApi.createPortfolio(new CreatePortfolio().name("always wonder ${ranName()}"), Opts.empty(), superuser)
+      assert adminGroupOf(later.id) == null
+      db.currentTransaction()?.commitAndContinue()
+    when: "they leave the directory group here, while the admin group is made"
+      groups.patch(directory.id, 'omu superusers', null, new ScimMemberChanges([] as Set, [] as Set, [] as Set), null)
+      def made = raceWith { groupSqlApi.createGroup(later.id, new CreateGroup().name('always wonder admins').admin(true), superPerson) }
+    then: "it waited to see whether they still are one"
+      made.error == null
+      made.waited
+      !inGroup(orm, superuserGroup.id)
+      !inGroup(orm, adminGroupOf(later.id).id)
+      inGroup(superuser, adminGroupOf(later.id).id)
+    cleanup:
+      forget(orm)
   }
 
   def "a change that is only slow, and takes none of this transaction's locks, isn't counted as waiting for them"() {

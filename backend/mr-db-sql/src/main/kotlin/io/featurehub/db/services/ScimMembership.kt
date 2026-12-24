@@ -62,6 +62,12 @@ object ScimMembership {
   @JvmStatic
   fun lockForHandChange(personIds: Collection<UUID>, organisationId: UUID?) {
     if (personIds.isEmpty() || organisationId == null) return
+    lockPeople(personIds)
+  }
+
+  /** locks each person, in id order, as everything that locks more than one of them does */
+  @JvmStatic
+  fun lockPeople(personIds: Collection<UUID>) {
     personIds.toSortedSet().forEach { QDbPerson().select(QDbPerson.Alias.id).id.eq(it).forUpdate().findOne() }
   }
 
