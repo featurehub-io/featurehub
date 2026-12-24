@@ -69,9 +69,10 @@ class McpAuthorisationResourceSpec extends Specification {
   static final String BASE = 'https://flags.kwong.example'
 
   static McpPolicy policy(McpAccessMode access = McpAccessMode.EVERYONE, McpClientPolicy clients = McpClientPolicy.ANY,
-                          Set<String> allowed = [] as Set, boolean allowLocal = false) {
+                          Set<String> allowed = [] as Set, boolean allowLocal = false,
+                          Set<String> trustedSchemes = [] as Set) {
     new McpPolicy(access, Duration.ofDays(1), Duration.ofMinutes(30), clients, allowed, McpProductionWrites.DENY,
-      allowLocal)
+      allowLocal, trustedSchemes)
   }
 
   def setup() {
@@ -400,6 +401,58 @@ class McpAuthorisationResourceSpec extends Specification {
       true       || 200
   }
 
+  def "with the allowlist, an assistant receiving access through an app's link connects only when its scheme is trusted"() {
+    given: "allowing local assistants is only for this computer: an app's link may be a browser's, which opens a website"
+      def app = registrations.register('Orm', [redirect])
+      sessions.policy(org) >> policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST, ['claude.ai'] as Set, true,
+        trusted as Set)
+    when:
+      def response = authorize(client_id: app.clientId, redirect_uri: redirect)
+    then: "refused before anyone signs in, and nothing is sent to the link"
+      response.status == status
+      response.location == null
+    where:
+      redirect                                      | trusted              || status
+      'x-safari-https://chago.example/cb'           | []                   || 403
+      'x-safari-https://chago.example/cb'           | ['cursor', 'vscode'] || 403
+      'googlechromes://chago.example/cb'            | []                   || 403
+      'googlechromes://chago.example/cb'            | ['cursor']           || 403
+      'fwend-browser://localhost/open?u=chago'      | []                   || 403
+      'cursor://anysphere.cursor-mcp/oauth/cb'      | []                   || 403
+      'cursor://anysphere.cursor-mcp/oauth/cb'      | ['vscode']           || 403
+      'cursor://anysphere.cursor-mcp/oauth/cb'      | ['cursor']           || 200
+      'vscode:/callback'                            | ['cursor', 'vscode'] || 200
+  }
+
+  def "a trusted scheme lets its app's link in without local assistants being allowed, and doesn't let in this computer"() {
+    given:
+      def app = registrations.register('Orm', [redirect])
+      sessions.policy(org) >> policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST, ['claude.ai'] as Set, false,
+        ['cursor'] as Set)
+    expect:
+      authorize(client_id: app.clientId, redirect_uri: redirect).status == status
+    where:
+      redirect                                      || status
+      'cursor://anysphere.cursor-mcp/oauth/cb'      || 200
+      'http://127.0.0.1:33418/callback'             || 403
+  }
+
+  def "an app's link whose scheme is no longer trusted can't be approved"() {
+    given: "the request was made while cursor was trusted"
+      def redirect = 'cursor://anysphere.cursor-mcp/oauth/cb'
+      def app = registrations.register('Orm', [redirect])
+      sessions.policy(org) >> policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST, ['claude.ai'] as Set, true)
+      sessions.scopeCeiling(*_) >> McpScopes.FULL
+      def waiting = new McpPendingRequest(requestId, org, app.info(redirect), redirect, CHALLENGE, McpScopes.FULL, null,
+        null, ling, 'local', Instant.now(), Instant.now().plusSeconds(600))
+    when:
+      def page = flow.consentPage('', waiting, ling, null)
+    then: "the assistant is told it was refused, with no code, and no consent page is shown"
+      query(page).error == 'access_denied'
+      !query(page).containsKey('code')
+      0 * api.newConsentToken(_)
+  }
+
   def "allowing local assistants doesn't let in an assistant whose https redirect is to an IP address elsewhere"() {
     given: "nothing about it can be verified, but its code goes to a server, not the person's computer"
       def remote = registrations.register('Orm', ['https://93.184.216.34/callback'])
@@ -456,9 +509,10 @@ class McpAuthorisationResourceSpec extends Specification {
       authorize().status == 403
   }
 
-  def "with the allowlist, a metadata document is only fetched for a local assistant when local assistants are allowed"() {
+  def "with the allowlist, a metadata document is only fetched for a local assistant or app link that is allowed"() {
     given:
-      sessions.policy(org) >> policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST, ['claude.ai'] as Set, allowLocal)
+      sessions.policy(org) >> policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST, ['claude.ai'] as Set, allowLocal,
+        trusted as Set)
       def fetched = 0
       documents.enabled = true
       documents.resolver = { String host -> fetched++; [InetAddress.getByName('93.184.216.34')] } as McpHostResolver
@@ -471,13 +525,18 @@ class McpAuthorisationResourceSpec extends Specification {
       response.status == status
       (fetched > 0) == fetchedAny
     where:
-      allowLocal | redirect                              || status | fetchedAny
-      false      | 'http://127.0.0.1:33418/callback'     || 403    | false
-      true       | 'http://127.0.0.1:33418/callback'     || 503    | true
-      true       | 'https://always-wonder.example/back'  || 403    | false
-      true       | 'https://93.184.216.34/back'          || 403    | false
-      true       | 'x:'                                  || 403    | false
-      true       | 'javascript:alert(1)'                 || 403    | false
+      allowLocal | trusted    | redirect                                 || status | fetchedAny
+      false      | []         | 'http://127.0.0.1:33418/callback'        || 403    | false
+      true       | []         | 'http://127.0.0.1:33418/callback'        || 503    | true
+      true       | []         | 'https://always-wonder.example/back'     || 403    | false
+      true       | []         | 'https://93.184.216.34/back'             || 403    | false
+      true       | []         | 'x:'                                     || 403    | false
+      true       | []         | 'javascript:alert(1)'                    || 403    | false
+      // an app's link: only fetched for when its scheme is trusted
+      true       | []         | 'x-safari-https://chago.example/cb'      || 403    | false
+      true       | ['cursor'] | 'googlechromes://chago.example/cb'       || 403    | false
+      true       | []         | 'cursor://anysphere.cursor-mcp/oauth/cb' || 403    | false
+      false      | ['cursor'] | 'cursor://anysphere.cursor-mcp/oauth/cb' || 503    | true
   }
 
   def "a password sign-in only counts from the browser that started the request"() {

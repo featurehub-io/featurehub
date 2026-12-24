@@ -95,7 +95,7 @@ Name ids for what the control is in FeatureHub's terms, not where it sits, so th
   System Config section for AI assistants `mcp-access`, `mcp-client-policy`, `mcp-allowed-clients`,
   `mcp-production-writes`, `mcp-settings-save`, then `mcp-group-add-choice`, `mcp-group-add-scope`, `mcp-group-add`,
   `mcp-group-scope-{group id}`, `mcp-group-remove-{group id}`, `mcp-groups-save`, `mcp-groups-save-failed`,
-  `mcp-allow-local-assistants`
+  `mcp-allow-local-assistants`, `mcp-trusted-app-schemes`
 * `notifications-bell`, and in the list it opens `notification-{id}` (the message), `notification-view-{id}`,
   `notification-dismiss-{id}`, or `notifications-empty`; `notification-banner` on a token page
 * on the User provisioning page: `scim-enabled`, `scim-seat-cap`, `scim-allow-superuser`,

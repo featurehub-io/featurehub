@@ -2654,7 +2654,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mcpAllowLocalAssistantsHelp =>
-      'Desktop and editor assistants, such as Claude Code, Cursor or VS Code. FeatureHub can\'t confirm which app these are, so they can\'t be listed one by one.';
+      'Desktop and editor assistants that receive access at localhost or a loopback address, such as Claude Code. FeatureHub can\'t confirm which program these are, so they can\'t be listed one by one. App links are trusted below.';
+
+  @override
+  String get mcpTrustedAppSchemes => 'Trusted app links';
+
+  @override
+  String get mcpTrustedAppSchemesHelp =>
+      'One per line: the scheme of an app link that may receive access, such as cursor. FeatureHub can\'t confirm which app opens a link, and a browser\'s own links (such as x-safari-https or googlechromes) pass access on to a website, so only list apps you trust.';
+
+  @override
+  String get mcpTrustedAppSchemesInvalid =>
+      'Each line must be an app link\'s scheme alone, such as cursor: not http or https';
 
   @override
   String get mcpProductionWrites => 'Changes in production environments';

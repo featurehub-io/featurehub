@@ -1,6 +1,11 @@
 package io.featurehub.mr.mcp.oauth
 
+import io.featurehub.db.api.McpAccessMode
 import io.featurehub.db.api.McpAuthorisationApi
+import io.featurehub.db.api.McpClientInfo
+import io.featurehub.db.api.McpClientPolicy
+import io.featurehub.db.api.McpPolicy
+import io.featurehub.db.api.McpProductionWrites
 import io.featurehub.db.api.McpSigningKey
 import io.featurehub.jersey.config.CacheJsonMapper
 import spock.lang.Specification
@@ -60,7 +65,7 @@ class McpClientsSpec extends Specification {
       ['cursor://anysphere/cb']               | 'cursor://anysphere/cb'                  || true
   }
 
-  def "a local redirect is one to the person's own computer: loopback, localhost or an app, not https to an IP address"() {
+  def "a local redirect is one to the person's own computer: loopback or localhost, not an app's link or https to an IP address"() {
     expect:
       McpRedirects.INSTANCE.isLocal(redirect) == local
       new McpClient('fhc_x', 'Orm', [redirect], false).info(redirect).local == local
@@ -72,8 +77,12 @@ class McpClientsSpec extends Specification {
       'https://localhost:4000/cb'                 || true
       'https://kwong.localhost/cb'                || true
       'https://127.0.0.1/cb'                      || true
-      'cursor://anysphere.cursor-mcp/oauth/cb'    || true
-      'vscode:/callback'                          || true
+      // an app's link opens whatever app claims its scheme, which may be a browser that sends it on to a website
+      'cursor://anysphere.cursor-mcp/oauth/cb'    || false
+      'vscode:/callback'                          || false
+      'x-safari-https://chago.example/cb'         || false
+      'googlechromes://chago.example/cb'          || false
+      'fwend-browser://localhost/cb'              || false
       // nothing verified, but somewhere else: a server anyone could run
       'https://93.184.216.34/cb'                  || false
       'https://0x5db8d822/cb'                     || false
@@ -81,6 +90,60 @@ class McpClientsSpec extends Specification {
       'https://10.0.0.5/cb'                       || false
       // verified, so not local either
       'https://claude.ai/api/mcp/auth_callback'   || false
+  }
+
+  def "a client that receives access through an app's link is known by that link's scheme, which is kept with it"() {
+    when:
+      def info = new McpClient('fhc_x', 'Orm', [redirect], false).info(redirect)
+    then:
+      info.appScheme == scheme
+      info.redirectHost == host
+    and: "the scheme is read back from what a session keeps"
+      new McpClientInfo('fhc_x', 'Orm', null, host, false).appScheme == scheme
+    where:
+      redirect                                    || scheme           | host
+      'cursor://anysphere.cursor-mcp/oauth/cb'    || 'cursor'         | 'cursor://anysphere.cursor-mcp'
+      'VSCode:/callback'                          || 'vscode'         | 'vscode:'
+      'x-safari-https://chago.example/cb'         || 'x-safari-https' | 'x-safari-https://chago.example'
+      'googlechromes://chago.example/cb'          || 'googlechromes'  | 'googlechromes://chago.example'
+      'cursor://10.0.0.5/cb'                      || 'cursor'         | 'cursor://10.0.0.5'
+      'http://127.0.0.1:4000/cb'                  || null             | '127.0.0.1'
+      'https://[::1]/cb'                          || null             | '[::1]'
+      'https://claude.ai/cb'                      || null             | 'claude.ai'
+  }
+
+  def "with the allowlist, an app's link connects only when superusers trust its scheme; allowing local assistants is only for this computer"() {
+    given:
+      def info = new McpClient('fhc_x', 'Orm', [redirect], false).info(redirect)
+      def policy = new McpPolicy(McpAccessMode.EVERYONE, Duration.ofDays(1), Duration.ofMinutes(30),
+        McpClientPolicy.ALLOWLIST, ['claude.ai'] as Set, McpProductionWrites.DENY, allowLocal, trusted as Set)
+    expect:
+      policy.allowsClient(info) == allowed
+    and: "with ANY, every one of them may connect"
+      new McpPolicy(McpAccessMode.EVERYONE, Duration.ofDays(1), Duration.ofMinutes(30), McpClientPolicy.ANY,
+        [] as Set, McpProductionWrites.DENY).allowsClient(info)
+    where:
+      redirect                                    | allowLocal | trusted              || allowed
+      // a browser's scheme, which opens a website
+      'x-safari-https://chago.example/cb'         | true       | []                   || false
+      'x-safari-https://chago.example/cb'         | true       | ['cursor']           || false
+      'googlechromes://chago.example/cb'          | true       | ['cursor', 'vscode'] || false
+      // a scheme nobody has heard of
+      'fwend-browser://localhost/cb'              | true       | []                   || false
+      'fwend-browser://localhost/cb'              | true       | ['fwend']            || false
+      // an editor's scheme: only once it is trusted
+      'cursor://anysphere.cursor-mcp/oauth/cb'    | true       | []                   || false
+      'cursor://anysphere.cursor-mcp/oauth/cb'    | false      | ['cursor']           || true
+      'Cursor://anysphere.cursor-mcp/oauth/cb'    | false      | ['cursor']           || true
+      'cursor://10.0.0.5/cb'                      | false      | ['cursor']           || true
+      'vscode:/callback'                          | false      | ['vscode']           || true
+      'vscode:/callback'                          | true       | ['cursor']           || false
+      // this computer: only with local assistants allowed, whatever schemes are trusted
+      'http://127.0.0.1:4000/cb'                  | true       | []                   || true
+      'https://kwong.localhost/cb'                | true       | []                   || true
+      'http://127.0.0.1:4000/cb'                  | false      | ['cursor']           || false
+      // somewhere else, verified as nothing
+      'https://93.184.216.34/cb'                  | true       | ['cursor']           || false
   }
 
   def "only http or https to this computer is certainly on it; an app's link is what its app opens, whatever its host"() {
@@ -115,7 +178,7 @@ class McpClientsSpec extends Specification {
       false       | 'https://claude.ai/api/mcp/auth_callback'    || 'claude.ai' | 'claude.ai'             | true
       true        | 'https://claude.ai/api/mcp/auth_callback'    || 'fhc_x'     | 'claude.ai'             | true
       false       | 'http://127.0.0.1:4000/cb'                   || null        | '127.0.0.1'             | false
-      true        | 'cursor://anysphere.cursor-mcp/oauth/cb'     || null        | 'anysphere.cursor-mcp'  | false
+      true        | 'cursor://anysphere.cursor-mcp/oauth/cb'     || null        | 'cursor://anysphere.cursor-mcp' | false
       // https, but to whatever is listening on someone's machine or network
       false       | 'https://localhost:4000/cb'                  || null        | 'localhost'             | false
       true        | 'https://kwong.localhost/cb'                 || null        | 'kwong.localhost'       | false

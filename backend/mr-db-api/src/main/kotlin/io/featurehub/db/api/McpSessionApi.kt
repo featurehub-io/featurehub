@@ -76,20 +76,28 @@ data class McpPolicy @JvmOverloads constructor(
   val allowedClients: Set<String>,
   val productionWrites: McpProductionWrites,
   /**
-   * With the allowlist, whether assistants on the person's own computer (a loopback or app redirect, such as desktop
-   * and editor assistants) may also connect. Which program they are can't be verified, so they can't be listed by name
-   * (System Config `mcp.allow-local-assistants`)
+   * With the allowlist, whether assistants on the person's own computer that receive access at a loopback address or
+   * localhost (such as desktop and editor assistants) may also connect. Which program they are can't be verified, so
+   * they can't be listed by name. Not an app's link: see [trustedAppSchemes] (System Config `mcp.allow-local-assistants`)
    */
   val allowLocalAssistants: Boolean = false,
+  /**
+   * With the allowlist, the app-link schemes (such as `cursor`, lowercase and without the colon) whose links may
+   * receive access. Nothing shows which app opens a link, and a browser's (`x-safari-https:`) opens a website, so an
+   * app's link is only let in when a superuser has listed its scheme (System Config `mcp.trusted-app-schemes`)
+   */
+  val trustedAppSchemes: Set<String> = setOf(),
 ) {
   /**
-   * Whether [client] may be used: one verified as an allowed identifier, or with local assistants allowed, one that
-   * receives access on the person's own computer. One that was verified as nothing and receives access elsewhere (https
-   * to an IP address) may only connect with [McpClientPolicy.ANY].
+   * Whether [client] may be used: one verified as an allowed identifier; one receiving access through an app's link
+   * whose scheme is trusted; or with local assistants allowed, one that receives access at a loopback address or
+   * localhost. One that was verified as nothing and receives access elsewhere (https to an IP address) may only connect
+   * with [McpClientPolicy.ANY].
    */
   fun allowsClient(client: McpClientInfo): Boolean =
     clientPolicy == McpClientPolicy.ANY || when {
       client.clientIdentifier != null -> client.clientIdentifier in allowedClients
+      client.appScheme != null -> client.appScheme in trustedAppSchemes
       else -> allowLocalAssistants && client.local
     }
 
@@ -114,30 +122,41 @@ data class McpClientInfo(
   val clientName: String,
   /** what was verified: its https metadata URL, or the https host all its redirect URIs are on. Null for nothing */
   val clientIdentifier: String?,
-  /** where the authorization code went */
+  /**
+   * where the authorization code went: the https or http host, or for an app's link, the link as far as its host
+   * (`cursor://anysphere.cursor-mcp`, or `vscode:` with none), so its scheme is kept with a session
+   */
   val redirectHost: String,
   /** whether that redirect was https, so only that host could receive the code */
   val redirectVerified: Boolean,
 ) {
   /**
-   * Whether nothing was verified and the client receives access as desktop and editor assistants do: at a loopback
-   * address, localhost, or an app's own scheme, rather than at an IP address that could be anywhere. An app's scheme
-   * may be a browser's, which passes the access on to a website: which are can't be told.
+   * Whether nothing was verified and the client receives access on the person's own computer: at a loopback address or
+   * localhost, as desktop and editor assistants do, rather than at an IP address that could be anywhere. Never an app's
+   * link, which opens whatever app claims its scheme: that may be a browser, which passes the access on to a website.
    */
   val local: Boolean
-    get() = clientIdentifier == null && isLocalHost(redirectHost)
+    get() = clientIdentifier == null && appScheme == null && isLocalHost(redirectHost)
+
+  /** for a client receiving access through an app's link, the link's scheme (`cursor`); null for http and https */
+  val appScheme: String?
+    get() = if (redirectVerified) null else appLinkPattern.find(redirectHost)?.groupValues?.get(1)
 
   companion object {
+    /** schemes a browser runs or shows itself, which no app may claim, so are never a redirect */
+    val REFUSED_SCHEMES = setOf("javascript", "data", "vbscript", "file", "about", "blob", "ws", "wss", "ftp",
+      "mailto", "chrome", "chrome-extension", "view-source")
     private val loopbackAddresses = setOf("127.0.0.1", "[::1]", "::1")
-    // a name, as localhost, *.localhost, an app's scheme or its authority are: an IP address starts with a digit or [
-    private val namePattern = Regex("^[a-z][a-z0-9+.-]*$")
+    // a host never has a colon in it, apart from an IPv6 address, which starts with [ (or a colon, for ::1)
+    private val appLinkPattern = Regex("^([a-z][a-z0-9+.-]*):")
 
     /**
-     * Whether a redirect that can't be verified, to [host] (its host, or its scheme when it has none), is
-     * one a desktop or editor assistant uses. Only the host is kept with a session, so an app's redirect with an IP address as its
-     * authority isn't counted as local either.
+     * Whether a redirect that can't be verified, to [host], is to the person's own computer: a loopback address,
+     * localhost or a name under it. Only the host is kept with a session, so any other IP address isn't counted.
      */
-    fun isLocalHost(host: String): Boolean = host.lowercase().let { it in loopbackAddresses || namePattern.matches(it) }
+    fun isLocalHost(host: String): Boolean = host.lowercase().trimEnd('.').let {
+      it in loopbackAddresses || it == "localhost" || it.endsWith(".localhost")
+    }
   }
 }
 

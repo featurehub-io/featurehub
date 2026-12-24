@@ -2545,7 +2545,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mcpAllowLocalAssistantsHelp =>
-      '桌面和编辑器中的助手，例如 Claude Code、Cursor 或 VS Code。FeatureHub 无法确认它们是哪个应用，因此无法逐一列出。';
+      '在 localhost 或回环地址接收访问权限的桌面和编辑器助手，例如 Claude Code。FeatureHub 无法确认它们是哪个程序，因此无法逐一列出。应用链接在下方单独信任。';
+
+  @override
+  String get mcpTrustedAppSchemes => '受信任的应用链接';
+
+  @override
+  String get mcpTrustedAppSchemesHelp =>
+      '每行一个：可以接收访问权限的应用链接的协议名，例如 cursor。FeatureHub 无法确认哪个应用会打开链接，而浏览器自己的链接（例如 x-safari-https 或 googlechromes）会把访问权限转交给网站，因此只列出你信任的应用。';
+
+  @override
+  String get mcpTrustedAppSchemesInvalid =>
+      '每行只能是应用链接的协议名，例如 cursor，不能是 http 或 https';
 
   @override
   String get mcpProductionWrites => '在生产环境中的修改';

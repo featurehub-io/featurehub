@@ -92,12 +92,13 @@ class McpAuthorisationResource @Inject constructor(
     if (policy.access == McpAccessMode.NONE) {
       return McpPages.error(403, "AI assistants can't connect", "This FeatureHub doesn't allow AI assistants to connect.")
     }
-    // an assistant on the person's own computer can't be verified, so its metadata document doesn't matter to whether
-    // it may connect: only whether local assistants are allowed does
-    // (decided from a redirect URI that is good, so any string that isn't https can't stand in for one)
-    val local = McpRedirects.isLocal(redirectUri)
+    // an assistant receiving access on the person's own computer or through an app's link can't be verified, so its
+    // metadata document doesn't matter to whether it may connect: only whether local assistants are allowed, or its
+    // link's scheme is trusted, does (decided from a redirect URI that is good, so any string that isn't https can't
+    // stand in for one)
+    val unverified = McpRedirects.unverifiedClient(clientId, redirectUri)
     if (documents.isMetadataUrl(clientId) && policy.clientPolicy == McpClientPolicy.ALLOWLIST &&
-      clientId !in policy.allowedClients && !(local && policy.allowLocalAssistants)) {
+      clientId !in policy.allowedClients && !(unverified != null && policy.allowsClient(unverified))) {
       // checked before fetching anything for it
       return McpPages.error(403, "This assistant isn't allowed", "Your organisation only allows certain AI assistants.")
     }

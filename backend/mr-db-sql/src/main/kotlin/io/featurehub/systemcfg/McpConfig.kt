@@ -2,6 +2,7 @@ package io.featurehub.systemcfg
 
 import com.fasterxml.jackson.core.type.TypeReference
 import io.featurehub.db.api.McpAccessMode
+import io.featurehub.db.api.McpClientInfo
 import io.featurehub.db.api.McpClientPolicy
 import io.featurehub.db.api.McpPolicy
 import io.featurehub.db.api.McpProductionWrites
@@ -44,6 +45,7 @@ class McpConfig @Inject constructor(
         cfg_allowed_clients -> allowedClientsProblem(value)
         cfg_allow_local_assistants -> if (value == null || value is Boolean) null
           else "$cfg_allow_local_assistants must be true or false"
+        cfg_trusted_app_schemes -> trustedAppSchemesProblem(value)
         else -> null
       }
       if (problem != null) return problem
@@ -75,6 +77,7 @@ class McpConfig @Inject constructor(
     const val cfg_allowed_clients = "mcp.allowed-clients"
     const val cfg_production_writes = "mcp.production-writes"
     const val cfg_allow_local_assistants = "mcp.allow-local-assistants"
+    const val cfg_trusted_app_schemes = "mcp.trusted-app-schemes"
 
     private val stringListRef = object : TypeReference<List<String>>() {}
 
@@ -140,6 +143,30 @@ class McpConfig @Inject constructor(
       return null
     }
 
+    private val appSchemePattern = Regex("^[a-z][a-z0-9+.-]*$")
+
+    /**
+     * A trusted app-link scheme is the scheme alone, lowercase and without its colon (`cursor`), as a redirect's scheme
+     * is compared lowercased. Never http or https, which aren't app links, nor a scheme no redirect may use.
+     */
+    fun trustedAppSchemeProblem(entry: String): String? = when {
+      entry == "http" || entry == "https" ->
+        "`$entry` isn't an app's link: https sites are listed in $cfg_allowed_clients"
+      !appSchemePattern.matches(entry) ->
+        "`$entry` must be a scheme alone, in lowercase and without its colon, such as cursor"
+      entry in McpClientInfo.REFUSED_SCHEMES -> "`$entry:` can never be an app's link"
+      else -> null
+    }
+
+    private fun trustedAppSchemesProblem(value: Any?): String? {
+      if (value == null) return null
+      if (value !is List<*> || value.any { it !is String }) return "$cfg_trusted_app_schemes must be a list"
+      for (entry in value) {
+        trustedAppSchemeProblem(entry as String)?.let { return "$cfg_trusted_app_schemes: $it" }
+      }
+      return null
+    }
+
     /**
      * The policy from the stored (JSON) values, keyed by setting. Anything that can't be read falls back to the
      * safest value: no access, the default lifetimes, the allowlist with nothing on it, and no production writes.
@@ -186,6 +213,15 @@ class McpConfig @Inject constructor(
         }
       } ?: listOf()
 
+      val trustedSchemes = stored[cfg_trusted_app_schemes]?.let {
+        try {
+          CacheJsonMapper.mapper.readValue(it, stringListRef).filter { entry -> trustedAppSchemeProblem(entry) == null }
+        } catch (e: Exception) {
+          log.warn("mcp: the stored {} can't be read, so no app's link is trusted: {}", cfg_trusted_app_schemes, e.message)
+          listOf()
+        }
+      } ?: listOf()
+
       return McpPolicy(
         access = enum(cfg_access, McpAccessMode.entries, McpAccessMode.NONE, McpAccessMode.NONE),
         maxSessionTtl = duration(cfg_max_session_ttl, McpPolicy.DEFAULT_MAX_SESSION_TTL, McpPolicy.LONGEST_SESSION_TTL),
@@ -196,6 +232,7 @@ class McpConfig @Inject constructor(
         productionWrites = enum(cfg_production_writes, McpProductionWrites.entries, McpProductionWrites.DENY,
           McpProductionWrites.DENY),
         allowLocalAssistants = flag(cfg_allow_local_assistants),
+        trustedAppSchemes = trustedSchemes.toSet(),
       )
     }
 
@@ -221,10 +258,17 @@ class McpConfig @Inject constructor(
           "document, or an https redirect host such as claude.ai. Client names aren't accepted, as anyone can choose one.",
         false, stringListRef, true, listOf<String>()),
       ValidSystemConfig(cfg_allow_local_assistants,
-        "With mcp.client-policy ALLOWLIST, whether assistants running on the person's own computer (desktop and editor " +
-          "assistants, which receive access at a localhost or app address) may also connect. FeatureHub can't verify " +
-          "which program these are, so they can't be put on the allowlist one by one.",
+        "With mcp.client-policy ALLOWLIST, whether assistants running on the person's own computer that receive access " +
+          "at localhost or a loopback address (such as desktop and editor assistants) may also connect. FeatureHub " +
+          "can't verify which program these are, so they can't be put on the allowlist one by one. It doesn't cover " +
+          "app links: see mcp.trusted-app-schemes.",
         false, KnownSystemConfigSource.boolRef, true, false),
+      ValidSystemConfig(cfg_trusted_app_schemes,
+        "With mcp.client-policy ALLOWLIST, the app-link schemes whose links may receive access, such as cursor (the " +
+          "scheme alone, in lowercase and without its colon). FeatureHub can't confirm which app opens a link, and a " +
+          "browser's own schemes (such as x-safari-https or googlechromes) pass access on to a website, so only list " +
+          "the schemes of apps you trust. An app's link whose scheme isn't listed can't connect.",
+        false, stringListRef, true, listOf<String>()),
       ValidSystemConfig(cfg_production_writes,
         "What an AI assistant may change in an environment marked production: DENY (the default), CONFIRM (ask the " +
           "person each time; assistants that can't ask are denied) or ALLOW.",
