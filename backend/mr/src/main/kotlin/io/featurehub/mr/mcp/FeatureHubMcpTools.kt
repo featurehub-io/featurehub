@@ -300,10 +300,6 @@ class FeatureHubMcpTools @Inject constructor(
     }
   }
 
-  /**
-   * Sets the new value in the typed field and in `value`, which the MR reads first: a copy of what was read carries
-   * the old one there.
-   */
   /** whether `saved` holds the value `asked` for; numbers compare by value, so 1.0 is 1 */
   private fun sameValue(saved: FeatureValue, asked: FeatureValue, type: FeatureValueType): Boolean = when (type) {
     FeatureValueType.NUMBER -> saved.valueNumber == asked.valueNumber ||
@@ -311,6 +307,10 @@ class FeatureHubMcpTools @Inject constructor(
     else -> valueOf(saved, type) == valueOf(asked, type)
   }
 
+  /**
+   * Sets the new value in the typed field and in `value`, which the MR reads first: a copy of what was read carries
+   * the old one there.
+   */
   private fun parseValue(type: FeatureValueType, raw: JsonNode, target: FeatureValue) {
     when (type) {
       FeatureValueType.BOOLEAN -> {
@@ -402,10 +402,20 @@ class FeatureHubMcpTools @Inject constructor(
         else values.updateFeatureForEnvironment(envId, key, update, context.securityContext)
 
       // the save merges from the version we read, so a change someone made since can win over ours without an error,
-      // most simply when we ask for the value as it was: then what was saved isn't what was asked for
-      if (!sameValue(saved, update, feature.valueType!!) || (retired != null && (saved.retired == true) != retired)) {
+      // most simply when we ask for the value as it was: then what was saved isn't what was asked for. Only what was
+      // asked for is checked: a retirement alone doesn't touch the value, so someone else changing it doesn't matter
+      val valueLost = args.has("value") && !sameValue(saved, update, feature.valueType!!)
+      val retiredLost = retired != null && (saved.retired == true) != retired
+      if (valueLost || retiredLost) {
+        // the merge applies each part on its own, so one part can be saved while the other isn't: say which
+        val kept = when {
+          valueLost && retired != null && !retiredLost ->
+            " Your change to whether it is retired was saved (retired is now ${saved.retired == true}); the value wasn't."
+          retiredLost && args.has("value") && !valueLost -> " Your value was saved; whether it is retired wasn't."
+          else -> " Nothing you asked for was saved."
+        }
         return McpToolResult.error("this value was changed by someone else while it was being saved, so it is not " +
-          "what you asked for: read it again and check with the person before changing it", McpOutcome.CONFLICT,
+          "what you asked for.$kept Read it again and check with the person before changing it", McpOutcome.CONFLICT,
           mapOf("current" to featureValueOut(saved, feature)))
       }
 
