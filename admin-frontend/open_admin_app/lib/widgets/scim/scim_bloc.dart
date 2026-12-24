@@ -86,12 +86,24 @@ class ScimBloc implements Bloc {
       // doesn't load
       final stored = await _configApi.getSystemConfig(filters: ['scim.']);
       final config = await _api.getScimConfig();
+      final byKey = {for (final cfg in stored.configs) cfg.key: cfg};
+      // the server remembers whether SCIM is on and its cap for a while, and a server that didn't take a save keeps the
+      // old ones until then, so those two are shown as stored, with the versions they are saved at. A setting never
+      // stored has nothing newer than what the server says
+      final enabled = byKey[keyEnabled];
+      if (enabled != null) config.enabled = enabled.value == true || enabled.value?.toString() == 'true';
+      final seatCap = byKey[keySeatCap];
+      if (seatCap != null) config.seatCap = _seatCap(seatCap.value);
       _versionsOf[config] = {for (final cfg in stored.configs) cfg.key: cfg.version};
       if (!_config.isClosed) _config.add(config);
     } catch (e, s) {
       if (!_config.isClosed) _config.addError(e, s);
     }
   }
+
+  /// a stored seat cap: a number, as the server keeps it, or nothing (or anything that isn't one) for no cap
+  static int? _seatCap(dynamic value) =>
+      value is num ? value.toInt() : int.tryParse(value?.toString().trim() ?? '');
 
   Future<void> loadDirectoryGroups() async {
     final load = ++_loads;
