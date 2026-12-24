@@ -41,19 +41,31 @@ jobs:
         with:
           java-version: '25'
           distribution: 'temurin'
-          cache: maven
 
+      # only read here: maven-cache.yml saves it, from main, with everything the whole build needs (the code generator
+      # plugins included)
+      - name: Restore the Maven cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-v2-${{ hashFiles('**/pom.xml', '**/tile.xml', '**/.mvn/extensions.xml') }}
+          restore-keys: maven-
+
+      # Maven runs offline first, so that it doesn't ask Maven Central about the version ranges of what the cache
+      # already holds (Central answers a busy runner with 429 Too Many Requests). If the cache is missing something,
+      # the step runs again online.
       - name: Install the Maven tiles and the MR API
         working-directory: backend
         run: |
-          mvn -B -ntp -f pom-first.xml install -DskipTests
-          mvn -B -ntp -f pom-only-apis.xml -pl mr-api -am install -DskipTests
+          mvn -B -ntp -o -f pom-first.xml install -DskipTests || mvn -B -ntp -f pom-first.xml install -DskipTests
+          mvn -B -ntp -o -f pom-only-apis.xml -pl mr-api -am install -DskipTests \
+            || mvn -B -ntp -f pom-only-apis.xml -pl mr-api -am install -DskipTests
 
       - name: Generate the Dart API clients
         working-directory: admin-frontend
         run: |
-          mvn -B -ntp -f app_mr_layer/pom.xml generate-sources
-          mvn -B -ntp -f releases_api/pom.xml generate-sources
+          mvn -B -ntp -o -f app_mr_layer/pom.xml generate-sources || mvn -B -ntp -f app_mr_layer/pom.xml generate-sources
+          mvn -B -ntp -o -f releases_api/pom.xml generate-sources || mvn -B -ntp -f releases_api/pom.xml generate-sources
 
       # Test with the image the build uses (the tag in admin-frontend/build-frontend.sh). Build it from the branch
       # instead when this pull request changes the image's inputs (Dockerfile, build.sh), or when the tag isn't
