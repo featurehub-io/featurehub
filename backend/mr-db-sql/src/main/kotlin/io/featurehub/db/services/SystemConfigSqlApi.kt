@@ -121,6 +121,10 @@ class SystemConfigSqlApi @Inject constructor(
   private fun checkAndSave(
     configs: List<UpdatedSystemConfig>, whoUpdated: UUID?, allowInternal: Boolean
   ): Map<String, SystemConfigChange> {
+    // first, as a change with several values would otherwise lock whoever makes it (saving one that is already there) and
+    // then the organisation (saving a new one): see ScimSwitches for the order
+    ScimSwitches.lock(conversions.organizationId())
+
     // check for invalid entries
     configProvider.forEach { provider ->
       provider.presaveUpdateCheck(configs, conversions.organizationId())?.let { failure ->

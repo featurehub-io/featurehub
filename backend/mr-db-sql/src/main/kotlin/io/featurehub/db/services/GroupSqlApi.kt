@@ -2,6 +2,7 @@ package io.featurehub.db.services
 
 import io.ebean.Database
 import io.ebean.DuplicateKeyException
+import io.ebean.PersistenceContextScope
 import io.ebean.annotation.Transactional
 import io.featurehub.db.api.*
 import io.featurehub.db.model.*
@@ -228,24 +229,25 @@ open class GroupSqlApi @Inject constructor(
 
   @Transactional
   private fun copySuperusersToPortfolioGroup(dbGroup: DbGroup) {
-    val organization = dbGroup.owningPortfolio!!.organization
-    // someone who is a superuser only through a directory group is admin here only through it too, so the row goes
-    // when the directory group stops making them a superuser
-    val fromDirectory = superuserGroup(organization)?.let { superuserGroup ->
-      QDbGroupMember().select(QDbGroupMember.Alias.person.id).group.id.eq(superuserGroup.id).manual.isFalse
-        .findList().map { it.person.id }.toSet()
-    } ?: setOf()
-    superuserGroupMembers(organization)
-      .forEach { p: DbPerson ->
-        if (!QDbGroupMember().person.id.eq(p.id).group.id.eq(dbGroup.id)
-            .exists()
-        ) {
-          val member = DbGroupMember(DbGroupMemberKey(p.id, dbGroup.id))
-          member.isManual = !fromDirectory.contains(p.id)
-          member.save()
-        }
+    val superuserGroup = superuserGroup(dbGroup.owningPortfolio!!.organization) ?: return
+    // locked in id order, as a directory group's change locks them, then read again: one that stops someone being a
+    // superuser meanwhile either finishes first, and they aren't added here, or waits, and then takes them out of here
+    ScimMembership.lockPeople(superuserMemberships(superuserGroup).map { it.person.id })
+    superuserMemberships(superuserGroup).forEach { superuser ->
+      if (!QDbGroupMember().person.id.eq(superuser.person.id).group.id.eq(dbGroup.id).exists()) {
+        val member = DbGroupMember(DbGroupMemberKey(superuser.person.id, dbGroup.id))
+        // someone who is a superuser only through a directory group is admin here only through it too, so the row goes
+        // when the directory group stops making them a superuser
+        member.isManual = superuser.isManual
+        member.save()
       }
+    }
   }
+
+  /** as they are in the database now, not as this transaction may have read them before */
+  private fun superuserMemberships(superuserGroup: DbGroup): List<DbGroupMember> =
+    QDbGroupMember().group.id.eq(superuserGroup.id).person.whenArchived.isNull
+      .setPersistenceContextScope(PersistenceContextScope.QUERY).findList()
 
   override fun superuserOnlyFromDirectory(organisationId: UUID, personIds: Collection<UUID>) {
     if (personIds.isEmpty()) return
@@ -558,8 +560,11 @@ open class GroupSqlApi @Inject constructor(
     member.delete()
   }
 
+  /** a new group */
   @Transactional
   private fun saveGroup(group: DbGroup) {
+    // before the insert locks whoever is making it: see ScimSwitches for the order
+    ScimMembership.organisationOf(group)?.let { ScimSwitches.lock(it) }
     database.save(group)
   }
 
