@@ -264,31 +264,20 @@ class FeatureKeyOrTypeChangeSpec extends Base2Spec {
     given: "someone else saves a value while the key change is giving the values new versions"
       def key = "ALWAYS_WONDER_" + RandomStringUtils.secure().nextAlphabetic(6).toUpperCase()
       def feature = createBooleanFeature(key)
-      def racingApi = new ApplicationSqlApi(convertUtils, cacheSource, archiveStrategy,
-        new ValueChangedElsewhere(internalFeatureApi), featureMessagingPublisher)
+      def valueChangedElsewhere = Stub(InternalFeatureApi) {
+        saveFeatureValue(_, _) >> { DbFeatureValue fv, boolean forceUpdate ->
+          // another person saves the value (its version goes up) just before this change saves it again
+          db.sqlUpdate("update fh_env_feature_strategy set version = version + 1 where id = :id")
+            .setParameter("id", fv.id).execute()
+          internalFeatureApi.saveFeatureValue(fv, forceUpdate)
+        }
+      }
+      def racingApi = new ApplicationSqlApi(convertUtils, cacheSource, archiveStrategy, valueChangedElsewhere,
+        featureMessagingPublisher)
     when:
       racingApi.updateApplicationFeature(app.id, copyOf(feature).key(key + "_FIONA"), false, orm, Opts.empty())
     then:
       thrown(OptimisticLockingException)
       0 * featureMessagingPublisher.publish(_, _)
-  }
-
-  /**
-   * Another person saves the value (its version goes up) just before this change saves it again.
-   */
-  static class ValueChangedElsewhere implements InternalFeatureApi {
-    @Delegate
-    InternalFeatureApi real
-
-    ValueChangedElsewhere(InternalFeatureApi real) {
-      this.real = real
-    }
-
-    @Override
-    void saveFeatureValue(DbFeatureValue featureValue, boolean forceUpdate) {
-      io.ebean.DB.sqlUpdate("update fh_env_feature_strategy set version = version + 1 where id = :id")
-        .setParameter("id", featureValue.id).execute()
-      real.saveFeatureValue(featureValue, forceUpdate)
-    }
   }
 }
