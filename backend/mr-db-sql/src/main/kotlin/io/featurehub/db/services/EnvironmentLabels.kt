@@ -8,6 +8,7 @@ import io.featurehub.db.model.DbEnvironmentLabel
 import io.featurehub.db.model.DbEnvironmentLabelHistory
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbPortfolio
+import io.featurehub.db.model.query.QDbEnvironment
 import io.featurehub.db.model.query.QDbEnvironmentLabel
 import io.featurehub.db.model.query.QDbPortfolio
 import java.util.UUID
@@ -34,7 +35,8 @@ object EnvironmentLabels {
    *
    * A label made here is committed at once, in a transaction of its own, so the environment saved next (in its own
    * transaction) can refer to it. A label named "production" that becomes shown as production makes the environments
-   * that already have it production ones, saved here too, all but [except] (the caller's, which the caller saves).
+   * that already have it production ones, saved here too. [except], the caller's, has only its flag stored here, with no
+   * new version: the caller saves it next, and if that is refused it still agrees with its label.
    *
    * The portfolio is locked first, then the label, as in [EnvironmentLabelSqlApi], so two of these can't both make one.
    */
@@ -64,6 +66,11 @@ object EnvironmentLabels {
           if (refreshProduction(env, existing)) {
             env.whoUpdated = who
             env.save()
+          }
+        }
+        if (except != null) {
+          QDbEnvironment().id.eq(except).labels.id.eq(existing.id).findIds<UUID>().forEach { id ->
+            QDbEnvironment().id.eq(id).asUpdate().set(QDbEnvironment.Alias.productionEnvironment, true).update()
           }
         }
       }
@@ -169,6 +176,9 @@ object EnvironmentLabels {
     }
 
     environment.isProductionEnvironment = given.any { it.isLegacyProduction }
+
+    // they were read before they were locked, and how the values of a new environment start comes from them
+    given.forEach { now -> environment.labels.find { it.id == now.id && it.version != now.version }?.refresh() }
   }
 
   /**

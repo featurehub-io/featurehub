@@ -675,6 +675,39 @@ class EnvironmentLabelsSpec extends Base2Spec {
       environmentSqlApi.get(already, Opts.empty(), superPerson).production
   }
 
+  def "an environment whose edit makes its label the production one is a production one, even if the edit is then refused"() {
+    given:
+      def own = label("Production", false, null)
+      def envId = environment("isaan", [own])
+      def version = dbEnv(envId).version
+      def edited = dbEnv(envId)
+    when: "the edit sets production, which makes the label the portfolio's production one, but isn't saved"
+      EnvironmentLabels.INSTANCE.setProduction(edited, dbPortfolio(portfolio.id), true, dbSuperPerson)
+      db.currentTransaction().rollback()
+      commit()
+    then: "it agrees with its label, and another edit of it can still be saved"
+      labelApi.get(portfolio.id, own.id, false).shownAsProduction
+      dbEnv(envId).productionEnvironment
+      dbEnv(envId).version == version
+  }
+
+  def "a new environment's values start as its label says once it is saved, if the label is changed as it is made"() {
+    given: "a string, which starts unlocked unless a label says otherwise"
+      def key = key("TOFU")
+      createFeature(key, FeatureValueType.STRING)
+      def eu = label("eu", null, null)
+    when: "the label is made one that locks new values, while an environment with it is being made"
+      labelApi.update(portfolio.id, eu.id, new UpdateEnvironmentLabel().name("eu").lockDefault(true).version(eu.version), superPerson)
+      UUID envId = null
+      def failed = whileThisCommits {
+        envId = environmentSqlApi.create(new CreateEnvironment().name("khon kaen").description("sirilak").labels([eu.id]),
+          app.id, superPerson).id
+      }
+    then:
+      failed == null
+      value(envId, key).locked
+  }
+
   def "a new #type feature starts as the environment's labels say: #description"() {
     given:
       def labels = settings.collect { lock, retire -> label("label " + ranName(), lock, retire) }

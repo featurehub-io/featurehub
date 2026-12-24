@@ -140,6 +140,32 @@ class EnvironmentLabelResourceSpec extends Specification {
       "reader" | false
   }
 
+  def "a label's description can be 300 characters, not counting space around it, and no longer (#length)"() {
+    given:
+      role(true, false, false)
+      def description = "  " + "k" * length + "  "
+      def outcomes = []
+    when:
+      [{ resource.createEnvironmentLabel(portfolioId, new CreateEnvironmentLabel().name("isaan").description(description), sc) },
+       { resource.updateEnvironmentLabel(portfolioId, labelId, new UpdateEnvironmentLabel().name("isaan").description(description).version(1), sc) }
+      ].each { call ->
+        try {
+          call()
+          outcomes.add("saved")
+        } catch (BadRequestException e) {
+          outcomes.add("refused")
+        }
+      }
+    then:
+      labelApi.create(*_) >> new EnvironmentLabel()
+      labelApi.update(*_) >> new EnvironmentLabel()
+      outcomes == [outcome, outcome]
+    where:
+      length | outcome
+      300    | "saved"
+      301    | "refused"
+  }
+
   def "turning off shown as production on the portfolio's production label is a bad request"() {
     given:
       role(true, false, false)

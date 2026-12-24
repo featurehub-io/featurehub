@@ -67,6 +67,12 @@ class EnvironmentLabelResource @Inject constructor(
     }
   }
 
+  private fun validDescription(description: String?) {
+    if (description != null && description.trim().length > 300) {
+      throw BadRequestException("A label's description can be up to 300 characters")
+    }
+  }
+
   override fun listEnvironmentLabels(
     id: UUID,
     holder: EnvironmentLabelServiceDelegate.ListEnvironmentLabelsHolder,
@@ -97,6 +103,7 @@ class EnvironmentLabelResource @Inject constructor(
   ): EnvironmentLabel {
     val person = requirePortfolioAdmin(id, securityContext)
     validName(createEnvironmentLabel.name)
+    validDescription(createEnvironmentLabel.description)
 
     return try {
       environmentLabelApi.create(id, createEnvironmentLabel, person) ?: throw NotFoundException()
@@ -113,6 +120,7 @@ class EnvironmentLabelResource @Inject constructor(
   ): EnvironmentLabel {
     val person = requirePortfolioAdmin(id, securityContext)
     validName(updateEnvironmentLabel.name)
+    validDescription(updateEnvironmentLabel.description)
 
     return try {
       environmentLabelApi.update(id, labelId, updateEnvironmentLabel, person)
