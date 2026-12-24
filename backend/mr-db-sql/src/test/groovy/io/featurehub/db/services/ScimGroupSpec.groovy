@@ -589,7 +589,7 @@ class ScimGroupSpec extends Base2Spec {
     given: "ling is in bakers only through a directory group"
       def ling = person('ling')
       def directory = groups.create('kwong pastry bakers', null, [ling] as Set)
-      groups.setMappings(directory.id, [bakers.id] as Set, superuser)
+      groups.setMappings(directory.id, [bakers.id] as Set, superuser, null)
       db.currentTransaction()?.commitAndContinue()
     when: "the directory group lets ling go here, while an admin adds ling to bakers"
       groups.patch(directory.id, 'kwong pastry bakers', null, new ScimMemberChanges(null, [] as Set, [ling] as Set), null)
@@ -605,11 +605,11 @@ class ScimGroupSpec extends Base2Spec {
     given: "orm is in a directory group, mapped to tasters only"
       def orm = person('orm')
       def directory = groups.create('omu&co bakers', null, [orm] as Set)
-      groups.setMappings(directory.id, [tasters.id] as Set, superuser)
+      groups.setMappings(directory.id, [tasters.id] as Set, superuser, null)
       db.currentTransaction()?.commitAndContinue()
       def stored = convertUtils.byPerson(orm)
     when: "the directory group is mapped to bakers too, while an admin adds orm to bakers in the person editor"
-      groups.setMappings(directory.id, [tasters.id, bakers.id] as Set, superuser)
+      groups.setMappings(directory.id, [tasters.id, bakers.id] as Set, superuser, null)
       def edited = raceWith {
         personSqlApi.updateV2(orm, new UpdatePerson().version(stored.version).groups([tasters.id, bakers.id]), superuser)
       }
@@ -619,7 +619,7 @@ class ScimGroupSpec extends Base2Spec {
       inGroup(orm, bakers.id)
       manual(orm, bakers.id)
     when: "the directory group stops putting orm in bakers"
-      groups.setMappings(directory.id, [tasters.id] as Set, superuser)
+      groups.setMappings(directory.id, [tasters.id] as Set, superuser, null)
     then: "orm stays, as the admin added them"
       inGroup(orm, bakers.id)
   }
@@ -630,7 +630,7 @@ class ScimGroupSpec extends Base2Spec {
       def directory = groups.create('chago bakers', null, [] as Set)
       db.currentTransaction()?.commitAndContinue()
     when: "the directory group is mapped to it here, while an admin makes it a group member manager group"
-      groups.setMappings(directory.id, [chago.id] as Set, superuser)
+      groups.setMappings(directory.id, [chago.id] as Set, superuser, null)
       def made = raceWith { makeManagers(chago.id) }
     then: "the admin's change waited, then saw the mapping"
       made.waited
@@ -649,7 +649,7 @@ class ScimGroupSpec extends Base2Spec {
     when: "the switch goes off here, while the directory group is mapped to juad's group"
       configApi().updateConfigs([new UpdatedSystemConfig().key(ScimConfig.cfg_allow_portfolio_admin).value(false)
         .version(switchVersion(org.id, ScimConfig.cfg_allow_portfolio_admin))], superuser, false)
-      def mapped = raceWith { groups.setMappings(directory.id, [juad.id] as Set, superuser) }
+      def mapped = raceWith { groups.setMappings(directory.id, [juad.id] as Set, superuser, null) }
     then: "the mapping waited, then found the switch off"
       mapped.waited
       mapped.error instanceof ScimGroupApi.MappingNotAllowedException
@@ -666,7 +666,7 @@ class ScimGroupSpec extends Base2Spec {
       db.currentTransaction()?.commitAndContinue()
       def version = switchVersion(org.id, ScimConfig.cfg_allow_portfolio_admin)
     when: "the directory group is mapped to fwend's group here, while a superuser turns the switch off"
-      groups.setMappings(directory.id, [fwend.id] as Set, superuser)
+      groups.setMappings(directory.id, [fwend.id] as Set, superuser, null)
       def off = raceWith {
         configApi().updateConfigs([new UpdatedSystemConfig().key(ScimConfig.cfg_allow_portfolio_admin).value(false)
           .version(version)], superuser, false)
