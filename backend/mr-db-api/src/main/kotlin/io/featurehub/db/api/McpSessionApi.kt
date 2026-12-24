@@ -306,8 +306,15 @@ interface McpSessionApi {
   fun replaceAccessGroups(organisationId: UUID, groups: List<McpAccessGroup>, changedBy: UUID): List<McpAccessGroupDetail>
 
   /**
-   * Delete sessions that ended before [before], and expired authorization codes and pending requests.
+   * Delete sessions that ended before [before], with the authorization codes that got them.
    * @return how many sessions were deleted
    */
   fun deleteEndedBefore(before: Instant, limit: Int): Int
+
+  /**
+   * Delete sign-ins that never became a session: pending requests that expired before [before], and authorization
+   * codes that did without getting a session. At most [limit] of each.
+   * @return how many were deleted: 0 when there are none left
+   */
+  fun deleteExpiredSignIns(before: Instant, limit: Int): Int
 }

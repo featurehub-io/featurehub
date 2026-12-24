@@ -73,9 +73,10 @@ class FeatureHistorySqlApi : InternalFeatureHistoryApi, FeatureHistoryApi {
     val count = finder.findFutureCount()
     finder = finder.setMaxRows(highest).setFirstRow(start)
 
-    // within one environment a value's version is its order; across several, each value has its own versions, so
-    // they are ordered by when they were made (then by version), or the limit would drop a newer change with a lower one
-    val byTime = environmentIds.size != 1
+    // a value's version is its order, but each value has its own versions. So only the history of one value (one feature
+    // in one environment) is ordered by version: anything wider is ordered by when each was made (then by version), or
+    // the limit would drop a newer change with a lower one. A key may find more than one feature's
+    val byTime = environmentIds.size != 1 || featureIds.size != 1
     if (orderDescending) {
       finder = if (byTime) finder.orderBy().whenCreated.desc().id.version.desc() else finder.orderBy().id.version.desc()
     } else {

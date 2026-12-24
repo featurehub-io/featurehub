@@ -134,3 +134,17 @@ FeatureHub as well as everything under `/fh/`.
 Assistants that describe themselves with a client metadata document (an https URL as their client id) have it
 fetched by FeatureHub, from public addresses only. Set `mcp.client-id-metadata.enabled=false` to refuse them; they
 can still register instead.
+
+If a client's site can't be reached, its name can't be looked up, or it answers with a server error, the person sees
+"Please try again shortly", and FeatureHub leaves that site alone for a minute.
+
+== How long connections are kept
+
+These are set as properties (or environment variables) on the Management Repository or Party Server, and need a
+restart:
+
+* `mcp.retain-days` (default `30`): how long a connection that has ended stays in people's lists before it is deleted.
+0 or less keeps ended connections.
+* `mcp.cleanup-interval-hours` (default `6`): how often the clean-up runs.
+
+Sign-ins that never became a connection are deleted a day after they expire, whatever `mcp.retain-days` is set to.

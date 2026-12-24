@@ -1,11 +1,16 @@
 package io.featurehub.db.services
 
+import groovy.transform.CompileStatic
 import io.featurehub.db.api.McpClientInfo
 import io.featurehub.db.api.McpCodeRedemption
 import io.featurehub.db.api.McpScopes
+import io.featurehub.db.api.McpSessionApi
 import io.featurehub.db.api.NewMcpPendingRequest
+import io.featurehub.db.api.tokens.AccessTokenFormat
+import io.featurehub.db.model.query.QDbMcpAuthCode
 import io.featurehub.db.model.query.QDbMcpPendingRequest
 import io.featurehub.db.model.query.QDbMcpSigningKey
+import io.featurehub.db.model.query.QDbOrganization
 
 import java.time.Duration
 import java.time.Instant
@@ -295,5 +300,118 @@ class McpAuthorisationSqlApiSpec extends Base2Spec {
       !api.loginStarted(UUID.randomUUID(), 'nonce-char-siu', null)
       new QDbMcpPendingRequest().findCount() == before
       !api.waitedOnLogin('nonce-char-siu', null)
+  }
+
+  def "an endless run of logins started for one request is refused, and the last one accepted still works"() {
+    given:
+      def request = pending('juad')
+      def before = new QDbMcpPendingRequest().findCount()
+    when:
+      def started = (1..30).collect { api.loginStarted(request.id, "nonce-juad-${it}".toString(), null) }
+    then: "the first, and as many replacements as are allowed"
+      started.count { it } == 1 + 10
+      started.take(11).every { it }
+      new QDbMcpPendingRequest().findCount() == before + 10
+    and: "the request still waits on the last that was, and every one before is known"
+      api.pendingForLogin('nonce-juad-11', null).id == request.id
+      (1..11).every { api.waitedOnLogin("nonce-juad-${it}".toString(), null) }
+      !api.waitedOnLogin('nonce-juad-12', null)
+    when: "another request"
+      def other = pending('fwend')
+    then: "has its own"
+      api.loginStarted(other.id, 'nonce-fwend-1', null)
+      api.loginStarted(other.id, 'nonce-fwend-2', null)
+  }
+
+  private McpSessionCleanup cleaner(int retainDays) {
+    def cleanup = new McpSessionCleanup(new McpSessionSqlApi(convertUtils))
+    cleanup.clock = clock
+    cleanup.retainDays = retainDays
+    return cleanup
+  }
+
+  @CompileStatic
+  private static int kept(String state) {
+    return new QDbMcpPendingRequest().state.eq(state).findCount()
+  }
+
+  @CompileStatic
+  private static boolean codeKept(String code) {
+    return new QDbMcpAuthCode().codeHash.eq(AccessTokenFormat.INSTANCE.hash(code)).exists()
+  }
+
+  private String approved(String state) {
+    def request = pending(state)
+    api.authenticated(request.id, superPerson.id.id, 'local', clock.instant())
+    return api.approve(request.id, superPerson.id.id, api.newConsentToken(request.id), McpScopes.READ)
+  }
+
+  def "sign-ins that never became a connection go a day after they expire, however many, whatever is kept"() {
+    given: "more expired requests than one batch"
+      (1..2100).each { pending('isaan') }
+      def unused = approved('uni')
+      clock.move(Duration.ofHours(20))
+      pending('khon-kaen')
+    when: "they expired less than a day ago"
+      cleaner(retainDays).cleanUp()
+    then:
+      kept('isaan') == 2100
+    when:
+      clock.move(Duration.ofHours(5))
+      cleaner(retainDays).cleanUp()
+    then:
+      kept('isaan') == 0
+      !codeKept(unused)
+    and: "one that expired since is still known"
+      kept('khon-kaen') == 1
+    where:
+      retainDays << [0, 30]
+  }
+
+  def "a code that got a connection is kept with it, so using the code again still ends it"() {
+    given:
+      def code = approved('abu')
+      def session = UUID.randomUUID()
+      api.redeem(code)
+      api.codeGotSession(code, session)
+    when: "long after"
+      clock.move(Duration.ofDays(40))
+      cleaner(30).cleanUp()
+      def again = api.redeem(code)
+    then:
+      again instanceof McpCodeRedemption.Reused
+      (again as McpCodeRedemption.Reused).sessionId == session
+  }
+
+  def "sign-ins that can't be cleaned up don't stop ended connections from being, or the job"() {
+    given:
+      def sessions = Mock(McpSessionApi)
+      def cleanup = new McpSessionCleanup(sessions)
+    when:
+      def deleted = cleanup.cleanUp()
+    then:
+      1 * sessions.deleteExpiredSignIns(_, _) >> { throw new IllegalStateException('tofu') }
+      1 * sessions.deleteEndedBefore(_, _) >> 3
+      deleted == 3
+  }
+
+  def "an approval waits for a change that holds the organisation, before it locks anything itself"() {
+    given:
+      def request = pending('char-siu')
+      api.authenticated(request.id, superPerson.id.id, 'local', clock.instant())
+      def token = api.newConsentToken(request.id)
+      db.currentTransaction()?.commitAndContinue()
+    when:
+      lockOrganisation(org.id)
+      def approval = LockWaits.race(db, { api.approve(request.id, superPerson.id.id, token, McpScopes.READ) })
+    then:
+      approval.waited
+      approval.error == null
+      codeKept(approval.value as String)
+  }
+
+  @CompileStatic
+  private static void lockOrganisation(UUID id) {
+    new QDbOrganization().id.eq(id).forUpdate().findOne()
   }
 }

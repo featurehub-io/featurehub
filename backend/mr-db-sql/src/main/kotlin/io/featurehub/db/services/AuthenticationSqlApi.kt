@@ -35,10 +35,11 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
   var lastSeenUpdater = SessionLastSeenUpdater()
   override fun login(email: String, password: String): Person? {
     // locked, so that a login while their password is being reset (or they are being archived) waits for that, and is
-    // checked against what it leaves
+    // checked against what it leaves. From the main database: outside a transaction this would go to the read replica
+    // when there is one, and a replica refuses to lock anything
     return QDbPerson().email
       .eq(email.trim().lowercase(Locale.ROOT)).personType.eq(PersonType.PERSON).whenArchived.isNull()
-      .forUpdate().findOne()?.let { p: DbPerson ->
+      .usingMaster().forUpdate().findOne()?.let { p: DbPerson ->
         // the form of the password that matched: an old hash was made from it trimmed, so it may not be what was typed
         val matched = passwordSalter.matchingPassword(password, p.password, p.passwordAlgorithm)
         if (matched != null) {

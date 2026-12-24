@@ -648,14 +648,22 @@ open class McpSessionSqlApi @Inject constructor(
       QDbMcpSession().id.`in`(ids).delete()
     }
 
-    val codes = QDbMcpAuthCode().select(QDbMcpAuthCode.Alias.codeHash).whenExpires.lt(before).setMaxRows(batch)
-      .findList().map { it.codeHash }
-    if (codes.isNotEmpty()) QDbMcpAuthCode().codeHash.`in`(codes).delete()
+    return ids.size
+  }
+
+  override fun deleteExpiredSignIns(before: Instant, limit: Int): Int {
+    val batch = limit.coerceIn(1, MAX_DELETE_BATCH)
 
     val pending = QDbMcpPendingRequest().select(QDbMcpPendingRequest.Alias.id).whenExpires.lt(before).setMaxRows(batch)
       .findList().map { it.id }
-    if (pending.isNotEmpty()) QDbMcpPendingRequest().id.`in`(pending).delete()
+    val deletedPending = if (pending.isEmpty()) 0 else QDbMcpPendingRequest().id.`in`(pending).delete()
 
-    return ids.size
+    // a code that got a session is kept as long as the session, so using the code again still ends it
+    val codes = QDbMcpAuthCode().select(QDbMcpAuthCode.Alias.codeHash).whenExpires.lt(before)
+      .or().sessionId.isNull.sessionId.eq(McpAuthorisationSqlApi.REUSED_MARK).endOr()
+      .setMaxRows(batch).findList().map { it.codeHash }
+    val deletedCodes = if (codes.isEmpty()) 0 else QDbMcpAuthCode().codeHash.`in`(codes).delete()
+
+    return deletedPending + deletedCodes
   }
 }

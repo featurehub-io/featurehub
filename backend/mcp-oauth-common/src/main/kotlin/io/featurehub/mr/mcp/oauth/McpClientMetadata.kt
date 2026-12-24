@@ -18,10 +18,16 @@ import java.nio.charset.StandardCharsets
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.Semaphore
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
@@ -183,6 +189,7 @@ class McpClientMetadataDocuments {
   @ConfigKey("mcp.client-id-metadata.concurrent-fetches")
   var concurrentFetches: Int? = 4
 
+  /** how long looking up the client's host, and then fetching its document, may each take */
   @ConfigKey("mcp.client-id-metadata.timeout-seconds")
   var timeoutSeconds: Long? = 5
 
@@ -199,6 +206,14 @@ class McpClientMetadataDocuments {
     private val unreachableCache = Duration.ofMinutes(1)
     private val log: Logger = LoggerFactory.getLogger(McpClientMetadataDocuments::class.java)
     private val mapper = CacheJsonMapper.mapper
+
+    /**
+     * Host names are looked up here, so one that takes too long can be given up on: Java has no time limit for it, and
+     * it can't be interrupted. Limited, as the lookups given up on carry on until the resolver itself gives up.
+     */
+    private val lookups = ThreadPoolExecutor(0, 32, 30, TimeUnit.SECONDS, SynchronousQueue()) {
+      Thread(it, "mcp-metadata-lookup").apply { isDaemon = true }
+    }
   }
 
   init {
@@ -286,11 +301,7 @@ class McpClientMetadataDocuments {
 
   private fun fetch(clientId: String): McpClient? {
     val url = URI(clientId)
-    val addresses = try {
-      resolver.resolve(url.host)
-    } catch (e: Exception) {
-      throw IllegalStateException("its host doesn't resolve")
-    }
+    val addresses = resolve(url.host)
     // every address must be public, so the one connected to is too
     if (addresses.isEmpty() || addresses.any { !PublicAddresses.isPublic(it) }) {
       throw IllegalStateException("its host isn't on the public internet")
@@ -318,9 +329,30 @@ class McpClientMetadataDocuments {
       markUnreachable(addressKey, now)
       throw e
     }
+    // the site is having trouble, which says nothing about whether this is a client
+    if (status == 429 || status in 500..599) throw McpClientUnavailable("the client's site answered $status")
     // redirects aren't followed: the document must be at the client id itself
     if (status != 200) throw IllegalStateException("status $status")
     return document(clientId, mapper.readTree(body))
+  }
+
+  /**
+   * A lookup that fails may be the resolver's trouble rather than a host that doesn't exist (Java doesn't say which),
+   * so it is one to try again later, never a client FeatureHub doesn't know.
+   */
+  private fun resolve(host: String): List<InetAddress> {
+    val lookup = try {
+      lookups.submit(Callable { resolver.resolve(host) })
+    } catch (e: RejectedExecutionException) {
+      throw McpClientUnavailable("too many client hosts are being looked up")
+    }
+    try {
+      return lookup.get(timeoutSeconds ?: 5, TimeUnit.SECONDS)
+    } catch (e: TimeoutException) {
+      throw McpClientUnavailable("looking up the client's host took too long")
+    } catch (e: ExecutionException) {
+      throw McpClientUnavailable("the client's host couldn't be looked up")
+    }
   }
 
   /** the client a document describes, or null if it isn't a valid one for this client id */

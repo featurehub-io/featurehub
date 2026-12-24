@@ -77,6 +77,8 @@ interface McpAuthorisationApi {
   /**
    * A login has started for this request: an OAuth2 state nonce or a SAML AuthnRequest ID. A request waits on one login
    * at a time; starting another replaces it.
+   * @return false, changing nothing, when the request isn't live, someone has signed in for it, or it has had
+   * too many logins started for it
    */
   fun loginStarted(id: UUID, oauthNonce: String?, samlRequestId: String?): Boolean
 

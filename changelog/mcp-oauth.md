@@ -8,4 +8,5 @@ allows it (a new feature still gets its starting value in every environment, pro
 marked secret gets no special handling: an assistant can read its value. Nobody can connect until a superuser sets
 `mcp.access` (through the system configuration API: the Admin UI doesn't show the AI assistant settings yet). A superuser can also allow only chosen
 assistants (`mcp.client-policy` and `mcp.allowed-clients`), and decide whether desktop and editor assistants may connect
-alongside them (`mcp.allow-local-assistants`). See "Connecting AI Assistants". Feature history over several environments is now ordered by when each change was made.
+alongside them (`mcp.allow-local-assistants`). See "Connecting AI Assistants". Feature history over several environments
+or features is now ordered by when each change was made.
