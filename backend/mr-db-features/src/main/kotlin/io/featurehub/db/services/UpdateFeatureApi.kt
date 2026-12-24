@@ -132,7 +132,8 @@ class UpdateFeatureApiImpl@Inject constructor(
    * A string, number or JSON feature had no value until someone first saved one, so a client may still send a first
    * value with no version (or one below 1), as it would to make the value. Every feature has a value in every
    * environment now, so that is taken as a change to the value the feature started with, as long as no one has changed
-   * it since it was made: it is still as a value starts, and so is every entry of its history. (It can have several, as
+   * it since it was made: it is still as a value starts ([FeatureValueDefaults.isAsItStarted]), and so is every entry of
+   * its history. (It can have several, as
    * a change to the feature's key or type, or to a feature group it is in, gives the value a new version without
    * changing it. Before every feature had a value, someone's first save made the value with what they saved, as its
    * only history entry.) Otherwise the client hasn't seen the change, and its version is left to be refused.

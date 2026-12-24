@@ -1549,7 +1549,7 @@ paths:
         - bearerAuth: [ ]
       tags:
         - EnvironmentFeatureService
-      description: "Update a specific feature in this environment. A feature has a value in every environment as soon as it is created, so send the `version` you read. A request with no version (or 0) is taken as the first change to the value it started with only while no one has changed that value, and it is still as a new value in this environment would start. If the environment's labels now say something else of new values (locked rather than unlocked, say) it isn't, and the request is refused with a 409, as the value's lock could be one someone set: read the value and send its version."
+      description: "Update a specific feature in this environment. A feature has a value in every environment as soon as it is created, so send the `version` you read. A request with no version (or 0) is taken as the first change to the value it started with only while no one has changed that value, and it is still either as a new value in this environment would start, or with no value, unlocked and not retired, as a value nobody has set is. A value its environment's labels made locked or retired, whose labels now say something else of new values, is neither, and the request is refused with a 409, as its lock or retirement could be one someone set: read the value and send its version."
       operationId: updateFeatureForEnvironment
       x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"feature-values\")"
       requestBody:
@@ -1586,7 +1586,7 @@ paths:
         - bearerAuth: [ ]
       tags:
         - EnvironmentFeatureService
-      description: "Set a feature's value in this environment, as updating it does. A feature has a value in every environment as soon as it is created, so send the `version` you read. A request with no version (or 0) is taken as the first change to the value it started with only while no one has changed that value, and it is still as a new value in this environment would start. If the environment's labels now say something else of new values (locked rather than unlocked, say) it isn't, and the request is refused with a 409, as the value's lock could be one someone set: read the value and send its version."
+      description: "Set a feature's value in this environment, as updating it does. A feature has a value in every environment as soon as it is created, so send the `version` you read. A request with no version (or 0) is taken as the first change to the value it started with only while no one has changed that value, and it is still either as a new value in this environment would start, or with no value, unlocked and not retired, as a value nobody has set is. A value its environment's labels made locked or retired, whose labels now say something else of new values, is neither, and the request is refused with a 409, as its lock or retirement could be one someone set: read the value and send its version."
       operationId: createFeatureForEnvironment
       x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"feature-values\")"
       requestBody:

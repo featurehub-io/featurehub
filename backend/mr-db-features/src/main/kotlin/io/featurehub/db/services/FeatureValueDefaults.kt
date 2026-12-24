@@ -32,8 +32,14 @@ object FeatureValueDefaults {
   }
 
   /**
-   * Whether [value] is still as a value starts: as [newValue] makes it for its environment's labels today, or, for one
-   * the after-migration backfill made, with no value, unlocked and not retired. No strategies either way.
+   * Whether [value] is still as a value starts: as [newValue] makes it for its environment's labels today, or with no
+   * value, unlocked and not retired. No strategies either way.
+   *
+   * The second is how the after-migration backfill makes a value, whatever the labels say, and nothing stored tells
+   * one it made apart from one made unlocked under labels that have since changed, so both are taken. Neither holds a
+   * lock or a retirement someone could have set, and the caller checks the value's history for changes, so a client
+   * that sends a first value for one overwrites nothing it hasn't seen. A value the labels made locked or retired is
+   * taken only while they still say so of new values.
    */
   fun isAsItStarted(value: DbFeatureValue): Boolean {
     val boolean = value.feature.valueType == FeatureValueType.BOOLEAN

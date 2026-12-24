@@ -864,6 +864,41 @@ class EnvironmentLabelsSpec extends Base2Spec {
       with(value(envId, key)) { defaultValue == "abu chicken" && !locked }
   }
 
+  def "once a label says something else of new values, a first value sent with no version is #outcome when the value was made #made"() {
+    given: "a string made as its environment's label said"
+      def label = label("isaan " + ranName(), lockBefore, retireBefore)
+      def envId = environment("khon kaen " + ranName(), [label])
+      def key = key("JUAD")
+      createFeature(key, FeatureValueType.STRING)
+      commit()
+      def features = new FeatureSqlApi(convertUtils, new RolloutStrategyValidationUtils(), Mock(CacheSourceFeatureGroupApi),
+        new UpdateFeatureApiImpl(convertUtils, Mock(CacheSource), featureMessagingPublisher))
+      def everything = new PersonFeaturePermission.Builder().person(superPerson)
+        .roles(RoleType.values().toList().toSet()).appRoles(ApplicationRoleType.values().toList().toSet()).build()
+    and: "the label then says something else of new values"
+      update(label, new UpdateEnvironmentLabel().name(label.name).lockDefault(lockAfter).retireDefault(retireAfter)
+        .version(label.version))
+    when:
+      Throwable failed = null
+      try {
+        features.createFeatureValueForEnvironment(envId, key,
+          new FeatureValue().key(key).locked(false).retired(false).valueString("abu chicken"), everything)
+      } catch (OptimisticLockingException e) {
+        failed = e
+      }
+      commit()
+    then: "one unlocked and not retired holds nothing someone could have set, so it is taken; one the label locked or retired is not"
+      (failed != null) == conflict
+      value(envId, key).defaultValue == (conflict ? null : "abu chicken")
+    where:
+      made                          | lockBefore | retireBefore | lockAfter | retireAfter || conflict
+      "unlocked, then locks"        | false      | null         | true      | null        || false
+      "not retired, then retires"   | null       | false        | null      | true        || false
+      "retired, then doesn't"       | null       | true         | null      | false       || true
+      "locked, then unlocks"        | true       | null         | false     | null        || true
+      outcome = conflict ? "a conflict" : "taken"
+  }
+
   def "a new environment's values for the features already there start as its labels say"() {
     given:
       def key = key("KORNAPHAT")
