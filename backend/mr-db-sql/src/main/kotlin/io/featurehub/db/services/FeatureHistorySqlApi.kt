@@ -64,7 +64,8 @@ class FeatureHistorySqlApi : InternalFeatureHistoryApi, FeatureHistoryApi {
     if (featureIds.isNotEmpty()) {
       finder = finder.feature.id.`in`(featureIds)
     } else if (keys.isNotEmpty()) {
-      finder = finder.feature.key.`in`(keys)
+      // a key finds the versions of the feature that has it now, and the versions recorded while a feature had it
+      finder = finder.or().feature.key.`in`(keys).featureKey.`in`(keys).endOr()
     }
 
     if (versions.isNotEmpty() && ((featureIds.isNotEmpty() && featureIds.size == 1) || (keys.isNotEmpty() && keys.size == 1))) {

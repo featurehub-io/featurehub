@@ -9,3 +9,5 @@ messages say what changed. Each history entry now records the feature's key and 
 A value that can't be read as the type its entry recorded (text kept when a feature became a number) is shown as
 it was stored, rather than failing the history. If someone saves one of the feature's values while the key or type
 change is being made, the change is refused as changed elsewhere (422) and nothing is changed.
+Asking for history by `featureKeys` also finds the versions recorded while a feature had that key, so a feature's
+history before a rename can be found by its old key.
