@@ -1,6 +1,7 @@
 package io.featurehub.db.services
 
 import io.ebean.TxScope
+import io.ebean.test.LoggedSql
 import groovy.transform.CompileStatic
 import io.featurehub.db.api.NotificationApi
 import io.featurehub.db.api.Opts
@@ -251,6 +252,25 @@ class NotificationSpec extends Base2Spec {
       second == 0
       third == 0
       about(t.id).size() == 1
+  }
+
+  def "writing a notice locks the organisation, then its token, the order a reset of the token takes them in"() {
+    given:
+      token(person('Orm Kornaphat'), Duration.ofDays(5))
+      commit()
+    when:
+      List<String> sql
+      LoggedSql.start()
+      try {
+        api.produceTokenExpiryNotifications(now)
+      } finally {
+        sql = LoggedSql.stop()
+      }
+      def organisation = sql.findIndexOf { it.contains('from fh_organization ') && it.contains('for update') }
+      def token = sql.findIndexOf { it.contains('from fh_personal_access_token ') && it.contains('for update') }
+    then:
+      organisation >= 0
+      token > organisation
   }
 
   def "two servers writing the same notice at the same moment leave one, and neither fails"() {

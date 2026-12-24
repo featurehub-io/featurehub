@@ -83,6 +83,24 @@ class McpClientsSpec extends Specification {
       'https://claude.ai/api/mcp/auth_callback'   || false
   }
 
+  def "only http or https to this computer is certainly on it; an app's link is what its app opens, whatever its host"() {
+    expect:
+      McpRedirects.INSTANCE.isThisComputer(redirect) == here
+      McpRedirects.INSTANCE.appLink(redirect) == link
+    where:
+      redirect                                   || here  | link
+      'http://127.0.0.1:4000/cb'                 || true  | null
+      'https://localhost:4000/cb'                || true  | null
+      'https://93.184.216.34/cb'                 || false | null
+      'https://claude.ai/cb'                     || false | null
+      'cursor://anysphere.cursor-mcp/oauth/cb'   || false | 'cursor://anysphere.cursor-mcp'
+      'VSCode:/callback'                         || false | 'vscode:'
+      'x-safari-https://chago.example/cb'        || false | 'x-safari-https://chago.example'
+      'fwend-browser://localhost/cb'             || false | 'fwend-browser://localhost'
+      'javascript:alert(1)'                      || false | null
+      null                                       || false | null
+  }
+
   def "a client sending its code over https is known to be that site; a local one is known to be nothing"() {
     given:
       def client = new McpClient('fhc_x', 'Claude', [], viaDocument)

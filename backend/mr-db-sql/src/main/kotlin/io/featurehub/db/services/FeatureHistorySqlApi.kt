@@ -10,7 +10,6 @@ import io.featurehub.db.model.query.QDbFeatureValueVersion
 import io.featurehub.db.model.query.QDbPerson
 import io.featurehub.db.model.query.QDbPortfolioRolloutStrategy
 import io.featurehub.mr.model.*
-import java.math.BigDecimal
 import java.time.ZoneOffset
 import java.util.UUID
 
@@ -46,6 +45,8 @@ class FeatureHistorySqlApi : InternalFeatureHistoryApi, FeatureHistoryApi {
         QDbFeatureValueVersion.Alias.sharedPortfolioRolloutStrategies,
         QDbFeatureValueVersion.Alias.featureGroupStrategies,
         QDbFeatureValueVersion.Alias.whenCreated,
+        QDbFeatureValueVersion.Alias.featureKey,
+        QDbFeatureValueVersion.Alias.valueType,
       )
       .whoUpdated.fetch(QDbPerson.Alias.id, QDbPerson.Alias.name, QDbPerson.Alias.personType, QDbPerson.Alias.email)
       .featureValue.fetch(QDbFeatureValue.Alias.id, QDbFeatureValue.Alias.environment.id)
@@ -63,7 +64,8 @@ class FeatureHistorySqlApi : InternalFeatureHistoryApi, FeatureHistoryApi {
     if (featureIds.isNotEmpty()) {
       finder = finder.feature.id.`in`(featureIds)
     } else if (keys.isNotEmpty()) {
-      finder = finder.feature.key.`in`(keys)
+      // a key finds the versions of the feature that has it now, and the versions recorded while a feature had it
+      finder = finder.or().feature.key.`in`(keys).featureKey.`in`(keys).endOr()
     }
 
     if (versions.isNotEmpty() && ((featureIds.isNotEmpty() && featureIds.size == 1) || (keys.isNotEmpty() && keys.size == 1))) {
@@ -73,9 +75,10 @@ class FeatureHistorySqlApi : InternalFeatureHistoryApi, FeatureHistoryApi {
     val count = finder.findFutureCount()
     finder = finder.setMaxRows(highest).setFirstRow(start)
 
-    // within one environment a value's version is its order; across several, each value has its own versions, so
-    // they are ordered by when they were made (then by version), or the limit would drop a newer change with a lower one
-    val byTime = environmentIds.size != 1
+    // a value's version is its order, but each value has its own versions. So only the history of one value (one feature
+    // in one environment) is ordered by version: anything wider is ordered by when each was made (then by version), or
+    // the limit would drop a newer change with a lower one. A key may find more than one feature's
+    val byTime = environmentIds.size != 1 || featureIds.size != 1
     if (orderDescending) {
       finder = if (byTime) finder.orderBy().whenCreated.desc().id.version.desc() else finder.orderBy().id.version.desc()
     } else {
@@ -96,6 +99,9 @@ class FeatureHistorySqlApi : InternalFeatureHistoryApi, FeatureHistoryApi {
         items[key] = item
       }
 
+      // the value is stored as text, so read it with the type the feature had when this version was recorded
+      val valueType = it.valueType ?: it.feature.valueType
+
       // order matters, FG strategies occur before app strategies
       if (it.featureGroupStrategies.isNotEmpty()) {
         // these are already fully resolved (not an id reference to a shared/versioned strategy), as a feature
@@ -115,7 +121,7 @@ class FeatureHistorySqlApi : InternalFeatureHistoryApi, FeatureHistoryApi {
           foundSharedStrategies.find { it.id == strategy.strategyId }?.let { pairedStrategy ->
             val rs = RolloutStrategy()
               .id(pairedStrategy.shortUniqueCode)
-              .value(convert(strategy.value, it.feature.valueType))
+              .value(convert(strategy.value, valueType))
               .name(pairedStrategy.name)
 
             copySharedRules(rs, pairedStrategy.strategy?.attributes, pairedStrategy.strategy?.percentage,
@@ -141,7 +147,7 @@ class FeatureHistorySqlApi : InternalFeatureHistoryApi, FeatureHistoryApi {
           foundSharedStrategies.find { it.id == strategy.strategyId }?.let { pairedStrategy ->
             val rs = RolloutStrategy()
               .id(pairedStrategy.shortUniqueCode)
-              .value(convert(strategy.value, it.feature.valueType))
+              .value(convert(strategy.value, valueType))
               .name(pairedStrategy.name)
 
             copySharedRules(rs, pairedStrategy.strategy?.attributes, pairedStrategy.strategy?.percentage,
@@ -159,7 +165,8 @@ class FeatureHistorySqlApi : InternalFeatureHistoryApi, FeatureHistoryApi {
       item!!.addHistoryItem(
         FeatureHistoryValue()
           .versionFrom(it.versionFrom)
-          .value(convert(it.defaultValue, it.feature.valueType)).version(it.id.version).retired(it.isRetired)
+          .key(it.featureKey).type(it.valueType)
+          .value(convert(it.defaultValue, valueType)).version(it.id.version).retired(it.isRetired)
           .locked(it.isLocked).rolloutStrategies(it.rolloutStrategies).`when`(it.whenCreated.atOffset(ZoneOffset.UTC))
           .who(
             AnemicPerson().id(it.whoUpdated.id).name(it.whoUpdated.name).type(it.whoUpdated.personType)
@@ -190,20 +197,28 @@ class FeatureHistorySqlApi : InternalFeatureHistoryApi, FeatureHistoryApi {
     rs.percentageAttributes(percentageAttributes?.toMutableList())
   }
 
+  // a value can be kept when the feature's type changes, so a version recorded as a number or a boolean may hold text
+  // that isn't one. It is shown as the text it is, rather than failing the whole history or showing it as false
   private fun convert(defaultValue: Any?, valueType: FeatureValueType): Any? {
     return when (valueType) {
-      FeatureValueType.BOOLEAN -> defaultValue?.toString() == "true"
+      FeatureValueType.BOOLEAN -> defaultValue?.let { booleanOrText(it.toString()) } ?: false
       FeatureValueType.STRING -> defaultValue as String?
-      FeatureValueType.NUMBER -> defaultValue?.let { BigDecimal(it.toString()) }
+      FeatureValueType.NUMBER -> defaultValue?.let { it.toString().toBigDecimalOrNull() ?: it }
       FeatureValueType.JSON -> defaultValue as String?
     }
   }
 
+  private fun booleanOrText(text: String): Any = when (text) {
+    "true" -> true
+    "false" -> false
+    else -> text
+  }
+
   private fun convert(defaultValue: String?, valueType: FeatureValueType): Any? {
     return when (valueType) {
-      FeatureValueType.BOOLEAN -> defaultValue == "true"
+      FeatureValueType.BOOLEAN -> defaultValue?.let { booleanOrText(it) } ?: false
       FeatureValueType.STRING -> defaultValue
-      FeatureValueType.NUMBER -> defaultValue?.let { BigDecimal(it) }
+      FeatureValueType.NUMBER -> defaultValue?.let { it.toBigDecimalOrNull() ?: it }
       FeatureValueType.JSON -> defaultValue
     }
   }

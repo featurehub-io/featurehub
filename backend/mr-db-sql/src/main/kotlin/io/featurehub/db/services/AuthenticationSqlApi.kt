@@ -34,9 +34,12 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
   // writes a session's last seen time at most once a minute, rather than on every request
   var lastSeenUpdater = SessionLastSeenUpdater()
   override fun login(email: String, password: String): Person? {
+    // locked, so that a login while their password is being reset (or they are being archived) waits for that, and is
+    // checked against what it leaves. From the main database: outside a transaction this would go to the read replica
+    // when there is one, and a replica refuses to lock anything
     return QDbPerson().email
       .eq(email.trim().lowercase(Locale.ROOT)).personType.eq(PersonType.PERSON).whenArchived.isNull()
-      .findOne()?.let { p: DbPerson ->
+      .usingMaster().forUpdate().findOne()?.let { p: DbPerson ->
         // the form of the password that matched: an old hash was made from it trimmed, so it may not be what was typed
         val matched = passwordSalter.matchingPassword(password, p.password, p.passwordAlgorithm)
         if (matched != null) {
@@ -106,6 +109,9 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
    */
   @Transactional
   override fun resetPassword(id: UUID, password: String, changedBy: UUID, reactivate: Boolean): Person? {
+    // both, in id order, before either is read: saving the person locks the admin too (who changed them), and a change to
+    // a directory group they are both in locks them in that order
+    ScimMembership.lockPeople(listOf(id, changedBy))
     val whoChanged = convertUtils.byPerson(changedBy) ?: return null
     val person = convertUtils.byPerson(id) ?: return null
     if (person.id != whoChanged.id && person.personType == PersonType.PERSON) {

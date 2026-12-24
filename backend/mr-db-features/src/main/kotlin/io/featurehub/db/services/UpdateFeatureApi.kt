@@ -1,5 +1,7 @@
 package io.featurehub.db.services
 
+import io.ebean.DuplicateKeyException
+import io.ebean.PersistenceContextScope
 import io.ebean.annotation.Transactional
 import io.ebean.annotation.TxType
 import io.featurehub.db.api.FeatureApi
@@ -16,6 +18,7 @@ import io.featurehub.db.messaging.FeatureMessagingParameter
 import io.featurehub.db.messaging.FeatureMessagingPublisher
 import io.featurehub.db.model.DbApplicationFeature
 import io.featurehub.db.model.DbApplicationRolloutStrategy
+import io.featurehub.db.model.DbEnvironment
 import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.DbFeatureValueVersion
 import io.featurehub.db.model.DbPerson
@@ -25,6 +28,8 @@ import io.featurehub.db.model.DbStrategyForFeatureValue
 import io.featurehub.db.model.SharedRolloutStrategyVersion
 import io.featurehub.db.model.query.QDbApplicationFeature
 import io.featurehub.db.model.query.QDbApplicationRolloutStrategy
+import io.featurehub.db.model.query.QDbEnvironment
+import io.featurehub.db.model.query.QDbFeatureValue
 import io.featurehub.db.model.query.QDbFeatureValueVersion
 import io.featurehub.db.model.query.QDbPortfolioRolloutStrategy
 import io.featurehub.mr.events.common.CacheSource
@@ -33,14 +38,29 @@ import io.featurehub.mr.model.FeatureValueType
 import io.featurehub.mr.model.RolloutStrategy
 import io.featurehub.mr.model.RolloutStrategyInstance
 import jakarta.inject.Inject
+import jakarta.persistence.OptimisticLockException
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.util.*
 
 interface UpdateFeatureApi {
-  fun onlyCreateFeatureValueForEnvironment(
+  /**
+   * Applies [featureValue] to feature [key] in environment [eid] when it has no value there. A feature has a value in
+   * every environment, so one is missing only in data written before that was so (or by a server from before it,
+   * during an upgrade). The missing value is first made as it would have been (see [FeatureValueDefaults]), which
+   * needs no permission of the person's, and [featureValue] is then applied to it as an update, checked as any update
+   * is. The caller can't have read a version of a value that wasn't there, so whatever id and version it sent stand
+   * for the value just made.
+   *
+   * @return the value, or null if the environment or the feature isn't there (or is archived), or the person isn't
+   * found
+   */
+  @Throws(OptimisticLockingException::class, FeatureApi.NoAppropriateRole::class)
+  fun updateMissingFeatureValueForEnvironment(
     eid: UUID, key: String, featureValue: FeatureValue,
-    person: PersonFeaturePermission
+    person: PersonFeaturePermission,
+    changingDefaultValue: Boolean = true,
+    updatingLock: Boolean = true,
   ): FeatureValue?
 
   @Throws(OptimisticLockingException::class, FeatureApi.NoAppropriateRole::class)
@@ -56,7 +76,10 @@ interface UpdateFeatureApi {
 
   /**
    * delegates to internalFeatureApi in a new transaction
+   *
+   * @throws OptimisticLockingException someone else saved the value since it was read
    */
+  @Throws(OptimisticLockingException::class)
   fun save(featureValue: DbFeatureValue, forceUpdate: Boolean = false)
 }
 
@@ -79,6 +102,8 @@ class UpdateFeatureApiImpl@Inject constructor(
 
     val dbPerson = convertUtils.byPerson(person.person) ?: return null
 
+    takeAsFirstValue(featureValue, existing)
+
     val historical = QDbFeatureValueVersion().id.id.eq(featureValue.id).id.version.eq(featureValue.version).findOne()
     if (historical == null && existing.version != featureValue.version) {
       // there is no historical value to compare against and we aren't updating the existing version
@@ -90,8 +115,7 @@ class UpdateFeatureApiImpl@Inject constructor(
       updateFeatureValue(featureValue, person, existing, existing.feature.valueType, dbPerson,
         changingDefaultValue, updatingLock)
 
-      save(existing, true)
-      publish(existing)
+      saveAndPublish(existing)
       publishFirstRecord(existing, featureValue)
     } else {
       // saving is done inside here as it detects it
@@ -101,6 +125,26 @@ class UpdateFeatureApiImpl@Inject constructor(
     return convertUtils.toFeatureValue(existing, Opts.opts(FillOpts.RolloutStrategies))
   }
 
+
+  /**
+   * A string, number or JSON feature had no value until someone first saved one, so a client may still send a first
+   * value with no version (or one below 1), as it would to make the value. Every feature has a value in every
+   * environment now, so that is taken as a change to the value the feature started with, as long as no one has changed
+   * it since it was made: it is still as a value starts, and so is every entry of its history. (It can have several, as
+   * a change to the feature's key or type, or to a feature group it is in, gives the value a new version without
+   * changing it. Before every feature had a value, someone's first save made the value with what they saved, as its
+   * only history entry.) Otherwise the client hasn't seen the change, and its version is left to be refused.
+   */
+  private fun takeAsFirstValue(featureValue: FeatureValue, existing: DbFeatureValue) {
+    val version = featureValue.version
+    if (version != null && version > 0) return
+    if (!FeatureValueDefaults.isAsItStarted(existing)) return
+
+    val history = QDbFeatureValueVersion().id.id.eq(existing.id).findList()
+    if (history.any { it.id.version == existing.version } && history.all { FeatureValueDefaults.isUnchanged(existing, it) }) {
+      featureValue.id(existing.id).version(existing.version)
+    }
+  }
 
   @Throws(OptimisticLockingException::class, FeatureApi.NoAppropriateRole::class)
   internal fun updateSelectively(
@@ -142,8 +186,7 @@ class UpdateFeatureApiImpl@Inject constructor(
     if (lockChanged || defaultValueUpdate.hasChanged || strategyUpdates.hasChanged || retiredUpdate.hasChanged || applicationStrategyUpdates.hasChanged || portfolioStrategyUpdates.hasChanged) {
       existing.whoUpdated = dbPerson
       val versionBeforeSave = existing.version
-      save(existing, true)
-      publish(existing)
+      saveAndPublish(existing)
       publishChangesForMessaging(
         existing, lockUpdate, defaultValueUpdate, retiredUpdate, strategyUpdates,
         applicationStrategyUpdates,
@@ -1140,75 +1183,77 @@ class UpdateFeatureApiImpl@Inject constructor(
     return newList
   }
 
-  /**
-   * Every way of creating a value comes through here, so this is where the roles for it are checked.
-   */
-  @Throws(FeatureApi.NoAppropriateRole::class)
-  override fun onlyCreateFeatureValueForEnvironment(
+  override fun updateMissingFeatureValueForEnvironment(
     eid: UUID, key: String, featureValue: FeatureValue,
-    person: PersonFeaturePermission
+    person: PersonFeaturePermission,
+    changingDefaultValue: Boolean,
+    updatingLock: Boolean,
   ): FeatureValue? {
-    if (!person.hasChangeValueRole() && !person.hasLockRole() && !person.hasUnlockRole()) {
-      log.debug("roles {} are not enough to create a value for {} in environment {}", person, key, eid)
+    // someone who can change nothing has no reason to have the value made
+    if (!person.hasWriteRole()) {
+      log.debug("roles {} are not enough to change {} in environment {}", person, key, eid)
       throw FeatureApi.NoAppropriateRole()
     }
 
-    // the same parts of a value that need this role to change once it exists
-    if (!person.hasChangeValueRole() && (featureValue.retired == true ||
-        !featureValue.rolloutStrategies.isNullOrEmpty() ||
-        !featureValue.rolloutStrategyInstances.isNullOrEmpty() ||
-        !featureValue.portfolioStrategyInstances.isNullOrEmpty())) {
-      log.debug("trying to create a value with strategies or retired and no permission")
-      throw FeatureApi.NoAppropriateRole()
-    }
-
-    val environ = convertUtils.byEnvironment(eid) ?: return null
+    val environ = QDbEnvironment().id.eq(eid).whenArchived.isNull.findOne() ?: return null
     val dbPerson = convertUtils.byPerson(person.person) ?: return null
     val appFeature = QDbApplicationFeature()
-      .select(QDbApplicationFeature.Alias.id, QDbApplicationFeature.Alias.key)
       .key.eq(key)
-      .parentApplication.environments.eq(environ)
-      .parentApplication.environments.whenArchived.isNull
+      .whenArchived.isNull
+      .parentApplication.id.eq(environ.parentApplication.id)
       .findOne() ?: return null
 
-    val featureValField = convertFeatureValueToDefaultValue(featureValue, appFeature.valueType)
-    val typeBool = (appFeature.valueType == FeatureValueType.BOOLEAN)
+    // made, or found made by someone else since the caller looked: either way it is a change they haven't seen
+    val created = try {
+      makeMissingFeatureValue(appFeature, environ, dbPerson)
+    } catch (e: DuplicateKeyException) {
+      null
+    } ?: throw OptimisticLockingException()
 
-    // they cannot set the value field if they don't have change value permissions or a boolean field to true for same
-    if (!person.hasChangeValueRole() && ((featureValField != null && !typeBool) || (typeBool && featureValField != "false"))) {
-      throw FeatureApi.NoAppropriateRole()
+    featureValue.id(created.id).version(created.version)
+    // what the caller didn't send stays as the value was made
+    if (featureValue.locked == null) featureValue.locked(created.isLocked)
+    if (featureValue.retired == null) featureValue.retired(created.retired)
+
+    return onlyUpdateFeatureValueForEnvironment(featureValue, person, created, changingDefaultValue, updatingLock)
+  }
+
+  /**
+   * Committed on its own, whatever transaction the caller is in: the change made to the value afterwards is saved in a
+   * transaction of its own (see [saveAndPublish]), which can't see it until it is.
+   *
+   * It is published, and its "created" webhook sent, as it was made: Edge serves what is stored, and a webhook's
+   * receiver knows of it, even if the caller's change is then refused or changes nothing (a boolean is made locked). A
+   * change that is then made publishes, and sends an "updated" webhook, of its own.
+   */
+  @Transactional(type = TxType.REQUIRES_NEW)
+  private fun makeMissingFeatureValue(
+    feature: DbApplicationFeature, environment: DbEnvironment, person: DbPerson
+  ): DbFeatureValue? {
+    val created = internalFeatureApi.createMissingFeatureValues(listOf(feature), environment, person).firstOrNull()
+      ?: return null
+
+    // a copy of its own, as the caller changes `created` before its change can be refused, and Edge's is read later on
+    // another thread
+    QDbFeatureValue().setPersistenceContextScope(PersistenceContextScope.QUERY).id.eq(created.id).findOne()?.let {
+      publish(it)
+      publishCreated(it)
     }
 
-    val locked = convertUtils.safeConvert(featureValue.locked)
-    if ((typeBool && !locked && !person.hasUnlockRole()) || (!typeBool && !person.hasLockRole() && locked)) {
-      throw FeatureApi.NoAppropriateRole()
-    }
+    return created
+  }
 
-    val dbFeatureValue = DbFeatureValue(
-      dbPerson,
-      locked, appFeature, environ,
-      featureValField
+  private fun publishCreated(made: DbFeatureValue) {
+    publishChangesForMessaging(
+      made,
+      // not strictly a change, but it tells the other end exactly how the value starts
+      SingleFeatureValueUpdate(hasChanged = true, updated = made.isLocked, previous = made.isLocked),
+      SingleNullableFeatureValueUpdate(true, made.defaultValue, null),
+      SingleFeatureValueUpdate(hasChanged = made.retired, updated = made.retired, previous = false),
+      MultiFeatureValueUpdate(), MultiFeatureValueUpdate(), MultiFeatureValueUpdate(),
+      SingleNullableFeatureValueUpdate(true, made.version, null),
+      FeatureMessagingOperation.CREATE
     )
-
-    dbFeatureValue.let { dfv ->
-      dfv.rolloutStrategies = convertStrategiesToDbFeatureValueStrategies(featureValue)
-
-      featureValue.rolloutStrategyInstances?.let {
-        dfv.sharedRolloutStrategies = convertApplicationStrategiesToSharedStrategies(dfv, it, appFeature.parentApplication.id)
-      }
-
-      featureValue.portfolioStrategyInstances?.let {
-        dfv.sharedPortfolioRolloutStrategies = convertPortfolioStrategiesToSharedStrategies(dfv, it, appFeature.parentApplication.portfolio.id)
-      }
-
-      dfv.retired = convertUtils.safeConvert(featureValue.retired)
-    }
-
-    save(dbFeatureValue)
-    publish(dbFeatureValue)
-    publishFirstRecord(dbFeatureValue, featureValue)
-
-    return convertUtils.toFeatureValue(dbFeatureValue)
   }
 
   private fun convertPortfolioStrategiesToSharedStrategies(dfv: DbFeatureValue, portfolioStrategies: List<RolloutStrategyInstance>,
@@ -1253,8 +1298,30 @@ class UpdateFeatureApiImpl@Inject constructor(
   }
 
   @Transactional(type = TxType.REQUIRES_NEW)
+  @Throws(OptimisticLockingException::class)
   override fun save(featureValue: DbFeatureValue, forceUpdate: Boolean) {
-    internalFeatureApi.saveFeatureValue(featureValue, forceUpdate)
+    saveOrRefuse(featureValue, forceUpdate)
+  }
+
+  private fun saveOrRefuse(featureValue: DbFeatureValue, forceUpdate: Boolean) {
+    try {
+      internalFeatureApi.saveFeatureValue(featureValue, forceUpdate)
+    } catch (e: OptimisticLockException) {
+      // saved by someone else since it was read: a conflict for the caller, as when its version was already out of date
+      log.debug("feature value {} was changed by someone else before it was saved", featureValue.id, e)
+      throw OptimisticLockingException()
+    }
+  }
+
+  /**
+   * Published in the transaction it is saved in. A caller changing several values can be in a transaction of its own,
+   * and if a later one is refused that rolls back, but this value stays saved, so Edge has to be sent it.
+   */
+  @Transactional(type = TxType.REQUIRES_NEW)
+  @Throws(OptimisticLockingException::class)
+  private fun saveAndPublish(featureValue: DbFeatureValue) {
+    saveOrRefuse(featureValue, true)
+    publish(featureValue)
   }
 
   private fun publish(featureValue: DbFeatureValue) {

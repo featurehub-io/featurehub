@@ -85,7 +85,8 @@ class OauthResource @Inject constructor(
       return failure()
     }
 
-    if (waiting != null && (headers == null || !continuation.starting(waiting, loginKey(nonce), headers))) {
+    if (waiting != null && (headers == null || !continuation.starting(waiting, loginKey(nonce), headers,
+        uriInfo?.baseUri))) {
       log.warn("OAuth2 login refused: what it was started for has gone, or was started in another browser")
       return failure()
     }

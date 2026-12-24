@@ -1,6 +1,5 @@
 package io.featurehub.mr.mcp.oauth
 
-import io.featurehub.db.api.McpClientInfo
 import jakarta.ws.rs.core.NewCookie
 import jakarta.ws.rs.core.Response
 import java.time.Duration
@@ -60,13 +59,20 @@ color:#fff;font-size:1rem;text-decoration:none;cursor:pointer;margin:.3rem .3rem
    */
   data class LoginOption @JvmOverloads constructor(val name: String, val url: String, val provider: String? = null)
 
-  /** the client, as the person should judge it */
-  private fun clientLine(clientName: String, redirectHost: String, verified: Boolean): String =
+  /**
+   * The client, as the person should judge it. It is only said to be on this computer when [redirectUri] certainly is:
+   * the app that opens an app's link may be a browser, which sends the code on to a website.
+   */
+  private fun clientLine(clientName: String, redirectHost: String, verified: Boolean, redirectUri: String?): String =
     "<strong>${escape(clientName)}</strong> " + when {
       verified -> "<span class=\"muted\">(will receive access at ${escape(redirectHost)})</span>"
-      McpClientInfo.isLocalHost(redirectHost) ->
+      McpRedirects.isThisComputer(redirectUri) ->
         "<span class=\"muted\">(an app on this computer: FeatureHub can't confirm which)</span>"
-      // https to an IP address: not this computer, and not a site anyone can check
+      McpRedirects.appLink(redirectUri) != null ->
+        "<span class=\"muted\">(will receive access through the app that opens " +
+          "${escape(McpRedirects.appLink(redirectUri))} links: FeatureHub can't confirm which app that is, and it " +
+          "could pass access on to a website)</span>"
+      // https to an IP address: not this computer, and not a site anyone can check. Or the redirect URI wasn't given
       else -> "<span class=\"muted\">(will receive access at ${escape(redirectHost)}, which FeatureHub can't " +
         "confirm)</span>"
     }
@@ -74,10 +80,11 @@ color:#fff;font-size:1rem;text-decoration:none;cursor:pointer;margin:.3rem .3rem
   fun login(
     here: String, requestId: String, clientName: String, redirectHost: String, verified: Boolean,
     providers: List<LoginOption>, passwordLogin: Boolean, error: String?, cookies: List<NewCookie>,
+    redirectUri: String? = null,
   ): Response {
     val body = StringBuilder()
     body.append("<h1>Connect an AI assistant to FeatureHub</h1>")
-    body.append("<p>${clientLine(clientName, redirectHost, verified)} wants to use FeatureHub as you. " +
+    body.append("<p>${clientLine(clientName, redirectHost, verified, redirectUri)} wants to use FeatureHub as you. " +
       "Sign in to continue; you will be asked to approve it next.</p>")
     error?.let { body.append("<p class=\"error\">${escape(it)}</p>") }
     if (passwordLogin) {
@@ -106,11 +113,11 @@ color:#fff;font-size:1rem;text-decoration:none;cursor:pointer;margin:.3rem .3rem
   fun consent(
     here: String, requestId: String, consentToken: String, personName: String, organisation: String?,
     clientName: String, redirectHost: String, verified: Boolean, mayChooseFull: Boolean, fullRequested: Boolean,
-    sessionLength: Duration, cookies: List<NewCookie>,
+    sessionLength: Duration, cookies: List<NewCookie>, redirectUri: String? = null,
   ): Response {
     val body = StringBuilder()
     body.append("<h1>Allow this AI assistant?</h1>")
-    body.append("<p>${clientLine(clientName, redirectHost, verified)} wants to use FeatureHub as " +
+    body.append("<p>${clientLine(clientName, redirectHost, verified, redirectUri)} wants to use FeatureHub as " +
       "<strong>${escape(personName)}</strong>${organisation?.let { " in <strong>${escape(it)}</strong>" } ?: ""}.</p>")
     body.append("<form method=\"post\" action=\"${escape(here)}consent\">" +
       "<input type=\"hidden\" name=\"request\" value=\"${escape(requestId)}\">" +

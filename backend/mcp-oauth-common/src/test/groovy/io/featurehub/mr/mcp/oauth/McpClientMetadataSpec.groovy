@@ -4,6 +4,7 @@ import io.featurehub.jersey.config.CacheJsonMapper
 import spock.lang.Specification
 import spock.lang.Timeout
 
+import java.time.Clock
 import java.time.Duration
 
 class McpClientMetadataSpec extends Specification {
@@ -108,13 +109,66 @@ class McpClientMetadataSpec extends Specification {
       ]
   }
 
-  def "a redirect or error from the client's site isn't followed"() {
+  def "a redirect isn't followed, and a document that isn't there isn't a client"() {
     given:
       status = code
     expect:
       documents.find(CLIENT) == null
     where:
-      code << [301, 302, 404, 500]
+      code << [301, 302, 404, 410]
+  }
+
+  def "a client whose site is having trouble is tried again shortly, not taken for one that isn't a client"() {
+    given:
+      status = code
+    when:
+      documents.find(CLIENT)
+    then:
+      thrown(McpClientUnavailable)
+    when: "the site is well again, and its minute is up"
+      status = 200
+      documents.clock = Clock.offset(Clock.systemUTC(), Duration.ofSeconds(61))
+    then:
+      documents.find(CLIENT).name == 'Kwong Pastry'
+    where:
+      code << [429, 500, 502, 503]
+  }
+
+  def "a client whose host can't be looked up is tried again shortly, and its host isn't looked up again until then"() {
+    given:
+      def working = documents.resolver
+      def lookups = 0
+      documents.resolver = { String host -> lookups++; throw new UnknownHostException(host) } as McpHostResolver
+    when:
+      documents.find(CLIENT)
+    then:
+      thrown(McpClientUnavailable)
+    when: "another client id on the host"
+      documents.find('https://kwong-pastry.example/tofu.json')
+    then:
+      thrown(McpClientUnavailable)
+      lookups == 1
+    when: "lookups work again, and its minute is up"
+      documents.resolver = working
+      documents.clock = Clock.offset(Clock.systemUTC(), Duration.ofSeconds(61))
+    then:
+      documents.find(CLIENT).name == 'Kwong Pastry'
+  }
+
+  @Timeout(20)
+  def "a lookup that never answers is given up on, so it doesn't hold a fetch slot"() {
+    given:
+      def release = new java.util.concurrent.CountDownLatch(1)
+      documents.timeoutSeconds = 1
+      documents.resolver = { String host -> release.await(15, java.util.concurrent.TimeUnit.SECONDS); [] } as McpHostResolver
+    when:
+      def started = System.nanoTime()
+      documents.find(CLIENT)
+    then:
+      thrown(McpClientUnavailable)
+      Duration.ofNanos(System.nanoTime() - started) < Duration.ofSeconds(8)
+    cleanup:
+      release.countDown()
   }
 
   def "a client with no name is named after its host"() {

@@ -29,8 +29,11 @@ class ScimConfig @Inject constructor(
     for (switch in listOf(cfg_allow_superuser, cfg_allow_portfolio_admin)) {
       val change = changes.find { it.key == switch } ?: continue
       if (change.value != null && change.value !is Boolean) return "$switch must be true or false"
-      // turning it off is refused while mappings need it, so it never leaves a mapping the policy doesn't permit
+      // turning it off is refused while mappings need it, so it never leaves a mapping the policy doesn't permit. The
+      // organisation's lock is held until the change commits, so a mapping being made meanwhile is either counted
+      // here or made after the switch is off, and refused
       if (change.value != true) {
+        ScimSwitches.lock(orgId)
         val needing = ScimSwitches.mappingsNeeding(switch, orgId)
         if (needing > 0) {
           val what = if (switch == cfg_allow_superuser) "the superuser group" else "portfolio admin and group member manager groups"

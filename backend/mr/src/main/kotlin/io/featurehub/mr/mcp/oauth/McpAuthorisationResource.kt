@@ -138,16 +138,17 @@ class McpAuthorisationResource @Inject constructor(
     // nothing is kept until someone signs in for it: the request goes out signed in the page, and comes back with the
     // sign-in. The page is at .../mcp/oauth/authorize, so its forms post next to it
     return flow.loginPage("", flow.ticket(pending), pending, null,
-      listOf(flow.bindCookie(pending.id, base.startsWith("https:"))))
+      listOf(flow.bindCookie(pending.id, flow.secure(uriInfo.baseUri, headers))))
   }
 
-  private fun boundPending(request: String?, headers: HttpHeaders) = flow.requestId(request)?.let { id ->
-    flow.api.pending(id)?.takeIf { flow.bound(id, headers) }
-  }
+  private fun boundPending(request: String?, uriInfo: UriInfo, headers: HttpHeaders) =
+    flow.requestId(request)?.let { id ->
+      flow.api.pending(id)?.takeIf { flow.bound(id, headers, flow.secure(uriInfo.baseUri, headers)) }
+    }
 
   /** a request from a login page ([ticket]), when this is the browser it was given to */
-  private fun boundTicket(ticket: String?, headers: HttpHeaders) =
-    flow.fromTicket(ticket)?.takeIf { flow.bound(it.id, headers) }
+  private fun boundTicket(ticket: String?, uriInfo: UriInfo, headers: HttpHeaders) =
+    flow.fromTicket(ticket)?.takeIf { flow.bound(it.id, headers, flow.secure(uriInfo.baseUri, headers)) }
 
   private fun expired() = McpPages.error(400, "This request has expired",
     "It took too long, has already been used, or was started in another browser.")
@@ -159,10 +160,11 @@ class McpAuthorisationResource @Inject constructor(
   fun sso(
     @FormParam("request") request: String?,
     @FormParam("provider") provider: String?,
+    @Context uriInfo: UriInfo,
     @Context headers: HttpHeaders,
   ): Response {
     if (!sameSite(headers)) return McpPages.error(403, "This request can't be used", "It came from another site.")
-    val ticketed = boundTicket(request, headers) ?: return expired()
+    val ticketed = boundTicket(request, uriInfo, headers) ?: return expired()
     val source = flow.loginSource(provider)
       ?: return McpPages.error(400, "Sign in another way", "That way of signing in isn't available.")
     val pending = flow.keep(ticketed) ?: return expired()
@@ -183,7 +185,7 @@ class McpAuthorisationResource @Inject constructor(
   ): Response {
     if (!flow.passwordLogin) return McpPages.error(403, "Sign in another way", "Password sign-in is turned off.")
     if (!sameSite(headers)) return McpPages.error(403, "This request can't be used", "It came from another site.")
-    val ticketed = boundTicket(request, headers) ?: return expired()
+    val ticketed = boundTicket(request, uriInfo, headers) ?: return expired()
 
     val person = if (email.isNullOrBlank() || password.isNullOrBlank()) null else
       authenticationApi.login(email.trim(), password)
@@ -226,22 +228,27 @@ class McpAuthorisationResource @Inject constructor(
     @Context headers: HttpHeaders,
   ): Response {
     if (!sameSite(headers)) return McpPages.error(403, "This approval can't be used", "It came from another site.")
-    val pending = boundPending(request, headers)
+    val pending = boundPending(request, uriInfo, headers)
       ?: return McpPages.error(400, "This request has expired", "It took too long, or was started in another browser.")
     val personId = pending.personId
       ?: return McpPages.error(400, "This request can't be used", "Nobody has signed in for it.")
     val issuer = McpUrls.issuer(McpUrls.base(uriInfo, headers))
     val cookies = flow.clearCookies(pending.id, headers)
 
-    if (decision != "approve") return flow.refuse(pending, issuer, "access_denied", "the request was declined", cookies)
+    // either answer needs the token from the page this person was shown, so nothing else can finish the request
+    fun declined(why: String): Response =
+      if (consentToken != null && flow.api.decline(pending.id, personId, consentToken)) {
+        flow.refuse(pending.redirectUri, pending.state, issuer, "access_denied", why, cookies)
+      } else McpPages.error(400, "This answer can't be used", "The page has expired, or was already answered.")
+
+    if (decision != "approve") return declined("the request was declined")
 
     // what they may do is checked again now, as it may have changed while the page was open
     val policy = sessions.policy(pending.organisationId)
     val ceiling = if (policy.allowsClient(pending.client)) {
       sessions.scopeCeiling(personId, pending.organisationId, policy)
     } else null
-    ceiling ?: return flow.refuse(pending, issuer, "access_denied",
-      "your organisation doesn't let you connect this AI assistant", cookies)
+    ceiling ?: return declined("your organisation doesn't let you connect this AI assistant")
 
     val granted = McpScopes.min(McpScopes.min(McpScopes.parse(scope), pending.scope), ceiling)
     val code = consentToken?.let { flow.api.approve(pending.id, personId, it, granted) }

@@ -7,4 +7,4 @@ read only unless the person allows changes, and never changing a value in a prod
 allows it (a new feature still gets its starting value in every environment, production ones included). A feature
 marked secret gets no special handling: an assistant can read its value. Nobody can connect until a superuser allows it in System Configuration (`mcp.access`). A
 superuser can also allow only chosen assistants (`mcp.client-policy` and `mcp.allowed-clients`), and decide whether desktop and editor assistants may connect
-alongside them (`mcp.allow-local-assistants`). See "Connecting AI Assistants". Feature history over several environments is now ordered by when each change was made.
+alongside them (`mcp.allow-local-assistants`). See "Connecting AI Assistants". Feature history over several environments or features is now ordered by when each change was made.

@@ -20,6 +20,8 @@ import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.query.QDbMcpAuthCode
 import io.featurehub.db.model.query.QDbMcpPendingRequest
 import io.featurehub.db.model.query.QDbMcpSigningKey
+import io.featurehub.db.model.query.QDbOrganization
+import io.featurehub.db.model.query.QDbPerson
 import java.security.SecureRandom
 import java.time.Clock
 import java.time.Duration
@@ -49,6 +51,12 @@ open class McpAuthorisationSqlApi : McpAuthorisationApi {
 
     /** the id of the first signing key: shown in every MAC it makes, so it is no secret */
     const val FIRST_KEY_ID = "first"
+
+    /**
+     * How many of a request's logins may be replaced by another. Each is kept, and starting one needs no-one to have
+     * signed in, so without a limit one request could fill the table.
+     */
+    const val MAX_REPLACED_LOGINS = 10
 
     private val random = SecureRandom()
 
@@ -111,8 +119,11 @@ open class McpAuthorisationSqlApi : McpAuthorisationApi {
   @Transactional
   override fun loginStarted(id: UUID, oauthNonce: String?, samlRequestId: String?): Boolean {
     val now = clock.instant()
-    val pending = live(now).id.eq(id).forUpdate().findOne() ?: return false
-    if (pending.loginNonce != null || pending.samlRequestId != null) rememberReplaced(pending, now)
+    // Only while nobody has signed in for it: nothing would wait on the login afterwards. It also keeps this off a
+    // request being approved, which locks the organisation and then the request: keeping the replaced login locks the
+    // request and then the organisation
+    val pending = live(now).id.eq(id).personId.isNull.forUpdate().findOne() ?: return false
+    if ((pending.loginNonce != null || pending.samlRequestId != null) && !rememberReplaced(pending, now)) return false
 
     return live(now).id.eq(id).asUpdate()
       .set("loginNonce", oauthNonce)
@@ -123,10 +134,17 @@ open class McpAuthorisationSqlApi : McpAuthorisationApi {
   /**
    * The login [pending] waited on is being replaced, but may still come back. It is kept on a copy of the request that
    * has already finished, so [waitedOnLogin] knows it and nothing can be done with it. It goes when the request does.
+   *
+   * The copies' ids are made from the request's, so they can be counted. Call it holding the request's lock.
+   * @return false, keeping nothing, when the request has had [MAX_REPLACED_LOGINS] replaced already
    */
-  private fun rememberReplaced(pending: DbMcpPendingRequest, now: Instant) {
+  private fun rememberReplaced(pending: DbMcpPendingRequest, now: Instant): Boolean {
+    val copyIds = (1..MAX_REPLACED_LOGINS).map { UUID.nameUUIDFromBytes("${pending.id}:replaced:$it".toByteArray()) }
+    val used = QDbMcpPendingRequest().id.`in`(copyIds).findIds<UUID>().toSet()
+    val free = copyIds.firstOrNull { it !in used } ?: return false
+
     DbMcpPendingRequest().apply {
-      id = UUID.randomUUID()
+      id = free
       organization = pending.organization
       clientId = pending.clientId
       clientName = pending.clientName
@@ -141,6 +159,7 @@ open class McpAuthorisationSqlApi : McpAuthorisationApi {
       whenExpires = pending.whenExpires
       whenCompleted = now
     }.insert()
+    return true
   }
 
   override fun pendingForLogin(oauthNonce: String?, samlRequestId: String?): McpPendingRequest? {
@@ -190,6 +209,13 @@ open class McpAuthorisationSqlApi : McpAuthorisationApi {
   protected open fun issue(pending: DbMcpPendingRequest, code: String, scope: String, now: Instant): Boolean {
     val provider = pending.loginProvider ?: return false
     val authenticatedAt = pending.whenAuthenticated ?: return false
+
+    // The organisation, then the person, before anything else: the order everything else locks them in. The code's
+    // foreign keys would lock the person first, and a change holding the organisation while it waits for the person
+    // would then deadlock with this. (Resetting their password locks them, then their requests: also in this order.)
+    QDbOrganization().select(QDbOrganization.Alias.id).id.eq(pending.organization.id).forUpdate().findOne()
+    QDbPerson().select(QDbPerson.Alias.id).id.eq(pending.personId).forUpdate().findOne()
+
     val finished = QDbMcpPendingRequest().id.eq(pending.id).whenCompleted.isNull.asUpdate()
       .set("whenCompleted", now).setNull("consentTokenHash").update()
     if (finished != 1) return false
@@ -212,6 +238,12 @@ open class McpAuthorisationSqlApi : McpAuthorisationApi {
       whenExpires = now.plus(Duration.ofSeconds(codeSeconds ?: 120))
     }.save()
     return true
+  }
+
+  override fun decline(id: UUID, personId: UUID, consentToken: String): Boolean {
+    val now = clock.instant()
+    return live(now).id.eq(id).personId.eq(personId).consentTokenHash.eq(AccessTokenFormat.hash(consentToken))
+      .asUpdate().set("whenCompleted", now).setNull("consentTokenHash").update() == 1
   }
 
   override fun finish(id: UUID) {

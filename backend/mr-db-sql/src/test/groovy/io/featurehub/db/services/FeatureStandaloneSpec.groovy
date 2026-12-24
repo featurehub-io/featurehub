@@ -14,7 +14,8 @@ class FeatureStandaloneSpec extends Base2Spec {
   ApplicationSqlApi appApi
 
   def setup() {
-    appApi = new ApplicationSqlApi(convertUtils, Mock(CacheSource), archiveStrategy, Mock(InternalFeatureApi))
+    appApi = new ApplicationSqlApi(convertUtils, Mock(CacheSource), archiveStrategy,
+      Mock(InternalFeatureApi) { createMissingFeatureValues(_, _, _) >> [] })
   }
 
   def "i cannot overwrite another feature with the same name when i update"() {
@@ -39,7 +40,7 @@ class FeatureStandaloneSpec extends Base2Spec {
 
       Feature f2 = features.find({ it -> it.key == 'FEATURE_UPD3'})
     when: "i update the second to the same name as the first"
-      appApi.updateApplicationFeature(app.id, 'FEATURE_UPD3', f2.key('FEATURE_UPD2'), false, Opts.empty())
+      appApi.updateApplicationFeature(app.id, 'FEATURE_UPD3', f2.key('FEATURE_UPD2'), false, superPerson, Opts.empty())
     then:
       thrown ApplicationApi.DuplicateFeatureException
   }

@@ -105,9 +105,19 @@ class McpAuthorisationFlow @Inject constructor(
         .sameSite(if (it) NewCookie.SameSite.NONE else NewCookie.SameSite.LAX).build()
     }
 
-  fun bound(id: UUID, headers: HttpHeaders): Boolean = listOf(true, false).any { secure ->
+  /**
+   * Whether the browser used https, as [bindCookie] was told: a proxy that ends TLS says so in X-Forwarded-Proto. When
+   * the server's own address isn't known ([base] is null) and no proxy says, it is taken to be https, the stricter one.
+   */
+  fun secure(base: URI?, headers: HttpHeaders): Boolean =
+    McpUrls.base(base ?: URI("https://localhost/")) { headers.getHeaderString(it) }.startsWith("https:")
+
+  /**
+   * Whether this browser holds the request's cookie. Over https only the `__Host-` one counts: another subdomain, or
+   * plain http, could have set the other.
+   */
+  fun bound(id: UUID, headers: HttpHeaders, secure: Boolean): Boolean =
     headers.cookies[cookieName(id, secure)]?.value?.let { registrations.macMatches(cookieValue(id), it) } == true
-  }
 
   fun requestId(value: String?): UUID? = try {
     value?.let { UUID.fromString(it) }
@@ -212,7 +222,7 @@ class McpAuthorisationFlow @Inject constructor(
       }
     }
     return McpPages.login(here, ticket, request.client.clientName, request.client.redirectHost,
-      request.client.redirectVerified, options, passwordLogin, error, cookies)
+      request.client.redirectVerified, options, passwordLogin, error, cookies, request.redirectUri)
   }
 
   /** someone has logged in for [pending]: show them what they are approving. [issuer] goes on a refusal, as iss */
@@ -244,7 +254,8 @@ class McpAuthorisationFlow @Inject constructor(
     }
     return McpPages.consent(here, pending.id.toString(), token, person?.name ?: person?.email ?: "you", organisation,
       pending.client.clientName, pending.client.redirectHost, pending.client.redirectVerified,
-      ceiling == McpScopes.FULL, pending.scope == McpScopes.FULL, policy.maxSessionTtl, listOf())
+      ceiling == McpScopes.FULL, pending.scope == McpScopes.FULL, policy.maxSessionTtl, listOf(),
+      pending.redirectUri)
   }
 
   fun freshEnough(at: Instant?): Boolean =
@@ -262,10 +273,13 @@ class McpLoginContinuation @Inject constructor(
     private const val SAML = "saml:"
   }
 
-  override fun starting(waiting: String, loginKey: String, headers: HttpHeaders): Boolean {
+  override fun starting(waiting: String, loginKey: String, headers: HttpHeaders): Boolean =
+    starting(waiting, loginKey, headers, null)
+
+  override fun starting(waiting: String, loginKey: String, headers: HttpHeaders, serverBase: URI?): Boolean {
     val id = flow.requestId(waiting) ?: return false
     val pending = flow.api.pending(id) ?: return false
-    if (pending.personId != null || !flow.bound(id, headers)) return false
+    if (pending.personId != null || !flow.bound(id, headers, flow.secure(serverBase, headers))) return false
     return flow.api.loginStarted(id, loginKey.removePrefix(OAUTH).takeIf { loginKey.startsWith(OAUTH) },
       loginKey.removePrefix(SAML).takeIf { loginKey.startsWith(SAML) })
   }
@@ -286,7 +300,7 @@ class McpLoginContinuation @Inject constructor(
     }
 
     // from here on it is never an ordinary login, whatever goes wrong
-    if (!flow.bound(pending.id, headers)) {
+    if (!flow.bound(pending.id, headers, flow.secure(login.serverBase, headers))) {
       log.warn("mcp: a login for a connection request came back to a browser that didn't start it")
       return McpPages.error(403, "This sign-in can't be used",
         "It was started in another browser, or that browser's cookie has expired.")

@@ -291,7 +291,7 @@ class McpAuthorisationResourceSpec extends Specification {
       page.entity.toString().contains('name="provider" value="oauth2-google"')
       page.entity.toString().contains('action="sso"')
     when:
-      def response = resource.sso(ticket(), 'oauth2-google', browser(bound(), ['Sec-Fetch-Site': 'same-origin']))
+      def response = resource.sso(ticket(), 'oauth2-google', uri(), browser(bound(), ['Sec-Fetch-Site': 'same-origin']))
     then:
       1 * api.pending(requestId) >> null
       1 * api.createPending({ NewMcpPendingRequest r -> r.id == requestId }) >> pendingRequest()
@@ -307,7 +307,7 @@ class McpAuthorisationResourceSpec extends Specification {
       google.continuingLoginUrl(_) >> 'https://accounts.example/start'
       sources = [google]
     when:
-      def response = resource.sso(ticketAs(chosen), provider, browser(cookies ? bound() : [:], ['Sec-Fetch-Site': site]))
+      def response = resource.sso(ticketAs(chosen), provider, uri(), browser(cookies ? bound() : [:], ['Sec-Fetch-Site': site]))
     then:
       0 * api.createPending(_)
       response.status in [400, 403]
@@ -426,6 +426,29 @@ class McpAuthorisationResourceSpec extends Specification {
       'https://93.184.216.34/callback'     || '93.184.216.34' | false
   }
 
+  def "an assistant that receives access through an app's link is never said to be on this computer: a browser's link goes to a website"() {
+    given:
+      def app = registrations.register('Orm', [redirect])
+      sessions.policy(org) >> policy()
+      sessions.scopeCeiling(*_) >> McpScopes.FULL
+      api.newConsentToken(requestId) >> 'consent-isaan'
+      def waiting = new McpPendingRequest(requestId, org, app.info(redirect), redirect, CHALLENGE, McpScopes.FULL, null,
+        null, ling, 'local', Instant.now(), Instant.now().plusSeconds(600))
+    when:
+      def pages = [authorize(client_id: app.clientId, redirect_uri: redirect),
+                   flow.consentPage('', waiting, ling, null)]*.entity*.toString()
+    then:
+      pages.every { !it.contains('on this computer') }
+      pages.every { it.contains("the app that opens ${link} links") && it.contains('pass access on to a website') }
+    where:
+      redirect                                      || link
+      'x-safari-https://chago.example/cb'           || 'x-safari-https://chago.example'
+      'googlechromes://chago.example/cb'            || 'googlechromes://chago.example'
+      'fwend-browser://localhost/open?u=chago'      || 'fwend-browser://localhost'
+      'cursor://anysphere.cursor-mcp/oauth/cb'      || 'cursor://anysphere.cursor-mcp'
+      'vscode:/callback'                            || 'vscode:'
+  }
+
   def "allowing local assistants doesn't let an https assistant that isn't on the allowlist connect"() {
     given:
       sessions.policy(org) >> policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST, ['chatgpt.com'] as Set, true)
@@ -470,6 +493,68 @@ class McpAuthorisationResourceSpec extends Specification {
       response.status == 400
     where:
       otherBrowser << [false, true]
+  }
+
+  /** what a proxy that ends TLS sends on: http, saying the browser used https */
+  UriInfo behindProxy() {
+    def info = Stub(UriInfo)
+    info.baseUri >> new URI('http://flags.kwong.example/')
+    return info
+  }
+
+  def "over https only the __Host- cookie counts, behind a proxy that ends TLS too; over http the plain one does"() {
+    given:
+      api.pending(requestId) >> pendingRequest(ling)
+      api.decline(requestId, ling, 'consent') >> true
+      def cookie = flow.bindCookie(requestId, hostCookie)
+      def headers = browser([(cookie.name): cookie.value], proto ? ['X-Forwarded-Proto': proto] : [:])
+    when:
+      def response = resource.consent(requestId.toString(), 'consent', 'full', 'deny',
+        proxied ? behindProxy() : uri(), headers)
+    then:
+      (response.status == 303) == accepted
+    where:
+      proxied | proto   | hostCookie || accepted
+      false   | null    | true       || true
+      false   | null    | false      || false
+      true    | 'https' | true       || true
+      true    | 'https' | false      || false
+      true    | null    | false      || true
+      true    | null    | true       || false
+  }
+
+  def "the cookie a request is given behind a proxy that ends TLS is the one that finishes signing in for it"() {
+    given:
+      sessions.policy(org) >> policy()
+      def forwarded = ['X-Forwarded-Proto': 'https', 'X-Forwarded-Host': 'flags.kwong.example']
+      def page = resource.authorize('code', client.clientId, CALLBACK, CHALLENGE, 'S256', 'mcp:read', null, null,
+        behindProxy(), browser([:], forwarded))
+      def cookie = page.cookies.values().first()
+    when:
+      def response = resource.login(ticketIn(page), 'ling@kwong.example', 'tofu', behindProxy(),
+        browser([(cookie.name): cookie.value], forwarded))
+    then: "the password was checked, so the browser was recognised"
+      1 * authenticationApi.login('ling@kwong.example', 'tofu') >> null
+      cookie.name.startsWith('__Host-')
+      response.entity.toString().contains("didn&#39;t match")
+  }
+
+  def "an SSO login over https doesn't take the plain cookie either, when it starts or when it comes back"() {
+    given:
+      api.pending(requestId) >> pendingRequest()
+      api.pendingForLogin('nonce-orm', null) >> pendingRequest()
+      def plain = flow.bindCookie(requestId, false)
+      def headers = browser([(plain.name): plain.value], ['X-Forwarded-Proto': 'https'])
+      def base = new URI('http://flags.kwong.example/')
+    when:
+      def started = continuation.starting(requestId.toString(), 'oauth:nonce-orm', headers, base)
+      def back = continuation.completed('oauth:nonce-orm',
+        new VerifiedSsoLogin('ling@kwong.example', 'Ling', 'oauth2-google', false, null, base), headers)
+    then:
+      0 * api.loginStarted(*_)
+      0 * adapter.personFor(*_)
+      !started
+      back.status == 403
   }
 
   def "a wrong password shows the sign-in again; a right one shows what is being approved"() {
@@ -620,6 +705,7 @@ class McpAuthorisationResourceSpec extends Specification {
       def response = resource.consent(requestId.toString(), 'consent', 'full', 'approve', uri(), browser(bound()))
     then:
       0 * api.approve(*_)
+      1 * api.decline(requestId, ling, 'consent') >> true
       query(response).error == 'access_denied'
   }
 
@@ -630,8 +716,29 @@ class McpAuthorisationResourceSpec extends Specification {
       def response = resource.consent(requestId.toString(), 'consent', 'full', 'deny', uri(), browser(bound()))
     then:
       0 * api.approve(*_)
-      1 * api.finish(requestId)
+      1 * api.decline(requestId, ling, 'consent') >> true
       query(response).error == 'access_denied'
+  }
+
+  def "without the consent page's own token nothing is declined, and nothing goes back to the client"() {
+    given: "someone who may not connect, so an approval would be a refusal too"
+      api.pending(requestId) >> pendingRequest(ling)
+      sessions.policy(org) >> policy()
+      sessions.scopeCeiling(*_) >> null
+      api.decline(requestId, ling, 'stale') >> false
+    when:
+      def response = resource.consent(requestId.toString(), token, 'full', decision, uri(), browser(bound()))
+    then:
+      0 * api.finish(_)
+      response.status == 400
+      response.location == null
+    where:
+      token   | decision
+      null    | 'deny'
+      'stale' | 'deny'
+      'stale' | null
+      null    | 'approve'
+      'stale' | 'approve'
   }
 
   McpCodeGrant grant(String scope = McpScopes.FULL) {

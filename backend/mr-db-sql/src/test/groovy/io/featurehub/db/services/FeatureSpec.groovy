@@ -189,7 +189,7 @@ class FeatureSpec extends Base2Spec {
       def app1Features = appApi.createApplicationFeature(appId, new CreateFeature().description("x").name("x").key("FEATURE_UPD1").valueType(FeatureValueType.NUMBER), superPerson, Opts.empty())
       def feature = app1Features.find({it -> it.key == 'FEATURE_UPD1'}).copy()
       def updatedFeatures = appApi.updateApplicationFeature(appId, "FEATURE_UPD1",
-        feature.name("Drunks trying to be Quiet").alias("ssssshhhh"), false,Opts.empty())
+        feature.name("Drunks trying to be Quiet").alias("ssssshhhh"), false, superPerson, Opts.empty())
     then:
       app1Features.find({it -> it.key == 'FEATURE_UPD1'}).alias == null
       updatedFeatures.find({it -> it.key == 'FEATURE_UPD1'}).alias == 'ssssshhhh'
@@ -263,7 +263,7 @@ class FeatureSpec extends Base2Spec {
     when: "i undelete the application feature, the feature values are restored"
       def allFeatures = appApi.getApplicationFeatures(appId, Opts.opts(FillOpts.Archived))
       def deletedFeature = allFeatures.find({ it.key == key })
-      def activeFeatures = appApi.updateApplicationFeature(appId, deletedFeature, true, Opts.empty())
+      def activeFeatures = appApi.updateApplicationFeature(appId, deletedFeature, true, superPerson, Opts.empty())
     then:
       activeFeatures.find({ it.key == key }).whenArchived == null
   }
@@ -293,7 +293,7 @@ class FeatureSpec extends Base2Spec {
         .valueType(FeatureValueType.NUMBER)
         .name("m-people").key("m-people"), superPerson, Opts.empty())
     then:
-      appApi.updateApplicationFeature(appId, features[0].key, features[0].description("new desc"), false,Opts.empty())[0].description == 'new desc'
+      appApi.updateApplicationFeature(appId, features[0].key, features[0].description("new desc"), false, superPerson, Opts.empty())[0].description == 'new desc'
   }
 
   def "if a metadata on a feature is null, i can update it"() {
@@ -302,7 +302,7 @@ class FeatureSpec extends Base2Spec {
         .valueType(FeatureValueType.NUMBER)
         .key("m-people"), superPerson, Opts.empty())
     then:
-      appApi.updateApplicationFeature(appId, features[0].key, features[0].metaData("new data"), false,Opts.opts(FillOpts.MetaData))[0].metaData == 'new data'
+      appApi.updateApplicationFeature(appId, features[0].key, features[0].metaData("new data"), false, superPerson, Opts.opts(FillOpts.MetaData))[0].metaData == 'new data'
   }
 
   def "i can use basic crud for feature values for an application"() {
@@ -409,8 +409,10 @@ class FeatureSpec extends Base2Spec {
       featureSqlApi.updateAllFeatureValuesForEnvironment(envIdApp1, updating, pers, Opts.empty())
       def foundUpdating = featureSqlApi.getAllFeatureValuesForEnvironment(envIdApp1, false, Opts.empty()).featureValues.findAll({ fv -> fv.key.startsWith('FEATURE_FVU')})
     then:
-      found.size() == 2
-      foundUpdating.size() == 4
+      // every feature has a value from the start, whether or not it has been set
+      found.size() == 5
+      found.findAll { it.version > 1 }*.key.sort() == ['FEATURE_FVU_1', 'FEATURE_FVU_2']
+      foundUpdating.size() == 5
       !foundUpdating.find({fv -> fv.key == 'FEATURE_FVU_1'}).locked
       foundUpdating.find({fv -> fv.key == 'FEATURE_FVU_1'}).value == 'z'
       foundUpdating.find({fv -> fv.key == 'FEATURE_FVU_3'}).value == 'h2'

@@ -7,6 +7,7 @@ import io.featurehub.db.api.PersonalAccessTokenApi
 import io.featurehub.db.api.SystemConfigApi
 import io.featurehub.db.model.DbAfterMigrationJob
 import io.featurehub.db.model.query.QDbAfterMigrationJob
+import io.featurehub.db.services.FeatureValueBackfill
 import io.featurehub.db.services.InternalServiceAccountApi
 import org.glassfish.hk2.api.ServiceLocator
 import org.glassfish.jersey.server.spi.Container
@@ -25,27 +26,45 @@ class ComplexUpdateMigrations : ContainerLifecycleListener {
   private val log: Logger = LoggerFactory.getLogger(ComplexUpdateMigrations::class.java)
 
   override fun onStartup(container: Container) {
-    val injector = container.applicationHandler
-      .injectionManager.getInstance(ServiceLocator::class.java)
+    startUp(container.applicationHandler.injectionManager.getInstance(ServiceLocator::class.java))
+  }
 
+  /**
+   * Runs the jobs not yet done, then the work done on every start after a job.
+   */
+  fun startUp(injector: ServiceLocator) {
     val db = injector.getService(Database::class.java)
-    runJobs(db) { job -> jobRunner(job.jobName, injector) }
+    val justRun = runJobs(db) { job -> jobRunner(job.jobName, injector) }
 
     // a server from before the move can still add tokens to move (during a rolling upgrade, or after a rollback)
-    runOnEveryStart(db, "migrate-admin-service-account-tokens") {
+    runOnEveryStart(db, "migrate-admin-service-account-tokens", justRun) {
       injector.getService(PersonalAccessTokenApi::class.java).migrateAdminServiceAccountLogins()
     }
 
     // people whose addresses differ only in their capitals keep them until an admin changes one: say so on every start
     runOnEveryStart(db, "lowercase-emails") { LowerCaseEmails(db).logClashes() }
+
+    // an environment the job couldn't do is left for a later start, and a server from before every feature had a value
+    // in every environment can still leave some out (during a rolling upgrade, or after a rollback)
+    runOnEveryStart(db, "backfill-feature-values", justRun) { featureValueBackfill(injector).backfill() }
   }
+
+  // made here unless a server binds its own (one that records each value's organisation, say)
+  private fun featureValueBackfill(injector: ServiceLocator): FeatureValueBackfill =
+    injector.getService(FeatureValueBackfill::class.java) ?: injector.createAndInitialize(FeatureValueBackfill::class.java)
 
   /**
    * Runs [task] in a transaction of its own, if the job named [afterJob] is done: work that job does the first time,
    * and that needs doing again on every start after it. A failure is logged and rolled back, and the server carries
    * on starting, as it does when a job fails.
+   *
+   * @param justRun the jobs run on this start (see [runJobs]). If [afterJob] is one of them, this has nothing to add
+   * until the next start
    */
-  fun runOnEveryStart(db: Database, afterJob: String, task: Runnable) {
+  @JvmOverloads
+  fun runOnEveryStart(db: Database, afterJob: String, justRun: Set<String> = setOf(), task: Runnable) {
+    if (justRun.contains(afterJob)) return
+
     try {
       // inside the try: if the database can't even say whether the job is done, the server still goes on starting
       if (!QDbAfterMigrationJob(db).jobName.eq(afterJob).completed.isTrue.exists()) return
@@ -63,21 +82,23 @@ class ComplexUpdateMigrations : ContainerLifecycleListener {
   /**
    * @param runnerFor gives what runs a job, or null for a job this server doesn't know (one added by a later
    * version, while an older server is still running)
+   * @return the names of the jobs run and marked done
    */
-  fun runJobs(db: Database, runnerFor: (DbAfterMigrationJob) -> Runnable?) {
+  fun runJobs(db: Database, runnerFor: (DbAfterMigrationJob) -> Runnable?): Set<String> {
+    val done = mutableSetOf<String>()
     while (true) {
       val tx = db.beginTransaction()
       try {
         // every job not yet done is locked, so no other server starts any of them, and they stay in order
         val job = QDbAfterMigrationJob().completed.isFalse.orderBy().id.asc().forUpdateSkipLocked().findList()
-          .firstOrNull() ?: return
+          .firstOrNull() ?: return done
 
         val runner = runnerFor(job)
         if (runner == null) {
           // a newer server will run it: marking it done here would mean it never runs. Those after it wait for it.
           log.warn("after-migration job {} ({}) is not known to this server, so it and any after it are left to run later",
             job.id, job.jobName)
-          return
+          return done
         }
 
         log.info("running after-migration job {} ({})", job.id, job.jobName)
@@ -85,10 +106,11 @@ class ComplexUpdateMigrations : ContainerLifecycleListener {
         job.isCompleted = true
         job.save()
         tx.commit()
+        done.add(job.jobName)
         log.info("after-migration job {} ({}) is done", job.id, job.jobName)
       } catch (ex: Exception) {
         log.error("an after-migration job failed; it, and any after it, will be tried again on the next start", ex)
-        return
+        return done
       } finally {
         tx.end()
       }
@@ -116,6 +138,7 @@ class ComplexUpdateMigrations : ContainerLifecycleListener {
       "lowercase-emails" -> Runnable {
         LowerCaseEmails(injector.getService(Database::class.java)).lowerCase()
       }
+      "backfill-feature-values" -> Runnable { featureValueBackfill(injector).backfill() }
       else -> null
     }
   }

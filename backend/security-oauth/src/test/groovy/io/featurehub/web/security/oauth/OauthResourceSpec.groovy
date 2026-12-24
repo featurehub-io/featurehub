@@ -7,6 +7,7 @@ import jakarta.ws.rs.core.Cookie
 import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.core.NewCookie
 import jakarta.ws.rs.core.Response
+import jakarta.ws.rs.core.UriInfo
 import spock.lang.Specification
 
 class OauthResourceSpec extends Specification {
@@ -224,6 +225,8 @@ class OauthResourceSpec extends Specification {
   def "a login started for something waiting on it asks for a fresh login and tells it the login's key"() {
     given:
       def headers = browserWith(null, null)
+      def base = URI.create("https://flags.kwong.example/")
+      resource.uriInfo = Stub(UriInfo) { getBaseUri() >> base }
       String sentState
     when:
       def response = resource.login("oauth2-orm", "pending-tofu", headers)
@@ -232,7 +235,7 @@ class OauthResourceSpec extends Specification {
         sentState = s
         "https://idp.example.com/authorize?x=1"
       }
-      1 * continuation.starting("pending-tofu", { it == "oauth:" + sentState.substring("oauth2-orm;".length()) }, headers) >> true
+      1 * continuation.starting("pending-tofu", { it == "oauth:" + sentState.substring("oauth2-orm;".length()) }, headers, base) >> true
     and:
       response.status == 302
       response.location.toString() == "https://idp.example.com/authorize?x=1"
@@ -242,7 +245,7 @@ class OauthResourceSpec extends Specification {
   def "a login for something that isn't waiting (or not in this browser) is refused"() {
     given:
       discovery.authorizationUrl("oauth2-orm", _, true) >> "https://idp.example.com/authorize?x=1"
-      continuation.starting(_, _, _) >> false
+      continuation.starting(_, _, _, _) >> false
     when:
       def response = resource.login("oauth2-orm", "pending-juad", browserWith(null, null))
     then:

@@ -120,9 +120,9 @@ data class McpClientInfo(
   val redirectVerified: Boolean,
 ) {
   /**
-   * Whether nothing was verified and the client receives access on the person's own computer: at a loopback address,
-   * localhost, or an app's own scheme, as desktop and editor assistants do, rather than at an IP address that could be
-   * anywhere.
+   * Whether nothing was verified and the client receives access as desktop and editor assistants do: at a loopback
+   * address, localhost, or an app's own scheme, rather than at an IP address that could be anywhere. An app's scheme
+   * may be a browser's, which passes the access on to a website: which are can't be told.
    */
   val local: Boolean
     get() = clientIdentifier == null && isLocalHost(redirectHost)
@@ -133,8 +133,8 @@ data class McpClientInfo(
     private val namePattern = Regex("^[a-z][a-z0-9+.-]*$")
 
     /**
-     * Whether a redirect that can't be verified, to [host] (its host, or its scheme when it has none), stays on the
-     * person's computer. Only the host is kept with a session, so an app's redirect with an IP address as its
+     * Whether a redirect that can't be verified, to [host] (its host, or its scheme when it has none), is
+     * one a desktop or editor assistant uses. Only the host is kept with a session, so an app's redirect with an IP address as its
      * authority isn't counted as local either.
      */
     fun isLocalHost(host: String): Boolean = host.lowercase().let { it in loopbackAddresses || namePattern.matches(it) }
@@ -306,8 +306,15 @@ interface McpSessionApi {
   fun replaceAccessGroups(organisationId: UUID, groups: List<McpAccessGroup>, changedBy: UUID): List<McpAccessGroupDetail>
 
   /**
-   * Delete sessions that ended before [before], and expired authorization codes and pending requests.
+   * Delete sessions that ended before [before], with the authorization codes that got them.
    * @return how many sessions were deleted
    */
   fun deleteEndedBefore(before: Instant, limit: Int): Int
+
+  /**
+   * Delete sign-ins that never became a session: pending requests that expired before [before], and authorization
+   * codes that did without getting a session. At most [limit] of each.
+   * @return how many were deleted: 0 when there are none left
+   */
+  fun deleteExpiredSignIns(before: Instant, limit: Int): Int
 }

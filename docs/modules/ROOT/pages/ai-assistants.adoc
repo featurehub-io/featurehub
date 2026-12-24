@@ -36,11 +36,13 @@ isn't enough. Names aren't accepted, as an assistant can call itself anything. O
 an https site can be listed: see `mcp.allow-local-assistants` for desktop and editor assistants.
 
 |`mcp.allow-local-assistants`
-|With `ALLOWLIST`, whether assistants running on the person's own computer may also connect: `false` (the default) or
-`true`. Desktop and editor assistants, such as Claude Code, Cursor or VS Code, receive access at a `localhost` or app
-address, where any program on that computer could be listening, so FeatureHub can't confirm which program they are and
-they can't be listed one by one. With `true`, they may all connect, and the approval page says FeatureHub can't confirm
-which app it is. An assistant that receives access over https at an IP address isn't one of them, as that address
+|With `ALLOWLIST`, whether desktop and editor assistants, such as Claude Code, Cursor or VS Code, may also connect:
+`false` (the default) or `true`. They receive access at a `localhost` address or through an app's own links (such as
+`cursor://`), where any program on that computer could be listening, so FeatureHub can't confirm which program they are
+and they can't be listed one by one. With `true`, every assistant that receives access in either way may connect, and
+the approval page says FeatureHub can't confirm which app it is. Some app links are opened by a web browser, which passes
+access on to a website, and FeatureHub can't tell which those are: with `true`, an assistant that isn't on the person's
+computer could connect this way if they approve it. The approval page shows the link and warns of this. An assistant that receives access over https at an IP address isn't one of them, as that address
 could be anywhere: it can only connect with `ANY`. With `ANY`, they may connect whatever this is set to.
 
 |`mcp.production-writes`
@@ -136,3 +138,17 @@ FeatureHub as well as everything under `/fh/`.
 Assistants that describe themselves with a client metadata document (an https URL as their client id) have it
 fetched by FeatureHub, from public addresses only. Set `mcp.client-id-metadata.enabled=false` to refuse them; they
 can still register instead.
+
+If a client's site can't be reached, its name can't be looked up, or it answers with a server error, the person sees
+"Please try again shortly", and FeatureHub leaves that site alone for a minute.
+
+== How long connections are kept
+
+These are set as properties (or environment variables) on the Management Repository or Party Server, and need a
+restart:
+
+* `mcp.retain-days` (default `30`): how long a connection that has ended stays in people's lists before it is deleted.
+0 or less keeps ended connections.
+* `mcp.cleanup-interval-hours` (default `6`): how often the clean-up runs.
+
+Sign-ins that never became a connection are deleted a day after they expire, whatever `mcp.retain-days` is set to.

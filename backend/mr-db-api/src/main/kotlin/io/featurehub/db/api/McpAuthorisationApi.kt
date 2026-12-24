@@ -77,6 +77,8 @@ interface McpAuthorisationApi {
   /**
    * A login has started for this request: an OAuth2 state nonce or a SAML AuthnRequest ID. A request waits on one login
    * at a time; starting another replaces it.
+   * @return false, changing nothing, when the request isn't live, someone has signed in for it, or it has had
+   * too many logins started for it
    */
   fun loginStarted(id: UUID, oauthNonce: String?, samlRequestId: String?): Boolean
 
@@ -94,7 +96,7 @@ interface McpAuthorisationApi {
   fun authenticated(id: UUID, personId: UUID, loginProvider: String, whenAuthenticated: Instant): Boolean
 
   /**
-   * A new token for the consent page of a request someone has logged in for, which must come back with their approval.
+   * A new token for the consent page of a request someone has logged in for, which must come back with their answer.
    * It is handed out once; a new one replaces it (the page shown again).
    */
   fun newConsentToken(id: UUID): String?
@@ -105,7 +107,14 @@ interface McpAuthorisationApi {
    */
   fun approve(id: UUID, personId: UUID, consentToken: String, scope: String): String?
 
-  /** they declined, or it can't go on: finish it */
+  /**
+   * They declined, or may not connect any more: finish the request, once. False, changing nothing, when the consent
+   * token isn't this request's, the request has expired or finished, or isn't for this person (or this store can't
+   * decline).
+   */
+  fun decline(id: UUID, personId: UUID, consentToken: String): Boolean = false
+
+  /** it can't go on, whatever anyone answers: finish it */
   fun finish(id: UUID)
 
   /** use a code up */

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<migration xmlns="http://ebean-orm.github.io/xml/ns/dbmigration">
+    <changeSet type="apply">
+        <addColumn tableName="fh_fv_version">
+            <column name="f_key" type="varchar"/>
+            <column name="v_type" type="varchar(7)" checkConstraint="check ( v_type in ('BOOLEAN','STRING','NUMBER','JSON'))" checkConstraintName="ck_fh_fv_version_v_type"/>
+        </addColumn>
+    </changeSet>
+</migration>
