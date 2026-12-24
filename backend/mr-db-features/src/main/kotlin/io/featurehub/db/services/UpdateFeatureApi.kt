@@ -120,13 +120,13 @@ class UpdateFeatureApiImpl@Inject constructor(
   }
 
 
-  @Throws(OptimisticLockingException::class, FeatureApi.NoAppropriateRole::class)
   /**
    * A string, number or JSON feature had no value until someone first saved one, so a client may still send a first
    * value with no version (or one below 1), as it would to make the value. Every feature has a value in every
    * environment now, so that is taken as a change to the value the feature started with, as long as no one has changed
-   * it since it was made (it has only its first history entry). Otherwise the client hasn't seen the change, and its
-   * version is left to be refused.
+   * it since it was made: it has only its first history entry, and is still as a value starts. (Before every feature had
+   * a value, someone's first save made the value with what they saved, as its only history entry.) Otherwise the
+   * client hasn't seen the change, and its version is left to be refused.
    */
   private fun takeAsFirstValue(featureValue: FeatureValue, existing: DbFeatureValue) {
     val version = featureValue.version
@@ -134,11 +134,12 @@ class UpdateFeatureApiImpl@Inject constructor(
 
     val history = QDbFeatureValueVersion().select(QDbFeatureValueVersion.Alias.id.version)
       .id.id.eq(existing.id).setMaxRows(2).findList()
-    if (history.size == 1 && history[0].id.version == existing.version) {
+    if (history.size == 1 && history[0].id.version == existing.version && FeatureValueDefaults.isAsItStarted(existing)) {
       featureValue.id(existing.id).version(existing.version)
     }
   }
 
+  @Throws(OptimisticLockingException::class, FeatureApi.NoAppropriateRole::class)
   internal fun updateSelectively(
     featureValue: FeatureValue,
     person: PersonFeaturePermission,
@@ -1202,6 +1203,10 @@ class UpdateFeatureApiImpl@Inject constructor(
     } catch (e: DuplicateKeyException) {
       null
     } ?: throw OptimisticLockingException()
+
+    // published as made, so Edge serves what is stored even if the caller's change is then refused or changes nothing
+    // (a boolean is made locked). A change that is then made publishes again
+    publish(created)
 
     featureValue.id(created.id).version(created.version)
     // what the caller didn't send stays as the value was made

@@ -20,8 +20,10 @@ import java.util.UUID
  * first saved one, and no feature had one in an environment made while it was archived. This makes each missing one.
  *
  * A value made here has no value and is unlocked and not retired, which is what Edge served for a missing value, so
- * SDKs see what they saw before. Each gets a history entry, in the name of a superuser of the organisation, but no
- * webhook, and each environment given values is published to Edge once.
+ * SDKs see what they saw before. Each gets a history entry, in the name of a superuser of the organisation (or, in one
+ * with none, of whoever made the application), but no webhook, and each environment given values is published to Edge
+ * once. An environment that can't be done is logged and left as it was, so the others, and the after-migration jobs
+ * after this one, still run.
  *
  * Each environment is done in a transaction of its own, so a large database is done a piece at a time, and a server
  * stopped part way through carries on from where it was the next time the job runs: an environment with all its
@@ -41,15 +43,24 @@ open class FeatureValueBackfill @Inject constructor(
   fun backfill(): Int {
     if (!conversions.hasOrganisation()) return 0
 
-    val blame = mutableMapOf<UUID, DbPerson>()
+    val blame = mutableMapOf<UUID, DbPerson?>()
     var made = 0
     var environments = 0
+    var failed = 0
 
     val environmentsAndOrganisations = QDbEnvironment().whenArchived.isNull.findList()
       .map { it.id to it.parentApplication.portfolio.organization.id }
 
     environmentsAndOrganisations.forEach { (envId, orgId) ->
-      val count = inOrganisation(orgId) { backfillEnvironment(envId, blame) }
+      // one environment that can't be done mustn't stop the rest, nor the after-migration jobs after this one: it is
+      // left as it was, and a later run of the job makes its values
+      val count = try {
+        inOrganisation(orgId) { backfillEnvironment(envId, blame) }
+      } catch (e: Exception) {
+        log.error("could not make the missing feature values of environment {}: it is left as it was", envId, e)
+        failed++
+        0
+      }
       if (count > 0) {
         made += count
         environments++
@@ -57,6 +68,9 @@ open class FeatureValueBackfill @Inject constructor(
     }
 
     log.info("made {} missing feature values in {} environments", made, environments)
+    if (failed > 0) {
+      log.error("{} environments could not be given their missing feature values (see above)", failed)
+    }
     return made
   }
 
@@ -67,7 +81,7 @@ open class FeatureValueBackfill @Inject constructor(
   protected open fun <T> inOrganisation(orgId: UUID, work: () -> T): T = work()
 
   @Transactional(type = TxType.REQUIRES_NEW)
-  open fun backfillEnvironment(envId: UUID, blame: MutableMap<UUID, DbPerson>): Int {
+  open fun backfillEnvironment(envId: UUID, blame: MutableMap<UUID, DbPerson?>): Int {
     val env = QDbEnvironment().id.eq(envId).whenArchived.isNull.findOne() ?: return 0
 
     val withValues = QDbFeatureValue().select(QDbFeatureValue.Alias.feature.id)
@@ -78,14 +92,13 @@ open class FeatureValueBackfill @Inject constructor(
     if (missing.isEmpty()) return 0
 
     val orgId = env.parentApplication.portfolio.organization.id
-    val person = blame.getOrPut(orgId) {
-      try {
-        internalPersonApi.findSuperUserToBlame(orgId)
-      } catch (e: Exception) {
-        // an organisation without a superuser: the person who made the environment will do
-        env.whoCreated
-      }
-    }
+    val superuser = if (blame.containsKey(orgId)) blame[orgId] else try {
+      internalPersonApi.findSuperUserToBlame(orgId)
+    } catch (e: Exception) {
+      null
+    }.also { blame[orgId] = it }
+    // an organisation without a superuser: the person who made the application will do (it always has one)
+    val person = superuser ?: env.parentApplication.whoCreated
 
     missing.forEach { feature ->
       internalFeatureApi.saveFeatureValue(DbFeatureValue(person, false, feature, env, null).also { it.retired = false })
