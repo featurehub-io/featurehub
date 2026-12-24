@@ -9,6 +9,7 @@ import io.featurehub.db.api.FeatureMessagingOperation
 import io.featurehub.db.api.FillOpts
 import io.featurehub.db.api.MultiFeatureValueUpdate
 import io.featurehub.db.api.OptimisticLockingException
+import jakarta.persistence.OptimisticLockException
 import io.featurehub.db.api.Opts
 import io.featurehub.db.api.SingleFeatureValueUpdate
 import io.featurehub.db.api.SingleNullableFeatureValueUpdate
@@ -409,6 +410,9 @@ class ApplicationSqlApi @JvmOverloads @Inject constructor(
   }
 
   private fun updateAppFeature(app: DbApplication, key: String?, feature: Feature, appFeature: DbApplicationFeature, unarchiveFeature: Boolean, person: Person, opts: Opts ): List<Feature>? {
+    // a change of key or type gives the values new versions in their name, so someone we can't find changes nothing
+    val updatedBy = convertUtils.byPerson(person) ?: return null
+
     if (appFeature.version != feature.version) {
       throw OptimisticLockingException()
     }
@@ -477,12 +481,16 @@ class ApplicationSqlApi @JvmOverloads @Inject constructor(
     val valueTypeUpdate =
       SingleNullableFeatureValueUpdate(previousValueType != appFeature.valueType, appFeature.valueType, previousValueType)
     val whoChanged = if ((keyUpdate.hasChanged || valueTypeUpdate.hasChanged) && appFeature.whenArchived == null)
-      convertUtils.byPerson(person) else null
+      updatedBy else null
 
     val updatedValues = try {
       updateApplicationFeature(appFeature, forceUpdateFeature, whoChanged)
     } catch (e: DuplicateKeyException) {
       throw ApplicationApi.DuplicateFeatureException()
+    } catch (e: OptimisticLockException) {
+      // someone saved one of its values while they were being given new versions: nothing is changed (the transaction
+      // has rolled back), and the change can be tried again
+      throw OptimisticLockingException()
     }
 
     updatedValues.forEach { (fv, previousVersion) ->
