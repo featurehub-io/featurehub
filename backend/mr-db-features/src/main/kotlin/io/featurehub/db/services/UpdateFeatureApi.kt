@@ -17,6 +17,7 @@ import io.featurehub.db.messaging.FeatureMessagingParameter
 import io.featurehub.db.messaging.FeatureMessagingPublisher
 import io.featurehub.db.model.DbApplicationFeature
 import io.featurehub.db.model.DbApplicationRolloutStrategy
+import io.featurehub.db.model.DbEnvironment
 import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.DbFeatureValueVersion
 import io.featurehub.db.model.DbPerson
@@ -36,6 +37,7 @@ import io.featurehub.mr.model.FeatureValueType
 import io.featurehub.mr.model.RolloutStrategy
 import io.featurehub.mr.model.RolloutStrategyInstance
 import jakarta.inject.Inject
+import jakarta.persistence.OptimisticLockException
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.util.*
@@ -73,7 +75,10 @@ interface UpdateFeatureApi {
 
   /**
    * delegates to internalFeatureApi in a new transaction
+   *
+   * @throws OptimisticLockingException someone else saved the value since it was read
    */
+  @Throws(OptimisticLockingException::class)
   fun save(featureValue: DbFeatureValue, forceUpdate: Boolean = false)
 }
 
@@ -1200,7 +1205,7 @@ class UpdateFeatureApiImpl@Inject constructor(
 
     // made, or found made by someone else since the caller looked: either way it is a change they haven't seen
     val created = try {
-      internalFeatureApi.createMissingFeatureValues(listOf(appFeature), environ, dbPerson).firstOrNull()
+      makeMissingFeatureValue(appFeature, environ, dbPerson)
     } catch (e: DuplicateKeyException) {
       null
     } ?: throw OptimisticLockingException()
@@ -1217,6 +1222,16 @@ class UpdateFeatureApiImpl@Inject constructor(
 
     return onlyUpdateFeatureValueForEnvironment(featureValue, person, created, changingDefaultValue, updatingLock)
   }
+
+  /**
+   * Committed on its own, whatever transaction the caller is in: the change made to the value afterwards is saved in a
+   * transaction of its own (see [save]), which can't see it until it is.
+   */
+  @Transactional(type = TxType.REQUIRES_NEW)
+  private fun makeMissingFeatureValue(
+    feature: DbApplicationFeature, environment: DbEnvironment, person: DbPerson
+  ): DbFeatureValue? =
+    internalFeatureApi.createMissingFeatureValues(listOf(feature), environment, person).firstOrNull()
 
   private fun convertPortfolioStrategiesToSharedStrategies(dfv: DbFeatureValue, portfolioStrategies: List<RolloutStrategyInstance>,
                                                            portfolioId: UUID): MutableList<DbPortfolioStrategyForFeatureValue> {
@@ -1260,8 +1275,15 @@ class UpdateFeatureApiImpl@Inject constructor(
   }
 
   @Transactional(type = TxType.REQUIRES_NEW)
+  @Throws(OptimisticLockingException::class)
   override fun save(featureValue: DbFeatureValue, forceUpdate: Boolean) {
-    internalFeatureApi.saveFeatureValue(featureValue, forceUpdate)
+    try {
+      internalFeatureApi.saveFeatureValue(featureValue, forceUpdate)
+    } catch (e: OptimisticLockException) {
+      // saved by someone else since it was read: a conflict for the caller, as when its version was already out of date
+      log.debug("feature value {} was changed by someone else before it was saved", featureValue.id, e)
+      throw OptimisticLockingException()
+    }
   }
 
   private fun publish(featureValue: DbFeatureValue) {
