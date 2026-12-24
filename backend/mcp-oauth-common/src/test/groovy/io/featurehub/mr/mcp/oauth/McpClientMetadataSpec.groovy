@@ -183,6 +183,37 @@ class McpClientMetadataSpec extends Specification {
       fetches == 1
   }
 
+  def "a site whose certificate fails waits on its own, not every site sharing its address"() {
+    given: "two sites on one address, one with a certificate that isn't for it"
+      def broken = 'https://orm-broken.example/client.json'
+      def good = documents.transport
+      // a class rather than a closure, so the checked exception isn't wrapped on its way out
+      documents.transport = new McpMetadataTransport() {
+        kotlin.Pair<Integer, byte[]> get(URI url, InetAddress address, int max, Duration timeout) {
+          if (url.host == 'orm-broken.example') {
+            fetches++
+            throw new javax.net.ssl.SSLHandshakeException('No subject alternative DNS name matching orm-broken.example')
+          }
+          good.get(url, address, max, timeout)
+        }
+      }
+    when:
+      documents.find(broken)
+    then:
+      thrown(McpClientUnavailable)
+      fetches == 1
+    when: "the healthy site on the same address"
+      def client = documents.find(CLIENT)
+    then: "is fetched"
+      client.name == 'Kwong Pastry'
+      fetches == 2
+    when: "another client id on the broken site"
+      documents.find('https://orm-broken.example/other.json')
+    then: "waits, without being fetched again"
+      thrown(McpClientUnavailable)
+      fetches == 2
+  }
+
   def "turned off, no client id is fetched"() {
     given:
       documents.enabled = false
