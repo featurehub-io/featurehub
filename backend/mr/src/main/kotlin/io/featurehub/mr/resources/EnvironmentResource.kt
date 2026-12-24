@@ -1,5 +1,6 @@
 package io.featurehub.mr.resources
 
+import io.featurehub.db.api.EnvironmentLabelApi
 import io.featurehub.db.api.ApplicationApi
 import io.featurehub.db.api.EnvironmentApi
 import io.featurehub.db.api.FillOpts
@@ -56,6 +57,8 @@ class EnvironmentResource @Inject constructor(
         throw WebApplicationException(Response.Status.CONFLICT)
       } catch (e: EnvironmentApi.InvalidEnvironmentChangeException) {
         throw BadRequestException()
+      } catch (e: EnvironmentLabelApi.LabelNotInPortfolioException) {
+        throw BadRequestException("Every label must be one of the environment's portfolio's labels")
       }
     }
     throw ForbiddenException()
@@ -144,7 +147,7 @@ class EnvironmentResource @Inject constructor(
           eid, environment, Opts().add(
             FillOpts.Acls,
             holder.includeAcls
-          ).add(FillOpts.Features, holder.includeFeatures).add(FillOpts.Details, holder.includeDetails)
+          ).add(FillOpts.Features, holder.includeFeatures).add(FillOpts.Details, holder.includeDetails), current
         ) ?: throw NotFoundException()
       } catch (e: OptimisticLockingException) {
         throw WebApplicationException(422)
@@ -152,6 +155,8 @@ class EnvironmentResource @Inject constructor(
         throw WebApplicationException(Response.Status.CONFLICT)
       } catch (e: EnvironmentApi.InvalidEnvironmentChangeException) {
         throw BadRequestException()
+      } catch (e: EnvironmentLabelApi.LabelNotInPortfolioException) {
+        throw BadRequestException("Every label must be one of the environment's portfolio's labels")
       }
 
       return update
@@ -170,7 +175,7 @@ class EnvironmentResource @Inject constructor(
     ) {
       return try {
         environmentApi.update(
-          id, environment, Opts().add(FillOpts.Details, holder.includeDetails)
+          id, environment, Opts().add(FillOpts.Details, holder.includeDetails), authManager.from(securityContext)
         ) ?: throw NotFoundException()
       } catch (e: OptimisticLockingException) {
         throw WebApplicationException(422)
@@ -178,6 +183,8 @@ class EnvironmentResource @Inject constructor(
         throw WebApplicationException(Response.Status.CONFLICT)
       } catch (e: EnvironmentApi.InvalidEnvironmentChangeException) {
         throw BadRequestException()
+      } catch (e: EnvironmentLabelApi.LabelNotInPortfolioException) {
+        throw BadRequestException("Every label must be one of the environment's portfolio's labels")
       }
     }
     throw ForbiddenException()

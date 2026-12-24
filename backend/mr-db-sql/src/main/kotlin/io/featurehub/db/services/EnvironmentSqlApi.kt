@@ -109,7 +109,7 @@ class EnvironmentSqlApi @Inject constructor(
     return null
   }
 
-  override fun update(application: UUID, env: UpdateEnvironmentV2, opts: Opts): Environment? {
+  override fun update(application: UUID, env: UpdateEnvironmentV2, opts: Opts, updatedBy: Person?): Environment? {
     val environment =
       QDbEnvironment().parentApplication.id.eq(application).id.eq(env.id).whenArchived.isNull.findOne() ?: return null
 
@@ -127,9 +127,7 @@ class EnvironmentSqlApi @Inject constructor(
       environment.description = env.description
     }
 
-    if (env.production != null) {
-      environment.isProductionEnvironment = java.lang.Boolean.TRUE == env.production
-    }
+    applyLabels(environment, env.labels, env.production, updatedBy)
 
     if (env.environmentInfo != null) {
       environment.userEnvironmentInfo =
@@ -150,7 +148,7 @@ class EnvironmentSqlApi @Inject constructor(
     EnvironmentApi.DuplicateEnvironmentException::class,
     EnvironmentApi.InvalidEnvironmentChangeException::class
   )
-  override fun update(envId: UUID, env: Environment, opts: Opts): Environment? {
+  override fun update(envId: UUID, env: Environment, opts: Opts, updatedBy: Person?): Environment? {
     val environment = convertUtils.byEnvironment(envId) ?: return null
 
     if (environment.version != env.version) {
@@ -160,15 +158,15 @@ class EnvironmentSqlApi @Inject constructor(
     dupeEnvironmentNameCheck(env.name, environment)
     circularPriorEnvironmentCheck(env.priorEnvironmentId, environment)
     environment.description = env.description
-    if (env.production != null) {
-      environment.isProductionEnvironment = java.lang.Boolean.TRUE == env.production
-    }
+    // clients of this (deprecated) update send back the environment they read, labels and all, so its labels are
+    // ignored: production works as it always has. The other updates set labels.
+    applyLabels(environment, null, env.production, updatedBy)
     update(environment)
 
     return convertUtils.toEnvironment(environment, opts)
   }
 
-  override fun updateEnvironment(eid: UUID, env: UpdateEnvironment, opts: Opts): Environment? {
+  override fun updateEnvironment(eid: UUID, env: UpdateEnvironment, opts: Opts, updatedBy: Person?): Environment? {
     val environment = convertUtils.byEnvironment(eid) ?: return null
 
     if (environment.version != env.version) {
@@ -194,9 +192,7 @@ class EnvironmentSqlApi @Inject constructor(
       environment.description = env.description
     }
 
-    if (env.production != null) {
-      environment.isProductionEnvironment = java.lang.Boolean.TRUE == env.production
-    }
+    applyLabels(environment, env.labels, env.production, updatedBy)
 
     if (env.environmentInfo != null) {
       environment.userEnvironmentInfo =
@@ -210,6 +206,21 @@ class EnvironmentSqlApi @Inject constructor(
     update(environment)
 
     return convertUtils.toEnvironment(environment, opts)
+  }
+
+  /**
+   * Labels, when sent, are the environment's exactly, and `production` is then ignored. Otherwise `production` true
+   * gives it the portfolio's production label, and false takes off every label shown as production.
+   */
+  @Throws(EnvironmentLabelApi.LabelNotInPortfolioException::class)
+  private fun applyLabels(environment: DbEnvironment, labelIds: List<UUID>?, production: Boolean?, updatedBy: Person?) {
+    val portfolio = environment.parentApplication.portfolio
+
+    if (labelIds != null) {
+      EnvironmentLabels.setLabels(environment, portfolio, labelIds)
+    } else if (production != null) {
+      EnvironmentLabels.setProduction(environment, portfolio, production, convertUtils.byPerson(updatedBy))
+    }
   }
 
   private fun updateWebhookEnvironmentInfo(webhookEnvironmentInfo: Map<String,String>, environment: DbEnvironment) {
@@ -382,8 +393,15 @@ class EnvironmentSqlApi @Inject constructor(
       .userEnvironmentInfo(env.environmentInfo?.filter { !it.key.startsWith("mgmt.") }
         ?.toMap())  // prevent mgmt prefixes being used
       .parentApplication(application)
-      .productionEnvironment(java.lang.Boolean.TRUE == env.production)
       .build()
+
+    // its labels first, as they decide how its features' values start
+    if (env.labels != null) {
+      EnvironmentLabels.setLabels(newEnv, application.portfolio, env.labels!!)
+    } else if (env.production == true) {
+      EnvironmentLabels.setProduction(newEnv, application.portfolio, true, dbPerson)
+    }
+
     val createdEnvironment = update(newEnv)
     createFeatureValuesForThisEnvironment(createdEnvironment, dbPerson)
     return convertUtils.toEnvironment(createdEnvironment, Opts.empty())

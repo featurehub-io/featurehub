@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<migration xmlns="http://ebean-orm.github.io/xml/ns/dbmigration">
+    <changeSet type="apply">
+        <createTable name="fh_env_label_link" pkName="pk_fh_env_label_link">
+            <column name="fk_environment_id" type="uuid" notnull="true" primaryKey="true"/>
+            <column name="fk_label_id" type="uuid" notnull="true" primaryKey="true"/>
+            <foreignKey name="fk_fh_env_label_link_fh_environment" columnNames="fk_environment_id" refColumnNames="id" refTableName="fh_environment" indexName="ix_fh_env_label_link_fh_environment"/>
+            <foreignKey name="fk_fh_env_label_link_fh_env_label" columnNames="fk_label_id" refColumnNames="id" refTableName="fh_env_label" indexName="ix_fh_env_label_link_fh_env_label"/>
+        </createTable>
+        <createTable name="fh_env_label" identityType="external" pkName="pk_fh_env_label">
+            <column name="id" type="uuid" primaryKey="true" identity="true"/>
+            <column name="fk_portfolio_id" type="uuid" notnull="true" references="fh_portfolio.id" foreignKeyName="fk_fh_env_label_fk_portfolio_id" foreignKeyIndex="ix_fh_env_label_fk_portfolio_id" foreignKeyOnDelete="CASCADE" foreignKeyOnUpdate="RESTRICT"/>
+            <column name="name" type="varchar(60)" notnull="true"/>
+            <column name="description" type="varchar(300)"/>
+            <column name="lock_default" type="boolean"/>
+            <column name="retire_default" type="boolean"/>
+            <column name="legacy_prod" type="boolean" defaultValue="false" notnull="true"/>
+            <column name="fk_who_created" type="uuid" references="fh_person.id" foreignKeyName="fk_fh_env_label_fk_who_created" foreignKeyIndex="ix_fh_env_label_fk_who_created" foreignKeyOnDelete="SET_NULL" foreignKeyOnUpdate="RESTRICT"/>
+            <column name="fk_who_updated" type="uuid" references="fh_person.id" foreignKeyName="fk_fh_env_label_fk_who_updated" foreignKeyIndex="ix_fh_env_label_fk_who_updated" foreignKeyOnDelete="SET_NULL" foreignKeyOnUpdate="RESTRICT"/>
+            <column name="when_updated" type="localdatetime" notnull="true"/>
+            <column name="when_created" type="localdatetime" notnull="true"/>
+            <column name="version" type="bigint" notnull="true"/>
+            <uniqueConstraint name="idx_env_label_name" columnNames="fk_portfolio_id,name" oneToOne="false" nullableColumns=""/>
+        </createTable>
+        <createTable name="fh_env_label_hist" identityType="external" pkName="pk_fh_env_label_hist">
+            <column name="id" type="uuid" primaryKey="true" identity="true"/>
+            <column name="fk_portfolio_id" type="uuid" notnull="true" references="fh_portfolio.id" foreignKeyName="fk_fh_env_label_hist_fk_portfolio_id" foreignKeyIndex="ix_fh_env_label_hist_fk_portfolio_id" foreignKeyOnDelete="CASCADE" foreignKeyOnUpdate="RESTRICT"/>
+            <column name="label_id" type="uuid" notnull="true"/>
+            <column name="label_version" type="bigint" notnull="true"/>
+            <column name="change_type" type="varchar(10)" notnull="true" checkConstraint="check ( change_type in ('CREATED','UPDATED','DELETED'))" checkConstraintName="ck_fh_env_label_hist_change_type"/>
+            <column name="name" type="varchar(60)" notnull="true"/>
+            <column name="description" type="varchar(300)"/>
+            <column name="lock_default" type="boolean"/>
+            <column name="retire_default" type="boolean"/>
+            <column name="legacy_prod" type="boolean" defaultValue="false" notnull="true"/>
+            <column name="fk_who_changed" type="uuid" references="fh_person.id" foreignKeyName="fk_fh_env_label_hist_fk_who_changed" foreignKeyIndex="ix_fh_env_label_hist_fk_who_changed" foreignKeyOnDelete="SET_NULL" foreignKeyOnUpdate="RESTRICT"/>
+            <column name="when_changed" type="timestamp" notnull="true"/>
+        </createTable>
+        <addColumn tableName="fh_portfolio">
+            <column name="fk_prod_label_id" type="uuid" references="fh_env_label.id" foreignKeyName="fk_fh_portfolio_fk_prod_label_id" foreignKeyIndex="ix_fh_portfolio_fk_prod_label_id" foreignKeyOnDelete="SET_NULL" foreignKeyOnUpdate="RESTRICT"/>
+        </addColumn>
+        <createIndex indexName="idx_env_label_hist_label" tableName="fh_env_label_hist" columns="label_id"/>
+    </changeSet>
+</migration>

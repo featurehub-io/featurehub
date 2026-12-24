@@ -7,6 +7,7 @@ import io.featurehub.db.api.PersonalAccessTokenApi
 import io.featurehub.db.api.SystemConfigApi
 import io.featurehub.db.model.DbAfterMigrationJob
 import io.featurehub.db.model.query.QDbAfterMigrationJob
+import io.featurehub.db.services.EnvironmentLabelBackfill
 import io.featurehub.db.services.FeatureValueBackfill
 import io.featurehub.db.services.InternalServiceAccountApi
 import org.glassfish.hk2.api.ServiceLocator
@@ -130,6 +131,10 @@ class ComplexUpdateMigrations : ContainerLifecycleListener {
         LowerCaseEmails(injector.getService(Database::class.java)).lowerCase()
       }
       "backfill-feature-values" -> Runnable { featureValueBackfill(injector).backfill() }
+      "environment-production-labels" -> Runnable {
+        (injector.getService(EnvironmentLabelBackfill::class.java)
+          ?: injector.createAndInitialize(EnvironmentLabelBackfill::class.java)).backfill()
+      }
       else -> null
     }
   }

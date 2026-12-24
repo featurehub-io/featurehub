@@ -1,0 +1,20 @@
+---
+type: feature
+---
+Portfolios now have environment labels. A portfolio admin or superuser creates them, and an environment can have any
+number of its portfolio's labels. A label can say that a new feature's values start locked or unlocked, and retired or
+not, in the environments that have it; or it can be there for information only. When an environment's labels disagree,
+the stricter wins: locked beats unlocked, and retired beats not retired. Where no label says, a boolean starts locked
+and anything else unlocked, as before. Whoever creates a feature gets these starting settings in every environment,
+even where they can't lock, unlock or retire. Labels only affect values made after they are set: changing a label, or
+an environment's labels, changes no value that exists. Every change to a label is kept in its history.
+
+A label can also be "shown as production": an environment with one is a production environment in the API. Each
+portfolio has a built-in `production` label (new values start locked, not retired), which an environment created or
+updated with `production` set gets. On upgrade, every portfolio with applications gets this label, and its production
+environments are given it, so the API's `production` field doesn't change for any environment.
+
+New API: `/mr-api/portfolio/{id}/environment-label` (list, create, read, change, remove and history). Environments
+now return their `labels`, and creating or updating an environment can set them with `labels` (a list of label ids),
+which takes the place of `production` when both are sent. The older update that takes a whole environment ignores
+the `labels` it is sent back, so `production` works there as before.

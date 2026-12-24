@@ -1,0 +1,437 @@
+package io.featurehub.db.services
+
+import io.featurehub.db.api.EnvironmentLabelApi
+import io.featurehub.db.api.FillOpts
+import io.featurehub.db.api.OptimisticLockingException
+import io.featurehub.db.api.Opts
+import io.featurehub.db.model.DbApplication
+import io.featurehub.db.model.DbEnvironment
+import io.featurehub.db.model.DbEnvironmentLabel
+import io.featurehub.db.model.DbFeatureValue
+import io.featurehub.db.model.DbPerson
+import io.featurehub.db.model.DbPortfolio
+import io.featurehub.db.model.query.QDbOrganization
+import io.featurehub.encryption.WebhookEncryptionService
+import io.featurehub.mr.events.common.CacheSource
+import io.featurehub.mr.model.CreateEnvironment
+import io.featurehub.mr.model.CreateEnvironmentLabel
+import io.featurehub.mr.model.CreateFeature
+import io.featurehub.mr.model.EnvironmentLabel
+import io.featurehub.mr.model.EnvironmentLabelChangeType
+import io.featurehub.mr.model.Feature
+import io.featurehub.mr.model.FeatureValueType
+import io.featurehub.mr.model.Person
+import io.featurehub.mr.model.UpdateEnvironment
+import io.featurehub.mr.model.UpdateEnvironmentLabel
+import org.apache.commons.lang3.RandomStringUtils
+
+/**
+ * A portfolio's environment labels: how they are kept, how they decide the way a new feature's values start in the
+ * environments that have them, and how they keep an environment's production flag.
+ */
+class EnvironmentLabelsSpec extends Base2Spec {
+  ApplicationSqlApi appApi
+  EnvironmentSqlApi environmentSqlApi
+  EnvironmentLabelSqlApi labelApi
+  DbPortfolio portfolio
+  DbApplication app
+  Person orm
+
+  def setup() {
+    db.currentTransaction().commitAndContinue()
+    appApi = new ApplicationSqlApi(convertUtils, cacheSource, archiveStrategy, internalFeatureApi, featureMessagingPublisher)
+    environmentSqlApi = new EnvironmentSqlApi(db, convertUtils, Mock(CacheSource), archiveStrategy, internalFeatureApi,
+      Mock(WebhookEncryptionService))
+    labelApi = new EnvironmentLabelSqlApi(convertUtils)
+
+    portfolio = newPortfolio("Omu and Co")
+    app = newApp(portfolio, "always wonder")
+
+    def ormPerson = new DbPerson.Builder().email(ranName() + "-orm@kornaphat.example").name("Orm Kornaphat").build()
+    db.save(ormPerson)
+    orm = convertUtils.toPerson(ormPerson)
+    db.currentTransaction().commitAndContinue()
+  }
+
+  // the spec runs in a transaction of its own, which saves done in a new transaction (as environments are) can't
+  // see until it is committed; a refused change ends it
+  void commit() {
+    if (db.currentTransaction() == null) {
+      db.beginTransaction()
+    } else {
+      db.currentTransaction().commitAndContinue()
+    }
+  }
+
+  DbPortfolio newPortfolio(String name) {
+    def p = new DbPortfolio.Builder().name(name + " " + ranName()).whoCreated(dbSuperPerson)
+      .organization(new QDbOrganization().findOne()).build()
+    db.save(p)
+    commit()
+    return p
+  }
+
+  DbApplication newApp(DbPortfolio p, String name) {
+    def a = new DbApplication.Builder().whoCreated(dbSuperPerson).portfolio(p).name(name + " " + ranName()).build()
+    db.save(a)
+    commit()
+    return a
+  }
+
+  static String key(String prefix) {
+    return prefix + "_" + RandomStringUtils.secure().nextAlphabetic(6).toUpperCase()
+  }
+
+  EnvironmentLabel label(String name, Boolean lock, Boolean retire, boolean production = false, DbPortfolio p = portfolio) {
+    try {
+      return labelApi.create(p.id, new CreateEnvironmentLabel().name(name).lockDefault(lock).retireDefault(retire)
+        .shownAsProduction(production), superPerson)
+    } finally {
+      commit()
+    }
+  }
+
+  UUID environment(String name, List<EnvironmentLabel> labels, DbApplication a = app) {
+    try {
+      return environmentSqlApi.create(new CreateEnvironment().name(name).description(name)
+        .labels(labels*.id), a.id, superPerson).id
+    } finally {
+      commit()
+    }
+  }
+
+  EnvironmentLabel update(EnvironmentLabel label, UpdateEnvironmentLabel update, Person who = superPerson) {
+    try {
+      return labelApi.update(portfolio.id, label.id, update, who)
+    } finally {
+      commit()
+    }
+  }
+
+  void delete(UUID labelId, long version) {
+    try {
+      labelApi.delete(portfolio.id, labelId, version, superPerson)
+    } finally {
+      commit()
+    }
+  }
+
+  DbPortfolio dbPortfolio(UUID id) {
+    def p = db.find(DbPortfolio, id)
+    p.refresh()
+    return p
+  }
+
+  DbEnvironment dbEnv(UUID id) {
+    def env = db.find(DbEnvironment, id)
+    env.refresh()
+    return env
+  }
+
+  Feature createFeature(String key, FeatureValueType type, Person person = superPerson) {
+    appApi.createApplicationFeature(app.id, new CreateFeature().key(key).name("Kwong Pastry").description("chago")
+      .valueType(type), person, Opts.empty())
+    return appApi.getApplicationFeatureByKey(app.id, key, Opts.empty())
+  }
+
+  DbFeatureValue value(UUID envId, String key) {
+    return db.find(DbFeatureValue).where().eq("environment.id", envId).eq("feature.key", key).findOne()
+  }
+
+  def "a label is created, changed and removed, and each change is in its history, which stays after it is removed"() {
+    when:
+      def created = label("staging", null, null)
+      def updated = update(created, new UpdateEnvironmentLabel().name("ling staging")
+        .description("lingling kwong").lockDefault(true).retireDefault(false).shownAsProduction(false)
+        .version(created.version), orm)
+      delete(created.id, updated.version)
+      def history = labelApi.history(portfolio.id, created.id, null, null)
+    then:
+      labelApi.get(portfolio.id, created.id, false) == null
+      history.pagination.total == 3
+      history.items*.changeType == [EnvironmentLabelChangeType.DELETED, EnvironmentLabelChangeType.UPDATED,
+                                    EnvironmentLabelChangeType.CREATED]
+      history.items*.name == ["ling staging", "ling staging", "staging"]
+      history.items*.lockDefault == [true, true, null]
+      history.items*.whoChanged*.id == [superPerson.id.id, orm.id.id, superPerson.id.id]
+      with(updated) {
+        name == "ling staging" && description == "lingling kwong" && lockDefault && retireDefault == false &&
+          !shownAsProduction && !builtInProduction && whoUpdated.id == orm.id.id
+      }
+  }
+
+  def "a label's name is unique in its portfolio, whatever its case, but another portfolio can use it"() {
+    given:
+      label("Isaan", true, null)
+    when:
+      label("ISAAN", null, null)
+    then:
+      thrown(EnvironmentLabelApi.DuplicateLabelNameException)
+    and:
+      label("isaan", null, null, false, newPortfolio("Kwong Pastry")).name == "isaan"
+  }
+
+  def "a label that has changed since the version sent isn't changed or removed"() {
+    given:
+      def created = label("khon kaen", null, null)
+      update(created, new UpdateEnvironmentLabel().name("khon kaen").lockDefault(true)
+        .version(created.version), superPerson)
+    when:
+      update(created, new UpdateEnvironmentLabel().name("kohn kaen").version(created.version),
+        superPerson)
+    then:
+      thrown(OptimisticLockingException)
+    when:
+      delete(created.id, created.version)
+    then:
+      thrown(OptimisticLockingException)
+      labelApi.get(portfolio.id, created.id, false).lockDefault
+  }
+
+  def "a label of another portfolio can't be read, changed, removed or given to an environment"() {
+    given:
+      def other = newPortfolio("Fwend")
+      def theirs = label("tofu", true, true, false, other)
+    expect:
+      labelApi.get(portfolio.id, theirs.id, false) == null
+      labelApi.list(portfolio.id, false).every { it.id != theirs.id }
+    when:
+      update(theirs, new UpdateEnvironmentLabel().name("tofu").version(theirs.version), superPerson)
+    then:
+      thrown(EnvironmentLabelApi.LabelNotFoundException)
+    when:
+      delete(theirs.id, theirs.version)
+    then:
+      thrown(EnvironmentLabelApi.LabelNotFoundException)
+    when:
+      environment("uni", [theirs])
+    then:
+      thrown(EnvironmentLabelApi.LabelNotInPortfolioException)
+  }
+
+  def "an environment has the labels it is given, and is a production one when one of them is shown as production"() {
+    given:
+      def info = label("eu", null, null)
+      def prodEu = label("prod-eu", true, null, true)
+    when:
+      def euId = environment("chago", [info])
+      def prodId = environment("juad", [info, prodEu])
+      def env = environmentSqlApi.get(prodId, Opts.opts(FillOpts.Details), superPerson)
+    then:
+      !dbEnv(euId).productionEnvironment
+      dbEnv(prodId).productionEnvironment
+      env.production
+      env.labels*.name == ["eu", "prod-eu"]
+      labelApi.get(portfolio.id, info.id, true).environments*.id.sort() == [euId, prodId].sort()
+  }
+
+  def "an environment created as a production one gets the portfolio's production label, made the first time it's needed"() {
+    when:
+      def first = environmentSqlApi.create(new CreateEnvironment().name("production").description("ling")
+        .production(true), app.id, superPerson)
+      def second = environmentSqlApi.create(new CreateEnvironment().name("live").description("orm")
+        .production(true), newApp(portfolio, "keep silent").id, superPerson)
+      def labels = labelApi.list(portfolio.id, false)
+    then: "one label, locked and not retired, shown as production, and recorded as the portfolio's"
+      labels.size() == 1
+      with(labels[0]) {
+        name == "production" && lockDefault && retireDefault == false && shownAsProduction && builtInProduction
+      }
+      first.production && second.production
+      first.labels*.id == [labels[0].id]
+      second.labels*.id == [labels[0].id]
+      dbPortfolio(portfolio.id).productionLabel.id == labels[0].id
+      labelApi.history(portfolio.id, labels[0].id, null, null).items*.whoChanged*.id == [superPerson.id.id]
+  }
+
+  def "setting production on an update adds the production label, unsetting it takes off every label shown as production, and labels sent win"() {
+    given:
+      def prodEu = label("prod-eu", null, null, true)
+      def info = label("abu chicken", null, null)
+      def envId = environment("char-siu", [prodEu, info])
+    when: "production is set false"
+      environmentSqlApi.updateEnvironment(envId, new UpdateEnvironment().production(false).version(dbEnv(envId).version),
+        Opts.empty(), orm)
+    then: "the labels shown as production are taken off"
+      !dbEnv(envId).productionEnvironment
+      dbEnv(envId).labels*.id == [info.id]
+    when: "production is set true"
+      environmentSqlApi.updateEnvironment(envId, new UpdateEnvironment().production(true).version(dbEnv(envId).version),
+        Opts.empty(), orm)
+    then: "it gets the portfolio's production label, made in orm's name"
+      dbEnv(envId).productionEnvironment
+      dbEnv(envId).labels*.name.sort() == ["abu chicken", "production"]
+      dbPortfolio(portfolio.id).productionLabel.whoCreated.id == orm.id.id
+    when: "labels are sent too, production is ignored"
+      environmentSqlApi.updateEnvironment(envId, new UpdateEnvironment().production(true).labels([info.id])
+        .version(dbEnv(envId).version), Opts.empty(), orm)
+    then:
+      !dbEnv(envId).productionEnvironment
+      dbEnv(envId).labels*.id == [info.id]
+    when: "neither is sent, the labels stay"
+      environmentSqlApi.updateEnvironment(envId, new UpdateEnvironment().description("sirilak")
+        .version(dbEnv(envId).version), Opts.empty(), orm)
+    then:
+      dbEnv(envId).labels*.id == [info.id]
+  }
+
+  def "an update that sends back the environment it read, labels and all, still changes whether it is a production one"() {
+    given:
+      def info = label("ling", null, null)
+      def envId = environmentSqlApi.create(new CreateEnvironment().name("production").description("orm")
+        .production(true).labels(null), app.id, superPerson).id
+      environmentSqlApi.updateEnvironment(envId, new UpdateEnvironment().labels([info.id, dbPortfolio(portfolio.id).productionLabel.id])
+        .version(dbEnv(envId).version), Opts.empty(), superPerson)
+      def read = environmentSqlApi.get(envId, Opts.opts(FillOpts.Details), superPerson)
+      assert read.production && read.labels.size() == 2
+    when:
+      def updated = environmentSqlApi.update(envId, read.production(false), Opts.empty(), superPerson)
+    then:
+      !updated.production
+      dbEnv(envId).labels*.id == [info.id]
+  }
+
+  def "a label shown as production, or not, or removed, changes its environments' production flag at once"() {
+    given:
+      def live = label("live", null, null)
+      def envId = environment("isaan", [live])
+      def otherId = environment("khon kaen", [])
+    when:
+      def updated = update(live, new UpdateEnvironmentLabel().name("live").shownAsProduction(true)
+        .version(live.version), superPerson)
+    then:
+      dbEnv(envId).productionEnvironment
+      !dbEnv(otherId).productionEnvironment
+    when:
+      delete(live.id, updated.version)
+    then:
+      !dbEnv(envId).productionEnvironment
+      dbEnv(envId).labels.isEmpty()
+  }
+
+  def "removing the portfolio's production label means the next production environment gets a new one"() {
+    given:
+      def envId = environmentSqlApi.create(new CreateEnvironment().name("production").description("ling")
+        .production(true), app.id, superPerson).id
+      def builtIn = dbPortfolio(portfolio.id).productionLabel
+    when:
+      delete(builtIn.id, builtIn.version)
+      def next = environmentSqlApi.create(new CreateEnvironment().name("live").description("orm")
+        .production(true), app.id, superPerson)
+    then:
+      !dbEnv(envId).productionEnvironment
+      dbPortfolio(portfolio.id).productionLabel.id != builtIn.id
+      next.production
+  }
+
+  def "a portfolio with a label named production that isn't its production label makes that one its production label"() {
+    given:
+      def own = label("Production", false, null)
+    when:
+      def env = environmentSqlApi.create(new CreateEnvironment().name("production").description("ling")
+        .production(true), app.id, superPerson)
+    then: "it is now shown as production, and its own defaults stay"
+      env.labels*.id == [own.id]
+      with(labelApi.get(portfolio.id, own.id, false)) {
+        shownAsProduction && builtInProduction && lockDefault == false
+      }
+  }
+
+  def "a new #type feature starts as the environment's labels say: #description"() {
+    given:
+      def labels = settings.collect { lock, retire -> label("label " + ranName(), lock, retire) }
+      def envId = environment("ling " + ranName(), labels)
+      def key = key("FIONA")
+    when:
+      createFeature(key, type)
+    then:
+      value(envId, key).locked == locked
+      value(envId, key).retired == retired
+    where:
+      type                     | settings                     | locked | retired | description
+      FeatureValueType.STRING  | []                           | false  | false   | "no labels, as the type starts"
+      FeatureValueType.BOOLEAN | []                           | true   | false   | "no labels, as the type starts"
+      FeatureValueType.STRING  | [[null, null]]               | false  | false   | "information only labels, as the type starts"
+      FeatureValueType.BOOLEAN | [[null, null]]               | true   | false   | "information only labels, as the type starts"
+      FeatureValueType.STRING  | [[true, null]]               | true   | false   | "locked"
+      FeatureValueType.BOOLEAN | [[false, null]]              | false  | false   | "unlocked"
+      FeatureValueType.JSON    | [[null, true]]               | false  | true    | "retired"
+      FeatureValueType.NUMBER  | [[false, false], [true, null]] | true | false   | "locked beats unlocked"
+      FeatureValueType.NUMBER  | [[true, false], [null, true]]  | true | true    | "retired beats not retired"
+      FeatureValueType.BOOLEAN | [[false, null], [null, null]]  | false | false  | "an information only label doesn't count"
+  }
+
+  def "someone who can create a feature gets the labels' defaults where they have no permission to lock or retire"() {
+    given: "orm has no roles in the environment"
+      def envId = environment("production " + ranName(), [label("locked and retired", true, true)])
+      def key = key("ORMKORN")
+    when:
+      createFeature(key, FeatureValueType.STRING, orm)
+    then:
+      with(value(envId, key)) { locked && retired && whoUpdated.id == orm.id.id }
+  }
+
+  def "a new environment's values for the features already there start as its labels say"() {
+    given:
+      def key = key("KORNAPHAT")
+      createFeature(key, FeatureValueType.STRING)
+    when:
+      def envId = environment("sethratanapong", [label("locked", true, null)])
+    then:
+      value(envId, key).locked
+  }
+
+  def "changing a label, or an environment's labels, changes no value that exists"() {
+    given:
+      def lockLabel = label("lock " + ranName(), null, null)
+      def envId = environment("always wonder", [lockLabel])
+      def key = key("JUAD")
+      createFeature(key, FeatureValueType.STRING)
+      def before = value(envId, key)
+    when:
+      update(lockLabel, new UpdateEnvironmentLabel().name(lockLabel.name).lockDefault(true)
+        .retireDefault(true).version(lockLabel.version), superPerson)
+      environmentSqlApi.updateEnvironment(envId, new UpdateEnvironment().production(true)
+        .version(dbEnv(envId).version), Opts.empty(), superPerson)
+      def after = value(envId, key)
+    then:
+      !after.locked && !after.retired
+      after.version == before.version
+  }
+
+  def "the backfill gives each portfolio with applications its production label, on the environments that were production ones"() {
+    given: "environments marked production before there were labels"
+      def prod = environment("production", [])
+      def dev = environment("dev", [])
+      def prodEnv = dbEnv(prod)
+      prodEnv.productionEnvironment = true
+      db.save(prodEnv)
+      def empty = newPortfolio("Fwend")
+      def key = key("UNI")
+      createFeature(key, FeatureValueType.STRING)
+      def before = value(prod, key)
+      def irina = new DbPerson.Builder().email(ranName() + "-irina@omu.example").name("Irina").build()
+      db.save(irina)
+      db.currentTransaction().commitAndContinue()
+      def backfill = new EnvironmentLabelBackfill(convertUtils, Mock(InternalPersonApi) { findSuperUserToBlame(_) >> irina })
+    when:
+      backfill.backfill()
+      def builtIn = dbPortfolio(portfolio.id).productionLabel
+    then:
+      builtIn.name == "production" && builtIn.legacyProduction && builtIn.lockDefault && builtIn.retireDefault == false
+      builtIn.whoCreated.id == irina.id
+      dbEnv(prod).labels*.id == [builtIn.id]
+      dbEnv(prod).productionEnvironment
+      dbEnv(dev).labels.isEmpty()
+      !dbEnv(dev).productionEnvironment
+      dbPortfolio(empty.id).productionLabel == null
+      environmentSqlApi.get(prod, Opts.empty(), superPerson).production
+    and: "no value changed"
+      value(prod, key).version == before.version
+      !value(prod, key).locked
+    when: "it runs again"
+      backfill.backfill()
+    then: "nothing more is made"
+      db.find(DbEnvironmentLabel).where().eq("portfolio.id", portfolio.id).findCount() == 1
+  }
+}

@@ -65,6 +65,17 @@ public class DbPortfolio extends DbVersionedBase {
   @JoinColumn(name = "fk_portfolio_id")
   private List<DbPortfolioRolloutStrategy> sharedRolloutStrategies;
 
+  /**
+   * The portfolio's built-in production label, which an environment created or updated as a production one gets. It
+   * is found by this, not its name, so it can be renamed. Null until the portfolio first needs one, or once it's removed.
+   */
+  @ManyToOne(optional = true)
+  @JoinColumn(name = "fk_prod_label_id")
+  @Column(name = "fk_prod_label_id")
+  @DbForeignKey(onDelete = ConstraintMode.SET_NULL)
+  @Nullable
+  private DbEnvironmentLabel productionLabel;
+
   @Column
   private String name;
   private String description;
@@ -136,6 +147,15 @@ public class DbPortfolio extends DbVersionedBase {
 
   public void setWhenArchived(@Nullable LocalDateTime whenArchived) {
     this.whenArchived = whenArchived;
+  }
+
+  @Nullable
+  public DbEnvironmentLabel getProductionLabel() {
+    return productionLabel;
+  }
+
+  public void setProductionLabel(@Nullable DbEnvironmentLabel productionLabel) {
+    this.productionLabel = productionLabel;
   }
 
   public List<DbFeatureFilter> getFeatureFilters() {

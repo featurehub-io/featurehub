@@ -1,0 +1,35 @@
+package io.featurehub.db.api
+
+import io.featurehub.mr.model.CreateEnvironmentLabel
+import io.featurehub.mr.model.EnvironmentLabel
+import io.featurehub.mr.model.EnvironmentLabelHistoryResult
+import io.featurehub.mr.model.Person
+import io.featurehub.mr.model.UpdateEnvironmentLabel
+import java.util.UUID
+
+/**
+ * A portfolio's environment labels. Changing a label never changes a feature value that exists: a label's defaults
+ * apply only to values made after it is set (see FeatureValueDefaults). Every change is recorded in the label's
+ * history.
+ */
+interface EnvironmentLabelApi {
+  class DuplicateLabelNameException : RuntimeException()
+  class LabelNotFoundException : RuntimeException()
+  /** an environment was given a label that isn't one of its portfolio's */
+  class LabelNotInPortfolioException : RuntimeException()
+
+  fun list(portfolioId: UUID, includeEnvironments: Boolean): List<EnvironmentLabel>?
+
+  fun get(portfolioId: UUID, labelId: UUID, includeEnvironments: Boolean): EnvironmentLabel?
+
+  @Throws(DuplicateLabelNameException::class)
+  fun create(portfolioId: UUID, label: CreateEnvironmentLabel, createdBy: Person): EnvironmentLabel?
+
+  @Throws(DuplicateLabelNameException::class, LabelNotFoundException::class, OptimisticLockingException::class)
+  fun update(portfolioId: UUID, labelId: UUID, label: UpdateEnvironmentLabel, updatedBy: Person): EnvironmentLabel
+
+  @Throws(LabelNotFoundException::class, OptimisticLockingException::class)
+  fun delete(portfolioId: UUID, labelId: UUID, version: Long, deletedBy: Person)
+
+  fun history(portfolioId: UUID, labelId: UUID, max: Int?, page: Int?): EnvironmentLabelHistoryResult
+}
