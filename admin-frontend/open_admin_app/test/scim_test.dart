@@ -338,6 +338,7 @@ void main() {
 
   testWidgets('with no cap, the seats say so', (tester) async {
     api.config.seatCap = null;
+    configApi.stored.remove('scim.seat-cap');
     await pump(tester);
     expect(find.text('12 seats in use, no cap'), findsOneWidget);
   });
@@ -421,6 +422,30 @@ void main() {
     // shows, a change made since its version was read is refused by the server
     final sent = configApi.saved.single.single;
     expect('${sent.key}@${sent.version}=${sent.value}', 'scim.seat-cap@1=60');
+  });
+
+  testWidgets('SCIM on and the seat cap are shown as stored, with their versions, not as another server still remembers '
+      'them', (tester) async {
+    // saved through another server, which this one hasn't heard of yet: it still answers with what it remembers
+    configApi.stored['scim.enabled'] = SystemConfig(key: 'scim.enabled', encrypted: false, version: 4, value: false);
+    configApi.stored['scim.seat-cap'] = SystemConfig(key: 'scim.seat-cap', encrypted: false, version: 2, value: 50);
+    await pump(tester);
+
+    expect(tester.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, 'SCIM is on')).value, isFalse);
+    expect(find.widgetWithText(TextFormField, '50'), findsOneWidget);
+
+    // putting the cap back to what the other server remembers is a change, made at the stored version
+    await tester.enterText(find.widgetWithText(TextFormField, 'Seat cap'), '40');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    final sent = configApi.saved.single.single;
+    expect('${sent.key}@${sent.version}=${sent.value}', 'scim.seat-cap@2=40');
+  });
+
+  testWidgets('a seat cap stored empty is no cap, whatever another server still remembers', (tester) async {
+    configApi.stored['scim.seat-cap'] = SystemConfig(key: 'scim.seat-cap', encrypted: false, version: 3, value: null);
+    await pump(tester);
+    expect(tester.widget<TextFormField>(find.widgetWithText(TextFormField, 'Seat cap')).controller!.text, '');
   });
 
   testWidgets('if the stored settings could not be read, the page says so rather than saving without their versions',
