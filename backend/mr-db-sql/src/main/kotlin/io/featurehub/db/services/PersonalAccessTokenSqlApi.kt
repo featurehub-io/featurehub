@@ -459,6 +459,10 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
     val org = conversions.dbOrganization()
     var migrated = 0
 
+    // the organisation's row before any account's, the order a create or reset of an account's token takes them in:
+    // inserting a token also needs the organisation's row (its foreign key), so the other way round could deadlock
+    QDbOrganization().select(QDbOrganization.Alias.id).id.eq(org.id).forUpdate().findOne()
+
     ownerIds.forEach { ownerId ->
       // a reset of this account takes this lock before it touches its tokens, so it either finishes first (and the
       // rows read below are its own, or gone), or waits for this transaction and then revokes what it moved

@@ -96,7 +96,9 @@ open class ScimGroupSqlApi @Inject constructor(
     ScimGroupApi.VersionMismatchException::class, ScimGroupApi.UnknownMemberException::class,
     ScimGroupApi.MappingNotAllowedException::class, ScimGroupApi.UnknownGroupException::class])
   protected open fun createTx(displayName: String, externalId: String?, members: Set<UUID>): ScimGroup {
-    if (externalId != null) lockOrganisation()
+    // the organisation's row before its members', the order a mapping change takes them in: saving the group needs the
+    // organisation's row too (its foreign key), so taking the members' first could deadlock with one
+    lockOrganisation()
     checkExternalIdFree(externalId, null)
     lockMembers(members)
     checkMembers(members)

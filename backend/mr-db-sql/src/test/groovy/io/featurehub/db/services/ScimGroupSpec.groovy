@@ -601,6 +601,29 @@ class ScimGroupSpec extends Base2Spec {
       manual(ling, bakers.id)
   }
 
+  def "an admin adding someone in the person editor as a directory group puts them there waits for it, and they stay, by hand"() {
+    given: "orm is in a directory group, mapped to tasters only"
+      def orm = person('orm')
+      def directory = groups.create('omu&co bakers', null, [orm] as Set)
+      groups.setMappings(directory.id, [tasters.id] as Set, superuser)
+      db.currentTransaction()?.commitAndContinue()
+      def stored = convertUtils.byPerson(orm)
+    when: "the directory group is mapped to bakers too, while an admin adds orm to bakers in the person editor"
+      groups.setMappings(directory.id, [tasters.id, bakers.id] as Set, superuser)
+      def edited = raceWith {
+        personSqlApi.updateV2(orm, new UpdatePerson().version(stored.version).groups([tasters.id, bakers.id]), superuser)
+      }
+    then: "the admin's change waited, and then made orm's place in bakers their own"
+      edited.error == null
+      edited.waited
+      inGroup(orm, bakers.id)
+      manual(orm, bakers.id)
+    when: "the directory group stops putting orm in bakers"
+      groups.setMappings(directory.id, [tasters.id] as Set, superuser)
+    then: "orm stays, as the admin added them"
+      inGroup(orm, bakers.id)
+  }
+
   def "a group being made a group member manager group as a directory group is mapped to it waits, and is refused"() {
     given: "the portfolio admin switch is off, so a mapped group may not manage group members"
       def chago = groupSqlApi.createGroup(portfolio.id, new CreateGroup().name("chago ${ranName()}"), superPerson)

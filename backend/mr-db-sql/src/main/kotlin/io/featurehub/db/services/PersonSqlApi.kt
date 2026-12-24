@@ -509,6 +509,10 @@ open class PersonSqlApi @Inject constructor(
       }
 
       if (groupChangeCollection.groupsToAdd.isNotEmpty()) {
+        // the lock a SCIM recompute of them takes, in this transaction and before their memberships are read: otherwise
+        // a directory group letting them go could delete a membership this is about to make manual, or add one this is
+        // about to add, and the admin's addition would be lost
+        ScimMembership.lockForHandChange(listOf(p.id), convertUtils.organizationId())
         groupChangeCollection.groupsToAdd.forEach { g ->
           val existing = QDbGroupMember().person.id.eq(p.id).group.id.eq(g).findOne()
           if (existing == null) {
