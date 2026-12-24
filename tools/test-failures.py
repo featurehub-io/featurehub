@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """
-Prints the tests that failed in this build, from the surefire reports, as the last thing in the build log.
+Prints the tests that failed in this build, from the surefire reports.
 
-GitHub keeps only about 62,000 characters of a Cloud Build log: the start and the end. Surefire reports a failure in
-the middle of the build, so it is usually lost, and only "There are test failures" in the failing module survives at
-the end. This puts each failed test, its message and the top of its stack trace where GitHub keeps it.
+Surefire reports a failure in the middle of a long build log, where it is hard to find. This lists each failed test, its
+message and the top of its stack trace together: .github/workflows/branch-build.yml puts it in the run's summary.
 
 Usage: test-failures.py <directory to search for target/surefire-reports>
 """
@@ -13,7 +12,7 @@ import os
 import sys
 import xml.etree.ElementTree as ET
 
-MAX_TOTAL = 25_000  # characters, well inside what GitHub keeps of the end of the log
+MAX_TOTAL = 25_000  # characters, well inside what GitHub allows in a summary
 MAX_MESSAGE = 1_500
 MAX_TRACE_LINES = 20
 

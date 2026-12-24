@@ -1,0 +1,57 @@
+name: maven cache
+
+# Saves the Maven cache that branch-build.yml uses. A pull request can only read caches made by main (or by itself), so
+# this runs on main. It takes seconds unless a pom or tile has changed, or GitHub has dropped the cache, when it builds
+# everything (without tests) to fill a new one.
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maven-cache-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Look for the cache
+        id: existing
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ hashFiles('**/pom.xml', '**/tile.xml', '**/.mvn/extensions.xml') }}
+          lookup-only: true
+
+      - name: Set up Java 25 and Maven
+        if: steps.existing.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v5
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+
+      # from empty, so that versions no longer used don't pile up in it
+      - name: Build everything, without tests
+        if: steps.existing.outputs.cache-hit != 'true'
+        run: |
+          (cd backend && mvn -B -ntp install -f pom-first.xml)
+          mvn -B -ntp -T1C -P '!api-update' install -DskipTests
+          rm -rf ~/.m2/repository/io/featurehub
+
+      - name: Save the cache
+        if: steps.existing.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.existing.outputs.cache-primary-key }}
