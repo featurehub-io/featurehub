@@ -13,3 +13,7 @@ environment changed is sent to Edge once. It runs as the Management Repository s
 Setting a feature's first value works as before: a request with no version (or version 0) changes the value the
 feature started with, as long as no one has changed it since. It needs the same permissions as any other change to the
 value.
+
+The Admin UI no longer shows a made-up value for a feature with no value in an environment: if one is still missing
+(for example while a server of an older version is still running during an upgrade), the cell shows it as not set
+until the page is reloaded.
