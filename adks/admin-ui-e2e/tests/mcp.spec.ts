@@ -146,7 +146,7 @@ test('a superuser lets the members of chosen groups connect AI assistants, and h
     await page.getByTestId('mcp-group-add').click();
     await expect(page.getByTestId(`mcp-group-scope-${bakers.id}`)).toContainText('Read and change');
     await page.getByTestId('mcp-groups-save').click();
-    await expect(page.getByText('Groups that may connect AI assistants saved')).toBeVisible();
+    await expect(page.getByText('Groups that may connect AI assistants saved').first()).toBeVisible();
 
     await expect.poll(async () => (await (await mr.send('GET', '/mcp/access-groups')).json())
       .map((g: { groupId: string; maxScope: string }) => `${g.groupId} ${g.maxScope}`)).toEqual([`${bakers.id} full`]);
