@@ -201,13 +201,17 @@ class BulkFeatureUpdateRolesSpec extends Base3Spec {
       def publisher = Mock(io.featurehub.mr.events.common.CacheSource)
       def updates = new UpdateFeatureApiImpl(convertUtils, publisher, featureMessagingCloudEventPublisher)
       def bulkHere = new FeatureSqlApi(convertUtils, new RolloutStrategyValidationUtils(), Mock(CacheSourceFeatureGroupApi), updates)
+      DbFeatureValue published = null
     when: "someone who can only lock sends it with a value"
       bulkHere.updateAllFeatureValuesForEnvironment(env1.id,
         [new FeatureValue().key(key).locked(true).valueString('juad')], lingWith([RoleType.READ, RoleType.LOCK]), Opts.empty())
     then: "the change is refused, and the value made for it is published as it is stored"
       thrown(FeatureApi.NoAppropriateRole)
-      1 * publisher.publishFeatureChange({ DbFeatureValue fv -> fv.feature.key == key })
+      1 * publisher.publishFeatureChange({ DbFeatureValue fv -> fv.feature.key == key }) >> { args -> published = args[0] }
       asItStarted(key)
+    and: "what Edge is sent, which it reads later on another thread, is not changed by the refused update"
+      !published.locked
+      published.defaultValue == null
   }
 
   def "a first value sent with no version is refused when the value was saved before every feature had one"() {

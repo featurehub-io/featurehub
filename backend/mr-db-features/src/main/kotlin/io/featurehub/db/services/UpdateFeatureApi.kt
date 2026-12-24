@@ -27,6 +27,7 @@ import io.featurehub.db.model.SharedRolloutStrategyVersion
 import io.featurehub.db.model.query.QDbApplicationFeature
 import io.featurehub.db.model.query.QDbApplicationRolloutStrategy
 import io.featurehub.db.model.query.QDbEnvironment
+import io.featurehub.db.model.query.QDbFeatureValue
 import io.featurehub.db.model.query.QDbFeatureValueVersion
 import io.featurehub.db.model.query.QDbPortfolioRolloutStrategy
 import io.featurehub.mr.events.common.CacheSource
@@ -1205,8 +1206,9 @@ class UpdateFeatureApiImpl@Inject constructor(
     } ?: throw OptimisticLockingException()
 
     // published as made, so Edge serves what is stored even if the caller's change is then refused or changes nothing
-    // (a boolean is made locked). A change that is then made publishes again
-    publish(created)
+    // (a boolean is made locked). A change that is then made publishes again. Edge is sent a copy of its own, read on
+    // another thread later, as the update below changes `created` before it can be refused
+    QDbFeatureValue().id.eq(created.id).findOne()?.let { publish(it) }
 
     featureValue.id(created.id).version(created.version)
     // what the caller didn't send stays as the value was made
