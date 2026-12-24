@@ -2415,6 +2415,176 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get scimMenu => '用户配置';
+
+  @override
+  String get scimTitle => '用户配置 (SCIM)';
+
+  @override
+  String get scimDescription =>
+      '让您的身份提供商（例如 Okta 或 Microsoft Entra ID）添加、更新和停用可以登录的人员，并推送其群组，由您映射到 FeatureHub 群组。';
+
+  @override
+  String get scimDocumentation => 'SCIM 文档';
+
+  @override
+  String get scimSettings => '设置';
+
+  @override
+  String get scimEnabled => 'SCIM 已开启';
+
+  @override
+  String get scimEnabledHelp => '关闭时，所有 SCIM 请求都会被拒绝。令牌会保留。';
+
+  @override
+  String get scimSeatCap => '席位上限';
+
+  @override
+  String get scimSeatCapHelp => 'SCIM 最多可使活跃人员和管理员服务账号的总数达到的数量。留空表示无上限。';
+
+  @override
+  String get scimSeatCapInvalid => '至少为 1 的整数，或留空';
+
+  @override
+  String get scimAllowSuperuser => '允许映射到超级用户群组';
+
+  @override
+  String get scimAllowSuperuserHelp => '身份提供商将决定谁是超级用户：任何能更改其群组的人都可以让自己成为超级用户。';
+
+  @override
+  String get scimAllowPortfolioAdmin => '允许映射到项目组合管理员群组';
+
+  @override
+  String get scimAllowPortfolioAdminHelp => '身份提供商将决定谁管理每个项目组合。';
+
+  @override
+  String get scimAllowSuperuserEmail => '允许更改超级用户的电子邮件地址';
+
+  @override
+  String get scimAllowSuperuserEmailHelp =>
+      '超级用户使用其电子邮件地址登录，因此任何能在身份提供商中更改该地址的人都可能接管其账户。关闭时，身份提供商的更改将被拒绝。';
+
+  @override
+  String get scimSwitchStillNeeded => '仍有目录群组映射到管理员群组：请先删除这些映射再关闭此项。';
+
+  @override
+  String get scimSettingsChangedElsewhere =>
+      '自此页面加载以来，其他人已更改这些设置。请刷新页面后重新进行更改。';
+
+  @override
+  String get scimConnection => '连接您的身份提供商';
+
+  @override
+  String get scimConnectionHelp => '将此地址和一个令牌（作为 Bearer 令牌）提供给您的身份提供商。';
+
+  @override
+  String get scimBaseUrl => 'SCIM 基础 URL';
+
+  @override
+  String scimSeats(int active, int cap) {
+    return '已使用 $active / $cap 个席位';
+  }
+
+  @override
+  String scimSeatsNoCap(int active) {
+    return '已使用 $active 个席位，无上限';
+  }
+
+  @override
+  String get scimTokens => 'SCIM 令牌';
+
+  @override
+  String get scimTokensHelp => '最多可有两个有效令牌，以便无中断地更换令牌。令牌的值只在创建时显示一次。';
+
+  @override
+  String get scimCreateToken => '创建 SCIM 令牌';
+
+  @override
+  String get scimTokenNameHelp => '使用它的身份提供商，例如 Okta';
+
+  @override
+  String get scimNoTokens => '还没有 SCIM 令牌。';
+
+  @override
+  String get scimTokenHint => '开头为';
+
+  @override
+  String get scimTokenCreated => '创建时间';
+
+  @override
+  String get scimTokenLastUsed => '上次使用';
+
+  @override
+  String get scimTokenNeverUsed => '从未';
+
+  @override
+  String get scimDirectoryGroups => '目录群组';
+
+  @override
+  String get scimDirectoryGroupsHelp =>
+      '身份提供商推送的群组。目录群组在映射之前不提供任何访问权限：映射后，其成员在属于该目录群组期间都在所映射的 FeatureHub 群组中。';
+
+  @override
+  String get scimDirectoryGroupFilter => '查找目录群组';
+
+  @override
+  String get scimNoDirectoryGroups =>
+      '没有目录群组。在身份提供商中将群组分配给 FeatureHub 后即可在此看到。';
+
+  @override
+  String scimMemberCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 名成员',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get scimNotMapped => '未映射：不提供访问权限';
+
+  @override
+  String get scimEditMappings => '映射';
+
+  @override
+  String scimMapTitle(String name) {
+    return '将 $name 映射到 FeatureHub 群组';
+  }
+
+  @override
+  String get scimMapHelp => '其成员会加入您勾选的群组，并离开您取消勾选的群组，除非是管理员添加的或另一个目录群组将其放入。';
+
+  @override
+  String get scimMapFilter => '查找群组或项目组合';
+
+  @override
+  String get scimSuperuserGroupWarning => '成员将成为超级用户';
+
+  @override
+  String get scimPortfolioAdminGroupWarning => '成员将管理此项目组合';
+
+  @override
+  String get scimMemberManagerGroupWarning => '成员可以将任何人加入此项目组合的管理员组';
+
+  @override
+  String scimNeedsSwitch(String setting) {
+    return '需要开启 $setting';
+  }
+
+  @override
+  String scimMappingsSaved(String name) {
+    return '已保存 $name 的映射';
+  }
+
+  @override
+  String get scimMappingsChangedElsewhere =>
+      '自您打开以来，其他人已更改此目录群组的映射。请关闭此窗口，刷新页面后重新进行更改。';
+
+  @override
+  String get unableToLoadGroups => '无法加载群组';
+
+  @override
   String get legacyToken => '旧版';
 
   @override
@@ -2485,13 +2655,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String notificationServiceAccountTokenExpiring(
-      String owner, String name, String hint, String date) {
+    String owner,
+    String name,
+    String hint,
+    String date,
+  ) {
     return '管理服务账号 $owner 的令牌“$name”（$hint）将于 $date 过期。请在此之前创建新令牌，将所有使用旧令牌的地方切换到新令牌，然后撤销旧令牌。';
   }
 
   @override
   String notificationServiceAccountTokenExpired(
-      String owner, String name, String hint, String date) {
+    String owner,
+    String name,
+    String hint,
+    String date,
+  ) {
     return '管理服务账号 $owner 的令牌“$name”（$hint）已于 $date 过期。请创建新令牌，将所有使用旧令牌的地方切换到新令牌，然后撤销旧令牌。';
   }
 }

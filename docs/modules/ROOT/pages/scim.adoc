@@ -8,6 +8,19 @@ by hand.
 SCIM manages *people*: who may sign in. They still sign in through your usual xref:identity.adoc[OAuth2 or SAML]
 setup, and what they may do still comes from the xref:users.adoc[groups] they are in.
 
+== The User provisioning page
+
+Superusers set SCIM up in the Admin UI, on the *User provisioning* page (in the menu, next to System Config, where
+System Config is turned on). It has:
+
+* the settings below, to turn SCIM on, set a seat cap and allow mapping to administrator groups;
+* the address to give your identity provider, and how many seats are in use;
+* the SCIM tokens, to create and revoke;
+* the directory groups your identity provider has pushed, with a *Map* button to choose the FeatureHub groups each
+  one gives its members.
+
+Everything on the page can also be done with the Management API, as the sections below describe.
+
 == Turning SCIM on
 
 SCIM is off until a superuser turns it on, and while it is off every SCIM address answers `404`, as if it wasn't
@@ -33,16 +46,24 @@ every one of those organisations allows the change. A request that deactivates a
 keeping their address as it is. An address given in other capitals is the same address, so it isn't refused.
 |===
 
-As a superuser, set them with the Management API:
+Set them on the User provisioning page, or as a superuser with the Management API. Each change gives the version of
+the setting it changes, so that a change someone else made meanwhile isn't overwritten: read the settings first, and
+use `-1` only for a setting that has never been saved (one the read doesn't return).
 
 [source,bash]
 ----
+# the SCIM settings saved so far, each with its version
+curl "https://featurehub.example.com/mr-api/system-api?filters=scim." \
+  -H "Authorization: Bearer $SUPERUSER_TOKEN"
+
+# turn SCIM on, giving the version read for scim.enabled (here 3), or -1 if it wasn't there
 curl -X POST https://featurehub.example.com/mr-api/system-api \
   -H "Authorization: Bearer $SUPERUSER_TOKEN" -H "Content-Type: application/json" \
-  -d '{"configs": [{"key": "scim.enabled", "version": -1, "value": true}]}'
+  -d '{"configs": [{"key": "scim.enabled", "version": 3, "value": true}]}'
 ----
 
-A change takes up to 30 seconds to reach every server.
+Each server keeps `scim.enabled` and `scim.seat-cap` for `scim.settings-cache-seconds` (a server setting, 30 seconds
+by default), so a change to them takes up to that long to reach every server.
 
 == Creating a SCIM token
 
@@ -125,9 +146,12 @@ application). FeatureHub calls these *directory groups*. A directory group gives
 it to one or more FeatureHub groups, and then everyone in the directory group is in those groups, for as long as they
 are in the directory group.
 
-To map one, find it with `GET /mr-api/scim/directory-groups` (which shows each one's members and mappings), then set
-the FeatureHub groups it maps to with `PUT /mr-api/scim/directory-groups/{id}/mappings`, giving the group ids. Its
-members join the newly mapped groups straight away. `DELETE /mr-api/scim/directory-groups/{id}/mappings/{groupId}`
+To map one, press *Map* beside it on the User provisioning page and tick the FeatureHub groups. With the Management
+API, find it with `GET /mr-api/scim/directory-groups` (which shows how many members each has, and its mappings), then set
+the FeatureHub groups it maps to with `PUT /mr-api/scim/directory-groups/{id}/mappings`, giving the group ids and the
+`mappingsVersion` the list shows (as `version`). If another superuser has changed its mappings since, the change is
+refused with `409`: read the list again and make your change on what it has now. Its members join the newly mapped
+groups straight away. `DELETE /mr-api/scim/directory-groups/{id}/mappings/{groupId}`
 removes one mapping.
 
 Someone can be in a FeatureHub group in two ways at once, and FeatureHub keeps track of both:

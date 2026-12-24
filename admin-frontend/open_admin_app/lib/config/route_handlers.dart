@@ -11,6 +11,8 @@ import 'package:open_admin_app/routes/apps_route.dart';
 import 'package:open_admin_app/routes/create_portfolio_strategy_route.dart';
 import 'package:open_admin_app/routes/edit_portfolio_strategy_route.dart';
 import 'package:open_admin_app/routes/organization_access_tokens_route.dart';
+import 'package:open_admin_app/routes/scim_route.dart';
+import 'package:open_admin_app/widgets/scim/scim_bloc.dart';
 import 'package:open_admin_app/routes/portfolio_strategies_route.dart';
 import 'package:open_admin_app/routes/create_admin_service_accounts_route.dart';
 import 'package:open_admin_app/routes/create_application_strategy_route.dart';
@@ -237,6 +239,16 @@ class RouteCreator {
     return BlocProvider<OrganizationAccessTokensBloc>(
         creator: (context, bag) => OrganizationAccessTokensBloc(mrBloc),
         child: const OrganizationAccessTokensRoute());
+  }
+
+  Widget scim(ManagementRepositoryClientBloc mrBloc,
+      {Map<String, List<String>> params = const {}}) {
+    if (!mrBloc.identityProviders.scimSupported) {
+      return SizedBox(height: 600, child: notFound(mrBloc));
+    }
+    return BlocProvider<ScimBloc>(
+        creator: (context, bag) => ScimBloc(mrBloc),
+        child: const ScimRoute());
   }
 
   Widget systemConfig(ManagementRepositoryClientBloc mrBloc,

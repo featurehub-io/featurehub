@@ -241,14 +241,14 @@ class ScimGroupSpec extends Base2Spec {
     given:
       def gone = groupSqlApi.createGroup(portfolio.id, new CreateGroup().name("gone ${ranName()}"), superPerson)
       def directory = groups.create('juad', null, [person()] as Set)
-      groups.setMappings(directory.id, [gone.id] as Set, superuser)
+      groups.setMappings(directory.id, [gone.id] as Set, superuser, null)
       groupSqlApi.deleteGroup(gone.id)
     when: "the current mappings plus one, as the admin app sends them"
-      def kept = groups.setMappings(directory.id, [gone.id, tasters.id] as Set, superuser)
+      def kept = groups.setMappings(directory.id, [gone.id, tasters.id] as Set, superuser, null)
     then:
       kept.mappedGroups*.groupId == [tasters.id]
     when:
-      def dropped = groups.setMappings(directory.id, [tasters.id] as Set, superuser)
+      def dropped = groups.setMappings(directory.id, [tasters.id] as Set, superuser, null)
     then:
       dropped.mappedGroups*.groupId == [tasters.id]
   }
@@ -259,7 +259,7 @@ class ScimGroupSpec extends Base2Spec {
       def orm = person('orm')
       def directory = groups.create('bakers', null, [ling] as Set)
     when:
-      def mapped = groups.setMappings(directory.id, [bakers.id] as Set, superuser)
+      def mapped = groups.setMappings(directory.id, [bakers.id] as Set, superuser, null)
     then:
       mapped.mappedGroups*.groupId == [bakers.id]
       mapped.mappedGroups[0].portfolioName == portfolio.name
@@ -277,12 +277,50 @@ class ScimGroupSpec extends Base2Spec {
       !inGroup(orm, bakers.id)
   }
 
+  def "a mappings save made from an older list is refused, so a mapping someone removed meanwhile isn't put back"() {
+    given: "a superuser opens the mappings of a directory group mapped to bakers and tasters"
+      def ling = person('ling')
+      def directory = groups.create('pastry team', null, [ling] as Set)
+      def start = groups.directoryGroup(directory.id).mappingsVersion
+      def seen = groups.setMappings(directory.id, [bakers.id, tasters.id] as Set, superuser, start).mappingsVersion
+    and: "another superuser takes tasters away"
+      def now = groups.setMappings(directory.id, [bakers.id] as Set, superuser, seen).mappingsVersion
+    when: "the first one's dialog, still showing tasters, adds nothing new but saves its list"
+      groups.setMappings(directory.id, [bakers.id, tasters.id] as Set, superuser, seen)
+    then:
+      thrown(ScimGroupApi.MappingsChangedException)
+      now > seen
+      seen > start
+      groups.directoryGroup(directory.id).mappedGroups*.groupId == [bakers.id]
+      groups.directoryGroup(directory.id).mappingsVersion == now
+      !inGroup(ling, tasters.id)
+      inGroup(ling, bakers.id)
+  }
+
+  def "removing one mapping changes the version too, and the identity provider's changes don't"() {
+    given:
+      def ling = person('ling')
+      def orm = person('orm')
+      def directory = groups.create('pastry team', null, [ling] as Set)
+      def seen = groups.setMappings(directory.id, [bakers.id, tasters.id] as Set, superuser, null).mappingsVersion
+    when: "the identity provider renames it and changes its members"
+      groups.patch(directory.id, 'pastry team isaan', null, new ScimMemberChanges(null, [orm] as Set, [] as Set), null)
+    then: "a save made before that still goes through"
+      groups.setMappings(directory.id, [bakers.id, tasters.id] as Set, superuser, seen).mappingsVersion == seen
+    when: "someone removes one mapping on its own"
+      groups.removeMapping(directory.id, tasters.id, superuser)
+      groups.setMappings(directory.id, [bakers.id, tasters.id] as Set, superuser, seen)
+    then:
+      thrown(ScimGroupApi.MappingsChangedException)
+      groups.directoryGroup(directory.id).mappedGroups*.groupId == [bakers.id]
+  }
+
   def "someone an admin added by hand stays when their directory group stops putting them there"() {
     given:
       def ling = person()
       groupSqlApi.addPersonsToGroup(bakers.id, [ling], superuser, Opts.empty())
       def directory = groups.create('bakers', null, [ling] as Set)
-      groups.setMappings(directory.id, [bakers.id] as Set, superuser)
+      groups.setMappings(directory.id, [bakers.id] as Set, superuser, null)
     expect:
       link(ling, bakers.id).manual
     when:
@@ -295,7 +333,7 @@ class ScimGroupSpec extends Base2Spec {
     given:
       def ling = person()
       def directory = groups.create('bakers', null, [ling] as Set)
-      groups.setMappings(directory.id, [bakers.id] as Set, superuser)
+      groups.setMappings(directory.id, [bakers.id] as Set, superuser, null)
     when: "as the REST endpoints add them, refusing a list in which no one could be added"
       groupSqlApi.addPersonsToGroupWithValidate(bakers.id, [ling], superuser, Opts.empty())
     then:
@@ -311,7 +349,7 @@ class ScimGroupSpec extends Base2Spec {
     given:
       def ling = person()
       def directory = groups.create('bakers', null, [ling] as Set)
-      groups.setMappings(directory.id, [bakers.id] as Set, superuser)
+      groups.setMappings(directory.id, [bakers.id] as Set, superuser, null)
     when:
       groupSqlApi.addPersonsToGroup(bakers.id, [ling], superuser, Opts.empty())
     then:
@@ -327,7 +365,7 @@ class ScimGroupSpec extends Base2Spec {
       def ling = person()
       groupSqlApi.addPersonsToGroup(bakers.id, [ling], superuser, Opts.empty())
       def directory = groups.create('bakers', null, [ling] as Set)
-      groups.setMappings(directory.id, [bakers.id] as Set, superuser)
+      groups.setMappings(directory.id, [bakers.id] as Set, superuser, null)
     when:
       removeByHand(how, ling)
     then: "still there, through the directory group"
@@ -363,8 +401,8 @@ class ScimGroupSpec extends Base2Spec {
       def ling = person()
       def morning = groups.create('morning bakers', null, [ling] as Set)
       def evening = groups.create('evening bakers', null, [ling] as Set)
-      groups.setMappings(morning.id, [bakers.id] as Set, superuser)
-      groups.setMappings(evening.id, [bakers.id] as Set, superuser)
+      groups.setMappings(morning.id, [bakers.id] as Set, superuser, null)
+      groups.setMappings(evening.id, [bakers.id] as Set, superuser, null)
     when:
       groups.patch(morning.id, 'morning bakers', null, new ScimMemberChanges(null, [] as Set, [ling] as Set), null)
     then:
@@ -379,7 +417,7 @@ class ScimGroupSpec extends Base2Spec {
     given:
       def ling = person()
       def directory = groups.create('bakers', null, [ling] as Set)
-      groups.setMappings(directory.id, [bakers.id] as Set, superuser)
+      groups.setMappings(directory.id, [bakers.id] as Set, superuser, null)
     when:
       users.delete(ling, null)
       ScimMembership.recompute([ling], org.id, groupSqlApi)
@@ -424,7 +462,7 @@ class ScimGroupSpec extends Base2Spec {
     given: "ling is in another organisation's directory group, which its sync hasn't applied yet"
       def ling = person()
       def directory = groups.create('bakers', null, [ling] as Set)
-      groups.setMappings(directory.id, [bakers.id] as Set, superuser)
+      groups.setMappings(directory.id, [bakers.id] as Set, superuser, null)
       def otherGroup = otherOrganisationGroupWith(ling, superuser)
     when: "this organisation's memberships are worked out again"
       ScimMembership.reapply([ling], org.id, groupSqlApi)
@@ -444,7 +482,7 @@ class ScimGroupSpec extends Base2Spec {
         groupSqlApi.createGroup(portfolio.id, new CreateGroup().name("managers ${ranName()}")
           .addPortfolioRolesItem(io.featurehub.mr.model.PortfolioGroupRoleType.GROUP_MEMBER_MANAGER), superPerson).id
     when:
-      groups.setMappings(directory.id, [target] as Set, superuser)
+      groups.setMappings(directory.id, [target] as Set, superuser, null)
     then:
       def e = thrown(ScimGroupApi.MappingNotAllowedException)
       e.switch == switchName
@@ -465,11 +503,11 @@ class ScimGroupSpec extends Base2Spec {
       def check = { new ScimConfig(Mock(org.glassfish.hk2.api.IterableProvider)).presaveUpdateCheck(
         [new UpdatedSystemConfig().key(ScimConfig.cfg_allow_portfolio_admin).value(false)], org.id) }
     when: "a mapping to an ordinary portfolio group needs no switch"
-      groups.setMappings(directory.id, [plain] as Set, superuser)
+      groups.setMappings(directory.id, [plain] as Set, superuser, null)
     then:
       check() == null
     when:
-      groups.setMappings(directory.id, [plain, managers] as Set, superuser)
+      groups.setMappings(directory.id, [plain, managers] as Set, superuser, null)
     then:
       check() == 'remove the 1 mapping to portfolio admin and group member manager groups first'
   }
@@ -478,7 +516,7 @@ class ScimGroupSpec extends Base2Spec {
     given: "a directory group mapped to an ordinary portfolio group"
       def bakers = groupSqlApi.createGroup(portfolio.id, new CreateGroup().name("bakers ${ranName()}"), superPerson)
       def directory = groups.create('kwong pastry bakers', null, [] as Set)
-      groups.setMappings(directory.id, [bakers.id] as Set, superuser)
+      groups.setMappings(directory.id, [bakers.id] as Set, superuser, null)
       def unmapped = groupSqlApi.createGroup(portfolio.id, new CreateGroup().name("tofu ${ranName()}"), superPerson)
       // committed, as the refusal rolls back the transaction it is made in
       db.currentTransaction()?.commitAndContinue()
@@ -519,7 +557,7 @@ class ScimGroupSpec extends Base2Spec {
       def ling = person()
       def directory = groups.create('superusers', null, [ling] as Set)
     when:
-      groups.setMappings(directory.id, [superuserGroup.id] as Set, superuser)
+      groups.setMappings(directory.id, [superuserGroup.id] as Set, superuser, null)
     then:
       inGroup(ling, superuserGroup.id)
       inGroup(ling, portfolioAdmin.id)
@@ -540,7 +578,7 @@ class ScimGroupSpec extends Base2Spec {
       def orm = person('orm')
       groupSqlApi.addPersonsToGroup(portfolioAdmin.id, [orm], superuser, Opts.empty())
       def directory = groups.create('omu superusers', null, [orm] as Set)
-      groups.setMappings(directory.id, [superuserGroup.id] as Set, superuser)
+      groups.setMappings(directory.id, [superuserGroup.id] as Set, superuser, null)
     when: "they leave the directory group"
       groups.patch(directory.id, 'omu superusers', null, new ScimMemberChanges([] as Set, [] as Set, [] as Set), null)
     then: "they are no longer a superuser, but keep what the admin gave them"
@@ -553,7 +591,7 @@ class ScimGroupSpec extends Base2Spec {
       setSwitches(true, false)
       def orm = person('orm')
       def directory = groups.create('omu superusers', null, [orm] as Set)
-      groups.setMappings(directory.id, [superuserGroup.id] as Set, superuser)
+      groups.setMappings(directory.id, [superuserGroup.id] as Set, superuser, null)
       def later = portfolioSqlApi.createPortfolio(new CreatePortfolio().name("always wonder ${ranName()}"), Opts.empty(), superuser)
       def laterAdmin = adminGroupOf(later.id) ?: dbGroup(groupSqlApi.createGroup(later.id,
         new CreateGroup().name('always wonder admins').admin(true), superPerson).id)
@@ -574,7 +612,7 @@ class ScimGroupSpec extends Base2Spec {
       def orm = person('orm')
       groupSqlApi.addPersonsToGroup(superuserGroup.id, [orm], superuser, Opts.empty())
       def directory = groups.create('omu superusers', null, [orm] as Set)
-      groups.setMappings(directory.id, [superuserGroup.id] as Set, superuser)
+      groups.setMappings(directory.id, [superuserGroup.id] as Set, superuser, null)
     and: "an admin takes them out of the superuser group by hand, leaving it to the directory group"
       removeSuperuserByHand(how, orm)
       assert inGroup(orm, superuserGroup.id)
@@ -596,7 +634,7 @@ class ScimGroupSpec extends Base2Spec {
       def ling = person()
       groupSqlApi.addPersonsToGroup(superuserGroup.id, [ling], superuser, Opts.empty())
       def directory = groups.create('pastry admins', null, [ling] as Set)
-      groups.setMappings(directory.id, [portfolioAdmin.id] as Set, superuser)
+      groups.setMappings(directory.id, [portfolioAdmin.id] as Set, superuser, null)
     when: "an admin takes them out of the superuser group"
       removeSuperuserByHand(how, ling)
     then: "they are no longer a superuser, but the directory group still makes them an admin of the portfolio"
@@ -636,7 +674,7 @@ class ScimGroupSpec extends Base2Spec {
       setSwitches(false, true)
       def ling = person()
       def directory = groups.create('pastry admins', null, [ling] as Set)
-      groups.setMappings(directory.id, [portfolioAdmin.id] as Set, superuser)
+      groups.setMappings(directory.id, [portfolioAdmin.id] as Set, superuser, null)
       groupSqlApi.addPersonsToGroup(superuserGroup.id, [ling], superuser, Opts.empty())
     when: "they leave the directory group"
       groups.patch(directory.id, 'pastry admins', null, new ScimMemberChanges([] as Set, [] as Set, [] as Set), null)
@@ -653,7 +691,7 @@ class ScimGroupSpec extends Base2Spec {
       def ling = person()
       groupSqlApi.addPersonsToGroup(managers.id, [fiona, ling], superuser, Opts.empty())
       def directory = groups.create('bakers', null, [ling] as Set)
-      groups.setMappings(directory.id, [bakers.id] as Set, superuser)
+      groups.setMappings(directory.id, [bakers.id] as Set, superuser, null)
     when: "fiona adds ling to bakers, which a group member manager may not do"
       groupSqlApi.addPersonsToGroup(bakers.id, [ling], fiona, Opts.empty())
     then:
@@ -679,7 +717,7 @@ class ScimGroupSpec extends Base2Spec {
     given:
       def ling = person()
       def directory = groups.create('tasters', null, [ling] as Set)
-      groups.setMappings(directory.id, [tasters.id, bakers.id] as Set, superuser)
+      groups.setMappings(directory.id, [tasters.id, bakers.id] as Set, superuser, null)
     expect:
       inGroup(ling, tasters.id) && inGroup(ling, bakers.id)
     when:
@@ -694,7 +732,7 @@ class ScimGroupSpec extends Base2Spec {
     given:
       def name = "fwend ${ranName()}"
       def directory = groups.create(name, null, [person(), person()] as Set)
-      groups.setMappings(directory.id, [bakers.id] as Set, superuser)
+      groups.setMappings(directory.id, [bakers.id] as Set, superuser, null)
     when:
       def page = groups.directoryGroups(name.toUpperCase(), 10, 0)
     then:
@@ -702,7 +740,7 @@ class ScimGroupSpec extends Base2Spec {
       page.groups[0].memberCount == 2
       page.groups[0].mappedGroups*.groupName == ['bakers']
     when:
-      groups.setMappings(directory.id, [UUID.randomUUID()] as Set, superuser)
+      groups.setMappings(directory.id, [UUID.randomUUID()] as Set, superuser, null)
     then:
       thrown(ScimGroupApi.UnknownGroupException)
   }
