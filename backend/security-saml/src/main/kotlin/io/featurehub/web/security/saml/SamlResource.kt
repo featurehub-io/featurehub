@@ -7,10 +7,15 @@ import com.onelogin.saml2.authn.SamlResponse
 import com.onelogin.saml2.settings.Saml2Settings
 import io.featurehub.utils.FeatureHubConfig
 import io.featurehub.web.security.oauth.SSOCompletionListener
+import io.featurehub.web.security.oauth.SsoLoginContinuation
+import io.featurehub.web.security.oauth.VerifiedSsoLogin
 import jakarta.inject.Inject
 import jakarta.ws.rs.*
+import jakarta.ws.rs.core.Context
+import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
+import jakarta.ws.rs.core.UriInfo
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import com.onelogin.saml2.util.Constants
@@ -40,6 +45,9 @@ interface FeatureHubSamlResponse {
 
   /** when the assertion stops being accepted, or null if it doesn't say */
   fun notOnOrAfter(): Instant?
+
+  /** when the person authenticated at the IdP (the AuthnStatement's AuthnInstant), or null if it doesn't say */
+  fun authnInstant(): Instant?
 }
 
 class FeatureHubSamlResponseImpl(settings: Saml2Settings,
@@ -61,6 +69,16 @@ class FeatureHubSamlResponseImpl(settings: Saml2Settings,
   }
 
   override fun replayId(): String? = assertionId?.takeIf { it.isNotBlank() } ?: id?.takeIf { it.isNotBlank() }
+
+  override fun authnInstant(): Instant? = try {
+    // from the assertion the signature covers, decrypted when it was encrypted
+    queryAssertion("/saml:AuthnStatement")?.let { nodes ->
+      (0 until nodes.length).mapNotNull { (nodes.item(it) as? org.w3c.dom.Element)?.getAttribute("AuthnInstant") }
+        .filter { it.isNotBlank() }.map { Instant.parse(it) }.maxOrNull()
+    }
+  } catch (e: Exception) {
+    null
+  }
 
   override fun notOnOrAfter(): Instant? =
     assertionNotOnOrAfter?.mapNotNull { it?.millis }?.maxOrNull()?.let { Instant.ofEpochMilli(it) }
@@ -92,6 +110,7 @@ class SamlResource @Inject constructor(
   private val completionListener: SSOCompletionListener,
   private val samlImplProvider: SamlImplementationProvider,
   private val requestStore: SamlRequestStore,
+  private val continuation: SsoLoginContinuation,
   @FeatureHubConfig("saml.adminUiUrlSuccess", required = true) private val samlSuccessUrl: String,
   @FeatureHubConfig("saml.adminUiUrlFailure", required = true) private val samlFailureUrl: String
 ) {
@@ -102,6 +121,10 @@ class SamlResource @Inject constructor(
 
   var clock: Clock = Clock.systemUTC()
 
+  /** the request's URIs (a proxy, from Jersey), so what a login carries on can name this server */
+  @field:Context
+  var uriInfo: UriInfo? = null
+
   companion object {
     /** an assertion that doesn't say when it expires is remembered this long, to refuse a replay */
     val defaultAssertionLifetime: Duration = Duration.ofMinutes(10)
@@ -109,6 +132,8 @@ class SamlResource @Inject constructor(
     val maximumAssertionLifetime: Duration = Duration.ofDays(1)
     /** java-saml still accepts an assertion this long after its NotOnOrAfter, so it is remembered that much longer */
     val allowedClockDrift: Duration = Duration.ofSeconds(Constants.ALOWED_CLOCK_DRIFT.toLong())
+
+    fun loginKey(requestId: String) = "saml:$requestId"
   }
 
   init {
@@ -121,7 +146,8 @@ class SamlResource @Inject constructor(
   @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
   fun receiveSamlPayload(
     @FormParam("SAMLResponse") samlPayload: String?,
-    @PathParam("registrationId") registrationId: String
+    @PathParam("registrationId") registrationId: String,
+    @Context headers: HttpHeaders?,
   ) : Response {
     if (samlPayload.isNullOrBlank()) {
       throw NotAuthorizedException("expecting SAMLResponse in form and did not receive one")
@@ -184,6 +210,13 @@ class SamlResource @Inject constructor(
           "${firstName} ${lastName}"
         } else displayName
 
+        // only a response to a request this server sent (and that nothing has answered before) can carry on something
+        // waiting on a login; an unsolicited one is always an ordinary login
+        if (inResponseTo != null && headers != null) {
+          continuation.completed(loginKey(inResponseTo), VerifiedSsoLogin(email, name, registrationId,
+            samlSource.userMustExist, samlResponse.authnInstant(), uriInfo?.baseUri), headers)?.let { return it }
+        }
+
         return completionListener.successfulCompletion(
           email, name,
           samlSource.userMustExist, samlFailureUrl, samlSuccessUrl, registrationId
@@ -233,12 +266,22 @@ class SamlResource @Inject constructor(
   @GET
   @Path("/{registrationId}/auth")
   @Prometheus(name = "saml_auth_redirect", help = "SAML Redirect URL")
-  fun authRedirect(@PathParam("registrationId") registrationId: String): Response {
+  fun authRedirect(
+    @PathParam("registrationId") registrationId: String,
+    @QueryParam(SsoLoginContinuation.WAITING_PARAMETER) waiting: String?,
+    @Context headers: HttpHeaders?,
+  ): Response {
     val config =
       samlSources.getSourceFromRegistrationId(registrationId) ?: throw NotAuthorizedException("No such registration id")
 
     try {
       val request = samlImplProvider.createRequest(config)
+      // every request asks the IdP to authenticate the person again (ForceAuthn)
+      if (waiting != null && (headers == null || !continuation.starting(waiting, loginKey(request.id), headers,
+          uriInfo?.baseUri))) {
+        log.warn("SAML login refused: what it was started for has gone, or was started in another browser")
+        return Response.status(302).location(URI.create(samlFailureUrl)).build()
+      }
       // under the source's own name, as the response comes back to its assertion consumer URL
       requestStore.recordSent(request, config.samlProviderName, clock.instant())
       return Response.status(302).location(URI.create(request.url)).build()

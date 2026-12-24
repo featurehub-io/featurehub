@@ -8,7 +8,6 @@ import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.query.QDbLogin
 import io.featurehub.db.model.query.QDbPerson
 import io.featurehub.db.api.McpEndReason
-import io.featurehub.db.model.query.QDbMcpAuthCode
 import io.featurehub.db.model.query.QDbMcpSession
 import io.featurehub.db.model.query.QDbPersonalAccessToken
 import io.featurehub.db.password.PasswordSalter
@@ -35,9 +34,12 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
   // writes a session's last seen time at most once a minute, rather than on every request
   var lastSeenUpdater = SessionLastSeenUpdater()
   override fun login(email: String, password: String): Person? {
+    // locked, so that a login while their password is being reset (or they are being archived) waits for that, and is
+    // checked against what it leaves. From the main database: outside a transaction this would go to the read replica
+    // when there is one, and a replica refuses to lock anything
     return QDbPerson().email
       .eq(email.trim().lowercase(Locale.ROOT)).personType.eq(PersonType.PERSON).whenArchived.isNull()
-      .findOne()?.let { p: DbPerson ->
+      .usingMaster().forUpdate().findOne()?.let { p: DbPerson ->
         // the form of the password that matched: an old hash was made from it trimmed, so it may not be what was typed
         val matched = passwordSalter.matchingPassword(password, p.password, p.passwordAlgorithm)
         if (matched != null) {
@@ -107,6 +109,9 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
    */
   @Transactional
   override fun resetPassword(id: UUID, password: String, changedBy: UUID, reactivate: Boolean): Person? {
+    // both, in id order, before either is read: saving the person locks the admin too (who changed them), and a change to
+    // a directory group they are both in locks them in that order
+    ScimMembership.lockPeople(listOf(id, changedBy))
     val whoChanged = convertUtils.byPerson(changedBy) ?: return null
     val person = convertUtils.byPerson(id) ?: return null
     if (person.id != whoChanged.id && person.personType == PersonType.PERSON) {
@@ -143,6 +148,9 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
               revoked, id, whoChanged.id)
           }
 
+          // an approval page opened with the old password can't approve anything, and a code from it can't be exchanged
+          // for a connection, even once the new password is chosen
+          McpAuthorisationSqlApi.endSignInsOf(person.id, now)
           // an AI assistant connected with the old password must be connected again with the new one
           val mcpSessions = QDbMcpSession().person.id.eq(person.id).whenRevoked.isNull.asUpdate()
             .set("whenRevoked", now)
@@ -153,9 +161,6 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
             log.info("{} AI assistant connections of {} ended by {} resetting their password", mcpSessions, id,
               whoChanged.id)
           }
-          // a code from a login with the old password can't be exchanged for a connection either, even once the new
-          // password is chosen
-          QDbMcpAuthCode().person.id.eq(person.id).whenRedeemed.isNull.delete()
 
           // as archiving a person does: a stolen session must not come back once the new password is set
           val sessions = QDbLogin().person.id.eq(person.id).delete()

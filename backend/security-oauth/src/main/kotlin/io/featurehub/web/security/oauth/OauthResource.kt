@@ -3,6 +3,7 @@ package io.featurehub.web.security.oauth
 import cd.connect.app.config.ConfigKey
 import cd.connect.app.config.DeclaredConfigResolver
 import cd.connect.jersey.prometheus.Prometheus
+import com.fasterxml.jackson.databind.ObjectMapper
 import io.featurehub.web.security.oauth.providers.OAuth2ProviderDiscovery
 import jakarta.inject.Inject
 import jakarta.ws.rs.GET
@@ -14,11 +15,13 @@ import jakarta.ws.rs.core.Cookie
 import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.core.NewCookie
 import jakarta.ws.rs.core.Response
+import jakarta.ws.rs.core.UriInfo
 import org.slf4j.LoggerFactory
 import java.net.URI
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.time.Instant
 import java.util.*
 
 /*
@@ -44,7 +47,8 @@ own.
 class OauthResource @Inject constructor(
   protected val oAuth2Client: OAuth2Client,
   protected val discovery: OAuth2ProviderDiscovery,
-  protected val SSOCompletionListener: SSOCompletionListener
+  protected val SSOCompletionListener: SSOCompletionListener,
+  protected val continuation: SsoLoginContinuation,
 ) {
   // where we redirect the user on successful login (with cookie for code)
   @ConfigKey("oauth2.adminUiUrlSuccess")
@@ -60,15 +64,30 @@ class OauthResource @Inject constructor(
   @ConfigKey("oauth2.redirectUrl")
   protected var redirectUrl: String? = null
 
+  /** the request's URIs (a proxy, from Jersey), so what a login carries on can name this server */
+  @field:Context
+  var uriInfo: UriInfo? = null
+
   @Path("/login/{provider}")
   @Prometheus(name = "oauth2_login", help = "OAuth2 login start API")
   @GET
-  fun login(@PathParam("provider") provider: String): Response {
+  fun login(
+    @PathParam("provider") provider: String,
+    @QueryParam(SsoLoginContinuation.WAITING_PARAMETER) waiting: String?,
+    @Context headers: HttpHeaders?,
+  ): Response {
     val nonce = newNonce()
 
-    val authorizationUrl = discovery.authorizationUrl(provider, "$provider;$nonce")
+    // a login something is waiting on asks the provider to authenticate the person again
+    val authorizationUrl = discovery.authorizationUrl(provider, "$provider;$nonce", waiting != null)
     if (authorizationUrl == null) {
       log.warn("OAuth2 login requested for unknown provider {}", provider)
+      return failure()
+    }
+
+    if (waiting != null && (headers == null || !continuation.starting(waiting, loginKey(nonce), headers,
+        uriInfo?.baseUri))) {
+      log.warn("OAuth2 login refused: what it was started for has gone, or was started in another browser")
       return failure()
     }
 
@@ -90,7 +109,7 @@ class OauthResource @Inject constructor(
   ): Response {
     val nonce = nonceOf(state)
     val stateCookie = nonce?.let { headers.cookies[stateCookieName(it)]?.value }
-    val response = Response.fromResponse(completeLogin(code, state, error, stateCookie))
+    val response = Response.fromResponse(completeLogin(code, state, error, stateCookie, headers))
 
     // the state is single use, whatever happened
     nonce?.let { response.cookie(stateCookie(it, "", 0)) }
@@ -98,7 +117,8 @@ class OauthResource @Inject constructor(
     return response.build()
   }
 
-  private fun completeLogin(code: String?, state: String?, error: String?, stateCookie: String?): Response {
+  private fun completeLogin(code: String?, state: String?, error: String?, stateCookie: String?,
+                            headers: HttpHeaders): Response {
     if (error != null) {
       return failure()
     }
@@ -125,6 +145,14 @@ class OauthResource @Inject constructor(
 
       return failure()
     }
+
+    // the state has been matched to this browser's cookie, so only this browser can carry on what was waiting on it
+    continuation.completed(loginKey(nonceOf(state)!!), VerifiedSsoLogin(providerUser.email!!, providerUser.name,
+      providerFromState.providerName(), userMustBeCreatedFirst!!, authTime(authed.idToken), uriInfo?.baseUri),
+      headers)?.let {
+      return it
+    }
+
     return SSOCompletionListener.successfulCompletion(
         providerUser.email!!,
         providerUser.name,
@@ -192,6 +220,25 @@ class OauthResource @Inject constructor(
     // long enough to log in at the provider, including multi-factor steps
     const val STATE_COOKIE_MAX_AGE = 600
     private val random = SecureRandom()
+
+    fun loginKey(nonce: String) = "oauth:$nonce"
+
+    /**
+     * When the person authenticated, from the ID token's auth_time, if it has one. The ID token came straight from the
+     * provider's token endpoint over TLS, so its claims can be read without checking its signature (OIDC Core 3.1.3.7).
+     */
+    @JvmStatic
+    fun authTime(idToken: String?): Instant? {
+      val payload = idToken?.split('.')?.takeIf { it.size == 3 }?.get(1) ?: return null
+      return try {
+        val claims = mapper.readTree(Base64.getUrlDecoder().decode(payload.trimEnd('=')))
+        claims.get("auth_time")?.takeIf { it.canConvertToLong() }?.let { Instant.ofEpochSecond(it.asLong()) }
+      } catch (e: Exception) {
+        null
+      }
+    }
+
+    private val mapper = ObjectMapper()
 
     private fun newNonce(): String {
       val bytes = ByteArray(32)

@@ -1,0 +1,154 @@
+= Connecting AI Assistants (MCP)
+
+An AI assistant that supports the Model Context Protocol (MCP), such as Claude, ChatGPT, Cursor or VS Code, can
+connect to FeatureHub and work with your features for you: look up where a feature is on, explain its strategies,
+or turn it on in a test environment. It acts as you, so it can never do more than you can, and every change it makes
+is recorded under your name.
+
+== Turning it on
+
+Nobody can connect an AI assistant until a superuser allows it, in *System Configuration*, under *AI assistants
+(MCP)*. The settings there are:
+
+[cols="1,3"]
+|===
+|Setting |What it does
+
+|`mcp.access`
+|Who may connect: `NONE` (the default), `EVERYONE`, or `GROUPS` (only members of the groups chosen for MCP access).
+Someone in no group can never connect.
+
+|`mcp.session.max-ttl`
+|How long an assistant stays connected before the person must sign in again, such as `P1D` (the default) or `PT8H`.
+At most `P30D`. Lowering it shortens connections already made.
+
+|`mcp.access-token.ttl`
+|How long each access token lasts before the assistant refreshes it, from `PT5M` to `PT24H` (default `PT30M`).
+
+|`mcp.client-policy`
+|`ANY` assistant may connect, or only those on the `ALLOWLIST`.
+
+|`mcp.allowed-clients`
+|With `ALLOWLIST`, which assistants. An assistant that registers with FeatureHub is listed by the host it receives
+access at (for example `claude.ai` or `chatgpt.com`). An assistant that uses an https URL as its client id (a client
+metadata document) is listed by that exact URL, such as `https://example.com/oauth/client.json`: listing its host
+isn't enough. Names aren't accepted, as an assistant can call itself anything. Only assistants that receive access at
+an https site can be listed: see `mcp.allow-local-assistants` for desktop and editor assistants.
+
+|`mcp.allow-local-assistants`
+|With `ALLOWLIST`, whether desktop and editor assistants, such as Claude Code, Cursor or VS Code, may also connect:
+`false` (the default) or `true`. They receive access at a `localhost` address or through an app's own links (such as
+`cursor://`), where any program on that computer could be listening, so FeatureHub can't confirm which program they are
+and they can't be listed one by one. With `true`, every assistant that receives access in either way may connect, and
+the approval page says FeatureHub can't confirm which app it is. Some app links are opened by a web browser, which passes
+access on to a website, and FeatureHub can't tell which those are: with `true`, an assistant that isn't on the person's
+computer could connect this way if they approve it. The approval page shows the link and warns of this. An assistant that receives access over https at an IP address isn't one of them, as that address
+could be anywhere: it can only connect with `ANY`. With `ANY`, they may connect whatever this is set to.
+
+|`mcp.production-writes`
+|What an assistant may change in an environment marked as production: `DENY` (the default), `CONFIRM` or `ALLOW`.
+Assistants can't be asked to confirm yet, so `CONFIRM` refuses too. Creating a feature isn't covered: a new feature
+gets its starting value in every environment, production ones included.
+|===
+
+=== Choosing the groups that may connect
+
+With *Who may connect an AI assistant* set to *Members of chosen groups* (`GROUPS`), the same section lists the groups
+whose members may connect. Add a group from any portfolio, and choose the most its members' assistants may do:
+*Read only* or *Read and change*. Someone in several of these groups gets the most any of them gives, and never more
+than their own permissions. Click *Save groups* to keep the list: nobody can connect while it is empty.
+
+Taking someone out of a group, removing a group, or lowering what it gives takes effect on their assistant's next
+call.
+
+These settings can also be changed with the Management Repository API, using a superuser's bearer token (such as a
+personal access token): `GET /mr-api/system-api?filters=mcp.` and `POST /mr-api/system-api`. The groups can be read with
+`GET /mr-api/mcp/access-groups`, but only changed (`PUT`) with the token of your own sign-in: a personal access token is
+refused.
+
+== Connecting an assistant
+
+Give your assistant FeatureHub's MCP address: your FeatureHub address followed by `/mcp`, for example
+`https://flags.example.com/mcp`. The assistant then opens your browser:
+
+. Sign in. You always sign in again, even if you are already signed in to FeatureHub, with your password or your
+  identity provider. FeatureHub asks the identity provider to check who you are again, and refuses a sign-in it says
+  is older than a few minutes. A provider that doesn't say when you signed in, such as GitHub, may use the session
+  you already have with it without asking you again.
+. FeatureHub shows which assistant is asking, and where it will receive access. An assistant running on your own
+  computer (a desktop app or editor) can't be confirmed, and the page says so.
+. Choose *Read only*, or *Read and change* if you are allowed to, and click *Allow*.
+
+The assistant then stays connected for up to `mcp.session.max-ttl`, refreshing its access as it goes. Each call
+checks again that you may still use FeatureHub, are still allowed to connect, and what your permissions are now, so
+taking someone out of a group or disabling them stops their assistant at once.
+
+== Seeing and ending connections
+
+Choose *AI assistants* in the menu under your picture to see the assistants connected as you: which assistant, where
+it receives access, what it may do, when it connected, when you must sign in again and when it was last used. The page
+also shows the MCP address to give an assistant. Click the disconnect button on a connection you no longer use: the
+assistant is refused from its next call, and must be connected again.
+
+Superusers can see every connection in the organization, and whose it is, under *AI assistant connections* in the
+menu, and disconnect any of them.
+
+A connection that ended says why: disconnected, expired, no longer allowed (the settings or groups changed),
+the person was deactivated, or its token was reused. A reused token means an old copy of the assistant's access was
+used after it had been replaced, which can mean it was copied, so FeatureHub ends the connection to be safe.
+
+== What an assistant can do
+
+[cols="1,3"]
+|===
+|With |It can
+
+|Read only
+|List portfolios, applications, environments and features; read a feature's value in one environment or all of them,
+with its strategies; read a feature's history; and tell you what you are allowed to do.
+
+|Read and change
+|Also set or retire a feature's value in an environment, create a feature, and rename or describe one.
+|===
+
+A feature marked secret gets no special handling: with *Read only* an assistant can read its value, as it can any
+other feature's, and with *Read and change* it can change it.
+
+Whatever it is allowed, an assistant can't:
+
+* see any feature's metadata;
+* delete anything, or lock or unlock a value (and it can't change a locked one);
+* change people, groups, permissions, service accounts, API keys, webhooks or system settings;
+* undo someone else's change: it must say which version of a value it read, and if the value has changed since, it
+  is shown the new one and must check with you again.
+
+== Running FeatureHub behind a proxy
+
+Assistants check that the addresses FeatureHub gives them match the one they connected to. Behind a proxy or load
+balancer, make sure it passes `X-Forwarded-Proto` and `X-Forwarded-Host` (or the original `Host`), and that your
+FeatureHub address uses https: signing in with SAML only works over https.
+
+If you set `jersey.prefixes` yourself, include `/mcp`, `/mcp/*` and `/.well-known/*`.
+
+If FeatureHub is served under a path (`featurehub.url-path`, such as `/fh/`), assistants look for its sign-in details
+at the root of the site, with the path after the well-known part:
+`/.well-known/oauth-authorization-server/fh/mcp/oauth`. Make sure your proxy sends `/.well-known/` at the root to
+FeatureHub as well as everything under `/fh/`.
+
+Assistants that describe themselves with a client metadata document (an https URL as their client id) have it
+fetched by FeatureHub, from public addresses only. Set `mcp.client-id-metadata.enabled=false` to refuse them; they
+can still register instead.
+
+If a client's site can't be reached, its name can't be looked up, or it answers with a server error, the person sees
+"Please try again shortly", and FeatureHub leaves that site alone for a minute.
+
+== How long connections are kept
+
+These are set as properties (or environment variables) on the Management Repository or Party Server, and need a
+restart:
+
+* `mcp.retain-days` (default `30`): how long a connection that has ended stays in people's lists before it is deleted.
+0 or less keeps ended connections.
+* `mcp.cleanup-interval-hours` (default `6`): how often the clean-up runs.
+
+Sign-ins that never became a connection are deleted a day after they expire, whatever `mcp.retain-days` is set to.

@@ -447,7 +447,10 @@ open class NotificationSqlApi @Inject constructor(
    * Each notification is written in its own transaction: on PostgreSQL a duplicate key aborts the whole transaction, so
    * one already-written notification would otherwise lose every later one.
    *
-   * Its token's row is locked first, and must still not be revoked: revoking it updates that row and then resolves its
+   * The organisation's row is locked first, as resetting an admin service account's token does, before its tokens': the
+   * insert needs the organisation's row too (its foreign key), so taking the token's first could deadlock with a reset.
+   *
+   * Its token's row is locked next, and must still not be revoked: revoking it updates that row and then resolves its
    * notices in the same transaction, so a revoke either commits first and is seen here, or waits for this insert and
    * then resolves the notice it wrote. Otherwise a revoke between the producer reading the token and this write would
    * leave an open notice about a revoked token.
@@ -470,6 +473,7 @@ open class NotificationSqlApi @Inject constructor(
    */
   @Transactional(type = TxType.REQUIRES_NEW)
   protected open fun insertAlone(notification: DbNotification) {
+    ScimSwitches.lock(notification.organization.id)
     QDbPersonalAccessToken().select(QDbPersonalAccessToken.Alias.id).id.eq(notification.subjectId).whenRevoked.isNull
       .forUpdate().findOne() ?: throw TokenRevoked()
     if (!QDbPersonalAccessToken().id.eq(notification.subjectId).person.whenArchived.isNull.exists()) throw TokenRevoked()

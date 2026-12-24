@@ -152,7 +152,9 @@ class _ProfileMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final who = "${person.name} \n${person.email}";
     final avatar = PersonAvatar(person: person);
-    if (!mrBloc.identityProviders.accessTokensSupported) {
+    final tokens = mrBloc.identityProviders.accessTokensSupported;
+    final mcp = mrBloc.identityProviders.mcpSupported;
+    if (!tokens && !mcp) {
       return Tooltip(message: who, child: avatar);
     }
     return FHTestId('profile-menu',
@@ -162,10 +164,16 @@ class _ProfileMenu extends StatelessWidget {
           onSelected: (route) =>
               ManagementRepositoryClientBloc.router.navigateTo(route),
           itemBuilder: (context) => [
-            PopupMenuItem(
-                value: '/access-tokens',
-                child: FHTestId('profile-menu-access-tokens',
-                    child: Text(AppLocalizations.of(context)!.accessTokens))),
+            if (tokens)
+              PopupMenuItem(
+                  value: '/access-tokens',
+                  child: FHTestId('profile-menu-access-tokens',
+                      child: Text(AppLocalizations.of(context)!.accessTokens))),
+            if (mcp)
+              PopupMenuItem(
+                  value: '/ai-assistants',
+                  child: FHTestId('profile-menu-ai-assistants',
+                      child: Text(AppLocalizations.of(context)!.mcpConnections))),
           ],
           child: avatar,
         ));

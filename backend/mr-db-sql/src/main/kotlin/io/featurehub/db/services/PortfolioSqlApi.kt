@@ -93,8 +93,16 @@ class PortfolioSqlApi @Inject constructor(
       .organization(org)
       .whoCreated(person)
       .build()
-    updatePortfolio(dbPortfolio)
+    insertPortfolio(dbPortfolio)
     return convertUtils.toPortfolio(dbPortfolio, opts)!!
+  }
+
+  @Transactional
+  @Throws(PortfolioApi.DuplicatePortfolioException::class)
+  private fun insertPortfolio(portfolio: DbPortfolio) {
+    // before the insert locks whoever is making it: see ScimSwitches for the order
+    ScimSwitches.lock(portfolio.organization.id)
+    updatePortfolio(portfolio)
   }
 
   @Transactional

@@ -67,6 +67,16 @@ class ServerCapabilities {
   bool get accessTokensSupported =>
       _capabilities['personal-access-tokens'] == 'true';
 
+  /// whether AI assistants can connect to the server through MCP. An organisation decides who may.
+  bool get mcpSupported => _capabilities['mcp'] == 'true';
+
+  /// the address assistants connect to, when the server gives one (for example, where MCP is served at another path
+  /// than the API's). Otherwise it is the API's address with /mcp.
+  String? get mcpAddress {
+    final address = _capabilities['mcp.address'];
+    return address == null || address.trim().isEmpty ? null : address.trim();
+  }
+
   /// whether the server keeps notifications (such as tokens about to expire) for the bell in the app bar
   bool get notificationsSupported => _capabilities['notifications'] == 'true';
 

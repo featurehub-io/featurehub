@@ -67,7 +67,7 @@ enum class McpProductionWrites { ALLOW, CONFIRM, DENY }
 enum class McpEndReason { REVOKED, EXPIRED, POLICY_DENIED, USER_DISABLED, REFRESH_REUSED }
 
 /** an organisation's MCP settings, from System Config */
-data class McpPolicy(
+data class McpPolicy @JvmOverloads constructor(
   val access: McpAccessMode,
   val maxSessionTtl: Duration,
   val accessTokenTtl: Duration,
@@ -75,10 +75,23 @@ data class McpPolicy(
   /** https client metadata URLs, and https redirect hosts (no scheme) */
   val allowedClients: Set<String>,
   val productionWrites: McpProductionWrites,
+  /**
+   * With the allowlist, whether assistants on the person's own computer (a loopback or app redirect, such as desktop
+   * and editor assistants) may also connect. Which program they are can't be verified, so they can't be listed by name
+   * (System Config `mcp.allow-local-assistants`)
+   */
+  val allowLocalAssistants: Boolean = false,
 ) {
-  /** whether a client verified as [clientIdentifier] (null when nothing was verified) may be used */
-  fun allowsClient(clientIdentifier: String?): Boolean =
-    clientPolicy == McpClientPolicy.ANY || (clientIdentifier != null && clientIdentifier in allowedClients)
+  /**
+   * Whether [client] may be used: one verified as an allowed identifier, or with local assistants allowed, one that
+   * receives access on the person's own computer. One that was verified as nothing and receives access elsewhere (https
+   * to an IP address) may only connect with [McpClientPolicy.ANY].
+   */
+  fun allowsClient(client: McpClientInfo): Boolean =
+    clientPolicy == McpClientPolicy.ANY || when {
+      client.clientIdentifier != null -> client.clientIdentifier in allowedClients
+      else -> allowLocalAssistants && client.local
+    }
 
   companion object {
     val DEFAULT_MAX_SESSION_TTL: Duration = Duration.ofDays(1)
@@ -105,7 +118,28 @@ data class McpClientInfo(
   val redirectHost: String,
   /** whether that redirect was https, so only that host could receive the code */
   val redirectVerified: Boolean,
-)
+) {
+  /**
+   * Whether nothing was verified and the client receives access as desktop and editor assistants do: at a loopback
+   * address, localhost, or an app's own scheme, rather than at an IP address that could be anywhere. An app's scheme
+   * may be a browser's, which passes the access on to a website: which are can't be told.
+   */
+  val local: Boolean
+    get() = clientIdentifier == null && isLocalHost(redirectHost)
+
+  companion object {
+    private val loopbackAddresses = setOf("127.0.0.1", "[::1]", "::1")
+    // a name, as localhost, *.localhost, an app's scheme or its authority are: an IP address starts with a digit or [
+    private val namePattern = Regex("^[a-z][a-z0-9+.-]*$")
+
+    /**
+     * Whether a redirect that can't be verified, to [host] (its host, or its scheme when it has none), is
+     * one a desktop or editor assistant uses. Only the host is kept with a session, so an app's redirect with an IP address as its
+     * authority isn't counted as local either.
+     */
+    fun isLocalHost(host: String): Boolean = host.lowercase().let { it in loopbackAddresses || namePattern.matches(it) }
+  }
+}
 
 data class NewMcpSession(
   val personId: UUID,
@@ -239,6 +273,9 @@ interface McpSessionApi {
    */
   fun refresh(refreshToken: String): McpRefreshResult
 
+  /** the client id of the session this refresh token (or the one it just replaced) belongs to, or null if none */
+  fun refreshClient(refreshToken: String): String? = null
+
   /** the person's own sessions, live ones first, then ended ones still kept */
   fun sessionsFor(personId: UUID): List<McpSessionSummary>
 
@@ -269,8 +306,15 @@ interface McpSessionApi {
   fun replaceAccessGroups(organisationId: UUID, groups: List<McpAccessGroup>, changedBy: UUID): List<McpAccessGroupDetail>
 
   /**
-   * Delete sessions that ended before [before], and expired authorization codes and pending requests.
+   * Delete sessions that ended before [before], with the authorization codes that got them.
    * @return how many sessions were deleted
    */
   fun deleteEndedBefore(before: Instant, limit: Int): Int
+
+  /**
+   * Delete sign-ins that never became a session: pending requests that expired before [before], and authorization
+   * codes that did without getting a session. At most [limit] of each.
+   * @return how many were deleted: 0 when there are none left
+   */
+  fun deleteExpiredSignIns(before: Instant, limit: Int): Int
 }

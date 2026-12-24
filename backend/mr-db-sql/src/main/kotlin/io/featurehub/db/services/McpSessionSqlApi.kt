@@ -202,7 +202,7 @@ open class McpSessionSqlApi @Inject constructor(
       return Allowed.No(McpEndReason.USER_DISABLED, "your password must be reset before an assistant can connect")
     }
 
-    if (!policy.allowsClient(session.clientIdentifier)) {
+    if (!policy.allowsClient(client(session))) {
       return Allowed.No(McpEndReason.POLICY_DENIED, "this organisation no longer allows this assistant")
     }
 
@@ -229,7 +229,7 @@ open class McpSessionSqlApi @Inject constructor(
 
   override fun create(session: NewMcpSession): IssuedMcpTokens {
     val policy = policy(session.organisationId)
-    if (!policy.allowsClient(session.client.clientIdentifier)) {
+    if (!policy.allowsClient(session.client)) {
       throw McpSessionApi.NoAccessException("your organisation doesn't allow this assistant")
     }
 
@@ -266,8 +266,8 @@ open class McpSessionSqlApi @Inject constructor(
   }
 
   /**
-   * Inserts the session made by [make] with the person's row locked, then the organisation's (the order a token's
-   * create takes them in). A password reset or archive holds the person's lock while it ends their sessions, so a
+   * Inserts the session made by [make] with the organisation's row locked, then the person's (the order a token's
+   * create, and SCIM's directory group changes, take them in). A password reset or archive holds the person's lock while it ends their sessions, so a
    * session made from a login before the reset either is ended by it or is refused here. The epochs are read under the
    * same locks, so a revocation by epoch either sees this session or this session has the new epoch. So is the maximum
    * session length, from what is stored rather than the policy cache: a lower one either was applied before this
@@ -277,13 +277,13 @@ open class McpSessionSqlApi @Inject constructor(
   protected open fun insertLocked(
     personId: UUID, organisationId: UUID, make: (DbPerson, Long, Instant, Duration) -> DbMcpSession
   ): DbMcpSession {
+    val orgEpoch = QDbOrganization().select(QDbOrganization.Alias.revocationEpoch).id.eq(organisationId).forUpdate()
+      .findSingleAttribute<Long>() ?: 0L
     val person = QDbPerson().id.eq(personId).whenArchived.isNull.personType.eq(PersonType.PERSON).forUpdate().findOne()
       ?: throw McpSessionApi.NoAccessException("this person can no longer use FeatureHub")
     if (person.isPasswordRequiresReset) {
       throw McpSessionApi.NoAccessException("this person must choose a new password before connecting an AI assistant")
     }
-    val orgEpoch = QDbOrganization().select(QDbOrganization.Alias.revocationEpoch).id.eq(organisationId).forUpdate()
-      .findSingleAttribute<Long>() ?: 0L
 
     // the time once both locks are held, as waiting for either may have taken a while
     val session = make(person, orgEpoch, clock.instant(), storedMaxSessionTtl(organisationId))
@@ -389,6 +389,14 @@ open class McpSessionSqlApi @Inject constructor(
       .set("whenLastUsed", now)
       .set("lastUsedIp", ipAddress?.take(45))
       .update()
+  }
+
+  override fun refreshClient(refreshToken: String): String? {
+    if (!AccessTokenFormat.isWellFormed(refreshToken, AccessTokenKind.MCP_REFRESH)) return null
+    val hash = AccessTokenFormat.hash(refreshToken)
+    return QDbMcpSession().select(QDbMcpSession.Alias.clientId)
+      .or().refreshTokenHash.eq(hash).previousRefreshHash.eq(hash).endOr()
+      .findList().singleOrNull()?.clientId
   }
 
   override fun refresh(refreshToken: String): McpRefreshResult {
@@ -640,14 +648,22 @@ open class McpSessionSqlApi @Inject constructor(
       QDbMcpSession().id.`in`(ids).delete()
     }
 
-    val codes = QDbMcpAuthCode().select(QDbMcpAuthCode.Alias.codeHash).whenExpires.lt(before).setMaxRows(batch)
-      .findList().map { it.codeHash }
-    if (codes.isNotEmpty()) QDbMcpAuthCode().codeHash.`in`(codes).delete()
+    return ids.size
+  }
+
+  override fun deleteExpiredSignIns(before: Instant, limit: Int): Int {
+    val batch = limit.coerceIn(1, MAX_DELETE_BATCH)
 
     val pending = QDbMcpPendingRequest().select(QDbMcpPendingRequest.Alias.id).whenExpires.lt(before).setMaxRows(batch)
       .findList().map { it.id }
-    if (pending.isNotEmpty()) QDbMcpPendingRequest().id.`in`(pending).delete()
+    val deletedPending = if (pending.isEmpty()) 0 else QDbMcpPendingRequest().id.`in`(pending).delete()
 
-    return ids.size
+    // a code that got a session is kept as long as the session, so using the code again still ends it
+    val codes = QDbMcpAuthCode().select(QDbMcpAuthCode.Alias.codeHash).whenExpires.lt(before)
+      .or().sessionId.isNull.sessionId.eq(McpAuthorisationSqlApi.REUSED_MARK).endOr()
+      .setMaxRows(batch).findList().map { it.codeHash }
+    val deletedCodes = if (codes.isEmpty()) 0 else QDbMcpAuthCode().codeHash.`in`(codes).delete()
+
+    return deletedPending + deletedCodes
   }
 }

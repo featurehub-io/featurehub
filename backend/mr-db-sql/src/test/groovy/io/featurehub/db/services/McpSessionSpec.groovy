@@ -1,15 +1,19 @@
 package io.featurehub.db.services
 
+import io.ebean.test.LoggedSql
+
 import io.ebean.DB
 import groovy.transform.CompileStatic
 import io.featurehub.db.api.McpAccessGroup
 import io.featurehub.db.api.McpClientInfo
+import io.featurehub.db.api.McpCodeRedemption
 import io.featurehub.db.api.McpEndReason
 import io.featurehub.db.api.McpRefreshResult
 import io.featurehub.db.api.McpScopes
 import io.featurehub.db.api.McpPolicy
 import io.featurehub.db.api.McpSessionApi
 import io.featurehub.db.api.McpSessionCheck
+import io.featurehub.db.api.NewMcpPendingRequest
 import io.featurehub.db.api.NewMcpSession
 import io.featurehub.db.api.Opts
 import io.featurehub.db.model.DbMcpSession
@@ -37,7 +41,6 @@ import java.time.temporal.ChronoUnit
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 /**
  * AI assistant connections: who may connect, what each call checks, and refreshing them.
@@ -148,6 +151,26 @@ class McpSessionSpec extends Base2Spec {
       api.create(connect(ling))
     then:
       thrown(McpSessionApi.NoAccessException)
+  }
+
+  def "a new session locks the organisation, then the person: the order SCIM's directory group changes take them in"() {
+    given:
+      access('EVERYONE')
+      def ling = person('Lingling Kwong')
+      groupWith(portfolio(), ling)
+    when:
+      List<String> sql
+      LoggedSql.start()
+      try {
+        api.create(connect(ling))
+      } finally {
+        sql = LoggedSql.stop()
+      }
+    then:
+      def organisation = sql.findIndexOf { it.contains('from fh_organization') && it.contains('for update') }
+      def person = sql.findIndexOf { it.contains('from fh_person') && it.contains('for update') }
+      organisation >= 0
+      person > organisation
   }
 
   def "with everyone allowed, a person in a group connects with what they asked for, and each call checks it"() {
@@ -434,6 +457,64 @@ class McpSessionSpec extends Base2Spec {
       !codeExists(orms.codeHash)
   }
 
+  def "an approval page opened before a password reset, or before being archived, can't approve anything afterwards"() {
+    given: "Ling and Orm have each signed in and have the approval page open"
+      def ling = person('Ling')
+      def orm = person('Orm')
+      def authorisation = new McpAuthorisationSqlApi()
+      def client = new McpClientInfo('https://claude.ai/oauth/mcp-client', 'Claude', 'claude.ai', 'claude.ai', true)
+      def signedIn = { DbPerson who ->
+        def request = authorisation.createPending(new NewMcpPendingRequest(org.id, client,
+          'https://claude.ai/api/mcp/auth_callback', 'always-wonder', McpScopes.FULL, null, null))
+        assert authorisation.authenticated(request.id, who.id, 'local', Instant.now())
+        return [id: request.id, consent: authorisation.newConsentToken(request.id)]
+      }
+      def lings = signedIn(ling)
+      def orms = signedIn(orm)
+      commit()
+    when:
+      def auth = new AuthenticationSqlApi(convertUtils)
+      auth.resetPassword(ling.id, 'keep-silent-1', superuser, false)
+      auth.replaceTemporaryPassword(ling.id, 'keep-silent-2')
+      archiveStrategy.archivePerson(orm)
+    then: "the pages opened before are no good"
+      authorisation.approve(lings.id, ling.id, lings.consent, McpScopes.READ) == null
+      authorisation.approve(orms.id, orm.id, orms.consent, McpScopes.READ) == null
+      authorisation.pending(lings.id) == null
+      authorisation.pending(orms.id) == null
+    when: "Ling signs in with her new password"
+      def again = signedIn(ling)
+    then: "that page can approve"
+      authorisation.approve(again.id, ling.id, again.consent, McpScopes.READ) != null
+  }
+
+  def "a code being exchanged as its person's password is reset, or they are archived, gets no session that lasts"() {
+    given: "Ling and Orm have each approved an assistant, and it has just used its code"
+      def authorisation = new McpAuthorisationSqlApi()
+      def exchanging = { DbPerson who ->
+        def client = new McpClientInfo('https://claude.ai/oauth/mcp-client', 'Claude', 'claude.ai', 'claude.ai', true)
+        def request = authorisation.createPending(new NewMcpPendingRequest(org.id, client,
+          'https://claude.ai/api/mcp/auth_callback', 'always-wonder', McpScopes.FULL, null, null))
+        authorisation.authenticated(request.id, who.id, 'local', Instant.now())
+        def code = authorisation.approve(request.id, who.id, authorisation.newConsentToken(request.id), McpScopes.READ)
+        assert authorisation.redeem(code) instanceof McpCodeRedemption.Redeemed
+        return code
+      }
+      def ling = person('Ling')
+      def orm = person('Orm')
+      def lings = exchanging(ling)
+      def orms = exchanging(orm)
+      commit()
+    when: "before the exchange has made its session"
+      def auth = new AuthenticationSqlApi(convertUtils)
+      auth.resetPassword(ling.id, 'keep-silent-1', superuser, false)
+      auth.replaceTemporaryPassword(ling.id, 'keep-silent-2')
+      archiveStrategy.archivePerson(orm)
+    then: "the exchange is told to end the session it goes on to make"
+      !authorisation.codeGotSession(lings, UUID.randomUUID())
+      !authorisation.codeGotSession(orms, UUID.randomUUID())
+  }
+
   def "a refresh whose old token can't be remembered changes nothing, so the client can refresh again"() {
     given:
       access('EVERYONE')
@@ -457,6 +538,19 @@ class McpSessionSpec extends Base2Spec {
       api.check(first.accessToken, null) instanceof McpSessionCheck.Active
     cleanup:
       DB.sqlUpdate('ALTER TABLE IF EXISTS fh_mcp_retired_refresh_away RENAME TO fh_mcp_retired_refresh').execute()
+  }
+
+  def "a refresh token, current or just replaced, names the client its session was made for"() {
+    given:
+      access('EVERYONE')
+      def ling = person('Ling')
+      groupWith(portfolio(), ling)
+      def first = api.create(connect(ling))
+      def second = (api.refresh(first.refreshToken) as McpRefreshResult.Refreshed).tokens
+    expect:
+      api.refreshClient(second.refreshToken) == 'https://claude.ai/oauth/mcp-client'
+      api.refreshClient(first.refreshToken) == 'https://claude.ai/oauth/mcp-client'
+      api.refreshClient('fhmr_unknown') == null
   }
 
   def "two refreshes at once leave one working pair"() {
@@ -657,38 +751,15 @@ class McpSessionSpec extends Base2Spec {
       def first = groupWith(portfolio(), person('Ling'))
       def second = groupWith(portfolio(), person('Orm'))
       commit()
-      Throwable failed = null
-      def entered = new CountDownLatch(1)
-      // says when the second replacement has started its transaction, so the test knows it is there to wait
-      def waiting = new McpSessionSqlApi(convertUtils) {
-        @Override
-        protected void replace(UUID organisationId, Map<UUID, String> wanted, UUID changedBy) {
-          entered.countDown()
-          super.replace(organisationId, wanted, changedBy)
-        }
-      }
-      waiting.clock = clock
-      waiting.policyCacheSeconds = 0
     when: "one replacement has written its group but not committed when another starts"
       api.replaceAccessGroups(org.id, [new McpAccessGroup(first.id, 'full')], superuser)
-      def other = Thread.start {
-        try {
-          waiting.replaceAccessGroups(org.id, [new McpAccessGroup(second.id, 'read')], superuser)
-        } catch (Throwable e) {
-          failed = e
-        }
+      def other = LockWaits.race(db) {
+        api.replaceAccessGroups(org.id, [new McpAccessGroup(second.id, 'read')], superuser)
       }
-      def started = entered.await(5, TimeUnit.SECONDS)
-      other.join(500)
     then: "the second waits for the first, rather than reading what was there before it"
-      started
-      other.isAlive()
-    when:
-      commit()
-      other.join(5000)
-    then: "the later one replaced the first, as it would one after the other"
-      !other.isAlive()
-      failed == null
+      other.waited
+    and: "the later one replaced the first, as it would one after the other"
+      other.error == null
       api.accessGroups(org.id)*.groupId == [second.id]
     cleanup:
       clearAccessGroups(org.id)

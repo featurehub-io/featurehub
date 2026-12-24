@@ -4,6 +4,8 @@ import cd.connect.jersey.common.ClientLoggingConfiguration
 import com.onelogin.saml2.settings.Saml2Settings
 import io.featurehub.jersey.config.CommonConfiguration
 import io.featurehub.utils.FallbackPropertyConfig
+import io.featurehub.web.security.oauth.NoLoginContinuation
+import io.featurehub.web.security.oauth.SsoLoginContinuation
 import io.featurehub.web.security.oauth.AuthProviderInfo
 import io.featurehub.web.security.oauth.SSOProviderCollection
 import io.featurehub.web.security.oauth.providers.SSOProviderCustomisation
@@ -35,6 +37,12 @@ class SamlEnvironmentalFeature : Feature {
         // for a single server only: a server that keeps them in a database binds its own with a higher rank
         bind(InMemorySamlRequestStore::class.java)
           .to(SamlRequestStore::class.java)
+          .`in`(Singleton::class.java)
+          .ranked(0)
+
+        // nothing waits on a login unless the server binds its own (ranked higher)
+        bind(NoLoginContinuation::class.java)
+          .to(SsoLoginContinuation::class.java)
           .`in`(Singleton::class.java)
           .ranked(0)
 
@@ -126,6 +134,15 @@ class EnvironmentSamlSources @Inject constructor(
     // so the IdP's answer is accepted only once, and only for this request
     requestStore.recordSent(request, provider)
     return request.url
+  }
+
+  /** our own /saml/{id}/auth, next to the assertion consumer (/saml/{id}/sso), which records the request first */
+  override fun continuingLoginUrl(provider: String, waiting: String): String? {
+    val found = idpProviders[provider] ?: return null
+    val acs = found.saml2Settings().spAssertionConsumerServiceUrl.toExternalForm()
+    if (!acs.endsWith("/sso")) return null
+    return acs.removeSuffix("sso") + "auth?" + SsoLoginContinuation.WAITING_PARAMETER + "=" +
+      java.net.URLEncoder.encode(waiting, Charsets.UTF_8)
   }
 }
 
