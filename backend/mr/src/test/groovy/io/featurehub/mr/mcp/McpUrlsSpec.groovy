@@ -28,6 +28,13 @@ class McpUrlsSpec extends Specification {
       'null'                                 || false
   }
 
+  def "a scheme written in capitals is the same scheme, and keeps its default port"() {
+    expect:
+      McpUrls.INSTANCE.allowedOrigin('https://flags.kwong.example', 'https://ignored.example', ['HTTPS://flags.kwong.example'])
+      McpUrls.INSTANCE.sameOrigin('HTTPS://flags.kwong.example', 'https://flags.kwong.example:443')
+      !McpUrls.INSTANCE.sameOrigin('HTTPS://flags.kwong.example', 'http://flags.kwong.example')
+  }
+
   def "listed origins are the only ones that pass, so a rebound host naming itself doesn't"() {
     given:
       def allowed = McpUrls.INSTANCE.origins(' https://flags.kwong.example , https://flags.omuandco.example:8443,')

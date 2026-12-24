@@ -231,7 +231,8 @@ class FeatureHubMcpTools @Inject constructor(
         "feature" to featureOut(feature),
         "environments" to perEnvironment.map { fe ->
           mapOf(
-            "environment" to fe.environment?.let { environmentOut(it) },
+            // these environments come without their details, so no description: left out rather than given as null
+            "environment" to fe.environment?.let { environmentOut(it) - "description" },
             "value" to fe.featureValue?.let { featureValueOut(it, feature) },
             "yourRoles" to (fe.roles ?: listOf()).map { it.toString() },
           )
@@ -303,6 +304,13 @@ class FeatureHubMcpTools @Inject constructor(
    * Sets the new value in the typed field and in `value`, which the MR reads first: a copy of what was read carries
    * the old one there.
    */
+  /** whether `saved` holds the value `asked` for; numbers compare by value, so 1.0 is 1 */
+  private fun sameValue(saved: FeatureValue, asked: FeatureValue, type: FeatureValueType): Boolean = when (type) {
+    FeatureValueType.NUMBER -> saved.valueNumber == asked.valueNumber ||
+      (saved.valueNumber != null && asked.valueNumber != null && saved.valueNumber!!.compareTo(asked.valueNumber) == 0)
+    else -> valueOf(saved, type) == valueOf(asked, type)
+  }
+
   private fun parseValue(type: FeatureValueType, raw: JsonNode, target: FeatureValue) {
     when (type) {
       FeatureValueType.BOOLEAN -> {
@@ -392,6 +400,14 @@ class FeatureHubMcpTools @Inject constructor(
 
       val saved = if (current == null) values.createFeatureForEnvironment(envId, key, update, context.securityContext)
         else values.updateFeatureForEnvironment(envId, key, update, context.securityContext)
+
+      // the save merges from the version we read, so a change someone made since can win over ours without an error,
+      // most simply when we ask for the value as it was: then what was saved isn't what was asked for
+      if (!sameValue(saved, update, feature.valueType!!) || (retired != null && (saved.retired == true) != retired)) {
+        return McpToolResult.error("this value was changed by someone else while it was being saved, so it is not " +
+          "what you asked for: read it again and check with the person before changing it", McpOutcome.CONFLICT,
+          mapOf("current" to featureValueOut(saved, feature)))
+      }
 
       return McpToolResult.ok(mapOf("environment" to environmentOut(env), "value" to featureValueOut(saved, feature)))
     }

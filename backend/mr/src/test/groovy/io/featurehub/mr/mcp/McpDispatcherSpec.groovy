@@ -65,6 +65,16 @@ class McpDispatcherSpec extends Specification {
         instanceof McpDispatcher.Outcome.Accepted
   }
 
+  def "a body with anything after its one message is not JSON-RPC, so nothing in it runs"() {
+    when:
+      def outcome = dispatcher.dispatch('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_tofu"}} chago',
+        McpTestSupport.context(McpScopes.FULL))
+    then:
+      outcome instanceof McpDispatcher.Outcome.Reply
+      outcome.body.at('/error/code').asInt() == -32700
+      !writeCalled
+  }
+
   def "a request whose id is null is refused, not taken for a notification and dropped"() {
     when:
       def outcome = dispatcher.dispatch('{"jsonrpc":"2.0","id":null,"method":"tools/call","params":{"name":"set_tofu"}}',

@@ -241,19 +241,6 @@ class TokenAuthenticator @Inject constructor(
       }
     }
 
-    // the MCP endpoint takes MCP access tokens and nothing else; they are refused everywhere else, as below
-    if (rules.mcpEndpoint) {
-      return try {
-        if (kind == AccessTokenKind.MCP) mcpSession(bearerToken, ipAddress, organisationId)
-          else TokenDecision.Rejected(unauthorized())
-      } catch (e: WebApplicationException) {
-        throw e
-      } catch (e: PersistenceException) {
-        log.error("authentication: could not check an MCP token, answering 503", e)
-        TokenDecision.Rejected(unavailable())
-      }
-    }
-
     return try {
       when (kind) {
         null -> session(bearerToken, rules, enforcePasswordReset, httpMethod, ipAddress, organisationId, gate)

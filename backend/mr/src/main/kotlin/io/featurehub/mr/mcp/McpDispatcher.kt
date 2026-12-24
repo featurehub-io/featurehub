@@ -1,5 +1,6 @@
 package io.featurehub.mr.mcp
 
+import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.JsonNodeFactory
 import com.fasterxml.jackson.databind.node.ObjectNode
@@ -53,9 +54,12 @@ class McpDispatcher(private val registry: McpToolRegistry, private val serverVer
       }
   }
 
+  private val strictReader = mapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+
   fun dispatch(body: String, context: McpRequestContext): Outcome {
     val message = try {
-      mapper.readTree(body)
+      // one message per request: anything after it makes the body not JSON-RPC, rather than being ignored
+      strictReader.readTree(body)
     } catch (e: Exception) {
       return Outcome.Reply(error(null, PARSE_ERROR, "the body isn't JSON"), 400)
     }

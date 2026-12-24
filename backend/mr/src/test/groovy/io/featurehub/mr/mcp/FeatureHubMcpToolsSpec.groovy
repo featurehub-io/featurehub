@@ -119,7 +119,7 @@ class FeatureHubMcpToolsSpec extends Specification {
       def result = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, value: true],
         writes)
     then:
-      (allowed ? 1 : 0) * values.updateFeatureForEnvironment(*_) >> value(8)
+      (allowed ? 1 : 0) * values.updateFeatureForEnvironment(*_) >> value(8).valueBoolean(true)
       result.isError == !allowed
     where:
       writes                        || allowed
@@ -311,6 +311,33 @@ class FeatureHubMcpToolsSpec extends Specification {
       }
       set.structured.value.value == '(hidden: secret feature)'
       conflict.structured.current.value == '(hidden: secret feature)'
+  }
+
+  def "get_feature leaves out the environment's description, which it isn't given, rather than saying there is none"() {
+    given:
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      features.getAllFeatureValuesByApplicationForKey(appId, 'ALWAYS_WONDER', _, security) >> [
+        new io.featurehub.mr.model.FeatureEnvironment().environment(env()).featureValue(value(7))
+      ]
+    when:
+      def result = call('get_feature', [applicationId: appId.toString(), key: 'ALWAYS_WONDER'], McpProductionWrites.DENY, McpScopes.READ)
+    then:
+      result.structured.environments[0].environment.name == 'uni'
+      !result.structured.environments[0].environment.containsKey('description')
+  }
+
+  def "a value someone else changed between the check and the save, so ours wasn't applied, is a conflict and not a success"() {
+    given: "it is 'ling' at version 7 when read, and someone changes it to 'orm' before the save"
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING)
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7).valueString('ling')
+      values.updateFeatureForEnvironment(envId, 'ALWAYS_WONDER', _, security) >> value(8).valueString('orm')
+    when: "the model asks for 'ling' from version 7, which the merge sees as no change"
+      def result = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, value: 'ling'])
+    then:
+      result.outcome == McpOutcome.CONFLICT
+      result.structured.current.value == 'orm'
+      result.structured.current.version == 8
   }
 
   def "an environment's description is returned, so it is asked for"() {
