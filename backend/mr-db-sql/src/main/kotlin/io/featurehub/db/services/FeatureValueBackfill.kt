@@ -23,7 +23,8 @@ import java.util.UUID
  * SDKs see what they saw before. Each gets a history entry, in the name of a superuser of the organisation (or, in one
  * with none, of whoever made the application), but no webhook, and each environment given values is published to Edge
  * once. An environment that can't be done is logged and left as it was, so the others, and the after-migration jobs
- * after this one, still run.
+ * after this one, still run. It runs again on every start after the job is done (see [io.featurehub.db.utils.ComplexUpdateMigrations]), which
+ * makes the values of an environment left out, and any an older server left missing during a rolling upgrade.
  *
  * Each environment is done in a transaction of its own, so a large database is done a piece at a time, and a server
  * stopped part way through carries on from where it was the next time the job runs: an environment with all its
@@ -48,12 +49,19 @@ open class FeatureValueBackfill @Inject constructor(
     var environments = 0
     var failed = 0
 
-    val environmentsAndOrganisations = QDbEnvironment().whenArchived.isNull.findList()
+    // only the environments missing a value, as this runs on every start and most starts find none (t0 is the environment)
+    val environmentsAndOrganisations = QDbEnvironment().whenArchived.isNull
+      .raw(
+        "exists (select 1 from fh_app_feature af where af.fk_app_id = t0.fk_app_id and af.when_archived is null " +
+          "and not exists (select 1 from fh_env_feature_strategy fv where fv.fk_feature_id = af.id " +
+          "and fv.fk_environment_id = t0.id))"
+      )
+      .findList()
       .map { it.id to it.parentApplication.portfolio.organization.id }
 
     environmentsAndOrganisations.forEach { (envId, orgId) ->
       // one environment that can't be done mustn't stop the rest, nor the after-migration jobs after this one: it is
-      // left as it was, and a later run of the job makes its values
+      // left as it was, and the run on a later start makes its values
       val count = try {
         inOrganisation(orgId) { backfillEnvironment(envId, blame) }
       } catch (e: Exception) {
