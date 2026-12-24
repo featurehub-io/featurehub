@@ -42,6 +42,8 @@ class McpConfig @Inject constructor(
         cfg_access_token_ttl -> durationProblem(cfg_access_token_ttl, value, McpPolicy.SHORTEST_ACCESS_TOKEN_TTL,
           McpPolicy.LONGEST_ACCESS_TOKEN_TTL)
         cfg_allowed_clients -> allowedClientsProblem(value)
+        cfg_allow_local_assistants -> if (value == null || value is Boolean) null
+          else "$cfg_allow_local_assistants must be true or false"
         else -> null
       }
       if (problem != null) return problem
@@ -72,6 +74,7 @@ class McpConfig @Inject constructor(
     const val cfg_client_policy = "mcp.client-policy"
     const val cfg_allowed_clients = "mcp.allowed-clients"
     const val cfg_production_writes = "mcp.production-writes"
+    const val cfg_allow_local_assistants = "mcp.allow-local-assistants"
 
     private val stringListRef = object : TypeReference<List<String>>() {}
 
@@ -164,6 +167,16 @@ class McpConfig @Inject constructor(
         return parseDuration(value)?.takeIf { !it.isNegative && !it.isZero }?.coerceAtMost(longest) ?: default
       }
 
+      // anything but a stored true is the safer false
+      fun flag(key: String): Boolean = stored[key]?.let {
+        try {
+          CacheJsonMapper.mapper.readTree(it).let { node -> node.isBoolean && node.booleanValue() }
+        } catch (e: Exception) {
+          log.warn("mcp: the stored {} can't be read, so it is off: {}", key, e.message)
+          false
+        }
+      } ?: false
+
       val allowed = stored[cfg_allowed_clients]?.let {
         try {
           CacheJsonMapper.mapper.readValue(it, stringListRef).filter { entry -> allowedClientProblem(entry) == null }
@@ -182,6 +195,7 @@ class McpConfig @Inject constructor(
         allowedClients = allowed.toSet(),
         productionWrites = enum(cfg_production_writes, McpProductionWrites.entries, McpProductionWrites.DENY,
           McpProductionWrites.DENY),
+        allowLocalAssistants = flag(cfg_allow_local_assistants),
       )
     }
 
@@ -206,6 +220,11 @@ class McpConfig @Inject constructor(
         "With mcp.client-policy ALLOWLIST, the assistants that may connect: the https URL of a client's metadata " +
           "document, or an https redirect host such as claude.ai. Client names aren't accepted, as anyone can choose one.",
         false, stringListRef, true, listOf<String>()),
+      ValidSystemConfig(cfg_allow_local_assistants,
+        "With mcp.client-policy ALLOWLIST, whether assistants running on the person's own computer (desktop and editor " +
+          "assistants, which receive access at a localhost or app address) may also connect. FeatureHub can't verify " +
+          "which program these are, so they can't be put on the allowlist one by one.",
+        false, KnownSystemConfigSource.boolRef, true, false),
       ValidSystemConfig(cfg_production_writes,
         "What an AI assistant may change in an environment marked production: DENY (the default), CONFIRM (ask the " +
           "person each time; assistants that can't ask are denied) or ALLOW.",
