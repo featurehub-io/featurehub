@@ -20,6 +20,7 @@ import org.jetbrains.annotations.NotNull;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 
 @Index(unique = true, name = "idx_person_email", columnNames = {"email"})
 @Index(unique = true, name = "idx_person_external_id", columnNames = {"external_id"})
@@ -127,8 +128,12 @@ public class DbPerson extends DbVersionedBase {
     return email;
   }
 
+  /**
+   * Emails are always stored in lower case (and trimmed), so the email index finds a person whatever capitals their
+   * address was typed in. Every save of an email goes through here; a row loaded from the database is not changed.
+   */
   public void setEmail(String email) {
-    this.email = email;
+    this.email = email == null ? null : email.trim().toLowerCase(Locale.ROOT);
   }
 
   public String getPassword() {

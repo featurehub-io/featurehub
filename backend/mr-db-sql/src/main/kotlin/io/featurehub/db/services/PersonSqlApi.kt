@@ -330,7 +330,7 @@ open class PersonSqlApi @Inject constructor(
 
   override fun get(email: String, opts: Opts): Person? {
     if (email.contains("@")) {
-      var search = QDbPerson().email.eq(email.lowercase(Locale.getDefault()))
+      var search = QDbPerson().email.eq(email.lowercase(Locale.ROOT))
       if (!opts.contains(FillOpts.Archived)) {
         search = search.whenArchived.isNull
       }
@@ -370,11 +370,11 @@ open class PersonSqlApi @Inject constructor(
       return null
     }
     val personToken: PersonApi.PersonToken
-    val onePerson = QDbPerson().email.eq(email.lowercase(Locale.getDefault())).findOne()
+    val onePerson = QDbPerson().email.eq(email.lowercase(Locale.ROOT)).findOne()
     if (onePerson == null) {
       val token = UUID.randomUUID().toString()
       val builder = DbPerson.Builder()
-        .email(email.lowercase(Locale.getDefault()))
+        .email(email.lowercase(Locale.ROOT))
         .name(name)
         .token(token)
         .tokenExpiry(now.plusDays(7))
@@ -466,9 +466,9 @@ open class PersonSqlApi @Inject constructor(
     if (createdById != null && created == null) {
       return null
     }
-    return if (!QDbPerson().email.eq(email.lowercase(Locale.getDefault())).exists()) {
+    return if (!QDbPerson().email.eq(email.lowercase(Locale.ROOT)).exists()) {
       val builder = DbPerson.Builder()
-        .email(email.lowercase(Locale.getDefault()))
+        .email(email.lowercase(Locale.ROOT))
         .name(name)
       if (created != null) {
         builder.whoCreated(created)
@@ -528,7 +528,7 @@ open class PersonSqlApi @Inject constructor(
   }
 
   override fun delete(email: String, deleteGroups: Boolean): Boolean {
-    return QDbPerson().email.eq(email.lowercase(Locale.getDefault())).findOne()?.let { p ->
+    return QDbPerson().email.eq(email.lowercase(Locale.ROOT)).findOne()?.let { p ->
       if (p.personType == PersonType.SDKSERVICEACCOUNT) {
         false  // can't delete sdk service accounts even if you know their email!
       } else {

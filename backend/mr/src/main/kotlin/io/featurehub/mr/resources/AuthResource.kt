@@ -96,7 +96,7 @@ class AuthResource @Inject constructor(
       ?: throw NotFoundException("Person already registered using token")
 
     if (person.email == null || !person.email.equals(
-        personRegistrationDetails.email.lowercase(Locale.getDefault()),
+        personRegistrationDetails.email.lowercase(Locale.ROOT),
         ignoreCase = true
       )
     ) {

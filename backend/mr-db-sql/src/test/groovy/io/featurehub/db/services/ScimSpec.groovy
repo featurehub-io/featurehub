@@ -1,5 +1,6 @@
 package io.featurehub.db.services
 
+import io.featurehub.db.utils.LowerCaseEmails
 import io.featurehub.db.api.Opts
 
 import io.ebean.test.LoggedSql
@@ -566,16 +567,24 @@ class ScimSpec extends Base2Spec {
       storedPerson(orm.id).email == moved
   }
 
-  def "an address an admin typed in capitals is still the same person to SCIM: found, never made twice, never taken"() {
-    given: "an admin edited Ling's address in capitals, as the admin app stores it"
+  def "an address an admin typed in capitals before addresses were lower-cased is the same person to SCIM once the migration has run: found, never made twice, never taken"() {
+    given: "an admin edited Ling's address in capitals, as the admin app stored it then"
       def email = "ling-${uniq()}@kwongpastry.example".toString()
       def ling = users.create(change(email)).id
       setEmail(ling, email.toUpperCase())
-      def orm = users.create(change("orm-${uniq()}@kwongpastry.example")).id
+      def ormExternalId = "ext-orm-${uniq()}".toString()
+      def orm = users.create(change("orm-${uniq()}@kwongpastry.example", 'Orm', ormExternalId)).id
+    and: "the migration lower-cases stored addresses"
+      new LowerCaseEmails(db).lowerCase()
     expect: "the identity provider finds them by its own lower case address"
       users.find(new ScimQuery.Eq(ScimAttribute.USER_NAME, email), 1, 10).people*.id == [ling]
       users.find(new ScimQuery.And([new ScimQuery.Eq(ScimAttribute.USER_NAME, email),
         new ScimQuery.Eq(ScimAttribute.DISPLAY_NAME, 'lingling kwong')]), 1, 10).people*.id == [ling]
+    and: "also when another part of an or finds someone else"
+      def either = users.find(new ScimQuery.Or([new ScimQuery.Eq(ScimAttribute.USER_NAME, email),
+        new ScimQuery.Eq(ScimAttribute.EXTERNAL_ID, ormExternalId)]), 1, 10)
+      either.total == 2
+      either.people*.id as Set == [ling, orm] as Set
     when: "it creates them anyway"
       users.create(change(email))
     then:
@@ -588,12 +597,13 @@ class ScimSpec extends Base2Spec {
       peopleWithEmail(email) == 1
   }
 
-  def "a deleted person created again in other capitals comes back, with the address SCIM gives"() {
+  def "a deleted person whose address was stored in capitals comes back once the migration has run, with the address SCIM gives"() {
     given:
       def email = "juad-${uniq()}@kwongpastry.example".toString()
       def juad = users.create(change(email)).id
       users.delete(juad, null)
       setEmail(juad, email.toUpperCase())
+      new LowerCaseEmails(db).lowerCase()
     when:
       def back = users.create(change(email))
     then:
