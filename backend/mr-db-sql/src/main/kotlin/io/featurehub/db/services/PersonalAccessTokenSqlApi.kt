@@ -175,7 +175,9 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
   }
 
   /**
-   * Checks the owner and saves the token while holding the owner's row lock. Archiving a person updates that row
+   * Checks the owner and saves the token while holding the organisation's row lock, then the owner's: the order
+   * everything that takes both uses (SCIM's directory group changes hold the organisation's row while they lock the
+   * people they change). Archiving a person updates that row
    * before it revokes their tokens, so an archive either waits for this token and revokes it, or finishes first and
    * this finds the owner archived. An admin's password reset is ordered the same way, so this finds the reset pending
    * rather than saving a token the reset missed. Two creates for one owner wait for each other, so neither can get past the name
@@ -193,6 +195,12 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
     personId: UUID, org: DbOrganization, name: String, storedScopes: String, expires: Instant,
     token: String, requireGroup: Boolean, ownerType: PersonType?
   ): DbPersonalAccessToken {
+    // read with the organisation's row locked: a revocation of the whole organisation changes the epoch under that
+    // lock, so it either sees this token or this token has the new epoch. The organisation is locked first, then the
+    // owner, so anything else that takes both must take them in that order too
+    val currentOrgEpoch = QDbOrganization().select(QDbOrganization.Alias.revocationEpoch).id.eq(org.id).forUpdate()
+      .findSingleAttribute<Long>() ?: 0L
+
     val person = QDbPerson().id.eq(personId).whenArchived.isNull
       .personType.`in`(if (ownerType == null) ownerTypes else listOf(ownerType)).forUpdate().findOne()
       ?: throw PersonalAccessTokenApi.NoGroupsException()
@@ -202,12 +210,6 @@ open class PersonalAccessTokenSqlApi @Inject constructor(
     if (person.isPasswordRequiresReset) {
       throw PersonalAccessTokenApi.PasswordResetPendingException()
     }
-
-    // read with the organisation's row locked, as the owner's is: a revocation of the whole organisation changes the
-    // epoch under that lock, so it either sees this token or this token has the new epoch. The locks are always taken
-    // owner first, then organisation, so anything else that takes both must take them in that order too
-    val currentOrgEpoch = QDbOrganization().select(QDbOrganization.Alias.revocationEpoch).id.eq(org.id).forUpdate()
-      .findSingleAttribute<Long>() ?: 0L
 
     // the time once both locks are held, as waiting for either may have taken a while
     val now = clock.instant()

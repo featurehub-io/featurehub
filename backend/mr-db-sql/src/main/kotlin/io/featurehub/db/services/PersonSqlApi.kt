@@ -433,6 +433,9 @@ open class PersonSqlApi @Inject constructor(
   @Transactional(type = TxType.REQUIRES_NEW)
   override fun resetServicePersonToken(serviceAccountId: UUID): CreatedServicePerson? {
     val tokens = tokens()
+    // the organisation's row first, as the new token's create takes it before the account's: locking the account here
+    // first would take the two the other way round
+    QDbOrganization().select(QDbOrganization.Alias.id).id.eq(convertUtils.organizationId()).forUpdate().findOne()
     // locked before its tokens are touched, as archiving and moving its old tokens lock it: so a reset waits for a
     // move of its old tokens in progress, and then revokes what was moved, and the locks are always taken in one order
     val search = QDbPerson().id.eq(serviceAccountId)
