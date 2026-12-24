@@ -2660,6 +2660,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mcpProductionWrites => 'Changes in production environments';
 
   @override
+  String get mcpProductionWritesHelp =>
+      'Creating a feature still sets its default value in production environments.';
+
+  @override
   String get mcpProductionDeny => 'Never allowed';
 
   @override
@@ -2780,13 +2784,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String notificationServiceAccountTokenExpiring(
-      String owner, String name, String hint, String date) {
+    String owner,
+    String name,
+    String hint,
+    String date,
+  ) {
     return 'The token \"$name\" ($hint) of Admin Service Account $owner expires on $date. Before then, create a new token, switch whatever uses the old one over to it, then revoke the old one.';
   }
 
   @override
   String notificationServiceAccountTokenExpired(
-      String owner, String name, String hint, String date) {
+    String owner,
+    String name,
+    String hint,
+    String date,
+  ) {
     return 'The token \"$name\" ($hint) of Admin Service Account $owner expired on $date. Create a new token, switch whatever used the old one over to it, then revoke the old one.';
   }
 }

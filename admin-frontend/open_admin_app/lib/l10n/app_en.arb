@@ -2430,6 +2430,8 @@
   "@mcpAllowLocalAssistantsHelp": {"description": "Help under the switch"},
   "mcpProductionWrites": "Changes in production environments",
   "@mcpProductionWrites": {"description": "Setting"},
+  "mcpProductionWritesHelp": "Creating a feature still sets its default value in production environments.",
+  "@mcpProductionWritesHelp": {"description": "Help under the setting for changes in production environments"},
   "mcpProductionDeny": "Never allowed",
   "@mcpProductionDeny": {"description": "A choice for production changes"},
   "mcpProductionConfirm": "Ask the person each time",

@@ -602,6 +602,37 @@ void main() {
           reason: 'still to be saved');
     });
 
+    testWidgets('the production setting says creating a feature still sets its default value there, and fits at double text size',
+        (tester) async {
+      const help = 'Creating a feature still sets its default value in production environments.';
+      final configs = [
+        SystemConfig(key: 'mcp.access', encrypted: false, version: 1, value: 'NONE'),
+        SystemConfig(key: 'mcp.production-writes', encrypted: false, version: 1, value: 'DENY'),
+      ];
+      Widget page() => BlocProvider<SystemConfigBloc>(
+          creator: (_, _) => _ConfigBloc(_ConfigApi(configs), client),
+          child: McpSystemConfigWidget(groupsController: () => McpAccessGroupsController(api, _PortfolioApi())));
+
+      await _pump(tester, client, page());
+      expect(find.text(help), findsOneWidget);
+
+      // a phone's width, with text at twice its size: the line wraps rather than overflowing
+      tester.view.physicalSize = const Size(400, 1600);
+      await tester.pumpWidget(BlocProvider<ManagementRepositoryClientBloc>(
+          creator: (_, _) => client,
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2.0)), child: child!),
+            home: Scaffold(body: SingleChildScrollView(child: page())),
+          )));
+      await tester.pumpAndSettle();
+      expect(find.text(help), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.text(help)).width, lessThanOrEqualTo(400));
+    });
+
     testWidgets("the groups aren't loaded until members of chosen groups is first chosen", (tester) async {
       var made = 0;
       final configs = [

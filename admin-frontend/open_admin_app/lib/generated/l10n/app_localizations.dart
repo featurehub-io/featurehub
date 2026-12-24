@@ -4727,6 +4727,12 @@ abstract class AppLocalizations {
   /// **'Changes in production environments'**
   String get mcpProductionWrites;
 
+  /// Help under the setting for changes in production environments
+  ///
+  /// In en, this message translates to:
+  /// **'Creating a feature still sets its default value in production environments.'**
+  String get mcpProductionWritesHelp;
+
   /// A choice for production changes
   ///
   /// In en, this message translates to:
@@ -4912,14 +4918,22 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The token \"{name}\" ({hint}) of Admin Service Account {owner} expires on {date}. Before then, create a new token, switch whatever uses the old one over to it, then revoke the old one.'**
   String notificationServiceAccountTokenExpiring(
-      String owner, String name, String hint, String date);
+    String owner,
+    String name,
+    String hint,
+    String date,
+  );
 
   /// An admin service account's token has expired
   ///
   /// In en, this message translates to:
   /// **'The token \"{name}\" ({hint}) of Admin Service Account {owner} expired on {date}. Create a new token, switch whatever used the old one over to it, then revoke the old one.'**
   String notificationServiceAccountTokenExpired(
-      String owner, String name, String hint, String date);
+    String owner,
+    String name,
+    String hint,
+    String date,
+  );
 }
 
 class _AppLocalizationsDelegate

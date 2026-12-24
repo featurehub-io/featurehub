@@ -112,7 +112,7 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
   }
 
   Widget _choice(String testId, SystemConfig? field, String label,
-      Map<String, String> options) {
+      Map<String, String> options, {String? help}) {
     if (field == null) return const SizedBox.shrink();
     final current = field.value?.toString();
     return Padding(
@@ -120,11 +120,17 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
       child: FHTestId(testId,
           child: DropdownButtonFormField<String>(
             initialValue: options.containsKey(current) ? current : null,
+            // takes the field's width, so a long choice at a large text size is shortened rather than overflowing
+            isExpanded: true,
             decoration: InputDecoration(
-                border: const OutlineInputBorder(), labelText: label),
+                border: const OutlineInputBorder(),
+                labelText: label,
+                helperText: help,
+                // wraps at large text sizes rather than being cut off
+                helperMaxLines: 6),
             items: [
               for (final e in options.entries)
-                DropdownMenuItem(value: e.key, child: Text(e.value))
+                DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis))
             ],
             onChanged: (val) => setState(() => field.value = val),
           )),
@@ -206,7 +212,7 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
                     'DENY': l10n.mcpProductionDeny,
                     'CONFIRM': l10n.mcpProductionConfirm,
                     'ALLOW': l10n.mcpProductionAllow,
-                  }),
+                  }, help: l10n.mcpProductionWritesHelp),
                 ],
               ),
             ),
