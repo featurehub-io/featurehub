@@ -34,9 +34,11 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
   // writes a session's last seen time at most once a minute, rather than on every request
   var lastSeenUpdater = SessionLastSeenUpdater()
   override fun login(email: String, password: String): Person? {
+    // locked, so that a login while their password is being reset (or they are being archived) waits for that, and is
+    // checked against what it leaves
     return QDbPerson().email
       .eq(email.trim().lowercase(Locale.ROOT)).personType.eq(PersonType.PERSON).whenArchived.isNull()
-      .findOne()?.let { p: DbPerson ->
+      .forUpdate().findOne()?.let { p: DbPerson ->
         // the form of the password that matched: an old hash was made from it trimmed, so it may not be what was typed
         val matched = passwordSalter.matchingPassword(password, p.password, p.passwordAlgorithm)
         if (matched != null) {

@@ -62,6 +62,28 @@ class AuthenticationSpec extends BaseSpec {
       auth.findSession(token) == null
   }
 
+  def "a login with the old password while it is being reset waits for the reset, and is refused"() {
+    given:
+      def email = "${RandomStringUtils.randomAlphabetic(10)}@mailinator.com".toString()
+      personApi.create(email, email, null)
+      def ling = auth.register('Ling', email, 'keep-silent', null)
+    when: "the reset has been made but isn't committed yet"
+      def login
+      def tx = database.beginTransaction()
+      try {
+        auth.resetPassword(ling.id.id, 'always-wonder', superuser, false)
+        login = LockWaits.race(database, { auth.login(email, 'keep-silent') })
+      } finally {
+        tx.end()
+      }
+    then:
+      login.waited
+      login.error == null
+      login.value == null
+    and: "the temporary password still works, and says it must be replaced"
+      auth.login(email, 'always-wonder').passwordRequiresReset
+  }
+
   def "I should be able to invalidate a user and not log in as them again"() {
     given: "i register"
       def email = "seth@featurehub.io"
