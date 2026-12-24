@@ -214,7 +214,8 @@ class ScimBloc implements Bloc {
       DirectoryGroup group, List<String> groupIds) async {
     try {
       return await _api.setDirectoryGroupMappings(
-          group.id, DirectoryGroupMappings(groupIds: groupIds));
+          // made from the mappings as [group] has them: if they have changed since, the server refuses it with 409
+          group.id, DirectoryGroupMappings(groupIds: groupIds, version: group.mappingsVersion));
     } finally {
       await loadDirectoryGroups();
     }

@@ -148,8 +148,10 @@ are in the directory group.
 
 To map one, press *Map* beside it on the User provisioning page and tick the FeatureHub groups. With the Management
 API, find it with `GET /mr-api/scim/directory-groups` (which shows how many members each has, and its mappings), then set
-the FeatureHub groups it maps to with `PUT /mr-api/scim/directory-groups/{id}/mappings`, giving the group ids. Its
-members join the newly mapped groups straight away. `DELETE /mr-api/scim/directory-groups/{id}/mappings/{groupId}`
+the FeatureHub groups it maps to with `PUT /mr-api/scim/directory-groups/{id}/mappings`, giving the group ids and the
+`mappingsVersion` the list shows (as `version`). If another superuser has changed its mappings since, the change is
+refused with `409`: read the list again and make your change on what it has now. Its members join the newly mapped
+groups straight away. `DELETE /mr-api/scim/directory-groups/{id}/mappings/{groupId}`
 removes one mapping.
 
 Someone can be in a FeatureHub group in two ways at once, and FeatureHub keeps track of both:

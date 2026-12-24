@@ -82,13 +82,17 @@ class _DirectoryGroupMappingDialogState
       if (mounted) client.removeOverlay();
     } catch (e) {
       if (!mounted) return;
-      // a switch was turned off meanwhile (403), or a group was deleted (400): the server says which
+      // someone else changed the mappings since this opened (409); or a switch was turned off meanwhile (403), or a
+      // group was deleted (400), when the server says which
+      final changedElsewhere = e is ApiException && e.code == 409;
       final reason = e is ApiException && e.code >= 400 && e.code < 500
           ? e.message?.trim() ?? ''
           : '';
       setState(() {
         _saving = false;
-        _error = reason.isEmpty ? l10n.unableToSaveUpdates : reason;
+        _error = changedElsewhere
+            ? l10n.scimMappingsChangedElsewhere
+            : reason.isEmpty ? l10n.unableToSaveUpdates : reason;
       });
     }
   }

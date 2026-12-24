@@ -4757,6 +4757,12 @@ abstract class AppLocalizations {
   /// **'Mappings for {name} saved'**
   String scimMappingsSaved(String name);
 
+  /// Error when saving a directory group's mappings another superuser changed meanwhile
+  ///
+  /// In en, this message translates to:
+  /// **'Someone else changed this directory group\'s mappings since you opened it. Close this, refresh the page and make your change again.'**
+  String get scimMappingsChangedElsewhere;
+
   /// Error
   ///
   /// In en, this message translates to:

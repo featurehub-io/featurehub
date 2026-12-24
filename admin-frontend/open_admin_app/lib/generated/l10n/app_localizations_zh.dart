@@ -2578,6 +2578,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get scimMappingsChangedElsewhere =>
+      '自您打开以来，其他人已更改此目录群组的映射。请关闭此窗口，刷新页面后重新进行更改。';
+
+  @override
   String get unableToLoadGroups => '无法加载群组';
 
   @override

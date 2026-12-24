@@ -856,6 +856,7 @@
   "scimMemberManagerGroupWarning": "成员可以将任何人加入此项目组合的管理员组",
   "scimNeedsSwitch": "需要开启 {setting}",
   "scimMappingsSaved": "已保存 {name} 的映射",
+  "scimMappingsChangedElsewhere": "自您打开以来，其他人已更改此目录群组的映射。请关闭此窗口，刷新页面后重新进行更改。",
   "unableToLoadGroups": "无法加载群组",
   "legacyToken": "旧版",
   "legacyTokenTooltip": "从 1.12 版本之前该账户的令牌迁移而来，将在升级一年后过期：请创建新令牌，将使用此令牌的地方切换过去，然后撤销它。",
