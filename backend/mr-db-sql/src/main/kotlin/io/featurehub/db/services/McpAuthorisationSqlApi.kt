@@ -240,6 +240,12 @@ open class McpAuthorisationSqlApi : McpAuthorisationApi {
     return true
   }
 
+  override fun decline(id: UUID, personId: UUID, consentToken: String): Boolean {
+    val now = clock.instant()
+    return live(now).id.eq(id).personId.eq(personId).consentTokenHash.eq(AccessTokenFormat.hash(consentToken))
+      .asUpdate().set("whenCompleted", now).setNull("consentTokenHash").update() == 1
+  }
+
   override fun finish(id: UUID) {
     QDbMcpPendingRequest().id.eq(id).whenCompleted.isNull.asUpdate()
       .set("whenCompleted", clock.instant()).setNull("consentTokenHash").update()

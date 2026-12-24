@@ -33,6 +33,10 @@ interface SsoLoginContinuation {
    */
   fun starting(waiting: String, loginKey: String, headers: HttpHeaders): Boolean
 
+  /** as above, given the base URI of the server the login starts at, when known: it says whether the browser used https */
+  fun starting(waiting: String, loginKey: String, headers: HttpHeaders, serverBase: URI?): Boolean =
+    starting(waiting, loginKey, headers)
+
   /**
    * The login with this key has been confirmed. Returns the response that carries on what was waiting on it, or null
    * when nothing was, so it is an ordinary login.

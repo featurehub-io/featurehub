@@ -54,15 +54,34 @@ object McpRedirects {
   private val schemePattern = Regex("^[a-z][a-z0-9+.-]*$")
 
   /**
-   * Whether [redirectUri] is a good redirect to an assistant on the person's own computer: to a loopback address,
-   * localhost or a native app's own scheme, which can't be verified as an https site can. A redirect URI that isn't
-   * good isn't local, and nor is https to another IP address, which could be anywhere. The same as [McpClientInfo.local]
-   * for the client [McpClient.info] makes from it.
+   * Whether [redirectUri] is a good redirect to a desktop or editor assistant: to a loopback address, localhost or a
+   * native app's own scheme, which can't be verified as an https site can. A redirect URI that isn't good isn't local,
+   * and nor is https to another IP address, which could be anywhere. The same as [McpClientInfo.local] for the client
+   * [McpClient.info] makes from it.
+   *
+   * An app's scheme only says that an app opens the redirect, not that the code stays with it: a browser's own schemes
+   * (`x-safari-https:`, `googlechromes:`) open a website. Nothing can tell which those are, so what the person is told
+   * goes by [isThisComputer] and [appLink] instead.
    */
   fun isLocal(redirectUri: String?): Boolean {
     if (redirectUri == null || problem(redirectUri) != null) return false
     val uri = URI(redirectUri)
     return !isVerifiable(uri) && McpClientInfo.isLocalHost(redirectHost(uri))
+  }
+
+  /** whether a code sent to [redirectUri] certainly goes to this computer: http or https to a loopback address or localhost */
+  fun isThisComputer(redirectUri: String?): Boolean = isLocal(redirectUri) && appLink(redirectUri) == null
+
+  /**
+   * For a redirect to a native app's own scheme, the kind of link its app opens, as far as its host: `cursor://host` or
+   * `vscode:`. Null for http and https, or no good redirect.
+   */
+  fun appLink(redirectUri: String?): String? {
+    if (redirectUri == null || problem(redirectUri) != null) return null
+    val uri = URI(redirectUri)
+    val scheme = uri.scheme.lowercase()
+    if (scheme == "http" || scheme == "https") return null
+    return scheme + ":" + (uri.rawAuthority?.let { "//$it" } ?: "")
   }
 
   /** what a redirect's receiver is called: its host, or its scheme when it has none */

@@ -106,6 +106,23 @@ class McpAuthorisationSqlApiSpec extends Base2Spec {
       api.pending(request.id) == null
   }
 
+  def "declining needs the latest consent token and the person it was shown to, and finishes the request once"() {
+    given:
+      def request = pending()
+      api.authenticated(request.id, superPerson.id.id, 'local', Instant.now())
+      def old = api.newConsentToken(request.id)
+      def token = api.newConsentToken(request.id)
+    expect: "nothing else finishes it"
+      !api.decline(request.id, superPerson.id.id, old)
+      !api.decline(request.id, UUID.randomUUID(), token)
+      api.pending(request.id) != null
+    and:
+      api.decline(request.id, superPerson.id.id, token)
+      api.pending(request.id) == null
+      !api.decline(request.id, superPerson.id.id, token)
+      api.approve(request.id, superPerson.id.id, token, McpScopes.READ) == null
+  }
+
   def "nobody can get a consent token before someone has logged in"() {
     expect:
       api.newConsentToken(pending().id) == null

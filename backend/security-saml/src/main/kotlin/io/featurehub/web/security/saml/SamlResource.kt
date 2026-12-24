@@ -277,7 +277,8 @@ class SamlResource @Inject constructor(
     try {
       val request = samlImplProvider.createRequest(config)
       // every request asks the IdP to authenticate the person again (ForceAuthn)
-      if (waiting != null && (headers == null || !continuation.starting(waiting, loginKey(request.id), headers))) {
+      if (waiting != null && (headers == null || !continuation.starting(waiting, loginKey(request.id), headers,
+          uriInfo?.baseUri))) {
         log.warn("SAML login refused: what it was started for has gone, or was started in another browser")
         return Response.status(302).location(URI.create(samlFailureUrl)).build()
       }

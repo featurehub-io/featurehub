@@ -6,6 +6,7 @@ import io.featurehub.web.security.oauth.VerifiedSsoLogin
 import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.NotAuthorizedException
 import jakarta.ws.rs.core.Response
+import jakarta.ws.rs.core.UriInfo
 import spock.lang.Specification
 
 import java.time.Instant
@@ -444,10 +445,12 @@ class SamlResourceSpec extends Specification {
       samlSources.getSourceFromRegistrationId("sample") >> config
       config.samlProviderName >> "sample"
       samlImplProvider.createRequest(config) >> new SamlAuthnRequest("https://idp.example/sso", "ONELOGIN_omu")
+      def base = URI.create("https://flags.kwong.example/")
+      resource.uriInfo = Stub(UriInfo) { getBaseUri() >> base }
     when:
       def response = resource.authRedirect("sample", "pending-omu", headers)
     then:
-      1 * continuation.starting("pending-omu", "saml:ONELOGIN_omu", headers) >> waits
+      1 * continuation.starting("pending-omu", "saml:ONELOGIN_omu", headers, base) >> waits
       response302(response, waits ? "https://idp.example/sso" : failureUrl)
       store.answerRequest("ONELOGIN_omu", "sample", Instant.now()) == waits
     where:
