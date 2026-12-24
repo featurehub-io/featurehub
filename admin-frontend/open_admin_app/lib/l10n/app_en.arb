@@ -2440,6 +2440,8 @@
   "@scimNeedsSwitch": {"description": "Under an admin group that can't be ticked", "placeholders": {"setting": {"type": "String"}}},
   "scimMappingsSaved": "Mappings for {name} saved",
   "@scimMappingsSaved": {"description": "Snackbar", "placeholders": {"name": {"type": "String"}}},
+  "scimMappingsChangedElsewhere": "Someone else changed this directory group's mappings since you opened it. Close this, refresh the page and make your change again.",
+  "@scimMappingsChangedElsewhere": {"description": "Error when saving a directory group's mappings another superuser changed meanwhile"},
   "unableToLoadGroups": "Unable to load the groups",
   "@unableToLoadGroups": {"description": "Error"},
   "legacyToken": "Legacy",

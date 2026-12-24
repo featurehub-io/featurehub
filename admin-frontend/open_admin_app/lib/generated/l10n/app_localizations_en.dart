@@ -2695,6 +2695,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get scimMappingsChangedElsewhere =>
+      'Someone else changed this directory group\'s mappings since you opened it. Close this, refresh the page and make your change again.';
+
+  @override
   String get unableToLoadGroups => 'Unable to load the groups';
 
   @override

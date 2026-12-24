@@ -101,6 +101,9 @@ class _ScimApi implements ScimServiceApi {
   /// while set, a mapping save isn't answered until it completes
   Completer<void>? holdMappings;
 
+  /// the mappings' version each save was made from
+  final mappingVersions = <int>[];
+
   @override
   // a new object each time, as from the server: the page must tell a reload from a change
   Future<ScimConfig> getScimConfig({options}) async {
@@ -149,6 +152,7 @@ class _ScimApi implements ScimServiceApi {
       String directoryGroupId, DirectoryGroupMappings mappings,
       {options}) async {
     calls.add('map $directoryGroupId ${(mappings.groupIds.toList()..sort()).join(',')}');
+    mappingVersions.add(mappings.version);
     await holdMappings?.future;
     if (refuseMappings != null) throw refuseMappings!;
     return groups.firstWhere((g) => g.id == directoryGroupId);
@@ -224,8 +228,11 @@ class _PortfolioApi implements PortfolioServiceApi {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-DirectoryGroup _directoryGroup(String name, {List<MappedGroup> mapped = const [], int members = 3}) =>
-    DirectoryGroup(id: 'dg-$name', displayName: name, memberCount: members, mappedGroups: mapped);
+DirectoryGroup _directoryGroup(String name,
+        {List<MappedGroup> mapped = const [], int members = 3, int mappingsVersion = 0}) =>
+    DirectoryGroup(
+        id: 'dg-$name', displayName: name, memberCount: members, mappedGroups: mapped,
+        mappingsVersion: mappingsVersion);
 
 final _saveMappings = find.descendant(
     of: find.byType(DirectoryGroupMappingDialog), matching: find.widgetWithText(FilledButton, 'Save'));
@@ -825,6 +832,35 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.calls.where((c) => c.startsWith('map ')), isEmpty);
       expect(find.byType(DirectoryGroupMappingDialog), findsOneWidget);
+    });
+
+    testWidgets('a save names the version of the mappings the dialog showed', (tester) async {
+      api.groups = [_directoryGroup('Pastry Team', mappingsVersion: 6)];
+      await pump(tester);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Map'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CheckboxListTile, 'Isaan: Tasters'));
+      await tester.tap(_saveMappings);
+      await tester.pumpAndSettle();
+      expect(api.mappingVersions, [6]);
+    });
+
+    testWidgets('mappings someone else changed since the dialog opened are refused, and the dialog says to refresh',
+        (tester) async {
+      api.groups = [_directoryGroup('Pastry Team')];
+      api.refuseMappings = ApiException(409,
+          "the directory group's mappings have been changed elsewhere, please refresh and try again");
+      await pump(tester);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Map'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CheckboxListTile, 'Isaan: Tasters'));
+      await tester.tap(_saveMappings);
+      await tester.pumpAndSettle();
+      expect(find.byType(DirectoryGroupMappingDialog), findsOneWidget);
+      expect(
+          find.text("Someone else changed this directory group's mappings since you opened it. Close this, refresh "
+              'the page and make your change again.'),
+          findsOneWidget);
     });
 
     testWidgets('a refusal from the server stays in the dialog with its reason', (tester) async {
