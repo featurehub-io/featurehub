@@ -1,0 +1,8 @@
+---
+type: bugfix
+---
+SCIM changes made at the same moment now take turns instead of undoing each other:
+- someone an admin adds to a group by hand, while their directory group lets them go, stays in the group;
+- a group can't become a group member manager group, and a group mapping switch can't be turned off, while a
+  directory group mapping that the switch doesn't allow is being made;
+- two directory groups adding the same person no longer deadlock on PostgreSQL.
