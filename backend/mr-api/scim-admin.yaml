@@ -105,12 +105,14 @@ paths:
           description: "The most groups to return, 1 to 100 (default 20)"
           schema:
             type: integer
+            format: int32
         - name: page
           in: query
           required: false
           description: "The page, from 0"
           schema:
             type: integer
+            format: int32
       responses:
         200:
           description: "A page of directory groups"
@@ -237,10 +239,12 @@ components:
           description: "The most active people and admin service accounts SCIM may bring the organisation to
             (scim.seat-cap). Absent when there is no cap."
           type: integer
+          format: int32
           nullable: true
         activeSeats:
           description: "How many active people and admin service accounts there are now, as the seat cap counts them"
           type: integer
+          format: int32
         allowSuperuserEmailChange:
           description: "Whether SCIM may change a superuser's email address (scim.allow-superuser-email-change). While
             off, SCIM's change to it is refused."
@@ -327,6 +331,7 @@ components:
         total:
           description: "How many directory groups match, on every page"
           type: integer
+          format: int32
         groups:
           type: array
           items:
@@ -351,6 +356,7 @@ components:
           nullable: true
         memberCount:
           type: integer
+          format: int32
         mappedGroups:
           type: array
           items:
