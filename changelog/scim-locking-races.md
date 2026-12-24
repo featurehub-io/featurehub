@@ -6,3 +6,5 @@ SCIM changes made at the same moment now take turns instead of undoing each othe
 - a group can't become a group member manager group, and a group mapping switch can't be turned off, while a
   directory group mapping that the switch doesn't allow is being made;
 - two directory groups adding the same person no longer deadlock on PostgreSQL.
+- creating a personal access token or an MCP session for someone, while a directory group changes them, no longer
+  deadlocks.
