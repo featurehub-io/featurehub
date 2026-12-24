@@ -11,6 +11,7 @@ import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/common/person_state.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/routes/scim_route.dart';
+import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
 import 'package:open_admin_app/widgets/scim/directory_group_mapping_dialog.dart';
 import 'package:open_admin_app/widgets/scim/scim_bloc.dart';
 import 'package:open_admin_app/widgets/scim/scim_token_dialogs.dart';
@@ -18,6 +19,16 @@ import 'package:openapi_dart_common/openapi.dart';
 
 const _value = 'fhs_kwongpastryisaan0123456789';
 const _base = 'https://flags.omuandco.example/scim/v2';
+
+/// another superuser's change, made once, straight after whichever of the page's two loads (the SCIM config, the stored
+/// settings' versions) is answered first
+void Function()? _between;
+
+void _afterRead() {
+  final change = _between;
+  _between = null;
+  change?.call();
+}
 
 final _superusers = Group(id: 'g-super', name: 'Omu&Co Superusers', admin: true, version: 1);
 
@@ -87,10 +98,16 @@ class _ScimApi implements ScimServiceApi {
   ApiException? refuseMappings;
   ApiException? refuseCreate;
 
+  /// while set, a mapping save isn't answered until it completes
+  Completer<void>? holdMappings;
+
   @override
   // a new object each time, as from the server: the page must tell a reload from a change
-  Future<ScimConfig> getScimConfig({options}) async =>
-      ScimConfig.fromJson(jsonDecode(jsonEncode(config.toJson())) as Map<String, dynamic>);
+  Future<ScimConfig> getScimConfig({options}) async {
+    final read = ScimConfig.fromJson(jsonDecode(jsonEncode(config.toJson())) as Map<String, dynamic>);
+    _afterRead();
+    return read;
+  }
 
   @override
   Future<CreatedScimToken> createScimToken(CreateScimToken request,
@@ -132,6 +149,7 @@ class _ScimApi implements ScimServiceApi {
       String directoryGroupId, DirectoryGroupMappings mappings,
       {options}) async {
     calls.add('map $directoryGroupId ${(mappings.groupIds.toList()..sort()).join(',')}');
+    await holdMappings?.future;
     if (refuseMappings != null) throw refuseMappings!;
     return groups.firstWhere((g) => g.id == directoryGroupId);
   }
@@ -149,10 +167,15 @@ class _ConfigApi implements SystemConfigServiceApi {
   };
   final saved = <List<UpdatedSystemConfig>>[];
   ApiException? refuse;
+  Object? failRead;
 
   @override
-  Future<SystemConfigs> getSystemConfig({options, List<String>? filters}) async =>
-      SystemConfigs(configs: stored.values.toList());
+  Future<SystemConfigs> getSystemConfig({options, List<String>? filters}) async {
+    if (failRead != null) throw failRead!;
+    final read = SystemConfigs(configs: stored.values.toList());
+    _afterRead();
+    return read;
+  }
 
   @override
   Future<SystemConfigs> createOrUpdateSystemConfigs(
@@ -243,6 +266,7 @@ void main() {
   late _PortfolioApi portfolioApi;
 
   setUp(() {
+    _between = null;
     client = _Client();
     api = _ScimApi();
     configApi = _ConfigApi();
@@ -267,13 +291,13 @@ void main() {
   }
 
   for (final (what, locale, textScale, size, help) in [
-    ('in English', null, 1.0, const Size(2000, 2400), 'The most active people SCIM may bring you to. Empty for no cap.'),
+    ('in English', null, 1.0, const Size(2000, 2400), 'The most active people and admin service accounts SCIM may bring you to. Empty for no cap.'),
     ('with the text enlarged', null, 2.0, const Size(2000, 2400),
-        'The most active people SCIM may bring you to. Empty for no cap.'),
+        'The most active people and admin service accounts SCIM may bring you to. Empty for no cap.'),
     ('on a narrow window', null, 1.0, const Size(400, 2400),
-        'The most active people SCIM may bring you to. Empty for no cap.'),
+        'The most active people and admin service accounts SCIM may bring you to. Empty for no cap.'),
     ('in Chinese, with the text enlarged', const Locale('zh'), 2.0, const Size(2000, 2400),
-        'SCIM 最多可使活跃人数达到的数量。留空表示无上限。'),
+        'SCIM 最多可使活跃人员和管理员服务账号的总数达到的数量。留空表示无上限。'),
   ]) {
     testWidgets('the seat cap description is shown in full, $what', (tester) async {
       await pump(tester, locale: locale, textScale: textScale, size: size);
@@ -380,6 +404,35 @@ void main() {
     expect(configApi.saved.single.map((c) => '${c.key}@${c.version}=${c.value}'), ['scim.seat-cap@1=60']);
   });
 
+  testWidgets('a setting someone else changes while the page loads is refused when saved, not overwritten',
+      (tester) async {
+    // another superuser lowers the cap between the page's two loads
+    _between = () {
+      configApi.stored['scim.seat-cap'] =
+          SystemConfig(key: 'scim.seat-cap', encrypted: false, version: 2, value: 25);
+      api.config.seatCap = 25;
+    };
+    await pump(tester);
+
+    await tester.enterText(find.widgetWithText(TextFormField, 'Seat cap'), '60');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    // the versions are read before the values, so the value shown is never older than its version: whatever the page
+    // shows, a change made since its version was read is refused by the server
+    final sent = configApi.saved.single.single;
+    expect('${sent.key}@${sent.version}=${sent.value}', 'scim.seat-cap@1=60');
+  });
+
+  testWidgets('if the stored settings could not be read, the page says so rather than saving without their versions',
+      (tester) async {
+    configApi.failRead = ApiException(503, 'unavailable');
+    await pump(tester);
+
+    expect(find.byType(FHLoadingError), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Save'), findsNothing);
+    expect(configApi.saved, isEmpty);
+  });
+
   testWidgets('a save the server refuses as changed elsewhere says to refresh', (tester) async {
     configApi.refuse = ApiException(400, 'Configuration `scim.seat-cap` has been changed elsewhere, please refresh and try again');
     await pump(tester);
@@ -418,6 +471,22 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('remove those mappings before turning this off'), findsOneWidget);
+  });
+
+  testWidgets('turning a switch off that someone else changed meanwhile says to refresh, not to remove mappings',
+      (tester) async {
+    api.config.allowSuperuserMapping = true;
+    configApi.refuse = ApiException(400,
+        'Configuration `scim.mapping.allow-superuser` has been changed elsewhere, please refresh and try again');
+    await pump(tester);
+
+    await tester.tap(find.widgetWithText(SwitchListTile, 'Allow mapping to the superuser group'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Someone else changed these settings'), findsOneWidget);
+    expect(find.textContaining('remove those mappings before turning this off'), findsNothing);
   });
 
   testWidgets('another refusal while turning a switch off is not taken for mappings that need it', (tester) async {
@@ -551,6 +620,32 @@ void main() {
   });
 
   group('mapping', () {
+    testWidgets('a save that finishes after its dialog was cancelled does not close the dialog opened since',
+        (tester) async {
+      api.groups = [_directoryGroup('Pastry Team'), _directoryGroup('Tofu Team')];
+      api.holdMappings = Completer<void>();
+      await pump(tester);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Map').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CheckboxListTile, 'Kwong Pastry: Bakers'));
+      await tester.pumpAndSettle();
+      await tester.tap(_saveMappings);
+      await tester.pump();
+
+      // cancelled while the save is still waiting, and the other group's dialog opened
+      await tester.tap(find.descendant(
+          of: find.byType(DirectoryGroupMappingDialog), matching: find.text('Cancel')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Map').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Map Tofu Team to FeatureHub groups'), findsOneWidget);
+
+      api.holdMappings!.complete();
+      await tester.pumpAndSettle();
+      expect(api.calls, contains('map dg-Pastry Team g-bakers'));
+      expect(find.byType(DirectoryGroupMappingDialog), findsOneWidget);
+    });
+
     testWidgets('admin groups can only be ticked when their switch is on; others can', (tester) async {
       api.groups = [_directoryGroup('Pastry Team')];
       await pump(tester);

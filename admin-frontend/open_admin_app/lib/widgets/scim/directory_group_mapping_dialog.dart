@@ -77,8 +77,9 @@ class _DirectoryGroupMappingDialogState
     try {
       await widget.bloc.setMappings(
           widget.group, _selected.where(_offered.contains).toList());
-      client.removeOverlay();
       client.addSnackbar(Text(l10n.scimMappingsSaved(widget.group.displayName)));
+      // cancelled while it saved: the overlay now is another dialog (or a token being shown once), not this one
+      if (mounted) client.removeOverlay();
     } catch (e) {
       if (!mounted) return;
       // a switch was turned off meanwhile (403), or a group was deleted (400): the server says which

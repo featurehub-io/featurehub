@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2439,7 +2440,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get scimSeatCap => '席位上限';
 
   @override
-  String get scimSeatCapHelp => 'SCIM 最多可使活跃人数达到的数量。留空表示无上限。';
+  String get scimSeatCapHelp => 'SCIM 最多可使活跃人员和管理员服务账号的总数达到的数量。留空表示无上限。';
 
   @override
   String get scimSeatCapInvalid => '至少为 1 的整数，或留空';
@@ -2650,13 +2651,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String notificationServiceAccountTokenExpiring(
-      String owner, String name, String hint, String date) {
+    String owner,
+    String name,
+    String hint,
+    String date,
+  ) {
     return '管理服务账号 $owner 的令牌“$name”（$hint）将于 $date 过期。请在此之前创建新令牌，将所有使用旧令牌的地方切换到新令牌，然后撤销旧令牌。';
   }
 
   @override
   String notificationServiceAccountTokenExpired(
-      String owner, String name, String hint, String date) {
+    String owner,
+    String name,
+    String hint,
+    String date,
+  ) {
     return '管理服务账号 $owner 的令牌“$name”（$hint）已于 $date 过期。请创建新令牌，将所有使用旧令牌的地方切换到新令牌，然后撤销旧令牌。';
   }
 }

@@ -2362,7 +2362,7 @@
   "@scimEnabledHelp": {"description": "Under the switch"},
   "scimSeatCap": "Seat cap",
   "@scimSeatCap": {"description": "Field label"},
-  "scimSeatCapHelp": "The most active people SCIM may bring you to. Empty for no cap.",
+  "scimSeatCapHelp": "The most active people and admin service accounts SCIM may bring you to. Empty for no cap.",
   "@scimSeatCapHelp": {"description": "Under the field"},
   "scimSeatCapInvalid": "A whole number of at least 1, or empty",
   "@scimSeatCapInvalid": {"description": "Validation error"},

@@ -203,10 +203,11 @@ class _ScimSettingsCardState extends State<ScimSettingsCard> {
       final reason = e is ApiException && e.code == 400 ? (e.message ?? '') : '';
       setState(() {
         _saving = false;
-        _error = turningOff && reason.contains('mapping')
-            ? l10n.scimSwitchStillNeeded
-            : reason.contains('changed elsewhere')
-                ? l10n.scimSettingsChangedElsewhere
+        // changed elsewhere first: that refusal names the setting's key, which for a mapping switch has 'mapping' in it
+        _error = reason.contains('changed elsewhere')
+            ? l10n.scimSettingsChangedElsewhere
+            : turningOff && reason.contains('mapping')
+                ? l10n.scimSwitchStillNeeded
                 : l10n.unableToSaveUpdates;
       });
     }
@@ -247,8 +248,8 @@ class _ScimSettingsCardState extends State<ScimSettingsCard> {
                           helperText: l10n.scimSeatCapHelp,
                           // the field is narrow, so its description and refusal wrap rather than being cut off, with room for
                           // translations and enlarged text
-                          helperMaxLines: 8,
-                          errorMaxLines: 8),
+                          helperMaxLines: 12,
+                          errorMaxLines: 12),
                       validator: (v) {
                         final text = (v ?? '').trim();
                         if (text.isEmpty) return null;

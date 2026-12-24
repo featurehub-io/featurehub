@@ -817,7 +817,7 @@
   "scimEnabled": "SCIM 已开启",
   "scimEnabledHelp": "关闭时，所有 SCIM 请求都会被拒绝。令牌会保留。",
   "scimSeatCap": "席位上限",
-  "scimSeatCapHelp": "SCIM 最多可使活跃人数达到的数量。留空表示无上限。",
+  "scimSeatCapHelp": "SCIM 最多可使活跃人员和管理员服务账号的总数达到的数量。留空表示无上限。",
   "scimSeatCapInvalid": "至少为 1 的整数，或留空",
   "scimAllowSuperuser": "允许映射到超级用户群组",
   "scimAllowSuperuserHelp": "身份提供商将决定谁是超级用户：任何能更改其群组的人都可以让自己成为超级用户。",

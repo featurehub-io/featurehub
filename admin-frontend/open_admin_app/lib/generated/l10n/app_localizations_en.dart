@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -2544,7 +2545,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get scimSeatCapHelp =>
-      'The most active people SCIM may bring you to. Empty for no cap.';
+      'The most active people and admin service accounts SCIM may bring you to. Empty for no cap.';
 
   @override
   String get scimSeatCapInvalid => 'A whole number of at least 1, or empty';
@@ -2773,13 +2774,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String notificationServiceAccountTokenExpiring(
-      String owner, String name, String hint, String date) {
+    String owner,
+    String name,
+    String hint,
+    String date,
+  ) {
     return 'The token \"$name\" ($hint) of Admin Service Account $owner expires on $date. Before then, create a new token, switch whatever uses the old one over to it, then revoke the old one.';
   }
 
   @override
   String notificationServiceAccountTokenExpired(
-      String owner, String name, String hint, String date) {
+    String owner,
+    String name,
+    String hint,
+    String date,
+  ) {
     return 'The token \"$name\" ($hint) of Admin Service Account $owner expired on $date. Create a new token, switch whatever used the old one over to it, then revoke the old one.';
   }
 }

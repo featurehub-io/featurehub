@@ -63,7 +63,7 @@ import 'app_localizations_zh.dart';
 /// property.
 abstract class AppLocalizations {
   AppLocalizations(String locale)
-      : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
 
   final String localeName;
 
@@ -85,14 +85,14 @@ abstract class AppLocalizations {
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
-    delegate,
-    ...GlobalMaterialLocalizations.delegates,
-  ];
+        delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ];
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
     Locale('en'),
-    Locale('zh')
+    Locale('zh'),
   ];
 
   /// Description in the RefreshCacheSystemConfigWidget widget
@@ -4526,7 +4526,7 @@ abstract class AppLocalizations {
   /// Under the field
   ///
   /// In en, this message translates to:
-  /// **'The most active people SCIM may bring you to. Empty for no cap.'**
+  /// **'The most active people and admin service accounts SCIM may bring you to. Empty for no cap.'**
   String get scimSeatCapHelp;
 
   /// Validation error
@@ -4870,14 +4870,22 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The token \"{name}\" ({hint}) of Admin Service Account {owner} expires on {date}. Before then, create a new token, switch whatever uses the old one over to it, then revoke the old one.'**
   String notificationServiceAccountTokenExpiring(
-      String owner, String name, String hint, String date);
+    String owner,
+    String name,
+    String hint,
+    String date,
+  );
 
   /// An admin service account's token has expired
   ///
   /// In en, this message translates to:
   /// **'The token \"{name}\" ({hint}) of Admin Service Account {owner} expired on {date}. Create a new token, switch whatever used the old one over to it, then revoke the old one.'**
   String notificationServiceAccountTokenExpired(
-      String owner, String name, String hint, String date);
+    String owner,
+    String name,
+    String hint,
+    String date,
+  );
 }
 
 class _AppLocalizationsDelegate
@@ -4907,8 +4915,9 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   }
 
   throw FlutterError(
-      'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
-      'an issue with the localizations generation tool. Please file an issue '
-      'on GitHub with a reproducible sample app and the gen-l10n configuration '
-      'that was used.');
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
 }
