@@ -48,7 +48,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.m2/repository
-          key: maven-${{ hashFiles('**/pom.xml', '**/tile.xml', '**/.mvn/extensions.xml') }}
+          key: maven-v2-${{ hashFiles('**/pom.xml', '**/tile.xml', '**/.mvn/extensions.xml') }}
           restore-keys: maven-
 
       # Maven runs offline first, so that it doesn't ask Maven Central about the version ranges of what the cache
