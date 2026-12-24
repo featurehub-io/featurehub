@@ -257,6 +257,12 @@ class FeatureHubMcpToolsSpec extends Specification {
       !result.structured.environments[0].environment.containsKey('description')
   }
 
+  def "set_feature_value says a retirement alone is saved even if the value changed while it was saved, keeping that value"() {
+    expect:
+      tools.registry.find('set_feature_value').description.contains('only retires a feature still succeeds')
+      tools.registry.find('set_feature_value').description.contains('their value is kept')
+  }
+
   def "a value someone else changed between the check and the save, so ours wasn't applied, is a conflict and not a success"() {
     given: "it is 'ling' at version 7 when read, and someone changes it to 'orm' before the save"
       environments.getEnvironment(envId, _, security) >> env()

@@ -38,8 +38,10 @@ import java.util.UUID
  * and changed like any other feature's.
  *
  * Writes don't undo other people's changes: every write takes the version the model read, and a write based on any
- * other version is refused with the current state, so the model reads again. No tool locks or unlocks a value, and a
- * locked value can't be changed. What may be written to an environment marked production is the organisation's
+ * other version is refused with the current state, so the model reads again. The version is checked just before the
+ * save, which doesn't refuse a stale request itself: a call that only retires a feature succeeds even if someone changes
+ * the value between the check and the save, and their value is kept. This is accepted. No tool locks or unlocks a
+ * value, and a locked value can't be changed. What may be written to an environment marked production is the organisation's
  * choice (`mcp.production-writes`, DENY unless they choose otherwise). That check uses the environment as it was read
  * at the start of the call: an environment marked production while a change is being saved isn't caught. This is
  * accepted, as permissions by environment label will replace it.
@@ -378,8 +380,9 @@ class FeatureHubMcpTools @Inject constructor(
   private val setFeatureValue = object : Tool("set_feature_value", "Set a feature's value",
     "Change a feature's value (or retire it) in one environment. Pass the version get_feature_value returned: if the " +
       "value has changed since, nothing is changed and the current state is returned, so read it, check with the " +
-      "person, and try again. Strategies are left as they are. Locked values can't be changed, and production " +
-      "environments may be refused.",
+      "person, and try again. The version is checked just before saving: a call that only retires a feature still " +
+      "succeeds if someone changes the value in between, and their value is kept. Strategies are left as they are. " +
+      "Locked values can't be changed, and production environments may be refused.",
     McpScopes.FULL, readOnly = false,
     schema(mapOf(
       "environmentId" to id("the environment"),
