@@ -33,12 +33,16 @@ import java.util.UUID
  * admin app, and is recorded as them.
  *
  * Never here: deleting anything; people, groups and permissions; service accounts and SDK keys; system config;
- * webhooks; personal access tokens. The value of a secret feature is never returned, nor any feature's metadata.
+ * webhooks; personal access tokens. No feature's metadata is returned. A feature marked secret gets no special handling:
+ * `secret` is only an attribute kept in the database, and FeatureHub has no process for secrets, so its values are read
+ * and changed like any other feature's.
  *
  * Writes don't undo other people's changes: every write takes the version the model read, and a write based on any
  * other version is refused with the current state, so the model reads again. No tool locks or unlocks a value, and a
  * locked value can't be changed. What may be written to an environment marked production is the organisation's
- * choice (`mcp.production-writes`, DENY unless they choose otherwise).
+ * choice (`mcp.production-writes`, DENY unless they choose otherwise). That check uses the environment as it was read
+ * at the start of the call: an environment marked production while a change is being saved isn't caught. This is
+ * accepted, as permissions by environment label will replace it.
  */
 class FeatureHubMcpTools @Inject constructor(
   private val portfolios: PortfolioServiceDelegate,
@@ -79,7 +83,7 @@ class FeatureHubMcpTools @Inject constructor(
 
   private fun featureOut(f: Feature) = mapOf(
     "id" to f.id, "key" to f.key, "name" to f.name, "type" to f.valueType?.toString(), "description" to f.description,
-    "link" to f.link, "version" to f.version, "secret" to (f.secret == true), "archived" to (f.whenArchived != null),
+    "link" to f.link, "version" to f.version, "archived" to (f.whenArchived != null),
   )
 
   private fun valueOf(fv: FeatureValue, type: FeatureValueType?): Any? = when (type) {
@@ -90,10 +94,10 @@ class FeatureHubMcpTools @Inject constructor(
     null -> fv.valueBoolean ?: fv.valueNumber ?: fv.valueString ?: fv.valueJson
   }
 
-  private fun strategyOut(s: RolloutStrategy, secret: Boolean) = mapOf(
+  private fun strategyOut(s: RolloutStrategy) = mapOf(
     "name" to s.name,
     "percentage" to s.percentage?.let { it / 10000.0 },
-    "value" to if (secret) "(hidden: secret feature)" else s.value,
+    "value" to s.value,
     "disabled" to (s.disabled == true),
     "attributes" to (s.attributes ?: listOf()).map {
       mapOf("field" to it.fieldName, "conditional" to it.conditional?.toString(), "type" to it.type?.toString(),
@@ -101,29 +105,28 @@ class FeatureHubMcpTools @Inject constructor(
     },
   )
 
-  private fun sharedStrategyOut(s: RolloutStrategyInstance, from: String, secret: Boolean) = mapOf(
+  private fun sharedStrategyOut(s: RolloutStrategyInstance, from: String) = mapOf(
     "name" to s.name,
     "from" to from,
-    "value" to if (secret) "(hidden: secret feature)" else s.value,
+    "value" to s.value,
     "disabled" to (s.disabled == true),
   )
 
   private fun featureValueOut(fv: FeatureValue, feature: Feature?) : Map<String, Any?> {
-    val secret = feature?.secret == true
     return mapOf(
       "environmentId" to fv.environmentId,
       "key" to fv.key,
       "type" to feature?.valueType?.toString(),
-      "value" to if (secret) "(hidden: secret feature)" else valueOf(fv, feature?.valueType),
+      "value" to valueOf(fv, feature?.valueType),
       "locked" to (fv.locked == true),
       "retired" to (fv.retired == true),
       "version" to fv.version,
       "whenUpdated" to fv.whenUpdated?.toString(),
       "whoUpdated" to fv.whoUpdated?.name,
-      "strategies" to (fv.rolloutStrategies ?: listOf()).map { strategyOut(it, secret) },
+      "strategies" to (fv.rolloutStrategies ?: listOf()).map { strategyOut(it) },
       // the admin API returns the shared strategies a value uses as instances: the application's, then the portfolio's
-      "sharedStrategies" to (fv.rolloutStrategyInstances ?: listOf()).map { sharedStrategyOut(it, "application", secret) } +
-        (fv.portfolioStrategyInstances ?: listOf()).map { sharedStrategyOut(it, "portfolio", secret) },
+      "sharedStrategies" to (fv.rolloutStrategyInstances ?: listOf()).map { sharedStrategyOut(it, "application") } +
+        (fv.portfolioStrategyInstances ?: listOf()).map { sharedStrategyOut(it, "portfolio") },
     )
   }
 
@@ -238,15 +241,15 @@ class FeatureHubMcpTools @Inject constructor(
   }
 
   private val getFeature = object : Tool("get_feature", "Get a feature everywhere",
-    "A feature and its value in every environment of its application that you can see.", McpScopes.READ, readOnly = true,
+    "A feature and its value in every environment of its application that you can see. A feature marked secret is " +
+      "returned like any other.", McpScopes.READ, readOnly = true,
     schema(mapOf("applicationId" to id("the application"), "key" to featureKey), listOf("applicationId", "key"))) {
     override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
       val appId = args.uuid("applicationId")
       val key = args.string("key")
+      val feature = feature(context, appId, key)
       val perEnvironment = features.getAllFeatureValuesByApplicationForKey(appId, key,
         FeatureServiceDelegate.GetAllFeatureValuesByApplicationForKeyHolder(), context.securityContext)
-      // read after the values, so a feature made secret meanwhile hides them
-      val feature = feature(context, appId, key)
       return McpToolResult.ok(mapOf(
         "feature" to featureOut(feature),
         "environments" to perEnvironment.map { fe ->
@@ -262,17 +265,16 @@ class FeatureHubMcpTools @Inject constructor(
   }
 
   private val getFeatureValue = object : Tool("get_feature_value", "Get a feature's value",
-    "A feature's value in one environment, with its strategies and the version to pass when changing it.",
+    "A feature's value in one environment, with its strategies and the version to pass when changing it. A feature " +
+      "marked secret is returned like any other.",
     McpScopes.READ, readOnly = true,
     schema(mapOf("environmentId" to id("the environment"), "key" to featureKey), listOf("environmentId", "key"))) {
     override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
       val envId = args.uuid("environmentId")
       val key = args.string("key")
       val env = environment(context, envId)
-      val found = currentValue(context, envId, key)
-      // read after the value, so a feature made secret meanwhile hides it
       val feature = feature(context, env.applicationId, key)
-      val value = found
+      val value = currentValue(context, envId, key)
         ?: return McpToolResult.ok(mapOf("environment" to environmentOut(env), "feature" to featureOut(feature),
           "value" to null, "note" to "no value has been set in this environment yet: pass version 0 to set one"))
       return McpToolResult.ok(mapOf("environment" to environmentOut(env), "feature" to featureOut(feature),
@@ -288,6 +290,8 @@ class FeatureHubMcpTools @Inject constructor(
     override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
       val appId = args.uuid("applicationId")
       val key = args.string("key")
+      // only to say the feature doesn't exist, rather than returning no history
+      feature(context, appId, key)
       val holder = FeatureHistoryServiceDelegate.ListFeatureHistoryHolder().apply {
         featureKeys = listOf(key)
         environmentIds = args.optionalUuid("environmentId")?.let { listOf(it) }
@@ -295,12 +299,10 @@ class FeatureHubMcpTools @Inject constructor(
         order = FeatureHistoryOrder.DESC
       }
       val found = history.listFeatureHistory(appId, holder, context.securityContext)
-      // read after the history, so a feature made secret meanwhile hides its values
-      val secret = feature(context, appId, key).secret == true
       return McpToolResult.ok(mapOf("items" to (found.items ?: listOf()).map { item ->
         mapOf("environmentId" to item.envId, "changes" to (item.history ?: listOf()).map {
           mapOf("version" to it.version, "when" to it.`when`?.toString(), "who" to it.who?.name,
-            "value" to if (secret) "(hidden: secret feature)" else it.value,
+            "value" to it.value,
             "locked" to it.locked, "retired" to it.retired,
             "strategies" to (it.rolloutStrategies ?: listOf()).map { s -> s.name })
         })
@@ -448,8 +450,9 @@ class FeatureHubMcpTools @Inject constructor(
   private val createFeature = object : Tool("create_feature", "Create a feature",
     "Create a feature in an application. A boolean feature starts false and locked in every environment, production " +
       "included, so set_feature_value can't change it until someone unlocks it in FeatureHub; a feature of any other " +
-      "type starts with no value in any environment. Creating a feature isn't covered by the organisation's production " +
-      "setting, as it changes no value anyone has set.", McpScopes.FULL, readOnly = false,
+      "type starts with no value in any environment. Anyone allowed to create features gets these starting values in " +
+      "every environment, including ones they have no access to, so creating a feature isn't covered by the " +
+      "organisation's production setting.", McpScopes.FULL, readOnly = false,
     schema(mapOf(
       "applicationId" to id("the application"),
       "key" to text("the key SDKs will use: letters, digits and _"),
