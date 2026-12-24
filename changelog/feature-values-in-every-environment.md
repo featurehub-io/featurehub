@@ -1,0 +1,15 @@
+---
+type: feature
+---
+Every feature now has a value in every environment of its application, whatever its type. A new string, number or JSON
+feature starts in each environment with no value set and unlocked (a boolean starts `false` and locked, as before),
+each with a history entry and a feature `CREATE` webhook. A new environment gets a value for every feature, and a
+restored feature gets one in any environment added while it was archived.
+
+On upgrade, a one-off job gives each feature a value, with no value set and unlocked, in every environment where it
+has none, which is what SDKs were already being sent for it. Each value gets a history entry but no webhook, and each
+environment changed is sent to Edge once. It runs as the Management Repository starts.
+
+Setting a feature's first value works as before: a request with no version (or version 0) changes the value the
+feature started with, as long as no one has changed it since. It needs the same permissions as any other change to the
+value.

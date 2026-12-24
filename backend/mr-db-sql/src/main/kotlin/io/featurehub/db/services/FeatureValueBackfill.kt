@@ -1,0 +1,101 @@
+package io.featurehub.db.services
+
+import io.ebean.annotation.Transactional
+import io.ebean.annotation.TxType
+import io.featurehub.dacha.model.PublishAction
+import io.featurehub.db.model.DbFeatureValue
+import io.featurehub.db.model.DbPerson
+import io.featurehub.db.model.query.QDbApplicationFeature
+import io.featurehub.db.model.query.QDbEnvironment
+import io.featurehub.db.model.query.QDbFeatureValue
+import io.featurehub.mr.events.common.CacheSource
+import jakarta.inject.Inject
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
+import java.util.UUID
+
+/**
+ * The after-migration job `backfill-feature-values`. Every feature now has a value in every environment of its
+ * application, but data written before that is missing some: string, number and JSON features had none until someone
+ * first saved one, and no feature had one in an environment made while it was archived. This makes each missing one.
+ *
+ * A value made here has no value and is unlocked and not retired, which is what Edge served for a missing value, so
+ * SDKs see what they saw before. Each gets a history entry, in the name of a superuser of the organisation, but no
+ * webhook, and each environment given values is published to Edge once.
+ *
+ * Each environment is done in a transaction of its own, so a large database is done a piece at a time, and a server
+ * stopped part way through carries on from where it was the next time the job runs: an environment with all its
+ * values has nothing more made.
+ */
+open class FeatureValueBackfill @Inject constructor(
+  private val conversions: Conversions,
+  private val internalFeatureApi: InternalFeatureApi,
+  private val internalPersonApi: InternalPersonApi,
+  private val cacheSource: CacheSource,
+) {
+  private val log: Logger = LoggerFactory.getLogger(FeatureValueBackfill::class.java)
+
+  /**
+   * @return how many values were made
+   */
+  fun backfill(): Int {
+    if (!conversions.hasOrganisation()) return 0
+
+    val blame = mutableMapOf<UUID, DbPerson>()
+    var made = 0
+    var environments = 0
+
+    val environmentsAndOrganisations = QDbEnvironment().whenArchived.isNull.findList()
+      .map { it.id to it.parentApplication.portfolio.organization.id }
+
+    environmentsAndOrganisations.forEach { (envId, orgId) ->
+      val count = inOrganisation(orgId) { backfillEnvironment(envId, blame) }
+      if (count > 0) {
+        made += count
+        environments++
+      }
+    }
+
+    log.info("made {} missing feature values in {} environments", made, environments)
+    return made
+  }
+
+  /**
+   * Runs [work], the backfill of one environment of organisation [orgId], in that organisation: where the values made
+   * record their organisation, it is set for them here.
+   */
+  protected open fun <T> inOrganisation(orgId: UUID, work: () -> T): T = work()
+
+  @Transactional(type = TxType.REQUIRES_NEW)
+  open fun backfillEnvironment(envId: UUID, blame: MutableMap<UUID, DbPerson>): Int {
+    val env = QDbEnvironment().id.eq(envId).whenArchived.isNull.findOne() ?: return 0
+
+    val withValues = QDbFeatureValue().select(QDbFeatureValue.Alias.feature.id)
+      .environment.id.eq(envId).findList().map { it.feature.id }.toSet()
+    val missing = QDbApplicationFeature().parentApplication.id.eq(env.parentApplication.id).whenArchived.isNull
+      .findList().filter { !withValues.contains(it.id) }
+
+    if (missing.isEmpty()) return 0
+
+    val orgId = env.parentApplication.portfolio.organization.id
+    val person = blame.getOrPut(orgId) {
+      try {
+        internalPersonApi.findSuperUserToBlame(orgId)
+      } catch (e: Exception) {
+        // an organisation without a superuser: the person who made the environment will do
+        env.whoCreated
+      }
+    }
+
+    missing.forEach { feature ->
+      internalFeatureApi.saveFeatureValue(DbFeatureValue(person, false, feature, env, null).also { it.retired = false })
+    }
+
+    // a new version, so Edge takes the environment as published with its new values
+    env.markAsDirty()
+    env.save()
+    cacheSource.updateEnvironment(env, PublishAction.UPDATE)
+
+    return missing.size
+  }
+}

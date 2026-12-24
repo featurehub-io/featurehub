@@ -385,11 +385,15 @@ class EnvironmentSqlApi @Inject constructor(
       .productionEnvironment(java.lang.Boolean.TRUE == env.production)
       .build()
     val createdEnvironment = update(newEnv)
-    discoverMissingBooleanApplicationFeaturesForThisEnvironment(createdEnvironment, dbPerson)
+    createFeatureValuesForThisEnvironment(createdEnvironment, dbPerson)
     return convertUtils.toEnvironment(createdEnvironment, Opts.empty())
   }
 
-  private fun discoverMissingBooleanApplicationFeaturesForThisEnvironment(
+  /**
+   * Every feature of the application, whatever its type, starts with a value in a new environment. Each gets a history
+   * entry, but no webhook.
+   */
+  private fun createFeatureValuesForThisEnvironment(
     createdEnvironment: DbEnvironment,
     whoCreated: DbPerson
   ) {
@@ -401,19 +405,10 @@ class EnvironmentSqlApi @Inject constructor(
 
   @Transactional(type = TxType.REQUIRES_NEW)
   private fun saveAllFeatures(createdEnvironment: DbEnvironment,
-                              whoCreated: DbPerson): List<DbFeatureValue> {
-    val newFeatures =
-      QDbApplicationFeature().whenArchived.isNull.parentApplication.eq(createdEnvironment.parentApplication).valueType.eq(
-        FeatureValueType.BOOLEAN
-      ).findList()
-        .map { af ->
-          val fv = DbFeatureValue(whoCreated, true, af, createdEnvironment, false.toString())
-          internalFeatureApi.saveFeatureValue(fv)
-          fv
-        }
-
-    return newFeatures
-  }
+                              whoCreated: DbPerson): List<DbFeatureValue> =
+    internalFeatureApi.createMissingFeatureValues(
+      QDbApplicationFeature().whenArchived.isNull.parentApplication.eq(createdEnvironment.parentApplication).findList(),
+      createdEnvironment, whoCreated)
 
   private fun promotionSortedEnvironments(environments: List<DbEnvironment>?) {
     EnvironmentUtils.sortEnvironments(environments)

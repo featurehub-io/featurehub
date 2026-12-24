@@ -22,6 +22,7 @@ import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.RoleType
 import io.featurehub.mr.model.RolloutStrategy
 import io.featurehub.mr.model.RolloutStrategyInstance
+import io.featurehub.db.api.OptimisticLockingException
 import io.featurehub.mr.model.UpdateGroup
 
 import java.time.LocalDateTime
@@ -68,6 +69,13 @@ class BulkFeatureUpdateRolesSpec extends Base3Spec {
     return features.getFeatureValueForEnvironment(env1.id, key, Opts.empty())
   }
 
+  // a new string feature's value as it starts: no value, unlocked and not retired, at its first version
+  boolean asItStarted(String key) {
+    def fv = stored(key)
+    return fv.valueString == null && !fv.locked && !fv.retired && !fv.rolloutStrategies &&
+      !fv.rolloutStrategyInstances && !fv.portfolioStrategyInstances && fv.version == 1
+  }
+
   // without its id there is no history to compare with
   FeatureValue load(String key, String loaded) {
     return loaded == 'with history' ? stored(key) : stored(key).id(null)
@@ -81,20 +89,27 @@ class BulkFeatureUpdateRolesSpec extends Base3Spec {
     return new RolloutStrategy().id('omu1').name('chago').percentage(1000000).value(value)
   }
 
-  def "someone with roles #roles #appRoles cannot create a value"() {
+  def "someone with roles #roles #appRoles cannot set a feature's first value"() {
     given:
       def key = newFeature()
     when:
-      bulk(lingWith(roles, appRoles), new FeatureValue().key(key).locked(false))
+      bulk(lingWith(roles, appRoles), new FeatureValue().key(key).locked(false).valueString('juad'))
     then:
       thrown(FeatureApi.NoAppropriateRole)
-      stored(key) == null
+      asItStarted(key)
     where:
       roles           | appRoles
       []              | []
       [RoleType.READ] | []
       []              | [ApplicationRoleType.APP_STRATEGY_CREATE]
       [RoleType.READ] | [ApplicationRoleType.FEATURE_EDIT_AND_DELETE]
+  }
+
+  def "a new feature has a value in the environment before anyone sets one"() {
+    when:
+      def key = newFeature()
+    then:
+      asItStarted(key)
   }
 
   def "someone with only #roles is refused outright, even when nothing is changed"() {
@@ -123,10 +138,10 @@ class BulkFeatureUpdateRolesSpec extends Base3Spec {
         new PersonFeaturePermission.Builder().person(ling).roles(r.environmentRoles).appRoles(r.applicationRoles).build()
       }
     when:
-      bulk(lingsRoles(), new FeatureValue().key(key).locked(false))
+      bulk(lingsRoles(), new FeatureValue().key(key).locked(false).valueString('juad'))
     then:
       thrown(FeatureApi.NoAppropriateRole)
-      stored(key) == null
+      asItStarted(key)
     when:
       groupSqlApi.updateGroup(group.id, new UpdateGroup().version(groupSqlApi.getGroup(group.id, Opts.empty(), superPerson).version).environmentRoles([
         new EnvironmentGroupRole().environmentId(env1.id).roles([RoleType.CHANGE_VALUE])]), app1.id, false, true, superuser, Opts.empty())
@@ -135,24 +150,25 @@ class BulkFeatureUpdateRolesSpec extends Base3Spec {
       stored(key).valueString == 'char-siu'
   }
 
-  def "someone who can only lock and unlock cannot create a value with #what"() {
+  def "someone who can only lock and unlock cannot set a feature's first value with #what"() {
     given:
       def key = newFeature()
+      def ids = [application: sharedStrategy('application'), portfolio: sharedStrategy('portfolio')]
     when:
-      bulk(lingWith([RoleType.READ, RoleType.LOCK, RoleType.UNLOCK]), change(new FeatureValue().key(key).locked(true)))
+      bulk(lingWith([RoleType.READ, RoleType.LOCK, RoleType.UNLOCK]), change(new FeatureValue().key(key).locked(true), ids))
     then:
       thrown(FeatureApi.NoAppropriateRole)
-      stored(key) == null
+      asItStarted(key)
     where:
       what                    | change
-      'a default value'       | { FeatureValue fv -> fv.valueString('juad') }
-      'retired set'           | { FeatureValue fv -> fv.retired(true) }
-      'a strategy'            | { FeatureValue fv -> fv.rolloutStrategies([new RolloutStrategy().id('omu1').name('chago').percentage(1000000).value('juad')]) }
-      'an application strategy' | { FeatureValue fv -> fv.rolloutStrategyInstances([new RolloutStrategyInstance().strategyId(UUID.randomUUID())]) }
-      'a portfolio strategy'  | { FeatureValue fv -> fv.portfolioStrategyInstances([new RolloutStrategyInstance().strategyId(UUID.randomUUID())]) }
+      'a default value'       | { FeatureValue fv, ids2 -> fv.valueString('juad') }
+      'retired set'           | { FeatureValue fv, ids2 -> fv.retired(true) }
+      'a strategy'            | { FeatureValue fv, ids2 -> fv.rolloutStrategies([new RolloutStrategy().id('omu1').name('chago').percentage(1000000).value('juad')]) }
+      'an application strategy' | { FeatureValue fv, ids2 -> shared(fv, 'application', [instance(ids2.application, 'juad')]) }
+      'a portfolio strategy'  | { FeatureValue fv, ids2 -> shared(fv, 'portfolio', [instance(ids2.portfolio, 'juad')]) }
   }
 
-  def "the same create checks apply when creating a single value"() {
+  def "the same checks apply when setting a feature's first value on its own"() {
     given:
       def key = newFeature()
     when:
@@ -160,7 +176,19 @@ class BulkFeatureUpdateRolesSpec extends Base3Spec {
         new FeatureValue().key(key).locked(true).rolloutStrategies([strategy('juad')]), lingWith([RoleType.LOCK]))
     then:
       thrown(FeatureApi.NoAppropriateRole)
-      stored(key) == null
+      asItStarted(key)
+  }
+
+  def "a first value sent with no version once someone has changed the value is refused as a change they haven't seen"() {
+    given:
+      def key = newFeature()
+      bulk(everything(), stored(key).valueString('kwong'))
+    when:
+      features.createFeatureValueForEnvironment(env1.id, key,
+        new FeatureValue().key(key).locked(false).valueString('orm'), everything())
+    then:
+      thrown(OptimisticLockingException)
+      stored(key).valueString == 'kwong'
   }
 
   def "someone who can only lock can create a locked value with nothing else set"() {
