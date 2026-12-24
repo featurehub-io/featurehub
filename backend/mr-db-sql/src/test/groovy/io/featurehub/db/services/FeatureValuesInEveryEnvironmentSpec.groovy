@@ -1,10 +1,12 @@
 package io.featurehub.db.services
 
+import io.ebean.Database
 import io.featurehub.dacha.model.PublishAction
 import io.featurehub.db.api.FeatureMessagingOperation
 import io.featurehub.db.api.FillOpts
 import io.featurehub.db.api.Opts
 import io.featurehub.db.messaging.FeatureMessagingParameter
+import io.featurehub.db.model.DbAfterMigrationJob
 import io.featurehub.db.model.DbApplication
 import io.featurehub.db.model.DbApplicationFeature
 import io.featurehub.db.model.DbEnvironment
@@ -13,6 +15,7 @@ import io.featurehub.db.model.DbFeatureValueVersion
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbPortfolio
 import io.featurehub.db.model.query.QDbOrganization
+import io.featurehub.db.utils.ComplexUpdateMigrations
 import io.featurehub.encryption.WebhookEncryptionService
 import io.featurehub.mr.events.common.CacheSource
 import io.featurehub.mr.model.CreateEnvironment
@@ -21,6 +24,7 @@ import io.featurehub.mr.model.Feature
 import io.featurehub.mr.model.FeatureValueType
 import io.featurehub.mr.model.Person
 import org.apache.commons.lang3.RandomStringUtils
+import org.glassfish.hk2.api.ServiceLocator
 
 import java.time.LocalDateTime
 
@@ -266,5 +270,31 @@ class FeatureValuesInEveryEnvironmentSpec extends Base2Spec {
     and: "the other environment has its value, and production is left as it was"
       value(devId, string.key) != null
       value(productionId, string.key) == null
+  }
+
+  def "an environment the job couldn't do gets its values on a later start, once the job is done"() {
+    given: "the job has run and is marked done, but production was left without its value"
+      def string = featureWithNoValues(key("FWEND"), FeatureValueType.STRING)
+      def job = new DbAfterMigrationJob()
+      job.id = 7
+      job.jobName = "backfill-feature-values"
+      job.completed = true
+      db.save(job)
+      def irina = new DbPerson.Builder().email(ranName() + "-irina@omu.example").name("Irina").build()
+      db.save(irina)
+      db.currentTransaction().commitAndContinue()
+      def backfill = new FeatureValueBackfill(convertUtils, internalFeatureApi,
+        Mock(InternalPersonApi) { findSuperUserToBlame(_) >> irina }, Mock(CacheSource))
+      def server = Stub(ServiceLocator) {
+        getService(Database) >> db
+        getService(FeatureValueBackfill) >> backfill
+      }
+    when: "the server starts again"
+      new ComplexUpdateMigrations().startUp(server)
+    then: "the values missing are made"
+      value(productionId, string.key) != null
+      value(devId, string.key) != null
+    cleanup:
+      db.find(DbAfterMigrationJob).where().idEq(7).delete()
   }
 }

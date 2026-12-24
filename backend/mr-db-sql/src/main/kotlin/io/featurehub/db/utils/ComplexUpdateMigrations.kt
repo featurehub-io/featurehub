@@ -26,9 +26,13 @@ class ComplexUpdateMigrations : ContainerLifecycleListener {
   private val log: Logger = LoggerFactory.getLogger(ComplexUpdateMigrations::class.java)
 
   override fun onStartup(container: Container) {
-    val injector = container.applicationHandler
-      .injectionManager.getInstance(ServiceLocator::class.java)
+    startUp(container.applicationHandler.injectionManager.getInstance(ServiceLocator::class.java))
+  }
 
+  /**
+   * Runs the jobs not yet done, then the work done on every start after a job.
+   */
+  fun startUp(injector: ServiceLocator) {
     val db = injector.getService(Database::class.java)
     runJobs(db) { job -> jobRunner(job.jobName, injector) }
 
@@ -39,7 +43,15 @@ class ComplexUpdateMigrations : ContainerLifecycleListener {
 
     // people whose addresses differ only in their capitals keep them until an admin changes one: say so on every start
     runOnEveryStart(db, "lowercase-emails") { LowerCaseEmails(db).logClashes() }
+
+    // an environment the job couldn't do is left for a later start, and a server from before every feature had a value
+    // in every environment can still leave some out (during a rolling upgrade, or after a rollback)
+    runOnEveryStart(db, "backfill-feature-values") { featureValueBackfill(injector).backfill() }
   }
+
+  // made here unless a server binds its own (one that records each value's organisation, say)
+  private fun featureValueBackfill(injector: ServiceLocator): FeatureValueBackfill =
+    injector.getService(FeatureValueBackfill::class.java) ?: injector.createAndInitialize(FeatureValueBackfill::class.java)
 
   /**
    * Runs [task] in a transaction of its own, if the job named [afterJob] is done: work that job does the first time,
@@ -117,11 +129,7 @@ class ComplexUpdateMigrations : ContainerLifecycleListener {
       "lowercase-emails" -> Runnable {
         LowerCaseEmails(injector.getService(Database::class.java)).lowerCase()
       }
-      // made here unless a server binds its own (one that records each value's organisation, say)
-      "backfill-feature-values" -> Runnable {
-        (injector.getService(FeatureValueBackfill::class.java)
-          ?: injector.createAndInitialize(FeatureValueBackfill::class.java)).backfill()
-      }
+      "backfill-feature-values" -> Runnable { featureValueBackfill(injector).backfill() }
       else -> null
     }
   }

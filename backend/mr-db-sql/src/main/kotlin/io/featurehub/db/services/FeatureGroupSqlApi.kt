@@ -98,12 +98,16 @@ class FeatureGroupSqlApi @Inject constructor(
         .environmentId.eq(env.id).findSingleAttribute() ?: 0) + 10
 
     // we have to create it without the features as we don't know the ID yet
-    val fg = createFeatureGroup(env, person, mappedFeatures, highest, featureGroup)
+    val made = mutableListOf<DbFeatureValue>()
+    val fg = createFeatureGroup(env, person, mappedFeatures, highest, featureGroup, made)
     fg.refresh()
 
     if (mappedFeatures.isNotEmpty() && featureGroup.strategies?.isNotEmpty() == true) {
       // the group didn't exist before, so there is nothing to diff against - every feature is gaining a strategy
       republishFeatureValues(fg.environment, featureGroup.features.map { it.id }, person, emptyMap())
+    } else {
+      // nothing else publishes them, and a value made may start otherwise than Edge served a missing one (locked)
+      made.forEach { cacheSource.publishFeatureChange(it) }
     }
 
     return toFeatureGroup(fg)
@@ -146,12 +150,14 @@ class FeatureGroupSqlApi @Inject constructor(
       return
     }
 
+    // only the group's strategies changed: the value's lock and default value are as they were
+    val noChange = SingleFeatureValueUpdate(hasChanged = false, updated = false, previous = false)
+
     try {
       featureMessagePublisher.publish(
         FeatureMessagingParameter(
-          fv, SingleFeatureValueUpdate(hasChanged = fv.isLocked, updated = fv.isLocked, previous = false),
-          SingleNullableFeatureValueUpdate(fv.defaultValue != null, fv.defaultValue, null),
-          SingleFeatureValueUpdate(hasChanged = false, updated = false, previous = false),
+          fv, noChange,
+          SingleNullableFeatureValueUpdate(false, null, null), noChange,
           MultiFeatureValueUpdate(),
           MultiFeatureValueUpdate(), MultiFeatureValueUpdate(),
           SingleNullableFeatureValueUpdate(true, fv.version, fv.version - 1),
@@ -199,7 +205,8 @@ class FeatureGroupSqlApi @Inject constructor(
     person: DbPerson,
     mappedFeatures: List<DbApplicationFeature>,
     highest: Int,
-    featureGroup: FeatureGroupCreate
+    featureGroup: FeatureGroupCreate,
+    made: MutableList<DbFeatureValue>,
   ): DbFeatureGroup {
     val fg = with(DbFeatureGroup(featureGroup.name, env)) {
       order = highest
@@ -230,19 +237,20 @@ class FeatureGroupSqlApi @Inject constructor(
         save()
       }
 
-      ensureFeatureValueExists(feat, env, person)
+      made.addAll(ensureFeatureValueExists(feat, env, person))
     }
 
     return fg
   }
 
-  // a value is made with a feature, and with an environment, so these only find one missing in data from before that
-  private fun ensureFeatureValueExists(feat: DbApplicationFeature, env: DbEnvironment, person: DbPerson) {
-    ensureFeatureValuesExist(listOf(feat), env, person)
+  // a value is made with a feature, and with an environment, so these only find one missing in data from before that.
+  // They return the values made, which the caller publishes to Edge
+  private fun ensureFeatureValueExists(feat: DbApplicationFeature, env: DbEnvironment, person: DbPerson): List<DbFeatureValue> {
+    return ensureFeatureValuesExist(listOf(feat), env, person)
   }
 
-  private fun ensureFeatureValuesExist(features: List<DbApplicationFeature>, env: DbEnvironment, person: DbPerson) {
-    internalFeatureApi.createMissingFeatureValues(features, env, person).forEach { publishFeatureValueCreatedMessage(it) }
+  private fun ensureFeatureValuesExist(features: List<DbApplicationFeature>, env: DbEnvironment, person: DbPerson): List<DbFeatureValue> {
+    return internalFeatureApi.createMissingFeatureValues(features, env, person).onEach { publishFeatureValueCreatedMessage(it) }
   }
 
   /**
