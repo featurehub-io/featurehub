@@ -51,7 +51,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.m2/repository
-          key: maven-v2-${{ hashFiles('**/pom.xml', '**/tile.xml', '**/.mvn/extensions.xml') }}
+          key: maven-v3-${{ hashFiles('**/pom.xml', '**/tile.xml', '**/.mvn/extensions.xml') }}
           restore-keys: maven-
 
       - name: Install the Maven tiles
