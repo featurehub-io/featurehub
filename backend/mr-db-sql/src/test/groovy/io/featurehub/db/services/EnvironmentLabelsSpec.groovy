@@ -321,19 +321,20 @@ class EnvironmentLabelsSpec extends Base2Spec {
       dbEnv(envId).labels.isEmpty()
   }
 
-  def "removing the portfolio's production label means the next production environment gets a new one"() {
+  def "the portfolio's production label can't be removed, so production environments stay ones"() {
     given:
       def envId = environmentSqlApi.create(new CreateEnvironment().name("production").description("ling")
         .production(true), app.id, superPerson).id
+      commit()
       def builtIn = dbPortfolio(portfolio.id).productionLabel
     when:
-      delete(builtIn.id, builtIn.version)
-      def next = environmentSqlApi.create(new CreateEnvironment().name("live").description("orm")
-        .production(true), app.id, superPerson)
-    then:
-      !dbEnv(envId).productionEnvironment
-      dbPortfolio(portfolio.id).productionLabel.id != builtIn.id
-      next.production
+      labelApi.delete(portfolio.id, builtIn.id, builtIn.version, superPerson)
+    then: "it is refused, and the label and its environment are as they were"
+      thrown(EnvironmentLabelApi.ProductionLabelCantBeRemovedException)
+      commit()
+      dbPortfolio(portfolio.id).productionLabel.id == builtIn.id
+      dbEnv(envId).productionEnvironment
+      dbEnv(envId).labels*.id == [builtIn.id]
   }
 
   def "the portfolio's production label can't stop being shown as production, so production environments stay ones"() {
@@ -533,19 +534,20 @@ class EnvironmentLabelsSpec extends Base2Spec {
       dbEnv(failing).labels.isEmpty()
   }
 
-  def "once the job is done, later starts label a production environment with no label, but don't remake a removed production label"() {
+  def "once the job is done, later starts label a production environment with no label, and leave one that is no longer one"() {
     given: "the job is done"
       def job = new DbAfterMigrationJob()
       job.id = 8
       job.jobName = "environment-production-labels"
       job.completed = true
       db.save(job)
-    and: "a portfolio whose production label was removed, and one with an environment left marked production with no label"
-      environmentSqlApi.create(new CreateEnvironment().name("production").description("ling")
-        .production(true), app.id, superPerson)
+    and: "a portfolio whose environment was made a production one and then not one, and one with an environment left marked production with no label"
+      def notProd = environmentSqlApi.create(new CreateEnvironment().name("production").description("ling")
+        .production(true), app.id, superPerson).id
       commit()
-      def removed = dbPortfolio(portfolio.id).productionLabel
-      delete(removed.id, removed.version)
+      environmentSqlApi.updateEnvironment(notProd, new UpdateEnvironment().production(false)
+        .version(dbEnv(notProd).version), Opts.empty(), superPerson)
+      commit()
       def other = newPortfolio("Sirilak")
       def unlabelled = productionWithNoLabel("live", newApp(other, "keep silent"))
       def server = Stub(ServiceLocator) {
@@ -556,7 +558,8 @@ class EnvironmentLabelsSpec extends Base2Spec {
       new ComplexUpdateMigrations().startUp(server)
     then:
       dbEnv(unlabelled).labels*.id == [dbPortfolio(other.id).productionLabel.id]
-      dbPortfolio(portfolio.id).productionLabel == null
+      !dbEnv(notProd).productionEnvironment
+      dbEnv(notProd).labels.isEmpty()
     cleanup:
       db.find(DbAfterMigrationJob).where().idEq(8).delete()
   }

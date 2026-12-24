@@ -143,7 +143,7 @@ paths:
         409:
           description: "The label has changed since this version, or the portfolio already has a label with this name"
     delete:
-      description: "Removes a label, and takes it off every environment that has it. Its history stays. Only portfolio admins and superusers may."
+      description: "Removes a label, and takes it off every environment that has it. Its history stays. The portfolio's production label (builtInProduction) is kept for compatibility and can't be removed. Only portfolio admins and superusers may."
       tags:
         - EnvironmentLabelService
       security:
@@ -161,6 +161,8 @@ paths:
       responses:
         204:
           description: "Removed"
+        400:
+          description: "This is the portfolio's production label, which can't be removed"
         401:
           description: "Not signed in"
         403:
@@ -289,7 +291,7 @@ components:
           description: "An environment with this label is shown as a production environment"
         builtInProduction:
           type: boolean
-          description: "This is the portfolio's production label, which an environment created or set as a production one gets. It is always shown as production."
+          description: "This is the portfolio's production label, which an environment created or set as a production one gets. It is kept for compatibility: it is always shown as production and can't be removed."
         mcpWrites:
           $ref: "#/components/schemas/EnvironmentLabelMcpWrites"
         version:

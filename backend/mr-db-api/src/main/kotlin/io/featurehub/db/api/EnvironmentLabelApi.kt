@@ -22,6 +22,11 @@ interface EnvironmentLabelApi {
    * being shown as production: an environment set as a production one would then silently not be one
    */
   class ProductionLabelMustBeShownAsProductionException : RuntimeException()
+  /**
+   * the portfolio's production label was to be removed: it is kept for compatibility, as the label an environment
+   * created or set as a production one gets, so it stays. A portfolio that doesn't want it simply doesn't use it.
+   */
+  class ProductionLabelCantBeRemovedException : RuntimeException()
 
   fun list(portfolioId: UUID, includeEnvironments: Boolean): List<EnvironmentLabel>?
 
@@ -34,7 +39,7 @@ interface EnvironmentLabelApi {
     ProductionLabelMustBeShownAsProductionException::class)
   fun update(portfolioId: UUID, labelId: UUID, label: UpdateEnvironmentLabel, updatedBy: Person): EnvironmentLabel
 
-  @Throws(LabelNotFoundException::class, OptimisticLockingException::class)
+  @Throws(LabelNotFoundException::class, OptimisticLockingException::class, ProductionLabelCantBeRemovedException::class)
   fun delete(portfolioId: UUID, labelId: UUID, version: Long, deletedBy: Person)
 
   fun history(portfolioId: UUID, labelId: UUID, max: Int?, page: Int?): EnvironmentLabelHistoryResult

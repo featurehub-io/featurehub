@@ -146,6 +146,10 @@ class EnvironmentLabelSqlApi @Inject constructor(private val conversions: Conver
       throw OptimisticLockingException()
     }
 
+    if (dbLabel.portfolio.productionLabel?.id == labelId) {
+      throw EnvironmentLabelApi.ProductionLabelCantBeRemovedException()
+    }
+
     val person = conversions.byPerson(deletedBy)
 
     dbLabel.environments.toList().forEach { env ->
@@ -155,12 +159,6 @@ class EnvironmentLabelSqlApi @Inject constructor(private val conversions: Conver
       }
       env.markAsDirty()
       env.save()
-    }
-
-    val portfolio = dbLabel.portfolio
-    if (portfolio.productionLabel?.id == labelId) {
-      portfolio.productionLabel = null
-      portfolio.save()
     }
 
     EnvironmentLabels.recordChange(dbLabel, DbEnvironmentLabelHistory.ChangeType.DELETED, person)

@@ -129,6 +129,16 @@ class EnvironmentLabelResourceSpec extends Specification {
       thrown(BadRequestException)
   }
 
+  def "removing the portfolio's production label is a bad request"() {
+    given:
+      role(true, false, false)
+      labelApi.delete(*_) >> { throw new EnvironmentLabelApi.ProductionLabelCantBeRemovedException() }
+    when:
+      resource.deleteEnvironmentLabel(portfolioId, labelId, 1L, sc)
+    then:
+      thrown(BadRequestException)
+  }
+
   def "someone with no access to the portfolio can't list its labels"() {
     given:
       role(false, false, false)

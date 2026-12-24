@@ -12,8 +12,8 @@ an environment's labels, changes no value that exists. Every change to a label i
 A label can also record what an AI assistant (MCP) may change in its environments (allow, confirm or deny); this is
 stored only for now, and MCP doesn't use it yet. A label can also be "shown as production": an environment with one is a production environment in the API. Each
 portfolio has a built-in `production` label (new values start locked, not retired), which an environment created or
-updated with `production` set gets, and which is always shown as production (remove it if it isn't wanted; the next
-environment set as a production one gets a new one). On upgrade, every portfolio with applications gets this label,
+updated with `production` set gets. It is kept for compatibility, so it is always shown as production and can't be
+removed: a portfolio that doesn't want it simply doesn't give it to any environment. On upgrade, every portfolio with applications gets this label,
 and its production environments are given it, so the API's `production` field doesn't change for any environment. A
 production environment still without it (one that couldn't be done, or one a server of an older version marked
 during an upgrade) is given it on a later start.

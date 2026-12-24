@@ -112,7 +112,8 @@ class EnvironmentLabelResource @Inject constructor(
     } catch (e: OptimisticLockingException) {
       throw WebApplicationException(Response.Status.CONFLICT)
     } catch (e: EnvironmentLabelApi.ProductionLabelMustBeShownAsProductionException) {
-      throw BadRequestException("The portfolio's production label is always shown as production: remove it instead")
+      throw BadRequestException("The portfolio's production label is always shown as production: an environment " +
+        "that isn't a production one simply doesn't have it")
     }
   }
 
@@ -125,6 +126,9 @@ class EnvironmentLabelResource @Inject constructor(
       throw NotFoundException()
     } catch (e: OptimisticLockingException) {
       throw WebApplicationException(Response.Status.CONFLICT)
+    } catch (e: EnvironmentLabelApi.ProductionLabelCantBeRemovedException) {
+      throw BadRequestException("The portfolio's production label is kept for compatibility and can't be removed: " +
+        "an environment that isn't a production one simply doesn't have it")
     }
   }
 
