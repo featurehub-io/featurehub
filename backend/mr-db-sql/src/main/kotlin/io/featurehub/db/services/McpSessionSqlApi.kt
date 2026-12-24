@@ -240,8 +240,8 @@ open class McpSessionSqlApi @Inject constructor(
     val accessToken = AccessTokenFormat.generate(AccessTokenKind.MCP)
     val refreshToken = AccessTokenFormat.generate(AccessTokenKind.MCP_REFRESH)
 
-    val db = insertLocked(session.personId, session.organisationId) { person, orgEpoch, now ->
-      sessionOf(session, person, orgEpoch, now, scope, accessToken, refreshToken, policy)
+    val db = insertLocked(session.personId, session.organisationId) { person, orgEpoch, now, maxSessionTtl ->
+      sessionOf(session, person, orgEpoch, now, scope, accessToken, refreshToken, policy, maxSessionTtl)
     }
 
     log.info("mcp: {} connected {} ({}), scope {}", session.personId, db.clientName,
@@ -269,11 +269,13 @@ open class McpSessionSqlApi @Inject constructor(
    * Inserts the session made by [make] with the person's row locked, then the organisation's (the order a token's
    * create takes them in). A password reset or archive holds the person's lock while it ends their sessions, so a
    * session made from a login before the reset either is ended by it or is refused here. The epochs are read under the
-   * same locks, so a revocation by epoch either sees this session or this session has the new epoch.
+   * same locks, so a revocation by epoch either sees this session or this session has the new epoch. So is the maximum
+   * session length, from what is stored rather than the policy cache: a lower one either was applied before this
+   * session was made, or is applied to it afterwards ([applyMaxSessionTtl] takes the organisation's lock as well).
    */
   @Transactional
   protected open fun insertLocked(
-    personId: UUID, organisationId: UUID, make: (DbPerson, Long, Instant) -> DbMcpSession
+    personId: UUID, organisationId: UUID, make: (DbPerson, Long, Instant, Duration) -> DbMcpSession
   ): DbMcpSession {
     val person = QDbPerson().id.eq(personId).whenArchived.isNull.personType.eq(PersonType.PERSON).forUpdate().findOne()
       ?: throw McpSessionApi.NoAccessException("this person can no longer use FeatureHub")
@@ -284,16 +286,23 @@ open class McpSessionSqlApi @Inject constructor(
       .findSingleAttribute<Long>() ?: 0L
 
     // the time once both locks are held, as waiting for either may have taken a while
-    val session = make(person, orgEpoch, clock.instant())
+    val session = make(person, orgEpoch, clock.instant(), storedMaxSessionTtl(organisationId))
     session.insert()
     return session
   }
 
+  /** the organisation's maximum session length as stored now, not as cached */
+  private fun storedMaxSessionTtl(organisationId: UUID): Duration =
+    McpConfig.policyFrom(
+      QDbSystemConfig().id.orgId.eq(organisationId).id.key.eq(McpConfig.cfg_max_session_ttl).findList()
+        .associate { it.id.key to it.value }
+    ).maxSessionTtl
+
   private fun sessionOf(
     session: NewMcpSession, person: DbPerson, orgEpoch: Long, now: Instant, scope: String,
-    accessToken: String, refreshToken: String, policy: McpPolicy
+    accessToken: String, refreshToken: String, policy: McpPolicy, maxSessionTtl: Duration
   ): DbMcpSession {
-    val hardExpiry = now.plus(policy.maxSessionTtl)
+    val hardExpiry = now.plus(maxSessionTtl)
     val accessExpiry = earliest(now.plus(policy.accessTokenTtl), hardExpiry)
 
     return DbMcpSession().apply {
@@ -331,11 +340,7 @@ open class McpSessionSqlApi @Inject constructor(
 
   override fun check(accessToken: String, ipAddress: String?): McpSessionCheck = check(accessToken, ipAddress, null)
 
-  /**
-   * As check, for a server that only accepts sessions of `organisationId`: another organisation's session is unknown,
-   * and its use isn't recorded.
-   */
-  protected fun check(accessToken: String, ipAddress: String?, organisationId: UUID?): McpSessionCheck {
+  override fun check(accessToken: String, ipAddress: String?, organisationId: UUID?): McpSessionCheck {
     if (!AccessTokenFormat.isWellFormed(accessToken, AccessTokenKind.MCP)) return McpSessionCheck.Unknown
 
     val now = clock.instant()
@@ -520,7 +525,11 @@ open class McpSessionSqlApi @Inject constructor(
   override fun revokeAllFor(personId: UUID, revokedBy: UUID?, reason: McpEndReason): Int =
     endSessions(QDbMcpSession().person.id.eq(personId), revokedBy, reason, clock.instant())
 
+  @Transactional
   override fun applyMaxSessionTtl(organisationId: UUID, maxSessionTtl: Duration): Int {
+    // the organisation's lock, as a session being made holds it while it reads the limit: that session is either made
+    // under the new limit, or committed before this looks for sessions to bring down
+    QDbOrganization().id.eq(organisationId).forUpdate().findOne()
     val now = clock.instant()
 
     // past the new limit: ended, so raising the limit again never brings them back
@@ -584,6 +593,9 @@ open class McpSessionSqlApi @Inject constructor(
 
   @Transactional
   protected open fun replace(organisationId: UUID, wanted: Map<UUID, String>, changedBy: UUID) {
+    // the organisation first, held to the end: two replacements at once would otherwise both find what was there
+    // before either, and leave the groups of both
+    QDbOrganization().id.eq(organisationId).forUpdate().findOne()
     val existing = QDbMcpAccessGroup().organization.id.eq(organisationId).findList()
 
     existing.filter { it.group.id !in wanted }.forEach { it.delete() }

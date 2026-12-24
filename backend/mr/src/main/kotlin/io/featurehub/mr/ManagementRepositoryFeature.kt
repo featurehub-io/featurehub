@@ -66,6 +66,7 @@ class ManagementRepositoryFeature : Feature {
       McpResource::class.java,
       McpDiscoveryResource::class.java,
       McpChallengeFilter::class.java,
+      NotificationServiceDelegator::class.java,
       CorsFilter::class.java,
       CacheControlFilter::class.java,
       AdminUiLevelFilter::class.java,
@@ -120,6 +121,7 @@ class ManagementRepositoryFeature : Feature {
         )
         bind(McpSessionResource::class.java).to(McpSessionServiceDelegate::class.java).`in`(Singleton::class.java)
         bind(FeatureHubMcpTools::class.java).to(FeatureHubMcpTools::class.java).`in`(Singleton::class.java)
+        bind(NotificationResource::class.java).to(NotificationServiceDelegate::class.java).`in`(Singleton::class.java)
         bind(ApplicationResource::class.java).to(ApplicationServiceDelegate::class.java).`in`(
           Singleton::class.java
         )

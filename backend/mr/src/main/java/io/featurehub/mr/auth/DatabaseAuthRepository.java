@@ -14,6 +14,8 @@ import org.apache.commons.lang3.RandomStringUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.UUID;
+
 import java.time.Instant;
 
 public class DatabaseAuthRepository implements AuthenticationRepository {
@@ -32,6 +34,12 @@ public class DatabaseAuthRepository implements AuthenticationRepository {
   @Override
   public @NotNull McpSessionCheck checkMcpSession(@NotNull String token, @Nullable String ipAddress) {
     return mcpSessionApi.check(token, ipAddress);
+  }
+
+  @Override
+  public @NotNull McpSessionCheck checkMcpSession(@NotNull String token, @Nullable String ipAddress,
+                                                 @Nullable UUID organisationId) {
+    return mcpSessionApi.check(token, ipAddress, organisationId);
   }
 
   @Override

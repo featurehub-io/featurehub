@@ -376,7 +376,8 @@ class TokenAuthenticator @Inject constructor(
       return TokenDecision.Rejected(tooManyRequests(wait, "this connection's token has made too many requests"))
     }
 
-    return when (val check = authRepository.checkMcpSession(token, ipAddress)) {
+    // the organisation goes with it, so a session of another one is turned away before its use is recorded
+    return when (val check = authRepository.checkMcpSession(token, ipAddress, organisationId)) {
       is McpSessionCheck.Unknown -> TokenDecision.Rejected(unauthorized())
       // every refusal is a 401: the client starts a new login, and the person is told why there
       is McpSessionCheck.Refused -> TokenDecision.Rejected(unauthorized(check.message))

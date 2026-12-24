@@ -1,0 +1,161 @@
+openapi: 3.0.1
+info:
+  title: ManagementResourceApi
+  description: "Notifications: things the admin app shows to the people who need to act on them, such as a token about
+    to expire."
+paths:
+  /mr-api/notifications:
+    get:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - NotificationService
+      description: "The caller's open notifications: their own, and those addressed to a role they hold (superadmin, or
+        admin of a portfolio). Dismissed ones are left out. Newest first."
+      operationId: listNotifications
+      responses:
+        200:
+          description: "The caller's open notifications"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Notification"
+        401:
+          description: "no permission"
+  /mr-api/notifications/count:
+    get:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - NotificationService
+      description: "How many of the caller's open notifications they haven't read, for a badge."
+      operationId: countNotifications
+      responses:
+        200:
+          description: "The unread count"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationCount"
+        401:
+          description: "no permission"
+  /mr-api/notifications/{notificationId}/read:
+    parameters:
+      - name: notificationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - NotificationService
+      description: "Mark one of the caller's notifications as read, for the caller only."
+      operationId: markNotificationRead
+      x-java-annotations: "@io.featurehub.mr.api.ReadScope"
+      responses:
+        204:
+          description: "Marked as read"
+        401:
+          description: "no permission"
+        404:
+          description: "No such open notification for the caller"
+  /mr-api/notifications/{notificationId}/dismiss:
+    parameters:
+      - name: notificationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - NotificationService
+      description: "Dismiss one of the caller's notifications, for the caller only: others it is addressed to still see
+        it."
+      operationId: dismissNotification
+      x-java-annotations: "@io.featurehub.mr.api.ReadScope"
+      responses:
+        204:
+          description: "Dismissed"
+        401:
+          description: "no permission"
+        404:
+          description: "No such open notification for the caller"
+components:
+  schemas:
+    NotificationAudience:
+      type: string
+      description: "Who a notification is addressed to"
+      enum:
+        - PERSON
+        - PORTFOLIO_ADMIN
+        - SUPERADMIN
+    NotificationSeverity:
+      type: string
+      enum:
+        - INFO
+        - WARNING
+    Notification:
+      type: object
+      required:
+        - id
+        - code
+        - severity
+        - audience
+        - subjectType
+        - subjectId
+        - params
+        - whenCreated
+        - read
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          description: "What happened, such as token.expiring or token.expired. The admin app turns it, with params,
+            into a message in the reader's language."
+        severity:
+          $ref: "#/components/schemas/NotificationSeverity"
+        audience:
+          $ref: "#/components/schemas/NotificationAudience"
+        portfolioId:
+          type: string
+          format: uuid
+          nullable: true
+          description: "The portfolio, when the audience is PORTFOLIO_ADMIN"
+        subjectType:
+          type: string
+          description: "What the notification is about, such as PAT"
+        subjectId:
+          type: string
+          format: uuid
+        params:
+          type: object
+          description: "The values the message needs. For a token: tokenName, tokenHint, expiresAt, ownerId, ownerName
+            and ownerType (PERSON or SERVICEACCOUNT). A token.expiring notification also has thresholdDays, how many days
+            before the token expires it was due (30 or 7). A SUPERADMIN or PORTFOLIO_ADMIN notification about an admin
+            service account's token also has accountPortfolioId, the portfolio the account is in, when all of its groups
+            are in that one portfolio. Values are always strings."
+          additionalProperties:
+            type: string
+        whenCreated:
+          type: string
+          format: date-time
+        read:
+          type: boolean
+          description: "Whether the caller has read it"
+    NotificationCount:
+      type: object
+      required:
+        - unread
+      properties:
+        unread:
+          type: integer
