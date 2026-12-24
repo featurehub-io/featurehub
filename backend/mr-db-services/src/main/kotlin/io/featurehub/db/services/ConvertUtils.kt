@@ -181,7 +181,9 @@ open class ConvertUtils @Inject constructor(
       .applicationId(env.parentApplication.id)
 
     val productionLabelId = if (env.labels.isEmpty()) null else env.parentApplication.portfolio.productionLabel?.id
-    environment.labels(env.labels.sortedBy { it.name.lowercase() }.map { toEnvironmentLabel(it, productionLabelId) })
+    // without who last changed each, as anyone who can see the environment gets these
+    environment.labels(env.labels.sortedBy { it.name.lowercase() }
+      .map { toEnvironmentLabel(it, productionLabelId).whoUpdated(null) })
 
     if (opts!!.contains(FillOpts.Details)) {
       environment.environmentInfo(env.userEnvironmentInfo)

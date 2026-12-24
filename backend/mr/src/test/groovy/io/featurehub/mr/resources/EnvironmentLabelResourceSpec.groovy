@@ -7,6 +7,7 @@ import io.featurehub.mr.auth.AuthManagerService
 import io.featurehub.mr.model.CreateEnvironmentLabel
 import io.featurehub.mr.model.EnvironmentLabel
 import io.featurehub.mr.model.EnvironmentLabelHistoryResult
+import io.featurehub.mr.model.OptionalAnemicPerson
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.PersonId
 import io.featurehub.mr.model.UpdateEnvironmentLabel
@@ -118,6 +119,25 @@ class EnvironmentLabelResourceSpec extends Specification {
       who                | superuser | portfolioAdmin
       "superuser"        | true      | false
       "portfolio admin"  | false     | true
+  }
+
+  def "who last changed a label is shown to an admin, as its history is, but not to a reader (#who)"() {
+    given:
+      role(false, admin, true)
+      def orm = new OptionalAnemicPerson().id(UUID.randomUUID()).name("Orm Kornaphat").email("orm@omu.example")
+      labelApi.list(portfolioId, false) >> [new EnvironmentLabel().name("isaan").whoUpdated(orm)]
+      labelApi.get(portfolioId, labelId, false) >> new EnvironmentLabel().name("isaan").whoUpdated(orm)
+    when:
+      def listed = resource.listEnvironmentLabels(portfolioId, new EnvironmentLabelServiceDelegate.ListEnvironmentLabelsHolder(), sc)
+      def read = resource.getEnvironmentLabel(portfolioId, labelId, new EnvironmentLabelServiceDelegate.GetEnvironmentLabelHolder(), sc)
+    then:
+      listed.labels*.name == ["isaan"]
+      [listed.labels[0].whoUpdated, read.whoUpdated]*.email == (admin ? ["orm@omu.example"] * 2 : [null, null])
+      (read.whoUpdated != null) == admin
+    where:
+      who      | admin
+      "admin"  | true
+      "reader" | false
   }
 
   def "turning off shown as production on the portfolio's production label is a bad request"() {

@@ -42,8 +42,13 @@ object EnvironmentLabels {
   fun productionLabel(portfolio: DbPortfolio, who: DbPerson?, except: UUID? = null): DbEnvironmentLabel {
     portfolio.productionLabel?.let { return it }
 
+    // the one locked is saved, not the caller's, which someone else may have saved since it was read
+    val locked = QDbPortfolio().id.eq(portfolio.id).forUpdate().findOne() ?: portfolio
     // another may have made it while this waited
-    QDbPortfolio().id.eq(portfolio.id).forUpdate().findOne()?.productionLabel?.let { return it }
+    locked.productionLabel?.let {
+      portfolio.refresh()
+      return it
+    }
 
     val existing = QDbEnvironmentLabel().portfolio.id.eq(portfolio.id).name.ieq(PRODUCTION_LABEL_NAME).forUpdate()
       .findOne()
@@ -64,7 +69,7 @@ object EnvironmentLabels {
       }
       existing
     } else {
-      DbEnvironmentLabel(portfolio, PRODUCTION_LABEL_NAME, who).apply {
+      DbEnvironmentLabel(locked, PRODUCTION_LABEL_NAME, who).apply {
         lockDefault = true
         retireDefault = false
         isLegacyProduction = true
@@ -74,8 +79,10 @@ object EnvironmentLabels {
       }
     }
 
-    portfolio.productionLabel = label
-    portfolio.save()
+    locked.productionLabel = label
+    locked.save()
+    // the caller's says so too, and isn't left with changes or an older version
+    portfolio.refresh()
 
     return label
   }

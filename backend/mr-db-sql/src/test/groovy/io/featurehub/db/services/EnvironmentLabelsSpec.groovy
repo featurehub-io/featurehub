@@ -287,10 +287,37 @@ class EnvironmentLabelsSpec extends Base2Spec {
           mcpWrites == null
       }
       first.production && second.production
+      first.labels[0].builtInProduction && second.labels[0].builtInProduction
       first.labels*.id == [labels[0].id]
       second.labels*.id == [labels[0].id]
       dbPortfolio(portfolio.id).productionLabel.id == labels[0].id
       labelApi.history(portfolio.id, labels[0].id, null, null).items*.whoChanged*.id == [superPerson.id.id]
+  }
+
+  def "a portfolio saved by someone else since it was read is still given its production label, and keeps their change"() {
+    given:
+      def read = db.find(DbPortfolio, portfolio.id)
+      read.refresh()
+      db.sqlUpdate("update fh_portfolio set description = :d, version = version + 1 where id = :id")
+        .setParameter("d", "kwong pastry").setParameter("id", portfolio.id).execute()
+      commit()
+    when:
+      def made = EnvironmentLabels.INSTANCE.productionLabel(read, dbSuperPerson, null)
+      commit()
+    then:
+      with(dbPortfolio(portfolio.id)) { productionLabel.id == made.id && description == "kwong pastry" }
+    and: "the one read knows of it"
+      read.productionLabel.id == made.id
+      read.description == "kwong pastry"
+  }
+
+  def "an environment's labels don't say who last changed them, as anyone who can see the environment can read them"() {
+    given:
+      def eu = label("eu", null, null)
+      def envId = environment("tofu", [eu])
+    expect:
+      environmentSqlApi.get(envId, Opts.opts(FillOpts.Details), superPerson).labels*.whoUpdated == [null]
+      labelApi.get(portfolio.id, eu.id, false).whoUpdated.id == superPerson.id.id
   }
 
   def "setting production on an update adds the production label, unsetting it takes off every label shown as production, and labels sent win"() {
@@ -356,6 +383,35 @@ class EnvironmentLabelsSpec extends Base2Spec {
     then:
       !dbEnv(envId).productionEnvironment
       dbEnv(envId).labels.isEmpty()
+  }
+
+  def "removing a label gives a new version only to the environments it was making production ones"() {
+    given:
+      def prodEu = label("prod-eu", null, null, true)
+      def live = label("live", null, null, true)
+      def info = label("uni", null, null)
+      def onlyThis = environment("juad", [prodEu, info])
+      def anotherToo = environment("chago", [prodEu, live])
+      def before = [onlyThis, anotherToo].collectEntries { [it, dbEnv(it).version] }
+    when: "one that is there for information only is removed"
+      delete(info.id, info.version)
+    then: "an edit of its environment by someone who read it before is not a conflict"
+      dbEnv(onlyThis).version == before[onlyThis]
+      dbEnv(onlyThis).labels*.id == [prodEu.id]
+      environmentSqlApi.updateEnvironment(onlyThis, new UpdateEnvironment().description("sirilak").version(before[onlyThis]),
+        Opts.empty(), orm)
+      dbEnv(onlyThis).description == "sirilak"
+    when: "one shown as production is removed"
+      commit()
+      def edited = dbEnv(onlyThis).version
+      delete(prodEu.id, prodEu.version)
+    then: "only the one that is no longer a production one is changed"
+      dbEnv(onlyThis).version > edited
+      !dbEnv(onlyThis).productionEnvironment
+      dbEnv(onlyThis).labels.isEmpty()
+      dbEnv(anotherToo).version == before[anotherToo]
+      dbEnv(anotherToo).productionEnvironment
+      dbEnv(anotherToo).labels*.id == [live.id]
   }
 
   def "an environment given a label while it is being made shown as production waits for it, and is a production one"() {
@@ -668,6 +724,34 @@ class EnvironmentLabelsSpec extends Base2Spec {
         new FeatureValue().key(key).locked(false).retired(false).valueString("abu chicken"), everything)
     then: "it is taken as a change to the value the feature started with"
       with(value(envId, key)) { defaultValue == "abu chicken" && !locked && !retired }
+  }
+
+  def "once a label says something else of new values, a first value sent with no version is a conflict, and with its version is taken"() {
+    given: "a string that started locked, as its environment's label said"
+      def label = label("isaan", true, null)
+      def envId = environment("khon kaen " + ranName(), [label])
+      def key = key("LINGORM")
+      createFeature(key, FeatureValueType.STRING)
+      commit()
+      def features = new FeatureSqlApi(convertUtils, new RolloutStrategyValidationUtils(), Mock(CacheSourceFeatureGroupApi),
+        new UpdateFeatureApiImpl(convertUtils, Mock(CacheSource), featureMessagingPublisher))
+      def everything = new PersonFeaturePermission.Builder().person(superPerson)
+        .roles(RoleType.values().toList().toSet()).appRoles(ApplicationRoleType.values().toList().toSet()).build()
+    and: "the label then says new values start unlocked, which leaves it locked: it could now be a lock someone set"
+      update(label, new UpdateEnvironmentLabel().name("isaan").lockDefault(false).version(label.version))
+    when:
+      features.createFeatureValueForEnvironment(envId, key,
+        new FeatureValue().key(key).locked(false).valueString("abu chicken"), everything)
+    then:
+      thrown(OptimisticLockingException)
+    when: "the client reads the value, and sends its version"
+      commit()
+      def read = features.getFeatureValueForEnvironment(envId, key, Opts.empty())
+      features.createFeatureValueForEnvironment(envId, key,
+        new FeatureValue().key(key).version(read.version).id(read.id).locked(false).valueString("abu chicken"), everything)
+    then:
+      read.locked
+      with(value(envId, key)) { defaultValue == "abu chicken" && !locked }
   }
 
   def "a new environment's values for the features already there start as its labels say"() {

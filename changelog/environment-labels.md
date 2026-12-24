@@ -23,3 +23,7 @@ admins and superusers may list a label's environments (`includeEnvironments`). E
 now return their `labels`, and creating or updating an environment can set them with `labels` (a list of label ids),
 which takes the place of `production` when both are sent. The older update that takes a whole environment ignores
 the `labels` it is sent back, so `production` works there as before.
+
+A request that sets a feature's first value with no version is refused as a conflict (409) if the environment's labels
+now say something else of new values than when the value was made: read the value and send its version. Who last
+changed a label is only shown to portfolio admins and superusers.

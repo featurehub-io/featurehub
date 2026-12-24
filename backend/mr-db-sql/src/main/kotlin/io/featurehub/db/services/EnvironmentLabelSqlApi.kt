@@ -176,7 +176,9 @@ class EnvironmentLabelSqlApi @Inject constructor(private val conversions: Conver
       if (dbLabel.isLegacyProduction && EnvironmentLabels.refreshProduction(env, dbLabel, removed = true)) {
         env.whoUpdated = person
       }
-      env.markAsDirty()
+      // this only makes a new version if the production flag changed: otherwise it just takes off the label, and an edit
+      // by someone who read the environment before isn't a conflict. A save that changes its labels waits for this one's
+      // lock on the label (see [EnvironmentLabels.lockLabels]), so the two can't leave the flag wrong
       saveEnvironment(env)
     }
 

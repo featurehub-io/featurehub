@@ -301,6 +301,8 @@ components:
           type: string
           format: date-time
           nullable: true
+        # who last changed the label. Only given to portfolio admins and superusers, when labels are listed, read or
+        # changed: it is left out for others, and of the labels of an Environment
         whoUpdated:
           $ref: "#/components/schemas/OptionalAnemicPerson"
         environments:

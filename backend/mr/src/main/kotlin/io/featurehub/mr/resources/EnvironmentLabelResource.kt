@@ -42,15 +42,24 @@ class EnvironmentLabelResource @Inject constructor(
   /**
    * Anyone with access to an application in the portfolio may read its labels, but which environments have them only
    * a portfolio admin or superuser may: they are the portfolio's every application and environment, which others may
-   * not be able to see.
+   * not be able to see. Who last changed a label is likewise only theirs to see, as its history is.
+   *
+   * @return whether they are a portfolio admin or superuser
    */
-  private fun requireReader(portfolioId: UUID, includeEnvironments: Boolean, securityContext: SecurityContext?) {
-    if (includeEnvironments) {
-      requirePortfolioAdmin(portfolioId, securityContext)
-    } else {
-      portfolioFeaturePermissionUtils.requireFeatureReadAccessInPortfolio(portfolioId, authManager.from(securityContext))
+  private fun requireReader(portfolioId: UUID, includeEnvironments: Boolean, securityContext: SecurityContext?): Boolean {
+    val person = authManager.from(securityContext)
+    if (authManager.isOrgAdmin(person) || authManager.isPortfolioAdmin(portfolioId, person)) {
+      return true
     }
+    if (includeEnvironments) {
+      throw ForbiddenException()
+    }
+    portfolioFeaturePermissionUtils.requireFeatureReadAccessInPortfolio(portfolioId, person)
+    return false
   }
+
+  private fun forReader(label: EnvironmentLabel, admin: Boolean): EnvironmentLabel =
+    if (admin) label else label.whoUpdated(null)
 
   private fun validName(name: String?) {
     if (name.isNullOrBlank() || name.trim().length > 60) {
@@ -63,9 +72,10 @@ class EnvironmentLabelResource @Inject constructor(
     holder: EnvironmentLabelServiceDelegate.ListEnvironmentLabelsHolder,
     securityContext: SecurityContext
   ): EnvironmentLabelList {
-    requireReader(id, holder.includeEnvironments == true, securityContext)
+    val admin = requireReader(id, holder.includeEnvironments == true, securityContext)
     return EnvironmentLabelList().labels(
-      environmentLabelApi.list(id, holder.includeEnvironments == true) ?: throw NotFoundException()
+      (environmentLabelApi.list(id, holder.includeEnvironments == true) ?: throw NotFoundException())
+        .map { forReader(it, admin) }
     )
   }
 
@@ -75,8 +85,9 @@ class EnvironmentLabelResource @Inject constructor(
     holder: EnvironmentLabelServiceDelegate.GetEnvironmentLabelHolder,
     securityContext: SecurityContext
   ): EnvironmentLabel {
-    requireReader(id, holder.includeEnvironments == true, securityContext)
-    return environmentLabelApi.get(id, labelId, holder.includeEnvironments == true) ?: throw NotFoundException()
+    val admin = requireReader(id, holder.includeEnvironments == true, securityContext)
+    return forReader(
+      environmentLabelApi.get(id, labelId, holder.includeEnvironments == true) ?: throw NotFoundException(), admin)
   }
 
   override fun createEnvironmentLabel(
