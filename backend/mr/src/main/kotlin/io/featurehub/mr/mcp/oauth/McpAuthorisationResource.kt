@@ -339,11 +339,11 @@ class McpAuthorisationResource @Inject constructor(
 
   private fun refresh(refreshToken: String?, clientId: String?): Response {
     if (refreshToken.isNullOrBlank()) return oauthError("invalid_request", "refresh_token is required")
-    // a refresh token is only good for the client it was issued to, when the client says who it is
-    if (!clientId.isNullOrBlank()) {
-      sessions.refreshClient(refreshToken)?.let { issuedTo ->
-        if (issuedTo != clientId) return oauthError("invalid_grant", "this refresh token was issued to another client")
-      }
+    // a refresh token is only good for the client it was issued to, and a public client must say who it is (OAuth 2.1
+    // 4.3.1), or leaving client_id out would skip the check
+    if (clientId.isNullOrBlank()) return oauthError("invalid_request", "client_id is required")
+    sessions.refreshClient(refreshToken)?.let { issuedTo ->
+      if (issuedTo != clientId) return oauthError("invalid_grant", "this refresh token was issued to another client")
     }
     return when (val result = sessions.refresh(refreshToken)) {
       is McpRefreshResult.Refreshed -> result.tokens.let {

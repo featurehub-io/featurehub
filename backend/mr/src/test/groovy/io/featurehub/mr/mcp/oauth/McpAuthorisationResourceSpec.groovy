@@ -731,6 +731,17 @@ class McpAuthorisationResourceSpec extends Specification {
       McpRefreshResult.AlreadyRefreshed.INSTANCE                                                              || 400    | 'error'        | 'invalid_grant'
   }
 
+  def "a refresh that doesn't say which client it is for is refused, and not rotated"() {
+    when: "a public client must send its client_id (OAuth 2.1 4.3.1), so the token is bound to it"
+      def response = resource.token('refresh_token', null, null, clientId, null, 'fhmr_kwong', null, uri(), browser())
+    then:
+      0 * sessions.refresh(_)
+      response.status == 400
+      tokenJson(response).error == 'invalid_request'
+    where:
+      clientId << [null, '']
+  }
+
   def "a refresh token is refused for a client it wasn't issued to, and not rotated"() {
     given:
       sessions.refreshClient('fhmr_old') >> client.clientId
