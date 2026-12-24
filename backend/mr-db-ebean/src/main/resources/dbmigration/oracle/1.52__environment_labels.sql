@@ -12,12 +12,14 @@ create table fh_env_label (
   description                   varchar2(300),
   lock_default                  number(1),
   retire_default                number(1),
+  mcp_writes                    varchar2(7),
   legacy_prod                   number(1) default 0 not null,
   fk_who_created                varchar2(40),
   fk_who_updated                varchar2(40),
   when_updated                  timestamp not null,
   when_created                  timestamp not null,
   version                       number(19) not null,
+  constraint ck_fh_env_label_mcp_writes check ( mcp_writes in ('ALLOW','CONFIRM','DENY')),
   constraint idx_env_label_name unique (fk_portfolio_id,name),
   constraint pk_fh_env_label primary key (id)
 );
@@ -33,9 +35,11 @@ create table fh_env_label_hist (
   lock_default                  number(1),
   retire_default                number(1),
   legacy_prod                   number(1) default 0 not null,
+  mcp_writes                    varchar2(7),
   fk_who_changed                varchar2(40),
   when_changed                  timestamp not null,
   constraint ck_fh_nv_lbl_hst_chng_typ check ( change_type in ('CREATED','UPDATED','DELETED')),
+  constraint ck_fh_nv_lbl_hst_mcp_wrts check ( mcp_writes in ('ALLOW','CONFIRM','DENY')),
   constraint pk_fh_env_label_hist primary key (id)
 );
 

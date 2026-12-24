@@ -9,7 +9,8 @@ and anything else unlocked, as before. Whoever creates a feature gets these star
 even where they can't lock, unlock or retire. Labels only affect values made after they are set: changing a label, or
 an environment's labels, changes no value that exists. Every change to a label is kept in its history.
 
-A label can also be "shown as production": an environment with one is a production environment in the API. Each
+A label can also record what an AI assistant (MCP) may change in its environments (allow, confirm or deny); this is
+stored only for now, and MCP doesn't use it yet. A label can also be "shown as production": an environment with one is a production environment in the API. Each
 portfolio has a built-in `production` label (new values start locked, not retired), which an environment created or
 updated with `production` set gets. On upgrade, every portfolio with applications gets this label, and its production
 environments are given it, so the API's `production` field doesn't change for any environment.

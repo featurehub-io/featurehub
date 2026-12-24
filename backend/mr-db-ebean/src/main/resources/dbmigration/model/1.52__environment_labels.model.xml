@@ -14,6 +14,7 @@
             <column name="description" type="varchar(300)"/>
             <column name="lock_default" type="boolean"/>
             <column name="retire_default" type="boolean"/>
+            <column name="mcp_writes" type="varchar(7)" checkConstraint="check ( mcp_writes in ('ALLOW','CONFIRM','DENY'))" checkConstraintName="ck_fh_env_label_mcp_writes"/>
             <column name="legacy_prod" type="boolean" defaultValue="false" notnull="true"/>
             <column name="fk_who_created" type="uuid" references="fh_person.id" foreignKeyName="fk_fh_env_label_fk_who_created" foreignKeyIndex="ix_fh_env_label_fk_who_created" foreignKeyOnDelete="SET_NULL" foreignKeyOnUpdate="RESTRICT"/>
             <column name="fk_who_updated" type="uuid" references="fh_person.id" foreignKeyName="fk_fh_env_label_fk_who_updated" foreignKeyIndex="ix_fh_env_label_fk_who_updated" foreignKeyOnDelete="SET_NULL" foreignKeyOnUpdate="RESTRICT"/>
@@ -33,6 +34,7 @@
             <column name="lock_default" type="boolean"/>
             <column name="retire_default" type="boolean"/>
             <column name="legacy_prod" type="boolean" defaultValue="false" notnull="true"/>
+            <column name="mcp_writes" type="varchar(7)" checkConstraint="check ( mcp_writes in ('ALLOW','CONFIRM','DENY'))" checkConstraintName="ck_fh_env_label_hist_mcp_writes"/>
             <column name="fk_who_changed" type="uuid" references="fh_person.id" foreignKeyName="fk_fh_env_label_hist_fk_who_changed" foreignKeyIndex="ix_fh_env_label_hist_fk_who_changed" foreignKeyOnDelete="SET_NULL" foreignKeyOnUpdate="RESTRICT"/>
             <column name="when_changed" type="timestamp" notnull="true"/>
         </createTable>

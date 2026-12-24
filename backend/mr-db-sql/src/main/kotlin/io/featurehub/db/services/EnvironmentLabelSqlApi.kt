@@ -14,6 +14,7 @@ import io.featurehub.mr.model.EnvironmentLabel
 import io.featurehub.mr.model.EnvironmentLabelChangeType
 import io.featurehub.mr.model.EnvironmentLabelHistoryItem
 import io.featurehub.mr.model.EnvironmentLabelHistoryResult
+import io.featurehub.mr.model.EnvironmentLabelMcpWrites
 import io.featurehub.mr.model.OptionalAnemicPerson
 import io.featurehub.mr.model.PaginationResult
 import io.featurehub.mr.model.Person
@@ -69,7 +70,7 @@ class EnvironmentLabelSqlApi @Inject constructor(private val conversions: Conver
     }
 
     val dbLabel = DbEnvironmentLabel(portfolio, name, person).apply {
-      applySettings(this, label.name, label.description, label.lockDefault, label.retireDefault, label.shownAsProduction)
+      applySettings(this, label.name, label.description, label.lockDefault, label.retireDefault, label.shownAsProduction, label.mcpWrites)
       save()
     }
 
@@ -82,13 +83,14 @@ class EnvironmentLabelSqlApi @Inject constructor(private val conversions: Conver
 
   private fun applySettings(
     dbLabel: DbEnvironmentLabel, name: String, description: String?, lockDefault: Boolean?, retireDefault: Boolean?,
-    shownAsProduction: Boolean?
+    shownAsProduction: Boolean?, mcpWrites: EnvironmentLabelMcpWrites?
   ) {
     dbLabel.name = name.trim()
     dbLabel.description = description?.trim()?.ifEmpty { null }
     dbLabel.lockDefault = lockDefault
     dbLabel.retireDefault = retireDefault
     dbLabel.isLegacyProduction = shownAsProduction == true
+    dbLabel.mcpWrites = mcpWrites?.let { DbEnvironmentLabel.McpWrites.valueOf(it.name) }
   }
 
   @Transactional
@@ -111,7 +113,7 @@ class EnvironmentLabelSqlApi @Inject constructor(private val conversions: Conver
     val person = conversions.byPerson(updatedBy)
     val shownAsProductionChanged = dbLabel.isLegacyProduction != (label.shownAsProduction == true)
 
-    applySettings(dbLabel, label.name, label.description, label.lockDefault, label.retireDefault, label.shownAsProduction)
+    applySettings(dbLabel, label.name, label.description, label.lockDefault, label.retireDefault, label.shownAsProduction, label.mcpWrites)
     dbLabel.whoUpdated = person
     dbLabel.markAsDirty()
     dbLabel.save()
@@ -186,6 +188,7 @@ class EnvironmentLabelSqlApi @Inject constructor(private val conversions: Conver
           .lockDefault(h.lockDefault)
           .retireDefault(h.retireDefault)
           .shownAsProduction(h.isLegacyProduction)
+          .mcpWrites(h.mcpWrites?.let { EnvironmentLabelMcpWrites.valueOf(it.name) })
           .whenChanged(h.whenChanged.atOffset(ZoneOffset.UTC))
           .whoChanged(anemic(h.whoChanged))
       })

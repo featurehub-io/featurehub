@@ -41,6 +41,7 @@ import io.featurehub.mr.model.ApplicationRolloutStrategy
 import io.featurehub.mr.model.Environment
 import io.featurehub.mr.model.EnvironmentGroupRole
 import io.featurehub.mr.model.EnvironmentLabel
+import io.featurehub.mr.model.EnvironmentLabelMcpWrites
 import io.featurehub.mr.model.EnvironmentLabelUse
 import io.featurehub.mr.model.Feature
 import io.featurehub.mr.model.FeatureEnvironment
@@ -581,6 +582,7 @@ open class ConvertUtils @Inject constructor(
       .lockDefault(label.lockDefault)
       .retireDefault(label.retireDefault)
       .shownAsProduction(label.isLegacyProduction)
+      .mcpWrites(label.mcpWrites?.let { EnvironmentLabelMcpWrites.valueOf(it.name) })
       .builtInProduction(label.id == productionLabelId)
       .version(label.version)
       .whenUpdated(toOff(label.whenUpdated))

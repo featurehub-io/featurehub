@@ -247,6 +247,8 @@ components:
           nullable: true
           default: false
           description: "An environment with this label is shown as a production environment (its `production` field is true)."
+        mcpWrites:
+          $ref: "#/components/schemas/EnvironmentLabelMcpWrites"
     UpdateEnvironmentLabel:
       allOf:
         - $ref: "#/components/schemas/CreateEnvironmentLabel"
@@ -288,6 +290,8 @@ components:
         builtInProduction:
           type: boolean
           description: "This is the portfolio's production label, which an environment created or set as a production one gets"
+        mcpWrites:
+          $ref: "#/components/schemas/EnvironmentLabelMcpWrites"
         version:
           type: integer
           format: int64
@@ -330,6 +334,14 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/EnvironmentLabel"
+    EnvironmentLabelMcpWrites:
+      type: string
+      nullable: true
+      description: "What an AI assistant (MCP) may change in an environment with this label: ALLOW, CONFIRM (each change must be confirmed) or DENY. Null or missing: this label doesn't say. Recorded on the label only: MCP doesn't use it yet."
+      enum:
+        - ALLOW
+        - CONFIRM
+        - DENY
     EnvironmentLabelChangeType:
       type: string
       enum:
@@ -368,6 +380,8 @@ components:
           nullable: true
         shownAsProduction:
           type: boolean
+        mcpWrites:
+          $ref: "#/components/schemas/EnvironmentLabelMcpWrites"
         whenChanged:
           type: string
           format: date-time

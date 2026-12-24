@@ -5,6 +5,8 @@ import io.ebean.annotation.DbForeignKey;
 import io.ebean.annotation.Index;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
@@ -23,6 +25,11 @@ import org.jetbrains.annotations.Nullable;
 @Entity
 @Table(name = "fh_env_label")
 public class DbEnvironmentLabel extends DbVersionedBase {
+  /** what an AI assistant (MCP) may change in an environment with this label */
+  public enum McpWrites {
+    ALLOW, CONFIRM, DENY
+  }
+
   @ManyToOne(optional = false)
   @JoinColumn(name = "fk_portfolio_id")
   @Column(name = "fk_portfolio_id", nullable = false)
@@ -47,6 +54,15 @@ public class DbEnvironmentLabel extends DbVersionedBase {
   @Column(name = "retire_default")
   @Nullable
   private Boolean retireDefault;
+
+  /**
+   * What an AI assistant (MCP) may change in an environment with this label; null: this label doesn't say. Stored only:
+   * nothing reads it yet.
+   */
+  @Enumerated(EnumType.STRING)
+  @Column(name = "mcp_writes", length = 7)
+  @Nullable
+  private McpWrites mcpWrites;
 
   /** an environment with a label with this set is shown as a production environment in the API */
   @Column(name = "legacy_prod", nullable = false)
@@ -122,6 +138,15 @@ public class DbEnvironmentLabel extends DbVersionedBase {
 
   public void setRetireDefault(@Nullable Boolean retireDefault) {
     this.retireDefault = retireDefault;
+  }
+
+  @Nullable
+  public McpWrites getMcpWrites() {
+    return mcpWrites;
+  }
+
+  public void setMcpWrites(@Nullable McpWrites mcpWrites) {
+    this.mcpWrites = mcpWrites;
   }
 
   public boolean isLegacyProduction() {

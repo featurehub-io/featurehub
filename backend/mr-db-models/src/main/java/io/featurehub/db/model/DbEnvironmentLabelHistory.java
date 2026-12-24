@@ -71,6 +71,11 @@ public class DbEnvironmentLabelHistory extends Model {
   @Column(name = "legacy_prod", nullable = false)
   private boolean legacyProduction;
 
+  @Enumerated(EnumType.STRING)
+  @Column(name = "mcp_writes", length = 7)
+  @Nullable
+  private DbEnvironmentLabel.McpWrites mcpWrites;
+
   @ManyToOne(optional = true)
   @JoinColumn(name = "fk_who_changed")
   @Column(name = "fk_who_changed")
@@ -97,6 +102,7 @@ public class DbEnvironmentLabelHistory extends Model {
     this.lockDefault = label.getLockDefault();
     this.retireDefault = label.getRetireDefault();
     this.legacyProduction = label.isLegacyProduction();
+    this.mcpWrites = label.getMcpWrites();
     this.whoChanged = whoChanged;
   }
 
@@ -145,6 +151,11 @@ public class DbEnvironmentLabelHistory extends Model {
 
   public boolean isLegacyProduction() {
     return legacyProduction;
+  }
+
+  @Nullable
+  public DbEnvironmentLabel.McpWrites getMcpWrites() {
+    return mcpWrites;
   }
 
   @Nullable

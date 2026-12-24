@@ -18,6 +18,8 @@ create table fh_env_label (
   version                       bigint not null,
   name                          varchar(60) not null,
   description                   varchar(300),
+  mcp_writes                    varchar(7),
+  constraint ck_fh_env_label_mcp_writes check ( mcp_writes in ('ALLOW','CONFIRM','DENY')),
   constraint idx_env_label_name unique (fk_portfolio_id,name),
   constraint pk_fh_env_label primary key (id)
 );
@@ -35,7 +37,9 @@ create table fh_env_label_hist (
   change_type                   varchar(10) not null,
   name                          varchar(60) not null,
   description                   varchar(300),
+  mcp_writes                    varchar(7),
   constraint ck_fh_env_label_hist_change_type check ( change_type in ('CREATED','UPDATED','DELETED')),
+  constraint ck_fh_env_label_hist_mcp_writes check ( mcp_writes in ('ALLOW','CONFIRM','DENY')),
   constraint pk_fh_env_label_hist primary key (id)
 );
 

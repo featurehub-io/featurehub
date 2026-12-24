@@ -18,6 +18,7 @@ import io.featurehub.mr.model.CreateEnvironmentLabel
 import io.featurehub.mr.model.CreateFeature
 import io.featurehub.mr.model.EnvironmentLabel
 import io.featurehub.mr.model.EnvironmentLabelChangeType
+import io.featurehub.mr.model.EnvironmentLabelMcpWrites
 import io.featurehub.mr.model.Feature
 import io.featurehub.mr.model.FeatureValueType
 import io.featurehub.mr.model.Person
@@ -140,10 +141,12 @@ class EnvironmentLabelsSpec extends Base2Spec {
 
   def "a label is created, changed and removed, and each change is in its history, which stays after it is removed"() {
     when:
-      def created = label("staging", null, null)
+      def created = labelApi.create(portfolio.id, new CreateEnvironmentLabel().name("staging")
+        .mcpWrites(EnvironmentLabelMcpWrites.DENY), superPerson)
+      commit()
       def updated = update(created, new UpdateEnvironmentLabel().name("ling staging")
         .description("lingling kwong").lockDefault(true).retireDefault(false).shownAsProduction(false)
-        .version(created.version), orm)
+        .mcpWrites(EnvironmentLabelMcpWrites.CONFIRM).version(created.version), orm)
       delete(created.id, updated.version)
       def history = labelApi.history(portfolio.id, created.id, null, null)
     then:
@@ -153,10 +156,14 @@ class EnvironmentLabelsSpec extends Base2Spec {
                                     EnvironmentLabelChangeType.CREATED]
       history.items*.name == ["ling staging", "ling staging", "staging"]
       history.items*.lockDefault == [true, true, null]
+      history.items*.mcpWrites == [EnvironmentLabelMcpWrites.CONFIRM, EnvironmentLabelMcpWrites.CONFIRM,
+                                   EnvironmentLabelMcpWrites.DENY]
+      created.mcpWrites == EnvironmentLabelMcpWrites.DENY
       history.items*.whoChanged*.id == [superPerson.id.id, orm.id.id, superPerson.id.id]
       with(updated) {
         name == "ling staging" && description == "lingling kwong" && lockDefault && retireDefault == false &&
-          !shownAsProduction && !builtInProduction && whoUpdated.id == orm.id.id
+          !shownAsProduction && !builtInProduction && whoUpdated.id == orm.id.id &&
+          mcpWrites == EnvironmentLabelMcpWrites.CONFIRM
       }
   }
 
@@ -235,7 +242,8 @@ class EnvironmentLabelsSpec extends Base2Spec {
     then: "one label, locked and not retired, shown as production, and recorded as the portfolio's"
       labels.size() == 1
       with(labels[0]) {
-        name == "production" && lockDefault && retireDefault == false && shownAsProduction && builtInProduction
+        name == "production" && lockDefault && retireDefault == false && shownAsProduction && builtInProduction &&
+          mcpWrites == null
       }
       first.production && second.production
       first.labels*.id == [labels[0].id]

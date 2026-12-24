@@ -12,6 +12,7 @@ create table fh_env_label (
   description                   varchar(300),
   lock_default                  tinyint(1),
   retire_default                tinyint(1),
+  mcp_writes                    varchar(7),
   legacy_prod                   tinyint(1) default 0 not null,
   fk_who_created                varchar(40),
   fk_who_updated                varchar(40),
@@ -33,6 +34,7 @@ create table fh_env_label_hist (
   lock_default                  tinyint(1),
   retire_default                tinyint(1),
   legacy_prod                   tinyint(1) default 0 not null,
+  mcp_writes                    varchar(7),
   fk_who_changed                varchar(40),
   when_changed                  datetime(6) not null,
   constraint pk_fh_env_label_hist primary key (id)
