@@ -191,6 +191,41 @@ class BulkFeatureUpdateRolesSpec extends Base3Spec {
       stored(key).valueString == 'kwong'
   }
 
+  def "a missing value made for a change that is then refused is still published, so Edge serves what is stored"() {
+    given: "a feature whose value in this environment is missing, as data from before every feature had one can be"
+      def key = newFeature()
+      def made = db.find(DbFeatureValue).where().eq("feature.key", key).eq("environment.id", env1.id).findOne()
+      db.find(io.featurehub.db.model.DbFeatureValueVersion).where().eq("id.id", made.id).delete()
+      db.find(DbFeatureValue).where().idEq(made.id).delete()
+    and: "a publisher of its own, as the shared one can't count its calls"
+      def publisher = Mock(io.featurehub.mr.events.common.CacheSource)
+      def updates = new UpdateFeatureApiImpl(convertUtils, publisher, featureMessagingCloudEventPublisher)
+      def bulkHere = new FeatureSqlApi(convertUtils, new RolloutStrategyValidationUtils(), Mock(CacheSourceFeatureGroupApi), updates)
+    when: "someone who can only lock sends it with a value"
+      bulkHere.updateAllFeatureValuesForEnvironment(env1.id,
+        [new FeatureValue().key(key).locked(true).valueString('juad')], lingWith([RoleType.READ, RoleType.LOCK]), Opts.empty())
+    then: "the change is refused, and the value made for it is published as it is stored"
+      thrown(FeatureApi.NoAppropriateRole)
+      1 * publisher.publishFeatureChange({ DbFeatureValue fv -> fv.feature.key == key })
+      asItStarted(key)
+  }
+
+  def "a first value sent with no version is refused when the value was saved before every feature had one"() {
+    given: "Ling saved 'kwong', locked, as the first value before the upgrade: one history entry, holding what she saved"
+      def key = newFeature()
+      def fv = db.find(DbFeatureValue).where().eq("feature.key", key).eq("environment.id", env1.id).findOne()
+      db.update(DbFeatureValue).set("defaultValue", "kwong").set("locked", true).where().idEq(fv.id).update()
+      db.update(io.featurehub.db.model.DbFeatureValueVersion).set("defaultValue", "kwong").set("locked", true)
+        .where().eq("id.id", fv.id).update()
+    when: "a client sends a first value with no version"
+      features.createFeatureValueForEnvironment(env1.id, key,
+        new FeatureValue().key(key).locked(false).valueString('orm'), everything())
+    then: "it is a change they haven't seen, and what Ling saved stays, locked"
+      thrown(OptimisticLockingException)
+      stored(key).valueString == 'kwong'
+      stored(key).locked
+  }
+
   def "someone who can only lock can create a locked value with nothing else set"() {
     given:
       def key = newFeature()
