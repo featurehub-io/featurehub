@@ -67,7 +67,8 @@ public class DbPortfolio extends DbVersionedBase {
 
   /**
    * The portfolio's built-in production label, which an environment created or updated as a production one gets. It
-   * is found by this, not its name, so it can be renamed. Null until the portfolio first needs one, or once it's removed.
+   * is found by this, not its name, so it can be renamed. Null until the portfolio first needs one, and never
+   * after that, as it can't be removed.
    */
   @ManyToOne(optional = true)
   @JoinColumn(name = "fk_prod_label_id")

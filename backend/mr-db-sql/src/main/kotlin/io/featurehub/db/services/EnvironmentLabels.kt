@@ -15,6 +15,14 @@ import java.util.UUID
 /**
  * Giving environments their labels, and keeping an environment's production flag in step with them: it is set exactly
  * when one of its labels is shown as production in the API. Callers save what they change, in their own transaction.
+ *
+ * The two can disagree for a while: an older server sets the flag and not the label during a rolling upgrade, and the
+ * backfill ([EnvironmentLabelBackfill]) can leave a portfolio for a later start. So the flag is only worked out again
+ * when what it comes from is changed: the environment's labels, its `production` field, or whether a label it has is
+ * shown as production. Any other change leaves it as it is.
+ *
+ * Whatever changes labels, or which of them environments have, locks what it needs in this order: the portfolio, its
+ * labels in order of id, then the environments (which saving them does). Saving an environment needs no portfolio lock.
  */
 object EnvironmentLabels {
   const val PRODUCTION_LABEL_NAME = "production"
@@ -48,7 +56,7 @@ object EnvironmentLabels {
         recordChange(existing, DbEnvironmentLabelHistory.ChangeType.UPDATED, who)
 
         existing.environments.filter { it.id != except }.forEach { env ->
-          if (refreshProduction(env)) {
+          if (refreshProduction(env, existing)) {
             env.whoUpdated = who
             env.save()
           }
@@ -92,7 +100,7 @@ object EnvironmentLabels {
     val has = environment.labels.map { it.id }.toSet()
     labels.filter { it.id !in has }.forEach { environment.labels.add(it) }
 
-    refreshProduction(environment)
+    environment.isProductionEnvironment = environment.labels.any { it.isLegacyProduction }
   }
 
   /**
@@ -110,27 +118,62 @@ object EnvironmentLabels {
       environment.isProductionEnvironment = true
     } else {
       environment.labels.removeIf { it.isLegacyProduction }
-      refreshProduction(environment)
+      environment.isProductionEnvironment = false
     }
   }
 
+  /** What a change to an environment says about its labels */
+  enum class Change {
+    /** nothing: its labels and production flag stay as they are */
+    NONE,
+
+    /** whether it is a production one */
+    PRODUCTION,
+
+    /** which labels it has */
+    LABELS
+  }
+
   /**
-   * Called in the transaction that saves the environment, once its labels are set: locks them, in order of id (and
-   * after the portfolio, by anything that locks that too), so saves can't deadlock, and sets its production flag from
-   * them as they are now. A label being made shown as production, or not, at the same time then either waits for the
-   * save, and finds the environment has it, or the save waits for the label, and sees what it now is.
+   * Called in the transaction that saves the environment, once its labels are set: locks them, and any it has now that
+   * it is losing, in order of id, so it takes turns with a change to one of them: a label being made shown as
+   * production, or not, or being removed, either waits for the save, and finds the environment as it left it, or the
+   * save waits for the label.
+   *
+   * Where [change] says what labels the environment has, its production flag is then set from them as they now are.
+   * Otherwise it stays as it is: if a label it has was changed since the environment was read and that changed its flag,
+   * the environment has a new version, and the save is refused as a conflict.
+   *
+   * @throws EnvironmentLabelApi.LabelNotInPortfolioException a label it was to be given has been removed
    */
-  fun lockLabels(environment: DbEnvironment) {
-    val ids = environment.labels.map { it.id }
+  @Throws(EnvironmentLabelApi.LabelNotInPortfolioException::class)
+  fun lockLabels(environment: DbEnvironment, change: Change) {
+    val wanted = environment.labels.map { it.id }.toSet()
+    val has = environment.id?.let { QDbEnvironmentLabel().environments.id.eq(it).findIds<UUID>().toSet() } ?: setOf()
+    val ids = wanted + has
     val locked = if (ids.isEmpty()) listOf() else
       QDbEnvironmentLabel().id.`in`(ids).orderBy().id.asc().forUpdate().findList()
 
-    environment.isProductionEnvironment = locked.any { it.isLegacyProduction }
+    if (change == Change.NONE) return
+
+    val given = locked.filter { it.id in wanted }
+    if (change == Change.LABELS && given.size != wanted.size) {
+      throw EnvironmentLabelApi.LabelNotInPortfolioException()
+    }
+
+    environment.isProductionEnvironment = given.any { it.isLegacyProduction }
   }
 
-  /** @return whether the environment's production flag changed */
-  fun refreshProduction(environment: DbEnvironment): Boolean {
-    val production = environment.labels.any { it.isLegacyProduction }
+  /**
+   * Whether [label], which the environment has, is shown as production has changed: an environment is a production one
+   * once it is, and is no longer one once it isn't, or is taken off it, unless another of its labels is. It never makes
+   * an environment that wasn't a production one into one by no longer being shown as production.
+   *
+   * @return whether the environment's production flag changed
+   */
+  fun refreshProduction(environment: DbEnvironment, label: DbEnvironmentLabel, removed: Boolean = false): Boolean {
+    val production = if (!removed && label.isLegacyProduction) true else
+      environment.isProductionEnvironment && environment.labels.any { it.id != label.id && it.isLegacyProduction }
 
     if (production != environment.isProductionEnvironment) {
       environment.isProductionEnvironment = production

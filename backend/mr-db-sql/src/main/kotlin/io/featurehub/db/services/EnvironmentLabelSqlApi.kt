@@ -3,6 +3,7 @@ package io.featurehub.db.services
 import io.ebean.annotation.Transactional
 import io.featurehub.db.api.EnvironmentLabelApi
 import io.featurehub.db.api.OptimisticLockingException
+import io.featurehub.db.model.DbEnvironment
 import io.featurehub.db.model.DbEnvironmentLabel
 import io.featurehub.db.model.DbEnvironmentLabelHistory
 import io.featurehub.db.model.DbPerson
@@ -23,6 +24,7 @@ import io.featurehub.mr.model.PersonType
 import io.featurehub.mr.model.UpdateEnvironmentLabel
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
+import jakarta.persistence.OptimisticLockException
 import org.slf4j.LoggerFactory
 import java.time.ZoneOffset
 import java.util.UUID
@@ -54,8 +56,9 @@ class EnvironmentLabelSqlApi @Inject constructor(private val conversions: Conver
 
   /**
    * Locks the portfolio, so labels are made and renamed in it one at a time: the unique index on its labels' names
-   * doesn't ignore case, so it is the check here that keeps them unique whatever their case. Taken before any label
-   * (see [EnvironmentLabels.lockLabels]).
+   * doesn't ignore case, so it is the check here that keeps them unique whatever their case. Two labels changed or
+   * removed at once also take turns, so each sees what the other left its environments with. Taken before any label
+   * (see [EnvironmentLabels]), by removing one too: its history entry refers to the portfolio.
    */
   private fun lockPortfolio(portfolioId: UUID): DbPortfolio? =
     QDbPortfolio().id.eq(portfolioId).forUpdate().findOne()
@@ -142,9 +145,9 @@ class EnvironmentLabelSqlApi @Inject constructor(private val conversions: Conver
     // its environments are production ones exactly when one of their labels is shown as production
     if (shownAsProductionChanged) {
       dbLabel.environments.forEach { env ->
-        if (EnvironmentLabels.refreshProduction(env)) {
+        if (EnvironmentLabels.refreshProduction(env, dbLabel)) {
           env.whoUpdated = person
-          env.save()
+          saveEnvironment(env)
         }
       }
     }
@@ -154,6 +157,7 @@ class EnvironmentLabelSqlApi @Inject constructor(private val conversions: Conver
 
   @Transactional
   override fun delete(portfolioId: UUID, labelId: UUID, version: Long, deletedBy: Person) {
+    lockPortfolio(portfolioId) ?: throw EnvironmentLabelApi.LabelNotFoundException()
     val dbLabel = findForUpdate(portfolioId, labelId) ?: throw EnvironmentLabelApi.LabelNotFoundException()
 
     if (dbLabel.version != version) {
@@ -168,11 +172,12 @@ class EnvironmentLabelSqlApi @Inject constructor(private val conversions: Conver
 
     dbLabel.environments.toList().forEach { env ->
       env.labels.removeIf { it.id == labelId }
-      if (EnvironmentLabels.refreshProduction(env)) {
+      // a label that is there for information only has no say in whether its environments are production ones
+      if (dbLabel.isLegacyProduction && EnvironmentLabels.refreshProduction(env, dbLabel, removed = true)) {
         env.whoUpdated = person
       }
       env.markAsDirty()
-      env.save()
+      saveEnvironment(env)
     }
 
     EnvironmentLabels.recordChange(dbLabel, DbEnvironmentLabelHistory.ChangeType.DELETED, person)
@@ -180,6 +185,17 @@ class EnvironmentLabelSqlApi @Inject constructor(private val conversions: Conver
     dbLabel.delete()
 
     log.info("environment label '{}' removed from portfolio {} by {}", dbLabel.name, portfolioId, person?.id)
+  }
+
+  /** An environment someone else has just saved, by something that doesn't lock its labels, is a conflict, not an error */
+  @Throws(OptimisticLockingException::class)
+  private fun saveEnvironment(env: DbEnvironment) {
+    try {
+      env.save()
+    } catch (e: OptimisticLockException) {
+      log.debug("environment {} was changed by someone else before its label's change was saved", env.id, e)
+      throw OptimisticLockingException()
+    }
   }
 
   override fun history(portfolioId: UUID, labelId: UUID, max: Int?, page: Int?): EnvironmentLabelHistoryResult? {

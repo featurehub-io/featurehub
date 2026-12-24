@@ -188,7 +188,7 @@ paths:
           type: string
           format: uuid
     get:
-      description: "Every change to the label, newest first, with who made it and when. A removed label's history is kept."
+      description: "Every change to the label, newest first, with who made it and when. A removed label's history is kept. Portfolio admins and superusers only."
       tags:
         - EnvironmentLabelService
       security:
@@ -217,7 +217,7 @@ paths:
         401:
           description: "Not signed in"
         403:
-          description: "No access to the portfolio"
+          description: "Not a portfolio admin"
         404:
           description: "No such portfolio"
 components:

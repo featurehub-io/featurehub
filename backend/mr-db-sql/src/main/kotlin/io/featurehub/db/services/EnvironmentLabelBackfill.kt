@@ -4,6 +4,7 @@ import io.ebean.annotation.Transactional
 import io.ebean.annotation.TxType
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.query.QDbEnvironment
+import io.featurehub.db.model.query.QDbEnvironmentLabel
 import io.featurehub.db.model.query.QDbPortfolio
 import jakarta.inject.Inject
 import org.slf4j.Logger
@@ -106,11 +107,22 @@ open class EnvironmentLabelBackfill @Inject constructor(
 
     val label = EnvironmentLabels.productionLabel(portfolio, person)
 
+    // in the order every change to labels locks them (see [EnvironmentLabels]), after productionLabel, which locks them
+    // in a transaction of its own. Other servers can be serving meanwhile, so the environments are then read as they are
+    // and held until they have the label: one made not a production one at the same time isn't given it
+    QDbPortfolio().select(QDbPortfolio.Alias.id).id.eq(portfolioId).forUpdate().findOne()
+    QDbEnvironmentLabel().select(QDbEnvironmentLabel.Alias.id).id.eq(label.id).forUpdate().findOne()
+
     var labelled = 0
-    QDbEnvironment().parentApplication.portfolio.id.eq(portfolioId).productionEnvironment.isTrue.findList()
+    val production = QDbEnvironment().parentApplication.portfolio.id.eq(portfolioId).productionEnvironment.isTrue
+      .findIds<UUID>()
+    (if (production.isEmpty()) listOf() else
+      QDbEnvironment().id.`in`(production).productionEnvironment.isTrue.orderBy().id.asc().forUpdate().findList())
       .forEach { env ->
         if (env.labels.none { it.isLegacyProduction }) {
           env.labels.add(label)
+          // a new version, which adding a label alone doesn't make, so an edit that read it before this is a conflict
+          env.markAsDirty()
           env.save()
           labelled++
         }

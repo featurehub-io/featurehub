@@ -27,6 +27,7 @@ import io.featurehub.mr.model.FeatureValueType
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.UpdateEnvironment
 import io.featurehub.mr.model.UpdateEnvironmentLabel
+import io.featurehub.mr.model.UpdateEnvironmentV2
 import io.featurehub.db.api.PersonFeaturePermission
 import io.featurehub.db.publish.CacheSourceFeatureGroupApi
 import io.featurehub.db.services.strategies.RolloutStrategyValidationUtils
@@ -385,6 +386,158 @@ class EnvironmentLabelsSpec extends Base2Spec {
       dbEnv(envId).productionEnvironment
   }
 
+  // changed as an older server does, which knows only the flag
+  void markProduction(UUID envId, boolean production) {
+    def env = dbEnv(envId)
+    env.productionEnvironment = production
+    db.save(env)
+    commit()
+  }
+
+  // runs [work] on another thread, against what this transaction holds, then commits this one once it has had time to wait
+  Throwable whileThisCommits(Closure work) {
+    Throwable failed = null
+    def other = Thread.start {
+      try {
+        work()
+      } catch (Throwable t) {
+        failed = t
+      }
+    }
+    other.join(300)
+    commit()
+    other.join(10000)
+    assert !other.isAlive()
+    return failed
+  }
+
+  def "an edit that says nothing of labels or production leaves whether an environment is a production one: #description"() {
+    given:
+      def live = label("live", null, null, true)
+      def envId = environment("isaan", labelled ? [live] : [])
+      markProduction(envId, production)
+    when:
+      def saved = environmentSqlApi.updateEnvironment(envId, new UpdateEnvironment().version(dbEnv(envId).version)
+        .description("sirilak"), Opts.empty(), superPerson)
+      commit()
+    then:
+      saved.production == production
+      dbEnv(envId).description == "sirilak"
+      dbEnv(envId).productionEnvironment == production
+      dbEnv(envId).labels*.id == (labelled ? [live.id] : [])
+    when: "by the other update"
+      environmentSqlApi.update(app.id, new UpdateEnvironmentV2().id(envId).description("kornaphat"), Opts.empty(), superPerson)
+      commit()
+    then:
+      dbEnv(envId).description == "kornaphat"
+      dbEnv(envId).productionEnvironment == production
+    where:
+      description                                       | labelled | production
+      "marked by an older server, not yet labelled"     | false    | true
+      "unmarked by an older server, still labelled"     | true     | false
+      "labelled and marked"                             | true     | true
+      "neither"                                         | false    | false
+  }
+
+  def "changing or removing a label that is there for information only leaves its environments production ones, or not"() {
+    given: "one marked production by an older server, one unmarked by one, each with a label for information only"
+      def live = label("live", null, null, true)
+      def info = label("eu", null, null)
+      def marked = environment("isaan", [info])
+      markProduction(marked, true)
+      def unmarked = environment("khon kaen", [live, info])
+      markProduction(unmarked, false)
+    when:
+      def renamed = update(info, new UpdateEnvironmentLabel().name("asia").version(info.version))
+    then:
+      dbEnv(marked).productionEnvironment
+      !dbEnv(unmarked).productionEnvironment
+    when:
+      delete(info.id, renamed.version)
+    then:
+      dbEnv(marked).productionEnvironment
+      dbEnv(marked).labels.isEmpty()
+      !dbEnv(unmarked).productionEnvironment
+      dbEnv(unmarked).labels*.id == [live.id]
+  }
+
+  def "an environment edited while its label is being made shown as production is refused as a conflict, and is a production one"() {
+    given:
+      def live = label("live", null, null)
+      def envId = environment("kohn kaen", [live])
+      def read = dbEnv(envId).version
+      commit()
+    when:
+      labelApi.update(portfolio.id, live.id, new UpdateEnvironmentLabel().name("live").shownAsProduction(true)
+        .version(live.version), superPerson)
+      def failed = whileThisCommits {
+        environmentSqlApi.updateEnvironment(envId, new UpdateEnvironment().version(read).description("chago"),
+          Opts.empty(), orm)
+      }
+    then:
+      failed instanceof OptimisticLockingException
+      dbEnv(envId).productionEnvironment
+      dbEnv(envId).description == "kohn kaen"
+  }
+
+  def "a label made not shown as production while another is removed leaves no environment a production one"() {
+    given: "an environment with two labels shown as production"
+      def live = label("live", null, null, true)
+      def eu = label("eu", null, null, true)
+      def envId = environment("kohn kaen", [live, eu])
+      commit()
+    when:
+      labelApi.update(portfolio.id, live.id, new UpdateEnvironmentLabel().name("live").shownAsProduction(false)
+        .version(live.version), superPerson)
+      def failed = whileThisCommits { labelApi.delete(portfolio.id, eu.id, eu.version, orm) }
+    then:
+      failed == null
+      dbEnv(envId).labels*.id == [live.id]
+      !dbEnv(envId).productionEnvironment
+  }
+
+  def "a label removed while it is being #how is refused as not one of the portfolio's"() {
+    given:
+      def eu = label("eu", null, null)
+      def envId = environment("kohn kaen", [])
+      def read = dbEnv(envId).version
+      commit()
+    when:
+      labelApi.delete(portfolio.id, eu.id, eu.version, superPerson)
+      def failed = whileThisCommits {
+        if (how == "given to an environment") {
+          environmentSqlApi.updateEnvironment(envId, new UpdateEnvironment().version(read).labels([eu.id]),
+            Opts.empty(), orm)
+        } else {
+          environmentSqlApi.create(new CreateEnvironment().name("staging").description("staging").labels([eu.id]),
+            app.id, superPerson)
+        }
+      }
+    then:
+      failed instanceof EnvironmentLabelApi.LabelNotInPortfolioException
+      dbEnv(envId).labels.isEmpty()
+    where:
+      how << ["given to an environment", "given to a new environment"]
+  }
+
+  def "an environment being taken off a label that is made shown as production first is refused as a conflict"() {
+    given:
+      def live = label("live", null, null)
+      def envId = environment("kohn kaen", [live])
+      def read = dbEnv(envId).version
+      commit()
+    when:
+      labelApi.update(portfolio.id, live.id, new UpdateEnvironmentLabel().name("live").shownAsProduction(true)
+        .version(live.version), superPerson)
+      def failed = whileThisCommits {
+        environmentSqlApi.updateEnvironment(envId, new UpdateEnvironment().version(read).labels([]), Opts.empty(), orm)
+      }
+    then: "the environment has changed since it was read"
+      failed instanceof OptimisticLockingException
+      dbEnv(envId).productionEnvironment
+      dbEnv(envId).labels*.id == [live.id]
+  }
+
   def "the history of a portfolio that doesn't exist is null, and of a label it never had is empty"() {
     expect:
       labelApi.history(UUID.randomUUID(), UUID.randomUUID(), null, null) == null
@@ -609,6 +762,20 @@ class EnvironmentLabelsSpec extends Base2Spec {
       dbEnv(viaApi).labels*.id == [builtIn.id]
       environmentSqlApi.get(old, Opts.empty(), superPerson).production
       db.find(DbEnvironmentLabel).where().eq("portfolio.id", portfolio.id).findCount() == 1
+  }
+
+  def "an edit of an environment read before the backfill labelled it is refused as a conflict"() {
+    given:
+      def prod = productionWithNoLabel("production")
+      def read = dbEnv(prod).version
+    when:
+      backfillBy(dbSuperPerson).backfill()
+      commit()
+      environmentSqlApi.updateEnvironment(prod, new UpdateEnvironment().version(read).production(false), Opts.empty(), orm)
+    then:
+      thrown(OptimisticLockingException)
+      dbEnv(prod).productionEnvironment
+      dbEnv(prod).labels*.id == [dbPortfolio(portfolio.id).productionLabel.id]
   }
 
   def "a portfolio the backfill can't do is left for a later start, and the others are still done"() {
