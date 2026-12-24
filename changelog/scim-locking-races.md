@@ -11,3 +11,5 @@ SCIM changes made at the same moment now take turns instead of undoing each othe
   deadlocks, and nor does an admin creating a token of their own while making an admin service account.
 - creating or changing an active person through SCIM now waits for the organisation, so an organisation's SCIM changes to
   active people take turns, and no longer deadlock with a directory group change or a seat cap saved meanwhile.
+- the configuration docs now say that FeatureHub needs read committed isolation (the connection pool's default), and
+  what goes wrong on MySQL or MariaDB under `REPEATABLE READ`.
