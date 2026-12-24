@@ -139,6 +139,6 @@ class EnvironmentLabelResource @Inject constructor(
     securityContext: SecurityContext
   ): EnvironmentLabelHistoryResult {
     requirePortfolioAdmin(id, securityContext)
-    return environmentLabelApi.history(id, labelId, holder.max, holder.page)
+    return environmentLabelApi.history(id, labelId, holder.max, holder.page) ?: throw NotFoundException()
   }
 }

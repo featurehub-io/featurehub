@@ -434,6 +434,8 @@ class EnvironmentSqlApi @Inject constructor(
 
   @Transactional(type = TxType.REQUIRES_NEW)
   private fun update(env: DbEnvironment): DbEnvironment {
+    // in this transaction, so a label changed at the same time and this save take turns
+    EnvironmentLabels.lockLabels(env)
     env.markAsDirty()
     env.save()
     cacheSource.updateEnvironment(env, PublishAction.UPDATE)

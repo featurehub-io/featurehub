@@ -6,6 +6,7 @@ import io.featurehub.db.api.OptimisticLockingException
 import io.featurehub.db.model.DbEnvironmentLabel
 import io.featurehub.db.model.DbEnvironmentLabelHistory
 import io.featurehub.db.model.DbPerson
+import io.featurehub.db.model.DbPortfolio
 import io.featurehub.db.model.query.QDbEnvironmentLabel
 import io.featurehub.db.model.query.QDbEnvironmentLabelHistory
 import io.featurehub.db.model.query.QDbPortfolio
@@ -51,6 +52,18 @@ class EnvironmentLabelSqlApi @Inject constructor(private val conversions: Conver
   private fun find(portfolioId: UUID, labelId: UUID): DbEnvironmentLabel? =
     QDbEnvironmentLabel().id.eq(labelId).portfolio.id.eq(portfolioId).findOne()
 
+  /**
+   * Locks the portfolio, so labels are made and renamed in it one at a time: the unique index on its labels' names
+   * doesn't ignore case, so it is the check here that keeps them unique whatever their case. Taken before any label
+   * (see [EnvironmentLabels.lockLabels]).
+   */
+  private fun lockPortfolio(portfolioId: UUID): DbPortfolio? =
+    QDbPortfolio().id.eq(portfolioId).forUpdate().findOne()
+
+  /** Locks the label, so an environment being given it waits for the change, or the change for it */
+  private fun findForUpdate(portfolioId: UUID, labelId: UUID): DbEnvironmentLabel? =
+    QDbEnvironmentLabel().id.eq(labelId).portfolio.id.eq(portfolioId).forUpdate().findOne()
+
   private fun nameTaken(portfolioId: UUID, name: String, except: UUID?): Boolean {
     var finder = QDbEnvironmentLabel().portfolio.id.eq(portfolioId).name.ieq(name)
     if (except != null) {
@@ -61,7 +74,7 @@ class EnvironmentLabelSqlApi @Inject constructor(private val conversions: Conver
 
   @Transactional
   override fun create(portfolioId: UUID, label: CreateEnvironmentLabel, createdBy: Person): EnvironmentLabel? {
-    val portfolio = QDbPortfolio().id.eq(portfolioId).whenArchived.isNull.findOne() ?: return null
+    val portfolio = lockPortfolio(portfolioId)?.takeIf { it.whenArchived == null } ?: return null
     val person = conversions.byPerson(createdBy)
     val name = label.name.trim()
 
@@ -100,7 +113,8 @@ class EnvironmentLabelSqlApi @Inject constructor(private val conversions: Conver
     label: UpdateEnvironmentLabel,
     updatedBy: Person
   ): EnvironmentLabel {
-    val dbLabel = find(portfolioId, labelId) ?: throw EnvironmentLabelApi.LabelNotFoundException()
+    lockPortfolio(portfolioId) ?: throw EnvironmentLabelApi.LabelNotFoundException()
+    val dbLabel = findForUpdate(portfolioId, labelId) ?: throw EnvironmentLabelApi.LabelNotFoundException()
 
     if (dbLabel.version != label.version) {
       throw OptimisticLockingException()
@@ -140,7 +154,7 @@ class EnvironmentLabelSqlApi @Inject constructor(private val conversions: Conver
 
   @Transactional
   override fun delete(portfolioId: UUID, labelId: UUID, version: Long, deletedBy: Person) {
-    val dbLabel = find(portfolioId, labelId) ?: throw EnvironmentLabelApi.LabelNotFoundException()
+    val dbLabel = findForUpdate(portfolioId, labelId) ?: throw EnvironmentLabelApi.LabelNotFoundException()
 
     if (dbLabel.version != version) {
       throw OptimisticLockingException()
@@ -168,18 +182,29 @@ class EnvironmentLabelSqlApi @Inject constructor(private val conversions: Conver
     log.info("environment label '{}' removed from portfolio {} by {}", dbLabel.name, portfolioId, person?.id)
   }
 
-  override fun history(portfolioId: UUID, labelId: UUID, max: Int?, page: Int?): EnvironmentLabelHistoryResult {
+  override fun history(portfolioId: UUID, labelId: UUID, max: Int?, page: Int?): EnvironmentLabelHistoryResult? {
+    if (!QDbPortfolio().id.eq(portfolioId).exists()) {
+      return null
+    }
+
     val pageSize = (max ?: 20).coerceIn(1, 100)
     val pageNumber = (page ?: 0).coerceAtLeast(0)
+    val firstRow = pageNumber.toLong() * pageSize
 
     val finder = QDbEnvironmentLabelHistory().portfolio.id.eq(portfolioId).labelId.eq(labelId)
       .orderBy().whenChanged.desc().labelVersion.desc()
-      .setFirstRow(pageNumber * pageSize)
-      .setMaxRows(pageSize)
 
-    val found = finder.findPagedList()
+    val result = EnvironmentLabelHistoryResult()
 
-    return EnvironmentLabelHistoryResult()
+    // a page this far on is past any history there is
+    if (firstRow > Int.MAX_VALUE) {
+      return result.pagination(PaginationResult().total(finder.findCount()).page(pageNumber).pageSize(pageSize))
+        .items(listOf())
+    }
+
+    val found = finder.setFirstRow(firstRow.toInt()).setMaxRows(pageSize).findPagedList()
+
+    return result
       .pagination(PaginationResult().total(found.totalCount).page(pageNumber).pageSize(pageSize))
       .items(found.list.map { h ->
         EnvironmentLabelHistoryItem()

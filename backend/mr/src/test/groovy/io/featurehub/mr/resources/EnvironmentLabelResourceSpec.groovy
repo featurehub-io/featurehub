@@ -13,6 +13,7 @@ import io.featurehub.mr.model.UpdateEnvironmentLabel
 import io.featurehub.mr.utils.PortfolioFeaturePermissionUtils
 import jakarta.ws.rs.BadRequestException
 import jakarta.ws.rs.ForbiddenException
+import jakarta.ws.rs.NotFoundException
 import jakarta.ws.rs.WebApplicationException
 import jakarta.ws.rs.core.SecurityContext
 import spock.lang.Specification
@@ -168,6 +169,16 @@ class EnvironmentLabelResourceSpec extends Specification {
       who                | superuser | portfolioAdmin
       "superuser"        | true      | false
       "portfolio admin"  | false     | true
+  }
+
+  def "the history of a label in a portfolio that doesn't exist is not found"() {
+    given:
+      role(true, false, false)
+    when:
+      resource.getEnvironmentLabelHistory(portfolioId, labelId, new EnvironmentLabelServiceDelegate.GetEnvironmentLabelHistoryHolder(), sc)
+    then:
+      1 * labelApi.history(portfolioId, labelId, null, null) >> null
+      thrown(NotFoundException)
   }
 
   def "a label with no name, or a name that is too long, is refused"() {

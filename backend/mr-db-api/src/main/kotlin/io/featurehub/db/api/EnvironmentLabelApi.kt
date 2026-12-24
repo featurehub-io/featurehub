@@ -42,5 +42,9 @@ interface EnvironmentLabelApi {
   @Throws(LabelNotFoundException::class, OptimisticLockingException::class, ProductionLabelCantBeRemovedException::class)
   fun delete(portfolioId: UUID, labelId: UUID, version: Long, deletedBy: Person)
 
-  fun history(portfolioId: UUID, labelId: UUID, max: Int?, page: Int?): EnvironmentLabelHistoryResult
+  /**
+   * @return the label's changes, newest first (none for a label the portfolio never had), or null if there is no such
+   * portfolio
+   */
+  fun history(portfolioId: UUID, labelId: UUID, max: Int?, page: Int?): EnvironmentLabelHistoryResult?
 }

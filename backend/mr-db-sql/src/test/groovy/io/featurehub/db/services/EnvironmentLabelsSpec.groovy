@@ -188,6 +188,36 @@ class EnvironmentLabelsSpec extends Base2Spec {
       label("isaan", null, null, false, newPortfolio("Kwong Pastry")).name == "isaan"
   }
 
+  def "two labels made or renamed at once in a portfolio can't take the same name, whatever its case"() {
+    given:
+      def uni = label("uni", null, null)
+      EnvironmentLabel second = null
+      Throwable refused = null
+    when: "this transaction makes a label, and the other tries to #how before it is committed"
+      labelApi.create(portfolio.id, new CreateEnvironmentLabel().name("Always Wonder"), superPerson)
+      def other = Thread.start {
+        try {
+          second = how == "make one" ?
+            labelApi.create(portfolio.id, new CreateEnvironmentLabel().name("ALWAYS WONDER"), orm) :
+            labelApi.update(portfolio.id, uni.id, new UpdateEnvironmentLabel().name("always wonder")
+              .version(uni.version), orm)
+        } catch (Throwable t) {
+          refused = t
+        }
+      }
+      other.join(300)
+      def waited = other.isAlive()
+      commit()
+      other.join(10000)
+    then: "it waited for this one, then found the name taken"
+      waited
+      second == null
+      refused instanceof EnvironmentLabelApi.DuplicateLabelNameException
+      labelApi.list(portfolio.id, false)*.name.findAll { it.equalsIgnoreCase("always wonder") } == ["Always Wonder"]
+    where:
+      how << ["make one", "rename one"]
+  }
+
   def "a label that has changed since the version sent isn't changed or removed"() {
     given:
       def created = label("khon kaen", null, null)
@@ -325,6 +355,52 @@ class EnvironmentLabelsSpec extends Base2Spec {
     then:
       !dbEnv(envId).productionEnvironment
       dbEnv(envId).labels.isEmpty()
+  }
+
+  def "an environment given a label while it is being made shown as production waits for it, and is a production one"() {
+    given:
+      def live = label("live", null, null)
+      def envId = environment("kohn kaen", [])
+      def read = environmentSqlApi.get(envId, Opts.empty(), superPerson)
+      Throwable failed = null
+    when: "this transaction makes the label shown as production, and the other gives it to the environment before it is committed"
+      labelApi.update(portfolio.id, live.id, new UpdateEnvironmentLabel().name("live").shownAsProduction(true)
+        .version(live.version), superPerson)
+      def other = Thread.start {
+        try {
+          environmentSqlApi.updateEnvironment(envId, new UpdateEnvironment().version(read.version).labels([live.id]),
+            Opts.empty(), orm)
+        } catch (Throwable t) {
+          failed = t
+        }
+      }
+      other.join(300)
+      def waited = other.isAlive()
+      commit()
+      other.join(10000)
+    then: "it waited for the label, then saw it shown as production"
+      waited
+      failed == null
+      dbEnv(envId).labels*.id == [live.id]
+      dbEnv(envId).productionEnvironment
+  }
+
+  def "the history of a portfolio that doesn't exist is null, and of a label it never had is empty"() {
+    expect:
+      labelApi.history(UUID.randomUUID(), UUID.randomUUID(), null, null) == null
+      labelApi.history(portfolio.id, UUID.randomUUID(), null, null).items.isEmpty()
+  }
+
+  def "a page of history too far on to count to is empty, not the first page again"() {
+    given:
+      def chago = label("chago", null, null)
+    when:
+      def history = labelApi.history(portfolio.id, chago.id, 20, 1073741824)
+    then:
+      history.items.isEmpty()
+      history.pagination.total == 1
+      history.pagination.page == 1073741824
+      labelApi.history(portfolio.id, chago.id, 20, 0).items.size() == 1
   }
 
   def "the portfolio's production label can't be removed, so production environments stay ones"() {
