@@ -10,8 +10,8 @@
 # A method MR authenticates (it takes a SecurityContext) that Jersey doesn't invoke on a generated delegator, such as
 # a hand-written resource or one that subclasses a delegator, gets no markers from the spec. Review it, write any
 # marker it needs on the method Jersey invokes, and list it as "hand-written <Class>.<method>" followed by its
-# markers (@SessionOnly, @ReadScope, @ScimEndpoint). @ScimEndpoint methods take only SCIM tokens, which nothing
-# else takes.
+# markers (@SessionOnly, @ReadScope, @McpEndpoint, @ScimEndpoint). @McpEndpoint and @ScimEndpoint methods take only MCP
+# and SCIM tokens respectively, which nothing else takes.
 hand-written ScimGroupResource.createGroup @ScimEndpoint
 hand-written ScimGroupResource.deleteGroup @ScimEndpoint
 hand-written ScimGroupResource.findGroups @ScimEndpoint
@@ -165,3 +165,4 @@ session-only PersonalAccessTokenService.revokePersonAccessToken
 session-only ScimService.createScimToken
 session-only ScimService.revokeScimToken
 session-only SetupService.setupSiteAdmin
+hand-written McpResource.message @McpEndpoint

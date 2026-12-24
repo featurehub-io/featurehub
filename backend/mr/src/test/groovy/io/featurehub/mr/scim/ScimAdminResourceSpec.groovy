@@ -157,7 +157,7 @@ class ScimAdminResourceSpec extends Specification {
   static DirectoryGroupInfo bakersInfo(UUID id = UUID.randomUUID()) {
     return new DirectoryGroupInfo(id, 'Kwong Pastry Bakers', null, 3,
       [new MappedGroup(UUID.randomUUID(), 'bakers', UUID.randomUUID(), 'Kwong Pastry'),
-       new MappedGroup(UUID.randomUUID(), 'superusers', null, null)])
+       new MappedGroup(UUID.randomUUID(), 'superusers', null, null)], 7)
   }
 
   def "only a superuser may see or change directory groups and their mappings"() {
@@ -168,7 +168,7 @@ class ScimAdminResourceSpec extends Specification {
     then:
       thrown(ForbiddenException)
     when:
-      resource.setDirectoryGroupMappings(UUID.randomUUID(), new DirectoryGroupMappings().groupIds([]), context(false))
+      resource.setDirectoryGroupMappings(UUID.randomUUID(), new DirectoryGroupMappings().groupIds([]).version(0), context(false))
     then:
       thrown(ForbiddenException)
     when:
@@ -190,15 +190,17 @@ class ScimAdminResourceSpec extends Specification {
       page.total == 41
       page.groups[0].memberCount == 3
       page.groups[0].mappedGroups*.portfolioName == ['Kwong Pastry', null]
+      page.groups[0].mappingsVersion == 7
   }
 
-  def "setting mappings: who set them is recorded, and a refusal is a 400, 403 or 404"() {
+  def "setting mappings: who set them is recorded, and a refusal is a 400, 403 or 409"() {
     given:
       def id = UUID.randomUUID()
       def group = UUID.randomUUID()
-      groups.setMappings(id, [group] as Set, superuser) >> { throw problem }
+      // the version the list was made from is passed on
+      groups.setMappings(id, [group] as Set, superuser, 7) >> { throw problem }
     when:
-      resource.setDirectoryGroupMappings(id, new DirectoryGroupMappings().groupIds([group]), context(true))
+      resource.setDirectoryGroupMappings(id, new DirectoryGroupMappings().groupIds([group]).version(7), context(true))
     then:
       def e = thrown(jakarta.ws.rs.WebApplicationException)
       e.response.status == status
@@ -206,13 +208,14 @@ class ScimAdminResourceSpec extends Specification {
       problem                                                                         || status
       new ScimGroupApi.UnknownGroupException([UUID.randomUUID()])                     || 400
       new ScimGroupApi.MappingNotAllowedException('scim.mapping.allow-superuser', 'x') || 403
+      new ScimGroupApi.MappingsChangedException()                                     || 409
   }
 
   def "setting mappings on a directory group that doesn't exist is 404, and so is removing a mapping that doesn't"() {
     when:
-      resource.setDirectoryGroupMappings(UUID.randomUUID(), new DirectoryGroupMappings().groupIds([]), context(true))
+      resource.setDirectoryGroupMappings(UUID.randomUUID(), new DirectoryGroupMappings().groupIds([]).version(0), context(true))
     then:
-      1 * groups.setMappings(_, [] as Set, superuser) >> null
+      1 * groups.setMappings(_, [] as Set, superuser, 0) >> null
       thrown(NotFoundException)
     when:
       resource.removeDirectoryGroupMapping(UUID.randomUUID(), UUID.randomUUID(), context(true))

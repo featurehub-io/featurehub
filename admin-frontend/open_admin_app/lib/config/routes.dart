@@ -210,6 +210,10 @@ class Routes {
         handler:
             handleRouteChangeRequest(routeCreator.organizationAccessTokens),
         permissionType: PermissionType.superadmin);
+    router.define('/scim',
+        routeSlots: [RouteSlot.portfolio],
+        handler: handleRouteChangeRequest(routeCreator.scim),
+        permissionType: PermissionType.superadmin);
     router.define('/system-config',
         routeSlots: [RouteSlot.portfolio],
         handler: handleRouteChangeRequest(routeCreator.systemConfig),

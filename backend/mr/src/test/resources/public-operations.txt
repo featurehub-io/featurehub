@@ -49,3 +49,11 @@ public io.featurehub.mr.maintenance.MaintenancePublishResource.publishAll
 
 # only registered when testing-api-enabled is true (e2e test stacks)
 public io.featurehub.messaging.rest.SlackTestingHarnessResource.updateSlackForTesting
+
+# MCP: where an MCP client finds out how to log in (RFC 9728), which it reads before it has a token, and the
+# endpoint's answers to GET and DELETE, which are only 405 (there is no stream and no MCP session). The MCP endpoint's
+# POST is authenticated.
+public io.featurehub.mr.mcp.McpDiscoveryResource.protectedResource
+public io.featurehub.mr.mcp.McpDiscoveryResource.rootProtectedResource
+public io.featurehub.mr.mcp.McpResource.end
+public io.featurehub.mr.mcp.McpResource.stream
