@@ -409,8 +409,10 @@ class FeatureSpec extends Base2Spec {
       featureSqlApi.updateAllFeatureValuesForEnvironment(envIdApp1, updating, pers, Opts.empty())
       def foundUpdating = featureSqlApi.getAllFeatureValuesForEnvironment(envIdApp1, false, Opts.empty()).featureValues.findAll({ fv -> fv.key.startsWith('FEATURE_FVU')})
     then:
-      found.size() == 2
-      foundUpdating.size() == 4
+      // every feature has a value from the start, whether or not it has been set
+      found.size() == 5
+      found.findAll { it.version > 1 }*.key.sort() == ['FEATURE_FVU_1', 'FEATURE_FVU_2']
+      foundUpdating.size() == 5
       !foundUpdating.find({fv -> fv.key == 'FEATURE_FVU_1'}).locked
       foundUpdating.find({fv -> fv.key == 'FEATURE_FVU_1'}).value == 'z'
       foundUpdating.find({fv -> fv.key == 'FEATURE_FVU_3'}).value == 'h2'

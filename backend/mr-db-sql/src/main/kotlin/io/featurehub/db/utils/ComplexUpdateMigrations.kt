@@ -7,6 +7,7 @@ import io.featurehub.db.api.PersonalAccessTokenApi
 import io.featurehub.db.api.SystemConfigApi
 import io.featurehub.db.model.DbAfterMigrationJob
 import io.featurehub.db.model.query.QDbAfterMigrationJob
+import io.featurehub.db.services.FeatureValueBackfill
 import io.featurehub.db.services.InternalServiceAccountApi
 import org.glassfish.hk2.api.ServiceLocator
 import org.glassfish.jersey.server.spi.Container
@@ -115,6 +116,11 @@ class ComplexUpdateMigrations : ContainerLifecycleListener {
       }
       "lowercase-emails" -> Runnable {
         LowerCaseEmails(injector.getService(Database::class.java)).lowerCase()
+      }
+      // made here unless a server binds its own (one that records each value's organisation, say)
+      "backfill-feature-values" -> Runnable {
+        (injector.getService(FeatureValueBackfill::class.java)
+          ?: injector.createAndInitialize(FeatureValueBackfill::class.java)).backfill()
       }
       else -> null
     }
