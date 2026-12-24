@@ -474,6 +474,9 @@ class McpAuthorisationResourceSpec extends Specification {
       right.entity.toString().contains('Lingling Kwong')
       right.entity.toString().contains('consent-omu')
       right.entity.toString().contains('value="full" checked')
+    and: "it doesn't promise what the tools don't do: a feature marked secret is read like any other"
+      !right.entity.toString().contains('never secret')
+      right.entity.toString().contains('including those marked secret')
   }
 
   def "an assistant that only asked to read isn't offered changes, as it would only be given reading"() {

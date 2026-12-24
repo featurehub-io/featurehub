@@ -117,7 +117,7 @@ color:#fff;font-size:1rem;text-decoration:none;cursor:pointer;margin:.3rem .3rem
       "<input type=\"hidden\" name=\"consent\" value=\"${escape(consentToken)}\"><div class=\"box\">")
     body.append("<div class=\"choice\"><input type=\"radio\" id=\"read\" name=\"scope\" value=\"read\"" +
       (if (!mayChooseFull || !fullRequested) " checked" else "") + "><label for=\"read\"><strong>Read only</strong>: " +
-      "see portfolios, applications, environments, features and their values (never secret values).</label></div>")
+      "see portfolios, applications, environments, features and their values, including those marked secret.</label></div>")
     // read and change only when the assistant asked for it: it is given no more than it asked for, so offering it
     // otherwise would give a read-only connection to someone who chose to allow changes
     if (mayChooseFull && fullRequested) {
