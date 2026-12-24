@@ -1,5 +1,6 @@
 package io.featurehub.mr.mcp.oauth
 
+import io.featurehub.db.api.McpClientInfo
 import jakarta.ws.rs.core.NewCookie
 import jakarta.ws.rs.core.Response
 import java.time.Duration
@@ -61,10 +62,13 @@ color:#fff;font-size:1rem;text-decoration:none;cursor:pointer;margin:.3rem .3rem
 
   /** the client, as the person should judge it */
   private fun clientLine(clientName: String, redirectHost: String, verified: Boolean): String =
-    "<strong>${escape(clientName)}</strong> " + if (verified) {
-      "<span class=\"muted\">(will receive access at ${escape(redirectHost)})</span>"
-    } else {
-      "<span class=\"muted\">(an app on this computer: FeatureHub can't confirm which)</span>"
+    "<strong>${escape(clientName)}</strong> " + when {
+      verified -> "<span class=\"muted\">(will receive access at ${escape(redirectHost)})</span>"
+      McpClientInfo.isLocalHost(redirectHost) ->
+        "<span class=\"muted\">(an app on this computer: FeatureHub can't confirm which)</span>"
+      // https to an IP address: not this computer, and not a site anyone can check
+      else -> "<span class=\"muted\">(will receive access at ${escape(redirectHost)}, which FeatureHub can't " +
+        "confirm)</span>"
     }
 
   fun login(

@@ -1,6 +1,7 @@
 package io.featurehub.systemcfg
 
 import io.featurehub.db.api.McpAccessMode
+import io.featurehub.db.api.McpClientInfo
 import io.featurehub.db.api.McpClientPolicy
 import io.featurehub.db.api.McpProductionWrites
 import io.featurehub.db.api.McpSessionApi
@@ -15,6 +16,11 @@ class McpConfigSpec extends Specification {
 
   String check(String key, Object value) {
     return config.presaveUpdateCheck([new UpdatedSystemConfig().key(key).value(value)], UUID.randomUUID())
+  }
+
+  /** a client verified as [identifier] (null for nothing) that receives its code at [redirectHost] */
+  static McpClientInfo client(String identifier, String redirectHost = identifier ?: '127.0.0.1') {
+    new McpClientInfo('fhc_ling', 'Ling', identifier, redirectHost, identifier != null)
   }
 
   def "an organisation that has set nothing lets nobody connect, and no production writes"() {
@@ -34,15 +40,37 @@ class McpConfigSpec extends Specification {
     given: "a null identifier: the assistant receives access at a loopback or app address, so nothing is verified"
       def stored = ['mcp.client-policy': '"ALLOWLIST"', 'mcp.allowed-clients': '["claude.ai"]']
     expect:
-      !McpConfig.policyFrom(stored).allowsClient(null)
-      McpConfig.policyFrom(stored + ['mcp.allow-local-assistants': 'true']).allowsClient(null)
+      !McpConfig.policyFrom(stored).allowsClient(client(null))
+      McpConfig.policyFrom(stored + ['mcp.allow-local-assistants': 'true']).allowsClient(client(null))
     and: "it doesn't let in an https assistant that isn't listed"
-      !McpConfig.policyFrom(stored + ['mcp.allow-local-assistants': 'true']).allowsClient('chatgpt.com')
-      McpConfig.policyFrom(stored + ['mcp.allow-local-assistants': 'true']).allowsClient('claude.ai')
+      !McpConfig.policyFrom(stored + ['mcp.allow-local-assistants': 'true']).allowsClient(client('chatgpt.com'))
+      McpConfig.policyFrom(stored + ['mcp.allow-local-assistants': 'true']).allowsClient(client('claude.ai'))
     and: "anything but a stored true is off"
       !McpConfig.policyFrom(stored + ['mcp.allow-local-assistants': value]).allowLocalAssistants
     where:
       value << ['false', '"true"', 'not json', 'null']
+  }
+
+  def "local assistants are only those receiving access on the person's own computer, not an https IP address elsewhere"() {
+    given:
+      def policy = McpConfig.policyFrom(['mcp.client-policy': '"ALLOWLIST"', 'mcp.allowed-clients': '["claude.ai"]',
+                                         'mcp.allow-local-assistants': 'true'])
+    expect: "nothing is verified for any of these"
+      policy.allowsClient(client(null, redirectHost)) == allowed
+    and: "with ANY, all of them may connect"
+      McpConfig.policyFrom(['mcp.client-policy': '"ANY"']).allowsClient(client(null, redirectHost))
+    where:
+      redirectHost              || allowed
+      '127.0.0.1'               || true    // http://127.0.0.1:4000/cb
+      '[::1]'                   || true
+      'localhost'               || true
+      'kornaphat.localhost'     || true
+      'anysphere.cursor-mcp'    || true    // cursor://anysphere.cursor-mcp/oauth/cb
+      'vscode'                  || true    // an app scheme with no host, vscode:/callback
+      '93.184.216.34'           || false   // https://93.184.216.34/cb: a server somewhere
+      '0x5db8d822'              || false   // the same, as a browser reads hex
+      '[2606:4700::1111]'       || false
+      '10.0.0.5'                || false
   }
 
   def "stored values are read"() {
@@ -62,9 +90,9 @@ class McpConfigSpec extends Specification {
       policy.clientPolicy == McpClientPolicy.ALLOWLIST
       policy.allowedClients == ['claude.ai', 'https://chago.example/client.json'] as Set
       policy.productionWrites == McpProductionWrites.CONFIRM
-      policy.allowsClient('claude.ai')
-      !policy.allowsClient('claude.ai.kwong.example')
-      !policy.allowsClient(null)
+      policy.allowsClient(client('claude.ai'))
+      !policy.allowsClient(client('claude.ai.kwong.example'))
+      !policy.allowsClient(client(null))
   }
 
   def "values that can't be read fail closed"() {

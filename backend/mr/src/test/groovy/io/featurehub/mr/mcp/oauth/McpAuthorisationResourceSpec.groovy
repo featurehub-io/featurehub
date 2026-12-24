@@ -382,6 +382,32 @@ class McpAuthorisationResourceSpec extends Specification {
       true       || 200
   }
 
+  def "allowing local assistants doesn't let in an assistant whose https redirect is to an IP address elsewhere"() {
+    given: "nothing about it can be verified, but its code goes to a server, not the person's computer"
+      def remote = registrations.register('Orm', ['https://93.184.216.34/callback'])
+      sessions.policy(org) >> policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST, ['claude.ai'] as Set, true)
+    when:
+      def response = authorize(client_id: remote.clientId, redirect_uri: 'https://93.184.216.34/callback')
+    then:
+      response.status == 403
+      response.location == null
+  }
+
+  def "the sign-in page says where an unverified assistant receives access, and only one on this computer is called so"() {
+    given:
+      def unverified = registrations.register('Orm', [redirect])
+      sessions.policy(org) >> policy()
+    when:
+      def page = authorize(client_id: unverified.clientId, redirect_uri: redirect).entity.toString()
+    then:
+      page.contains('an app on this computer') == onThisComputer
+      page.contains("will receive access at ${host}, which FeatureHub can't confirm") == !onThisComputer
+    where:
+      redirect                             || host            | onThisComputer
+      'http://127.0.0.1:33418/callback'    || '127.0.0.1'     | true
+      'https://93.184.216.34/callback'     || '93.184.216.34' | false
+  }
+
   def "allowing local assistants doesn't let an https assistant that isn't on the allowlist connect"() {
     given:
       sessions.policy(org) >> policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST, ['chatgpt.com'] as Set, true)
@@ -408,6 +434,7 @@ class McpAuthorisationResourceSpec extends Specification {
       false      | 'http://127.0.0.1:33418/callback'     || 403    | false
       true       | 'http://127.0.0.1:33418/callback'     || 503    | true
       true       | 'https://always-wonder.example/back'  || 403    | false
+      true       | 'https://93.184.216.34/back'          || 403    | false
       true       | 'x:'                                  || 403    | false
       true       | 'javascript:alert(1)'                 || 403    | false
   }

@@ -226,7 +226,7 @@ class McpAuthorisationFlow @Inject constructor(
 
   fun consentPage(here: String, pending: McpPendingRequest, personId: UUID, issuer: String?): Response {
     val policy = sessions.policy(pending.organisationId)
-    val ceiling = if (policy.allowsClient(pending.client.clientIdentifier)) {
+    val ceiling = if (policy.allowsClient(pending.client)) {
       sessions.scopeCeiling(personId, pending.organisationId, policy)
     } else null
     if (ceiling == null) {

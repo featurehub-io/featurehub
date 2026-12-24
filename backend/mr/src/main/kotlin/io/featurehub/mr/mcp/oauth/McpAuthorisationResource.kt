@@ -131,7 +131,7 @@ class McpAuthorisationResource @Inject constructor(
       return McpPages.error(400, "This request can't be used",
         "It asks for a resource that isn't this server's (${McpUrls.resource(base)}).")
     }
-    if (!policy.allowsClient(info.clientIdentifier)) {
+    if (!policy.allowsClient(info)) {
       return McpPages.error(403, "This assistant isn't allowed", "Your organisation only allows certain AI assistants.")
     }
 
@@ -227,7 +227,7 @@ class McpAuthorisationResource @Inject constructor(
 
     // what they may do is checked again now, as it may have changed while the page was open
     val policy = sessions.policy(pending.organisationId)
-    val ceiling = if (policy.allowsClient(pending.client.clientIdentifier)) {
+    val ceiling = if (policy.allowsClient(pending.client)) {
       sessions.scopeCeiling(personId, pending.organisationId, policy)
     } else null
     ceiling ?: return flow.refuse(pending, issuer, "access_denied",

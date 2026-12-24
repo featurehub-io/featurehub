@@ -202,7 +202,7 @@ open class McpSessionSqlApi @Inject constructor(
       return Allowed.No(McpEndReason.USER_DISABLED, "your password must be reset before an assistant can connect")
     }
 
-    if (!policy.allowsClient(session.clientIdentifier)) {
+    if (!policy.allowsClient(client(session))) {
       return Allowed.No(McpEndReason.POLICY_DENIED, "this organisation no longer allows this assistant")
     }
 
@@ -229,7 +229,7 @@ open class McpSessionSqlApi @Inject constructor(
 
   override fun create(session: NewMcpSession): IssuedMcpTokens {
     val policy = policy(session.organisationId)
-    if (!policy.allowsClient(session.client.clientIdentifier)) {
+    if (!policy.allowsClient(session.client)) {
       throw McpSessionApi.NoAccessException("your organisation doesn't allow this assistant")
     }
 
