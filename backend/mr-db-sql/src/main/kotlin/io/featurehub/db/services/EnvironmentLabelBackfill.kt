@@ -24,7 +24,8 @@ import java.util.UUID
  * labelled. A portfolio that can't be done is logged and left as it was, so the others, and the after-migration jobs
  * after this one, still run. On every later start (see [io.featurehub.db.utils.ComplexUpdateMigrations]) it runs
  * again for environments marked production with no such label only, those left out or marked by an older server
- * during a rolling upgrade: a portfolio whose production label was removed isn't given a new one.
+ * during a rolling upgrade. A portfolio with no production label and none of those isn't given one then: it gets it
+ * when it first needs it.
  */
 open class EnvironmentLabelBackfill @Inject constructor(
   private val conversions: Conversions,

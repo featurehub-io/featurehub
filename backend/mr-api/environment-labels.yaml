@@ -133,7 +133,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/EnvironmentLabel"
         400:
-          description: "Bad request, or shownAsProduction turned off (or left out) on the portfolio's production label, which is always shown as production: remove it instead"
+          description: "Bad request, or shownAsProduction turned off (or left out) on the portfolio's production label. It is kept for compatibility, so it is always shown as production and can't be removed: a portfolio that doesn't want it doesn't give it to an environment"
         401:
           description: "Not signed in"
         403:
