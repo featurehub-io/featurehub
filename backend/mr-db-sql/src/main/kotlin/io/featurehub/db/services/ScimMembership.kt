@@ -58,6 +58,8 @@ object ScimMembership {
    * before reading or changing any of them means the two take turns: a recompute can't delete a membership an admin has
    * just made manual, and neither waits on what the other holds. Everyone is locked, not only those a directory group
    * already puts somewhere: a directory group adding someone for the first time, not yet committed, holds their lock too.
+   * That is so even in an organisation with no directory groups: making a portfolio's admin group takes the same locks
+   * before it copies in the superusers, so one an admin is removing isn't left in it.
    */
   @JvmStatic
   fun lockForHandChange(personIds: Collection<UUID>, organisationId: UUID?) {
