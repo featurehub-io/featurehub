@@ -58,8 +58,9 @@ jobs:
         working-directory: backend
         run: |
           mvn -B -ntp -o -f pom-first.xml install -DskipTests || mvn -B -ntp -f pom-first.xml install -DskipTests
-          mvn -B -ntp -o -f pom-only-apis.xml -pl mr-api -am install -DskipTests \
-            || mvn -B -ntp -f pom-only-apis.xml -pl mr-api -am install -DskipTests
+          # the api-update profile rewrites infra/api-bucket, which these tests don't need
+          mvn -B -ntp -o -P '!api-update' -f pom-only-apis.xml -pl mr-api -am install -DskipTests \
+            || mvn -B -ntp -P '!api-update' -f pom-only-apis.xml -pl mr-api -am install -DskipTests
 
       - name: Generate the Dart API clients
         working-directory: admin-frontend

@@ -67,9 +67,10 @@ jobs:
         run: mvn -B -ntp -o -f pom-first.xml install || mvn -B -ntp -f pom-first.xml install
 
       - name: Build the party-server and its dependencies
+        # the api-update profile rewrites infra/api-bucket, which this test doesn't need
         run: |
-          mvn -B -ntp -o -T4C install -DskipTests -Dgib.disable=true -pl backend/party-server -am \
-            || mvn -B -ntp -T4C install -DskipTests -Dgib.disable=true -pl backend/party-server -am
+          mvn -B -ntp -o -T4C -P '!api-update' install -DskipTests -Dgib.disable=true -pl backend/party-server -am \
+            || mvn -B -ntp -T4C -P '!api-update' install -DskipTests -Dgib.disable=true -pl backend/party-server -am
 
       - name: Run musl smoke test
         env:
