@@ -53,13 +53,18 @@ open class McpAuthorisationSqlApi : McpAuthorisationApi {
     private val random = SecureRandom()
 
     /**
-     * What someone signed in for before now can't be approved any more: whoever signed in may not have been them (their
-     * password was reset), or may no longer be allowed to. Called before their unused codes are deleted, so an approval
-     * at the same moment is either refused, or has made its code by then.
+     * What someone signed in for before now can't become a connection any more: whoever signed in may not have been them
+     * (their password was reset), or may no longer be allowed to. Call it before ending their sessions, in the same
+     * transaction. The order matters, for what is happening at the same moment: an approval is refused or has made its
+     * code by the time the codes go; a code is deleted, or, if its exchange is under way, marked as one used again, so
+     * that exchange ends the session it makes; and one that has already made its session has that ended by the caller.
      */
-    fun finishSignedInAs(personId: UUID, now: Instant): Int =
+    fun endSignInsOf(personId: UUID, now: Instant) {
       QDbMcpPendingRequest().personId.eq(personId).whenCompleted.isNull.asUpdate()
         .set("whenCompleted", now).setNull("consentTokenHash").update()
+      QDbMcpAuthCode().person.id.eq(personId).whenRedeemed.isNull.delete()
+      QDbMcpAuthCode().person.id.eq(personId).sessionId.isNull.asUpdate().set("sessionId", REUSED_MARK).update()
+    }
 
     fun randomSecret(bytes: Int = 32): String {
       val b = ByteArray(bytes)
@@ -140,7 +145,7 @@ open class McpAuthorisationSqlApi : McpAuthorisationApi {
 
   override fun pendingForLogin(oauthNonce: String?, samlRequestId: String?): McpPendingRequest? {
     if (oauthNonce == null && samlRequestId == null) return null
-    val query = live(clock.instant())
+    val query = live(clock.instant()).personId.isNull
     if (oauthNonce != null) query.loginNonce.eq(oauthNonce) else query.samlRequestId.eq(samlRequestId)
     return query.findOne()?.let { pendingOf(it) }
   }
@@ -153,11 +158,10 @@ open class McpAuthorisationSqlApi : McpAuthorisationApi {
   }
 
   override fun authenticated(id: UUID, personId: UUID, loginProvider: String, whenAuthenticated: Instant): Boolean =
-    // the login is used up: it can't be used to authenticate this request again. Only the first person counts: two
-    // sign-ins for it in one browser can finish together, and a consent page shown to one mustn't approve for the other
+    // Only the first person counts: two sign-ins for it in one browser can finish together, and a consent page shown to
+    // one mustn't approve for the other. The login it waited on stays known, though nothing waits on it now: it may be
+    // another one than this, started since, which must not come back as an ordinary login
     live(clock.instant()).id.eq(id).personId.isNull.asUpdate()
-      .setNull("loginNonce")
-      .setNull("samlRequestId")
       .setNull("consentTokenHash")
       .set("personId", personId)
       .set("loginProvider", loginProvider.take(100))

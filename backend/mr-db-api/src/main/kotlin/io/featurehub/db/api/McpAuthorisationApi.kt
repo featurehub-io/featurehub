@@ -85,8 +85,8 @@ interface McpAuthorisationApi {
 
   /**
    * Whether a request waited on this login, even one that has expired or finished since, or that another login has
-   * replaced this one for, so a login started to connect an assistant is never taken for an ordinary one. A login that
-   * was used up no longer counts.
+   * replaced this one for, so a login started to connect an assistant is never taken for an ordinary one. It still
+   * counts once used.
    */
   fun waitedOnLogin(oauthNonce: String?, samlRequestId: String?): Boolean = false
 
@@ -120,7 +120,8 @@ interface McpAuthorisationApi {
 
   /**
    * The session a code got, so reusing the code can end it.
-   * @return false if the code was used again while this exchange was in progress: the session it got must be ended
+   * @return false if, while this exchange was in progress, the code was used again or its person's password was reset:
+   * the session it got must be ended
    */
   fun codeGotSession(code: String, sessionId: UUID): Boolean
 
