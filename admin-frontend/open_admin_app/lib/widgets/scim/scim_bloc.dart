@@ -1,0 +1,219 @@
+import 'package:bloc_provider/bloc_provider.dart';
+import 'package:mrapi/api.dart';
+import 'package:open_admin_app/api/client_api.dart';
+import 'package:rxdart/rxdart.dart';
+
+/// What a FeatureHub group is, for mapping a directory group to it: the admin kinds each need a System Config switch.
+/// A group whose members manage the portfolio's group members needs the portfolio admin one, as they can add anyone
+/// to the portfolio's admin group.
+enum ScimGroupKind { ordinary, memberManager, portfolioAdmin, superuser }
+
+/// A FeatureHub group a directory group can be mapped to.
+class ScimGroupChoice {
+  final String id;
+  final String name;
+  final String? portfolioName;
+  final ScimGroupKind kind;
+
+  const ScimGroupChoice(this.id, this.name, this.portfolioName, this.kind);
+}
+
+/// The SCIM settings a superuser can change on the page, as System Config settings.
+class ScimSettingsChange {
+  final bool enabled;
+
+  /// null: no cap
+  final int? seatCap;
+  final bool allowSuperuserMapping;
+  final bool allowPortfolioAdminMapping;
+  final bool allowSuperuserEmailChange;
+
+  const ScimSettingsChange(
+      {required this.enabled,
+      required this.seatCap,
+      required this.allowSuperuserMapping,
+      required this.allowPortfolioAdminMapping,
+      required this.allowSuperuserEmailChange});
+}
+
+/// User provisioning through SCIM, for superusers: its settings, its tokens, and the directory groups the identity
+/// provider has pushed, with the FeatureHub groups each is mapped to.
+class ScimBloc implements Bloc {
+  static const pageSize = 20;
+  static const keyEnabled = 'scim.enabled';
+  static const keySeatCap = 'scim.seat-cap';
+  static const keyAllowSuperuser = 'scim.mapping.allow-superuser';
+  static const keyAllowPortfolioAdmin = 'scim.mapping.allow-portfolio-admin';
+  static const keyAllowSuperuserEmail = 'scim.allow-superuser-email-change';
+
+  final ManagementRepositoryClientBloc mrClient;
+  final ScimServiceApi _api;
+  final SystemConfigServiceApi _configApi;
+  final PortfolioServiceApi _portfolioApi;
+
+  final _config = BehaviorSubject<ScimConfig>();
+
+  /// the versions of the stored settings, as they were when each config shown was loaded: a save is made at these, so
+  /// a setting someone else changed since is refused by the server rather than overwritten
+  final _versionsOf = Expando<Map<String, int>>();
+  final _directoryGroups = BehaviorSubject<DirectoryGroups>();
+  String _filter = '';
+  int _page = 0;
+  int _loads = 0;
+
+  Stream<ScimConfig> get config => _config.stream;
+
+  Stream<DirectoryGroups> get directoryGroups => _directoryGroups.stream;
+
+  int get page => _page;
+
+  ScimBloc(this.mrClient,
+      {ScimServiceApi? api,
+      SystemConfigServiceApi? configApi,
+      PortfolioServiceApi? portfolioApi})
+      : _api = api ?? ScimServiceApi(mrClient.apiClient),
+        _configApi = configApi ?? SystemConfigServiceApi(mrClient.apiClient),
+        _portfolioApi = portfolioApi ?? PortfolioServiceApi(mrClient.apiClient) {
+    load();
+    loadDirectoryGroups();
+  }
+
+  Future<void> load() async {
+    try {
+      final config = await _api.getScimConfig();
+      try {
+        final stored = await _configApi.getSystemConfig(filters: ['scim.']);
+        _versionsOf[config] = {for (final cfg in stored.configs) cfg.key: cfg.version};
+      } catch (e) {
+        // saving then reads the versions as they are when it saves
+      }
+      if (!_config.isClosed) _config.add(config);
+    } catch (e, s) {
+      if (!_config.isClosed) _config.addError(e, s);
+    }
+  }
+
+  Future<void> loadDirectoryGroups() async {
+    final load = ++_loads;
+    try {
+      var found = await _findGroups();
+      // the last group of a page went (the identity provider deleted it): show the page before
+      while (found.groups.isEmpty && _page > 0 && load == _loads) {
+        _page--;
+        found = await _findGroups();
+      }
+      if (load == _loads && !_directoryGroups.isClosed) {
+        _directoryGroups.add(found);
+      }
+    } catch (e, s) {
+      if (load == _loads && !_directoryGroups.isClosed) {
+        _directoryGroups.addError(e, s);
+      }
+    }
+  }
+
+  Future<DirectoryGroups> _findGroups() => _api.listDirectoryGroups(
+      filter: _filter.isEmpty ? null : _filter, max: pageSize, page: _page);
+
+  Future<void> search(String filter) {
+    _filter = filter.trim();
+    _page = 0;
+    return loadDirectoryGroups();
+  }
+
+  Future<void> showPage(int page) {
+    _page = page;
+    return loadDirectoryGroups();
+  }
+
+  /// Saves the settings [change] makes to [base], the config the page showed, at the versions they had when [base] was
+  /// loaded, then shows the result. Only what was changed on the page is sent, so a setting someone else changed
+  /// meanwhile isn't put back; and one they changed that this changes too is refused by the server as changed elsewhere.
+  Future<bool> saveSettings(ScimSettingsChange change, ScimConfig base) async {
+    final versions = _versionsOf[base] ??
+        {
+          for (final cfg
+              in (await _configApi.getSystemConfig(filters: ['scim.'])).configs)
+            cfg.key: cfg.version
+        };
+    final updates = <UpdatedSystemConfig>[];
+    void put(String key, dynamic value, dynamic was) {
+      if (value == was) return;
+      updates.add(UpdatedSystemConfig(key: key, version: versions[key] ?? -1, value: value));
+    }
+
+    put(keyEnabled, change.enabled, base.enabled);
+    put(keySeatCap, change.seatCap, base.seatCap);
+    put(keyAllowSuperuser, change.allowSuperuserMapping, base.allowSuperuserMapping);
+    put(keyAllowPortfolioAdmin, change.allowPortfolioAdminMapping, base.allowPortfolioAdminMapping);
+    put(keyAllowSuperuserEmail, change.allowSuperuserEmailChange, base.allowSuperuserEmailChange);
+    if (updates.isEmpty) return false;
+
+    try {
+      await _configApi
+          .createOrUpdateSystemConfigs(UpdatedSystemConfigs(configs: updates));
+    } finally {
+      await load();
+    }
+    return true;
+  }
+
+  Future<CreatedScimToken> createToken(String name, DateTime? expiresAt) async {
+    try {
+      return await _api.createScimToken(
+          CreateScimToken(name: name, expiresAt: expiresAt?.toUtc()));
+    } finally {
+      await load();
+    }
+  }
+
+  Future<void> revokeToken(ScimToken token) async {
+    try {
+      await _api.revokeScimToken(token.id);
+    } finally {
+      await load();
+    }
+  }
+
+  /// Every FeatureHub group, the superuser group first, then each portfolio's (its admin group among them).
+  Future<List<ScimGroupChoice>> groupChoices() async {
+    final portfolios = await _portfolioApi.findPortfolios(
+        includeGroups: true, order: SortOrder.ASC);
+    final superusers = mrClient.personState.personInSuperuserGroup();
+    return [
+      if (superusers != null)
+        ScimGroupChoice(
+            superusers.id, superusers.name, null, ScimGroupKind.superuser),
+      for (final portfolio in portfolios)
+        if (portfolio.whenArchived == null)
+          for (final group in portfolio.groups)
+            if (group.whenArchived == null)
+              ScimGroupChoice(
+                  group.id,
+                  group.name,
+                  portfolio.name,
+                  group.admin == true
+                      ? ScimGroupKind.portfolioAdmin
+                      : (group.portfolioRoles ?? const <PortfolioGroupRoleType>{})
+                              .contains(PortfolioGroupRoleType.GROUP_MEMBER_MANAGER)
+                          ? ScimGroupKind.memberManager
+                          : ScimGroupKind.ordinary),
+    ];
+  }
+
+  Future<DirectoryGroup> setMappings(
+      DirectoryGroup group, List<String> groupIds) async {
+    try {
+      return await _api.setDirectoryGroupMappings(
+          group.id, DirectoryGroupMappings(groupIds: groupIds));
+    } finally {
+      await loadDirectoryGroups();
+    }
+  }
+
+  @override
+  void dispose() {
+    _config.close();
+    _directoryGroups.close();
+  }
+}
