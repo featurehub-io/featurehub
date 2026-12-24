@@ -152,6 +152,25 @@ class AdminServiceAccountTokenSpec extends Base2Spec {
       tokensOf(account.id).count { it.whenRevoked == null } == 1
   }
 
+  def "resetting an admin service account locks the organisation, then the account, as its new token's create does"() {
+    given:
+      def created = personSqlApi.createServicePerson("Kwong Pastry", superuser)
+      commit()
+    when:
+      List<String> sql
+      LoggedSql.start()
+      try {
+        personSqlApi.resetServicePersonToken(created.person.id.id)
+      } finally {
+        sql = LoggedSql.stop()
+      }
+    then:
+      def organisation = sql.findIndexOf { it.contains('from fh_organization') && it.contains('for update') }
+      def person = sql.findIndexOf { it.contains('from fh_person') && it.contains('for update') }
+      organisation >= 0
+      person > organisation
+  }
+
   def "an admin service account can't be made while tokens are turned off, as it would have no token"() {
     given:
       def cfg = new DbSystemConfig(PersonalAccessTokenConfig.cfg_enabled, org.id, dbSuperPerson)

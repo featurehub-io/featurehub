@@ -1,5 +1,7 @@
 package io.featurehub.db.services
 
+import io.ebean.test.LoggedSql
+
 import io.ebean.DB
 import groovy.transform.CompileStatic
 import io.featurehub.db.api.McpAccessGroup
@@ -148,6 +150,26 @@ class McpSessionSpec extends Base2Spec {
       api.create(connect(ling))
     then:
       thrown(McpSessionApi.NoAccessException)
+  }
+
+  def "a new session locks the organisation, then the person: the order SCIM's directory group changes take them in"() {
+    given:
+      access('EVERYONE')
+      def ling = person('Lingling Kwong')
+      groupWith(portfolio(), ling)
+    when:
+      List<String> sql
+      LoggedSql.start()
+      try {
+        api.create(connect(ling))
+      } finally {
+        sql = LoggedSql.stop()
+      }
+    then:
+      def organisation = sql.findIndexOf { it.contains('from fh_organization') && it.contains('for update') }
+      def person = sql.findIndexOf { it.contains('from fh_person') && it.contains('for update') }
+      organisation >= 0
+      person > organisation
   }
 
   def "with everyone allowed, a person in a group connects with what they asked for, and each call checks it"() {

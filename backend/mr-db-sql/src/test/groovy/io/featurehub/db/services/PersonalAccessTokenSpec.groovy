@@ -119,6 +119,22 @@ class PersonalAccessTokenSpec extends Base2Spec {
       sql.any { it.contains('revocation_epoch') && it.contains('from fh_organization') && it.contains('for update') }
   }
 
+  def "a new token locks the organisation, then its owner: the order SCIM's directory group changes take them in"() {
+    when:
+      List<String> sql
+      LoggedSql.start()
+      try {
+        api.create(superuser, "juad", ['read'], null)
+      } finally {
+        sql = LoggedSql.stop()
+      }
+    then:
+      def organisation = sql.findIndexOf { it.contains('from fh_organization') && it.contains('for update') }
+      def person = sql.findIndexOf { it.contains('from fh_person') && it.contains('for update') }
+      organisation >= 0
+      person > organisation
+  }
+
   def "the expiry is checked against the time once the organisation's lock is held too, as that wait may be long"() {
     given: "a clock that leaves a mark in the SQL log each time it is read"
       api.clock = new Clock() {
