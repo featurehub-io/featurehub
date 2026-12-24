@@ -83,6 +83,12 @@ interface McpAuthorisationApi {
   /** the request still waiting on this login */
   fun pendingForLogin(oauthNonce: String?, samlRequestId: String?): McpPendingRequest?
 
+  /**
+   * Whether a request waited on this login, even one that has expired or finished since, so a login started to connect
+   * an assistant is never taken for an ordinary one. A login that was used up no longer counts.
+   */
+  fun waitedOnLogin(oauthNonce: String?, samlRequestId: String?): Boolean = false
+
   /** someone has logged in for this request: it no longer waits on a login. False if someone already had, or it isn't live */
   fun authenticated(id: UUID, personId: UUID, loginProvider: String, whenAuthenticated: Instant): Boolean
 

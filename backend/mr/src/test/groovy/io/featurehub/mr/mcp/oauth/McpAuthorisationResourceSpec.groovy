@@ -811,6 +811,20 @@ class McpAuthorisationResourceSpec extends Specification {
         browser()) == null
   }
 
+  def "a login started for a request that has since expired says so, rather than signing in to FeatureHub"() {
+    given: "the request it was started for is no longer waiting, but was waiting on this login"
+      api.pendingForLogin('nonce-chago', null) >> null
+      api.waitedOnLogin('nonce-chago', null) >> true
+    when:
+      def response = continuation.completed('oauth:nonce-chago',
+        new VerifiedSsoLogin('ling@kwong.example', 'Ling', 'oauth2-google', false, Instant.now()), browser(bound()))
+    then:
+      0 * adapter.personFor(*_)
+      0 * api.authenticated(*_)
+      response.status == 403
+      response.entity.toString().contains('expired')
+  }
+
   def "a login that comes back to another browser, or isn't fresh, never signs in or approves anything"() {
     given:
       api.pendingForLogin(null, 'ONELOGIN_orm') >> pendingRequest()

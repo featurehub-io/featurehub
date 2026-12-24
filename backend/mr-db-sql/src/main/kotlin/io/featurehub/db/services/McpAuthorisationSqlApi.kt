@@ -107,6 +107,13 @@ open class McpAuthorisationSqlApi : McpAuthorisationApi {
     return query.findOne()?.let { pendingOf(it) }
   }
 
+  override fun waitedOnLogin(oauthNonce: String?, samlRequestId: String?): Boolean {
+    if (oauthNonce == null && samlRequestId == null) return false
+    val query = QDbMcpPendingRequest()
+    if (oauthNonce != null) query.loginNonce.eq(oauthNonce) else query.samlRequestId.eq(samlRequestId)
+    return query.exists()
+  }
+
   override fun authenticated(id: UUID, personId: UUID, loginProvider: String, whenAuthenticated: Instant): Boolean =
     // the login is used up: it can't be used to authenticate this request again. Only the first person counts: two
     // sign-ins for it in one browser can finish together, and a consent page shown to one mustn't approve for the other

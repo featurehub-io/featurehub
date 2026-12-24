@@ -219,4 +219,30 @@ class McpAuthorisationSqlApiSpec extends Base2Spec {
       orm.first().secret == ling.first().secret
       api.signingKeys()*.keyId == ling*.keyId
   }
+
+  def "a login a request waited on is still known once the request has expired, until it is used"() {
+    given:
+      def request = pending('omu-and-co')
+      api.loginStarted(request.id, 'nonce-omu', null)
+    expect: "an unknown login was never waited on"
+      !api.waitedOnLogin('nonce-someone-else', null)
+      !api.waitedOnLogin(null, null)
+    when: "the request expires"
+      clock.move(Duration.ofMinutes(11))
+    then: "nothing waits on the login, but it was waited on"
+      api.pendingForLogin('nonce-omu', null) == null
+      api.waitedOnLogin('nonce-omu', null)
+  }
+
+  def "a SAML login a request waited on is known too, and a used login no longer is"() {
+    given:
+      def request = pending('chago')
+      api.loginStarted(request.id, null, 'ONELOGIN_chago')
+    expect:
+      api.waitedOnLogin(null, 'ONELOGIN_chago')
+    when: "someone signs in with it"
+      api.authenticated(request.id, superPerson.id.id, 'kwong-saml', clock.instant())
+    then:
+      !api.waitedOnLogin(null, 'ONELOGIN_chago')
+  }
 }
