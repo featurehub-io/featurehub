@@ -345,7 +345,7 @@ open class ScimUserSqlApi @Inject constructor(
   }
 
   /**
-   * A change that may make someone active locks the organisation's row before the person's, as [checkSeatCap] may need
+   * A change that may make someone active locks the organisation's row before the person's, as [checkSeatCap] needs
    * it: a directory group change holds the organisation's row while it locks the people it changes, so taking the two
    * the other way round could deadlock with it. It is taken whether or not there is a seat cap, as a cap saved between a
    * look at it and the person's lock would otherwise have the two taken the other way round. So an organisation's SCIM
@@ -358,15 +358,14 @@ open class ScimUserSqlApi @Inject constructor(
   }
 
   /**
-   * With the organisation's row locked, so a second change waits for this one and counts it. The seats are counted in
-   * a transaction of their own, begun once the lock is held: on MySQL and MariaDB at REPEATABLE READ, this
-   * transaction's plain reads all see the snapshot its first one took, which can be from before the change it waited
-   * for was committed, and would miss that change's person. (So it counts what is committed: SCIM's changes aren't
-   * made inside a transaction of the caller's.)
+   * Called with the organisation's row already locked ([lockOrganisationBeforePerson]), so a second change waits for
+   * this one and counts it. The seats are counted in a transaction of their own, begun once the lock is held, so they
+   * are what is committed then. Connections are READ COMMITTED, where this transaction would see that too: it is a
+   * safeguard for one that was set to REPEATABLE READ, which would count from its first read's snapshot and could miss
+   * the person the change it waited for added. (SCIM's changes aren't made inside a transaction of the caller's.)
    */
   private fun checkSeatCap() {
     val cap = scimTokens.seatCap() ?: return
-    QDbOrganization().id.eq(conversions.organizationId()).forUpdate().findOne()
     if (activeSeatsNow() >= cap) {
       log.warn("scim: refused to add an active person, as the seat cap of {} is reached", cap)
       throw ScimUserApi.SeatCapException(cap)

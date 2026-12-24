@@ -4,6 +4,7 @@ import io.featurehub.db.api.ScimGroupPatch
 import groovy.transform.CompileStatic
 import io.ebean.test.LoggedSql
 import io.featurehub.db.api.GroupApi
+import io.featurehub.db.api.FillOpts
 import io.featurehub.db.api.Opts
 import io.featurehub.db.api.ScimAttribute
 import io.featurehub.db.api.ScimGroupApi
@@ -686,6 +687,55 @@ class ScimGroupSpec extends Base2Spec {
       added.waited
       inGroup(kwong, bakers.id)
       manual(kwong, bakers.id)
+  }
+
+  def "an admin replacing a group's members as a directory group adds one of them and one who is going waits for it"() {
+    given: "kwong is in bakers by hand, orm isn't in it, and a directory group with neither of them is mapped to it"
+      def kwong = person('kwong')
+      def orm = person('orm')
+      groupSqlApi.addPersonsToGroup(bakers.id, [kwong], superuser, Opts.empty())
+      def directory = groups.create('kohn kaen bakers', null, [] as Set)
+      groups.setMappings(directory.id, [bakers.id] as Set, superuser, null)
+      db.currentTransaction()?.commitAndContinue()
+      def replacement = groupSqlApi.getGroup(bakers.id, Opts.opts(FillOpts.Members), superPerson)
+        .members([new Person().id(new PersonId().id(orm))])
+    when: "the identity provider adds both to it here, while an admin replaces kwong with orm in bakers"
+      groups.patch(directory.id, 'kohn kaen bakers', null, new ScimMemberChanges(null, [kwong, orm] as Set, [] as Set), null)
+      def replaced = raceWith {
+        groupSqlApi.updateGroupV1(bakers.id, replacement, null, true, false, false, superuser, Opts.empty())
+      }
+    then: "the admin's change waited, then made orm's place in bakers their own"
+      replaced.error == null
+      replaced.waited
+      inGroup(orm, bakers.id)
+      manual(orm, bakers.id)
+    and: "it took away only kwong's place by hand: the directory group still puts them there"
+      inGroup(kwong, bakers.id)
+      !manual(kwong, bakers.id)
+  }
+
+  def "with no directory groups, a superuser an admin removes as a portfolio's admin group is made isn't left in it"() {
+    given: "orm is a superuser by hand, the organisation has no directory groups, and a new portfolio has no admin group"
+      dropDirectoryGroups(org.id)
+      def orm = person('orm')
+      groupSqlApi.addPersonsToGroup(superuserGroup.id, [orm], superuser, Opts.empty())
+      def later = portfolioSqlApi.createPortfolio(new CreatePortfolio().name("keep silent ${ranName()}"), Opts.empty(), superuser)
+      db.currentTransaction()?.commitAndContinue()
+    when: "an admin removes orm from the superusers here, while the admin group is made"
+      groupSqlApi.deletePersonFromGroup(superuserGroup.id, orm, Opts.empty())
+      def made = raceWith { groupSqlApi.createGroup(later.id, new CreateGroup().name('keep silent admins').admin(true), superPerson) }
+    then: "it waited to see whether they still are one"
+      made.error == null
+      made.waited
+      !inGroup(orm, superuserGroup.id)
+      !inGroup(orm, adminGroupOf(later.id).id)
+    cleanup:
+      forget(orm)
+  }
+
+  @CompileStatic
+  static void dropDirectoryGroups(UUID orgId) {
+    new QDbDirectoryGroup().organization.id.eq(orgId).delete()
   }
 
   /** the SQL [change] sends, in order */

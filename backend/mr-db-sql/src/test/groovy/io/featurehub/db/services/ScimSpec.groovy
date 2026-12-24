@@ -514,6 +514,8 @@ class ScimSpec extends Base2Spec {
       def person = sql.findIndexOf { it.contains('from fh_person') && it.contains('for update') }
       organisation >= 0
       person > organisation
+    and: "it is locked once: counting the seats doesn't lock it again"
+      sql.count { it.contains('from fh_organization') && it.contains('for update') } == 1
     where:
       how << ['activated again', 'created active']
   }
