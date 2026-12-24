@@ -1,0 +1,106 @@
+name: branch build
+
+# Builds a pull request: everything is compiled and packaged without tests, then the tests run for the modules the
+# pull request changes and the ones that depend on them. gitflow-incremental-builder (Gib, .mvn/extensions.xml) works
+# out which those are; it is off by default (gib.disable in pom.xml) and only turned on here.
+# The Admin app has its own workflow, admin-frontend-tests.yml, and so does the changelog check, changelog.yml, which
+# has to run whatever a pull request changes.
+#
+# There is no build of main: a branch has to be up to date with main before it is merged, so what is merged has
+# already been built and tested. maven-cache.yml keeps the Maven cache used here.
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'admin-frontend/**'
+      - 'pipeline/**'
+      - 'tools/**'
+      - 'pom*.xml'
+      - '.mvn/**'
+      - '.github/workflows/branch-build.yml'
+  # tests every module, on any branch
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: branch-build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      # a pull request checks out its merge with the base branch. Gib compares commits, so it needs the history
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Java 25 and Maven
+        uses: actions/setup-java@v5
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+
+      # only read here: maven-cache.yml saves it, from main
+      - name: Restore the Maven cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ hashFiles('**/pom.xml', '**/tile.xml', '**/.mvn/extensions.xml') }}
+          restore-keys: maven-
+
+      - name: Install the Maven tiles
+        working-directory: backend
+        run: mvn -B -ntp install -f pom-first.xml
+
+      # the api-update profile rewrites infra/api-bucket. Without it the checkout stays as it was committed, so Gib only
+      # sees what the pull request changes
+      - name: Build everything, without tests
+        run: mvn -B -ntp -T1C -P '!api-update' install -DskipTests
+
+      # Gib only sees changes inside a module, and follows only Maven dependencies. These files affect modules in ways
+      # it can't see: the tiles and Maven setup affect them all, and edge-api reads two of mr-api's files
+      - name: Decide what to test
+        id: tests
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          everything='^(pom\.xml|backend/pom-first\.xml|backend/tile-.*|(backend/)?\.mvn/.*|backend/mr-api/(end2end-common|info)\.yaml|\.github/workflows/branch-build\.yml)$'
+          if [ -n "$BASE_REF" ]; then git diff --no-renames --name-only "origin/$BASE_REF...HEAD" > "$RUNNER_TEMP/changed"; fi
+          if [ -z "$BASE_REF" ]; then
+            echo "Testing every module: this is a manual run"
+            echo "options=-Dgib.disable=true" >> "$GITHUB_OUTPUT"
+          elif grep -E "$everything" "$RUNNER_TEMP/changed"; then
+            echo "Testing every module, because the files above changed"
+            echo "options=-Dgib.disable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Testing the modules that changed, and the ones that depend on them"
+            echo "options=-Dgib.disable=false -Dgib.referenceBranch=refs/remotes/origin/$BASE_REF" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Test what changed
+        env:
+          GIB_OPTIONS: ${{ steps.tests.outputs.options }}
+        # each option is an argument of its own, so this is not quoted
+        run: mvn -B -ntp -T1C -P '!api-update' --fail-at-end install $GIB_OPTIONS
+
+      - name: List the failed tests
+        if: failure()
+        run: |
+          python3 tools/test-failures.py . | tee "$RUNNER_TEMP/failures"
+          { echo '```'; cat "$RUNNER_TEMP/failures"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: '**/target/surefire-reports/'
+          if-no-files-found: ignore
+          retention-days: 7

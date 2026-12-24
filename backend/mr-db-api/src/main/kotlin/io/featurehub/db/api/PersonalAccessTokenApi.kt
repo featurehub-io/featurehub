@@ -102,6 +102,9 @@ interface PersonalAccessTokenApi {
   /** revokes every active token of [personId] in the current organisation. Returns how many were revoked. */
   fun revokeAll(personId: UUID, whoRevoked: UUID?): Int
 
+  /** the time tokens are revoked at now, so what is done alongside a revocation is stamped with the same clock */
+  fun now(): Instant = Instant.now()
+
   /**
    * The active token this value belongs to, or null. Expects a value that has already passed the format check. Also
    * records that the token was used (at most once a minute, see `auth.session.last-seen-update-seconds`).

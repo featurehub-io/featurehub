@@ -58,5 +58,6 @@ object McpUrls {
     false
   }
 
-  private fun effectivePort(uri: URI) = if (uri.port != -1) uri.port else if (uri.scheme == "https") 443 else 80
+  private fun effectivePort(uri: URI) =
+    if (uri.port != -1) uri.port else if (uri.scheme.equals("https", true)) 443 else 80
 }

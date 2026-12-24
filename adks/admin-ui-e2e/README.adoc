@@ -96,6 +96,8 @@ Name ids for what the control is in FeatureHub's terms, not where it sits, so th
   `mcp-production-writes`, `mcp-settings-save`, then `mcp-group-add-choice`, `mcp-group-add-scope`, `mcp-group-add`,
   `mcp-group-scope-{group id}`, `mcp-group-remove-{group id}`, `mcp-groups-save`, `mcp-groups-save-failed`,
   `mcp-allow-local-assistants`
+* `notifications-bell`, and in the list it opens `notification-{id}` (the message), `notification-view-{id}`,
+  `notification-dismiss-{id}`, or `notifications-empty`; `notification-banner` on a token page
 
 For the current list, `git grep "FHTestId("`.
 
@@ -126,7 +128,7 @@ Covered: feature values of every type (boolean, string, number, JSON), retiring,
 UNLOCK and CHANGE_VALUE roles), archiving and restoring features, environments (create, rename, delete, reorder),
 shared strategies (create, use, rename, delete), groups and group permissions, service accounts and their
 permissions, API Keys, feature groups, feature filters, Integrations, setup progress, sign-in failures and signing
-out, personal access tokens (create, choose scopes, use, revoke, and that they can be read in dark mode), a page that is too old for the server asking to be reloaded, AI assistants (MCP: who may connect, connecting one through the server's sign-in and consent pages, and seeing and disconnecting your own and everyone's), a regular expression that could take too long to check being refused in a strategy (and an ordinary one saved), and what each role is offered in the UI and allowed by
+out, personal access tokens (create, choose scopes, use, revoke, and that they can be read in dark mode), a page that is too old for the server asking to be reloaded, AI assistants (MCP: who may connect, connecting one through the server's sign-in and consent pages, and seeing and disconnecting your own and everyone's), a regular expression that could take too long to check being refused in a strategy (and an ordinary one saved), notifications about an access token that is about to expire (the bell, the list, going to the token and its banner, dismissing; run the server with `mr.notifications.interval-minutes=1`, and the first run comes within about five minutes), and what each role is offered in the UI and allowed by
 the server.
 
 Not covered here:

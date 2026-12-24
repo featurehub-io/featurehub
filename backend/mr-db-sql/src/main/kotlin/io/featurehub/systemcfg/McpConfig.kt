@@ -145,7 +145,9 @@ class McpConfig @Inject constructor(
     fun policyFrom(stored: Map<String, String?>): McpPolicy {
       fun text(key: String): String? = stored[key]?.let {
         try {
+          // a stored JSON null can't be read either: only a setting that isn't stored at all takes its default
           CacheJsonMapper.mapper.readValue(it, String::class.java)
+            ?: throw IllegalArgumentException("it is null")
         } catch (e: Exception) {
           log.warn("mcp: the stored {} can't be read, so its safest value applies: {}", key, e.message)
           ""

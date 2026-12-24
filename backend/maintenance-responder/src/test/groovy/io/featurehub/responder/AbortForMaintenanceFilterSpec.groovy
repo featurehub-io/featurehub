@@ -12,4 +12,9 @@ class AbortForMaintenanceFilterSpec extends Specification {
       prefixes.containsAll(['mr-api', 'mcp', '.well-known'])
       jersey.containsAll(['/mcp', '/mcp/*', '/.well-known/*', '/mr-api/*'])
   }
+
+  def "every API the Management Repository serves gets a 503 during maintenance, SCIM included"() {
+    expect:
+      AbortForMaintenanceFilter.interceptPrefixes.containsAll(['mr-api', 'saml', 'oauth', 'scim', 'dacha2', 'info'])
+  }
 }

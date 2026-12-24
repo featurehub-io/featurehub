@@ -76,4 +76,7 @@ class ServerCapabilities {
     final address = _capabilities['mcp.address'];
     return address == null || address.trim().isEmpty ? null : address.trim();
   }
+
+  /// whether the server keeps notifications (such as tokens about to expire) for the bell in the app bar
+  bool get notificationsSupported => _capabilities['notifications'] == 'true';
 }

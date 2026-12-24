@@ -84,6 +84,23 @@ class McpConfigSpec extends Specification {
       policy.productionWrites == McpProductionWrites.DENY
   }
 
+  def "a stored JSON null can't be read, so it fails closed as well, unlike a setting that was never stored"() {
+    when:
+      def policy = McpConfig.policyFrom([
+        'mcp.access': 'null',
+        'mcp.client-policy': 'null',
+        'mcp.allowed-clients': 'null',
+        'mcp.production-writes': 'null',
+      ])
+    then:
+      policy.access == McpAccessMode.NONE
+      policy.clientPolicy == McpClientPolicy.ALLOWLIST
+      policy.allowedClients.isEmpty()
+      policy.productionWrites == McpProductionWrites.DENY
+    and: "a setting that was never stored, or was cleared, still takes its default"
+      McpConfig.policyFrom(['mcp.client-policy': null]).clientPolicy == McpClientPolicy.ANY
+  }
+
   def "settings are checked before they are saved"() {
     expect:
       (check(key, value) == null) == ok

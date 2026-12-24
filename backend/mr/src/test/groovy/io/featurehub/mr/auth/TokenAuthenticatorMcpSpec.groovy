@@ -7,6 +7,7 @@ import io.featurehub.db.api.McpPolicy
 import io.featurehub.db.api.McpScopes
 import io.featurehub.db.api.McpSessionCheck
 import io.featurehub.db.api.PersonalAccessTokenApi
+import io.featurehub.db.api.ScimTokenApi
 import io.featurehub.db.api.tokens.AccessTokenFormat
 import io.featurehub.db.api.tokens.AccessTokenKind
 import io.featurehub.db.api.tokens.TokenScopes
@@ -42,7 +43,7 @@ class TokenAuthenticatorMcpSpec extends Specification {
     def patApi = Mock(PersonalAccessTokenApi)
     patApi.allowedScopes(_) >> TokenScopes.INSTANCE.known
     patApi.isEnabled(_) >> true
-    authenticator = new TokenAuthenticator(repository, patApi)
+    authenticator = new TokenAuthenticator(repository, patApi, Mock(ScimTokenApi))
     token = AccessTokenFormat.INSTANCE.generate(AccessTokenKind.MCP)
     orgId = UUID.randomUUID()
   }
@@ -65,7 +66,7 @@ class TokenAuthenticatorMcpSpec extends Specification {
     when:
       def decision = authenticator.authenticate(token, mcp, 'POST', '10.0.0.2')
     then:
-      1 * repository.checkMcpSession(token, '10.0.0.2') >> new McpSessionCheck.Active(session)
+      1 * repository.checkMcpSession(token, '10.0.0.2', _) >> new McpSessionCheck.Active(session)
       decision instanceof TokenDecision.Accepted
       with((decision as TokenDecision.Accepted).token) {
         kind == AccessTokenKind.MCP
@@ -80,7 +81,7 @@ class TokenAuthenticatorMcpSpec extends Specification {
     when:
       def decision = authenticator.authenticate(token, mcp, 'POST', null)
     then:
-      1 * repository.checkMcpSession(token, _) >> new McpSessionCheck.Refused(McpEndReason.POLICY_DENIED, 'not for you, Ling')
+      1 * repository.checkMcpSession(token, _, _) >> new McpSessionCheck.Refused(McpEndReason.POLICY_DENIED, 'not for you, Ling')
       status(decision) == 401
       (decision as TokenDecision.Rejected).response.entity == 'not for you, Ling'
   }
@@ -89,7 +90,7 @@ class TokenAuthenticatorMcpSpec extends Specification {
     when:
       def decision = authenticator.authenticate(token, mcp, 'POST', null)
     then:
-      1 * repository.checkMcpSession(token, _) >> McpSessionCheck.Unknown.INSTANCE
+      1 * repository.checkMcpSession(token, _, _) >> McpSessionCheck.Unknown.INSTANCE
       status(decision) == 401
   }
 
@@ -116,6 +117,7 @@ class TokenAuthenticatorMcpSpec extends Specification {
     when:
       def decision = authenticator.authenticate(token, listTokens, 'GET', null)
     then:
+      0 * repository.checkMcpSession(_, _, _)
       0 * repository.checkMcpSession(_, _)
       0 * repository.getPersonalAccessToken(_, _)
       status(decision) == 401
@@ -125,7 +127,16 @@ class TokenAuthenticatorMcpSpec extends Specification {
     when:
       def decision = authenticator.authenticate(token, mcp, 'POST', null, true, orgId)
     then:
-      1 * repository.checkMcpSession(token, _) >> new McpSessionCheck.Active(active(McpScopes.FULL, UUID.randomUUID()))
+      1 * repository.checkMcpSession(token, _, _) >> new McpSessionCheck.Active(active(McpScopes.FULL, UUID.randomUUID()))
+      status(decision) == 401
+  }
+
+  def "the organisation goes to the session check, so another organisation's session is turned away before its use is recorded"() {
+    when:
+      def decision = authenticator.authenticate(token, mcp, 'POST', null, true, orgId)
+    then:
+      1 * repository.checkMcpSession(token, _, orgId) >> McpSessionCheck.Unknown.INSTANCE
+      0 * repository.checkMcpSession(_, _)
       status(decision) == 401
   }
 
@@ -133,7 +144,7 @@ class TokenAuthenticatorMcpSpec extends Specification {
     when:
       def decision = authenticator.authenticate(token, mcp, 'POST', null)
     then:
-      1 * repository.checkMcpSession(token, _) >> { throw new PersistenceException('chago is down') }
+      1 * repository.checkMcpSession(token, _, _) >> { throw new PersistenceException('chago is down') }
       status(decision) == 503
   }
 
@@ -141,9 +152,9 @@ class TokenAuthenticatorMcpSpec extends Specification {
     given:
       ThreadLocalConfigurationSource.createContext(['mcp.rate-limit.per-token-per-minute': '2'])
       def patApi = Mock(PersonalAccessTokenApi)
-      authenticator = new TokenAuthenticator(repository, patApi)
+      authenticator = new TokenAuthenticator(repository, patApi, Mock(ScimTokenApi))
       ThreadLocalConfigurationSource.clearContext()
-      repository.checkMcpSession(token, _) >> new McpSessionCheck.Active(active())
+      repository.checkMcpSession(token, _, _) >> new McpSessionCheck.Active(active())
     when:
       def results = (1..3).collect { status(authenticator.authenticate(token, mcp, 'POST', null)) }
     then:

@@ -18,8 +18,8 @@ class AbortForMaintenanceFilter : ContainerRequestFilter {
   companion object {
     val log: Logger = LoggerFactory.getLogger(AbortForMaintenanceFilter::class.java)
 
-    /** what gets a 503: the admin API, logins, Dacha2, and MCP with its discovery, so clients retry rather than give up */
-    const val DEFAULT_INTERCEPT_PREFIXES = "mr-api,saml,oauth,dacha2,info,mcp,.well-known"
+    /** what gets a 503: the admin API, logins, SCIM, Dacha2, and MCP with its discovery, so clients retry rather than give up */
+    const val DEFAULT_INTERCEPT_PREFIXES = "mr-api,saml,oauth,scim,dacha2,info,mcp,.well-known"
 
     /** the jersey.prefixes for [prefixes]: each path itself (`/mcp` is the MCP endpoint), and everything under it */
     @JvmStatic

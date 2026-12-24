@@ -870,5 +870,17 @@
   "noAccessTokensForAccount": "此账户没有有效的访问令牌。",
   "adminSaTokensSuperAdminOnly": "只有超级管理员才能管理不属于任何群组、或属于您未管理的产品组合群组的管理服务账户的令牌。",
   "adminSaNeedsGroup": "请将账户加入至少一个群组。只有超级管理员才能创建不属于任何群组的管理服务账户。",
-  "accessTokenExpiresOn": "此令牌将于 {date} 过期。"
+  "accessTokenExpiresOn": "此令牌将于 {date} 过期。",
+  "notifications": "通知",
+  "noNotifications": "您没有通知。",
+  "notificationsLoadFailed": "无法加载您的通知，请稍后再试。",
+  "notificationView": "查看",
+  "notificationDismissFailed": "无法关闭该通知，请稍后再试。",
+  "notificationDismiss": "忽略",
+  "notificationUnknown": "此版本的 FeatureHub 无法显示该通知。请升级管理界面以查看。",
+  "notificationsTooltip": "{count, plural, =0{通知} other{通知（{count} 条未读）}}",
+  "notificationTokenExpiring": "您的访问令牌“{name}”（{hint}）将于 {date} 过期。请在此之前创建新令牌并替换它。",
+  "notificationTokenExpired": "您的访问令牌“{name}”（{hint}）已于 {date} 过期。仍在使用它的请求将被拒绝。",
+  "notificationServiceAccountTokenExpiring": "管理服务账号 {owner} 的令牌“{name}”（{hint}）将于 {date} 过期。请在此之前创建新令牌，将所有使用旧令牌的地方切换到新令牌，然后撤销旧令牌。",
+  "notificationServiceAccountTokenExpired": "管理服务账号 {owner} 的令牌“{name}”（{hint}）已于 {date} 过期。请创建新令牌，将所有使用旧令牌的地方切换到新令牌，然后撤销旧令牌。"
 }

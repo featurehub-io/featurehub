@@ -1,6 +1,9 @@
 package io.featurehub.mr.auth
 
+import io.featurehub.db.api.ActiveScimToken
 import io.featurehub.db.api.PersonalAccessTokenApi
+import io.featurehub.db.api.ScimTokenApi
+import io.featurehub.mr.scim.ScimResource
 import io.featurehub.db.api.tokens.AccessTokenFormat
 import io.featurehub.db.api.tokens.AccessTokenKind
 import io.featurehub.mr.api.ApplicationRolloutStrategyServiceDelegator
@@ -28,6 +31,7 @@ import java.time.ZoneOffset
 class TokenAuthenticatorSpec extends Specification {
   AuthenticationRepository repository
   PersonalAccessTokenApi patApi
+  ScimTokenApi scimApi
   TokenAuthenticator authenticator
   String pat
   UUID orgId
@@ -47,7 +51,8 @@ class TokenAuthenticatorSpec extends Specification {
   def setup() {
     repository = Mock()
     patApi = Mock()
-    authenticator = new TokenAuthenticator(repository, patApi)
+    scimApi = Mock()
+    authenticator = new TokenAuthenticator(repository, patApi, scimApi)
     patApi.allowedScopes(_) >> TokenScopes.INSTANCE.known
     pat = AccessTokenFormat.INSTANCE.generate(AccessTokenKind.PERSONAL)
     orgId = UUID.randomUUID()
@@ -361,7 +366,7 @@ class TokenAuthenticatorSpec extends Specification {
         isEnabled(orgId) >> true
         allowedScopes(orgId) >> { allowed }
       }
-      def authenticator = new TokenAuthenticator(repository, policy)
+      def authenticator = new TokenAuthenticator(repository, policy, scimApi)
       repository.getPersonalAccessToken(pat, null) >> patSession(FULL_ACCESS)
     when:
       def suspended = authenticator.authenticate(pat, listTokens, 'GET', null, true)
@@ -519,7 +524,7 @@ class TokenAuthenticatorSpec extends Specification {
   TokenAuthenticator configured(Map<String, String> config) {
     ThreadLocalConfigurationSource.createContext(config)
     try {
-      return new TokenAuthenticator(repository, patApi)
+      return new TokenAuthenticator(repository, patApi, scimApi)
     } finally {
       ThreadLocalConfigurationSource.clearContext()
     }
@@ -620,5 +625,118 @@ class TokenAuthenticatorSpec extends Specification {
       repository.get('ormkorn-session') >> session()
     expect:
       (1..5).every { limited.authenticate('ormkorn-session', listTokens, 'GET', null, true) instanceof TokenDecision.Accepted }
+  }
+
+  // ---- SCIM
+
+  static Method findUsers = op(ScimResource, 'findUsers')
+  static Method createUser = op(ScimResource, 'createUser')
+
+  String scimToken = AccessTokenFormat.INSTANCE.generate(AccessTokenKind.SCIM)
+
+  ActiveScimToken activeScim() {
+    return new ActiveScimToken(UUID.randomUUID(), 'okta', orgId, Instant.now().plusSeconds(3600))
+  }
+
+  def "while SCIM is off every SCIM call gets 404, and no token is looked up"() {
+    given:
+      scimApi.isEnabled() >> false
+    when:
+      def decision = authenticator.authenticate(token, findUsers, 'GET', null, true)
+    then:
+      status(decision) == 404
+      (decision as TokenDecision.Rejected).response.mediaType.toString() == 'application/scim+json'
+      0 * scimApi.findActive(_, _)
+      0 * repository._
+    where:
+      token << [null, 'ormkorn-session', AccessTokenFormat.INSTANCE.generate(AccessTokenKind.SCIM)]
+  }
+
+  def "a SCIM endpoint takes only a SCIM token: #what gets 401 without anything being looked up"() {
+    given:
+      scimApi.isEnabled() >> true
+    when:
+      def decision = authenticator.authenticate(token, createUser, 'POST', null, true)
+    then:
+      status(decision) == 401
+      (decision as TokenDecision.Rejected).response.entity.toString().contains('urn:ietf:params:scim:api:messages:2.0:Error')
+      0 * scimApi.findActive(_, _)
+      0 * repository._
+      0 * patApi._
+    where:
+      what                          | token
+      'no token'                    | null
+      'a session'                   | 'ormkorn-session'
+      'a personal access token'     | AccessTokenFormat.INSTANCE.generate(AccessTokenKind.PERSONAL)
+      'a badly formed SCIM token'   | 'fhs_kwong'
+  }
+
+  def "an active SCIM token is accepted for the organisation, with no person"() {
+    given:
+      scimApi.isEnabled() >> true
+      def active = activeScim()
+      scimApi.findActive(scimToken, '203.0.113.9') >> active
+    when:
+      def decision = authenticator.authenticate(scimToken, createUser, 'POST', '203.0.113.9', true) as TokenDecision.Accepted
+    then:
+      decision.token.kind == AccessTokenKind.SCIM
+      decision.token.tokenId == active.id
+      decision.token.organisationId == orgId
+      decision.token.person == null
+      !decision.token.isSession()
+  }
+
+  def "a SCIM token only works at its own organisation's endpoint, as if it were unknown elsewhere"() {
+    given:
+      scimApi.isEnabled() >> true
+      scimApi.findActive(scimToken, null) >> activeScim()
+    expect:
+      status(authenticator.authenticate(scimToken, findUsers, 'GET', null, true, UUID.randomUUID())) == 401
+      authenticator.authenticate(scimToken, findUsers, 'GET', null, true, orgId) instanceof TokenDecision.Accepted
+      authenticator.authenticate(scimToken, findUsers, 'GET', null, true) instanceof TokenDecision.Accepted
+  }
+
+  def "an unknown, revoked or expired SCIM token gets 401"() {
+    given:
+      scimApi.isEnabled() >> true
+      scimApi.findActive(scimToken, null) >> null
+    when:
+      def decision = authenticator.authenticate(scimToken, findUsers, 'GET', null, true)
+    then: "saying how to authenticate, as RFC 6750 asks"
+      status(decision) == 401
+      (decision as TokenDecision.Rejected).response.getHeaderString('WWW-Authenticate') == 'Bearer realm="scim"'
+  }
+
+  def "a SCIM token is refused by every other endpoint, without being looked up"() {
+    when:
+      def decision = authenticator.authenticate(scimToken, listTokens, 'GET', null, true)
+    then:
+      status(decision) == 401
+      0 * scimApi.findActive(_, _)
+      0 * repository._
+  }
+
+  def "a SCIM token past its rate limit gets 429 with Retry-After"() {
+    given:
+      def limited = configured(['scim.rate-limit.per-token-per-minute': '2'])
+      scimApi.isEnabled() >> true
+      scimApi.findActive(scimToken, null) >> activeScim()
+    when:
+      def answers = (1..3).collect { limited.authenticate(scimToken, findUsers, 'GET', null, true) }
+    then:
+      answers.take(2).every { it instanceof TokenDecision.Accepted }
+      status(answers[2]) == 429
+      (answers[2] as TokenDecision.Rejected).response.getHeaderString('Retry-After') != null
+  }
+
+  def "when the database fails a SCIM call gets 503 with Retry-After, never 401"() {
+    given:
+      scimApi.isEnabled() >> true
+      scimApi.findActive(scimToken, null) >> { throw new jakarta.persistence.PersistenceException("connection refused") }
+    when:
+      def decision = authenticator.authenticate(scimToken, findUsers, 'GET', null, true)
+    then:
+      status(decision) == 503
+      (decision as TokenDecision.Rejected).response.getHeaderString('Retry-After') != null
   }
 }

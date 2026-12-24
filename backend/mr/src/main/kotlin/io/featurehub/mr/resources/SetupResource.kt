@@ -105,6 +105,8 @@ class SetupResource @Inject constructor(
       java.util.Map.entry("personal-access-tokens", "true"),
       // and AI assistant (MCP) connections
       java.util.Map.entry("mcp", flag(systemConfigEnabled)),
+      // and only shows its notification bell where the server keeps notifications
+      java.util.Map.entry("notifications", "true"),
     )
   }
 

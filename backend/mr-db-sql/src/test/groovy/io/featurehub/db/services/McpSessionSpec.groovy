@@ -37,6 +37,7 @@ import java.time.temporal.ChronoUnit
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * AI assistant connections: who may connect, what each call checks, and refreshing them.
@@ -439,6 +440,10 @@ class McpSessionSpec extends Base2Spec {
       def ling = person('Ling')
       groupWith(portfolio(), ling)
       def first = api.create(connect(ling))
+      // the test's transaction is committed and ended, so the refresh below runs in a transaction of its own: on
+      // PostgreSQL a failed statement leaves its transaction unusable, and the schema change and its undoing must
+      // not be rolled back with it
+      DB.currentTransaction().commit()
     when: "remembering the retired refresh token fails"
       DB.sqlUpdate('ALTER TABLE fh_mcp_retired_refresh RENAME TO fh_mcp_retired_refresh_away').execute()
       api.refresh(first.refreshToken)
@@ -616,33 +621,6 @@ class McpSessionSpec extends Base2Spec {
       removeOrganisation(elsewhere.sessionId, other.id)
   }
 
-  static class ServingOneOrganisation extends McpSessionSqlApi {
-    ServingOneOrganisation(Conversions conversions) { super(conversions) }
-
-    McpSessionCheck checkFor(String token, String ip, UUID organisationId) { check(token, ip, organisationId) }
-  }
-
-  def "a session checked for another organisation is unknown there, and its use isn't recorded"() {
-    given:
-      access('EVERYONE')
-      def ling = person('Ling')
-      groupWith(portfolio(), ling)
-      def lings = api.create(connect(ling))
-      def serving = new ServingOneOrganisation(convertUtils)
-      serving.clock = clock
-      serving.policyCacheSeconds = 0
-    when:
-      def elsewhere = serving.checkFor(lings.accessToken, '10.1.1.1', UUID.randomUUID())
-    then:
-      elsewhere == McpSessionCheck.Unknown.INSTANCE
-      stored(lings.sessionId).whenLastUsed == null
-    when:
-      def here = serving.checkFor(lings.accessToken, '10.1.1.2', org.id)
-    then:
-      here instanceof McpSessionCheck.Active
-      stored(lings.sessionId).lastUsedIp == '10.1.1.2'
-  }
-
   @CompileStatic
   static DbOrganization otherOrganisation() {
     def other = new DbOrganization.Builder().name('always wonder').build()
@@ -685,6 +663,86 @@ class McpSessionSpec extends Base2Spec {
     then:
       api.scopeCeiling(ling.id, org.id, api.policy(org.id)) == null
       api.accessGroups(org.id).isEmpty()
+  }
+
+  def "two replacements of the access groups at once end with one of them, never both"() {
+    given:
+      def first = groupWith(portfolio(), person('Ling'))
+      def second = groupWith(portfolio(), person('Orm'))
+      commit()
+      Throwable failed = null
+      def entered = new CountDownLatch(1)
+      // says when the second replacement has started its transaction, so the test knows it is there to wait
+      def waiting = new McpSessionSqlApi(convertUtils) {
+        @Override
+        protected void replace(UUID organisationId, Map<UUID, String> wanted, UUID changedBy) {
+          entered.countDown()
+          super.replace(organisationId, wanted, changedBy)
+        }
+      }
+      waiting.clock = clock
+      waiting.policyCacheSeconds = 0
+    when: "one replacement has written its group but not committed when another starts"
+      api.replaceAccessGroups(org.id, [new McpAccessGroup(first.id, 'full')], superuser)
+      def other = Thread.start {
+        try {
+          waiting.replaceAccessGroups(org.id, [new McpAccessGroup(second.id, 'read')], superuser)
+        } catch (Throwable e) {
+          failed = e
+        }
+      }
+      def started = entered.await(5, TimeUnit.SECONDS)
+      other.join(500)
+    then: "the second waits for the first, rather than reading what was there before it"
+      started
+      other.isAlive()
+    when:
+      commit()
+      other.join(5000)
+    then: "the later one replaced the first, as it would one after the other"
+      !other.isAlive()
+      failed == null
+      api.accessGroups(org.id)*.groupId == [second.id]
+    cleanup:
+      clearAccessGroups(org.id)
+      commit()
+  }
+
+  def "a session made while the cached settings still have a longer limit gets the limit stored now"() {
+    given:
+      access('EVERYONE')
+      def ling = person('Ling')
+      groupWith(portfolio(), ling)
+      // as on a server that hasn't heard of the change yet: the default limit is cached, and stays cached
+      api.policyCacheSeconds = 3600
+      api.forgetPolicy()
+      api.policy(org.id).maxSessionTtl == McpPolicy.DEFAULT_MAX_SESSION_TTL
+      setting(McpConfig.cfg_max_session_ttl, '"PT2H"')
+    when:
+      def made = api.create(connect(ling))
+    then:
+      stored(made.sessionId).hardExpiresAt == stored(made.sessionId).whenCreated.plus(Duration.ofHours(2))
+      !stored(made.sessionId).accessExpiresAt.isAfter(stored(made.sessionId).hardExpiresAt)
+    cleanup:
+      api.forgetPolicy()
+  }
+
+  def "a session checked for another organisation is unknown, and its use isn't recorded"() {
+    given:
+      access('EVERYONE')
+      def ling = person('Ling')
+      groupWith(portfolio(), ling)
+      def lings = api.create(connect(ling))
+    when:
+      def elsewhere = api.check(lings.accessToken, '10.1.1.3', UUID.randomUUID())
+    then:
+      elsewhere == McpSessionCheck.Unknown.INSTANCE
+      stored(lings.sessionId).whenLastUsed == null
+    when:
+      def here = api.check(lings.accessToken, '10.1.1.4', org.id)
+    then:
+      here instanceof McpSessionCheck.Active
+      stored(lings.sessionId).lastUsedIp == '10.1.1.4'
   }
 
   def "ended sessions are deleted once they are old enough"() {

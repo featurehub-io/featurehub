@@ -119,7 +119,7 @@ class FeatureHubMcpToolsSpec extends Specification {
       def result = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, value: true],
         writes)
     then:
-      (allowed ? 1 : 0) * values.updateFeatureForEnvironment(*_) >> value(8)
+      (allowed ? 1 : 0) * values.updateFeatureForEnvironment(*_) >> value(8).valueBoolean(true)
       result.isError == !allowed
     where:
       writes                        || allowed
@@ -257,6 +257,124 @@ class FeatureHubMcpToolsSpec extends Specification {
       !text.contains('kornaphat-api-key')
       !text.contains('omu&co-key')
       result.structured.value.value == '(hidden: secret feature)'
+  }
+
+  def "a secret feature's value is hidden in every environment of get_feature"() {
+    given:
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING, true)
+      features.getAllFeatureValuesByApplicationForKey(appId, 'ALWAYS_WONDER', _, security) >> [
+        new io.featurehub.mr.model.FeatureEnvironment().environment(env())
+          .featureValue(value(7).valueString('kornaphat-api-key')
+            .rolloutStrategies([new RolloutStrategy().name('fiona').value('omu&co-key')]))
+      ]
+    when:
+      def result = call('get_feature', [applicationId: appId.toString(), key: 'ALWAYS_WONDER'], McpProductionWrites.DENY, McpScopes.READ)
+      def text = CacheJsonMapper.mapper.writeValueAsString(result.structured)
+    then:
+      !text.contains('kornaphat-api-key')
+      !text.contains('omu&co-key')
+      result.structured.environments[0].value.value == '(hidden: secret feature)'
+  }
+
+  def "a secret feature's value is hidden in its history"() {
+    given:
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING, true)
+      history.listFeatureHistory(appId, _, security) >> new io.featurehub.mr.model.FeatureHistoryList().items([
+        new io.featurehub.mr.model.FeatureHistoryItem().envId(envId).history([
+          new io.featurehub.mr.model.FeatureHistoryValue().version(2).value('kornaphat-api-key')
+        ])
+      ])
+    when:
+      def result = call('get_feature_history', [applicationId: appId.toString(), key: 'ALWAYS_WONDER'], McpProductionWrites.DENY, McpScopes.READ)
+      def text = CacheJsonMapper.mapper.writeValueAsString(result.structured)
+    then:
+      !text.contains('kornaphat-api-key')
+      result.structured.items[0].changes[0].value == '(hidden: secret feature)'
+  }
+
+  def "a secret feature's value is hidden when it is set, and in the current state a conflict returns"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING, true)
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7).valueString('kornaphat-api-key')
+      values.updateFeatureForEnvironment(envId, 'ALWAYS_WONDER', _, security) >> { args -> args[2] }
+    when: "it is set"
+      def set = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, value: 'sirilak-api-key'])
+    and: "it is set from an older version"
+      def conflict = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 6, value: 'sirilak-api-key'])
+    then:
+      set.outcome == McpOutcome.OK
+      conflict.outcome == McpOutcome.CONFLICT
+      [set, conflict].every { r ->
+        def text = CacheJsonMapper.mapper.writeValueAsString(r.structured)
+        !text.contains('kornaphat-api-key') && !text.contains('sirilak-api-key')
+      }
+      set.structured.value.value == '(hidden: secret feature)'
+      conflict.structured.current.value == '(hidden: secret feature)'
+  }
+
+  def "get_feature leaves out the environment's description, which it isn't given, rather than saying there is none"() {
+    given:
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      features.getAllFeatureValuesByApplicationForKey(appId, 'ALWAYS_WONDER', _, security) >> [
+        new io.featurehub.mr.model.FeatureEnvironment().environment(env()).featureValue(value(7))
+      ]
+    when:
+      def result = call('get_feature', [applicationId: appId.toString(), key: 'ALWAYS_WONDER'], McpProductionWrites.DENY, McpScopes.READ)
+    then:
+      result.structured.environments[0].environment.name == 'uni'
+      !result.structured.environments[0].environment.containsKey('description')
+  }
+
+  def "a value someone else changed between the check and the save, so ours wasn't applied, is a conflict and not a success"() {
+    given: "it is 'ling' at version 7 when read, and someone changes it to 'orm' before the save"
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING)
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7).valueString('ling')
+      values.updateFeatureForEnvironment(envId, 'ALWAYS_WONDER', _, security) >> value(8).valueString('orm')
+    when: "the model asks for 'ling' from version 7, which the merge sees as no change"
+      def result = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, value: 'ling'])
+    then:
+      result.outcome == McpOutcome.CONFLICT
+      result.structured.current.value == 'orm'
+      result.structured.current.version == 8
+  }
+
+  def "an environment's description is returned, so it is asked for"() {
+    given:
+      environments.findEnvironments(appId, { it.includeDetails == true }, security) >>
+        [env().description('where the isaan team tries things')]
+    when:
+      def result = call('list_environments', [applicationId: appId.toString()], McpProductionWrites.DENY, McpScopes.READ)
+    then:
+      result.structured.items[0].description == 'where the isaan team tries things'
+  }
+
+  def "an environment read for a value has its description too"() {
+    given:
+      environments.getEnvironment(envId, { it.includeDetails == true }, security) >>
+        env().description('where the isaan team tries things')
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7)
+    when:
+      def result = call('get_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER'], McpProductionWrites.DENY, McpScopes.READ)
+    then:
+      result.structured.environment.description == 'where the isaan team tries things'
+  }
+
+  def "a new boolean feature says it starts false and locked everywhere, and a new feature of another type that it has no value"() {
+    given:
+      features.createFeaturesForApplication(appId, _, _, security) >> { args ->
+        [new Feature().id(UUID.randomUUID()).key(args[1].key).name(args[1].name).valueType(args[1].valueType).version(1)] }
+    when:
+      def flag = call('create_feature', [applicationId: appId.toString(), key: 'CHAR_SIU', name: 'Char siu', type: 'BOOLEAN'])
+      def text = call('create_feature', [applicationId: appId.toString(), key: 'TOFU', name: 'Tofu', type: 'STRING'])
+    then:
+      flag.structured.note.contains('false and locked in every environment')
+      flag.structured.note.contains('unlock')
+      text.structured.note.contains('no value in any environment')
+      tools.registry.find('create_feature').description.contains('boolean')
+      tools.registry.find('create_feature').description.contains('locked')
   }
 
   def "a feature's details change only from the version read, and only its name and description"() {

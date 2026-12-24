@@ -5,14 +5,17 @@ import cd.connect.app.config.DeclaredConfigResolver
 import io.featurehub.db.api.McpScopes
 import io.featurehub.db.api.McpSessionCheck
 import io.featurehub.db.api.PersonalAccessTokenApi
+import io.featurehub.db.api.ScimTokenApi
 import io.featurehub.db.api.tokens.AccessTokenFormat
 import io.featurehub.db.api.tokens.AccessTokenKind
 import io.featurehub.db.api.tokens.TokenScopes
 import io.featurehub.mr.api.AllowedDuringPasswordReset
 import io.featurehub.mr.api.McpEndpoint
 import io.featurehub.mr.api.ReadScope
+import io.featurehub.mr.api.ScimEndpoint
 import io.featurehub.mr.api.SessionOnly
 import io.featurehub.mr.api.TokenScope
+import io.featurehub.mr.scim.ScimErrors
 import jakarta.inject.Inject
 import jakarta.persistence.PersistenceException
 import jakarta.ws.rs.WebApplicationException
@@ -64,6 +67,9 @@ fun interface EndpointGate {
  *   operation: never one marked [SessionOnly]; a read (a GET, or one marked [ReadScope]) with any scope; anything
  *   else needs `full`, or every scope the operation's [TokenScope] names. A token holding a scope the organisation no
  *   longer allows is suspended (401).
+ * - A SCIM endpoint (marked [ScimEndpoint]) takes only a SCIM token (`fhs_`), and only while SCIM is turned on:
+ *   while it is off every call gets 404, as if SCIM didn't exist, before anything is looked up. Its answers are SCIM
+ *   errors, as an identity provider expects.
  * - An MCP access token (`fhm_`) is accepted only by the MCP endpoint (marked [McpEndpoint]), which accepts nothing
  *   else. Its session must be live, within today's `mcp.session.max-ttl`, for a person who may still use FeatureHub,
  *   in a group the organisation lets connect, and with a client the organisation still allows. The HTTP method says
@@ -89,11 +95,13 @@ fun interface EndpointGate {
 class TokenAuthenticator @Inject constructor(
   private val authRepository: AuthenticationRepository,
   private val personalAccessTokenApi: PersonalAccessTokenApi,
+  private val scimTokenApi: ScimTokenApi,
 ) {
   private class OperationRules(op: Method) {
     val allowedDuringPasswordReset = op.isAnnotationPresent(AllowedDuringPasswordReset::class.java)
     val sessionOnly = op.isAnnotationPresent(SessionOnly::class.java)
     val readScope = op.isAnnotationPresent(ReadScope::class.java)
+    val scimEndpoint = op.isAnnotationPresent(ScimEndpoint::class.java)
     val mcpEndpoint = op.isAnnotationPresent(McpEndpoint::class.java)
     /** the scopes a token needs for this operation if it changes something: none listed means only full will do */
     val tokenScopes: Set<String> = op.getAnnotation(TokenScope::class.java)?.value?.map { it.lowercase() }?.toSet()
@@ -117,6 +125,10 @@ class TokenAuthenticator @Inject constructor(
   @ConfigKey("pat.rate-limit.per-organisation-per-minute")
   var perOrganisationPerMinute: Int? = 6000
 
+  /** the most requests one SCIM token may make a minute, on each server; 0 or less for no limit */
+  @ConfigKey("scim.rate-limit.per-token-per-minute")
+  var perScimTokenPerMinute: Int? = 1200
+
   /**
    * The most requests one MCP access token may make a minute, on each server; 0 or less for no limit. Counted by token,
    * before the session is looked up, so a flood never reaches the database. A refreshed token starts a new count, so
@@ -126,6 +138,7 @@ class TokenAuthenticator @Inject constructor(
   var perMcpTokenPerMinute: Int? = 600
 
   private val blockedOrganisations: Set<UUID>
+  internal val perScimToken: RateLimiter
   internal val perToken: RateLimiter
   internal val perMcpToken: RateLimiter
   internal val perOrganisation: RateLimiter
@@ -142,6 +155,7 @@ class TokenAuthenticator @Inject constructor(
         }
       }.toSet()
     perToken = RateLimiter(perTokenPerMinute ?: 0)
+    perScimToken = RateLimiter(perScimTokenPerMinute ?: 0)
     perMcpToken = RateLimiter(perMcpTokenPerMinute ?: 0)
     perOrganisation = RateLimiter(perOrganisationPerMinute ?: 0)
   }
@@ -201,14 +215,18 @@ class TokenAuthenticator @Inject constructor(
     gate: EndpointGate? = null,
   ): TokenDecision {
     val kind = if (bearerToken.isNullOrBlank()) null else AccessTokenKind.of(bearerToken)
+    val rules = rules.computeIfAbsent(operation) { OperationRules(it) }
+
+    // SCIM endpoints take SCIM tokens and nothing else; they are refused everywhere else, as below
+    if (rules.scimEndpoint) {
+      return scim(bearerToken, kind, ipAddress, organisationId)
+    }
 
     gate?.check(kind, organisationId)?.let { return TokenDecision.Rejected(it) }
 
     if (bearerToken.isNullOrBlank()) {
       return TokenDecision.Rejected(unauthorized())
     }
-
-    val rules = rules.computeIfAbsent(operation) { OperationRules(it) }
 
     // the MCP endpoint takes MCP access tokens and nothing else; they are refused everywhere else, as below
     if (rules.mcpEndpoint) {
@@ -239,6 +257,50 @@ class TokenAuthenticator @Inject constructor(
       // won't help
       log.error("authentication: could not check a token, answering 503", e)
       TokenDecision.Rejected(unavailable())
+    }
+  }
+
+  /**
+   * @param organisationId the organisation whose SCIM endpoint was called, when its path names it: a token only works
+   * for its own organisation, as personal access tokens do
+   */
+  private fun scim(token: String?, kind: AccessTokenKind?, ipAddress: String?, organisationId: UUID?): TokenDecision {
+    return try {
+      // turned off, SCIM isn't there: the same 404 whatever is sent, and no token is looked up
+      if (!scimTokenApi.isEnabled()) {
+        return TokenDecision.Rejected(ScimErrors.response(404, "SCIM is not turned on"))
+      }
+
+      if (token.isNullOrBlank() || kind != AccessTokenKind.SCIM ||
+        !AccessTokenFormat.isWellFormed(token, AccessTokenKind.SCIM)) {
+        return TokenDecision.Rejected(ScimErrors.response(401, "a SCIM token is needed"))
+      }
+
+      // keyed by the hash, so the map holds no token values
+      val wait = perScimToken.acquire(AccessTokenFormat.hash(token))
+      if (wait > 0) {
+        return TokenDecision.Rejected(ScimErrors.response(429, "this token has made too many requests",
+          retryAfterSeconds = wait))
+      }
+
+      val found = scimTokenApi.findActive(token, ipAddress)
+        ?.takeIf { organisationId == null || it.organisationId == organisationId }
+        ?: return TokenDecision.Rejected(ScimErrors.response(401, "this SCIM token is unknown, revoked or expired"))
+
+      TokenDecision.Accepted(
+        SessionToken.Builder()
+          .kind(AccessTokenKind.SCIM)
+          .tokenId(found.id)
+          .tokenName(found.name)
+          .expiresAt(found.whenExpires)
+          .organisationId(found.organisationId)
+          .build()
+      )
+    } catch (e: PersistenceException) {
+      // as for every other token: a database failure is never a 401, which an identity provider takes as a dead token
+      log.error("authentication: could not check a SCIM token, answering 503", e)
+      TokenDecision.Rejected(ScimErrors.response(503, "authentication is unavailable, please try again shortly",
+        retryAfterSeconds = retryAfterSeconds.toLong()))
     }
   }
 
@@ -376,7 +438,8 @@ class TokenAuthenticator @Inject constructor(
       return TokenDecision.Rejected(tooManyRequests(wait, "this connection's token has made too many requests"))
     }
 
-    return when (val check = authRepository.checkMcpSession(token, ipAddress)) {
+    // the organisation goes with it, so a session of another one is turned away before its use is recorded
+    return when (val check = authRepository.checkMcpSession(token, ipAddress, organisationId)) {
       is McpSessionCheck.Unknown -> TokenDecision.Rejected(unauthorized())
       // every refusal is a 401: the client starts a new login, and the person is told why there
       is McpSessionCheck.Refused -> TokenDecision.Rejected(unauthorized(check.message))

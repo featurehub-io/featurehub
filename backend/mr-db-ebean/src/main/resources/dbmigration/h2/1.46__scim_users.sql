@@ -1,0 +1,28 @@
+-- apply changes
+create table fh_scim_token (
+  id                            uuid not null,
+  fk_organization               uuid not null,
+  name                          varchar(100) not null,
+  token_hash                    varchar(64) not null,
+  token_hint                    varchar(12) not null,
+  who_created                   uuid,
+  when_expires                  timestamp not null,
+  when_last_used                timestamp,
+  last_used_ip                  varchar(45),
+  when_revoked                  timestamp,
+  who_revoked                   uuid,
+  org_epoch                     bigint default 0 not null,
+  when_created                  timestamp not null,
+  constraint idx_scim_token_hash unique (token_hash),
+  constraint pk_fh_scim_token primary key (id)
+);
+
+-- apply alter tables
+alter table fh_person add column external_id varchar(200);
+-- apply post alter
+alter table fh_person add constraint idx_person_external_id unique  (external_id);
+-- foreign keys and indices
+create index ix_fh_scim_token_fk_organization on fh_scim_token (fk_organization);
+alter table fh_scim_token add constraint fk_fh_scim_token_fk_organization foreign key (fk_organization) references fh_organization (id) on delete restrict on update restrict;
+
+create index idx_scim_token_org on fh_scim_token (fk_organization,when_expires);
