@@ -8,3 +8,5 @@ SCIM changes made at the same moment now take turns instead of undoing each othe
 - two directory groups adding the same person no longer deadlock on PostgreSQL.
 - creating a personal access token or an MCP session for someone, while a directory group changes them, no longer
   deadlocks.
+- creating or changing an active person through SCIM now waits for the organisation, so an organisation's SCIM changes to
+  active people take turns, and no longer deadlock with a directory group change or a seat cap saved meanwhile.
