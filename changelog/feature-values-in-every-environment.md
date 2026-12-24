@@ -13,8 +13,13 @@ starts, and again on each later start for any environment still missing a value 
 server of an older version left out during an upgrade).
 
 Setting a feature's first value works as before: a request with no version (or version 0) changes the value the
-feature started with, as long as no one has changed it since. It needs the same permissions as any other change to the
-value.
+feature started with, as long as no one has changed it since (renaming the feature, changing its type or changing a
+feature group it is in doesn't count). Otherwise it is refused as a conflict: read the value and send its version. It
+needs the same permissions as any other change to the value. If a value was still missing, one is made as the feature
+starts, with a feature `CREATE` webhook, and the change follows as an `UPDATE`.
+
+A new environment is now sent to Edge once, with all of its values, instead of a message for each feature. When values
+are saved across several environments at once and one is refused, those already saved are now sent to Edge as well.
 
 The Admin UI no longer shows a made-up value for a feature with no value in an environment: if one is still missing
 (for example one left out by a server of an older version during an upgrade), the cell shows it as not set. It stays

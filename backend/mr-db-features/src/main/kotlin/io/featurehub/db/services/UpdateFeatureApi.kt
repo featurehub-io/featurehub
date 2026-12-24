@@ -1,6 +1,7 @@
 package io.featurehub.db.services
 
 import io.ebean.DuplicateKeyException
+import io.ebean.PersistenceContextScope
 import io.ebean.annotation.Transactional
 import io.ebean.annotation.TxType
 import io.featurehub.db.api.FeatureApi
@@ -114,8 +115,7 @@ class UpdateFeatureApiImpl@Inject constructor(
       updateFeatureValue(featureValue, person, existing, existing.feature.valueType, dbPerson,
         changingDefaultValue, updatingLock)
 
-      save(existing, true)
-      publish(existing)
+      saveAndPublish(existing)
       publishFirstRecord(existing, featureValue)
     } else {
       // saving is done inside here as it detects it
@@ -130,17 +130,18 @@ class UpdateFeatureApiImpl@Inject constructor(
    * A string, number or JSON feature had no value until someone first saved one, so a client may still send a first
    * value with no version (or one below 1), as it would to make the value. Every feature has a value in every
    * environment now, so that is taken as a change to the value the feature started with, as long as no one has changed
-   * it since it was made: it has only its first history entry, and is still as a value starts. (Before every feature had
-   * a value, someone's first save made the value with what they saved, as its only history entry.) Otherwise the
-   * client hasn't seen the change, and its version is left to be refused.
+   * it since it was made: it is still as a value starts, and so is every entry of its history. (It can have several, as
+   * a change to the feature's key or type, or to a feature group it is in, gives the value a new version without
+   * changing it. Before every feature had a value, someone's first save made the value with what they saved, as its
+   * only history entry.) Otherwise the client hasn't seen the change, and its version is left to be refused.
    */
   private fun takeAsFirstValue(featureValue: FeatureValue, existing: DbFeatureValue) {
     val version = featureValue.version
     if (version != null && version > 0) return
+    if (!FeatureValueDefaults.isAsItStarted(existing)) return
 
-    val history = QDbFeatureValueVersion().select(QDbFeatureValueVersion.Alias.id.version)
-      .id.id.eq(existing.id).setMaxRows(2).findList()
-    if (history.size == 1 && history[0].id.version == existing.version && FeatureValueDefaults.isAsItStarted(existing)) {
+    val history = QDbFeatureValueVersion().id.id.eq(existing.id).findList()
+    if (history.any { it.id.version == existing.version } && history.all { FeatureValueDefaults.isUnchanged(existing, it) }) {
       featureValue.id(existing.id).version(existing.version)
     }
   }
@@ -185,8 +186,7 @@ class UpdateFeatureApiImpl@Inject constructor(
     if (lockChanged || defaultValueUpdate.hasChanged || strategyUpdates.hasChanged || retiredUpdate.hasChanged || applicationStrategyUpdates.hasChanged || portfolioStrategyUpdates.hasChanged) {
       existing.whoUpdated = dbPerson
       val versionBeforeSave = existing.version
-      save(existing, true)
-      publish(existing)
+      saveAndPublish(existing)
       publishChangesForMessaging(
         existing, lockUpdate, defaultValueUpdate, retiredUpdate, strategyUpdates,
         applicationStrategyUpdates,
@@ -1210,11 +1210,6 @@ class UpdateFeatureApiImpl@Inject constructor(
       null
     } ?: throw OptimisticLockingException()
 
-    // published as made, so Edge serves what is stored even if the caller's change is then refused or changes nothing
-    // (a boolean is made locked). A change that is then made publishes again. Edge is sent a copy of its own, read on
-    // another thread later, as the update below changes `created` before it can be refused
-    QDbFeatureValue().id.eq(created.id).findOne()?.let { publish(it) }
-
     featureValue.id(created.id).version(created.version)
     // what the caller didn't send stays as the value was made
     if (featureValue.locked == null) featureValue.locked(created.isLocked)
@@ -1225,13 +1220,41 @@ class UpdateFeatureApiImpl@Inject constructor(
 
   /**
    * Committed on its own, whatever transaction the caller is in: the change made to the value afterwards is saved in a
-   * transaction of its own (see [save]), which can't see it until it is.
+   * transaction of its own (see [saveAndPublish]), which can't see it until it is.
+   *
+   * It is published, and its "created" webhook sent, as it was made: Edge serves what is stored, and a webhook's
+   * receiver knows of it, even if the caller's change is then refused or changes nothing (a boolean is made locked). A
+   * change that is then made publishes, and sends an "updated" webhook, of its own.
    */
   @Transactional(type = TxType.REQUIRES_NEW)
   private fun makeMissingFeatureValue(
     feature: DbApplicationFeature, environment: DbEnvironment, person: DbPerson
-  ): DbFeatureValue? =
-    internalFeatureApi.createMissingFeatureValues(listOf(feature), environment, person).firstOrNull()
+  ): DbFeatureValue? {
+    val created = internalFeatureApi.createMissingFeatureValues(listOf(feature), environment, person).firstOrNull()
+      ?: return null
+
+    // a copy of its own, as the caller changes `created` before its change can be refused, and Edge's is read later on
+    // another thread
+    QDbFeatureValue().setPersistenceContextScope(PersistenceContextScope.QUERY).id.eq(created.id).findOne()?.let {
+      publish(it)
+      publishCreated(it)
+    }
+
+    return created
+  }
+
+  private fun publishCreated(made: DbFeatureValue) {
+    publishChangesForMessaging(
+      made,
+      // not strictly a change, but it tells the other end exactly how the value starts
+      SingleFeatureValueUpdate(hasChanged = true, updated = made.isLocked, previous = made.isLocked),
+      SingleNullableFeatureValueUpdate(true, made.defaultValue, null),
+      SingleFeatureValueUpdate(hasChanged = made.retired, updated = made.retired, previous = false),
+      MultiFeatureValueUpdate(), MultiFeatureValueUpdate(), MultiFeatureValueUpdate(),
+      SingleNullableFeatureValueUpdate(true, made.version, null),
+      FeatureMessagingOperation.CREATE
+    )
+  }
 
   private fun convertPortfolioStrategiesToSharedStrategies(dfv: DbFeatureValue, portfolioStrategies: List<RolloutStrategyInstance>,
                                                            portfolioId: UUID): MutableList<DbPortfolioStrategyForFeatureValue> {
@@ -1277,6 +1300,10 @@ class UpdateFeatureApiImpl@Inject constructor(
   @Transactional(type = TxType.REQUIRES_NEW)
   @Throws(OptimisticLockingException::class)
   override fun save(featureValue: DbFeatureValue, forceUpdate: Boolean) {
+    saveOrRefuse(featureValue, forceUpdate)
+  }
+
+  private fun saveOrRefuse(featureValue: DbFeatureValue, forceUpdate: Boolean) {
     try {
       internalFeatureApi.saveFeatureValue(featureValue, forceUpdate)
     } catch (e: OptimisticLockException) {
@@ -1284,6 +1311,17 @@ class UpdateFeatureApiImpl@Inject constructor(
       log.debug("feature value {} was changed by someone else before it was saved", featureValue.id, e)
       throw OptimisticLockingException()
     }
+  }
+
+  /**
+   * Published in the transaction it is saved in. A caller changing several values can be in a transaction of its own,
+   * and if a later one is refused that rolls back, but this value stays saved, so Edge has to be sent it.
+   */
+  @Transactional(type = TxType.REQUIRES_NEW)
+  @Throws(OptimisticLockingException::class)
+  private fun saveAndPublish(featureValue: DbFeatureValue) {
+    saveOrRefuse(featureValue, true)
+    publish(featureValue)
   }
 
   private fun publish(featureValue: DbFeatureValue) {
