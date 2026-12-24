@@ -48,10 +48,11 @@ jobs:
         if: steps.existing.outputs.cache-hit != 'true'
         run: |
           (cd backend && mvn -B -ntp install -f pom-first.xml)
-          mvn -B -ntp -T1C -P '!api-update' install -DskipTests
           # the admin frontend tests build mr-api alone, so it uses the released composites, which bring their own
-          # (older) dependencies the whole build doesn't
+          # (older) dependencies the whole build doesn't. This goes first: once the whole build has installed the
+          # composites' snapshots, the version range picks those instead
           (cd backend && mvn -B -ntp -P '!api-update' -f pom-only-apis.xml -pl mr-api -am install -DskipTests)
+          mvn -B -ntp -T1C -P '!api-update' install -DskipTests
           # drop what this build installed (snapshots), but keep the released FeatureHub tiles, composites and plugins
           # it downloaded from Maven Central: the jobs that use this cache run offline first, and need them
           find ~/.m2/repository/io/featurehub -type d -name '*-SNAPSHOT' -prune -exec rm -rf {} +
