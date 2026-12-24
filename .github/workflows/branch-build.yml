@@ -3,7 +3,8 @@ name: branch build
 # Builds a pull request: everything is compiled and packaged without tests, then the tests run for the modules the
 # pull request changes and the ones that depend on them. gitflow-incremental-builder (Gib, .mvn/extensions.xml) works
 # out which those are; it is off by default (gib.disable in pom.xml) and only turned on here.
-# The Admin app has its own workflow, admin-frontend-tests.yml.
+# The Admin app has its own workflow, admin-frontend-tests.yml, and so does the changelog check, changelog.yml, which
+# has to run whatever a pull request changes.
 #
 # There is no build of main: a branch has to be up to date with main before it is merged, so what is merged has
 # already been built and tested. maven-cache.yml keeps the Maven cache used here.
@@ -28,24 +29,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # every pull request must add a changelog entry (see changelog/README.md)
-  changelog:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Check the changelog entry
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          HEAD_REF: ${{ github.head_ref }}
-        run: sh tools/check-changelog.sh "origin/$BASE_REF" HEAD "$HEAD_REF"
-
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60

@@ -1,0 +1,30 @@
+name: changelog
+
+# Every pull request must add a changelog entry (see changelog/README.md), whatever it changes, so this has no paths
+# filter.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: changelog-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  changelog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the changelog entry
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: sh tools/check-changelog.sh "origin/$BASE_REF" HEAD "$HEAD_REF"

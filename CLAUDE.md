@@ -14,7 +14,7 @@ Maven builds populate `backend/*/target/` with generated `.jar`, `.class`, and o
 
 Every pull request created in this repository MUST add one new file to the `changelog/` folder, as part of the
 change, while developing it (features, bug fixes, security fixes and so on). The build fails without one
-(`tools/check-changelog.sh`, run from `.github/workflows/branch-build.yml`). Name the file after the change
+(`tools/check-changelog.sh`, run from `.github/workflows/changelog.yml`). Name the file after the change
 (e.g. `changelog/fix-group-save.md`), and write it as release notes for a FeatureHub user, not a reviewer:
 
 ```
