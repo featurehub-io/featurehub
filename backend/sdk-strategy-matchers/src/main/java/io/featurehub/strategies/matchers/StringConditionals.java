@@ -3,7 +3,10 @@ package io.featurehub.strategies.matchers;
 import io.featurehub.mr.model.RolloutStrategyAttributeConditional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 import java.util.stream.Collectors;
@@ -14,6 +17,14 @@ import java.util.stream.Collectors;
  * satisfies it; NOT_EQUALS and EXCLUDES are true if NO value does (so they are true when there are none).
  */
 final class StringConditionals {
+  /**
+   * Edge matches on every request, so patterns are translated and compiled once and kept, those that never match as
+   * empty. They come from strategies, not from clients, so there are few; the cap only guards against a strategy set
+   * that churns.
+   */
+  static final int PATTERN_CACHE_LIMIT = 1024;
+  private static final Map<String, Optional<Pattern>> patternCache = new ConcurrentHashMap<>();
+
   private StringConditionals() {}
 
   /**
@@ -62,14 +73,42 @@ final class StringConditionals {
   }
 
   /**
-   * matchers.regex: the value is the pattern and it is searched for, not matched against the whole of the
-   * supplied value (String.matches would anchor both ends). An invalid pattern never matches.
+   * matchers.regex: the value is the pattern, a JavaScript one without flags ({@link JsRegex}), and it is searched
+   * for, not matched against the whole of the supplied value (String.matches would anchor both ends). A pattern that
+   * is invalid, or that Java's engine can't run, never matches.
    */
   static boolean found(String pattern, String supplied) {
+    Pattern compiled = cachedPattern(pattern);
+
     try {
-      return Pattern.compile(pattern).matcher(supplied).find();
+      return compiled != null && compiled.matcher(supplied).find();
+    } catch (StackOverflowError e) {
+      return false; // Java's engine recurses for each repetition of a group, so a long value can run it out of stack
+    }
+  }
+
+  static Pattern cachedPattern(String pattern) {
+    Optional<Pattern> compiled = patternCache.get(pattern);
+
+    if (compiled == null) {
+      if (patternCache.size() >= PATTERN_CACHE_LIMIT) {
+        patternCache.clear();
+      }
+
+      compiled = Optional.ofNullable(compile(pattern));
+      patternCache.put(pattern, compiled);
+    }
+
+    return compiled.orElse(null);
+  }
+
+  private static Pattern compile(String pattern) {
+    String java = JsRegex.toJava(pattern);
+
+    try {
+      return java == null ? null : Pattern.compile(java);
     } catch (PatternSyntaxException e) {
-      return false;
+      return null;
     }
   }
 }
