@@ -80,13 +80,13 @@ class ScimBloc implements Bloc {
 
   Future<void> load() async {
     try {
+      // the versions are read before the values: a setting someone saves between the two reads then shows its new value
+      // at its old version, which the server refuses when it is saved here, rather than its old value at its new
+      // version, which would overwrite their change. Without the versions, nothing could be saved safely, so the page
+      // doesn't load
+      final stored = await _configApi.getSystemConfig(filters: ['scim.']);
       final config = await _api.getScimConfig();
-      try {
-        final stored = await _configApi.getSystemConfig(filters: ['scim.']);
-        _versionsOf[config] = {for (final cfg in stored.configs) cfg.key: cfg.version};
-      } catch (e) {
-        // saving then reads the versions as they are when it saves
-      }
+      _versionsOf[config] = {for (final cfg in stored.configs) cfg.key: cfg.version};
       if (!_config.isClosed) _config.add(config);
     } catch (e, s) {
       if (!_config.isClosed) _config.addError(e, s);
@@ -130,12 +130,9 @@ class ScimBloc implements Bloc {
   /// loaded, then shows the result. Only what was changed on the page is sent, so a setting someone else changed
   /// meanwhile isn't put back; and one they changed that this changes too is refused by the server as changed elsewhere.
   Future<bool> saveSettings(ScimSettingsChange change, ScimConfig base) async {
-    final versions = _versionsOf[base] ??
-        {
-          for (final cfg
-              in (await _configApi.getSystemConfig(filters: ['scim.'])).configs)
-            cfg.key: cfg.version
-        };
+    // every config shown was loaded with its versions: later ones would hide a change made since it was shown
+    final versions = _versionsOf[base];
+    if (versions == null) throw StateError('the settings shown were not loaded with their versions');
     final updates = <UpdatedSystemConfig>[];
     void put(String key, dynamic value, dynamic was) {
       if (value == was) return;

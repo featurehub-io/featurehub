@@ -137,8 +137,10 @@ Not covered here:
 * *Delivery to SDKs.* These tests check what MR stores. `adks/e2e-sdk` checks that SDKs receive it through Dacha and
   Edge.
 * *Superuser-only pages* (Portfolios, Users, Admin Service Accounts, System Config), on purpose: the tests run as a
-  shared superuser, and changing organisation settings would affect every other test. The exception is revoking one test
-  person's access tokens.
+  shared superuser, and changing organisation settings would affect every other test. The exceptions are revoking one
+  test person's access tokens, and User provisioning (SCIM): its test changes only SCIM's own settings, which no other
+  test uses, and puts them back afterwards. It revokes only the SCIM tokens it made, and stops with a message if the
+  installation already has as many as it allows.
 * *Registering and resetting a password*, which need a link sent by email.
 
 == Things learnt so far

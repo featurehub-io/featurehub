@@ -46,16 +46,24 @@ every one of those organisations allows the change. A request that deactivates a
 keeping their address as it is. An address given in other capitals is the same address, so it isn't refused.
 |===
 
-Set them on the User provisioning page, or as a superuser with the Management API:
+Set them on the User provisioning page, or as a superuser with the Management API. Each change gives the version of
+the setting it changes, so that a change someone else made meanwhile isn't overwritten: read the settings first, and
+use `-1` only for a setting that has never been saved (one the read doesn't return).
 
 [source,bash]
 ----
+# the SCIM settings saved so far, each with its version
+curl "https://featurehub.example.com/mr-api/system-api?filters=scim." \
+  -H "Authorization: Bearer $SUPERUSER_TOKEN"
+
+# turn SCIM on, giving the version read for scim.enabled (here 3), or -1 if it wasn't there
 curl -X POST https://featurehub.example.com/mr-api/system-api \
   -H "Authorization: Bearer $SUPERUSER_TOKEN" -H "Content-Type: application/json" \
-  -d '{"configs": [{"key": "scim.enabled", "version": -1, "value": true}]}'
+  -d '{"configs": [{"key": "scim.enabled", "version": 3, "value": true}]}'
 ----
 
-A change takes up to 30 seconds to reach every server.
+Each server keeps `scim.enabled` and `scim.seat-cap` for `scim.settings-cache-seconds` (a server setting, 30 seconds
+by default), so a change to them takes up to that long to reach every server.
 
 == Creating a SCIM token
 
@@ -139,7 +147,7 @@ it to one or more FeatureHub groups, and then everyone in the directory group is
 are in the directory group.
 
 To map one, press *Map* beside it on the User provisioning page and tick the FeatureHub groups. With the Management
-API, find it with `GET /mr-api/scim/directory-groups` (which shows each one's members and mappings), then set
+API, find it with `GET /mr-api/scim/directory-groups` (which shows how many members each has, and its mappings), then set
 the FeatureHub groups it maps to with `PUT /mr-api/scim/directory-groups/{id}/mappings`, giving the group ids. Its
 members join the newly mapped groups straight away. `DELETE /mr-api/scim/directory-groups/{id}/mappings/{groupId}`
 removes one mapping.
