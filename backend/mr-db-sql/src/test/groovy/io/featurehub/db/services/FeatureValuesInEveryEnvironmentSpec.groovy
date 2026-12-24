@@ -1,7 +1,13 @@
 package io.featurehub.db.services
 
 import io.ebean.Database
+import io.ebean.PersistenceContextScope
+import io.ebean.datasource.DataSourceConfig
 import io.featurehub.dacha.model.PublishAction
+import io.featurehub.dacha.model.PublishEnvironment
+import io.featurehub.dacha.model.PublishFeatureValue
+import io.featurehub.dacha.model.PublishFeatureValues
+import io.featurehub.db.api.FeatureApi
 import io.featurehub.db.api.FeatureMessagingOperation
 import io.featurehub.db.api.FillOpts
 import io.featurehub.db.api.OptimisticLockingException
@@ -20,8 +26,13 @@ import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbPortfolio
 import io.featurehub.db.model.query.QDbOrganization
 import io.featurehub.db.publish.CacheSourceFeatureGroupApi
+import io.featurehub.db.publish.CacheSourceFeatureGroupSqlApi
+import io.featurehub.db.publish.CommonCacheGenerator
+import io.featurehub.db.publish.DbCacheSource
+import io.featurehub.db.publish.FeatureModelWalker
 import io.featurehub.db.utils.ComplexUpdateMigrations
 import io.featurehub.encryption.WebhookEncryptionService
+import io.featurehub.mr.events.common.CacheBroadcast
 import io.featurehub.mr.events.common.CacheSource
 import io.featurehub.mr.model.CreateEnvironment
 import io.featurehub.mr.model.CreateFeature
@@ -30,11 +41,18 @@ import io.featurehub.mr.model.FeatureValue
 import io.featurehub.mr.model.FeatureValueType
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.RoleType
+import io.featurehub.utils.ExecutorSupplier
 import org.apache.commons.lang3.RandomStringUtils
+import org.glassfish.hk2.api.IterableProvider
 import org.glassfish.hk2.api.ServiceLocator
 
 import java.time.Instant
 import java.time.LocalDateTime
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Every feature has a value in every environment of its application, whatever its type: one is made as the feature is
@@ -48,6 +66,7 @@ class FeatureValuesInEveryEnvironmentSpec extends Base2Spec {
   UUID productionId
   UUID devId
   Person orm
+  ExecutorService publishing
 
   def setup() {
     db.currentTransaction().commitAndContinue()
@@ -82,7 +101,9 @@ class FeatureValuesInEveryEnvironmentSpec extends Base2Spec {
   }
 
   DbFeatureValue value(UUID envId, String key) {
-    return db.find(DbFeatureValue).where().eq("environment.id", envId).eq("feature.key", key).findOne()
+    // as stored, not as this test last read it
+    return db.find(DbFeatureValue).setPersistenceContextScope(PersistenceContextScope.QUERY)
+      .where().eq("environment.id", envId).eq("feature.key", key).findOne()
   }
 
   List<DbFeatureValueVersion> history(DbFeatureValue fv) {
@@ -306,12 +327,251 @@ class FeatureValuesInEveryEnvironmentSpec extends Base2Spec {
       db.find(DbAfterMigrationJob).where().idEq(7).delete()
   }
 
-  FeatureSqlApi featureSqlApi() {
+  // publishes as the server does: once whatever transaction is open commits, on a thread of its own, and to [sent]
+  CacheSource publisherSendingTo(Queue<PublishFeatureValue> featuresSent, Queue<PublishEnvironment> environmentsSent) {
+    def broadcaster = Stub(CacheBroadcast) {
+      publishFeatures(_) >> { PublishFeatureValues sent -> featuresSent.addAll(sent.features) }
+      publishEnvironment(_) >> { PublishEnvironment sent -> environmentsSent.add(sent) }
+    }
+    publishing = Executors.newFixedThreadPool(2)
+    def dsConfig = new DataSourceConfig()
+    dsConfig.maxConnections = 4
+    def publisher = new DbCacheSource(convertUtils, dsConfig,
+      Stub(IterableProvider) { iterator() >> { [broadcaster].iterator() } } as IterableProvider<CacheBroadcast>,
+      new CacheSourceFeatureGroupSqlApi(), Stub(FeatureModelWalker), Stub(CommonCacheGenerator),
+      Stub(ExecutorSupplier) { executorService(_) >> publishing })
+    publisher.publishInit()
+    return publisher
+  }
+
+  // a request has no transaction around it, as a test does: what it publishes would wait for the test's to commit
+  void endTestTransaction() {
+    db.currentTransaction().commit()
+  }
+
+  void waitForPublishing() {
+    publishing.shutdown()
+    assert publishing.awaitTermination(60, TimeUnit.SECONDS)
+  }
+
+  def cleanup() {
+    publishing?.shutdown()
+  }
+
+  FeatureSqlApi featureSqlApi(CacheSource publisher = cacheSource) {
     def validator = Mock(RolloutStrategyValidator) {
       validateStrategies(*_) >> new RolloutStrategyValidator.ValidationFailure()
     }
     return new FeatureSqlApi(convertUtils, validator, Mock(CacheSourceFeatureGroupApi),
-      new UpdateFeatureApiImpl(convertUtils, cacheSource, featureMessagingPublisher))
+      new UpdateFeatureApiImpl(convertUtils, publisher, featureMessagingPublisher))
+  }
+
+  def "what a refused save across environments stored is still published, whether made for it or changed by it"() {
+    given: "a boolean feature with a value in dev, unlocked, but none in production"
+      def key = key("LINGORM")
+      createFeature(key, FeatureValueType.BOOLEAN)
+      def missing = value(productionId, key)
+      db.find(DbFeatureValueVersion).where().eq("id.id", missing.id).delete()
+      db.find(DbFeatureValue).where().idEq(missing.id).delete()
+      db.currentTransaction().commitAndContinue()
+      def sent = new ConcurrentLinkedQueue<PublishFeatureValue>()
+      def features = featureSqlApi(publisherSendingTo(sent, new ConcurrentLinkedQueue<>()))
+    when: "dev is unlocked and production is turned on, which is refused as its value is made locked"
+      features.updateAllFeatureValuesByApplicationForKey(app.id, key, [
+        convertUtils.toFeatureValue(value(devId, key)).environmentId(devId).locked(false),
+        new FeatureValue().key(key).environmentId(productionId).valueBoolean(true).locked(true)
+      ], superPerson, Opts.empty())
+    then:
+      thrown(FeatureApi.LockedException)
+    when:
+      waitForPublishing()
+    then: "both are stored, and Edge is sent both as they are stored"
+      with(value(productionId, key)) { defaultValue == "false" && locked }
+      !value(devId, key).locked
+      sent.collectEntries { [it.environmentId, [it.feature.value.version, it.feature.value.locked, it.feature.value.value]] } ==
+        [(productionId): [1L, true, false], (devId): [2L, false, false]]
+      sent.size() == 2
+  }
+
+  def "a value made for a change has its CREATE webhook, once, whether the change is then #outcome"() {
+    given:
+      def key = key("KORNAPHAT")
+      featureWithNoValues(key, FeatureValueType.BOOLEAN)
+      db.currentTransaction().commitAndContinue()
+      List<FeatureMessagingParameter> published = []
+    when:
+      Exception refused = null
+      try {
+        featureSqlApi().createFeatureValueForEnvironment(productionId, key,
+          new FeatureValue().key(key).valueBoolean(true).locked(outcome == "refused"),
+          new PersonFeaturePermission(superPerson, RoleType.values().toList() as Set))
+      } catch (FeatureApi.LockedException e) {
+        refused = e
+      }
+    then:
+      featureMessagingPublisher.publish(_, _) >> { FeatureMessagingParameter p, UUID org -> published.add(p) }
+      (refused != null) == (outcome == "refused")
+      published*.operation == operations
+    and: "the CREATE says how the value started, and isn't changed by what follows"
+      with(published[0]) {
+        lockUpdate.updated && defaultValueUpdate.updated == "false" && versionUpdate.updated == 1L &&
+          versionUpdate.previous == null && featureValue.locked && featureValue.defaultValue == "false" &&
+          featureValue.environment.id == productionId
+      }
+    where:
+      outcome   | operations
+      "made"    | [FeatureMessagingOperation.CREATE, FeatureMessagingOperation.UPDATE]
+      "refused" | [FeatureMessagingOperation.CREATE]
+  }
+
+  def "a new environment is published once, with its values, and not a feature at a time"() {
+    given:
+      def keys = [key("LING"), key("ORM"), key("CHAGO")]
+      createFeature(keys[0], FeatureValueType.BOOLEAN)
+      createFeature(keys[1], FeatureValueType.STRING)
+      createFeature(keys[2], FeatureValueType.NUMBER)
+      db.currentTransaction().commitAndContinue()
+      def features = new ConcurrentLinkedQueue<PublishFeatureValue>()
+      def environments = new ConcurrentLinkedQueue<PublishEnvironment>()
+      def api = new EnvironmentSqlApi(db, convertUtils, publisherSendingTo(features, environments), archiveStrategy,
+        internalFeatureApi, Mock(WebhookEncryptionService))
+      endTestTransaction()
+    when:
+      def stagingId = api.create(new CreateEnvironment().description("sirilak").name("staging"), app.id, superPerson).id
+      waitForPublishing()
+    then:
+      features.isEmpty()
+      environments*.environment*.id == [stagingId]
+      environments[0].featureValues.collectEntries { [it.feature.key, it.value?.version] } == keys.collectEntries { [it, 1L] }
+  }
+
+  def "a new environment whose values can't be made is still published, as it is stored"() {
+    given:
+      createFeature(key("JUAD"), FeatureValueType.STRING)
+      db.currentTransaction().commitAndContinue()
+      def published = []
+      def cache = Mock(CacheSource) {
+        updateEnvironment(_, PublishAction.UPDATE) >> { DbEnvironment env, PublishAction action -> published.add(env.name) }
+      }
+      def failing = Mock(InternalFeatureApi) {
+        createMissingFeatureValues(_ as Collection, _ as DbEnvironment, _) >> { throw new IllegalStateException("khon kaen") }
+      }
+      def api = new EnvironmentSqlApi(db, convertUtils, cache, archiveStrategy, failing, Mock(WebhookEncryptionService))
+    when:
+      api.create(new CreateEnvironment().description("sirilak").name("staging"), app.id, superPerson)
+    then:
+      thrown(IllegalStateException)
+      published == ["staging"]
+      db.find(DbEnvironment).where().eq("parentApplication.id", app.id).eq("name", "staging").exists()
+  }
+
+  def "a first value sent with no version is taken after #change, as no one has changed the value"() {
+    given: "a feature whose value got another version, but wasn't changed"
+      def key = key("SIRILAK")
+      def feature = createFeature(key, FeatureValueType.STRING)
+      def newKey = change == "a rename" ? key + "_NEW" : key
+      def newType = change == "a change of type" ? FeatureValueType.NUMBER : FeatureValueType.STRING
+      if (change == "a feature group's change") {
+        internalFeatureApi.forceVersionBump([feature.id], productionId, dbSuperPerson)
+      } else {
+        appApi.updateApplicationFeature(app.id, key, feature.copy().key(newKey).valueType(newType), false, superPerson, Opts.empty())
+      }
+      db.currentTransaction().commitAndContinue()
+      assert value(productionId, newKey).version == 2
+      def first = new FeatureValue().key(newKey).locked(false)
+    when:
+      featureSqlApi().createFeatureValueForEnvironment(productionId, newKey,
+        newType == FeatureValueType.NUMBER ? first.valueNumber(22.5) : first.valueString("tofu"),
+        new PersonFeaturePermission(superPerson, RoleType.values().toList() as Set))
+    then:
+      value(productionId, newKey).defaultValue == (newType == FeatureValueType.NUMBER ? "22.5" : "tofu")
+    where:
+      change << ["a rename", "a change of type", "a feature group's change"]
+  }
+
+  def "a first value sent with no version is refused once someone has changed the value, even if it was changed back"() {
+    given:
+      def key = key("SETHRATANAPONG")
+      createFeature(key, FeatureValueType.STRING)
+      endTestTransaction()
+      def features = featureSqlApi()
+      ["kwong pastry", null].each { text ->
+        features.createFeatureValueForEnvironment(productionId, key,
+          convertUtils.toFeatureValue(value(productionId, key)).value(text).valueString(text),
+          new PersonFeaturePermission(superPerson, RoleType.values().toList() as Set))
+      }
+      assert history(value(productionId, key))*.defaultValue == [null, "kwong pastry", null]
+    when:
+      featureSqlApi().createFeatureValueForEnvironment(productionId, key,
+        new FeatureValue().key(key).locked(false).valueString("tofu"),
+        new PersonFeaturePermission(superPerson, RoleType.values().toList() as Set))
+    then:
+      thrown(OptimisticLockingException)
+      value(productionId, key).defaultValue == null
+  }
+
+  def "on the start that runs the backfill job it runs once, and once again on the next"() {
+    given:
+      db.find(DbAfterMigrationJob).where().idEq(7).delete()
+      def job = new DbAfterMigrationJob()
+      job.id = 7
+      job.jobName = "backfill-feature-values"
+      job.completed = false
+      db.save(job)
+      endTestTransaction()
+      def runs = 0
+      // the first thing a run asks
+      def conversions = Stub(Conversions) { hasOrganisation() >> { runs++; return false } }
+      def backfill = new FeatureValueBackfill(conversions, internalFeatureApi, Mock(InternalPersonApi), Mock(CacheSource))
+      def server = Stub(ServiceLocator) {
+        getService(Database) >> db
+        getService(FeatureValueBackfill) >> backfill
+      }
+    when:
+      new ComplexUpdateMigrations().startUp(server)
+    then:
+      runs == 1
+      db.find(DbAfterMigrationJob).where().idEq(7).eq("completed", true).exists()
+    when: "the server starts again"
+      new ComplexUpdateMigrations().startUp(server)
+    then:
+      runs == 2
+    cleanup:
+      db.find(DbAfterMigrationJob).where().idEq(7).delete()
+  }
+
+  def "two servers starting together make an environment's missing values once, and neither fails on the other's"() {
+    given:
+      def strings = (1..20).collect { featureWithNoValues(key("FWEND" + it), FeatureValueType.STRING) }
+      db.currentTransaction().commitAndContinue()
+      def start = new CyclicBarrier(2)
+      def failures = new ConcurrentLinkedQueue<String>()
+      def made = new ConcurrentLinkedQueue<Integer>()
+      def people = Stub(InternalPersonApi) { findSuperUserToBlame(_) >> dbSuperPerson }
+      def cache = Stub(CacheSource)
+      def servers = (1..2).collect {
+        def backfill = new FeatureValueBackfill(convertUtils, internalFeatureApi, people, cache) {
+          @Override
+          int backfillEnvironment(UUID envId, Map<UUID, DbPerson> blame) {
+            start.await(10, TimeUnit.SECONDS)
+            try {
+              def count = super.backfillEnvironment(envId, blame)
+              made.add(count)
+              return count
+            } catch (Exception e) {
+              failures.add(e.toString())
+              throw e
+            }
+          }
+        }
+        Thread.start { [productionId, devId].each { try { backfill.backfillEnvironment(it, [:]) } catch (Exception ignored) {} } }
+      }
+    when:
+      servers*.join(30_000)
+    then:
+      failures.toList() == []
+      made.toList().sort() == [0, 0, 20, 20]
+      strings.every { value(productionId, it.key) != null && value(devId, it.key) != null }
   }
 
   def "saving a feature's values across its environments sets one that was missing"() {

@@ -225,10 +225,10 @@ class SharedStrategyMessagingSpec extends Base3Spec {
     when:
       featureSqlApi.updateFeatureValueForEnvironment(envId, key,
         withStrategy(newValue(key), kind, strategyId, 40), all())
-    then: "the value made first sends no webhook, as the backfill's don't: the save does"
-      messages.size() == 1
-      def created = messages[0]
-      def updates = kind == 'application' ? created.applicationStrategyUpdates : created.portfolioStrategyUpdates
+    then: "the value made first has its created webhook, and the save has its own"
+      messages*.operation == [FeatureMessagingOperation.CREATE, FeatureMessagingOperation.UPDATE]
+      def saved = messages[1]
+      def updates = kind == 'application' ? saved.applicationStrategyUpdates : saved.portfolioStrategyUpdates
       updates.updated*.new*.percentage == [40]
     where:
       kind << ['application', 'portfolio']
@@ -256,9 +256,9 @@ class SharedStrategyMessagingSpec extends Base3Spec {
     when:
       featureSqlApi.updateFeatureValueForEnvironment(envId, key, newValue(key), all())
     then:
-      messages.size() == 1
-      messages[0].versionUpdate.updated == Finder.findFeatureValue(envId, key).version
-      messages[0].versionUpdate.previous == 1
+      messages.size() == 2
+      messages[1].versionUpdate.updated == Finder.findFeatureValue(envId, key).version
+      messages[1].versionUpdate.previous == 1
       currentValue(key).valueString == 'kwong pastry'
   }
 
