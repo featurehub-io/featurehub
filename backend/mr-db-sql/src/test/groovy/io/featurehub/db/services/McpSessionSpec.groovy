@@ -39,7 +39,6 @@ import java.time.temporal.ChronoUnit
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 /**
  * AI assistant connections: who may connect, what each call checks, and refreshing them.
@@ -679,38 +678,15 @@ class McpSessionSpec extends Base2Spec {
       def first = groupWith(portfolio(), person('Ling'))
       def second = groupWith(portfolio(), person('Orm'))
       commit()
-      Throwable failed = null
-      def entered = new CountDownLatch(1)
-      // says when the second replacement has started its transaction, so the test knows it is there to wait
-      def waiting = new McpSessionSqlApi(convertUtils) {
-        @Override
-        protected void replace(UUID organisationId, Map<UUID, String> wanted, UUID changedBy) {
-          entered.countDown()
-          super.replace(organisationId, wanted, changedBy)
-        }
-      }
-      waiting.clock = clock
-      waiting.policyCacheSeconds = 0
     when: "one replacement has written its group but not committed when another starts"
       api.replaceAccessGroups(org.id, [new McpAccessGroup(first.id, 'full')], superuser)
-      def other = Thread.start {
-        try {
-          waiting.replaceAccessGroups(org.id, [new McpAccessGroup(second.id, 'read')], superuser)
-        } catch (Throwable e) {
-          failed = e
-        }
+      def other = LockWaits.race(db) {
+        api.replaceAccessGroups(org.id, [new McpAccessGroup(second.id, 'read')], superuser)
       }
-      def started = entered.await(5, TimeUnit.SECONDS)
-      other.join(500)
     then: "the second waits for the first, rather than reading what was there before it"
-      started
-      other.isAlive()
-    when:
-      commit()
-      other.join(5000)
-    then: "the later one replaced the first, as it would one after the other"
-      !other.isAlive()
-      failed == null
+      other.waited
+    and: "the later one replaced the first, as it would one after the other"
+      other.error == null
       api.accessGroups(org.id)*.groupId == [second.id]
     cleanup:
       clearAccessGroups(org.id)
