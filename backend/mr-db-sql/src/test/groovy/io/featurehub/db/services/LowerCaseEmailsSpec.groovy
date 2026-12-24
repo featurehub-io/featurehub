@@ -2,6 +2,7 @@ package io.featurehub.db.services
 
 import groovy.transform.CompileStatic
 import io.featurehub.db.api.Opts
+import io.featurehub.db.api.PersonApi
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.query.QDbPerson
 import io.featurehub.db.utils.LowerCaseEmails
@@ -67,6 +68,35 @@ class LowerCaseEmailsSpec extends Base2Spec {
       new LowerCaseEmails(db).clashes().find { group -> group*.id.contains(ling) }*.id as Set == [ling, fwend] as Set
   }
 
+  def "someone whose address clashes, left in capitals, can still be edited when their address comes back as it is"() {
+    given: "Ling has her address in lower case, and Fwend has it too, in capitals"
+      def u = uniq()
+      def ling = person("ling-${u}@kwongpastry.example")
+      def fwend = person("fwend-${u}@kwongpastry.example")
+      storeEmail(fwend, "LING-${u}@KwongPastry.Example")
+      db.currentTransaction().commitAndContinue()
+    when: "an admin renames Fwend, and the admin app sends their address back as it is"
+      def saved = personSqlApi.updateV2(fwend, new UpdatePerson().version(version(fwend)).name('Fwend')
+        .email("LING-${u}@KwongPastry.Example".toString()), superuser)
+    then: "the name is saved, and the address left as it was"
+      saved == fwend
+      storedName(fwend) == 'Fwend'
+      storedEmail(fwend) == "LING-${u}@KwongPastry.Example"
+      storedEmail(ling) == "ling-${u}@kwongpastry.example"
+  }
+
+  def "a new person with spaces around the address of someone who exists is that person, not a second one"() {
+    given:
+      db.currentTransaction().commit()
+      def u = uniq()
+      def ling = personSqlApi.createPerson("ling-${u}@kwongpastry.example", "Ling", "password123", superuser, Opts.empty())
+    when: "the address is sent again with spaces around it"
+      personSqlApi.create(" ling-${u}@kwongpastry.example ".toString(), "Ling", superuser)
+    then: "they already exist (a 409), rather than the database refusing a second one (a 500)"
+      thrown(PersonApi.DuplicatePersonException)
+      emailCount("ling-${u}@kwongpastry.example".toString()) == 1
+  }
+
   UUID person(String email) {
     def person = new DbPerson.Builder().email(email).name(email).build()
     db.save(person)
@@ -76,6 +106,16 @@ class LowerCaseEmailsSpec extends Base2Spec {
   @CompileStatic
   static boolean emailStored(String email) {
     return new QDbPerson().email.eq(email).exists()
+  }
+
+  @CompileStatic
+  static String storedName(UUID personId) {
+    return new QDbPerson().select(QDbPerson.Alias.name).id.eq(personId).findOne().name
+  }
+
+  @CompileStatic
+  static int emailCount(String email) {
+    return new QDbPerson().email.eq(email).findCount()
   }
 
   @CompileStatic
