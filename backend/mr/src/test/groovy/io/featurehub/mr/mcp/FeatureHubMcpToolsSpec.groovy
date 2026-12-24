@@ -345,10 +345,12 @@ class FeatureHubMcpToolsSpec extends Specification {
       environments.getEnvironment(envId, _, security) >> env()
       features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING)
       values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7).valueString('ling')
-      values.updateFeatureForEnvironment(envId, 'ALWAYS_WONDER', _, security) >> value(8).valueString('orm').retired(true)
     when: "the model asks only to retire it"
       def result = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, retired: true])
-    then:
+    then: "the save asks for the retirement, from the version and value that were read"
+      1 * values.updateFeatureForEnvironment(envId, 'ALWAYS_WONDER', { FeatureValue fv ->
+        fv.retired == true && fv.version == 7 && fv.valueString == 'ling'
+      }, security) >> value(8).valueString('orm').retired(true)
       result.outcome == McpOutcome.OK
       result.structured.value.retired == true
       result.structured.value.value == 'orm'
@@ -369,6 +371,77 @@ class FeatureHubMcpToolsSpec extends Specification {
       result.structured.error.contains('was saved')
       result.structured.current.value == 'orm'
       result.structured.current.retired == true
+  }
+
+  def "get_feature_value reads the feature after the value, so a value made secret meanwhile is still hidden"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+    when:
+      def result = call('get_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER'], McpProductionWrites.DENY, McpScopes.READ)
+    then:
+      1 * values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7).valueString('kornaphat-api-key')
+    then:
+      1 * features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING, true)
+      result.structured.value.value == '(hidden: secret feature)'
+  }
+
+  def "get_feature reads the feature after its values"() {
+    when:
+      call('get_feature', [applicationId: appId.toString(), key: 'ALWAYS_WONDER'], McpProductionWrites.DENY, McpScopes.READ)
+    then:
+      1 * features.getAllFeatureValuesByApplicationForKey(appId, 'ALWAYS_WONDER', _, security) >> []
+    then:
+      1 * features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+  }
+
+  def "get_feature_history reads the feature after the history"() {
+    when:
+      call('get_feature_history', [applicationId: appId.toString(), key: 'ALWAYS_WONDER'], McpProductionWrites.DENY, McpScopes.READ)
+    then:
+      1 * history.listFeatureHistory(appId, _, security) >> new io.featurehub.mr.model.FeatureHistoryList().items([])
+    then:
+      1 * features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+  }
+
+  def "a value's application and portfolio shared strategies are returned, with a secret feature's values hidden"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING, secret)
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7).valueString('chago')
+        .rolloutStrategyInstances([new io.featurehub.mr.model.RolloutStrategyInstance().name('juad').value('tofu')])
+        .portfolioStrategyInstances([new io.featurehub.mr.model.RolloutStrategyInstance().name('fwend').value('uni').disabled(true)])
+    when:
+      def result = call('get_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER'], McpProductionWrites.DENY, McpScopes.READ)
+      def shared = result.structured.value.sharedStrategies
+    then:
+      shared*.name == ['juad', 'fwend']
+      shared*.from == ['application', 'portfolio']
+      shared*.disabled == [false, true]
+      shared*.value == expected
+    where:
+      secret | expected
+      false  | ['tofu', 'uni']
+      true   | ['(hidden: secret feature)', '(hidden: secret feature)']
+  }
+
+  def "an argument a tool doesn't take is refused, so a misspelt one isn't silently ignored"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7)
+    when:
+      def result = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, value: true,
+                                              retire: true])
+    then:
+      0 * values.updateFeatureForEnvironment(*_)
+      result.outcome == McpOutcome.INVALID
+      result.structured.error.contains('`retire`')
+      result.structured.error.contains('`retired`')
+  }
+
+  def "create_feature says creating a feature isn't covered by the production setting"() {
+    expect:
+      tools.registry.find('create_feature').description.contains("isn't covered by the organisation's production setting")
   }
 
   def "an environment's description is returned, so it is asked for"() {
