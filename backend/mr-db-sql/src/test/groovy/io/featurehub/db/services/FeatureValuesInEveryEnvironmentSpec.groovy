@@ -4,7 +4,10 @@ import io.ebean.Database
 import io.featurehub.dacha.model.PublishAction
 import io.featurehub.db.api.FeatureMessagingOperation
 import io.featurehub.db.api.FillOpts
+import io.featurehub.db.api.OptimisticLockingException
 import io.featurehub.db.api.Opts
+import io.featurehub.db.api.PersonFeaturePermission
+import io.featurehub.db.api.RolloutStrategyValidator
 import io.featurehub.db.messaging.FeatureMessagingParameter
 import io.featurehub.db.model.DbAfterMigrationJob
 import io.featurehub.db.model.DbApplication
@@ -12,20 +15,25 @@ import io.featurehub.db.model.DbApplicationFeature
 import io.featurehub.db.model.DbEnvironment
 import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.DbFeatureValueVersion
+import io.featurehub.db.model.DbOrganization
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbPortfolio
 import io.featurehub.db.model.query.QDbOrganization
+import io.featurehub.db.publish.CacheSourceFeatureGroupApi
 import io.featurehub.db.utils.ComplexUpdateMigrations
 import io.featurehub.encryption.WebhookEncryptionService
 import io.featurehub.mr.events.common.CacheSource
 import io.featurehub.mr.model.CreateEnvironment
 import io.featurehub.mr.model.CreateFeature
 import io.featurehub.mr.model.Feature
+import io.featurehub.mr.model.FeatureValue
 import io.featurehub.mr.model.FeatureValueType
 import io.featurehub.mr.model.Person
+import io.featurehub.mr.model.RoleType
 import org.apache.commons.lang3.RandomStringUtils
 import org.glassfish.hk2.api.ServiceLocator
 
+import java.time.Instant
 import java.time.LocalDateTime
 
 /**
@@ -296,5 +304,91 @@ class FeatureValuesInEveryEnvironmentSpec extends Base2Spec {
       value(devId, string.key) != null
     cleanup:
       db.find(DbAfterMigrationJob).where().idEq(7).delete()
+  }
+
+  FeatureSqlApi featureSqlApi() {
+    def validator = Mock(RolloutStrategyValidator) {
+      validateStrategies(*_) >> new RolloutStrategyValidator.ValidationFailure()
+    }
+    return new FeatureSqlApi(convertUtils, validator, Mock(CacheSourceFeatureGroupApi),
+      new UpdateFeatureApiImpl(convertUtils, cacheSource, featureMessagingPublisher))
+  }
+
+  def "saving a feature's values across its environments sets one that was missing"() {
+    given: "a string feature with no values, in data from before every feature had them"
+      def key = key("KEEP_SILENT")
+      featureWithNoValues(key, FeatureValueType.STRING)
+      db.currentTransaction().commitAndContinue()
+    when: "values are saved for both environments at once, as the Admin UI does"
+      featureSqlApi().updateAllFeatureValuesByApplicationForKey(app.id, key, [
+        new FeatureValue().key(key).environmentId(productionId).valueString("kwong pastry"),
+        new FeatureValue().key(key).environmentId(devId).valueString("abu chicken").locked(true)
+      ], superPerson, Opts.empty())
+    then: "each has what was sent, with an entry for the value being made and one for the change"
+      with(value(productionId, key)) {
+        defaultValue == "kwong pastry" && !locked
+      }
+      with(value(devId, key)) {
+        defaultValue == "abu chicken" && locked
+      }
+      history(value(productionId, key))*.defaultValue == [null, "kwong pastry"]
+      history(value(devId, key))*.defaultValue == [null, "abu chicken"]
+  }
+
+  def "a change to a value someone else saves first is refused as a conflict, not an error"() {
+    given:
+      def key = key("OMU")
+      createFeature(key, FeatureValueType.STRING)
+      db.currentTransaction().commitAndContinue()
+      def stale = value(productionId, key)
+      def change = convertUtils.toFeatureValue(stale).valueString("isaan")
+    and: "it is saved by someone else after this request read it"
+      db.sqlUpdate("update fh_env_feature_strategy set version = version + 1 where id = :id")
+        .setParameter("id", stale.id).execute()
+      db.currentTransaction().commitAndContinue()
+    when:
+      new UpdateFeatureApiImpl(convertUtils, cacheSource, featureMessagingPublisher)
+        .onlyUpdateFeatureValueForEnvironment(change,
+          new PersonFeaturePermission(superPerson, [RoleType.CHANGE_VALUE] as Set), stale, true, true)
+    then:
+      thrown(OptimisticLockingException)
+  }
+
+  def "the backfill makes the values of an environment that is no longer published, but doesn't publish it: #reason"() {
+    given:
+      def string = featureWithNoValues(key("LING"), FeatureValueType.STRING)
+      def environment = db.find(DbEnvironment, productionId)
+      def organisation = db.find(DbOrganization, org.id)
+      if (reason == "unpublished") {
+        environment.whenUnpublished = Instant.now()
+        db.save(environment)
+      } else {
+        organisation.whenArchived = LocalDateTime.now()
+        db.save(organisation)
+      }
+      db.currentTransaction().commitAndContinue()
+    and:
+      def published = []
+      def cache = Mock(CacheSource) {
+        updateEnvironment(_, _) >> { DbEnvironment env, PublishAction action -> published.add(env.id) }
+      }
+      def backfill = new FeatureValueBackfill(convertUtils, internalFeatureApi,
+        Mock(InternalPersonApi) { findSuperUserToBlame(_) >> dbSuperPerson }, cache)
+    when:
+      backfill.backfill()
+    then:
+      value(productionId, string.key) != null
+      value(devId, string.key) != null
+      !published.contains(productionId)
+      published.contains(devId) == devPublished
+    cleanup:
+      organisation.refresh()
+      organisation.whenArchived = null
+      db.save(organisation)
+      db.currentTransaction().commitAndContinue()
+    where:
+      reason                  | devPublished
+      "unpublished"           | true
+      "archived organisation" | false
   }
 }
