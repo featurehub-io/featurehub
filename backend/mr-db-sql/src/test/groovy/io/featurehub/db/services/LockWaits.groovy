@@ -13,11 +13,13 @@ class LockWaits {
 
   /**
    * runs [change] in another thread while [db]'s current transaction is open, then commits that transaction:
-   * `waited` is whether the change was seen blocked on it, `value` or `error` what the change gave
+   * `waited` is whether the change was seen blocked on it, `value` or `error` what the change gave. It is blocked by any
+   * lock that transaction holds, so what the change then did needs checking too.
    */
   static Map race(Database db, Closure change) {
     def holder = sessionId(db)
-    def result = [:]
+    // both threads write to it
+    def result = Collections.synchronizedMap([waited: false] as Map<String, Object>)
     def other = Thread.start {
       try {
         result.value = change()
@@ -25,7 +27,6 @@ class LockWaits {
         result.error = t
       }
     }
-    result.waited = false
     def giveUp = System.currentTimeMillis() + GIVE_UP_MS
     while (other.isAlive() && System.currentTimeMillis() < giveUp) {
       if (blockedBy(db, holder)) {
