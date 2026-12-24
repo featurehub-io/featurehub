@@ -36,7 +36,7 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
   var lastSeenUpdater = SessionLastSeenUpdater()
   override fun login(email: String, password: String): Person? {
     return QDbPerson().email
-      .eq(email.lowercase(Locale.getDefault())).personType.eq(PersonType.PERSON).whenArchived.isNull()
+      .eq(email.lowercase(Locale.ROOT)).personType.eq(PersonType.PERSON).whenArchived.isNull()
       .findOne()?.let { p: DbPerson ->
         // the form of the password that matched: an old hash was made from it trimmed, so it may not be what was typed
         val matched = passwordSalter.matchingPassword(password, p.password, p.passwordAlgorithm)
@@ -76,7 +76,7 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
 
   override fun register(name: String?, email: String, password: String?, opts: Opts?): Person? {
     return QDbPerson().email
-      .eq(email.lowercase(Locale.getDefault()))
+      .eq(email.lowercase(Locale.ROOT))
       .findOne()?.let { person: DbPerson ->
         if (person.token == null) {
           return@let null
@@ -271,7 +271,7 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
   }
 
   override fun resetExpiredRegistrationToken(email: String): String? {
-    val person = QDbPerson().email.eq(email.lowercase(Locale.getDefault())).personType.eq(PersonType.PERSON).findOne()
+    val person = QDbPerson().email.eq(email.lowercase(Locale.ROOT)).personType.eq(PersonType.PERSON).findOne()
     if (person != null && person.token != null) {
       person.token = UUID.randomUUID().toString()
       person.tokenExpiry = LocalDateTime.now().plusDays(7)
