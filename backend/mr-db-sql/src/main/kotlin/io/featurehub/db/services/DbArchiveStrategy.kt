@@ -146,6 +146,8 @@ class DbArchiveStrategy @Inject constructor(private val cacheSource: CacheSource
       .set("whenRevoked", now)
       .set("revokeReason", McpEndReason.USER_DISABLED.name)
       .update()
+    // an approval page they had open can't approve anything
+    McpAuthorisationSqlApi.finishSignedInAs(person.id, now)
     // and a code from a login before now can't be exchanged for a new one
     QDbMcpAuthCode().person.id.eq(person.id).whenRedeemed.isNull.delete()
     // nobody needs telling about an archived person's tokens any more, expired ones included

@@ -276,10 +276,12 @@ class McpLoginContinuation @Inject constructor(
     val samlRequestId = loginKey.removePrefix(SAML).takeIf { loginKey.startsWith(SAML) }
     val pending = flow.api.pendingForLogin(nonce, samlRequestId)
     if (pending == null) {
-      // a login started for a request that expired (or finished) since is still not an ordinary one
+      // a login started for a request that expired or finished since, or started signing in again, is still not an
+      // ordinary one
       return if (flow.api.waitedOnLogin(nonce, samlRequestId)) {
         McpPages.error(403, "This request has expired",
-          "Connecting the AI assistant took too long. Please start connecting it again from the assistant.")
+          "Connecting the AI assistant took too long, or you started signing in for it again. Please start connecting " +
+            "it again from the assistant.")
       } else null
     }
 

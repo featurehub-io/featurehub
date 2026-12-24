@@ -4,6 +4,7 @@ import io.featurehub.db.api.McpClientInfo
 import io.featurehub.db.api.McpCodeRedemption
 import io.featurehub.db.api.McpScopes
 import io.featurehub.db.api.NewMcpPendingRequest
+import io.featurehub.db.model.query.QDbMcpPendingRequest
 import io.featurehub.db.model.query.QDbMcpSigningKey
 
 import java.time.Duration
@@ -244,5 +245,40 @@ class McpAuthorisationSqlApiSpec extends Base2Spec {
       api.authenticated(request.id, superPerson.id.id, 'kwong-saml', clock.instant())
     then:
       !api.waitedOnLogin(null, 'ONELOGIN_chago')
+  }
+
+  def "a login replaced by another one is still known as one a request waited on, and can't carry it on"() {
+    given: "Ling starts signing in with Google"
+      def request = pending('kwong-pastry')
+      api.loginStarted(request.id, first, firstSaml)
+    when: "and then, for the same request, starts again"
+      api.loginStarted(request.id, 'nonce-second', null)
+    then: "the request waits on the second login only"
+      api.pendingForLogin(first, firstSaml) == null
+      api.pendingForLogin('nonce-second', null).id == request.id
+    and: "but the first is still not an ordinary login"
+      api.waitedOnLogin(first, firstSaml)
+    when: "the second signs her in"
+      api.authenticated(request.id, superPerson.id.id, 'oauth2-google', clock.instant())
+    then: "the first still isn't an ordinary login"
+      api.waitedOnLogin(first, firstSaml)
+      api.pendingForLogin(first, firstSaml) == null
+    where:
+      first         | firstSaml
+      'nonce-first' | null
+      null          | 'ONELOGIN_first'
+  }
+
+  def "a login that couldn't start replaces nothing"() {
+    given:
+      def request = pending('tofu')
+      api.loginStarted(request.id, 'nonce-tofu', null)
+      api.finish(request.id)
+      def before = new QDbMcpPendingRequest().findCount()
+    expect:
+      !api.loginStarted(request.id, 'nonce-char-siu', null)
+      !api.loginStarted(UUID.randomUUID(), 'nonce-char-siu', null)
+      new QDbMcpPendingRequest().findCount() == before
+      !api.waitedOnLogin('nonce-char-siu', null)
   }
 }

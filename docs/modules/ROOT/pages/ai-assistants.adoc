@@ -51,8 +51,11 @@ gets its starting value in every environment, production ones included.
 
 === Changing the settings
 
-Until the Admin UI shows them, a superuser changes these settings with the Management Repository API, using a bearer
-token (such as a personal access token):
+Until the Admin UI shows them, a superuser changes these settings with the Management Repository API. A personal access
+token can change the settings, but not the groups in the last step: those need the token of your own sign-in. It is the
+`accessToken` that `POST /mr-api/login` returns for your email and password. If you sign in another way, copy it from
+the `Authorization` header of a request the Admin UI makes, in your browser's developer tools. Send either token as
+`Authorization: Bearer <token>`.
 
 . Read the current values and their versions: `GET /mr-api/system-api?filters=mcp.` returns each setting with its
   `version` (`-1` for one never set).
@@ -68,8 +71,8 @@ POST /mr-api/system-api
   ]
 }
 ----
-. With `mcp.access` set to `GROUPS`, choose the groups whose members may connect, and the most each gives
-  (`read` or `full`), with `PUT /mr-api/mcp/access-groups` and a body such as
+. With `mcp.access` set to `GROUPS`, choose the groups whose members may connect, and the most each gives (`read` or
+  `full`). With the token of your own sign-in, send `PUT /mr-api/mcp/access-groups` with a body such as
   `[{"groupId": "<group id>", "maxScope": "read"}]`. `GET /mr-api/mcp/access-groups` lists them. Nobody can connect
   while the list is empty.
 
