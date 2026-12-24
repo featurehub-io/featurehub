@@ -49,6 +49,8 @@ data class DirectoryGroupInfo(
   val externalId: String?,
   val memberCount: Int,
   val mappedGroups: List<MappedGroup>,
+  /** counts the changes to the mappings: a save of them names the one it was made from */
+  val mappingsVersion: Long = 0,
 )
 
 data class DirectoryGroupPage(val total: Int, val groups: List<DirectoryGroupInfo>)
@@ -73,6 +75,10 @@ interface ScimGroupApi {
 
   class UnknownGroupException(val ids: Collection<UUID>) :
     RuntimeException("no such groups: ${ids.joinToString(", ")}")
+
+  /** a save of a directory group's mappings made from an older list of them than is stored now */
+  class MappingsChangedException :
+    RuntimeException("the directory group's mappings have been changed elsewhere, please refresh and try again")
 
   // ---- SCIM
 
@@ -103,8 +109,14 @@ interface ScimGroupApi {
 
   fun directoryGroup(id: UUID): DirectoryGroupInfo?
 
-  /** replaces the directory group's mappings; null if there is no such directory group */
-  fun setMappings(directoryGroupId: UUID, groupIds: Set<UUID>, changedBy: UUID): DirectoryGroupInfo?
+  /**
+   * replaces the directory group's mappings; null if there is no such directory group. With [expectedVersion], the
+   * mappings' version the list was made from, it throws [ScimGroupApi.MappingsChangedException] if they have changed
+   * since.
+   */
+  fun setMappings(
+    directoryGroupId: UUID, groupIds: Set<UUID>, changedBy: UUID, expectedVersion: Long?
+  ): DirectoryGroupInfo?
 
   /** false if there was no such mapping */
   fun removeMapping(directoryGroupId: UUID, groupId: UUID, changedBy: UUID): Boolean

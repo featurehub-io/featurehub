@@ -226,7 +226,7 @@ class McpAuthorisationFlow @Inject constructor(
 
   fun consentPage(here: String, pending: McpPendingRequest, personId: UUID, issuer: String?): Response {
     val policy = sessions.policy(pending.organisationId)
-    val ceiling = if (policy.allowsClient(pending.client.clientIdentifier)) {
+    val ceiling = if (policy.allowsClient(pending.client)) {
       sessions.scopeCeiling(personId, pending.organisationId, policy)
     } else null
     if (ceiling == null) {
@@ -272,8 +272,16 @@ class McpLoginContinuation @Inject constructor(
 
   override fun completed(loginKey: String, login: VerifiedSsoLogin, headers: HttpHeaders): Response? {
     val oauth = loginKey.startsWith(OAUTH)
-    val pending = flow.api.pendingForLogin(loginKey.removePrefix(OAUTH).takeIf { oauth },
-      loginKey.removePrefix(SAML).takeIf { loginKey.startsWith(SAML) }) ?: return null
+    val nonce = loginKey.removePrefix(OAUTH).takeIf { oauth }
+    val samlRequestId = loginKey.removePrefix(SAML).takeIf { loginKey.startsWith(SAML) }
+    val pending = flow.api.pendingForLogin(nonce, samlRequestId)
+    if (pending == null) {
+      // a login started for a request that expired (or finished) since is still not an ordinary one
+      return if (flow.api.waitedOnLogin(nonce, samlRequestId)) {
+        McpPages.error(403, "This request has expired",
+          "Connecting the AI assistant took too long. Please start connecting it again from the assistant.")
+      } else null
+    }
 
     // from here on it is never an ordinary login, whatever goes wrong
     if (!flow.bound(pending.id, headers)) {

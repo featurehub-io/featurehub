@@ -13,6 +13,7 @@ import jakarta.ws.rs.DELETE
 import jakarta.ws.rs.GET
 import jakarta.ws.rs.POST
 import jakarta.ws.rs.Path
+import jakarta.ws.rs.PathParam
 import jakarta.ws.rs.Produces
 import jakarta.ws.rs.container.ContainerRequestContext
 import jakarta.ws.rs.container.ContainerResponseContext
@@ -144,6 +145,37 @@ class McpDiscoveryResource @Inject constructor(private val documents: McpClientM
   @Produces(MediaType.APPLICATION_JSON)
   fun authorizationServer(@Context headers: HttpHeaders, @Context uriInfo: UriInfo): Response =
     serverMetadata(McpUrls.base(uriInfo, headers))
+
+  /**
+   * The path FeatureHub is served under (featurehub.url-path). Under one, such as `/fh/`, the issuer is
+   * `https://host/fh/mcp/oauth`, and RFC 8414 (and RFC 9728 for the resource) puts its metadata at the origin's root
+   * with the issuer's path after the well-known part: `/.well-known/oauth-authorization-server/fh/mcp/oauth`. The
+   * root reaches this server too, as Grizzly sends what no other handler takes there to Jersey.
+   */
+  var urlPath: String = FallbackPropertyConfig.getConfig("featurehub.url-path", "/")
+
+  /** the base the metadata names, when asked at the root for the path FeatureHub is served under, or else null */
+  private fun prefixedBase(prefix: String, headers: HttpHeaders, uriInfo: UriInfo): String? {
+    val served = urlPath.trim('/')
+    if (served.isEmpty() || prefix != served || uriInfo.baseUri.rawPath.trim('/').isNotEmpty()) return null
+    return "${McpUrls.base(uriInfo, headers)}/$served"
+  }
+
+  @GET
+  @Path("oauth-authorization-server/{prefix: .+}/mcp/oauth")
+  @Produces(MediaType.APPLICATION_JSON)
+  fun prefixedAuthorizationServer(
+    @PathParam("prefix") prefix: String, @Context headers: HttpHeaders, @Context uriInfo: UriInfo
+  ): Response = prefixedBase(prefix, headers, uriInfo)?.let { serverMetadata(it) }
+    ?: Response.status(Response.Status.NOT_FOUND).build()
+
+  @GET
+  @Path("oauth-protected-resource/{prefix: .+}/mcp")
+  @Produces(MediaType.APPLICATION_JSON)
+  fun prefixedProtectedResource(
+    @PathParam("prefix") prefix: String, @Context headers: HttpHeaders, @Context uriInfo: UriInfo
+  ): Response = prefixedBase(prefix, headers, uriInfo)?.let { metadata(it) }
+    ?: Response.status(Response.Status.NOT_FOUND).build()
 
   /** for clients that only look at the root */
   @GET

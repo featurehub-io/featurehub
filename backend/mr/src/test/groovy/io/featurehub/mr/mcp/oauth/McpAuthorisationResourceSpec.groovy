@@ -382,6 +382,32 @@ class McpAuthorisationResourceSpec extends Specification {
       true       || 200
   }
 
+  def "allowing local assistants doesn't let in an assistant whose https redirect is to an IP address elsewhere"() {
+    given: "nothing about it can be verified, but its code goes to a server, not the person's computer"
+      def remote = registrations.register('Orm', ['https://93.184.216.34/callback'])
+      sessions.policy(org) >> policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST, ['claude.ai'] as Set, true)
+    when:
+      def response = authorize(client_id: remote.clientId, redirect_uri: 'https://93.184.216.34/callback')
+    then:
+      response.status == 403
+      response.location == null
+  }
+
+  def "the sign-in page says where an unverified assistant receives access, and only one on this computer is called so"() {
+    given:
+      def unverified = registrations.register('Orm', [redirect])
+      sessions.policy(org) >> policy()
+    when:
+      def page = authorize(client_id: unverified.clientId, redirect_uri: redirect).entity.toString()
+    then:
+      page.contains('an app on this computer') == onThisComputer
+      page.contains("will receive access at ${host}, which FeatureHub can't confirm") == !onThisComputer
+    where:
+      redirect                             || host            | onThisComputer
+      'http://127.0.0.1:33418/callback'    || '127.0.0.1'     | true
+      'https://93.184.216.34/callback'     || '93.184.216.34' | false
+  }
+
   def "allowing local assistants doesn't let an https assistant that isn't on the allowlist connect"() {
     given:
       sessions.policy(org) >> policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST, ['chatgpt.com'] as Set, true)
@@ -408,6 +434,7 @@ class McpAuthorisationResourceSpec extends Specification {
       false      | 'http://127.0.0.1:33418/callback'     || 403    | false
       true       | 'http://127.0.0.1:33418/callback'     || 503    | true
       true       | 'https://always-wonder.example/back'  || 403    | false
+      true       | 'https://93.184.216.34/back'          || 403    | false
       true       | 'x:'                                  || 403    | false
       true       | 'javascript:alert(1)'                 || 403    | false
   }
@@ -447,6 +474,9 @@ class McpAuthorisationResourceSpec extends Specification {
       right.entity.toString().contains('Lingling Kwong')
       right.entity.toString().contains('consent-omu')
       right.entity.toString().contains('value="full" checked')
+    and: "it doesn't promise what the tools don't do: a feature marked secret is read like any other"
+      !right.entity.toString().contains('never secret')
+      right.entity.toString().contains('including those marked secret')
   }
 
   def "an assistant that only asked to read isn't offered changes, as it would only be given reading"() {
@@ -704,6 +734,17 @@ class McpAuthorisationResourceSpec extends Specification {
       McpRefreshResult.AlreadyRefreshed.INSTANCE                                                              || 400    | 'error'        | 'invalid_grant'
   }
 
+  def "a refresh that doesn't say which client it is for is refused, and not rotated"() {
+    when: "a public client must send its client_id (OAuth 2.1 4.3.1), so the token is bound to it"
+      def response = resource.token('refresh_token', null, null, clientId, null, 'fhmr_kwong', null, uri(), browser())
+    then:
+      0 * sessions.refresh(_)
+      response.status == 400
+      tokenJson(response).error == 'invalid_request'
+    where:
+      clientId << [null, '']
+  }
+
   def "a refresh token is refused for a client it wasn't issued to, and not rotated"() {
     given:
       sessions.refreshClient('fhmr_old') >> client.clientId
@@ -782,6 +823,20 @@ class McpAuthorisationResourceSpec extends Specification {
     expect:
       continuation.completed('oauth:nonce-tofu', new VerifiedSsoLogin('ling@kwong.example', 'Ling', 'oauth2-google', false, null),
         browser()) == null
+  }
+
+  def "a login started for a request that has since expired says so, rather than signing in to FeatureHub"() {
+    given: "the request it was started for is no longer waiting, but was waiting on this login"
+      api.pendingForLogin('nonce-chago', null) >> null
+      api.waitedOnLogin('nonce-chago', null) >> true
+    when:
+      def response = continuation.completed('oauth:nonce-chago',
+        new VerifiedSsoLogin('ling@kwong.example', 'Ling', 'oauth2-google', false, Instant.now()), browser(bound()))
+    then:
+      0 * adapter.personFor(*_)
+      0 * api.authenticated(*_)
+      response.status == 403
+      response.entity.toString().contains('expired')
   }
 
   def "a login that comes back to another browser, or isn't fresh, never signs in or approves anything"() {

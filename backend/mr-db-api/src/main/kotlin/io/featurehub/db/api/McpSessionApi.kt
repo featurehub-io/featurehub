@@ -83,12 +83,15 @@ data class McpPolicy @JvmOverloads constructor(
   val allowLocalAssistants: Boolean = false,
 ) {
   /**
-   * Whether a client verified as [clientIdentifier] may be used. Null means nothing was verified: the client receives
-   * access on the person's own computer.
+   * Whether [client] may be used: one verified as an allowed identifier, or with local assistants allowed, one that
+   * receives access on the person's own computer. One that was verified as nothing and receives access elsewhere (https
+   * to an IP address) may only connect with [McpClientPolicy.ANY].
    */
-  fun allowsClient(clientIdentifier: String?): Boolean =
-    clientPolicy == McpClientPolicy.ANY ||
-      (if (clientIdentifier == null) allowLocalAssistants else clientIdentifier in allowedClients)
+  fun allowsClient(client: McpClientInfo): Boolean =
+    clientPolicy == McpClientPolicy.ANY || when {
+      client.clientIdentifier != null -> client.clientIdentifier in allowedClients
+      else -> allowLocalAssistants && client.local
+    }
 
   companion object {
     val DEFAULT_MAX_SESSION_TTL: Duration = Duration.ofDays(1)
@@ -115,7 +118,28 @@ data class McpClientInfo(
   val redirectHost: String,
   /** whether that redirect was https, so only that host could receive the code */
   val redirectVerified: Boolean,
-)
+) {
+  /**
+   * Whether nothing was verified and the client receives access on the person's own computer: at a loopback address,
+   * localhost, or an app's own scheme, as desktop and editor assistants do, rather than at an IP address that could be
+   * anywhere.
+   */
+  val local: Boolean
+    get() = clientIdentifier == null && isLocalHost(redirectHost)
+
+  companion object {
+    private val loopbackAddresses = setOf("127.0.0.1", "[::1]", "::1")
+    // a name, as localhost, *.localhost, an app's scheme or its authority are: an IP address starts with a digit or [
+    private val namePattern = Regex("^[a-z][a-z0-9+.-]*$")
+
+    /**
+     * Whether a redirect that can't be verified, to [host] (its host, or its scheme when it has none), stays on the
+     * person's computer. Only the host is kept with a session, so an app's redirect with an IP address as its
+     * authority isn't counted as local either.
+     */
+    fun isLocalHost(host: String): Boolean = host.lowercase().let { it in loopbackAddresses || namePattern.matches(it) }
+  }
+}
 
 data class NewMcpSession(
   val personId: UUID,

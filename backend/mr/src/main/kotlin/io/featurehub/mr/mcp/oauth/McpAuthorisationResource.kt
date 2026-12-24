@@ -131,7 +131,7 @@ class McpAuthorisationResource @Inject constructor(
       return McpPages.error(400, "This request can't be used",
         "It asks for a resource that isn't this server's (${McpUrls.resource(base)}).")
     }
-    if (!policy.allowsClient(info.clientIdentifier)) {
+    if (!policy.allowsClient(info)) {
       return McpPages.error(403, "This assistant isn't allowed", "Your organisation only allows certain AI assistants.")
     }
 
@@ -227,7 +227,7 @@ class McpAuthorisationResource @Inject constructor(
 
     // what they may do is checked again now, as it may have changed while the page was open
     val policy = sessions.policy(pending.organisationId)
-    val ceiling = if (policy.allowsClient(pending.client.clientIdentifier)) {
+    val ceiling = if (policy.allowsClient(pending.client)) {
       sessions.scopeCeiling(personId, pending.organisationId, policy)
     } else null
     ceiling ?: return flow.refuse(pending, issuer, "access_denied",
@@ -339,11 +339,11 @@ class McpAuthorisationResource @Inject constructor(
 
   private fun refresh(refreshToken: String?, clientId: String?): Response {
     if (refreshToken.isNullOrBlank()) return oauthError("invalid_request", "refresh_token is required")
-    // a refresh token is only good for the client it was issued to, when the client says who it is
-    if (!clientId.isNullOrBlank()) {
-      sessions.refreshClient(refreshToken)?.let { issuedTo ->
-        if (issuedTo != clientId) return oauthError("invalid_grant", "this refresh token was issued to another client")
-      }
+    // a refresh token is only good for the client it was issued to, and a public client must say who it is (OAuth 2.1
+    // 4.3.1), or leaving client_id out would skip the check
+    if (clientId.isNullOrBlank()) return oauthError("invalid_request", "client_id is required")
+    sessions.refreshClient(refreshToken)?.let { issuedTo ->
+      if (issuedTo != clientId) return oauthError("invalid_grant", "this refresh token was issued to another client")
     }
     return when (val result = sessions.refresh(refreshToken)) {
       is McpRefreshResult.Refreshed -> result.tokens.let {

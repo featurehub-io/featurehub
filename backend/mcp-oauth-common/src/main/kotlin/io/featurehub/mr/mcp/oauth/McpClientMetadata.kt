@@ -275,13 +275,17 @@ class McpClientMetadataDocuments {
       unreachable.remove(addressKey, until)
     }
     val (status, body) = try {
-      try {
-        transport.get(url, address, MAX_BYTES, Duration.ofSeconds(timeoutSeconds ?: 5))
-      } catch (e: java.net.SocketTimeoutException) {
-        throw McpClientUnavailable("the client's metadata took too long")
-      } catch (e: java.io.IOException) {
-        throw McpClientUnavailable("the client's metadata couldn't be fetched")
-      }
+      transport.get(url, address, MAX_BYTES, Duration.ofSeconds(timeoutSeconds ?: 5))
+    } catch (e: javax.net.ssl.SSLException) {
+      // the address answered, but its certificate isn't good for this host: other sites may share the address, so
+      // only this host waits (find marks it)
+      throw McpClientUnavailable("the client's site's certificate couldn't be verified")
+    } catch (e: java.net.SocketTimeoutException) {
+      markUnreachable(addressKey, now)
+      throw McpClientUnavailable("the client's metadata took too long")
+    } catch (e: java.io.IOException) {
+      markUnreachable(addressKey, now)
+      throw McpClientUnavailable("the client's metadata couldn't be fetched")
     } catch (e: McpClientUnavailable) {
       markUnreachable(addressKey, now)
       throw e

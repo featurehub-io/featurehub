@@ -35,6 +35,9 @@ class ComplexUpdateMigrations : ContainerLifecycleListener {
     runOnEveryStart(db, "migrate-admin-service-account-tokens") {
       injector.getService(PersonalAccessTokenApi::class.java).migrateAdminServiceAccountLogins()
     }
+
+    // people whose addresses differ only in their capitals keep them until an admin changes one: say so on every start
+    runOnEveryStart(db, "lowercase-emails") { LowerCaseEmails(db).logClashes() }
   }
 
   /**
@@ -109,6 +112,9 @@ class ComplexUpdateMigrations : ContainerLifecycleListener {
       }
       "migrate-admin-service-account-tokens" -> Runnable {
         injector.getService(PersonalAccessTokenApi::class.java).migrateAdminServiceAccountLogins()
+      }
+      "lowercase-emails" -> Runnable {
+        LowerCaseEmails(injector.getService(Database::class.java)).lowerCase()
       }
       else -> null
     }

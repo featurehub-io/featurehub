@@ -60,6 +60,29 @@ class McpClientsSpec extends Specification {
       ['cursor://anysphere/cb']               | 'cursor://anysphere/cb'                  || true
   }
 
+  def "a local redirect is one to the person's own computer: loopback, localhost or an app, not https to an IP address"() {
+    expect:
+      McpRedirects.INSTANCE.isLocal(redirect) == local
+      new McpClient('fhc_x', 'Orm', [redirect], false).info(redirect).local == local
+    where:
+      redirect                                    || local
+      'http://127.0.0.1:4000/cb'                  || true
+      'http://[::1]:4000/cb'                      || true
+      'http://localhost:4000/cb'                  || true
+      'https://localhost:4000/cb'                 || true
+      'https://kwong.localhost/cb'                || true
+      'https://127.0.0.1/cb'                      || true
+      'cursor://anysphere.cursor-mcp/oauth/cb'    || true
+      'vscode:/callback'                          || true
+      // nothing verified, but somewhere else: a server anyone could run
+      'https://93.184.216.34/cb'                  || false
+      'https://0x5db8d822/cb'                     || false
+      'https://[2606:4700::1111]/cb'              || false
+      'https://10.0.0.5/cb'                       || false
+      // verified, so not local either
+      'https://claude.ai/api/mcp/auth_callback'   || false
+  }
+
   def "a client sending its code over https is known to be that site; a local one is known to be nothing"() {
     given:
       def client = new McpClient('fhc_x', 'Claude', [], viaDocument)

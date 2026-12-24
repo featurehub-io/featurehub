@@ -98,6 +98,12 @@ Name ids for what the control is in FeatureHub's terms, not where it sits, so th
   `mcp-allow-local-assistants`
 * `notifications-bell`, and in the list it opens `notification-{id}` (the message), `notification-view-{id}`,
   `notification-dismiss-{id}`, or `notifications-empty`; `notification-banner` on a token page
+* on the User provisioning page: `scim-enabled`, `scim-seat-cap`, `scim-allow-superuser`,
+  `scim-allow-portfolio-admin`, `scim-settings-save`, `scim-base-url`, `scim-seats`, `scim-token-create`, and in the
+  dialog it opens `scim-token-name`, `scim-token-lifetime`, `scim-token-create-confirm`, then
+  `scim-token-reveal-close`; `scim-token-revoke-{token name}`; `scim-directory-group-filter`,
+  `scim-directory-groups-refresh`, `scim-directory-group-map-{directory group name}`, and in the dialog it opens
+  `scim-mapping-filter`, `scim-mapping-{portfolio name, or superusers}-{group name}`, `scim-mapping-save`
 
 For the current list, `git grep "FHTestId("`.
 
@@ -128,7 +134,7 @@ Covered: feature values of every type (boolean, string, number, JSON), retiring,
 UNLOCK and CHANGE_VALUE roles), archiving and restoring features, environments (create, rename, delete, reorder),
 shared strategies (create, use, rename, delete), groups and group permissions, service accounts and their
 permissions, API Keys, feature groups, feature filters, Integrations, setup progress, sign-in failures and signing
-out, personal access tokens (create, choose scopes, use, revoke, and that they can be read in dark mode), a page that is too old for the server asking to be reloaded, AI assistants (MCP: who may connect, connecting one through the server's sign-in and consent pages, and seeing and disconnecting your own and everyone's), a regular expression that could take too long to check being refused in a strategy (and an ordinary one saved), notifications about an access token that is about to expire (the bell, the list, going to the token and its banner, dismissing; run the server with `mr.notifications.interval-minutes=1`, and the first run comes within about five minutes), and what each role is offered in the UI and allowed by
+out, personal access tokens (create, choose scopes, use, revoke, and that they can be read in dark mode), a page that is too old for the server asking to be reloaded, AI assistants (MCP: who may connect, connecting one through the server's sign-in and consent pages, and seeing and disconnecting your own and everyone's), a regular expression that could take too long to check being refused in a strategy (and an ordinary one saved), SCIM user provisioning (turning it on, a token, and mapping a pushed directory group, which its members then join), notifications about an access token that is about to expire (the bell, the list, going to the token and its banner, dismissing; run the server with `mr.notifications.interval-minutes=1`, and the first run comes within about five minutes), and what each role is offered in the UI and allowed by
 the server.
 
 Not covered here:
@@ -137,8 +143,10 @@ Not covered here:
   Edge.
 * *Superuser-only pages* (Portfolios, Users, Admin Service Accounts, System Config), on purpose: the tests run as a
   shared superuser, and changing organisation settings would affect every other test. The exceptions are revoking one
-  test person's access tokens, and the MCP settings, which only the MCP tests use (`tests/mcp.spec.ts` sets them
-  through the API before each test).
+  test person's access tokens, the MCP settings, which only the MCP tests use (`tests/mcp.spec.ts` sets them through
+  the API before each test), and User provisioning (SCIM): its test changes only SCIM's own settings, which no other
+  test uses, and puts them back afterwards. It revokes only the SCIM tokens it made, and stops with a message if the
+  installation already has as many as it allows.
 * *Registering and resetting a password*, which need a link sent by email.
 
 == Things learnt so far

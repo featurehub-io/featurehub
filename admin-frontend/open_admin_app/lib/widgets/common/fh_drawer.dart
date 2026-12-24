@@ -230,6 +230,13 @@ class _SiteAdminOptionsWidget extends StatelessWidget {
                   iconData: Icons.smart_toy_outlined,
                   path: '/organization-ai-assistants',
                   params: {}),
+            if (client.identityProviders.scimSupported)
+              FHMenuItem(
+                  name: l10n.scimMenu,
+                  permissionType: PermissionType.superadmin,
+                  iconData: Icons.sync_alt,
+                  path: '/scim',
+                  params: {}),
             if (client.identityProviders.systemConfigEnabled)
               FHMenuItem(
                   name: l10n.systemConfig,

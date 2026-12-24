@@ -4811,6 +4811,300 @@ abstract class AppLocalizations {
   /// **'Groups that may connect AI assistants saved'**
   String get mcpAccessGroupsSaved;
 
+  /// Menu item for the SCIM page
+  ///
+  /// In en, this message translates to:
+  /// **'User provisioning'**
+  String get scimMenu;
+
+  /// Title of the SCIM page
+  ///
+  /// In en, this message translates to:
+  /// **'User provisioning (SCIM)'**
+  String get scimTitle;
+
+  /// Introduction of the SCIM page
+  ///
+  /// In en, this message translates to:
+  /// **'Let your identity provider (such as Okta or Microsoft Entra ID) add, update and deactivate the people who may sign in, and push its groups, which you map to FeatureHub groups.'**
+  String get scimDescription;
+
+  /// Link to the docs
+  ///
+  /// In en, this message translates to:
+  /// **'SCIM documentation'**
+  String get scimDocumentation;
+
+  /// Heading
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get scimSettings;
+
+  /// Switch
+  ///
+  /// In en, this message translates to:
+  /// **'SCIM is on'**
+  String get scimEnabled;
+
+  /// Under the switch
+  ///
+  /// In en, this message translates to:
+  /// **'While off, every SCIM request is refused. Tokens are kept.'**
+  String get scimEnabledHelp;
+
+  /// Field label
+  ///
+  /// In en, this message translates to:
+  /// **'Seat cap'**
+  String get scimSeatCap;
+
+  /// Under the field
+  ///
+  /// In en, this message translates to:
+  /// **'The most active people and admin service accounts SCIM may bring you to. Empty for no cap.'**
+  String get scimSeatCapHelp;
+
+  /// Validation error
+  ///
+  /// In en, this message translates to:
+  /// **'A whole number of at least 1, or empty'**
+  String get scimSeatCapInvalid;
+
+  /// Switch
+  ///
+  /// In en, this message translates to:
+  /// **'Allow mapping to the superuser group'**
+  String get scimAllowSuperuser;
+
+  /// Under the switch
+  ///
+  /// In en, this message translates to:
+  /// **'Your identity provider would decide who is a superuser: anyone who can change its groups could make themselves one.'**
+  String get scimAllowSuperuserHelp;
+
+  /// Switch
+  ///
+  /// In en, this message translates to:
+  /// **'Allow mapping to portfolio administrator groups'**
+  String get scimAllowPortfolioAdmin;
+
+  /// Under the switch
+  ///
+  /// In en, this message translates to:
+  /// **'Your identity provider would decide who administers each portfolio.'**
+  String get scimAllowPortfolioAdminHelp;
+
+  /// Switch: whether SCIM may change a superuser's email address
+  ///
+  /// In en, this message translates to:
+  /// **'Allow changing a superuser\'s email address'**
+  String get scimAllowSuperuserEmail;
+
+  /// Under the switch
+  ///
+  /// In en, this message translates to:
+  /// **'A superuser signs in with their email address, so anyone who can change it in your identity provider could take over their account. While off, the identity provider\'s change is refused.'**
+  String get scimAllowSuperuserEmailHelp;
+
+  /// Error when saving
+  ///
+  /// In en, this message translates to:
+  /// **'Directory groups are still mapped to administrator groups: remove those mappings before turning this off.'**
+  String get scimSwitchStillNeeded;
+
+  /// Error when saving settings another superuser changed meanwhile
+  ///
+  /// In en, this message translates to:
+  /// **'Someone else changed these settings since this page was loaded. Refresh the page and make your change again.'**
+  String get scimSettingsChangedElsewhere;
+
+  /// Heading
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting your identity provider'**
+  String get scimConnection;
+
+  /// Under the heading
+  ///
+  /// In en, this message translates to:
+  /// **'Give your identity provider this address and a token, as a bearer token.'**
+  String get scimConnectionHelp;
+
+  /// Label
+  ///
+  /// In en, this message translates to:
+  /// **'SCIM base URL'**
+  String get scimBaseUrl;
+
+  /// Seat usage
+  ///
+  /// In en, this message translates to:
+  /// **'{active} of {cap} seats in use'**
+  String scimSeats(int active, int cap);
+
+  /// Seat usage
+  ///
+  /// In en, this message translates to:
+  /// **'{active} seats in use, no cap'**
+  String scimSeatsNoCap(int active);
+
+  /// Heading
+  ///
+  /// In en, this message translates to:
+  /// **'SCIM tokens'**
+  String get scimTokens;
+
+  /// Under the heading
+  ///
+  /// In en, this message translates to:
+  /// **'At most two can be active, so you can replace a token without an outage. A token\'s value is shown once, when it is created.'**
+  String get scimTokensHelp;
+
+  /// Button and dialog title
+  ///
+  /// In en, this message translates to:
+  /// **'Create SCIM token'**
+  String get scimCreateToken;
+
+  /// Under the field
+  ///
+  /// In en, this message translates to:
+  /// **'Which identity provider uses it, such as Okta'**
+  String get scimTokenNameHelp;
+
+  /// Empty list
+  ///
+  /// In en, this message translates to:
+  /// **'No SCIM tokens yet.'**
+  String get scimNoTokens;
+
+  /// Column
+  ///
+  /// In en, this message translates to:
+  /// **'Starts with'**
+  String get scimTokenHint;
+
+  /// Column
+  ///
+  /// In en, this message translates to:
+  /// **'Created'**
+  String get scimTokenCreated;
+
+  /// Column
+  ///
+  /// In en, this message translates to:
+  /// **'Last used'**
+  String get scimTokenLastUsed;
+
+  /// Cell
+  ///
+  /// In en, this message translates to:
+  /// **'Never'**
+  String get scimTokenNeverUsed;
+
+  /// Heading
+  ///
+  /// In en, this message translates to:
+  /// **'Directory groups'**
+  String get scimDirectoryGroups;
+
+  /// Under the heading
+  ///
+  /// In en, this message translates to:
+  /// **'The groups your identity provider has pushed. A directory group gives no access until you map it: its members are then in the FeatureHub groups it is mapped to, for as long as they are in it.'**
+  String get scimDirectoryGroupsHelp;
+
+  /// Search field
+  ///
+  /// In en, this message translates to:
+  /// **'Find a directory group'**
+  String get scimDirectoryGroupFilter;
+
+  /// Empty list
+  ///
+  /// In en, this message translates to:
+  /// **'No directory groups. Assign groups to FeatureHub in your identity provider to see them here.'**
+  String get scimNoDirectoryGroups;
+
+  /// Members of a directory group
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 member} other{{count} members}}'**
+  String scimMemberCount(int count);
+
+  /// Under a directory group
+  ///
+  /// In en, this message translates to:
+  /// **'Not mapped: gives no access'**
+  String get scimNotMapped;
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Map'**
+  String get scimEditMappings;
+
+  /// Dialog title
+  ///
+  /// In en, this message translates to:
+  /// **'Map {name} to FeatureHub groups'**
+  String scimMapTitle(String name);
+
+  /// Dialog text
+  ///
+  /// In en, this message translates to:
+  /// **'Its members join the groups you tick, and leave the ones you untick unless an admin added them or another directory group puts them there.'**
+  String get scimMapHelp;
+
+  /// Search field
+  ///
+  /// In en, this message translates to:
+  /// **'Find a group or portfolio'**
+  String get scimMapFilter;
+
+  /// Under the superuser group
+  ///
+  /// In en, this message translates to:
+  /// **'Members become superusers'**
+  String get scimSuperuserGroupWarning;
+
+  /// Under a portfolio admin group
+  ///
+  /// In en, this message translates to:
+  /// **'Members administer this portfolio'**
+  String get scimPortfolioAdminGroupWarning;
+
+  /// Under a group whose members manage the portfolio's group members
+  ///
+  /// In en, this message translates to:
+  /// **'Members can add anyone to this portfolio\'s admin group'**
+  String get scimMemberManagerGroupWarning;
+
+  /// Under an admin group that can't be ticked
+  ///
+  /// In en, this message translates to:
+  /// **'Needs {setting} to be on'**
+  String scimNeedsSwitch(String setting);
+
+  /// Snackbar
+  ///
+  /// In en, this message translates to:
+  /// **'Mappings for {name} saved'**
+  String scimMappingsSaved(String name);
+
+  /// Error when saving a directory group's mappings another superuser changed meanwhile
+  ///
+  /// In en, this message translates to:
+  /// **'Someone else changed this directory group\'s mappings since you opened it. Close this, refresh the page and make your change again.'**
+  String get scimMappingsChangedElsewhere;
+
+  /// Error
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to load the groups'**
+  String get unableToLoadGroups;
+
   /// Label beside a token moved from before admin service account tokens were personal access tokens
   ///
   /// In en, this message translates to:

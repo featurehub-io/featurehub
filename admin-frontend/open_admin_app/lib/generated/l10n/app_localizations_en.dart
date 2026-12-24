@@ -2708,6 +2708,190 @@ class AppLocalizationsEn extends AppLocalizations {
       'Groups that may connect AI assistants saved';
 
   @override
+  String get scimMenu => 'User provisioning';
+
+  @override
+  String get scimTitle => 'User provisioning (SCIM)';
+
+  @override
+  String get scimDescription =>
+      'Let your identity provider (such as Okta or Microsoft Entra ID) add, update and deactivate the people who may sign in, and push its groups, which you map to FeatureHub groups.';
+
+  @override
+  String get scimDocumentation => 'SCIM documentation';
+
+  @override
+  String get scimSettings => 'Settings';
+
+  @override
+  String get scimEnabled => 'SCIM is on';
+
+  @override
+  String get scimEnabledHelp =>
+      'While off, every SCIM request is refused. Tokens are kept.';
+
+  @override
+  String get scimSeatCap => 'Seat cap';
+
+  @override
+  String get scimSeatCapHelp =>
+      'The most active people and admin service accounts SCIM may bring you to. Empty for no cap.';
+
+  @override
+  String get scimSeatCapInvalid => 'A whole number of at least 1, or empty';
+
+  @override
+  String get scimAllowSuperuser => 'Allow mapping to the superuser group';
+
+  @override
+  String get scimAllowSuperuserHelp =>
+      'Your identity provider would decide who is a superuser: anyone who can change its groups could make themselves one.';
+
+  @override
+  String get scimAllowPortfolioAdmin =>
+      'Allow mapping to portfolio administrator groups';
+
+  @override
+  String get scimAllowPortfolioAdminHelp =>
+      'Your identity provider would decide who administers each portfolio.';
+
+  @override
+  String get scimAllowSuperuserEmail =>
+      'Allow changing a superuser\'s email address';
+
+  @override
+  String get scimAllowSuperuserEmailHelp =>
+      'A superuser signs in with their email address, so anyone who can change it in your identity provider could take over their account. While off, the identity provider\'s change is refused.';
+
+  @override
+  String get scimSwitchStillNeeded =>
+      'Directory groups are still mapped to administrator groups: remove those mappings before turning this off.';
+
+  @override
+  String get scimSettingsChangedElsewhere =>
+      'Someone else changed these settings since this page was loaded. Refresh the page and make your change again.';
+
+  @override
+  String get scimConnection => 'Connecting your identity provider';
+
+  @override
+  String get scimConnectionHelp =>
+      'Give your identity provider this address and a token, as a bearer token.';
+
+  @override
+  String get scimBaseUrl => 'SCIM base URL';
+
+  @override
+  String scimSeats(int active, int cap) {
+    return '$active of $cap seats in use';
+  }
+
+  @override
+  String scimSeatsNoCap(int active) {
+    return '$active seats in use, no cap';
+  }
+
+  @override
+  String get scimTokens => 'SCIM tokens';
+
+  @override
+  String get scimTokensHelp =>
+      'At most two can be active, so you can replace a token without an outage. A token\'s value is shown once, when it is created.';
+
+  @override
+  String get scimCreateToken => 'Create SCIM token';
+
+  @override
+  String get scimTokenNameHelp =>
+      'Which identity provider uses it, such as Okta';
+
+  @override
+  String get scimNoTokens => 'No SCIM tokens yet.';
+
+  @override
+  String get scimTokenHint => 'Starts with';
+
+  @override
+  String get scimTokenCreated => 'Created';
+
+  @override
+  String get scimTokenLastUsed => 'Last used';
+
+  @override
+  String get scimTokenNeverUsed => 'Never';
+
+  @override
+  String get scimDirectoryGroups => 'Directory groups';
+
+  @override
+  String get scimDirectoryGroupsHelp =>
+      'The groups your identity provider has pushed. A directory group gives no access until you map it: its members are then in the FeatureHub groups it is mapped to, for as long as they are in it.';
+
+  @override
+  String get scimDirectoryGroupFilter => 'Find a directory group';
+
+  @override
+  String get scimNoDirectoryGroups =>
+      'No directory groups. Assign groups to FeatureHub in your identity provider to see them here.';
+
+  @override
+  String scimMemberCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count members',
+      one: '1 member',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get scimNotMapped => 'Not mapped: gives no access';
+
+  @override
+  String get scimEditMappings => 'Map';
+
+  @override
+  String scimMapTitle(String name) {
+    return 'Map $name to FeatureHub groups';
+  }
+
+  @override
+  String get scimMapHelp =>
+      'Its members join the groups you tick, and leave the ones you untick unless an admin added them or another directory group puts them there.';
+
+  @override
+  String get scimMapFilter => 'Find a group or portfolio';
+
+  @override
+  String get scimSuperuserGroupWarning => 'Members become superusers';
+
+  @override
+  String get scimPortfolioAdminGroupWarning =>
+      'Members administer this portfolio';
+
+  @override
+  String get scimMemberManagerGroupWarning =>
+      'Members can add anyone to this portfolio\'s admin group';
+
+  @override
+  String scimNeedsSwitch(String setting) {
+    return 'Needs $setting to be on';
+  }
+
+  @override
+  String scimMappingsSaved(String name) {
+    return 'Mappings for $name saved';
+  }
+
+  @override
+  String get scimMappingsChangedElsewhere =>
+      'Someone else changed this directory group\'s mappings since you opened it. Close this, refresh the page and make your change again.';
+
+  @override
+  String get unableToLoadGroups => 'Unable to load the groups';
+
+  @override
   String get legacyToken => 'Legacy';
 
   @override

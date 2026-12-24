@@ -33,7 +33,7 @@ data class McpClient(
    */
   fun info(redirectUri: String): McpClientInfo {
     val uri = URI.create(redirectUri)
-    val host = (uri.host ?: uri.scheme ?: "unknown").lowercase()
+    val host = McpRedirects.redirectHost(uri)
     val verified = McpRedirects.isVerifiable(uri)
     val identifier = when {
       !verified -> null
@@ -54,11 +54,19 @@ object McpRedirects {
   private val schemePattern = Regex("^[a-z][a-z0-9+.-]*$")
 
   /**
-   * Whether [redirectUri] is a good redirect to an assistant on the person's own computer: to a loopback address or a
-   * native app's own scheme, which can't be verified as an https site can. A redirect URI that isn't good isn't local.
+   * Whether [redirectUri] is a good redirect to an assistant on the person's own computer: to a loopback address,
+   * localhost or a native app's own scheme, which can't be verified as an https site can. A redirect URI that isn't
+   * good isn't local, and nor is https to another IP address, which could be anywhere. The same as [McpClientInfo.local]
+   * for the client [McpClient.info] makes from it.
    */
-  fun isLocal(redirectUri: String?): Boolean =
-    redirectUri != null && problem(redirectUri) == null && !isVerifiable(URI(redirectUri))
+  fun isLocal(redirectUri: String?): Boolean {
+    if (redirectUri == null || problem(redirectUri) != null) return false
+    val uri = URI(redirectUri)
+    return !isVerifiable(uri) && McpClientInfo.isLocalHost(redirectHost(uri))
+  }
+
+  /** what a redirect's receiver is called: its host, or its scheme when it has none */
+  fun redirectHost(uri: URI): String = (uri.host ?: uri.scheme ?: "unknown").lowercase()
 
   /**
    * Whether only one site can receive a code sent to [uri]: https to a host name. Not localhost (`*.localhost` too) or

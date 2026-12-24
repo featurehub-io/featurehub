@@ -29,21 +29,24 @@ At most `P30D`. Lowering it shortens connections already made.
 |`ANY` assistant may connect, or only those on the `ALLOWLIST`.
 
 |`mcp.allowed-clients`
-|With `ALLOWLIST`, which assistants: the host they receive access at (for example `claude.ai` or `chatgpt.com`), or
-the https URL of their client metadata document. Names aren't accepted, as an assistant can call itself anything.
-Only assistants that receive access at an https site can be listed: see `mcp.allow-local-assistants` for desktop and
-editor assistants.
+|With `ALLOWLIST`, which assistants. An assistant that registers with FeatureHub is listed by the host it receives
+access at (for example `claude.ai` or `chatgpt.com`). An assistant that uses an https URL as its client id (a client
+metadata document) is listed by that exact URL, such as `https://example.com/oauth/client.json`: listing its host
+isn't enough. Names aren't accepted, as an assistant can call itself anything. Only assistants that receive access at
+an https site can be listed: see `mcp.allow-local-assistants` for desktop and editor assistants.
 
 |`mcp.allow-local-assistants`
 |With `ALLOWLIST`, whether assistants running on the person's own computer may also connect: `false` (the default) or
 `true`. Desktop and editor assistants, such as Claude Code, Cursor or VS Code, receive access at a `localhost` or app
 address, where any program on that computer could be listening, so FeatureHub can't confirm which program they are and
 they can't be listed one by one. With `true`, they may all connect, and the approval page says FeatureHub can't confirm
-which app it is. With `ANY`, they may connect whatever this is set to.
+which app it is. An assistant that receives access over https at an IP address isn't one of them, as that address
+could be anywhere: it can only connect with `ANY`. With `ANY`, they may connect whatever this is set to.
 
 |`mcp.production-writes`
 |What an assistant may change in an environment marked as production: `DENY` (the default), `CONFIRM` or `ALLOW`.
-Assistants can't be asked to confirm yet, so `CONFIRM` refuses too.
+Assistants can't be asked to confirm yet, so `CONFIRM` refuses too. Creating a feature isn't covered: a new feature
+gets its starting value in every environment, production ones included.
 |===
 
 === Choosing the groups that may connect
@@ -56,13 +59,19 @@ than their own permissions. Click *Save groups* to keep the list: nobody can con
 Taking someone out of a group, removing a group, or lowering what it gives takes effect on their assistant's next
 call.
 
+These settings can also be changed with the Management Repository API, using a superuser's bearer token (such as a
+personal access token): `GET /mr-api/system-api?filters=mcp.` and `POST /mr-api/system-api` for the settings, and
+`GET` and `PUT /mr-api/mcp/access-groups` for the groups.
+
 == Connecting an assistant
 
 Give your assistant FeatureHub's MCP address: your FeatureHub address followed by `/mcp`, for example
 `https://flags.example.com/mcp`. The assistant then opens your browser:
 
 . Sign in. You always sign in again, even if you are already signed in to FeatureHub, with your password or your
-  identity provider (which is asked to check who you are again).
+  identity provider. FeatureHub asks the identity provider to check who you are again, and refuses a sign-in it says
+  is older than a few minutes. A provider that doesn't say when you signed in, such as GitHub, may use the session
+  you already have with it without asking you again.
 . FeatureHub shows which assistant is asking, and where it will receive access. An assistant running on your own
   computer (a desktop app or editor) can't be confirmed, and the page says so.
 . Choose *Read only*, or *Read and change* if you are allowed to, and click *Allow*.
@@ -99,9 +108,12 @@ with its strategies; read a feature's history; and tell you what you are allowed
 |Also set or retire a feature's value in an environment, create a feature, and rename or describe one.
 |===
 
+A feature marked secret gets no special handling: with *Read only* an assistant can read its value, as it can any
+other feature's, and with *Read and change* it can change it.
+
 Whatever it is allowed, an assistant can't:
 
-* see the value of a feature marked secret, or any feature's metadata;
+* see any feature's metadata;
 * delete anything, or lock or unlock a value (and it can't change a locked one);
 * change people, groups, permissions, service accounts, API keys, webhooks or system settings;
 * undo someone else's change: it must say which version of a value it read, and if the value has changed since, it
@@ -114,6 +126,11 @@ balancer, make sure it passes `X-Forwarded-Proto` and `X-Forwarded-Host` (or the
 FeatureHub address uses https: signing in with SAML only works over https.
 
 If you set `jersey.prefixes` yourself, include `/mcp`, `/mcp/*` and `/.well-known/*`.
+
+If FeatureHub is served under a path (`featurehub.url-path`, such as `/fh/`), assistants look for its sign-in details
+at the root of the site, with the path after the well-known part:
+`/.well-known/oauth-authorization-server/fh/mcp/oauth`. Make sure your proxy sends `/.well-known/` at the root to
+FeatureHub as well as everything under `/fh/`.
 
 Assistants that describe themselves with a client metadata document (an https URL as their client id) have it
 fetched by FeatureHub, from public addresses only. Set `mcp.client-id-metadata.enabled=false` to refuse them; they

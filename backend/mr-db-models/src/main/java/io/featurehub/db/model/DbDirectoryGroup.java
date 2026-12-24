@@ -1,5 +1,6 @@
 package io.featurehub.db.model;
 
+import io.ebean.annotation.DbDefault;
 import io.ebean.annotation.Index;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -27,6 +28,23 @@ public class DbDirectoryGroup extends DbVersionedBase {
 
   @Column(name = "external_id", length = 200)
   private String externalId;
+
+  /**
+   * Counts the changes to this group's mappings, which superusers make. A save of them names the count it was made
+   * from, so one made from an older list is refused. The identity provider's changes (name, members) don't change it,
+   * so they never make a superuser's save fail.
+   */
+  @DbDefault("0")
+  @Column(name = "mappings_version", nullable = false)
+  private long mappingsVersion;
+
+  public long getMappingsVersion() {
+    return mappingsVersion;
+  }
+
+  public void setMappingsVersion(long mappingsVersion) {
+    this.mappingsVersion = mappingsVersion;
+  }
 
   public DbOrganization getOrganization() {
     return organization;

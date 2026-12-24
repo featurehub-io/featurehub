@@ -79,4 +79,7 @@ class ServerCapabilities {
 
   /// whether the server keeps notifications (such as tokens about to expire) for the bell in the app bar
   bool get notificationsSupported => _capabilities['notifications'] == 'true';
+
+  /// whether the server has SCIM user provisioning, which a superuser sets up in the Admin UI
+  bool get scimSupported => _capabilities['scim'] == 'true';
 }

@@ -64,6 +64,9 @@ public io.featurehub.mr.mcp.McpResource.stream
 # token endpoint (a single-use code with its PKCE verifier, or a refresh token).
 public io.featurehub.mr.mcp.McpDiscoveryResource.authorizationServer
 public io.featurehub.mr.mcp.McpDiscoveryResource.rootAuthorizationServer
+# served under a path, the same metadata at the root with that path after the well-known part (RFC 8414, RFC 9728)
+public io.featurehub.mr.mcp.McpDiscoveryResource.prefixedAuthorizationServer
+public io.featurehub.mr.mcp.McpDiscoveryResource.prefixedProtectedResource
 public io.featurehub.mr.mcp.oauth.McpAuthorisationResource.authorize
 public io.featurehub.mr.mcp.oauth.McpAuthorisationResource.consent
 public io.featurehub.mr.mcp.oauth.McpAuthorisationResource.login

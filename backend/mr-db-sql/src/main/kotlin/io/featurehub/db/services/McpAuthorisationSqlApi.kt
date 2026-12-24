@@ -14,6 +14,7 @@ import io.featurehub.db.api.tokens.AccessTokenFormat
 import io.featurehub.db.model.DbMcpAuthCode
 import io.featurehub.db.model.DbMcpPendingRequest
 import io.featurehub.db.model.DbMcpSigningKey
+import io.ebean.DuplicateKeyException
 import io.featurehub.db.model.DbOrganization
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.query.QDbMcpAuthCode
@@ -45,6 +46,9 @@ open class McpAuthorisationSqlApi : McpAuthorisationApi {
   companion object {
     /** in place of a session id: the code was used again before its first exchange recorded the session it got */
     val REUSED_MARK: UUID = UUID(0L, 0L)
+
+    /** the id of the first signing key: shown in every MAC it makes, so it is no secret */
+    const val FIRST_KEY_ID = "first"
 
     private val random = SecureRandom()
 
@@ -101,6 +105,13 @@ open class McpAuthorisationSqlApi : McpAuthorisationApi {
     val query = live(clock.instant())
     if (oauthNonce != null) query.loginNonce.eq(oauthNonce) else query.samlRequestId.eq(samlRequestId)
     return query.findOne()?.let { pendingOf(it) }
+  }
+
+  override fun waitedOnLogin(oauthNonce: String?, samlRequestId: String?): Boolean {
+    if (oauthNonce == null && samlRequestId == null) return false
+    val query = QDbMcpPendingRequest()
+    if (oauthNonce != null) query.loginNonce.eq(oauthNonce) else query.samlRequestId.eq(samlRequestId)
+    return query.exists()
   }
 
   override fun authenticated(id: UUID, personId: UUID, loginProvider: String, whenAuthenticated: Instant): Boolean =
@@ -211,17 +222,25 @@ open class McpAuthorisationSqlApi : McpAuthorisationApi {
     QDbMcpAuthCode().codeHash.eq(AccessTokenFormat.hash(code)).sessionId.isNull.asUpdate().set("sessionId", sessionId)
       .update() == 1
 
-  override fun signingKeys(): List<McpSigningKey> {
-    val keys = QDbMcpSigningKey().orderBy().whenCreated.desc().findList()
-    if (keys.isNotEmpty()) return keys.map { McpSigningKey(it.keyId, Base64.getUrlDecoder().decode(it.secret)) }
+  private fun keys(): List<McpSigningKey> = QDbMcpSigningKey().orderBy().whenCreated.desc().findList()
+    .map { McpSigningKey(it.keyId, Base64.getUrlDecoder().decode(it.secret)) }
 
-    // the first server to need one makes it; if two race, the key id makes both rows distinct and both are kept
-    val key = DbMcpSigningKey().apply {
-      keyId = randomSecret(9)
-      secret = randomSecret(48)
+  override fun signingKeys(): List<McpSigningKey> = keys().ifEmpty { createFirstKey() }
+
+  /**
+   * Make the first key, when none was found. It always has the same id, so when servers race to make it only one
+   * insert succeeds and every server signs with that one: with a key each, a server that had already read only its own
+   * would refuse what the other signed until it next reloaded its keys.
+   */
+  fun createFirstKey(): List<McpSigningKey> {
+    try {
+      DbMcpSigningKey().apply {
+        keyId = FIRST_KEY_ID
+        secret = randomSecret(48)
+      }.insert()
+    } catch (e: DuplicateKeyException) {
+      // another server made it first
     }
-    key.save()
-    return QDbMcpSigningKey().orderBy().whenCreated.desc().findList()
-      .map { McpSigningKey(it.keyId, Base64.getUrlDecoder().decode(it.secret)) }
+    return keys()
   }
 }

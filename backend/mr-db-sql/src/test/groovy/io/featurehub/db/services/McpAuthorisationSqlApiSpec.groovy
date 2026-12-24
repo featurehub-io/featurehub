@@ -4,6 +4,7 @@ import io.featurehub.db.api.McpClientInfo
 import io.featurehub.db.api.McpCodeRedemption
 import io.featurehub.db.api.McpScopes
 import io.featurehub.db.api.NewMcpPendingRequest
+import io.featurehub.db.model.query.QDbMcpSigningKey
 
 import java.time.Duration
 import java.time.Instant
@@ -204,5 +205,44 @@ class McpAuthorisationSqlApiSpec extends Base2Spec {
       api.signingKeys().size() >= 1
       api.signingKeys().first().keyId == api.signingKeys().first().keyId
       api.signingKeys().first().secret.length >= 32
+  }
+
+  def "two servers that both found no signing key end up signing with the same one"() {
+    given: "no key yet"
+      new QDbMcpSigningKey().delete()
+    when: "each makes the first key, having seen none"
+      def ling = api.createFirstKey()
+      def orm = new McpAuthorisationSqlApi().createFirstKey()
+    then: "only one was kept, and both use it"
+      ling.size() == 1
+      orm*.keyId == ling*.keyId
+      orm.first().secret == ling.first().secret
+      api.signingKeys()*.keyId == ling*.keyId
+  }
+
+  def "a login a request waited on is still known once the request has expired, until it is used"() {
+    given:
+      def request = pending('omu-and-co')
+      api.loginStarted(request.id, 'nonce-omu', null)
+    expect: "an unknown login was never waited on"
+      !api.waitedOnLogin('nonce-someone-else', null)
+      !api.waitedOnLogin(null, null)
+    when: "the request expires"
+      clock.move(Duration.ofMinutes(11))
+    then: "nothing waits on the login, but it was waited on"
+      api.pendingForLogin('nonce-omu', null) == null
+      api.waitedOnLogin('nonce-omu', null)
+  }
+
+  def "a SAML login a request waited on is known too, and a used login no longer is"() {
+    given:
+      def request = pending('chago')
+      api.loginStarted(request.id, null, 'ONELOGIN_chago')
+    expect:
+      api.waitedOnLogin(null, 'ONELOGIN_chago')
+    when: "someone signs in with it"
+      api.authenticated(request.id, superPerson.id.id, 'kwong-saml', clock.instant())
+    then:
+      !api.waitedOnLogin(null, 'ONELOGIN_chago')
   }
 }
