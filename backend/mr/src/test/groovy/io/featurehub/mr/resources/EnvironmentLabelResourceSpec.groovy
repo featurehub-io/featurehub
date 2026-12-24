@@ -81,6 +81,54 @@ class EnvironmentLabelResourceSpec extends Specification {
       call << ["create", "update", "delete", "history"]
   }
 
+  def "someone who isn't an admin can't see which environments, of applications they may not see, have a label"() {
+    given:
+      role(false, false, true)
+      def list = new EnvironmentLabelServiceDelegate.ListEnvironmentLabelsHolder()
+      list.includeEnvironments = true
+      def get = new EnvironmentLabelServiceDelegate.GetEnvironmentLabelHolder()
+      get.includeEnvironments = true
+    when:
+      resource.listEnvironmentLabels(portfolioId, list, sc)
+    then:
+      thrown(ForbiddenException)
+      0 * labelApi.list(*_)
+    when:
+      resource.getEnvironmentLabel(portfolioId, labelId, get, sc)
+    then:
+      thrown(ForbiddenException)
+      0 * labelApi.get(*_)
+  }
+
+  def "a #who can see which environments have a label"() {
+    given:
+      role(superuser, portfolioAdmin, false)
+      def list = new EnvironmentLabelServiceDelegate.ListEnvironmentLabelsHolder()
+      list.includeEnvironments = true
+      def get = new EnvironmentLabelServiceDelegate.GetEnvironmentLabelHolder()
+      get.includeEnvironments = true
+    when:
+      resource.listEnvironmentLabels(portfolioId, list, sc)
+      resource.getEnvironmentLabel(portfolioId, labelId, get, sc)
+    then:
+      1 * labelApi.list(portfolioId, true) >> []
+      1 * labelApi.get(portfolioId, labelId, true) >> new EnvironmentLabel()
+    where:
+      who                | superuser | portfolioAdmin
+      "superuser"        | true      | false
+      "portfolio admin"  | false     | true
+  }
+
+  def "turning off shown as production on the portfolio's production label is a bad request"() {
+    given:
+      role(true, false, false)
+      labelApi.update(*_) >> { throw new EnvironmentLabelApi.ProductionLabelMustBeShownAsProductionException() }
+    when:
+      resource.updateEnvironmentLabel(portfolioId, labelId, new UpdateEnvironmentLabel().name("production").version(1), sc)
+    then:
+      thrown(BadRequestException)
+  }
+
   def "someone with no access to the portfolio can't list its labels"() {
     given:
       role(false, false, false)

@@ -1,9 +1,11 @@
 package io.featurehub.db.services
 
+import io.ebean.Database
 import io.featurehub.db.api.EnvironmentLabelApi
 import io.featurehub.db.api.FillOpts
 import io.featurehub.db.api.OptimisticLockingException
 import io.featurehub.db.api.Opts
+import io.featurehub.db.model.DbAfterMigrationJob
 import io.featurehub.db.model.DbApplication
 import io.featurehub.db.model.DbEnvironment
 import io.featurehub.db.model.DbEnvironmentLabel
@@ -11,6 +13,7 @@ import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbPortfolio
 import io.featurehub.db.model.query.QDbOrganization
+import io.featurehub.db.utils.ComplexUpdateMigrations
 import io.featurehub.encryption.WebhookEncryptionService
 import io.featurehub.mr.events.common.CacheSource
 import io.featurehub.mr.model.CreateEnvironment
@@ -25,6 +28,7 @@ import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.UpdateEnvironment
 import io.featurehub.mr.model.UpdateEnvironmentLabel
 import org.apache.commons.lang3.RandomStringUtils
+import org.glassfish.hk2.api.ServiceLocator
 
 /**
  * A portfolio's environment labels: how they are kept, how they decide the way a new feature's values start in the
@@ -332,17 +336,51 @@ class EnvironmentLabelsSpec extends Base2Spec {
       next.production
   }
 
+  def "the portfolio's production label can't stop being shown as production, so production environments stay ones"() {
+    given:
+      def first = environmentSqlApi.create(new CreateEnvironment().name("production").description("ling")
+        .production(true), app.id, superPerson).id
+      commit()
+      def builtIn = labelApi.get(portfolio.id, dbPortfolio(portfolio.id).productionLabel.id, false)
+    when: "it is changed with shown as production turned off, or left out"
+      update(builtIn, new UpdateEnvironmentLabel().name("production").lockDefault(true).shownAsProduction(shown)
+        .version(builtIn.version))
+    then: "it is refused, and the label is as it was"
+      thrown(EnvironmentLabelApi.ProductionLabelMustBeShownAsProductionException)
+      labelApi.get(portfolio.id, builtIn.id, false).shownAsProduction
+      dbEnv(first).productionEnvironment
+    when: "an environment is then created as a production one"
+      def next = environmentSqlApi.create(new CreateEnvironment().name("live").description("orm")
+        .production(true), app.id, superPerson)
+      commit()
+    then:
+      next.production
+      dbEnv(next.id).productionEnvironment
+    and: "its other settings can still be changed"
+      update(builtIn, new UpdateEnvironmentLabel().name("live production").lockDefault(false).shownAsProduction(true)
+        .version(builtIn.version)).lockDefault == false
+    where:
+      shown << [false, null]
+  }
+
   def "a portfolio with a label named production that isn't its production label makes that one its production label"() {
     given:
       def own = label("Production", false, null)
+      def already = environment("uni", [own])
     when:
       def env = environmentSqlApi.create(new CreateEnvironment().name("production").description("ling")
         .production(true), app.id, superPerson)
+      // the spec's transaction read the label as it gave it to the environment: read it as it is now
+      db.currentTransaction().commit()
+      commit()
     then: "it is now shown as production, and its own defaults stay"
       env.labels*.id == [own.id]
       with(labelApi.get(portfolio.id, own.id, false)) {
         shownAsProduction && builtInProduction && lockDefault == false
       }
+    and: "the environment that already had it is now a production one too"
+      dbEnv(already).productionEnvironment
+      environmentSqlApi.get(already, Opts.empty(), superPerson).production
   }
 
   def "a new #type feature starts as the environment's labels say: #description"() {
@@ -441,5 +479,85 @@ class EnvironmentLabelsSpec extends Base2Spec {
       backfill.backfill()
     then: "nothing more is made"
       db.find(DbEnvironmentLabel).where().eq("portfolio.id", portfolio.id).findCount() == 1
+  }
+
+  // an environment marked production with no label, as the data was before labels, or as an older server leaves it
+  UUID productionWithNoLabel(String name, DbApplication a = app) {
+    def id = environment(name, [], a)
+    def env = dbEnv(id)
+    env.productionEnvironment = true
+    db.save(env)
+    commit()
+    return id
+  }
+
+  EnvironmentLabelBackfill backfillBy(DbPerson person) {
+    return new EnvironmentLabelBackfill(convertUtils, Mock(InternalPersonApi) { findSuperUserToBlame(_) >> person })
+  }
+
+  def "the backfill labels a portfolio's production environments even when one was given the label through the API first"() {
+    given: "one environment marked production before there were labels, and one set as production through the API"
+      def old = productionWithNoLabel("production")
+      def viaApi = environmentSqlApi.create(new CreateEnvironment().name("live").description("kwong")
+        .production(true), app.id, superPerson).id
+      commit()
+      def builtIn = dbPortfolio(portfolio.id).productionLabel
+    when:
+      backfillBy(dbSuperPerson).backfill()
+    then: "both have the portfolio's production label, and no other label is made"
+      dbEnv(old).labels*.id == [builtIn.id]
+      dbEnv(viaApi).labels*.id == [builtIn.id]
+      environmentSqlApi.get(old, Opts.empty(), superPerson).production
+      db.find(DbEnvironmentLabel).where().eq("portfolio.id", portfolio.id).findCount() == 1
+  }
+
+  def "a portfolio the backfill can't do is left for a later start, and the others are still done"() {
+    given:
+      def failing = productionWithNoLabel("production")
+      def other = newPortfolio("Kornaphat")
+      def otherProd = productionWithNoLabel("live", newApp(other, "keep silent"))
+      def backfill = new EnvironmentLabelBackfill(convertUtils,
+        Mock(InternalPersonApi) { findSuperUserToBlame(_) >> dbSuperPerson }) {
+        @Override
+        boolean backfillPortfolio(UUID portfolioId, Map<UUID, DbPerson> blame) {
+          if (portfolioId == portfolio.id) throw new IllegalStateException("isaan is unreachable")
+          return super.backfillPortfolio(portfolioId, blame)
+        }
+      }
+    when:
+      backfill.backfill()
+    then: "it doesn't fail the job, so the jobs after it still run"
+      notThrown(Exception)
+    and: "the other portfolio is done, and the one that failed is left as it was"
+      dbEnv(otherProd).labels*.id == [dbPortfolio(other.id).productionLabel.id]
+      dbEnv(failing).labels.isEmpty()
+  }
+
+  def "once the job is done, later starts label a production environment with no label, but don't remake a removed production label"() {
+    given: "the job is done"
+      def job = new DbAfterMigrationJob()
+      job.id = 8
+      job.jobName = "environment-production-labels"
+      job.completed = true
+      db.save(job)
+    and: "a portfolio whose production label was removed, and one with an environment left marked production with no label"
+      environmentSqlApi.create(new CreateEnvironment().name("production").description("ling")
+        .production(true), app.id, superPerson)
+      commit()
+      def removed = dbPortfolio(portfolio.id).productionLabel
+      delete(removed.id, removed.version)
+      def other = newPortfolio("Sirilak")
+      def unlabelled = productionWithNoLabel("live", newApp(other, "keep silent"))
+      def server = Stub(ServiceLocator) {
+        getService(Database) >> db
+        getService(EnvironmentLabelBackfill) >> backfillBy(dbSuperPerson)
+      }
+    when: "the server starts again"
+      new ComplexUpdateMigrations().startUp(server)
+    then:
+      dbEnv(unlabelled).labels*.id == [dbPortfolio(other.id).productionLabel.id]
+      dbPortfolio(portfolio.id).productionLabel == null
+    cleanup:
+      db.find(DbAfterMigrationJob).where().idEq(8).delete()
   }
 }

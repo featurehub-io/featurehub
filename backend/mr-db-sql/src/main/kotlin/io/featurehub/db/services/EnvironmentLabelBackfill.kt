@@ -18,8 +18,13 @@ import java.util.UUID
  *
  * The label starts new values locked and not retired. Values that exist are not changed.
  *
- * Each portfolio is done in a transaction of its own; a portfolio that already has its production label is left as it
- * is, so the job can be run again.
+ * Each portfolio is done in a transaction of its own. What it does is chosen by what is missing (a portfolio with no
+ * production label, an environment marked production with no label shown as production), so it can be run again, and
+ * a portfolio given its label through the API before the job reached it still has its other production environments
+ * labelled. A portfolio that can't be done is logged and left as it was, so the others, and the after-migration jobs
+ * after this one, still run. On every later start (see [io.featurehub.db.utils.ComplexUpdateMigrations]) it runs
+ * again for environments marked production with no such label only, those left out or marked by an older server
+ * during a rolling upgrade: a portfolio whose production label was removed isn't given a new one.
  */
 open class EnvironmentLabelBackfill @Inject constructor(
   private val conversions: Conversions,
@@ -28,22 +33,47 @@ open class EnvironmentLabelBackfill @Inject constructor(
   private val log: Logger = LoggerFactory.getLogger(EnvironmentLabelBackfill::class.java)
 
   /**
-   * @return how many portfolios were given their production label
+   * @param everyPortfolio true for the job, which also gives each portfolio with applications its production label;
+   * false for the run on a later start, which only labels environments marked production with no label shown as
+   * production
+   * @return how many portfolios were changed
    */
-  fun backfill(): Int {
+  @JvmOverloads
+  fun backfill(everyPortfolio: Boolean = true): Int {
     if (!conversions.hasOrganisation()) return 0
 
     val blame = mutableMapOf<UUID, DbPerson?>()
 
-    val portfoliosAndOrganisations = QDbPortfolio().productionLabel.isNull.applications.id.isNotNull.findList()
-      .map { it.id to it.organization.id }
-      .distinct()
+    // t0 is the environment
+    val unlabelled = QDbEnvironment().productionEnvironment.isTrue
+      .raw(
+        "not exists (select 1 from fh_env_label_link ll join fh_env_label l on l.id = ll.fk_label_id " +
+          "where ll.fk_environment_id = t0.id and l.legacy_prod = ?)", true
+      )
+      .findList()
+      .map { it.parentApplication.portfolio.let { p -> p.id to p.organization.id } }
 
-    val done = portfoliosAndOrganisations.count { (portfolioId, orgId) ->
-      inOrganisation(orgId) { backfillPortfolio(portfolioId, blame) }
+    val withoutLabel = if (everyPortfolio)
+      QDbPortfolio().productionLabel.isNull.applications.id.isNotNull.findList().map { it.id to it.organization.id }
+    else listOf()
+
+    var failed = 0
+    val done = (withoutLabel + unlabelled).distinct().count { (portfolioId, orgId) ->
+      try {
+        inOrganisation(orgId) { backfillPortfolio(portfolioId, blame) }
+      } catch (e: Exception) {
+        // one portfolio that can't be done mustn't stop the rest, nor the after-migration jobs after this one: it is
+        // left as it was, and the run on a later start labels its production environments
+        log.error("could not give portfolio {} its production environment label: it is left as it was", portfolioId, e)
+        failed++
+        false
+      }
     }
 
     log.info("gave {} portfolios their production environment label", done)
+    if (failed > 0) {
+      log.error("{} portfolios could not be given their production environment label (see above)", failed)
+    }
     return done
   }
 
@@ -53,10 +83,16 @@ open class EnvironmentLabelBackfill @Inject constructor(
    */
   protected open fun <T> inOrganisation(orgId: UUID, work: () -> T): T = work()
 
+  /**
+   * Gives the portfolio its production label if it has none, and gives it to each of its environments marked
+   * production that has no label shown as production.
+   *
+   * @return whether anything changed
+   */
   @Transactional(type = TxType.REQUIRES_NEW)
   open fun backfillPortfolio(portfolioId: UUID, blame: MutableMap<UUID, DbPerson?>): Boolean {
     val portfolio = QDbPortfolio().id.eq(portfolioId).findOne() ?: return false
-    if (portfolio.productionLabel != null) return false
+    val made = portfolio.productionLabel == null
 
     val orgId = portfolio.organization.id
     val person = blame.getOrPut(orgId) {
@@ -69,14 +105,16 @@ open class EnvironmentLabelBackfill @Inject constructor(
 
     val label = EnvironmentLabels.productionLabel(portfolio, person)
 
+    var labelled = 0
     QDbEnvironment().parentApplication.portfolio.id.eq(portfolioId).productionEnvironment.isTrue.findList()
       .forEach { env ->
-        if (env.labels.none { it.id == label.id }) {
+        if (env.labels.none { it.isLegacyProduction }) {
           env.labels.add(label)
           env.save()
+          labelled++
         }
       }
 
-    return true
+    return made || labelled > 0
   }
 }

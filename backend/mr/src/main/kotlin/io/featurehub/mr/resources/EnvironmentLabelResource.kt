@@ -21,8 +21,9 @@ import jakarta.ws.rs.core.SecurityContext
 import java.util.UUID
 
 /**
- * A portfolio's environment labels. Only portfolio admins and superusers change them or read their history; anyone
- * with access to an application in the portfolio can list them, as they are shown on its environments.
+ * A portfolio's environment labels. Only portfolio admins and superusers change them, read their history or see which
+ * environments have them; anyone with access to an application in the portfolio can list them, as they are shown on
+ * its environments.
  */
 class EnvironmentLabelResource @Inject constructor(
   private val authManager: AuthManagerService,
@@ -38,6 +39,19 @@ class EnvironmentLabelResource @Inject constructor(
     throw ForbiddenException()
   }
 
+  /**
+   * Anyone with access to an application in the portfolio may read its labels, but which environments have them only
+   * a portfolio admin or superuser may: they are the portfolio's every application and environment, which others may
+   * not be able to see.
+   */
+  private fun requireReader(portfolioId: UUID, includeEnvironments: Boolean, securityContext: SecurityContext?) {
+    if (includeEnvironments) {
+      requirePortfolioAdmin(portfolioId, securityContext)
+    } else {
+      portfolioFeaturePermissionUtils.requireFeatureReadAccessInPortfolio(portfolioId, authManager.from(securityContext))
+    }
+  }
+
   private fun validName(name: String?) {
     if (name.isNullOrBlank() || name.trim().length > 60) {
       throw BadRequestException("A label needs a name of 1 to 60 characters")
@@ -49,7 +63,7 @@ class EnvironmentLabelResource @Inject constructor(
     holder: EnvironmentLabelServiceDelegate.ListEnvironmentLabelsHolder,
     securityContext: SecurityContext
   ): EnvironmentLabelList {
-    portfolioFeaturePermissionUtils.requireFeatureReadAccessInPortfolio(id, authManager.from(securityContext))
+    requireReader(id, holder.includeEnvironments == true, securityContext)
     return EnvironmentLabelList().labels(
       environmentLabelApi.list(id, holder.includeEnvironments == true) ?: throw NotFoundException()
     )
@@ -61,7 +75,7 @@ class EnvironmentLabelResource @Inject constructor(
     holder: EnvironmentLabelServiceDelegate.GetEnvironmentLabelHolder,
     securityContext: SecurityContext
   ): EnvironmentLabel {
-    portfolioFeaturePermissionUtils.requireFeatureReadAccessInPortfolio(id, authManager.from(securityContext))
+    requireReader(id, holder.includeEnvironments == true, securityContext)
     return environmentLabelApi.get(id, labelId, holder.includeEnvironments == true) ?: throw NotFoundException()
   }
 
@@ -97,6 +111,8 @@ class EnvironmentLabelResource @Inject constructor(
       throw WebApplicationException(Response.Status.CONFLICT)
     } catch (e: OptimisticLockingException) {
       throw WebApplicationException(Response.Status.CONFLICT)
+    } catch (e: EnvironmentLabelApi.ProductionLabelMustBeShownAsProductionException) {
+      throw BadRequestException("The portfolio's production label is always shown as production: remove it instead")
     }
   }
 

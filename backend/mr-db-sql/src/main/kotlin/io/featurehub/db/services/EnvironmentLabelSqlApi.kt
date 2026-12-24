@@ -110,6 +110,11 @@ class EnvironmentLabelSqlApi @Inject constructor(private val conversions: Conver
       throw EnvironmentLabelApi.DuplicateLabelNameException()
     }
 
+    // an environment created or set as a production one gets this label: it must stay one that makes it so
+    if (dbLabel.portfolio.productionLabel?.id == labelId && label.shownAsProduction != true) {
+      throw EnvironmentLabelApi.ProductionLabelMustBeShownAsProductionException()
+    }
+
     val person = conversions.byPerson(updatedBy)
     val shownAsProductionChanged = dbLabel.isLegacyProduction != (label.shownAsProduction == true)
 

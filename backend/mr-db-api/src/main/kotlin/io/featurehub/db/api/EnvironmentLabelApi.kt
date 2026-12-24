@@ -17,6 +17,11 @@ interface EnvironmentLabelApi {
   class LabelNotFoundException : RuntimeException()
   /** an environment was given a label that isn't one of its portfolio's */
   class LabelNotInPortfolioException : RuntimeException()
+  /**
+   * the portfolio's production label, which an environment created or set as a production one gets, was to stop
+   * being shown as production: an environment set as a production one would then silently not be one
+   */
+  class ProductionLabelMustBeShownAsProductionException : RuntimeException()
 
   fun list(portfolioId: UUID, includeEnvironments: Boolean): List<EnvironmentLabel>?
 
@@ -25,7 +30,8 @@ interface EnvironmentLabelApi {
   @Throws(DuplicateLabelNameException::class)
   fun create(portfolioId: UUID, label: CreateEnvironmentLabel, createdBy: Person): EnvironmentLabel?
 
-  @Throws(DuplicateLabelNameException::class, LabelNotFoundException::class, OptimisticLockingException::class)
+  @Throws(DuplicateLabelNameException::class, LabelNotFoundException::class, OptimisticLockingException::class,
+    ProductionLabelMustBeShownAsProductionException::class)
   fun update(portfolioId: UUID, labelId: UUID, label: UpdateEnvironmentLabel, updatedBy: Person): EnvironmentLabel
 
   @Throws(LabelNotFoundException::class, OptimisticLockingException::class)

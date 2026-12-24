@@ -21,7 +21,7 @@ paths:
       operationId: listEnvironmentLabels
       parameters:
         - name: includeEnvironments
-          description: "Include the environments that have each label"
+          description: "Include the environments that have each label. Only portfolio admins and superusers may."
           in: query
           required: false
           schema:
@@ -36,7 +36,7 @@ paths:
         401:
           description: "Not signed in"
         403:
-          description: "No access to the portfolio"
+          description: "No access to the portfolio, or includeEnvironments asked for by someone who isn't a portfolio admin"
         404:
           description: "No such portfolio"
     post:
@@ -93,7 +93,7 @@ paths:
       operationId: getEnvironmentLabel
       parameters:
         - name: includeEnvironments
-          description: "Include the environments that have the label"
+          description: "Include the environments that have the label. Only portfolio admins and superusers may."
           in: query
           required: false
           schema:
@@ -108,7 +108,7 @@ paths:
         401:
           description: "Not signed in"
         403:
-          description: "No access to the portfolio"
+          description: "No access to the portfolio, or includeEnvironments asked for by someone who isn't a portfolio admin"
         404:
           description: "No such label in this portfolio"
     put:
@@ -133,7 +133,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/EnvironmentLabel"
         400:
-          description: "Bad request"
+          description: "Bad request, or shownAsProduction turned off (or left out) on the portfolio's production label, which is always shown as production: remove it instead"
         401:
           description: "Not signed in"
         403:
@@ -289,7 +289,7 @@ components:
           description: "An environment with this label is shown as a production environment"
         builtInProduction:
           type: boolean
-          description: "This is the portfolio's production label, which an environment created or set as a production one gets"
+          description: "This is the portfolio's production label, which an environment created or set as a production one gets. It is always shown as production."
         mcpWrites:
           $ref: "#/components/schemas/EnvironmentLabelMcpWrites"
         version:

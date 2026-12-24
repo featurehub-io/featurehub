@@ -24,10 +24,11 @@ object EnvironmentLabels {
    * values always have in a production environment.
    *
    * A label made here is committed at once, in a transaction of its own, so the environment saved next (in its own
-   * transaction) can refer to it.
+   * transaction) can refer to it. A label named "production" that becomes shown as production makes the environments
+   * that already have it production ones, saved here too, all but [except] (the caller's, which the caller saves).
    */
   @Transactional(type = TxType.REQUIRES_NEW)
-  fun productionLabel(portfolio: DbPortfolio, who: DbPerson?): DbEnvironmentLabel {
+  fun productionLabel(portfolio: DbPortfolio, who: DbPerson?, except: UUID? = null): DbEnvironmentLabel {
     portfolio.productionLabel?.let { return it }
 
     val existing = QDbEnvironmentLabel().portfolio.id.eq(portfolio.id).name.ieq(PRODUCTION_LABEL_NAME).findOne()
@@ -38,6 +39,13 @@ object EnvironmentLabels {
         existing.whoUpdated = who
         existing.save()
         recordChange(existing, DbEnvironmentLabelHistory.ChangeType.UPDATED, who)
+
+        existing.environments.filter { it.id != except }.forEach { env ->
+          if (refreshProduction(env)) {
+            env.whoUpdated = who
+            env.save()
+          }
+        }
       }
       existing
     } else {
@@ -86,15 +94,17 @@ object EnvironmentLabels {
    */
   fun setProduction(environment: DbEnvironment, portfolio: DbPortfolio, production: Boolean, who: DbPerson?) {
     if (production) {
-      val label = productionLabel(portfolio, who)
+      val label = productionLabel(portfolio, who, environment.id)
       if (environment.labels.none { it.id == label.id }) {
         environment.labels.add(label)
       }
+      // it has the production label, which is shown as production (the one it may already have was read before
+      // productionLabel made it so)
+      environment.isProductionEnvironment = true
     } else {
       environment.labels.removeIf { it.isLegacyProduction }
+      refreshProduction(environment)
     }
-
-    refreshProduction(environment)
   }
 
   /** @return whether the environment's production flag changed */
