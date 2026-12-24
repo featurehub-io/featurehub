@@ -193,20 +193,26 @@ class FeatureHistorySqlApi : InternalFeatureHistoryApi, FeatureHistoryApi {
     rs.percentageAttributes(percentageAttributes?.toMutableList())
   }
 
-  // a value can be kept when the feature's type changes, so a version recorded as a number may hold text that isn't
-  // one. It is shown as the text it is, rather than failing the whole history
+  // a value can be kept when the feature's type changes, so a version recorded as a number or a boolean may hold text
+  // that isn't one. It is shown as the text it is, rather than failing the whole history or showing it as false
   private fun convert(defaultValue: Any?, valueType: FeatureValueType): Any? {
     return when (valueType) {
-      FeatureValueType.BOOLEAN -> defaultValue?.toString() == "true"
+      FeatureValueType.BOOLEAN -> defaultValue?.let { booleanOrText(it.toString()) } ?: false
       FeatureValueType.STRING -> defaultValue as String?
       FeatureValueType.NUMBER -> defaultValue?.let { it.toString().toBigDecimalOrNull() ?: it }
       FeatureValueType.JSON -> defaultValue as String?
     }
   }
 
+  private fun booleanOrText(text: String): Any = when (text) {
+    "true" -> true
+    "false" -> false
+    else -> text
+  }
+
   private fun convert(defaultValue: String?, valueType: FeatureValueType): Any? {
     return when (valueType) {
-      FeatureValueType.BOOLEAN -> defaultValue == "true"
+      FeatureValueType.BOOLEAN -> defaultValue?.let { booleanOrText(it) } ?: false
       FeatureValueType.STRING -> defaultValue
       FeatureValueType.NUMBER -> defaultValue?.let { it.toBigDecimalOrNull() ?: it }
       FeatureValueType.JSON -> defaultValue

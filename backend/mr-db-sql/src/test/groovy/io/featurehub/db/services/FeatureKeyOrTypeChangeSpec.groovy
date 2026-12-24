@@ -228,6 +228,23 @@ class FeatureKeyOrTypeChangeSpec extends Base2Spec {
       versions*.value == ["kwong pastry", "kwong pastry", "kwong pastry"]
   }
 
+  def "a version recorded as a boolean whose value isn't true or false shows the text it had, not false"() {
+    given: "a string feature whose value isn't a boolean"
+      def key = "JUAD_" + RandomStringUtils.secure().nextAlphabetic(6).toUpperCase()
+      def feature = createFeature(key, FeatureValueType.STRING, "kwong pastry")
+    when: "it is made a boolean, and then a string again"
+      appApi.updateApplicationFeature(app.id, copyOf(feature).valueType(FeatureValueType.BOOLEAN), false, orm,
+        Opts.empty())
+      def asBoolean = appApi.getApplicationFeatureByKey(app.id, key, Opts.empty())
+      appApi.updateApplicationFeature(app.id, copyOf(asBoolean).valueType(FeatureValueType.STRING), false, orm,
+        Opts.empty())
+      def history = historyApi.listHistory(app.id, [productionId], [], [], [feature.id], 100, 0, false)
+    then: "the version recorded as a boolean shows the text it had"
+      def versions = history.items[0].history
+      versions*.type == [FeatureValueType.STRING, FeatureValueType.BOOLEAN, FeatureValueType.STRING]
+      versions*.value == ["kwong pastry", "kwong pastry", "kwong pastry"]
+  }
+
   def "a version recorded before the key and type were kept is read with the feature's current type"() {
     given: "a boolean feature whose history has no key or type, as it was before they were kept"
       def key = "ABU_CHICKEN_" + RandomStringUtils.secure().nextAlphabetic(6).toUpperCase()
