@@ -280,4 +280,19 @@ class FeatureKeyOrTypeChangeSpec extends Base2Spec {
       thrown(OptimisticLockingException)
       0 * featureMessagingPublisher.publish(_, _)
   }
+
+  def "the history can be asked for by a key the feature had before it was renamed"() {
+    given: "a feature whose key has changed"
+      def key = "KORNAPHAT_" + RandomStringUtils.secure().nextAlphabetic(6).toUpperCase()
+      def newKey = "SIRILAK_" + RandomStringUtils.secure().nextAlphabetic(6).toUpperCase()
+      def feature = createBooleanFeature(key)
+      appApi.updateApplicationFeature(app.id, copyOf(feature).key(newKey), false, orm, Opts.empty())
+    when:
+      def byOldKey = historyApi.listHistory(app.id, [productionId], [], [key], [], 100, 0, false)
+      def byNewKey = historyApi.listHistory(app.id, [productionId], [], [newKey], [], 100, 0, false)
+    then: "the old key finds the versions recorded under it, and the current key finds them all"
+      byOldKey.items*.featureId == [feature.id]
+      byOldKey.items[0].history*.key == [key]
+      byNewKey.items[0].history*.key == [key, newKey]
+  }
 }
