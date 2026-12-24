@@ -10,7 +10,6 @@ import io.featurehub.db.model.query.QDbFeatureValueVersion
 import io.featurehub.db.model.query.QDbPerson
 import io.featurehub.db.model.query.QDbPortfolioRolloutStrategy
 import io.featurehub.mr.model.*
-import java.math.BigDecimal
 import java.time.ZoneOffset
 import java.util.UUID
 
@@ -193,11 +192,13 @@ class FeatureHistorySqlApi : InternalFeatureHistoryApi, FeatureHistoryApi {
     rs.percentageAttributes(percentageAttributes?.toMutableList())
   }
 
+  // a value can be kept when the feature's type changes, so a version recorded as a number may hold text that isn't
+  // one. It is shown as the text it is, rather than failing the whole history
   private fun convert(defaultValue: Any?, valueType: FeatureValueType): Any? {
     return when (valueType) {
       FeatureValueType.BOOLEAN -> defaultValue?.toString() == "true"
       FeatureValueType.STRING -> defaultValue as String?
-      FeatureValueType.NUMBER -> defaultValue?.let { BigDecimal(it.toString()) }
+      FeatureValueType.NUMBER -> defaultValue?.let { it.toString().toBigDecimalOrNull() ?: it }
       FeatureValueType.JSON -> defaultValue as String?
     }
   }
@@ -206,7 +207,7 @@ class FeatureHistorySqlApi : InternalFeatureHistoryApi, FeatureHistoryApi {
     return when (valueType) {
       FeatureValueType.BOOLEAN -> defaultValue == "true"
       FeatureValueType.STRING -> defaultValue
-      FeatureValueType.NUMBER -> defaultValue?.let { BigDecimal(it) }
+      FeatureValueType.NUMBER -> defaultValue?.let { it.toBigDecimalOrNull() ?: it }
       FeatureValueType.JSON -> defaultValue
     }
   }
