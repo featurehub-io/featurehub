@@ -228,4 +228,43 @@ class FeatureValuesInEveryEnvironmentSpec extends Base2Spec {
       published.findAll { it in [productionId, devId] }.isEmpty()
       history(value(productionId, string.key)).size() == 1
   }
+
+  def "the backfill in an organisation with no superuser makes the values in the name of the application's creator"() {
+    given:
+      def string = featureWithNoValues(key("CHAGO"), FeatureValueType.STRING)
+      db.currentTransaction().commitAndContinue()
+      def backfill = new FeatureValueBackfill(convertUtils, internalFeatureApi,
+        Mock(InternalPersonApi) { findSuperUserToBlame(_) >> { throw new NoSuchElementException("no superuser") } },
+        Mock(CacheSource))
+    when:
+      backfill.backfill()
+    then:
+      def fv = value(productionId, string.key)
+      fv != null
+      fv.whoUpdated.id == db.find(io.featurehub.db.model.DbApplication, app.id).whoCreated.id
+  }
+
+  def "an environment the backfill can't do is left for the next start, and the others are still done"() {
+    given:
+      def string = featureWithNoValues(key("TOFU"), FeatureValueType.STRING)
+      db.currentTransaction().commitAndContinue()
+      def irina = new DbPerson.Builder().email(ranName() + "-irina@omu.example").name("Irina").build()
+      db.save(irina)
+      db.currentTransaction().commitAndContinue()
+      def backfill = new FeatureValueBackfill(convertUtils, internalFeatureApi,
+        Mock(InternalPersonApi) { findSuperUserToBlame(_) >> irina }, Mock(CacheSource)) {
+        @Override
+        int backfillEnvironment(UUID envId, Map<UUID, DbPerson> blame) {
+          if (envId == productionId) throw new IllegalStateException("isaan is unreachable")
+          return super.backfillEnvironment(envId, blame)
+        }
+      }
+    when:
+      backfill.backfill()
+    then: "it doesn't fail the job, so the jobs after it still run"
+      notThrown(Exception)
+    and: "the other environment has its value, and production is left as it was"
+      value(devId, string.key) != null
+      value(productionId, string.key) == null
+  }
 }

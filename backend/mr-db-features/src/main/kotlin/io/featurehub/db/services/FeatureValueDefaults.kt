@@ -19,4 +19,17 @@ object FeatureValueDefaults {
       it.retired = false
     }
   }
+
+  /**
+   * Whether [value] is still as a value starts: as [newValue] makes it, or, for one the after-migration backfill made,
+   * with no value and unlocked. No strategies and not retired either way.
+   */
+  fun isAsItStarted(value: DbFeatureValue): Boolean {
+    val unset = value.defaultValue == null && !value.isLocked
+    val started = if (value.feature.valueType == FeatureValueType.BOOLEAN)
+      unset || (value.defaultValue == false.toString() && value.isLocked) else unset
+
+    return started && !value.retired && value.rolloutStrategies.isEmpty() && value.sharedRolloutStrategies.isEmpty() &&
+      value.sharedPortfolioRolloutStrategies.isEmpty()
+  }
 }
