@@ -39,17 +39,22 @@ the strategy will be ignored. There is no limit on how many rules you can apply.
 * *The user can have several values.* If the context gives a list for an attribute, for example
 `languages` = `italian`, `english`, the rule matches if *any one* of the user's values matches. A list is not
 compared as a whole: `languages` equals `english` matches the user above because one of their languages is
-`english`. With `not equals` this means a user matches as long as one of their values is not in the rule:
-`languages` not equals `english` still matches the user above, because of `italian`.
+`english`.
 +
 With server evaluated API keys, the SDK sends the context to Edge as text in which a comma separates a list's
 values, so *a value with a comma in it is split at the comma*. A user value of `Smith, Jane` is not matched as
-`Smith, Jane`, and `1,000` is matched as `1` and not as one thousand. Avoid commas in values you target with rules.
+`Smith, Jane`, and `1,000` is matched as the two numbers `1` and `0` (`000`), not as one thousand. Avoid commas in
+values you target with rules.
+* *With `not equals` and `excludes substring`, every one of the user's values must pass.* `languages` not equals
+`english` does not match the user above: one of their languages is `english`, even though `italian` is not. It
+matches a user whose languages are `italian` and `german`.
 * *An attribute the user doesn't have never matches*, whatever the condition, `not equals` and
 `excludes substring` included. A rule `country` not equals `Australia` does not match a user whose context has no
 country. An empty list doesn't match either. The one exception is dates: see <<Date>> and <<Date-time>>.
 * *A user value of the wrong kind never matches*, again whatever the condition. If a number rule is given `abc`, or
-a semantic version rule is given `latest`, the rule does not match, even with `not equals`.
+a semantic version rule is given `latest`, the rule does not match, even with `not equals`. In a list, values of the
+wrong kind are ignored and the others are matched as usual: a number rule not equals `5` matches a user with `abc`
+and `6`, because only `6` counts. If none of the list's values is the right kind, the rule does not match.
 
 === Which conditions work with which types
 
@@ -89,8 +94,8 @@ save the strategy again until you change that rule.
 
 NOTE: These rules are applied by the FeatureHub Edge server for server evaluated API keys, and by the SDK itself for
 client evaluated API keys (see xref:capabilities-explained.adoc[Capabilities explained]). Earlier versions of Edge
-and of the SDKs differ in some of the cases below, mostly for `not equals`, `excludes substring`, numbers and
-semantic versions.
+and of the SDKs differ in some of the cases below, mostly for `not equals` and `excludes substring` (above all when the
+user has several values), numbers, booleans and semantic versions.
 
 == Targeting rule types
 
@@ -135,7 +140,7 @@ If Preset rules do not satisfy your requirements you also have an ability to att
 
 `number` - a decimal number such as `42`, `-3` or `2.5`
 
-`boolean` - true and false
+`boolean` - `true` or `false`, in upper or lower case
 
 `semantic version` - as per semantic version format, e.g. `1.2.0`
 
@@ -186,6 +191,9 @@ Strings are compared exactly as they are written: upper and lower case are diffe
 |includes substring |`@example.com` |`jane@example.com` |Yes |The value appears in it.
 |excludes substring |`test`, `demo` |`demo-account-7` |No |`demo` appears in it.
 |excludes substring |`test`, `demo` |`customer-12` |Yes |No value appears in it.
+|equals |`admin` |`admin`, `viewer` |Yes |One of the user's values is `admin`.
+|not equals |`admin` |`admin`, `viewer` |No |One of the user's values is `admin`, so not every value passes.
+|not equals |`admin` |`viewer`, `editor` |Yes |None of the user's values is `admin`.
 |starts with |`beta-` |`beta-tester-42` |Yes |
 |ends with |`.edu`, `.ac.uk` |`student@ox.ac.uk` |Yes |It ends with one of the values.
 |greater |`2026` |`2027-q1` |Yes |Compared character by character, as in a dictionary.
@@ -195,9 +203,16 @@ Strings are compared exactly as they are written: upper and lower case are diffe
 |regex |`nz` |`nzl` |Yes |A pattern matches anywhere in the value unless it uses `^` and `$`.
 |regex |`^nz$` |`nzl` |No |The pattern says the whole value must be `nz`.
 |regex |`[a-z` |`abc` |No |A pattern that isn't a valid regular expression never matches.
+|regex |`[a-z`, `^abc$` |`abc` |Yes |A pattern that isn't valid doesn't stop the others matching.
 |===
 
-Regular expressions are JavaScript (ECMAScript) regular expressions.
+The admin app doesn't let you save a new pattern that isn't valid, but a rule saved earlier may have one.
+
+Regular expressions are JavaScript (ECMAScript) regular expressions, without flags. See <<Regular expressions>> for
+the patterns to avoid.
+
+Two strings are equal only if they are made of the same characters. An `é` typed as one character and an `e`
+followed by a separate accent look the same but are different strings.
 
 === Number
 
@@ -211,11 +226,13 @@ digits, and optionally a decimal point followed by more digits. Anything else is
 |Condition |Rule values |User's value |Matches? |Why
 |equals |`2.5` |`2.50` |Yes |They are the same number.
 |equals |`1` |`1.0` |Yes |They are the same number.
-|equals |`1000` |`1,000` |No |`1,000` is not a number. With a server evaluated API key it is split at the comma, and `1` is not 1000 either.
-|not equals |`1000` |`1,000` |Yes, with a server evaluated API key |It is split at the comma, and `1` is not 1000. With a client evaluated key, `1,000` is not a number and the rule doesn't match.
+|equals |`1000` |`1,000` |No |`1,000` is not a number. With a server evaluated API key it is split at the comma, and neither `1` nor `000` is 1000 either.
+|not equals |`1000` |`1,000` |Yes, with a server evaluated API key |It is split at the comma, and neither `1` nor `000` is 1000. With a client evaluated key, `1,000` is not a number and the rule doesn't match.
 |equals |`1000` |`1e3` |No |Exponents are not accepted.
 |not equals |`1`, `2` |`3` |Yes |It is none of the values.
 |not equals |`1`, `2` |`abc` |No |`abc` is not a number, so the rule can't match.
+|not equals |`5` |`abc`, `6` |Yes |`abc` is ignored, and `6` is not 5.
+|not equals |`5` |`5`, `6` |No |One of the user's values is 5.
 |greater |`18` |`21` |Yes |
 |greater or equals |`18` |`18` |Yes |
 |greater |`10`, `100` |`50` |Yes |It is greater than one of the values (`10`).
@@ -225,16 +242,18 @@ digits, and optionally a decimal point followed by more digits. Anything else is
 
 === Boolean
 
-The user's value is true only if it is `true`; anything else, such as `yes` or `1`, counts as false. Only the
-rule's first value is used.
+The user's value must be a boolean, or the text `true` or `false` in upper or lower case. Anything else, such as
+`yes` or `1`, is not a boolean and never matches, whatever the condition. Only the rule's first value is used.
 
 [cols="2,2,2,1,4",options="header"]
 |===
 |Condition |Rule values |User's value |Matches? |Why
 |equals |`true` |`true` |Yes |
 |equals |`true` |`false` |No |
-|equals |`false` |`yes` |Yes |Anything other than `true` counts as false.
+|equals |`true` |`TRUE` |Yes |Upper and lower case are the same.
+|equals |`false` |`yes` |No |`yes` is not a boolean. It does not count as false.
 |not equals |`true` |`false` |Yes |
+|not equals |`true` |`1` |No |`1` is not a boolean, so the rule can't match.
 |equals |`true` |_not set_ |No |An attribute the user doesn't have never matches.
 |===
 
@@ -270,10 +289,11 @@ doesn't offer them yet.
 
 A user's date can be a date (`2027-03-01`), an international date-time (`2027-03-01T22:00:00+10:00`), or a date
 object in the SDK. A date-time is converted to UTC and only its date is used. Dates in other formats, such as
-`01/03/2027`, never match.
+`01/03/2027`, never match, and nor do dates that don't exist, such as `2027-02-30`.
 
 If the user's context doesn't have the attribute, *today's date (UTC)* is used. That lets you switch a feature on
-from, or until, a date without the SDK doing anything.
+from, or until, a date without the SDK doing anything. Today's date is never used in place of a value that isn't a
+date: the rule doesn't match.
 
 [cols="2,2,2,1,4",options="header"]
 |===
@@ -285,13 +305,15 @@ from, or until, a date without the SDK doing anything.
 |less or equals |`2027-03-31` |`2027-03-15` |Yes |With a second rule, greater or equals `2027-03-01`, this matches any day in March 2027.
 |starts with |`2027-03-01` |`2027-03-01` |Yes |With a whole date, `starts with` is the same as `equals`.
 |equals |`2027-03-01` |`01/03/2027` |No |Not an international date.
+|not equals |`2027-03-01` |`2027-02-30` |No |There is no 30 February, so it is not a date and the rule can't match.
 |===
 
 === Date-time
 
 A user's date-time can be an international date-time or a date-time object in the SDK. It is converted to UTC and
 compared to the second, so fractions of a second are ignored. A date-time without a timezone is taken to be UTC.
-Rule values need a timezone, for example `2027-01-01T09:00:00Z`.
+Rule values need a timezone, for example `2027-01-01T09:00:00Z`. A user's date-time that doesn't exist, such as
+`2027-01-01T24:00:00Z`, never matches.
 
 If the user's context doesn't have the attribute, *the current time (UTC)* is used.
 
@@ -314,12 +336,18 @@ matches a block if it is inside it. `equals` and `includes substring` both mean 
 `not equals` and `excludes substring` mean "inside none of them". The user's value can also be a block, which
 matches if it lies wholly inside one of the rule's blocks.
 
-Host names are never looked up, and IPv6 addresses are not supported: they never match, whatever the condition.
+Host names are never looked up, and IPv6 addresses are not supported: a user's IPv6 address never matches, whatever
+the condition. In a list of addresses, the IPv6 ones are ignored and the IPv4 ones are matched as usual.
 
-WARNING: The admin app accepts IPv6 rule values, but don't use them. The rule's values are tried in order, and
-reaching an IPv6 value stops the rule matching at all. With `not equals` or `excludes substring` a rule with an
-IPv6 value never matches anyone. With `equals` or `includes substring` it only matches addresses inside a block
-listed before the IPv6 value.
+The admin app doesn't let you add an IPv6 value to a rule, but a rule saved earlier may have one. With `equals` or
+`includes substring`, the IPv6 value is ignored and the rule still matches on its IPv4 values. With `not equals` or
+`excludes substring`, the rule never matches anyone, because FeatureHub can't tell that an address is outside a
+block it can't read. The admin app shows a warning beside such a strategy, and you can't save it again until you
+remove the IPv6 value.
+
+NOTE: With server evaluated API keys, Edge currently tries the values of an `equals` or `includes substring` rule in
+order and stops at an IPv6 one, so it matches only on the IPv4 values listed before it. Remove IPv6 values from saved
+rules to get the same result everywhere.
 
 [cols="2,2,2,1,4",options="header"]
 |===
@@ -332,9 +360,10 @@ listed before the IPv6 value.
 |includes substring |`192.168.0.0/16` |`192.168.4.0/24` |Yes |The whole block is inside.
 |includes substring |`10.0.0.0/8` |`2001:db8::1` |No |IPv6 is not supported.
 |excludes substring |`10.0.0.0/8` |`2001:db8::1` |No |IPv6 never matches, `excludes substring` included.
-|not equals |`10.0.0.0/8`, `2001:db8::/32` |`8.8.8.8` |No |The IPv6 rule value stops the rule matching.
-|equals |`10.0.0.0/8`, `2001:db8::/32` |`10.1.1.1` |Yes |It is inside `10.0.0.0/8`, which comes before the IPv6 value.
-|equals |`2001:db8::/32`, `10.0.0.0/8` |`10.1.1.1` |No |The IPv6 value comes first and stops the rule matching.
+|not equals |`10.0.0.0/8` |`8.8.8.8`, `10.1.1.1` |No |One of the user's addresses is inside the block.
+|not equals |`10.0.0.0/8` |`2001:db8::1`, `8.8.8.8` |Yes |The IPv6 address is ignored, and `8.8.8.8` is outside the block.
+|equals |`10.0.0.0/8`, `2001:db8::/32` |`10.1.1.1` |Yes |It is inside `10.0.0.0/8`. The IPv6 value is ignored.
+|not equals |`10.0.0.0/8`, `2001:db8::/32` |`8.8.8.8` |No |With an IPv6 rule value, `not equals` never matches.
 |includes substring |`127.0.0.0/8` |`localhost` |No |Host names are not looked up.
 |includes substring |`10.0.0.0/8` |`010.0.0.1` |No |A part with a leading zero is read as octal, so this is `8.0.0.1`.
 |===
@@ -364,13 +393,22 @@ get past them, so keep patterns simple.
 Most patterns are unaffected: `^[a-z0-9.]+@example\.com$`, `(red|green|blue)` and `^(abc)+$` are all fine. A
 repeated group is fine when something that must be there separates the repetitions, and what is repeated inside it
 can't match that: `^\w+(\.\w+)*@example\.com$` and `^[a-z]+(-[a-z]+)*$` are accepted, because `\w` and `[a-z]` can't
-match the `.` or `-` that starts each repetition. Possessive repetitions (`[a-z]++`) and atomic groups (`(?>...)`) are
-accepted too, but not every SDK's regular expression engine supports them. If a pattern is refused, rewrite it so each
-part of the text can only be matched one way, for example `a+` instead of `(a+)+`. A rule saved before this check keeps working, and its feature can still be updated, until the pattern is
-changed.
+match the `.` or `-` that starts each repetition. If a pattern is refused,
+rewrite it so each part of the text can only be matched one way, for example `a+` instead of `(a+)+`. A rule saved
+before this check keeps working, and its feature can still be updated, until the pattern is changed.
 
 Where Edge evaluates features for a client (server-evaluated API keys), it runs these expressions itself, so a slow
 pattern saved before this check can slow Edge down too: change any such pattern.
+
+Some patterns can be saved but don't work in the SDKs, because they mean something else, or nothing, in a JavaScript
+regular expression. Edge runs patterns as Java regular expressions, so the same rule can give a different result with
+a server evaluated API key. Avoid:
+
+- possessive repetitions (`[a-z]++`), atomic groups (`(?>...)`) and flags inside the pattern (`(?i)`): they aren't
+  valid, so the rule never matches. To ignore case, list both cases, as in `[Aa]dmin`;
+- `\p{L}` and other Unicode classes: without flags, `\p` is just the letter `p`. List the characters you need
+  instead;
+- `&&` inside square brackets, which is two ampersands and not an intersection.
 
 == Percentage split rule
 
