@@ -4,6 +4,7 @@ import io.ebean.DB
 import groovy.transform.CompileStatic
 import io.featurehub.db.api.McpAccessGroup
 import io.featurehub.db.api.McpClientInfo
+import io.featurehub.db.api.McpCodeRedemption
 import io.featurehub.db.api.McpEndReason
 import io.featurehub.db.api.McpRefreshResult
 import io.featurehub.db.api.McpScopes
@@ -464,6 +465,33 @@ class McpSessionSpec extends Base2Spec {
       def again = signedIn(ling)
     then: "that page can approve"
       authorisation.approve(again.id, ling.id, again.consent, McpScopes.READ) != null
+  }
+
+  def "a code being exchanged as its person's password is reset, or they are archived, gets no session that lasts"() {
+    given: "Ling and Orm have each approved an assistant, and it has just used its code"
+      def authorisation = new McpAuthorisationSqlApi()
+      def exchanging = { DbPerson who ->
+        def client = new McpClientInfo('https://claude.ai/oauth/mcp-client', 'Claude', 'claude.ai', 'claude.ai', true)
+        def request = authorisation.createPending(new NewMcpPendingRequest(org.id, client,
+          'https://claude.ai/api/mcp/auth_callback', 'always-wonder', McpScopes.FULL, null, null))
+        authorisation.authenticated(request.id, who.id, 'local', Instant.now())
+        def code = authorisation.approve(request.id, who.id, authorisation.newConsentToken(request.id), McpScopes.READ)
+        assert authorisation.redeem(code) instanceof McpCodeRedemption.Redeemed
+        return code
+      }
+      def ling = person('Ling')
+      def orm = person('Orm')
+      def lings = exchanging(ling)
+      def orms = exchanging(orm)
+      commit()
+    when: "before the exchange has made its session"
+      def auth = new AuthenticationSqlApi(convertUtils)
+      auth.resetPassword(ling.id, 'keep-silent-1', superuser, false)
+      auth.replaceTemporaryPassword(ling.id, 'keep-silent-2')
+      archiveStrategy.archivePerson(orm)
+    then: "the exchange is told to end the session it goes on to make"
+      !authorisation.codeGotSession(lings, UUID.randomUUID())
+      !authorisation.codeGotSession(orms, UUID.randomUUID())
   }
 
   def "a refresh whose old token can't be remembered changes nothing, so the client can refresh again"() {

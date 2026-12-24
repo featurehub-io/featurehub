@@ -235,7 +235,7 @@ class McpAuthorisationSqlApiSpec extends Base2Spec {
       api.waitedOnLogin('nonce-omu', null)
   }
 
-  def "a SAML login a request waited on is known too, and a used login no longer is"() {
+  def "a SAML login a request waited on is known too, and still is once used, but can't be used again"() {
     given:
       def request = pending('chago')
       api.loginStarted(request.id, null, 'ONELOGIN_chago')
@@ -244,7 +244,22 @@ class McpAuthorisationSqlApiSpec extends Base2Spec {
     when: "someone signs in with it"
       api.authenticated(request.id, superPerson.id.id, 'kwong-saml', clock.instant())
     then:
-      !api.waitedOnLogin(null, 'ONELOGIN_chago')
+      api.waitedOnLogin(null, 'ONELOGIN_chago')
+      api.pendingForLogin(null, 'ONELOGIN_chago') == null
+  }
+
+  def "a login that finishes just after it was replaced leaves the one that replaced it known, not an ordinary login"() {
+    given: "the first login has come back and found the request"
+      def request = pending('abu-chicken-kwong')
+      api.loginStarted(request.id, 'nonce-abu', null)
+      assert api.pendingForLogin('nonce-abu', null).id == request.id
+    when: "a second is started before the first is recorded"
+      api.loginStarted(request.id, 'nonce-kwong', null)
+      api.authenticated(request.id, superPerson.id.id, 'oauth2-google', clock.instant())
+    then: "when the second comes back it can't carry the request on, and isn't an ordinary login"
+      api.pendingForLogin('nonce-kwong', null) == null
+      api.waitedOnLogin('nonce-kwong', null)
+      api.waitedOnLogin('nonce-abu', null)
   }
 
   def "a login replaced by another one is still known as one a request waited on, and can't carry it on"() {

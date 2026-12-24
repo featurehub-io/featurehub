@@ -196,8 +196,18 @@ class McpAuthorisationResource @Inject constructor(
     }
 
     val pending = flow.keep(ticketed) ?: return expired()
-    return flow.loggedIn("", pending, person.id!!.id, McpAuthorisationFlow.LOCAL_PROVIDER, clock.instant(),
+    val response = flow.loggedIn("", pending, person.id!!.id, McpAuthorisationFlow.LOCAL_PROVIDER, clock.instant(),
       McpUrls.issuer(McpUrls.base(uriInfo, headers)))
+
+    // a reset finishes the requests someone has signed in for, which this only now is. One since the password was
+    // checked above missed it, so check it again: from here on a reset finds the request
+    val still = authenticationApi.login(email!!.trim(), password!!)
+    if (still == null || still.passwordRequiresReset == true) {
+      flow.api.finish(pending.id)
+      return McpPages.error(403, "Your password has changed",
+        "It was changed while you were signing in. Please start connecting your AI assistant again.")
+    }
+    return response
   }
 
   /** a browser that says where a form came from must say it came from here */
@@ -320,10 +330,12 @@ class McpAuthorisationResource @Inject constructor(
       return oauthError("invalid_grant", e.message ?: "this person may not connect an AI assistant")
     }
     if (!flow.api.codeGotSession(code, tokens.sessionId)) {
-      // the code was used again while this exchange was in progress: neither use keeps what it got
+      // the code was used again while this exchange was in progress (neither use keeps what it got), or its person's
+      // password was reset
       sessions.revoke(tokens.sessionId, grant.personId, null)
-      log.warn("mcp: an authorisation code was used again during its exchange; the session it got is revoked")
-      return oauthError("invalid_grant", "this code has already been used")
+      log.warn("mcp: an authorisation code was used again, or its person's password reset, during its exchange; the " +
+        "session it got is revoked")
+      return oauthError("invalid_grant", "this code can't be used any more")
     }
 
     return json(200, tokenResponse(tokens.accessToken, tokens.refreshToken, tokens.accessExpiresAt, tokens.scope))

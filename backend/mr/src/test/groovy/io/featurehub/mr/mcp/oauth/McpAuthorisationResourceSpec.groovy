@@ -244,6 +244,24 @@ class McpAuthorisationResourceSpec extends Specification {
       response.entity.toString().contains('choose a new password')
   }
 
+  def "a password reset while someone is signing in with the old one refuses them, and finishes the request"() {
+    given: "the old password was right when it was first checked"
+      sessions.policy(org) >> policy()
+      sessions.scopeCeiling(ling, org, _) >> McpScopes.FULL
+      api.pending(requestId) >> pendingRequest()
+      api.authenticated(requestId, ling, 'local', _) >> true
+      api.newConsentToken(requestId) >> 'consent-fwend'
+      authenticationApi.login('ling@kwong.example', 'tofu') >>> [new Person().id(new PersonId().id(ling)), afterwards]
+    when:
+      def response = resource.login(ticket(), 'ling@kwong.example', 'tofu', uri(), browser(bound()))
+    then:
+      1 * api.finish(requestId)
+      response.status == 403
+      !response.entity.toString().contains('consent-fwend')
+    where: "the reset is still pending, or the new password is already chosen"
+      afterwards << [new Person().id(new PersonId().id(UUID.randomUUID())).passwordRequiresReset(true), null]
+  }
+
   def "a ticket already used, or used by someone else at the same moment, can't sign in again"() {
     given:
       authenticationApi.login(*_) >> new Person().id(new PersonId().id(ling))
@@ -467,7 +485,7 @@ class McpAuthorisationResourceSpec extends Specification {
     when:
       def right = resource.login(ticket(), 'ling@kwong.example', 'tofu', uri(), browser(bound()))
     then:
-      1 * authenticationApi.login('ling@kwong.example', 'tofu') >> new Person().id(new PersonId().id(ling))
+      (1.._) * authenticationApi.login('ling@kwong.example', 'tofu') >> new Person().id(new PersonId().id(ling))
       1 * api.authenticated(requestId, ling, 'local', _) >> true
       1 * api.newConsentToken(requestId) >> 'consent-omu'
       right.status == 200

@@ -13,7 +13,6 @@ import io.featurehub.db.model.DbPortfolio
 import io.featurehub.db.model.DbServiceAccount
 import io.featurehub.db.model.query.QDbEnvironment
 import io.featurehub.db.api.McpEndReason
-import io.featurehub.db.model.query.QDbMcpAuthCode
 import io.featurehub.db.model.query.QDbMcpSession
 import io.featurehub.db.model.query.QDbPersonalAccessToken
 import io.featurehub.db.services.ArchiveStrategy.Companion.isoDate
@@ -141,15 +140,13 @@ class DbArchiveStrategy @Inject constructor(private val cacheSource: CacheSource
       .set("whenRevoked", now)
       .update()
 
-    // their AI assistant connections end the same way
+    // an approval page they had open, or a code from one, can't make a new AI assistant connection
+    McpAuthorisationSqlApi.endSignInsOf(person.id, now)
+    // and the connections they have end the same way
     QDbMcpSession().person.id.eq(person.id).whenRevoked.isNull.asUpdate()
       .set("whenRevoked", now)
       .set("revokeReason", McpEndReason.USER_DISABLED.name)
       .update()
-    // an approval page they had open can't approve anything
-    McpAuthorisationSqlApi.finishSignedInAs(person.id, now)
-    // and a code from a login before now can't be exchanged for a new one
-    QDbMcpAuthCode().person.id.eq(person.id).whenRedeemed.isNull.delete()
     // nobody needs telling about an archived person's tokens any more, expired ones included
     NotificationSqlApi.resolveTokenNotificationsOf(person.id, now)
   }
