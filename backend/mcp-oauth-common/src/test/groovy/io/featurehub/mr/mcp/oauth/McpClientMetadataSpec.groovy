@@ -2,6 +2,7 @@ package io.featurehub.mr.mcp.oauth
 
 import io.featurehub.jersey.config.CacheJsonMapper
 import spock.lang.Specification
+import spock.lang.Timeout
 
 import java.time.Duration
 
@@ -220,5 +221,36 @@ class McpClientMetadataSpec extends Specification {
     expect:
       documents.find(CLIENT) == null
       fetches == 0
+  }
+
+  @Timeout(20)
+  def "a site that answers a byte at a time, during the TLS handshake, is given up on once the time is up"() {
+    given: "a site that starts a TLS record and then sends it very slowly, never quiet for long enough to time out"
+      def server = new ServerSocket(0, 1, InetAddress.loopbackAddress)
+      def site = Thread.startDaemon {
+        try {
+          server.accept().withCloseable { socket ->
+            def out = socket.outputStream
+            out.write([0x16, 0x03, 0x03, 0x3f, 0x00] as byte[])
+            for (int i = 0; i < 100; i++) {
+              out.write(2)
+              out.flush()
+              Thread.sleep(100)
+            }
+          }
+        } catch (IOException ignored) {
+          // the fetch closed its end
+        }
+      }
+    when:
+      def started = System.nanoTime()
+      new SocketMetadataTransport(server.localPort).get(new URI('https://kwong-pastry.example/client.json'),
+        InetAddress.loopbackAddress, 1024, Duration.ofSeconds(1))
+    then:
+      thrown(McpClientUnavailable)
+      Duration.ofNanos(System.nanoTime() - started) < Duration.ofSeconds(5)
+    cleanup:
+      server?.close()
+      site?.join(2000)
   }
 }

@@ -52,6 +52,15 @@ open class McpAuthorisationSqlApi : McpAuthorisationApi {
 
     private val random = SecureRandom()
 
+    /**
+     * What someone signed in for before now can't be approved any more: whoever signed in may not have been them (their
+     * password was reset), or may no longer be allowed to. Called before their unused codes are deleted, so an approval
+     * at the same moment is either refused, or has made its code by then.
+     */
+    fun finishSignedInAs(personId: UUID, now: Instant): Int =
+      QDbMcpPendingRequest().personId.eq(personId).whenCompleted.isNull.asUpdate()
+        .set("whenCompleted", now).setNull("consentTokenHash").update()
+
     fun randomSecret(bytes: Int = 32): String {
       val b = ByteArray(bytes)
       random.nextBytes(b)
@@ -94,11 +103,40 @@ open class McpAuthorisationSqlApi : McpAuthorisationApi {
 
   override fun pending(id: UUID): McpPendingRequest? = live(clock.instant()).id.eq(id).findOne()?.let { pendingOf(it) }
 
-  override fun loginStarted(id: UUID, oauthNonce: String?, samlRequestId: String?): Boolean =
-    live(clock.instant()).id.eq(id).asUpdate()
+  @Transactional
+  override fun loginStarted(id: UUID, oauthNonce: String?, samlRequestId: String?): Boolean {
+    val now = clock.instant()
+    val pending = live(now).id.eq(id).forUpdate().findOne() ?: return false
+    if (pending.loginNonce != null || pending.samlRequestId != null) rememberReplaced(pending, now)
+
+    return live(now).id.eq(id).asUpdate()
       .set("loginNonce", oauthNonce)
       .set("samlRequestId", samlRequestId)
       .update() == 1
+  }
+
+  /**
+   * The login [pending] waited on is being replaced, but may still come back. It is kept on a copy of the request that
+   * has already finished, so [waitedOnLogin] knows it and nothing can be done with it. It goes when the request does.
+   */
+  private fun rememberReplaced(pending: DbMcpPendingRequest, now: Instant) {
+    DbMcpPendingRequest().apply {
+      id = UUID.randomUUID()
+      organization = pending.organization
+      clientId = pending.clientId
+      clientName = pending.clientName
+      clientIdentifier = pending.clientIdentifier
+      redirectHost = pending.redirectHost
+      isRedirectVerified = pending.isRedirectVerified
+      redirectUri = pending.redirectUri
+      codeChallenge = pending.codeChallenge
+      scopes = pending.scopes
+      loginNonce = pending.loginNonce
+      samlRequestId = pending.samlRequestId
+      whenExpires = pending.whenExpires
+      whenCompleted = now
+    }.insert()
+  }
 
   override fun pendingForLogin(oauthNonce: String?, samlRequestId: String?): McpPendingRequest? {
     if (oauthNonce == null && samlRequestId == null) return null

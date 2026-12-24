@@ -7,6 +7,7 @@ import io.featurehub.jersey.config.CacheJsonMapper
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -18,7 +19,9 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
@@ -88,46 +91,71 @@ object PublicAddresses {
 }
 
 /** an HTTP/1.0 GET over TLS to the checked address, verifying the certificate against the URL's host */
-class SocketMetadataTransport : McpMetadataTransport {
+class SocketMetadataTransport @JvmOverloads constructor(private val port: Int = 443) : McpMetadataTransport {
+  companion object {
+    /** closes the sockets of fetches that have run out of time */
+    private val closer = ScheduledThreadPoolExecutor(1) { Thread(it, "mcp-metadata-closer").apply { isDaemon = true } }
+      .apply { removeOnCancelPolicy = true }
+  }
+
+  /**
+   * All of it, connecting and the TLS handshake included, takes no longer than [timeout]. The socket's own timeout
+   * only limits each read, so a site sending a byte at a time would hold the fetch for as long as it liked: closing
+   * the socket ends whatever it is waiting on.
+   */
   override fun get(url: URI, address: InetAddress, maxBytes: Int, timeout: Duration): Pair<Int, ByteArray> {
     val deadline = System.nanoTime() + timeout.toNanos()
-    val millis = timeout.toMillis().toInt()
     Socket().use { plain ->
-      plain.connect(InetSocketAddress(address, 443), millis)
-      plain.soTimeout = millis
-      val ssl = SSLContext.getDefault().socketFactory.createSocket(plain, url.host, 443, true) as SSLSocket
-      ssl.use {
-        ssl.sslParameters = ssl.sslParameters.apply {
-          endpointIdentificationAlgorithm = "HTTPS"
-          serverNames = listOf(SNIHostName(url.host))
-        }
-        ssl.startHandshake()
-        val path = (url.rawPath.ifEmpty { "/" }) + (url.rawQuery?.let { "?$it" } ?: "")
-        // HTTP/1.0: the body is whatever comes before the connection closes, never chunked
-        ssl.outputStream.write(("GET $path HTTP/1.0\r\nHost: ${url.host}\r\nAccept: application/json\r\n" +
-          "User-Agent: FeatureHub\r\nConnection: close\r\n\r\n").toByteArray(StandardCharsets.US_ASCII))
-        ssl.outputStream.flush()
-
-        val limit = maxBytes + 16 * 1024
-        val out = ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        val input = ssl.inputStream
-        while (true) {
-          if (System.nanoTime() > deadline) throw McpClientUnavailable("the client's metadata took too long")
-          val read = input.read(buffer)
-          if (read < 0) break
-          out.write(buffer, 0, read)
-          if (out.size() > limit) throw IllegalStateException("the client's metadata document is too large")
-        }
-        val all = out.toByteArray()
-        val split = indexOf(all, "\r\n\r\n".toByteArray())
-        if (split < 0) throw IllegalStateException("not an HTTP response")
-        val statusLine = String(all, 0, all.indexOf('\r'.code.toByte()), StandardCharsets.ISO_8859_1)
-        val status = statusLine.split(' ').getOrNull(1)?.toIntOrNull() ?: throw IllegalStateException("no status")
-        val body = all.copyOfRange(split + 4, all.size)
-        if (body.size > maxBytes) throw IllegalStateException("the client's metadata document is too large")
-        return status to body
+      val close = closer.schedule({ plain.close() }, timeout.toNanos(), TimeUnit.NANOSECONDS)
+      try {
+        return fetch(plain, url, address, maxBytes, timeout, deadline)
+      } catch (e: IOException) {
+        // whatever closing the socket looked like to what was using it
+        if (System.nanoTime() >= deadline) throw McpClientUnavailable("the client's metadata took too long")
+        throw e
+      } finally {
+        close.cancel(false)
       }
+    }
+  }
+
+  private fun fetch(plain: Socket, url: URI, address: InetAddress, maxBytes: Int, timeout: Duration,
+                    deadline: Long): Pair<Int, ByteArray> {
+    val millis = timeout.toMillis().toInt()
+    plain.connect(InetSocketAddress(address, port), millis)
+    plain.soTimeout = millis
+    val ssl = SSLContext.getDefault().socketFactory.createSocket(plain, url.host, port, true) as SSLSocket
+    ssl.use {
+      ssl.sslParameters = ssl.sslParameters.apply {
+        endpointIdentificationAlgorithm = "HTTPS"
+        serverNames = listOf(SNIHostName(url.host))
+      }
+      ssl.startHandshake()
+      val path = (url.rawPath.ifEmpty { "/" }) + (url.rawQuery?.let { "?$it" } ?: "")
+      // HTTP/1.0: the body is whatever comes before the connection closes, never chunked
+      ssl.outputStream.write(("GET $path HTTP/1.0\r\nHost: ${url.host}\r\nAccept: application/json\r\n" +
+        "User-Agent: FeatureHub\r\nConnection: close\r\n\r\n").toByteArray(StandardCharsets.US_ASCII))
+      ssl.outputStream.flush()
+
+      val limit = maxBytes + 16 * 1024
+      val out = ByteArrayOutputStream()
+      val buffer = ByteArray(8192)
+      val input = ssl.inputStream
+      while (true) {
+        if (System.nanoTime() > deadline) throw McpClientUnavailable("the client's metadata took too long")
+        val read = input.read(buffer)
+        if (read < 0) break
+        out.write(buffer, 0, read)
+        if (out.size() > limit) throw IllegalStateException("the client's metadata document is too large")
+      }
+      val all = out.toByteArray()
+      val split = indexOf(all, "\r\n\r\n".toByteArray())
+      if (split < 0) throw IllegalStateException("not an HTTP response")
+      val statusLine = String(all, 0, all.indexOf('\r'.code.toByte()), StandardCharsets.ISO_8859_1)
+      val status = statusLine.split(' ').getOrNull(1)?.toIntOrNull() ?: throw IllegalStateException("no status")
+      val body = all.copyOfRange(split + 4, all.size)
+      if (body.size > maxBytes) throw IllegalStateException("the client's metadata document is too large")
+      return status to body
     }
   }
 

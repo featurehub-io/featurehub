@@ -60,8 +60,9 @@ Taking someone out of a group, removing a group, or lowering what it gives takes
 call.
 
 These settings can also be changed with the Management Repository API, using a superuser's bearer token (such as a
-personal access token): `GET /mr-api/system-api?filters=mcp.` and `POST /mr-api/system-api` for the settings, and
-`GET` and `PUT /mr-api/mcp/access-groups` for the groups.
+personal access token): `GET /mr-api/system-api?filters=mcp.` and `POST /mr-api/system-api`. The groups can be read with
+`GET /mr-api/mcp/access-groups`, but only changed (`PUT`) with the token of your own sign-in: a personal access token is
+refused.
 
 == Connecting an assistant
 
