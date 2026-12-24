@@ -21,6 +21,7 @@ class SystemConfigFeature : Feature {
 
         bind(SiteConfig::class.java).to(KnownSystemConfigSource::class.java).`in`(Singleton::class.java)
         bind(PersonalAccessTokenConfig::class.java).to(KnownSystemConfigSource::class.java).`in`(Singleton::class.java)
+        bind(ScimConfig::class.java).to(KnownSystemConfigSource::class.java).`in`(Singleton::class.java)
         bind(McpConfig::class.java).to(KnownSystemConfigSource::class.java).`in`(Singleton::class.java)
 
         bind(SystemConfigSqlApi::class.java).to(SystemConfigApi::class.java).`in`(Singleton::class.java)

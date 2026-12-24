@@ -28,6 +28,8 @@ interface GroupApi {
   class CannotSetGroupManagerRoleOnAclGroup : RuntimeException()
   // cannot combine a group manager role with other portfolio roles
   class CannotCombineGroupManagerRole : RuntimeException()
+  // a directory group is mapped to the group, and scim.mapping.allow-portfolio-admin is off
+  class GroupManagerRoleNeedsScimSwitch : RuntimeException()
   class DuplicateGroupException : Exception()
   class NoValidUsersToAddToGroup : RuntimeException()
 

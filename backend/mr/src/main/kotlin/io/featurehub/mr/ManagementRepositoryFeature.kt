@@ -2,6 +2,11 @@ package io.featurehub.mr
 
 import io.featurehub.app.db.utils.CommonDbFeature
 import io.featurehub.db.services.PersonalAccessTokenFeature
+import io.featurehub.mr.api.ScimServiceDelegate
+import io.featurehub.mr.api.ScimServiceDelegator
+import io.featurehub.mr.scim.ScimAdminResource
+import io.featurehub.mr.scim.ScimGroupResource
+import io.featurehub.mr.scim.ScimResource
 import io.featurehub.db.utils.ApiToSqlApiBinder
 import io.featurehub.db.utils.ComplexUpdateMigrations
 import io.featurehub.encryption.WebhookEncryptionFeature
@@ -62,6 +67,9 @@ class ManagementRepositoryFeature : Feature {
       FeatureGroupServiceDelegator::class.java,
       FeatureFilterServiceDelegator::class.java,
       PersonalAccessTokenServiceDelegator::class.java,
+      ScimServiceDelegator::class.java,
+      ScimResource::class.java,
+      ScimGroupResource::class.java,
       McpSessionServiceDelegator::class.java,
       McpResource::class.java,
       McpDiscoveryResource::class.java,
@@ -119,6 +127,7 @@ class ManagementRepositoryFeature : Feature {
         bind(PersonalAccessTokenResource::class.java).to(PersonalAccessTokenServiceDelegate::class.java).`in`(
           Singleton::class.java
         )
+        bind(ScimAdminResource::class.java).to(ScimServiceDelegate::class.java).`in`(Singleton::class.java)
         bind(McpSessionResource::class.java).to(McpSessionServiceDelegate::class.java).`in`(Singleton::class.java)
         bind(FeatureHubMcpTools::class.java).to(FeatureHubMcpTools::class.java).`in`(Singleton::class.java)
         bind(NotificationResource::class.java).to(NotificationServiceDelegate::class.java).`in`(Singleton::class.java)

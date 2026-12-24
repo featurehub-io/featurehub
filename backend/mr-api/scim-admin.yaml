@@ -1,0 +1,382 @@
+openapi: 3.0.1
+info:
+  title: ManagementResourceApi
+  description: "SCIM provisioning: the settings page's view of it, and the tokens an identity provider uses."
+paths:
+  /mr-api/scim/config:
+    get:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - ScimService
+      description: "Whether SCIM is on, the address to give an identity provider, the seat cap and how many seats are in
+        use, and the SCIM tokens. Superusers only. Turning SCIM on and off, and the seat cap, are System Config settings
+        (scim.enabled, scim.seat-cap)."
+      operationId: getScimConfig
+      responses:
+        200:
+          description: "The SCIM configuration"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScimConfig"
+        401:
+          description: "no permission"
+        403:
+          description: "not a superuser"
+  /mr-api/scim/tokens:
+    post:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - ScimService
+      description: "Create a SCIM token for an identity provider. The value is returned once and never again. At most two
+        can be active, so a token can be replaced without an outage. Superusers only, from an interactive session: no
+        token may create a token."
+      operationId: createScimToken
+      x-java-annotations: "@io.featurehub.mr.api.SessionOnly"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateScimToken"
+      responses:
+        201:
+          description: "The new token, with its value"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedScimToken"
+        400:
+          description: "The name or expiry is invalid"
+        401:
+          description: "no permission"
+        403:
+          description: "not a superuser, or using a token"
+        409:
+          description: "Two tokens are already active: revoke one first"
+  /mr-api/scim/tokens/{tokenId}:
+    parameters:
+      - name: tokenId
+        in: path
+        required: true
+        description: "The id of the token"
+        schema:
+          type: string
+          format: uuid
+    delete:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - ScimService
+      description: "Revoke a SCIM token: the identity provider using it is refused from its next call. Superusers only,
+        from an interactive session."
+      operationId: revokeScimToken
+      x-java-annotations: "@io.featurehub.mr.api.SessionOnly"
+      responses:
+        204:
+          description: "Revoked"
+        401:
+          description: "no permission"
+        403:
+          description: "not a superuser, or using a token"
+        404:
+          description: "No such active token"
+  /mr-api/scim/directory-groups:
+    get:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - ScimService
+      description: "The groups the identity provider has pushed through SCIM, with how many members each has and the
+        FeatureHub groups it is mapped to. Superusers only."
+      operationId: listDirectoryGroups
+      parameters:
+        - name: filter
+          in: query
+          required: false
+          description: "Only groups whose name contains this, ignoring case"
+          schema:
+            type: string
+        - name: max
+          in: query
+          required: false
+          description: "The most groups to return, 1 to 100 (default 20)"
+          schema:
+            type: integer
+        - name: page
+          in: query
+          required: false
+          description: "The page, from 0"
+          schema:
+            type: integer
+      responses:
+        200:
+          description: "A page of directory groups"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectoryGroups"
+        401:
+          description: "no permission"
+        403:
+          description: "not a superuser"
+  /mr-api/scim/directory-groups/{directoryGroupId}/mappings:
+    parameters:
+      - name: directoryGroupId
+        in: path
+        required: true
+        description: "The id of the directory group"
+        schema:
+          type: string
+          format: uuid
+    put:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - ScimService
+      description: "Set the FeatureHub groups a directory group is mapped to, replacing its mappings. Its members join
+        the groups it is newly mapped to straight away, and leave the ones it no longer is (unless an admin added them,
+        or another directory group puts them there). Mapping to the superuser group needs
+        scim.mapping.allow-superuser, and to a portfolio's admin group or a group member manager group
+        scim.mapping.allow-portfolio-admin. Superusers only."
+      operationId: setDirectoryGroupMappings
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"full\")"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DirectoryGroupMappings"
+      responses:
+        200:
+          description: "The directory group with its new mappings"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectoryGroup"
+        400:
+          description: "A group doesn't exist (or is archived)"
+        401:
+          description: "no permission"
+        403:
+          description: "not a superuser, or a group needs a switch that is off"
+        404:
+          description: "No such directory group"
+  /mr-api/scim/directory-groups/{directoryGroupId}/mappings/{groupId}:
+    parameters:
+      - name: directoryGroupId
+        in: path
+        required: true
+        description: "The id of the directory group"
+        schema:
+          type: string
+          format: uuid
+      - name: groupId
+        in: path
+        required: true
+        description: "The id of the FeatureHub group"
+        schema:
+          type: string
+          format: uuid
+    delete:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - ScimService
+      description: "Remove one mapping: the directory group's members leave the group, unless an admin added them or
+        another directory group puts them there. Superusers only."
+      operationId: removeDirectoryGroupMapping
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"full\")"
+      responses:
+        204:
+          description: "Removed"
+        401:
+          description: "no permission"
+        403:
+          description: "not a superuser"
+        404:
+          description: "No such mapping"
+components:
+  schemas:
+    ScimConfig:
+      type: object
+      required:
+        - enabled
+        - baseUrl
+        - activeSeats
+        - tokens
+        - allowSuperuserMapping
+        - allowPortfolioAdminMapping
+        - allowSuperuserEmailChange
+      properties:
+        allowSuperuserMapping:
+          description: "scim.mapping.allow-superuser: whether a directory group may be mapped to the superuser group"
+          type: boolean
+        allowPortfolioAdminMapping:
+          description: "scim.mapping.allow-portfolio-admin: whether a directory group may be mapped to a portfolio's
+            admin group"
+          type: boolean
+        enabled:
+          description: "Whether the SCIM endpoints answer (scim.enabled). While off, every SCIM call gets 404."
+          type: boolean
+        baseUrl:
+          description: "The SCIM address to give the identity provider, from the site URL in System Config"
+          type: string
+        baseUrlWarning:
+          description: "Set when the identity provider probably can't reach baseUrl, because the site URL is still a local
+            address or isn't https. Absent when there is nothing to warn about."
+          type: string
+          nullable: true
+        seatCap:
+          description: "The most active people and admin service accounts SCIM may bring the organisation to
+            (scim.seat-cap). Absent when there is no cap."
+          type: integer
+          nullable: true
+        activeSeats:
+          description: "How many active people and admin service accounts there are now, as the seat cap counts them"
+          type: integer
+        allowSuperuserEmailChange:
+          description: "Whether SCIM may change a superuser's email address (scim.allow-superuser-email-change). While
+            off, SCIM's change to it is refused."
+          type: boolean
+        tokens:
+          description: "The active SCIM tokens, oldest first"
+          type: array
+          items:
+            $ref: "#/components/schemas/ScimToken"
+    ScimToken:
+      type: object
+      required:
+        - id
+        - name
+        - hint
+        - whenCreated
+        - whenExpires
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        hint:
+          description: "The token's prefix and last characters, to tell tokens apart. Never the token itself."
+          type: string
+        whenCreated:
+          type: string
+          format: date-time
+        whenExpires:
+          type: string
+          format: date-time
+        whenLastUsed:
+          description: "When the identity provider last used it, to about a minute. Absent if never used."
+          type: string
+          format: date-time
+          nullable: true
+    CreateScimToken:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        expiresAt:
+          description: "When the token expires. Defaults to a year from now, and may be at most a year from now."
+          type: string
+          format: date-time
+          nullable: true
+    CreatedScimToken:
+      type: object
+      required:
+        - id
+        - name
+        - hint
+        - whenCreated
+        - whenExpires
+        - token
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        hint:
+          type: string
+        whenCreated:
+          type: string
+          format: date-time
+        whenExpires:
+          type: string
+          format: date-time
+        token:
+          description: "The token itself. It is shown only now, so it must be copied into the identity provider."
+          type: string
+    DirectoryGroups:
+      type: object
+      required:
+        - total
+        - groups
+      properties:
+        total:
+          description: "How many directory groups match, on every page"
+          type: integer
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/DirectoryGroup"
+    DirectoryGroup:
+      type: object
+      required:
+        - id
+        - displayName
+        - memberCount
+        - mappedGroups
+      properties:
+        id:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+        externalId:
+          description: "The identity provider's id for the group, if it sent one"
+          type: string
+          nullable: true
+        memberCount:
+          type: integer
+        mappedGroups:
+          type: array
+          items:
+            $ref: "#/components/schemas/MappedGroup"
+    MappedGroup:
+      type: object
+      required:
+        - groupId
+        - groupName
+      properties:
+        groupId:
+          type: string
+          format: uuid
+        groupName:
+          type: string
+        portfolioId:
+          description: "Absent for the superuser group"
+          type: string
+          format: uuid
+          nullable: true
+        portfolioName:
+          type: string
+          nullable: true
+    DirectoryGroupMappings:
+      type: object
+      required:
+        - groupIds
+      properties:
+        groupIds:
+          description: "The FeatureHub groups the directory group is to be mapped to; an empty list removes them all"
+          type: array
+          items:
+            type: string
+            format: uuid
