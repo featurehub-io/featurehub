@@ -72,4 +72,32 @@ class FeatureHistorySpec extends Base3Spec {
       result4.max == 0
       result4.items.size() == 0
   }
+
+  def "across environments, newest first means by when it changed, not by each value's version"() {
+    given: "a feature changed often in one environment, then once in another"
+      def env2 = environmentSqlApi.create(new CreateEnvironment().description('isaan').name(RandomStringUtils.randomAlphabetic(10)), app1.id, superPerson)
+      def feature = applicationSqlApi.createApplicationLevelFeature(app1.id, new CreateFeature()
+        .name(RandomStringUtils.randomAlphabetic(10)).key('kwong_' + RandomStringUtils.randomAlphabetic(8)).valueType(FeatureValueType.BOOLEAN),
+        superPerson, Opts.empty())
+      def perms = new PersonFeaturePermission(superPerson, [RoleType.CHANGE_VALUE, RoleType.UNLOCK] as Set<RoleType>)
+      [true, false, true].each { value ->
+        def fv = featureSqlApi.getFeatureValueForEnvironment(env1.id, feature.key, Opts.empty())
+        featureSqlApi.updateFeatureValueForEnvironment(env1.id, feature.key, fv.value(value).locked(false), perms)
+        Thread.sleep(5)
+      }
+      def other = featureSqlApi.getFeatureValueForEnvironment(env2.id, feature.key, Opts.empty())
+      featureSqlApi.updateFeatureValueForEnvironment(env2.id, feature.key, other.value(true).locked(false), perms)
+      def historyApi = new FeatureHistorySqlApi()
+    when: "the newest change in any environment is asked for"
+      def newest = historyApi.listHistory(app1.id, [], [], [feature.key], [], 1, null, true)
+    then: "it is the one in the other environment, although its version (2) is lower than the first's (4)"
+      newest.items.size() == 1
+      newest.items[0].envId == env2.id
+      newest.items[0].history*.version == [2L]
+    when: "asked for oldest first, across both"
+      def oldest = historyApi.listHistory(app1.id, [env1.id, env2.id], [], [feature.key], [], 100, null, false)
+    then: "each environment's changes are still in version order"
+      oldest.items.find { it.envId == env1.id }.history*.version == [1L, 2L, 3L, 4L]
+      oldest.items.find { it.envId == env2.id }.history*.version == [1L, 2L]
+  }
 }
