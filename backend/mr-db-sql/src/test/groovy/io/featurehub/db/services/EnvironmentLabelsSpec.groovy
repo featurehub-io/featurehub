@@ -27,6 +27,12 @@ import io.featurehub.mr.model.FeatureValueType
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.UpdateEnvironment
 import io.featurehub.mr.model.UpdateEnvironmentLabel
+import io.featurehub.db.api.PersonFeaturePermission
+import io.featurehub.db.publish.CacheSourceFeatureGroupApi
+import io.featurehub.db.services.strategies.RolloutStrategyValidationUtils
+import io.featurehub.mr.model.ApplicationRoleType
+import io.featurehub.mr.model.FeatureValue
+import io.featurehub.mr.model.RoleType
 import org.apache.commons.lang3.RandomStringUtils
 import org.glassfish.hk2.api.ServiceLocator
 
@@ -416,6 +422,23 @@ class EnvironmentLabelsSpec extends Base2Spec {
       createFeature(key, FeatureValueType.STRING, orm)
     then:
       with(value(envId, key)) { locked && retired && whoUpdated.id == orm.id.id }
+  }
+
+  def "a first value sent with no version replaces one that is still as its environment's labels made it"() {
+    given: "a string starts locked and retired where the label says so"
+      def envId = environment("kohn kaen " + ranName(), [label("locked and retired " + ranName(), true, true)])
+      def key = key("FWEND")
+      createFeature(key, FeatureValueType.STRING)
+      commit()
+      def features = new FeatureSqlApi(convertUtils, new RolloutStrategyValidationUtils(), Mock(CacheSourceFeatureGroupApi),
+        new UpdateFeatureApiImpl(convertUtils, Mock(CacheSource), featureMessagingPublisher))
+      def everything = new PersonFeaturePermission.Builder().person(superPerson)
+        .roles(RoleType.values().toList().toSet()).appRoles(ApplicationRoleType.values().toList().toSet()).build()
+    when: "a client sends a first value with no version, as it would to make the value"
+      features.createFeatureValueForEnvironment(envId, key,
+        new FeatureValue().key(key).locked(false).retired(false).valueString("abu chicken"), everything)
+    then: "it is taken as a change to the value the feature started with"
+      with(value(envId, key)) { defaultValue == "abu chicken" && !locked && !retired }
   }
 
   def "a new environment's values for the features already there start as its labels say"() {

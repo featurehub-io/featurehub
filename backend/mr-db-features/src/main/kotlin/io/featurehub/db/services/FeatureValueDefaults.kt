@@ -22,8 +22,8 @@ object FeatureValueDefaults {
     val boolean = feature.valueType == FeatureValueType.BOOLEAN
     val labels = environment.labels
 
-    val locked = stricter(labels.mapNotNull(DbEnvironmentLabel::getLockDefault)) ?: boolean
-    val retired = stricter(labels.mapNotNull(DbEnvironmentLabel::getRetireDefault)) ?: false
+    val locked = startsLocked(boolean, labels)
+    val retired = startsRetired(labels)
 
     return DbFeatureValue(whoCreated, locked, feature, environment, if (boolean) false.toString() else null).also {
       it.retired = retired
@@ -31,17 +31,25 @@ object FeatureValueDefaults {
   }
 
   /**
-   * Whether [value] is still as a value starts: as [newValue] makes it, or, for one the after-migration backfill made,
-   * with no value and unlocked. No strategies and not retired either way.
+   * Whether [value] is still as a value starts: as [newValue] makes it for its environment's labels today, or, for one
+   * the after-migration backfill made, with no value, unlocked and not retired. No strategies either way.
    */
   fun isAsItStarted(value: DbFeatureValue): Boolean {
-    val unset = value.defaultValue == null && !value.isLocked
-    val started = if (value.feature.valueType == FeatureValueType.BOOLEAN)
-      unset || (value.defaultValue == false.toString() && value.isLocked) else unset
+    val boolean = value.feature.valueType == FeatureValueType.BOOLEAN
+    val labels = value.environment.labels
+    val asMade = value.defaultValue == (if (boolean) false.toString() else null) &&
+      value.isLocked == startsLocked(boolean, labels) && value.retired == startsRetired(labels)
+    val backfilled = value.defaultValue == null && !value.isLocked && !value.retired
 
-    return started && !value.retired && value.rolloutStrategies.isEmpty() && value.sharedRolloutStrategies.isEmpty() &&
+    return (asMade || backfilled) && value.rolloutStrategies.isEmpty() && value.sharedRolloutStrategies.isEmpty() &&
       value.sharedPortfolioRolloutStrategies.isEmpty()
   }
+
+  private fun startsLocked(boolean: Boolean, labels: Collection<DbEnvironmentLabel>): Boolean =
+    stricter(labels.mapNotNull(DbEnvironmentLabel::getLockDefault)) ?: boolean
+
+  private fun startsRetired(labels: Collection<DbEnvironmentLabel>): Boolean =
+    stricter(labels.mapNotNull(DbEnvironmentLabel::getRetireDefault)) ?: false
 
   /** true if any says true, false if they all say false, null if none says */
   private fun stricter(settings: List<Boolean>): Boolean? =
