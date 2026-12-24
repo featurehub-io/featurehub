@@ -227,18 +227,16 @@ open class ScimUserSqlApi @Inject constructor(
   }
 
   /**
-   * The organisation's row is locked first if the seat cap may be counted, then the person's: the order SCIM's
-   * directory group changes use. (Someone deactivated in the moment between the look and the lock is activated with the
-   * organisation's row locked after theirs, as before.) Its checks throw before anything is written, so there is
-   * nothing to roll back, and a surrounding transaction carries on.
+   * The organisation's row is locked first when the change leaves someone active, then the person's: the order SCIM's
+   * directory group changes use. Its checks throw before anything is written, so there is nothing to roll back, and a
+   * surrounding transaction carries on.
    */
   @Transactional(noRollbackFor = [ScimUserApi.ConflictException::class, ScimUserApi.SeatCapException::class,
     ScimUserApi.VersionMismatchException::class, ScimUserApi.NotAllowedException::class])
   protected open fun replaceLocked(id: UUID, change: ScimPersonChange, expectedVersion: Long?): ScimPerson? {
-    // only a change that activates someone counts the seat cap: whether they are inactive is looked at without a lock,
-    // so a change that keeps someone active (most of them) doesn't wait for the organisation
-    lockOrganisationBeforePerson(change.active &&
-      scimPeople().select(QDbPerson.Alias.id).id.eq(id).whenArchived.isNotNull.exists())
+    // any change that leaves someone active may activate them: whether they are inactive can only be known once their
+    // row is locked, and by then it is too late to take the organisation's first
+    lockOrganisationBeforePerson(change.active)
     val person = scimPeople().id.eq(id).forUpdate().findOne() ?: return null
     if (expectedVersion != null && expectedVersion != person.version) {
       throw ScimUserApi.VersionMismatchException()
@@ -347,12 +345,14 @@ open class ScimUserSqlApi @Inject constructor(
   }
 
   /**
-   * A change that may make someone active, while there is a seat cap, locks the organisation's row before the person's,
-   * as [checkSeatCap] will need it: a directory group change holds the organisation's row while it locks the people it
-   * changes, so taking the two the other way round could deadlock with it.
+   * A change that may make someone active locks the organisation's row before the person's, as [checkSeatCap] may need
+   * it: a directory group change holds the organisation's row while it locks the people it changes, so taking the two
+   * the other way round could deadlock with it. It is taken whether or not there is a seat cap, as a cap saved between a
+   * look at it and the person's lock would otherwise have the two taken the other way round. So an organisation's SCIM
+   * changes to active people take turns, each for as long as its own transaction.
    */
   private fun lockOrganisationBeforePerson(mayActivate: Boolean) {
-    if (mayActivate && scimTokens.seatCap() != null) {
+    if (mayActivate) {
       QDbOrganization().select(QDbOrganization.Alias.id).id.eq(conversions.organizationId()).forUpdate().findOne()
     }
   }
