@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.fasterxml.jackson.module.kotlin.KotlinModule
+import io.ebean.annotation.Transactional
 import io.featurehub.db.api.SystemConfigApi
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbSystemConfig
@@ -100,7 +101,26 @@ class SystemConfigSqlApi @Inject constructor(
   }
 
   override fun updateConfigs(configs: List<UpdatedSystemConfig>, whoUpdated: UUID?, allowInternal: Boolean): List<SystemConfig> {
+    val updatedConfigs = checkAndSave(configs, whoUpdated, allowInternal)
 
+    // after the save is committed, so a source that caches a value (such as the personal access token switch) can let
+    // it go, and isn't read again from before the change
+    if (updatedConfigs.isNotEmpty()) {
+      configProvider.forEach { it.configUpdateCheck(updatedConfigs, conversions.organizationId()) }
+    }
+
+    return updatedConfigs.values.map { it.updated }
+  }
+
+  /**
+   * The checks and the save in one transaction, so a lock a source's check takes (such as SCIM's, while a mapping
+   * switch goes off) is held until the change is committed. A refused check throws before anything is written, so
+   * there is nothing to roll back, and a surrounding transaction carries on.
+   */
+  @Transactional(noRollbackFor = [SystemConfigApi.UpdateSystemConfigFailedException::class])
+  private fun checkAndSave(
+    configs: List<UpdatedSystemConfig>, whoUpdated: UUID?, allowInternal: Boolean
+  ): Map<String, SystemConfigChange> {
     // check for invalid entries
     configProvider.forEach { provider ->
       provider.presaveUpdateCheck(configs, conversions.organizationId())?.let { failure ->
@@ -127,12 +147,7 @@ class SystemConfigSqlApi @Inject constructor(
       }
     }
 
-    // after the save, so a source that caches a value (such as the personal access token switch) can let it go
-    if (updatedConfigs.isNotEmpty()) {
-      configProvider.forEach { it.configUpdateCheck(updatedConfigs, conversions.organizationId()) }
-    }
-
-    return updatedConfigs.values.map { it.updated }
+    return updatedConfigs
   }
 
   /**

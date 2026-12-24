@@ -499,7 +499,7 @@ open class PersonSqlApi @Inject constructor(
     if (groupChangeCollection != null) {
       if (groupChangeCollection.groupsToRemove.isNotEmpty()) {
         // the lock a SCIM recompute of them takes, before any of their memberships
-        ScimMembership.lockForHandRemoval(listOf(p.id), convertUtils.organizationId())
+        ScimMembership.lockForHandChange(listOf(p.id), convertUtils.organizationId())
         QDbGroupMember().person.id.eq(p.id).group.id.`in`(groupChangeCollection.groupsToRemove).delete()
         // a directory group may still put them in some of these through SCIM: removing by hand clears only that part
         ScimMembership.reapply(listOf(p.id), convertUtils.organizationId(), internalGroupSqlApi)

@@ -53,12 +53,13 @@ object ScimMembership {
   fun organisationOf(group: DbGroup): UUID? = group.owningOrganization?.id ?: group.owningPortfolio?.organization?.id
 
   /**
-   * Before an admin removes people from [organisationId]'s groups by hand: locks those of them a directory group puts
-   * anywhere, in id order, as [recompute] does. A recompute holds a person's lock while it changes their memberships,
-   * so taking it here before deleting any of them keeps the two from each waiting on what the other holds.
+   * Before an admin adds people to, or removes them from, [organisationId]'s groups by hand: locks those of them a
+   * directory group puts anywhere, in id order, as [recompute] does. A recompute holds a person's lock while it changes
+   * their memberships, so taking it here before reading or changing any of them means the two take turns: a recompute
+   * can't delete a membership an admin has just made manual, and neither waits on what the other holds.
    */
   @JvmStatic
-  fun lockForHandRemoval(personIds: Collection<UUID>, organisationId: UUID?) {
+  fun lockForHandChange(personIds: Collection<UUID>, organisationId: UUID?) {
     if (personIds.isEmpty() || organisationId == null) return
     QDbDirectoryGroupMember().select(QDbDirectoryGroupMember.Alias.person.id)
       .person.id.`in`(personIds.toSet())

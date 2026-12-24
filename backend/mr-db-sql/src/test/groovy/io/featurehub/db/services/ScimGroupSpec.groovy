@@ -536,6 +536,142 @@ class ScimGroupSpec extends Base2Spec {
       managers(bakers.id)
   }
 
+  // ---- changes made at the same time take turns: each test makes one change in this transaction, holding its locks,
+  // starts the other in a thread of its own, then commits. The other has to wait for this one, and then sees it
+
+  /** runs [change] in another thread while this transaction is open, then commits this one: whether it had to wait */
+  Map raceWith(Closure change) {
+    def result = [:]
+    def other = Thread.start {
+      try {
+        result.value = change()
+      } catch (Throwable t) {
+        result.error = t
+      }
+    }
+    other.join(300)
+    result.waited = other.isAlive()
+    db.currentTransaction()?.commitAndContinue()
+    other.join(10000)
+    assert !other.isAlive()
+    return result
+  }
+
+  SystemConfigSqlApi configApi() {
+    def scimConfig = new ScimConfig(Mock(org.glassfish.hk2.api.IterableProvider) { iterator() >> { [].iterator() } })
+    def provider = Mock(org.glassfish.hk2.api.IterableProvider) { iterator() >> { [scimConfig].iterator() } }
+    return new SystemConfigSqlApi(convertUtils, provider, encryptionService)
+  }
+
+  @CompileStatic
+  static boolean hasMapping(UUID directoryGroupId) {
+    return new QDbScimGroupMapping().directoryGroup.id.eq(directoryGroupId).exists()
+  }
+
+  @CompileStatic
+  static int directoryGroupsOf(UUID personId) {
+    return new QDbDirectoryGroupMember().person.id.eq(personId).findCount()
+  }
+
+  /** mappings other tests committed would be counted when a switch goes off, so these tests start without any */
+  @CompileStatic
+  static void dropCommittedMappings(UUID orgId) {
+    new QDbScimGroupMapping().organization.id.eq(orgId).delete()
+  }
+
+  @CompileStatic
+  static long switchVersion(UUID orgId, String key) {
+    return new QDbSystemConfig().id.orgId.eq(orgId).id.key.eq(key)
+      .setPersistenceContextScope(io.ebean.PersistenceContextScope.QUERY).findOne().version
+  }
+
+  def "an admin adding someone as their directory group lets them go waits for it, and they stay, by hand"() {
+    given: "ling is in bakers only through a directory group"
+      def ling = person('ling')
+      def directory = groups.create('kwong pastry bakers', null, [ling] as Set)
+      groups.setMappings(directory.id, [bakers.id] as Set, superuser)
+      db.currentTransaction()?.commitAndContinue()
+    when: "the directory group lets ling go here, while an admin adds ling to bakers"
+      groups.patch(directory.id, 'kwong pastry bakers', null, new ScimMemberChanges(null, [] as Set, [ling] as Set), null)
+      def added = raceWith { groupSqlApi.addPersonsToGroup(bakers.id, [ling], superuser, Opts.empty()) }
+    then: "the admin's change waited, and then put ling in bakers by hand"
+      added.error == null
+      added.waited
+      inGroup(ling, bakers.id)
+      manual(ling, bakers.id)
+  }
+
+  def "a group being made a group member manager group as a directory group is mapped to it waits, and is refused"() {
+    given: "the portfolio admin switch is off, so a mapped group may not manage group members"
+      def chago = groupSqlApi.createGroup(portfolio.id, new CreateGroup().name("chago ${ranName()}"), superPerson)
+      def directory = groups.create('chago bakers', null, [] as Set)
+      db.currentTransaction()?.commitAndContinue()
+    when: "the directory group is mapped to it here, while an admin makes it a group member manager group"
+      groups.setMappings(directory.id, [chago.id] as Set, superuser)
+      def made = raceWith { makeManagers(chago.id) }
+    then: "the admin's change waited, then saw the mapping"
+      made.waited
+      made.error instanceof GroupApi.GroupManagerRoleNeedsScimSwitch
+      !managers(chago.id)
+  }
+
+  def "a mapping made as the switch it needs goes off waits for it, and is refused"() {
+    given: "the portfolio admin switch is on, and juad's group manages the portfolio's group members"
+      setSwitches(false, true)
+      def juad = groupSqlApi.createGroup(portfolio.id, new CreateGroup().name("juad ${ranName()}")
+        .addPortfolioRolesItem(io.featurehub.mr.model.PortfolioGroupRoleType.GROUP_MEMBER_MANAGER), superPerson)
+      def directory = groups.create('juad managers', null, [] as Set)
+      dropCommittedMappings(org.id)
+      db.currentTransaction()?.commitAndContinue()
+    when: "the switch goes off here, while the directory group is mapped to juad's group"
+      configApi().updateConfigs([new UpdatedSystemConfig().key(ScimConfig.cfg_allow_portfolio_admin).value(false)
+        .version(switchVersion(org.id, ScimConfig.cfg_allow_portfolio_admin))], superuser, false)
+      def mapped = raceWith { groups.setMappings(directory.id, [juad.id] as Set, superuser) }
+    then: "the mapping waited, then found the switch off"
+      mapped.waited
+      mapped.error instanceof ScimGroupApi.MappingNotAllowedException
+      !hasMapping(directory.id)
+  }
+
+  def "a switch going off as a mapping that needs it is made waits for it, and is refused"() {
+    given:
+      setSwitches(false, true)
+      def fwend = groupSqlApi.createGroup(portfolio.id, new CreateGroup().name("fwend ${ranName()}")
+        .addPortfolioRolesItem(io.featurehub.mr.model.PortfolioGroupRoleType.GROUP_MEMBER_MANAGER), superPerson)
+      def directory = groups.create('fwend managers', null, [] as Set)
+      dropCommittedMappings(org.id)
+      db.currentTransaction()?.commitAndContinue()
+      def version = switchVersion(org.id, ScimConfig.cfg_allow_portfolio_admin)
+    when: "the directory group is mapped to fwend's group here, while a superuser turns the switch off"
+      groups.setMappings(directory.id, [fwend.id] as Set, superuser)
+      def off = raceWith {
+        configApi().updateConfigs([new UpdatedSystemConfig().key(ScimConfig.cfg_allow_portfolio_admin).value(false)
+          .version(version)], superuser, false)
+      }
+    then: "turning it off waited, then counted the mapping"
+      off.waited
+      off.error instanceof io.featurehub.db.api.SystemConfigApi.UpdateSystemConfigFailedException
+      off.error.message == 'remove the 1 mapping to portfolio admin and group member manager groups first'
+      ScimSwitches.stored(org.id).second
+  }
+
+  def "two directory groups adding the same person take turns"() {
+    given:
+      def orm = person('orm')
+      def morning = groups.create('omu&co morning', null, [] as Set)
+      def evening = groups.create('omu&co evening', null, [] as Set)
+      db.currentTransaction()?.commitAndContinue()
+    when: "orm joins one here, while the identity provider adds orm to the other"
+      groups.patch(morning.id, 'omu&co morning', null, new ScimMemberChanges(null, [orm] as Set, [] as Set), null)
+      def joined = raceWith {
+        groups.patch(evening.id, 'omu&co evening', null, new ScimMemberChanges(null, [orm] as Set, [] as Set), null)
+      }
+    then: "the second waited for orm's lock, as a recompute of orm takes it, so the two can't deadlock"
+      joined.error == null
+      joined.waited
+      directoryGroupsOf(orm) == 2
+  }
+
   void makeManagers(UUID groupId) {
     groupSqlApi.updateGroup(groupId, new UpdateGroup().version(storedGroup(groupId).version)
       .portfolioRoles([io.featurehub.mr.model.PortfolioGroupRoleType.GROUP_MEMBER_MANAGER] as Set),
