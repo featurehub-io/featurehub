@@ -722,20 +722,7 @@ class ScimSpec extends Base2Spec {
   Map whileOrganisationLocked(Closure change) {
     db.currentTransaction()?.commitAndContinue()
     lockOrganisation(org.id)
-    def result = [:]
-    def other = Thread.start {
-      try {
-        result.value = change()
-      } catch (Throwable t) {
-        result.error = t
-      }
-    }
-    other.join(300)
-    result.waited = other.isAlive()
-    db.currentTransaction()?.commitAndContinue()
-    other.join(10000)
-    assert !other.isAlive()
-    return result
+    return LockWaits.race(db, change)
   }
 
   @CompileStatic

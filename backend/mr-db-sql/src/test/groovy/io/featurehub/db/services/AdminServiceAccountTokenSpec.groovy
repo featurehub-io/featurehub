@@ -152,6 +152,24 @@ class AdminServiceAccountTokenSpec extends Base2Spec {
       tokensOf(account.id).count { it.whenRevoked == null } == 1
   }
 
+  def "making an admin service account locks the organisation before it saves the account, as a token's create does"() {
+    given: "the account's save takes a key lock on the admin making it, whose own token create takes the organisation first"
+      commit()
+    when:
+      List<String> sql
+      LoggedSql.start()
+      try {
+        personSqlApi.createServicePerson("Isaan", superuser)
+      } finally {
+        sql = LoggedSql.stop()
+      }
+    then:
+      def organisation = sql.findIndexOf { it.contains('from fh_organization') && it.contains('for update') }
+      def account = sql.findIndexOf { it.contains('insert into fh_person ') }
+      organisation >= 0
+      account > organisation
+  }
+
   def "resetting an admin service account locks the organisation, then the account, as its new token's create does"() {
     given:
       def created = personSqlApi.createServicePerson("Kwong Pastry", superuser)

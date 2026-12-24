@@ -214,25 +214,13 @@ class ScimGroupSpec extends Base2Spec {
     given: "what setup made is committed, so the other thread sees it"
       db.currentTransaction()?.commitAndContinue()
       def external = "entra-${ranName()}".toString()
-      def second = null
-      Throwable refused = null
     when: "this transaction takes the externalId, and the other tries before it is committed"
       groups.create('morning bakers', external, [] as Set)
-      def other = Thread.start {
-        try {
-          second = groups.create('evening bakers', external, [] as Set)
-        } catch (Throwable t) {
-          refused = t
-        }
-      }
-      other.join(300)
-      def waited = other.isAlive()
-      db.currentTransaction()?.commitAndContinue()
-      other.join(10000)
+      def other = raceWith { groups.create('evening bakers', external, [] as Set) }
     then: "it waited for this one, then found the externalId taken"
-      waited
-      second == null
-      refused instanceof ScimGroupApi.ConflictException
+      other.waited
+      other.value == null
+      other.error instanceof ScimGroupApi.ConflictException
   }
 
   // ---- mappings and the memberships they give
@@ -541,20 +529,7 @@ class ScimGroupSpec extends Base2Spec {
 
   /** runs [change] in another thread while this transaction is open, then commits this one: whether it had to wait */
   Map raceWith(Closure change) {
-    def result = [:]
-    def other = Thread.start {
-      try {
-        result.value = change()
-      } catch (Throwable t) {
-        result.error = t
-      }
-    }
-    other.join(300)
-    result.waited = other.isAlive()
-    db.currentTransaction()?.commitAndContinue()
-    other.join(10000)
-    assert !other.isAlive()
-    return result
+    return LockWaits.race(db, change)
   }
 
   SystemConfigSqlApi configApi() {
@@ -693,6 +668,30 @@ class ScimGroupSpec extends Base2Spec {
       joined.error == null
       joined.waited
       directoryGroupsOf(orm) == 2
+  }
+
+  def "an admin adding someone as their first directory group puts them there waits for it, and they stay, by hand"() {
+    given: "kwong is in no directory group yet, and the directory group is mapped to bakers"
+      def kwong = person('kwong')
+      def directory = groups.create('isaan bakers', null, [] as Set)
+      groups.setMappings(directory.id, [bakers.id] as Set, superuser, null)
+      db.currentTransaction()?.commitAndContinue()
+    when: "the identity provider adds kwong to it here, while an admin adds kwong to bakers"
+      groups.patch(directory.id, 'isaan bakers', null, new ScimMemberChanges(null, [kwong] as Set, [] as Set), null)
+      def added = raceWith { groupSqlApi.addPersonsToGroup(bakers.id, [kwong], superuser, Opts.empty()) }
+    then: "the admin's change waited for kwong's lock, then made kwong's place in bakers their own"
+      added.error == null
+      added.waited
+      inGroup(kwong, bakers.id)
+      manual(kwong, bakers.id)
+  }
+
+  def "a change that is only slow, and takes none of this transaction's locks, isn't counted as waiting for them"() {
+    when:
+      def slow = raceWith { Thread.sleep(500); 'done' }
+    then:
+      slow.value == 'done'
+      !slow.waited
   }
 
   void makeManagers(UUID groupId) {

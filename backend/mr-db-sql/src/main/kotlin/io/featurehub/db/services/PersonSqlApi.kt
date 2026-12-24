@@ -407,6 +407,10 @@ open class PersonSqlApi @Inject constructor(
   @Transactional(type = TxType.REQUIRES_NEW)
   override fun createServicePerson(name: String, createdBy: UUID?): CreatedServicePerson? {
     val tokens = tokens()
+    // the organisation's row first, as its token's create takes it before the people it touches: saving the account
+    // takes a key lock on the admin making it, and that admin's own token create, taking the organisation and then
+    // them, would otherwise wait on this as this waits on it
+    QDbOrganization().select(QDbOrganization.Alias.id).id.eq(convertUtils.organizationId()).forUpdate().findOne()
 
     val created = if (createdBy == null) null else convertUtils.byPerson(createdBy)
     if (createdBy != null && created == null) {
