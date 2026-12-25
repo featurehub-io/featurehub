@@ -123,4 +123,49 @@ class OAuth2ConfigCheckSpec extends Specification {
     then:
       noExceptionThrown()
   }
+
+  private void genericButton() {
+    config.putAll([
+      "oauth2.providers.generic.id"                  : "fwend",
+      "oauth2.providers.generic.secret"              : "char-siu",
+      "oauth2.providers.generic.icon.url"            : "https://kwong-pastry.example.com/icon.png",
+      "oauth2.providers.generic.icon.background-color": "0xFFF44336",
+      "oauth2.providers.generic.icon.text"           : "Sign in with Kwong Pastry",
+    ])
+  }
+
+  def "the generic provider needs no auth-url or token-url when it has an issuer or metadata url"() {
+    given:
+      genericButton()
+      config[key] = "https://idp.kwong-pastry.example.com/isaan"
+    expect:
+      problems(["oauth2-generic"]).empty
+    where:
+      key << ["oauth2.providers.generic.issuer", "oauth2.providers.generic.metadata-url"]
+  }
+
+  def "without either, a missing token-url says the issuer could find it"() {
+    given:
+      genericButton()
+      config["oauth2.providers.generic.auth-url"] = "https://idp.kwong-pastry.example.com/authorize"
+    when:
+      def found = problems(["oauth2-generic"])
+    then:
+      found == ["oauth2.providers.generic.token-url must be set, as oauth2.providers lists oauth2-generic (or set " +
+                  "oauth2.providers.generic.issuer to find it in the provider's authorisation server metadata)"]
+  }
+
+  def "an issuer must be a full URL with no query or fragment"() {
+    given:
+      genericButton()
+      config["oauth2.providers.generic.issuer"] = issuer
+    when:
+      def found = problems(["oauth2-generic"])
+    then:
+      found.size() == 1
+      found[0].startsWith("oauth2.providers.generic.issuer is `$issuer`")
+    where:
+      issuer << ["idp.kwong-pastry.example.com", "https://idp.kwong-pastry.example.com/?tenant=isaan",
+                 "https://idp.kwong-pastry.example.com/#uni"]
+  }
 }

@@ -43,9 +43,15 @@ class OAuth2Feature : Feature {
       if (providers.isEmpty()) {
         throw RuntimeException("oauth2.providers list is not empty and contains unsupported oauth2 providers.")
       }
+      // the generic provider's endpoints, fetched from its authorisation server's metadata now if it uses it
+      val genericEndpoints = if (providers.contains(GenericOAuthProvider::class.java))
+        GenericOAuthEndpoints.fromSettings().also { it.load() } else null
+
       context.register(OauthResource::class.java)
       context.register(object : AbstractBinder() {
         override fun configure() {
+          genericEndpoints?.let { bind(it).to(GenericOAuthEndpoints::class.java) }
+
           // bind all the providers
           providers.forEach(Consumer { p: Class<out OAuth2Provider>? ->
             bind(p).to(

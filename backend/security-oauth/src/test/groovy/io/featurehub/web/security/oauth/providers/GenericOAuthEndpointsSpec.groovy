@@ -1,0 +1,226 @@
+package io.featurehub.web.security.oauth.providers
+
+import groovy.json.JsonOutput
+import io.featurehub.web.security.oauth.OAuth2LoginException
+import io.featurehub.web.security.oauth.SsoFailureReason
+import kotlin.jvm.functions.Function1
+import spock.lang.Specification
+
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+
+class GenericOAuthEndpointsSpec extends Specification {
+  static class MovingClock extends Clock {
+    Instant now = Instant.parse("2026-12-25T00:00:00Z")
+
+    ZoneId getZone() { ZoneOffset.UTC }
+
+    Clock withZone(ZoneId zone) { this }
+
+    Instant instant() { now }
+  }
+
+  static final String issuer = "https://idp.kwong-pastry.example.com/isaan"
+  static final String rfc8414 = "https://idp.kwong-pastry.example.com/.well-known/oauth-authorization-server/isaan"
+  static final String oidc = "https://idp.kwong-pastry.example.com/isaan/.well-known/openid-configuration"
+
+  Map<String, String> settings
+  Map<String, Object> answers
+  List<String> fetched
+  MovingClock clock
+
+  def setup() {
+    settings = ["oauth2.providers.generic.issuer": issuer]
+    answers = [:]
+    fetched = []
+    clock = new MovingClock()
+  }
+
+  private GenericOAuthEndpoints endpoints() {
+    return new GenericOAuthEndpoints(
+      { String k -> settings[k] } as Function1<String, String>,
+      { String url ->
+        fetched.add(url)
+        def answer = answers[url]
+        if (answer instanceof Exception) throw answer
+        return answer ?: new MetadataAnswer(404, "not found")
+      } as Function1<String, MetadataAnswer>,
+      clock)
+  }
+
+  private static MetadataAnswer metadata(Map extra = [:]) {
+    def doc = [
+      issuer                : issuer,
+      authorization_endpoint: "https://idp.kwong-pastry.example.com/isaan/authorize",
+      token_endpoint        : "https://idp.kwong-pastry.example.com/isaan/token",
+      response_types_supported: ["code", "code id_token"],
+    ] + extra
+    return new MetadataAnswer(200, JsonOutput.toJson(doc.findAll { it.value != null }))
+  }
+
+  def "the metadata is looked for where RFC 8414 puts it, then where OpenID Connect does"() {
+    expect:
+      endpoints().candidates() == [rfc8414, oidc]
+  }
+
+  def "an issuer with no path has its metadata at the host's well-known paths"() {
+    given:
+      settings["oauth2.providers.generic.issuer"] = "https://ormkorn.example.com/"
+    expect:
+      endpoints().candidates() == ["https://ormkorn.example.com/.well-known/oauth-authorization-server",
+                                   "https://ormkorn.example.com/.well-known/openid-configuration"]
+  }
+
+  def "the endpoints come from the RFC 8414 metadata"() {
+    given:
+      answers[rfc8414] = metadata()
+      def e = endpoints()
+    when:
+      e.load()
+    then:
+      e.authorizationEndpoint() == "https://idp.kwong-pastry.example.com/isaan/authorize"
+      e.tokenEndpoint() == "https://idp.kwong-pastry.example.com/isaan/token"
+      fetched == [rfc8414]
+  }
+
+  def "a provider with only OpenID Connect discovery is found there"() {
+    given:
+      answers[oidc] = metadata()
+      def e = endpoints()
+    when:
+      e.load()
+    then:
+      e.tokenEndpoint() == "https://idp.kwong-pastry.example.com/isaan/token"
+      fetched == [rfc8414, oidc]
+  }
+
+  def "a metadata url is fetched as it is, and its issuer accepted"() {
+    given:
+      settings = ["oauth2.providers.generic.metadata-url": "https://ormkorn.example.com/meta.json"]
+      answers["https://ormkorn.example.com/meta.json"] = metadata()
+      def e = endpoints()
+    when:
+      e.load()
+    then:
+      e.authorizationEndpoint() == "https://idp.kwong-pastry.example.com/isaan/authorize"
+      fetched == ["https://ormkorn.example.com/meta.json"]
+  }
+
+  def "auth-url and token-url, when set, are used instead of what the metadata says"() {
+    given:
+      settings["oauth2.providers.generic.token-url"] = "https://proxy.example.com/token"
+      answers[rfc8414] = metadata()
+      def e = endpoints()
+    when:
+      e.load()
+    then:
+      e.tokenEndpoint() == "https://proxy.example.com/token"
+      e.authorizationEndpoint() == "https://idp.kwong-pastry.example.com/isaan/authorize"
+  }
+
+  def "metadata that is wrong stops the server, saying what is wrong"() {
+    given:
+      answers[rfc8414] = answer
+    when:
+      endpoints().load()
+    then:
+      def e = thrown(IllegalStateException)
+      e.message.startsWith("OAuth2 oauth2-generic is misconfigured:")
+      e.message.contains(expected)
+    where:
+      answer                                                          | expected
+      metadata(issuer: "https://other.example.com")                  | "is for issuer `https://other.example.com`, not oauth2.providers.generic.issuer"
+      metadata(issuer: null)                                          | "has no issuer"
+      metadata(token_endpoint: null)                                  | "has no token_endpoint: set oauth2.providers.generic.auth-url and token-url instead"
+      metadata(response_types_supported: ["token"])                   | "doesn't support the authorization code flow"
+      metadata(grant_types_supported: ["client_credentials"])         | "doesn't allow the authorization_code grant"
+      new MetadataAnswer(200, "<html>Fwend</html>")                   | "isn't JSON metadata"
+      new MetadataAnswer(403, "")                                     | "answered HTTP 403"
+  }
+
+  def "an issuer with no metadata at either place names both"() {
+    when:
+      endpoints().load()
+    then:
+      def e = thrown(IllegalStateException)
+      e.message.contains("$rfc8414 (HTTP 404) or $oidc (HTTP 404)")
+      e.message.contains("oauth2.providers.generic.metadata-url")
+  }
+
+  def "how the secret is sent follows the token endpoint's auth methods, when it says"() {
+    given:
+      answers[rfc8414] = metadata(token_endpoint_auth_methods_supported: methods)
+      def e = endpoints()
+    when:
+      e.load()
+    then:
+      e.secretInHeader() == inHeader
+    where:
+      methods                                        | inHeader
+      ["client_secret_basic"]                        | true
+      ["client_secret_basic", "client_secret_post"]  | false
+      ["private_key_jwt"]                            | null
+      null                                           | null
+  }
+
+  def "a provider that can't be reached at startup doesn't stop the server, and is fetched again when someone signs in"() {
+    given:
+      answers[rfc8414] = failure
+      def e = endpoints()
+    when: "the server starts"
+      e.load()
+    then:
+      noExceptionThrown()
+    when: "someone signs in straight away"
+      e.authorizationEndpoint()
+    then: "it isn't fetched again yet, and signing in fails as unreachable"
+      def refused = thrown(OAuth2LoginException)
+      refused.reason == SsoFailureReason.UNREACHABLE
+      fetched == [rfc8414]
+    when: "someone signs in once the retry interval has passed and the provider is back"
+      clock.now = clock.now.plus(GenericOAuthEndpoints.retryInterval)
+      answers[rfc8414] = metadata()
+    then:
+      e.tokenEndpoint() == "https://idp.kwong-pastry.example.com/isaan/token"
+      fetched == [rfc8414, rfc8414]
+    where:
+      failure << [new ProcessingExceptionStandIn(new UnknownHostException("idp.kwong-pastry.example.com")),
+                  new MetadataAnswer(503, "down")]
+  }
+
+  def "metadata found to be wrong only after startup is a configuration problem, not unreachable"() {
+    given:
+      answers[rfc8414] = new MetadataAnswer(502, "down")
+      def e = endpoints()
+      e.load()
+      clock.now = clock.now.plus(Duration.ofMinutes(1))
+      answers[rfc8414] = metadata(issuer: "https://other.example.com")
+    when:
+      e.tokenEndpoint()
+    then:
+      def refused = thrown(OAuth2LoginException)
+      refused.reason == SsoFailureReason.CONFIGURATION
+  }
+
+  def "without an issuer or metadata url nothing is fetched, and the settings are the endpoints"() {
+    given:
+      settings = ["oauth2.providers.generic.auth-url" : "https://ormkorn.example.com/auth",
+                  "oauth2.providers.generic.token-url": "https://ormkorn.example.com/token"]
+      def e = endpoints()
+    when:
+      e.load()
+    then:
+      !e.discovers
+      e.authorizationEndpoint() == "https://ormkorn.example.com/auth"
+      e.tokenEndpoint() == "https://ormkorn.example.com/token"
+      fetched.empty
+  }
+
+  /** what a JAX-RS client throws when it can't connect */
+  static class ProcessingExceptionStandIn extends RuntimeException {
+    ProcessingExceptionStandIn(Throwable cause) { super(cause) }
+  }
+}

@@ -28,8 +28,11 @@ object OAuth2ConfigCheck {
       listOf("id", "secret", "url", "realm"), listOf("url")),
     ProviderSettings(GenericOAuthProvider.PROVIDER_NAME, "oauth2.providers.generic",
       listOf("id", "secret", "auth-url", "token-url", "icon.url", "icon.background-color", "icon.text"),
-      listOf("auth-url", "token-url")),
+      listOf("auth-url", "token-url", "issuer", "metadata-url")),
   )
+
+  /** settings a provider doesn't need when it finds its endpoints in its authorisation server's metadata */
+  private val discoveredSettings = listOf("auth-url", "token-url")
 
   const val REDIRECT_URL = "oauth2.redirectUrl"
   const val SUCCESS_URL = "oauth2.adminUiUrlSuccess"
@@ -55,12 +58,32 @@ object OAuth2ConfigCheck {
     }
 
     providers.filter { it.name in providerNames }.forEach { p ->
+      val issuer = value("${p.prefix}.issuer")
+      val discovers = issuer != null || value("${p.prefix}.metadata-url") != null
+
       p.required.forEach { setting ->
         val key = "${p.prefix}.$setting"
         if (value(key) == null) {
-          problems.add("$key must be set, as oauth2.providers lists ${p.name}")
-        } else if (setting in p.urls) {
-          urlProblem(key, value(key))?.let { problems.add(it) }
+          if (!(discovers && setting in discoveredSettings)) {
+            problems.add("$key must be set, as oauth2.providers lists ${p.name}" +
+              if (setting in discoveredSettings) " (or set ${p.prefix}.issuer to find it in the provider's " +
+                "authorisation server metadata)" else "")
+          }
+        }
+      }
+
+      // the URL settings, wherever they are set
+      p.urls.forEach { setting ->
+        val key = "${p.prefix}.$setting"
+        value(key)?.let { v -> urlProblem(key, v)?.let { problems.add(it) } }
+      }
+
+      // an issuer is an https URL with no query or fragment (RFC 8414 2), which its metadata must name exactly
+      if (issuer != null) {
+        val uri = try { URI.create(issuer) } catch (e: IllegalArgumentException) { null }
+        if (uri != null && (uri.rawQuery != null || uri.rawFragment != null)) {
+          problems.add("${p.prefix}.issuer is `$issuer`, which can't have a query or fragment: it must be the " +
+            "issuer exactly as the provider gives it")
         }
       }
     }
