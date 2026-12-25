@@ -1,5 +1,6 @@
 package io.featurehub.strategies.matchers
 
+import io.featurehub.strategies.regex.JsRegex
 import spock.lang.Specification
 
 import java.util.concurrent.CompletableFuture
@@ -140,6 +141,49 @@ class JsRegexSpec extends Specification {
       '(?<!@[a-z]*|a)x'     | '@@cx'
       '(?<![a-z]{1,3}@*)x'  | 'bx'
       '(?<!c|.b+@)x'        | 'czbzb@x'
+  }
+
+  def "a back reference to a group a look-behind may capture differently is refused, where Java's answer was not JavaScript's: #pattern on #supplied"() {
+    expect: "never matches: JavaScript's answer is the last column, and Java gave the opposite"
+      JsRegex.compile(pattern) == null
+      !StringConditionals.found(pattern, supplied)
+    where:
+      pattern                       | supplied  || javaScript
+      '(?<=(\\w+))-\\1'             | 'ab-ab'   || true
+      '(?<=(\\w+))-\\1'             | 'ab-b'    || false
+      '(?<=(l+))i\\1'               | 'llil'    || false
+      '(?<=(?<ling>l+))i\\k<ling>'  | 'llil'    || false
+      '(?<=(l{1,3}))i\\1'           | 'lllil'   || false
+      '(?<=(l?l))i\\1'              | 'llil'    || false
+      // the group itself has one length, but where it is in the look-behind varies
+      '(?<=(\\w)m*)-\\1'            | 'orm-r'   || true
+      // alternatives of different lengths, with nothing repeated
+      '(?<=(li|i))n\\1'             | 'linli'   || true
+      // a repeated group keeps its last repetition: the first one of the text in JavaScript, which goes backwards
+      '(?<=(\\w){2})m\\1'           | 'ormo'    || true
+      // in a look-behind that a look-behind or look-ahead is in
+      '(?<=(?<=(l+))i)n\\1'         | 'llinl'   || false
+      // what a look-ahead in a look-behind refers to has been captured in one and not yet in the other
+      '(?<=(l)(?=\\1))i'            | 'li'      || true
+  }
+
+  def "a back reference to a group in a look-behind of one length, or in any negative look-around, is run as JavaScript's: #pattern on #supplied is #result"() {
+    expect:
+      StringConditionals.found(pattern, supplied) == result
+    where:
+      pattern                   | supplied    || result
+      '(?<=(\\w))-\\1'          | 'orm-m'     || true
+      '(?<=(\\w))-\\1'          | 'orm-o'     || false
+      '(?<=(l)(i))n\\2\\1'       | 'linil'     || true
+      '(?<=(?<orm>o.m))-\\k<orm>' | 'orm-orm'   || true
+      '(\\w)(?<=l+)-\\1'        | 'll-l'      || true
+      '(?=(l+))\\1i'            | 'lli'       || true
+      // what matched in a negative one is forgotten, so the back reference matches nothing
+      '(?<!(l))\\1$'            | 'liing'     || true
+      '(?<!(l))i\\1$'           | 'lioi'      || true
+      '(?<!(l+))i\\1$'          | 'llioi'     || true
+      '(?!(o))r\\1$'            | 'or'        || true
+      '(?!(l))\\1i'             | 'lli'       || true
   }
 
   def "a value too long for Java's engine does not match, and raises no error"() {
