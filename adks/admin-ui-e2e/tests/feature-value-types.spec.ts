@@ -3,9 +3,10 @@ import { MrApi, Seeded, uniqueSuffix } from './support/mr';
 import { idle, openFeatures, selectPortfolio, signIn, typeInto } from './support/admin';
 
 /**
- * Values of every type are set through the value editor, and a value is retired. String, number and JSON features
- * start unlocked, so the superuser can change them straight away. Each test checks the table cell, whose name is its
- * state and value (e.g. "Retired default pad thai"), and the value the MR API stores.
+ * Values of every type are set through the value editor, and a value is retired. A new feature's value in the seeded
+ * "production" environment starts locked (its built-in production label says so), and locking is not what these tests
+ * are about, so each unlocks it through the MR API first. Each test checks the table cell, whose name is its state and
+ * value (e.g. "Retired default pad thai"), and the value the MR API stores.
  */
 
 let mr: MrApi;
@@ -21,16 +22,14 @@ test.afterAll(async () => {
 });
 
 /**
- * A new feature of [valueType], with [value] (fields of a feature value) if given, and the features page open on it
- * as the superuser.
+ * A new feature of [valueType], unlocked, with [value] (fields of a feature value) if given, and the features page
+ * open on it as the superuser.
  */
 async function openNewFeature(page: Page, prefix: string, valueType: 'STRING' | 'NUMBER' | 'JSON' | 'BOOLEAN',
                               value?: object) {
   const key = `${prefix}_${uniqueSuffix()}`;
   await mr.createFeature(seeded.application.id, key, valueType);
-  if (value) {
-    await mr.setFeatureValue(seeded.environment.id, key, value);
-  }
+  await mr.setFeatureValue(seeded.environment.id, key, { locked: false, ...value });
   await signIn(page);
   await selectPortfolio(page, seeded.portfolio.name);
   await openFeatures(page, seeded.application.name);
