@@ -10,6 +10,7 @@ import io.featurehub.db.api.McpCodeGrant
 import io.featurehub.db.api.McpCodeRedemption
 import io.featurehub.db.api.McpEndReason
 import io.featurehub.db.api.McpPendingRequest
+import io.featurehub.db.api.PasswordLogin
 import io.featurehub.db.api.McpPolicy
 import io.featurehub.db.api.McpProductionWrites
 import io.featurehub.db.api.McpRefreshResult
@@ -50,6 +51,8 @@ class McpAuthorisationResourceSpec extends Specification {
   PersonApi personApi = Mock()
   OrganizationApi organizationApi = Mock()
   AuthenticationApi authenticationApi = Mock()
+  /** whether a password that matched is still the person's when it is checked again */
+  boolean passwordUnchanged = true
   SsoPersonResolver adapter = Mock()
   McpClientRegistrations registrations
   McpClientMetadataDocuments documents
@@ -87,6 +90,7 @@ class McpAuthorisationResourceSpec extends Specification {
     sessions.organisationHere() >> org
     client = registrations.register('Claude', [CALLBACK])
     personApi.get(ling, _) >> new Person().name('Lingling Kwong')
+    authenticationApi.passwordUnchanged(*_) >> { passwordUnchanged }
   }
 
   UriInfo uri() {
@@ -200,7 +204,7 @@ class McpAuthorisationResourceSpec extends Specification {
     when:
       def response = resource.login(ticketAs(chosen), 'ling@kwong.example', 'tofu', uri(), browser(bound()))
     then:
-      0 * authenticationApi.login(*_)
+      0 * authenticationApi.loginWithFingerprint(*_)
       0 * api.createPending(_)
       response.status == 400
     where:
@@ -211,8 +215,8 @@ class McpAuthorisationResourceSpec extends Specification {
     given:
       sessions.policy(org) >> policy()
       sessions.scopeCeiling(ling, org, _) >> McpScopes.FULL
-      authenticationApi.login('ling@kwong.example', 'juad') >> null
-      authenticationApi.login('ling@kwong.example', 'tofu') >> new Person().id(new PersonId().id(ling))
+      authenticationApi.loginWithFingerprint('ling@kwong.example', 'juad') >> null
+      authenticationApi.loginWithFingerprint('ling@kwong.example', 'tofu') >> new PasswordLogin(new Person().id(new PersonId().id(ling)), 'fingerprint')
       api.newConsentToken(requestId) >> 'consent-omu'
     when:
       def wrong = resource.login(ticket(), 'ling@kwong.example', 'juad', uri(), browser(bound()))
@@ -233,8 +237,8 @@ class McpAuthorisationResourceSpec extends Specification {
 
   def "someone whose password was reset can't sign in with it to connect an assistant, and nothing is kept"() {
     given: "the temporary password is right, but whoever reset it knows it too"
-      authenticationApi.login('orm@kwong.example', 'tofu') >>
-        new Person().id(new PersonId().id(ling)).passwordRequiresReset(true)
+      authenticationApi.loginWithFingerprint('orm@kwong.example', 'tofu') >>
+        new PasswordLogin(new Person().id(new PersonId().id(ling)).passwordRequiresReset(true), 'fingerprint')
     when:
       def response = resource.login(ticket(), 'orm@kwong.example', 'tofu', uri(), browser(bound()))
     then:
@@ -252,20 +256,20 @@ class McpAuthorisationResourceSpec extends Specification {
       api.pending(requestId) >> pendingRequest()
       api.authenticated(requestId, ling, 'local', _) >> true
       api.newConsentToken(requestId) >> 'consent-fwend'
-      authenticationApi.login('ling@kwong.example', 'tofu') >>> [new Person().id(new PersonId().id(ling)), afterwards]
-    when:
+    when: "by the time it is checked again, it has been reset or changed"
       def response = resource.login(ticket(), 'ling@kwong.example', 'tofu', uri(), browser(bound()))
-    then:
+    then: "checked again without hashing it or signing in a second time"
+      1 * authenticationApi.loginWithFingerprint(*_) >> new PasswordLogin(new Person().id(new PersonId().id(ling)), 'kwong-fingerprint')
+      0 * authenticationApi.login(*_)
+      1 * authenticationApi.passwordUnchanged(ling, 'kwong-fingerprint') >> false
       1 * api.finish(requestId)
       response.status == 403
       !response.entity.toString().contains('consent-fwend')
-    where: "the reset is still pending, or the new password is already chosen"
-      afterwards << [new Person().id(new PersonId().id(UUID.randomUUID())).passwordRequiresReset(true), null]
   }
 
   def "a ticket already used, or used by someone else at the same moment, can't sign in again"() {
     given:
-      authenticationApi.login(*_) >> new Person().id(new PersonId().id(ling))
+      authenticationApi.loginWithFingerprint(*_) >> new PasswordLogin(new Person().id(new PersonId().id(ling)), 'fingerprint')
     when:
       def response = resource.login(ticket(), 'ling@kwong.example', 'tofu', uri(), browser(bound()))
     then: "its request was kept before: a duplicate, and no longer waiting for anyone to sign in"
@@ -548,7 +552,7 @@ class McpAuthorisationResourceSpec extends Specification {
         [k.replace(k[-8..-1], requestId.toString().take(8)), v] } : [:]
       def response = resource.login(ticket(), 'ling@kwong.example', 'tofu', uri(), browser(cookies))
     then:
-      0 * authenticationApi.login(*_)
+      0 * authenticationApi.loginWithFingerprint(*_)
       response.status == 400
     where:
       otherBrowser << [false, true]
@@ -593,7 +597,7 @@ class McpAuthorisationResourceSpec extends Specification {
       def response = resource.login(ticketIn(page), 'ling@kwong.example', 'tofu', behindProxy(),
         browser([(cookie.name): cookie.value], forwarded))
     then: "the password was checked, so the browser was recognised"
-      1 * authenticationApi.login('ling@kwong.example', 'tofu') >> null
+      1 * authenticationApi.loginWithFingerprint('ling@kwong.example', 'tofu') >> null
       cookie.name.startsWith('__Host-')
       response.entity.toString().contains("didn&#39;t match")
   }
@@ -624,12 +628,12 @@ class McpAuthorisationResourceSpec extends Specification {
     when:
       def wrong = resource.login(ticket(), 'ling@kwong.example', 'juad', uri(), browser(bound()))
     then:
-      1 * authenticationApi.login('ling@kwong.example', 'juad') >> null
+      1 * authenticationApi.loginWithFingerprint('ling@kwong.example', 'juad') >> null
       wrong.entity.toString().contains("didn&#39;t match")
     when:
       def right = resource.login(ticket(), 'ling@kwong.example', 'tofu', uri(), browser(bound()))
     then:
-      (1.._) * authenticationApi.login('ling@kwong.example', 'tofu') >> new Person().id(new PersonId().id(ling))
+      1 * authenticationApi.loginWithFingerprint('ling@kwong.example', 'tofu') >> new PasswordLogin(new Person().id(new PersonId().id(ling)), 'fingerprint')
       1 * api.authenticated(requestId, ling, 'local', _) >> true
       1 * api.newConsentToken(requestId) >> 'consent-omu'
       right.status == 200
@@ -646,7 +650,7 @@ class McpAuthorisationResourceSpec extends Specification {
       api.pending(requestId) >> pendingRequest(null, McpScopes.READ)
       sessions.policy(org) >> policy()
       sessions.scopeCeiling(ling, org, _) >> McpScopes.FULL
-      authenticationApi.login(*_) >> new Person().id(new PersonId().id(ling))
+      authenticationApi.loginWithFingerprint(*_) >> new PasswordLogin(new Person().id(new PersonId().id(ling)), 'fingerprint')
       api.authenticated(*_) >> true
       api.newConsentToken(_) >> 'consent-uni'
     when:
@@ -662,7 +666,7 @@ class McpAuthorisationResourceSpec extends Specification {
       api.pending(requestId) >> pendingRequest()
       sessions.policy(org) >> policy()
       sessions.scopeCeiling(ling, org, _) >> McpScopes.READ
-      authenticationApi.login(*_) >> new Person().id(new PersonId().id(ling))
+      authenticationApi.loginWithFingerprint(*_) >> new PasswordLogin(new Person().id(new PersonId().id(ling)), 'fingerprint')
       api.authenticated(*_) >> true
       api.newConsentToken(_) >> 'consent-uni'
     when:
@@ -677,7 +681,7 @@ class McpAuthorisationResourceSpec extends Specification {
       api.pending(requestId) >> pendingRequest()
       sessions.policy(org) >> policy()
       sessions.scopeCeiling(ling, org, _) >> null
-      authenticationApi.login(*_) >> new Person().id(new PersonId().id(ling))
+      authenticationApi.loginWithFingerprint(*_) >> new PasswordLogin(new Person().id(new PersonId().id(ling)), 'fingerprint')
       api.authenticated(*_) >> true
     when:
       def response = resource.login(ticket(), 'ling@kwong.example', 'tofu', uri(), browser(bound()))

@@ -149,6 +149,44 @@ class AuthenticationSpec extends BaseSpec {
       database.find(DbPerson).where().eq("email", "lingling-twice@featurehub.io").findOne().whenLastAuthenticated != null
   }
 
+  def "a password that matched is still the person's until it is changed or reset, and checking doesn't sign them in"() {
+    given: "a person signs in with their password"
+      personApi.create('orm-fingerprint@featurehub.io', "Orm Kornaphat", null)
+      def registered = auth.register("Orm Kornaphat", "orm-fingerprint@featurehub.io", "always-wonder", null)
+      def signedIn = auth.loginWithFingerprint("orm-fingerprint@featurehub.io", "always-wonder")
+      def lastAuthenticated = database.find(DbPerson, registered.id.id).whenLastAuthenticated
+    expect: "the fingerprint isn't the password or its hash"
+      signedIn.person.id == registered.id
+      !signedIn.fingerprint.contains("always-wonder")
+      signedIn.fingerprint != database.find(DbPerson, registered.id.id).password
+    and: "unchanged, checking it again doesn't count as signing in"
+      auth.passwordUnchanged(registered.id.id, signedIn.fingerprint)
+      database.find(DbPerson, registered.id.id).whenLastAuthenticated == lastAuthenticated
+      !auth.passwordUnchanged(registered.id.id, "keep-silent")
+      !auth.passwordUnchanged(UUID.randomUUID(), signedIn.fingerprint)
+      auth.loginWithFingerprint("orm-fingerprint@featurehub.io", "chago") == null
+    when: "they change it themselves"
+      auth.changePassword(registered.id.id, "always-wonder", "keep-silent")
+    then:
+      !auth.passwordUnchanged(registered.id.id, signedIn.fingerprint)
+    when: "they sign in with the new one, and a superuser then resets it"
+      def again = auth.loginWithFingerprint("orm-fingerprint@featurehub.io", "keep-silent")
+      auth.resetPassword(registered.id.id, "fiona", superuser, false)
+    then:
+      !auth.passwordUnchanged(registered.id.id, again.fingerprint)
+  }
+
+  def "a password reset to the same password still needs the reset finished, so it no longer counts as unchanged"() {
+    given:
+      personApi.create('ling-same@featurehub.io', "Lingling Kwong", null)
+      def registered = auth.register("Lingling Kwong", "ling-same@featurehub.io", "isaan", null)
+      def signedIn = auth.loginWithFingerprint("ling-same@featurehub.io", "isaan")
+    when: "a superuser resets it, to the very same password"
+      auth.resetPassword(registered.id.id, "isaan", superuser, false)
+    then:
+      !auth.passwordUnchanged(registered.id.id, signedIn.fingerprint)
+  }
+
   def "I should be able to login and change my password"() {
     given: "i register"
       personApi.create('william4@featurehub.io', "William", null)

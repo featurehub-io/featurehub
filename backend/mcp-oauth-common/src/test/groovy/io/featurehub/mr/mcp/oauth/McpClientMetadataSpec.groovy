@@ -202,6 +202,65 @@ class McpClientMetadataSpec extends Specification {
       threads*.join()
   }
 
+  @Timeout(30)
+  def "when every host lookup is in use, the client's host isn't taken for one that can't be reached"() {
+    given: "lookups for other hosts holding all 32 of the lookup threads, from eight servers' worth of fetches"
+      def release = new java.util.concurrent.CountDownLatch(1)
+      def looking = new java.util.concurrent.CountDownLatch(32)
+      def holders = (1..8).collect {
+        def holder = new McpClientMetadataDocuments()
+        holder.timeoutSeconds = 25
+        holder.transport = documents.transport
+        holder.resolver = { String host ->
+          looking.countDown(); release.await(25, java.util.concurrent.TimeUnit.SECONDS); [InetAddress.getByName('93.184.216.34')]
+        } as McpHostResolver
+        holder
+      }
+      def threads = holders.withIndex().collectMany { holder, h ->
+        (1..4).collect { n -> Thread.start { try { holder.find("https://orm-${h}-${n}.example/c.json".toString()) } catch (ignored) {} } }
+      }
+      assert looking.await(20, java.util.concurrent.TimeUnit.SECONDS)
+    when: "a client's host needs looking up"
+      documents.find(CLIENT)
+    then:
+      thrown(McpClientBusy)
+    when: "the lookups are free again"
+      release.countDown()
+      threads*.join()
+    then: "its host is looked up and fetched at once, not refused for a minute"
+      documents.find(CLIENT).name == 'Kwong Pastry'
+    cleanup:
+      release.countDown()
+  }
+
+  def "when too many are being fetched, the client's site isn't taken for one that can't be reached"() {
+    given:
+      def busy = new McpClientMetadataDocuments()
+      busy.resolver = documents.resolver
+      busy.transport = documents.transport
+      def entered = new java.util.concurrent.CountDownLatch(4)
+      def release = new java.util.concurrent.CountDownLatch(1)
+      def holding = { URI url, InetAddress address, int max, Duration timeout ->
+        entered.countDown(); release.await(10, java.util.concurrent.TimeUnit.SECONDS)
+        new kotlin.Pair(200, CacheJsonMapper.mapper.writeValueAsBytes(served))
+      } as McpMetadataTransport
+      busy.transport = holding
+      def threads = (1..4).collect { n ->
+        Thread.start { busy.find("https://lingling.example/held/${n}.json".toString()) }
+      }
+      assert entered.await(10, java.util.concurrent.TimeUnit.SECONDS)
+    when:
+      busy.find(CLIENT)
+    then:
+      thrown(McpClientBusy)
+    when:
+      release.countDown()
+      threads*.join()
+      busy.transport = documents.transport
+    then:
+      busy.find(CLIENT).name == 'Kwong Pastry'
+  }
+
   def "a site that can't be reached isn't tried again for a while, for any client id on it"() {
     given:
       documents.transport = { URI url, InetAddress address, int max, Duration timeout ->
