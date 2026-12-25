@@ -97,6 +97,11 @@ client evaluated API keys (see xref:capabilities-explained.adoc[Capabilities exp
 and of the SDKs differ in some of the cases below, mostly for `not equals` and `excludes substring` (above all when the
 user has several values), numbers, booleans and semantic versions.
 
+How a rule matches is defined by the
+https://github.com/featurehub-io/featurehub-sdk-docs/blob/main/specs/rollout-strategies.yaml[rollout strategies specification],
+which Edge and every SDK follow, with the test cases that check them. This page explains it with examples. Where the
+two disagree, the specification is right.
+
 == Targeting rule types
 
 === Preset rules
