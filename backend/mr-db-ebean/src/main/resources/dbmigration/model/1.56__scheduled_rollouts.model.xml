@@ -82,7 +82,7 @@
             <column name="fk_step_back_id" type="uuid" references="fh_sched_rollout_step_back.id" foreignKeyName="fk_fh_sched_rollout_log_fk_step_back_id"/>
             <column name="fv_id" type="uuid"/>
             <column name="target_id" type="uuid"/>
-            <column name="result" type="varchar(40)" notnull="true" checkConstraint="check ( result in ('APPLIED','NO_CHANGE','SKIPPED_LOCKED','SKIPPED_ORPHANED','SKIPPED_PAUSED','SKIPPED_ENABLER_ARCHIVED','SKIPPED_NO_PERMISSION','SKIPPED_ORGANISATION_ARCHIVED','SUPERSEDED','FAILED','UNDONE','UNDO_CONFLICT','UNDO_OVERWRITTEN'))" checkConstraintName="ck_fh_sched_rollout_log_result"/>
+            <column name="result" type="varchar(40)" notnull="true" checkConstraint="check ( result in ('APPLIED','NO_CHANGE','SKIPPED_LOCKED','SKIPPED_ORPHANED','SKIPPED_PAUSED','SKIPPED_ENABLER_ARCHIVED','SKIPPED_NO_PERMISSION','SKIPPED_ORGANISATION_ARCHIVED','SKIPPED_FEATURE_ARCHIVED','SUPERSEDED','FAILED','UNDONE','UNDO_CONFLICT','UNDO_OVERWRITTEN'))" checkConstraintName="ck_fh_sched_rollout_log_result"/>
             <column name="message" type="varchar(500)"/>
             <column name="fv_version" type="bigint"/>
             <column name="when_logged" type="timestamp" notnull="true"/>

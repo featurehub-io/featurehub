@@ -91,7 +91,7 @@ create table fh_sched_rollout_log (
   message                       varchar(500),
   fv_version                    bigint,
   when_logged                   timestamp not null,
-  constraint ck_fh_sched_rollout_log_result check ( result in ('APPLIED','NO_CHANGE','SKIPPED_LOCKED','SKIPPED_ORPHANED','SKIPPED_PAUSED','SKIPPED_ENABLER_ARCHIVED','SKIPPED_NO_PERMISSION','SKIPPED_ORGANISATION_ARCHIVED','SUPERSEDED','FAILED','UNDONE','UNDO_CONFLICT','UNDO_OVERWRITTEN')),
+  constraint ck_fh_sched_rollout_log_result check ( result in ('APPLIED','NO_CHANGE','SKIPPED_LOCKED','SKIPPED_ORPHANED','SKIPPED_PAUSED','SKIPPED_ENABLER_ARCHIVED','SKIPPED_NO_PERMISSION','SKIPPED_ORGANISATION_ARCHIVED','SKIPPED_FEATURE_ARCHIVED','SUPERSEDED','FAILED','UNDONE','UNDO_CONFLICT','UNDO_OVERWRITTEN')),
   constraint idx_sched_ro_log_unique unique (fk_tick_id,target_id),
   constraint pk_fh_sched_rollout_log primary key (id)
 );
