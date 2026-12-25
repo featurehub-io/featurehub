@@ -10,6 +10,7 @@ import io.featurehub.db.messaging.FeatureMessagingParameter
 import io.featurehub.db.messaging.FeatureMessagingPublisher
 import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.DbFeatureValueVersion
+import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.query.QDbFeatureGroup
 import io.featurehub.db.model.query.QDbFeatureGroupFeature
 import io.featurehub.db.model.query.QDbFeatureValue
@@ -354,6 +355,68 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
       thrown(OptimisticLockingException)
       stored(env1.id, feature.id).defaultValue == "uni"
       sent.isEmpty()
+  }
+
+  def "a group value someone else changed first is a conflict, not overwritten"() {
+    given: "it was read while the group served tofu"
+      def group = createGroup("kwong", feature, "tofu")
+      def stale = convertUtils.toFeatureValue(stored(env1.id, feature.id), Opts.empty())
+      changeGroupValue(group.id, "uni")
+      sent.clear()
+      events.clear()
+    when:
+      db.beginTransaction().withCloseable { tx ->
+        updateApi.updateFeatureValueInCallersTransaction(stale, perms, stored(env1.id, feature.id),
+          [new FeatureGroupValueUpdate(group.id, "char-siu")])
+        tx.commit()
+      }
+    then:
+      thrown(OptimisticLockingException)
+      groupValue(group.id, feature.id) == "uni"
+      events.isEmpty()
+  }
+
+  def "a group value that is already as asked isn't a conflict, and the rest is merged as always"() {
+    given:
+      def group = createGroup("kwong", feature, "tofu")
+      def stale = convertUtils.toFeatureValue(stored(env1.id, feature.id), Opts.empty())
+      changeGroupValue(group.id, "uni")
+    when:
+      db.beginTransaction().withCloseable { tx ->
+        updateApi.updateFeatureValueInCallersTransaction(stale.value("char-siu"), perms, stored(env1.id, feature.id),
+          [new FeatureGroupValueUpdate(group.id, "uni")])
+        tx.commit()
+      }
+    then:
+      groupValue(group.id, feature.id) == "uni"
+      stored(env1.id, feature.id).defaultValue == "char-siu"
+  }
+
+  void changeGroupValue(UUID groupId, String value) {
+    db.beginTransaction().withCloseable { tx ->
+      change(null, [new FeatureGroupValueUpdate(groupId, value)])
+      tx.commit()
+    }
+  }
+
+  def "two people's updates in one transaction each say who made them"() {
+    given:
+      def orm = new DbPerson.Builder().email("ormkorn-" + ranName() + "@mailinator.com").name("Kornaphat").build()
+      db.save(orm)
+      def ormPerms = new PersonFeaturePermission(convertUtils.toPerson(orm), perms.roles)
+    when:
+      db.beginTransaction().withCloseable { tx ->
+        def existing = stored(env1.id, feature.id)
+        updateApi.updateFeatureValueInCallersTransaction(
+          convertUtils.toFeatureValue(existing, Opts.empty()).value("tofu"), perms, existing, [])
+        updateApi.updateFeatureValueInCallersTransaction(
+          convertUtils.toFeatureValue(existing, Opts.empty()).value("uni"), ormPerms, existing, [])
+        tx.commit()
+      }
+    then:
+      sent*.whoUpdated*.id == [superPerson.id.id, orm.id]
+      sent*.defaultValueUpdate*.updated == ["tofu", "uni"]
+      sent*.whenUpdated.every { it != null }
   }
 
   def "every other update still commits, publishes and sends its webhook on its own, whatever its caller's transaction does"() {

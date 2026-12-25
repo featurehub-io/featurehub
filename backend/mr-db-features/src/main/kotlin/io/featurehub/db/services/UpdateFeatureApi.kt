@@ -92,6 +92,8 @@ interface UpdateFeatureApi {
    * rest as one version and sent in the one webhook, rather than each having its own as a change to the group does.
    * The groups themselves, and the other features in them, don't change, so they get no new version. The caller must
    * check the person may change the groups, but a locked value's group values can't be changed, as with the rest of it.
+   * [featureValue]'s version says what the group values were changed from too. They aren't merged with a later change as
+   * the rest is: one that differs from what is there now can only be set from the latest version.
    *
    * @throws OptimisticLockingException the value has been changed since the one [featureValue] was made from
    * @throws FeatureApi.LockedException the value is locked, and this doesn't unlock it
@@ -161,6 +163,9 @@ class UpdateFeatureApiImpl@Inject constructor(
 
     takeAsFirstValue(featureValue, existing)
 
+    // saving changes the version, and by then it is too late to tell
+    val fromLatest = existing.version == featureValue.version
+
     val historical = QDbFeatureValueVersion().id.id.eq(featureValue.id).id.version.eq(featureValue.version).findOne()
     if (historical == null && existing.version != featureValue.version) {
       // there is no historical value to compare against and we aren't updating the existing version
@@ -172,14 +177,14 @@ class UpdateFeatureApiImpl@Inject constructor(
       val wasLocked = existing.isLocked
       updateFeatureValue(featureValue, person, existing, existing.feature.valueType, dbPerson,
         changingDefaultValue, updatingLock)
-      val groupUpdates = updateGroupValues(existing, joinedGroupValues, wasLocked && existing.isLocked)
+      val groupUpdates = updateGroupValues(existing, joinedGroupValues, wasLocked && existing.isLocked, fromLatest)
 
       if (joinedGroupValues == null) saveAndPublish(existing) else saveAndPublishInCurrentTransaction(existing)
       publishFirstRecord(existing, featureValue, groupUpdates ?: MultiFeatureValueUpdate(), joinedGroupValues != null)
     } else {
       // saving is done inside here as it detects it
       updateSelectively(featureValue, person, existing, dbPerson, historical, changingDefaultValue, updatingLock,
-        joinedGroupValues)
+        joinedGroupValues, fromLatest)
     }
 
     return convertUtils.toFeatureValue(existing, Opts.opts(FillOpts.RolloutStrategies))
@@ -194,7 +199,7 @@ class UpdateFeatureApiImpl@Inject constructor(
    * value was changed. A group with no strategy serves nothing yet, so a change to its value alone has nothing to tell.
    */
   private fun updateGroupValues(
-    existing: DbFeatureValue, groupValues: List<FeatureGroupValueUpdate>?, staysLocked: Boolean
+    existing: DbFeatureValue, groupValues: List<FeatureGroupValueUpdate>?, staysLocked: Boolean, fromLatest: Boolean
   ): MultiFeatureValueUpdate<RolloutStrategyUpdate, RolloutStrategy>? {
     if (groupValues.isNullOrEmpty()) return null
 
@@ -213,6 +218,12 @@ class UpdateFeatureApiImpl@Inject constructor(
     }.filter { (member, value) -> comparable(member.value, feature.valueType) != comparable(value, feature.valueType) }
 
     if (changing.isEmpty()) return null
+
+    if (!fromLatest) {
+      // someone may have changed it since, and history doesn't have the value of a group with no strategy to tell by
+      log.debug("feature value has a later version, its values in feature groups cannot be changed from an earlier one")
+      throw OptimisticLockingException()
+    }
 
     if (staysLocked) {
       log.debug("feature value is locked, its values in feature groups cannot be changed")
@@ -259,7 +270,8 @@ class UpdateFeatureApiImpl@Inject constructor(
     historical: DbFeatureValueVersion,
     changingDefaultValue: Boolean,
     isFeatureValueChangeUpdatingLockValue: Boolean, // this can be false when the update is coming from Edge
-    joinedGroupValues: List<FeatureGroupValueUpdate>? = null // see [update]
+    joinedGroupValues: List<FeatureGroupValueUpdate>? = null, // see [update]
+    fromLatest: Boolean = false // the update was made from the latest version
   ) {
     val feature = existing.feature
 
@@ -288,7 +300,7 @@ class UpdateFeatureApiImpl@Inject constructor(
       throw OptimisticLockingException()
     }
 
-    val groupUpdates = updateGroupValues(existing, joinedGroupValues, existing.isLocked && !lockChanged)
+    val groupUpdates = updateGroupValues(existing, joinedGroupValues, existing.isLocked && !lockChanged, fromLatest)
 
     val featureValueChanged = lockChanged || defaultValueUpdate.hasChanged || strategyUpdates.hasChanged || retiredUpdate.hasChanged || applicationStrategyUpdates.hasChanged || portfolioStrategyUpdates.hasChanged
 
