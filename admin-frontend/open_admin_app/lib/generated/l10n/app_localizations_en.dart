@@ -826,6 +826,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get applyAllChanges => 'Apply all changes';
 
   @override
+  String get featureGroupLockedTitle => 'Nothing was saved';
+
+  @override
+  String featureGroupLockedMessage(String locked) {
+    return 'The value of a locked feature can\'t be changed. Unlock it from the main Features dashboard first.\n\n$locked';
+  }
+
+  @override
   String featureGroupSettingsUpdated(String name) {
     return 'Settings for group \'$name\' have been updated';
   }

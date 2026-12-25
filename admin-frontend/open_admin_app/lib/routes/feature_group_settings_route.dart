@@ -19,6 +19,7 @@ import 'package:open_admin_app/widgets/strategyeditor/editing_rollout_strategy.d
 import 'package:open_admin_app/widgets/strategyeditor/individual_strategy_bloc.dart';
 import 'package:open_admin_app/widgets/strategyeditor/strategy_editing_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
+import 'package:openapi_dart_common/openapi.dart';
 
 class FeatureGroupSettingsRoute extends StatefulWidget {
   const FeatureGroupSettingsRoute({super.key});
@@ -152,8 +153,29 @@ class _FeatureGroupSettingsRouteState extends State<FeatureGroupSettingsRoute> {
                                               title: l10n.applyAllChanges,
                                               keepCase: true,
                                               onPressed: () async {
-                                                await bloc
-                                                    .saveFeatureGroupUpdates();
+                                                try {
+                                                  await bloc
+                                                      .saveFeatureGroupUpdates();
+                                                } catch (e, s) {
+                                                  final locked =
+                                                      e is ApiException &&
+                                                          e.code == 409;
+                                                  await bloc.featureGroupsBloc
+                                                      .mrClient
+                                                      .dialogError(e, s,
+                                                          messageTitle: locked
+                                                              ? l10n
+                                                                  .featureGroupLockedTitle
+                                                              : null,
+                                                          messageBody: locked
+                                                              ? l10n
+                                                                  .featureGroupLockedMessage(
+                                                                      e.message ??
+                                                                          '')
+                                                              : '',
+                                                          showDetails: !locked);
+                                                  return;
+                                                }
                                                 bloc.featureGroupsBloc.mrClient
                                                     .addSnackbar(Text(l10n
                                                         .featureGroupSettingsUpdated(

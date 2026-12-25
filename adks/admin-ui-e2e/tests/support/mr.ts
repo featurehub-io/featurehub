@@ -282,6 +282,21 @@ export class MrApi {
     return ((await this.get(`/application/${applicationId}/feature-groups`)).featureGroups ?? []).map((g: any) => g.name);
   }
 
+  /** A feature group in an environment, giving [key] this value. */
+  async createFeatureGroup(applicationId: string, environmentId: string, name: string, key: string, value: string) {
+    const feature = await this.feature(applicationId, key);
+    await this.post(`/application/${applicationId}/feature-groups`, {
+      name, description: name, environmentId, features: [{ id: feature.id, value }], strategies: [],
+    });
+  }
+
+  /** What the feature group called [name] gives [key]. */
+  async featureGroupValue(applicationId: string, name: string, key: string): Promise<any> {
+    const groups = (await this.get(`/application/${applicationId}/feature-groups`)).featureGroups ?? [];
+    const group = await this.get(`/application/${applicationId}/feature-groups/${groups.find((g: any) => g.name === name).id}`);
+    return group.features.find((f: any) => f.key === key).value;
+  }
+
   /** The feature filters of [portfolioId], by name. */
   async featureFilterNames(portfolioId: string): Promise<string[]> {
     return ((await this.get(`/portfolio/${portfolioId}/feature-filter`)).filters ?? []).map((f: any) => f.name);

@@ -68,6 +68,28 @@ test('a feature group is created', async ({ page }) => {
   await expect(page.getByRole('group', { name: new RegExp(`^${name} jok and patongo`) })).toBeVisible();
 });
 
+test('a value in a feature group is refused if its feature was locked since the page was opened', async ({ page }) => {
+  const key = `pastry_${uniqueSuffix()}`;
+  const name = `Pastries ${uniqueSuffix()}`;
+  await mr.createFeature(seeded.application.id, key, 'STRING');
+  await mr.unlockFeatureValue(seeded.environment.id, key);
+  await mr.createFeatureGroup(seeded.application.id, seeded.environment.id, name, key, 'tofu');
+  await open(page, 'featureGroups');
+  await choose(page, 'application-selector', seeded.application.name);
+  await idle(page);
+  await page.getByRole('group', { name: new RegExp(`^${name}`) }).click();
+  const value = page.getByRole('textbox', { name: key });
+  await expect(value).toBeEnabled();
+
+  await mr.setFeatureValue(seeded.environment.id, key, { locked: true });
+  await typeInto(page, value, 'char-siu');
+  await page.getByRole('button', { name: 'Apply all changes' }).click();
+
+  await expect(page.getByText('Nothing was saved')).toBeVisible();
+  await expect(page.getByText(`Locked: ${key}`)).toBeVisible();
+  expect(await mr.featureGroupValue(seeded.application.id, name, key)).toBe('tofu');
+});
+
 test('a feature filter is created', async ({ page }) => {
   const name = `bakery-${uniqueSuffix()}`;
   await open(page, 'featureFilters');
