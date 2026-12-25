@@ -208,8 +208,9 @@ Strings are compared exactly as they are written: upper and lower case are diffe
 
 The admin app doesn't let you save a new pattern that isn't valid, but a rule saved earlier may have one.
 
-Regular expressions are JavaScript (ECMAScript) regular expressions, without flags. See <<Regular expressions>> for
-the patterns to avoid.
+In the SDKs, regular expressions are JavaScript (ECMAScript) regular expressions, without flags. With server evaluated
+API keys, Edge runs them, as Java regular expressions. See <<Regular expressions>> for the patterns to avoid, so that a
+rule gives the same result in both.
 
 Two strings are equal only if they are made of the same characters. An `é` typed as one character and an `e`
 followed by a separate accent look the same but are different strings.
@@ -283,7 +284,7 @@ Anything else is not a version and never matches, whatever the condition: for ex
 |===
 
 NOTE: Version ranges, such as `^1.2.0` or `>=1.2.0 <2.0.0`, are planned for `includes` and `excludes`. The admin app
-doesn't offer them yet.
+doesn't offer those conditions yet, and a range can't be saved as a rule's value, through the API either.
 
 === Date
 
@@ -342,8 +343,8 @@ the condition. In a list of addresses, the IPv6 ones are ignored and the IPv4 on
 The admin app doesn't let you add an IPv6 value to a rule, but a rule saved earlier may have one. With `equals` or
 `includes substring`, the IPv6 value is ignored and the rule still matches on its IPv4 values. With `not equals` or
 `excludes substring`, the rule never matches anyone, because FeatureHub can't tell that an address is outside a
-block it can't read. The admin app shows a warning beside such a strategy, and you can't save it again until you
-remove the IPv6 value.
+block it can't read. The admin app shows a warning beside such a strategy. You can still save the strategy with the
+IPv6 value it already has, but not add another, so remove the IPv6 value to make the rule work.
 
 NOTE: With server evaluated API keys, Edge currently tries the values of an `equals` or `includes substring` rule in
 order and stops at an IPv6 one, so it matches only on the IPv4 values listed before it. Remove IPv6 values from saved
