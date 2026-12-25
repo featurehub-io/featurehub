@@ -3010,4 +3010,44 @@ class AppLocalizationsEn extends AppLocalizations {
   ) {
     return 'The token \"$name\" ($hint) of Admin Service Account $owner expired on $date. Create a new token, switch whatever used the old one over to it, then revoke the old one.';
   }
+
+  @override
+  String get copyLink => 'Copy link';
+
+  @override
+  String get linkCopied => 'Link copied';
+
+  @override
+  String get discardChanges => 'Discard';
+
+  @override
+  String get leaveUnsavedTitle => 'Leave without saving?';
+
+  @override
+  String leaveUnsavedMessage(String feature, String environment) {
+    return 'Your changes to $feature in $environment have not been saved.';
+  }
+
+  @override
+  String get stayOnPage => 'Keep editing';
+
+  @override
+  String get leavePage => 'Leave';
+
+  @override
+  String get featureValueNotFound =>
+      'This feature value could not be found. The feature, application or environment may have been removed or renamed, or you may not have access to it.';
+
+  @override
+  String get backToFeatures => 'Back to features';
+
+  @override
+  String get productionBadge => 'PROD';
+
+  @override
+  String get chooseEnvironment => 'Environment';
+
+  @override
+  String get lockedValueBanner =>
+      'This value is locked, so it cannot be changed until someone unlocks it.';
 }

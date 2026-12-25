@@ -7,11 +7,9 @@ import 'package:open_admin_app/widgets/common/fh_tag.dart';
 import 'package:open_admin_app/widgets/features/cell-view/flag_colored_on_off_label.dart';
 import 'package:open_admin_app/widgets/features/cell-view/strategy_tooltip.dart';
 import 'package:open_admin_app/widgets/features/cell-view/value_not_set_container.dart';
-import 'package:open_admin_app/widgets/features/edit-feature-value/edit_feature_value_widget.dart';
-import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart';
+import 'package:open_admin_app/widgets/features/feature_value_link.dart';
 import 'package:open_admin_app/widgets/features/feature_dashboard_constants.dart';
 import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
-import 'package:side_sheet/side_sheet.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
 class ValueCellHolder extends StatelessWidget {
@@ -60,26 +58,10 @@ class _ValueContainer extends StatelessWidget {
       return FHTestId('feature-value-${feature.key}-${efv.environmentName}', child: InkWell(
         onTap: isArchived
             ? null
-            : () {
-                SideSheet.right(
-                    sheetColor: Theme.of(context).canvasColor,
-                    body: BlocProvider<EditingFeatureValueBloc>.builder(
-                        creator: (c, b) =>
-                            bloc.perFeatureStateTrackingBloc(feature, fv!, efv),
-                        // a container, not an FHTestId: that would merge the whole editor into one element.
-                        // Tests wait for the editor by this id, as Flutter versions differ in labelling the sheet
-                        builder: (ctx, efvBloc) => Semantics(
-                            identifier: 'feature-value-editor',
-                            container: true,
-                            explicitChildNodes: true,
-                            child: EditFeatureValueWidget(
-                              bloc: efvBloc,
-                            ))),
-                    width: MediaQuery.of(context).size.width > 800
-                        ? MediaQuery.of(context).size.width * 0.7
-                        : MediaQuery.of(context).size.width,
-                    context: context);
-              },
+            : () => openFeatureValue(
+                applicationId: afv.applicationId,
+                key: feature.key,
+                environmentId: efv.environmentId),
         child: Padding(
           padding: const EdgeInsets.all(8.0),
           child: Column(

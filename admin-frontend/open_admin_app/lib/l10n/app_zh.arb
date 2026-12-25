@@ -939,5 +939,17 @@
   "notificationTokenExpiring": "您的访问令牌“{name}”（{hint}）将于 {date} 过期。请在此之前创建新令牌并替换它。",
   "notificationTokenExpired": "您的访问令牌“{name}”（{hint}）已于 {date} 过期。仍在使用它的请求将被拒绝。",
   "notificationServiceAccountTokenExpiring": "管理服务账号 {owner} 的令牌“{name}”（{hint}）将于 {date} 过期。请在此之前创建新令牌，将所有使用旧令牌的地方切换到新令牌，然后撤销旧令牌。",
-  "notificationServiceAccountTokenExpired": "管理服务账号 {owner} 的令牌“{name}”（{hint}）已于 {date} 过期。请创建新令牌，将所有使用旧令牌的地方切换到新令牌，然后撤销旧令牌。"
+  "notificationServiceAccountTokenExpired": "管理服务账号 {owner} 的令牌“{name}”（{hint}）已于 {date} 过期。请创建新令牌，将所有使用旧令牌的地方切换到新令牌，然后撤销旧令牌。",
+  "copyLink": "复制链接",
+  "linkCopied": "链接已复制",
+  "discardChanges": "放弃更改",
+  "leaveUnsavedTitle": "不保存就离开？",
+  "leaveUnsavedMessage": "您对 {environment} 中 {feature} 的更改尚未保存。",
+  "stayOnPage": "继续编辑",
+  "leavePage": "离开",
+  "featureValueNotFound": "找不到该特性值。特性、应用或环境可能已被删除或重命名，或者您没有访问权限。",
+  "backToFeatures": "返回特性列表",
+  "productionBadge": "生产",
+  "chooseEnvironment": "环境",
+  "lockedValueBanner": "此值已锁定，解锁后才能更改。"
 }

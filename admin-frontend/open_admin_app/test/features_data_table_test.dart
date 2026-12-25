@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/api/router.dart';
 import 'package:open_admin_app/common/fh_shared_prefs.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
@@ -238,6 +239,12 @@ class _Client implements ManagementRepositoryClientBloc {
   @override
   bool get userHasFeatureEditRoleInCurrentApplication => true;
 
+  /// where it went
+  final routes = <RouteChange>[];
+
+  @override
+  void swapRoutes(RouteChange route) => routes.add(route);
+
   @override
   Future<void> dialogError(
     Object? e,
@@ -295,6 +302,12 @@ void main() {
     await (await SharedPreferences.getInstance()).clear();
     server = _Server();
     client = _Client(server);
+    ManagementRepositoryClientBloc.router = FHRouter(
+      mrBloc: client,
+      notFoundHandler: Handler(handlerFunc: (c, p) => const SizedBox()),
+    );
+    permissionCheckHandler = (route, bloc, {autoFailPermissions = const []}) =>
+        true;
   });
 
   tearDown(() => expect(client.errors, isEmpty));
@@ -718,14 +731,12 @@ void main() {
       await tester.tap(_inCell('laksa', 'prod', find.text('laksa-prod')));
       await tester.pumpAndSettle();
 
-      final editor = tester
-          .widget<EditFeatureValueWidget>(find.byType(EditFeatureValueWidget))
-          .bloc;
-      expect(editor.applicationId, _app);
-      expect(editor.portfolioId, _portfolio);
-      expect(editor.feature.key, 'laksa');
-      expect(editor.environmentId, _envId('prod'));
-      expect(editor.currentFeatureValue.value, 'laksa-prod');
+      expect(client.routes.single.route, '/feature-values');
+      expect(client.routes.single.params, {
+        'appid': [_app],
+        'key': ['laksa'],
+        'envid': [_envId('prod')],
+      });
     });
 
     testWidgets('that isn\'t set yet edits that one', (tester) async {
@@ -735,13 +746,11 @@ void main() {
       await tester.tap(_inCell('tofu', 'prod', find.text(l10n.notSet)));
       await tester.pumpAndSettle();
 
-      final value = tester
-          .widget<EditFeatureValueWidget>(find.byType(EditFeatureValueWidget))
-          .bloc
-          .currentFeatureValue;
-      expect(value.key, 'tofu');
-      expect(value.environmentId, _envId('prod'));
-      expect(value.value, isNull);
+      expect(client.routes.single.params, {
+        'appid': [_app],
+        'key': ['tofu'],
+        'envid': [_envId('prod')],
+      });
     });
 
     testWidgets('the server sent nothing for isn\'t offered', (tester) async {

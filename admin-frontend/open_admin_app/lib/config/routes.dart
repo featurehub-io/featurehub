@@ -148,7 +148,7 @@ class Routes {
     router.define(routeNameFeatureDashboard,
         routeSlots: [RouteSlot.portfolio],
         handler: handleRouteChangeRequest(routeCreator.featureStatus));
-    router.define('/feature-values',
+    router.define(routeNameFeatureValues,
         routeSlots: [RouteSlot.portfolio],
         handler: handleRouteChangeRequest(routeCreator.featureValues));
 

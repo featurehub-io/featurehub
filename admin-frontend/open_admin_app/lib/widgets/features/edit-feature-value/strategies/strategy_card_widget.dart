@@ -190,14 +190,13 @@ class GroupRolloutStrategyCardWidget extends BaseRolloutStrategyCardWidget {
         IconButton(
           tooltip: l10n.editStrategySettings,
           onPressed: () {
-            Navigator.pop(context);
             ManagementRepositoryClientBloc.router
                 .navigateTo('/edit-feature-group-strategy-values', params: {
               'appid': [bloc.applicationId],
               'envid': [bloc.environmentId],
               'groupid': [strategy.featureGroupId!]
             });
-            bloc.perApplicationFeaturesBloc.mrClient
+            bloc.mrClient
                 .setCurrentEnvId(bloc.environmentId);
           },
           icon: const Icon(Icons.arrow_forward, size: 18),
@@ -248,7 +247,6 @@ class ApplicationRolloutStrategyCardWidget
               mouseCursor: SystemMouseCursors.click,
               icon: const Icon(Icons.edit, size: 16),
               onPressed: () {
-                Navigator.pop(context);
                 ManagementRepositoryClientBloc.router
                     .navigateTo('/edit-application-strategy', params: {
                   'id': [strategyInstance.strategyId],
@@ -308,11 +306,10 @@ class PortfolioRolloutStrategyCardWidget extends BaseRolloutStrategyCardWidget {
               mouseCursor: SystemMouseCursors.click,
               icon: const Icon(Icons.edit, size: 16),
               onPressed: () {
-                Navigator.pop(context);
                 ManagementRepositoryClientBloc.router
                     .navigateTo('/edit-portfolio-strategy', params: {
                   'id': [strategyInstance.strategyId],
-                  'portfolioId': [strBloc!.portfolioId]
+                  'pid': [strBloc!.portfolioId]
                 });
               }),
         if (editable)

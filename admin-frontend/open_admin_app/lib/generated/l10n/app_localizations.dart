@@ -5270,6 +5270,78 @@ abstract class AppLocalizations {
     String hint,
     String date,
   );
+
+  /// Button that copies the address of the page showing a feature value
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get copyLink;
+
+  /// Shown beside the copy link button once the link has been copied
+  ///
+  /// In en, this message translates to:
+  /// **'Link copied'**
+  String get linkCopied;
+
+  /// Button that puts a feature value back to what is saved
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get discardChanges;
+
+  /// Title of the question asked when leaving a page with unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'Leave without saving?'**
+  String get leaveUnsavedTitle;
+
+  /// Asked when leaving the feature value page with unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'Your changes to {feature} in {environment} have not been saved.'**
+  String leaveUnsavedMessage(String feature, String environment);
+
+  /// Button that stays on the page with unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get stayOnPage;
+
+  /// Button that leaves the page and loses the unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'Leave'**
+  String get leavePage;
+
+  /// Shown when the link to a feature value leads nowhere
+  ///
+  /// In en, this message translates to:
+  /// **'This feature value could not be found. The feature, application or environment may have been removed or renamed, or you may not have access to it.'**
+  String get featureValueNotFound;
+
+  /// Link from the feature value page to the features page
+  ///
+  /// In en, this message translates to:
+  /// **'Back to features'**
+  String get backToFeatures;
+
+  /// Short badge on production environments
+  ///
+  /// In en, this message translates to:
+  /// **'PROD'**
+  String get productionBadge;
+
+  /// Label of the group of buttons that choose which environment a feature value is shown for
+  ///
+  /// In en, this message translates to:
+  /// **'Environment'**
+  String get chooseEnvironment;
+
+  /// Banner on the feature value page when the value is locked
+  ///
+  /// In en, this message translates to:
+  /// **'This value is locked, so it cannot be changed until someone unlocks it.'**
+  String get lockedValueBanner;
 }
 
 class _AppLocalizationsDelegate

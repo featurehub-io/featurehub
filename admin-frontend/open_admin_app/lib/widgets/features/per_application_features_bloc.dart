@@ -8,9 +8,9 @@ import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/api/mr_client_aware.dart';
 import 'package:open_admin_app/common/fh_shared_prefs.dart';
 import 'package:open_admin_app/fhos_logger.dart';
-import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart';
 import 'package:collection/collection.dart';
 import 'package:rxdart/rxdart.dart';
+import 'package:open_admin_app/widgets/features/features_table_view.dart';
 import 'package:open_admin_app/utils/latest_only_runner.dart';
 import 'package:open_admin_app/utils/shown_environments.dart';
 
@@ -135,7 +135,10 @@ class PerApplicationFeaturesBloc
 
   Stream<Feature?> get featureMetadataStream => _featureMetadataStream.stream;
 
-  PerApplicationFeaturesBloc(this._mrClient) {
+  /// [view] is what the address of the page asks for
+  PerApplicationFeaturesBloc(this._mrClient,
+      {FeaturesTableView view = const FeaturesTableView()}) {
+    _setView(view);
     _appServiceApi = ApplicationServiceApi(_mrClient.apiClient);
     _featureServiceApi = FeatureServiceApi(_mrClient.apiClient);
     _userStateServiceApi = UserStateServiceApi(_mrClient.apiClient);
@@ -219,9 +222,12 @@ class PerApplicationFeaturesBloc
       applicationId = appId;
       _applicationPicked();
       _tableLoadGeneration++; // a load still running was for the filters cleared here
-      selectedFeatureFilterIdsByUser = [];
-
+      // the filters belong to the portfolio, so the ones the page was opened with are for its first application only
+      if (_applicationShown) {
+        selectedFeatureFilterIdsByUser = [];
+      }
       if (applicationId != null) {
+        _applicationShown = true;
         currentRowsPerPage = (await prefs.getInt(_rppKey(applicationId!))) ?? 5;
         currentPageIndex = (await prefs.getInt(_pageKey(applicationId!))) ?? 0;
         await fetchEnvironmentsAvailableToApp();
@@ -230,19 +236,6 @@ class PerApplicationFeaturesBloc
     } finally {
       _currentAppId.resume();
     }
-  }
-
-  Future<RolloutStrategyValidationResponse> validationCheck(
-      List<RolloutStrategy> customStrategies,
-      List<RolloutStrategyInstance> sharedStrategies) async {
-    // print('validating custom strategies $customStrategies');
-
-    return _rolloutStrategyServiceApi.validate(
-        applicationId!,
-        RolloutStrategyValidationRequest(
-          customStrategies: customStrategies,
-          sharedStrategies: sharedStrategies,
-        ));
   }
 
   // every tick in the environment selector saves, so a quick run of clicks (or a double click) would send overlapping
@@ -726,18 +719,26 @@ class PerApplicationFeaturesBloc
     }
   }
 
-  EditingFeatureValueBloc perFeatureStateTrackingBloc(
-      Feature feature,
-      FeatureValue featureValue,
-      EnvironmentFeatureValues environmentFeatureValue) {
-    return EditingFeatureValueBloc(
-        applicationId!,
-        portfolioId!,
-        feature,
-        featureValue,
-        environmentFeatureValue,
-        this,
-        _appFeatureValues.value!.applicationFeatureValues);
+  bool _applicationShown = false;
+
+  /// what the table is narrowed to
+  FeaturesTableView get view => FeaturesTableView(
+      search: searchFieldTerm,
+      types: selectedFeatureTypesByUser,
+      featureFilterIds: selectedFeatureFilterIdsByUser,
+      includeArchived: includeArchived);
+
+  void _setView(FeaturesTableView view) {
+    searchFieldTerm = view.search;
+    selectedFeatureTypesByUser = view.types;
+    selectedFeatureFilterIdsByUser = view.featureFilterIds;
+    includeArchived = view.includeArchived;
+  }
+
+  /// Narrows the table to [view], all at once.
+  Future<void> showView(FeaturesTableView view) {
+    _setView(view);
+    return _loadTable();
   }
 
   Future<Feature>? loadFreshFeature(String featureKey) async {

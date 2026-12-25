@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart';
+import 'package:open_admin_app/widgets/features/features_palette.dart';
 
 class LockUnlockSwitch extends StatefulWidget {
   final EnvironmentFeatureValues environmentFeatureValue;
@@ -28,6 +29,7 @@ class LockUnlockSwitchState extends State<LockUnlockSwitch> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final palette = FeaturesPalette.of(context);
     final disabled =
         (!widget.environmentFeatureValue.roles.contains(RoleType.UNLOCK) &&
                 _locked == true) ||
@@ -35,47 +37,32 @@ class LockUnlockSwitchState extends State<LockUnlockSwitch> {
                 !widget.environmentFeatureValue.roles.contains(RoleType.LOCK);
 
     return Row(
-      children: <Widget>[
-        Row(
-          children: [
-            IconButton.outlined(
-              tooltip: disabled ||
-                      (_initiallyLocked &&
-                          !_locked) // lock/unlock button will not be displayed if feature value was locked and is set to unlocked by user
-                  // - this is to prevent user sending "locked" to the already "locked" feature)
-                  ? null
-                  : (_locked ? l10n.clickToUnlock : l10n.clickToLock),
-              icon: Icon(_locked ? Icons.lock_outline : Icons.lock_open,
-                  size: 20, color: _locked ? Colors.orange : Colors.green),
-              onPressed: disabled || (_initiallyLocked && !_locked)
-                  ? null
-                  : () {
-                      setState(() {
-                        _locked = !_locked;
-                      });
-                      widget.fvBloc.updateFeatureValueLockedStatus(_locked);
-                    },
-            ),
-            const SizedBox(
-              width: 8.0,
-            ),
-            _locked
-                ? Text(
-                    l10n.featureIsLocked,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodySmall
-                        ?.copyWith(color: Colors.orange),
-                  )
-                : Text(
-                    l10n.featureIsUnlocked,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodySmall
-                        ?.copyWith(color: Colors.green),
-                  )
-          ],
-        )
+      children: [
+        IconButton.outlined(
+          // no button to lock again what was locked and is being unlocked, as the server refuses a lock on what is
+          // already locked
+          tooltip: disabled || (_initiallyLocked && !_locked)
+              ? null
+              : (_locked ? l10n.clickToUnlock : l10n.clickToLock),
+          icon: Icon(_locked ? Icons.lock_outline : Icons.lock_open,
+              size: 20, color: _locked ? palette.lockedText : palette.onText),
+          onPressed: disabled || (_initiallyLocked && !_locked)
+              ? null
+              : () {
+                  setState(() {
+                    _locked = !_locked;
+                  });
+                  widget.fvBloc.updateFeatureValueLockedStatus(_locked);
+                },
+        ),
+        const SizedBox(width: 8.0),
+        Flexible(
+          child: Text(
+            _locked ? l10n.featureIsLocked : l10n.featureIsUnlocked,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: _locked ? palette.lockedText : palette.onText),
+          ),
+        ),
       ],
     );
   }

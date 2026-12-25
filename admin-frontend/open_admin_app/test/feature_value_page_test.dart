@@ -1,0 +1,423 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:dio/dio.dart' show Options;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mrapi/api.dart';
+import 'package:open_admin_app/api/admin_ui_level.dart';
+import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/api/router.dart';
+import 'package:open_admin_app/common/fh_shared_prefs.dart';
+import 'package:open_admin_app/common/stream_valley.dart';
+import 'package:open_admin_app/config/route_handlers.dart';
+import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/generated/l10n/app_localizations_en.dart';
+import 'package:open_admin_app/routes/fh_navigator.dart';
+import 'package:open_admin_app/widgets/features/edit-feature-value/edit_feature_value_widget.dart';
+import 'package:open_admin_app/widgets/features/features_table_view.dart';
+import 'package:openapi_dart_common/openapi.dart';
+import 'package:rxdart/rxdart.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+// The page that edits the value of a feature in an environment, opened by its address alone. The real bloc and editor
+// are used, with only the server faked.
+
+const _app = 'app-pastry';
+const _portfolio = 'portfolio-kwong';
+
+final l10n = AppLocalizationsEn();
+
+FeatureValue _value(String key, String env, String? value,
+        {bool locked = false}) =>
+    FeatureValue(
+      id: 'fv-$key-$env',
+      key: key,
+      environmentId: env,
+      locked: locked,
+      retired: false,
+      version: 1,
+      value: value,
+      // ignore: deprecated_member_use
+      valueString: value,
+      rolloutStrategies: [],
+      featureGroupStrategies: [],
+      rolloutStrategyInstances: [],
+      portfolioStrategyInstances: [],
+    );
+
+class _Server extends ApiClient {
+  var values = {'dev': 'tofu-dev', 'prod': 'tofu-prod'};
+  var locked = <String>{};
+  var noAccess = <String>{};
+  var refuses = false;
+
+  /// what loading the application is answered with, when not found
+  int? applicationError;
+  final saved = <FeatureValue>[];
+
+  @override
+  Future<ApiResponse> invokeAPI(
+      String path,
+      Iterable<QueryParam> queryParams,
+      Object? body,
+      List<String> authNames,
+      Options options) async {
+    final Object json;
+    if (path.endsWith('/all-feature-environment')) {
+      expect(queryParams.any((q) => q.name == 'filter' && q.value.endsWith('ofu')),
+          isTrue);
+      json = ApplicationFeatureValues(
+        applicationId: _app,
+        // the server finds what contains the key too
+        features: [
+          for (final key in ['silken_tofu', 'tofu'])
+            Feature(
+                id: 'id-$key',
+                key: key,
+                name: 'Name of $key',
+                valueType: FeatureValueType.STRING,
+                version: 1)
+        ],
+        maxFeatures: 2,
+        environments: [
+          for (final env in values.keys)
+            EnvironmentFeatureValues(
+              environmentId: env,
+              environmentName: 'the-$env',
+              features: noAccess.contains(env)
+                  ? []
+                  : [
+                      _value('silken_tofu', env, 'silken'),
+                      _value('tofu', env, values[env],
+                          locked: locked.contains(env)),
+                    ],
+              roles: noAccess.contains(env)
+                  ? []
+                  : [RoleType.READ, RoleType.CHANGE_VALUE, RoleType.UNLOCK],
+            ),
+        ],
+      ).toJson();
+    } else if (path.endsWith('/environment')) {
+      json = [
+        for (final env in values.keys)
+          Environment(
+                  id: env,
+                  name: 'the-$env',
+                  applicationId: _app,
+                  version: 1,
+                  // ignore: deprecated_member_use
+                  production: env == 'prod')
+              .toJson()
+      ];
+    } else if (options.method == 'GET' && path.endsWith('/application/$_app')) {
+      if (applicationError != null) {
+        throw ApiException(applicationError!, 'no application');
+      }
+      json = Application(
+              id: _app, name: 'Pastry', version: 1, portfolioId: _portfolio)
+          .toJson();
+    } else if (options.method == 'PUT') {
+      if (refuses) throw ApiException(409, 'someone else changed it');
+      saved.addAll((body as List).map((v) => v is FeatureValue
+          ? v
+          : FeatureValue.fromJson(v as Map<String, dynamic>)));
+      json = <Object>[];
+    } else {
+      throw ApiException(404, 'nothing at ${options.method} $path');
+    }
+    return ApiResponse(200, {}, Stream.value(utf8.encode(jsonEncode(json))));
+  }
+}
+
+class _StreamValley implements StreamValley {
+  final portfolioIds = BehaviorSubject<String?>.seeded('portfolio-other');
+
+  @override
+  Stream<String?> get currentPortfolioIdStream => portfolioIds.stream;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _Client implements ManagementRepositoryClientBloc {
+  final errors = <Object?>[];
+  final routes = <RouteChange>[];
+  final portfolios = <String?>[];
+
+  @override
+  final _Server apiClient;
+  @override
+  final _StreamValley streamValley = _StreamValley();
+  @override
+  final adminUiLevelCheck = AdminUiLevelCheck();
+
+  _Client(this.apiClient);
+
+  @override
+  void swapRoutes(RouteChange route) => routes.add(route);
+
+  @override
+  void setCurrentPid(String? pid) {
+    portfolios.add(pid);
+    streamValley.portfolioIds.add(pid);
+  }
+
+  @override
+  Future<void> dialogError(Object? e, StackTrace? s,
+          {String? messageTitle,
+          String messageBody = '',
+          bool showDetails = true}) async =>
+      errors.add(e);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+void main() {
+  late _Server server;
+  late _Client client;
+  late Map<String, List<String>> params;
+
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    await prefs.getInt('');
+  });
+
+  setUp(() {
+    server = _Server();
+    client = _Client(server);
+    params = {
+      'appid': [_app],
+      'key': ['tofu'],
+      'envid': ['prod'],
+    };
+    FeaturesTableView.shown(null, const FeaturesTableView());
+    ManagementRepositoryClientBloc.router = FHRouter(
+        mrBloc: client,
+        notFoundHandler: Handler(handlerFunc: (c, p) => const SizedBox()));
+    permissionCheckHandler =
+        (route, bloc, {autoFailPermissions = const []}) => true;
+  });
+
+  Future<void> show(WidgetTester tester) async {
+    await tester.pumpWidget(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+            body: SingleChildScrollView(
+                child: routeCreator.featureValues(client, params: params)))));
+    await tester.runAsync(pumpEventQueue);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> open(WidgetTester tester,
+      {Size size = const Size(1400, 1100)}) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await show(tester);
+    await tester.runAsync(pumpEventQueue);
+  }
+
+  String field(WidgetTester tester) =>
+      tester.widget<TextField>(find.byType(TextField)).controller!.text;
+
+  Future<void> type(WidgetTester tester, String text) async {
+    await tester.enterText(find.byType(TextField), text);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tap(WidgetTester tester, Finder finder) async {
+    await tester.tap(finder);
+    await tester.runAsync(pumpEventQueue);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('shows the feature and environment in its address',
+      (tester) async {
+    await open(tester);
+    expect(find.text('Name of tofu'), findsOneWidget);
+    expect(field(tester), 'tofu-prod');
+    expect(find.text(l10n.productionBadge), findsOneWidget);
+    expect(client.errors, isEmpty);
+  });
+
+  testWidgets('makes its portfolio the current one, and leaves if another is picked',
+      (tester) async {
+    await open(tester);
+    expect(client.portfolios, [_portfolio]);
+    expect(client.routes, isEmpty);
+
+    client.streamValley.portfolioIds.add('portfolio-other');
+    await tester.runAsync(pumpEventQueue);
+    expect(client.routes.single.route, '/dashboard');
+  });
+
+  testWidgets('without an environment shows the first they can see',
+      (tester) async {
+    server.noAccess = {'dev'};
+    params.remove('envid');
+    await open(tester);
+    expect(field(tester), 'tofu-prod');
+  });
+
+  for (final (what, change) in <(String, void Function())>[
+    ('a feature that is not there', () => params['key'] = ['ofu']),
+    ('an environment that is not there', () => params['envid'] = ['staging']),
+    ('an environment they have no access to', () => server.noAccess = {'prod'}),
+    ('an application they may not see', () => server.applicationError = 403),
+  ]) {
+    testWidgets('$what is not found, without an error', (tester) async {
+      change();
+      await open(tester);
+      expect(find.text(l10n.featureValueNotFound), findsOneWidget);
+      await tap(tester, find.text(l10n.backToFeatures));
+      expect(client.routes.single.route, '/dashboard');
+    });
+  }
+
+  testWidgets('any other failure to load says so', (tester) async {
+    server.applicationError = 500;
+    await open(tester);
+    expect((client.errors.single as ApiException).code, 500);
+  });
+
+  testWidgets('saving goes back to the features, narrowed as they were',
+      (tester) async {
+    FeaturesTableView.shown(_app, const FeaturesTableView(search: 'to&fu'));
+    await open(tester);
+    await type(tester, 'fried');
+    // straight away, with no wait for the typing to stop
+    await tap(tester, find.text(l10n.save));
+
+    expect(server.saved.single.value, 'fried');
+    expect(server.saved.single.environmentId, 'prod');
+    expect(client.routes.single.route, '/dashboard');
+    expect(client.routes.single.params, {
+      'search': ['to&fu']
+    });
+  });
+
+  testWidgets('what the server refuses stays on the page, with the reason',
+      (tester) async {
+    server.refuses = true;
+    await open(tester);
+    await type(tester, 'fried');
+    await tap(tester, find.text(l10n.save));
+    expect((client.errors.single as ApiException).code, 409);
+    expect(field(tester), 'fried');
+    expect(client.routes, isEmpty);
+
+    server.refuses = false;
+    await tap(tester, find.text(l10n.save));
+    expect(server.saved.single.value, 'fried');
+  });
+
+  testWidgets('discarding puts back what is saved', (tester) async {
+    await open(tester);
+    await type(tester, 'fried');
+    await tap(tester, find.text(l10n.discardChanges));
+    expect(field(tester), 'tofu-prod');
+    expect(find.text(l10n.save), findsNothing);
+  });
+
+  testWidgets('leaving asks only when something was changed', (tester) async {
+    await open(tester);
+    final router = ManagementRepositoryClientBloc.router;
+    expect(await router.mayLeave(), isTrue);
+
+    await type(tester, 'fried');
+    router.navigateTo('/groups');
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.leaveUnsavedTitle), findsOneWidget);
+    await tap(tester, find.text(l10n.stayOnPage));
+    expect(client.routes, isEmpty);
+    expect(field(tester), 'fried');
+
+    router.navigateTo('/groups');
+    await tester.pumpAndSettle();
+    await tap(tester, find.text(l10n.leavePage));
+    expect(client.routes.single.route, '/groups');
+
+    await tester.pumpWidget(const SizedBox());
+    expect(router.leaveCheck, isNull);
+  });
+
+  testWidgets('another environment is another address, and starts from what is saved there',
+      (tester) async {
+    await open(tester);
+    await tap(tester, find.text('the-dev'));
+    expect(client.routes.single.route, '/feature-values');
+    expect(client.routes.single.params, {
+      'appid': [_app],
+      'key': ['tofu'],
+      'envid': ['dev'],
+    });
+
+    params = client.routes.single.params;
+    await show(tester);
+    expect(field(tester), 'tofu-dev');
+  });
+
+  testWidgets('a locked value can not be typed in until it is unlocked',
+      (tester) async {
+    server.locked = {'prod'};
+    await open(tester);
+    expect(find.text(l10n.lockedValueBanner), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+    await tap(tester, find.byTooltip(l10n.clickToUnlock));
+    expect(find.text(l10n.lockedValueBanner), findsNothing);
+    expect(tester.widget<TextField>(find.byType(TextField)).enabled, isTrue);
+  });
+
+  for (final size in const [Size(1400, 900), Size(700, 900), Size(400, 800)]) {
+    testWidgets('fits ${size.width.toInt()} wide', (tester) async {
+      server.values = {
+        for (var i = 0; i < 15; i++) 'env$i': 'value $i' * 10,
+        'prod': 'tofu-prod',
+      };
+      await open(tester, size: size);
+      expect(find.byType(EditFeatureValueWidget), findsOneWidget);
+      await type(tester, 'fried');
+      // the bar with Save is in sight however far the page is scrolled
+      expect(tester.getRect(find.text(l10n.save)).bottom,
+          lessThanOrEqualTo(size.height));
+    });
+  }
+
+  group('addresses', () {
+    test('what is typed is encoded, and comes back the same', () async {
+      const view = FeaturesTableView(
+          search: 'a&b=c, d%20+é',
+          types: [FeatureValueType.JSON, FeatureValueType.NUMBER],
+          featureFilterIds: ['one', 'two'],
+          includeArchived: true);
+      final route = FHRoutePath('/dashboard', params: view.toParams()).make();
+      final parsed =
+          await FHRouteInformationParser().parseRouteInformation(route);
+      expect(parsed.routeName, '/dashboard');
+      expect(FeaturesTableView.fromParams(parsed.params), view);
+    });
+
+    test('of a table that is not narrowed has nothing added', () {
+      expect(
+          FHRoutePath('/dashboard',
+                  params: const FeaturesTableView().toParams())
+              .make()
+              .uri
+              .toString(),
+          '/dashboard');
+    });
+
+    test('nonsense in one is ignored', () {
+      expect(
+          FeaturesTableView.fromParams({
+            'types': ['PASTA'],
+            'archived': ['maybe'],
+            'search': [],
+          }),
+          const FeaturesTableView());
+    });
+  });
+}

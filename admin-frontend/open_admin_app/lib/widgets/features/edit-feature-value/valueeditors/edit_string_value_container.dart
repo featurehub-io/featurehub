@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:open_admin_app/utils/utils.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/valueeditors/edit_feature_value_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
@@ -27,14 +26,12 @@ class EditStringValueContainerState
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final v = resolveValue(widget.strBloc.featureValue.valueString);
+    final v = resolveValue(widget.strBloc.currentFeatureValue.valueString);
     tec.text = (v ?? '').toString();
   }
 
   @override
   Widget build(BuildContext context) {
-    final debouncer = Debouncer(milliseconds: 1000);
-
     return SizedBox(
         height: 36,
         child: FHTestId('feature-value-string', child: TextField(
@@ -60,9 +57,7 @@ class EditStringValueContainerState
                   : 'not set',
               hintStyle: Theme.of(context).textTheme.bodySmall),
           onChanged: (value) {
-            debouncer.run(() {
-              updateValue(value.isEmpty ? null : tec.text.trim());
-            });
+            updateValue(value.isEmpty ? null : value.trim());
           },
         )));
   }

@@ -2875,4 +2875,42 @@ class AppLocalizationsZh extends AppLocalizations {
   ) {
     return '管理服务账号 $owner 的令牌“$name”（$hint）已于 $date 过期。请创建新令牌，将所有使用旧令牌的地方切换到新令牌，然后撤销旧令牌。';
   }
+
+  @override
+  String get copyLink => '复制链接';
+
+  @override
+  String get linkCopied => '链接已复制';
+
+  @override
+  String get discardChanges => '放弃更改';
+
+  @override
+  String get leaveUnsavedTitle => '不保存就离开？';
+
+  @override
+  String leaveUnsavedMessage(String feature, String environment) {
+    return '您对 $environment 中 $feature 的更改尚未保存。';
+  }
+
+  @override
+  String get stayOnPage => '继续编辑';
+
+  @override
+  String get leavePage => '离开';
+
+  @override
+  String get featureValueNotFound => '找不到该特性值。特性、应用或环境可能已被删除或重命名，或者您没有访问权限。';
+
+  @override
+  String get backToFeatures => '返回特性列表';
+
+  @override
+  String get productionBadge => '生产';
+
+  @override
+  String get chooseEnvironment => '环境';
+
+  @override
+  String get lockedValueBanner => '此值已锁定，解锁后才能更改。';
 }

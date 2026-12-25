@@ -34,8 +34,6 @@ class EditNumberValueContainerState
 
   @override
   Widget build(BuildContext context) {
-    final debouncer = Debouncer(milliseconds: 1000);
-
     return SizedBox(
         height: 36,
         child: FHTestId('feature-value-number', child: TextField(
@@ -64,11 +62,12 @@ class EditNumberValueContainerState
                 validateNumber(tec.text) != null ? 'Not a valid number' : null,
           ),
           onChanged: (value) {
-            debouncer.run(() {
-              updateValue(value.trim().isEmpty
-                  ? null
-                  : double.parse(tec.text.trim()));
-            });
+            final number = double.tryParse(value.trim());
+            if (number != null || value.trim().isEmpty) {
+              updateValue(number);
+            } else {
+              setState(() {}); // shows that it isn't a number
+            }
           },
           inputFormatters: [
             DecimalTextInputFormatter(

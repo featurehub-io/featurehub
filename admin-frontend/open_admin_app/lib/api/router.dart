@@ -12,7 +12,10 @@ class RouteChange {
   Map<String, List<String>> params;
   String route;
 
-  RouteChange(this.route, {this.params = const {}});
+  /// takes the place of the current entry in the browser's history rather than adding one
+  final bool replace;
+
+  RouteChange(this.route, {this.params = const {}, this.replace = false});
 
   static RouteChange fromJson(String json) {
     final j = jsonDecode(json);
@@ -107,6 +110,11 @@ class FHRouter {
   final ManagementRepositoryClientBloc mrBloc;
   final Map<String, RouterRoute> handlers = {};
   final Map<RouteSlot, List<RouterRoute>> validRoutesForSlot = {};
+
+  /// set by a page that can hold unsaved changes, for as long as it is open: asks whether the page may be left
+  Future<bool> Function()? leaveCheck;
+
+  Future<bool> mayLeave() async => await leaveCheck?.call() ?? true;
 
   FHRouter({required this.mrBloc, required this.notFoundHandler}) {
     permissionCheckHandler = _hasRoutePermissions;
@@ -227,6 +235,16 @@ class FHRouter {
   }
 
   void navigateRoute(String route, {Map<String, List<String>>? params}) {
+    if (leaveCheck == null) {
+      _navigate(route, params);
+    } else {
+      mayLeave().then((leave) {
+        if (leave) _navigate(route, params);
+      });
+    }
+  }
+
+  void _navigate(String route, Map<String, List<String>>? params) {
     final rc = RouteChange(route, params: params ?? const {});
 
     if (permissionCheckHandler!(rc, mrBloc)) {

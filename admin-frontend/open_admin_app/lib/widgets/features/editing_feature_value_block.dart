@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/fhos_logger.dart';
-import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
+import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/widgets/strategyeditor/editing_rollout_strategy.dart';
 import 'package:rxdart/rxdart.dart';
 
@@ -17,9 +17,8 @@ class EditingFeatureValueBloc implements Bloc {
   late ApplicationRolloutStrategyServiceApi _applicationStrategyServiceApi;
   late PortfolioRolloutStrategyServiceApi _portfolioRolloutStrategyServiceApi;
 
-  final ApplicationFeatureValues applicationFeatureValues;
   final EnvironmentFeatureValues environmentFeatureValue;
-  final PerApplicationFeaturesBloc _featureStatusBloc;
+  final ManagementRepositoryClientBloc mrClient;
   late String environmentId;
   final FeatureValue featureValue;
 
@@ -65,21 +64,19 @@ class EditingFeatureValueBloc implements Bloc {
   ValueStream<FeatureHistoryItem?> get featureHistoryListSource => _featureHistoryListSource.stream;
 
   EditingFeatureValueBloc(
+      this.mrClient,
       this.applicationId,
       this.portfolioId,
       this.feature,
       this.featureValue,
-      this.environmentFeatureValue,
-      PerApplicationFeaturesBloc featureStatusBloc,
-      this.applicationFeatureValues)
-      : _featureStatusBloc = featureStatusBloc {
+      this.environmentFeatureValue) {
     _featureServiceApi =
-        FeatureServiceApi(featureStatusBloc.mrClient.apiClient);
+        FeatureServiceApi(mrClient.apiClient);
     _featureHistoryServiceApi =
-        FeatureHistoryServiceApi(featureStatusBloc.mrClient.apiClient);
+        FeatureHistoryServiceApi(mrClient.apiClient);
     _applicationStrategyServiceApi = ApplicationRolloutStrategyServiceApi(
-        featureStatusBloc.mrClient.apiClient);
-    _portfolioRolloutStrategyServiceApi = PortfolioRolloutStrategyServiceApi(featureStatusBloc.mrClient.apiClient);
+        mrClient.apiClient);
+    _portfolioRolloutStrategyServiceApi = PortfolioRolloutStrategyServiceApi(mrClient.apiClient);
     currentFeatureValue = FeatureValue.fromJson(featureValue
         .toJson()); // keeping original featureValue cached for resets
     _strategySource = BehaviorSubject<List<RolloutStrategy>>.seeded(
@@ -218,11 +215,21 @@ class EditingFeatureValueBloc implements Bloc {
     addFeatureValueToStream(currentFeatureValue);
   }
 
-  PerApplicationFeaturesBloc get perApplicationFeaturesBloc =>
-      _featureStatusBloc;
+  Future<RolloutStrategyValidationResponse> validationCheck(
+          List<RolloutStrategy> customStrategies,
+          List<RolloutStrategyInstance> sharedStrategies) =>
+      _applicationStrategyServiceApi.validate(
+          applicationId,
+          RolloutStrategyValidationRequest(
+            customStrategies: customStrategies,
+            sharedStrategies: sharedStrategies,
+          ));
+
+  bool get hasUnsavedChanges => _isFeatureValueUpdatedSource.value;
 
   void addFeatureValueToStream(FeatureValue fv) {
-    _currentFv.add(fv);
+    // what is typed is only passed on once the typing stops, which can be after the page has been left
+    if (!_currentFv.isClosed) _currentFv.add(fv);
   }
 
   @override
@@ -237,7 +244,6 @@ class EditingFeatureValueBloc implements Bloc {
   Future<void> saveFeatureValueUpdates() async {
     await _featureServiceApi.updateAllFeatureValuesByApplicationForKey(
         applicationId, feature.key, [currentFeatureValue]);
-    await _featureStatusBloc.updateApplicationFeatureValuesStream();
   }
 
   Future<void> getHistory() async {
@@ -247,7 +253,9 @@ class EditingFeatureValueBloc implements Bloc {
         environmentIds: [environmentId],
         featureIds: [feature.id!],
         max: 20); //showing last 20
-    _featureHistoryListSource.add(featureHistory.items.first);
+    if (!_featureHistoryListSource.isClosed) {
+      _featureHistoryListSource.add(featureHistory.items.firstOrNull);
+    }
   }
 
   Future<void> getApplicationStrategies() async {
