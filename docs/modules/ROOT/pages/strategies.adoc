@@ -110,10 +110,15 @@ feature for a user. A regular expression that can take a very long time on some 
 down, so FeatureHub refuses one when the rule is saved, in a feature value, a feature group, or an application or
 portfolio strategy, if:
 
-- it is longer than 1000 characters, or isn't a valid regular expression in Java's dialect, which FeatureHub checks
-  it with. Some patterns other SDKs accept aren't valid there: a literal `{` must be escaped (`^user-\{id}$`), and
-  Python's `(?P<name>...)` is written `(?<name>...)`;
-- it turns on comments mode (the `x` flag, as in `(?x)`);
+- it is longer than 1000 characters, or isn't a valid JavaScript regular expression, which is how the SDKs and Edge
+  read it. Inline flags such as `(?i)`, possessive repetitions such as `[a-z]{plus}{plus}` and atomic groups (`(?>...)`)
+  aren't valid there, and Python's `(?P<name>...)` is written `(?<name>...)`;
+- it has a look-behind that Edge can't run, or would get wrong. A look-behind can have one unlimited repetition
+  (`{asterisk}`, `{plus}`), as in `(?<=@[a-z]{plus}\.)`, but not two, as in `(?<=a{plus}b{plus})`. It can't have one alongside a `|`, as in
+  `(?<=a|bc{plus})`, or another repetition of a varying count, as in `(?<=[a-z]{1,3}[a-z]{asterisk})`;
+- it has a back reference inside a look-behind, or one to a group in a look-behind that has a `|`, a repetition of a
+  varying count or a repeated group, as in `(?<=(\w{plus}))-\1` or `(?<=(\w){2})-\1`. Edge could take a different part
+  of the text for the group. A group in a look-behind of one length is fine, as in `(?<=(\w))-\1`;
 - it counts a repetition above 1000, such as `a{5000}`;
 - it repeats a group in which something repeated a varying number of times can run on into the next repetition,
   such as `(a+)+`, `(\w*)*`, `(a+b?)+`, `(a{1,10})+` or `(a?a)+`;
@@ -128,13 +133,16 @@ get past them, so keep patterns simple.
 Most patterns are unaffected: `^[a-z0-9.]+@example\.com$`, `(red|green|blue)` and `^(abc)+$` are all fine. A
 repeated group is fine when something that must be there separates the repetitions, and what is repeated inside it
 can't match that: `^\w+(\.\w+)*@example\.com$` and `^[a-z]+(-[a-z]+)*$` are accepted, because `\w` and `[a-z]` can't
-match the `.` or `-` that starts each repetition. Possessive repetitions (`[a-z]++`) and atomic groups (`(?>...)`) are
-accepted too, but not every SDK's regular expression engine supports them. If a pattern is refused, rewrite it so each
+match the `.` or `-` that starts each repetition. If a pattern is refused, rewrite it so each
 part of the text can only be matched one way, for example `a+` instead of `(a+)+`. A rule saved before this check keeps working, and its feature can still be updated, until the pattern is
 changed.
 
 Where Edge evaluates features for a client (server-evaluated API keys), it runs these expressions itself, so a slow
-pattern saved before this check can slow Edge down too: change any such pattern.
+pattern saved before this check can slow Edge down too. Edge gives up on a match that takes too many steps, and the
+rule then doesn't match. Change any such pattern.
+
+`\p{L}`, `\A`, `\Z` and `\Q...\E` can be saved, but in JavaScript they are plain letters: `\p{L}` matches the text
+`p{L}`, and not any letter.
 
 == Percentage split rule
 

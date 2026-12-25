@@ -5,6 +5,7 @@ import io.featurehub.db.api.RolloutStrategyValidator
 import io.featurehub.db.listener.FeatureUpdateBySDKApi
 import io.featurehub.db.model.query.QDbApplicationFeature
 import io.featurehub.db.model.query.QDbFeatureValue
+import io.featurehub.db.api.FeatureApi
 import io.featurehub.db.api.OptimisticLockingException
 import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.query.QDbServiceAccount
@@ -81,13 +82,6 @@ class TestSDKFeatureUpdateServiceImpl @Inject constructor(private val updateFeat
     var fv = QDbFeatureValue().environment.id.eq(envId).feature.eq(feature).findOne()
     fv?.let { matchExisting(newValue, it) }
 
-    // a boolean feature's value is created along with the feature (and the environment), so one that is missing is
-    // not the test SDK's to make
-    if (fv == null && feature.valueType == FeatureValueType.BOOLEAN) {
-      log.warn("test-sdk: feature {} has no value in environment {}, ignoring update", featureKey, envId)
-      return
-    }
-
     val perms = PersonFeaturePermission(Person().id(PersonId().id(account.sdkPerson.id)), roles.toSet())
 
     var count = 0
@@ -102,8 +96,17 @@ class TestSDKFeatureUpdateServiceImpl @Inject constructor(private val updateFeat
 
       try {
         if (fv == null) {
-          log.trace("test-sdk: creating value")
-          updateFeatureApi.onlyCreateFeatureValueForEnvironment(envId, featureKey, newValue, perms)
+          // in data from before every feature had a value in every environment: made as it would have been, then updated
+          log.trace("test-sdk: no value yet, making it")
+          try {
+            // the test SDK doesn't send retired, so it stays as the value is made (as matchExisting does for one there)
+            updateFeatureApi.updateMissingFeatureValueForEnvironment(envId, featureKey, newValue, perms, updatingValue,
+              updatingLock, keepRetired = true)
+          } catch (e: FeatureApi.LockedException) {
+            // as for a value that was there: a boolean starts locked, so its value can't change unless this unlocks it
+            log.warn("test-sdk: feature {} is locked in environment {}, ignoring value change", featureKey, envId)
+            return
+          }
         } else {
           updateFeatureApi.onlyUpdateFeatureValueForEnvironment(newValue, perms, fv, updatingValue, updatingLock)
         }

@@ -10,6 +10,21 @@ import org.jetbrains.annotations.Nullable;
 public interface AuthenticationApi {
   Person login(@NotNull String email, @NotNull String password);
 
+  /**
+   * As {@link #login}, and also a fingerprint of the person's stored password as it matched, for
+   * {@link #passwordUnchanged}.
+   *
+   * @return null if the email and password don't match
+   */
+  @Nullable PasswordLogin loginWithFingerprint(@NotNull String email, @NotNull String password);
+
+  /**
+   * Whether the person's stored password is still the one {@code fingerprint} came from, with no reset outstanding,
+   * and they can still sign in. Nothing is hashed, and it doesn't count as signing in. The person is locked as
+   * {@link #login} locks them, so a reset under way is waited for, and its result seen.
+   */
+  boolean passwordUnchanged(@NotNull UUID personId, @NotNull String fingerprint);
+
   Person register(@Nullable String name, @NotNull String email, @Nullable String password, Opts opts);
 
   /**

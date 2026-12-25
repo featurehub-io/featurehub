@@ -1,5 +1,6 @@
 package io.featurehub.jersey
 
+import cd.connect.app.config.ThreadLocalConfigurationSource
 import io.featurehub.lifecycle.ApplicationLifecycleManager
 import io.featurehub.lifecycle.LifecycleListeners
 import io.featurehub.lifecycle.LifecycleStatus
@@ -45,6 +46,14 @@ class FeatureHubJerseyHostSpec extends Specification {
     @ManagedAsync
     void thread(@Suspended AsyncResponse response) {
       response.resume("${Thread.currentThread().isVirtual()} ${Thread.currentThread().name}".toString())
+    }
+  }
+
+  @Path("/.well-known/{rest: .+}")
+  static class WellKnownResource {
+    @GET
+    String where(@jakarta.ws.rs.core.Context jakarta.ws.rs.core.UriInfo uriInfo) {
+      return "${uriInfo.baseUri.rawPath} ${uriInfo.path}".toString()
     }
   }
 
@@ -197,5 +206,27 @@ class FeatureHubJerseyHostSpec extends Specification {
       ApplicationLifecycleManager.@Companion.getStatus() == LifecycleStatus.TERMINATED
     cleanup:
       ApplicationLifecycleManager.@Companion.updateStatus(original)
+  }
+
+  def "under a context path, the root still reaches the server, where RFC 8414 puts an issuer's metadata"() {
+    given: "a host served under /ling"
+      port = freePort()
+      ThreadLocalConfigurationSource.createContext(["featurehub.url-path": "/ling/"])
+      host = makeHost(WellKnownResource).start(port)
+      def client = HttpClient.newHttpClient()
+    when: "the issuer https://host/ling/mcp/oauth's metadata is asked for at the root, and under /ling"
+      def atRoot = client.send(HttpRequest.newBuilder(
+        URI.create("http://localhost:${port}/.well-known/oauth-authorization-server/ling/mcp/oauth")).GET().build(),
+        HttpResponse.BodyHandlers.ofString())
+      def underPath = client.send(HttpRequest.newBuilder(
+        URI.create("http://localhost:${port}/ling/.well-known/oauth-protected-resource/mcp")).GET().build(),
+        HttpResponse.BodyHandlers.ofString())
+    then: "both reach the server, each with the base it came in on"
+      atRoot.statusCode() == 200
+      atRoot.body() == "/ .well-known/oauth-authorization-server/ling/mcp/oauth"
+      underPath.statusCode() == 200
+      underPath.body() == "/ling/ .well-known/oauth-protected-resource/mcp"
+    cleanup:
+      ThreadLocalConfigurationSource.clearContext()
   }
 }

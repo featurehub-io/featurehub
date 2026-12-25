@@ -186,6 +186,7 @@ open class ScimUserSqlApi @Inject constructor(
   @Transactional(noRollbackFor = [ScimUserApi.ConflictException::class, ScimUserApi.SeatCapException::class,
     ScimUserApi.VersionMismatchException::class])
   protected open fun createLocked(change: ScimPersonChange): ScimPerson {
+    lockOrganisationBeforePerson(change.active)
     // emails are stored in lower case, as change.email is, so the index finds the same person
     val matching = QDbPerson().email.eq(change.email).forUpdate().findList()
     if (matching.size > 1 || matching.any { it.personType != PersonType.PERSON || it.whenArchived == null }) {
@@ -226,13 +227,16 @@ open class ScimUserSqlApi @Inject constructor(
   }
 
   /**
-   * The person's row is locked first, then the organisation's if the seat cap is counted: the order tokens use.
-   * Its checks throw before anything is written, so there is nothing to roll back, and a surrounding transaction
-   * carries on.
+   * The organisation's row is locked first when the change leaves someone active, then the person's: the order SCIM's
+   * directory group changes use. Its checks throw before anything is written, so there is nothing to roll back, and a
+   * surrounding transaction carries on.
    */
   @Transactional(noRollbackFor = [ScimUserApi.ConflictException::class, ScimUserApi.SeatCapException::class,
     ScimUserApi.VersionMismatchException::class, ScimUserApi.NotAllowedException::class])
   protected open fun replaceLocked(id: UUID, change: ScimPersonChange, expectedVersion: Long?): ScimPerson? {
+    // any change that leaves someone active may activate them: whether they are inactive can only be known once their
+    // row is locked, and by then it is too late to take the organisation's first
+    lockOrganisationBeforePerson(change.active)
     val person = scimPeople().id.eq(id).forUpdate().findOne() ?: return null
     if (expectedVersion != null && expectedVersion != person.version) {
       throw ScimUserApi.VersionMismatchException()
@@ -341,15 +345,27 @@ open class ScimUserSqlApi @Inject constructor(
   }
 
   /**
-   * With the organisation's row locked, so a second change waits for this one and counts it. The seats are counted in
-   * a transaction of their own, begun once the lock is held: on MySQL and MariaDB at REPEATABLE READ, this
-   * transaction's plain reads all see the snapshot its first one took, which can be from before the change it waited
-   * for was committed, and would miss that change's person. (So it counts what is committed: SCIM's changes aren't
-   * made inside a transaction of the caller's.)
+   * A change that may make someone active locks the organisation's row before the person's, as [checkSeatCap] needs
+   * it: a directory group change holds the organisation's row while it locks the people it changes, so taking the two
+   * the other way round could deadlock with it. It is taken whether or not there is a seat cap, as a cap saved between a
+   * look at it and the person's lock would otherwise have the two taken the other way round. So an organisation's SCIM
+   * changes to active people take turns, each for as long as its own transaction.
+   */
+  private fun lockOrganisationBeforePerson(mayActivate: Boolean) {
+    if (mayActivate) {
+      QDbOrganization().select(QDbOrganization.Alias.id).id.eq(conversions.organizationId()).forUpdate().findOne()
+    }
+  }
+
+  /**
+   * Called with the organisation's row already locked ([lockOrganisationBeforePerson]), so a second change waits for
+   * this one and counts it. The seats are counted in a transaction of their own, begun once the lock is held, so they
+   * are what is committed then. Connections are READ COMMITTED, where this transaction would see that too: it is a
+   * safeguard for one that was set to REPEATABLE READ, which would count from its first read's snapshot and could miss
+   * the person the change it waited for added. (SCIM's changes aren't made inside a transaction of the caller's.)
    */
   private fun checkSeatCap() {
     val cap = scimTokens.seatCap() ?: return
-    QDbOrganization().id.eq(conversions.organizationId()).forUpdate().findOne()
     if (activeSeatsNow() >= cap) {
       log.warn("scim: refused to add an active person, as the seat cap of {} is reached", cap)
       throw ScimUserApi.SeatCapException(cap)

@@ -3566,7 +3566,7 @@ abstract class AppLocalizations {
   /// Validation: a regular expression in a rule is invalid, too long, or could take exponential time
   ///
   /// In en, this message translates to:
-  /// **'This regular expression isn\'t valid in the (Java) dialect FeatureHub checks it with, or could take too long to check, which would slow down every application using the feature (for example a repeated group like (a+)+, or alternatives like (a|aa)+). Simplify it, and keep it under 1000 characters.'**
+  /// **'This regular expression isn\'t valid JavaScript, which is how FeatureHub reads it (so no (?i) or a++), or could take too long to check, which would slow down every application using the feature (for example a repeated group like (a+)+, or alternatives like (a|aa)+). Simplify it, and keep it under 1000 characters.'**
   String get strategyAttrValUnsafeRegex;
 
   /// Banner in the strategy editor when a saved strategy no longer passes validation
@@ -4474,6 +4474,384 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Page {page} of {pages}'**
   String pageOf(int page, int pages);
+
+  /// Name of the page of the signed-in person's own AI assistant (MCP) connections
+  ///
+  /// In en, this message translates to:
+  /// **'AI assistants'**
+  String get mcpConnections;
+
+  /// Introduction of the person's own connections page
+  ///
+  /// In en, this message translates to:
+  /// **'AI assistants such as Claude or ChatGPT can connect to FeatureHub through MCP and act as you, with no more access than you have. Add this address to your assistant as a connector; it asks you to sign in and approve it. These are your connections: disconnect any you no longer use.'**
+  String get mcpConnectionsDescription;
+
+  /// Before the MCP address
+  ///
+  /// In en, this message translates to:
+  /// **'Address to connect to:'**
+  String get mcpAddress;
+
+  /// Name of the superuser page listing everyone's live AI assistant connections
+  ///
+  /// In en, this message translates to:
+  /// **'AI assistant connections'**
+  String get mcpOrganizationConnections;
+
+  /// Introduction of the superuser page
+  ///
+  /// In en, this message translates to:
+  /// **'Every AI assistant connected to FeatureHub at the moment, and whose it is. Disconnecting one ends it straight away; the person can connect again if they still may.'**
+  String get mcpOrganizationConnectionsDescription;
+
+  /// Shown instead of an empty table
+  ///
+  /// In en, this message translates to:
+  /// **'No AI assistants are connected.'**
+  String get mcpNoConnections;
+
+  /// Column: the assistant's name and where it sends its sign-in
+  ///
+  /// In en, this message translates to:
+  /// **'Assistant'**
+  String get mcpAssistant;
+
+  /// Column: whose connection it is
+  ///
+  /// In en, this message translates to:
+  /// **'Person'**
+  String get mcpPerson;
+
+  /// Column: read only, or read and change
+  ///
+  /// In en, this message translates to:
+  /// **'Access'**
+  String get mcpAccess;
+
+  /// Column: when it connected
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get mcpConnected;
+
+  /// Column: when the person must sign in again, or when it ended
+  ///
+  /// In en, this message translates to:
+  /// **'Ends'**
+  String get mcpEnds;
+
+  /// An assistant's name when it is only what the assistant calls itself
+  ///
+  /// In en, this message translates to:
+  /// **'{name} (name not verified)'**
+  String mcpNameUnverified(String name);
+
+  /// Under an assistant's name when its sign-in doesn't go back to a verified https site
+  ///
+  /// In en, this message translates to:
+  /// **'(site not verified)'**
+  String get mcpUnverified;
+
+  /// An access level
+  ///
+  /// In en, this message translates to:
+  /// **'Read only'**
+  String get mcpReadOnly;
+
+  /// An access level
+  ///
+  /// In en, this message translates to:
+  /// **'Read and change'**
+  String get mcpReadAndChange;
+
+  /// In the ends column
+  ///
+  /// In en, this message translates to:
+  /// **'Ended {time}: {reason}'**
+  String mcpEndedOn(String time, String reason);
+
+  /// Why a connection ended
+  ///
+  /// In en, this message translates to:
+  /// **'disconnected'**
+  String get mcpEndDisconnected;
+
+  /// Why a connection ended
+  ///
+  /// In en, this message translates to:
+  /// **'expired'**
+  String get mcpEndExpired;
+
+  /// Why a connection ended: settings or groups changed
+  ///
+  /// In en, this message translates to:
+  /// **'no longer allowed'**
+  String get mcpEndPolicy;
+
+  /// Why a connection ended
+  ///
+  /// In en, this message translates to:
+  /// **'person deactivated'**
+  String get mcpEndUserDisabled;
+
+  /// Why a connection ended: an old refresh token was used, so it may have been stolen
+  ///
+  /// In en, this message translates to:
+  /// **'token reused'**
+  String get mcpEndRefreshReused;
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect'**
+  String get mcpDisconnect;
+
+  /// Tooltip of a row's button and title of the confirmation
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect {name}?'**
+  String mcpDisconnectNamed(String name);
+
+  /// Confirmation text
+  ///
+  /// In en, this message translates to:
+  /// **'The assistant is refused from its next request, and must be connected again to be used.'**
+  String get mcpDisconnectWarning;
+
+  /// Snackbar
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnected'**
+  String get mcpDisconnected;
+
+  /// System configuration section
+  ///
+  /// In en, this message translates to:
+  /// **'AI assistants (MCP)'**
+  String get mcpConfigurationTitle;
+
+  /// System configuration section subtitle
+  ///
+  /// In en, this message translates to:
+  /// **'Who may connect AI assistants, which ones, and what they may change'**
+  String get mcpConfigurationSubtitle;
+
+  /// Setting
+  ///
+  /// In en, this message translates to:
+  /// **'Who may connect an AI assistant'**
+  String get mcpWhoMayConnect;
+
+  /// A choice of who may connect
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody'**
+  String get mcpAccessNone;
+
+  /// A choice of who may connect
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone'**
+  String get mcpAccessEveryone;
+
+  /// A choice of who may connect
+  ///
+  /// In en, this message translates to:
+  /// **'Members of chosen groups'**
+  String get mcpAccessGroups;
+
+  /// Setting: an ISO-8601 duration
+  ///
+  /// In en, this message translates to:
+  /// **'How long a connection lasts before signing in again (such as P1D or PT8H)'**
+  String get mcpSessionLength;
+
+  /// Setting: an ISO-8601 duration
+  ///
+  /// In en, this message translates to:
+  /// **'How long each access token lasts (PT5M to PT24H)'**
+  String get mcpAccessTokenLength;
+
+  /// Validation
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a duration such as P1D, PT8H or PT30M'**
+  String get mcpDurationInvalid;
+
+  /// Setting
+  ///
+  /// In en, this message translates to:
+  /// **'Which AI assistants may connect'**
+  String get mcpWhichAssistants;
+
+  /// A choice of which assistants
+  ///
+  /// In en, this message translates to:
+  /// **'Any'**
+  String get mcpClientsAny;
+
+  /// A choice of which assistants
+  ///
+  /// In en, this message translates to:
+  /// **'Only those listed'**
+  String get mcpClientsAllowlist;
+
+  /// Setting
+  ///
+  /// In en, this message translates to:
+  /// **'Allowed assistants'**
+  String get mcpAllowedClients;
+
+  /// Help under the allowed assistants
+  ///
+  /// In en, this message translates to:
+  /// **'One per line: the site an assistant signs in through (such as claude.ai), or the https address of its metadata document'**
+  String get mcpAllowedClientsHelp;
+
+  /// Setting: a switch shown with the allowed assistants
+  ///
+  /// In en, this message translates to:
+  /// **'Also allow assistants on people\'s own computers'**
+  String get mcpAllowLocalAssistants;
+
+  /// Help under the switch
+  ///
+  /// In en, this message translates to:
+  /// **'Desktop and editor assistants that receive access at localhost or a loopback address, such as Claude Code. FeatureHub can\'t confirm which program these are, so they can\'t be listed one by one. App links are trusted below.'**
+  String get mcpAllowLocalAssistantsHelp;
+
+  /// Setting: the app-link schemes (such as cursor) whose links may receive access
+  ///
+  /// In en, this message translates to:
+  /// **'Trusted app links'**
+  String get mcpTrustedAppSchemes;
+
+  /// Help under the trusted app links
+  ///
+  /// In en, this message translates to:
+  /// **'One per line: the scheme of an app link that may receive access, such as cursor. FeatureHub can\'t confirm which app opens a link, and a browser\'s own links (such as x-safari-https or googlechromes) pass access on to a website, so only list apps you trust.'**
+  String get mcpTrustedAppSchemesHelp;
+
+  /// Shown when a trusted app link isn't a scheme
+  ///
+  /// In en, this message translates to:
+  /// **'Each line must be an app link\'s scheme alone, such as cursor: not http or https'**
+  String get mcpTrustedAppSchemesInvalid;
+
+  /// Setting
+  ///
+  /// In en, this message translates to:
+  /// **'Changes in production environments'**
+  String get mcpProductionWrites;
+
+  /// Help under the setting for changes in production environments
+  ///
+  /// In en, this message translates to:
+  /// **'Creating a feature still sets its default value in production environments.'**
+  String get mcpProductionWritesHelp;
+
+  /// A choice for production changes
+  ///
+  /// In en, this message translates to:
+  /// **'Never allowed'**
+  String get mcpProductionDeny;
+
+  /// A choice for production changes
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the person each time'**
+  String get mcpProductionConfirm;
+
+  /// A choice for production changes
+  ///
+  /// In en, this message translates to:
+  /// **'Allowed'**
+  String get mcpProductionAllow;
+
+  /// Heading for the MCP skills an organisation can switch off
+  ///
+  /// In en, this message translates to:
+  /// **'Skills'**
+  String get mcpSkills;
+
+  /// Explains the skills
+  ///
+  /// In en, this message translates to:
+  /// **'What AI assistants may do with read and change access, beyond setting a feature\'s value. Switching a skill off also applies to assistants already connected.'**
+  String get mcpSkillsHelp;
+
+  /// A skill: setting the value a strategy serves
+  ///
+  /// In en, this message translates to:
+  /// **'Set the value a strategy serves'**
+  String get mcpSkillStrategyValues;
+
+  /// Help under the strategy values skill
+  ///
+  /// In en, this message translates to:
+  /// **'For strategies a feature already has in an environment: its own, and the application and portfolio strategies linked to it. Nothing else changes: not the strategies themselves, their order, or the feature\'s default value, lock or retired flag.'**
+  String get mcpSkillStrategyValuesHelp;
+
+  /// Heading
+  ///
+  /// In en, this message translates to:
+  /// **'Groups that may connect'**
+  String get mcpAccessGroupsTitle;
+
+  /// Explains the access groups
+  ///
+  /// In en, this message translates to:
+  /// **'Members of these groups may connect AI assistants. Someone in several gets the most access any of them gives, and never more than they have themselves.'**
+  String get mcpAccessGroupsDescription;
+
+  /// Shown instead of the list
+  ///
+  /// In en, this message translates to:
+  /// **'No groups are chosen, so nobody can connect.'**
+  String get mcpNoAccessGroups;
+
+  /// Hint of the group dropdown
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a group'**
+  String get mcpChooseGroup;
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get mcpAddGroup;
+
+  /// Tooltip
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get mcpRemoveGroup;
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Save groups'**
+  String get mcpSaveGroups;
+
+  /// Under the MCP settings Save button, when groups are chosen
+  ///
+  /// In en, this message translates to:
+  /// **'The groups below are saved with their own button, apart from the settings above.'**
+  String get mcpGroupsSavedApart;
+
+  /// Under Save groups, when saving failed
+  ///
+  /// In en, this message translates to:
+  /// **'The groups couldn\'t be saved. Try again.'**
+  String get mcpAccessGroupsSaveFailed;
+
+  /// Snackbar
+  ///
+  /// In en, this message translates to:
+  /// **'Groups that may connect AI assistants saved'**
+  String get mcpAccessGroupsSaved;
 
   /// Menu item for the SCIM page
   ///

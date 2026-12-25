@@ -28,8 +28,31 @@ Configuration parameters:
 - `db.minConnections` - the minimum number of connections to hold open (default 3)
 - `db.maxConnections` - the maximum connections to open to the db (default 100)
 - `db.pstmtCacheSize` - the prepared statement cache size (no default)
+- `db.isolationLevel` - the transaction isolation level of every connection (default `READ_COMMITTED`, see below)
 
 The library we use - ebean - supports a number of other configuration parameters
+
+==== Transaction isolation
+
+FeatureHub expects every database connection to use *read committed* isolation. The connection pool sets
+it on each connection it opens, whatever the database server's own default is. MySQL and MariaDB servers
+default to `REPEATABLE READ`, but that doesn't apply to FeatureHub's connections unless you change the
+setting.
+
+Do not change it. Some changes take a lock and then check what other changes have committed (for example, the
+SCIM settings that decide which groups a directory group may be mapped to). Under `REPEATABLE READ`, a transaction keeps
+reading the snapshot taken by its first read, on PostgreSQL as well as on MySQL and MariaDB. The check could then miss
+what was committed while it waited for the lock, and two changes made at the same moment could both pass a check that
+only one of them should.
+
+If your configuration sets the isolation level, set it back to read committed:
+
+- as a property: `db.isolationLevel=READ_COMMITTED`
+- as an environment variable: `DB_ISOLATIONLEVEL=READ_COMMITTED`
+
+The pool sets the isolation level after it connects, so it replaces any level the JDBC URL asks for. A
+`db.initSql` statement runs after that, though, so check that none of yours sets `transaction_isolation` or
+`tx_isolation`.
 
 ==== Database Read Replicas
 

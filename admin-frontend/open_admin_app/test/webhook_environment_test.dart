@@ -47,13 +47,34 @@ class _FakeWebhookApi implements WebhookServiceApi {
           : super.noSuchMethod(invocation);
 }
 
+// the environment as it is now, at a later version than the page has, and the updates sent
+class _NewerEnvironmentApi implements EnvironmentServiceApi {
+  final sent = <UpdateEnvironmentV2>[];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName == #getEnvironment) {
+      return Future.value(Environment(
+          id: 'e1', name: 'Kwong Pastry', version: 3, applicationId: 'a1',
+          webhookEnvironmentInfo: {'integration.chago.url': 'https://chago.example'}));
+    }
+    if (invocation.memberName == #updateEnvironmentOnApplication) {
+      sent.add(invocation.positionalArguments[1] as UpdateEnvironmentV2);
+      return Future.value(Environment(
+          id: 'e1', name: 'Kwong Pastry', version: 4, applicationId: 'a1'));
+    }
+    return super.noSuchMethod(invocation);
+  }
+}
+
 class _FakeClient implements ManagementRepositoryClientBloc {
   final valley = _FakeValley();
+  EnvironmentServiceApi environmentApi = _FakeEnvironmentApi();
 
   @override
   StreamValley get streamValley => valley;
   @override
-  EnvironmentServiceApi get environmentServiceApi => _FakeEnvironmentApi();
+  EnvironmentServiceApi get environmentServiceApi => environmentApi;
   @override
   WebhookServiceApi get webhookServiceApi => _FakeWebhookApi();
   @override
@@ -120,5 +141,20 @@ void main() {
     client.valley.types.add([_webhook, _other]);
     await tester.pumpAndSettle();
     expect(selected(tester), _other);
+  });
+
+  test('saving one webhook\'s settings sends the version it read them at, not the page\'s older one', () async {
+    final api = _NewerEnvironmentApi();
+    client.environmentApi = api;
+    final bloc = WebhookEnvironmentBloc(client, [_environment], 'a1');
+
+    await bloc.updateEnvironmentWithWebhookData(
+        _environment, {'webhook.features.url': 'https://ling.example'}, 'webhook.features');
+
+    expect(api.sent.single.version, 3);
+    expect(api.sent.single.webhookEnvironmentInfo, {
+      'integration.chago.url': 'https://chago.example',
+      'webhook.features.url': 'https://ling.example'
+    });
   });
 }

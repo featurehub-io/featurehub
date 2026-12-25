@@ -13,7 +13,9 @@ import io.featurehub.db.model.DbPortfolio
 import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.query.QDbOrganization
 import io.featurehub.db.publish.CacheSourceFeatureGroupApi
+import io.featurehub.db.services.ApplicationRolloutStrategySqlApi
 import io.featurehub.db.services.ApplicationSqlApi
+import io.featurehub.db.services.PortfolioRolloutStrategySqlApi
 import io.featurehub.db.services.ConvertUtils
 import io.featurehub.db.services.DbArchiveStrategy
 import io.featurehub.db.services.EnvironmentSqlApi
@@ -33,7 +35,9 @@ import io.featurehub.mr.auth.AuthManagerService
 import io.featurehub.mr.events.common.CacheSource
 import io.featurehub.mr.model.ApplicationGroupRole
 import io.featurehub.mr.model.ApplicationRoleType
+import io.featurehub.mr.model.CreateApplicationRolloutStrategy
 import io.featurehub.mr.model.CreateEnvironment
+import io.featurehub.mr.model.CreatePortfolioRolloutStrategy
 import io.featurehub.mr.model.CreateFeature
 import io.featurehub.mr.model.CreateGroup
 import io.featurehub.mr.model.EnvironmentGroupRole
@@ -42,6 +46,8 @@ import io.featurehub.mr.model.Group
 import io.featurehub.mr.model.Organization
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.RoleType
+import io.featurehub.mr.model.RolloutStrategy
+import io.featurehub.mr.model.RolloutStrategyInstance
 import io.featurehub.mr.model.UpdateGroup
 import io.featurehub.mr.resources.EnvironmentFeatureResource
 import io.featurehub.mr.resources.FeatureResource
@@ -59,6 +65,8 @@ class McpToolsDatabaseSpec extends DbSpecification {
   ApplicationSqlApi appApi
   FeatureSqlApi featureSqlApi
   EnvironmentSqlApi environmentSqlApi
+  ApplicationRolloutStrategySqlApi appStrategies
+  PortfolioRolloutStrategySqlApi portfolioStrategies
   Person superPerson
   UUID superuser
   DbPortfolio portfolio
@@ -101,6 +109,8 @@ class McpToolsDatabaseSpec extends DbSpecification {
     featureSqlApi = new FeatureSqlApi(convertUtils, rsv, Mock(CacheSourceFeatureGroupApi),
       new UpdateFeatureApiImpl(convertUtils, cacheSource, Mock(FeatureMessagingPublisher)))
     appApi = new ApplicationSqlApi(convertUtils, cacheSource, archiveStrategy, internalFeatureApi)
+    appStrategies = new ApplicationRolloutStrategySqlApi(convertUtils, internalFeatureApi)
+    portfolioStrategies = new PortfolioRolloutStrategySqlApi(convertUtils, internalFeatureApi)
     environmentSqlApi = new EnvironmentSqlApi(db, convertUtils, cacheSource, archiveStrategy, internalFeatureApi,
       Mock(WebhookEncryptionService))
 
@@ -207,5 +217,81 @@ class McpToolsDatabaseSpec extends DbSpecification {
       inProduction.defaultValue == 'false'
       inProduction.locked
       valueIn(uniId, key) != null
+  }
+
+  PersonFeaturePermission everything() {
+    return new PersonFeaturePermission.Builder().person(superPerson).roles(RoleType.values() as Set)
+      .appRoles(ApplicationRoleType.values() as Set).build()
+  }
+
+  /** a boolean unlocked in uni, with a strategy of its own, an application strategy and a portfolio strategy */
+  String strategised() {
+    def key = newBoolean()
+    def appStrategy = appStrategies.createStrategy(appId, new CreateApplicationRolloutStrategy().name('juad-' + ranName()),
+      superuser, Opts.empty())
+    def portfolioStrategy = portfolioStrategies.createStrategy(portfolio.id,
+      new CreatePortfolioRolloutStrategy().name('fwend-' + ranName()), superuser, Opts.empty())
+    def fv = featureSqlApi.getFeatureValueForEnvironment(uniId, key, Opts.empty()).locked(false)
+      .rolloutStrategies([new RolloutStrategy().name('khon kaen').percentage(200000).value(false)])
+      .rolloutStrategyInstances([new RolloutStrategyInstance().strategyId(appStrategy.id).value(false).percentageOverride(5000)])
+      .portfolioStrategyInstances([new RolloutStrategyInstance().strategyId(portfolioStrategy.id).value(false)])
+    featureSqlApi.updateFeatureValueForEnvironment(uniId, key, fv, everything())
+    return key
+  }
+
+  /** everything about the value but its strategies' values, to show only those changed */
+  Map shape(String key) {
+    def fv = featureSqlApi.getFeatureValueForEnvironment(uniId, key, Opts.empty())
+    return [
+      default: fv.valueBoolean, locked: fv.locked, retired: fv.retired,
+      own: fv.rolloutStrategies.collect { [it.id, it.name, it.percentage, it.attributes] },
+      application: fv.rolloutStrategyInstances.collect { [it.strategyId, it.percentageOverride, it.disabled] },
+      portfolio: fv.portfolioStrategyInstances.collect { [it.strategyId, it.percentageOverride, it.disabled] },
+    ]
+  }
+
+  List servedBy(String key) {
+    def fv = featureSqlApi.getFeatureValueForEnvironment(uniId, key, Opts.empty())
+    return (fv.rolloutStrategies*.value + fv.rolloutStrategyInstances*.value + fv.portfolioStrategyInstances*.value)
+      .collect { it?.toString() }
+  }
+
+  def "someone who may change values sets what each kind of attached strategy serves, and only that changes"() {
+    given:
+      lingMay([RoleType.READ, RoleType.CHANGE_VALUE])
+      def key = strategised()
+      def before = shape(key)
+      def read = featureSqlApi.getFeatureValueForEnvironment(uniId, key, Opts.empty())
+      def strategy = [read.rolloutStrategies[0].name, read.rolloutStrategyInstances[0].name,
+                      read.portfolioStrategyInstances[0].strategyId.toString()][which]
+    when:
+      def result = call('set_strategy_value', [environmentId: uniId.toString(), key: key, version: read.version,
+                                               strategy: strategy, value: true], McpScopes.FULL)
+    then:
+      result.outcome == McpOutcome.OK
+      servedBy(key) == served
+      shape(key) == before
+      featureSqlApi.getFeatureValueForEnvironment(uniId, key, Opts.empty()).version == read.version + 1
+    where: "the value's own strategy by name, the application's by name, and the portfolio's by id"
+      which || served
+      0     || ['true', 'false', 'false']
+      1     || ['false', 'true', 'false']
+      2     || ['false', 'false', 'true']
+  }
+
+  def "a strategy's value is refused without CHANGE_VALUE, to someone with #roles, and nothing changes"() {
+    given:
+      lingMay(roles)
+      def key = strategised()
+      def read = featureSqlApi.getFeatureValueForEnvironment(uniId, key, Opts.empty())
+    when:
+      def result = call('set_strategy_value', [environmentId: uniId.toString(), key: key, version: read.version,
+                                               strategy: 'khon kaen', value: true], McpScopes.FULL)
+    then:
+      result.outcome == McpOutcome.DENIED
+      servedBy(key) == ['false', 'false', 'false']
+      featureSqlApi.getFeatureValueForEnvironment(uniId, key, Opts.empty()).version == read.version
+    where:
+      roles << [[RoleType.READ], [RoleType.READ, RoleType.LOCK], [RoleType.READ, RoleType.LOCK, RoleType.UNLOCK]]
   }
 }

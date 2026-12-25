@@ -84,6 +84,7 @@
     <module>backend/mr-api</module>
     <module>backend/mr-api-java-server</module>
     <module>backend/mr-db-api</module>
+    <module>backend/mcp-oauth-common</module>
     <module>backend/mr-db-sql</module>
     <module>backend/mr-db-features</module>
     <module>backend/mr-dacha-api</module>
@@ -105,6 +106,7 @@
     <module>backend/eventing-kafka</module>
     <module>backend/eventing-cloudevents</module>
     <module>backend/eventing-tracker</module>
+    <module>backend/strategy-regex</module>
     <module>backend/sdk-strategy-matchers</module>
     <module>backend/party-server</module>
     <module>backend/party-server-ish</module>

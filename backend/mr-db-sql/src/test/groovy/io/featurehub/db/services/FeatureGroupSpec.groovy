@@ -1,20 +1,24 @@
 package io.featurehub.db.services
 
 import groovy.transform.CompileStatic
+import io.featurehub.db.api.FeatureMessagingOperation
 import io.featurehub.db.api.FillOpts
 import io.featurehub.db.api.Opts
 import io.featurehub.db.api.RolloutStrategyValidator
+import io.featurehub.db.messaging.FeatureMessagingParameter
 import io.featurehub.db.messaging.FeatureMessagingPublisher
 import io.featurehub.db.model.DbEnvironment
 import io.featurehub.db.model.DbFeatureValue
-import io.featurehub.db.model.query.QDbEnvironment
+import io.featurehub.db.model.DbFeatureValueVersion
 import io.featurehub.db.model.query.QDbFeatureGroup
 import io.featurehub.db.model.query.QDbFeatureValue
+import io.featurehub.db.model.query.QDbEnvironment
 import io.featurehub.db.publish.CacheSourceFeatureGroupSqlApi
 import io.featurehub.mr.events.common.CacheSource
 import io.featurehub.mr.model.Application
 import io.featurehub.mr.model.ApplicationPermissions
 import io.featurehub.mr.model.CreateEnvironment
+import io.featurehub.mr.model.CreateEnvironmentLabel
 import io.featurehub.mr.model.CreateFeature
 import io.featurehub.mr.model.EnvironmentPermission
 import io.featurehub.mr.model.Feature
@@ -416,6 +420,38 @@ class FeatureGroupSpec extends Base3Spec {
       0 * fgApi.getGroup(app1.id, superPerson, group2.id)
   }
 
+  def "a group's strategy reaching a feature is sent as a strategy change only, not as a change to its lock or value"() {
+    given: "a boolean feature, whose value starts false and locked"
+      def feature = createFeature()
+      List<FeatureMessagingParameter> sent = []
+    when: "a group with a strategy is made with it"
+      fgApi.createGroup(app1.id, superPerson, new FeatureGroupCreate().description("chago").name(RandomStringUtils.randomAlphabetic(10))
+        .environmentId(env1.id).strategies([new GroupRolloutStrategy().percentage(20).name("kwong")])
+        .features([new FeatureGroupUpdateFeature().id(feature.id).value(true)]))
+    then:
+      1 * featureMessagingPublisher.publish({ FeatureMessagingParameter p ->
+        p.operation == FeatureMessagingOperation.UPDATE && p.featureValue.feature.id == feature.id }, _) >> { args -> sent.add(args[0]) }
+      sent[0].featureGroupStrategyUpdates.hasChanged
+      !sent[0].lockUpdate.hasChanged
+      !sent[0].defaultValueUpdate.hasChanged
+  }
+
+  def "a value missing from older data that a group without strategies makes is published to Edge"() {
+    given: "an environment of its own, and a boolean feature whose value there is missing, as data from before every feature had one can be"
+      def env = environmentSqlApi.create(new CreateEnvironment().description("isaan")
+        .name(RandomStringUtils.secure().nextAlphabetic(10)), app1.id, superPerson)
+      def feature = createFeature()
+      def made = StaticQueries.fv(env.id, feature.id)
+      db.find(DbFeatureValueVersion).where().eq("id.id", made.id).delete()
+      db.find(DbFeatureValue).where().idEq(made.id).delete()
+    when: "a group without a strategy is made with it"
+      fgApi.createGroup(app1.id, superPerson, new FeatureGroupCreate().description("tofu").name(RandomStringUtils.randomAlphabetic(10))
+        .environmentId(env.id).features([new FeatureGroupUpdateFeature().id(feature.id)]))
+    then: "the value it starts with is made, and Edge is sent it"
+      1 * cacheSource.publishFeatureChange({ DbFeatureValue fv -> fv.feature.id == feature.id && fv.environment.id == env.id })
+      StaticQueries.fv(env.id, feature.id).locked
+  }
+
   @CompileStatic
   int featureGroupCount(UUID envId) {
     return new QDbFeatureGroup().select(QDbFeatureGroup.Alias.id).whenArchived.isNull().environment.id.eq(envId).findCount()
@@ -467,5 +503,29 @@ class FeatureGroupSpec extends Base3Spec {
     then:
       getGroup1.features.size() == 0
       getGroup2.features.size() == 0
+  }
+
+  def "a value a feature group makes where its environment's label says new values start retired is sent as created retired"() {
+    given: "an environment whose label says new values start retired, and a string feature whose value there is missing"
+      def label = new EnvironmentLabelSqlApi(convertUtils).create(portfolio.id, new CreateEnvironmentLabel()
+        .name("retired " + RandomStringUtils.secure().nextAlphabetic(6)).retireDefault(true), superPerson)
+      def env = environmentSqlApi.create(new CreateEnvironment().description("isaan")
+        .name(RandomStringUtils.secure().nextAlphabetic(10)).labels([label.id]), app1.id, superPerson)
+      def featureKey = RandomStringUtils.secure().nextAlphabetic(10)
+      def feature = applicationSqlApi.createApplicationLevelFeature(app1.id, new CreateFeature().name(featureKey)
+        .description(featureKey).key(featureKey).valueType(FeatureValueType.STRING), superPerson, Opts.empty())
+      def fvId = db.find(DbFeatureValue).where().eq("environment.id", env.id).eq("feature.id", feature.id).findOne().id
+      db.find(DbFeatureValueVersion).where().eq("id.id", fvId).delete()
+      db.find(DbFeatureValue, fvId).delete()
+      List<FeatureMessagingParameter> created = []
+    when: "a group in that environment is given the feature"
+      fgApi.createGroup(app1.id, superPerson, new FeatureGroupCreate().name(RandomStringUtils.secure().nextAlphabetic(10))
+        .environmentId(env.id).features([new FeatureGroupUpdateFeature().id(feature.id).value("tofu")]))
+    then:
+      (1.._) * featureMessagingPublisher.publish({ FeatureMessagingParameter p -> p.operation == FeatureMessagingOperation.CREATE }, _) >>
+        { FeatureMessagingParameter p, UUID org -> created.add(p) }
+      db.find(DbFeatureValue).where().eq("environment.id", env.id).eq("feature.id", feature.id).findOne().retired
+      created.size() == 1
+      with(created[0].retiredUpdate) { hasChanged && updated && !previous }
   }
 }

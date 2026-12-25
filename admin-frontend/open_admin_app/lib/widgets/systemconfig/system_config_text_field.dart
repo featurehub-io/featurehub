@@ -21,25 +21,48 @@ class SystemConfigTextField extends StatefulWidget {
 class SystemConfigTextFieldState extends State<SystemConfigTextField> {
   final TextEditingController _textField = TextEditingController();
 
+  /// the stored value the text was last set from
+  String? _shown;
+
+  void _show() {
+    _shown = widget.field.value?.toString();
+    _textField.text = _shown ?? '';
+  }
+
+  /// only when the stored value (or the field) has changed: what has been typed but not saved yet survives the form
+  /// being rebuilt, such as when another field on it changes
+  void _showIfChanged(SystemConfigTextField? oldWidget) {
+    if ((oldWidget != null && !identical(oldWidget.field, widget.field)) ||
+        widget.field.value?.toString() != _shown) {
+      _show();
+    }
+  }
+
   @override
   void initState() {
     super.initState();
 
-    _textField.text = widget.field.value ?? '';
+    _show();
   }
 
   @override
   void didUpdateWidget(SystemConfigTextField oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    _textField.text = widget.field.value ?? '';
+    _showIfChanged(oldWidget);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
 
-    _textField.text = widget.field.value ?? '';
+    _showIfChanged(null);
+  }
+
+  @override
+  void dispose() {
+    _textField.dispose();
+    super.dispose();
   }
 
   @override

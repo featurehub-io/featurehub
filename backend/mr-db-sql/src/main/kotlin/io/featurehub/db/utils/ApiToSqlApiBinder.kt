@@ -5,12 +5,14 @@ import io.featurehub.db.api.ApplicationRolloutStrategyApi
 import io.featurehub.db.api.AuthenticationApi
 import io.featurehub.db.api.EnvironmentApi
 import io.featurehub.db.api.FeatureApi
+import io.featurehub.db.api.EnvironmentLabelApi
 import io.featurehub.db.api.FeatureFilterApi
 import io.featurehub.db.api.FeatureGroupApi
 import io.featurehub.db.api.FeatureHistoryApi
 import io.featurehub.db.api.GroupApi
 import io.featurehub.db.api.OrganizationApi
 import io.featurehub.db.api.PersonApi
+import io.featurehub.db.api.McpAuthorisationApi
 import io.featurehub.db.api.McpSessionApi
 import io.featurehub.db.api.PersonalAccessTokenApi
 import io.featurehub.db.api.PortfolioApi
@@ -33,6 +35,7 @@ import io.featurehub.db.services.Conversions
 import io.featurehub.db.services.ConvertUtils
 import io.featurehub.db.services.DbArchiveStrategy
 import io.featurehub.db.services.EnvironmentSqlApi
+import io.featurehub.db.services.EnvironmentLabelSqlApi
 import io.featurehub.db.services.FeatureFilterSqlApi
 import io.featurehub.db.services.FeatureGroupSqlApi
 import io.featurehub.db.services.FeatureHistorySqlApi
@@ -47,6 +50,7 @@ import io.featurehub.db.services.InternalPersonApi
 import io.featurehub.db.services.InternalServiceAccountApi
 import io.featurehub.db.services.OrganizationSqlApi
 import io.featurehub.db.services.PersonSqlApi
+import io.featurehub.db.services.McpAuthorisationSqlApi
 import io.featurehub.db.services.McpSessionSqlApi
 import io.featurehub.db.services.PersonalAccessTokenSqlApi
 import io.featurehub.db.services.ScimTokenSqlApi
@@ -122,6 +126,7 @@ class ApiToSqlApiBinder : Feature {
         bind(FeatureHistorySqlApi::class.java).to(FeatureHistoryApi::class.java).`in`(Singleton::class.java)
         bind(FeatureGroupSqlApi::class.java).to(FeatureGroupApi::class.java).`in`(Singleton::class.java)
         bind(FeatureFilterSqlApi::class.java).to(FeatureFilterApi::class.java).`in`(Singleton::class.java)
+        bind(EnvironmentLabelSqlApi::class.java).to(EnvironmentLabelApi::class.java).`in`(Singleton::class.java)
         bind(CacheSourceFeatureGroupSqlApi::class.java).to(CacheSourceFeatureGroupApi::class.java).`in`(
           Singleton::class.java
         )
@@ -131,6 +136,7 @@ class ApiToSqlApiBinder : Feature {
         bind(ScimUserSqlApi::class.java).to(ScimUserApi::class.java).`in`(Singleton::class.java)
         bind(ScimGroupSqlApi::class.java).to(io.featurehub.db.api.ScimGroupApi::class.java).`in`(Singleton::class.java)
         bind(McpSessionSqlApi::class.java).to(McpSessionApi::class.java).`in`(Singleton::class.java)
+        bind(McpAuthorisationSqlApi::class.java).to(McpAuthorisationApi::class.java).`in`(Singleton::class.java)
         bind(SamlReplaySqlApi::class.java).to(SamlReplayApi::class.java).`in`(Singleton::class.java)
         bind(NotificationSqlApi::class.java).to(NotificationApi::class.java).`in`(Singleton::class.java)
       }

@@ -8,6 +8,7 @@ import io.featurehub.db.model.DbApplication
 import io.featurehub.db.model.DbApplicationFeature
 import io.featurehub.db.model.DbApplicationRolloutStrategy
 import io.featurehub.db.model.DbEnvironment
+import io.featurehub.db.model.DbEnvironmentLabel
 import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.DbGroup
 import io.featurehub.db.model.DbLogin
@@ -39,6 +40,9 @@ import io.featurehub.mr.model.ApplicationRoleType
 import io.featurehub.mr.model.ApplicationRolloutStrategy
 import io.featurehub.mr.model.Environment
 import io.featurehub.mr.model.EnvironmentGroupRole
+import io.featurehub.mr.model.EnvironmentLabel
+import io.featurehub.mr.model.EnvironmentLabelMcpWrites
+import io.featurehub.mr.model.EnvironmentLabelUse
 import io.featurehub.mr.model.Feature
 import io.featurehub.mr.model.FeatureEnvironment
 import io.featurehub.mr.model.FeatureFilter
@@ -175,6 +179,11 @@ open class ConvertUtils @Inject constructor(
         if (env.priorEnvironment != null) env.priorEnvironment.id else null
       )
       .applicationId(env.parentApplication.id)
+
+    val productionLabelId = if (env.labels.isEmpty()) null else env.parentApplication.portfolio.productionLabel?.id
+    // without who last changed each, as anyone who can see the environment gets these
+    environment.labels(env.labels.sortedBy { it.name.lowercase() }
+      .map { toEnvironmentLabel(it, productionLabelId).whoUpdated(null) })
 
     if (opts!!.contains(FillOpts.Details)) {
       environment.environmentInfo(env.userEnvironmentInfo)
@@ -561,6 +570,43 @@ open class ConvertUtils @Inject constructor(
           .email(p.email)
           .type(PersonType.PERSON)
       })
+  }
+
+  override fun toEnvironmentLabel(
+    label: DbEnvironmentLabel,
+    productionLabelId: UUID?,
+    includeEnvironments: Boolean
+  ): EnvironmentLabel {
+    val result = EnvironmentLabel()
+      .id(label.id)
+      .name(label.name)
+      .description(label.description)
+      .lockDefault(label.lockDefault)
+      .retireDefault(label.retireDefault)
+      .shownAsProduction(label.isLegacyProduction)
+      .mcpWrites(label.mcpWrites?.let { EnvironmentLabelMcpWrites.valueOf(it.name) })
+      .builtInProduction(label.id == productionLabelId)
+      .version(label.version)
+      .whenUpdated(toOff(label.whenUpdated))
+      .whoUpdated(label.whoUpdated?.let { p ->
+        OptionalAnemicPerson()
+          .id(p.id)
+          .name(if (p.name.isNullOrEmpty()) "No name" else p.name)
+          .email(p.email)
+          .type(PersonType.PERSON)
+      })
+
+    if (includeEnvironments) {
+      result.environments(label.environments
+        .filter { it.whenArchived == null && it.parentApplication.whenArchived == null }
+        .sortedWith(compareBy({ it.parentApplication.name.lowercase() }, { it.name.lowercase() }))
+        .map {
+          EnvironmentLabelUse().id(it.id).name(it.name)
+            .applicationId(it.parentApplication.id).applicationName(it.parentApplication.name)
+        })
+    }
+
+    return result
   }
 
   override fun toFeature(fs: DbFeatureValue?): Feature? {

@@ -2002,7 +2002,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get strategyAttrValUnsafeRegex =>
-      'This regular expression isn\'t valid in the (Java) dialect FeatureHub checks it with, or could take too long to check, which would slow down every application using the feature (for example a repeated group like (a+)+, or alternatives like (a|aa)+). Simplify it, and keep it under 1000 characters.';
+      'This regular expression isn\'t valid JavaScript, which is how FeatureHub reads it (so no (?i) or a++), or could take too long to check, which would slow down every application using the feature (for example a repeated group like (a+)+, or alternatives like (a|aa)+). Simplify it, and keep it under 1000 characters.';
 
   @override
   String get strategySavedInvalid =>
@@ -2516,6 +2516,221 @@ class AppLocalizationsEn extends AppLocalizations {
   String pageOf(int page, int pages) {
     return 'Page $page of $pages';
   }
+
+  @override
+  String get mcpConnections => 'AI assistants';
+
+  @override
+  String get mcpConnectionsDescription =>
+      'AI assistants such as Claude or ChatGPT can connect to FeatureHub through MCP and act as you, with no more access than you have. Add this address to your assistant as a connector; it asks you to sign in and approve it. These are your connections: disconnect any you no longer use.';
+
+  @override
+  String get mcpAddress => 'Address to connect to:';
+
+  @override
+  String get mcpOrganizationConnections => 'AI assistant connections';
+
+  @override
+  String get mcpOrganizationConnectionsDescription =>
+      'Every AI assistant connected to FeatureHub at the moment, and whose it is. Disconnecting one ends it straight away; the person can connect again if they still may.';
+
+  @override
+  String get mcpNoConnections => 'No AI assistants are connected.';
+
+  @override
+  String get mcpAssistant => 'Assistant';
+
+  @override
+  String get mcpPerson => 'Person';
+
+  @override
+  String get mcpAccess => 'Access';
+
+  @override
+  String get mcpConnected => 'Connected';
+
+  @override
+  String get mcpEnds => 'Ends';
+
+  @override
+  String mcpNameUnverified(String name) {
+    return '$name (name not verified)';
+  }
+
+  @override
+  String get mcpUnverified => '(site not verified)';
+
+  @override
+  String get mcpReadOnly => 'Read only';
+
+  @override
+  String get mcpReadAndChange => 'Read and change';
+
+  @override
+  String mcpEndedOn(String time, String reason) {
+    return 'Ended $time: $reason';
+  }
+
+  @override
+  String get mcpEndDisconnected => 'disconnected';
+
+  @override
+  String get mcpEndExpired => 'expired';
+
+  @override
+  String get mcpEndPolicy => 'no longer allowed';
+
+  @override
+  String get mcpEndUserDisabled => 'person deactivated';
+
+  @override
+  String get mcpEndRefreshReused => 'token reused';
+
+  @override
+  String get mcpDisconnect => 'Disconnect';
+
+  @override
+  String mcpDisconnectNamed(String name) {
+    return 'Disconnect $name?';
+  }
+
+  @override
+  String get mcpDisconnectWarning =>
+      'The assistant is refused from its next request, and must be connected again to be used.';
+
+  @override
+  String get mcpDisconnected => 'Disconnected';
+
+  @override
+  String get mcpConfigurationTitle => 'AI assistants (MCP)';
+
+  @override
+  String get mcpConfigurationSubtitle =>
+      'Who may connect AI assistants, which ones, and what they may change';
+
+  @override
+  String get mcpWhoMayConnect => 'Who may connect an AI assistant';
+
+  @override
+  String get mcpAccessNone => 'Nobody';
+
+  @override
+  String get mcpAccessEveryone => 'Everyone';
+
+  @override
+  String get mcpAccessGroups => 'Members of chosen groups';
+
+  @override
+  String get mcpSessionLength =>
+      'How long a connection lasts before signing in again (such as P1D or PT8H)';
+
+  @override
+  String get mcpAccessTokenLength =>
+      'How long each access token lasts (PT5M to PT24H)';
+
+  @override
+  String get mcpDurationInvalid =>
+      'Enter a duration such as P1D, PT8H or PT30M';
+
+  @override
+  String get mcpWhichAssistants => 'Which AI assistants may connect';
+
+  @override
+  String get mcpClientsAny => 'Any';
+
+  @override
+  String get mcpClientsAllowlist => 'Only those listed';
+
+  @override
+  String get mcpAllowedClients => 'Allowed assistants';
+
+  @override
+  String get mcpAllowedClientsHelp =>
+      'One per line: the site an assistant signs in through (such as claude.ai), or the https address of its metadata document';
+
+  @override
+  String get mcpAllowLocalAssistants =>
+      'Also allow assistants on people\'s own computers';
+
+  @override
+  String get mcpAllowLocalAssistantsHelp =>
+      'Desktop and editor assistants that receive access at localhost or a loopback address, such as Claude Code. FeatureHub can\'t confirm which program these are, so they can\'t be listed one by one. App links are trusted below.';
+
+  @override
+  String get mcpTrustedAppSchemes => 'Trusted app links';
+
+  @override
+  String get mcpTrustedAppSchemesHelp =>
+      'One per line: the scheme of an app link that may receive access, such as cursor. FeatureHub can\'t confirm which app opens a link, and a browser\'s own links (such as x-safari-https or googlechromes) pass access on to a website, so only list apps you trust.';
+
+  @override
+  String get mcpTrustedAppSchemesInvalid =>
+      'Each line must be an app link\'s scheme alone, such as cursor: not http or https';
+
+  @override
+  String get mcpProductionWrites => 'Changes in production environments';
+
+  @override
+  String get mcpProductionWritesHelp =>
+      'Creating a feature still sets its default value in production environments.';
+
+  @override
+  String get mcpProductionDeny => 'Never allowed';
+
+  @override
+  String get mcpProductionConfirm => 'Ask the person each time';
+
+  @override
+  String get mcpProductionAllow => 'Allowed';
+
+  @override
+  String get mcpSkills => 'Skills';
+
+  @override
+  String get mcpSkillsHelp =>
+      'What AI assistants may do with read and change access, beyond setting a feature\'s value. Switching a skill off also applies to assistants already connected.';
+
+  @override
+  String get mcpSkillStrategyValues => 'Set the value a strategy serves';
+
+  @override
+  String get mcpSkillStrategyValuesHelp =>
+      'For strategies a feature already has in an environment: its own, and the application and portfolio strategies linked to it. Nothing else changes: not the strategies themselves, their order, or the feature\'s default value, lock or retired flag.';
+
+  @override
+  String get mcpAccessGroupsTitle => 'Groups that may connect';
+
+  @override
+  String get mcpAccessGroupsDescription =>
+      'Members of these groups may connect AI assistants. Someone in several gets the most access any of them gives, and never more than they have themselves.';
+
+  @override
+  String get mcpNoAccessGroups =>
+      'No groups are chosen, so nobody can connect.';
+
+  @override
+  String get mcpChooseGroup => 'Choose a group';
+
+  @override
+  String get mcpAddGroup => 'Add';
+
+  @override
+  String get mcpRemoveGroup => 'Remove';
+
+  @override
+  String get mcpSaveGroups => 'Save groups';
+
+  @override
+  String get mcpGroupsSavedApart =>
+      'The groups below are saved with their own button, apart from the settings above.';
+
+  @override
+  String get mcpAccessGroupsSaveFailed =>
+      'The groups couldn\'t be saved. Try again.';
+
+  @override
+  String get mcpAccessGroupsSaved =>
+      'Groups that may connect AI assistants saved';
 
   @override
   String get scimMenu => 'User provisioning';

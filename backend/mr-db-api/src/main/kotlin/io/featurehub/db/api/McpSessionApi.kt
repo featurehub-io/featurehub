@@ -63,11 +63,30 @@ enum class McpClientPolicy { ANY, ALLOWLIST }
  */
 enum class McpProductionWrites { ALLOW, CONFIRM, DENY }
 
+/**
+ * A group of MCP tools an organisation can switch off: each is on unless the organisation turns it off (System Config
+ * `mcp.skills.<key>`). A tool in no skill is always offered, as far as the session's scope allows.
+ */
+enum class McpSkill(
+  /** the part of its System Config key after `mcp.skills.`, and how the admin app names it */
+  val key: String,
+) {
+  /**
+   * Setting the value a strategy serves, for strategies already attached to a feature value: its own, and the
+   * application or portfolio strategies linked to it. Nothing else about the strategy or the value changes.
+   */
+  STRATEGY_VALUES("strategy-values");
+
+  companion object {
+    fun ofKey(key: String): McpSkill? = entries.firstOrNull { it.key == key }
+  }
+}
+
 /** why a session stopped working. Refusing a refresh with one of these makes the person log in again */
 enum class McpEndReason { REVOKED, EXPIRED, POLICY_DENIED, USER_DISABLED, REFRESH_REUSED }
 
 /** an organisation's MCP settings, from System Config */
-data class McpPolicy(
+data class McpPolicy @JvmOverloads constructor(
   val access: McpAccessMode,
   val maxSessionTtl: Duration,
   val accessTokenTtl: Duration,
@@ -75,10 +94,35 @@ data class McpPolicy(
   /** https client metadata URLs, and https redirect hosts (no scheme) */
   val allowedClients: Set<String>,
   val productionWrites: McpProductionWrites,
+  /**
+   * With the allowlist, whether assistants on the person's own computer that receive access at a loopback address or
+   * localhost (such as desktop and editor assistants) may also connect. Which program they are can't be verified, so
+   * they can't be listed by name. Not an app's link: see [trustedAppSchemes] (System Config `mcp.allow-local-assistants`)
+   */
+  val allowLocalAssistants: Boolean = false,
+  /**
+   * With the allowlist, the app-link schemes (such as `cursor`, lowercase and without the colon) whose links may
+   * receive access. Nothing shows which app opens a link, and a browser's (`x-safari-https:`) opens a website, so an
+   * app's link is only let in when a superuser has listed its scheme (System Config `mcp.trusted-app-schemes`)
+   */
+  val trustedAppSchemes: Set<String> = setOf(),
+  /** the skills the organisation has switched off: their tools aren't offered, and calling one is refused */
+  val disabledSkills: Set<McpSkill> = setOf(),
 ) {
-  /** whether a client verified as [clientIdentifier] (null when nothing was verified) may be used */
-  fun allowsClient(clientIdentifier: String?): Boolean =
-    clientPolicy == McpClientPolicy.ANY || (clientIdentifier != null && clientIdentifier in allowedClients)
+  fun allowsSkill(skill: McpSkill?): Boolean = skill == null || skill !in disabledSkills
+
+  /**
+   * Whether [client] may be used: one verified as an allowed identifier; one receiving access through an app's link
+   * whose scheme is trusted; or with local assistants allowed, one that receives access at a loopback address or
+   * localhost. One that was verified as nothing and receives access elsewhere (https to an IP address) may only connect
+   * with [McpClientPolicy.ANY].
+   */
+  fun allowsClient(client: McpClientInfo): Boolean =
+    clientPolicy == McpClientPolicy.ANY || when {
+      client.clientIdentifier != null -> client.clientIdentifier in allowedClients
+      client.appScheme != null -> client.appScheme in trustedAppSchemes
+      else -> allowLocalAssistants && client.local
+    }
 
   companion object {
     val DEFAULT_MAX_SESSION_TTL: Duration = Duration.ofDays(1)
@@ -101,11 +145,43 @@ data class McpClientInfo(
   val clientName: String,
   /** what was verified: its https metadata URL, or the https host all its redirect URIs are on. Null for nothing */
   val clientIdentifier: String?,
-  /** where the authorization code went */
+  /**
+   * where the authorization code went: the https or http host, or for an app's link, the link as far as its host
+   * (`cursor://anysphere.cursor-mcp`, or `vscode:` with none), so its scheme is kept with a session
+   */
   val redirectHost: String,
   /** whether that redirect was https, so only that host could receive the code */
   val redirectVerified: Boolean,
-)
+) {
+  /**
+   * Whether nothing was verified and the client receives access on the person's own computer: at a loopback address or
+   * localhost, as desktop and editor assistants do, rather than at an IP address that could be anywhere. Never an app's
+   * link, which opens whatever app claims its scheme: that may be a browser, which passes the access on to a website.
+   */
+  val local: Boolean
+    get() = clientIdentifier == null && appScheme == null && isLocalHost(redirectHost)
+
+  /** for a client receiving access through an app's link, the link's scheme (`cursor`); null for http and https */
+  val appScheme: String?
+    get() = if (redirectVerified) null else appLinkPattern.find(redirectHost)?.groupValues?.get(1)
+
+  companion object {
+    /** schemes a browser runs or shows itself, which no app may claim, so are never a redirect */
+    val REFUSED_SCHEMES = setOf("javascript", "data", "vbscript", "file", "about", "blob", "ws", "wss", "ftp",
+      "mailto", "chrome", "chrome-extension", "view-source")
+    private val loopbackAddresses = setOf("127.0.0.1", "[::1]", "::1")
+    // a host never has a colon in it, apart from an IPv6 address, which starts with [ (or a colon, for ::1)
+    private val appLinkPattern = Regex("^([a-z][a-z0-9+.-]*):")
+
+    /**
+     * Whether a redirect that can't be verified, to [host], is to the person's own computer: a loopback address,
+     * localhost or a name under it. Only the host is kept with a session, so any other IP address isn't counted.
+     */
+    fun isLocalHost(host: String): Boolean = host.lowercase().trimEnd('.').let {
+      it in loopbackAddresses || it == "localhost" || it.endsWith(".localhost")
+    }
+  }
+}
 
 data class NewMcpSession(
   val personId: UUID,
@@ -239,6 +315,9 @@ interface McpSessionApi {
    */
   fun refresh(refreshToken: String): McpRefreshResult
 
+  /** the client id of the session this refresh token (or the one it just replaced) belongs to, or null if none */
+  fun refreshClient(refreshToken: String): String? = null
+
   /** the person's own sessions, live ones first, then ended ones still kept */
   fun sessionsFor(personId: UUID): List<McpSessionSummary>
 
@@ -269,8 +348,15 @@ interface McpSessionApi {
   fun replaceAccessGroups(organisationId: UUID, groups: List<McpAccessGroup>, changedBy: UUID): List<McpAccessGroupDetail>
 
   /**
-   * Delete sessions that ended before [before], and expired authorization codes and pending requests.
+   * Delete sessions that ended before [before], with the authorization codes that got them.
    * @return how many sessions were deleted
    */
   fun deleteEndedBefore(before: Instant, limit: Int): Int
+
+  /**
+   * Delete sign-ins that never became a session: pending requests that expired before [before], and authorization
+   * codes that did without getting a session. At most [limit] of each.
+   * @return how many were deleted: 0 when there are none left
+   */
+  fun deleteExpiredSignIns(before: Instant, limit: Int): Int
 }

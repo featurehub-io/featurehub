@@ -407,6 +407,10 @@ open class PersonSqlApi @Inject constructor(
   @Transactional(type = TxType.REQUIRES_NEW)
   override fun createServicePerson(name: String, createdBy: UUID?): CreatedServicePerson? {
     val tokens = tokens()
+    // the organisation's row first, as its token's create takes it before the people it touches: saving the account
+    // takes a key lock on the admin making it, and that admin's own token create, taking the organisation and then
+    // them, would otherwise wait on this as this waits on it
+    QDbOrganization().select(QDbOrganization.Alias.id).id.eq(convertUtils.organizationId()).forUpdate().findOne()
 
     val created = if (createdBy == null) null else convertUtils.byPerson(createdBy)
     if (createdBy != null && created == null) {
@@ -433,6 +437,9 @@ open class PersonSqlApi @Inject constructor(
   @Transactional(type = TxType.REQUIRES_NEW)
   override fun resetServicePersonToken(serviceAccountId: UUID): CreatedServicePerson? {
     val tokens = tokens()
+    // the organisation's row first, as the new token's create takes it before the account's: locking the account here
+    // first would take the two the other way round
+    QDbOrganization().select(QDbOrganization.Alias.id).id.eq(convertUtils.organizationId()).forUpdate().findOne()
     // locked before its tokens are touched, as archiving and moving its old tokens lock it: so a reset waits for a
     // move of its old tokens in progress, and then revokes what was moved, and the locks are always taken in one order
     val search = QDbPerson().id.eq(serviceAccountId)
@@ -499,13 +506,17 @@ open class PersonSqlApi @Inject constructor(
     if (groupChangeCollection != null) {
       if (groupChangeCollection.groupsToRemove.isNotEmpty()) {
         // the lock a SCIM recompute of them takes, before any of their memberships
-        ScimMembership.lockForHandRemoval(listOf(p.id), convertUtils.organizationId())
+        ScimMembership.lockForHandChange(listOf(p.id), convertUtils.organizationId())
         QDbGroupMember().person.id.eq(p.id).group.id.`in`(groupChangeCollection.groupsToRemove).delete()
         // a directory group may still put them in some of these through SCIM: removing by hand clears only that part
         ScimMembership.reapply(listOf(p.id), convertUtils.organizationId(), internalGroupSqlApi)
       }
 
       if (groupChangeCollection.groupsToAdd.isNotEmpty()) {
+        // the lock a SCIM recompute of them takes, in this transaction and before their memberships are read: otherwise
+        // a directory group letting them go could delete a membership this is about to make manual, or add one this is
+        // about to add, and the admin's addition would be lost
+        ScimMembership.lockForHandChange(listOf(p.id), convertUtils.organizationId())
         groupChangeCollection.groupsToAdd.forEach { g ->
           val existing = QDbGroupMember().person.id.eq(p.id).group.id.eq(g).findOne()
           if (existing == null) {

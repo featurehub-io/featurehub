@@ -128,9 +128,13 @@ class SharedStrategyMessagingSpec extends Base3Spec {
     return currentValue(key)
   }
 
-  // a string feature with no value yet, so the next save takes the path that creates one
+  // a string feature with no value in the environment, as in data from before every feature had one in every
+  // environment, so the next save takes the path that makes it first
   String featureWithNoValue() {
     def key = createFeature(FeatureValueType.STRING)
+    def id = currentValue(key).id
+    db.sqlUpdate("delete from fh_fv_version where id = :id").setParameter("id", id).execute()
+    db.sqlUpdate("delete from fh_env_feature_strategy where id = :id").setParameter("id", id).execute()
     assert currentValue(key) == null
     return key
   }
@@ -214,16 +218,17 @@ class SharedStrategyMessagingSpec extends Base3Spec {
       reported(new DbPortfolioStrategyForFeatureValue.Builder().rolloutStrategy(portStrategy).value('true').build()) == 20
   }
 
-  def "the webhook for a new value with an overridden #kind strategy carries the override"() {
+  def "the webhook for a missing value's first save with an overridden #kind strategy carries the override"() {
     given:
       def key = featureWithNoValue()
       def strategyId = createStrategy(kind, 20)
     when:
       featureSqlApi.updateFeatureValueForEnvironment(envId, key,
         withStrategy(newValue(key), kind, strategyId, 40), all())
-    then:
-      def created = messages.find { it.operation == FeatureMessagingOperation.CREATE }
-      def updates = kind == 'application' ? created.applicationStrategyUpdates : created.portfolioStrategyUpdates
+    then: "the value made first has its created webhook, and the save has its own"
+      messages*.operation == [FeatureMessagingOperation.CREATE, FeatureMessagingOperation.UPDATE]
+      def saved = messages[1]
+      def updates = kind == 'application' ? saved.applicationStrategyUpdates : saved.portfolioStrategyUpdates
       updates.updated*.new*.percentage == [40]
     where:
       kind << ['application', 'portfolio']
@@ -245,15 +250,16 @@ class SharedStrategyMessagingSpec extends Base3Spec {
       messages[0].versionUpdate.previous == before
   }
 
-  def "a new value's webhook has the saved version as current"() {
+  def "a missing value's first save has the saved version as current, and the one it was made with as previous"() {
     given:
       def key = featureWithNoValue()
     when:
       featureSqlApi.updateFeatureValueForEnvironment(envId, key, newValue(key), all())
     then:
-      def created = messages.find { it.operation == FeatureMessagingOperation.CREATE }
-      created.versionUpdate.updated == Finder.findFeatureValue(envId, key).version
-      created.versionUpdate.previous == null
+      messages.size() == 2
+      messages[1].versionUpdate.updated == Finder.findFeatureValue(envId, key).version
+      messages[1].versionUpdate.previous == 1
+      currentValue(key).valueString == 'kwong pastry'
   }
 
   def "archiving a strategy detaches it, and that webhook has the new version as current"() {

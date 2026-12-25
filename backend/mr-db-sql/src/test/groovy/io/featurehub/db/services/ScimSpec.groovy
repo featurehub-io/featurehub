@@ -492,6 +492,34 @@ class ScimSpec extends Base2Spec {
       count > lock
   }
 
+  def "activating someone under a seat cap locks the organisation before them, the order SCIM's group changes use: #how"() {
+    given: "a directory group change locks the organisation, then the people it changes, so this must not lock the other way"
+      def inactive = users.create(change("juad-${uniq()}@omuandco.example", 'Juad', null, false))
+      db.currentTransaction()?.commitAndContinue()
+      setting(ScimConfig.cfg_seat_cap, "${ScimUserSqlApi.activeSeats() + 10}")
+    when:
+      List<String> sql
+      LoggedSql.start()
+      try {
+        if (how == 'activated again') {
+          users.replace(inactive.id, change(inactive.email, 'Juad', null, true), null)
+        } else {
+          users.create(change("tofu-${uniq()}@omuandco.example", 'Tofu'))
+        }
+      } finally {
+        sql = LoggedSql.stop()
+      }
+    then:
+      def organisation = sql.findIndexOf { it.contains('from fh_organization') && it.contains('for update') }
+      def person = sql.findIndexOf { it.contains('from fh_person') && it.contains('for update') }
+      organisation >= 0
+      person > organisation
+    and: "it is locked once: counting the seats doesn't lock it again"
+      sql.count { it.contains('from fh_organization') && it.contains('for update') } == 1
+    where:
+      how << ['activated again', 'created active']
+  }
+
   def "SCIM changes a superuser's email address only while the organisation allows it; anyone else's always"() {
     given:
       def ling = users.create(change("ling-${uniq()}@kwongpastry.example"))
@@ -552,6 +580,12 @@ class ScimSpec extends Base2Spec {
       def orm = users.create(change("orm-${uniq()}@kwongpastry.example"))
       def other = superuserOfAnotherOrganisation(orm.id, dbSuperPerson)
       setting(ScimConfig.cfg_allow_superuser_email, 'true')
+    and: "with two organisations, this one is named rather than found as the only one"
+      def thisOrganisation = org.id
+      users = new ScimUserSqlApi(new ConvertUtils(encryptionService) {
+        @Override
+        UUID organizationId() { return thisOrganisation }
+      }, tokens, archiveStrategy)
     when: "this organisation, which allows it, is asked to change their address"
       users.replace(orm.id, change("ormkorn-${uniq()}@kwongpastry.example"), null)
     then:
@@ -680,5 +714,51 @@ class ScimSpec extends Base2Spec {
       0     || 'scim.seat-cap must be a whole number of at least 1, or empty for no cap'
       2.5   || 'scim.seat-cap must be a whole number of at least 1, or empty for no cap'
       'ten' || 'scim.seat-cap must be a whole number of at least 1, or empty for no cap'
+  }
+
+  // ---- the organisation's row is locked before a person's by every SCIM create, and every replace that leaves someone
+  // active, whether or not there is a seat cap: a cap saved in the moment between the look and the lock would otherwise
+  // have them take the two the other way round from a directory group change
+
+  /** runs [change] in another thread while this transaction holds the organisation's row: whether it had to wait */
+  Map whileOrganisationLocked(Closure change) {
+    db.currentTransaction()?.commitAndContinue()
+    lockOrganisation(org.id)
+    return LockWaits.race(db, change)
+  }
+
+  @CompileStatic
+  static void lockOrganisation(UUID orgId) {
+    new io.featurehub.db.model.query.QDbOrganization().id.eq(orgId).forUpdate().findOne()
+  }
+
+  def "creating someone active locks the organisation first, though there is no seat cap"() {
+    when:
+      def created = whileOrganisationLocked { users.create(change("ling-${uniq()}@kwongpastry.example")) }
+    then:
+      created.error == null
+      created.waited
+  }
+
+  def "replacing someone who stays active locks the organisation first, though there is no seat cap"() {
+    given:
+      def email = "orm-${uniq()}@omuandco.example"
+      def orm = users.create(change(email, 'Orm'))
+    when:
+      def replaced = whileOrganisationLocked { users.replace(orm.id, change(email, 'Orm Kornaphat'), null) }
+    then:
+      replaced.error == null
+      replaced.waited
+  }
+
+  def "deactivating someone doesn't wait for the organisation"() {
+    given:
+      def email = "fwend-${uniq()}@omuandco.example"
+      def fwend = users.create(change(email, 'Fwend'))
+    when:
+      def replaced = whileOrganisationLocked { users.replace(fwend.id, change(email, 'Fwend', null, false), null) }
+    then:
+      replaced.error == null
+      !replaced.waited
   }
 }

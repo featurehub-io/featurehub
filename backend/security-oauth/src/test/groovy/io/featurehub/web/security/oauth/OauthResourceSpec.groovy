@@ -7,6 +7,7 @@ import jakarta.ws.rs.core.Cookie
 import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.core.NewCookie
 import jakarta.ws.rs.core.Response
+import jakarta.ws.rs.core.UriInfo
 import spock.lang.Specification
 
 class OauthResourceSpec extends Specification {
@@ -15,6 +16,7 @@ class OauthResourceSpec extends Specification {
   SSOCompletionListener completion
   OAuth2Provider provider
   OauthResource resource
+  SsoLoginContinuation continuation
   def props = [:]
 
   def setup() {
@@ -26,7 +28,8 @@ class OauthResourceSpec extends Specification {
     discovery = Mock()
     completion = Mock()
     provider = Mock()
-    resource = new OauthResource(client, discovery, completion)
+    continuation = Mock()
+    resource = new OauthResource(client, discovery, completion, continuation)
   }
 
   def cleanup() {
@@ -60,9 +63,9 @@ class OauthResourceSpec extends Specification {
     given:
       String sentState
     when:
-      def response = resource.login("oauth2-orm")
+      def response = resource.login("oauth2-orm", null, null)
     then:
-      1 * discovery.authorizationUrl("oauth2-orm", _) >> { String p, String s ->
+      1 * discovery.authorizationUrl("oauth2-orm", _, false) >> { String p, String s, boolean f ->
         sentState = s
         "https://idp.example.com/authorize?client_id=ling&state=" + URLEncoder.encode(s, "UTF-8")
       }
@@ -86,10 +89,10 @@ class OauthResourceSpec extends Specification {
   def "two logins in one browser each have their own state cookie, so the first still completes"() {
     given:
       def states = []
-      discovery.authorizationUrl("oauth2-orm", _) >> { String p, String s -> states << s; "https://idp.example.com/authorize?x=1" }
+      discovery.authorizationUrl("oauth2-orm", _, false) >> { String p, String s, boolean f -> states << s; "https://idp.example.com/authorize?x=1" }
     when:
-      def first = stateCookie(resource.login("oauth2-orm"))
-      def second = stateCookie(resource.login("oauth2-orm"))
+      def first = stateCookie(resource.login("oauth2-orm", null, null))
+      def second = stateCookie(resource.login("oauth2-orm", null, null))
     then:
       first.name != second.name
     when: "the first tab's callback arrives, with both cookies in the browser"
@@ -105,10 +108,10 @@ class OauthResourceSpec extends Specification {
   def "each login gets a different state"() {
     given:
       def states = []
-      discovery.authorizationUrl("oauth2-orm", _) >> { String p, String s -> states << s; "https://idp.example.com/authorize?x=1" }
+      discovery.authorizationUrl("oauth2-orm", _, false) >> { String p, String s, boolean f -> states << s; "https://idp.example.com/authorize?x=1" }
     when:
-      resource.login("oauth2-orm")
-      resource.login("oauth2-orm")
+      resource.login("oauth2-orm", null, null)
+      resource.login("oauth2-orm", null, null)
     then:
       states.size() == 2
       states[0] != states[1]
@@ -116,9 +119,9 @@ class OauthResourceSpec extends Specification {
 
   def "starting a login for an unknown provider goes to the failure page without a cookie"() {
     when:
-      def response = resource.login("oauth2-chago")
+      def response = resource.login("oauth2-chago", null, null)
     then:
-      1 * discovery.authorizationUrl("oauth2-chago", _) >> null
+      1 * discovery.authorizationUrl("oauth2-chago", _, false) >> null
       response.status == 302
       response.location.toString() == "https://kwong-pastry.example.com/oauth2-failure"
       stateCookie(response) == null
@@ -176,7 +179,7 @@ class OauthResourceSpec extends Specification {
   def "over plain http the cookie has no __Host- prefix, so a __Host- cookie is not what is checked"() {
     given:
       sp("oauth2.redirectUrl", "http://localhost:8085/oauth/auth")
-      def localResource = new OauthResource(client, discovery, completion)
+      def localResource = new OauthResource(client, discovery, completion, continuation)
     expect:
       localResource.stateCookieName("nonce-ling-kwong-pastry") == "fh-oauth-state-nonce-ling-kwong"
       resource.stateCookieName("nonce-ling-kwong-pastry") == "__Host-fh-oauth-state-nonce-ling-kwong"
@@ -195,10 +198,10 @@ class OauthResourceSpec extends Specification {
     given:
       sp("oauth2.redirectUrl", "http://localhost:8085/oauth/auth")
       if (httpsOnly != null) sp("oauth2.cookie.https-only", httpsOnly)
-      def localResource = new OauthResource(client, discovery, completion)
-      discovery.authorizationUrl(_, _) >> "http://localhost:8180/authorize?x=1"
+      def localResource = new OauthResource(client, discovery, completion, continuation)
+      discovery.authorizationUrl(_, _, _) >> "http://localhost:8180/authorize?x=1"
     when:
-      def cookie = stateCookie(localResource.login("oauth2-orm"))
+      def cookie = stateCookie(localResource.login("oauth2-orm", null, null))
     then:
       cookie.secure == secure
       cookie.path == path
@@ -213,9 +216,93 @@ class OauthResourceSpec extends Specification {
   def "a trailing slash on the callback url doesn't change where the state cookie is scoped"() {
     given:
       sp("oauth2.redirectUrl", "http://localhost:8085/oauth/auth/")
-      def localResource = new OauthResource(client, discovery, completion)
-      discovery.authorizationUrl(_, _) >> "http://localhost:8180/authorize?x=1"
+      def localResource = new OauthResource(client, discovery, completion, continuation)
+      discovery.authorizationUrl(_, _, _) >> "http://localhost:8180/authorize?x=1"
     expect:
-      stateCookie(localResource.login("oauth2-orm")).path == "/oauth/"
+      stateCookie(localResource.login("oauth2-orm", null, null)).path == "/oauth/"
+  }
+
+  def "a login started for something waiting on it asks for a fresh login and tells it the login's key"() {
+    given:
+      def headers = browserWith(null, null)
+      def base = URI.create("https://flags.kwong.example/")
+      resource.uriInfo = Stub(UriInfo) { getBaseUri() >> base }
+      String sentState
+    when:
+      def response = resource.login("oauth2-orm", "pending-tofu", headers)
+    then:
+      1 * discovery.authorizationUrl("oauth2-orm", _, true) >> { String p, String s, boolean f ->
+        sentState = s
+        "https://idp.example.com/authorize?x=1"
+      }
+      1 * continuation.starting("pending-tofu", { it == "oauth:" + sentState.substring("oauth2-orm;".length()) }, headers, base) >> true
+    and:
+      response.status == 302
+      response.location.toString() == "https://idp.example.com/authorize?x=1"
+      stateCookie(response).value == sentState.substring("oauth2-orm;".length())
+  }
+
+  def "a login for something that isn't waiting (or not in this browser) is refused"() {
+    given:
+      discovery.authorizationUrl("oauth2-orm", _, true) >> "https://idp.example.com/authorize?x=1"
+      continuation.starting(_, _, _, _) >> false
+    when:
+      def response = resource.login("oauth2-orm", "pending-juad", browserWith(null, null))
+    then:
+      response.location.toString() == "https://kwong-pastry.example.com/oauth2-failure"
+      stateCookie(response) == null
+  }
+
+  def "a confirmed login that something was waiting on carries on there instead of signing in"() {
+    given:
+      def authed = new AuthClientResult()
+      authed.idToken = "x." + Base64.urlEncoder.withoutPadding().encodeToString('{"auth_time":1798000000}'.bytes) + ".sig"
+      def carryOn = Response.status(302).location(URI.create("https://kwong-pastry.example.com/mcp/oauth/consent")).build()
+      def headers = browserWith("nonce-chago", "nonce-chago")
+    when:
+      def response = resource.token("code-from-idp", "oauth2-orm;nonce-chago", null, headers)
+    then:
+      1 * completion.initialAppSetupComplete() >> true
+      1 * discovery.getProviderFromState("oauth2-orm;nonce-chago") >> provider
+      1 * client.requestAccess("code-from-idp", provider) >> authed
+      1 * provider.discoverProviderUser(authed) >> new ProviderUser("orm@example.com", "Orm")
+      _ * provider.providerName() >> "oauth2-orm"
+      1 * continuation.completed("oauth:nonce-chago", { VerifiedSsoLogin l ->
+        l.email == "orm@example.com" && l.provider == "oauth2-orm" && l.authenticatedAt.epochSecond == 1798000000 }, headers) >> carryOn
+      0 * completion.successfulCompletion(_, _, _, _, _, _)
+    and:
+      response.location.toString() == "https://kwong-pastry.example.com/mcp/oauth/consent"
+      stateCookie(response).maxAge == 0
+  }
+
+  def "an ordinary login has nothing waiting on it and signs in as before"() {
+    given:
+      def authed = new AuthClientResult()
+      def success = Response.status(302).location(URI.create("https://kwong-pastry.example.com/")).build()
+    when:
+      def response = resource.token("code-from-idp", "oauth2-orm;nonce-fiona", null, browserWith("nonce-fiona", "nonce-fiona"))
+    then:
+      1 * completion.initialAppSetupComplete() >> true
+      1 * discovery.getProviderFromState(_) >> provider
+      1 * client.requestAccess(_, _) >> authed
+      1 * provider.discoverProviderUser(authed) >> new ProviderUser("fiona@example.com", "Fiona")
+      _ * provider.providerName() >> "oauth2-orm"
+      1 * continuation.completed("oauth:nonce-fiona", _, _) >> null
+      1 * completion.successfulCompletion("fiona@example.com", "Fiona", false, _, _, "oauth2-orm") >> success
+    and:
+      response.location.toString() == "https://kwong-pastry.example.com/"
+  }
+
+  def "auth_time is read from an ID token when it has one"() {
+    expect:
+      OauthResource.authTime(token) == expected
+    where:
+      token                                                                                         || expected
+      null                                                                                          || null
+      "not-a-jwt"                                                                                   || null
+      "a." + Base64.urlEncoder.encodeToString('{"auth_time":1798000000}'.bytes) + ".c"              || java.time.Instant.ofEpochSecond(1798000000)
+      "a." + Base64.urlEncoder.withoutPadding().encodeToString('{"sub":"kwong"}'.bytes) + ".c"      || null
+      "a." + Base64.urlEncoder.withoutPadding().encodeToString('{"auth_time":"soon"}'.bytes) + ".c" || null
+      "a.!!!.c"                                                                                     || null
   }
 }

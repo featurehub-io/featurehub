@@ -53,7 +53,7 @@ test('a regular expression that could take too long to check is refused, and the
   await idle(page);
 
   await strategyMatchingEmail(page, name, '(a+)+$');
-  await expect(page.getByText(/This regular expression isn't valid in the \(Java\) dialect FeatureHub checks it with, or could take too long to check/)).toBeVisible();
+  await expect(page.getByText(/This regular expression isn't valid JavaScript, which is how FeatureHub reads it .*or could take too long to check/)).toBeVisible();
   await idle(page);
   expect(await savedStrategy(name), 'nothing is saved').toBeUndefined();
 });

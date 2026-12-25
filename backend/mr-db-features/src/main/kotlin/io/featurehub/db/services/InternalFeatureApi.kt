@@ -8,7 +8,9 @@ import io.featurehub.db.api.SingleFeatureValueUpdate
 import io.featurehub.db.api.SingleNullableFeatureValueUpdate
 import io.featurehub.db.messaging.FeatureMessagingParameter
 import io.featurehub.db.messaging.FeatureMessagingPublisher
+import io.featurehub.db.model.DbApplicationFeature
 import io.featurehub.db.model.DbApplicationRolloutStrategy
+import io.featurehub.db.model.DbEnvironment
 import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.DbFeatureValueVersion
 import io.featurehub.db.model.DbPerson
@@ -30,6 +32,27 @@ import java.util.UUID
 
 interface InternalFeatureApi {
   fun saveFeatureValue(featureValue: DbFeatureValue, forceUpdate: Boolean = false)
+
+  /**
+   * Makes and saves, with its first history entry, the value [feature] starts with in [environment], for each
+   * environment of [environments] that has no value for it yet (see [FeatureValueDefaults]). Every feature has a
+   * value in every environment: one is made as the feature is created, as an environment is created, and as an
+   * archived feature is restored. It is made in [whoCreated]'s name, and needs no permission of theirs in the
+   * environment, as how a value starts is the environment's to say. Nothing is published or sent: that is the caller's
+   * to do.
+   *
+   * @return the values made, in the order of [environments]
+   */
+  fun createMissingFeatureValues(
+    feature: DbApplicationFeature, environments: Collection<DbEnvironment>, whoCreated: DbPerson
+  ): List<DbFeatureValue>
+
+  /**
+   * As [createMissingFeatureValues], for each of [features] that has no value in [environment] yet.
+   */
+  fun createMissingFeatureValues(
+    features: Collection<DbApplicationFeature>, environment: DbEnvironment, whoCreated: DbPerson
+  ): List<DbFeatureValue>
 
   /**
    * Forces every feature value for these features/environment to bump version (and be audited), attributing
@@ -145,6 +168,34 @@ class InternalFeatureSqlApi @JvmOverloads @Inject constructor(
       val featureGroupStrategies =
         featureGroupApi.collectStrategiesFromGroupsForEnvironmentFeature(featureValue.environment.id, featureValue.feature.id)
       DbFeatureValueVersion.fromDbFeatureValue(featureValue, featureValue.version, featureGroupStrategies).save()
+    }
+  }
+
+  override fun createMissingFeatureValues(
+    feature: DbApplicationFeature, environments: Collection<DbEnvironment>, whoCreated: DbPerson
+  ): List<DbFeatureValue> {
+    if (environments.isEmpty()) return listOf()
+
+    val existing = QDbFeatureValue().select(QDbFeatureValue.Alias.environment.id)
+      .feature.id.eq(feature.id).environment.id.`in`(environments.map { it.id })
+      .findList().map { it.environment.id }.toSet()
+
+    return environments.filter { !existing.contains(it.id) }.map { env ->
+      FeatureValueDefaults.newValue(feature, env, whoCreated).also { saveFeatureValue(it) }
+    }
+  }
+
+  override fun createMissingFeatureValues(
+    features: Collection<DbApplicationFeature>, environment: DbEnvironment, whoCreated: DbPerson
+  ): List<DbFeatureValue> {
+    if (features.isEmpty()) return listOf()
+
+    val existing = QDbFeatureValue().select(QDbFeatureValue.Alias.feature.id)
+      .environment.id.eq(environment.id).feature.id.`in`(features.map { it.id })
+      .findList().map { it.feature.id }.toSet()
+
+    return features.filter { !existing.contains(it.id) }.map { feature ->
+      FeatureValueDefaults.newValue(feature, environment, whoCreated).also { saveFeatureValue(it) }
     }
   }
 

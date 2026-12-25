@@ -6,12 +6,14 @@ import io.featurehub.jersey.config.CacheJsonMapper
 import io.featurehub.mr.api.McpEndpoint
 import io.featurehub.mr.auth.AuthHolder
 import jakarta.annotation.Priority
+import io.featurehub.mr.mcp.oauth.McpClientMetadataDocuments
 import jakarta.inject.Inject
 import jakarta.ws.rs.Consumes
 import jakarta.ws.rs.DELETE
 import jakarta.ws.rs.GET
 import jakarta.ws.rs.POST
 import jakarta.ws.rs.Path
+import jakarta.ws.rs.PathParam
 import jakarta.ws.rs.Produces
 import jakarta.ws.rs.container.ContainerRequestContext
 import jakarta.ws.rs.container.ContainerResponseContext
@@ -25,64 +27,6 @@ import jakarta.ws.rs.core.UriInfo
 import jakarta.ws.rs.ext.Provider
 import java.io.InputStream
 import java.net.URI
-
-/**
- * The URLs MCP clients are told about, built from the URL the client called (behind a proxy, from its
- * X-Forwarded-Proto and X-Forwarded-Host), so they always match what the client used: a client checks that the
- * protected resource metadata names the URL it connected to.
- */
-object McpUrls {
-  private val hostPattern = Regex("^[A-Za-z0-9.\\-]+(:\\d{1,5})?$|^\\[[0-9A-Fa-f:.]+\\](:\\d{1,5})?$")
-
-  private fun first(header: String?): String? = header?.split(",")?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
-
-  /** the base URL FeatureHub is served at, with no trailing slash */
-  fun base(uriInfo: UriInfo, headers: HttpHeaders): String = base(uriInfo.baseUri) { headers.getHeaderString(it) }
-
-  fun base(baseUri: URI, header: (String) -> String?): String {
-    val proto = first(header("X-Forwarded-Proto"))?.lowercase()
-      ?.takeIf { it == "https" || it == "http" } ?: baseUri.scheme
-    val host = (first(header("X-Forwarded-Host")) ?: header(HttpHeaders.HOST))
-      ?.takeIf { hostPattern.matches(it) } ?: baseUri.rawAuthority
-    return "$proto://$host${baseUri.rawPath.trimEnd('/')}"
-  }
-
-  /**
-   * The metadata names URLs built from the request's own headers, so a shared cache must not keep one request's copy
-   * for another's
-   */
-  const val METADATA_CACHE_CONTROL = "private, max-age=300"
-
-  fun resource(base: String) = "$base/mcp"
-
-  /** the MCP authorization server's issuer */
-  fun issuer(base: String) = "$base/mcp/oauth"
-
-  fun resourceMetadata(base: String) = "$base/.well-known/oauth-protected-resource/mcp"
-
-  /**
-   * Whether a browser's Origin may call the MCP endpoint: one of `allowed` when the operator has listed them
-   * (mcp.allowed-origins), otherwise this server's own, as the client called it.
-   */
-  fun allowedOrigin(origin: String, base: String, allowed: List<String>): Boolean =
-    if (allowed.isEmpty()) sameOrigin(origin, base) else allowed.any { sameOrigin(origin, it) }
-
-  /** the origins listed in a comma separated setting */
-  fun origins(setting: String?): List<String> =
-    setting?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: listOf()
-
-  /** whether a browser's Origin is the same as `base`'s */
-  fun sameOrigin(origin: String, base: String): Boolean = try {
-    val o = URI(origin)
-    val b = URI(base)
-    o.scheme.equals(b.scheme, true) && o.host.equals(b.host, true) && effectivePort(o) == effectivePort(b)
-  } catch (e: Exception) {
-    false
-  }
-
-  private fun effectivePort(uri: URI) =
-    if (uri.port != -1) uri.port else if (uri.scheme.equals("https", true)) 443 else 80
-}
 
 /**
  * The MCP endpoint: Streamable HTTP, one JSON-RPC message per POST and one JSON response, with no server-sent events
@@ -172,7 +116,7 @@ class McpResource @Inject constructor(private val tools: FeatureHubMcpTools) {
 
 /** where an MCP client learns how to get a token (RFC 9728) */
 @Path("/.well-known")
-class McpDiscoveryResource {
+class McpDiscoveryResource @Inject constructor(private val documents: McpClientMetadataDocuments) {
   @GET
   @Path("oauth-protected-resource/mcp")
   @Produces(MediaType.APPLICATION_JSON)
@@ -194,6 +138,69 @@ class McpDiscoveryResource {
       "bearer_methods_supported" to listOf("header"),
       "resource_name" to "FeatureHub",
     )).header("Cache-Control", McpUrls.METADATA_CACHE_CONTROL).build()
+
+  /** RFC 8414, at the issuer's path inserted after the well-known part */
+  @GET
+  @Path("oauth-authorization-server/mcp/oauth")
+  @Produces(MediaType.APPLICATION_JSON)
+  fun authorizationServer(@Context headers: HttpHeaders, @Context uriInfo: UriInfo): Response =
+    serverMetadata(McpUrls.base(uriInfo, headers))
+
+  /**
+   * The path FeatureHub is served under (featurehub.url-path). Under one, such as `/fh/`, the issuer is
+   * `https://host/fh/mcp/oauth`, and RFC 8414 (and RFC 9728 for the resource) puts its metadata at the origin's root
+   * with the issuer's path after the well-known part: `/.well-known/oauth-authorization-server/fh/mcp/oauth`. The
+   * root reaches this server too, as Grizzly sends what no other handler takes there to Jersey.
+   */
+  var urlPath: String = FallbackPropertyConfig.getConfig("featurehub.url-path", "/")
+
+  /** the base the metadata names, when asked at the root for the path FeatureHub is served under, or else null */
+  private fun prefixedBase(prefix: String, headers: HttpHeaders, uriInfo: UriInfo): String? {
+    val served = urlPath.trim('/')
+    if (served.isEmpty() || prefix != served || uriInfo.baseUri.rawPath.trim('/').isNotEmpty()) return null
+    return "${McpUrls.base(uriInfo, headers)}/$served"
+  }
+
+  @GET
+  @Path("oauth-authorization-server/{prefix: .+}/mcp/oauth")
+  @Produces(MediaType.APPLICATION_JSON)
+  fun prefixedAuthorizationServer(
+    @PathParam("prefix") prefix: String, @Context headers: HttpHeaders, @Context uriInfo: UriInfo
+  ): Response = prefixedBase(prefix, headers, uriInfo)?.let { serverMetadata(it) }
+    ?: Response.status(Response.Status.NOT_FOUND).build()
+
+  @GET
+  @Path("oauth-protected-resource/{prefix: .+}/mcp")
+  @Produces(MediaType.APPLICATION_JSON)
+  fun prefixedProtectedResource(
+    @PathParam("prefix") prefix: String, @Context headers: HttpHeaders, @Context uriInfo: UriInfo
+  ): Response = prefixedBase(prefix, headers, uriInfo)?.let { metadata(it) }
+    ?: Response.status(Response.Status.NOT_FOUND).build()
+
+  /** for clients that only look at the root */
+  @GET
+  @Path("oauth-authorization-server")
+  @Produces(MediaType.APPLICATION_JSON)
+  fun rootAuthorizationServer(@Context headers: HttpHeaders, @Context uriInfo: UriInfo): Response =
+    serverMetadata(McpUrls.base(uriInfo, headers))
+
+  private fun serverMetadata(base: String): Response {
+    val issuer = McpUrls.issuer(base)
+    return Response.ok(mapOf(
+      "issuer" to issuer,
+      "authorization_endpoint" to "$issuer/authorize",
+      "token_endpoint" to "$issuer/token",
+      "registration_endpoint" to "$issuer/register",
+      "scopes_supported" to McpScopes.oauthNames,
+      "response_types_supported" to listOf("code"),
+      "response_modes_supported" to listOf("query"),
+      "grant_types_supported" to listOf("authorization_code", "refresh_token"),
+      "code_challenge_methods_supported" to listOf("S256"),
+      "token_endpoint_auth_methods_supported" to listOf("none"),
+      "authorization_response_iss_parameter_supported" to true,
+      "client_id_metadata_document_supported" to (documents.enabled == true),
+    )).header("Cache-Control", McpUrls.METADATA_CACHE_CONTROL).build()
+  }
 }
 
 /**

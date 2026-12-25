@@ -14,7 +14,8 @@ class FeatureStandaloneSpec extends Base2Spec {
   ApplicationSqlApi appApi
 
   def setup() {
-    appApi = new ApplicationSqlApi(convertUtils, Mock(CacheSource), archiveStrategy, Mock(InternalFeatureApi))
+    appApi = new ApplicationSqlApi(convertUtils, Mock(CacheSource), archiveStrategy,
+      Mock(InternalFeatureApi) { createMissingFeatureValues(_, _, _) >> [] })
   }
 
   def "i cannot overwrite another feature with the same name when i update"() {
