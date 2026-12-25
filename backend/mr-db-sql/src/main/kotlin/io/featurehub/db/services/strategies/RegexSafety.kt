@@ -40,6 +40,12 @@ object RegexSafety {
 
   enum class Problem { TOO_LONG, INVALID, COUNT_TOO_LARGE, NESTED_REPETITION, TOO_SLOW }
 
+  /**
+   * Whether [problem] is about what running the pattern could cost. [Problem.INVALID] isn't: a pattern that isn't a
+   * JavaScript regular expression never matches, in Edge or in the SDKs, so it costs nothing to run.
+   */
+  fun costly(problem: Problem?): Boolean = problem != null && problem != Problem.INVALID
+
   /** null when the pattern is safe, otherwise why it isn't. */
   fun check(pattern: String): Problem? {
     if (pattern.length > MAX_LENGTH) return Problem.TOO_LONG

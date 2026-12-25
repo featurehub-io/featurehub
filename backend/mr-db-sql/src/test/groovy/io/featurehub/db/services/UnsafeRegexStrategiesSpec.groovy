@@ -33,6 +33,7 @@ import io.featurehub.mr.model.RolloutStrategyFieldType
 import io.featurehub.mr.model.RolloutStrategyViolationType
 import io.featurehub.mr.model.UpdateApplicationRolloutStrategy
 import io.featurehub.mr.model.UpdatePortfolioRolloutStrategy
+import kotlin.jvm.functions.Function0
 
 /**
  * The after-migration job that disables saved strategies with a rule whose regular expression is too slow to check,
@@ -41,6 +42,8 @@ import io.featurehub.mr.model.UpdatePortfolioRolloutStrategy
 class UnsafeRegexStrategiesSpec extends Base3Spec {
   static final String SLOW = '^(a+)+$'
   static final String SAFE = '^khon kaen$'
+  /** refused when saved, as it isn't JavaScript, but it never matches, so it costs nothing to run */
+  static final String NOT_JS = '(?i)^ling$'
 
   CacheSource publisher
   FeatureMessagingPublisher messages
@@ -322,5 +325,98 @@ class UnsafeRegexStrategiesSpec extends Base3Spec {
       appStrategies.updateStrategy(app1.id, appId, new UpdateApplicationRolloutStrategy().disabled(true), superuser, Opts.empty())
     then:
       (1.._) * publisher.publishFeatureChange({ it.id == fvId })
+  }
+
+  def "a pattern that only isn't JavaScript is left on, as it never matches, and its strategy can still be updated"() {
+    given: "a rule whose other pattern matches, and a shared strategy"
+      def key = featureWith(new RolloutStrategy().id('ling').name('lingling').value('kwong')
+        .attributes([regexRule(NOT_JS).values([NOT_JS, '^orm$'])]))
+      def appId = appStrategyWith(NOT_JS)
+      def version = value(key).version
+    when:
+      job.disableAll()
+    then:
+      value(key).version == version
+      !value(key).rolloutStrategies[0].disabled
+      !fresh(DbApplicationRolloutStrategy, appId).strategy.disabled
+      noticesAbout(value(key).id).isEmpty()
+      noticesAbout(appId).isEmpty()
+    when: "the feature value's lock is changed, and the shared strategy renamed, with both still on"
+      def checking = new FeatureSqlApi(convertUtils, new RolloutStrategyValidationUtils(), Mock(io.featurehub.db.publish.CacheSourceFeatureGroupApi), updateFeatureApi)
+      def fv = checking.getFeatureValueForEnvironment(env1.id, key, Opts.empty())
+      checking.updateFeatureValueForEnvironment(env1.id, key, fv.locked(true), as(superPerson))
+      appStrategies.updateStrategy(app1.id, appId, new UpdateApplicationRolloutStrategy().name("isaan ${ranName()}"), superuser, Opts.empty())
+    then:
+      notThrown(Exception)
+      value(key).locked
+    when: "the pattern is put in a new rule"
+      appStrategies.updateStrategy(app1.id, appId, new UpdateApplicationRolloutStrategy()
+        .attributes([regexRule(NOT_JS).id('omu')]), superuser, Opts.empty())
+    then:
+      thrown(RolloutStrategyValidator.UnsafeRegexException)
+  }
+
+  def "someone who last changed it and is an admin of its portfolio is told once, as an admin"() {
+    given:
+      def admins = groupSqlApi.getPortfolioAdminGroup(portfolio.id) ?:
+        groupSqlApi.createGroup(portfolio.id, new io.featurehub.mr.model.CreateGroup().name(ranName()).admin(true), superPerson).id
+      groupSqlApi.systemAddPersonsToGroup(admins, [ormDb.id], Opts.empty())
+      commit()
+      def appId = appStrategyWith(SLOW)
+    when:
+      job.disableAll()
+    then:
+      told(appId) == [null, portfolio.id, null]
+      notifications.list(ormDb.id).count { it.subjectId == appId } == 1
+  }
+
+  def "the superuser the change is recorded as is looked up in the organisation"() {
+    given:
+      def state = [inside: false, lookedUpInside: null]
+      def people = Mock(InternalPersonApi) {
+        findSuperUserToBlame(_) >> { state.lookedUpInside = state.inside; dbSuperPerson }
+      }
+      def scoped = new UnsafeRegexStrategies(convertUtils, features, people, groups, notifications, publisher, messages) {
+        @Override
+        protected <T> T inOrganisation(UUID orgId, Function0<? extends T> work) {
+          state.inside = true
+          try {
+            return work.invoke()
+          } finally {
+            state.inside = false
+          }
+        }
+      }
+      def key = featureWith(new RolloutStrategy().id('ling').name('lingling').value('kwong').attributes([regexRule(SLOW)]))
+    when:
+      scoped.disableAll()
+    then:
+      state.lookedUpInside == true
+      value(key).whoUpdated.id == dbSuperPerson.id
+  }
+
+  def "a strategy that can't be disabled fails the job, so the next start tries it again, and the others are still done"() {
+    given:
+      def key = featureWith(new RolloutStrategy().id('ling').name('lingling').value('kwong').attributes([regexRule(SLOW)]))
+      def appId = appStrategyWith(SLOW)
+      def failing = new UnsafeRegexStrategies(convertUtils, features, Mock(InternalPersonApi), groups, notifications, publisher, messages) {
+        @Override
+        int disableApplicationStrategy(UUID orgId, UUID id, DbPerson blame) {
+          throw new IllegalStateException('kwong pastry is closed')
+        }
+      }
+    when:
+      failing.disableAll()
+    then:
+      thrown(IllegalStateException)
+      value(key).rolloutStrategies[0].disabled
+      !fresh(DbApplicationRolloutStrategy, appId).strategy.disabled
+    when: "the next start"
+      def toldBefore = noticesAbout(value(key).id).size()
+      job.disableAll()
+    then:
+      fresh(DbApplicationRolloutStrategy, appId).strategy.disabled
+      told(appId) == [ormDb.id, portfolio.id, null]
+      noticesAbout(value(key).id).size() == toldBefore
   }
 }

@@ -44,7 +44,7 @@ import java.util.UUID
  * pattern saved before the check is kept only while its strategy stays disabled.
  *
  * Each strategy is done in a transaction of its own, so one that can't be done is logged and left as it was, and the
- * others, and the after-migration jobs after this one, still run. An archived organisation is left as it is, as are
+ * others still run. The job then fails, so it isn't marked done, and the next start tries it (and any after it) again. An archived organisation is left as it is, as are
  * archived strategies, feature groups, features and environments, none of which Edge serves.
  */
 open class UnsafeRegexStrategies @Inject constructor(
@@ -71,13 +71,15 @@ open class UnsafeRegexStrategies @Inject constructor(
     var failed = 0
 
     QDbOrganization().whenArchived.isNull.findIds<UUID>().forEach { orgId ->
-      val blame = try {
-        internalPersonApi.findSuperUserToBlame(orgId)
-      } catch (e: Exception) {
-        null
-      }
-
       val work: List<Pair<String, () -> Int>> = inOrganisation(orgId) {
+        // looked up in the organisation, like everything else here, as what it reads can record its organisation
+        val blame = try {
+          internalPersonApi.findSuperUserToBlame(orgId)
+        } catch (e: Exception) {
+          log.warn("could not find a superuser of organisation {} to record the strategies disabled as changed by", orgId, e)
+          null
+        }
+
         featureValues(orgId).map { id -> "feature value $id" to { disableFeatureValue(orgId, id, blame) } } +
           applicationStrategies(orgId).map { id -> "application strategy $id" to { disableApplicationStrategy(orgId, id, blame) } } +
           portfolioStrategies(orgId).map { id -> "portfolio strategy $id" to { disablePortfolioStrategy(orgId, id, blame) } } +
@@ -85,7 +87,7 @@ open class UnsafeRegexStrategies @Inject constructor(
       }
 
       work.forEach { (what, disable) ->
-        // one that can't be done mustn't stop the rest, nor the after-migration jobs after this one
+        // one that can't be done mustn't stop the rest
         try {
           disabled += inOrganisation(orgId, disable)
         } catch (e: Exception) {
@@ -98,8 +100,9 @@ open class UnsafeRegexStrategies @Inject constructor(
 
     log.info("disabled {} strategies with a regular expression too slow to check", disabled)
     if (failed > 0) {
-      log.error("{} could not have their strategies with a regular expression too slow to check disabled (see above)",
-        failed)
+      // so the job isn't marked done, and the next start tries again: what was disabled stays so, and isn't told again
+      throw IllegalStateException(
+        "$failed could not have their strategies with a regular expression too slow to check disabled (see above)")
     }
     return disabled
   }
@@ -111,7 +114,7 @@ open class UnsafeRegexStrategies @Inject constructor(
   protected open fun <T> inOrganisation(orgId: UUID, work: () -> T): T = work()
 
   private fun unsafe(attributes: List<RolloutStrategyAttribute>?): List<RolloutStrategyAttribute> =
-    (attributes ?: listOf()).filter { RolloutStrategyValidationUtils.unsafeRegex(it, setOf()) }
+    (attributes ?: listOf()).filter { RolloutStrategyValidationUtils.slowRegex(it) }
 
   private fun needsDisabling(disabled: Boolean?, attributes: List<RolloutStrategyAttribute>?) =
     disabled != true && unsafe(attributes).isNotEmpty()
@@ -282,7 +285,7 @@ open class UnsafeRegexStrategies @Inject constructor(
     strategyName: String?, unsafeRules: List<RolloutStrategyAttribute>, where: Map<String, String?>
   ) {
     val pattern = unsafeRules.flatMap { it.values ?: listOf() }.mapNotNull { it?.toString() }
-      .firstOrNull { RegexSafety.check(it) != null } ?: ""
+      .firstOrNull { RegexSafety.costly(RegexSafety.check(it)) } ?: ""
 
     val params = (where + mapOf(
       "kind" to kind.name,

@@ -138,8 +138,10 @@ part of the text can only be matched one way, for example `a+` instead of `(a+)+
 
 ==== Strategies saved before this check
 
-When FeatureHub is upgraded to a version with this check, it turns off (disables) every strategy with a rule it would
-now refuse: a feature value's own strategies, feature group strategies, and application and portfolio strategies. A
+When FeatureHub is upgraded to a version with this check, it turns off (disables) every strategy with a rule whose
+pattern it would now refuse as too slow: a feature value's own strategies, feature group strategies, and application
+and portfolio strategies. A pattern refused only because it isn't a JavaScript regular expression is left as it is: it
+never matches, so the strategy stays on, and it can still be updated until that pattern is changed. A
 disabled strategy is no longer sent to the SDKs or used by Edge, so the feature is served as if the strategy weren't
 there, and the feature's webhooks are told it changed. Each one disabled is shown in the notifications (the bell in
 the Admin UI) of:

@@ -632,9 +632,9 @@ class FeatureGroupSqlApi @Inject constructor(
   private fun refuseUnsafeRegex(strategies: List<GroupRolloutStrategy>, saved: List<GroupRolloutStrategy>?) {
     val savedById = (saved ?: listOf()).filter { it.id != null }.associateBy { it.id }
     val unsafe = strategies.flatMap { strategy ->
-      // a pattern saved before the check is kept only while the strategy stays disabled
-      val before = if (strategy.disabled == true) strategy.id?.let { savedById[it] }?.attributes else null
-      RolloutStrategyValidationUtils.unsafeRegexRules(strategy.attributes, before)
+      // a slow pattern saved before the check is kept only while the strategy stays disabled
+      RolloutStrategyValidationUtils.unsafeRegexRules(
+        strategy.attributes, strategy.id?.let { savedById[it] }?.attributes, strategy.disabled)
     }
     if (unsafe.isNotEmpty()) throw RolloutStrategyValidator.UnsafeRegexException(unsafe)
   }

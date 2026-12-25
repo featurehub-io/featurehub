@@ -85,8 +85,10 @@ class ApplicationRolloutStrategySqlApi @Inject constructor(
 
 
   /** every SDK runs a strategy's regular expressions, so one that could take exponential time is refused */
-  private fun refuseUnsafeRegex(attributes: List<RolloutStrategyAttribute>?, saved: List<RolloutStrategyAttribute>?) {
-    val unsafe = RolloutStrategyValidationUtils.unsafeRegexRules(attributes, saved)
+  private fun refuseUnsafeRegex(
+    attributes: List<RolloutStrategyAttribute>?, saved: List<RolloutStrategyAttribute>?, disabled: Boolean? = true
+  ) {
+    val unsafe = RolloutStrategyValidationUtils.unsafeRegexRules(attributes, saved, disabled)
     if (unsafe.isNotEmpty()) throw RolloutStrategyValidator.UnsafeRegexException(unsafe)
   }
 
@@ -178,9 +180,10 @@ class ApplicationRolloutStrategySqlApi @Inject constructor(
         }
       }
 
-      // a pattern saved before the check is kept only while the strategy is disabled: one that is on again is checked
+      // a slow pattern saved before the check is kept only while the strategy is disabled: one that is on again is
+      // checked. One that only isn't JavaScript never matches, so it is kept either way.
       if (strategy.strategy.disabled != true) {
-        refuseUnsafeRegex(strategy.strategy.attributes, null)
+        refuseUnsafeRegex(strategy.strategy.attributes, originalRolloutStrategy.attributes, false)
       }
 
       strategy.whoChanged = p

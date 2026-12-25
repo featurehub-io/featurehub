@@ -53,6 +53,9 @@ class JsRegexSpec extends Specification {
       '(?<\\x61>x)'                   | 'x'         || false
       '(?<a>x)(?<\\u0061>y)'          | 'xy'        || false
       '(?<1a>orm)'                   | 'orm'       || false
+      // Java's identifiers allow U+2E2F VERTICAL TILDE, JavaScript's don't
+      '(?<\u2E2F>orm)'               | 'orm'       || false
+      '(?<a\u2E2F>orm)'              | 'orm'       || false
       '(?<>orm)'                     | 'orm'       || false
       '(?<a>orm)\\k<b>'              | 'ormorm'    || false
       '(?<a>orm)\\k'                 | 'ormk'      || false

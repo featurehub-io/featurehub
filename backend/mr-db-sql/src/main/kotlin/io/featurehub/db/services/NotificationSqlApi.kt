@@ -127,11 +127,10 @@ open class NotificationSqlApi @Inject constructor(
    * account is in none as far as notifications go, even when it is in an admin group: the notices about it go to the
    * people who look after it, and it would otherwise read those about every other account in its portfolio
    */
-  private fun audiencesOf(personId: UUID): Audiences {
+  private fun audiencesOf(personId: UUID, orgId: UUID = conversions.organizationId()): Audiences {
     if (QDbPerson().id.eq(personId).personType.eq(PersonType.SERVICEACCOUNT).exists()) {
       return Audiences(false, emptyList())
     }
-    val orgId = conversions.organizationId()
     val superadmin = QDbGroup().whenArchived.isNull.adminGroup.isTrue.owningPortfolio.isNull
       .owningOrganization.id.eq(orgId).groupMembers.person.id.eq(personId).exists()
     val portfolios = QDbGroup().select(QDbGroup.Alias.owningPortfolio.id)
@@ -402,6 +401,8 @@ open class NotificationSqlApi @Inject constructor(
     val portfolio = QDbPortfolio().id.eq(portfolioId).findOne() ?: return 0
     val person = personId?.let { QDbPerson().id.eq(it).whenArchived.isNull.findOne() }
       ?.takeIf { it.personType != PersonType.SERVICEACCOUNT }
+      // a superadmin, or an admin of the portfolio, reads the admins' notice (see visibleTo), so isn't sent one as well
+      ?.takeIf { p -> audiencesOf(p.id, organizationId).let { !it.superadmin && portfolioId !in it.adminPortfolios } }
 
     // a superadmin doesn't read a notice addressed to a portfolio's admins (see visibleTo), so is sent one of their own
     val recipients = listOfNotNull(

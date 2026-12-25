@@ -44,6 +44,8 @@ public final class JsRegex {
   // JavaScript's white space and line terminators, written for use inside a Java class
   static final String SPACES =
     "\\t\\n\\x0B\\f\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff";
+  /** a character Java's identifiers allow and JavaScript's don't */
+  private static final int VERTICAL_TILDE = 0x2E2F;
   private static final String WORD = "A-Za-z0-9_";
   private static final String BOUNDARY =
     "(?:(?<=[" + WORD + "])(?![" + WORD + "])|(?<![" + WORD + "])(?=[" + WORD + "]))";
@@ -478,11 +480,12 @@ public final class JsRegex {
         return false;
       }
 
+      // Java's identifiers also allow U+2E2F VERTICAL TILDE, which JavaScript's don't (it is Pattern_Syntax)
       final int first = name.codePointAt(0);
-      return (first == '$' || first == '_' || Character.isUnicodeIdentifierStart(first)) &&
+      return (first == '$' || first == '_' || (Character.isUnicodeIdentifierStart(first) && first != VERTICAL_TILDE)) &&
         name.codePoints().allMatch(c ->
           c == '$' || c == '\u200c' || c == '\u200d' ||
-            (Character.isUnicodeIdentifierPart(c) && !Character.isIdentifierIgnorable(c)));
+            (Character.isUnicodeIdentifierPart(c) && !Character.isIdentifierIgnorable(c) && c != VERTICAL_TILDE));
     }
 
     // an escape outside a class, starting at the backslash
