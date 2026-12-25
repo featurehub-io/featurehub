@@ -19,7 +19,7 @@ class EnvironmentalSamlSourcesSpec extends Specification {
 
   def "no saml means no environmental saml sources"() {
     when: "i create an environmental saml source with no config"
-      def source = new EnvironmentSamlSources(Mock(EnvironmentSamlSourceProvider), new InMemorySamlRequestStore())
+      def source = new EnvironmentSamlSources(new EnvironmentSamlProviders(Mock(EnvironmentSamlSourceProvider)), new InMemorySamlRequestStore())
     then:
       source.providers.isEmpty()
   }
@@ -31,7 +31,7 @@ class EnvironmentalSamlSourcesSpec extends Specification {
     and: "i have mocked out the provider"
       def provider = Mock(EnvironmentSamlSourceProvider)
     when: "i ask to create the environmental sources"
-      def source = new EnvironmentSamlSources(provider, new InMemorySamlRequestStore())
+      def source = new EnvironmentSamlSources(new EnvironmentSamlProviders(provider), new InMemorySamlRequestStore())
     then:
       source.providers.size() == 2
       1 * provider.create("sampleX", _) >> Mock(SamlServiceProviderConfig)
@@ -141,7 +141,7 @@ vPAw98CTIIgwcWti8n9Xch0v
         "saml.sample.idp.metadata-file": getClass().getResource("/file-metadata.xml").file,
       ])
     when: "i ask to create the environmental sources"
-      def source = new EnvironmentSamlSources(new EnvironmentSamlSourceProviderImpl(), store)
+      def source = new EnvironmentSamlSources(new EnvironmentSamlProviders(new EnvironmentSamlSourceProviderImpl()), store)
     then:
       source.providers.size() == 1
       source.getSourceFromRegistrationId("sample").idpEntityId == "http://entityid"

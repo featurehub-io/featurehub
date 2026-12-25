@@ -54,7 +54,7 @@ object OAuth2ConfigCheck {
     }
 
     listOf(REDIRECT_URL, SUCCESS_URL, FAILURE_URL).forEach { key ->
-      urlProblem(key, value(key))?.let { problems.add(it) }
+      SettingUrl.problem(key, value(key))?.let { problems.add(it) }
     }
 
     providers.filter { it.name in providerNames }.forEach { p ->
@@ -75,15 +75,15 @@ object OAuth2ConfigCheck {
       // the URL settings, wherever they are set
       p.urls.forEach { setting ->
         val key = "${p.prefix}.$setting"
-        value(key)?.let { v -> urlProblem(key, v)?.let { problems.add(it) } }
+        value(key)?.let { v -> SettingUrl.problem(key, v)?.let { problems.add(it) } }
       }
 
       // an issuer is an https URL with no query or fragment (RFC 8414 2), which its metadata must name exactly
       if (issuer != null) {
         val uri = try { URI.create(issuer) } catch (e: IllegalArgumentException) { null }
         if (uri != null && (uri.rawQuery != null || uri.rawFragment != null)) {
-          problems.add("${p.prefix}.issuer is `$issuer`, which can't have a query or fragment: it must be the " +
-            "issuer exactly as the provider gives it")
+          problems.add("${p.prefix}.issuer (`${SettingUrl.forLog(issuer)}`) can't have a query or fragment: it must be " +
+            "the issuer exactly as the provider gives it")
         }
       }
     }
@@ -108,26 +108,10 @@ object OAuth2ConfigCheck {
     if (!redirect.endsWith("/oauth/auth")) {
       log.warn("OAuth2: {} is {}, which doesn't end in /oauth/auth. That's only right if a proxy serves " +
         "FeatureHub's /oauth/auth there (and its /oauth/login/ next to it), and it must be the callback URL " +
-        "registered with every provider.", REDIRECT_URL, redirect)
+        "registered with every provider.", REDIRECT_URL, SettingUrl.forLog(redirect))
     }
 
     log.info("OAuth2: signing in with {}; providers send the browser back to {}", providerNames.joinToString(", "),
-      redirect)
-  }
-
-  private fun urlProblem(key: String, value: String?): String? {
-    if (value == null) return "$key must be set"
-
-    val uri = try {
-      URI.create(value)
-    } catch (e: IllegalArgumentException) {
-      return "$key is `$value`, which isn't a URL: ${e.message}"
-    }
-
-    if ((uri.scheme != "http" && uri.scheme != "https") || uri.host.isNullOrEmpty()) {
-      return "$key is `$value`, which must be a full http:// or https:// URL, with a host"
-    }
-
-    return null
+      SettingUrl.forLog(redirect))
   }
 }

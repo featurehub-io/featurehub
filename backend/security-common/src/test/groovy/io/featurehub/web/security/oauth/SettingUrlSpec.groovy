@@ -1,0 +1,52 @@
+package io.featurehub.web.security.oauth
+
+import spock.lang.Specification
+
+class SettingUrlSpec extends Specification {
+  def "a full http or https URL is accepted, whatever its host is called"() {
+    expect:
+      SettingUrl.problem("oauth2.redirectUrl", url) == null
+    where:
+      url << ["https://kwong-pastry.example.com/oauth/auth", " https://kwong-pastry.example.com ",
+              "http://fh_keycloak:8080/realms/isaan", "http://feature_hub/oauth/auth", "HTTPS://ormkorn.example.com",
+              "http://[::1]:8085/", "http://10.0.0.1:8085", "https://ling:juad@idp.example.com/token?api_key=tofu"]
+  }
+
+  def "anything else says what is wrong"() {
+    expect:
+      SettingUrl.problem("oauth2.redirectUrl", url) == message
+    where:
+      url                       | message
+      null                      | "oauth2.redirectUrl must be set"
+      "  "                      | "oauth2.redirectUrl must be set"
+      "/oauth/auth"             | "oauth2.redirectUrl is `/oauth/auth`, which must be a full http:// or https:// URL, with a host"
+      "keycloak:8080"           | "oauth2.redirectUrl is `keycloak:8080`, which must be a full http:// or https:// URL, with a host"
+      "ftp://kwong.example.com" | "oauth2.redirectUrl is `ftp://kwong.example.com`, which must be a full http:// or https:// URL, with a host"
+      "http:///oauth/auth"      | "oauth2.redirectUrl is `http:///oauth/auth`, which must be a full http:// or https:// URL, with a host"
+      "http://:8085/"           | "oauth2.redirectUrl is `http://:8085/`, which must be a full http:// or https:// URL, with a host"
+      "https://kwong pastry/"   | "oauth2.redirectUrl is `https://kwong pastry/`, which isn't a URL: Illegal character in authority at character 14"
+  }
+
+  def "a URL that may hold a credential isn't repeated"() {
+    when:
+      def problem = SettingUrl.problem("oauth2.providers.generic.token-url", url)
+    then:
+      problem.startsWith("oauth2.providers.generic.token-url ")
+      !problem.contains("tofu")
+    where:
+      url << ["https://idp example.com/token?api_key=tofu", "ftp://idp.example.com/token?api_key=tofu",
+              "ftp://ling:tofu@idp.example.com/token", "https://ling:tofu@idp example.com/token",
+              "idp.example.com/token#tofu"]
+  }
+
+  def "a URL is logged without its user info, query or fragment"() {
+    expect:
+      SettingUrl.forLog(url) == logged
+    where:
+      url                                                          | logged
+      "https://ling:tofu@idp.example.com:8443/token?api_key=tofu#x" | "https://idp.example.com:8443/token"
+      "http://fh_keycloak:8080/token"                              | "http://fh_keycloak:8080/token"
+      "https://idp example.com/token?api_key=tofu"                 | "(not a URL)"
+      null                                                         | "(not a URL)"
+  }
+}
