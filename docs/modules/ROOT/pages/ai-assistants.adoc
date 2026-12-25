@@ -47,13 +47,13 @@ at an IP address isn't covered either, as that address could be anywhere: it can
 they may connect whatever this is set to.
 
 |`mcp.trusted-app-schemes`
-|With `ALLOWLIST`, the app links that may receive access, listed by their scheme alone, in lowercase and without the
-colon: for example `cursor` lets in assistants that receive access at a `cursor://` link. Empty by default, so no
-assistant that receives access through an app's link can connect. FeatureHub can't confirm which app opens a link,
-and some links are opened by a web browser, which passes access on to a website (such as `x-safari-https`,
-`googlechromes` or `intent`): never list those, nor a scheme you don't recognise. List only the schemes of apps you
-trust. The approval page shows the link and says FeatureHub can't confirm which app opens it. With `ANY`, assistants
-using any app link may connect, whatever this is set to.
+|With `ALLOWLIST`, the app links that may receive access, listed by their scheme alone (at most 64 characters), in
+lowercase and without the colon: for example `cursor` lets in assistants that receive access at a `cursor://` link.
+Empty by default, so no assistant that receives access through an app's link can connect. FeatureHub can't confirm
+which app opens a link, and some links are opened by a web browser, which passes access on to a website (such as
+`x-safari-https`, `googlechromes` or `intent`): never list those, nor a scheme you don't recognise. List only the
+schemes of apps you trust. The approval page shows the link and says FeatureHub can't confirm which app opens it. With
+`ANY`, assistants using any app link may connect, whatever this is set to.
 
 |`mcp.production-writes`
 |What an assistant may change in an environment marked as production: `DENY` (the default), `CONFIRM` or `ALLOW`.
