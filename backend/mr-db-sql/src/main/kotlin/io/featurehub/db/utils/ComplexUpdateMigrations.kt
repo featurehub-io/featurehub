@@ -7,6 +7,7 @@ import io.featurehub.db.api.PersonalAccessTokenApi
 import io.featurehub.db.api.SystemConfigApi
 import io.featurehub.db.model.DbAfterMigrationJob
 import io.featurehub.db.model.query.QDbAfterMigrationJob
+import io.featurehub.db.services.EnvironmentLabelBackfill
 import io.featurehub.db.services.FeatureValueBackfill
 import io.featurehub.db.services.InternalServiceAccountApi
 import org.glassfish.hk2.api.ServiceLocator
@@ -47,11 +48,18 @@ class ComplexUpdateMigrations : ContainerLifecycleListener {
     // an environment the job couldn't do is left for a later start, and a server from before every feature had a value
     // in every environment can still leave some out (during a rolling upgrade, or after a rollback)
     runOnEveryStart(db, "backfill-feature-values", justRun) { featureValueBackfill(injector).backfill() }
+
+    // likewise an environment marked production that the job couldn't label, or that an older server marked
+    runOnEveryStart(db, "environment-production-labels", justRun) { environmentLabelBackfill(injector).backfill(false) }
   }
 
   // made here unless a server binds its own (one that records each value's organisation, say)
   private fun featureValueBackfill(injector: ServiceLocator): FeatureValueBackfill =
     injector.getService(FeatureValueBackfill::class.java) ?: injector.createAndInitialize(FeatureValueBackfill::class.java)
+
+  private fun environmentLabelBackfill(injector: ServiceLocator): EnvironmentLabelBackfill =
+    injector.getService(EnvironmentLabelBackfill::class.java)
+      ?: injector.createAndInitialize(EnvironmentLabelBackfill::class.java)
 
   /**
    * Runs [task] in a transaction of its own, if the job named [afterJob] is done: work that job does the first time,
@@ -139,6 +147,7 @@ class ComplexUpdateMigrations : ContainerLifecycleListener {
         LowerCaseEmails(injector.getService(Database::class.java)).lowerCase()
       }
       "backfill-feature-values" -> Runnable { featureValueBackfill(injector).backfill() }
+      "environment-production-labels" -> Runnable { environmentLabelBackfill(injector).backfill() }
       else -> null
     }
   }

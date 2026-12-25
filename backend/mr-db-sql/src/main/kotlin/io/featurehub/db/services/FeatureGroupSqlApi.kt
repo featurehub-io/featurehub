@@ -264,7 +264,8 @@ class FeatureGroupSqlApi @Inject constructor(
         FeatureMessagingParameter(
           fv, SingleFeatureValueUpdate(hasChanged = fv.isLocked, updated = fv.isLocked, previous = false),
           SingleNullableFeatureValueUpdate(fv.defaultValue != null, fv.defaultValue, null),
-          SingleFeatureValueUpdate(hasChanged = false, updated = false, previous = false),
+          // a label can say the value starts retired
+          SingleFeatureValueUpdate(hasChanged = fv.retired, updated = fv.retired, previous = false),
           MultiFeatureValueUpdate(), MultiFeatureValueUpdate(), MultiFeatureValueUpdate(),
           SingleNullableFeatureValueUpdate(true, fv.version, null),
           operation = FeatureMessagingOperation.CREATE

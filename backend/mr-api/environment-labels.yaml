@@ -1,0 +1,405 @@
+openapi: 3.0.1
+info:
+  title: ManagementResourceApi
+  description: "Environment labels: a portfolio's labels for its environments, which say how a new feature starts in an environment that has them."
+paths:
+  /mr-api/portfolio/{id}/environment-label:
+    parameters:
+      - name: id
+        description: "The portfolio the labels belong to"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      description: "Lists the portfolio's environment labels. Anyone with access to an application in the portfolio may list them."
+      tags:
+        - EnvironmentLabelService
+      security:
+        - bearerAuth: [ ]
+      operationId: listEnvironmentLabels
+      parameters:
+        - name: includeEnvironments
+          description: "Include the environments that have each label. Only portfolio admins and superusers may."
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        200:
+          description: "The portfolio's labels, by name"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentLabelList"
+        401:
+          description: "Not signed in"
+        403:
+          description: "No access to the portfolio, or includeEnvironments asked for by someone who isn't a portfolio admin"
+        404:
+          description: "No such portfolio"
+    post:
+      description: "Creates a label. Only portfolio admins and superusers may."
+      tags:
+        - EnvironmentLabelService
+      security:
+        - bearerAuth: [ ]
+      operationId: createEnvironmentLabel
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"portfolios-applications\")"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEnvironmentLabel"
+      responses:
+        201:
+          description: "The new label"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentLabel"
+        400:
+          description: "Bad request"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not a portfolio admin"
+        404:
+          description: "No such portfolio"
+        409:
+          description: "The portfolio already has a label with this name"
+  /mr-api/portfolio/{id}/environment-label/{labelId}:
+    parameters:
+      - name: id
+        description: "The portfolio the label belongs to"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: labelId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags:
+        - EnvironmentLabelService
+      security:
+        - bearerAuth: [ ]
+      operationId: getEnvironmentLabel
+      parameters:
+        - name: includeEnvironments
+          description: "Include the environments that have the label. Only portfolio admins and superusers may."
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        200:
+          description: "The label"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentLabel"
+        401:
+          description: "Not signed in"
+        403:
+          description: "No access to the portfolio, or includeEnvironments asked for by someone who isn't a portfolio admin"
+        404:
+          description: "No such label in this portfolio"
+    put:
+      description: "Changes a label. Every setting is replaced by the one sent. It changes no feature value that exists: a label's defaults apply only to values made after the change. Only portfolio admins and superusers may."
+      tags:
+        - EnvironmentLabelService
+      security:
+        - bearerAuth: [ ]
+      operationId: updateEnvironmentLabel
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"portfolios-applications\")"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateEnvironmentLabel"
+      responses:
+        200:
+          description: "The changed label"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentLabel"
+        400:
+          description: "Bad request, or shownAsProduction turned off (or left out) on the portfolio's production label. It is kept for compatibility, so it is always shown as production and can't be removed: a portfolio that doesn't want it doesn't give it to an environment"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not a portfolio admin"
+        404:
+          description: "No such label in this portfolio"
+        409:
+          description: "The label has changed since this version, or the portfolio already has a label with this name"
+    delete:
+      description: "Removes a label, and takes it off every environment that has it. Its history stays. The portfolio's production label (builtInProduction) is kept for compatibility and can't be removed. Only portfolio admins and superusers may."
+      tags:
+        - EnvironmentLabelService
+      security:
+        - bearerAuth: [ ]
+      operationId: deleteEnvironmentLabel
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"portfolios-applications\")"
+      parameters:
+        - name: version
+          description: "The label's current version"
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        204:
+          description: "Removed"
+        400:
+          description: "This is the portfolio's production label, which can't be removed"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not a portfolio admin"
+        404:
+          description: "No such label in this portfolio"
+        409:
+          description: "The label has changed since this version"
+  /mr-api/portfolio/{id}/environment-label/{labelId}/history:
+    parameters:
+      - name: id
+        description: "The portfolio the label belongs to"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: labelId
+        description: "The label, which may have been removed"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      description: "Every change to the label, newest first, with who made it and when. A removed label's history is kept. Portfolio admins and superusers only."
+      tags:
+        - EnvironmentLabelService
+      security:
+        - bearerAuth: [ ]
+      operationId: getEnvironmentLabelHistory
+      parameters:
+        - name: max
+          description: "The most changes to return (default 20, at most 100)"
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: page
+          description: "The page of changes, from 0"
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        200:
+          description: "The label's changes"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentLabelHistoryResult"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not a portfolio admin"
+        404:
+          description: "No such portfolio"
+components:
+  schemas:
+    CreateEnvironmentLabel:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: "Unique within the portfolio"
+        description:
+          type: string
+          nullable: true
+          maxLength: 300
+        lockDefault:
+          type: boolean
+          nullable: true
+          description: "true: a new feature's value starts locked in an environment with this label; false: unlocked; null or missing: this label doesn't say. When an environment's labels disagree, locked wins."
+        retireDefault:
+          type: boolean
+          nullable: true
+          description: "true: a new feature's value starts retired in an environment with this label; false: not retired; null or missing: this label doesn't say. When an environment's labels disagree, retired wins."
+        shownAsProduction:
+          type: boolean
+          nullable: true
+          default: false
+          description: "An environment with this label is shown as a production environment (its `production` field is true)."
+        mcpWrites:
+          $ref: "#/components/schemas/EnvironmentLabelMcpWrites"
+    UpdateEnvironmentLabel:
+      allOf:
+        - $ref: "#/components/schemas/CreateEnvironmentLabel"
+        - type: object
+          required:
+            - version
+          properties:
+            version:
+              type: integer
+              format: int64
+    EnvironmentLabel:
+      type: object
+      required:
+        - id
+        - name
+        - version
+        - shownAsProduction
+        - builtInProduction
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        lockDefault:
+          type: boolean
+          nullable: true
+          description: "true: new values start locked; false: unlocked; null: this label doesn't say"
+        retireDefault:
+          type: boolean
+          nullable: true
+          description: "true: new values start retired; false: not retired; null: this label doesn't say"
+        shownAsProduction:
+          type: boolean
+          description: "An environment with this label is shown as a production environment"
+        builtInProduction:
+          type: boolean
+          description: "This is the portfolio's production label, which an environment created or set as a production one gets. It is kept for compatibility: it is always shown as production and can't be removed."
+        mcpWrites:
+          $ref: "#/components/schemas/EnvironmentLabelMcpWrites"
+        version:
+          type: integer
+          format: int64
+        whenUpdated:
+          type: string
+          format: date-time
+          nullable: true
+        # who last changed the label. Only given to portfolio admins and superusers, when labels are listed, read or
+        # changed: it is left out for others, and of the labels of an Environment
+        whoUpdated:
+          $ref: "#/components/schemas/OptionalAnemicPerson"
+        environments:
+          description: "The environments with this label, when asked for"
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/EnvironmentLabelUse"
+    EnvironmentLabelUse:
+      type: object
+      required:
+        - id
+        - name
+        - applicationId
+        - applicationName
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        applicationId:
+          type: string
+          format: uuid
+        applicationName:
+          type: string
+    EnvironmentLabelList:
+      type: object
+      required:
+        - labels
+      properties:
+        labels:
+          type: array
+          items:
+            $ref: "#/components/schemas/EnvironmentLabel"
+    EnvironmentLabelMcpWrites:
+      type: string
+      nullable: true
+      description: "What an AI assistant (MCP) may change in an environment with this label: ALLOW, CONFIRM (each change must be confirmed) or DENY. Null or missing: this label doesn't say. Recorded on the label only: MCP doesn't use it yet."
+      enum:
+        - ALLOW
+        - CONFIRM
+        - DENY
+    EnvironmentLabelChangeType:
+      type: string
+      enum:
+        - CREATED
+        - UPDATED
+        - DELETED
+    EnvironmentLabelHistoryItem:
+      type: object
+      description: "A label as it was after one change"
+      required:
+        - labelId
+        - version
+        - changeType
+        - name
+        - shownAsProduction
+        - whenChanged
+      properties:
+        labelId:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          format: int64
+        changeType:
+          $ref: "#/components/schemas/EnvironmentLabelChangeType"
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        lockDefault:
+          type: boolean
+          nullable: true
+        retireDefault:
+          type: boolean
+          nullable: true
+        shownAsProduction:
+          type: boolean
+        mcpWrites:
+          $ref: "#/components/schemas/EnvironmentLabelMcpWrites"
+        whenChanged:
+          type: string
+          format: date-time
+        whoChanged:
+          $ref: "#/components/schemas/OptionalAnemicPerson"
+    EnvironmentLabelHistoryResult:
+      type: object
+      required:
+        - pagination
+        - items
+      properties:
+        pagination:
+          $ref: "#/components/schemas/PaginationResult"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/EnvironmentLabelHistoryItem"

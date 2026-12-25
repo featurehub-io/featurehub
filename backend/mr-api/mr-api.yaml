@@ -1549,7 +1549,7 @@ paths:
         - bearerAuth: [ ]
       tags:
         - EnvironmentFeatureService
-      description: "Update a specific feature in this environment."
+      description: "Update a specific feature in this environment. A feature has a value in every environment as soon as it is created, so send the `version` you read. A request with no version (or 0) is taken as the first change to the value it started with only while no one has changed that value, and it is still either as a new value in this environment would start, or with no value, unlocked and not retired, as a value nobody has set is. A value its environment's labels made locked or retired, whose labels now say something else of new values, is neither, and the request is refused with a 409, as its lock or retirement could be one someone set: read the value and send its version."
       operationId: updateFeatureForEnvironment
       x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"feature-values\")"
       requestBody:
@@ -1586,7 +1586,7 @@ paths:
         - bearerAuth: [ ]
       tags:
         - EnvironmentFeatureService
-      description: "Create a specific feature in this environment."
+      description: "Set a feature's value in this environment, as updating it does. A feature has a value in every environment as soon as it is created, so send the `version` you read. A request with no version (or 0) is taken as the first change to the value it started with only while no one has changed that value, and it is still either as a new value in this environment would start, or with no value, unlocked and not retired, as a value nobody has set is. A value its environment's labels made locked or retired, whose labels now say something else of new values, is neither, and the request is refused with a 409, as its lock or retirement could be one someone set: read the value and send its version."
       operationId: createFeatureForEnvironment
       x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"feature-values\")"
       requestBody:
@@ -3271,9 +3271,17 @@ components:
           additionalProperties:
             type: string
         production:
-          default: false
-          description: "is this a production environment?"
+          deprecated: true
+          nullable: true
+          description: "Deprecated: give the environment `labels` instead, one of them shown as production to make it a production one. true gives it the portfolio's production label (made if the portfolio has none); false, null or missing makes it a production one only if one of its `labels` is shown as production. Ignored when `labels` is sent."
           type: boolean
+        labels:
+          nullable: true
+          description: "The ids of the portfolio's environment labels the environment has. When sent, `production` is ignored: the environment is a production one when one of these labels is shown as production."
+          type: array
+          items:
+            type: string
+            format: uuid
 
     Environment:
       allOf:
@@ -3305,9 +3313,16 @@ components:
               type: string
               maxLength: 400
             production:
+              deprecated: true
               nullable: true
-              description: "is this a production environment?"
+              description: "Deprecated: an environment is a production one when one of its `labels` is shown as production, so read that from its labels. On an update with this object, true gives it the portfolio's production label (made if the portfolio has none) unless it already has a label shown as production, and false takes off every label shown as production."
               type: boolean
+            labels:
+              nullable: true
+              description: "The portfolio's environment labels the environment has. Read only: set them with `labels` when creating or updating an environment with `CreateEnvironment`, `UpdateEnvironment` or `UpdateEnvironmentV2`."
+              type: array
+              items:
+                $ref: "#/components/schemas/EnvironmentLabel"
             groupRoles:
               nullable: true
               type: array
@@ -3369,9 +3384,17 @@ components:
           maxLength: 400
           nullable: true
         production:
-          description: "is this a production environment?"
+          deprecated: true
+          description: "Deprecated: change the environment's `labels` instead. true gives it the portfolio's production label (made if the portfolio has none) unless it already has a label shown as production, false takes off every label shown as production, and null or missing changes neither. Ignored when `labels` is sent."
           nullable: true
           type: boolean
+        labels:
+          nullable: true
+          description: "The ids of the portfolio's environment labels the environment has: it gets exactly these. null or missing changes no labels. When sent, `production` is ignored."
+          type: array
+          items:
+            type: string
+            format: uuid
         environmentInfo:
           nullable: true
           description: "Allows some settings that affect the behaviour of this environment. Currently `cacheControl` if set will be passed and set on the responses to GET requests, and `pollInterval` (whole seconds) if set is sent to SDKs in GET responses as the polling interval they should use for this environment."
