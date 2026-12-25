@@ -234,7 +234,8 @@ There are three endpoints that FeatureHub provides that are of use to you:
  - `/metadata` - this is the endpoint which provides the details about the FeatureHub service to the remote site,
 it is also called the *SP Entity ID*. It provides the remote side information about the X.509 Certificate that is
 being used and confirms the Issuer of the request (your site)
- - `/auth` - this redirects to your iDP - it is a GET request and it allows you to create your own landing page, or a link on your corporate website that will end up redirecting to FeatureHub. It is not used by FeatureHub itself.
+ - `/auth` - this starts a login and redirects to your iDP. It is a GET request: FeatureHub's own login button uses it, and
+you can link to it from your own landing page or corporate website.
 
 Related to these is a further mandatory config:
 
@@ -307,6 +308,26 @@ post its response to any of them.
 
 A login that was started before you upgraded, or on a server that hadn't been upgraded yet during a rolling deploy, is
 refused; signing in again works.
+
+==== Signing in only the person who asked to
+
+A valid response from your provider could still be for someone else: a person with an account at your provider could
+make another person's browser post a response for _their own_ account, and anything the other person then entered
+into FeatureHub would go into the wrong account. So FeatureHub signs a response in straight away only when the browser
+it arrives in started the login itself:
+
+* from FeatureHub's login button, or by typing or opening a bookmark of the `/auth` link;
+* or from a login that person already said yes to: once someone has signed in through a provider in a browser, that
+  browser remembers it for 30 days, for that person and that provider only.
+
+Anything else, such as your provider's app dashboard the first time, or an `/auth` link opened from another site,
+asks first: "Sign in to _provider_?", as whom, with Continue and Cancel. Nobody is signed in until they press Continue,
+which must be pressed in the same browser, within five minutes.
+
+As your provider posts its response from its own site, the browser doesn't send FeatureHub's cookies with it, so
+FeatureHub posts the response again from its own page (with script; without, the person presses a button). This works
+the same over http and https. The cookies are kept to the SAML endpoints, are `HttpOnly` and `SameSite=Lax`, and over
+https are `Secure` with the `__Host-` prefix.
 
 === Appearance
 
