@@ -57,3 +57,19 @@ public io.featurehub.mr.mcp.McpDiscoveryResource.protectedResource
 public io.featurehub.mr.mcp.McpDiscoveryResource.rootProtectedResource
 public io.featurehub.mr.mcp.McpResource.end
 public io.featurehub.mr.mcp.McpResource.stream
+
+# MCP authorisation server (OAuth 2.1): an AI assistant reaches these before it has a token. The server's metadata,
+# registering (nothing is stored: the client id is signed), the browser pages for signing in and approving (bound to
+# the browser that started the request by a cookie only this server can make, and refused from other sites), and the
+# token endpoint (a single-use code with its PKCE verifier, or a refresh token).
+public io.featurehub.mr.mcp.McpDiscoveryResource.authorizationServer
+public io.featurehub.mr.mcp.McpDiscoveryResource.rootAuthorizationServer
+# served under a path, the same metadata at the root with that path after the well-known part (RFC 8414, RFC 9728)
+public io.featurehub.mr.mcp.McpDiscoveryResource.prefixedAuthorizationServer
+public io.featurehub.mr.mcp.McpDiscoveryResource.prefixedProtectedResource
+public io.featurehub.mr.mcp.oauth.McpAuthorisationResource.authorize
+public io.featurehub.mr.mcp.oauth.McpAuthorisationResource.consent
+public io.featurehub.mr.mcp.oauth.McpAuthorisationResource.login
+public io.featurehub.mr.mcp.oauth.McpAuthorisationResource.register
+public io.featurehub.mr.mcp.oauth.McpAuthorisationResource.sso
+public io.featurehub.mr.mcp.oauth.McpAuthorisationResource.token

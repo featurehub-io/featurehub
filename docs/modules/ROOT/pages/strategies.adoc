@@ -208,9 +208,9 @@ Strings are compared exactly as they are written: upper and lower case are diffe
 
 The admin app doesn't let you save a new pattern that isn't valid, but a rule saved earlier may have one.
 
-In the SDKs, regular expressions are JavaScript (ECMAScript) regular expressions, without flags. With server evaluated
-API keys, Edge runs them, as Java regular expressions. See <<Regular expressions>> for the patterns to avoid, so that a
-rule gives the same result in both.
+Regular expressions are JavaScript (ECMAScript) regular expressions, without flags, in the SDKs and in Edge (with
+server evaluated API keys) alike. See <<Regular expressions>> for what can be saved, and the few patterns that can
+still give a different result in Edge.
 
 Two strings are equal only if they are made of the same characters. An `é` typed as one character and an `e`
 followed by a separate accent look the same but are different strings.
@@ -346,10 +346,6 @@ The admin app doesn't let you add an IPv6 value to a rule, but a rule saved earl
 block it can't read. The admin app shows a warning beside such a strategy. You can still save the strategy with the
 IPv6 value it already has, but not add another, so remove the IPv6 value to make the rule work.
 
-NOTE: With server evaluated API keys, Edge currently tries the values of an `equals` or `includes substring` rule in
-order and stops at an IPv6 one, so it matches only on the IPv4 values listed before it. Remove IPv6 values from saved
-rules to get the same result everywhere.
-
 [cols="2,2,2,1,4",options="header"]
 |===
 |Condition |Rule values |User's value |Matches? |Why
@@ -376,10 +372,15 @@ feature for a user. A regular expression that can take a very long time on some 
 down, so FeatureHub refuses one when the rule is saved, in a feature value, a feature group, or an application or
 portfolio strategy, if:
 
-- it is longer than 1000 characters, or isn't a valid regular expression in Java's dialect, which FeatureHub checks
-  it with. Some patterns other SDKs accept aren't valid there: a literal `{` must be escaped (`^user-\{id}$`), and
-  Python's `(?P<name>...)` is written `(?<name>...)`;
-- it turns on comments mode (the `x` flag, as in `(?x)`);
+- it is longer than 1000 characters, or isn't a valid JavaScript regular expression, which is how the SDKs and Edge
+  read it. Inline flags such as `(?i)`, possessive repetitions such as `[a-z]{plus}{plus}` and atomic groups (`(?>...)`)
+  aren't valid there, and Python's `(?P<name>...)` is written `(?<name>...)`;
+- it has a look-behind that Edge can't run, or would get wrong. A look-behind can have one unlimited repetition
+  (`{asterisk}`, `{plus}`), as in `(?<=@[a-z]{plus}\.)`, but not two, as in `(?<=a{plus}b{plus})`. It can't have one alongside a `|`, as in
+  `(?<=a|bc{plus})`, or another repetition of a varying count, as in `(?<=[a-z]{1,3}[a-z]{asterisk})`;
+- it has a back reference inside a look-behind, or one to a group in a look-behind that has a `|`, a repetition of a
+  varying count or a repeated group, as in `(?<=(\w{plus}))-\1` or `(?<=(\w){2})-\1`. Edge could take a different part
+  of the text for the group. A group in a look-behind of one length is fine, as in `(?<=(\w))-\1`;
 - it counts a repetition above 1000, such as `a{5000}`;
 - it repeats a group in which something repeated a varying number of times can run on into the next repetition,
   such as `(a+)+`, `(\w*)*`, `(a+b?)+`, `(a{1,10})+` or `(a?a)+`;
@@ -399,17 +400,22 @@ rewrite it so each part of the text can only be matched one way, for example `a+
 before this check keeps working, and its feature can still be updated, until the pattern is changed.
 
 Where Edge evaluates features for a client (server-evaluated API keys), it runs these expressions itself, so a slow
-pattern saved before this check can slow Edge down too: change any such pattern.
+pattern saved before this check can slow Edge down too. Edge gives up on a match that takes too many steps, and the
+rule then doesn't match. Change any such pattern.
 
-Some patterns can be saved but don't work in the SDKs, because they mean something else, or nothing, in a JavaScript
-regular expression. Edge runs patterns as Java regular expressions, so the same rule can give a different result with
-a server evaluated API key. Avoid:
+Some patterns can be saved but don't mean what they would in other regular expression dialects, in the SDKs and in
+Edge alike. Avoid:
 
-- possessive repetitions (`[a-z]++`), atomic groups (`(?>...)`) and flags inside the pattern (`(?i)`): they aren't
-  valid, so the rule never matches. To ignore case, list both cases, as in `[Aa]dmin`;
-- `\p{L}` and other Unicode classes: without flags, `\p` is just the letter `p`. List the characters you need
-  instead;
-- `&&` inside square brackets, which is two ampersands and not an intersection.
+- `\p{L}` and other Unicode classes: without flags, `\p` is just the letter `p`, so `\p{L}` matches the text `p{L}`
+  and not any letter. `\A`, `\Z`, `\Q...\E` and `\h` are plain letters too. List the characters you need instead;
+- `&&` inside square brackets, which is two ampersands and not an intersection;
+- `$` to mean "the end, or before a final line break": it only matches at the very end.
+
+There is no way to ignore case: `(?i)` is refused when saved, so list both cases, as in `[Aa]dmin`.
+
+A few patterns can still give a different result with a server evaluated API key, where Edge runs them: Edge counts an
+emoji as one character, so `^.$` matches one, and Edge gives up on a match that takes too many steps, which then
+doesn't match.
 
 == Percentage split rule
 

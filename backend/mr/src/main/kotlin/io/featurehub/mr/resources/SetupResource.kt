@@ -79,25 +79,36 @@ class SetupResource @Inject constructor(
     throw WebApplicationException(Response.status(Response.Status.NOT_FOUND).entity(setupMissingResponse).build())
   }
 
-  private fun capabilityInfo(): Map<String, String> {
+  /**
+   * What this server can do, for the Admin UI. MCP is only offered where system config is on, as that is the only way
+   * an organisation can let anyone connect (its access setting is NONE until then).
+   */
+  @JvmOverloads
+  fun capabilityInfo(systemConfigEnabled: Boolean = SystemConfigApi.systemConfigEnabled): Map<String, String> {
     val enricherEnabled = ConfigurationUtils.enricherEnabled
     val webhooksEnabled = ConfigurationUtils.webhooksEnabled
     val dacha1Enabled = ConfigurationUtils.dacha1Enabled
     val featureGroupsEnabled = ConfigurationUtils.featureGroupsEnabled
 
-    return java.util.Map.of(
-      "webhook.features", if (enricherEnabled && webhooksEnabled) "true" else "false",
-      "trackingId", googleTrackingId, "dacha1Enabled", if (dacha1Enabled) "true" else "false",
-          "featureGroupsEnabled", if (featureGroupsEnabled) "true" else "false",
-          "webhook.encryption", if (WebhookEncryptionFeature.isWebhookEncryptionEnabled) "true" else "false",
-          "webhook.decryption", if (WebhookEncryptionFeature.isWebhookDecryptionEnabled) "true" else "false",
-      "system.config", if (SystemConfigApi.systemConfigEnabled) "true" else "false",
+    fun flag(on: Boolean) = if (on) "true" else "false"
+
+    // ofEntries, as Map.of takes at most ten
+    return java.util.Map.ofEntries(
+      java.util.Map.entry("webhook.features", flag(enricherEnabled && webhooksEnabled)),
+      java.util.Map.entry("trackingId", googleTrackingId),
+      java.util.Map.entry("dacha1Enabled", flag(dacha1Enabled)),
+      java.util.Map.entry("featureGroupsEnabled", flag(featureGroupsEnabled)),
+      java.util.Map.entry("webhook.encryption", flag(WebhookEncryptionFeature.isWebhookEncryptionEnabled)),
+      java.util.Map.entry("webhook.decryption", flag(WebhookEncryptionFeature.isWebhookDecryptionEnabled)),
+      java.util.Map.entry("system.config", flag(systemConfigEnabled)),
       // the Admin UI only offers personal access tokens where the server has them
-      "personal-access-tokens", "true",
+      java.util.Map.entry("personal-access-tokens", "true"),
+      // and AI assistant (MCP) connections
+      java.util.Map.entry("mcp", flag(systemConfigEnabled)),
       // and only shows its notification bell where the server keeps notifications
-      "notifications", "true",
+      java.util.Map.entry("notifications", "true"),
       // SCIM is turned on with a System Config setting, so the Admin UI offers it only where those can be changed
-      "scim", if (SystemConfigApi.systemConfigEnabled) "true" else "false"
+      java.util.Map.entry("scim", flag(systemConfigEnabled)),
     )
   }
 

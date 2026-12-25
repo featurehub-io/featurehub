@@ -348,7 +348,7 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   // alternatives that start with a group are looked into
                   '^((ab)|(abab))+$', '^((?:ling)|(?:lingling))+$',
                   // alternatives that start differently but can match the same character
-                  '^foo(a|[ab])+$', '^(\\d|[0-9a-f])+$', '^([a-c]|b)+$', '(?i)^(K|kwong)+$',
+                  '^foo(a|[ab])+$', '^(\\d|[0-9a-f])+$', '^([a-c]|b)+$', '^(k|kwong)+$',
                   // matching work the probes can't see, as it reads no characters
                   '(?:){1000000000}', '(?:){1001}', 'a{0,5000}',
                   // counts inside counts multiply, and a group that can match nothing is repeated without reading
@@ -364,7 +364,25 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   '((a|aa))+$', '(\\.?\\w+)*$', '(a+b?)+$', '(\\w+\\w)+$', '(\\w+(\\.|))+$', '(\\w+\\b)+$',
                   // something repeated a varying number of times, however few, goes on too
                   '^([a-z0-9]{1,10}-?)+$', '(a{1,10})+$', '(@{1,10})+$', '^(\\w{1,10}\\.?)+$', '^(\\d{1,3}\\.?)+$',
-                  '(a?a)+$', '^(,?,)+$']
+                  '(a?a)+$', '^(,?,)+$',
+                  // patterns are JavaScript's: \Q and \E are the letters, so what is between them is not quoted
+                  '\\Q(a+)+\\E', '\\Q(a+)+\\1\\E', '\\Q{1001}\\E',
+                  // nor are \A, \z, \Z and \G positions, or \p{..} and \h classes
+                  '^(\\p{L}|p)+$', '^(\\h|h)+$', '^(\\x{2}|x)+$', '^(\\Z|Z)+$',
+                  // [ and && mean nothing in square brackets, which end at the first ]
+                  '^([a&&b]|&)+$', '^([[a]|\\[)+$', '^([^]|a)+$', '^([\\s\\S]|a)+$',
+                  '^(\\u0061|a)+$', '^(\\cA|\\x01)+$', '^(\\0|\\x00)+$', '^(?<ling_1>a+)+$',
+                  // what JavaScript doesn't have
+                  '(?i)^admin$', '(?-x)^ling$', '(?s).', '(?P<ling>orm)', '(?>a+)+$', 'a++', '(a++)+$', '^[a-z]++(-[a-z]++)*$',
+                  '[b-a]', 'a{2,1}', 'ling\\',
+                  // a back reference can match nothing, so it ends nothing and what follows it can start the group
+                  '(\\1(aa*)?){2,}$', '(?<ling>\\1a+)*$', '(\\1-?(?:a{2}|.{2}a*.)){2,}$', '^(a)(?:\\1)+$', '^(?<ling>a)(\\k<ling>a*)+$',
+                  // a look-behind that Edge can't run, or gets wrong: an unlimited repeat with a | or another
+                  // count that varies
+                  '(?<=l+i+)orm', '(?<=a|bc+)x', '(?<!a|bc+)x', '(?<=@[a-z]+|#)\\.com', '(?<=z(?:a|bc+))x',
+                  '(?<!a|[ab]+c)x', '(?<=[a-z]{1,3}[a-z]*)x', '(?<=^a{1,3}b*)x', '(?<=.*c?(?:ab)?)x',
+                  // a back reference to a group in a look-behind that Edge would capture differently
+                  '(?<=(\\w+))-\\1', '(?<=(?<ling>l+))i\\k<ling>', '(?<=(l{1,3}))i\\1', '(?<=(li|i))n\\1', '(?<=(\\w){2})m\\1']
   }
 
   def "an ordinary regular expression is accepted: #pattern"() {
@@ -375,20 +393,21 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
         .any { it.violation == RolloutStrategyViolationType.ATTR_VAL_UNSAFE_REGEX }
     where:
       pattern << ['^ling.*kwong$', '^[a-z0-9._%+-]+@omuandco\\.example$', '(chago|fiona|uni)', '^\\d{3}-\\d{4}$',
-                  '[+*]+', '\\(a+\\)+', 'khon (kaen)?', '^(isaan)+$', 'a{2}b{1,3}', '(?i)^orm(korn)?\\b',
+                  '[+*]+', '\\(a+\\)+', 'khon (kaen)?', '^(isaan)+$', 'a{2}b{1,3}', '^orm(korn)?\\b',
                   '^(cat|dog)+$', '((chago)|(fiona))+', '(?:juad|tofu)*', '(?<name>ling)+',
                   '^(\\d|[a-z])+$', '^([a-c]|[x-z])+$', '^((?:orm)|(?:kornaphat))+$', 'a{1000}', '^\\d{1,1000}$',
-                  // quoted text is literal, so it repeats nothing
-                  '\\Q{1001}\\E', '\\Q(a+)+\\E', '(?-x)^ling$',
                   // what must be there between the repetitions ends what is repeated inside
                   '^\\w+(\\.\\w+)*@omuandco\\.example$', '^[a-z]+(-[a-z]+)*$', '([a-z0-9-]+\\.)+[a-z]{2,}',
                   '^(ling\\d+,)+$', '^\\x6b+(\\x2e\\x6b+)*$',
-                  // what can't be backtracked into
-                  '(?>a+)+$', '(a++)+$', '^[a-z]++(-[a-z]++)*$',
                   // counts that can vary are fine when what must follow ends them
                   '^([a-z]{2,3}-)+$', '^(\\d{1,3}\\.){3}\\d{1,3}$', '(ab?)+$', '(?:GET|POST)(?:,(?:GET|POST))*',
                   // counts inside counts that multiply to no more than the limit, and a back reference to a group
-                  '((?:ab){10}){10}', '^(ling)-\\1$']
+                  '((?:ab){10}){10}', '^(ling)-\\1$', '^(?:(ling|orm)-\\1,)+$',
+                  // JavaScript's own: a { that starts no quantifier, [^] and [], a name with _, and unknown escapes
+                  '^user-{id}$', 'a{,2000}', 'a{๒๐๐๐}', '^[^]ling$', '[]', '^(?<first_name>orm)-\\k<first_name>$', '\\-ling\\_orm',
+                  '^([\\]a]|b)+$', '^(\\u0061|b)+$', '^(\\bling|\\born)+$', '(?=orm)ormkorn', '(?<!ling )orm$', '(?<=l+)orm',
+                  '(?<=@[a-z]+\\.)com$', '(?<=ling |orm )kwong', '(?<=l{1,4}i?)ng',
+                  '(?<=(\\w))-\\1']
   }
 
   def "dates and date-times are checked too, as they match regular expressions as strings"() {
@@ -415,6 +434,10 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
       ['^(a+)+$']      | ['^(a+)+$']                   || false
       ['^(a+)+$']      | ['^(a+)+$', '(x+x+)+y']       || true
       []               | ['^(a+)+$']                   || true
+      // accepted before patterns were read as JavaScript's
+      ['(?i)admin']    | ['(?i)admin']                 || false
+      ['(?i)admin']    | ['(?i)admin', '(?i)tofu']     || true
+      ['\\Q(a+)+\\E'] | ['\\Q(a+)+\\E']              || false
   }
 
   def "a regular expression on a type that never matches one is only reported as never matching"() {

@@ -79,4 +79,12 @@ class SetupResourceSpec extends Specification {
       0 * portfolioApi._
       0 * groupApi._
   }
+
+  def "AI assistants are only offered where system config is on, as that is the only way to let anyone connect"() {
+    expect:
+      resource.capabilityInfo(true)["mcp"] == "true"
+      resource.capabilityInfo(false)["mcp"] == "false"
+      resource.capabilityInfo(false)["system.config"] == "false"
+      resource.capabilityInfo(true).keySet().containsAll(["personal-access-tokens", "trackingId", "webhook.features"])
+  }
 }

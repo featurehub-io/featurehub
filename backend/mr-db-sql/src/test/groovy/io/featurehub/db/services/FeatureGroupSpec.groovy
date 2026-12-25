@@ -10,14 +10,15 @@ import io.featurehub.db.messaging.FeatureMessagingPublisher
 import io.featurehub.db.model.DbEnvironment
 import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.DbFeatureValueVersion
-import io.featurehub.db.model.query.QDbEnvironment
 import io.featurehub.db.model.query.QDbFeatureGroup
 import io.featurehub.db.model.query.QDbFeatureValue
+import io.featurehub.db.model.query.QDbEnvironment
 import io.featurehub.db.publish.CacheSourceFeatureGroupSqlApi
 import io.featurehub.mr.events.common.CacheSource
 import io.featurehub.mr.model.Application
 import io.featurehub.mr.model.ApplicationPermissions
 import io.featurehub.mr.model.CreateEnvironment
+import io.featurehub.mr.model.CreateEnvironmentLabel
 import io.featurehub.mr.model.CreateFeature
 import io.featurehub.mr.model.EnvironmentPermission
 import io.featurehub.mr.model.Feature
@@ -502,5 +503,29 @@ class FeatureGroupSpec extends Base3Spec {
     then:
       getGroup1.features.size() == 0
       getGroup2.features.size() == 0
+  }
+
+  def "a value a feature group makes where its environment's label says new values start retired is sent as created retired"() {
+    given: "an environment whose label says new values start retired, and a string feature whose value there is missing"
+      def label = new EnvironmentLabelSqlApi(convertUtils).create(portfolio.id, new CreateEnvironmentLabel()
+        .name("retired " + RandomStringUtils.secure().nextAlphabetic(6)).retireDefault(true), superPerson)
+      def env = environmentSqlApi.create(new CreateEnvironment().description("isaan")
+        .name(RandomStringUtils.secure().nextAlphabetic(10)).labels([label.id]), app1.id, superPerson)
+      def featureKey = RandomStringUtils.secure().nextAlphabetic(10)
+      def feature = applicationSqlApi.createApplicationLevelFeature(app1.id, new CreateFeature().name(featureKey)
+        .description(featureKey).key(featureKey).valueType(FeatureValueType.STRING), superPerson, Opts.empty())
+      def fvId = db.find(DbFeatureValue).where().eq("environment.id", env.id).eq("feature.id", feature.id).findOne().id
+      db.find(DbFeatureValueVersion).where().eq("id.id", fvId).delete()
+      db.find(DbFeatureValue, fvId).delete()
+      List<FeatureMessagingParameter> created = []
+    when: "a group in that environment is given the feature"
+      fgApi.createGroup(app1.id, superPerson, new FeatureGroupCreate().name(RandomStringUtils.secure().nextAlphabetic(10))
+        .environmentId(env.id).features([new FeatureGroupUpdateFeature().id(feature.id).value("tofu")]))
+    then:
+      (1.._) * featureMessagingPublisher.publish({ FeatureMessagingParameter p -> p.operation == FeatureMessagingOperation.CREATE }, _) >>
+        { FeatureMessagingParameter p, UUID org -> created.add(p) }
+      db.find(DbFeatureValue).where().eq("environment.id", env.id).eq("feature.id", feature.id).findOne().retired
+      created.size() == 1
+      with(created[0].retiredUpdate) { hasChanged && updated && !previous }
   }
 }

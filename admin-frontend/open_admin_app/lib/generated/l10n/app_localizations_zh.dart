@@ -1921,7 +1921,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get strategyAttrValUnsafeRegex =>
-      '此正则表达式在 FeatureHub 用于检查的 (Java) 语法中无效，或可能需要很长时间才能完成检查，这会拖慢所有使用该功能的应用（例如 (a+)+ 这样的重复分组，或 (a|aa)+ 这样的选择分支）。请简化它，并保持在 1000 个字符以内。';
+      'FeatureHub 按 JavaScript 语法读取正则表达式，而此表达式在该语法中无效（例如不支持 (?i) 或 a++），或可能需要很长时间才能完成检查，这会拖慢所有使用该功能的应用（例如 (a+)+ 这样的重复分组，或 (a|aa)+ 这样的选择分支）。请简化它，并保持在 1000 个字符以内。';
 
   @override
   String get strategySavedInvalid => '此策略保存时包含的规则已不再有效（见下文）。在修复这些规则之前，无法更新此策略。';
@@ -2413,6 +2413,196 @@ class AppLocalizationsZh extends AppLocalizations {
   String pageOf(int page, int pages) {
     return '第 $page 页，共 $pages 页';
   }
+
+  @override
+  String get mcpConnections => 'AI 助手';
+
+  @override
+  String get mcpConnectionsDescription =>
+      'Claude 或 ChatGPT 等 AI 助手可以通过 MCP 连接到 FeatureHub 并以您的身份操作，权限不会超过您本人。在助手中将此地址添加为连接器，它会请您登录并批准。以下是您的连接：不再使用的请断开。';
+
+  @override
+  String get mcpAddress => '连接地址：';
+
+  @override
+  String get mcpOrganizationConnections => 'AI 助手连接';
+
+  @override
+  String get mcpOrganizationConnectionsDescription =>
+      '当前连接到 FeatureHub 的所有 AI 助手及其所属人员。断开后立即结束；如该人员仍有权限，可以重新连接。';
+
+  @override
+  String get mcpNoConnections => '没有已连接的 AI 助手。';
+
+  @override
+  String get mcpAssistant => '助手';
+
+  @override
+  String get mcpPerson => '人员';
+
+  @override
+  String get mcpAccess => '权限';
+
+  @override
+  String get mcpConnected => '连接时间';
+
+  @override
+  String get mcpEnds => '结束时间';
+
+  @override
+  String mcpNameUnverified(String name) {
+    return '$name（名称未验证）';
+  }
+
+  @override
+  String get mcpUnverified => '（站点未验证）';
+
+  @override
+  String get mcpReadOnly => '只读';
+
+  @override
+  String get mcpReadAndChange => '读取和修改';
+
+  @override
+  String mcpEndedOn(String time, String reason) {
+    return '已于 $time 结束：$reason';
+  }
+
+  @override
+  String get mcpEndDisconnected => '已断开';
+
+  @override
+  String get mcpEndExpired => '已过期';
+
+  @override
+  String get mcpEndPolicy => '不再允许';
+
+  @override
+  String get mcpEndUserDisabled => '人员已停用';
+
+  @override
+  String get mcpEndRefreshReused => '令牌被重复使用';
+
+  @override
+  String get mcpDisconnect => '断开';
+
+  @override
+  String mcpDisconnectNamed(String name) {
+    return '断开 $name？';
+  }
+
+  @override
+  String get mcpDisconnectWarning => '助手的下一次请求将被拒绝，必须重新连接才能使用。';
+
+  @override
+  String get mcpDisconnected => '已断开';
+
+  @override
+  String get mcpConfigurationTitle => 'AI 助手 (MCP)';
+
+  @override
+  String get mcpConfigurationSubtitle => '谁可以连接 AI 助手、可以连接哪些助手以及它们可以修改什么';
+
+  @override
+  String get mcpWhoMayConnect => '谁可以连接 AI 助手';
+
+  @override
+  String get mcpAccessNone => '任何人都不可以';
+
+  @override
+  String get mcpAccessEveryone => '所有人';
+
+  @override
+  String get mcpAccessGroups => '所选群组的成员';
+
+  @override
+  String get mcpSessionLength => '连接在需要重新登录前的持续时间（例如 P1D 或 PT8H）';
+
+  @override
+  String get mcpAccessTokenLength => '每个访问令牌的有效期（PT5M 至 PT24H）';
+
+  @override
+  String get mcpDurationInvalid => '请输入时长，例如 P1D、PT8H 或 PT30M';
+
+  @override
+  String get mcpWhichAssistants => '哪些 AI 助手可以连接';
+
+  @override
+  String get mcpClientsAny => '任何助手';
+
+  @override
+  String get mcpClientsAllowlist => '仅限所列助手';
+
+  @override
+  String get mcpAllowedClients => '允许的助手';
+
+  @override
+  String get mcpAllowedClientsHelp =>
+      '每行一个：助手登录所用的站点（例如 claude.ai），或其元数据文档的 https 地址';
+
+  @override
+  String get mcpAllowLocalAssistants => '同时允许用户本机上的助手';
+
+  @override
+  String get mcpAllowLocalAssistantsHelp =>
+      '在 localhost 或回环地址接收访问权限的桌面和编辑器助手，例如 Claude Code。FeatureHub 无法确认它们是哪个程序，因此无法逐一列出。应用链接在下方单独信任。';
+
+  @override
+  String get mcpTrustedAppSchemes => '受信任的应用链接';
+
+  @override
+  String get mcpTrustedAppSchemesHelp =>
+      '每行一个：可以接收访问权限的应用链接的协议名，例如 cursor。FeatureHub 无法确认哪个应用会打开链接，而浏览器自己的链接（例如 x-safari-https 或 googlechromes）会把访问权限转交给网站，因此只列出你信任的应用。';
+
+  @override
+  String get mcpTrustedAppSchemesInvalid =>
+      '每行只能是应用链接的协议名，例如 cursor，不能是 http 或 https';
+
+  @override
+  String get mcpProductionWrites => '在生产环境中的修改';
+
+  @override
+  String get mcpProductionWritesHelp => '创建功能时仍会在生产环境中设置其默认值。';
+
+  @override
+  String get mcpProductionDeny => '从不允许';
+
+  @override
+  String get mcpProductionConfirm => '每次询问本人';
+
+  @override
+  String get mcpProductionAllow => '允许';
+
+  @override
+  String get mcpAccessGroupsTitle => '可以连接的群组';
+
+  @override
+  String get mcpAccessGroupsDescription =>
+      '这些群组的成员可以连接 AI 助手。属于多个群组的人员获得其中最高的权限，但绝不超过其本人的权限。';
+
+  @override
+  String get mcpNoAccessGroups => '未选择任何群组，因此没有人可以连接。';
+
+  @override
+  String get mcpChooseGroup => '选择群组';
+
+  @override
+  String get mcpAddGroup => '添加';
+
+  @override
+  String get mcpRemoveGroup => '移除';
+
+  @override
+  String get mcpSaveGroups => '保存群组';
+
+  @override
+  String get mcpGroupsSavedApart => '下面的群组使用它们自己的按钮保存，与上面的设置分开。';
+
+  @override
+  String get mcpAccessGroupsSaveFailed => '无法保存这些群组。请重试。';
+
+  @override
+  String get mcpAccessGroupsSaved => '可以连接 AI 助手的群组已保存';
 
   @override
   String get scimMenu => '用户配置';

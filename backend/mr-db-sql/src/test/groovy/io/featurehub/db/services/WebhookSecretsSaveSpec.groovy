@@ -65,7 +65,7 @@ class WebhookSecretsSaveSpec extends Base2Spec {
   void saveWebhookInfo(Map<String, String> info) {
     def current = db.find(DbEnvironment, env.id)
     envApi.update(current.parentApplication.id,
-      new UpdateEnvironmentV2().id(env.id).version(current.version).webhookEnvironmentInfo(info), Opts.empty())
+      new UpdateEnvironmentV2().id(env.id).version(current.version).webhookEnvironmentInfo(info), Opts.empty(), superPerson)
   }
 
   def "every webhook secret in the list is encrypted, and a placeholder sent back keeps it"() {

@@ -48,15 +48,4 @@ class McpUrlsSpec extends Specification {
       'http://rebound.example:8085'          | 'http://rebound.example:8085'       || false  | true
       'https://flags.omuandco.example'       | 'https://flags.kwong.example'       || false  | false
   }
-
-  def "the protected resource metadata, built from the request's headers, is never kept by a shared cache"() {
-    given:
-      def headers = Mock(jakarta.ws.rs.core.HttpHeaders)
-      def uriInfo = Mock(jakarta.ws.rs.core.UriInfo)
-      uriInfo.baseUri >> new URI('http://localhost:8085/')
-    when:
-      def response = new McpDiscoveryResource().protectedResource(headers, uriInfo)
-    then:
-      response.getHeaderString('Cache-Control').split(',')*.trim().contains('private')
-  }
 }

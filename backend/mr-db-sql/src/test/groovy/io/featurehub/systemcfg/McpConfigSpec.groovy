@@ -1,6 +1,7 @@
 package io.featurehub.systemcfg
 
 import io.featurehub.db.api.McpAccessMode
+import io.featurehub.db.api.McpClientInfo
 import io.featurehub.db.api.McpClientPolicy
 import io.featurehub.db.api.McpProductionWrites
 import io.featurehub.db.api.McpSessionApi
@@ -17,6 +18,11 @@ class McpConfigSpec extends Specification {
     return config.presaveUpdateCheck([new UpdatedSystemConfig().key(key).value(value)], UUID.randomUUID())
   }
 
+  /** a client verified as [identifier] (null for nothing) that receives its code at [redirectHost] */
+  static McpClientInfo client(String identifier, String redirectHost = identifier ?: '127.0.0.1') {
+    new McpClientInfo('fhc_ling', 'Ling', identifier, redirectHost, identifier != null)
+  }
+
   def "an organisation that has set nothing lets nobody connect, and no production writes"() {
     when:
       def policy = McpConfig.policyFrom([:])
@@ -27,6 +33,68 @@ class McpConfigSpec extends Specification {
       policy.clientPolicy == McpClientPolicy.ANY
       policy.allowedClients.isEmpty()
       policy.productionWrites == McpProductionWrites.DENY
+      !policy.allowLocalAssistants
+      policy.trustedAppSchemes.isEmpty()
+  }
+
+  def "with the allowlist, assistants on the person's own computer connect only when local assistants are allowed"() {
+    given: "a null identifier: the assistant receives access at a loopback or app address, so nothing is verified"
+      def stored = ['mcp.client-policy': '"ALLOWLIST"', 'mcp.allowed-clients': '["claude.ai"]']
+    expect:
+      !McpConfig.policyFrom(stored).allowsClient(client(null))
+      McpConfig.policyFrom(stored + ['mcp.allow-local-assistants': 'true']).allowsClient(client(null))
+    and: "it doesn't let in an https assistant that isn't listed"
+      !McpConfig.policyFrom(stored + ['mcp.allow-local-assistants': 'true']).allowsClient(client('chatgpt.com'))
+      McpConfig.policyFrom(stored + ['mcp.allow-local-assistants': 'true']).allowsClient(client('claude.ai'))
+    and: "anything but a stored true is off"
+      !McpConfig.policyFrom(stored + ['mcp.allow-local-assistants': value]).allowLocalAssistants
+    where:
+      value << ['false', '"true"', 'not json', 'null']
+  }
+
+  def "local assistants are only those receiving access on the person's own computer, not an https IP address elsewhere"() {
+    given:
+      def policy = McpConfig.policyFrom(['mcp.client-policy': '"ALLOWLIST"', 'mcp.allowed-clients': '["claude.ai"]',
+                                         'mcp.allow-local-assistants': 'true'])
+    expect: "nothing is verified for any of these"
+      policy.allowsClient(client(null, redirectHost)) == allowed
+    and: "with ANY, all of them may connect"
+      McpConfig.policyFrom(['mcp.client-policy': '"ANY"']).allowsClient(client(null, redirectHost))
+    where:
+      redirectHost              || allowed
+      '127.0.0.1'               || true    // http://127.0.0.1:4000/cb
+      '[::1]'                   || true
+      'localhost'               || true
+      'kornaphat.localhost'     || true
+      // an app's link is never this computer: only a trusted scheme lets it in
+      'cursor://anysphere.cursor-mcp' || false // cursor://anysphere.cursor-mcp/oauth/cb
+      'vscode:'                 || false   // an app scheme with no host, vscode:/callback
+      'x-safari-https://chago.example' || false
+      '93.184.216.34'           || false   // https://93.184.216.34/cb: a server somewhere
+      '0x5db8d822'              || false   // the same, as a browser reads hex
+      '[2606:4700::1111]'       || false
+      '10.0.0.5'                || false
+  }
+
+  def "with the allowlist, an app's link connects only when its scheme is trusted, whether or not local assistants are"() {
+    given:
+      def stored = ['mcp.client-policy': '"ALLOWLIST"', 'mcp.allowed-clients': '["claude.ai"]',
+                    'mcp.allow-local-assistants': 'true']
+    expect:
+      McpConfig.policyFrom(stored + ['mcp.trusted-app-schemes': trusted]).allowsClient(client(null, redirectHost)) == allowed
+    where:
+      trusted                  | redirectHost                       || allowed
+      '["cursor", "vscode"]'   | 'cursor://anysphere.cursor-mcp'    || true
+      '["cursor", "vscode"]'   | 'vscode:'                          || true
+      '["cursor", "vscode"]'   | 'x-safari-https://chago.example'   || false
+      '["cursor", "vscode"]'   | 'googlechromes://chago.example'    || false
+      '["vscode"]'             | 'cursor://anysphere.cursor-mcp'    || false
+      // what can't be read trusts nothing; an entry that isn't a scheme is left out
+      '"cursor"'               | 'cursor://anysphere.cursor-mcp'    || false
+      'not json'               | 'cursor://anysphere.cursor-mcp'    || false
+      'null'                   | 'cursor://anysphere.cursor-mcp'    || false
+      '["Cursor:", "vscode"]'  | 'cursor://anysphere.cursor-mcp'    || false
+      '["Cursor:", "vscode"]'  | 'vscode:'                          || true
   }
 
   def "stored values are read"() {
@@ -46,9 +114,9 @@ class McpConfigSpec extends Specification {
       policy.clientPolicy == McpClientPolicy.ALLOWLIST
       policy.allowedClients == ['claude.ai', 'https://chago.example/client.json'] as Set
       policy.productionWrites == McpProductionWrites.CONFIRM
-      policy.allowsClient('claude.ai')
-      !policy.allowsClient('claude.ai.kwong.example')
-      !policy.allowsClient(null)
+      policy.allowsClient(client('claude.ai'))
+      !policy.allowsClient(client('claude.ai.kwong.example'))
+      !policy.allowsClient(client(null))
   }
 
   def "values that can't be read fail closed"() {
@@ -91,6 +159,9 @@ class McpConfigSpec extends Specification {
     where:
       key                        | value                                 || ok
       'mcp.access'               | 'GROUPS'                              || true
+      'mcp.allow-local-assistants' | true                                || true
+      'mcp.allow-local-assistants' | false                               || true
+      'mcp.allow-local-assistants' | 'true'                              || false
       'mcp.access'               | 'groups'                              || false
       'mcp.access'               | true                                  || false
       'mcp.session.max-ttl'      | 'P30D'                                || true
@@ -110,6 +181,19 @@ class McpConfigSpec extends Specification {
       'mcp.allowed-clients'      | ['https://claude.ai']                 || false
       'mcp.allowed-clients'      | ['https://ling@claude.ai/c.json']     || false
       'mcp.allowed-clients'      | 'claude.ai'                           || false
+      'mcp.trusted-app-schemes'  | ['cursor', 'vscode', 'com.kwong.app'] || true
+      'mcp.trusted-app-schemes'  | []                                    || true
+      'mcp.trusted-app-schemes'  | ['Cursor']                            || false
+      'mcp.trusted-app-schemes'  | ['cursor:']                           || false
+      'mcp.trusted-app-schemes'  | ['cursor://']                         || false
+      'mcp.trusted-app-schemes'  | ['https']                             || false
+      'mcp.trusted-app-schemes'  | ['http']                              || false
+      'mcp.trusted-app-schemes'  | ['javascript']                        || false
+      'mcp.trusted-app-schemes'  | ['1password']                         || false
+      'mcp.trusted-app-schemes'  | 'cursor'                              || false
+      'mcp.trusted-app-schemes'  | ['k' + 'w' * 63]                      || true
+      'mcp.trusted-app-schemes'  | ['k' + 'w' * 64]                      || false
+      'mcp.trusted-app-schemes'  | ['a' * 255]                           || false
   }
 
   def "changing the session limit applies it to sessions already running"() {

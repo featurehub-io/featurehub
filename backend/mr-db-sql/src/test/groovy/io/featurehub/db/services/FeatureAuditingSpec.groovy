@@ -20,6 +20,7 @@ import io.featurehub.mr.model.Application
 import io.featurehub.mr.model.CreateApplication
 import io.featurehub.mr.model.CreateEnvironment
 import io.featurehub.mr.model.CreateFeature
+import io.featurehub.mr.model.CreateEnvironmentLabel
 import io.featurehub.mr.model.CreatePortfolio
 import io.featurehub.mr.model.CreateServiceAccount
 import io.featurehub.mr.model.Environment
@@ -419,5 +420,39 @@ class FeatureAuditingSpec extends Base2Spec {
       def made = db.find(DbFeatureValue).where().eq("environment.id", env.id).eq("feature.key", feature.key).findOne()
       made.defaultValue == 'false'
       made.locked
+  }
+
+  def "a test sdk value change makes a missing value retired where its environment's label says, and leaves it retired"() {
+    given: "an environment whose label says new values start retired, and a string feature whose value there is missing"
+      // a portfolio of its own: other specs may archive the shared one
+      def portfolio = portfolioSqlApi.createPortfolio(new CreatePortfolio().name("omu " + RandomStringUtils.randomAlphabetic(6))
+        .description("omu"), Opts.empty(), superuser)
+      def application = applicationSqlApi.createApplication(portfolio.id, new CreateApplication()
+        .name("uni " + RandomStringUtils.randomAlphabetic(6)).description("uni"), superPerson)
+      def label = new EnvironmentLabelSqlApi(convertUtils).create(portfolio.id, new CreateEnvironmentLabel()
+        .name("retired " + RandomStringUtils.randomAlphabetic(6)).retireDefault(true), superPerson)
+      def retiring = environmentSqlApi.create(new CreateEnvironment().name("isaan " + RandomStringUtils.randomAlphabetic(6))
+        .description("isaan").labels([label.id]), application.id, superPerson)
+      def feature = applicationSqlApi.createApplicationLevelFeature(application.id,
+        new CreateFeature().name("TSDK-RETIRED").description("x").key("TSDK-RETIRED").valueType(FeatureValueType.STRING),
+        superPerson, Opts.empty())
+      def fvId = db.find(DbFeatureValue).where().eq("environment.id", retiring.id).eq("feature.key", feature.key).findOne().id
+      db.find(DbFeatureValueVersion).where().eq("id.id", fvId).delete()
+      db.find(DbFeatureValue, fvId).delete()
+      db.currentTransaction()?.commit()
+      def sa = serviceAccountApi.create(portfolio.id, superPerson, new CreateServiceAccount()
+        .name("fiona-" + RandomStringUtils.randomAlphabetic(6)).description("test sdk")
+        .permissions([new ServiceAccountPermission().environmentId(retiring.id).permissions([RoleType.READ, RoleType.CHANGE_VALUE])]),
+        Opts.empty())
+      db.currentTransaction()?.commit()
+    when: "it changes only the value, and so sends nothing of retired"
+      testSdkApi.updateFeatureFromTestSdk(sa.apiKeyServerSide, retiring.id, feature.key, true, false, { type ->
+        new FeatureValue().value("juad")
+      })
+    then: "made retired, and still retired once its value is changed"
+      def made = db.find(DbFeatureValue).where().eq("environment.id", retiring.id).eq("feature.key", feature.key).findOne()
+      made.defaultValue == "juad"
+      made.retired
+      db.find(DbFeatureValueVersion).where().eq("id.id", made.id).findList()*.retired == [true, true]
   }
 }
