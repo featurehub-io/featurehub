@@ -5342,6 +5342,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This value is locked, so it cannot be changed until someone unlocks it.'**
   String get lockedValueBanner;
+
+  /// Shown in the features table for an environment the person has no access to
+  ///
+  /// In en, this message translates to:
+  /// **'No access'**
+  String get noAccess;
+
+  /// Tag on a retired feature value in the features table
+  ///
+  /// In en, this message translates to:
+  /// **'Retired'**
+  String get featureRetired;
+
+  /// Tooltip of the lock on a locked feature value in the features table
+  ///
+  /// In en, this message translates to:
+  /// **'Locked'**
+  String get featureLocked;
+
+  /// Button in the features table that shows or hides the strategies of a value
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 strategy} other{{count} strategies}}'**
+  String strategyCount(int count);
+
+  /// Label of the legend explaining the letters that mark each kind of strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Strategies'**
+  String get strategiesLegend;
+
+  /// Legend: a strategy of the feature value itself
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get strategyKindCustom;
+
+  /// Legend: a feature group strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Feature group'**
+  String get strategyKindGroup;
+
+  /// Legend: an application strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Application'**
+  String get strategyKindApplication;
+
+  /// Legend: a portfolio strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio'**
+  String get strategyKindPortfolio;
+
+  /// Which of the features the table is showing
+  ///
+  /// In en, this message translates to:
+  /// **'Showing {from}–{to} of {total} features'**
+  String showingFeatures(int from, int to, int total);
+
+  /// Label of the switch between compact and comfortable rows
+  ///
+  /// In en, this message translates to:
+  /// **'Row density'**
+  String get densityLabel;
+
+  /// Rows of the features table that count strategies rather than list them
+  ///
+  /// In en, this message translates to:
+  /// **'Compact'**
+  String get densityCompact;
+
+  /// Rows of the features table that list every strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Comfortable'**
+  String get densityComfortable;
+
+  /// Removable chip for the search the features table is narrowed to
+  ///
+  /// In en, this message translates to:
+  /// **'Search: {term}'**
+  String filterChipSearch(String term);
+
+  /// Removable chip for a feature type the features table is narrowed to
+  ///
+  /// In en, this message translates to:
+  /// **'Type: {type}'**
+  String filterChipType(String type);
+
+  /// Removable chip for a feature filter the features table is narrowed to
+  ///
+  /// In en, this message translates to:
+  /// **'Feature filter: {name}'**
+  String filterChipFilter(String name);
+
+  /// Button on a chip that removes that filter
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String removeFilterNamed(String name);
+
+  /// Button that removes the search and every filter from the features table
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all'**
+  String get clearAllFilters;
+
+  /// When a feature value was last changed
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {when}'**
+  String updatedAgo(String when);
+
+  /// Button on the header of the feature column
+  ///
+  /// In en, this message translates to:
+  /// **'Sort Z to A'**
+  String get sortFeaturesDescending;
+
+  /// Button on the header of the feature column
+  ///
+  /// In en, this message translates to:
+  /// **'Sort A to Z'**
+  String get sortFeaturesAscending;
 }
 
 class _AppLocalizationsDelegate

@@ -21,8 +21,27 @@ dynamic defaultValueOf(Feature feature, FeatureValue value) {
 class FeatureValuePill extends StatelessWidget {
   final FeatureValueType type;
   final dynamic value;
+  final bool small;
 
-  const FeatureValuePill({super.key, required this.type, required this.value});
+  const FeatureValuePill({
+    super.key,
+    required this.type,
+    required this.value,
+    this.small = false,
+  });
+
+  /// what it says
+  static String textOf(
+    AppLocalizations l10n,
+    FeatureValueType type,
+    dynamic value,
+  ) {
+    if (type == FeatureValueType.BOOLEAN) {
+      return value == true ? l10n.featureOn : l10n.featureOff;
+    }
+    final text = (value?.toString() ?? '').replaceAll('\n', '');
+    return text.isEmpty ? l10n.notSet : text;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -31,34 +50,39 @@ class FeatureValuePill extends StatelessWidget {
     final isFlag = type == FeatureValueType.BOOLEAN;
     // a flag always has a value
     final on = isFlag && value == true;
-    final text = isFlag
-        ? (on ? l10n.featureOn : l10n.featureOff)
-        : (value?.toString() ?? '').replaceAll('\n', '');
-    final notSet = text.isEmpty;
+    final text = textOf(l10n, type, value);
+    final notSet = !isFlag && (value?.toString() ?? '').isEmpty;
 
     final (Color? back, Color colour) = isFlag
         ? (on
-            ? (palette.onBack, palette.onText)
-            : (palette.offBack, palette.offText))
+              ? (palette.onBack, palette.onText)
+              : (palette.offBack, palette.offText))
         : notSet
-            ? (null, palette.muted)
-            : (palette.valueBack, palette.valueText);
+        ? (null, palette.muted)
+        : (palette.valueBack, palette.valueText);
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: EdgeInsets.symmetric(
+        horizontal: small ? 6 : 8,
+        vertical: small ? 1 : 3,
+      ),
       decoration: BoxDecoration(
-          color: back,
-          border: notSet ? Border.all(color: palette.border) : null,
-          borderRadius: BorderRadius.circular(6)),
-      child: Text(notSet ? l10n.notSet : text,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-              fontSize: 13,
-              height: 1.25,
-              color: colour,
-              fontFamily: isFlag || notSet ? null : 'SourceCodePro',
-              fontWeight: isFlag ? FontWeight.w600 : FontWeight.w500)),
+        color: back,
+        border: notSet ? Border.all(color: palette.border) : null,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: small ? 11.5 : 13,
+          height: 1.25,
+          color: colour,
+          fontFamily: isFlag || notSet ? null : 'SourceCodePro',
+          fontWeight: isFlag ? FontWeight.w600 : FontWeight.w500,
+        ),
+      ),
     );
   }
 }

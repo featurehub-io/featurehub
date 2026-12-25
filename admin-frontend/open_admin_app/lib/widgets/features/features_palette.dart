@@ -23,6 +23,9 @@ class FeaturesPalette {
   final Color lockedBack;
   final Color lockedText;
 
+  /// under white text
+  final Color accent;
+
   const FeaturesPalette._({
     required this.card,
     required this.border,
@@ -43,6 +46,7 @@ class FeaturesPalette {
     required this.retiredText,
     required this.lockedBack,
     required this.lockedText,
+    required this.accent,
   });
 
   static const light = FeaturesPalette._(
@@ -65,6 +69,7 @@ class FeaturesPalette {
     retiredText: Color(0xff8e1f1f),
     lockedBack: Color(0xfffff3e3),
     lockedText: Color(0xff7a3b00),
+    accent: Color(0xff3b50d9),
   );
 
   static const dark = FeaturesPalette._(
@@ -87,6 +92,7 @@ class FeaturesPalette {
     retiredText: Color(0xffffc9c4),
     lockedBack: Color(0xff33281a),
     lockedText: Color(0xffffc27a),
+    accent: Color(0xff4a5fe8),
   );
 
   static FeaturesPalette of(BuildContext context) =>

@@ -11,11 +11,15 @@ class FeaturesTableView {
   final List<String> featureFilterIds;
   final bool includeArchived;
 
+  /// Z to A
+  final bool descending;
+
   const FeaturesTableView(
       {this.search = '',
       this.types = const [],
       this.featureFilterIds = const [],
-      this.includeArchived = false});
+      this.includeArchived = false,
+      this.descending = false});
 
   FeaturesTableView.fromParams(Map<String, List<String>> params)
       : search = params['search']?.firstOrNull ?? '',
@@ -25,7 +29,8 @@ class FeaturesTableView {
             .nonNulls
             .toList(),
         featureFilterIds = _split(params['filters']),
-        includeArchived = params['archived']?.firstOrNull == 'true';
+        includeArchived = params['archived']?.firstOrNull == 'true',
+        descending = params['sort']?.firstOrNull == 'desc';
 
   // several are written as one, separated by commas
   static List<String> _split(List<String>? values) => (values ?? [])
@@ -38,6 +43,7 @@ class FeaturesTableView {
         if (types.isNotEmpty) 'types': types.map((t) => t.name!).toList(),
         if (featureFilterIds.isNotEmpty) 'filters': featureFilterIds,
         if (includeArchived) 'archived': ['true'],
+        if (descending) 'sort': ['desc'],
       };
 
   @override
@@ -45,11 +51,12 @@ class FeaturesTableView {
       other is FeaturesTableView &&
       search == other.search &&
       includeArchived == other.includeArchived &&
+      descending == other.descending &&
       const ListEquality().equals(types, other.types) &&
       const ListEquality().equals(featureFilterIds, other.featureFilterIds);
 
   @override
-  int get hashCode => Object.hash(search, includeArchived,
+  int get hashCode => Object.hash(search, includeArchived, descending,
       Object.hashAll(types), Object.hashAll(featureFilterIds));
 
   // the view last shown, and of which application, to go back to

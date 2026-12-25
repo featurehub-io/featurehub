@@ -13,7 +13,9 @@ import 'package:open_admin_app/common/fh_shared_prefs.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations_en.dart';
+import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/common/fh_multiselect.dart';
+import 'package:open_admin_app/widgets/features/cell-view/strategy_summary.dart';
 import 'package:open_admin_app/widgets/features/cell-view/value_cell.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/edit_feature_value_widget.dart';
 import 'package:open_admin_app/widgets/features/edit-feature/feature_cell_holder.dart';
@@ -204,12 +206,13 @@ class _Server extends ApiClient {
 
 class _StreamValley implements StreamValley {
   final appIds = BehaviorSubject<String?>.seeded(_app);
+  final portfolioIds = BehaviorSubject<String?>.seeded(_portfolio);
 
   @override
   Stream<String?> get currentAppIdStream => appIds.stream;
 
   @override
-  Stream<String?> get currentPortfolioIdStream => Stream.value(_portfolio);
+  Stream<String?> get currentPortfolioIdStream => portfolioIds.stream;
 
   @override
   Stream<ReleasedPortfolio> get currentPortfolioStream => const Stream.empty();
@@ -434,8 +437,8 @@ void main() {
           tester.getTopLeft(_nameCell(key)).dy,
         );
         expect(
-          tester.getCenter(_cell(key, env)).dx,
-          moreOrLessEquals(tester.getCenter(_header(env)).dx, epsilon: 1),
+          tester.getTopLeft(_cell(key, env)).dx,
+          moreOrLessEquals(tester.getTopLeft(_header(env)).dx - 14, epsilon: 1),
         );
       }
       expect(find.text('Name of flag'), findsOneWidget);
@@ -515,7 +518,7 @@ void main() {
         server.noAccess = {'prod'};
         await open(tester);
 
-        expect(_inCell('flag', 'prod', find.text('NO ACCESS')), findsOneWidget);
+        expect(_inCell('flag', 'prod', find.text(l10n.noAccess)), findsOneWidget);
         expect(_inCell('flag', 'prod', find.byType(InkWell)), findsNothing);
         expect(
           _inCell('flag', 'dev', find.text(l10n.featureOn)),
@@ -589,15 +592,12 @@ void main() {
       };
     }
 
-    testWidgets('lists the default value, then every strategy with its value', (
-      tester,
-    ) async {
-      strategies();
-      await open(tester);
-
-      var above = double.negativeInfinity;
+    /// that prod's value and its strategies are in the order they are checked, each beside what it serves
+    void expectStrategies(WidgetTester tester) {
+      var above = tester
+          .getCenter(_inCell('busy', 'prod', find.text('default-value')))
+          .dy;
       for (final (name, value) in [
-        ('default', 'default-value'),
         ('custom-1', 'v-custom-1'),
         ('custom-2', 'v-custom-2'),
         ('group-1', 'v-group'),
@@ -614,24 +614,10 @@ void main() {
         expect(label.dy, greaterThan(above), reason: name);
         above = label.dy;
       }
-    });
+    }
 
-    testWidgets('makes a row as high as its cell with the most strategies', (
-      tester,
-    ) async {
-      strategies();
-      await open(tester);
-
-      double height(String key) =>
-          tester.getTopLeft(_nameCell('after')).dy -
-          tester.getTopLeft(_nameCell(key)).dy;
-      final busy = height('busy');
-      final plain = height('plain') - busy;
-
-      // 51 around the cards, and 38 for each of the default value and the strategies
-      expect(plain, moreOrLessEquals(51 + 38, epsilon: 1));
-      expect(busy, moreOrLessEquals(51 + 38 * 6, epsilon: 1));
-
+    /// that nothing is cut off, and that the row after the high one lines up in every column
+    void expectRowsLineUp(WidgetTester tester) {
       final row = tester.getRect(_cell('busy', 'prod'));
       expect(
         tester
@@ -639,14 +625,104 @@ void main() {
             .dy,
         lessThan(row.bottom),
       );
+      expect(tester.getRect(_nameCell('busy')).height, row.height);
       for (final env in ['dev', 'prod']) {
         expect(
           tester.getTopLeft(_cell('after', env)).dy,
           tester.getTopLeft(_nameCell('after')).dy,
           reason: 'the row below lines up in $env',
         );
+        expect(
+          tester.getTopLeft(_cell('after', env)).dy,
+          greaterThanOrEqualTo(row.bottom),
+        );
       }
+    }
+
+    testWidgets('counts the strategies of a value, and lists them when asked', (
+      tester,
+    ) async {
+      strategies();
+      await open(tester);
+      final before = tester.getSize(_cell('busy', 'prod')).height;
+
+      final summary = _inCell('busy', 'prod', find.text(l10n.strategyCount(5)));
+      expect(summary, findsOneWidget);
+      expect(find.byType(StrategySummary), findsOneWidget);
+      expect(find.text('custom-1'), findsNothing);
+      for (final letter in ['C', 'G', 'A', 'P']) {
+        expect(_inCell('busy', 'prod', find.text(letter)), findsOneWidget);
+      }
+
+      await tester.tap(summary);
+      await tester.pumpAndSettle();
+      expect(client.routes, isEmpty); // it doesn't open the value
+      expectStrategies(tester);
+      expectRowsLineUp(tester);
+      expect(
+        tester.getSize(_cell('busy', 'prod')).height,
+        greaterThan(before),
+      );
+
+      await tester.tap(summary);
+      await tester.pumpAndSettle();
+      expect(find.text('custom-1'), findsNothing);
+      expect(tester.getSize(_cell('busy', 'prod')).height, before);
     });
+
+    testWidgets('lists every strategy in comfortable rows, and remembers them', (
+      tester,
+    ) async {
+      strategies();
+      await open(tester);
+
+      await tester.tap(find.text(l10n.densityComfortable));
+      await tester.pumpAndSettle();
+      expectStrategies(tester);
+      expectRowsLineUp(tester);
+      expect(find.byType(StrategySummary), findsNothing);
+
+      // the page opened again
+      await tester.pumpWidget(const SizedBox());
+      server.loads.clear();
+      await open(tester);
+      expectStrategies(tester);
+
+      await tester.tap(find.text(l10n.densityCompact));
+      await tester.pumpAndSettle();
+      expect(find.text('custom-1'), findsNothing);
+      await tester.runAsync(pumpEventQueue); // saved outside the test's clock
+      expect(
+        (await SharedPreferences.getInstance()).getBool('features_comfortable'),
+        isFalse,
+      );
+    });
+
+    testWidgets('a strategy that is listed opens the value too', (
+      tester,
+    ) async {
+      strategies();
+      await open(tester);
+      await tester.tap(find.text(l10n.densityComfortable));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('app-1'));
+      await tester.pumpAndSettle();
+      expect(client.routes.single.params['key'], ['busy']);
+    });
+
+    for (final width in [360.0, 700.0, 1100.0, 2400.0]) {
+      testWidgets('fits a page $width wide', (tester) async {
+        strategies();
+        server.features.add(
+          _feature('a-very-long-key-' * 6, FeatureValueType.STRING),
+        );
+        await open(tester, size: Size(width, 1200));
+        await tester.tap(find.text(l10n.densityComfortable));
+        await tester.pumpAndSettle();
+        expectRowsLineUp(tester); // and nothing overflowed, which fails a test
+      });
+    }
 
     testWidgets(
       'keeps the features in view when scrolled across to more environments',
@@ -670,8 +746,11 @@ void main() {
         expect(_header('env-11').hitTestable(), findsOneWidget);
         expect(_header('env-0').hitTestable(), findsNothing);
         expect(
-          tester.getCenter(_cell('flag', 'env-11')).dx,
-          moreOrLessEquals(tester.getCenter(_header('env-11')).dx, epsilon: 1),
+          tester.getTopLeft(_cell('flag', 'env-11')).dx,
+          moreOrLessEquals(
+            tester.getTopLeft(_header('env-11')).dx - 14,
+            epsilon: 1,
+          ),
         );
         expect(tester.getTopLeft(_header('env-11')).dy, header.dy);
       },
@@ -688,7 +767,9 @@ void main() {
       await open(tester);
 
       expect(theLoad()['max'], ['20']);
-      expect(_nameCell('flag-19').hitTestable(), findsNothing);
+      final lastName = find.text('Name of flag-19');
+      expect(lastName, findsOneWidget);
+      expect(lastName.hitTestable(), findsNothing);
       final header = tester.getTopLeft(_header('dev'));
       final pager = tester.getTopLeft(_nextPage);
 
@@ -702,7 +783,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      expect(_nameCell('flag-19').hitTestable(), findsOneWidget);
+      expect(lastName.hitTestable(), findsOneWidget);
       expect(_cell('flag-19', 'dev').hitTestable(), findsOneWidget);
       expect(tester.getTopLeft(_header('dev')), header);
       expect(
@@ -844,6 +925,109 @@ void main() {
       },
     );
 
+    testWidgets('show what the table is narrowed to, and take each away', (
+      tester,
+    ) async {
+      manyFeatures(23);
+      server.filters = ['team-orm'];
+      await open(tester);
+      expect(find.byType(InputChip), findsNothing);
+      expect(find.text(l10n.clearAllFilters), findsNothing);
+
+      await pick(tester, 1, 'STRING');
+      await tester.tapAt(const Offset(1590, 1190));
+      await tester.pumpAndSettle();
+      await pick(tester, 2, 'team-orm');
+      await tester.tapAt(const Offset(1590, 1190));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'laksa');
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+
+      Future<void> remove(String chip) async {
+        server.loads.clear();
+        await tester.tap(find.byTooltip(l10n.removeFilterNamed(chip)));
+        await tester.pumpAndSettle();
+        expect(find.text(chip), findsNothing);
+      }
+
+      expect(find.byType(InputChip), findsNWidgets(3));
+      await remove(l10n.filterChipType('STRING'));
+      expect(theLoad()['featureTypes'] ?? [], isEmpty);
+      expect(theLoad()['filter'], ['laksa']);
+      expect(theLoad()['featureFilter'], ['id-team-orm']);
+
+      await remove(l10n.filterChipSearch('laksa'));
+      expect(theLoad()['filter'] ?? [''], ['']);
+      expect(theLoad()['featureFilter'], ['id-team-orm']);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        '',
+      );
+
+      await remove(l10n.filterChipFilter('team-orm'));
+      expect(theLoad()['featureFilter'] ?? [], isEmpty);
+      expect(find.byType(InputChip), findsNothing);
+    });
+
+    testWidgets('clear every filter at once, but not showing archived ones', (
+      tester,
+    ) async {
+      manyFeatures(23);
+      await open(tester);
+      await tester.tap(find.text(l10n.showArchivedFeatures));
+      await tester.pumpAndSettle();
+      await pick(tester, 1, 'STRING');
+      await tester.tapAt(const Offset(1590, 1190));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'laksa');
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      server.loads.clear();
+
+      await tester.tap(find.text(l10n.clearAllFilters));
+      await tester.pumpAndSettle();
+
+      expect(theLoad()['filter'] ?? [''], ['']);
+      expect(theLoad()['featureTypes'] ?? [], isEmpty);
+      expect(theLoad()['includeArchived'], ['true']);
+      expect(find.byType(InputChip), findsNothing);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        '',
+      );
+    });
+
+    testWidgets('sort the features either way, from the first page', (
+      tester,
+    ) async {
+      manyFeatures(23);
+      await open(tester);
+      expect(theLoad()['sortOrder'], isNull);
+      await tester.tap(_nextPage);
+      await tester.pumpAndSettle();
+      server.loads.clear();
+
+      await tester.tap(find.byTooltip(l10n.sortFeaturesDescending));
+      await tester.pumpAndSettle();
+      expect(theLoad()['sortOrder'], ['DESC']);
+      expect(theLoad()['page'], ['0']);
+
+      server.loads.clear();
+      await tester.tap(find.byTooltip(l10n.sortFeaturesAscending));
+      await tester.pumpAndSettle();
+      expect(theLoad()['sortOrder'], isNull);
+    });
+
+    testWidgets('say which features are showing', (tester) async {
+      manyFeatures(23);
+      await open(tester);
+      expect(find.text(l10n.showingFeatures(1, 5, 23)), findsOneWidget);
+      await tester.tap(_lastPage);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.showingFeatures(21, 23, 23)), findsOneWidget);
+    });
+
     testWidgets('choose which environments are shown, and save it', (
       tester,
     ) async {
@@ -862,6 +1046,18 @@ void main() {
       expect(_header('test'), findsNothing);
       expect(_header('dev'), findsOneWidget);
       expect(_header('prod'), findsOneWidget);
+    });
+
+    testWidgets('stay when the same portfolio is loaded again', (tester) async {
+      manyFeatures(5);
+      await open(tester);
+
+      client.streamValley.portfolioIds.add(_portfolio);
+      await tester.runAsync(pumpEventQueue);
+      await tester.pump();
+
+      expect(find.byType(FHLoadingIndicator), findsNothing);
+      expect(_nameCell('flag-0'), findsOneWidget);
     });
 
     testWidgets('go to the next, last, previous, first and a numbered page', (

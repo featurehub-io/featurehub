@@ -48,8 +48,13 @@ class CollectedFeatureTableData {
   final ApplicationFeatureValues applicationFeatureValues;
   final List<Environment> availableEnvironments;
 
+  /// the page these are, counted from 0, and how many features a page has
+  final int page;
+  final int rowsPerPage;
+
   CollectedFeatureTableData(
-      this.applicationFeatureValues, this.availableEnvironments);
+      this.applicationFeatureValues, this.availableEnvironments,
+      {this.page = 0, this.rowsPerPage = 5});
 }
 
 ///
@@ -80,6 +85,7 @@ class PerApplicationFeaturesBloc
   List<String> selectedEnvironmentNamesByUser = [];
   List<String> selectedFeatureFilterIdsByUser = [];
   bool includeArchived = false;
+  bool sortDescending = false;
 
   final _hiddenEnvironmentSource = BehaviorSubject<HiddenEnvironments?>();
   Stream<List<Application>?> get applications => _appSearchResultSource.stream;
@@ -311,8 +317,11 @@ class PerApplicationFeaturesBloc
   Future<void> addApplicationsToStream(String? pid) async {
     _currentPid.pause();
     try {
+      // the same one can be loaded again, which doesn't load its application's table again
+      if (pid != portfolioId) {
+        clearAppFeatureValuesStream();
+      }
       portfolioId = pid;
-      clearAppFeatureValuesStream();
 
       if (pid != null) {
         List<Application>? appList;
@@ -475,6 +484,7 @@ class PerApplicationFeaturesBloc
               featureTypes: featureTypes,
               featureFilter: featureFilterIds,
               includeArchived: includeArchived,
+              sortOrder: sortDescending ? SortOrder.DESC : null,
               environmentIds: (hiddenEnvs.environmentIds.isEmpty &&
                       (hiddenEnvs.noneSelected != true))
                   ? null
@@ -507,7 +517,8 @@ class PerApplicationFeaturesBloc
     _portfolioStrategies = portfolioStrategies;
     // a copy, as the environments change before the table that goes with them has loaded
     _appFeatureValues.add(CollectedFeatureTableData(
-        allFeatureValues, List.of(_environments)));
+        allFeatureValues, List.of(_environments),
+        page: pageOffset, rowsPerPage: rowsPerPage));
     // group strategy details only feed the hover cards, so load them after
     // the table is shown rather than holding it up
     unawaited(_loadGroupStrategies(appId, allFeatureValues));
@@ -695,6 +706,11 @@ class PerApplicationFeaturesBloc
     return _loadTable();
   }
 
+  Future<void> sortFeatures({required bool descending}) {
+    sortDescending = descending;
+    return _loadTable();
+  }
+
   Future<void> _loadTable(
       {int page = 0,
       int? rowsPerPage,
@@ -726,13 +742,15 @@ class PerApplicationFeaturesBloc
       search: searchFieldTerm,
       types: selectedFeatureTypesByUser,
       featureFilterIds: selectedFeatureFilterIdsByUser,
-      includeArchived: includeArchived);
+      includeArchived: includeArchived,
+      descending: sortDescending);
 
   void _setView(FeaturesTableView view) {
     searchFieldTerm = view.search;
     selectedFeatureTypesByUser = view.types;
     selectedFeatureFilterIdsByUser = view.featureFilterIds;
     includeArchived = view.includeArchived;
+    sortDescending = view.descending;
   }
 
   /// Narrows the table to [view], all at once.

@@ -1,25 +1,34 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:bloc_provider/bloc_provider.dart';
+import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
+import 'package:open_admin_app/common/fh_shared_prefs.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/utils/utils.dart';
+import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
+import 'package:open_admin_app/widgets/common/fh_multiselect.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
-import 'package:open_admin_app/widgets/features/feature-data-table/custom_column_sizer.dart';
-import 'package:open_admin_app/widgets/features/feature-data-table/features_data_source.dart';
+import 'package:open_admin_app/widgets/features/cell-view/strategy_summary.dart';
+import 'package:open_admin_app/widgets/features/cell-view/strategy_tooltip.dart';
+import 'package:open_admin_app/widgets/features/cell-view/value_cell.dart';
+import 'package:open_admin_app/widgets/features/edit-feature/feature_cell_holder.dart';
+import 'package:open_admin_app/widgets/features/feature-data-table/features_table_pager.dart';
 import 'package:open_admin_app/widgets/features/feature-data-table/handle_validation_messages.dart';
+import 'package:open_admin_app/widgets/features/feature-data-table/pinned_table.dart';
 import 'package:open_admin_app/widgets/features/feature_dashboard_constants.dart';
+import 'package:open_admin_app/widgets/features/features_palette.dart';
+import 'package:open_admin_app/widgets/features/features_table_view.dart';
 import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
 import 'package:open_admin_app/widgets/portfolio/feature_filter_bloc.dart';
-import 'package:syncfusion_flutter_core/theme.dart';
-import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 
-import 'package:open_admin_app/widgets/common/fh_multiselect.dart';
+const _densityKey = 'features_comfortable';
 
+/// The features of an application, with their value in each of its environments, and what narrows them down.
 class FeaturesDataTable extends StatefulWidget {
-  const FeaturesDataTable({super.key, this.title, required this.bloc});
-  final String? title;
+  const FeaturesDataTable({super.key, required this.bloc});
   final PerApplicationFeaturesBloc bloc;
 
   @override
@@ -27,367 +36,33 @@ class FeaturesDataTable extends StatefulWidget {
 }
 
 class FeaturesDataTableState extends State<FeaturesDataTable> {
-  late FeaturesDataSource _featuresDataSource;
-  List<FeatureStatusFeatures> featuresList = [];
+  PerApplicationFeaturesBloc get _bloc => widget.bloc;
 
-  int _maxFeatures = 0;
+  CollectedFeatureTableData? _table;
+
+  // by environment id, then feature key
+  Map<String, Map<String, FeatureValue>> _values = {};
   List<String> _selectedEnvironmentList = [];
 
-  // the pager keeps the page it is on itself and takes a new one only when it is created, so when what is loaded is on
-  // another page (after a search, or for another application) it is created again
-  int _pagerPage = 0;
-  int _pagerCreated = 0;
+  // the page asked for, until it has loaded or failed to
+  int? _askedPage;
+
+  bool _comfortable = false;
 
   final _searchDebouncer = Debouncer(milliseconds: 500);
+  bool _typing = false;
+  late final TextEditingController _searchTermController;
   late StreamSubscription<CollectedFeatureTableData?> _featuresSubscription;
-  final CustomColumnSizer _customColumnSizer = CustomColumnSizer();
-  final TextEditingController _searchTermController = TextEditingController(text: '');
   late FeatureFilterBloc _filterBloc;
 
   @override
   void initState() {
     super.initState();
-    final bloc = BlocProvider.of<PerApplicationFeaturesBloc>(context);
+    _searchTermController = TextEditingController(text: _bloc.searchFieldTerm);
     _filterBloc = BlocProvider.of<FeatureFilterBloc>(context);
-
-    _featuresSubscription = bloc.appFeatureValuesStream.listen((features) {
-      if (mounted && features != null) {
-        setState(() {
-          _selectedEnvironmentList = bloc.selectedEnvironmentNamesByUser;
-          var featuresList =
-              FeatureStatusFeatures(features.applicationFeatureValues);
-          _featuresDataSource = _dataSource(featuresList);
-          _maxFeatures = features.applicationFeatureValues.maxFeatures;
-          if (_pagerPage != bloc.currentPageIndex) {
-            _pagerPage = bloc.currentPageIndex;
-            _pagerCreated++;
-          }
-        });
-      }
-    });
-  }
-
-  FeaturesDataSource _dataSource(FeatureStatusFeatures features) =>
-      FeaturesDataSource(features, onPageChange: _pageChanged);
-
-  void _pageChanged(int page) {
-    // a pager created on a later page says it is going there, when that is the one already loaded
-    if (page != _pagerPage) {
-      _pagerPage = page;
-      widget.bloc.showPage(page);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    List<GridColumn> gridColumnsList = [];
-
-    return StreamBuilder<CollectedFeatureTableData?>(
-        stream: widget.bloc.appFeatureValuesStream,
-        builder: (context, snapshot) {
-          if (snapshot.hasData &&
-              snapshot.data!.availableEnvironments.isEmpty) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                const NoEnvironmentMessage(),
-                _refreshButton(l10n),
-              ],
-            );
-          } else if (snapshot.hasData) {
-            gridColumnsList = snapshot
-                .data!.applicationFeatureValues.environments
-                .map(
-                  (entry) => GridColumn(
-                    columnName: "env",
-                    label: Container(
-                        padding: const EdgeInsets.all(8.0),
-                        alignment: Alignment.center,
-                        child: Text(entry.environmentName,
-                            style:
-                                const TextStyle(fontWeight: FontWeight.bold))),
-                    visible: _selectedEnvironmentList
-                        .contains(entry.environmentName),
-                  ),
-                )
-                .toList();
-
-            var featuresList =
-                FeatureStatusFeatures(snapshot.data!.applicationFeatureValues);
-            _featuresDataSource = _dataSource(featuresList);
-            _maxFeatures = snapshot.data!.applicationFeatureValues.maxFeatures;
-
-            return Card(
-              elevation: 1,
-              color: Theme.of(context).colorScheme.surface,
-              child: Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.start,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 16.0,
-                      runSpacing: 16.0,
-                      children: [
-                        Container(
-                          constraints: const BoxConstraints(
-                              maxWidth: 400, maxHeight: 45),
-                          child: FHMultiSelect(
-                              hint: Text(AppLocalizations.of(context)!.selectEnvironmentsToDisplay,
-                                  style:
-                                      Theme.of(context).textTheme.bodyMedium),
-                              onChanged: (List<String> selectedValues) {
-                                setState(() {
-                                  _selectedEnvironmentList = selectedValues;
-                                });
-                                widget.bloc
-                                    .updateShownEnvironments(selectedValues);
-                              },
-                              icon: const Icon(
-                                Icons.visibility_sharp,
-                                size: 18,
-                              ),
-                              availableValues: snapshot
-                                  .data!.availableEnvironments
-                                  .map((e) => e.name)
-                                  .toList(),
-                              selectedValues: _selectedEnvironmentList
-                              // whenEmpty: 'Select Something',
-                              ),
-                        ),
-                        Container(
-                          constraints: const BoxConstraints(
-                            maxWidth: 300,
-                            maxHeight: 45,
-                            minWidth: 30,
-                          ),
-                          child: FHMultiSelect(
-                            icon: const Icon(
-                              Icons.filter_alt,
-                              size: 18,
-                            ),
-                            hint: Text(AppLocalizations.of(context)!.filterByFeatureType,
-                                style: Theme.of(context).textTheme.bodyMedium),
-                            onChanged: (List<String> selection) {
-                              setState(() {
-                                widget.bloc.filterByFeatureTypes(selection
-                                    .map((e) => convertToFeatureValueType(e))
-                                    .toList());
-                              });
-                            },
-                            availableValues: FeatureValueType.values
-                                .map((e) => e.name!)
-                                .toList(),
-                            selectedValues: widget.bloc.selectedFeatureTypesByUser
-                                .map((e) => e.name!)
-                                .toList(),
-                            // whenEmpty: 'Select Something',
-                          ),
-                        ),
-                        StreamBuilder<SearchFeatureFilterResult?>(
-                          stream: _filterBloc.filterResultStream,
-                          builder: (context, filterSnapshot) {
-                            if (!filterSnapshot.hasData) {
-                              return const SizedBox.shrink();
-                            }
-                            final filters = filterSnapshot.data!.filters;
-                            return Container(
-                              constraints: const BoxConstraints(
-                                maxWidth: 300,
-                                maxHeight: 45,
-                                minWidth: 30,
-                              ),
-                              child: FHMultiSelect<SearchFeatureFilterItem>(
-                                icon: const Icon(
-                                  Icons.filter_list,
-                                  size: 18,
-                                ),
-                                selectedDisplay: Text("${l10n.filterByFeatureFilters} - ${filters.where((f) => widget.bloc.selectedFeatureFilterIdsByUser.contains(f.id)).map((f) => f.name).join(", ")}"),
-                                hint: Text(
-                                  l10n.filterByFeatureFilters,
-                                  style: Theme.of(context).textTheme.bodyMedium,
-                                ),
-                                availableValues: filters,
-                                selectedValues: filters
-                                    .where((f) => widget.bloc.selectedFeatureFilterIdsByUser.contains(f.id))
-                                    .toList(),
-                                itemLabel: (f) => f.name,
-                                onChanged: (selection) {
-                                  setState(() {
-                                    widget.bloc.filterByFeatureFilters(
-                                        selection.map((f) => f.id).toList());
-                                  });
-                                },
-                              ),
-                            );
-                          },
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              constraints: const BoxConstraints(
-                                  maxWidth: 300, minWidth: 150),
-                              child: TextField(
-                                minLines: 1,
-                                maxLines: 1,
-                                controller: _searchTermController,
-                                decoration: InputDecoration(
-                                  isDense: true,
-                                  hintText: AppLocalizations.of(context)!.searchFeatures,
-                                  hintStyle: Theme.of(context).textTheme.bodyMedium,
-                                    suffixIcon: _searchTermController.text.isEmpty
-                                        ? const Icon(Icons.search, size: 18) // show search if empty
-                                        : IconButton(
-                                            tooltip: AppLocalizations.of(context)!.clearSearch,
-                                      icon: Icon(Icons.clear),
-                                      onPressed: () {
-                                        _searchTermController.clear();
-                                        _searchDebouncer.cancel();
-                                        _bounceSearchTerm();
-                                      },
-                                    ),
-                                  border: const OutlineInputBorder(),
-                                ),
-                                onChanged: (val) {
-                                  _searchDebouncer.run(_bounceSearchTerm);
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 8.0),
-                            InkWell(
-                              onTap: () => _setIncludeArchived(
-                                  !widget.bloc.includeArchived),
-                              borderRadius: BorderRadius.circular(4.0),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Checkbox(
-                                    value: widget.bloc.includeArchived,
-                                    visualDensity: VisualDensity.compact,
-                                    materialTapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                    onChanged: (selected) =>
-                                        _setIncludeArchived(selected ?? false),
-                                  ),
-                                  const SizedBox(width: 4.0),
-                                  Text(l10n.showArchivedFeatures,
-                                      style:
-                                          Theme.of(context).textTheme.bodyMedium),
-                                  const SizedBox(width: 8.0),
-                                ],
-                              ),
-                            ),
-                            _refreshButton(l10n),
-                          ],
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 24.0),
-                    if (featuresList.applicationFeatureValues.features.isEmpty)
-                      Text(AppLocalizations.of(context)!.noFeaturesToDisplay),
-                    if (featuresList
-                        .applicationFeatureValues.features.isNotEmpty)
-                      SizedBox(
-                        height: tableHeight,
-                        child: SfDataGridTheme(
-                          data: SfDataGridThemeData(
-                            selectionColor: Colors.blue.withValues(alpha: 0.3),
-                            headerColor:
-                                Theme.of(context).colorScheme.primaryContainer,
-                          ),
-                          child: SfDataGrid(
-                            source: _featuresDataSource,
-                            gridLinesVisibility: GridLinesVisibility.both,
-                            headerGridLinesVisibility: GridLinesVisibility.both,
-                            isScrollbarAlwaysShown: true,
-                            rowsPerPage: widget.bloc.currentRowsPerPage,
-                            defaultColumnWidth: featureValueCellWidth,
-                            columnSizer: _customColumnSizer,
-                            frozenColumnsCount: 1,
-                            horizontalScrollPhysics:
-                                const ClampingScrollPhysics(),
-                            verticalScrollPhysics:
-                                const ClampingScrollPhysics(),
-                            onQueryRowHeight: (details) {
-                              return details
-                                  .getIntrinsicRowHeight(details.rowIndex);
-                            },
-                            columns: <GridColumn>[
-                              GridColumn(
-                                // minimumWidth: featureNameCellWidth,
-                                // maximumWidth: featureNameCellWidth,
-                                columnName: 'features name',
-                                label: Container(
-                                    padding: const EdgeInsets.all(16.0),
-                                    alignment: Alignment.center,
-                                    child: Text(AppLocalizations.of(context)!.featuresColumnHeader,
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.bold))),
-                              ),
-                              ...gridColumnsList,
-                            ],
-                          ),
-                        ),
-                      ),
-                    if (_maxFeatures > 0) // only display paginator if needed
-                      SfDataPager(
-                        key: ValueKey(_pagerCreated),
-                        delegate: _featuresDataSource,
-                        pageCount:
-                            (_maxFeatures / widget.bloc.currentRowsPerPage)
-                                .ceil()
-                                .ceilToDouble(),
-                        // counted from 1, unlike every other page here, and 0 when there is none to go to
-                        initialPageIndex: _pagerPage == 0 ? 0 : _pagerPage + 1,
-                        direction: Axis.horizontal,
-                        onRowsPerPageChanged: (rpp) =>
-                            widget.bloc.showRowsPerPage(rpp!),
-                        availableRowsPerPage: const [5, 10, 15, 20],
-                      )
-                  ],
-                ),
-              ),
-            );
-          } else {
-            return const Center(
-              child: CircularProgressIndicator(
-                strokeWidth: 3,
-              ),
-            );
-          }
-        });
-  }
-
-  void _setIncludeArchived(bool selected) {
-    setState(() {
-      widget.bloc.showArchived(selected);
-    });
-  }
-
-  Widget _refreshButton(AppLocalizations l10n) => FHTestId('features-refresh',
-      child: StreamBuilder<bool>(
-          stream: widget.bloc.refreshingStream,
-          initialData: widget.bloc.refreshing,
-          builder: (context, snapshot) {
-            final refreshing = snapshot.data == true;
-            return IconButton(
-              tooltip: l10n.refresh,
-              onPressed: refreshing ? null : widget.bloc.refresh,
-              icon: refreshing
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.refresh, size: 18),
-            );
-          }));
-
-  void _bounceSearchTerm() {
-    setState(() {
-      widget.bloc.searchFor(_searchTermController.text);
+    _featuresSubscription = _bloc.appFeatureValuesStream.listen(_show);
+    prefs.getBool(_densityKey).then((comfortable) {
+      if (mounted && comfortable == true) setState(() => _comfortable = true);
     });
   }
 
@@ -398,18 +73,570 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
     _searchTermController.dispose();
     super.dispose();
   }
+
+  void _show(CollectedFeatureTableData? table) => setState(() {
+    _table = table;
+    _askedPage = null;
+    if (table == null) return;
+    _values = {
+      for (final environment in table.applicationFeatureValues.environments)
+        environment.environmentId: {
+          for (final value in environment.features) value.key: value,
+        },
+    };
+    _selectedEnvironmentList = _bloc.selectedEnvironmentNamesByUser;
+    // it may have been searched for by the address, or cleared
+    if (!_typing && _searchTermController.text != _bloc.searchFieldTerm) {
+      _searchTermController.text = _bloc.searchFieldTerm;
+    }
+  });
+
+  Future<void> _showPage(int page) async {
+    setState(() => _askedPage = page);
+    await _bloc.showPage(page);
+    // if it failed to load, the pager goes back to the page still shown
+    if (mounted && _askedPage == page) setState(() => _askedPage = null);
+  }
+
+  void _search() {
+    _searchDebouncer.cancel();
+    _typing = false;
+    setState(() {
+      _bloc.searchFor(_searchTermController.text);
+    });
+  }
+
+  void _setIncludeArchived(bool selected) => setState(() {
+    _bloc.showArchived(selected);
+  });
+
+  void _clearFilters() {
+    _searchDebouncer.cancel();
+    _typing = false;
+    _searchTermController.clear();
+    setState(() {
+      // all the chips: showing archived features has its own checkbox
+      _bloc.showView(
+        FeaturesTableView(
+          includeArchived: _bloc.includeArchived,
+          descending: _bloc.sortDescending,
+        ),
+      );
+    });
+  }
+
+  void _setComfortable(bool comfortable) {
+    setState(() => _comfortable = comfortable);
+    prefs.saveBool(_densityKey, comfortable);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final table = _table;
+
+    if (table == null) return const FHLoadingIndicator();
+
+    if (table.availableEnvironments.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[const NoEnvironmentMessage(), _refreshButton(l10n)],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _panel(
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: _filters(l10n, table),
+          ),
+        ),
+        const SizedBox(height: 16),
+        _panel(
+          table.applicationFeatureValues.features.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(l10n.noFeaturesToDisplay),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [_grid(l10n, table), _footer(l10n, table)],
+                ),
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+
+  Widget _panel(Widget child) {
+    final palette = FeaturesPalette.of(context);
+    return Material(
+      color: palette.card,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: palette.border),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    );
+  }
+
+  Widget _filters(AppLocalizations l10n, CollectedFeatureTableData table) {
+    final hintStyle = Theme.of(context).textTheme.bodyMedium;
+    return StreamBuilder<SearchFeatureFilterResult?>(
+      stream: _filterBloc.filterResultStream,
+      builder: (context, filterSnapshot) {
+        final filters = filterSnapshot.data?.filters;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 12.0,
+              runSpacing: 12.0,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _searchField(l10n),
+                _picker(
+                  300,
+                  FHMultiSelect(
+                    hint: Text(
+                      l10n.selectEnvironmentsToDisplay,
+                      overflow: TextOverflow.ellipsis,
+                      style: hintStyle,
+                    ),
+                    onChanged: (List<String> selectedValues) {
+                      setState(() {
+                        _selectedEnvironmentList = selectedValues;
+                      });
+                      _bloc.updateShownEnvironments(selectedValues);
+                    },
+                    icon: const Icon(Icons.visibility_outlined, size: 18),
+                    availableValues: table.availableEnvironments
+                        .map((e) => e.name)
+                        .toList(),
+                    selectedValues: _selectedEnvironmentList,
+                  ),
+                ),
+                _picker(
+                  250,
+                  FHMultiSelect(
+                    icon: const Icon(Icons.filter_alt_outlined, size: 18),
+                    hint: Text(
+                      l10n.filterByFeatureType,
+                      overflow: TextOverflow.ellipsis,
+                      style: hintStyle,
+                    ),
+                    onChanged: (List<String> selection) => setState(() {
+                      _bloc.filterByFeatureTypes(
+                        selection.map(convertToFeatureValueType).toList(),
+                      );
+                    }),
+                    availableValues: FeatureValueType.values
+                        .map((e) => e.name!)
+                        .toList(),
+                    selectedValues: _bloc.selectedFeatureTypesByUser
+                        .map((e) => e.name!)
+                        .toList(),
+                  ),
+                ),
+                if (filters != null)
+                  _picker(
+                    250,
+                    FHMultiSelect<SearchFeatureFilterItem>(
+                      icon: const Icon(Icons.filter_list, size: 18),
+                      selectedDisplay: Text(
+                        '${l10n.filterByFeatureFilters} (${_bloc.selectedFeatureFilterIdsByUser.length})',
+                        overflow: TextOverflow.ellipsis,
+                        style: hintStyle,
+                      ),
+                      hint: Text(
+                        l10n.filterByFeatureFilters,
+                        overflow: TextOverflow.ellipsis,
+                        style: hintStyle,
+                      ),
+                      availableValues: filters,
+                      selectedValues: filters
+                          .where(
+                            (f) => _bloc.selectedFeatureFilterIdsByUser
+                                .contains(f.id),
+                          )
+                          .toList(),
+                      itemLabel: (f) => f.name,
+                      onChanged: (selection) => setState(() {
+                        _bloc.filterByFeatureFilters(
+                          selection.map((f) => f.id).toList(),
+                        );
+                      }),
+                    ),
+                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    InkWell(
+                      onTap: () => _setIncludeArchived(!_bloc.includeArchived),
+                      borderRadius: BorderRadius.circular(4.0),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Checkbox(
+                            value: _bloc.includeArchived,
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                            onChanged: (selected) =>
+                                _setIncludeArchived(selected ?? false),
+                          ),
+                          const SizedBox(width: 4.0),
+                          Text(l10n.showArchivedFeatures, style: hintStyle),
+                          const SizedBox(width: 8.0),
+                        ],
+                      ),
+                    ),
+                    _refreshButton(l10n),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _summary(l10n, table, filters ?? []),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _picker(double maxWidth, Widget child) => Container(
+    constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: 45),
+    child: child,
+  );
+
+  Widget _searchField(AppLocalizations l10n) => Container(
+    constraints: const BoxConstraints(maxWidth: 300, minWidth: 150),
+    child: TextField(
+      controller: _searchTermController,
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: l10n.searchFeatures,
+        hintStyle: Theme.of(context).textTheme.bodyMedium,
+        suffixIcon: ListenableBuilder(
+          listenable: _searchTermController,
+          builder: (context, _) => _searchTermController.text.isEmpty
+              ? const Icon(Icons.search, size: 18)
+              : IconButton(
+                  tooltip: l10n.clearSearch,
+                  icon: const Icon(Icons.clear, size: 18),
+                  onPressed: () {
+                    _searchTermController.clear();
+                    _search();
+                  },
+                ),
+        ),
+        border: const OutlineInputBorder(),
+      ),
+      onChanged: (_) {
+        _typing = true;
+        _searchDebouncer.run(_search);
+      },
+    ),
+  );
+
+  /// what the table is narrowed to, each of which can be taken away, and which features are showing
+  Widget _summary(
+    AppLocalizations l10n,
+    CollectedFeatureTableData table,
+    List<SearchFeatureFilterItem> filters,
+  ) {
+    final palette = FeaturesPalette.of(context);
+    final view = _bloc.view;
+    final total = table.applicationFeatureValues.maxFeatures;
+    final first = table.page * table.rowsPerPage + 1;
+    final chips = <(String, VoidCallback)>[
+      if (view.search.isNotEmpty)
+        (
+          l10n.filterChipSearch(view.search),
+          () {
+            _searchTermController.clear();
+            _search();
+          },
+        ),
+      for (final type in view.types)
+        (
+          l10n.filterChipType(type.name!),
+          () => setState(() {
+            _bloc.filterByFeatureTypes(
+              view.types.where((t) => t != type).toList(),
+            );
+          }),
+        ),
+      for (final id in view.featureFilterIds)
+        (
+          // one that is gone still has to be taken away
+          l10n.filterChipFilter(
+            filters.firstWhereOrNull((f) => f.id == id)?.name ?? '?',
+          ),
+          () => setState(() {
+            _bloc.filterByFeatureFilters(
+              view.featureFilterIds.where((f) => f != id).toList(),
+            );
+          }),
+        ),
+    ];
+
+    return Wrap(
+      spacing: 12,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (final (label, remove) in chips)
+          InputChip(
+            label: Text(label, style: TextStyle(color: palette.valueText)),
+            backgroundColor: palette.valueBack,
+            side: BorderSide.none,
+            shape: const StadiumBorder(),
+            visualDensity: VisualDensity.compact,
+            deleteIcon: Icon(Icons.close, size: 16, color: palette.valueText),
+            deleteButtonTooltipMessage: l10n.removeFilterNamed(label),
+            onDeleted: remove,
+          ),
+        if (chips.isNotEmpty)
+          TextButton(
+            onPressed: _clearFilters,
+            child: Text(l10n.clearAllFilters),
+          ),
+        if (total > 0)
+          Text(
+            l10n.showingFeatures(
+              first,
+              min(first + table.rowsPerPage - 1, total),
+              total,
+            ),
+            style: TextStyle(fontSize: 13, color: palette.muted),
+          ),
+        Semantics(
+          container: true,
+          explicitChildNodes: true,
+          label: l10n.densityLabel,
+          child: SegmentedButton<bool>(
+            segments: [
+              ButtonSegment(value: false, label: Text(l10n.densityCompact)),
+              ButtonSegment(value: true, label: Text(l10n.densityComfortable)),
+            ],
+            selected: {_comfortable},
+            showSelectedIcon: false,
+            style: SegmentedButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              textStyle: const TextStyle(fontSize: 13),
+              side: BorderSide(color: palette.border),
+              foregroundColor: palette.muted,
+              selectedForegroundColor: palette.valueText,
+              selectedBackgroundColor: palette.valueBack,
+            ),
+            onSelectionChanged: (selection) =>
+                _setComfortable(selection.single),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _grid(AppLocalizations l10n, CollectedFeatureTableData table) {
+    final palette = FeaturesPalette.of(context);
+    final features = table.applicationFeatureValues.features;
+    final environments = table.applicationFeatureValues.environments
+        .where((e) => _selectedEnvironmentList.contains(e.environmentName))
+        .toList();
+    final production = table.availableEnvironments
+        // ignore: deprecated_member_use
+        .where((e) => e.production == true)
+        .map((e) => e.id)
+        .toSet();
+
+    return LayoutBuilder(
+      builder: (context, constraints) => PinnedTable(
+        pinnedWidth: constraints.maxWidth < 800
+            ? featureNameCellWidth
+            : featureNameCellWideWidth,
+        columnWidth: featureValueCellWidth,
+        maxColumnWidth: featureValueCellMaxWidth,
+        maxHeight: tableHeight,
+        headerHeight: 48,
+        minRowHeight: 66,
+        borderColor: palette.border,
+        header: [
+          _headerCell(
+            l10n.featuresColumnHeader,
+            colour: palette.header,
+            trailing: IconButton(
+              tooltip: _bloc.sortDescending
+                  ? l10n.sortFeaturesAscending
+                  : l10n.sortFeaturesDescending,
+              visualDensity: VisualDensity.compact,
+              icon: Icon(
+                _bloc.sortDescending
+                    ? Icons.arrow_upward
+                    : Icons.arrow_downward,
+                size: 16,
+              ),
+              onPressed: () => setState(() {
+                _bloc.sortFeatures(descending: !_bloc.sortDescending);
+              }),
+            ),
+          ),
+          for (final environment in environments)
+            production.contains(environment.environmentId)
+                ? _headerCell(
+                    environment.environmentName,
+                    colour: palette.productionHeader,
+                    textColour: palette.productionText,
+                    trailing: ProductionBadge(l10n.productionBadge),
+                  )
+                : _headerCell(
+                    environment.environmentName,
+                    colour: palette.header,
+                  ),
+        ],
+        rows: [
+          for (final feature in features)
+            [
+              ColoredBox(
+                color: palette.card,
+                child: FeatureCellHolder(
+                  key: ValueKey(feature.id ?? feature.key),
+                  feature: feature,
+                ),
+              ),
+              for (final environment in environments)
+                ColoredBox(
+                  color: production.contains(environment.environmentId)
+                      ? palette.production
+                      : palette.card,
+                  child: ValueCellHolder(
+                    key: ValueKey(
+                      '${feature.id ?? feature.key}/${environment.environmentId}',
+                    ),
+                    feature: feature,
+                    efv: environment,
+                    fv: _values[environment.environmentId]![feature.key],
+                    afv: table.applicationFeatureValues,
+                    comfortable: _comfortable,
+                  ),
+                ),
+            ],
+        ],
+      ),
+    );
+  }
+
+  Widget _headerCell(
+    String text, {
+    required Color colour,
+    Color? textColour,
+    Widget? trailing,
+  }) => Container(
+    color: colour,
+    padding: const EdgeInsets.symmetric(horizontal: 14.0),
+    child: Row(
+      children: [
+        Flexible(
+          child: Tooltip(
+            message: text,
+            excludeFromSemantics: true,
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: textColour, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ),
+        if (trailing != null) ...[const SizedBox(width: 8), trailing],
+      ],
+    ),
+  );
+
+  Widget _footer(AppLocalizations l10n, CollectedFeatureTableData table) {
+    final palette = FeaturesPalette.of(context);
+    final style = TextStyle(fontSize: 12, color: palette.muted);
+    Widget legend(Widget mark, String text) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        mark,
+        const SizedBox(width: 6),
+        Text(text, style: style),
+      ],
+    );
+
+    return Container(
+      color: palette.header,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 24,
+        runSpacing: 10,
+        children: [
+          Wrap(
+            spacing: 14,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                l10n.strategiesLegend,
+                style: style.copyWith(fontWeight: FontWeight.w600),
+              ),
+              for (final (kind, name) in [
+                (StrategyTooltipKind.custom, l10n.strategyKindCustom),
+                (StrategyTooltipKind.group, l10n.strategyKindGroup),
+                (StrategyTooltipKind.application, l10n.strategyKindApplication),
+                (StrategyTooltipKind.portfolio, l10n.strategyKindPortfolio),
+              ])
+                legend(StrategyBadge(kind), name),
+              legend(
+                Icon(Icons.lock_outline, size: 14, color: palette.lockedText),
+                l10n.featureLocked,
+              ),
+            ],
+          ),
+          FeaturesTablePager(
+            page: _askedPage ?? table.page,
+            pageCount:
+                (table.applicationFeatureValues.maxFeatures / table.rowsPerPage)
+                    .ceil(),
+            rowsPerPage: table.rowsPerPage,
+            onPage: _showPage,
+            onRowsPerPage: _bloc.showRowsPerPage,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _refreshButton(AppLocalizations l10n) => FHTestId(
+    'features-refresh',
+    child: StreamBuilder<bool>(
+      stream: _bloc.refreshingStream,
+      initialData: _bloc.refreshing,
+      builder: (context, snapshot) {
+        final refreshing = snapshot.data == true;
+        return IconButton(
+          tooltip: l10n.refresh,
+          onPressed: refreshing ? null : _bloc.refresh,
+          icon: refreshing
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.refresh, size: 18),
+        );
+      },
+    ),
+  );
 }
 
-FeatureValueType convertToFeatureValueType(String value) {
-  switch (value) {
-    case "BOOLEAN":
-      return FeatureValueType.BOOLEAN;
-    case "STRING":
-      return FeatureValueType.STRING;
-    case "NUMBER":
-      return FeatureValueType.NUMBER;
-    case "JSON":
-      return FeatureValueType.JSON;
-  }
-  return FeatureValueType.BOOLEAN;
-}
+FeatureValueType convertToFeatureValueType(String value) => FeatureValueType
+    .values
+    .firstWhere((t) => t.name == value, orElse: () => FeatureValueType.BOOLEAN);

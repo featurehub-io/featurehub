@@ -2913,4 +2913,86 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get lockedValueBanner => '此值已锁定，解锁后才能更改。';
+
+  @override
+  String get noAccess => '无访问权限';
+
+  @override
+  String get featureRetired => '已停用';
+
+  @override
+  String get featureLocked => '已锁定';
+
+  @override
+  String strategyCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个策略',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get strategiesLegend => '策略';
+
+  @override
+  String get strategyKindCustom => '自定义';
+
+  @override
+  String get strategyKindGroup => '特性组';
+
+  @override
+  String get strategyKindApplication => '应用';
+
+  @override
+  String get strategyKindPortfolio => '产品组合';
+
+  @override
+  String showingFeatures(int from, int to, int total) {
+    return '显示第 $from–$to 个，共 $total 个特性';
+  }
+
+  @override
+  String get densityLabel => '行密度';
+
+  @override
+  String get densityCompact => '紧凑';
+
+  @override
+  String get densityComfortable => '宽松';
+
+  @override
+  String filterChipSearch(String term) {
+    return '搜索：$term';
+  }
+
+  @override
+  String filterChipType(String type) {
+    return '类型：$type';
+  }
+
+  @override
+  String filterChipFilter(String name) {
+    return '特性筛选器：$name';
+  }
+
+  @override
+  String removeFilterNamed(String name) {
+    return '移除 $name';
+  }
+
+  @override
+  String get clearAllFilters => '全部清除';
+
+  @override
+  String updatedAgo(String when) {
+    return '更新于 $when';
+  }
+
+  @override
+  String get sortFeaturesDescending => '按 Z 到 A 排序';
+
+  @override
+  String get sortFeaturesAscending => '按 A 到 Z 排序';
 }

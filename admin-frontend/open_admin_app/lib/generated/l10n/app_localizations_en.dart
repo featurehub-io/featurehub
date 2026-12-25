@@ -3050,4 +3050,87 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get lockedValueBanner =>
       'This value is locked, so it cannot be changed until someone unlocks it.';
+
+  @override
+  String get noAccess => 'No access';
+
+  @override
+  String get featureRetired => 'Retired';
+
+  @override
+  String get featureLocked => 'Locked';
+
+  @override
+  String strategyCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count strategies',
+      one: '1 strategy',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get strategiesLegend => 'Strategies';
+
+  @override
+  String get strategyKindCustom => 'Custom';
+
+  @override
+  String get strategyKindGroup => 'Feature group';
+
+  @override
+  String get strategyKindApplication => 'Application';
+
+  @override
+  String get strategyKindPortfolio => 'Portfolio';
+
+  @override
+  String showingFeatures(int from, int to, int total) {
+    return 'Showing $from–$to of $total features';
+  }
+
+  @override
+  String get densityLabel => 'Row density';
+
+  @override
+  String get densityCompact => 'Compact';
+
+  @override
+  String get densityComfortable => 'Comfortable';
+
+  @override
+  String filterChipSearch(String term) {
+    return 'Search: $term';
+  }
+
+  @override
+  String filterChipType(String type) {
+    return 'Type: $type';
+  }
+
+  @override
+  String filterChipFilter(String name) {
+    return 'Feature filter: $name';
+  }
+
+  @override
+  String removeFilterNamed(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String get clearAllFilters => 'Clear all';
+
+  @override
+  String updatedAgo(String when) {
+    return 'Updated $when';
+  }
+
+  @override
+  String get sortFeaturesDescending => 'Sort Z to A';
+
+  @override
+  String get sortFeaturesAscending => 'Sort A to Z';
 }
