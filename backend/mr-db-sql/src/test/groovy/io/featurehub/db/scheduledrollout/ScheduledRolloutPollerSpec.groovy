@@ -99,6 +99,32 @@ class ScheduledRolloutPollerSpec extends ScheduledRolloutSpecification {
       done().size() == before
   }
 
+  def "nothing is locked again in an organisation that isn't active, until it is"() {
+    given: "one that was cancelled by a server that stopped before locking what it had unlocked"
+      feature = newFeature(FeatureValueType.STRING, true)
+      def r = enabled([values([(10): "tofu", (20): "uni"]).unlock(true).relockAtEnd(true)])
+      runAt(r, 10)
+      def cancelled = stored(r)
+      cancelled.status = ScheduledRolloutStatus.CANCELLED
+      cancelled.relockBy = cancelled.enabledBy
+      cancelled.save()
+      published.clear()
+      organisations.inactive.add(org.id)
+    when:
+      maintenance.lookAfter([org.id])
+    then:
+      !fv(feature).locked
+      published.isEmpty()
+      stored(r).relockBy != null
+    when:
+      organisations.inactive.clear()
+      maintenance.lookAfter([org.id])
+    then:
+      fv(feature).locked
+      published == [fv(feature).id]
+      stored(r).relockBy == null
+  }
+
   def "each point is run in its own organisation, on whichever thread it gets"() {
     given:
       def first = enabled([values([(10): "a"])])
