@@ -7,8 +7,9 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
 class KeycloakProvider : OAuth2Provider {
+  // blank for a public client, which has no secret
   @ConfigKey("oauth2.providers.keycloak.secret")
-  override var clientSecret: String? = null
+  override var clientSecret: String? = ""
     protected set
 
   @ConfigKey("oauth2.providers.keycloak.url")
