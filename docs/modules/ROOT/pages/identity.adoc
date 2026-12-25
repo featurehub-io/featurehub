@@ -86,9 +86,10 @@ matching path next to it (for a public `/sso/callback`, `/sso/login/`), or login
 === When OAuth2 is misconfigured, or signing in fails
 
 FeatureHub checks the OAuth2 settings when it starts. If `oauth2.providers` names a provider FeatureHub doesn't have,
-if a setting a listed provider needs is missing or blank, or if `oauth2.redirectUrl`, `oauth2.adminUiUrlSuccess`,
-`oauth2.adminUiUrlFailure` or a provider's URL isn't a full `http://` or `https://` URL, it logs an error naming each
-setting and doesn't start. If `oauth2.redirectUrl` doesn't end in `/oauth/auth` it starts, with a warning, as that is
+if a setting a listed provider needs is missing or blank, if `oauth2.redirectUrl` or a provider's URL isn't a full
+`http://` or `https://` URL, or if `oauth2.adminUiUrlSuccess` or `oauth2.adminUiUrlFailure` is neither one of those nor
+a path starting with `/`, it logs an error naming each setting and doesn't start. A `secret` that isn't set for Keycloak
+or the generic provider is only warned about, as a public client has none. If `oauth2.redirectUrl` doesn't end in `/oauth/auth` it starts, with a warning, as that is
 only right behind a proxy that serves FeatureHub's callback at another path.
 
 When a sign-in fails, the person is sent to `oauth2.adminUiUrlFailure` with a `reason` added (and the provider's error
@@ -208,7 +209,7 @@ example setups).
 [source,properties]
 ----
 oauth2.providers=oauth2-keycloak
-oauth2.providers.keycloak.secret=[insert-client-secret]
+oauth2.providers.keycloak.secret=[insert-client-secret, leave out for a public client]
 oauth2.providers.keycloak.url=[the main url for your keycloak server, e.g. http://localhost:8080]
 oauth2.providers.keycloak.realm=[your realm name]
 oauth2.providers.keycloak.id=[the name of the client you created]
@@ -227,7 +228,7 @@ oauth2.providers=oauth2-generic
 oauth2.providers.generic.auth-url=[full auth url, including https]
 oauth2.providers.generic.token-url=[full token url, including https]
 oauth2.providers.generic.id=[required, client-id]
-oauth2.providers.generic.secret=[required, client-id]
+oauth2.providers.generic.secret=[client secret, leave out for a public client]
 oauth2.providers.generic.scope=[defaults to "profile email"]
 oauth2.providers.generic.name-fields=[optional, field to find inside JWT for the user's name, defaults to "name"]
 oauth2.providers.generic.email-field[optional, field to find inside JWT for user's email, defaults to "email"]

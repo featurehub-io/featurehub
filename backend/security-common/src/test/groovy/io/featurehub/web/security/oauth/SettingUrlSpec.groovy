@@ -49,4 +49,16 @@ class SettingUrlSpec extends Specification {
       "https://idp example.com/token?api_key=tofu"                 | "(not a URL)"
       null                                                         | "(not a URL)"
   }
+
+  def "a page may be a path on this server, but not anything else that isn't a full URL"() {
+    expect:
+      SettingUrl.pageProblem("oauth2.adminUiUrlFailure", url) == problem
+    where:
+      url                                | problem
+      "/oauth2-failure"                  | null
+      "https://omu.example.com/failure"  | null
+      null                               | "oauth2.adminUiUrlFailure must be set"
+      "omu.example.com/failure"          | "oauth2.adminUiUrlFailure is `omu.example.com/failure`, which must be a full http:// or https:// URL, with a host, or a path starting with /"
+      "/oauth2 failure"                  | "oauth2.adminUiUrlFailure isn't a URL: Illegal character in path at character 8"
+  }
 }

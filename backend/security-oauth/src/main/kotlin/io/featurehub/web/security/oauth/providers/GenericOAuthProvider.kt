@@ -50,8 +50,9 @@ location / {
 
 class GenericOAuthProvider : OAuth2Provider {
   private val log: Logger = LoggerFactory.getLogger(GenericOAuthProvider::class.java)
+  // blank for a public client, which has no secret
   @ConfigKey("oauth2.providers.generic.secret")
-  override var clientSecret: String? = null
+  override var clientSecret: String? = ""
     protected set
 
   @ConfigKey("oauth2.providers.generic.auth-url")
