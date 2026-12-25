@@ -16,19 +16,22 @@ import java.net.URI
 object OAuth2ConfigCheck {
   private val log = LoggerFactory.getLogger(OAuth2ConfigCheck::class.java)
 
-  /** the settings a provider needs, under its prefix, and which of them must be http or https URLs */
+  /**
+   * The settings a provider needs, under its prefix, and which of them must be http or https URLs. A provider that
+   * [allowsPublicClients] works without a secret, for a client its provider doesn't give one.
+   */
   data class ProviderSettings(val name: String, val prefix: String, val required: List<String>,
-                              val urls: List<String> = listOf())
+                              val urls: List<String> = listOf(), val allowsPublicClients: Boolean = false)
 
   val providers = listOf(
     ProviderSettings(GoogleProvider.PROVIDER_NAME, "oauth2.providers.google", listOf("id", "secret")),
     ProviderSettings(GithubProvider.PROVIDER_NAME, "oauth2.providers.github", listOf("id", "secret")),
     ProviderSettings(AzureProvider.PROVIDER_NAME, "oauth2.providers.azure", listOf("id", "secret", "tenant")),
     ProviderSettings(KeycloakProvider.PROVIDER_NAME, "oauth2.providers.keycloak",
-      listOf("id", "secret", "url", "realm"), listOf("url")),
+      listOf("id", "url", "realm"), listOf("url"), allowsPublicClients = true),
     ProviderSettings(GenericOAuthProvider.PROVIDER_NAME, "oauth2.providers.generic",
-      listOf("id", "secret", "auth-url", "token-url", "icon.url", "icon.background-color", "icon.text"),
-      listOf("auth-url", "token-url", "issuer", "metadata-url")),
+      listOf("id", "auth-url", "token-url", "icon.url", "icon.background-color", "icon.text"),
+      listOf("auth-url", "token-url", "issuer", "metadata-url"), allowsPublicClients = true),
   )
 
   /** settings a provider doesn't need when it finds its endpoints in its authorisation server's metadata */
@@ -53,8 +56,10 @@ object OAuth2ConfigCheck {
         providers.joinToString(", ") { p -> p.name })
     }
 
-    listOf(REDIRECT_URL, SUCCESS_URL, FAILURE_URL).forEach { key ->
-      SettingUrl.problem(key, value(key))?.let { problems.add(it) }
+    // the provider is given the callback URL, so it must be a full one
+    SettingUrl.problem(REDIRECT_URL, value(REDIRECT_URL))?.let { problems.add(it) }
+    listOf(SUCCESS_URL, FAILURE_URL).forEach { key ->
+      SettingUrl.pageProblem(key, value(key))?.let { problems.add(it) }
     }
 
     providers.filter { it.name in providerNames }.forEach { p ->
@@ -91,6 +96,15 @@ object OAuth2ConfigCheck {
     return problems
   }
 
+  /** what may be wrong with the settings for these providers, but works for some, each naming the setting */
+  fun warnings(providerNames: List<String>, config: (String) -> String? = { FallbackPropertyConfig.getConfig(it) }):
+    List<String> = providers.filter {
+      it.allowsPublicClients && it.name in providerNames && config("${it.prefix}.secret").isNullOrBlank()
+    }.map {
+      "${it.prefix}.secret isn't set. That's only right if the provider has this client as a public one, with no " +
+        "secret: otherwise it refuses every sign-in"
+    }
+
   /**
    * Stops the server, logging each problem, when the settings for these providers are wrong. A callback URL that
    * doesn't end in /oauth/auth is only warned about, as a proxy may serve it at another path.
@@ -103,6 +117,8 @@ object OAuth2ConfigCheck {
       throw IllegalStateException("OAuth2 is misconfigured, so FeatureHub can't start: " +
         problems.joinToString("; "))
     }
+
+    warnings(providerNames, config).forEach { log.warn("OAuth2: {}.", it) }
 
     val redirect = config(REDIRECT_URL)!!.trim().trimEnd('/')
     if (!redirect.endsWith("/oauth/auth")) {

@@ -197,4 +197,48 @@ class OAuth2ConfigCheckSpec extends Specification {
       "https://idp.kwong-pastry.example.com/?tenant=isaan" | "oauth2.providers.generic.issuer (`https://idp.kwong-pastry.example.com/`) can't have a query"
       "https://idp.kwong-pastry.example.com/#uni"          | "oauth2.providers.generic.issuer (`https://idp.kwong-pastry.example.com/`) can't have a query"
   }
+
+  def "an Admin UI URL may be a path on this server, as the browser is sent to it from here"() {
+    given:
+      config["oauth2.adminUiUrlSuccess"] = "/"
+      config["oauth2.adminUiUrlFailure"] = failure
+    expect:
+      problems(["oauth2-google"]).empty
+    where:
+      failure << ["/oauth2-failure", "/#oauth2-failure", "/featurehub/oauth2-failure?lang=th"]
+  }
+
+  def "a keycloak or generic client without a secret is a public client, which only warns"() {
+    given:
+      config.putAll([
+        "oauth2.providers.generic.id"                  : "fwend",
+        "oauth2.providers.generic.auth-url"            : "https://idp.example.com/authorize",
+        "oauth2.providers.generic.token-url"           : "https://idp.example.com/token",
+        "oauth2.providers.generic.icon.url"            : "https://kwong-pastry.example.com/icon.png",
+        "oauth2.providers.generic.icon.background-color": "0xFFF44336",
+        "oauth2.providers.generic.icon.text"           : "Kwong Pastry",
+        "oauth2.providers.keycloak.id"                 : "abu-chicken-kwong",
+        "oauth2.providers.keycloak.url"                : "https://sso.example.com",
+        "oauth2.providers.keycloak.realm"              : "omu",
+      ])
+      if (secret != null) {
+        config["oauth2.providers.generic.secret"] = secret
+        config["oauth2.providers.keycloak.secret"] = secret
+      }
+    when:
+      OAuth2ConfigCheck.INSTANCE.check(["oauth2-generic", "oauth2-keycloak"], source())
+      def warned = OAuth2ConfigCheck.INSTANCE.warnings(["oauth2-generic", "oauth2-keycloak"], source())
+    then:
+      noExceptionThrown()
+      warned.size() == 2
+      warned.any { it.startsWith("oauth2.providers.generic.secret isn't set") }
+      warned.any { it.startsWith("oauth2.providers.keycloak.secret isn't set") }
+    where:
+      secret << [null, ""]
+  }
+
+  def "a secret that is set isn't warned about"() {
+    expect:
+      OAuth2ConfigCheck.INSTANCE.warnings(["oauth2-google"], source()).empty
+  }
 }

@@ -235,11 +235,19 @@ class EnvironmentalSamlServiceProviderConfig(private val samlProvider: String, c
   private val _buttonText: String?
   private val _emailDomainMatching: List<String>
   private val _requireUser: Boolean
+  private val log: Logger = LoggerFactory.getLogger(EnvironmentalSamlServiceProviderConfig::class.java)
 
   init {
     _entityIdUri = mandatory("idp.entity-id")
     _spBaseUrl = SettingUrl.problem("saml.${samlProvider}.sp.base-url", mandatory("sp.base-url"))
-      ?.let { throw SamlMisconfigured(it) } ?: mandatory("sp.base-url").trimEnd('/')
+      ?.let { throw SamlMisconfigured(it) } ?: mandatory("sp.base-url")
+
+    if (_spBaseUrl.endsWith("/")) {
+      // not trimmed: the identity provider may know FeatureHub by these URLs, and would refuse any others
+      log.warn("SAML provider {}: saml.{}.sp.base-url ends in /, so its assertion consumer (ACS) URL and SP entity ID " +
+        "have a doubled slash (//saml/). They only work behind a proxy that makes it one. Take the / off the setting, " +
+        "and change both URLs at the identity provider to match.", samlProvider, samlProvider)
+    }
 
      _requireUser = FallbackPropertyConfig.getConfig("auth.userMustBeCreatedFirst", "false") == "true"
 
@@ -321,7 +329,8 @@ class EnvironmentalSamlServiceProviderConfig(private val samlProvider: String, c
       val problem = "SAML provider $samlProvider: fetching the identity provider's metadata from $key " +
         "`$loggedUrl` answered HTTP ${response.status}. Check the URL, or set saml.${samlProvider}.idp.metadata-file " +
         "or idp.metadata-text instead"
-      throw if (response.status >= 500) SamlMetadataUnreachable(problem) else SamlMisconfigured(problem)
+      // 408 (timed out) and 429 (asked too often) are worth trying again too
+      throw if (response.status >= 500 || response.status == 408 || response.status == 429) SamlMetadataUnreachable(problem) else SamlMisconfigured(problem)
     }
 
     return try {
@@ -375,7 +384,7 @@ open class SamlMisconfigured(message: String) : RuntimeException(message) {
     @JvmStatic
     fun checkFailurePages(config: (String) -> String? = { FallbackPropertyConfig.getConfig(it) }) {
       val problems = listOf("saml.adminUiUrlSuccess", "saml.adminUiUrlFailure").mapNotNull {
-        SettingUrl.problem(it, config(it))
+        SettingUrl.pageProblem(it, config(it))
       }
       if (problems.isNotEmpty()) {
         problems.forEach { log.error("SAML is misconfigured: {}", it) }
