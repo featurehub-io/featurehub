@@ -375,8 +375,13 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   // what JavaScript doesn't have
                   '(?i)^admin$', '(?-x)^ling$', '(?s).', '(?P<ling>orm)', '(?>a+)+$', 'a++', '(a++)+$', '^[a-z]++(-[a-z]++)*$',
                   '[b-a]', 'a{2,1}', 'ling\\',
-                  // a back reference can match nothing, so it ends nothing and what follows it can start the group
-                  '(\\1(aa*)?){2,}$', '(?<ling>\\1a+)*$', '(\\1-?(?:a{2}|.{2}a*.)){2,}$', '^(a)(?:\\1)+$', '^(?<ling>a)(\\k<ling>a*)+$',
+                  // a back reference can match nothing (inside its own group, before it, or to a group that is
+                  // optional or in another alternative), so it ends nothing and what follows it can start the group
+                  '(\\1(aa*)?){2,}$', '(?<ling>\\1a+)*$', '(\\1-?(?:a{2}|.{2}a*.)){2,}$', '^(?<ling>a)(\\k<ling>a*)+$',
+                  '^(a)?\\1{2}$', '^(?:(a)|b)\\1{2}$', '^\\1{2}(a)$', '^(a)*\\1{2}$', '^((a)|b)+\\2{2}$', '^(a|)\\1{2}$',
+                  '^(?<ling>a)?\\k<ling>{2}$', '^(a)?(b\\1{2})$',
+                  // a look-behind is matched from right to left, so its reference comes before its group
+                  '(?<=(a)\\1{2})x',
                   // a look-behind that Edge can't run, or gets wrong: an unlimited repeat with a | or another
                   // count that varies
                   '(?<=l+i+)orm', '(?<=a|bc+)x', '(?<!a|bc+)x', '(?<=@[a-z]+|#)\\.com', '(?<=z(?:a|bc+))x',
@@ -407,7 +412,10 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   '^user-{id}$', 'a{,2000}', 'a{๒๐๐๐}', '^[^]ling$', '[]', '^(?<first_name>orm)-\\k<first_name>$', '\\-ling\\_orm',
                   '^([\\]a]|b)+$', '^(\\u0061|b)+$', '^(\\bling|\\born)+$', '(?=orm)ormkorn', '(?<!ling )orm$', '(?<=l+)orm',
                   '(?<=@[a-z]+\\.)com$', '(?<=ling |orm )kwong', '(?<=l{1,4}i?)ng',
-                  '(?<=(\\w))-\\1']
+                  '(?<=(\\w))-\\1',
+                  // a back reference to a group that has always matched something by then matches that again
+                  '^(a)\\1{2}$', '^(ab)\\1{2}$', '^(a)(?:\\1)+$', '^(?<ling>orm)\\k<ling>{2}$', '^(ling)(?:-\\1){2}$', '^((a))\\2{2}$',
+                  '^(a)(b\\1{2})$', '^(a)+\\1{2}$', '^(?:(a)x|(b)y)(?:z\\1){2}$']
   }
 
   def "dates and date-times are checked too, as they match regular expressions as strings"() {

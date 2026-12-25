@@ -93,15 +93,22 @@ object RegexSafety {
 
   /**
    * a token, or a group that has been closed, with the tokens it can start with and every token in it; [product] is the
-   * most its counted repetitions multiply to, and [canBeEmpty] whether it can match nothing
+   * most its counted repetitions multiply to, [canBeEmpty] whether it can match nothing, and [captured] the capturing
+   * groups that always take part when it matches, and match something
    */
   private class Atom(
     val starts: Set<String>, val tokens: Set<String>, val group: Group?, val product: Long = 1,
-    val canBeEmpty: Boolean = false,
+    val canBeEmpty: Boolean = false, val captured: Set<Int> = setOf(),
   )
 
-  /** a back reference: it matches what its group did, which can be anything, and nothing if the group took no part */
+  /**
+   * a back reference: it matches what its group did, which can be anything, and nothing if the group took no part
+   * (it is optional, in another alternative, after the reference or around it) or matched nothing
+   */
   private val REFERENCE = Atom(setOf(ANY), setOf(ANY), null, canBeEmpty = true)
+
+  /** a back reference to a group that has always matched something by then: it matches that again, so not nothing */
+  private val FILLED_REFERENCE = Atom(setOf(ANY), setOf(ANY), null)
 
   private class CountTooLarge : RuntimeException(null, null, false, false)
 
@@ -120,7 +127,16 @@ object RegexSafety {
     val overlap = TokenOverlap(pattern)
     val groups = ArrayDeque<Group>()
     groups.addLast(Group(overlap, false))
+    var captures = 0
+    val names = mutableMapOf<String, Int>()
     var i = 0
+
+    // A look-behind is matched from right to left, so what is before a reference in it is matched after it
+    fun reference(number: Int?) {
+      groups.last().commitPending()
+      val filled = number != null && groups.none { it.lookbehind } && groups.any { it.captured(number) }
+      groups.last().atom(if (filled) FILLED_REFERENCE else REFERENCE)
+    }
 
     fun token(t: String) = groups.last().atom(Atom(setOf(t), setOf(t), null))
 
@@ -136,7 +152,11 @@ object RegexSafety {
             end = i + 1 + digits.length
           }
           val escape = pattern.substring(i, end)
-          if (isReference(escape)) groups.last().atom(REFERENCE) else if (escape !in zeroWidth) token(escape)
+          if (isReference(escape)) {
+            reference(if (escape[1] == 'k') names[escape.substring(3, escape.length - 1)] else escape.substring(1).toIntOrNull())
+          } else if (escape !in zeroWidth) {
+            token(escape)
+          }
           i = end
           continue
         }
@@ -146,7 +166,10 @@ object RegexSafety {
           i = end
         }
         '(' -> {
-          groups.addLast(Group(overlap, lookarounds.any { pattern.startsWith(it, i) }))
+          val number = if (!pattern.startsWith("(?", i) || namedGroup(pattern, i)) ++captures else null
+          if (number != null && namedGroup(pattern, i)) names[pattern.substring(i + 3, pattern.indexOf('>', i))] = number
+          groups.addLast(Group(overlap, lookarounds.any { pattern.startsWith(it, i) },
+            pattern.startsWith("(?<=", i) || pattern.startsWith("(?<!", i), number))
           i = skipGroupPrefix(pattern, i + 1)
           continue
         }
@@ -155,7 +178,8 @@ object RegexSafety {
           val group = if (groups.size > 1) groups.removeLast() else Group(overlap, false)
           group.close()
           if (group.lookaround) groups.last().zeroWidth()
-          else groups.last().atom(Atom(group.starts(), group.tokens, group, group.product, group.canBeEmpty()))
+          else groups.last().atom(
+            Atom(group.starts(), group.tokens, group, group.product, group.canBeEmpty(), group.alwaysCaptured()))
         }
         '*', '+' -> {
           if (!groups.last().quantified(Quantifier(true, pattern[i] == '*'))) return Problem.NESTED_REPETITION
@@ -246,7 +270,11 @@ object RegexSafety {
    * A group while it is read. For each alternative it keeps what it starts with, and what is repeated in it that
    * nothing has ended yet ([pending]): if that can match what the group starts with, repeating the group is ambiguous.
    */
-  private class Group(private val overlap: TokenOverlap, val lookaround: Boolean) {
+  private class Group(
+    private val overlap: TokenOverlap, val lookaround: Boolean, val lookbehind: Boolean = false,
+    /** its number, if it captures */
+    private val number: Int? = null,
+  ) {
     /** for each alternative, the tokens it can start with; null until something is seen in it */
     private val firsts = mutableListOf<Set<String>?>(null)
     /** every token in the group */
@@ -262,6 +290,29 @@ object RegexSafety {
       private set
     /** for each alternative, whether it has something it must match, so it can't match nothing */
     private val required = mutableListOf(false)
+    /** for each alternative, the capturing groups seen in it so far that always take part and match something */
+    private val capturedIn = mutableListOf(mutableSetOf<Int>())
+
+    /**
+     * whether the capturing group [number] has always matched something by this point of the current alternative. The
+     * atom still waiting for a quantifier counts: this is asked of a group with another open inside it, which nothing
+     * can quantify now, or after [commitPending]
+     */
+    fun captured(number: Int): Boolean = number in capturedIn.last() || last?.captured?.contains(number) == true
+
+    /**
+     * the capturing groups that always take part when this group matches, and match something: those every
+     * alternative has, and this one if it captures and can't match nothing
+     */
+    fun alwaysCaptured(): Set<Int> {
+      val inEvery = capturedIn.reduce { a, b -> a.intersect(b).toMutableSet() }
+      return if (number != null && !canBeEmpty()) inEvery + number else inEvery
+    }
+
+    /** the atom waiting for a quantifier is taken without one */
+    fun commitPending() {
+      commit(Quantifier.ONCE)
+    }
 
     fun atom(atom: Atom) {
       commit(Quantifier.ONCE)
@@ -278,6 +329,7 @@ object RegexSafety {
       endAlternative()
       firsts.add(null)
       required.add(false)
+      capturedIn.add(mutableSetOf())
     }
 
     /** whether an alternative can match nothing */
@@ -304,6 +356,7 @@ object RegexSafety {
       if (weight > MAX_COUNT) throw CountTooLarge()
       product = maxOf(product, weight)
       if (!quantifier.optional && !atom.canBeEmpty) required[required.size - 1] = true
+      if (!quantifier.optional) capturedIn.last().addAll(atom.captured)
 
       if (firsts.last() == null) firsts[firsts.size - 1] = if (quantifier.optional) setOf(ANY) else atom.starts
       tokens.addAll(atom.tokens)

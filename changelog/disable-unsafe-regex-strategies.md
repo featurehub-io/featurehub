@@ -13,6 +13,9 @@ feature's value editor. Fix the pattern, then turn the strategy on again through
 the Management API (`disabled: false`), as the Admin UI has no switch for it yet. A
 strategy whose saved pattern is slow can no longer be turned on, or kept on, until the pattern is changed.
 
+A repeated back reference to a group that has always matched something by then, as in `^(ab)\1{2}$`, is no longer
+refused as slow, nor turned off on upgrade.
+
 Disabled feature value and feature group strategies are now left out of what is sent to the SDKs, as disabled
 application and portfolio strategies already were. Editing a disabled feature value or feature group strategy in the
 Admin UI no longer turns it back on, and turning an application or portfolio strategy off or on now updates the

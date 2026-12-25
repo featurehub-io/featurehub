@@ -125,6 +125,9 @@ portfolio strategy, if:
 - it repeats a group whose alternatives can start with the same character, such as `(a|aa)+`, `(a|[ab])+` or
   `(.|x)*`. Only the first character is compared, so `(GET|POST)+` is refused too, although it is quick to check:
   write it as `(?:GET|POST)(?:,(?:GET|POST))*` or similar, with something between the repetitions;
+- it repeats a back reference that can match nothing: one to a group that is optional, in another alternative, or
+  not closed yet, as in `(a)?\1{2}` or `(?:(a)|b)\1{2}`. A back reference to a group that has always matched something
+  by then is fine, as in `^(ab)\1{2}$`;
 - it takes too long to check a few test strings made from its own characters.
 
 These checks are a safeguard, not a guarantee: they refuse the forms known to be slow, but a slow pattern can still
