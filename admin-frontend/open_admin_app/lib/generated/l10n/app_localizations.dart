@@ -1301,10 +1301,10 @@ abstract class AppLocalizations {
   /// **'Sign in again'**
   String get oauth2SignInAgain;
 
-  /// OAuth2 failure screen: the error code the identity provider sent
+  /// OAuth2 and SAML failure screen: the error code (the identity provider's, or FeatureHub's for a refused SAML response)
   ///
   /// In en, this message translates to:
-  /// **'The identity provider\'s error code: {code}'**
+  /// **'Error code to give your administrator: {code}'**
   String oauth2ProviderErrorCode(String code);
 
   /// Register URL screen: unexpected server error

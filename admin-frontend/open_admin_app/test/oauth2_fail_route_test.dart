@@ -43,7 +43,7 @@ void main() {
       (tester) async {
     await _show(tester, reason: 'configuration', detail: 'invalid_client');
     expect(find.textContaining("the server's log says which setting to fix"), findsOneWidget);
-    expect(find.text("The identity provider's error code: invalid_client"), findsOneWidget);
+    expect(find.text('Error code to give your administrator: invalid_client'), findsOneWidget);
     expect(find.text('Sign in again'), findsNothing);
   });
 

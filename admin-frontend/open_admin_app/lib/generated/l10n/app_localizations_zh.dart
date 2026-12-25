@@ -663,7 +663,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String oauth2ProviderErrorCode(String code) {
-    return '身份提供商的错误代码：$code';
+    return '请将此错误代码告知管理员：$code';
   }
 
   @override

@@ -217,6 +217,7 @@ vPAw98CTIIgwcWti8n9Xch0v
       1 * client.target("http://entityid") >> target
       1 * target.request() >> builder
       1 * builder.get() >> response
+      _ * response.status >> 200
       1 * response.readEntity(String) >> testMetadataText()
       with(source) {
         userMustExist

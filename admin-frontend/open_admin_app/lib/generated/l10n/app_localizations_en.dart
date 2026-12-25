@@ -695,7 +695,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String oauth2ProviderErrorCode(String code) {
-    return 'The identity provider\'s error code: $code';
+    return 'Error code to give your administrator: $code';
   }
 
   @override

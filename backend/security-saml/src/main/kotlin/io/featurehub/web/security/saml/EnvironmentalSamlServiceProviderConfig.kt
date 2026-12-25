@@ -19,13 +19,18 @@ import org.glassfish.hk2.api.Immediate
 import org.glassfish.jersey.internal.inject.AbstractBinder
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
+import jakarta.ws.rs.ProcessingException
 import java.io.File
+import java.net.URI
 import java.security.PrivateKey
 import java.security.cert.X509Certificate
 
 class SamlEnvironmentalFeature : Feature {
   override fun configure(context: FeatureContext): Boolean {
     if (!samlProvidersExist()) return false
+
+    // the providers' own settings are checked as they are loaded, when the server starts (EnvironmentSamlSources)
+    SamlMisconfigured.checkFailurePages()
 
     context.register(SamlResource::class.java)
     context.register(object: AbstractBinder() {
@@ -105,12 +110,29 @@ class EnvironmentSamlSources @Inject constructor(
       .register(CommonConfiguration::class.java)
       .register(ClientLoggingConfiguration::class.java)
 
+    val problems = mutableListOf<String>()
     idpProviders =
       FallbackPropertyConfig.getConfig("saml.idp-providers", "")
           .split(",")
           .map { it.trim() }
           .filter { it.isNotBlank() }
-          .associateWith { provider.create(it, client) }
+          .mapNotNull { name ->
+            try {
+              name to provider.create(name, client)
+            } catch (e: SamlMisconfigured) {
+              problems.add(e.message!!)
+              null
+            } catch (e: Exception) {
+              problems.add("SAML provider $name can't be loaded: ${e.message}")
+              log.error("SAML provider {} can't be loaded", name, e)
+              null
+            }
+          }.toMap()
+
+    if (problems.isNotEmpty()) {
+      problems.forEach { log.error("SAML is misconfigured: {}", it) }
+      throw IllegalStateException("SAML is misconfigured, so FeatureHub can't start: " + problems.joinToString("; "))
+    }
 
     idpProvidersAsAuthProviders = idpProviders.values.map { SamlConfigAsAuthProvider(it) }
 
@@ -159,8 +181,9 @@ class EnvironmentalSamlServiceProviderConfig(private val samlProvider: String, c
   private val _requireUser: Boolean
 
   init {
-    _entityIdUri = FallbackPropertyConfig.getMandatoryConfig("saml.${samlProvider}.idp.entity-id")
-    _spBaseUrl = FallbackPropertyConfig.getMandatoryConfig("saml.${samlProvider}.sp.base-url")
+    _entityIdUri = mandatory("idp.entity-id")
+    _spBaseUrl = SamlMisconfigured.urlProblem("saml.${samlProvider}.sp.base-url", mandatory("sp.base-url"))
+      ?.let { throw SamlMisconfigured(it) } ?: mandatory("sp.base-url").trimEnd('/')
 
      _requireUser = FallbackPropertyConfig.getConfig("auth.userMustBeCreatedFirst", "false") == "true"
 
@@ -171,35 +194,79 @@ class EnvironmentalSamlServiceProviderConfig(private val samlProvider: String, c
     _emailDomainMatching = FallbackPropertyConfig.getConfig("saml.${samlProvider}.email-domains", "")
       .split(",").map { it.trim() }.filter { it.isNotEmpty() }.map { it.lowercase() }
 
-    _signatureVerifier = SamlCertificateConverter(
-      FallbackPropertyConfig.getMandatoryConfig("saml.${samlProvider}.sp.x509-cert"),
-      FallbackPropertyConfig.getConfig("saml.${samlProvider}.sp.x509-cert-new"),
-      FallbackPropertyConfig.getMandatoryConfig("saml.${samlProvider}.sp.private-key"),
+    _signatureVerifier = SamlCertificateConverter.forProvider(samlProvider,
+      mandatory("sp.x509-cert"),
+      FallbackPropertyConfig.getConfig("saml.${samlProvider}.sp.x509-cert-new")?.takeIf { it.isNotBlank() },
+      mandatory("sp.private-key"),
       FallbackPropertyConfig.getConfig("saml.${samlProvider}.sp.private-key-alg", "RSA")
     )
 
+    _idpMetadataText = loadMetadata(client)
+
+    _saml2Settings = try {
+      FeatureHubSaml2Settings(this)
+    } catch (e: Exception) {
+      throw SamlMisconfigured("SAML provider $samlProvider: the identity provider's metadata (${metadataSource()}) " +
+        "can't be read as SAML IdP metadata: ${e.message}")
+    }
+
+    if (_saml2Settings.idpSingleSignOnServiceUrl == null) {
+      throw SamlMisconfigured("SAML provider $samlProvider: the identity provider's metadata (${metadataSource()}) " +
+        "has no single sign-on (SingleSignOnService) URL for the HTTP-Redirect binding")
+    }
+  }
+
+  private fun mandatory(setting: String): String =
+    FallbackPropertyConfig.getConfig("saml.${samlProvider}.$setting")?.trim()?.takeIf { it.isNotEmpty() }
+      ?: throw SamlMisconfigured("saml.${samlProvider}.$setting must be set, as saml.idp-providers lists $samlProvider")
+
+  private fun metadataSource(): String = when {
+    FallbackPropertyConfig.getConfig("saml.${samlProvider}.idp.metadata-file") != null ->
+      "saml.${samlProvider}.idp.metadata-file"
+    FallbackPropertyConfig.getConfig("saml.${samlProvider}.idp.metadata-text") != null ->
+      "saml.${samlProvider}.idp.metadata-text"
+    else -> "fetched from saml.${samlProvider}.idp.entity-id"
+  }
+
+  /** the IdP's metadata, from the file, the text or the entity id's URL, in that order */
+  private fun loadMetadata(client: Client): String {
     val idpMetadataPath = FallbackPropertyConfig.getConfig("saml.${samlProvider}.idp.metadata-file")
-    var metadataText: String? = null
 
     if (idpMetadataPath != null) {
-      metadataText = File(idpMetadataPath).readText()
+      return try {
+        File(idpMetadataPath).readText()
+      } catch (e: Exception) {
+        throw SamlMisconfigured("saml.${samlProvider}.idp.metadata-file is `$idpMetadataPath`, which can't be read: " +
+          "${e.javaClass.simpleName}: ${e.message}")
+      }
     }
 
-    if (metadataText == null) {
-      // they could load it using a tool into an environment variable for instance - such as Pulumi
-      metadataText = FallbackPropertyConfig.getConfig("saml.${samlProvider}.idp.metadata-text")
-    }
+    // they could load it using a tool into an environment variable for instance - such as Pulumi
+    FallbackPropertyConfig.getConfig("saml.${samlProvider}.idp.metadata-text")?.let { return it }
 
     // ok, its neither of these, so load it from the remote source
-    if (metadataText == null) {
-      // now go and get the metadata for this host
-      val response = client.target(_entityIdUri).request().get()
-      metadataText = response.readEntity(String::class.java)
+    val key = "saml.${samlProvider}.idp.entity-id"
+    SamlMisconfigured.urlProblem(key, _entityIdUri)?.let {
+      throw SamlMisconfigured("$it, to fetch the identity provider's metadata from (or set " +
+        "saml.${samlProvider}.idp.metadata-file or idp.metadata-text)")
     }
 
-    _idpMetadataText = metadataText!!
+    val response = try {
+      client.target(_entityIdUri).request().get()
+    } catch (e: ProcessingException) {
+      val root = generateSequence(e as Throwable) { it.cause }.last()
+      throw SamlMisconfigured("SAML provider $samlProvider: couldn't fetch the identity provider's metadata from $key " +
+        "`$_entityIdUri` (${root.javaClass.simpleName}: ${root.message}). Check this server can reach it, or set " +
+        "saml.${samlProvider}.idp.metadata-file or idp.metadata-text instead")
+    }
 
-    _saml2Settings = FeatureHubSaml2Settings(this)
+    if (response.status !in 200..299) {
+      throw SamlMisconfigured("SAML provider $samlProvider: fetching the identity provider's metadata from $key " +
+        "`$_entityIdUri` answered HTTP ${response.status}. Check the URL, or set saml.${samlProvider}.idp.metadata-file " +
+        "or idp.metadata-text instead")
+    }
+
+    return response.readEntity(String::class.java)
   }
 
   override val userMustExist: Boolean
@@ -233,5 +300,37 @@ class EnvironmentalSamlServiceProviderConfig(private val samlProvider: String, c
 
   override fun saml2Settings(): Saml2Settings {
     return _saml2Settings
+  }
+}
+
+/** a SAML setting that is missing or wrong, naming it, which stops the server starting */
+class SamlMisconfigured(message: String) : RuntimeException(message) {
+  companion object {
+    private val log: Logger = LoggerFactory.getLogger(SamlMisconfigured::class.java)
+
+    /** what is wrong with a setting that must be a full http or https URL, or null when nothing is */
+    @JvmStatic
+    fun urlProblem(key: String, value: String?): String? {
+      if (value.isNullOrBlank()) return "$key must be set"
+      val uri = try {
+        URI.create(value.trim())
+      } catch (e: IllegalArgumentException) {
+        return "$key is `$value`, which isn't a URL: ${e.message}"
+      }
+      if ((uri.scheme != "http" && uri.scheme != "https") || uri.host.isNullOrEmpty()) {
+        return "$key is `$value`, which must be a full http:// or https:// URL, with a host"
+      }
+      return null
+    }
+
+    /** the pages a SAML sign-in ends on, which every SAML provider set in the server's config needs */
+    @JvmStatic
+    fun checkFailurePages(config: (String) -> String? = { FallbackPropertyConfig.getConfig(it) }) {
+      val problems = listOf("saml.adminUiUrlSuccess", "saml.adminUiUrlFailure").mapNotNull { urlProblem(it, config(it)) }
+      if (problems.isNotEmpty()) {
+        problems.forEach { log.error("SAML is misconfigured: {}", it) }
+        throw IllegalStateException("SAML is misconfigured, so FeatureHub can't start: " + problems.joinToString("; "))
+      }
+    }
   }
 }

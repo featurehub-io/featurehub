@@ -4,7 +4,7 @@ import io.featurehub.web.security.oauth.SSOCompletionListener
 import io.featurehub.web.security.oauth.SsoLoginContinuation
 import io.featurehub.web.security.oauth.VerifiedSsoLogin
 import jakarta.ws.rs.core.HttpHeaders
-import jakarta.ws.rs.NotAuthorizedException
+import com.onelogin.saml2.exception.ValidationError
 import jakarta.ws.rs.core.Response
 import jakarta.ws.rs.core.UriInfo
 import spock.lang.Specification
@@ -36,11 +36,13 @@ class SamlResourceSpec extends Specification {
       successUrl, failureUrl)
   }
 
-  def "invalid parameters cause failure"() {
+  def "a response with no SAMLResponse goes to the failure page as a configuration problem"() {
     when: "i make a request with no saml payload"
-      resource.receiveSamlPayload(payload, "sample", null)
+      def response = resource.receiveSamlPayload(payload, "sample", null)
     then:
-      thrown(NotAuthorizedException)
+      1 * samlSources.getSourceFromRegistrationId("sample") >> providerConfig
+      _ * providerConfig.samlProviderName >> "sample"
+      response302(response, failureUrl + "?reason=configuration")
       0 * _
     where:
       payload  | _
@@ -49,12 +51,12 @@ class SamlResourceSpec extends Specification {
       "     "  | _
   }
 
-  def "if a request is made for a unknown provider we get unauthorized"() {
+  def "a response for an unknown provider goes to the failure page as a configuration problem"() {
     when: "i make a request for an unknown provider"
-      resource.receiveSamlPayload("blah", "sample", null)
+      def response = resource.receiveSamlPayload("blah", "sample", null)
     then:
       1 * samlSources.getSourceFromRegistrationId("sample") >> null
-      thrown(NotAuthorizedException)
+      response302(response, failureUrl + "?reason=configuration")
       0 * _
   }
 
@@ -68,9 +70,10 @@ class SamlResourceSpec extends Specification {
     when:
       def response = resource.receiveSamlPayload("blah", "sample", null)
     then:
-      1 * samlSources.getSourceFromRegistrationId("sample") >> Mock(SamlServiceProviderConfig)
+      1 * samlSources.getSourceFromRegistrationId("sample") >> providerConfig
+      _ * providerConfig.samlProviderName >> "sample"
       1 * listener.initialAppSetupComplete() >> false
-      response302(response)
+      response302(response, failureUrl + "?reason=not-set-up")
       0 * _
   }
 
@@ -80,13 +83,15 @@ class SamlResourceSpec extends Specification {
     when:
       def response = resource.receiveSamlPayload("blah", "sample", null)
     then:
-      1 * samlSources.getSourceFromRegistrationId("sample") >> Mock(SamlServiceProviderConfig)
+      1 * samlSources.getSourceFromRegistrationId("sample") >> providerConfig
+      _ * providerConfig.samlProviderName >> "sample"
+      _ * providerConfig.saml2Settings() >> null
       1 * listener.initialAppSetupComplete() >> true
       1 * payload.valid >> false
       1 * payload.inResponseTo() >> null
       1 * samlImplProvider.decodeResponse(_, "blah") >> payload
       1 * payload.validationException >> new RuntimeException("blah")
-      response302(response)
+      response302(response, failureUrl + "?reason=configuration")
       0 * _
   }
 
@@ -107,7 +112,7 @@ class SamlResourceSpec extends Specification {
       1 * payload.replayId() >> UUID.randomUUID().toString()
       1 * payload.notOnOrAfter() >> null
       1 * samlImplProvider.decodeResponse(_, "blah") >> payload
-      response302(response, resource.samlMisconfiguredUrl)
+      response302(response, failureUrl + "?reason=no-identity")
       0 * _
   }
 
@@ -203,7 +208,7 @@ class SamlResourceSpec extends Specification {
       1 * payload.replayId() >> UUID.randomUUID().toString()
       1 * payload.notOnOrAfter() >> null
       1 * samlImplProvider.decodeResponse(_, "blah") >> payload
-      response302(response, resource.samlMisconfiguredUrl)
+      response302(response, failureUrl + "?reason=no-identity")
       0 * _
   }
 
@@ -215,16 +220,16 @@ class SamlResourceSpec extends Specification {
       _ * providerConfig.samlProviderName >> "sample"
       1 * listener.initialAppSetupComplete() >> true
       1 * samlImplProvider.decodeResponse(_, "blah") >> { throw new RuntimeException("bad") }
-      response302(response)
+      response302(response, failureUrl + "?reason=error")
       0 * _
   }
 
-  def "when we request a redirect from a non existent provider, we get a non authorized request"() {
+  def "when we request a redirect from a non existent provider, it goes to the failure page as a configuration problem"() {
     when:
       def response = resource.authRedirect("blah", null, null)
     then:
       1 * samlSources.getSourceFromRegistrationId("blah") >> null
-      thrown(NotAuthorizedException)
+      response302(response, failureUrl + "?reason=configuration")
       0 * _
   }
 
@@ -251,7 +256,7 @@ class SamlResourceSpec extends Specification {
     payload.authnInstant() >> Instant.ofEpochSecond(1798000000)
     payload.isValid() >> true
     payload.isValid(_ as String) >> { String id -> validForRequest && id == inResponseTo }
-    payload.validationException >> new RuntimeException("InResponseTo doesn't match")
+    payload.validationException >> new ValidationError("InResponseTo doesn't match", ValidationError.WRONG_INRESPONSETO)
     payload.nameId >> "ling@kwong.example"
     payload.attributes >> ["urn:oid:2.16.840.1.113730.3.1.241": ["Lingling Kwong"]]
     return payload
@@ -290,7 +295,7 @@ class SamlResourceSpec extends Specification {
       def second = resource.receiveSamlPayload("payload", "sample", null)
     then:
       0 * listener.successfulCompletion(*_)
-      response302(second)
+      response302(second, failureUrl + "?reason=expired")
   }
 
   def "a response answering a request this server didn't send is refused"() {
@@ -300,7 +305,7 @@ class SamlResourceSpec extends Specification {
       def response = resource.receiveSamlPayload("payload", "sample", null)
     then:
       0 * listener.successfulCompletion(*_)
-      response302(response)
+      response302(response, failureUrl + "?reason=expired")
   }
 
   def "a response answering a request sent for another IdP, or one that has expired, is refused"() {
@@ -312,7 +317,7 @@ class SamlResourceSpec extends Specification {
       def response = resource.receiveSamlPayload("payload", "sample", null)
     then:
       0 * listener.successfulCompletion(*_)
-      response302(response)
+      response302(response, failureUrl + "?reason=expired")
     where:
       requestId << ["ONELOGIN_tofu", "ONELOGIN_uni"]
   }
@@ -325,7 +330,7 @@ class SamlResourceSpec extends Specification {
       def replay = resource.receiveSamlPayload("payload", "sample", null)
     then:
       1 * listener.successfulCompletion(*_) >> Response.ok().build()
-      response302(replay)
+      response302(replay, failureUrl + "?reason=expired")
   }
 
   def "an assertion posted again after its NotOnOrAfter, while the clock drift still lets it through, is refused"() {
@@ -339,7 +344,7 @@ class SamlResourceSpec extends Specification {
       def replay = resource.receiveSamlPayload("payload", "sample", null)
     then:
       1 * listener.successfulCompletion(*_) >> Response.ok().build()
-      response302(replay)
+      response302(replay, failureUrl + "?reason=expired")
   }
 
   def "a source found whatever the case of its name records under its own name, so a login works and a replay is refused"() {
@@ -363,7 +368,7 @@ class SamlResourceSpec extends Specification {
       def replay = resource.receiveSamlPayload("payload", "SAMPLE", null)
     then:
       1 * listener.successfulCompletion(*_) >> Response.ok().build()
-      response302(replay)
+      response302(replay, failureUrl + "?reason=expired")
   }
 
   def "a response with nothing to identify its assertion by is refused"() {
@@ -373,7 +378,7 @@ class SamlResourceSpec extends Specification {
       def response = resource.receiveSamlPayload("payload", "sample", null)
     then:
       0 * listener.successfulCompletion(*_)
-      response302(response)
+      response302(response, failureUrl + "?reason=expired")
   }
 
   def "a response that isn't valid for the request it names is refused"() {
@@ -384,7 +389,7 @@ class SamlResourceSpec extends Specification {
       def response = resource.receiveSamlPayload("payload", "sample", null)
     then:
       0 * listener.successfulCompletion(*_)
-      response302(response)
+      response302(response, failureUrl + "?reason=expired&detail=saml-15")
   }
 
   def "the request a redirect sends is then accepted as answered"() {
@@ -435,7 +440,7 @@ class SamlResourceSpec extends Specification {
       def replay = resource.receiveSamlPayload("payload", "sample", Stub(HttpHeaders))
     then:
       0 * continuation.completed(*_)
-      response302(replay)
+      response302(replay, failureUrl + "?reason=expired")
   }
 
   def "a login started for something waiting tells it the request's id first, and is refused when nothing waits"() {
@@ -451,7 +456,7 @@ class SamlResourceSpec extends Specification {
       def response = resource.authRedirect("sample", "pending-omu", headers)
     then:
       1 * continuation.starting("pending-omu", "saml:ONELOGIN_omu", headers, base) >> waits
-      response302(response, waits ? "https://idp.example/sso" : failureUrl)
+      response302(response, waits ? "https://idp.example/sso" : failureUrl + "?reason=expired")
       store.answerRequest("ONELOGIN_omu", "sample", Instant.now()) == waits
     where:
       waits << [true, false]
