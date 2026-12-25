@@ -168,4 +168,17 @@ class OAuth2ConfigCheckSpec extends Specification {
       issuer << ["idp.kwong-pastry.example.com", "https://idp.kwong-pastry.example.com/?tenant=isaan",
                  "https://idp.kwong-pastry.example.com/#uni"]
   }
+
+  def "keycloak needs its url and realm, or an issuer instead of them"() {
+    given:
+      config.putAll(["oauth2.providers.keycloak.id": "abu-chicken-kwong", "oauth2.providers.keycloak.secret": "kohn-kaen"])
+      config.putAll(extra)
+    expect:
+      problems(["oauth2-keycloak"]).collect { it.substring(0, it.indexOf(" ")) } == missing
+    where:
+      extra                                                                        | missing
+      [:]                                                                          | ["oauth2.providers.keycloak.url", "oauth2.providers.keycloak.realm"]
+      ["oauth2.providers.keycloak.issuer": "https://sso.example.com/realms/omu"]  | []
+      ["oauth2.providers.keycloak.issuer": "sso.example.com/realms/omu"]          | ["oauth2.providers.keycloak.issuer"]
+  }
 }

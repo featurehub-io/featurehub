@@ -134,7 +134,7 @@ class GenericOAuthEndpointsSpec extends Specification {
       answer                                                          | expected
       metadata(issuer: "https://other.example.com")                  | "is for issuer `https://other.example.com`, not oauth2.providers.generic.issuer"
       metadata(issuer: null)                                          | "has no issuer"
-      metadata(token_endpoint: null)                                  | "has no token_endpoint: set oauth2.providers.generic.auth-url and token-url instead"
+      metadata(token_endpoint: null)                                  | "has no token_endpoint"
       metadata(response_types_supported: ["token"])                   | "doesn't support the authorization code flow"
       metadata(grant_types_supported: ["client_credentials"])         | "doesn't allow the authorization_code grant"
       new MetadataAnswer(200, "<html>Fwend</html>")                   | "isn't JSON metadata"
@@ -181,7 +181,7 @@ class GenericOAuthEndpointsSpec extends Specification {
       refused.reason == SsoFailureReason.UNREACHABLE
       fetched == [rfc8414]
     when: "someone signs in once the retry interval has passed and the provider is back"
-      clock.now = clock.now.plus(GenericOAuthEndpoints.retryInterval)
+      clock.now = clock.now.plus(OAuthEndpoints.retryInterval)
       answers[rfc8414] = metadata()
     then:
       e.tokenEndpoint() == "https://idp.kwong-pastry.example.com/isaan/token"

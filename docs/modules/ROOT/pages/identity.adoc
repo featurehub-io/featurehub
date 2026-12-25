@@ -217,6 +217,22 @@ oauth2.providers.keycloak.id=[the name of the client you created]
 
 This will enable Keycloak to be used as your authentication provider, so users can login using that method.
 
+FeatureHub finds the realm's sign-in and token endpoints in the metadata Keycloak publishes for it. It looks for the
+realm at `<url>/realms/<realm>` (Keycloak 17 and later) and then at `<url>/auth/realms/<realm>` (earlier versions,
+and later ones set to serve under `/auth`), so `url` is Keycloak's address without `/auth` either way. The metadata is
+fetched when FeatureHub starts, as for the <<_finding_the_endpoints_from_the_providers_metadata,generic provider>>: if
+there is no such realm FeatureHub logs where it looked and doesn't start; if Keycloak can't be reached it starts
+anyway, and fetches the metadata again when someone signs in.
+
+If FeatureHub reaches Keycloak at another address than the one Keycloak calls itself (for example an internal
+hostname), FeatureHub logs a warning naming the issuer Keycloak gave and uses the endpoints it published. To have
+FeatureHub check the issuer exactly instead, set it, in place of `url` and `realm`:
+
+[source,properties]
+----
+oauth2.providers.keycloak.issuer=https://login.example.com/realms/example
+----
+
 === Generic OAuth2 Provider
 
 If you have an IdP that isn't listed above, you can still likely use it, its just a bit
@@ -274,10 +290,6 @@ fetches the metadata again when someone tries to sign in with the provider (at m
 they are sent to the sign-in failure page, which says FeatureHub couldn't reach their identity provider.
 
 The metadata is only fetched again by restarting FeatureHub, so restart it if your provider moves its endpoints.
-
-NOTE: Keycloak publishes its metadata at `https://<keycloak-host>/realms/<realm>/.well-known/openid-configuration`, so
-`oauth2.providers.generic.issuer=https://<keycloak-host>/realms/<realm>` works with versions of Keycloak whose URLs no
-longer start with `/auth`, which the Keycloak provider above expects.
 
 ==== Setting the endpoints yourself
 

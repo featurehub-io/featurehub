@@ -31,28 +31,45 @@ data class DiscoveredEndpoints(
 data class MetadataAnswer(val status: Int, val body: String?)
 
 /**
- * The generic provider's endpoints, from its settings or from its authorisation server's metadata (RFC 8414, or
- * OpenID Connect Discovery), when `oauth2.providers.generic.issuer` or `metadata-url` is set.
+ * A provider's endpoints, from its settings or from its authorisation server's metadata (RFC 8414, or OpenID Connect
+ * Discovery).
  *
  * The metadata is fetched when the server starts. Metadata that is wrong (not JSON, for another issuer, without the
  * endpoints, or without the authorization code flow) stops the server, naming what is wrong. A server that can't be
  * reached, or answers with a 5xx, doesn't: it is fetched again when someone signs in (at most every
  * [retryInterval]), and until then signing in fails as unreachable.
  */
-class GenericOAuthEndpoints(
+abstract class OAuthEndpoints(
+  /** the provider's name, such as oauth2-generic, for log messages */
+  val providerName: String,
+  /** where its settings are, such as oauth2.providers.generic */
+  val prefix: String,
   private val settings: (String) -> String?,
   private val fetch: (String) -> MetadataAnswer,
-  private val clock: Clock = Clock.systemUTC(),
+  private val clock: Clock,
 ) {
-  private val log = LoggerFactory.getLogger(GenericOAuthEndpoints::class.java)
+  private val log = LoggerFactory.getLogger(OAuthEndpoints::class.java)
 
+  /** the issuer set for it, which its metadata must name exactly */
   val issuer: String? = setting("issuer")
   val metadataUrl: String? = setting("metadata-url")
-  private val authUrl: String? = setting("auth-url")
-  private val tokenUrl: String? = setting("token-url")
+  protected open val authUrl: String? = null
+  protected open val tokenUrl: String? = null
+
+  /**
+   * The issuers to look for metadata for, in order. Their metadata must name the issuer it was fetched for, unless
+   * [strictIssuer] is false, when a different one is only warned about.
+   */
+  protected abstract fun issuers(): List<String>
+
+  protected open val strictIssuer: Boolean = true
+
+  /** what to tell someone whose provider's metadata can't be found */
+  protected abstract val notFoundHint: String
 
   /** true when the endpoints come (or are to come) from the authorisation server's metadata */
-  val discovers: Boolean = issuer != null || metadataUrl != null
+  open val discovers: Boolean
+    get() = issuer != null || metadataUrl != null
 
   @Volatile
   private var discovered: DiscoveredEndpoints? = null
@@ -99,8 +116,9 @@ class GenericOAuthEndpoints(
     try {
       val found = discover()
       discovered = found
-      log.info("OAuth2 oauth2-generic: using the authorisation server metadata from {}: authorization endpoint {}, " +
-        "token endpoint {}{}", found.source, authUrl ?: found.authorizationEndpoint, tokenUrl ?: found.tokenEndpoint,
+      log.info("OAuth2 {}: using the authorisation server metadata from {}: authorization endpoint {}, " +
+        "token endpoint {}{}", providerName, found.source, authUrl ?: found.authorizationEndpoint,
+        tokenUrl ?: found.tokenEndpoint,
         if (authUrl != null || tokenUrl != null) " (auth-url and token-url, where set, are used instead)" else "")
     } catch (e: IllegalStateException) {
       // wrong metadata stops the server when it starts; found later (it was unreachable then), it is logged instead
@@ -109,28 +127,33 @@ class GenericOAuthEndpoints(
       log.error("{}", e.message)
     } catch (e: Unreachable) {
       lastFailure = SsoFailureReason.UNREACHABLE
-      log.error("OAuth2 oauth2-generic: {}. {}", e.message,
+      log.error("OAuth2 {}: {}. {}", providerName, e.message,
         if (startup) "FeatureHub starts anyway, and fetches it again when someone signs in; until it can, signing " +
           "in with this provider fails." else "Signing in with this provider fails until it can be fetched.")
     }
   }
 
   /** where the metadata may be, in the order they are tried */
-  fun candidates(): List<String> {
-    metadataUrl?.let { return listOf(it) }
-    val i = issuer!!.trimEnd('/')
-    val uri = URI.create(i)
-    val origin = "${uri.scheme}://${uri.rawAuthority}"
-    val path = uri.rawPath ?: ""
-    // RFC 8414 puts the well-known part between the host and the issuer's path; OpenID Connect Discovery appends it
-    return listOf("$origin/.well-known/oauth-authorization-server$path", "$i/.well-known/openid-configuration")
-      .distinct()
+  fun candidates(): List<String> = locations().map { it.first }
+
+  /** each place the metadata may be, with the issuer it must name there (null: whichever it names) */
+  private fun locations(): List<Pair<String, String?>> {
+    metadataUrl?.let { return listOf(it to issuer) }
+    return issuers().flatMap { issuer ->
+      val i = issuer.trimEnd('/')
+      val uri = URI.create(i)
+      val origin = "${uri.scheme}://${uri.rawAuthority}"
+      val path = uri.rawPath ?: ""
+      // RFC 8414 puts the well-known part between the host and the issuer's path; OpenID Connect Discovery appends it
+      listOf("$origin/.well-known/oauth-authorization-server$path" to issuer,
+        "$i/.well-known/openid-configuration" to issuer)
+    }.distinctBy { it.first }
   }
 
   private fun discover(): DiscoveredEndpoints {
     val tried = mutableListOf<String>()
 
-    for (url in candidates()) {
+    for ((url, expectedIssuer) in locations()) {
       val answer = try {
         fetch(url)
       } catch (e: Exception) {
@@ -152,15 +175,13 @@ class GenericOAuthEndpoints(
         throw misconfigured("fetching the authorisation server's metadata from $url answered HTTP ${answer.status}")
       }
 
-      return parse(url, answer.body)
+      return parse(url, answer.body, expectedIssuer)
     }
 
-    throw misconfigured("there is no authorisation server metadata at ${tried.joinToString(" or ")}. Check " +
-      "oauth2.providers.generic.issuer is the provider's issuer, or set oauth2.providers.generic.metadata-url to " +
-      "where its metadata is")
+    throw misconfigured("there is no authorisation server metadata at ${tried.joinToString(" or ")}. $notFoundHint")
   }
 
-  private fun parse(url: String, body: String?): DiscoveredEndpoints {
+  private fun parse(url: String, body: String?, expectedIssuer: String?): DiscoveredEndpoints {
     val json: JsonNode = try {
       mapper.readTree(body ?: "")?.takeIf { it.isObject } ?: throw IllegalArgumentException("it isn't a JSON object")
     } catch (e: Exception) {
@@ -173,9 +194,14 @@ class GenericOAuthEndpoints(
     val foundIssuer = text("issuer") ?: throw misconfigured("the authorisation server metadata at $url has no issuer")
 
     // RFC 8414 3.3 and OpenID Connect Discovery 4.3: the metadata must be for the issuer it was asked about
-    if (issuer != null && foundIssuer.trimEnd('/') != issuer.trimEnd('/')) {
-      throw misconfigured("the authorisation server metadata at $url is for issuer `$foundIssuer`, not " +
-        "oauth2.providers.generic.issuer `$issuer`: set the issuer exactly as the provider gives it")
+    if (expectedIssuer != null && foundIssuer.trimEnd('/') != expectedIssuer.trimEnd('/')) {
+      if (strictIssuer) {
+        throw misconfigured("the authorisation server metadata at $url is for issuer `$foundIssuer`, not " +
+          "$prefix.issuer `$expectedIssuer`: set the issuer exactly as the provider gives it")
+      }
+      log.warn("OAuth2 {}: the authorisation server metadata at {} is for issuer `{}`, not `{}`: the provider is " +
+        "probably set up with another public URL than the one FeatureHub reaches it at. Set {}.issuer to `{}` to " +
+        "check it exactly", providerName, url, foundIssuer, expectedIssuer, prefix, foundIssuer)
     }
 
     val authorization = text("authorization_endpoint")
@@ -183,8 +209,7 @@ class GenericOAuthEndpoints(
     if ((authorization == null && authUrl == null) || (token == null && tokenUrl == null)) {
       throw misconfigured("the authorisation server metadata at $url has no " +
         listOfNotNull(if (authorization == null) "authorization_endpoint" else null,
-          if (token == null) "token_endpoint" else null).joinToString(" or ") +
-        ": set oauth2.providers.generic.auth-url and token-url instead")
+          if (token == null) "token_endpoint" else null).joinToString(" or "))
     }
 
     list("response_types_supported")?.let { types ->
@@ -211,11 +236,11 @@ class GenericOAuthEndpoints(
       list("scopes_supported"), url)
   }
 
-  private fun setting(name: String): String? =
-    settings("oauth2.providers.generic.$name")?.trim()?.takeIf { it.isNotEmpty() }
+  protected fun setting(name: String): String? =
+    settings("$prefix.$name")?.trim()?.takeIf { it.isNotEmpty() }
 
   private fun misconfigured(message: String) =
-    IllegalStateException("OAuth2 oauth2-generic is misconfigured: $message")
+    IllegalStateException("OAuth2 $providerName is misconfigured: $message")
 
   private class Unreachable(message: String) : RuntimeException(message)
 
@@ -225,18 +250,75 @@ class GenericOAuthEndpoints(
     /** how long after a failed fetch the metadata is fetched again */
     val retryInterval: Duration = Duration.ofSeconds(30)
 
-    /** the endpoints from the server's own settings, fetching over a client of their own with short timeouts */
+    /** a fetch over a client of its own with short timeouts */
     @JvmStatic
-    fun fromSettings(): GenericOAuthEndpoints {
+    fun httpFetch(): (String) -> MetadataAnswer {
       val client: Client = ClientBuilder.newBuilder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .build()
 
-      return GenericOAuthEndpoints({ FallbackPropertyConfig.getConfig(it) }, { url ->
+      return { url ->
         val response = client.target(url).request("application/json").get()
         MetadataAnswer(response.status, try { response.readEntity(String::class.java) } catch (e: Exception) { null })
-      })
+      }
     }
+
+    @JvmStatic
+    fun serverSettings(): (String) -> String? = { FallbackPropertyConfig.getConfig(it) }
+  }
+}
+
+/**
+ * The generic provider's endpoints: its auth-url and token-url, or what its metadata says when
+ * `oauth2.providers.generic.issuer` or `metadata-url` is set (auth-url and token-url still win when they are set).
+ */
+class GenericOAuthEndpoints @JvmOverloads constructor(
+  settings: (String) -> String?,
+  fetch: (String) -> MetadataAnswer,
+  clock: Clock = Clock.systemUTC(),
+) : OAuthEndpoints(GenericOAuthProvider.PROVIDER_NAME, "oauth2.providers.generic", settings, fetch, clock) {
+  override val authUrl: String? = setting("auth-url")
+  override val tokenUrl: String? = setting("token-url")
+
+  override fun issuers(): List<String> = listOfNotNull(issuer)
+
+  override val notFoundHint = "Check oauth2.providers.generic.issuer is the provider's issuer, or set " +
+    "oauth2.providers.generic.metadata-url to where its metadata is"
+
+  companion object {
+    /** the endpoints from the server's own settings */
+    @JvmStatic
+    fun fromSettings() = GenericOAuthEndpoints(serverSettings(), httpFetch())
+  }
+}
+
+/**
+ * Keycloak's endpoints, always from its realm's metadata: at `oauth2.providers.keycloak.issuer` when it is set,
+ * otherwise at `<url>/realms/<realm>` (Keycloak 17 and later) or, failing that, `<url>/auth/realms/<realm>` (earlier
+ * versions, and later ones serving under /auth). Only an issuer that is set must be the one the metadata names: one
+ * worked out from the url can differ when Keycloak has another public hostname, which is only warned about.
+ */
+class KeycloakOAuthEndpoints @JvmOverloads constructor(
+  settings: (String) -> String?,
+  fetch: (String) -> MetadataAnswer,
+  clock: Clock = Clock.systemUTC(),
+) : OAuthEndpoints(KeycloakProvider.PROVIDER_NAME, "oauth2.providers.keycloak", settings, fetch, clock) {
+  private val url = setting("url")?.trimEnd('/')
+  private val realm = setting("realm")
+
+  override val discovers: Boolean = true
+
+  override val strictIssuer: Boolean = issuer != null
+
+  override fun issuers(): List<String> = issuer?.let { listOf(it) } ?: listOf("$url/realms/$realm", "$url/auth/realms/$realm")
+
+  override val notFoundHint = "Check oauth2.providers.keycloak.url is Keycloak's URL and oauth2.providers.keycloak.realm " +
+    "is the realm's name (in the same case), or set oauth2.providers.keycloak.issuer to the realm's issuer"
+
+  companion object {
+    /** the endpoints from the server's own settings */
+    @JvmStatic
+    fun fromSettings() = KeycloakOAuthEndpoints(serverSettings(), httpFetch())
   }
 }

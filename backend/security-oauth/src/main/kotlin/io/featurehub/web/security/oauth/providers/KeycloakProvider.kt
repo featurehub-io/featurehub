@@ -3,19 +3,21 @@ package io.featurehub.web.security.oauth.providers
 import cd.connect.app.config.ConfigKey
 import cd.connect.app.config.DeclaredConfigResolver
 import io.featurehub.web.security.oauth.AuthClientResult
+import jakarta.inject.Inject
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
-class KeycloakProvider : OAuth2Provider {
+/**
+ * Keycloak, whose endpoints come from its realm's metadata (see [KeycloakOAuthEndpoints]), so it works whether or not
+ * Keycloak serves under /auth.
+ */
+class KeycloakProvider @Inject constructor(private val endpoints: KeycloakOAuthEndpoints) : OAuth2Provider {
+  /** the endpoints from its settings, fetching its realm's metadata itself */
+  constructor() : this(KeycloakOAuthEndpoints.fromSettings().also { it.load() })
+
   @ConfigKey("oauth2.providers.keycloak.secret")
   override var clientSecret: String? = null
     protected set
-
-  @ConfigKey("oauth2.providers.keycloak.url")
-  private var keycloakUrl: String? = null
-
-  @ConfigKey("oauth2.providers.keycloak.realm")
-  private var keycloakRealm: String? = null
 
   @ConfigKey("oauth2.providers.keycloak.id")
   override var clientId: String? = null
@@ -24,22 +26,8 @@ class KeycloakProvider : OAuth2Provider {
   @ConfigKey("oauth2.redirectUrl")
   protected var redirectUrl: String? = null
 
-  private val actualAuthUrl: String
-  private val tokenUrl: String
-
   init {
     DeclaredConfigResolver.resolve(this)
-
-    actualAuthUrl =
-      "$keycloakUrl/auth/realms/$keycloakRealm/protocol/openid-connect/auth?client_id=" + URLEncoder.encode(
-        clientId,
-        StandardCharsets.UTF_8
-      ) +
-        "&response_type=code&scope=profile%20email&redirect_uri=" + URLEncoder.encode(
-        redirectUrl,
-        StandardCharsets.UTF_8
-      )
-    tokenUrl = "$keycloakUrl/auth/realms/$keycloakRealm/protocol/openid-connect/token"
   }
 
   override fun discoverProviderUser(authed: AuthClientResult): ProviderUser? {
@@ -53,11 +41,14 @@ class KeycloakProvider : OAuth2Provider {
   }
 
   override fun requestTokenUrl(): String {
-    return tokenUrl
+    return endpoints.tokenEndpoint()
   }
 
   override fun requestAuthorizationUrl(): String {
-    return actualAuthUrl
+    val base = endpoints.authorizationEndpoint()
+    return base + (if (base.contains("?")) "&" else "?") + "client_id=" +
+      URLEncoder.encode(clientId, StandardCharsets.UTF_8) + "&response_type=code&scope=profile%20email&redirect_uri=" +
+      URLEncoder.encode(redirectUrl, StandardCharsets.UTF_8)
   }
 
   companion object {

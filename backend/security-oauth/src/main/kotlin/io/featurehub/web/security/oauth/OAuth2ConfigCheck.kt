@@ -25,14 +25,14 @@ object OAuth2ConfigCheck {
     ProviderSettings(GithubProvider.PROVIDER_NAME, "oauth2.providers.github", listOf("id", "secret")),
     ProviderSettings(AzureProvider.PROVIDER_NAME, "oauth2.providers.azure", listOf("id", "secret", "tenant")),
     ProviderSettings(KeycloakProvider.PROVIDER_NAME, "oauth2.providers.keycloak",
-      listOf("id", "secret", "url", "realm"), listOf("url")),
+      listOf("id", "secret", "url", "realm"), listOf("url", "issuer")),
     ProviderSettings(GenericOAuthProvider.PROVIDER_NAME, "oauth2.providers.generic",
       listOf("id", "secret", "auth-url", "token-url", "icon.url", "icon.background-color", "icon.text"),
       listOf("auth-url", "token-url", "issuer", "metadata-url")),
   )
 
-  /** settings a provider doesn't need when it finds its endpoints in its authorisation server's metadata */
-  private val discoveredSettings = listOf("auth-url", "token-url")
+  /** settings a provider doesn't need when its issuer (or metadata url) says where its metadata is */
+  private val discoveredSettings = listOf("auth-url", "token-url", "url", "realm")
 
   const val REDIRECT_URL = "oauth2.redirectUrl"
   const val SUCCESS_URL = "oauth2.adminUiUrlSuccess"
