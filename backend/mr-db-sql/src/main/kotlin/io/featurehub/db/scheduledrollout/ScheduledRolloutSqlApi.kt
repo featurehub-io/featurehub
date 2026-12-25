@@ -32,6 +32,7 @@ import io.featurehub.mr.model.ScheduledRolloutImpactTarget
 import io.featurehub.mr.model.ScheduledRolloutLog
 import io.featurehub.mr.model.ScheduledRolloutLogEntry
 import io.featurehub.mr.model.ScheduledRolloutLogResult
+import io.featurehub.mr.model.ScheduledRolloutOwnerCheck
 import io.featurehub.mr.model.ScheduledRolloutPauseReason
 import io.featurehub.mr.model.ScheduledRolloutPreview
 import io.featurehub.mr.model.ScheduledRolloutPreviewRequest
@@ -198,7 +199,7 @@ class ScheduledRolloutSqlApi @Inject constructor(
     fun checkEnabler() {
       val enabler = rollout.enabledBy
       if (enabler == null) refuse(ScheduledRolloutRefusalCode.ENABLER_ARCHIVED, "Nobody has it enabled")
-      else reasons.addAll(permissions.enablerProblems(rollout, enabler, relocks()))
+      else reasons.addAll(permissions.carryOnProblems(rollout, enabler, relocks()))
     }
 
     fun checkCanRun() = reasons.addAll(configuration.problemsRunning(parts, fvs))
@@ -491,11 +492,20 @@ class ScheduledRolloutSqlApi @Inject constructor(
   }
 
   override fun transfer(id: UUID, to: UUID, by: UUID): ScheduledRollout? = change(id, by, editorsOnly = false) {
-    val applicationId = rollout.environment.parentApplication.id
-    if (rollout.owner.id != by && !permissions.isAdmin(applicationId, by)) {
+    requireOwner(rollout, by)
+    changeOwner(viewer(rollout, to), ScheduledRolloutNotices.TRANSFER)
+  }
+
+  private fun requireOwner(rollout: DbScheduledRollout, by: UUID) {
+    if (rollout.owner.id != by && !permissions.isAdmin(rollout.environment.parentApplication.id, by)) {
       throw NotAllowed("Only its owner and portfolio admins can do that")
     }
-    changeOwner(viewer(rollout, to), "TRANSFER")
+  }
+
+  override fun checkOwner(id: UUID, to: UUID, by: UUID): ScheduledRolloutOwnerCheck? {
+    val rollout = find(id, by) ?: return null
+    if (to != by) requireOwner(rollout, by)
+    return permissions.checkOwner(rollout, viewer(rollout, to))
   }
 
   private fun viewer(rollout: DbScheduledRollout, id: UUID): DbPerson = QDbPerson().id.eq(id).findOne()?.takeIf {
@@ -564,7 +574,7 @@ class ScheduledRolloutSqlApi @Inject constructor(
   }
 
   companion object {
-    private const val OWNER = "OWNER"
+    private const val OWNER = ScheduledRolloutNotices.OWNER
     private const val ENABLER = "ENABLER"
   }
 }

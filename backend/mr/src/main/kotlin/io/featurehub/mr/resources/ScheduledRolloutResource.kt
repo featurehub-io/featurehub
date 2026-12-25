@@ -14,6 +14,7 @@ import io.featurehub.mr.model.ScheduledRolloutImpactRequest
 import io.featurehub.mr.model.ScheduledRolloutList
 import io.featurehub.mr.model.ScheduledRolloutLog
 import io.featurehub.mr.model.ScheduledRolloutOwner
+import io.featurehub.mr.model.ScheduledRolloutOwnerCheck
 import io.featurehub.mr.model.ScheduledRolloutPreview
 import io.featurehub.mr.model.ScheduledRolloutPreviewRequest
 import io.featurehub.mr.model.ScheduledRolloutRefusal
@@ -123,6 +124,10 @@ class ScheduledRolloutResource @Inject constructor(
 
   override fun transferScheduledRollout(id: UUID, scheduledRolloutOwner: ScheduledRolloutOwner, securityContext: SecurityContext) =
     asked(securityContext) { by -> api.transfer(id, scheduledRolloutOwner.personId, by) }
+
+  override fun checkScheduledRolloutOwner(
+    id: UUID, scheduledRolloutOwner: ScheduledRolloutOwner, securityContext: SecurityContext
+  ): ScheduledRolloutOwnerCheck = asked(securityContext) { by -> api.checkOwner(id, scheduledRolloutOwner.personId, by) }
 
   override fun takeScheduledRolloutOwnership(id: UUID, securityContext: SecurityContext): ScheduledRollout =
     asked(securityContext) { by -> api.takeOwnership(id, by) }

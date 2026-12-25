@@ -443,6 +443,60 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
       api.takeOwnership(r.id, orm.id).owner.id == orm.id
   }
 
+  def "who is to be given it can be checked first, and nothing is changed"() {
+    given:
+      def fwend = person("Fwend", [RoleType.READ, RoleType.CHANGE_VALUE] as Set)
+      def orm = person("Ormkorn")
+      def r = enabled([values([(10): "a"])])
+    when: "the enabler can make its changes, so it carries on whoever has it"
+      def check = api.checkOwner(r.id, fwend.id, ling.id)
+    then:
+      !check.willPause
+      check.enablerProblems.isEmpty()
+      check.ownerProblems*.code == [ScheduledRolloutRefusalCode.NO_PERMISSION]
+      check.ownerProblems*.message == ["Fwend needs the UNLOCK permission in the environment"]
+      api.checkOwner(r.id, orm.id, ling.id).ownerProblems.isEmpty()
+      api.get(r.id, ling.id).owner.id == ling.id
+      notifications(r).isEmpty()
+    when:
+      setRoles(ling, [RoleType.READ, RoleType.UNLOCK] as Set)
+      check = api.checkOwner(r.id, orm.id, ling.id)
+    then:
+      check.willPause
+      check.enablerProblems*.message == ["Lingling Kwong needs the CHANGE_VALUE permission in the environment"]
+      check.ownerProblems.isEmpty()
+  }
+
+  def "a draft won't pause, but its new owner may not be able to enable it"() {
+    given:
+      def fwend = person("Fwend", [RoleType.READ] as Set)
+      def r = draft([values([(10): "a"])])
+    when:
+      def check = api.checkOwner(r.id, fwend.id, ling.id)
+    then:
+      !check.willPause
+      check.enablerProblems.isEmpty()
+      check.ownerProblems.size() == 2
+  }
+
+  def "only those who could hand it over can check someone else, but anyone who can see it can check themselves"() {
+    given:
+      def orm = person("Ormkorn")
+      def fwend = person("Fwend", [RoleType.READ] as Set)
+      def stranger = new DbPerson.Builder().email("juad-${ranName()}@mailinator.com".toLowerCase()).name("Juad").build()
+      db.save(stranger)
+      def r = draft([values([(10): "a"])])
+    expect:
+      api.checkOwner(r.id, fwend.id, fwend.id).ownerProblems.size() == 2
+      api.checkOwner(r.id, fwend.id, superuser).ownerProblems.size() == 2
+      api.checkOwner(r.id, stranger.id, stranger.id) == null
+      refusal { api.checkOwner(r.id, stranger.id, ling.id) } == ["INVALID"]
+    when:
+      api.checkOwner(r.id, fwend.id, orm.id)
+    then:
+      thrown(ScheduledRolloutApi.NotAllowed)
+  }
+
   def "the enabler can only be taken over from when they can't make its changes"() {
     given:
       def r = enabled([values([(10): "a", (20): "b"])])
