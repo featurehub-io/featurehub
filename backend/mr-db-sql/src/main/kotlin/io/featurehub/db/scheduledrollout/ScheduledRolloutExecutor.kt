@@ -146,7 +146,7 @@ class ScheduledRolloutExecutor @Inject constructor(
 
     val enabler = rollout.enabledBy
     val relocks = parts.unlocks.values.any { it.isRelockAtEnd }
-    val problems = if (enabler == null) listOf() else permissions.enablerProblems(rollout, enabler, relocks)
+    val problems = if (enabler == null) listOf() else permissions.carryOnProblems(rollout, enabler, relocks)
     if (enabler == null || problems.any { it.code == ScheduledRolloutRefusalCode.ENABLER_ARCHIVED }) {
       return stop(ScheduledRolloutResult.SKIPPED_ENABLER_ARCHIVED, problems.firstOrNull()?.message ?: "Nobody has it enabled",
         ScheduledRolloutPauseReason.ENABLER_ARCHIVED, ScheduledRolloutProblemCode.ENABLER_ARCHIVED)

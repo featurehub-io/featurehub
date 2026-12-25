@@ -7,6 +7,7 @@ import io.featurehub.mr.model.ScheduledRolloutEditors
 import io.featurehub.mr.model.ScheduledRolloutImpact
 import io.featurehub.mr.model.ScheduledRolloutImpactRequest
 import io.featurehub.mr.model.ScheduledRolloutLog
+import io.featurehub.mr.model.ScheduledRolloutOwnerCheck
 import io.featurehub.mr.model.ScheduledRolloutPositions
 import io.featurehub.mr.model.ScheduledRolloutPreview
 import io.featurehub.mr.model.ScheduledRolloutPreviewRequest
@@ -58,7 +59,10 @@ interface ScheduledRolloutApi {
   /** what a change someone is about to make would take out of live scheduled rollouts */
   fun impact(environmentId: UUID, request: ScheduledRolloutImpactRequest, by: UUID): ScheduledRolloutImpact?
 
-  /** Schedules it, in the name of [by]: they are its enabler, whose permissions are checked at every point. */
+  /**
+   * Schedules it, in the name of [by]: they are its enabler, whose permissions are checked at every point. It carries on
+   * in their name if someone else becomes its owner.
+   */
   fun enable(id: UUID, version: Long, by: UUID): ScheduledRollout?
 
   /** back to a draft, if nothing has been applied */
@@ -78,6 +82,12 @@ interface ScheduledRolloutApi {
   fun unarchive(id: UUID, by: UUID): ScheduledRollout?
 
   fun transfer(id: UUID, to: UUID, by: UUID): ScheduledRollout?
+
+  /**
+   * What [to] should know before they are made its owner: the permissions they lack, and whether it is going to pause
+   * because its enabler lacks one. Nothing is changed. Anyone who can see it can ask about themselves.
+   */
+  fun checkOwner(id: UUID, to: UUID, by: UUID): ScheduledRolloutOwnerCheck?
 
   /** takes over from an owner who has been archived */
   fun takeOwnership(id: UUID, by: UUID): ScheduledRollout?

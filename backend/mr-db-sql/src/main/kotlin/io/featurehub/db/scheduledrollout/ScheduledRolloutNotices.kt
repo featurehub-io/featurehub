@@ -10,10 +10,12 @@ import io.featurehub.db.model.query.QDbNotification
 import io.featurehub.db.model.query.QDbOrganization
 import io.featurehub.db.model.query.QDbScheduledRollout
 import io.featurehub.db.model.query.QDbScheduledRolloutEditor
+import io.featurehub.db.model.query.QDbScheduledRolloutOwnerHistory
 import io.featurehub.db.services.ScheduledRollouts
 import io.featurehub.mr.model.NotificationAudience
 import io.featurehub.mr.model.NotificationSeverity
 import io.featurehub.mr.model.PersonType
+import jakarta.inject.Inject
 import org.slf4j.LoggerFactory
 import java.time.Instant
 import java.util.UUID
@@ -25,7 +27,7 @@ import java.util.UUID
  * It is run after whatever changed the scheduled rollout has committed, so a notification that can't be written doesn't
  * undo that. The scheduled rollout says it is due until it has been, so it isn't lost if this server stops in between.
  */
-class ScheduledRolloutNotices {
+class ScheduledRolloutNotices @Inject constructor(private val permissions: ScheduledRolloutPermissions) {
   private data class Recipient(val audience: NotificationAudience, val person: DbPerson? = null, val portfolio: DbPortfolio? = null) {
     val target: String get() = "${audience.name}:${person?.id ?: portfolio?.id ?: "-"}"
   }
@@ -35,10 +37,12 @@ class ScheduledRolloutNotices {
   )
 
   fun update(rolloutId: UUID, now: Instant) {
-    val rollout = QDbScheduledRollout().id.eq(rolloutId).noticesDue.isNotNull.findOne() ?: return
+    val rollout = QDbScheduledRollout().id.eq(rolloutId).findOne()
+      // giving its owner a permission doesn't change it, so what they were told is looked at again whenever it does something
+      ?.takeIf { it.noticesDue != null || isOwnerWarned(rolloutId) } ?: return
 
     try {
-      val problems = if (rollout.archivedAt != null) listOf() else problemNotices(rollout)
+      val problems = if (rollout.archivedAt != null) listOf() else problemNotices(rollout) + listOfNotNull(ownerNotice(rollout))
       val wanted = problems.associateBy { it.key }
       val existing = QDbNotification().subjectType.eq(SUBJECT).subjectId.eq(rollout.id).findList()
 
@@ -57,6 +61,9 @@ class ScheduledRolloutNotices {
       log.error("scheduled rollout {}: unable to update its notifications, they will be tried again", rolloutId, e)
     }
   }
+
+  private fun isOwnerWarned(rolloutId: UUID): Boolean = QDbNotification().subjectType.eq(SUBJECT).subjectId.eq(rolloutId)
+    .code.eq("$PREFIX.$OWNER_PERMISSIONS").whenResolved.isNull.exists()
 
   private fun resolve(notification: DbNotification, at: Instant?) {
     QDbNotification().id.eq(notification.id).asUpdate().let { if (at == null) it.setNull("whenResolved") else it.set("whenResolved", at) }
@@ -78,6 +85,28 @@ class ScheduledRolloutNotices {
           "${problem.since.toEpochMilli()}:${recipient.target}", code, NotificationSeverity.WARNING, recipient, params)
       }
     }
+  }
+
+  /**
+   * Someone who was given it is told what they couldn't do with it, and if it is going to pause, for as long as that is
+   * so. Whoever gave it to them could see it beforehand, but they may not have been asked.
+   */
+  private fun ownerNotice(rollout: DbScheduledRollout): Notice? {
+    val owner = rollout.owner
+    if (!ScheduledRollouts.isLive(rollout) || owner.whenArchived != null || owner.personType == PersonType.SERVICEACCOUNT) return null
+    val given = QDbScheduledRolloutOwnerHistory().rollout.id.eq(rollout.id).roleType.eq(OWNER)
+      .reason.eq(TRANSFER).toPerson.id.eq(owner.id).orderBy().whenChanged.desc().setMaxRows(1).findOne() ?: return null
+
+    val check = permissions.checkOwner(rollout, owner)
+    // once it has paused, that is a problem of its own
+    val problems = check.ownerProblems + if (check.willPause) check.enablerProblems else listOf()
+    if (problems.isEmpty()) return null
+    val recipient = Recipient(NotificationAudience.PERSON, owner)
+    return Notice("$PREFIX:${rollout.id}:$OWNER_PERMISSIONS:${given.id}:${recipient.target}", "$PREFIX.$OWNER_PERMISSIONS",
+      NotificationSeverity.WARNING, recipient, params(rollout) + mapOf(
+        "willPause" to check.willPause.toString(),
+        "detail" to problems.map { it.message }.distinct().joinToString("; ").take(300)
+      ))
   }
 
   private fun eventNotices(rollout: DbScheduledRollout): List<Notice> =
@@ -142,6 +171,10 @@ class ScheduledRolloutNotices {
     private val log = LoggerFactory.getLogger(ScheduledRolloutNotices::class.java)
     const val SUBJECT = "SCHEDULED_ROLLOUT"
     private const val PREFIX = "scheduled-rollout"
+    private const val OWNER_PERMISSIONS = "owner-permissions"
+    /** what its owner history says of someone who was given it */
+    internal const val OWNER = "OWNER"
+    internal const val TRANSFER = "TRANSFER"
     private const val STARTED = "started"
     private const val COMPLETED = "completed"
     private val events = setOf("$PREFIX.$STARTED", "$PREFIX.$COMPLETED")

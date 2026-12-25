@@ -193,7 +193,7 @@ abstract class ScheduledRolloutSpecification extends Base3Spec {
     configuration = new ScheduledRolloutConfiguration(featureValues, settings)
     converter = new ScheduledRolloutConverter(convertUtils, permissions, settings, clock)
     relocker = new ScheduledRolloutRelocker(permissions, featureValues, clock)
-    notices = new ScheduledRolloutNotices()
+    notices = new ScheduledRolloutNotices(permissions)
     executor = newExecutor()
     stepBacks = new ScheduledRolloutStepBacks(permissions, featureValues, converter, clock)
     maintenance = new ScheduledRolloutMaintenance(organisations, permissions, stepBacks, relocker, notices, converter, clock, settings)

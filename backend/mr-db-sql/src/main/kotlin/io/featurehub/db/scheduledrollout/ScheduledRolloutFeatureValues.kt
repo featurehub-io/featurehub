@@ -20,8 +20,10 @@ import io.featurehub.db.services.FeatureGroupValueUpdate
 import io.featurehub.db.services.FieldChange
 import io.featurehub.db.services.RolloutFeatureValue
 import io.featurehub.db.services.ScheduledRolloutSteps
+import io.featurehub.db.services.ScheduledRollouts
 import io.featurehub.db.services.StepsApplied
 import io.featurehub.db.services.UpdateFeatureApi
+import io.featurehub.mr.model.ScheduledRolloutOwnerCheck
 import io.featurehub.mr.model.ScheduledRolloutRefusalCode
 import io.featurehub.mr.model.ScheduledRolloutRefusalReason
 import io.featurehub.mr.model.ScheduledRolloutTargetType
@@ -66,18 +68,33 @@ class ScheduledRolloutPermissions @Inject constructor(
       .appRoles(roles?.applicationRoles ?: setOf()).build()
   }
 
-  /** what stops [person] having changes made in their name: nothing if it is empty */
+  /** what stops [person] becoming its enabler: nothing if it is empty */
   fun enablerProblems(rollout: DbScheduledRollout, person: DbPerson, relocks: Boolean): List<ScheduledRolloutRefusalReason> {
-    if (!isActive(person, rollout.organizationId)) {
-      return listOf(reason(ScheduledRolloutRefusalCode.ENABLER_ARCHIVED, "${person.name ?: person.email} is no longer active"))
-    }
-
-    val problems = targetProblems(rollout, person, relocks).toMutableList()
-    if (!canEdit(rollout, person.id)) {
+    val problems = carryOnProblems(rollout, person, relocks).toMutableList()
+    if (isActive(person, rollout.organizationId) && !canEdit(rollout, person.id)) {
       problems.add(reason(ScheduledRolloutRefusalCode.NOT_ALLOWED,
         "${person.name ?: person.email} is not the owner, an editor or a portfolio admin"))
     }
     return problems
+  }
+
+  /**
+   * What stops changes being made in the name of [enabler], who has it enabled. They needn't be able to edit it any more:
+   * it carries on when they hand it over, or are no longer one of its editors.
+   */
+  fun carryOnProblems(rollout: DbScheduledRollout, enabler: DbPerson, relocks: Boolean): List<ScheduledRolloutRefusalReason> =
+    if (isActive(enabler, rollout.organizationId)) targetProblems(rollout, enabler, relocks)
+    else listOf(reason(ScheduledRolloutRefusalCode.ENABLER_ARCHIVED, "${enabler.name ?: enabler.email} is no longer active"))
+
+  /** what someone it is given to should know: what they couldn't do with it, and whether it is going to pause */
+  fun checkOwner(rollout: DbScheduledRollout, owner: DbPerson): ScheduledRolloutOwnerCheck {
+    val relocks = ScheduledRolloutParts(rollout).unlocks.values.any { it.isRelockAtEnd }
+    val enabler = rollout.enabledBy?.takeIf { ScheduledRollouts.isLive(rollout) }
+    val enablerProblems = if (enabler == null) listOf() else carryOnProblems(rollout, enabler, relocks)
+    return ScheduledRolloutOwnerCheck()
+      .willPause(rollout.status in ScheduledRollouts.started && enablerProblems.isNotEmpty())
+      .enablerProblems(enablerProblems)
+      .ownerProblems(targetProblems(rollout, owner, relocks))
   }
 
   /** what stops [person] being able to make every change it makes */

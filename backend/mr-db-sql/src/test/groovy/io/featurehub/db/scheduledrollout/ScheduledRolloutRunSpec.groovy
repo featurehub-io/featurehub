@@ -579,23 +579,111 @@ class ScheduledRolloutRunSpec extends ScheduledRolloutSpecification {
       new CreateGroup().name("admins " + ranName()).admin(true), superPerson).id
   }
 
-  /** its changes are still made in ling's name, who has to be able to edit it for that */
-  void handOver(ScheduledRollout r, DbPerson to) {
-    api.transfer(r.id, to.id, ling.id)
-    api.setEditors(r.id, [ling.id], to.id)
+  def "whoever enabled it needn't be able to edit it any more for its changes to be made in their name"() {
+    given:
+      def orm = person("Ormkorn")
+      def r
+      if (how == "handed over") {
+        r = enabled([values([(10): "tofu", (20): "uni"])])
+        api.transfer(r.id, orm.id, ling.id)
+      } else {
+        r = draft([values([(10): "tofu", (20): "uni"])], orm)
+        api.setEditors(r.id, [ling.id], orm.id)
+        api.enable(r.id, get(r).version, ling.id)
+        api.setEditors(r.id, [], orm.id)
+      }
+    when:
+      r = runAt(r, 10)
+    then:
+      !api.get(r.id, ling.id).canEdit
+      r.status == ScheduledRolloutStatus.RUNNING
+      r.problems.isEmpty()
+      fv(feature).defaultValue == "tofu"
+      fv(feature).whoUpdated.id == ling.id
+    when: "the new owner can pause it and carry on with it, still in ling's name"
+      api.pause(r.id, orm.id)
+      resume(get(r), false, orm)
+      r = runAt(r, 20)
+    then:
+      r.status == ScheduledRolloutStatus.COMPLETED
+      r.enabler.id == ling.id
+      fv(feature).defaultValue == "uni"
+      fv(feature).whoUpdated.id == ling.id
+    where:
+      how << ["handed over", "no longer an editor"]
   }
 
-  def "an owner who hands it over without staying an editor can't have changes made in their name"() {
+  def "one that was handed over still pauses if whoever enabled it loses a permission"() {
     given:
       def orm = person("Ormkorn")
       def r = enabled([values([(10): "tofu"])])
       api.transfer(r.id, orm.id, ling.id)
+      setRoles(ling, [RoleType.READ, RoleType.CHANGE_VALUE] as Set)
     when:
       r = runAt(r, 10)
     then:
       r.pauseReason == ScheduledRolloutPauseReason.NO_PERMISSION
-      r.problems[0].detail.contains("Lingling Kwong is not the owner, an editor or a portfolio admin")
+      r.problems[0].detail == "Lingling Kwong needs the UNLOCK permission in the environment"
       fv(feature).defaultValue == null
+  }
+
+  def "a new owner without the permissions it needs is told so, and until they have them or it is someone else's"() {
+    given:
+      def fwend = person("Fwend", [RoleType.READ, RoleType.CHANGE_VALUE] as Set)
+      def orm = person("Ormkorn")
+      def r = enabled([values([(10): "a", (20): "b", (30): "c"])])
+    when:
+      api.transfer(r.id, fwend.id, ling.id)
+      def notice = notifications(r).find { it.code == "scheduled-rollout.owner-permissions" }
+    then:
+      told(r) == ["owner-permissions Fwend"] as Set
+      notice.params.detail == "Fwend needs the UNLOCK permission in the environment"
+      notice.params.willPause == "false"
+    when: "it carries on"
+      r = runAt(r, 10)
+    then:
+      r.status == ScheduledRolloutStatus.RUNNING
+      told(r).contains("owner-permissions Fwend")
+    when:
+      if (how == "given it") setRoles(fwend, ALL_ROLES) else api.transfer(r.id, orm.id, fwend.id)
+      runAt(r, 20)
+    then:
+      !told(r).any { it.startsWith("owner-permissions") }
+    where:
+      how << ["given it", "someone else's"]
+  }
+
+  def "a new owner is told that it is going to pause, as whoever enabled it can't make its changes"() {
+    given:
+      def orm = person("Ormkorn")
+      def r = enabled([values([(10): "tofu"])])
+      setRoles(ling, [RoleType.READ, RoleType.CHANGE_VALUE] as Set)
+    when:
+      api.transfer(r.id, orm.id, ling.id)
+      def notice = notifications(r).find { it.code == "scheduled-rollout.owner-permissions" }
+    then:
+      notice.person.id == orm.id
+      notice.params.willPause == "true"
+      notice.params.detail == "Lingling Kwong needs the UNLOCK permission in the environment"
+    when: "once it has, that is what they are told"
+      runAt(r, 10)
+    then:
+      told(r).contains("no-permission Ormkorn")
+      !told(r).any { it.startsWith("owner-permissions") }
+  }
+
+  def "nobody is warned about a draft, or an owner who has what it needs"() {
+    given:
+      def fwend = person("Fwend", [RoleType.READ] as Set)
+      def orm = person("Ormkorn")
+      def draft = draft([values([(10): "a"])])
+      def live = enabled([values([(10): "a"])])
+    when:
+      api.transfer(draft.id, fwend.id, ling.id)
+      api.transfer(live.id, orm.id, ling.id)
+    then:
+      told(draft).isEmpty()
+      told(live).isEmpty()
   }
 
   def "an enabler who is archived pauses it, but an owner who is doesn't"() {
@@ -603,7 +691,7 @@ class ScheduledRolloutRunSpec extends ScheduledRolloutSpecification {
       def orm = person("Ormkorn")
       def r = enabled([values([(10): "tofu", (20): "uni"])])
       runAt(r, 10)
-      if (transferred) handOver(r, orm)
+      if (transferred) api.transfer(r.id, orm.id, ling.id)
     when:
       personSqlApi.delete(transferred ? orm.email : ling.email, true)
       r = get(r)
@@ -707,7 +795,7 @@ class ScheduledRolloutRunSpec extends ScheduledRolloutSpecification {
     given:
       def orm = person("Ormkorn")
       def r = enabled([values([(10): "tofu", (20): "uni"])])
-      if (transferred) handOver(r, orm)
+      if (transferred) api.transfer(r.id, orm.id, ling.id)
     when:
       runAt(r, 10)
     then:

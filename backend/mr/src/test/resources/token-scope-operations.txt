@@ -34,6 +34,7 @@ read @ReadScope ApplicationRolloutStrategyService.validate
 read @ReadScope PortfolioRolloutStrategyService.portfolioStrategyValidate
 read @ReadScope NotificationService.dismissNotification
 read @ReadScope NotificationService.markNotificationRead
+read @ReadScope ScheduledRolloutService.checkScheduledRolloutOwner
 read @ReadScope ScheduledRolloutService.previewScheduledRollout
 read @ReadScope ScheduledRolloutService.previewScheduledRolloutStepBack
 read @ReadScope ScheduledRolloutService.scheduledRolloutImpact

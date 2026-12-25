@@ -9,6 +9,8 @@ import io.featurehub.mr.model.CreateScheduledRollout
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.PersonId
 import io.featurehub.mr.model.ScheduledRollout
+import io.featurehub.mr.model.ScheduledRolloutOwner
+import io.featurehub.mr.model.ScheduledRolloutOwnerCheck
 import io.featurehub.mr.model.ScheduledRolloutRefusal
 import io.featurehub.mr.model.ScheduledRolloutRefusalCode
 import io.featurehub.mr.model.ScheduledRolloutRefusalReason
@@ -62,6 +64,17 @@ class ScheduledRolloutResourceSpec extends Specification {
     then:
       1 * api.cancel(id, ling) >> { throw new ScheduledRolloutApi.NotAllowed("only its editors can") }
       thrown(ForbiddenException)
+  }
+
+  def "a new owner is checked as the person asking"() {
+    given:
+      def orm = UUID.randomUUID()
+      def check = new ScheduledRolloutOwnerCheck().willPause(false)
+    when:
+      def answer = resource.checkScheduledRolloutOwner(id, new ScheduledRolloutOwner().personId(orm), sc)
+    then:
+      1 * api.checkOwner(id, orm, ling) >> check
+      answer.is(check)
   }
 
   def "a refusal says why, as a #status: #codes"() {
