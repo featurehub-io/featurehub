@@ -5,7 +5,6 @@ import io.ebean.annotation.TxType
 import io.featurehub.db.api.FeatureGroupApi
 import io.featurehub.db.api.FeatureMessagingOperation
 import io.featurehub.db.api.MultiFeatureValueUpdate
-import io.featurehub.db.api.RolloutStrategyUpdate
 import io.featurehub.db.api.RolloutStrategyValidator
 import io.featurehub.db.api.SingleFeatureValueUpdate
 import io.featurehub.db.api.SingleNullableFeatureValueUpdate
@@ -144,7 +143,7 @@ class FeatureGroupSqlApi @Inject constructor(
    * before vs after the group change, and publish it if it differs.
    */
   private fun publishFeatureGroupStrategyMessage(fv: DbFeatureValue, before: List<RolloutStrategy>, after: List<RolloutStrategy>) {
-    val diff = diffFeatureGroupStrategies(before, after)
+    val diff = FeatureGroupStrategies.diff(before, after)
 
     if (!diff.hasChanged) {
       return
@@ -171,32 +170,6 @@ class FeatureGroupSqlApi @Inject constructor(
         fv.feature.key, fv.feature.id, fv.feature.parentApplication.id, e
       )
     }
-  }
-
-  private fun diffFeatureGroupStrategies(
-    before: List<RolloutStrategy>,
-    after: List<RolloutStrategy>
-  ): MultiFeatureValueUpdate<RolloutStrategyUpdate, RolloutStrategy> {
-    val updates = mutableListOf<RolloutStrategyUpdate>()
-    val beforeById = before.associateBy { it.id }
-    val afterById = after.associateBy { it.id }
-
-    afterById.forEach { (id, newStrategy) ->
-      val oldStrategy = beforeById[id]
-      if (oldStrategy == null) {
-        updates.add(RolloutStrategyUpdate(type = "added", new = newStrategy))
-      } else if (!Objects.deepEquals(oldStrategy, newStrategy)) {
-        updates.add(RolloutStrategyUpdate(type = "changed", old = oldStrategy, new = newStrategy))
-      }
-    }
-
-    beforeById.forEach { (id, oldStrategy) ->
-      if (!afterById.containsKey(id)) {
-        updates.add(RolloutStrategyUpdate(type = "deleted", old = oldStrategy))
-      }
-    }
-
-    return MultiFeatureValueUpdate(updates.isNotEmpty(), updates, mutableListOf(), listOf())
   }
 
   @Transactional
