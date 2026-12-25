@@ -41,6 +41,9 @@ object OAuth2ConfigCheck {
   const val SUCCESS_URL = "oauth2.adminUiUrlSuccess"
   const val FAILURE_URL = "oauth2.adminUiUrlFailure"
 
+  /** set to true for a provider whose metadata, or the endpoints in it, may be http on another machine */
+  const val ALLOW_INSECURE_METADATA = "allow-insecure-metadata"
+
   /** where a provider's settings live (oauth2.providers.google for oauth2-google), for log messages */
   fun settingsPrefix(providerName: String?): String =
     providers.find { it.name == providerName }?.prefix ?: "oauth2.providers"
@@ -83,7 +86,18 @@ object OAuth2ConfigCheck {
         value(key)?.let { v -> SettingUrl.problem(key, v)?.let { problems.add(it) } }
       }
 
-      // an issuer is an https URL with no query or fragment (RFC 8414 2), which its metadata must name exactly
+      // the metadata says where the client secret goes and whose tokens to trust, so nobody may change it on its way
+      if (value("${p.prefix}.$ALLOW_INSECURE_METADATA") != "true") {
+        listOf("issuer", "metadata-url").filter { it in p.urls }.forEach { setting ->
+          val key = "${p.prefix}.$setting"
+          value(key)?.takeIf { SettingUrl.problem(key, it) == null && SettingUrl.insecure(it) }?.let {
+            problems.add("$key is http (`${SettingUrl.forLog(it)}`), so what it says could be changed on its way: use " +
+              "https, or set ${p.prefix}.$ALLOW_INSECURE_METADATA=true if you trust the network in between")
+          }
+        }
+      }
+
+      // an issuer is a URL with no query or fragment (RFC 8414 2), which its metadata must name exactly
       if (issuer != null) {
         val uri = try { URI.create(issuer) } catch (e: IllegalArgumentException) { null }
         if (uri != null && (uri.rawQuery != null || uri.rawFragment != null)) {

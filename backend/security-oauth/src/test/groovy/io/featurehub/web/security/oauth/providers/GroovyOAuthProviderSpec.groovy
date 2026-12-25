@@ -111,4 +111,38 @@ class GroovyOAuthProviderSpec extends Specification {
       gen.requestAuthorizationUrl().contains("&scope=profile+email&")
       !gen.isSecretInHeader()
   }
+
+  def "a public client with discovery sends no Authorization header, as it has no secret to put in it"() {
+    given:
+      genericSettings()
+      sp("oauth2.providers.generic.secret", "")
+    expect:
+      !new GenericOAuthProvider(discovered([token_endpoint_auth_methods_supported: ["none", "client_secret_basic"]])).isSecretInHeader()
+  }
+
+  def "a scope the provider doesn't list is warned about, once, even when its metadata is only fetched later"() {
+    given:
+      genericSettings()
+      def capture = new LogCapture("io.featurehub.web.security.oauth")
+      def clock = new GenericOAuthEndpointsSpec.MovingClock()
+      def down = true
+      def e = new GenericOAuthEndpoints(
+        { String k -> k == "oauth2.providers.generic.issuer" ? "https://idp.example.com" : null } as kotlin.jvm.functions.Function1,
+        { String url -> down ? new MetadataAnswer(503, "down") :
+          new MetadataAnswer(200, groovy.json.JsonOutput.toJson([issuer: "https://idp.example.com",
+            authorization_endpoint: "https://idp.example.com/authorize", token_endpoint: "https://idp.example.com/token",
+            scopes_supported: ["openid", "email"]])) } as kotlin.jvm.functions.Function1, clock)
+      e.load()
+      def gen = new GenericOAuthProvider(e)
+    when: "the provider is back when people sign in"
+      down = false
+      clock.now = clock.now.plus(GenericOAuthEndpoints.retryInterval)
+      gen.requestAuthorizationUrl()
+      gen.requestAuthorizationUrl()
+    then:
+      capture.logged("doesn't list the scopes [profile]")
+      capture.count("doesn't list the scopes") == 1
+    cleanup:
+      capture?.stop()
+  }
 }

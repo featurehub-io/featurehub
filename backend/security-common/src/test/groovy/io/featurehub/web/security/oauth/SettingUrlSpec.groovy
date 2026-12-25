@@ -61,4 +61,22 @@ class SettingUrlSpec extends Specification {
       "omu.example.com/failure"          | "oauth2.adminUiUrlFailure is `omu.example.com/failure`, which must be a full http:// or https:// URL, with a host, or a path starting with /"
       "/oauth2 failure"                  | "oauth2.adminUiUrlFailure isn't a URL: Illegal character in path at character 8"
   }
+
+  def "only plain http to another machine is insecure"() {
+    expect:
+      SettingUrl.insecure(url) == insecure
+    where:
+      url                                  | insecure
+      "https://idp.example.com/token"      | false
+      "http://idp.example.com/token"       | true
+      "HTTP://idp.example.com/token"       | true
+      "http://fh_keycloak:8080/token"      | true
+      "http://localhost:8080/token"        | false
+      "http://omu.localhost/token"         | false
+      "http://127.0.0.1:8080/token"        | false
+      "http://[::1]:8080/token"            | false
+      "http://localhost.example.com/token" | true
+      "http://127.0.0.1.example.com/token" | true
+      "http://localhost@example.com/token" | true
+  }
 }

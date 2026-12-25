@@ -11,6 +11,7 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * A generic OAuth2 provider. This lets us specify as much as possible about the provider, including the
@@ -99,6 +100,8 @@ class GenericOAuthProvider @Inject constructor(private val endpoints: GenericOAu
   @ConfigKey("oauth2.providers.generic.use-access-token")
   protected var useAccessToken: Boolean? = false
 
+  private val scopesChecked = AtomicBoolean()
+
   /** the scopes asked for */
   val scopes: String
 
@@ -109,17 +112,24 @@ class GenericOAuthProvider @Inject constructor(private val endpoints: GenericOAu
     scopes = scope?.trim()?.takeIf { it.isNotEmpty() } ?: if (endpoints.discovers) "openid profile email" else
       "profile email"
 
-    endpoints.scopesSupported()?.let { supported ->
-      val missing = scopes.split(' ').filter { it.isNotBlank() && it !in supported }
-      if (missing.isNotEmpty()) {
-        log.warn("OAuth2 oauth2-generic: the authorisation server's metadata doesn't list the scopes {} that " +
-          "FeatureHub asks for (oauth2.providers.generic.scope is `{}`): the provider may refuse them", missing, scopes)
-      }
+    checkScopes()
+  }
+
+  /** warns, once there is metadata, about scopes it doesn't list: it may only be fetched after the server started */
+  private fun checkScopes() {
+    val supported = endpoints.scopesSupported() ?: return
+    if (scopesChecked.getAndSet(true)) return
+
+    val missing = scopes.split(' ').filter { it.isNotBlank() && it !in supported }
+    if (missing.isNotEmpty()) {
+      log.warn("OAuth2 oauth2-generic: the authorisation server's metadata doesn't list the scopes {} that " +
+        "FeatureHub asks for (oauth2.providers.generic.scope is `{}`): the provider may refuse them", missing, scopes)
     }
   }
 
   private fun authorizationUrl(): String {
     val base = endpoints.authorizationEndpoint()
+    checkScopes()
     val encodedScope = URLEncoder.encode(scopes, StandardCharsets.UTF_8)
     val encodedClientId = URLEncoder.encode(clientId, StandardCharsets.UTF_8)
     val encodedUrl = URLEncoder.encode(redirectUrl, StandardCharsets.UTF_8)
@@ -195,7 +205,8 @@ class GenericOAuthProvider @Inject constructor(private val endpoints: GenericOAu
   }
 
   override fun isSecretInHeader(): Boolean {
-    return secretInHeader ?: endpoints.secretInHeader() ?: false
+    // a public client has no secret to put there
+    return secretInHeader ?: (!clientSecret.isNullOrBlank() && endpoints.secretInHeader() == true)
   }
 
   companion object {

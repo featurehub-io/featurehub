@@ -241,4 +241,24 @@ class OAuth2ConfigCheckSpec extends Specification {
     expect:
       OAuth2ConfigCheck.INSTANCE.warnings(["oauth2-google"], source()).empty
   }
+
+  def "an issuer or metadata url must be https, unless it is on this machine or http is allowed"() {
+    given:
+      genericButton()
+      config[key] = url
+      if (allowed != null) config["oauth2.providers.generic.allow-insecure-metadata"] = allowed
+    when:
+      def found = problems(["oauth2-generic"])
+    then:
+      found.size() == (ok ? 0 : 1)
+      ok || (found[0].startsWith("$key is http") && found[0].contains("allow-insecure-metadata"))
+    where:
+      key                                     | url                                | allowed | ok
+      "oauth2.providers.generic.issuer"       | "http://idp.kwong.example.com/omu" | null    | false
+      "oauth2.providers.generic.metadata-url" | "http://fh_idp:8080/meta.json"     | null    | false
+      "oauth2.providers.generic.issuer"       | "http://idp.kwong.example.com/omu" | "false" | false
+      "oauth2.providers.generic.issuer"       | "http://idp.kwong.example.com/omu" | "true"  | true
+      "oauth2.providers.generic.issuer"       | "http://localhost:8080/omu"        | null    | true
+      "oauth2.providers.generic.metadata-url" | "http://127.0.0.1:8080/meta.json"  | null    | true
+  }
 }

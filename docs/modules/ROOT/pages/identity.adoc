@@ -251,9 +251,14 @@ fragment. FeatureHub looks for the metadata where RFC 8414 puts it,
 `https://login.example.com/.well-known/oauth-authorization-server/tenant-a`, and then where OpenID Connect does,
 `https://login.example.com/tenant-a/.well-known/openid-configuration`, if the first doesn't have it (some providers, such
 as AWS Cognito, only publish the second). The metadata's `issuer` must be the same as this
-setting (a trailing `/` aside), or FeatureHub won't use it.
+setting, or FeatureHub won't use it. The specifications want them to be exactly the same; FeatureHub deliberately lets
+one have a trailing `/` the other doesn't.
 - `oauth2.providers.generic.metadata-url` - (instead of `issuer`) the full URL of the metadata document, if your
 provider publishes it somewhere else. FeatureHub uses the issuer that document names.
+- `oauth2.providers.generic.allow-insecure-metadata` - (defaults to `false`) the metadata decides where FeatureHub sends
+the client secret and whose answer says who is signing in, so `issuer`, `metadata-url` and the endpoints in the metadata
+must be `https`, except on the same machine (`localhost`, `127.0.0.1` or `[::1]`). Set this to `true` to allow `http`, only if you trust the
+network between FeatureHub and the provider, such as one between containers on the same host.
 
 From the metadata FeatureHub takes:
 
@@ -270,9 +275,9 @@ reads the person's email address and name from when `openid` is asked for.
 
 FeatureHub fetches the metadata when it starts:
 
-- If the metadata is wrong (it isn't JSON, is for another issuer, has no endpoints, or says the provider doesn't support
+- If the metadata is wrong (it isn't JSON, is for another issuer, has no endpoints or ones that aren't `https`, or says the provider doesn't support
 the authorization code flow) FeatureHub logs what is wrong and doesn't start.
-- If the provider can't be reached, or answers with a server error, FeatureHub starts anyway and logs an error. It
+- If the provider can't be reached, or answers with a server error (or HTTP 408 or 429), FeatureHub starts anyway and logs an error. It
 fetches the metadata again when someone tries to sign in with the provider (at most every 30 seconds); until it can,
 they are sent to the sign-in failure page, which says FeatureHub couldn't reach their identity provider.
 

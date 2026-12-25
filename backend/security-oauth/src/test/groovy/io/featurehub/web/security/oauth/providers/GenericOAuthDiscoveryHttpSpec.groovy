@@ -45,4 +45,34 @@ class GenericOAuthDiscoveryHttpSpec extends Specification {
       asked == ["/.well-known/oauth-authorization-server/realms/kohn-kaen",
                 "/realms/kohn-kaen/.well-known/openid-configuration"]
   }
+
+  def "a page that never ends isn't read to its end, and isn't metadata"() {
+    given:
+      def endless = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0)
+      long sent = 0
+      endless.createContext("/") { exchange ->
+        exchange.sendResponseHeaders(200, 0)
+        def chunk = new byte[64 * 1024]
+        Arrays.fill(chunk, (byte) 32)
+        try {
+          while (sent < 64L * 1024 * 1024) {
+            exchange.responseBody.write(chunk)
+            sent += chunk.length
+          }
+        } catch (IOException ignored) {
+          // FeatureHub hung up
+        }
+        exchange.close()
+      }
+      endless.start()
+      System.setProperty("oauth2.providers.generic.issuer", "http://127.0.0.1:${endless.address.port}/omu")
+    when:
+      GenericOAuthEndpoints.fromSettings().load()
+    then:
+      def e = thrown(IllegalStateException)
+      e.message.contains("there is no authorisation server metadata at")
+      sent < 32L * 1024 * 1024
+    cleanup:
+      endless.stop(0)
+  }
 }

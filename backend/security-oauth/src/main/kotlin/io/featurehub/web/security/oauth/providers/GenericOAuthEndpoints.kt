@@ -3,13 +3,16 @@ package io.featurehub.web.security.oauth.providers
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import io.featurehub.utils.FallbackPropertyConfig
+import io.featurehub.web.security.oauth.OAuth2ConfigCheck
 import io.featurehub.web.security.oauth.OAuth2LoginException
 import io.featurehub.web.security.oauth.SettingUrl
 import io.featurehub.web.security.oauth.SsoFailureReason
 import jakarta.ws.rs.client.Client
 import jakarta.ws.rs.client.ClientBuilder
 import org.slf4j.LoggerFactory
+import java.io.InputStream
 import java.net.URI
+import java.nio.charset.StandardCharsets
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -36,7 +39,7 @@ data class MetadataAnswer(val status: Int, val body: String?)
  *
  * The metadata is fetched when the server starts. Metadata that is wrong (not JSON, for another issuer, without the
  * endpoints, or without the authorization code flow) stops the server, naming what is wrong. A server that can't be
- * reached, or answers with a 5xx, doesn't: it is fetched again when someone signs in (at most every
+ * reached, or answers with a 5xx (or a 408 or 429), doesn't: it is fetched again when someone signs in (at most every
  * [retryInterval]), and until then signing in fails as unreachable.
  */
 class GenericOAuthEndpoints(
@@ -50,6 +53,7 @@ class GenericOAuthEndpoints(
   val metadataUrl: String? = setting("metadata-url")
   private val authUrl: String? = setting("auth-url")
   private val tokenUrl: String? = setting("token-url")
+  private val allowInsecure = setting(OAuth2ConfigCheck.ALLOW_INSECURE_METADATA) == "true"
 
   /** true when the endpoints come (or are to come) from the authorisation server's metadata */
   val discovers: Boolean = issuer != null || metadataUrl != null
@@ -88,15 +92,18 @@ class GenericOAuthEndpoints(
     if (!discovers) return null
     discovered?.let { return it }
 
-    val last = lastAttempt
-    if (last == null || Duration.between(last, clock.instant()) >= retryInterval) {
+    if (retryIsDue()) {
       synchronized(this) {
-        discovered ?: tryLoad(startup = false)
+        // again, as someone else may have fetched it (or failed to) while this waited
+        if (discovered == null && retryIsDue()) tryLoad(startup = false)
       }
     }
 
     return discovered
   }
+
+  private fun retryIsDue(): Boolean =
+    lastAttempt.let { it == null || Duration.between(it, clock.instant()) >= retryInterval }
 
   private fun tryLoad(startup: Boolean) {
     lastAttempt = clock.instant()
@@ -117,6 +124,9 @@ class GenericOAuthEndpoints(
       log.error("OAuth2 oauth2-generic: {}. {}", e.message,
         if (startup) "FeatureHub starts anyway, and fetches it again when someone signs in; until it can, signing " +
           "in with this provider fails." else "Signing in with this provider fails until it can be fetched.")
+    } finally {
+      // a slow fetch can take longer than the interval, which is counted from its end
+      lastAttempt = clock.instant()
     }
   }
 
@@ -145,7 +155,8 @@ class GenericOAuthEndpoints(
           "(${root.javaClass.simpleName}: ${root.message?.replace(candidate, url)})")
       }
 
-      if (answer.status >= 500) {
+      // 408 (timed out) and 429 (asked too often) say as little about where the metadata is as a 5xx does
+      if (answer.status >= 500 || answer.status == 408 || answer.status == 429) {
         throw Unreachable("fetching the authorisation server's metadata from $url answered HTTP ${answer.status}")
       }
 
@@ -182,7 +193,8 @@ class GenericOAuthEndpoints(
 
     val foundIssuer = text("issuer") ?: throw misconfigured("the authorisation server metadata at $url has no issuer")
 
-    // RFC 8414 3.3 and OpenID Connect Discovery 4.3: the metadata must be for the issuer it was asked about
+    // RFC 8414 3.3 and OpenID Connect Discovery 4.3: the metadata must be for the issuer it was asked about. They want
+    // it to be exactly the same; a trailing / is let differ on purpose, as it is easily left off the setting
     if (issuer != null && foundIssuer.trimEnd('/') != issuer.trimEnd('/')) {
       throw misconfigured("the authorisation server metadata at $url is for issuer `$foundIssuer`, not " +
         "oauth2.providers.generic.issuer `$issuer`: set the issuer exactly as the provider gives it")
@@ -196,6 +208,9 @@ class GenericOAuthEndpoints(
           if (token == null) "token_endpoint" else null).joinToString(" or ") +
         ": set oauth2.providers.generic.auth-url and token-url instead")
     }
+
+    if (authUrl == null) checkEndpoint(url, "authorization_endpoint", authorization!!)
+    if (tokenUrl == null) checkEndpoint(url, "token_endpoint", token!!)
 
     list("response_types_supported")?.let { types ->
       if (types.none { it.split(' ').contains("code") }) {
@@ -221,6 +236,18 @@ class GenericOAuthEndpoints(
       list("scopes_supported"), url)
   }
 
+  /** the client secret goes to one of these, and whoever answers there says who is signing in */
+  private fun checkEndpoint(source: String, name: String, endpoint: String) {
+    SettingUrl.problem(name, endpoint)?.let {
+      throw misconfigured("in the authorisation server metadata at $source, $it")
+    }
+    if (!allowInsecure && SettingUrl.insecure(endpoint)) {
+      throw misconfigured("in the authorisation server metadata at $source, $name is http " +
+        "(`${SettingUrl.forLog(endpoint)}`): the provider must use https, or set " +
+        "oauth2.providers.generic.${OAuth2ConfigCheck.ALLOW_INSECURE_METADATA}=true if you trust the network in between")
+    }
+  }
+
   private fun setting(name: String): String? =
     settings("oauth2.providers.generic.$name")?.trim()?.takeIf { it.isNotEmpty() }
 
@@ -231,6 +258,9 @@ class GenericOAuthEndpoints(
 
   companion object {
     private val mapper = ObjectMapper()
+
+    /** more than any provider's metadata: something longer is another kind of page */
+    private const val MAXIMUM_METADATA_BYTES = 1024 * 1024
 
     /** how long after a failed fetch the metadata is fetched again */
     val retryInterval: Duration = Duration.ofSeconds(30)
@@ -244,9 +274,12 @@ class GenericOAuthEndpoints(
         .build()
 
       return GenericOAuthEndpoints({ FallbackPropertyConfig.getConfig(it) }, { url ->
-        val response = client.target(url).request("application/json").get()
-        // an answer that breaks off while it is read is the provider being unreachable
-        MetadataAnswer(response.status, response.readEntity(String::class.java))
+        client.target(url).request("application/json").get().use { response ->
+          // an answer that breaks off while it is read is the provider being unreachable
+          val body = response.readEntity(InputStream::class.java).use { it.readNBytes(MAXIMUM_METADATA_BYTES + 1) }
+          MetadataAnswer(response.status,
+            if (body.size > MAXIMUM_METADATA_BYTES) null else String(body, StandardCharsets.UTF_8))
+        }
       })
     }
   }
