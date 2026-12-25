@@ -188,8 +188,9 @@ class McpAuthorisationResource @Inject constructor(
     if (!sameSite(headers)) return McpPages.error(403, "This request can't be used", "It came from another site.")
     val ticketed = boundTicket(request, uriInfo, headers) ?: return expired()
 
-    val person = if (email.isNullOrBlank() || password.isNullOrBlank()) null else
-      authenticationApi.login(email.trim(), password)
+    val signedIn = if (email.isNullOrBlank() || password.isNullOrBlank()) null else
+      authenticationApi.loginWithFingerprint(email.trim(), password)
+    val person = signedIn?.person
     // the request is still only in the page: a wrong password keeps nothing
     if (person == null) return flow.loginPage("", request!!, ticketed, "That email and password didn't match.")
     // a temporary password, which whoever reset it knows, never connects an assistant: they choose their own first
@@ -203,9 +204,9 @@ class McpAuthorisationResource @Inject constructor(
       McpUrls.issuer(McpUrls.base(uriInfo, headers)))
 
     // a reset finishes the requests someone has signed in for, which this only now is. One since the password was
-    // checked above missed it, so check it again: from here on a reset finds the request
-    val still = authenticationApi.login(email!!.trim(), password!!)
-    if (still == null || still.passwordRequiresReset == true) {
+    // checked above missed it, so check their password is still the one that matched: from here on a reset finds
+    // the request. Without hashing it again, or counting as a second sign-in
+    if (!authenticationApi.passwordUnchanged(person.id!!.id, signedIn.fingerprint)) {
       flow.api.finish(pending.id)
       return McpPages.error(403, "Your password has changed",
         "It was changed while you were signing in. Please start connecting your AI assistant again.")
