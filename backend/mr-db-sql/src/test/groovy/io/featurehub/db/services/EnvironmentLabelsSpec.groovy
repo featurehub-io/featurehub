@@ -586,6 +586,75 @@ class EnvironmentLabelsSpec extends Base2Spec {
       dbEnv(envId).labels.empty
   }
 
+  def "an environment told it is not a production one while one of its production labels is made information only keeps that label"() {
+    given: "a production environment with two labels shown as production"
+      def emea = label("emea " + ranName(), null, null, true)
+      def live = label("live " + ranName(), null, null, true)
+      def envId = environment("kohn kaen", [emea, live])
+      def read = dbEnv(envId).version
+    when: "this transaction makes one of them there for information only, which leaves the environment a production one, and the other says it is not one"
+      labelApi.update(portfolio.id, emea.id, new UpdateEnvironmentLabel().name(emea.name).shownAsProduction(false)
+        .version(emea.version), superPerson)
+      def failed = whileThisCommits {
+        environmentSqlApi.update(app.id, new UpdateEnvironmentV2().id(envId).version(read).production(false),
+          Opts.empty(), orm)
+      }
+    then: "only the label still shown as production is taken off"
+      failed == null
+      !dbEnv(envId).productionEnvironment
+      dbEnv(envId).labels*.id == [emea.id]
+  }
+
+  def "an environment told it is a production one while the label that made it one is made information only is refused as a conflict"() {
+    given: "an environment an older server left not a production one, with a label shown as production"
+      def live = label("live " + ranName(), null, null, true)
+      def envId = environment("kohn kaen", [live])
+      markProduction(envId, false)
+      def read = dbEnv(envId).version
+    when: "this transaction makes that label there for information only, which changes nothing of the environment, and the other says it is a production one"
+      labelApi.update(portfolio.id, live.id, new UpdateEnvironmentLabel().name(live.name).shownAsProduction(false)
+        .version(live.version), superPerson)
+      def failed = whileThisCommits {
+        environmentSqlApi.update(app.id, new UpdateEnvironmentV2().id(envId).version(read).production(true)
+          .description("abu chicken"), Opts.empty(), orm)
+      }
+    then: "it isn't saved as not a production one: the client reads it again"
+      failed instanceof OptimisticLockingException
+      !dbEnv(envId).productionEnvironment
+      dbEnv(envId).description == "kohn kaen"
+      dbEnv(envId).labels*.id == [live.id]
+  }
+
+  def "a new environment's values start as a label it is given once it is saved, and before they are made, says"() {
+    given: "a string, which starts unlocked unless a label says otherwise, and a label that locks new values"
+      def key = key("FWEND")
+      def feature = createFeature(key, FeatureValueType.STRING)
+      def locks = label("isaan " + ranName(), true, null)
+    and: "a new environment, saved with no labels and no values yet, as it is when its values are about to be made"
+      def none = new EnvironmentSqlApi(db, convertUtils, Mock(CacheSource), archiveStrategy, Mock(InternalFeatureApi),
+        Mock(WebhookEncryptionService))
+      def envId = none.create(new CreateEnvironment().name("khon kaen " + ranName()).description("tofu"), app.id,
+        superPerson).id
+      commit()
+      // its own copy, as the request making it has, not the one this transaction's later reads change
+      def saved = db.find(DbEnvironment).setPersistenceContextScope(io.ebean.PersistenceContextScope.QUERY)
+        .where().idEq(envId).findOne()
+      assert saved.labels.empty
+    and: "someone gives it the label"
+      environmentSqlApi.updateEnvironment(envId, new UpdateEnvironment().version(saved.version).labels([locks.id]),
+        Opts.empty(), superPerson)
+      commit()
+    when: "its values are made"
+      EnvironmentLabels.INSTANCE.lockForNewValues(saved)
+      internalFeatureApi.createMissingFeatureValues([db.find(io.featurehub.db.model.DbApplicationFeature, feature.id)],
+        saved, dbSuperPerson)
+      commit()
+    then: "they start as the label says"
+      saved.labels*.id == [locks.id]
+      value(envId, key).locked
+      dbEnv(envId).labels*.id == [locks.id]
+  }
+
   def "a new environment's values start as its label says, if the label is changed once it is saved and before they are made"() {
     given: "a string, which starts unlocked unless a label says otherwise"
       def key = key("CHAR_SIU")
