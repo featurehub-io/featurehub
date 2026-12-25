@@ -432,6 +432,18 @@ void main() {
       }
     });
 
+    test('a trusted app link stops a save only when it is changed to one that can\'t be an app\'s link', () {
+      final stored = ['https', 'cursor'];
+      expect(mcpTrustedAppSchemesBlocksSave(stored, 'https\ncursor'), isFalse,
+          reason: 'a stored value the server would now refuse leaves other settings free to be saved');
+      expect(mcpTrustedAppSchemesBlocksSave(stored, 'https\ncursor\nvscode'), isTrue);
+      expect(mcpTrustedAppSchemesBlocksSave(['cursor'], 'cursor\nkwong_pastry'), isTrue);
+      expect(mcpTrustedAppSchemesBlocksSave(['cursor'], 'cursor\nvscode'), isFalse);
+      expect(mcpTrustedAppSchemesBlocksSave(null, 'k${'w' * 63}'), isFalse);
+      expect(mcpTrustedAppSchemesBlocksSave(null, 'k${'w' * 64}'), isTrue,
+          reason: 'a scheme over 64 characters would be cut short when stored with a sign-in');
+    });
+
     test('trusted app links that are unchanged keep their value, so saving them sends nothing', () {
       final current = ['cursor', 'vscode'];
       expect(identical(mcpTrustedAppSchemesValue(current, 'cursor\nvscode:\n'), current), isTrue);

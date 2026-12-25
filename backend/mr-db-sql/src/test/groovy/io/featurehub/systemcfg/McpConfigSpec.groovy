@@ -191,6 +191,9 @@ class McpConfigSpec extends Specification {
       'mcp.trusted-app-schemes'  | ['javascript']                        || false
       'mcp.trusted-app-schemes'  | ['1password']                         || false
       'mcp.trusted-app-schemes'  | 'cursor'                              || false
+      'mcp.trusted-app-schemes'  | ['k' + 'w' * 63]                      || true
+      'mcp.trusted-app-schemes'  | ['k' + 'w' * 64]                      || false
+      'mcp.trusted-app-schemes'  | ['a' * 255]                           || false
   }
 
   def "changing the session limit applies it to sessions already running"() {

@@ -47,7 +47,7 @@ Object? mcpAllowedClientsValue(Object? current, String text) {
 }
 
 /// an app link's scheme, as the server accepts it: lowercase, and never http or https, which aren't app links
-final _appScheme = RegExp(r'^[a-z][a-z0-9+.-]*$');
+final _appScheme = RegExp(r'^[a-z][a-z0-9+.-]{0,63}$');
 const _notAppSchemes = {'http', 'https', 'javascript', 'data', 'vbscript', 'file', 'about', 'blob', 'ws', 'wss', 'ftp',
   'mailto', 'chrome', 'chrome-extension', 'view-source'};
 
@@ -63,6 +63,12 @@ List<String> mcpTrustedAppSchemes(String text) => text
 /// whether any of the trusted app-link schemes in [text] isn't one the server would accept
 bool mcpTrustedAppSchemesProblem(String? text) =>
     mcpTrustedAppSchemes(text ?? '').any((e) => !_appScheme.hasMatch(e) || _notAppSchemes.contains(e));
+
+/// Whether [text] should stop the settings being saved: only when it changes the trusted app links stored in
+/// [current] to a list with one that can't be an app's link, so a stored one the server would now refuse doesn't
+/// stop other settings being saved
+bool mcpTrustedAppSchemesBlocksSave(Object? current, String? text) =>
+    !identical(mcpTrustedAppSchemesValue(current, text ?? ''), current) && mcpTrustedAppSchemesProblem(text);
 
 /// The trusted app-link schemes to save from [text]: [current] itself when the list is the same, as a setting only
 /// counts as changed (and is sent) when its value isn't the one it was
@@ -257,7 +263,7 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
                                 // wraps at large text sizes rather than being cut off
                                 helperMaxLines: 6,
                                 hintText: 'cursor'),
-                            validator: (val) => mcpTrustedAppSchemesProblem(val)
+                            validator: (val) => mcpTrustedAppSchemesBlocksSave(trustedSchemes.value, val)
                                 ? l10n.mcpTrustedAppSchemesInvalid
                                 : null,
                             onSaved: (val) => trustedSchemes.value =

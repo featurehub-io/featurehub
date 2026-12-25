@@ -143,7 +143,11 @@ class McpConfig @Inject constructor(
       return null
     }
 
-    private val appSchemePattern = Regex("^[a-z][a-z0-9+.-]*$")
+    /**
+     * At most 64 characters, so a redirect's scheme always survives being stored with a sign-in or session (as far as
+     * its host, in 255 characters) and is still found when it's read back
+     */
+    private val appSchemePattern = Regex("^[a-z][a-z0-9+.-]{0,63}$")
 
     /**
      * A trusted app-link scheme is the scheme alone, lowercase and without its colon (`cursor`), as a redirect's scheme
@@ -153,7 +157,7 @@ class McpConfig @Inject constructor(
       entry == "http" || entry == "https" ->
         "`$entry` isn't an app's link: https sites are listed in $cfg_allowed_clients"
       !appSchemePattern.matches(entry) ->
-        "`$entry` must be a scheme alone, in lowercase and without its colon, such as cursor"
+        "`$entry` must be a scheme alone, in lowercase and without its colon, such as cursor, of at most 64 characters"
       entry in McpClientInfo.REFUSED_SCHEMES -> "`$entry:` can never be an app's link"
       else -> null
     }
