@@ -128,6 +128,11 @@ class ScheduledRolloutStepBacks @Inject constructor(
       rollout.positionAt == null -> reason(ScheduledRolloutRefusalCode.NOTHING_TO_DO, "It hasn't changed anything")
       toAt != null && points(rollout).none { it.first == toAt } ->
         reason(ScheduledRolloutRefusalCode.INVALID, "$toAt isn't an earlier point that it can be stepped back to")
+      // whoever is running it could make one more change after this had undone the others
+      ScheduledRolloutTicks.isRunning(rollout.id) ->
+        reason(ScheduledRolloutRefusalCode.STATUS, "A point is still being applied. Try again shortly")
+      ScheduledRolloutParts(rollout).featureValues.all { it.featureValue.feature.whenArchived != null } ->
+        reason(ScheduledRolloutRefusalCode.FEATURE_ARCHIVED, "Every feature it changes is archived")
       else -> null
     }
     if (problem != null) throw Refused(listOf(problem))
@@ -142,6 +147,16 @@ class ScheduledRolloutStepBacks @Inject constructor(
       .tick.fetch().orderBy().changeNo.desc().findList()
     val steps = records.filter { it.phase == "STEP" && it.tick != null && ScheduledRolloutParts.isAfter(it.tick!!.pointAt, toAt) }
     val targets = QDbScheduledRolloutTarget().rollout.id.eq(rollout.id).featureValue.id.eq(fv.id).findList().associateBy { it.id }
+
+    if (fv.feature.whenArchived != null) {
+      // nothing changes an archived feature. What was done to it is still to be undone, if it is ever brought back
+      return Plan(current, steps.groupBy { Pair(it.targetId, it.field) }.mapNotNull { (key, changes) ->
+        val target = targets[key.first] ?: return@mapNotNull null
+        val now = ScheduledRolloutSteps.currentField(current, type, target.targetType, target.strategyRef, key.second!!)?.set
+        Item(target, key.second!!, now, ScheduledRolloutSteps.fromSetJson(changes.first().afterV),
+          ScheduledRolloutSteps.fromSetJson(changes.last().beforeV), now, ScheduledRolloutResult.SKIPPED_FEATURE_ARCHIVED)
+      }, listOf(), fv.isLocked, needsUnlock = false, undone = listOf(), unlockedAt = null, locksUndone = false)
+    }
 
     val items = steps.groupBy { Pair(it.targetId, it.field) }.mapNotNull { (key, changes) ->
       val target = targets[key.first] ?: return@mapNotNull null
@@ -288,6 +303,10 @@ class ScheduledRolloutStepBacks @Inject constructor(
     val covered = parts.featureValues.find { it.featureValue.id == fvId } ?: return true
     val plan = plan(rollout, parts, fv, run.toAt, run.cancelled, fvId in run.overwrite)
     if (plan.needsUnlock && fvId !in run.unlock) throw NeedsUnlock()
+    if (fv.feature.whenArchived != null) {
+      write(stepBack, fvId, ScheduledRolloutResult.SKIPPED_FEATURE_ARCHIVED, "The feature is archived", null, now)
+      return true
+    }
 
     val applied = ScheduledRolloutSteps.apply(plan.current, fv.feature.valueType, plan.steps)
     if (plan.locksUndone || applied.changes.isNotEmpty()) {

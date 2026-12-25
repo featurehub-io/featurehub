@@ -456,7 +456,7 @@ class ScheduledRolloutSqlApi @Inject constructor(
     if (last == null || parts.pointsLeft.isEmpty()) {
       refuse(ScheduledRolloutRefusalCode.NOTHING_TO_DO, "There are no more points")
     }
-    if (isRunning(id)) refuse(ScheduledRolloutRefusalCode.STATUS, "A point is still being applied. Try again shortly")
+    if (ScheduledRolloutTicks.isRunning(id)) refuse(ScheduledRolloutRefusalCode.STATUS, "A point is still being applied. Try again shortly")
     check()
 
     ScheduledRollouts.deleteTicksToCome(rollout)
@@ -475,15 +475,11 @@ class ScheduledRolloutSqlApi @Inject constructor(
     // the others aren't changed by this
     reasons.addAll(configuration.problemsRunning(parts, fvs.filterKeys { it in behind }))
     checkOverlap()
-    if (isRunning(id)) refuse(ScheduledRolloutRefusalCode.STATUS, "A point is still being applied. Try again shortly")
+    if (ScheduledRolloutTicks.isRunning(id)) refuse(ScheduledRolloutRefusalCode.STATUS, "A point is still being applied. Try again shortly")
     check()
 
     ScheduledRolloutTicks.add(rollout, rollout.positionAt!!, now, ScheduledRolloutTickKind.RETRY)
   }
-
-  /** whether something asked for has yet to be done */
-  private fun isRunning(id: UUID): Boolean = QDbScheduledRolloutTick().rollout.id.eq(id).doneAt.isNull
-    .or().firstClaimedAt.isNotNull.tickKind.ne(ScheduledRolloutTickKind.POINT).endOr().exists()
 
   override fun cancel(id: UUID, by: UUID): ScheduledRollout? = change(id, by) {
     requireStatus(ScheduledRolloutStatus.SCHEDULED, ScheduledRolloutStatus.RUNNING, ScheduledRolloutStatus.PAUSED,

@@ -32,7 +32,7 @@ class ScheduledRolloutMaintenance @Inject constructor(
     val paused = mutableMapOf<ScheduledRolloutPauseReason, Int>()
     organisationIds.forEach { organisationId ->
       each(organisationId) {
-        QDbScheduledRolloutStepBack().whenFinished.isNull.heartbeatAt.lt(clock.now().minus(settings.claimTimeout))
+        QDbScheduledRolloutStepBack().rollout.organizationId.eq(organisationId).whenFinished.isNull.heartbeatAt.lt(clock.now().minus(settings.claimTimeout))
           .findIds<UUID>().forEach { stepBacks.endIfStopped(it, clock.now().minus(settings.claimTimeout)) }
 
         of(organisationId).archivedAt.isNull.status.notIn(ScheduledRolloutStatus.DRAFT, ScheduledRolloutStatus.COMPLETED,

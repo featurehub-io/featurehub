@@ -1,5 +1,6 @@
 package io.featurehub.db.scheduledrollout
 
+import io.featurehub.db.api.ScheduledRolloutApi
 import io.featurehub.db.services.FeatureHistorySqlApi
 import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.mr.model.FeatureValueType
@@ -406,6 +407,103 @@ class ScheduledRolloutStepBackSpec extends ScheduledRolloutSpecification {
       r.status == ScheduledRolloutStatus.STEP_BACK_INCOMPLETE
       fv(first).defaultValue == null
       fv(second).defaultValue == "x"
+  }
+
+  def "a feature archived since is left as it is, and the others are stepped back: #how"() {
+    given:
+      def other = newFeature()
+      def r = enabled([values([(10): "a", (20): "b"]), values([(10): "x", (20): "y"], other)])
+      runAt(r, 10)
+      if (how == "cancelled") api.cancel(r.id, ling.id) else runAt(r, 20)
+      archiveStrategy.archiveApplicationFeature(fv(other).feature)
+      def (archivedId, version, value) = [fv(other).id, fv(other).version, fv(other).defaultValue]
+      sent.clear()
+      published.clear()
+    when:
+      def preview = api.previewStepBack(r.id, null, ling.id)
+    then:
+      preview.featureValues.find { it.featureValueId == archivedId }.items*.result.unique() == [ScheduledRolloutResult.SKIPPED_FEATURE_ARCHIVED]
+      !preview.featureValues.find { it.featureValueId == archivedId }.needsUnlock
+    when:
+      r = stepBack(r, null)
+    then:
+      r.status == (how == "cancelled" ? ScheduledRolloutStatus.CANCELLED : ScheduledRolloutStatus.PAUSED)
+      fv(feature).defaultValue == null
+      with(fv(other)) {
+        it.version == version
+        defaultValue == value
+      }
+      !published.contains(archivedId)
+      sent.size() == 1
+      changes(r).findAll { it.featureValue.id == archivedId }.every { it.undoneAt == null }
+      api.log(r.id, ling.id).entries[0].results.findAll { it.featureValueId == archivedId }*.result == [ScheduledRolloutResult.SKIPPED_FEATURE_ARCHIVED]
+    where:
+      how << ["completed", "cancelled"]
+  }
+
+  def "there is nothing to step back if every feature it covers is archived"() {
+    given:
+      def r = enabled([values([(10): "a"])])
+      runAt(r, 10)
+      archiveStrategy.archiveApplicationFeature(fv(feature).feature)
+    expect:
+      refusal { api.previewStepBack(r.id, null, ling.id) } == ["FEATURE_ARCHIVED"]
+      refusal { stepBack(r, null) } == ["FEATURE_ARCHIVED"]
+      fv(feature).defaultValue == "a"
+  }
+
+  def "it waits for a point that is still being applied"() {
+    given:
+      def (first, second) = [feature, newFeature()].sort { fv(it).id }
+      def r = enabled([values([(10): "a", (20): "b"], first), values([(10): "x", (20): "y"], second)])
+      runAt(r, 10)
+      def refused = []
+      afterPublish = { UUID fvId ->
+        if (fvId == fv(first).id) {
+          afterPublish = { UUID id -> }
+          Thread.start {
+            api.pause(r.id, ling.id)
+            [{ api.previewStepBack(r.id, null, ling.id) }, { stepBack(r, null) }].each { work ->
+              try {
+                work()
+                refused.add("nothing")
+              } catch (ScheduledRolloutApi.Refused e) {
+                refused.addAll(e.reasons*.message)
+              }
+            }
+          }.join()
+        }
+      }
+    when:
+      r = runAt(r, 20)
+    then: "it had changed one of them when it was paused"
+      refused == ["A point is still being applied. Try again shortly"] * 2
+      fv(first).defaultValue == "b"
+      fv(second).defaultValue == "x"
+    when: "that has stopped"
+      r = stepBack(r, null)
+    then:
+      fv(first).defaultValue == null
+      fv(second).defaultValue == null
+      ticks(r).findAll { it.doneAt != null }.every { it.undoneAt != null }
+      api.positions(r.id, ling.id).positions.isEmpty()
+  }
+
+  def "a step back whose server stopped is only ended by its own organisation"() {
+    given:
+      def r = enabled([values([(10): "a"])])
+      runAt(r, 10)
+      updates.before = { DbFeatureValue existing -> throw new Error("the server stopped") }
+      try { stepBack(r, null) } catch (Error ignored) { }
+      later(61)
+    when:
+      maintenance.lookAfter([UUID.randomUUID()])
+    then:
+      get(r).status == ScheduledRolloutStatus.STEPPING_BACK
+    when:
+      maintenance.lookAfter([org.id])
+    then:
+      get(r).status == ScheduledRolloutStatus.STEP_BACK_INCOMPLETE
   }
 
   def "a step back to somewhere it wasn't is refused"() {

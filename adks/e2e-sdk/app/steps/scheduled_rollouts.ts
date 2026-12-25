@@ -170,7 +170,9 @@ Then('the rollout is {string}', async function (status: string) {
 
 When('I pause the rollout', async function () {
   const world = this as SdkWorld;
-  await world.currentUser.scheduledRolloutApi.pauseScheduledRollout(state(world).rollout.id);
+  const paused = await world.currentUser.scheduledRolloutApi.pauseScheduledRollout(state(world).rollout.id);
+  expect(paused.status).to.eq(200);
+  expect(paused.data.status).to.eq('PAUSED');
 });
 
 When('I step the rollout back to point {int}', async function (point: number) {
@@ -178,8 +180,11 @@ When('I step the rollout back to point {int}', async function (point: number) {
   const s = state(world);
   const toAt = s.points[point - 1];
   const preview = await world.currentUser.scheduledRolloutApi.previewScheduledRolloutStepBack(s.rollout.id, {toAt} as any);
-  await world.currentUser.scheduledRolloutApi.stepBackScheduledRollout(s.rollout.id,
+  expect(preview.status).to.eq(200);
+  const steppedBack = await world.currentUser.scheduledRolloutApi.stepBackScheduledRollout(s.rollout.id,
     new ScheduledRolloutStepBack({version: preview.data.version, toAt}));
+  expect(steppedBack.status).to.eq(200);
+  expect(steppedBack.data.positionAt).to.not.be.undefined;
 });
 
 When('I change the percentage of the rollout\'s point {int} to {int} and resume it', async function (point: number, percentage: number) {
