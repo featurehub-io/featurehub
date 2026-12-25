@@ -146,6 +146,20 @@ object ScheduledRolloutHooks {
   }
 
   /**
+   * An organisation has stopped being active. Nobody is left to lock anything again for, or to tell. Its scheduled
+   * rollouts stay cancelled if it is ever active again.
+   */
+  fun organisationArchived(organisationId: UUID) {
+    ids(QDbScheduledRollout().organizationId.eq(organisationId).archivedAt.isNull
+      .status.notIn(ScheduledRolloutStatus.DRAFT, ScheduledRolloutStatus.COMPLETED, ScheduledRolloutStatus.CANCELLED)).forEach { id ->
+      val rollout = ScheduledRollouts.lock(id) ?: return@forEach
+      if (!ScheduledRollouts.isLive(rollout)) return@forEach
+      ScheduledRollouts.cancel(rollout, null, Instant.now())
+      rollout.save()
+    }
+  }
+
+  /**
    * The changes are made in the enabler's name, so they stop without them. An owner only looks after it: it carries on,
    * and someone is asked to take it over.
    */

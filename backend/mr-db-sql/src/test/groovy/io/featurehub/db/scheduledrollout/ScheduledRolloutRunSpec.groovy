@@ -7,6 +7,7 @@ import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.DbPerson
 import io.featurehub.mr.model.CreateGroup
 import io.featurehub.mr.model.Feature
+import io.featurehub.db.services.ScheduledRolloutHooks
 import io.featurehub.mr.model.FeatureGroupUpdate
 import io.featurehub.mr.model.FeatureValue
 import io.featurehub.mr.model.FeatureValueType
@@ -483,7 +484,26 @@ class ScheduledRolloutRunSpec extends ScheduledRolloutSpecification {
 
   // ---- missed
 
-  def "a point that starts too late, or with another due, pauses it and changes nothing"() {
+  def "points due at once are each applied, in turn, if they are all in time"() {
+    given:
+      def r = enabled([values([(10): "tofu", (11): "chago", (12): "uni", (60): "fiona"])])
+      def before = fv(feature).version
+      clock.at = start.plusSeconds(13 * 60)
+    when: "the latest is tried first"
+      def waiting = due(r.id, clock.at)
+      def outOfTurn = executor.run(waiting.last().id, org.id)
+      r = runDue(r)
+    then:
+      waiting*.pointAt == [at(10), at(11), at(12)]*.toInstant()
+      !outOfTurn
+      r.status == ScheduledRolloutStatus.RUNNING
+      r.problems.isEmpty()
+      r.positionAt == at(12)
+      fv(feature).version == before + 3
+      changes(r)*.afterV.collect { it.contains("tofu") ? "tofu" : it.contains("chago") ? "chago" : "uni" } == ["tofu", "chago", "uni"]
+  }
+
+  def "a point that starts too late pauses it, and neither it nor what is due after it changes anything"() {
     given:
       def r = enabled([values([(10): "tofu", (12): "chago", (60): "uni"])])
     when:
@@ -511,7 +531,7 @@ class ScheduledRolloutRunSpec extends ScheduledRolloutSpecification {
       r.positionAt == at(12)
     where:
       alreadyRun | seconds
-      false      | 12 * 60 + 1    // two due at once, both in time
+      false      | 13 * 60 + 1    // the first is over three minutes late, and the second is in time
       true       | 12 * 60 + 181  // over three minutes late
   }
 
@@ -738,22 +758,91 @@ class ScheduledRolloutRunSpec extends ScheduledRolloutSpecification {
       transferred << [true, false]
   }
 
-  def "nothing is changed for an organisation that isn't active, or an enabler who isn't active in it"() {
+  def "nothing is changed in the name of an enabler who isn't active in the organisation"() {
     given:
       def r = enabled([values([(10): "tofu"])])
-      if (organisation) organisations.inactive.add(org.id) else organisations.disabledPeople.add(ling.id)
+      organisations.disabledPeople.add(ling.id)
       sent.clear()
     when:
       r = runAt(r, 10)
     then:
       r.status == ScheduledRolloutStatus.PAUSED
-      r.pauseReason == reason
+      r.pauseReason == ScheduledRolloutPauseReason.ENABLER_ARCHIVED
       fv(feature).defaultValue == null
       sent.isEmpty()
+  }
+
+  /** unlocked by its first point and to be locked again at the end, which nothing that isn't active may be */
+  private ScheduledRollout underWay() {
+    feature = newFeature(FeatureValueType.STRING, true)
+    def r = enabled([values([(10): "tofu", (20): "uni"]).unlock(true).relockAtEnd(true)])
+    r = runAt(r, 10)
+    assert !fv(feature).locked
+    sent.clear()
+    published.clear()
+    return r
+  }
+
+  private void quietlyCancelled(ScheduledRollout r, Set<String> before) {
+    r = get(r)
+    assert r.status == ScheduledRolloutStatus.CANCELLED
+    assert stored(r).cancelledAt != null
+    assert stored(r).relockBy == null
+    assert ticks(r).every { it.doneAt != null }
+    assert fv(feature).defaultValue == "tofu"
+    assert !fv(feature).locked
+    assert sent.isEmpty()
+    assert published.isEmpty()
+    assert notifications(r)*.dedupeKey as Set == before
+  }
+
+  def "a point that finds its organisation isn't active cancels it, and nobody is told"() {
+    given:
+      def r = underWay()
+      def before = notifications(r)*.dedupeKey as Set
+      organisations.inactive.add(org.id)
+    when:
+      r = runAt(r, 20)
+      maintenance.lookAfter([org.id])
+      maintenance.archiveOld()
+    then:
+      logs(r).last().result == ScheduledRolloutResult.SKIPPED_ORGANISATION_ARCHIVED
+      quietlyCancelled(r, before)
+    when: "it is active again"
+      organisations.inactive.clear()
+      runAt(r, 21)
+      maintenance.lookAfter([org.id])
+    then:
+      quietlyCancelled(r, before)
+  }
+
+  def "an organisation that stops being active has its live ones cancelled there and then: #state"() {
+    given:
+      def r = underWay()
+      if (state == "paused") api.pause(r.id, ling.id)
+      if (state == "with a problem") {
+        change(feature) { it.locked(true) }
+        runAt(r, 20)
+        change(feature) { it.locked(false) }
+        sent.clear()
+        published.clear()
+      }
+      def asDraft = draft([values([(30): "chago"], newFeature())])
+      def before = notifications(r)*.dedupeKey as Set
+      organisations.inactive.add(org.id)
+      sent.clear()
+      published.clear()
+    when:
+      ScheduledRolloutHooks.INSTANCE.organisationArchived(org.id)
+      maintenance.lookAfter([org.id])
+      runAt(r, 20)
+    then:
+      quietlyCancelled(r, before)
+      get(asDraft).status == ScheduledRolloutStatus.DRAFT
+    and: "what they had been told needed doing doesn't any more"
+      told(r).every { it.startsWith("started") }
     where:
-      organisation | reason
-      true         | ScheduledRolloutPauseReason.ORGANISATION_ARCHIVED
-      false        | ScheduledRolloutPauseReason.ENABLER_ARCHIVED
+      state << ["running", "paused", "with a problem"]
   }
 
   def "an organisation that stops being active part way through a point has nothing more changed"() {
@@ -765,19 +854,11 @@ class ScheduledRolloutRunSpec extends ScheduledRolloutSpecification {
     when:
       r = runAt(r, 10)
     then:
-      r.status == ScheduledRolloutStatus.PAUSED
-      r.pauseReason == ScheduledRolloutPauseReason.ORGANISATION_ARCHIVED
+      r.status == ScheduledRolloutStatus.CANCELLED
       fv(first).defaultValue == "a"
       fv(second).defaultValue == null
       sent.size() == 1
-    when: "it is active again"
-      organisations.inactive.clear()
-      afterPublish = { UUID fvId -> }
-      api.retry(r.id, r.version, ling.id)
-      r = runDue(r)
-    then:
-      r.status == ScheduledRolloutStatus.COMPLETED
-      fv(second).defaultValue == "x"
+      notifications(r).isEmpty()
   }
 
   def "a change stands if it can't be locked again straight away"() {
