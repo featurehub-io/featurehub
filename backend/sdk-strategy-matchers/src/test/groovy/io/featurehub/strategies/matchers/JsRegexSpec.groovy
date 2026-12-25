@@ -56,6 +56,7 @@ class JsRegexSpec extends Specification {
       // Java's identifiers allow U+2E2F VERTICAL TILDE, JavaScript's don't
       '(?<\u2E2F>orm)'               | 'orm'       || false
       '(?<a\u2E2F>orm)'              | 'orm'       || false
+      '(?<a\\u{2e2f}>orm)'          | 'orm'       || false
       '(?<>orm)'                     | 'orm'       || false
       '(?<a>orm)\\k<b>'              | 'ormorm'    || false
       '(?<a>orm)\\k'                 | 'ormk'      || false
