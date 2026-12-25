@@ -22,6 +22,20 @@ export interface Seeded {
   serviceAccount: { id: string; name: string };
 }
 
+/** An environment label, as the MR API gives it. */
+export interface EnvironmentLabel {
+  id: string;
+  name: string;
+  description?: string | null;
+  lockDefault?: boolean | null;
+  retireDefault?: boolean | null;
+  shownAsProduction: boolean;
+  builtInProduction: boolean;
+  mcpWrites?: 'ALLOW' | 'CONFIRM' | 'DENY' | null;
+  version: number;
+  environments?: Array<{ id: string; name: string; applicationId: string; applicationName: string }> | null;
+}
+
 /** A person made by a test, with the password they sign in with. */
 export interface Person {
   id: string;
@@ -138,9 +152,39 @@ export class MrApi {
     return { id: environment.id, name: environment.name };
   }
 
-  /** The environments of [applicationId], in the order the Admin UI shows them. */
-  async environments(applicationId: string): Promise<Array<{ id: string; name: string }>> {
+  /** The environments of [applicationId], in the order the Admin UI shows them, each with its labels. */
+  async environments(applicationId: string): Promise<Array<{ id: string; name: string; labels?: EnvironmentLabel[] }>> {
     return this.get(`/application/${applicationId}/environment`);
+  }
+
+  /** The names of the labels environment [name] of [applicationId] has, in order. */
+  async environmentLabelNames(applicationId: string, name: string): Promise<string[]> {
+    const environment = (await this.environments(applicationId)).find(e => e.name === name);
+    expect(environment, `environment ${name}`).toBeDefined();
+    return (environment!.labels ?? []).map(l => l.name).sort();
+  }
+
+  /** The environment labels of [portfolioId], each with the environments that have it. */
+  async environmentLabels(portfolioId: string): Promise<EnvironmentLabel[]> {
+    return (await this.get(`/portfolio/${portfolioId}/environment-label?includeEnvironments=true`)).labels;
+  }
+
+  /** The label of [portfolioId] named [name], or undefined. */
+  async environmentLabel(portfolioId: string, name: string): Promise<EnvironmentLabel | undefined> {
+    return (await this.environmentLabels(portfolioId)).find(l => l.name === name);
+  }
+
+  /** A new environment label in [portfolioId]. */
+  async createEnvironmentLabel(portfolioId: string, label: Partial<EnvironmentLabel> & { name: string }): Promise<EnvironmentLabel> {
+    return this.post(`/portfolio/${portfolioId}/environment-label`, label);
+  }
+
+  /** Gives environment [environmentId] of [applicationId] exactly the labels [labelIds]. */
+  async setEnvironmentLabels(applicationId: string, environmentId: string, labelIds: string[]) {
+    const environment = (await this.environments(applicationId)).find(e => e.id === environmentId) as any;
+    const response = await this.api.put(`/mr-api/application/${applicationId}/environment`,
+      { data: { id: environmentId, version: environment.version, labels: labelIds } });
+    expect(response.ok(), `PUT environment labels: ${response.status()} ${await response.text()}`).toBeTruthy();
   }
 
   async featureValue(environmentId: string, key: string): Promise<any> {

@@ -8,13 +8,38 @@ application in different environments. There are often multiple environments, fo
 You can add environments from the Environments menu (within Application Settings). The number of environments is unlimited. You will require "Portfolio Admin" or "Organization Super Admin" permission.
 
 When an application is created there is always an initial environment
-called `Production` created and marked as "Production". This doesn't impact any feature values or the way they are served, it will just throw an additional warning if you attempt to remove it.
+called `Production` created, with the portfolio's `production` label, which makes it a production environment. Being a production environment doesn't change the way feature values are served: it shows a "P" badge next to the environment, and an additional warning if you attempt to remove it.
+
+When you create or edit an environment, pick the labels it has. Each one is listed with what it means for new features.
 
 Every FeatureHub environment has a unique ID, this ID plus a Service Account ID form an API Key, which you reference in your application via the
 SDK when you query for the value of the features.
 
 The values of your features are set per environment.
 
+
+== Environment labels
+
+A portfolio has environment labels, which say how a new feature's value starts in the environments that have them,
+and whether those environments are production ones. Portfolio Admins and Organization Super Admins manage them from
+the Environment Labels menu (within Portfolio Settings), which also shows which environments have each label.
+
+A label can say:
+
+* whether a new feature's value starts *locked* or *unlocked*,
+* whether it starts *retired* or not,
+* whether environments with it are *production* environments,
+* what AI assistants (MCP) may change in environments with it. This is stored with the label, but not used yet.
+
+A label can also leave any of these unsaid. When an environment's labels disagree, locked wins over unlocked and
+retired over not retired. When none of them says, a new flag (a boolean feature) starts locked, any other feature
+unlocked, and nothing starts retired. Whoever creates a feature gets these starting values, even if they can't lock,
+unlock or retire it themselves. Changing a label changes no feature value that already exists: it applies to values
+made after the change.
+
+An environment is a production environment when one of its labels marks production environments. The portfolio's
+`production` label always does, and can't be deleted: if you don't want an environment to be a production one, take
+the label off it. Deleting any other label takes it off every environment that has it.
 
 == Environments ordering
 
