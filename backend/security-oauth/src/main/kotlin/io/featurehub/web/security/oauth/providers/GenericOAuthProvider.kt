@@ -116,7 +116,9 @@ class GenericOAuthProvider : OAuth2Provider {
     val jwt = if (useAccessToken == true) authed.accessToken else authed.idToken
     val idInfo = Jwt.decodeJwt(jwt) ?: return null
     if (idInfo[email] == null) {
-      log.error("Unable to discover `email` address in Payload {}", idInfo)
+      // the claim names, not their values: they are the person's details
+      log.error("OAuth2 oauth2-generic: the token has no `{}` claim (oauth2.providers.generic.email-field) for the " +
+        "email address. Its claims are: {}", email, idInfo.keys.sorted())
       return null
     }
 
@@ -131,7 +133,8 @@ class GenericOAuthProvider : OAuth2Provider {
 
     val realName = name.toString().trim()
     if (realName.isEmpty()) {
-      log.error("Unable to discover the name from the payload {}", idInfo)
+      log.error("OAuth2 oauth2-generic: the token has none of the claims {} (oauth2.providers.generic.name-fields) " +
+        "for the person's name. Its claims are: {}", nameFields, idInfo.keys.sorted())
       return null
     }
 
