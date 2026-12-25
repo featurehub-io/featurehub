@@ -348,7 +348,7 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   // alternatives that start with a group are looked into
                   '^((ab)|(abab))+$', '^((?:ling)|(?:lingling))+$',
                   // alternatives that start differently but can match the same character
-                  '^foo(a|[ab])+$', '^(\\d|[0-9a-f])+$', '^([a-c]|b)+$', '(?i)^(K|kwong)+$',
+                  '^foo(a|[ab])+$', '^(\\d|[0-9a-f])+$', '^([a-c]|b)+$', '^(k|kwong)+$',
                   // matching work the probes can't see, as it reads no characters
                   '(?:){1000000000}', '(?:){1001}', 'a{0,5000}',
                   // counts inside counts multiply, and a group that can match nothing is repeated without reading
@@ -377,8 +377,10 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   '[b-a]', 'a{2,1}', 'ling\\',
                   // a back reference can match nothing, so it ends nothing and what follows it can start the group
                   '(\\1(aa*)?){2,}$', '(?<ling>\\1a+)*$', '(\\1-?(?:a{2}|.{2}a*.)){2,}$', '^(a)(?:\\1)+$', '^(?<ling>a)(\\k<ling>a*)+$',
-                  // a look-behind that Edge can't run
-                  '(?<=l+i+)orm']
+                  // a look-behind that Edge can't run, or gets wrong: an unlimited repeat with a | or another
+                  // count that varies
+                  '(?<=l+i+)orm', '(?<=a|bc+)x', '(?<!a|bc+)x', '(?<=@[a-z]+|#)\\.com', '(?<=z(?:a|bc+))x',
+                  '(?<!a|[ab]+c)x', '(?<=[a-z]{1,3}[a-z]*)x', '(?<=^a{1,3}b*)x', '(?<=.*c?(?:ab)?)x']
   }
 
   def "an ordinary regular expression is accepted: #pattern"() {
@@ -401,7 +403,8 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   '((?:ab){10}){10}', '^(ling)-\\1$', '^(?:(ling|orm)-\\1,)+$',
                   // JavaScript's own: a { that starts no quantifier, [^] and [], a name with _, and unknown escapes
                   '^user-{id}$', 'a{,2000}', 'a{๒๐๐๐}', '^[^]ling$', '[]', '^(?<first_name>orm)-\\k<first_name>$', '\\-ling\\_orm',
-                  '^([\\]a]|b)+$', '^(\\u0061|b)+$', '^(\\bling|\\born)+$', '(?=orm)ormkorn', '(?<!ling )orm$', '(?<=l+)orm']
+                  '^([\\]a]|b)+$', '^(\\u0061|b)+$', '^(\\bling|\\born)+$', '(?=orm)ormkorn', '(?<!ling )orm$', '(?<=l+)orm',
+                  '(?<=@[a-z]+\\.)com$', '(?<=ling |orm )kwong', '(?<=l{1,4}i?)ng']
   }
 
   def "dates and date-times are checked too, as they match regular expressions as strings"() {

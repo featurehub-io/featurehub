@@ -98,6 +98,15 @@ class JsRegexSpec extends Specification {
       '(?<=^l+ing )orm' | 'lling orm' || true
       '(?<!l+ )orm'     | 'll orm'    || false
       '(?<=l{1,4}(?=o+))orm$' | 'lorm' || true
+      // one unlimited repeat in a look-behind is run when nothing else in it has a | or a count that varies
+      '(?<=@[a-z]+\\.)com$'   | 'ling@kwong.com' || true
+      '(?<=ka+en )uni'        | 'khon kaaen uni' || true
+      '(?<=k[a-z]+en )uni'    | 'khon kaen uni'  || true
+      '(?<=o[a-z]+n )uni'     | 'khon kaen uni'  || false
+      '(?<=h[a-z]+n )uni'     | 'khon kaen uni'  || false
+      '(?<!@[a-z]+\\.)com$'   | 'ling@kwong.com' || false
+      '(?<=ling |orm )kwong'  | 'orm kwong'      || true
+      '(?<=l{1,4}i?)ng'       | 'lling'          || true
   }
 
   def "a look-behind Java can't run never matches, where JavaScript's would: #pattern"() {
@@ -111,6 +120,26 @@ class JsRegexSpec extends Specification {
       '(?<=l{2,})orm'      | 'llorm'
       '(l)(?<=\\1)orm'     | 'lorm'
       '(?<!.*l/*?)$'       | 'orm' // Java compiles this one, and gets it wrong
+      // Java compiles these too, and gets them wrong: an unlimited repeat with a | or another count that varies
+      '(?<=a|bc+)x'                 | 'bccx'
+      '(?<=@[a-z]+|#)\\.com'        | 'a@foo.com'
+      '(?<=z(?:a|bc+))x'            | 'zbccx'
+      '(?<=[a-z]{1,3}[a-z]*)x'      | 'cx'
+      '(?<=^a{1,3}b*)x'             | 'ax'
+      '(?<=.*c?(?:ab)?)x'           | 'zx'
+      '(?<=z(?:a{1,3}@*))x'         | 'zax'
+  }
+
+  def "a look-behind that Java gets wrong with an unlimited repeat never matches, so it can't turn on a feature JavaScript's leaves off: #pattern"() {
+    expect: "JavaScript doesn't match these: Java did, until they were refused"
+      !StringConditionals.found(pattern, supplied)
+    where:
+      pattern               | supplied
+      '(?<!a|bc+)x'         | 'bccx'
+      '(?<!a|[ab]+c)x'      | 'acx'
+      '(?<!@[a-z]*|a)x'     | '@@cx'
+      '(?<![a-z]{1,3}@*)x'  | 'bx'
+      '(?<!c|.b+@)x'        | 'czbzb@x'
   }
 
   def "a value too long for Java's engine does not match, and raises no error"() {

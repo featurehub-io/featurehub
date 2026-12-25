@@ -23,9 +23,10 @@ import java.util.regex.PatternSyntaxException;
  * Known differences that are left:
  * <ul>
  * <li>Java reads an emoji (a surrogate pair) as one character, and JavaScript without flags as two.</li>
- * <li>In a look-behind, Java can run one unlimited repeat of a character, (?&lt;=a+), but not two, nor a repeated group,
- * a lazy repeat, {n,} or a back reference. It refuses most of those, and gets some wrong, so all of them are refused
- * here and never match.</li>
+ * <li>In a look-behind, Java can run one unlimited repeat of a character, (?&lt;=a+) or (?&lt;=@[a-z]+\.), but not
+ * two, nor a repeated group, a lazy repeat, {n,} or a back reference, nor one in a look-behind that also has a | or
+ * another repeat of a varying count, as (?&lt;=a|bc+), (?&lt;=@[a-z]+|#) or (?&lt;=a{1,3}b*) have. It refuses some of
+ * those, and gives the wrong answer for the rest, so all of them are refused here and never match.</li>
  * <li>JavaScript forgets what a group matched at each repetition of what is around it, and when an alternative with it
  * fails; Java can keep it, so a back reference to such a group, as in (?:(a)|b)*\1, can differ.</li>
  * <li>What only the newest JavaScript engines accept never matches: (?i:a), and two groups of the same name.</li>
@@ -87,6 +88,9 @@ public final class JsRegex {
     final int javaNumber;
     // a look-behind with an unlimited repeat in it
     boolean unlimited;
+    // a look-behind with a | in it, and how many repeats of a varying count it has (?, *, +, {n,m})
+    boolean alternation;
+    int varying;
 
     Open(Group kind, int number, int javaNumber) {
       this.kind = kind;
@@ -195,6 +199,9 @@ public final class JsRegex {
             }
 
             final Open group = groups.pop();
+            if (group.kind == Group.LOOKBEHIND && group.unlimited && (group.alternation || group.varying > 1)) {
+              throw new Invalid(); // see the known differences
+            }
             closeGroup(group);
             i++;
             // a lookahead may take a quantifier (Annex B), a lookbehind may not
@@ -209,8 +216,16 @@ public final class JsRegex {
             i++;
             mark(false);
             continue;
-          case '^':
           case '|':
+            final Open alternative = lookbehind();
+            if (alternative != null) {
+              alternative.alternation = true;
+            }
+            out.append(c);
+            i++;
+            mark(false);
+            continue;
+          case '^':
             out.append(c);
             i++;
             mark(false);
@@ -256,6 +271,10 @@ public final class JsRegex {
 
       unlimited = q.equals("*") || q.equals("+") || q.endsWith(",}");
 
+      if (lookbehind() != null && varies(q)) {
+        lookbehind().varying++;
+      }
+
       if (unlimited) {
         final Open behind = lookbehind();
 
@@ -272,6 +291,16 @@ public final class JsRegex {
       quantifiable = false;
       afterQuantifier = true;
       lazy = false;
+    }
+
+    // whether quantifier q can repeat what it follows a varying number of times: all but {n} (and {n,n})
+    private static boolean varies(String q) {
+      if (!q.startsWith("{")) {
+        return true;
+      }
+
+      final String[] counts = q.substring(1, q.length() - 1).split(",", -1);
+      return counts.length == 2 && !counts[0].equals(counts[1]);
     }
 
     // the look-behind whose length what is written here adds to, or null: a look-ahead inside one adds nothing
