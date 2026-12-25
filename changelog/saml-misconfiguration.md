@@ -1,5 +1,5 @@
 ---
-type: breaking
+type: improvement
 ---
 FeatureHub now checks each SAML provider in `saml.idp-providers` when it starts. If a setting it needs is missing or
 blank, a URL setting (`sp.base-url`, `saml.adminUiUrlSuccess`, `saml.adminUiUrlFailure`) isn't a full http or https
