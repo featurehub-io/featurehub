@@ -83,7 +83,7 @@ Given('it has these features', async function (table: DataTable) {
 
     const fv = await currentValue(world, key);
     fv.value = convertValue(row['value'], valueType);
-    fv.locked = locked;
+    fv.locked = false;
 
     switch (row['from']) {
       case 'feature':
@@ -101,7 +101,12 @@ Given('it has these features', async function (table: DataTable) {
         break;
     }
 
-    const saved = await save(world, fv);
+    let saved = await save(world, fv);
+    if (locked) {
+      // a locked value can't be changed, so it is locked once it has them
+      saved.locked = true;
+      saved = await save(world, saved);
+    }
     if (row['from'] === 'feature') {
       state(world).features[key].strategyId = saved.rolloutStrategies[0].id;
       demo(world)[key].strategyType = ScheduledRolloutTargetType.FvInline;
@@ -142,13 +147,28 @@ When('I draft the scheduled rollout {string} of', async function (name: string, 
       featureValueId: (await currentValue(world, key)).id, unlock: locked, relockAtEnd: locked, targets: []
     });
 
-    const steps = s.points.map((at, i) => ({at, to: row[`day ${i + 1}`]})).filter(({to}) => to).map(({at, to}) =>
-      row['changes'] === 'percentage'
-        ? new ScheduledRolloutStep({at, percentage: new ScheduledRolloutPercentageChange({set: actualPercentage(parseInt(to))})})
-        : new ScheduledRolloutStep({at, value: new ScheduledRolloutValueChange({set: convertValue(to, valueType)})}));
-    covered[key].targets.push(row['changes'] === 'default value'
-      ? new ScheduledRolloutTargetConfig({type: ScheduledRolloutTargetType.FvDefault, steps})
-      : new ScheduledRolloutTargetConfig({type: strategyType, strategyRef: s.features[key].strategyId, steps}));
+    // a strategy's percentage and value are changed by the same steps
+    const changesDefault = row['changes'] === 'default value';
+    const type = changesDefault ? ScheduledRolloutTargetType.FvDefault : strategyType;
+    let target = covered[key].targets.find(t => t.type === type);
+    if (!target) {
+      target = new ScheduledRolloutTargetConfig({type, strategyRef: changesDefault ? undefined : s.features[key].strategyId, steps: []});
+      covered[key].targets.push(target);
+    }
+    s.points.forEach((at, i) => {
+      const to = row[`day ${i + 1}`];
+      if (!to) return;
+      let step = target.steps.find(st => st.at === at);
+      if (!step) {
+        step = new ScheduledRolloutStep({at});
+        target.steps.push(step);
+      }
+      if (row['changes'] === 'percentage') {
+        step.percentage = new ScheduledRolloutPercentageChange({set: actualPercentage(parseInt(to))});
+      } else {
+        step.value = new ScheduledRolloutValueChange({set: convertValue(to, valueType)});
+      }
+    });
   }
 
   const draft = await world.superuser.scheduledRolloutApi.createScheduledRollout(world.environment.id,
