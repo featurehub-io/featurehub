@@ -205,6 +205,25 @@ class McpClientsSpec extends Specification {
       registrations.registered('https://claude.ai/client.json') == null
   }
 
+  def "a registration made for an audience keeps it in the client id, and it can't be changed to another"() {
+    when:
+      def client = registrations.register('Claude', ['https://claude.ai/api/mcp/auth_callback'], 'kohn-kaen')
+      def none = registrations.register('Claude', ['https://claude.ai/api/mcp/auth_callback'])
+    then:
+      registrations.registered(client.clientId).audience == 'kohn-kaen'
+      registrations.registered(client.clientId) == client
+      registrations.registered(none.clientId).audience == null
+    and: 'the same signature on a payload naming another audience is refused'
+      registrations.registered('fhc_' + withAudience(client.clientId, 'isaan')) == null
+  }
+
+  static String withAudience(String clientId, String audience) {
+    def mac = clientId.substring(clientId.indexOf('.'))
+    def payload = Base64.urlEncoder.withoutPadding().encodeToString(CacheJsonMapper.mapper.writeValueAsBytes(
+      [n: 'Claude', r: ['https://claude.ai/api/mcp/auth_callback'], t: 1, a: audience]))
+    return payload + mac
+  }
+
   /** the same signature on a payload naming the attacker's redirect */
   static String forged(String clientId) {
     def mac = clientId.substring(clientId.indexOf('.'))
