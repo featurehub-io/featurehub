@@ -30,6 +30,14 @@ class EditNumberValueContainerState
     super.didChangeDependencies();
     final v = resolveValue(widget.strBloc.currentFeatureValue.valueNumber);
     tec.text = (v ?? '').toString();
+    widget.strBloc.setEditorValid(this, true);
+  }
+
+  @override
+  void dispose() {
+    widget.strBloc.setEditorValid(this, true);
+    tec.dispose();
+    super.dispose();
   }
 
   @override
@@ -63,7 +71,9 @@ class EditNumberValueContainerState
           ),
           onChanged: (value) {
             final number = double.tryParse(value.trim());
-            if (number != null || value.trim().isEmpty) {
+            final valid = number != null || value.trim().isEmpty;
+            widget.strBloc.setEditorValid(this, valid);
+            if (valid) {
               updateValue(number);
             } else {
               setState(() {}); // shows that it isn't a number

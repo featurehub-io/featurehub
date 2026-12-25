@@ -8,11 +8,11 @@ The features table has been redesigned:
 * production environments are marked, and the features and the environments' names stay in view however far you scroll
 * a value's strategies are counted, with a letter for each kind, and listed when you click the count; **Comfortable** rows always list them
 * what the table is narrowed to is shown above it, each filter with its own button to remove it, and **Clear all**
-* it says which features are showing, and can be sorted either way
+* it says which features are showing, and can be sorted by key, either way
 * HTTP headers of webhooks and of external Slack delivery are typed straight into their table, with the buttons for each one beside it
 
 Also fixed: searching, filtering and changing the rows per page start again at the first page, moving between pages keeps the feature filter, the page last looked at is the one opened again, and switching application shows the right page number. A search or page that fails to load now says so, and a value that fails to save stays on the page to try again. The edit button of a portfolio strategy, on a feature's value, opens that strategy.
 
-Renaming a webhook's HTTP header removes the one of the old name, and one deleted and then added again is kept. Clearing or decrypting a Slack delivery header saves the value shown, rather than leaving its placeholder. An application of another portfolio is no longer selected when you switch portfolio while the last one is still loading.
+Renaming a webhook's HTTP header removes the one of the old name, and one deleted and then added again is kept. Clearing a Slack delivery header saves it as cleared, rather than leaving its placeholder, and one that is decrypted to look at it is still saved encrypted. A header's name can't be empty or the same as another's. Deleting a webhook header whose name contains `.deleted` no longer deletes another header instead. A number that isn't valid yet can't be saved as a feature's value. A value's strategies are listed in the order they are checked. An application of another portfolio is no longer selected when you switch portfolio while the last one is still loading.
 
 The Admin UI no longer uses the Syncfusion table library.

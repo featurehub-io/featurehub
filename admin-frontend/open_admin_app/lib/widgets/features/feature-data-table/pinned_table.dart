@@ -20,6 +20,9 @@ class PinnedTable extends StatefulWidget {
   final double minRowHeight;
   final Color borderColor;
 
+  /// which rows these are: other ones are shown from the first
+  final Object? rowsId;
+
   const PinnedTable({
     super.key,
     required this.header,
@@ -31,6 +34,7 @@ class PinnedTable extends StatefulWidget {
     required this.headerHeight,
     required this.minRowHeight,
     required this.borderColor,
+    this.rowsId,
   });
 
   @override
@@ -40,6 +44,16 @@ class PinnedTable extends StatefulWidget {
 class _PinnedTableState extends State<PinnedTable> {
   final _across = ScrollController();
   final _down = ScrollController();
+
+  @override
+  void didUpdateWidget(PinnedTable oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.rowsId != widget.rowsId) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _down.hasClients) _down.jumpTo(0);
+      });
+    }
+  }
 
   @override
   void dispose() {

@@ -56,7 +56,17 @@ class SystemConfigMapRow {
   String key;
   String value;
 
-  SystemConfigMapRow(this.key, this.value);
+  /// Whether its value is saved encrypted. Kept here rather than by its name, which passes through other rows' names
+  /// as it is typed.
+  bool encrypted;
+
+  /// whether an encrypted one's value is shown all the same. It is still saved encrypted
+  bool revealed = false;
+
+  SystemConfigMapRow(this.key, this.value, {this.encrypted = false});
+
+  /// encrypted when it was saved, and its value isn't known here
+  bool get secret => value == _encryptedText;
 }
 
 @visibleForTesting
@@ -69,7 +79,6 @@ class SystemConfigDataSource extends ChangeNotifier {
   // the names there were to begin with. Those no longer there are passed back so the backend knows to remove them
   final Set<String> _originalKeys = {};
   List<SystemConfigMapRow> rows = [];
-  List<String> encryptedRows = [];
   final SystemConfigBloc configBloc;
 
   SystemConfigDataSource(
@@ -92,23 +101,19 @@ class SystemConfigDataSource extends ChangeNotifier {
       ),
     );
 
+    final encrypted = sourceData[_encryptedKey]
+        ?.split(',')
+        .map((k) => k.trim())
+        .toSet();
     rows = sourceData.keys
         .sorted()
         .where((e) => !e.endsWith('.encrypt') && !e.endsWith(".deleted"))
-        .map((e) => SystemConfigMapRow(e, sourceData[e]!))
+        .map((e) => SystemConfigMapRow(e, sourceData[e]!,
+            encrypted: encrypted?.contains(e) ?? false))
         .toList();
     _originalKeys
       ..clear()
       ..addAll(rows.map((r) => r.key));
-
-    encryptedRows =
-        sourceData[_encryptedKey]
-            ?.split(',')
-            .map((k) => k.trim())
-            .whereNot((k) => k.isEmpty)
-            .toSet()
-            .toList() ??
-        [];
   }
 
   /// Puts the rows into [sourceData], which is the value of the field being edited.
@@ -121,8 +126,9 @@ class SystemConfigDataSource extends ChangeNotifier {
     if (deleted.isNotEmpty) {
       sourceData[_deletedKey] = deleted.join(',');
     }
-    sourceData[_encryptedKey] = encryptedRows
-        .where((k) => k.isNotEmpty)
+    sourceData[_encryptedKey] = rows
+        .where((r) => r.encrypted && r.key.isNotEmpty)
+        .map((r) => r.key)
         .join(",");
   }
 
@@ -130,8 +136,6 @@ class SystemConfigDataSource extends ChangeNotifier {
     submit();
     notifyListeners();
   }
-
-  bool isEncrypted(SystemConfigMapRow row) => encryptedRows.contains(row.key);
 
   void rename(SystemConfigMapRow row, String key) {
     row.key = key;
@@ -143,13 +147,14 @@ class SystemConfigDataSource extends ChangeNotifier {
     _changed();
   }
 
-  void reveal(SystemConfigMapRow row) {
-    encryptedRows.remove(row.key);
+  void reveal(SystemConfigMapRow row, bool revealed) {
+    row.revealed = revealed;
     _changed();
   }
 
   void encrypt(SystemConfigMapRow row) {
-    if (row.key.isNotEmpty) encryptedRows.add(row.key);
+    row.encrypted = true;
+    row.revealed = false;
     _changed();
   }
 
@@ -158,10 +163,10 @@ class SystemConfigDataSource extends ChangeNotifier {
     try {
       final decrypted = await configBloc.systemConfigServiceApi
           .decryptSystemConfig(systemConfigKey, mapKey: row.key);
-      // it may have been deleted while waiting
-      if (decrypted.result != null && rows.contains(row)) {
-        encryptedRows.remove(row.key);
+      // it may have been deleted, or cleared and given another value, while waiting
+      if (decrypted.result != null && rows.contains(row) && row.secret) {
         row.value = decrypted.result!;
+        row.revealed = true;
         _changed();
       }
     } catch (e, s) {
@@ -171,13 +176,13 @@ class SystemConfigDataSource extends ChangeNotifier {
   }
 
   void clear(SystemConfigMapRow row) {
-    encryptedRows.remove(row.key);
+    row.encrypted = false;
+    row.revealed = false;
     row.value = '';
     _changed();
   }
 
   void delete(SystemConfigMapRow row) {
-    encryptedRows.remove(row.key);
     rows.remove(row);
     _changed();
   }
@@ -275,10 +280,10 @@ class SystemConfigEncryptableMapWidgetState
     SystemConfigDataSource source,
     SystemConfigMapRow row,
   ) {
-    // an encrypted one can't be renamed or edited
-    final encrypted = source.isEncrypted(row);
-    // encrypted when it was saved, rather than just now on this page
-    final secret = row.value == _encryptedText;
+    final encrypted = row.encrypted;
+    final secret = row.secret;
+    // one that isn't shown can't be renamed or edited
+    final hidden = secret || (encrypted && !row.revealed);
 
     TextButton action(String label, VoidCallback onPressed) =>
         TextButton(onPressed: onPressed, child: Text(label));
@@ -286,16 +291,17 @@ class SystemConfigEncryptableMapWidgetState
     return FHKeyValueRow(
       id: row,
       name: row.key,
-      value: encrypted ? _encryptedText : row.value,
-      onNameChanged: encrypted || secret ? null : (k) => source.rename(row, k),
-      onValueChanged: encrypted || secret
-          ? null
-          : (v) => source.setValue(row, v),
+      value: hidden ? _encryptedText : row.value,
+      onNameChanged: hidden ? null : (k) => source.rename(row, k),
+      onValueChanged: hidden ? null : (v) => source.setValue(row, v),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (encrypted && !secret)
-            action(l10n.showAction, () => source.reveal(row)),
+            action(
+              row.revealed ? l10n.hideAction : l10n.showAction,
+              () => source.reveal(row, !row.revealed),
+            ),
           if (encrypted && secret && source.decryptable)
             action(l10n.decryptAction, () => source.decrypt(row)),
           if (encrypted || secret)

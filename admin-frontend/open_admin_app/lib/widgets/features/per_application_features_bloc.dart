@@ -52,9 +52,14 @@ class CollectedFeatureTableData {
   final int page;
   final int rowsPerPage;
 
+  /// what these are narrowed to
+  final FeaturesTableView view;
+
   CollectedFeatureTableData(
       this.applicationFeatureValues, this.availableEnvironments,
-      {this.page = 0, this.rowsPerPage = 5});
+      {this.page = 0,
+      this.rowsPerPage = 5,
+      this.view = const FeaturesTableView()});
 }
 
 ///
@@ -453,6 +458,7 @@ class PerApplicationFeaturesBloc
     _groupStrategiesSource.close();
     _appFeatureValues.close();
     _refreshing.close();
+    _viewReplaced.close();
   }
 
   Future<void> getApplicationFeatureValuesData(String appId, String searchTerm,
@@ -471,6 +477,8 @@ class PerApplicationFeaturesBloc
     selectedFeatureTypesByUser = featureTypes;
     selectedFeatureFilterIdsByUser = featureFilterIds ?? [];
     currentRowsPerPage = rowsPerPage;
+    _loadFailed = false;
+    final asked = view;
 
     final hiddenEnvs = _hiddenEnvironmentSource.value!;
     final sharedStrategies = _loadSharedStrategies(appId);
@@ -494,6 +502,10 @@ class PerApplicationFeaturesBloc
         _log.fine("a load of $appId failed after another took over", e, s);
         return;
       }
+      // the table stays as it was, so what says how it is narrowed goes back to that
+      _loadFailed = true;
+      final shown = _appFeatureValues.valueOrNull;
+      if (shown != null) _appFeatureValues.add(shown);
       rethrow;
     }
 
@@ -518,7 +530,7 @@ class PerApplicationFeaturesBloc
     // a copy, as the environments change before the table that goes with them has loaded
     _appFeatureValues.add(CollectedFeatureTableData(
         allFeatureValues, List.of(_environments),
-        page: pageOffset, rowsPerPage: rowsPerPage));
+        page: pageOffset, rowsPerPage: rowsPerPage, view: asked));
     // group strategy details only feed the hover cards, so load them after
     // the table is shown rather than holding it up
     unawaited(_loadGroupStrategies(appId, allFeatureValues));
@@ -737,7 +749,15 @@ class PerApplicationFeaturesBloc
 
   bool _applicationShown = false;
 
-  /// what the table is narrowed to
+  // whether the latest load of the table failed, so that it doesn't show what was asked for
+  bool _loadFailed = false;
+
+  /// What the table is narrowed to, or about to be while it loads. After a load that failed it is what the table still
+  /// shows, though the next load asks for the rest of [view] too.
+  FeaturesTableView get shownView =>
+      (_loadFailed ? _appFeatureValues.valueOrNull?.view : null) ?? view;
+
+  /// what the table was last asked to be narrowed to
   FeaturesTableView get view => FeaturesTableView(
       search: searchFieldTerm,
       types: selectedFeatureTypesByUser,
@@ -753,9 +773,15 @@ class PerApplicationFeaturesBloc
     sortDescending = view.descending;
   }
 
+  final _viewReplaced = PublishSubject<void>();
+
+  /// says when [showView] replaces everything the table is narrowed to, along with a search still being typed
+  Stream<void> get viewReplacedStream => _viewReplaced.stream;
+
   /// Narrows the table to [view], all at once.
   Future<void> showView(FeaturesTableView view) {
     _setView(view);
+    _viewReplaced.add(null);
     return _loadTable();
   }
 

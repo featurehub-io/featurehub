@@ -248,7 +248,7 @@ class EnvironmentSqlApi @Inject constructor(
     val updatedWebhookEnvironmentInfo = (dbWebhookEnvironmentInfo +
       webhookEncryptionService.keepUnchangedSecrets(dbWebhookEnvironmentInfo, webhookEnvironmentInfo)).toMutableMap()
     val deleted = webhookEnvironmentInfo.filter { it.key.endsWith(".deleted") }
-      .map { it.key.replace(".deleted", "") }
+      .map { it.key.removeSuffix(".deleted") } // only the last one, as a header's own name can contain it
 
     deleted.forEach { deletedKey ->
       updatedWebhookEnvironmentInfo.remove(deletedKey)

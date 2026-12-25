@@ -29,7 +29,7 @@ const _portfolio = 'portfolio-kwong';
 final l10n = AppLocalizationsEn();
 
 FeatureValue _value(String key, String env, String? value,
-        {bool locked = false}) =>
+        {bool locked = false, bool group = false}) =>
     FeatureValue(
       id: 'fv-$key-$env',
       key: key,
@@ -41,16 +41,31 @@ FeatureValue _value(String key, String env, String? value,
       // ignore: deprecated_member_use
       valueString: value,
       rolloutStrategies: [],
-      featureGroupStrategies: [],
+      featureGroupStrategies: [
+        if (group)
+          ThinGroupRolloutStrategy(
+              featureGroupId: 'g1', name: 'regulars', value: 'x')
+      ],
       rolloutStrategyInstances: [],
       portfolioStrategyInstances: [],
     );
 
 class _Server extends ApiClient {
-  var values = {'dev': 'tofu-dev', 'prod': 'tofu-prod'};
+  var values = <String, String?>{'dev': 'tofu-dev', 'prod': 'tofu-prod'};
+  var canLock = false;
+
+  /// whether its values have a feature group's strategy
+  var groups = false;
   var locked = <String>{};
   var noAccess = <String>{};
   var refuses = false;
+  var type = FeatureValueType.STRING;
+
+  /// environments the feature has no value in
+  var missing = <String>{};
+
+  /// the page of the search the feature is on
+  var onPage = 0;
 
   /// what loading the application is answered with, when not found
   int? applicationError;
@@ -67,19 +82,21 @@ class _Server extends ApiClient {
     if (path.endsWith('/all-feature-environment')) {
       expect(queryParams.any((q) => q.name == 'filter' && q.value.endsWith('ofu')),
           isTrue);
+      final page = int.parse(
+          queryParams.where((q) => q.name == 'page').firstOrNull?.value ?? '0');
       json = ApplicationFeatureValues(
         applicationId: _app,
         // the server finds what contains the key too
         features: [
-          for (final key in ['silken_tofu', 'tofu'])
+          for (final key in ['silken_tofu', if (page == onPage) 'tofu'])
             Feature(
                 id: 'id-$key',
                 key: key,
                 name: 'Name of $key',
-                valueType: FeatureValueType.STRING,
+                valueType: type,
                 version: 1)
         ],
-        maxFeatures: 2,
+        maxFeatures: 2 + onPage,
         environments: [
           for (final env in values.keys)
             EnvironmentFeatureValues(
@@ -89,12 +106,19 @@ class _Server extends ApiClient {
                   ? []
                   : [
                       _value('silken_tofu', env, 'silken'),
-                      _value('tofu', env, values[env],
-                          locked: locked.contains(env)),
+                      if (!missing.contains(env))
+                        _value('tofu', env, values[env],
+                            locked: locked.contains(env),
+                            group: groups),
                     ],
               roles: noAccess.contains(env)
                   ? []
-                  : [RoleType.READ, RoleType.CHANGE_VALUE, RoleType.UNLOCK],
+                  : [
+                      RoleType.READ,
+                      RoleType.CHANGE_VALUE,
+                      RoleType.UNLOCK,
+                      if (canLock) RoleType.LOCK,
+                    ],
             ),
         ],
       ).toJson();
@@ -144,6 +168,7 @@ class _Client implements ManagementRepositoryClientBloc {
   final errors = <Object?>[];
   final routes = <RouteChange>[];
   final portfolios = <String?>[];
+  final environments = <String?>[];
 
   @override
   final _Server apiClient;
@@ -156,6 +181,9 @@ class _Client implements ManagementRepositoryClientBloc {
 
   @override
   void swapRoutes(RouteChange route) => routes.add(route);
+
+  @override
+  void setCurrentEnvId(String? id) => environments.add(id);
 
   @override
   void setCurrentPid(String? pid) {
@@ -252,6 +280,116 @@ void main() {
     client.streamValley.portfolioIds.add('portfolio-other');
     await tester.runAsync(pumpEventQueue);
     expect(client.routes.single.route, '/dashboard');
+    expect(client.routes.single.params, isEmpty,
+        reason: 'the filters are of the portfolio being left');
+  });
+
+  testWidgets('staying when another portfolio is picked puts its own back',
+      (tester) async {
+    await open(tester);
+    await type(tester, 'fried');
+    client.streamValley.portfolioIds.add('portfolio-other');
+    await tester.runAsync(pumpEventQueue);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text(l10n.stayOnPage));
+
+    expect(client.routes, isEmpty);
+    expect(client.portfolios, [_portfolio, _portfolio]);
+    expect(find.text(l10n.leaveUnsavedTitle), findsNothing);
+    expect(field(tester), 'fried');
+  });
+
+  testWidgets('its portfolio is shown however late the app has one',
+      (tester) async {
+    client.streamValley.portfolioIds.add(null);
+    await open(tester);
+    await tester.pump(const Duration(minutes: 1));
+    expect(client.portfolios, isEmpty);
+
+    client.streamValley.portfolioIds.add('portfolio-other');
+    for (var i = 0; i < 5; i++) {
+      await tester.pump();
+      await tester.runAsync(pumpEventQueue);
+    }
+    expect(client.portfolios, [_portfolio]);
+  });
+
+  testWidgets('is found on a later page of the search', (tester) async {
+    server.onPage = 2;
+    await open(tester);
+    expect(field(tester), 'tofu-prod');
+  });
+
+  testWidgets('no value in an environment is told from no access to it',
+      (tester) async {
+    server.type = FeatureValueType.BOOLEAN;
+    server.values = {'dev': 'x', 'prod': 'x', 'test': 'x'};
+    server.missing = {'dev'};
+    server.noAccess = {'test'};
+    await open(tester);
+    Finder inTab(String env, Finder what) => find.descendant(
+        of: find.ancestor(
+            of: find.text('the-$env'), matching: find.byType(InkWell)),
+        matching: what);
+    expect(inTab('dev', find.text(l10n.notSet)), findsOneWidget);
+    expect(inTab('dev', find.byIcon(Icons.visibility_off_outlined)), findsNothing);
+    expect(inTab('test', find.byIcon(Icons.visibility_off_outlined)), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    params['envid'] = ['dev'];
+    await open(tester);
+    expect(find.text(l10n.featureValueNotSet), findsOneWidget);
+  });
+
+  testWidgets('a number that isn\'t one yet can\'t be saved', (tester) async {
+    server.type = FeatureValueType.NUMBER;
+    server.values = {'prod': null};
+    await open(tester);
+    FilledButton save() => tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, l10n.save));
+
+    await type(tester, '1');
+    expect(save().onPressed, isNotNull);
+    await type(tester, '-');
+    expect(save().onPressed, isNull);
+    await type(tester, '-1');
+    expect(save().onPressed, isNotNull);
+    await type(tester, '-');
+    await tap(tester, find.text(l10n.discardChanges));
+    expect(find.text(l10n.save), findsNothing);
+    expect(field(tester), '');
+  });
+
+  testWidgets('what was locked can\'t be locked again when the page changes width',
+      (tester) async {
+    server.locked = {'prod'};
+    server.canLock = true;
+    await open(tester);
+    await tap(tester, find.byTooltip(l10n.clickToUnlock));
+    expect(find.byTooltip(l10n.clickToLock), findsNothing);
+    tester.view.physicalSize = const Size(700, 1100);
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.featureIsUnlocked), findsOneWidget);
+    expect(find.byTooltip(l10n.clickToLock), findsNothing);
+  });
+
+  testWidgets('going to a feature group picks its environment only if they leave',
+      (tester) async {
+    server.groups = true;
+    await open(tester);
+    // the feature's own value, above the group's
+    await tester.enterText(find.byType(TextField).first, 'fried');
+    await tester.pumpAndSettle();
+    final go = find.byTooltip(l10n.editStrategySettings);
+    await tester.ensureVisible(go);
+    await tap(tester, go);
+    await tap(tester, find.text(l10n.stayOnPage));
+    expect(client.environments, isEmpty);
+
+    await tap(tester, go);
+    await tap(tester, find.text(l10n.leavePage));
+    expect(client.routes.single.route, '/edit-feature-group-strategy-values');
+    expect(client.environments, ['prod']);
   });
 
   testWidgets('without an environment shows the first they can see',

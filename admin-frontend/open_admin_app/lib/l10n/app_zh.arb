@@ -970,6 +970,14 @@
   "filterChipFilter": "特性筛选器：{name}",
   "removeFilterNamed": "移除 {name}",
   "clearAllFilters": "全部清除",
-  "sortFeaturesDescending": "按 Z 到 A 排序",
-  "sortFeaturesAscending": "按 A 到 Z 排序"
+  "sortFeaturesDescending": "按键 Z 到 A 排序",
+  "sortFeaturesAscending": "按键 A 到 Z 排序",
+  "hideAction": "隐藏",
+  "tableNameRequired": "请输入名称",
+  "tableNameRepeated": "该名称已被使用",
+  "featureValueNotSet": "该特性在此环境中没有值。",
+  "strategyLetterCustom": "自",
+  "strategyLetterApplication": "应",
+  "strategyLetterPortfolio": "产",
+  "strategyLetterGroup": "组"
 }

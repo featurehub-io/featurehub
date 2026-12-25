@@ -19,7 +19,7 @@ class ValueCellHolder extends StatelessWidget {
   final Feature feature;
   final ApplicationFeatureValues afv;
 
-  /// lists its strategies, and says when it was changed, without being asked to
+  /// lists its strategies without being asked to
   final bool comfortable;
 
   const ValueCellHolder({
@@ -217,7 +217,7 @@ class _DefaultValue extends StatelessWidget {
                     message: feature.valueType == FeatureValueType.BOOLEAN
                         ? ''
                         : text.length > 400
-                        ? '${text.substring(0, 400)}…'
+                        ? '${text.characters.take(400)}…'
                         : text,
                     waitDuration: const Duration(milliseconds: 500),
                     child: FeatureValuePill(
@@ -259,14 +259,6 @@ List<StrategyShown> _strategiesShown(
         attributes: rs.attributes,
       ),
     ),
-  for (final gs in fv.featureGroupStrategies ?? <ThinGroupRolloutStrategy>[])
-    StrategyShown(
-      kind: StrategyTooltipKind.group,
-      name: gs.name,
-      value: gs.value,
-      details: _groupStrategyDetails(groupDetails, gs),
-      loading: groupDetails.loading.contains(gs.featureGroupId),
-    ),
   for (final rsi in fv.rolloutStrategyInstances ?? <RolloutStrategyInstance>[])
     StrategyShown(
       kind: StrategyTooltipKind.application,
@@ -281,6 +273,14 @@ List<StrategyShown> _strategiesShown(
       name: rsi.name ?? '',
       value: rsi.value,
       details: _portfolioStrategyDetails(bloc, rsi),
+    ),
+  for (final gs in fv.featureGroupStrategies ?? <ThinGroupRolloutStrategy>[])
+    StrategyShown(
+      kind: StrategyTooltipKind.group,
+      name: gs.name,
+      value: gs.value,
+      details: _groupStrategyDetails(groupDetails, gs),
+      loading: groupDetails.loading.contains(gs.featureGroupId),
     ),
 ];
 

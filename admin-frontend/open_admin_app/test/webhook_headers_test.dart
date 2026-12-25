@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/api/identity_providers.dart';
+import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/generated/l10n/app_localizations_en.dart';
 import 'package:open_admin_app/widgets/apps/webhook/webhook_configuration_widget.dart';
 import 'package:open_admin_app/widgets/apps/webhook/webhook_env_bloc.dart';
 
@@ -10,7 +12,7 @@ class _Providers implements ServerCapabilities {
   @override
   bool get capabilityWebhookEncryption => true;
   @override
-  bool get capabilityWebhookDecryption => false;
+  bool get capabilityWebhookDecryption => true;
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -57,6 +59,8 @@ void main() {
           for (final h in headers.entries) '$_headers${h.key}': h.value,
         });
     await tester.pumpWidget(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
             body: SingleChildScrollView(
                 child: WebhookConfiguration(
@@ -139,6 +143,47 @@ void main() {
     await tester.pump();
     expect(await save(tester), {'X-Orm': 'ramen'});
     expect(bloc.saved!['webhook.features.encrypt'], '');
+  });
+
+  testWidgets('typing a name through a secret header\'s leaves the secret alone', (tester) async {
+    await open(tester, {'Auth': 'ENCRYPTED-TEXT'},
+        encrypt: 'webhook.features.endpoint,webhook.features.headers.Auth');
+    await tester.tap(find.text('Add HTTP Header'));
+    await tester.pump();
+    for (final (from, to) in [('X-NewHeader', 'Auth'), ('Auth', 'Autho'), ('Autho', 'Authorization')]) {
+      await tester.enterText(field(from).last, to);
+      await tester.pump();
+    }
+    expect(await save(tester), {'Auth': 'ENCRYPTED-TEXT', 'Authorization': 'value'});
+    expect(bloc.saved!['webhook.features.encrypt'],
+        'webhook.features.endpoint,webhook.features.headers.Auth');
+  });
+
+  testWidgets('a name that is empty or repeated says so, and isn\'t saved', (tester) async {
+    await open(tester, {'X-Orm': 'laksa', 'X-Juad': 'ramen'});
+    for (final (name, error) in [
+      ('X-Orm', AppLocalizationsEn().tableNameRepeated),
+      (' ', AppLocalizationsEn().tableNameRequired),
+    ]) {
+      await tester.enterText(find.byType(TextField).at(3), name);
+      await tester.pump();
+      expect(find.text(error), findsWidgets);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(bloc.saved, isNull);
+    }
+    await tester.enterText(find.byType(TextField).at(3), 'X-Kwong');
+    await tester.pump();
+    expect(await save(tester), {'X-Orm': 'laksa', 'X-Kwong': 'ramen', 'X-Juad.deleted': ''});
+  });
+
+  testWidgets('showing encrypted values isn\'t offered once there are none', (tester) async {
+    await open(tester, {'X-Orm': 'ENCRYPTED-TEXT'},
+        encrypt: 'webhook.features.headers.X-Orm');
+    expect(find.text('Show encrypted values'), findsOneWidget);
+    await tester.tap(find.byTooltip('Clear HTTP header'));
+    await tester.pump();
+    expect(find.text('Show encrypted values'), findsNothing);
   });
 
   testWidgets('a value with a % in it is shown', (tester) async {

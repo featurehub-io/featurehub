@@ -17,9 +17,10 @@ import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/common/fh_multiselect.dart';
 import 'package:open_admin_app/widgets/features/cell-view/strategy_summary.dart';
 import 'package:open_admin_app/widgets/features/cell-view/value_cell.dart';
-import 'package:open_admin_app/widgets/features/edit-feature-value/edit_feature_value_widget.dart';
 import 'package:open_admin_app/widgets/features/edit-feature/feature_cell_holder.dart';
 import 'package:open_admin_app/widgets/features/feature-data-table/features_data_table.dart';
+import 'package:open_admin_app/widgets/features/feature-data-table/pinned_table.dart';
+import 'package:open_admin_app/widgets/features/features_table_view.dart';
 import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
 import 'package:open_admin_app/widgets/portfolio/feature_filter_bloc.dart';
 import 'package:openapi_dart_common/openapi.dart';
@@ -600,9 +601,9 @@ void main() {
       for (final (name, value) in [
         ('custom-1', 'v-custom-1'),
         ('custom-2', 'v-custom-2'),
-        ('group-1', 'v-group'),
         ('app-1', 'v-app'),
         ('portfolio-1', 'v-portfolio'),
+        ('group-1', 'v-group'),
       ]) {
         final label = tester.getCenter(
           _inCell('busy', 'prod', find.text(name)),
@@ -847,7 +848,7 @@ void main() {
       );
       await tester.tap(cell);
       await tester.pumpAndSettle();
-      expect(find.byType(EditFeatureValueWidget), findsNothing);
+      expect(client.routes, isEmpty);
     });
 
     testWidgets('of an archived feature does nothing', (tester) async {
@@ -862,7 +863,7 @@ void main() {
       await tester.tap(_inCell('tofu', 'dev', find.text('silken')));
       await tester.pumpAndSettle();
 
-      expect(find.byType(EditFeatureValueWidget), findsNothing);
+      expect(client.routes, isEmpty);
       expect(find.text(l10n.restore), findsOneWidget);
     });
   });
@@ -1304,7 +1305,101 @@ void main() {
     expect(theLoad()['filter'], ['flag']);
   });
 
+  testWidgets('what fails to load leaves what the table says it shows', (
+    tester,
+  ) async {
+    manyFeatures(23);
+    await open(tester);
+    Future<void> tap(Finder what) async {
+      await tester.tap(what);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> type(String text) async {
+      await tester.enterText(find.byType(TextField), text);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+    }
+
+    server.failing = true;
+    await type('flag');
+    await tap(find.byTooltip(l10n.sortFeaturesDescending));
+    await tap(find.text(l10n.showArchivedFeatures));
+    expect(client.errors, hasLength(3));
+    client.errors.clear();
+    expect(find.byType(ActiveFilter), findsNothing);
+    expect(find.byTooltip(l10n.sortFeaturesDescending), findsOneWidget);
+    expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isFalse);
+
+    // the next one that loads has all that was asked for
+    server.failing = false;
+    await tap(find.text('2'));
+    expect(find.text(l10n.filterChipSearch('flag')), findsOneWidget);
+    expect(find.byTooltip(l10n.sortFeaturesAscending), findsOneWidget);
+    expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
+
+    server.failing = true;
+    await tap(find.text(l10n.clearAllFilters));
+    expect(client.errors, hasLength(1));
+    client.errors.clear();
+    expect(find.text(l10n.filterChipSearch('flag')), findsOneWidget);
+  });
+
+  testWidgets('another page starts from its first row, and a refresh stays put', (
+    tester,
+  ) async {
+    await rememberRowsPerPage(20);
+    server.features = [
+      for (var i = 0; i < 20; i++) _feature('flag-$i', FeatureValueType.BOOLEAN),
+    ];
+    server.total = 40;
+    await open(tester, size: const Size(1200, 800));
+    ScrollController down() => tester
+        .widgetList<SingleChildScrollView>(
+          find.descendant(
+            of: find.byType(PinnedTable),
+            matching: find.byType(SingleChildScrollView),
+          ),
+        )
+        .firstWhere((s) => s.scrollDirection == Axis.vertical)
+        .controller!;
+    down().jumpTo(300);
+    await tester.pumpAndSettle();
+    await tester.runAsync(
+      () => BlocProvider.of<PerApplicationFeaturesBloc>(
+        tester.element(find.byType(FeaturesDataTable)),
+      ).refresh(),
+    );
+    await tester.pumpAndSettle();
+    expect(down().offset, 300);
+
+    await tester.ensureVisible(_nextPage);
+    await tester.tap(_nextPage);
+    await tester.pumpAndSettle();
+    expect(theLoad(since: server.loads.length - 1)['page'], ['1']);
+    expect(down().offset, 0);
+  });
+
   group('typing a search', () {
+    testWidgets('and following a link to the features searches as it says', (
+      tester,
+    ) async {
+      manyFeatures(23);
+      await open(tester);
+      server.loads.clear();
+
+      await tester.enterText(find.byType(TextField), 'flag');
+      await tester.pump(const Duration(milliseconds: 100));
+      BlocProvider.of<PerApplicationFeaturesBloc>(
+        tester.element(find.byType(FeaturesDataTable)),
+      ).showView(const FeaturesTableView(search: 'tofu'));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+
+      expect(theLoad()['filter'], ['tofu']);
+      expect(find.widgetWithText(TextField, 'tofu'), findsOneWidget);
+    });
+
     testWidgets('loads once, though the table changes meanwhile', (
       tester,
     ) async {

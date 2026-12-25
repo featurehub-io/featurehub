@@ -148,8 +148,22 @@ class EditingFeatureValueBloc implements Bloc {
     addFeatureValueToStream(currentFeatureValue);
   }
 
+  // the editors that hold something that can't be this feature's value, so it isn't in [currentFeatureValue]
+  final _invalidEditors = <Object>{};
+
+  /// whether what was typed can be saved
+  bool get isValid => _invalidEditors.isEmpty;
+
+  void setEditorValid(Object editor, bool valid) {
+    final changed =
+        valid ? _invalidEditors.remove(editor) : _invalidEditors.add(editor);
+    if (changed && !_isFeatureValueUpdatedSource.isClosed) {
+      featureValueHasChanged(currentFeatureValue);
+    }
+  }
+
   void featureValueHasChanged(FeatureValue updatedFeatureValue) {
-    if (featureValue != updatedFeatureValue) {
+    if (featureValue != updatedFeatureValue || !isValid) {
       _isFeatureValueUpdatedSource.add(true);
     } else {
       _isFeatureValueUpdatedSource.add(false);

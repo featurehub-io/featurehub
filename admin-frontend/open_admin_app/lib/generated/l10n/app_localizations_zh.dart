@@ -2986,8 +2986,32 @@ class AppLocalizationsZh extends AppLocalizations {
   String get clearAllFilters => '全部清除';
 
   @override
-  String get sortFeaturesDescending => '按 Z 到 A 排序';
+  String get sortFeaturesDescending => '按键 Z 到 A 排序';
 
   @override
-  String get sortFeaturesAscending => '按 A 到 Z 排序';
+  String get sortFeaturesAscending => '按键 A 到 Z 排序';
+
+  @override
+  String get hideAction => '隐藏';
+
+  @override
+  String get tableNameRequired => '请输入名称';
+
+  @override
+  String get tableNameRepeated => '该名称已被使用';
+
+  @override
+  String get featureValueNotSet => '该特性在此环境中没有值。';
+
+  @override
+  String get strategyLetterCustom => '自';
+
+  @override
+  String get strategyLetterApplication => '应';
+
+  @override
+  String get strategyLetterPortfolio => '产';
+
+  @override
+  String get strategyLetterGroup => '组';
 }

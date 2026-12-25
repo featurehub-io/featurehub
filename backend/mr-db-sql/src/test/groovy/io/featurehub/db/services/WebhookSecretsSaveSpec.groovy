@@ -89,6 +89,17 @@ class WebhookSecretsSaveSpec extends Base2Spec {
       realEncryption.decrypt(storedWebhookInfo())["webhook.features.endpoint"] == "https://kwong.example/hook"
   }
 
+  def "deleting a header whose name contains .deleted leaves the one named like the rest of it"() {
+    given:
+      saveWebhookInfo(["webhook.features.headers.X.deleted.Token": "old", "webhook.features.headers.X.Token": "keep"])
+    when:
+      saveWebhookInfo(["webhook.features.headers.X.deleted.Token.deleted": "", "webhook.features.headers.X-New": "old",
+                       "webhook.features.headers.X.Token": "keep"])
+    then:
+      storedWebhookInfo().findAll { it.key.startsWith("webhook.features.headers.") } ==
+        ["webhook.features.headers.X.Token": "keep", "webhook.features.headers.X-New": "old"]
+  }
+
   def "a webhook secret stored in plain text before this fix is kept, and encrypted, when the placeholder is saved back"() {
     given: "what used to be stored: only the first key in the list encrypted"
       def dbEnv = db.find(DbEnvironment, env.id)

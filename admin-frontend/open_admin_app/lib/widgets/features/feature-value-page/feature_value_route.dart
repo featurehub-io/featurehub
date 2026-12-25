@@ -137,7 +137,12 @@ class _FeatureValueRouteState extends State<FeatureValueRoute> {
     }
 
     final editor = _editor;
-    if (editor == null) return _NotFound(bloc: widget.bloc);
+    if (editor == null) {
+      final environment = _environment;
+      return _NotFound(
+          bloc: widget.bloc,
+          noValue: environment != null && _page!.hasAccess(environment));
+    }
 
     // the page scrolls inside this height rather than with the frame around it, so the bar with Save stays in sight
     return SizedBox(
@@ -161,7 +166,10 @@ class _FeatureValueRouteState extends State<FeatureValueRoute> {
 class _NotFound extends StatelessWidget {
   final FeatureValuePageBloc bloc;
 
-  const _NotFound({required this.bloc});
+  /// the feature and environment are there, but it has no value in it
+  final bool noValue;
+
+  const _NotFound({required this.bloc, required this.noValue});
 
   @override
   Widget build(BuildContext context) {
@@ -173,7 +181,8 @@ class _NotFound extends StatelessWidget {
         const SizedBox(height: 16),
         ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
-            child: Text(l10n.featureValueNotFound,
+            child: Text(
+                noValue ? l10n.featureValueNotSet : l10n.featureValueNotFound,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyLarge)),
         const SizedBox(height: 16),
@@ -328,7 +337,12 @@ class _EnvironmentTab extends StatelessWidget {
                     ProductionBadge(l10n.productionBadge),
                   ],
                   const SizedBox(width: 8),
-                  if (value == null)
+                  if (value == null && page.hasAccess(environment))
+                    Flexible(
+                        // not by its type, as a flag would show as off
+                        child: FeatureValuePill(
+                            type: FeatureValueType.STRING, value: null))
+                  else if (value == null)
                     Icon(Icons.visibility_off_outlined,
                         size: 16, color: palette.muted)
                   else ...[

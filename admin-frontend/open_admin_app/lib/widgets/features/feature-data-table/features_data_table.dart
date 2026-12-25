@@ -53,6 +53,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
   bool _typing = false;
   late final TextEditingController _searchTermController;
   late StreamSubscription<CollectedFeatureTableData?> _featuresSubscription;
+  late StreamSubscription<void> _viewReplacedSubscription;
   late FeatureFilterBloc _filterBloc;
 
   @override
@@ -61,6 +62,12 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
     _searchTermController = TextEditingController(text: _bloc.searchFieldTerm);
     _filterBloc = BlocProvider.of<FeatureFilterBloc>(context);
     _featuresSubscription = _bloc.appFeatureValuesStream.listen(_show);
+    // a link to the features, or Clear all, does away with a search still being typed
+    _viewReplacedSubscription = _bloc.viewReplacedStream.listen((_) {
+      _searchDebouncer.cancel();
+      _typing = false;
+      _searchTermController.text = _bloc.searchFieldTerm;
+    });
     prefs.getBool(_densityKey).then((comfortable) {
       if (mounted && comfortable == true) setState(() => _comfortable = true);
     });
@@ -70,6 +77,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
   void dispose() {
     _searchDebouncer.cancel();
     _featuresSubscription.cancel();
+    _viewReplacedSubscription.cancel();
     _searchTermController.dispose();
     super.dispose();
   }
@@ -111,15 +119,13 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
   });
 
   void _clearFilters() {
-    _searchDebouncer.cancel();
-    _typing = false;
-    _searchTermController.clear();
+    final shown = _bloc.shownView;
     setState(() {
       // all the chips: showing archived features has its own checkbox
       _bloc.showView(
         FeaturesTableView(
-          includeArchived: _bloc.includeArchived,
-          descending: _bloc.sortDescending,
+          includeArchived: shown.includeArchived,
+          descending: shown.descending,
         ),
       );
     });
@@ -185,6 +191,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
 
   Widget _filters(AppLocalizations l10n, CollectedFeatureTableData table) {
     final hintStyle = Theme.of(context).textTheme.bodyMedium;
+    final shown = _bloc.shownView;
     return StreamBuilder<SearchFeatureFilterResult?>(
       stream: _filterBloc.filterResultStream,
       builder: (context, filterSnapshot) {
@@ -236,9 +243,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
                     availableValues: FeatureValueType.values
                         .map((e) => e.name!)
                         .toList(),
-                    selectedValues: _bloc.selectedFeatureTypesByUser
-                        .map((e) => e.name!)
-                        .toList(),
+                    selectedValues: shown.types.map((e) => e.name!).toList(),
                   ),
                 ),
                 if (filters != null)
@@ -247,7 +252,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
                     FHMultiSelect<SearchFeatureFilterItem>(
                       icon: const Icon(Icons.filter_list, size: 18),
                       selectedDisplay: Text(
-                        '${l10n.filterByFeatureFilters} (${_bloc.selectedFeatureFilterIdsByUser.length})',
+                        '${l10n.filterByFeatureFilters} (${shown.featureFilterIds.length})',
                         overflow: TextOverflow.ellipsis,
                         style: hintStyle,
                       ),
@@ -258,10 +263,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
                       ),
                       availableValues: filters,
                       selectedValues: filters
-                          .where(
-                            (f) => _bloc.selectedFeatureFilterIdsByUser
-                                .contains(f.id),
-                          )
+                          .where((f) => shown.featureFilterIds.contains(f.id))
                           .toList(),
                       itemLabel: (f) => f.name,
                       onChanged: (selection) => setState(() {
@@ -275,13 +277,13 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     InkWell(
-                      onTap: () => _setIncludeArchived(!_bloc.includeArchived),
+                      onTap: () => _setIncludeArchived(!shown.includeArchived),
                       borderRadius: BorderRadius.circular(4.0),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Checkbox(
-                            value: _bloc.includeArchived,
+                            value: shown.includeArchived,
                             visualDensity: VisualDensity.compact,
                             materialTapTargetSize:
                                 MaterialTapTargetSize.shrinkWrap,
@@ -349,7 +351,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
     List<SearchFeatureFilterItem> filters,
   ) {
     final palette = FeaturesPalette.of(context);
-    final view = _bloc.view;
+    final view = _bloc.shownView;
     final total = table.applicationFeatureValues.maxFeatures;
     final first = table.page * table.rowsPerPage + 1;
     final chips = <(String, VoidCallback)>[
@@ -435,6 +437,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
 
   Widget _grid(AppLocalizations l10n, CollectedFeatureTableData table) {
     final palette = FeaturesPalette.of(context);
+    final descending = _bloc.shownView.descending;
     final features = table.applicationFeatureValues.features;
     final environments = table.applicationFeatureValues.environments
         .where((e) => _selectedEnvironmentList.contains(e.environmentName))
@@ -456,23 +459,29 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
         headerHeight: 48,
         minRowHeight: 66,
         borderColor: palette.border,
+        rowsId: (
+          table.applicationFeatureValues.applicationId,
+          table.page,
+          table.rowsPerPage,
+          table.view,
+        ),
         header: [
           _headerCell(
             l10n.featuresColumnHeader,
             colour: palette.header,
             trailing: IconButton(
-              tooltip: _bloc.sortDescending
+              tooltip: descending
                   ? l10n.sortFeaturesAscending
                   : l10n.sortFeaturesDescending,
               visualDensity: VisualDensity.compact,
               icon: Icon(
-                _bloc.sortDescending
+                descending
                     ? Icons.arrow_upward
                     : Icons.arrow_downward,
                 size: 16,
               ),
               onPressed: () => setState(() {
-                _bloc.sortFeatures(descending: !_bloc.sortDescending);
+                _bloc.sortFeatures(descending: !descending);
               }),
             ),
           ),
@@ -580,9 +589,9 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
               ),
               for (final (kind, name) in [
                 (StrategyTooltipKind.custom, l10n.strategyKindCustom),
-                (StrategyTooltipKind.group, l10n.strategyKindGroup),
                 (StrategyTooltipKind.application, l10n.strategyKindApplication),
                 (StrategyTooltipKind.portfolio, l10n.strategyKindPortfolio),
+                (StrategyTooltipKind.group, l10n.strategyKindGroup),
               ])
                 legend(StrategyBadge(kind), name),
               legend(

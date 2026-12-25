@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 
-/// Names and values typed straight into a table, with something beside each, such as its buttons.
+/// Names and values typed straight into a table, with something beside each, such as its buttons. A name that is
+/// empty, or the same as another, says so, and the form the table is in isn't valid while there is one.
 class FHKeyValueTable extends StatelessWidget {
   static const _leastWidth = 640.0;
 
@@ -17,8 +19,24 @@ class FHKeyValueTable extends StatelessWidget {
     required this.rows,
   });
 
+  String? _nameError(AppLocalizations l10n, FHKeyValueRow row) {
+    if (row.name.trim().isEmpty) return l10n.tableNameRequired;
+    return rows.any((r) => r.id != row.id && r.name == row.name)
+        ? l10n.tableNameRepeated
+        : null;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return FormField<void>(
+      // the names themselves show what is wrong with them
+      validator: (_) => rows.map((r) => _nameError(l10n, r)).nonNulls.firstOrNull,
+      builder: (_) => _table(context, l10n),
+    );
+  }
+
+  Widget _table(BuildContext context, AppLocalizations l10n) {
     final theme = Theme.of(context);
     Widget padded(Widget child) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -63,6 +81,7 @@ class FHKeyValueTable extends StatelessWidget {
                       FHTableTextField(
                         label: nameHeader,
                         text: row.name,
+                        error: _nameError(l10n, row),
                         onChanged: row.onNameChanged,
                       ),
                     ),
@@ -109,12 +128,14 @@ class FHKeyValueRow {
 class FHTableTextField extends StatefulWidget {
   final String label;
   final String text;
+  final String? error;
   final ValueChanged<String>? onChanged;
 
   const FHTableTextField({
     super.key,
     required this.label,
     required this.text,
+    this.error,
     required this.onChanged,
   });
 
@@ -146,11 +167,12 @@ class _FHTableTextFieldState extends State<FHTableTextField> {
       enabled: widget.onChanged != null,
       onChanged: widget.onChanged,
       style: Theme.of(context).textTheme.bodyMedium,
-      decoration: const InputDecoration(
+      decoration: InputDecoration(
         isDense: true,
-        contentPadding: EdgeInsets.all(8),
+        contentPadding: const EdgeInsets.all(8),
         border: InputBorder.none,
-        focusedBorder: OutlineInputBorder(),
+        focusedBorder: const OutlineInputBorder(),
+        errorText: widget.error,
       ),
     ),
   );

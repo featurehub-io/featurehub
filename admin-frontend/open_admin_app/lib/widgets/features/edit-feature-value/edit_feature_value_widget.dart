@@ -164,7 +164,9 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
               const SizedBox(width: 8),
               FHTestId('feature-value-save',
                   child: FilledButton(
-                      onPressed: _saving ? null : () => _save(l10n),
+                      onPressed: _saving || !widget.bloc.isValid
+                          ? null
+                          : () => _save(l10n),
                       child: Text(l10n.save))),
             ]),
           );

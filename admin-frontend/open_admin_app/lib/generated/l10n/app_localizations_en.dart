@@ -3130,8 +3130,33 @@ class AppLocalizationsEn extends AppLocalizations {
   String get clearAllFilters => 'Clear all';
 
   @override
-  String get sortFeaturesDescending => 'Sort Z to A';
+  String get sortFeaturesDescending => 'Sort by key, Z to A';
 
   @override
-  String get sortFeaturesAscending => 'Sort A to Z';
+  String get sortFeaturesAscending => 'Sort by key, A to Z';
+
+  @override
+  String get hideAction => 'Hide';
+
+  @override
+  String get tableNameRequired => 'Enter a name';
+
+  @override
+  String get tableNameRepeated => 'This name is already used';
+
+  @override
+  String get featureValueNotSet =>
+      'This feature has no value in this environment.';
+
+  @override
+  String get strategyLetterCustom => 'C';
+
+  @override
+  String get strategyLetterApplication => 'A';
+
+  @override
+  String get strategyLetterPortfolio => 'P';
+
+  @override
+  String get strategyLetterGroup => 'G';
 }

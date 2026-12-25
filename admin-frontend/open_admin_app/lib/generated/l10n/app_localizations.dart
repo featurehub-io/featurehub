@@ -5454,14 +5454,62 @@ abstract class AppLocalizations {
   /// Button on the header of the feature column
   ///
   /// In en, this message translates to:
-  /// **'Sort Z to A'**
+  /// **'Sort by key, Z to A'**
   String get sortFeaturesDescending;
 
   /// Button on the header of the feature column
   ///
   /// In en, this message translates to:
-  /// **'Sort A to Z'**
+  /// **'Sort by key, A to Z'**
   String get sortFeaturesAscending;
+
+  /// Action button to hide an encrypted value that is shown in the table
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get hideAction;
+
+  /// Error on an empty name in a table of names and values
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a name'**
+  String get tableNameRequired;
+
+  /// Error on a name in a table that is the same as another
+  ///
+  /// In en, this message translates to:
+  /// **'This name is already used'**
+  String get tableNameRepeated;
+
+  /// Shown when the link to a feature value is for an environment the feature has no value in
+  ///
+  /// In en, this message translates to:
+  /// **'This feature has no value in this environment.'**
+  String get featureValueNotSet;
+
+  /// The letter that marks this kind of strategy in the features table: one character
+  ///
+  /// In en, this message translates to:
+  /// **'C'**
+  String get strategyLetterCustom;
+
+  /// The letter that marks this kind of strategy in the features table: one character
+  ///
+  /// In en, this message translates to:
+  /// **'A'**
+  String get strategyLetterApplication;
+
+  /// The letter that marks this kind of strategy in the features table: one character
+  ///
+  /// In en, this message translates to:
+  /// **'P'**
+  String get strategyLetterPortfolio;
+
+  /// The letter that marks this kind of strategy in the features table: one character
+  ///
+  /// In en, this message translates to:
+  /// **'G'**
+  String get strategyLetterGroup;
 }
 
 class _AppLocalizationsDelegate

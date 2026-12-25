@@ -189,15 +189,14 @@ class GroupRolloutStrategyCardWidget extends BaseRolloutStrategyCardWidget {
       children: [
         IconButton(
           tooltip: l10n.editStrategySettings,
-          onPressed: () {
-            ManagementRepositoryClientBloc.router
+          onPressed: () async {
+            final left = await ManagementRepositoryClientBloc.router
                 .navigateTo('/edit-feature-group-strategy-values', params: {
               'appid': [bloc.applicationId],
               'envid': [bloc.environmentId],
               'groupid': [strategy.featureGroupId!]
             });
-            bloc.mrClient
-                .setCurrentEnvId(bloc.environmentId);
+            if (left) bloc.mrClient.setCurrentEnvId(bloc.environmentId);
           },
           icon: const Icon(Icons.arrow_forward, size: 18),
         ),

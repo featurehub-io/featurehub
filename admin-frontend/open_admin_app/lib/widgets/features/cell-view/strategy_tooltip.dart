@@ -10,7 +10,8 @@ const _maxPercentage = 1000000.0;
 const _maxValueChips = 8;
 const _cardWidth = 340.0;
 
-enum StrategyTooltipKind { custom, group, application, portfolio }
+/// in the order they are checked
+enum StrategyTooltipKind { custom, application, portfolio, group }
 
 /// The rollout details of a strategy as shown in the dashboard hover card.
 class StrategyTooltipDetails {

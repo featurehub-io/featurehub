@@ -7,11 +7,11 @@ import 'package:open_admin_app/widgets/features/features_palette.dart';
 
 /// The letter and colour each kind of strategy has in the features table. White on them has a contrast over 4.5:1.
 extension StrategyKindBadge on StrategyTooltipKind {
-  String get letter => switch (this) {
-    StrategyTooltipKind.custom => 'C',
-    StrategyTooltipKind.group => 'G',
-    StrategyTooltipKind.application => 'A',
-    StrategyTooltipKind.portfolio => 'P',
+  String letter(AppLocalizations l10n) => switch (this) {
+    StrategyTooltipKind.custom => l10n.strategyLetterCustom,
+    StrategyTooltipKind.group => l10n.strategyLetterGroup,
+    StrategyTooltipKind.application => l10n.strategyLetterApplication,
+    StrategyTooltipKind.portfolio => l10n.strategyLetterPortfolio,
   };
 
   Color get colour => switch (this) {
@@ -35,7 +35,7 @@ class StrategyBadge extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(color: kind.colour, shape: BoxShape.circle),
       child: Text(
-        kind.letter,
+        kind.letter(AppLocalizations.of(context)!),
         style: const TextStyle(
           fontSize: 10,
           height: 1,

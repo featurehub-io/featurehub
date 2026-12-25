@@ -30,32 +30,37 @@ class WebhookHeader {
   String key;
   String value;
 
-  WebhookHeader(this.key, this.value);
+  /// kept here rather than by its name, which passes through other headers' names as it is typed
+  bool encrypted;
+
+  WebhookHeader(this.key, this.value, {this.encrypted = false});
 
   @override
   String toString() {
-    return 'WebhookHeader{key: $key, value: $value}';
+    return 'WebhookHeader{key: $key, encrypted: $encrypted}';
   }
 }
 
 const _encryptedText = 'ENCRYPTED-TEXT';
 
 /// The HTTP headers a webhook is sent with, as they are edited.
-class _WebhookHeaders extends ChangeNotifier with WebhookEncryption {
+class _WebhookHeaders extends ChangeNotifier {
   final String prefix;
   final List<WebhookHeader> headers = [];
 
   // as they are stored
   final Set<String> _originalKeys = {};
 
+  /// [encrypted] has the names of those that are
   _WebhookHeaders(this.prefix, Map<String, String?> stored,
-      List<String> encryptedFields) {
-    // the same list the webhook's URL is in
-    _encryptFields = encryptedFields;
+      Set<String> encrypted) {
     for (final item in stored.entries) {
       _originalKeys.add(item.key);
-      headers.add(WebhookHeader(
-          _decoded(item.key.substring(prefix.length)), _decoded(item.value ?? "")));
+      final storedName = item.key.substring(prefix.length);
+      final name = _decoded(storedName);
+      headers.add(WebhookHeader(name, _decoded(item.value ?? ""),
+          encrypted:
+              encrypted.contains(storedName) || encrypted.contains(name)));
     }
   }
 
@@ -68,17 +73,16 @@ class _WebhookHeaders extends ChangeNotifier with WebhookEncryption {
     }
   }
 
-  bool isEncrypted(WebhookHeader header) =>
-      isEncryptEnabled("headers.${header.key}");
-
   bool get hasSecrets => headers.any((h) => h.value == _encryptedText);
+
+  Iterable<String> get encryptedNames =>
+      headers.where((h) => h.encrypted).map((h) => h.key);
 
   /// What to save: the server adds these to what it has, so those that are gone, renamed ones among them, are marked
   /// as deleted.
   Map<String, String> toSave() {
     final kept = {
-      for (final header in headers)
-        if (header.key.isNotEmpty) "$prefix${header.key}": header.value
+      for (final header in headers) "$prefix${header.key}": header.value
     };
     return {
       ...kept,
@@ -88,10 +92,7 @@ class _WebhookHeaders extends ChangeNotifier with WebhookEncryption {
   }
 
   void rename(WebhookHeader header, String key) {
-    final encrypted = isEncrypted(header);
-    if (encrypted) removeEncrypt("headers.${header.key}");
     header.key = key;
-    if (encrypted && !isEncrypted(header)) toggleEncrypt("headers.$key");
     notifyListeners();
   }
 
@@ -101,7 +102,7 @@ class _WebhookHeaders extends ChangeNotifier with WebhookEncryption {
   }
 
   void toggleEncrypted(WebhookHeader header) {
-    toggleEncrypt("headers.${header.key}");
+    header.encrypted = !header.encrypted;
     notifyListeners();
   }
 
@@ -115,7 +116,6 @@ class _WebhookHeaders extends ChangeNotifier with WebhookEncryption {
   }
 
   void delete(WebhookHeader header) {
-    removeEncrypt("headers.${header.key}");
     headers.remove(header);
     notifyListeners();
   }
@@ -123,7 +123,7 @@ class _WebhookHeaders extends ChangeNotifier with WebhookEncryption {
   /// forgets the value, which is the only way to change an encrypted one
   void clear(WebhookHeader header) {
     header.value = 'value';
-    removeEncrypt("headers.${header.key}");
+    header.encrypted = false;
     notifyListeners();
   }
 }
@@ -201,7 +201,15 @@ class _WebhookConfigurationState extends State<WebhookConfiguration>
             .toList() ??
         [];
 
-    _headers = _WebhookHeaders(_headerPrefix, headers, _encryptFields);
+    // each header has whether it is encrypted itself
+    const header = 'headers.';
+    final encryptedHeaders = _encryptFields
+        .where((e) => e.startsWith(header))
+        .map((e) => e.substring(header.length))
+        .toSet();
+    _encryptFields.removeWhere((e) => e.startsWith(header));
+
+    _headers = _WebhookHeaders(_headerPrefix, headers, encryptedHeaders);
   }
 
   @override
@@ -249,14 +257,18 @@ class _WebhookConfigurationState extends State<WebhookConfiguration>
                             });
                           }),
                       const Text('Enabled'),
-                      if (widget.encryptionEnabled &&
-                          widget.decryptionEnabled &&
-                          (_url.text == _encryptedText ||
-                              _headers.hasSecrets))
-                        TextButton.icon(
-                            icon: const Icon(Icons.lock_open),
-                            label: const Text("Show encrypted values"),
-                            onPressed: () => fetchEncryptedText())
+                      if (widget.encryptionEnabled && widget.decryptionEnabled)
+                        ListenableBuilder(
+                            listenable: _headers,
+                            builder: (context, _) =>
+                                _url.text == _encryptedText ||
+                                        _headers.hasSecrets
+                                    ? TextButton.icon(
+                                        icon: const Icon(Icons.lock_open),
+                                        label:
+                                            const Text("Show encrypted values"),
+                                        onPressed: () => fetchEncryptedText())
+                                    : const SizedBox.shrink())
                     ],
                   ),
                   Row(children: [
@@ -356,7 +368,7 @@ class _WebhookConfigurationState extends State<WebhookConfiguration>
         if (widget.encryptionEnabled)
           Checkbox(
               semanticLabel: 'Encrypt ${header.key}',
-              value: _headers.isEncrypted(header),
+              value: header.encrypted,
               onChanged:
                   secret ? null : (_) => _headers.toggleEncrypted(header)),
         FHIconButton(
@@ -387,7 +399,10 @@ class _WebhookConfigurationState extends State<WebhookConfiguration>
 
     envInfo.addAll(_headers.toSave());
 
-    envInfo['${widget.type.envPrefix}.encrypt'] = _encryptFields
+    envInfo['${widget.type.envPrefix}.encrypt'] = [
+      ..._encryptFields,
+      ..._headers.encryptedNames.map((name) => 'headers.$name')
+    ]
         .map((item) => '${widget.type.envPrefix}.$item')
         .join(",");
 

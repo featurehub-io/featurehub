@@ -234,14 +234,12 @@ class FHRouter {
     return false;
   }
 
-  void navigateRoute(String route, {Map<String, List<String>>? params}) {
-    if (leaveCheck == null) {
-      _navigate(route, params);
-    } else {
-      mayLeave().then((leave) {
-        if (leave) _navigate(route, params);
-      });
-    }
+  /// Goes to [route], unless the person chooses to stay on the page they are on. Says whether it went.
+  Future<bool> navigateRoute(String route,
+      {Map<String, List<String>>? params}) async {
+    if (leaveCheck != null && !await mayLeave()) return false;
+    _navigate(route, params);
+    return true;
   }
 
   void _navigate(String route, Map<String, List<String>>? params) {
@@ -254,9 +252,8 @@ class FHRouter {
     }
   }
 
-  void navigateTo(String route, {Map<String, List<String>>? params}) {
-    navigateRoute(route, params: params);
-  }
+  Future<bool> navigateTo(String route, {Map<String, List<String>>? params}) =>
+      navigateRoute(route, params: params);
 
   RouteChange defaultRoute() {
     return RouteChange(routeNameFeatureDashboard, params: {});

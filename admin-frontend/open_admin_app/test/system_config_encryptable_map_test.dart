@@ -81,11 +81,10 @@ void main() {
 
     expect(valueOf('kwong'), 'ling-secret');
     expect(valueOf('orm'), 'plain');
-    expect(source.encryptedRows, isNot(contains('kwong')));
     expect(source.sourceData, {
       'kwong': 'ling-secret',
       'orm': 'plain',
-      'webhook.headers.encrypt': '',
+      'webhook.headers.encrypt': 'kwong',
       'webhook.headers.deleted': 'chago',
     });
   });
@@ -103,12 +102,28 @@ void main() {
     expect(source.rows.map((r) => r.value), ['plain']);
   });
 
+  test('a value given to a cleared row isn\'t replaced by the one that was being decrypted', () async {
+    final api = _SlowDecrypt();
+    final source = SystemConfigDataSource('webhook.headers', true,
+        {'fiona': 'ENCRYPTED-TEXT', 'webhook.headers.encrypt': 'fiona'}, _Bloc(api));
+
+    final row = source.rows.single;
+    final decrypting = source.decrypt(row);
+    source.clear(row);
+    source.setValue(row, 'new-token');
+    api.pending['fiona']!.complete(SystemConfigDecryptResult(result: 'old-token'));
+    await decrypting;
+
+    expect(source.sourceData, {'fiona': 'new-token', 'webhook.headers.encrypt': ''});
+  });
+
   group('on the page', () {
     final l10n = lookupAppLocalizations(const Locale('en'));
     late _SlowDecrypt api;
     late SystemConfig field;
     late SystemConfigEncryptionController controller;
     late StateSetter redraw;
+    late GlobalKey<FormState> form;
 
     /// what would be saved
     Map<String, String> saved() {
@@ -119,13 +134,14 @@ void main() {
     Future<void> open(WidgetTester tester, Map<String, dynamic> value,
         {bool decryptable = true}) async {
       api = _SlowDecrypt();
+      form = GlobalKey();
       field = SystemConfig(key: 'h', version: 1, value: value, encrypted: true);
       controller = SystemConfigEncryptionController();
       await tester.pumpWidget(MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
-          body: BlocProvider<SystemConfigBloc>(
+          body: Form(key: form, child: BlocProvider<SystemConfigBloc>(
             creator: (_, _) => _Bloc(api, _Client(decryptable)),
             child: StatefulBuilder(builder: (context, setState) {
               redraw = setState;
@@ -139,7 +155,7 @@ void main() {
                     defaultNewValueName: 'value'),
               );
             }),
-          ),
+          )),
         ),
       ));
     }
@@ -198,13 +214,34 @@ void main() {
       expect(text('new'), findsOneWidget);
     });
 
-    testWidgets('a decrypted value is what is saved, not its placeholder', (tester) async {
+    testWidgets('typing a name through a secret header\'s leaves the secret alone', (tester) async {
+      await open(tester, {'X-Api-Key': 'ENCRYPTED-TEXT', 'h.encrypt': 'X-Api-Key'});
+      await tester.tap(find.text(l10n.addRowButton('Header')));
+      await tester.pump();
+      await tester.enterText(text('X-Header'), 'X-Api-Key');
+      await tester.pump();
+      expect(tester.widget<TextField>(text('X-Api-Key').last).enabled, isTrue);
+      expect(find.text(l10n.tableNameRepeated), findsNWidgets(2));
+      expect(form.currentState!.validate(), isFalse);
+
+      await tester.enterText(text('X-Api-Key').last, 'X-Api-Key-2');
+      await tester.pump();
+      expect(form.currentState!.validate(), isTrue);
+      expect(saved(), {'X-Api-Key': 'ENCRYPTED-TEXT', 'X-Api-Key-2': 'value', 'h.encrypt': 'X-Api-Key'});
+    });
+
+    testWidgets('a decrypted value is what is saved, encrypted again', (tester) async {
       await open(tester, {'uni': 'ENCRYPTED-TEXT', 'h.encrypt': 'uni'});
       await tester.tap(find.text(l10n.decryptAction));
       api.pending['uni']!.complete(SystemConfigDecryptResult(result: 'secret'));
       await tester.pumpAndSettle();
       expect(text('secret'), findsOneWidget);
-      expect(saved(), {'uni': 'secret', 'h.encrypt': ''});
+      expect(saved(), {'uni': 'secret', 'h.encrypt': 'uni'});
+
+      await tester.tap(find.text(l10n.hideAction));
+      await tester.pump();
+      expect(text('secret'), findsNothing);
+      expect(saved(), {'uni': 'secret', 'h.encrypt': 'uni'});
     });
 
     testWidgets('changes are kept when the page is drawn again, and replaced by what is loaded after saving', (tester) async {

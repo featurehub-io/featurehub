@@ -22,8 +22,9 @@ class LockUnlockSwitchState extends State<LockUnlockSwitch> {
   @override
   void initState() {
     super.initState();
-    _initiallyLocked = widget.fvBloc.currentFeatureValue.locked;
-    _locked = _initiallyLocked;
+    // as it is saved: this is also created again when the page changes width, after it may have been unlocked
+    _initiallyLocked = widget.fvBloc.featureValue.locked;
+    _locked = widget.fvBloc.currentFeatureValue.locked;
   }
 
   @override

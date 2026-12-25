@@ -62,7 +62,7 @@ class _FeatureStatusState extends State<FeatureStatusRoute> {
   // keeps the address up to date with the filters, without filling the browser's history
   void _tableShown(CollectedFeatureTableData? table) {
     if (table == null) return;
-    final view = _bloc.view;
+    final view = table.view;
     FeaturesTableView.shown(
         table.applicationFeatureValues.applicationId, view);
     if (view != _addressed) {
