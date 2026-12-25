@@ -605,6 +605,60 @@ class EnvironmentLabelsSpec extends Base2Spec {
       dbEnv(envId).labels*.id == [emea.id]
   }
 
+  def "an environment changed while one of its labels is removed answers without that label: #description"() {
+    given: "a production environment with two labels shown as production"
+      def emea = label("emea " + ranName(), null, null, true)
+      def live = label("live " + ranName(), null, null, true)
+      def envId = environment("kohn kaen", [emea, live])
+      def read = dbEnv(envId).version
+    when: "this transaction removes one, which leaves the environment a production one, and the other changes the environment"
+      labelApi.delete(portfolio.id, live.id, live.version, superPerson)
+      def saved = null
+      def failed = whileThisCommits {
+        saved = environmentSqlApi.update(app.id, change.call(new UpdateEnvironmentV2().id(envId).version(read)),
+          Opts.empty(), orm)
+      }
+    then: "what it answers is what is stored"
+      failed == null
+      saved.production == production
+      saved.labels*.id == (production ? [emea.id] : [])
+      dbEnv(envId).productionEnvironment == production
+      dbEnv(envId).labels*.id == (production ? [emea.id] : [])
+    where:
+      description                | change                                                || production
+      "not a production one"     | { UpdateEnvironmentV2 u -> u.production(false) }      || false
+      "a production one"         | { UpdateEnvironmentV2 u -> u.production(true) }       || true
+      "nothing about its labels" | { UpdateEnvironmentV2 u -> u.description("tofu") }    || true
+  }
+
+  def "a new environment given a label while its values are made is answered, and published, as it is stored"() {
+    given: "a label shown as production"
+      def live = label("live " + ranName(), null, null, true)
+      commit()
+    and: "someone gives it to the new environment after it is saved, and before the request making it is done"
+      def cache = Mock(CacheSource)
+      def values = Mock(InternalFeatureApi)
+      def creating = new EnvironmentSqlApi(db, convertUtils, cache, archiveStrategy, values,
+        Mock(WebhookEncryptionService))
+      def published = null
+    when:
+      def created = creating.create(new CreateEnvironment().name("khon kaen " + ranName()).description("tofu"), app.id,
+        superPerson)
+    then:
+      1 * values.createMissingFeatureValues(_, _, _) >> { features, DbEnvironment env, who ->
+        environmentSqlApi.updateEnvironment(env.id, new UpdateEnvironment().version(env.version).labels([live.id]),
+          Opts.empty(), superPerson)
+        return []
+      }
+      1 * cache.updateEnvironment(_, _) >> { DbEnvironment env, action -> published = env }
+    and: "its production flag and version go with its labels"
+      created.labels*.id == [live.id]
+      created.production
+      created.version == dbEnv(created.id).version
+      published.productionEnvironment
+      published.version == created.version
+  }
+
   def "an environment told it is a production one while the label that made it one is made information only is refused as a conflict"() {
     given: "an environment an older server left not a production one, with a label shown as production"
       def live = label("live " + ranName(), null, null, true)

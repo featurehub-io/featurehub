@@ -178,6 +178,10 @@ object EnvironmentLabels {
     val ids = wanted + has
     val locked = if (ids.isEmpty()) listOf() else
       QDbEnvironmentLabel().id.`in`(ids).orderBy().id.asc().forUpdate().findList()
+    val lockedIds = locked.map { it.id }.toSet()
+
+    // one removed since the environment was read is no longer its label, and isn't in what the change answers with
+    environment.labels.removeIf { it.id !in lockedIds }
 
     if (change == Change.NONE) return
 
