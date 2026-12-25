@@ -17,6 +17,7 @@ import io.featurehub.mr.model.PersonType
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import org.slf4j.LoggerFactory
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.Instant
 import java.time.LocalDateTime
@@ -33,7 +34,9 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
 
   // writes a session's last seen time at most once a minute, rather than on every request
   var lastSeenUpdater = SessionLastSeenUpdater()
-  override fun login(email: String, password: String): Person? {
+  override fun login(email: String, password: String): Person? = loginWithFingerprint(email, password)?.person
+
+  override fun loginWithFingerprint(email: String, password: String): PasswordLogin? {
     // locked, so that a login while their password is being reset (or they are being archived) waits for that, and is
     // checked against what it leaves. From the main database: outside a transaction this would go to the read replica
     // when there is one, and a replica refuses to lock anything
@@ -55,14 +58,29 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
             p.passwordAlgorithm = DbPerson.DEFAULT_PASSWORD_ALGORITHM
             updateUser(p)
           }
-          convertUtils
+          PasswordLogin(convertUtils
             .toPerson(p, Opts.opts(FillOpts.Groups, FillOpts.Acls))!!
-            .passwordRequiresReset(p.isPasswordRequiresReset)
+            .passwordRequiresReset(p.isPasswordRequiresReset), fingerprint(p))
         } else {
           null
         }
       }
   }
+
+  override fun passwordUnchanged(personId: UUID, fingerprint: String): Boolean {
+    // locked and from the main database, as login reads them
+    val p = QDbPerson().id.eq(personId).personType.eq(PersonType.PERSON).whenArchived.isNull()
+      .usingMaster().forUpdate().findOne() ?: return false
+    return !p.isPasswordRequiresReset && fingerprint(p) == fingerprint
+  }
+
+  /**
+   * Changes whenever the stored password does, including an old algorithm's hash being replaced (which login does
+   * before taking it). A digest, so neither the password nor its hash leaves this class.
+   */
+  private fun fingerprint(p: DbPerson): String =
+    MessageDigest.getInstance("SHA-256").digest("${p.passwordAlgorithm}:${p.password}".toByteArray(Charsets.UTF_8))
+      .joinToString("") { "%02x".format(it) }
 
   /**
    * Only this column, without the person's version: saving the whole person made two logins at the same time (two

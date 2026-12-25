@@ -2684,6 +2684,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mcpProductionAllow => 'Allowed';
 
   @override
+  String get mcpSkills => 'Skills';
+
+  @override
+  String get mcpSkillsHelp =>
+      'What AI assistants may do with read and change access, beyond setting a feature\'s value. Switching a skill off also applies to assistants already connected.';
+
+  @override
+  String get mcpSkillStrategyValues => 'Set the value a strategy serves';
+
+  @override
+  String get mcpSkillStrategyValuesHelp =>
+      'For strategies a feature already has in an environment: its own, and the application and portfolio strategies linked to it. Nothing else changes: not the strategies themselves, their order, or the feature\'s default value, lock or retired flag.';
+
+  @override
   String get mcpAccessGroupsTitle => 'Groups that may connect';
 
   @override

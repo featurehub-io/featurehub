@@ -18,12 +18,18 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 /** a client that may ask to connect: registered here, or described by its client id metadata document */
-data class McpClient(
+data class McpClient @JvmOverloads constructor(
   val clientId: String,
   val name: String,
   val redirectUris: List<String>,
   /** the client id is the URL of a metadata document the client's own site served */
   val fromMetadataDocument: Boolean,
+  /**
+   * For a client registered here, who it was registered with, when the server registering it said: a server that is
+   * several authorisation servers in one keeps a client to the one it registered with. Null when none was given, and
+   * for a metadata document.
+   */
+  val audience: String? = null,
 ) {
   /**
    * What is known about the client once its code goes to [redirectUri]. Over https to a named site, only that site can
@@ -213,19 +219,26 @@ class McpClientRegistrations @Inject constructor(private val api: McpAuthorisati
       (keyId + "." + sign(key, data)).toByteArray(StandardCharsets.UTF_8))
   }
 
-  /** @throws IllegalArgumentException with what is wrong with the registration */
-  fun register(name: String?, redirectUris: List<String>): McpClient {
+  /**
+   * A client id for a new registration. [audience], when given, is kept in it (signed like the rest), so the
+   * registration can be accepted only where it was made: see [McpClient.audience].
+   *
+   * @throws IllegalArgumentException with what is wrong with the registration
+   */
+  @JvmOverloads
+  fun register(name: String?, redirectUris: List<String>, audience: String? = null): McpClient {
     val clientName = name?.trim()?.takeIf { it.isNotEmpty() } ?: "AI assistant"
     if (clientName.length > MAX_NAME) throw IllegalArgumentException("client_name is too long")
     if (redirectUris.isEmpty()) throw IllegalArgumentException("redirect_uris is required")
     if (redirectUris.size > MAX_REDIRECTS) throw IllegalArgumentException("too many redirect_uris")
     redirectUris.forEach { uri -> McpRedirects.problem(uri)?.let { throw IllegalArgumentException(it) } }
 
-    val payload = encoder.encodeToString(mapper.writeValueAsBytes(mapOf("n" to clientName, "r" to redirectUris,
-      "t" to clock.instant().epochSecond)))
+    val fields = mutableMapOf<String, Any>("n" to clientName, "r" to redirectUris, "t" to clock.instant().epochSecond)
+    audience?.let { fields["a"] = it }
+    val payload = encoder.encodeToString(mapper.writeValueAsBytes(fields))
     val clientId = PREFIX + payload + "." + mac(PREFIX + payload)
     if (clientId.length > MAX_CLIENT_ID) throw IllegalArgumentException("the redirect URIs are too long")
-    return McpClient(clientId, clientName, redirectUris.toList(), false)
+    return McpClient(clientId, clientName, redirectUris.toList(), false, audience)
   }
 
   /** a client this server registered, or null if the id isn't one, or has been changed */
@@ -236,7 +249,8 @@ class McpClientRegistrations @Inject constructor(private val api: McpAuthorisati
     if (mac.isEmpty() || !macMatches(payload, mac)) return null
     return try {
       val node = mapper.readTree(decoder.decode(payload.removePrefix(PREFIX)))
-      McpClient(clientId, node.get("n").asText(), node.get("r").map(JsonNode::asText), false)
+      McpClient(clientId, node.get("n").asText(), node.get("r").map(JsonNode::asText), false,
+        node.get("a")?.takeIf { it.isTextual }?.asText())
     } catch (e: Exception) {
       null
     }

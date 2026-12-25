@@ -33,7 +33,13 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 
 /** a client's metadata document couldn't be fetched now: try again later (503) */
-class McpClientUnavailable(message: String) : RuntimeException(message)
+open class McpClientUnavailable(message: String) : RuntimeException(message)
+
+/**
+ * This server is busy with other clients' documents (every fetch or lookup it allows is in use), so nothing was
+ * learnt about this client's site: it isn't marked as unreachable
+ */
+class McpClientBusy(message: String) : McpClientUnavailable(message)
 
 /** fetches a document over https from one address, which has already been checked */
 fun interface McpMetadataTransport {
@@ -270,9 +276,11 @@ class McpClientMetadataDocuments {
       unreachable.remove(host, until)
     }
 
-    if (!fetches.tryAcquire()) throw McpClientUnavailable("too many client metadata documents are being fetched")
+    if (!fetches.tryAcquire()) throw McpClientBusy("too many client metadata documents are being fetched")
     val client = try {
       fetch(clientId)
+    } catch (e: McpClientBusy) {
+      throw e
     } catch (e: McpClientUnavailable) {
       markUnreachable(host, now)
       throw e
@@ -344,7 +352,7 @@ class McpClientMetadataDocuments {
     val lookup = try {
       lookups.submit(Callable { resolver.resolve(host) })
     } catch (e: RejectedExecutionException) {
-      throw McpClientUnavailable("too many client hosts are being looked up")
+      throw McpClientBusy("too many client hosts are being looked up")
     }
     try {
       return lookup.get(timeoutSeconds ?: 5, TimeUnit.SECONDS)

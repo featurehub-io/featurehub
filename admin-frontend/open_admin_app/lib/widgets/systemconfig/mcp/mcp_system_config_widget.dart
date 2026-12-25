@@ -107,6 +107,39 @@ class _McpAllowLocalAssistantsState extends State<McpAllowLocalAssistants> {
   }
 }
 
+/// the System Config key of each MCP skill, in the order they are listed, as the server names them
+const mcpSkillKeys = ['mcp.skills.strategy-values'];
+
+/// One MCP skill: a group of tools an organisation can switch off. On unless it is stored as false, as the server
+/// reads it
+class McpSkillSwitch extends StatefulWidget {
+  final SystemConfig field;
+
+  const McpSkillSwitch({super.key, required this.field});
+
+  @override
+  State<McpSkillSwitch> createState() => _McpSkillSwitchState();
+}
+
+class _McpSkillSwitchState extends State<McpSkillSwitch> {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final (title, help) = switch (widget.field.key) {
+      'mcp.skills.strategy-values' => (l10n.mcpSkillStrategyValues, l10n.mcpSkillStrategyValuesHelp),
+      _ => (widget.field.key, ''),
+    };
+    return FHTestId(widget.field.key.replaceAll('.', '-'),
+        child: SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(title),
+          subtitle: help.isEmpty ? null : Text(help),
+          value: widget.field.value != false,
+          onChanged: (val) => setState(() => widget.field.value = val),
+        ));
+  }
+}
+
 /// Who may connect AI assistants through MCP, for how long, which ones, and what they may change in production.
 class McpSystemConfigWidget extends StatefulWidget {
   /// for tests: makes the access groups' controller
@@ -276,6 +309,18 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
                     'CONFIRM': l10n.mcpProductionConfirm,
                     'ALLOW': l10n.mcpProductionAllow,
                   }, help: l10n.mcpProductionWritesHelp),
+                  if (mcpSkillKeys.any((k) => settings[k] != null)) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(top: 24.0),
+                      child: Text(l10n.mcpSkills, style: Theme.of(context).textTheme.titleMedium),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4.0),
+                      child: Text(l10n.mcpSkillsHelp),
+                    ),
+                    for (final key in mcpSkillKeys)
+                      if (settings[key] != null) McpSkillSwitch(field: settings[key]!),
+                  ],
                 ],
               ),
             ),

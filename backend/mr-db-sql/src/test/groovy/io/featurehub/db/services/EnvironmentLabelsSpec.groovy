@@ -206,8 +206,7 @@ class EnvironmentLabelsSpec extends Base2Spec {
           refused = t
         }
       }
-      other.join(300)
-      def waited = other.isAlive()
+      def waited = waitsForALock(other)
       commit()
       other.join(10000)
     then: "it waited for this one, then found the name taken"
@@ -452,8 +451,7 @@ class EnvironmentLabelsSpec extends Base2Spec {
           failed = t
         }
       }
-      other.join(300)
-      def waited = other.isAlive()
+      def waited = waitsForALock(other)
       commit()
       other.join(10000)
     then: "it waited for the label, then saw it shown as production"
@@ -461,6 +459,19 @@ class EnvironmentLabelsSpec extends Base2Spec {
       failed == null
       dbEnv(envId).labels*.id == [live.id]
       dbEnv(envId).productionEnvironment
+  }
+
+  // whether [other] comes to wait for a lock this transaction holds, as the database reports it
+  boolean waitsForALock(Thread other) {
+    def until = System.currentTimeMillis() + 10000
+    while (System.currentTimeMillis() < until && other.isAlive()) {
+      if (db.sqlQuery("select count(*) as waiting from information_schema.sessions where blocker_id is not null")
+        .findOne().getInteger("waiting") > 0) {
+        return true
+      }
+      Thread.sleep(10)
+    }
+    return false
   }
 
   // changed as an older server does, which knows only the flag
@@ -471,7 +482,8 @@ class EnvironmentLabelsSpec extends Base2Spec {
     commit()
   }
 
-  // runs [work] on another thread, against what this transaction holds, then commits this one once it has had time to wait
+  // runs [work] on another thread, against what this transaction holds, then commits this one once [work] is waiting
+  // for one of its locks, so the two are known to have met
   Throwable whileThisCommits(Closure work) {
     Throwable failed = null
     def other = Thread.start {
@@ -481,7 +493,7 @@ class EnvironmentLabelsSpec extends Base2Spec {
         failed = t
       }
     }
-    other.join(300)
+    assert waitsForALock(other)
     commit()
     other.join(10000)
     assert !other.isAlive()
@@ -631,6 +643,43 @@ class EnvironmentLabelsSpec extends Base2Spec {
       "nothing about its labels" | { UpdateEnvironmentV2 u -> u.description("tofu") }    || true
   }
 
+  def "a new environment's values don't start as a label it loses while they wait for that label, says"() {
+    given: "a string, which starts unlocked unless a label says otherwise, and a label that locks new values"
+      def key = key("JUAD")
+      def feature = createFeature(key, FeatureValueType.STRING)
+      def locks = label("isaan " + ranName(), true, null)
+    and: "a new environment with that label, saved with no values yet, as it is when its values are about to be made"
+      def none = new EnvironmentSqlApi(db, convertUtils, Mock(CacheSource), archiveStrategy, Mock(InternalFeatureApi),
+        Mock(WebhookEncryptionService))
+      def envId = none.create(new CreateEnvironment().name("khon kaen " + ranName()).description("tofu")
+        .labels([locks.id]), app.id, superPerson).id
+      commit()
+      // its own copy, as the request making it has
+      def saved = db.find(DbEnvironment).setPersistenceContextScope(io.ebean.PersistenceContextScope.QUERY)
+        .where().idEq(envId).findOne()
+      assert saved.labels*.id == [locks.id]
+    when: "this transaction takes the label off it, holding the label's lock as a change to its labels does, and the other makes its values"
+      db.find(DbEnvironmentLabel).where().idEq(locks.id).forUpdate().findOne()
+      db.sqlUpdate("delete from fh_env_label_link where fk_environment_id = :env and fk_label_id = :label")
+        .setParameter("env", envId).setParameter("label", locks.id).execute()
+      def failed = whileThisCommits {
+        def tx = db.beginTransaction()
+        try {
+          EnvironmentLabels.INSTANCE.lockForNewValues(saved)
+          internalFeatureApi.createMissingFeatureValues(
+            [db.find(io.featurehub.db.model.DbApplicationFeature, feature.id)], saved, dbSuperPerson)
+          tx.commit()
+        } finally {
+          tx.end()
+        }
+      }
+    then: "they start as the environment's labels now say: unlocked"
+      failed == null
+      saved.labels.empty
+      !value(envId, key).locked
+      dbEnv(envId).labels.empty
+  }
+
   def "a new environment given a label while its values are made is answered, and published, as it is stored"() {
     given: "a label shown as production"
       def live = label("live " + ranName(), null, null, true)
@@ -723,8 +772,7 @@ class EnvironmentLabelsSpec extends Base2Spec {
             labelApi.update(portfolio.id, eu.id, new UpdateEnvironmentLabel().name(eu.name).lockDefault(true)
               .version(eu.version), superPerson)
           }
-          changing.join(300)
-          waited = changing.isAlive()
+          waited = waitsForALock(changing)
           return internalFeatureApi.createMissingFeatureValues(features, env, who)
         }
       }, Mock(WebhookEncryptionService))

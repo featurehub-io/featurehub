@@ -59,6 +59,9 @@ schemes of apps you trust. The approval page shows the link and says FeatureHub 
 |What an assistant may change in an environment marked as production: `DENY` (the default), `CONFIRM` or `ALLOW`.
 Assistants can't be asked to confirm yet, so `CONFIRM` refuses too. Creating a feature isn't covered: a new feature
 gets its starting value in every environment, production ones included.
+
+|`mcp.skills.strategy-values`
+|Whether assistants may set the value a strategy serves (see <<Skills>>). `true` (the default) or `false`.
 |===
 
 === Choosing the groups that may connect
@@ -120,7 +123,29 @@ used after it had been replaced, which can mean it was copied, so FeatureHub end
 with its strategies; read a feature's history; and tell you what you are allowed to do.
 
 |Read and change
-|Also set or retire a feature's value in an environment, create a feature, and rename or describe one.
+|Also set or retire a feature's value in an environment, set the value a strategy serves (see <<Skills>>), create a
+feature, and rename or describe one.
+|===
+
+=== Skills
+
+Some of what an assistant can do with *Read and change* is grouped into skills. Each skill is on unless a superuser
+switches it off in System Configuration, under *AI assistants (MCP)*, *Skills*. When a skill is off, assistants aren't
+offered its tools, and an assistant that calls one anyway is refused. Switching a skill off or on applies to
+assistants already connected as well as new ones.
+
+[cols="1,1,3"]
+|===
+|Skill |Setting |It lets an assistant
+
+|Strategy values
+|`mcp.skills.strategy-values`
+|Set the value a strategy serves for a feature in one environment (the `set_strategy_value` tool). Only for
+strategies the value already has: its own, and the application and portfolio strategies linked to it, not those a
+feature group applies. Nothing else changes: not which strategies there are or their order, their rules or
+percentage, a shared strategy itself or its percentage for this value, nor the value's default, lock or retired
+flag. The person needs permission to change values in that environment, a locked value can't be changed, and the
+production setting applies as it does to any other change.
 |===
 
 A feature marked secret gets no special handling: with *Read only* an assistant can read its value, as it can any

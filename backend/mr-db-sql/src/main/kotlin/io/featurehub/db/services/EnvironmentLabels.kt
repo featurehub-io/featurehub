@@ -212,13 +212,19 @@ object EnvironmentLabels {
    * Called in the transaction that makes a new environment's values, once the environment is saved: locks its labels,
    * in order of id as [lockLabels] does, and gives the environment them as they are now, so the values start as they
    * say. A change to one of them committed since the environment was saved is seen here, as is a label it has been
-   * given or has lost since, and one made now waits for the values.
+   * given or has lost since (even while this waited for its lock), and one made now waits for the values.
    */
   fun lockForNewValues(environment: DbEnvironment) {
     val id = environment.id ?: return
     val ids = QDbEnvironmentLabel().environments.id.eq(id).findIds<UUID>()
-    val locked = if (ids.isEmpty()) listOf() else
+    val lockedAll = if (ids.isEmpty()) listOf() else
       QDbEnvironmentLabel().id.`in`(ids).orderBy().id.asc().forUpdate().findList()
+    // a label can be taken off it after the ids are read and before it is locked: the change that takes it off holds
+    // its lock, so once it is locked, which it still has can be read again. One given to it after the ids were read
+    // isn't locked, so is left out: its values start as if it had been given once they were made
+    val stillHas = if (lockedAll.isEmpty()) setOf() else
+      QDbEnvironmentLabel().environments.id.eq(id).findIds<UUID>().toSet()
+    val locked = lockedAll.filter { it.id in stillHas }
     val lockedIds = locked.map { it.id }.toSet()
 
     // only to make its values: the environment isn't saved again here
