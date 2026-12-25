@@ -86,7 +86,6 @@ class EnvironmentSamlSourceProviderImpl : EnvironmentSamlSourceProvider {
 
 class EnvironmentSamlSources @Inject constructor(
   provider: EnvironmentSamlSourceProvider,
-  private val requestStore: SamlRequestStore
 ) : SamlConfigSources, SSOProviderCollection {
   private val log: Logger = LoggerFactory.getLogger(EnvironmentSamlSources::class.java)
   private val idpProviders: Map<String, SamlServiceProviderConfig>
@@ -120,13 +119,12 @@ class EnvironmentSamlSources @Inject constructor(
   override val providers: Collection<AuthProviderInfo>
     get() = idpProvidersAsAuthProviders
 
-  override fun requestRedirectUrl(provider: String): String? {
-    val found = idpProviders[provider] ?: return null
-    val request = SamlRequestGenerator(found).createRequest()
-    // so the IdP's answer is accepted only once, and only for this request
-    requestStore.recordSent(request, provider)
-    return request.url
-  }
+  /**
+   * Our own /saml/{id}/auth, which records the request when the browser actually starts the login: building the
+   * provider's URL here would record one for every anonymous look at the login page.
+   */
+  override fun requestRedirectUrl(provider: String): String? =
+    idpProviders[provider]?.let { SamlServiceProviderConfig.authUrl(it) }
 }
 
 class EnvironmentalSamlServiceProviderConfig(private val samlProvider: String, client: Client) : SamlServiceProviderConfig {
