@@ -72,6 +72,15 @@ class FeatureGroupsBloc implements Bloc, ManagementRepositoryAwareBloc {
 
   void _updateEnvId(String? envId) {
     currentEnvId = envId;
+    // the environment often changes after the application's permissions have arrived, so the roles shown have to
+    // follow it, or the page keeps the roles (and the Create button) of the environment it started with
+    _publishEnvRoles(envId);
+  }
+
+  void _publishEnvRoles(String? envId) {
+    final envRoles =
+        userRoles?.environments.firstWhereOrNull((env) => env.id == envId);
+    _envRoleTypeStream.add(envRoles?.roles ?? []);
   }
 
   Future<void> _refreshInitialData(String? appId) async {
@@ -93,16 +102,10 @@ class FeatureGroupsBloc implements Bloc, ManagementRepositoryAwareBloc {
   Future<void> getPermissions(String? appId, {String? envId}) async {
     if (appId != null) {
       userRoles = await applicationServiceApi.applicationPermissions(appId);
-      if (userRoles != null) {
-        var envRoles = userRoles!.environments
-            .firstWhereOrNull((env) => env.id == (envId ?? currentEnvId));
-
-        if (envRoles != null) {
-          _envRoleTypeStream.add(envRoles.roles);
-        }
-      }
+      _publishEnvRoles(envId ?? currentEnvId);
     } else {
       userRoles = null;
+      _publishEnvRoles(null);
     }
   }
 
