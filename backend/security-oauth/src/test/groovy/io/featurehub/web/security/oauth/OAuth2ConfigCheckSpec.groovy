@@ -103,6 +103,33 @@ class OAuth2ConfigCheckSpec extends Specification {
       found.any { it.startsWith("oauth2.providers.keycloak.realm must be set") }
   }
 
+  def "a host with an underscore, such as a Docker service's name, is a host"() {
+    given:
+      config["oauth2.redirectUrl"] = "http://feature_hub:8085/oauth/auth"
+      config.putAll([
+        "oauth2.providers.generic.id"                  : "fwend",
+        "oauth2.providers.generic.secret"              : "char-siu",
+        "oauth2.providers.generic.auth-url"            : "https://idp.example.com/authorize",
+        "oauth2.providers.generic.token-url"           : "http://fh_keycloak:8080/token",
+        "oauth2.providers.generic.icon.url"            : "https://kwong-pastry.example.com/icon.png",
+        "oauth2.providers.generic.icon.background-color": "0xFFF44336",
+        "oauth2.providers.generic.icon.text"           : "Kwong Pastry",
+      ])
+    expect:
+      problems(["oauth2-generic"]).empty
+  }
+
+  def "a credential in a URL that is wrong isn't in the message"() {
+    given:
+      config["oauth2.redirectUrl"] = "https://kwong pastry/oauth/auth?api_key=tofu-key"
+    when:
+      OAuth2ConfigCheck.INSTANCE.check(["oauth2-google"], source())
+    then:
+      def e = thrown(IllegalStateException)
+      e.message.contains("oauth2.redirectUrl")
+      !e.message.contains("tofu-key")
+  }
+
   def "misconfigured settings stop the server, naming every problem"() {
     given:
       config.remove("oauth2.redirectUrl")
@@ -163,10 +190,12 @@ class OAuth2ConfigCheckSpec extends Specification {
       def found = problems(["oauth2-generic"])
     then:
       found.size() == 1
-      found[0].startsWith("oauth2.providers.generic.issuer is `$issuer`")
+      found[0].startsWith(expected)
     where:
-      issuer << ["idp.kwong-pastry.example.com", "https://idp.kwong-pastry.example.com/?tenant=isaan",
-                 "https://idp.kwong-pastry.example.com/#uni"]
+      issuer                                             | expected
+      "idp.kwong-pastry.example.com"                       | "oauth2.providers.generic.issuer is `idp.kwong-pastry.example.com`"
+      "https://idp.kwong-pastry.example.com/?tenant=isaan" | "oauth2.providers.generic.issuer (`https://idp.kwong-pastry.example.com/`) can't have a query"
+      "https://idp.kwong-pastry.example.com/#uni"          | "oauth2.providers.generic.issuer (`https://idp.kwong-pastry.example.com/`) can't have a query"
   }
 
   def "keycloak needs its url and realm, or an issuer instead of them"() {

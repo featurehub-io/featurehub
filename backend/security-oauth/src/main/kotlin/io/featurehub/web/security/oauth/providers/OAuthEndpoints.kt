@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import io.featurehub.utils.FallbackPropertyConfig
 import io.featurehub.web.security.oauth.OAuth2LoginException
-import io.featurehub.web.security.oauth.SsoFailure.forLog
+import io.featurehub.web.security.oauth.SettingUrl
 import io.featurehub.web.security.oauth.SsoFailureReason
 import jakarta.ws.rs.client.Client
 import jakarta.ws.rs.client.ClientBuilder
@@ -87,7 +87,7 @@ abstract class OAuthEndpoints(
   fun tokenEndpoint(): String = tokenUrl ?: endpoints().tokenEndpoint
 
   /** what the metadata says about sending the secret, or null when there is none, or it doesn't say */
-  fun secretInHeader(): Boolean? = discovered?.secretInHeader
+  fun secretInHeader(): Boolean? = discoveredOrRetry()?.secretInHeader
 
   fun scopesSupported(): List<String>? = discovered?.scopesSupported
 
@@ -97,7 +97,12 @@ abstract class OAuthEndpoints(
     tryLoad(startup = true)
   }
 
-  private fun endpoints(): DiscoveredEndpoints {
+  private fun endpoints(): DiscoveredEndpoints = discoveredOrRetry() ?: throw OAuth2LoginException(lastFailure, null,
+    "the authorisation server's metadata hasn't been fetched")
+
+  /** what the metadata says, fetching it again if it couldn't be before; null when it still can't, or none is used */
+  private fun discoveredOrRetry(): DiscoveredEndpoints? {
+    if (!discovers) return null
     discovered?.let { return it }
 
     val last = lastAttempt
@@ -107,8 +112,7 @@ abstract class OAuthEndpoints(
       }
     }
 
-    return discovered ?: throw OAuth2LoginException(lastFailure, null,
-      "the authorisation server's metadata hasn't been fetched")
+    return discovered
   }
 
   private fun tryLoad(startup: Boolean) {
@@ -117,8 +121,8 @@ abstract class OAuthEndpoints(
       val found = discover()
       discovered = found
       log.info("OAuth2 {}: using the authorisation server metadata from {}: authorization endpoint {}, " +
-        "token endpoint {}{}", providerName, found.source, authUrl ?: found.authorizationEndpoint,
-        tokenUrl ?: found.tokenEndpoint,
+        "token endpoint {}{}", providerName, found.source, SettingUrl.forLog(authUrl ?: found.authorizationEndpoint),
+        SettingUrl.forLog(tokenUrl ?: found.tokenEndpoint),
         if (authUrl != null || tokenUrl != null) " (auth-url and token-url, where set, are used instead)" else "")
     } catch (e: IllegalStateException) {
       // wrong metadata stops the server when it starts; found later (it was unreachable then), it is logged instead
@@ -153,41 +157,46 @@ abstract class OAuthEndpoints(
   private fun discover(): DiscoveredEndpoints {
     val tried = mutableListOf<String>()
 
-    for ((url, expectedIssuer) in locations()) {
+    for ((candidate, expectedIssuer) in locations()) {
+      val url = SettingUrl.forLog(candidate)
       val answer = try {
-        fetch(url)
+        fetch(candidate)
       } catch (e: Exception) {
         val root = generateSequence(e as Throwable) { it.cause }.last()
         throw Unreachable("couldn't fetch the authorisation server's metadata from $url " +
-          "(${root.javaClass.simpleName}: ${root.message})")
+          "(${root.javaClass.simpleName}: ${root.message?.replace(candidate, url)})")
       }
 
       if (answer.status >= 500) {
         throw Unreachable("fetching the authorisation server's metadata from $url answered HTTP ${answer.status}")
       }
 
-      if (answer.status == 404 || answer.status == 410) {
+      // a provider with no metadata here can answer anything: AWS Cognito a 400, a gateway a 401 or 403, a web site its
+      // own page. So the next place is tried whatever this one says, short of being metadata
+      if (answer.status !in 200..299) {
         tried.add("$url (HTTP ${answer.status})")
         continue
       }
 
-      if (answer.status !in 200..299) {
-        throw misconfigured("fetching the authorisation server's metadata from $url answered HTTP ${answer.status}")
+      val json = jsonObject(answer.body)
+      if (json == null) {
+        tried.add("$url (HTTP ${answer.status}, but not a JSON object)")
+        continue
       }
 
-      return parse(url, answer.body, expectedIssuer)
+      return parse(url, json, expectedIssuer)
     }
 
     throw misconfigured("there is no authorisation server metadata at ${tried.joinToString(" or ")}. $notFoundHint")
   }
 
-  private fun parse(url: String, body: String?, expectedIssuer: String?): DiscoveredEndpoints {
-    val json: JsonNode = try {
-      mapper.readTree(body ?: "")?.takeIf { it.isObject } ?: throw IllegalArgumentException("it isn't a JSON object")
-    } catch (e: Exception) {
-      throw misconfigured("the authorisation server metadata at $url isn't JSON metadata: ${forLog(body, 120)}")
-    }
+  private fun jsonObject(body: String?): JsonNode? = try {
+    mapper.readTree(body ?: "")?.takeIf { it.isObject }
+  } catch (e: Exception) {
+    null
+  }
 
+  private fun parse(url: String, json: JsonNode, expectedIssuer: String?): DiscoveredEndpoints {
     fun text(name: String) = json.get(name)?.takeIf { it.isTextual }?.asText()?.takeIf { it.isNotBlank() }
     fun list(name: String) = json.get(name)?.takeIf { it.isArray }?.mapNotNull { n -> n.takeIf { it.isTextual }?.asText() }
 
@@ -260,7 +269,8 @@ abstract class OAuthEndpoints(
 
       return { url ->
         val response = client.target(url).request("application/json").get()
-        MetadataAnswer(response.status, try { response.readEntity(String::class.java) } catch (e: Exception) { null })
+        // an answer that breaks off while it is read is the provider being unreachable
+        MetadataAnswer(response.status, response.readEntity(String::class.java))
       }
     }
 

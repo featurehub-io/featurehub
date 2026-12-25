@@ -137,8 +137,6 @@ class GenericOAuthEndpointsSpec extends Specification {
       metadata(token_endpoint: null)                                  | "has no token_endpoint"
       metadata(response_types_supported: ["token"])                   | "doesn't support the authorization code flow"
       metadata(grant_types_supported: ["client_credentials"])         | "doesn't allow the authorization_code grant"
-      new MetadataAnswer(200, "<html>Fwend</html>")                   | "isn't JSON metadata"
-      new MetadataAnswer(403, "")                                     | "answered HTTP 403"
   }
 
   def "an issuer with no metadata at either place names both"() {
@@ -148,6 +146,72 @@ class GenericOAuthEndpointsSpec extends Specification {
       def e = thrown(IllegalStateException)
       e.message.contains("$rfc8414 (HTTP 404) or $oidc (HTTP 404)")
       e.message.contains("oauth2.providers.generic.metadata-url")
+  }
+
+  def "whatever the first place answers when it has no metadata, the second is tried"() {
+    given: "such as AWS Cognito, which answers 400 to a path it doesn't know"
+      answers[rfc8414] = first
+      answers[oidc] = metadata()
+      def e = endpoints()
+    when:
+      e.load()
+    then:
+      e.tokenEndpoint() == "https://idp.kwong-pastry.example.com/isaan/token"
+      fetched == [rfc8414, oidc]
+    where:
+      first << [new MetadataAnswer(400, '{"message":"BadRequest"}'), new MetadataAnswer(401, ""), new MetadataAnswer(403, ""),
+                new MetadataAnswer(302, ""), new MetadataAnswer(200, "<html>Fwend</html>"), new MetadataAnswer(200, "")]
+  }
+
+  def "when neither place has metadata, what each answered is named"() {
+    given:
+      answers[rfc8414] = new MetadataAnswer(400, "")
+      answers[oidc] = new MetadataAnswer(200, "<html>Fwend</html>")
+    when:
+      endpoints().load()
+    then:
+      def e = thrown(IllegalStateException)
+      e.message.contains("$rfc8414 (HTTP 400) or $oidc (HTTP 200, but not a JSON object)")
+  }
+
+  def "with both endpoints set, metadata missed at startup is still fetched, for how to send the secret"() {
+    given:
+      settings["oauth2.providers.generic.auth-url"] = "https://proxy.example.com/auth"
+      settings["oauth2.providers.generic.token-url"] = "https://proxy.example.com/token"
+      answers[rfc8414] = new MetadataAnswer(503, "down")
+      def e = endpoints()
+      e.load()
+    expect: "not known yet, and signing in carries on without it"
+      e.secretInHeader() == null
+      e.tokenEndpoint() == "https://proxy.example.com/token"
+      fetched == [rfc8414]
+    when: "someone signs in once the retry interval has passed and the provider is back"
+      clock.now = clock.now.plus(OAuthEndpoints.retryInterval)
+      answers[rfc8414] = metadata(token_endpoint_auth_methods_supported: ["client_secret_basic"])
+    then:
+      e.secretInHeader()
+      e.secretInHeader()
+      fetched == [rfc8414, rfc8414]
+  }
+
+  def "how to send the secret isn't looked for when no metadata is used"() {
+    given:
+      settings = ["oauth2.providers.generic.auth-url" : "https://ormkorn.example.com/auth",
+                  "oauth2.providers.generic.token-url": "https://ormkorn.example.com/token"]
+    expect:
+      endpoints().secretInHeader() == null
+      fetched.empty
+  }
+
+  def "a credential in the metadata url isn't in what is wrong with it"() {
+    given:
+      settings = ["oauth2.providers.generic.metadata-url": "https://ormkorn.example.com/meta.json?key=tofu-key"]
+    when:
+      endpoints().load()
+    then:
+      def e = thrown(IllegalStateException)
+      e.message.contains("https://ormkorn.example.com/meta.json (HTTP 404)")
+      !e.message.contains("tofu-key")
   }
 
   def "how the secret is sent follows the token endpoint's auth methods, when it says"() {
