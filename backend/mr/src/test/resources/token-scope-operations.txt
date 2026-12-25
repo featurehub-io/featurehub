@@ -43,6 +43,9 @@ read GET AuthService.getLoginUrlForProvider
 read GET AuthService.personByToken
 read GET EnvironmentFeatureService.getFeatureForEnvironment
 read GET EnvironmentFeatureService.getFeaturesForEnvironment
+read GET EnvironmentLabelService.getEnvironmentLabel
+read GET EnvironmentLabelService.getEnvironmentLabelHistory
+read GET EnvironmentLabelService.listEnvironmentLabels
 read GET EnvironmentService.findEnvironments
 read GET EnvironmentService.getEnvironment
 read GET FeatureFilterService.findFeatureFilters
@@ -135,6 +138,9 @@ scope portfolios-applications ApplicationService.deleteApplication
 scope portfolios-applications ApplicationService.updateApplication
 scope portfolios-applications ApplicationService.updateApplicationOnPortfolio
 scope portfolios-applications Environment2Service.updateEnvironmentV2
+scope portfolios-applications EnvironmentLabelService.createEnvironmentLabel
+scope portfolios-applications EnvironmentLabelService.deleteEnvironmentLabel
+scope portfolios-applications EnvironmentLabelService.updateEnvironmentLabel
 scope portfolios-applications EnvironmentService.createEnvironment
 scope portfolios-applications EnvironmentService.createEnvironmentOnApplication
 scope portfolios-applications EnvironmentService.deleteEnvironment

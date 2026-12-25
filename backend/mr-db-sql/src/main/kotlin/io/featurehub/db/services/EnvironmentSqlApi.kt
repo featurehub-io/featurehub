@@ -13,6 +13,7 @@ import io.featurehub.mr.events.common.CacheSource
 import io.featurehub.mr.model.*
 import io.featurehub.mr.model.RoleType
 import jakarta.inject.Inject
+import jakarta.persistence.OptimisticLockException
 import jakarta.inject.Singleton
 import org.slf4j.LoggerFactory
 import java.time.Instant
@@ -109,9 +110,16 @@ class EnvironmentSqlApi @Inject constructor(
     return null
   }
 
-  override fun update(application: UUID, env: UpdateEnvironmentV2, opts: Opts): Environment? {
+  @Throws(OptimisticLockingException::class)
+  override fun update(application: UUID, env: UpdateEnvironmentV2, opts: Opts, updatedBy: Person?): Environment? {
     val environment =
       QDbEnvironment().parentApplication.id.eq(application).id.eq(env.id).whenArchived.isNull.findOne() ?: return null
+
+    // the save checks the version it reads here, so only this catches a change made since the client read it: one
+    // that, say, sends the labels it saw would otherwise take off a label someone has given it since
+    if (environment.version != env.version) {
+      throw OptimisticLockingException()
+    }
 
     if (env.name != null) {
       dupeEnvironmentNameCheck(env.name!!, environment)
@@ -127,9 +135,7 @@ class EnvironmentSqlApi @Inject constructor(
       environment.description = env.description
     }
 
-    if (env.production != null) {
-      environment.isProductionEnvironment = java.lang.Boolean.TRUE == env.production
-    }
+    val labelChange = applyLabels(environment, env.labels, env.production, updatedBy)
 
     if (env.environmentInfo != null) {
       environment.userEnvironmentInfo =
@@ -140,7 +146,7 @@ class EnvironmentSqlApi @Inject constructor(
       updateWebhookEnvironmentInfo(webhookEnvironmentInfo, environment)
     }
 
-    update(environment)
+    update(environment, labelChange)
 
     return convertUtils.toEnvironment(environment, opts)
   }
@@ -150,7 +156,7 @@ class EnvironmentSqlApi @Inject constructor(
     EnvironmentApi.DuplicateEnvironmentException::class,
     EnvironmentApi.InvalidEnvironmentChangeException::class
   )
-  override fun update(envId: UUID, env: Environment, opts: Opts): Environment? {
+  override fun update(envId: UUID, env: Environment, opts: Opts, updatedBy: Person?): Environment? {
     val environment = convertUtils.byEnvironment(envId) ?: return null
 
     if (environment.version != env.version) {
@@ -160,15 +166,14 @@ class EnvironmentSqlApi @Inject constructor(
     dupeEnvironmentNameCheck(env.name, environment)
     circularPriorEnvironmentCheck(env.priorEnvironmentId, environment)
     environment.description = env.description
-    if (env.production != null) {
-      environment.isProductionEnvironment = java.lang.Boolean.TRUE == env.production
-    }
-    update(environment)
+    // clients of this (deprecated) update send back the environment they read, labels and all, so its labels are
+    // ignored: production works as it always has. The other updates set labels.
+    update(environment, applyLabels(environment, null, env.production, updatedBy))
 
     return convertUtils.toEnvironment(environment, opts)
   }
 
-  override fun updateEnvironment(eid: UUID, env: UpdateEnvironment, opts: Opts): Environment? {
+  override fun updateEnvironment(eid: UUID, env: UpdateEnvironment, opts: Opts, updatedBy: Person?): Environment? {
     val environment = convertUtils.byEnvironment(eid) ?: return null
 
     if (environment.version != env.version) {
@@ -194,9 +199,7 @@ class EnvironmentSqlApi @Inject constructor(
       environment.description = env.description
     }
 
-    if (env.production != null) {
-      environment.isProductionEnvironment = java.lang.Boolean.TRUE == env.production
-    }
+    val labelChange = applyLabels(environment, env.labels, env.production, updatedBy)
 
     if (env.environmentInfo != null) {
       environment.userEnvironmentInfo =
@@ -207,9 +210,34 @@ class EnvironmentSqlApi @Inject constructor(
       updateWebhookEnvironmentInfo(webhookEnvironmentInfo, environment)
     }
 
-    update(environment)
+    update(environment, labelChange)
 
     return convertUtils.toEnvironment(environment, opts)
+  }
+
+  /**
+   * Labels, when sent, are the environment's exactly, and `production` is then ignored. Otherwise `production` true
+   * gives it the portfolio's production label, and false takes off every label shown as production.
+   *
+   * @return which of them was sent, for saving the environment
+   */
+  @Throws(EnvironmentLabelApi.LabelNotInPortfolioException::class)
+  private fun applyLabels(
+    environment: DbEnvironment, labelIds: List<UUID>?, production: Boolean?, updatedBy: Person?
+  ): EnvironmentLabels.Change {
+    val portfolio = environment.parentApplication.portfolio
+
+    if (labelIds != null) {
+      EnvironmentLabels.setLabels(environment, portfolio, labelIds)
+      return EnvironmentLabels.Change.LABELS
+    }
+
+    if (production != null) {
+      EnvironmentLabels.setProduction(environment, portfolio, production, convertUtils.byPerson(updatedBy))
+      return if (production) EnvironmentLabels.Change.PRODUCTION else EnvironmentLabels.Change.NOT_PRODUCTION
+    }
+
+    return EnvironmentLabels.Change.NONE
   }
 
   private fun updateWebhookEnvironmentInfo(webhookEnvironmentInfo: Map<String,String>, environment: DbEnvironment) {
@@ -382,9 +410,20 @@ class EnvironmentSqlApi @Inject constructor(
       .userEnvironmentInfo(env.environmentInfo?.filter { !it.key.startsWith("mgmt.") }
         ?.toMap())  // prevent mgmt prefixes being used
       .parentApplication(application)
-      .productionEnvironment(java.lang.Boolean.TRUE == env.production)
       .build()
-    saveNewEnvironment(newEnv)
+
+    // its labels first, as they decide how its features' values start
+    val labelChange = if (env.labels != null) {
+      EnvironmentLabels.setLabels(newEnv, application.portfolio, env.labels!!)
+      EnvironmentLabels.Change.LABELS
+    } else if (env.production == true) {
+      EnvironmentLabels.setProduction(newEnv, application.portfolio, true, dbPerson)
+      EnvironmentLabels.Change.PRODUCTION
+    } else {
+      EnvironmentLabels.Change.NONE
+    }
+
+    saveNewEnvironment(newEnv, labelChange)
     try {
       createFeatureValuesForThisEnvironment(newEnv, dbPerson)
     } finally {
@@ -403,10 +442,14 @@ class EnvironmentSqlApi @Inject constructor(
   private fun createFeatureValuesForThisEnvironment(
     createdEnvironment: DbEnvironment,
     whoCreated: DbPerson
-  ): List<DbFeatureValue> =
-    internalFeatureApi.createMissingFeatureValues(
+  ): List<DbFeatureValue> {
+    // the environment was committed, and its labels let go, before this: a label changed since is seen here
+    EnvironmentLabels.lockForNewValues(createdEnvironment)
+
+    return internalFeatureApi.createMissingFeatureValues(
       QDbApplicationFeature().whenArchived.isNull.parentApplication.eq(createdEnvironment.parentApplication).findList(),
       createdEnvironment, whoCreated)
+  }
 
   private fun promotionSortedEnvironments(environments: List<DbEnvironment>?) {
     EnvironmentUtils.sortEnvironments(environments)
@@ -414,14 +457,25 @@ class EnvironmentSqlApi @Inject constructor(
 
   // committed before its values are made, so a feature created meanwhile sees it, and is given a value in it
   @Transactional(type = TxType.REQUIRES_NEW)
-  private fun saveNewEnvironment(env: DbEnvironment) {
+  @Throws(EnvironmentLabelApi.LabelNotInPortfolioException::class)
+  private fun saveNewEnvironment(env: DbEnvironment, labelChange: EnvironmentLabels.Change) {
+    EnvironmentLabels.lockLabels(env, labelChange)
     env.save()
   }
 
   @Transactional(type = TxType.REQUIRES_NEW)
-  private fun update(env: DbEnvironment): DbEnvironment {
+  @Throws(OptimisticLockingException::class, EnvironmentLabelApi.LabelNotInPortfolioException::class)
+  private fun update(env: DbEnvironment, labelChange: EnvironmentLabels.Change): DbEnvironment {
+    // in this transaction, so a label changed at the same time and this save take turns
+    EnvironmentLabels.lockLabels(env, labelChange)
     env.markAsDirty()
-    env.save()
+    try {
+      env.save()
+    } catch (e: OptimisticLockException) {
+      // saved since it was read, by someone else or by a change to one of its labels
+      log.debug("environment {} was changed by someone else before it was saved", env.id, e)
+      throw OptimisticLockingException()
+    }
     cacheSource.updateEnvironment(env, PublishAction.UPDATE)
     return env
   }

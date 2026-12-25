@@ -8,11 +8,14 @@ import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import org.jetbrains.annotations.Nullable;
@@ -79,6 +82,17 @@ public class DbEnvironment extends DbVersionedBase {
   private LocalDateTime whenArchived;
 
   /**
+   * The portfolio's labels this environment carries. productionEnvironment is kept in step with them: it is set exactly
+   * when one of them is shown as production in the API.
+   */
+  @ManyToMany
+  @JoinTable(
+      name = "fh_env_label_link",
+      joinColumns = @JoinColumn(name = "fk_environment_id"),
+      inverseJoinColumns = @JoinColumn(name = "fk_label_id"))
+  private Set<DbEnvironmentLabel> labels = new HashSet<>();
+
+  /**
    * Indicates this environment is removed from the publishing list for some reason, usually because
    * the organisation expired. This is different from archiving because archiving is an action taken
    * by the customer, whereas unpublishing is a system action.
@@ -96,6 +110,14 @@ public class DbEnvironment extends DbVersionedBase {
   @DbJson
   @Column(name = "w_env_inf")
   private Map<String, String> webhookEnvironmentInfo;
+
+  public Set<DbEnvironmentLabel> getLabels() {
+    return labels;
+  }
+
+  public void setLabels(Set<DbEnvironmentLabel> labels) {
+    this.labels = labels;
+  }
 
   public Instant getWhenUnpublished() {
     return whenUnpublished;
