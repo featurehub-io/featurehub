@@ -26,11 +26,10 @@ class EditNumberValueContainerState
   TextEditingController tec = TextEditingController();
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void initState() {
+    super.initState();
     final v = resolveValue(widget.strBloc.currentFeatureValue.valueNumber);
     tec.text = (v ?? '').toString();
-    widget.strBloc.setEditorValid(this, true);
   }
 
   @override

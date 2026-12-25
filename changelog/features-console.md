@@ -1,7 +1,7 @@
 ---
 type: feature
 ---
-Features page: a feature's value is now edited on a page of its own instead of a side panel, with an address you can copy and send to someone (**Copy link**). The page has a button for each environment to move between them, and asks before you leave it with unsaved changes. The search and filters of the features table are kept in its address too, so they are still there when you come back from a value.
+Features page: a feature's value is now edited on a page of its own instead of a side panel, with an address you can copy and send to someone (**Copy link**). The page has a button for each environment to move between them, and asks before you go to another page of the console with unsaved changes (not when you close or reload the browser tab). The search and filters of the features table are kept in its address too, so they are still there when you come back from a value.
 
 The features table has been redesigned:
 

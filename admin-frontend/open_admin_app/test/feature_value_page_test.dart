@@ -360,6 +360,20 @@ void main() {
     expect(field(tester), '');
   });
 
+  testWidgets('a number still being typed stays when the page changes width',
+      (tester) async {
+    server.type = FeatureValueType.NUMBER;
+    server.values = {'prod': null};
+    await open(tester);
+    await type(tester, '-');
+    for (final width in [700.0, 1400.0]) {
+      tester.view.physicalSize = Size(width, 1100);
+      await tester.pumpAndSettle();
+      expect(field(tester), '-');
+      expect(find.text(l10n.save), findsOneWidget);
+    }
+  });
+
   testWidgets('what was locked can\'t be locked again when the page changes width',
       (tester) async {
     server.locked = {'prod'};

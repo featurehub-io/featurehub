@@ -50,6 +50,10 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
   bool _isHistoryPresent = false;
   bool _saving = false;
 
+  // these keep what is being typed when the page changes between one column and two
+  final _valuesKey = GlobalKey();
+  final _statusKey = GlobalKey();
+
   Future<void> _save(AppLocalizations l10n) async {
     final bloc = widget.bloc;
     final mrClient = bloc.mrClient;
@@ -91,6 +95,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
               Expanded(
                 child: LayoutBuilder(builder: (context, constraints) {
                   final values = Column(
+                    key: _valuesKey,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (locked) _lockedBanner(l10n),
@@ -100,6 +105,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
                     ],
                   );
                   final status = Column(
+                    key: _statusKey,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _lockedCard(l10n),

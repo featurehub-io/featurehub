@@ -33,7 +33,16 @@ class WebhookHeader {
   /// kept here rather than by its name, which passes through other headers' names as it is typed
   bool encrypted;
 
-  WebhookHeader(this.key, this.value, {this.encrypted = false});
+  final String _shownKey;
+  final String _storedKey;
+
+  /// [storedKey] is the name it is stored by, if that is encoded and so isn't the one shown
+  WebhookHeader(this.key, this.value, {this.encrypted = false, String? storedKey})
+      : _shownKey = key,
+        _storedKey = storedKey ?? key;
+
+  /// The name to save it by. A secret is only kept under the name it was stored by, so that stays until it is renamed.
+  String get savedKey => key == _shownKey ? _storedKey : key;
 
   @override
   String toString() {
@@ -59,6 +68,7 @@ class _WebhookHeaders extends ChangeNotifier {
       final storedName = item.key.substring(prefix.length);
       final name = _decoded(storedName);
       headers.add(WebhookHeader(name, _decoded(item.value ?? ""),
+          storedKey: storedName,
           encrypted:
               encrypted.contains(storedName) || encrypted.contains(name)));
     }
@@ -76,13 +86,13 @@ class _WebhookHeaders extends ChangeNotifier {
   bool get hasSecrets => headers.any((h) => h.value == _encryptedText);
 
   Iterable<String> get encryptedNames =>
-      headers.where((h) => h.encrypted).map((h) => h.key);
+      headers.where((h) => h.encrypted).map((h) => h.savedKey);
 
   /// What to save: the server adds these to what it has, so those that are gone, renamed ones among them, are marked
   /// as deleted.
   Map<String, String> toSave() {
     final kept = {
-      for (final header in headers) "$prefix${header.key}": header.value
+      for (final header in headers) "$prefix${header.savedKey}": header.value
     };
     return {
       ...kept,

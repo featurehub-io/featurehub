@@ -159,6 +159,21 @@ void main() {
         'webhook.features.endpoint,webhook.features.headers.Auth');
   });
 
+  testWidgets('a header stored with an encoded name keeps it, and its secret, until it is renamed',
+      (tester) async {
+    const encrypt = 'webhook.features.headers.X%41';
+    await open(tester, {'X%41': 'ENCRYPTED-TEXT'}, encrypt: encrypt);
+    expect(field('XA'), findsOneWidget);
+    expect(await save(tester), {'X%41': 'ENCRYPTED-TEXT'});
+    expect(bloc.saved!['webhook.features.encrypt'], encrypt);
+
+    await tester.tap(find.byTooltip('Clear HTTP header'));
+    await tester.pump();
+    await tester.enterText(field('XA'), 'X-B');
+    await tester.pump();
+    expect(await save(tester), {'X-B': 'value', 'X%41.deleted': ''});
+  });
+
   testWidgets('a name that is empty or repeated says so, and isn\'t saved', (tester) async {
     await open(tester, {'X-Orm': 'laksa', 'X-Juad': 'ramen'});
     for (final (name, error) in [
