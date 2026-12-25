@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.JsonNode
 import io.featurehub.db.api.McpProductionWrites
 import io.featurehub.db.api.McpScopes
+import io.featurehub.db.api.McpSkill
 import io.featurehub.jersey.config.CacheJsonMapper
 import io.featurehub.mr.api.ApplicationServiceDelegate
 import io.featurehub.mr.api.EnvironmentFeatureServiceDelegate
@@ -45,6 +46,10 @@ import java.util.UUID
  * choice (`mcp.production-writes`, DENY unless they choose otherwise). That check uses the environment as it was read
  * at the start of the call: an environment marked production while a change is being saved isn't caught. This is
  * accepted, as permissions by environment label will replace it.
+ *
+ * A tool may belong to a skill ([McpSkill]) that the organisation can switch off: the dispatcher then neither lists it
+ * nor runs it. set_strategy_value is one: it changes only the value one attached strategy serves, by sending the value
+ * as it was read with only that changed, so the admin API's merge changes nothing else.
  */
 class FeatureHubMcpTools @Inject constructor(
   private val portfolios: PortfolioServiceDelegate,
@@ -97,6 +102,7 @@ class FeatureHubMcpTools @Inject constructor(
   }
 
   private fun strategyOut(s: RolloutStrategy) = mapOf(
+    "id" to s.id,
     "name" to s.name,
     "percentage" to s.percentage?.let { it / 10000.0 },
     "value" to s.value,
@@ -108,6 +114,7 @@ class FeatureHubMcpTools @Inject constructor(
   )
 
   private fun sharedStrategyOut(s: RolloutStrategyInstance, from: String) = mapOf(
+    "id" to s.strategyId,
     "name" to s.name,
     "from" to from,
     "value" to s.value,
@@ -154,6 +161,7 @@ class FeatureHubMcpTools @Inject constructor(
     /** stated apart from [scope], so the registry's check that they agree compares two declarations, not one */
     override val readOnly: Boolean,
     override val inputSchema: Map<String, Any>,
+    override val skill: McpSkill? = null,
   ) : McpTool {
 
     override fun call(context: McpRequestContext, arguments: JsonNode): McpToolResult {
@@ -450,6 +458,116 @@ class FeatureHubMcpTools @Inject constructor(
     }
   }
 
+  /** a strategy attached to a feature value, as set_strategy_value finds it */
+  private class AttachedStrategy(val id: String?, val name: String?, val from: String, val value: () -> Any?,
+                                 val setValue: (Any?) -> Unit) {
+    fun out() = mapOf("id" to id, "name" to name, "from" to from)
+  }
+
+  /**
+   * The strategies a feature value has now, in the order they are applied: its own, then the application's and the
+   * portfolio's linked to it. Those a feature group applies aren't the value's, so aren't here.
+   */
+  private fun attachedStrategies(fv: FeatureValue): List<AttachedStrategy> =
+    (fv.rolloutStrategies ?: listOf()).map { s -> AttachedStrategy(s.id, s.name, "feature value", { s.value }, { s.value = it }) } +
+      (fv.rolloutStrategyInstances ?: listOf()).map { s ->
+        AttachedStrategy(s.strategyId?.toString(), s.name, "application", { s.value }, { s.value = it })
+      } +
+      (fv.portfolioStrategyInstances ?: listOf()).map { s ->
+        AttachedStrategy(s.strategyId?.toString(), s.name, "portfolio", { s.value }, { s.value = it })
+      }
+
+  /** a strategy's value as the feature's type holds it: the same check as a feature value's own */
+  private fun strategyValue(type: FeatureValueType, raw: JsonNode): Any? =
+    FeatureValue().also { parseValue(type, raw, it) }.value
+
+  /** whether a strategy holds the value asked for; shared strategies' values come back as text */
+  private fun sameStrategyValue(saved: Any?, asked: Any?, type: FeatureValueType): Boolean {
+    if (saved == null || asked == null) return saved == asked
+    return when (type) {
+      FeatureValueType.NUMBER -> try {
+        BigDecimal(saved.toString()).compareTo(BigDecimal(asked.toString())) == 0
+      } catch (e: NumberFormatException) {
+        false
+      }
+      else -> saved.toString() == asked.toString()
+    }
+  }
+
+  private val setStrategyValue = object : Tool("set_strategy_value", "Set the value a strategy serves",
+    "Change the value one strategy serves for a feature in one environment: when the strategy matches, the feature " +
+      "has this value. Only for strategies the value already has (its own, and the application and portfolio " +
+      "strategies linked to it), chosen by id or name as get_feature_value lists them. Nothing else changes: not " +
+      "which strategies there are or their order, their rules or percentage, nor the feature's default value, lock " +
+      "or retired flag. Pass the version get_feature_value returned: if the value has changed since, nothing is " +
+      "changed and the current state is returned. Locked values can't be changed, and production environments may " +
+      "be refused.",
+    McpScopes.FULL, readOnly = false,
+    schema(mapOf(
+      "environmentId" to id("the environment"),
+      "key" to featureKey,
+      "version" to integer("the version you read", 1, Int.MAX_VALUE),
+      "strategy" to text("the strategy's id, or its name, as get_feature_value lists it"),
+      "value" to mapOf("description" to "the value it serves: true/false, a number, a string or JSON, as the feature's type"),
+    ), listOf("environmentId", "key", "version", "strategy", "value")),
+    skill = McpSkill.STRATEGY_VALUES) {
+    override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
+      val envId = args.uuid("environmentId")
+      val key = args.string("key")
+      val version = args.long("version")
+      val asked = args.string("strategy")
+      val raw = args.raw("value") ?: throw McpInvalidArgument("`value` is required")
+
+      val env = environment(context, envId)
+      val feature = feature(context, env.applicationId, key)
+      val type = feature.valueType!!
+      val current = currentValue(context, envId, key)
+        ?: return McpToolResult.error("$key has no value in ${env.name} yet, so it has no strategies", McpOutcome.INVALID)
+
+      if (current.version != version) {
+        return McpToolResult.error("this value has changed since version $version: read it again and check with " +
+          "the person before changing it", McpOutcome.CONFLICT, mapOf("current" to featureValueOut(current, feature)))
+      }
+
+      if (current.locked == true) {
+        return McpToolResult.error("this value is locked in ${env.name}: someone must unlock it in FeatureHub first",
+          McpOutcome.DENIED)
+      }
+
+      productionRefusal(context, env)?.let { return McpToolResult.error(it, McpOutcome.DENIED) }
+
+      val value = strategyValue(type, raw)
+
+      // a copy of what was read, with only this strategy's value changed: the MR then changes only that, as an edit
+      // in the admin app would, and refuses it if someone else changed it in the meantime
+      val update = mapper.convertValue(current, FeatureValue::class.java)
+      val attached = attachedStrategies(update)
+      val matched = attached.filter { it.id != null && it.id == asked }.ifEmpty {
+        attached.filter { it.name != null && it.name.equals(asked.trim(), ignoreCase = true) }
+      }
+      if (matched.size != 1) {
+        val why = if (matched.isEmpty()) "$key in ${env.name} has no strategy `${asked.take(100)}`"
+          else "more than one strategy of $key in ${env.name} is called `${asked.take(100)}`: give its id"
+        return McpToolResult.error(why, McpOutcome.INVALID, mapOf("strategies" to attached.map { it.out() }))
+      }
+      val strategy = matched.first()
+      strategy.setValue(value)
+
+      val saved = values.updateFeatureForEnvironment(envId, key, update, context.securityContext)
+
+      // the save merges from the version read, so a change someone made since can win over ours without an error
+      val savedStrategy = attachedStrategies(saved).firstOrNull { it.from == strategy.from && it.id == strategy.id }
+      if (savedStrategy == null || !sameStrategyValue(savedStrategy.value(), value, type)) {
+        return McpToolResult.error("this value was changed by someone else while it was being saved, so the " +
+          "strategy doesn't serve what you asked for. Read it again and check with the person before changing it",
+          McpOutcome.CONFLICT, mapOf("current" to featureValueOut(saved, feature)))
+      }
+
+      return McpToolResult.ok(mapOf("environment" to environmentOut(env), "strategy" to strategy.out(),
+        "value" to featureValueOut(saved, feature)))
+    }
+  }
+
   private val createFeature = object : Tool("create_feature", "Create a feature",
     "Create a feature in an application. A boolean feature starts false and locked in every environment, production " +
       "included, so set_feature_value can't change it until someone unlocks it in FeatureHub; a feature of any other " +
@@ -536,6 +654,6 @@ class FeatureHubMcpTools @Inject constructor(
 
   val registry = McpToolRegistry(listOf(
     listPortfolios, listApplications, listEnvironments, myPermissions, listFeatures, getFeature, getFeatureValue,
-    featureHistory, setFeatureValue, createFeature, updateFeatureDetails,
+    featureHistory, setFeatureValue, setStrategyValue, createFeature, updateFeatureDetails,
   ))
 }

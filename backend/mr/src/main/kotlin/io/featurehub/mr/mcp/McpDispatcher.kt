@@ -162,6 +162,14 @@ class McpDispatcher(private val registry: McpToolRegistry, private val serverVer
           "organisation allows it", mapOf("requiredScope" to tool.scope))
     }
 
+    // as for scope: a switched-off skill's tool isn't listed, and calling it by name is refused too
+    if (!context.policy.allowsSkill(tool.skill)) {
+      McpMetrics.toolCall(tool.name, McpOutcome.OUT_OF_SCOPE, context.client)
+      return error(id, OUT_OF_SCOPE,
+        "your organisation has switched off what ${tool.name} does for AI assistants: make the change in FeatureHub " +
+          "instead", mapOf("skill" to tool.skill!!.key))
+    }
+
     val given = params.get("arguments")
     if (given != null && !given.isNull && !given.isObject) {
       return error(id, INVALID_PARAMS, "a tool's arguments must be an object of named values")

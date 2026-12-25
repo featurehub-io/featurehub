@@ -2574,6 +2574,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpProductionAllow => '允许';
 
   @override
+  String get mcpSkills => '技能';
+
+  @override
+  String get mcpSkillsHelp => '除设置功能值外，AI 助手在拥有读写权限时还可以做的事。关闭某项技能也会影响已连接的助手。';
+
+  @override
+  String get mcpSkillStrategyValues => '设置策略提供的值';
+
+  @override
+  String get mcpSkillStrategyValuesHelp =>
+      '仅适用于功能在某个环境中已有的策略：它自己的策略，以及与之关联的应用和组合策略。其他内容都不会改变：策略本身、它们的顺序，以及功能的默认值、锁定或停用状态都不变。';
+
+  @override
   String get mcpAccessGroupsTitle => '可以连接的群组';
 
   @override
