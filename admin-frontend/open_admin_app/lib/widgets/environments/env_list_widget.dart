@@ -12,6 +12,8 @@ import 'package:open_admin_app/widgets/common/fh_info_card.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:openapi_dart_common/openapi.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
+import 'package:open_admin_app/widgets/environment-labels/environment_label_meaning.dart';
 
 class EnvListWidget extends StatefulWidget {
   const EnvListWidget({super.key});
@@ -151,14 +153,20 @@ class _EnvWidget extends StatelessWidget {
                           Icons.drag_handle,
                           size: 24.0,
                         )),
-                    Row(
-                      children: <Widget>[
-                        FHSelectableText(env.name),
-                        Padding(
-                            padding: const EdgeInsets.only(left: 8.0),
-                            child: (env.production == true)
-                                ? _ProductionEnvironmentIndicatorWidget()
-                                : Container()),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: <Widget>[
+                            FHSelectableText(env.name),
+                            Padding(
+                                padding: const EdgeInsets.only(left: 8.0),
+                                child: isProductionEnvironment(env)
+                                    ? _ProductionEnvironmentIndicatorWidget()
+                                    : Container()),
+                          ],
+                        ),
+                        _EnvironmentLabelsSummary(env: env),
                       ],
                     ),
                   ],
@@ -191,6 +199,46 @@ class _EnvWidget extends StatelessWidget {
                 );
               })),
     ]);
+  }
+}
+
+/// The environment's labels, and what they mean for a new feature's value there.
+class _EnvironmentLabelsSummary extends StatelessWidget {
+  final Environment env;
+
+  const _EnvironmentLabelsSummary({required this.env});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final labels = env.labels ?? [];
+    return Padding(
+      padding: const EdgeInsets.only(top: 4.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (labels.isNotEmpty)
+            Wrap(
+              spacing: 4.0,
+              runSpacing: 4.0,
+              children: [
+                // only shown, so not a Chip, which screen readers are told is a control
+                for (final label in labels)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 2.0),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: Theme.of(context).colorScheme.outline),
+                      borderRadius: BorderRadius.circular(8.0),
+                    ),
+                    child: Text(label.name, style: Theme.of(context).textTheme.labelMedium),
+                  ),
+              ],
+            ),
+          Text(describeEnvironmentLabels(labels, l10n),
+              style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
+    );
   }
 }
 
@@ -227,14 +275,15 @@ class EnvDeleteDialogWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final production = isProductionEnvironment(env);
     // is there only one environment or are we the last one in the chain (no other has us as a prior environment)
     return FHDeleteThingWarningWidget(
       bloc: bloc.mrClient,
-      extraWarning: env.production == true,
-      wholeWarning: env.production == true
+      extraWarning: production,
+      wholeWarning: production
           ? l10n.deleteProductionEnvWarning(env.name)
           : null,
-      thing: env.production == true ? null : "environment '${env.name}'",
+      thing: production ? null : "environment '${env.name}'",
       deleteSelected: () async {
         final success = await bloc.deleteEnv(env.id);
         if (success) {
@@ -269,7 +318,13 @@ class _EnvUpdateDialogWidgetState extends State<EnvUpdateDialogWidget> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _envName = TextEditingController();
   bool isUpdate = false;
-  bool _isProduction = false;
+
+  /// the ids of the labels the environment is to have
+  final Set<String> _labelIds = {};
+
+  /// the portfolio's labels, once read
+  List<EnvironmentLabel>? _portfolioLabels;
+  bool _saving = false;
 
   @override
   void initState() {
@@ -277,7 +332,103 @@ class _EnvUpdateDialogWidgetState extends State<EnvUpdateDialogWidget> {
     if (widget.env != null) {
       _envName.text = widget.env!.name;
       isUpdate = true;
-      _isProduction = widget.env!.production == true;
+      _labelIds.addAll((widget.env!.labels ?? []).map((l) => l.id));
+    }
+    _loadLabels();
+  }
+
+  Future<void> _loadLabels() async {
+    try {
+      final labels = await widget.bloc.portfolioEnvironmentLabels();
+      if (mounted) setState(() => _portfolioLabels = labels);
+    } catch (e, s) {
+      if (mounted) setState(() => _portfolioLabels = []);
+      await widget.bloc.mrClient.dialogError(e, s);
+    }
+  }
+
+  /// the portfolio's labels, and any the environment has that weren't read with them (one made meanwhile)
+  List<EnvironmentLabel> get _choices {
+    final read = _portfolioLabels ?? [];
+    final readIds = read.map((l) => l.id).toSet();
+    return [...read, ...(widget.env?.labels ?? []).where((l) => !readIds.contains(l.id))];
+  }
+
+  Widget _labelPicker(AppLocalizations l10n) {
+    if (_portfolioLabels == null) {
+      return const Padding(
+        padding: EdgeInsets.all(8.0),
+        child: LinearProgressIndicator(),
+      );
+    }
+
+    final choices = _choices;
+    final chosen = choices.where((l) => _labelIds.contains(l.id)).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 16.0, bottom: 4.0),
+          child: Text(l10n.envLabelsPickerTitle, style: Theme.of(context).textTheme.titleSmall),
+        ),
+        if (choices.isEmpty)
+          Text(l10n.envLabelsPickerNone, style: Theme.of(context).textTheme.bodySmall),
+        for (final label in choices)
+          FHTestId('environment-label-choice-${label.name}',
+              child: CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: Text(label.shownAsProduction
+                    ? l10n.envLabelPickerProductionName(label.name)
+                    : label.name),
+                subtitle: Text(describeLabel(label, l10n)),
+                value: _labelIds.contains(label.id),
+                onChanged: (val) => setState(() {
+                  if (val == true) {
+                    _labelIds.add(label.id);
+                  } else {
+                    _labelIds.remove(label.id);
+                  }
+                }),
+              )),
+        if (choices.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8.0),
+            child: Text(
+                chosen.any((l) => l.shownAsProduction)
+                    ? '${l10n.envLabelsPickerIsProduction} ${describeEnvironmentLabels(chosen, l10n)}'
+                    : describeEnvironmentLabels(chosen, l10n),
+                style: Theme.of(context).textTheme.bodySmall),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _save(AppLocalizations l10n) async {
+    if (!_formKey.currentState!.validate() || _saving || _portfolioLabels == null) return;
+    // only labels the portfolio has, as one removed since they were read would be refused
+    final labelIds = _choices.where((l) => _labelIds.contains(l.id)).map((l) => l.id).toList();
+
+    setState(() => _saving = true);
+    try {
+      if (isUpdate) {
+        await widget.bloc.updateEnv(widget.env!, name: _envName.text, labelIds: labelIds);
+        widget.bloc.mrClient.removeOverlay();
+        widget.bloc.mrClient.addSnackbar(Text(l10n.envUpdated(_envName.text)));
+      } else {
+        await widget.bloc.createEnv(_envName.text, labelIds);
+        widget.bloc.mrClient.removeOverlay();
+        widget.bloc.mrClient.addSnackbar(Text(l10n.envCreated(_envName.text)));
+      }
+    } catch (e, s) {
+      if (e is ApiException && e.code == 409 && !isUpdate) {
+        widget.bloc.mrClient.customError(messageTitle: l10n.envAlreadyExists(_envName.text));
+      } else {
+        await widget.bloc.mrClient.dialogError(e, s);
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -293,6 +444,7 @@ class _EnvUpdateDialogWidgetState extends State<EnvUpdateDialogWidget> {
           width: 500,
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               TextFormField(
                   controller: _envName,
@@ -308,16 +460,7 @@ class _EnvUpdateDialogWidgetState extends State<EnvUpdateDialogWidget> {
                     }
                     return null;
                   })),
-              CheckboxListTile(
-                title: Text(l10n.markAsProductionEnvironment,
-                    style: Theme.of(context).textTheme.bodySmall),
-                value: _isProduction,
-                onChanged: (bool? val) {
-                  setState(() {
-                    _isProduction = val == true;
-                  });
-                },
-              )
+              _labelPicker(l10n),
             ],
           ),
         ),
@@ -331,31 +474,7 @@ class _EnvUpdateDialogWidgetState extends State<EnvUpdateDialogWidget> {
           ),
           FHFlatButton(
               title: isUpdate ? l10n.update : l10n.create,
-              onPressed: (() async {
-                if (_formKey.currentState!.validate()) {
-                  try {
-                    if (isUpdate) {
-                      await widget.bloc.updateEnv(widget.env!,
-                          name: _envName.text, production: _isProduction);
-                      widget.bloc.mrClient.removeOverlay();
-                      widget.bloc.mrClient.addSnackbar(
-                          Text(l10n.envUpdated(_envName.text)));
-                    } else {
-                      await widget.bloc.createEnv(_envName.text, _isProduction);
-                      widget.bloc.mrClient.removeOverlay();
-                      widget.bloc.mrClient.addSnackbar(
-                          Text(l10n.envCreated(_envName.text)));
-                    }
-                  } catch (e, s) {
-                    if (e is ApiException && e.code == 409) {
-                      widget.bloc.mrClient.customError(
-                          messageTitle: l10n.envAlreadyExists(_envName.text));
-                    } else {
-                      await widget.bloc.mrClient.dialogError(e, s);
-                    }
-                  }
-                }
-              }))
+              onPressed: () => _save(l10n))
         ],
       ),
     );

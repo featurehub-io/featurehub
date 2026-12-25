@@ -73,6 +73,7 @@ class ManagementRepositoryClientBloc implements Bloc {
   late WebhookServiceApi webhookServiceApi;
   late TrackEventsServiceApi trackEventsServiceApi;
   late FeatureFilterServiceApi featureFilterServiceApi;
+  late EnvironmentLabelServiceApi environmentLabelServiceApi;
   static late FHRouter router;
 
   // this reflects actual requests to change the route driven externally, so a user clicks on
@@ -397,6 +398,7 @@ class ManagementRepositoryClientBloc implements Bloc {
     webhookServiceApi = WebhookServiceApi(client);
     trackEventsServiceApi = TrackEventsServiceApi(client);
     featureFilterServiceApi = FeatureFilterServiceApi(client);
+    environmentLabelServiceApi = EnvironmentLabelServiceApi(client);
     _errorSource.add(null);
     streamValley.apiClient = this;
 
