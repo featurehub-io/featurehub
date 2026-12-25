@@ -50,7 +50,7 @@ interface NotificationApi {
 
   /**
    * Writes a notice about [subjectId], in the caller's transaction, to the person [personId] (left out when null,
-   * archived or a service account), to the admins of the portfolio [portfolioId] and to the superadmins of the
+   * archived, a service account or in none of the portfolio's groups), to the admins of the portfolio [portfolioId] and to the superadmins of the
    * organisation [organizationId]. A recipient already sent the notice with this [keyPrefix] isn't sent it again.
    *
    * @return how many notices were written

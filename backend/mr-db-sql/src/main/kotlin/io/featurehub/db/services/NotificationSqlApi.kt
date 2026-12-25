@@ -401,6 +401,10 @@ open class NotificationSqlApi @Inject constructor(
     val portfolio = QDbPortfolio().id.eq(portfolioId).findOne() ?: return 0
     val person = personId?.let { QDbPerson().id.eq(it).whenArchived.isNull.findOne() }
       ?.takeIf { it.personType != PersonType.SERVICEACCOUNT }
+      // one who has left the portfolio isn't told about what is in it
+      ?.takeIf { p ->
+        QDbGroup().whenArchived.isNull.owningPortfolio.id.eq(portfolioId).groupMembers.person.id.eq(p.id).exists()
+      }
       // a superadmin, or an admin of the portfolio, reads the admins' notice (see visibleTo), so isn't sent one as well
       ?.takeIf { p -> audiencesOf(p.id, organizationId).let { !it.superadmin && portfolioId !in it.adminPortfolios } }
 

@@ -2,6 +2,7 @@ package io.featurehub.db.services
 
 import io.ebean.annotation.Transactional
 import io.ebean.annotation.TxType
+import io.ebean.typequery.QueryBean
 import io.featurehub.db.api.FeatureGroupApi
 import io.featurehub.db.api.FeatureMessagingOperation
 import io.featurehub.db.api.MultiFeatureValueUpdate
@@ -40,12 +41,16 @@ import java.util.UUID
  *
  * Each strategy disabled is published to Edge and recorded in the feature value's history, in the name of a superuser
  * of its organisation, and a notice is sent to the person who last changed it (a feature group doesn't record who
- * made or changed it, so nobody, for one), the admins of its portfolio and the superusers. Once someone fixes the rule they can turn the strategy on again: a
- * pattern saved before the check is kept only while its strategy stays disabled.
+ * made or changed it, so nobody, for one), if they are still in one of its portfolio's groups, the admins of its portfolio
+ * and the superusers. Once someone fixes the rule they can turn the strategy on again: a pattern saved before the check
+ * is kept only while its strategy stays disabled.
  *
  * Each strategy is done in a transaction of its own, so one that can't be done is logged and left as it was, and the
- * others still run. The job then fails, so it isn't marked done, and the next start tries it (and any after it) again. An archived organisation is left as it is, as are
- * archived strategies, feature groups, features and environments, none of which Edge serves.
+ * others, and the after-migration jobs after this one, still run. On every later start (see
+ * [io.featurehub.db.utils.ComplexUpdateMigrations]) it runs again, for those left out, and those a server from before
+ * the check turned on again during a rolling upgrade. One already disabled is skipped, and nobody is told of the same
+ * strategy twice. An archived organisation is left as it is, as are archived strategies, feature groups, features and
+ * environments, none of which Edge serves.
  */
 open class UnsafeRegexStrategies @Inject constructor(
   private val conversions: Conversions,
@@ -71,23 +76,16 @@ open class UnsafeRegexStrategies @Inject constructor(
     var failed = 0
 
     QDbOrganization().whenArchived.isNull.findIds<UUID>().forEach { orgId ->
-      val work: List<Pair<String, () -> Int>> = inOrganisation(orgId) {
-        // looked up in the organisation, like everything else here, as what it reads can record its organisation
-        val blame = try {
-          internalPersonApi.findSuperUserToBlame(orgId)
-        } catch (e: Exception) {
-          log.warn("could not find a superuser of organisation {} to record the strategies disabled as changed by", orgId, e)
-          null
-        }
-
-        featureValues(orgId).map { id -> "feature value $id" to { disableFeatureValue(orgId, id, blame) } } +
-          applicationStrategies(orgId).map { id -> "application strategy $id" to { disableApplicationStrategy(orgId, id, blame) } } +
-          portfolioStrategies(orgId).map { id -> "portfolio strategy $id" to { disablePortfolioStrategy(orgId, id, blame) } } +
-          featureGroups(orgId).map { id -> "feature group $id" to { disableFeatureGroup(orgId, id, blame) } }
+      val work = try {
+        inOrganisation(orgId) { findWork(orgId) }
+      } catch (e: Exception) {
+        log.error("could not look for strategies with a regular expression too slow to check in organisation {}", orgId, e)
+        failed++
+        listOf()
       }
 
       work.forEach { (what, disable) ->
-        // one that can't be done mustn't stop the rest
+        // one that can't be done mustn't stop the rest, nor the after-migration jobs after this one
         try {
           disabled += inOrganisation(orgId, disable)
         } catch (e: Exception) {
@@ -100,11 +98,29 @@ open class UnsafeRegexStrategies @Inject constructor(
 
     log.info("disabled {} strategies with a regular expression too slow to check", disabled)
     if (failed > 0) {
-      // so the job isn't marked done, and the next start tries again: what was disabled stays so, and isn't told again
-      throw IllegalStateException(
-        "$failed could not have their strategies with a regular expression too slow to check disabled (see above)")
+      log.error("{} could not have their strategies with a regular expression too slow to check disabled (see above); " +
+        "they will be tried again on the next start", failed)
     }
     return disabled
+  }
+
+  /** what has strategies to disable in the organisation, and how to disable them */
+  private fun findWork(orgId: UUID): List<Pair<String, () -> Int>> {
+    // looked up in the organisation, like everything else here, as what it reads can record its organisation; and only
+    // once there is something to disable, as there mostly isn't when this runs again on a later start
+    val blame by lazy(LazyThreadSafetyMode.NONE) {
+      try {
+        internalPersonApi.findSuperUserToBlame(orgId)
+      } catch (e: Exception) {
+        log.warn("could not find a superuser of organisation {} to record the strategies disabled as changed by", orgId, e)
+        null
+      }
+    }
+
+    return featureValues(orgId).map { id -> "feature value $id" to { disableFeatureValue(orgId, id, blame) } } +
+      applicationStrategies(orgId).map { id -> "application strategy $id" to { disableApplicationStrategy(orgId, id, blame) } } +
+      portfolioStrategies(orgId).map { id -> "portfolio strategy $id" to { disablePortfolioStrategy(orgId, id, blame) } } +
+      featureGroups(orgId).map { id -> "feature group $id" to { disableFeatureGroup(orgId, id, blame) } }
   }
 
   /**
@@ -119,36 +135,35 @@ open class UnsafeRegexStrategies @Inject constructor(
   private fun needsDisabling(disabled: Boolean?, attributes: List<RolloutStrategyAttribute>?) =
     disabled != true && unsafe(attributes).isNotEmpty()
 
-  private fun featureValues(orgId: UUID): List<UUID> =
+  /** the ids of those [query] finds that need disabling, read one at a time: an organisation can have a great many */
+  private fun <T : Any> idsOf(query: QueryBean<T, *>, id: (T) -> UUID, needed: (T) -> Boolean): List<UUID> {
+    val ids = mutableListOf<UUID>()
+    query.findEach { if (needed(it)) ids.add(id(it)) }
+    return ids
+  }
+
+  private fun featureValues(orgId: UUID): List<UUID> = idsOf(
     QDbFeatureValue().select(QDbFeatureValue.Alias.id, QDbFeatureValue.Alias.rolloutStrategies)
       .environment.whenArchived.isNull
       .feature.whenArchived.isNull
-      .environment.parentApplication.portfolio.organization.id.eq(orgId)
-      .findList()
-      .filter { fv -> fv.rolloutStrategies.any { needsDisabling(it.disabled, it.attributes) } }
-      .map { it.id }
+      .environment.parentApplication.portfolio.organization.id.eq(orgId),
+    { it.id }) { fv -> fv.rolloutStrategies.any { needsDisabling(it.disabled, it.attributes) } }
 
-  private fun applicationStrategies(orgId: UUID): List<UUID> =
+  private fun applicationStrategies(orgId: UUID): List<UUID> = idsOf(
     QDbApplicationRolloutStrategy().whenArchived.isNull
-      .application.portfolio.organization.id.eq(orgId)
-      .findList()
-      .filter { needsDisabling(it.strategy.disabled, it.strategy.attributes) }
-      .map { it.id }
+      .application.portfolio.organization.id.eq(orgId),
+    { it.id }) { needsDisabling(it.strategy.disabled, it.strategy.attributes) }
 
-  private fun portfolioStrategies(orgId: UUID): List<UUID> =
+  private fun portfolioStrategies(orgId: UUID): List<UUID> = idsOf(
     QDbPortfolioRolloutStrategy().whenArchived.isNull
-      .portfolio.organization.id.eq(orgId)
-      .findList()
-      .filter { needsDisabling(it.strategy.disabled, it.strategy.attributes) }
-      .map { it.id }
+      .portfolio.organization.id.eq(orgId),
+    { it.id }) { needsDisabling(it.strategy.disabled, it.strategy.attributes) }
 
-  private fun featureGroups(orgId: UUID): List<UUID> =
+  private fun featureGroups(orgId: UUID): List<UUID> = idsOf(
     QDbFeatureGroup().whenArchived.isNull
       .environment.whenArchived.isNull
-      .environment.parentApplication.portfolio.organization.id.eq(orgId)
-      .findList()
-      .filter { fg -> (fg.strategies ?: listOf()).any { needsDisabling(it.disabled, it.attributes) } }
-      .map { it.id }
+      .environment.parentApplication.portfolio.organization.id.eq(orgId),
+    { it.id }) { fg -> (fg.strategies ?: listOf()).any { needsDisabling(it.disabled, it.attributes) } }
 
   @Transactional(type = TxType.REQUIRES_NEW)
   open fun disableFeatureValue(orgId: UUID, id: UUID, blame: DbPerson?): Int {
@@ -261,9 +276,12 @@ open class UnsafeRegexStrategies @Inject constructor(
       return 0
     }
 
+    // a group only applies its first strategy: a later one is turned off in case it ever becomes the first, but it was
+    // never served, so nobody is told that it stopped
+    val served = group.strategies?.firstOrNull { it.id != null }?.id
     val environment = group.environment
     val application = environment.parentApplication
-    disabling.forEach { strategy ->
+    disabling.filter { it.id == served }.forEach { strategy ->
       notify(
         orgId, application.portfolio.id, null, Kind.FEATURE_GROUP, group.id, strategy.id!!, strategy.name,
         unsafe(strategy.attributes), mapOf(

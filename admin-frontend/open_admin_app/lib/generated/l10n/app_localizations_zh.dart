@@ -1927,6 +1927,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get strategySavedInvalid => '此策略保存时包含的规则已不再有效（见下文）。在修复这些规则之前，无法更新此策略。';
 
   @override
+  String get strategyTurnedOff =>
+      '此策略已关闭，因此不会生效。只有在修改了检查过慢的正则表达式之后，才能通过管理 API 重新开启。';
+
+  @override
   String get strategyInvalidCantUpdate =>
       '此策略包含一条永远无法匹配的规则（条件永远无法匹配其值类型，或使用了 IPv6 地址）。在修复该规则之前，无法更新此策略。';
 

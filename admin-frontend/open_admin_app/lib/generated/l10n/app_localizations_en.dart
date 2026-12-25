@@ -2009,6 +2009,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This strategy was saved with rules that are no longer valid (shown below). It can\'t be updated until they are fixed.';
 
   @override
+  String get strategyTurnedOff =>
+      'This strategy is turned off, so it isn\'t applied. It can only be turned on again through the Management API, once any regular expression that is too slow to check is changed.';
+
+  @override
   String get strategyInvalidCantUpdate =>
       'This strategy has a rule that can never match (a condition that never matches its value type, or an IPv6 address). It can\'t be updated until the rule is fixed.';
 

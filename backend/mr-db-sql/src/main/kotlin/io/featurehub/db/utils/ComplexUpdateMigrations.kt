@@ -52,6 +52,9 @@ class ComplexUpdateMigrations : ContainerLifecycleListener {
 
     // likewise an environment marked production that the job couldn't label, or that an older server marked
     runOnEveryStart(db, "environment-production-labels", justRun) { environmentLabelBackfill(injector).backfill(false) }
+
+    // and a strategy the job couldn't disable, or that an older server turned on again
+    runOnEveryStart(db, "disable-unsafe-regex-strategies", justRun) { unsafeRegexStrategies(injector).disableAll() }
   }
 
   // made here unless a server binds its own (one that records each value's organisation, say)

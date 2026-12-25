@@ -4,19 +4,24 @@ import io.featurehub.db.api.Opts
 import io.featurehub.db.api.PersonFeaturePermission
 import io.featurehub.db.api.RolloutStrategyValidator
 import io.featurehub.db.messaging.FeatureMessagingPublisher
+import io.featurehub.db.model.DbAfterMigrationJob
+import io.featurehub.db.model.DbApplication
 import io.featurehub.db.model.DbApplicationRolloutStrategy
 import io.featurehub.db.model.DbFeatureGroup
 import io.featurehub.db.model.DbFeatureValue
+import io.featurehub.db.model.DbGroupMember
 import io.featurehub.db.model.DbNotification
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbPortfolioRolloutStrategy
 import io.featurehub.db.publish.CacheSourceFeatureGroupSqlApi
 import io.featurehub.db.publish.DefaultCommonCacheGenerator
 import io.featurehub.db.services.strategies.RolloutStrategyValidationUtils
+import io.featurehub.db.utils.ComplexUpdateMigrations
 import io.featurehub.mr.events.common.CacheSource
 import io.featurehub.mr.model.ApplicationRoleType
 import io.featurehub.mr.model.CreateApplicationRolloutStrategy
 import io.featurehub.mr.model.CreateFeature
+import io.featurehub.mr.model.CreateGroup
 import io.featurehub.mr.model.CreatePortfolioRolloutStrategy
 import io.featurehub.mr.model.FeatureGroupCreate
 import io.featurehub.mr.model.FeatureValue
@@ -33,7 +38,9 @@ import io.featurehub.mr.model.RolloutStrategyFieldType
 import io.featurehub.mr.model.RolloutStrategyViolationType
 import io.featurehub.mr.model.UpdateApplicationRolloutStrategy
 import io.featurehub.mr.model.UpdatePortfolioRolloutStrategy
+import io.ebean.Database
 import kotlin.jvm.functions.Function0
+import org.glassfish.hk2.api.ServiceLocator
 
 /**
  * The after-migration job that disables saved strategies with a rule whose regular expression is too slow to check,
@@ -73,6 +80,9 @@ class UnsafeRegexStrategiesSpec extends Base3Spec {
       .personType(PersonType.PERSON).build()
     db.save(ormDb)
     orm = convertUtils.toPerson(ormDb)
+    // she works in the portfolio, so can still see what a notice about its strategies names
+    def bakers = groupSqlApi.createGroup(portfolio.id, new CreateGroup().name("bakers ${ranName()}"), superPerson)
+    groupSqlApi.systemAddPersonsToGroup(bakers.id, [ormDb.id], Opts.empty())
     commit()
   }
 
@@ -359,7 +369,7 @@ class UnsafeRegexStrategiesSpec extends Base3Spec {
   def "someone who last changed it and is an admin of its portfolio is told once, as an admin"() {
     given:
       def admins = groupSqlApi.getPortfolioAdminGroup(portfolio.id) ?:
-        groupSqlApi.createGroup(portfolio.id, new io.featurehub.mr.model.CreateGroup().name(ranName()).admin(true), superPerson).id
+        groupSqlApi.createGroup(portfolio.id, new CreateGroup().name(ranName()).admin(true), superPerson).id
       groupSqlApi.systemAddPersonsToGroup(admins, [ormDb.id], Opts.empty())
       commit()
       def appId = appStrategyWith(SLOW)
@@ -395,28 +405,134 @@ class UnsafeRegexStrategiesSpec extends Base3Spec {
       value(key).whoUpdated.id == dbSuperPerson.id
   }
 
-  def "a strategy that can't be disabled fails the job, so the next start tries it again, and the others are still done"() {
+  /** the job, but it can't disable an application strategy */
+  UnsafeRegexStrategies failingJob() {
+    return new UnsafeRegexStrategies(convertUtils, features, Mock(InternalPersonApi), groups, notifications, publisher, messages) {
+      @Override
+      int disableApplicationStrategy(UUID orgId, UUID id, DbPerson blame) {
+        throw new IllegalStateException('kwong pastry is closed')
+      }
+    }
+  }
+
+  ServiceLocator serverWith(UnsafeRegexStrategies unsafeRegexStrategies) {
+    return Stub(ServiceLocator) {
+      getService(Database) >> db
+      getService(UnsafeRegexStrategies) >> unsafeRegexStrategies
+    }
+  }
+
+  /** the row the migration makes for the job */
+  void jobRow(boolean completed) {
+    db.find(DbAfterMigrationJob).where().idEq(10).delete()
+    def row = new DbAfterMigrationJob()
+    row.id = 10
+    row.jobName = 'disable-unsafe-regex-strategies'
+    row.completed = completed
+    db.save(row)
+    // the server's start uses transactions of its own
+    commit()
+    db.currentTransaction()?.end()
+  }
+
+  boolean jobDone() {
+    return db.find(DbAfterMigrationJob).where().idEq(10).eq('completed', true).exists()
+  }
+
+  def "a strategy that can't be disabled is left, the others and the job are still done, and the next start tries it again"() {
     given:
       def key = featureWith(new RolloutStrategy().id('ling').name('lingling').value('kwong').attributes([regexRule(SLOW)]))
       def appId = appStrategyWith(SLOW)
-      def failing = new UnsafeRegexStrategies(convertUtils, features, Mock(InternalPersonApi), groups, notifications, publisher, messages) {
-        @Override
-        int disableApplicationStrategy(UUID orgId, UUID id, DbPerson blame) {
-          throw new IllegalStateException('kwong pastry is closed')
-        }
-      }
-    when:
-      failing.disableAll()
-    then:
-      thrown(IllegalStateException)
+      jobRow(false)
+    when: "the start that runs the job"
+      new ComplexUpdateMigrations().startUp(serverWith(failingJob()))
+    then: "the job is done, so the after-migration jobs after it aren't held up"
+      jobDone()
       value(key).rolloutStrategies[0].disabled
       !fresh(DbApplicationRolloutStrategy, appId).strategy.disabled
     when: "the next start"
       def toldBefore = noticesAbout(value(key).id).size()
-      job.disableAll()
+      new ComplexUpdateMigrations().startUp(serverWith(job))
     then:
       fresh(DbApplicationRolloutStrategy, appId).strategy.disabled
       told(appId) == [ormDb.id, portfolio.id, null]
       noticesAbout(value(key).id).size() == toldBefore
+    cleanup:
+      db.find(DbAfterMigrationJob).where().idEq(10).delete()
+  }
+
+  def "a strategy an older server turned on again after the job is turned off by the next start"() {
+    given:
+      def appId = appStrategyWith(SLOW)
+      job.disableAll()
+      def saved = fresh(DbApplicationRolloutStrategy, appId)
+      saved.strategy.disabled = false
+      saved.markAsDirty()
+      saved.save()
+      jobRow(true)
+    when:
+      new ComplexUpdateMigrations().startUp(serverWith(job))
+    then:
+      fresh(DbApplicationRolloutStrategy, appId).strategy.disabled
+      noticesAbout(appId).size() == 3
+    cleanup:
+      db.find(DbAfterMigrationJob).where().idEq(10).delete()
+  }
+
+  def "with no superuser to record the change as, a shared strategy's is recorded as whoever last changed it, and a group's as the application's creator"() {
+    given:
+      def portId = portfolioStrategyWith(SLOW)
+      def (groupId, featureId) = groupWith(SLOW)
+      def people = Mock(InternalPersonApi) { findSuperUserToBlame(_) >> { throw new NoSuchElementException('no superusers') } }
+      def noSuperuser = new UnsafeRegexStrategies(convertUtils, features, people, groups, notifications, publisher, messages)
+    when:
+      noSuperuser.disableAll()
+    then:
+      fresh(DbPortfolioRolloutStrategy, portId).strategy.disabled
+      fresh(DbPortfolioRolloutStrategy, portId).whoChanged.id == ormDb.id
+      fresh(DbFeatureGroup, groupId).strategies[0].disabled
+      db.find(DbFeatureValue).where().eq('environment.id', env1.id).eq('feature.id', featureId).findOne().whoUpdated.id ==
+        db.find(DbApplication, app1.id).whoCreated.id
+  }
+
+  def "someone who last changed it but is no longer in the portfolio isn't told"() {
+    given:
+      def appId = appStrategyWith(SLOW)
+      db.find(DbGroupMember).where().eq('person.id', ormDb.id).findList().each { db.delete(it) }
+      commit()
+    when:
+      job.disableAll()
+    then:
+      told(appId) == [null, portfolio.id, null]
+  }
+
+  def "only a group's first strategy is served, so a later one is turned off without telling anyone it was"() {
+    given:
+      def (groupId, featureId) = groupWith(SAFE)
+      def group = fresh(DbFeatureGroup, groupId)
+      def strategies = group.strategies
+      strategies.add(new GroupRolloutStrategy().id('fiona').name('fiona').attributes([regexRule(SLOW)]))
+      group.strategies = strategies
+      group.markAsDirty()
+      group.save()
+      commit()
+    when:
+      job.disableAll()
+    then:
+      !fresh(DbFeatureGroup, groupId).strategies[0].disabled
+      fresh(DbFeatureGroup, groupId).strategies[1].disabled
+      noticesAbout(groupId).isEmpty()
+  }
+
+  def "the features page isn't given a group's strategy while it is turned off, as Edge isn't"() {
+    given:
+      def (groupId, featureId) = groupWith(SLOW)
+      def api = new CacheSourceFeatureGroupSqlApi()
+      def before = api.collectStrategiesFromEnvironmentsWithFeatures([env1.id], [featureId])
+    when:
+      job.disableAll()
+    then:
+      before*.featureGroupId == [groupId]
+      api.collectStrategiesFromEnvironmentsWithFeatures([env1.id], [featureId]).isEmpty()
   }
 }

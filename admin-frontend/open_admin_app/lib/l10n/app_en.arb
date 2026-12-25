@@ -1955,6 +1955,8 @@
   "@strategyAttrValUnsafeRegex": { "description": "Validation: a regular expression in a rule is invalid, too long, or could take exponential time" },
   "strategySavedInvalid": "This strategy was saved with rules that are no longer valid (shown below). It can't be updated until they are fixed.",
   "@strategySavedInvalid": { "description": "Banner in the strategy editor when a saved strategy no longer passes validation" },
+  "strategyTurnedOff": "This strategy is turned off, so it isn't applied. It can only be turned on again through the Management API, once any regular expression that is too slow to check is changed.",
+  "@strategyTurnedOff": { "description": "Tooltip on the icon shown beside a strategy that is disabled" },
   "strategyInvalidCantUpdate": "This strategy has a rule that can never match (a condition that never matches its value type, or an IPv6 address). It can't be updated until the rule is fixed.",
   "@strategyInvalidCantUpdate": { "description": "Tooltip on the warning icon shown beside a saved strategy that no longer passes validation" },
   "strategyAttrMissingConditional": "Please select a matching condition for this rule",

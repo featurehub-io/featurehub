@@ -150,14 +150,17 @@ there, and the feature's webhooks are told it changed. Each one disabled is show
 the Admin UI) of:
 
 - the person who last changed it (for a feature value's strategy, whoever last updated the value; for an application
-  or portfolio strategy, whoever last changed it). A feature group doesn't record who made it, so nobody is named for
+  or portfolio strategy, whoever last changed it), if they are still in one of its portfolio's groups. A feature group doesn't record who made it, so nobody is named for
   one;
 - the admins of its portfolio;
 - the superusers.
 
+FeatureHub looks for these strategies again each time it starts, so one it couldn't turn off, or that a server still
+running the older version turned on again during a rolling upgrade, is turned off then.
+
 The notice names the strategy, where it is, and the pattern that was too slow. To use the strategy again, change
 the pattern so it passes the check, then turn the strategy back on by saving it with `disabled` set to `false`
-through the Management API (the Admin UI has no switch for this yet). While it stays disabled, its feature, feature
+through the Management API (the Admin UI marks a strategy that is turned off, but has no switch for this yet). While it stays disabled, its feature, feature
 group or shared strategy can still be updated with the slow pattern left as it is, but a disabled strategy can't be
 turned on again until its pattern is changed.
 

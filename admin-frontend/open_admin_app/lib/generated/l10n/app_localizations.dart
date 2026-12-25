@@ -3575,6 +3575,12 @@ abstract class AppLocalizations {
   /// **'This strategy was saved with rules that are no longer valid (shown below). It can\'t be updated until they are fixed.'**
   String get strategySavedInvalid;
 
+  /// Tooltip on the icon shown beside a strategy that is disabled
+  ///
+  /// In en, this message translates to:
+  /// **'This strategy is turned off, so it isn\'t applied. It can only be turned on again through the Management API, once any regular expression that is too slow to check is changed.'**
+  String get strategyTurnedOff;
+
   /// Tooltip on the warning icon shown beside a saved strategy that no longer passes validation
   ///
   /// In en, this message translates to:
