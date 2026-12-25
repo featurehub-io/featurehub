@@ -179,6 +179,15 @@ class SamlResource @Inject constructor(
           return Response.status(302).location(URI.create(samlFailureUrl)).build()
         }
 
+        // already posted again from here, but the browser (or a proxy that strips its headers) doesn't say so: posting
+        // it again would go round forever
+        if (uriInfo?.queryParameters?.containsKey(SamlPages.REPOSTED_PARAMETER) == true) {
+          log.warn("SAML login to {} refused: the browser's post from this server's page had neither a Sec-Fetch-Site " +
+            "of same-origin nor this server's Origin. Check a proxy doesn't remove or change those headers, and that " +
+            "{} is the URL browsers use for this server", registrationId, binding.assertionConsumerUrl)
+          return Response.status(302).location(URI.create(samlFailureUrl)).build()
+        }
+
         return SamlPages.repost(binding.assertionConsumerUrl, samlPayload)
       }
 

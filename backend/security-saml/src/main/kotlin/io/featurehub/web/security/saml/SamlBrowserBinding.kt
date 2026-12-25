@@ -4,6 +4,7 @@ import io.featurehub.web.security.oauth.SsoCookies
 import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.core.NewCookie
 import java.net.URI
+import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -49,10 +50,12 @@ class SamlBrowserBinding(private val config: SamlServiceProviderConfig) {
     /** what a cookie's name may hold of an id: letters, digits, - and _ */
     private fun nameSafe(text: String) = text.filter { it.isLetterOrDigit() && it.code < 128 || it == '-' || it == '_' }
 
+    /** a URL's origin as a browser sends it: without its default port. URL, not URI, whose host is null for one with _ */
     fun originOf(url: String): String? = try {
-      val uri = URI.create(url.trim())
-      if (uri.scheme == null || uri.host == null) null
-      else "${uri.scheme.lowercase()}://${uri.host.lowercase()}${if (uri.port == -1) "" else ":" + uri.port}"
+      val parsed = URL(url.trim())
+      if (parsed.host.isNullOrEmpty()) null
+      else "${parsed.protocol.lowercase()}://${parsed.host.lowercase()}" +
+        (if (parsed.port == -1 || parsed.port == parsed.defaultPort) "" else ":" + parsed.port)
     } catch (e: Exception) {
       null
     }
