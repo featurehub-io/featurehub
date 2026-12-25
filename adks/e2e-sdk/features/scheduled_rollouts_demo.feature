@@ -1,5 +1,5 @@
 # These make scheduled rollouts to look at in the Admin UI, and leave them there. See "Scheduled rollouts" in README.adoc.
-@demo-scheduled-rollouts
+@demo-scheduled-rollouts @notsaas
 Feature: Scheduled rollouts to look at in the Admin UI
 
   Background:

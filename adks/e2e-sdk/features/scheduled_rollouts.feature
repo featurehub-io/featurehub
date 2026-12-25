@@ -1,4 +1,4 @@
-@scheduled-rollout @needs-webserver @needs-sse @needs-tick-now
+@scheduled-rollout @streamingvariants @needs-webserver @needs-sse @needs-tick-now
 Feature: Scheduled rollouts change feature values at set times
 
   Background:
