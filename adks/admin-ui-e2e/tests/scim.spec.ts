@@ -1,6 +1,6 @@
 import { expect, Page, request, test } from '@playwright/test';
 import { MrApi, Seeded, uniqueSuffix } from './support/mr';
-import { idle, signIn, typeInto } from './support/admin';
+import { idle, signIn, typeInto, useClipboard } from './support/admin';
 
 /**
  * User provisioning through SCIM: a superuser turns it on, makes a token for the identity provider, and maps the
@@ -8,7 +8,10 @@ import { idle, signIn, typeInto } from './support/admin';
  * superuser has no such page, and the server refuses them too.
  */
 
-test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
+// the e2e build reaches the Admin UI over plain http, where a page has no navigator.clipboard of its own
+test.beforeEach(async ({ context }) => {
+  await useClipboard(context);
+});
 
 let mr: MrApi;
 let seeded: Seeded;

@@ -183,12 +183,14 @@ export class MrApi {
   }
 
   /**
-   * Changes a feature's value in an environment as the superuser: [changes] go over what it has now, e.g.
-   * { locked: false } to unlock it so others can change it. A value that has never been set starts empty and unlocked.
+   * Changes a feature's value in an environment as the superuser: [changes] go over what it has now, version included,
+   * e.g. { locked: false } to unlock it so others can change it. Every feature has a value in every environment from
+   * the start, made as the environment's labels say: in the seeded "production" environment the built-in production
+   * label makes it locked, and the server refuses (409) a change to a locked value, so to change one there give
+   * { locked: false } as well.
    */
   async setFeatureValue(environmentId: string, key: string, changes: object) {
-    const existing = await this.send('GET', `/features/${environmentId}/feature/${key}`);
-    const current = existing.status() === 404 ? { locked: false } : await existing.json();
+    const current = await this.get(`/features/${environmentId}/feature/${key}`);
     const response = await this.api.put(`/mr-api/features/${environmentId}/feature/${key}`,
       { data: { ...current, key, ...changes } });
     expect(response.ok(), `PUT feature value ${key}: ${response.status()} ${await response.text()}`).toBeTruthy();
