@@ -120,10 +120,11 @@ class SamlResourceSpec extends Specification {
       0 * _
   }
 
-  def response302(Response response, String location = failureUrl) {
-    response.status == 302
-    response.headers.containsKey("location")
-    response.headers.get("location").get(0) == location.toURI()
+  /** asserts each part itself: in a helper method only the last expression would otherwise count */
+  static boolean response302(Response response, String location = failureUrl) {
+    assert response.status == 302
+    assert response.location == location.toURI()
+    return true
   }
 
   def "if the setup is incomplete, expect a failure"() {
@@ -417,8 +418,9 @@ class SamlResourceSpec extends Specification {
       listener.successfulCompletion(*_) >> Response.status(302).location(URI.create(failureUrl)).build()
       signsInThroughSample(lingResponse(null, "assertion-fiona"))
     when:
-      response302(post("payload", "sample", confirmToken(post("payload"))))
+      def refused = post("payload", "sample", confirmToken(post("payload")))
     then:
+      response302(refused)
       browser.jar.isEmpty()
       asks(post("payload"))
   }
