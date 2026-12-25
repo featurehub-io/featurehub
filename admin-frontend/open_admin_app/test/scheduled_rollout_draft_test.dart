@@ -270,6 +270,86 @@ void main() {
       );
     });
 
+    test(
+      'previews only the points still to come, on top of how things are now',
+      () {
+        final started = RolloutDraft.edit(
+          _existing(positionAt: _at(0)),
+          _environment(),
+        );
+        final steps =
+            started.previewRequest!.featureValues.single.targets.single.steps;
+        expect(steps.map((s) => s.at), [_at(1), _at(2)]);
+        expect(steps.map((s) => s.percentage!.set_), [400000, 600000]);
+        // what applied points do is still saved
+        expect(
+          started.toUpdate().featureValues.single.targets.first.steps,
+          hasLength(3),
+        );
+
+        expect(
+          RolloutDraft.edit(
+            _existing(positionAt: _at(2)),
+            _environment(),
+          ).previewRequest,
+          isNull,
+          reason: 'nothing is left to happen',
+        );
+      },
+    );
+
+    test('an applied point left empty by taking out its feature does not stop saving', () {
+      final draft = RolloutDraft.edit(
+        _existing(positionAt: _at(0)),
+        _environment(),
+      );
+      final sethratanapong = DraftFeatureValue.from(
+        FeatureValue(id: 'fv-orm', key: 'orm', locked: false, value: 'chago'),
+        Feature(
+          id: 'f-orm',
+          key: 'orm',
+          name: 'Orm',
+          valueType: FeatureValueType.STRING,
+          version: 1,
+        ),
+      );
+      draft.featureValues.add(sethratanapong);
+      for (final at in [_at(1), _at(2)]) {
+        draft.setStep(
+          sethratanapong.targets.first,
+          at,
+          const DraftStep(setsValue: true, value: 'abu chicken kwong'),
+        );
+      }
+
+      draft.featureValues.removeWhere((f) => f.id == 'fv-pastry');
+      expect(draft.problems, isEmpty);
+      expect(draft.points, contains(_at(0)));
+
+      draft.removePoint(_at(2));
+      draft.setStep(sethratanapong.targets.first, _at(1), const DraftStep());
+      expect(draft.problems, {
+        DraftProblem.featureUnchanged,
+        DraftProblem.pointEmpty,
+      }, reason: 'a point still to come can be removed, so it must be');
+    });
+
+    test('a strategy that has gone can be taken out on its own, and nothing else can', () {
+      final draft = RolloutDraft.edit(_existing(), _environment());
+      final fv = draft.featureValues.single;
+      final isaan = fv.targets.firstWhere((t) => t.ref == 'isaan');
+      final gone = fv.targets.firstWhere((t) => t.ref == 'deleted');
+
+      draft.removeTarget(fv, isaan);
+      draft.removeTarget(fv, gone);
+      expect(fv.targets.any((t) => t.ref == 'isaan'), isTrue);
+      expect(draft.toUpdate().featureValues.single.targets.map((t) => t.id), [
+        't1',
+      ]);
+      expect(draft.points, [_at(0), _at(1), _at(2)]);
+      expect(draft.problems, isEmpty);
+    });
+
     test('a point can not be moved onto another', () {
       final draft = RolloutDraft.edit(_existing(), _environment());
       draft.movePoint(_at(0), _at(1));

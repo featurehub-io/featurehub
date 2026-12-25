@@ -351,6 +351,43 @@ void main() {
       );
     });
 
+    testWidgets('a strategy that has gone can be taken out of the grid', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1600, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final bloc = _Bloc();
+      final edit = _edit()..draft.name = 'fiona';
+      final fv = edit.draft.featureValues.single;
+      fv.targets.add(
+        DraftTarget(
+          ScheduledRolloutTargetType.FV_INLINE,
+          'deleted',
+          id: 't-uni',
+          name: 'uni',
+          missing: true,
+          steps: {_at(0): const DraftStep(setsValue: true, value: 'uni')},
+        ),
+      );
+      await tester.pumpWidget(_app(RolloutEditor(bloc: bloc, edit: edit)));
+      await tester.pumpAndSettle();
+      expect(find.text('Strategy uni (no longer there)'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Remove Strategy uni'));
+      await tester.pumpAndSettle();
+      expect(find.text('Strategy uni (no longer there)'), findsNothing);
+
+      await tester.tap(find.text('Save as a draft'));
+      await tester.pumpAndSettle();
+      expect(
+        bloc.saved!.toCreate().featureValues.single.targets.map(
+          (t) => t.strategyRef,
+        ),
+        [null],
+      );
+    });
+
     testWidgets('says why the server refused', (tester) async {
       tester.view.physicalSize = const Size(1600, 2400);
       tester.view.devicePixelRatio = 1;

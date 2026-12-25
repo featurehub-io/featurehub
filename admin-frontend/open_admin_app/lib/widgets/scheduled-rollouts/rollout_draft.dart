@@ -290,6 +290,12 @@ class RolloutDraft {
 
   Iterable<DraftTarget> get _targets => featureValues.expand((f) => f.targets);
 
+  /// Takes out a strategy or group that has gone, with what it was to do. The server refuses to keep one that went
+  /// while the rollout wasn't running.
+  void removeTarget(DraftFeatureValue featureValue, DraftTarget target) {
+    if (target.missing) featureValue.targets.remove(target);
+  }
+
   void setStep(DraftTarget target, DateTime at, DraftStep step) {
     if (isApplied(at)) return;
     if (step.isEmpty) {
@@ -328,12 +334,16 @@ class RolloutDraft {
     }
   }
 
-  /// what stops it being saved as it looks: the server would drop an empty point, and refuse an unchanged feature
+  /// What stops it being saved as it looks: the server would drop an empty point, and refuse an unchanged feature.
+  /// A point already applied can be left empty by taking out the feature it changed, which the server allows, and it
+  /// can't be removed, so it doesn't count.
   Set<DraftProblem> get problems => {
     if (name.trim().isEmpty) DraftProblem.noName,
     if (featureValues.isEmpty) DraftProblem.noFeatures,
     if (featureValues.any((f) => !f.changes)) DraftProblem.featureUnchanged,
-    if (_points.any((p) => !_targets.any((t) => t.steps.containsKey(p))))
+    if (_points.any(
+      (p) => !isApplied(p) && !_targets.any((t) => t.steps.containsKey(p)),
+    ))
       DraftProblem.pointEmpty,
   };
 
@@ -344,6 +354,7 @@ class RolloutDraft {
   List<ScheduledRolloutFeatureValueConfig> _config(
     bool Function(DraftFeatureValue) include, {
     bool missing = true,
+    bool applied = true,
   }) => [
     for (final f in featureValues.where((f) => f.changes && include(f)))
       ScheduledRolloutFeatureValueConfig(
@@ -352,27 +363,28 @@ class RolloutDraft {
         relockAtEnd: f.unlock && f.relockAtEnd,
         targets: [
           for (final t in f.targets)
-            if (t.steps.isNotEmpty && (missing || !t.missing))
-              ScheduledRolloutTargetConfig(
-                id: t.id,
-                type: t.type,
-                strategyRef: t.ref,
-                steps: [
-                  for (final at in t.steps.keys.sorted(
-                    (a, b) => a.compareTo(b),
-                  ))
-                    t.steps[at]!.at(at),
-                ],
-              ),
+            if (missing || !t.missing)
+              if (t.steps.keys
+                      .where((at) => applied || !isApplied(at))
+                      .sorted((a, b) => a.compareTo(b))
+                  case final at when at.isNotEmpty)
+                ScheduledRolloutTargetConfig(
+                  id: t.id,
+                  type: t.type,
+                  strategyRef: t.ref,
+                  steps: [for (final a in at) t.steps[a]!.at(a)],
+                ),
         ],
       ),
   ];
 
-  /// only what can be previewed: the server refuses to preview something that is gone
+  /// Only what can be previewed, as it will happen from now. The server refuses to preview something that is gone, and
+  /// plays every point it is sent on top of the values as they are now, so the points already applied are left out.
   ScheduledRolloutPreviewRequest? get previewRequest {
     final config = _config(
       (f) => f.type != null,
       missing: false,
+      applied: false,
     ).where((f) => f.targets.isNotEmpty).toList();
     return config.isEmpty
         ? null

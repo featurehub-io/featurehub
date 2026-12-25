@@ -437,11 +437,25 @@ class _RolloutEditorState extends State<RolloutEditor> {
                 DataCell(
                   Padding(
                     padding: const EdgeInsets.only(left: 16.0),
-                    child: Text(
-                      t.missing
-                          ? l10n.rolloutTargetMissing(targetText(l10n, t))
-                          : targetText(l10n, t),
-                    ),
+                    child: t.missing
+                        ? Row(
+                            children: [
+                              Text(
+                                l10n.rolloutTargetMissing(targetText(l10n, t)),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.close, size: 18.0),
+                                tooltip: l10n.rolloutRemoveFeature(
+                                  targetText(l10n, t),
+                                ),
+                                onPressed: () {
+                                  _draft.removeTarget(f, t);
+                                  _changed();
+                                },
+                              ),
+                            ],
+                          )
+                        : Text(targetText(l10n, t)),
                   ),
                 ),
                 for (final p in points) DataCell(_cell(l10n, f, t, p)),
