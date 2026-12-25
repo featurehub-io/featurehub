@@ -374,7 +374,7 @@ class SamlResourceSpec extends Specification {
         Response.ok().build()
       response.status == 200
       browser.jar.keySet().any { it.startsWith("__Host-fh-saml-login-") }
-      !browser.jar.containsKey("__Host-fh-saml-confirm")
+      browser.jar.keySet().every { !it.startsWith("__Host-fh-saml-confirm") }
   }
 
   def "Continue from another site, a second time, after it expired, or from another browser is refused"() {
@@ -387,13 +387,52 @@ class SamlResourceSpec extends Specification {
         post("payload", "sample", token)
         post("payload")
       }
-      if (why == "expired" || why == "another browser") browser.jar.remove("__Host-fh-saml-confirm")
+      if (why == "expired" || why == "another browser") browser.jar.keySet().removeIf { it.startsWith("__Host-fh-saml-confirm") }
       def response = post("payload", "sample", token, why == "another site" ? "cross-site" : "same-origin")
     then:
       (why == "twice" ? 1 : 0) * listener.successfulCompletion(*_) >> Response.ok().build()
       response302(response)
     where:
       why << ["another site", "twice", "expired", "another browser"]
+  }
+
+  def "two questions open at once in one browser can each be continued, in either order"() {
+    given: "Ling opens the tile in two tabs, and is asked in both"
+      samlImplProvider.decodeResponse(providerConfig, "payload-juad") >> lingResponse(null, "assertion-juad")
+      signsInThroughSample(lingResponse(null, "assertion-tofu"))
+      def pages = [tofu: post("payload"), juad: post("payload-juad")]
+      def payloads = [tofu: "payload", juad: "payload-juad"]
+    when: "each is continued"
+      def responses = order.collect { post(payloads[it], "sample", confirmToken(pages[it])) }
+    then:
+      2 * listener.successfulCompletion(*_) >> Response.ok().build()
+      responses*.status == [200, 200]
+      browser.jar.keySet().every { !it.startsWith("__Host-fh-saml-confirm") }
+    where:
+      order << [["tofu", "juad"], ["juad", "tofu"]]
+  }
+
+  def "a login that is refused after the person says yes isn't remembered, so they are asked again"() {
+    given: "someone who may not use FeatureHub"
+      listener.successfulCompletion(*_) >> Response.status(302).location(URI.create(failureUrl)).build()
+      signsInThroughSample(lingResponse(null, "assertion-fiona"))
+    when:
+      response302(post("payload", "sample", confirmToken(post("payload"))))
+    then:
+      browser.jar.isEmpty()
+      asks(post("payload"))
+  }
+
+  def "a login refused by what was waiting on it isn't remembered"() {
+    given:
+      signsInThroughSample(lingResponse("ONELOGIN_isaan", "assertion-isaan"))
+      startedInThisBrowser("ONELOGIN_isaan")
+      continuation.completed(*_) >> Response.status(403).entity("not for you").build()
+    when:
+      def response = post("payload")
+    then:
+      response.status == 403
+      browser.jar.isEmpty()
   }
 
   def "Continue with a token that isn't this browser's is refused"() {
@@ -413,7 +452,7 @@ class SamlResourceSpec extends Specification {
     when:
       def page = resource.receiveSamlPayload("payload", "sample", browser.from("same-origin"), null)
     then:
-      def cookie = page.cookies["__Host-fh-saml-confirm"]
+      def cookie = page.cookies.find { it.key.startsWith("__Host-fh-saml-confirm") }.value
       cookie.maxAge == 300
       cookie.httpOnly
       cookie.secure

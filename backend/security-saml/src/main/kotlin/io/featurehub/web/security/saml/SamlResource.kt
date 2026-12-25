@@ -252,23 +252,27 @@ class SamlResource @Inject constructor(
           return Response.status(302).location(URI.create(samlFailureUrl)).build()
         }
 
-        // this browser now remembers that its person signs in as them through this provider, so a tile asks once
-        val cookies = listOfNotNull(binding.rememberCookie(email, now), binding.clearConfirmCookie(),
+        // what this login used is cleared, whether or not the person is then let in
+        val used = listOfNotNull(confirmToken?.let { binding.clearConfirmCookie(it) },
           inResponseTo?.let { binding.clearStartCookie(it) })
+        // once they are, this browser remembers that its person signs in as them through this provider, so a tile asks once
+        val finished = { response: Response ->
+          withCookies(response, if (refused(response)) used else used + listOfNotNull(binding.rememberCookie(email, now)))
+        }
 
         // only a response to a request this server sent (and that nothing has answered before) can carry on something
         // waiting on a login; an unsolicited one is always an ordinary login
         if (inResponseTo != null && headers != null) {
           continuation.completed(loginKey(inResponseTo), VerifiedSsoLogin(email, name, registrationId,
             samlSource.userMustExist, samlResponse.authnInstant(), uriInfo?.baseUri), headers)?.let {
-            return withCookies(it, cookies)
+            return finished(it)
           }
         }
 
-        return withCookies(completionListener.successfulCompletion(
+        return finished(completionListener.successfulCompletion(
           email, name,
           samlSource.userMustExist, samlFailureUrl, samlSuccessUrl, registrationId
-        ), cookies)
+        ))
       } else {
         log.warn("SAML login request failed", samlResponse.getValidationException())
       }
@@ -278,6 +282,10 @@ class SamlResource @Inject constructor(
 
     return Response.status(302).location(URI.create(samlFailureUrl)).build()
   }
+
+  /** the login was good, but the person isn't let in: an error page, or sent to the failure page */
+  private fun refused(response: Response): Boolean =
+    response.status >= 400 || response.location == URI.create(samlFailureUrl)
 
   private fun withCookies(response: Response, cookies: List<NewCookie>): Response =
     if (cookies.isEmpty()) response else Response.fromResponse(response).cookie(*cookies.toTypedArray()).build()

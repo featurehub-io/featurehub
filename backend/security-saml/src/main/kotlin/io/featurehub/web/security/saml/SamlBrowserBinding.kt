@@ -123,12 +123,16 @@ class SamlBrowserBinding(private val config: SamlServiceProviderConfig) {
 
   fun clearStartCookie(requestId: String): NewCookie = cookie(startName(requestId), "", Duration.ZERO)
 
+  // each question has its own, so two at once (two tabs, or two providers) don't overwrite each other
+  private fun confirmName(token: String) = CONFIRM_COOKIE + "-" + nameSafe(token).takeLast(ID_CHARS_IN_NAME)
+
   /** set when the person is asked: their Continue must carry the same token */
-  fun confirmCookie(token: String): NewCookie = cookie(CONFIRM_COOKIE, token, confirmLifetime)
+  fun confirmCookie(token: String): NewCookie = cookie(confirmName(token), token, confirmLifetime)
 
-  fun confirmed(headers: HttpHeaders?, token: String?): Boolean = same(cookieValue(headers, CONFIRM_COOKIE), token)
+  fun confirmed(headers: HttpHeaders?, token: String?): Boolean =
+    token != null && same(cookieValue(headers, confirmName(token)), token)
 
-  fun clearConfirmCookie(): NewCookie = cookie(CONFIRM_COOKIE, "", Duration.ZERO)
+  fun clearConfirmCookie(token: String): NewCookie = cookie(confirmName(token), "", Duration.ZERO)
 
   // one per provider: a browser remembers the last person who signed in through it
   private fun rememberName() = REMEMBER_COOKIE + "-" + sha256(config.samlProviderName).take(ID_CHARS_IN_NAME)
