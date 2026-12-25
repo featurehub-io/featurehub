@@ -118,11 +118,14 @@ object EnvironmentLabels {
   }
 
   /**
-   * true gives the environment the portfolio's production label (making it if the portfolio has none), false takes off
-   * every label shown as production.
+   * true gives the environment the portfolio's production label (making it if the portfolio has none), unless it
+   * already has a label shown as production: then it already is one, and keeps the labels it has (a client sends back
+   * the production it read, with any other change). false takes off every label shown as production.
    */
   fun setProduction(environment: DbEnvironment, portfolio: DbPortfolio, production: Boolean, who: DbPerson?) {
-    if (production) {
+    if (production && environment.labels.any { it.isLegacyProduction }) {
+      environment.isProductionEnvironment = true
+    } else if (production) {
       val label = productionLabel(portfolio, who, environment.id)
       if (environment.labels.none { it.id == label.id }) {
         environment.labels.add(label)

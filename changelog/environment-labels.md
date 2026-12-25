@@ -24,6 +24,12 @@ now return their `labels`, and creating or updating an environment can set them 
 which takes the place of `production` when both are sent. The older update that takes a whole environment ignores
 the `labels` it is sent back, so `production` works there as before.
 
+The `production` field of an environment (when creating, updating or reading one) is now deprecated: use `labels`, and
+a label shown as production, instead. It still works. Sending `production: true` for an environment that is already a
+production one, as a client that sends back what it read does, now leaves its labels as they are rather than also
+giving it the built-in `production` label. When creating an environment, `production` no longer defaults to `false`:
+leaving it out makes the environment a production one only if one of its `labels` is shown as production.
+
 A request that sets a feature's first value with no version is refused as a conflict (409) if the environment's labels
 now say something else of new values than when the value was made: read the value and send its version. Who last
 changed a label is only shown to portfolio admins and superusers.

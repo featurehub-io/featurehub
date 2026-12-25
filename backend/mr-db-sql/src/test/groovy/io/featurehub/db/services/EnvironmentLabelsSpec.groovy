@@ -351,6 +351,27 @@ class EnvironmentLabelsSpec extends Base2Spec {
       dbEnv(envId).labels*.id == [info.id]
   }
 
+  def "an update saying a production environment is one, as a rename sends, leaves its labels as they are"() {
+    given: "an environment that is a production one only through a label of its own, which doesn't lock"
+      def live = label("live", false, null, true)
+      def envId = environment("isaan", [live])
+      assert dbEnv(envId).productionEnvironment
+    when: "an update renames it, still saying it is a production one"
+      environmentSqlApi.updateEnvironment(envId, new UpdateEnvironment().name("khon kaen").production(true)
+        .version(dbEnv(envId).version), Opts.empty(), orm)
+    then: "it keeps just its own label, and the portfolio has no production label made for it"
+      dbEnv(envId).productionEnvironment
+      dbEnv(envId).labels*.id == [live.id]
+      dbPortfolio(portfolio.id).productionLabel == null
+    when: "the deprecated update sends back the environment it read, which says it is a production one"
+      def read = environmentSqlApi.get(envId, Opts.opts(FillOpts.Details), superPerson)
+      environmentSqlApi.update(envId, read.name("kwong pastry"), Opts.empty(), superPerson)
+    then:
+      dbEnv(envId).productionEnvironment
+      dbEnv(envId).labels*.id == [live.id]
+      dbPortfolio(portfolio.id).productionLabel == null
+  }
+
   def "an update that sends back the environment it read, labels and all, still changes whether it is a production one"() {
     given:
       def info = label("ling", null, null)

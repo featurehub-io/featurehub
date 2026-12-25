@@ -3271,8 +3271,9 @@ components:
           additionalProperties:
             type: string
         production:
-          default: false
-          description: "Is this a production environment? true gives it the portfolio's production label (made if the portfolio has none). Ignored when `labels` is sent."
+          deprecated: true
+          nullable: true
+          description: "Deprecated: give the environment `labels` instead, one of them shown as production to make it a production one. true gives it the portfolio's production label (made if the portfolio has none); false, null or missing makes it a production one only if one of its `labels` is shown as production. Ignored when `labels` is sent."
           type: boolean
         labels:
           nullable: true
@@ -3312,8 +3313,9 @@ components:
               type: string
               maxLength: 400
             production:
+              deprecated: true
               nullable: true
-              description: "Is this a production environment? It is when one of its labels is shown as production. On an update with this object, true gives it the portfolio's production label (made if the portfolio has none) and false takes off every label shown as production."
+              description: "Deprecated: an environment is a production one when one of its `labels` is shown as production, so read that from its labels. On an update with this object, true gives it the portfolio's production label (made if the portfolio has none) unless it already has a label shown as production, and false takes off every label shown as production."
               type: boolean
             labels:
               nullable: true
@@ -3382,7 +3384,8 @@ components:
           maxLength: 400
           nullable: true
         production:
-          description: "Is this a production environment? true gives it the portfolio's production label (made if the portfolio has none), false takes off every label shown as production, and null or missing changes neither. Ignored when `labels` is sent."
+          deprecated: true
+          description: "Deprecated: change the environment's `labels` instead. true gives it the portfolio's production label (made if the portfolio has none) unless it already has a label shown as production, false takes off every label shown as production, and null or missing changes neither. Ignored when `labels` is sent."
           nullable: true
           type: boolean
         labels:
