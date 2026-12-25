@@ -726,6 +726,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get applyAllChanges => '应用所有更改';
 
   @override
+  String get featureGroupLockedTitle => '未保存任何更改';
+
+  @override
+  String featureGroupLockedMessage(String locked) {
+    return '无法更改已锁定功能的值。请先在功能主面板中解锁。\n\n$locked';
+  }
+
+  @override
   String featureGroupSettingsUpdated(String name) {
     return '组「$name」的设置已更新';
   }

@@ -1433,6 +1433,18 @@ abstract class AppLocalizations {
   /// **'Apply all changes'**
   String get applyAllChanges;
 
+  /// Title of the error when saving a feature group would change the value of a locked feature
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was saved'**
+  String get featureGroupLockedTitle;
+
+  /// Why saving a feature group was refused. 'locked' is the server's list of the features that are locked
+  ///
+  /// In en, this message translates to:
+  /// **'The value of a locked feature can\'t be changed. Unlock it from the main Features dashboard first.\n\n{locked}'**
+  String featureGroupLockedMessage(String locked);
+
   /// Snackbar after saving feature group settings
   ///
   /// In en, this message translates to:

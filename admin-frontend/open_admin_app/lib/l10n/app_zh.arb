@@ -229,6 +229,8 @@
   "applicationPrefix": "应用：",
   "environmentPrefix": "环境：",
   "applyAllChanges": "应用所有更改",
+  "featureGroupLockedTitle": "未保存任何更改",
+  "featureGroupLockedMessage": "无法更改已锁定功能的值。请先在功能主面板中解锁。\n\n{locked}",
   "featureGroupSettingsUpdated": "组「{name}」的设置已更新",
   "noPermissions": "无权限",
   "editSplitTargetingRules": "编辑分流定向规则",
