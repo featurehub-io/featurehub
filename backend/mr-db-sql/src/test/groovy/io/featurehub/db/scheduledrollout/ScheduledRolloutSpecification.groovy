@@ -56,6 +56,7 @@ import io.featurehub.mr.model.ScheduledRollout
 import io.featurehub.mr.model.ScheduledRolloutFeatureValueConfig
 import io.featurehub.mr.model.ScheduledRolloutPercentageChange
 import io.featurehub.mr.model.ScheduledRolloutStep
+import io.featurehub.mr.model.ScheduledRolloutStepBack
 import io.featurehub.mr.model.ScheduledRolloutTargetConfig
 import io.featurehub.mr.model.ScheduledRolloutTargetType
 import io.featurehub.mr.model.ScheduledRolloutValueChange
@@ -140,6 +141,7 @@ abstract class ScheduledRolloutSpecification extends Base3Spec {
   ScheduledRolloutRelocker relocker
   ScheduledRolloutNotices notices
   ScheduledRolloutExecutor executor
+  ScheduledRolloutStepBacks stepBacks
   ScheduledRolloutMaintenance maintenance
   ScheduledRolloutSqlApi api
 
@@ -193,8 +195,9 @@ abstract class ScheduledRolloutSpecification extends Base3Spec {
     relocker = new ScheduledRolloutRelocker(permissions, featureValues, clock)
     notices = new ScheduledRolloutNotices()
     executor = newExecutor()
-    maintenance = new ScheduledRolloutMaintenance(organisations, permissions, relocker, notices, converter, clock, settings)
-    api = new ScheduledRolloutSqlApi(convertUtils, permissions, configuration, converter, executor, relocker, notices, clock)
+    stepBacks = new ScheduledRolloutStepBacks(permissions, featureValues, converter, clock)
+    maintenance = new ScheduledRolloutMaintenance(organisations, permissions, stepBacks, relocker, notices, converter, clock, settings)
+    api = new ScheduledRolloutSqlApi(convertUtils, permissions, configuration, converter, executor, stepBacks, relocker, notices, clock)
 
     ling = person("Lingling Kwong")
     feature = newFeature()
@@ -343,6 +346,11 @@ abstract class ScheduledRolloutSpecification extends Base3Spec {
 
   ScheduledRollout resume(ScheduledRollout r, boolean catchUp = false, DbPerson by = ling) {
     api.resume(r.id, new ResumeScheduledRollout().version(get(r).version).catchUp(catchUp), by.id)
+  }
+
+  ScheduledRollout stepBack(ScheduledRollout r, Integer minutes, DbPerson by = ling, List<UUID> unlock = [], List<UUID> overwrite = []) {
+    api.stepBack(r.id, new ScheduledRolloutStepBack().version(get(r).version).toAt(minutes == null ? null : at(minutes))
+      .unlock(unlock).overwriteConflicts(overwrite), by.id)
   }
 
   /** what is due for a scheduled rollout that many minutes after the start, run in turn */

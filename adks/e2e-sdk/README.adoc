@@ -32,6 +32,12 @@ admin app would send them. A read only token can only run scenarios that change 
 
 `features/personal_access_tokens.feature` covers the tokens themselves.
 
+== Scheduled rollouts
+
+The points of a scheduled rollout are hours apart, so scenarios tagged `@needs-tick-now` ask the server to run the next
+one straight away. A server only allows that when it is started with `mr.scheduled-rollout.test-tick-now=true`, and
+those scenarios are skipped when it isn't. It is only for tests: don't set it on a server people use.
+
 == Running against a remote server
 
 This assumes that SSE is enabled. 

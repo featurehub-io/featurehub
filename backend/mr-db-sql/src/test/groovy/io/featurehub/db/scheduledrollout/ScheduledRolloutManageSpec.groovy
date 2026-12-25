@@ -234,14 +234,14 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
     DRAFT               : ["edit", "enable"],
     SCHEDULED           : ["edit", "disable", "cancel"],
     RUNNING             : ["pause", "cancel"],
-    PAUSED              : ["edit", "resume", "finish", "cancel"],
+    PAUSED              : ["edit", "resume", "finish", "stepBack", "cancel"],
     STEPPING_BACK       : [],
-    STEP_BACK_INCOMPLETE: ["cancel"],
-    COMPLETED           : ["archive"],
-    CANCELLED           : ["edit", "resume", "archive"],
+    STEP_BACK_INCOMPLETE: ["stepBack", "cancel"],
+    COMPLETED           : ["stepBack", "archive"],
+    CANCELLED           : ["edit", "resume", "stepBack", "archive"],
     ARCHIVED            : ["unarchive"],
   ]
-  static final List<String> ACTIONS = ["edit", "enable", "disable", "pause", "resume", "finish", "cancel", "archive", "unarchive"]
+  static final List<String> ACTIONS = ["edit", "enable", "disable", "pause", "resume", "finish", "cancel", "stepBack", "archive", "unarchive"]
 
   def "#action when it is #status: allowed #allowed"() {
     given:
@@ -256,6 +256,7 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
           case "resume": resume(r); break
           case "finish": api.finishNow(r.id, r.version, ling.id); break
           case "cancel": api.cancel(r.id, ling.id); break
+          case "stepBack": stepBack(r, null); break
           case "archive": api.archive(r.id, ling.id); break
           case "unarchive": api.unarchive(r.id, ling.id); break
         }

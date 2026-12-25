@@ -17,6 +17,7 @@ import io.featurehub.db.model.query.QDbScheduledRollout
 import io.featurehub.db.model.query.QDbScheduledRolloutEditor
 import io.featurehub.db.model.query.QDbScheduledRolloutFeatureValue
 import io.featurehub.db.model.query.QDbScheduledRolloutLog
+import io.featurehub.db.model.query.QDbScheduledRolloutStepBack
 import io.featurehub.db.model.query.QDbScheduledRolloutTarget
 import io.featurehub.db.model.query.QDbScheduledRolloutTick
 import io.featurehub.db.services.Conversions
@@ -33,12 +34,15 @@ import io.featurehub.mr.model.ScheduledRolloutLog
 import io.featurehub.mr.model.ScheduledRolloutLogEntry
 import io.featurehub.mr.model.ScheduledRolloutLogResult
 import io.featurehub.mr.model.ScheduledRolloutPauseReason
+import io.featurehub.mr.model.ScheduledRolloutPositions
 import io.featurehub.mr.model.ScheduledRolloutPreview
 import io.featurehub.mr.model.ScheduledRolloutPreviewRequest
 import io.featurehub.mr.model.ScheduledRolloutProblemCode
 import io.featurehub.mr.model.ScheduledRolloutRefusalCode
 import io.featurehub.mr.model.ScheduledRolloutRefusalReason
 import io.featurehub.mr.model.ScheduledRolloutStatus
+import io.featurehub.mr.model.ScheduledRolloutStepBack
+import io.featurehub.mr.model.ScheduledRolloutStepBackPreview
 import io.featurehub.mr.model.ScheduledRolloutTargetState
 import io.featurehub.mr.model.ScheduledRolloutTargetType
 import io.featurehub.mr.model.ScheduledRolloutTickKind
@@ -53,6 +57,7 @@ class ScheduledRolloutSqlApi @Inject constructor(
   private val configuration: ScheduledRolloutConfiguration,
   private val converter: ScheduledRolloutConverter,
   private val executor: ScheduledRolloutExecutor,
+  private val stepBacks: ScheduledRolloutStepBacks,
   private val relocker: ScheduledRolloutRelocker,
   private val notices: ScheduledRolloutNotices,
   private val clock: ScheduledRolloutClock,
@@ -137,13 +142,19 @@ class ScheduledRolloutSqlApi @Inject constructor(
   override fun log(id: UUID, by: UUID): ScheduledRolloutLog? {
     find(id, by) ?: return null
     val byTick = QDbScheduledRolloutLog().tick.rollout.id.eq(id).findList().groupBy { it.tick!!.id }
+    val byStepBack = QDbScheduledRolloutLog().stepBack.rollout.id.eq(id).findList().groupBy { it.stepBack!!.id }
 
     val ticks = QDbScheduledRolloutTick().rollout.id.eq(id).firstClaimedAt.isNotNull.findList().map { tick ->
       Pair(tick.firstClaimedAt!!, ScheduledRolloutLogEntry().id(tick.id).stepBack(false).kind(tick.tickKind)
         .pointAt(converter.utc(tick.pointAt)).whenDone(converter.utc(tick.doneAt)).undoneAt(converter.utc(tick.undoneAt))
         .results(results(byTick[tick.id])))
     }
-    return ScheduledRolloutLog().entries(ticks.sortedByDescending { it.first }.map { it.second })
+    val back = QDbScheduledRolloutStepBack().rollout.id.eq(id).who.fetch().findList().map { stepBack ->
+      Pair(stepBack.whenStarted, ScheduledRolloutLogEntry().id(stepBack.id).stepBack(true)
+        .pointAt(converter.utc(stepBack.toAt)).fromAt(converter.utc(stepBack.fromAt)).who(converter.person(stepBack.who))
+        .whenDone(converter.utc(stepBack.whenFinished)).results(results(byStepBack[stepBack.id])))
+    }
+    return ScheduledRolloutLog().entries((back + ticks).sortedByDescending { it.first }.map { it.second })
   }
 
   private fun results(rows: List<DbScheduledRolloutLog>?): List<ScheduledRolloutLogResult> =
@@ -151,6 +162,21 @@ class ScheduledRolloutSqlApi @Inject constructor(
       ScheduledRolloutLogResult().featureValueId(it.featureValueId).targetId(it.targetId).result(it.result)
         .message(it.message).version(it.fvVersion)
     }
+
+  override fun positions(id: UUID, by: UUID): ScheduledRolloutPositions? = find(id, by)?.let { stepBacks.positions(it) }
+
+  override fun previewStepBack(id: UUID, toAt: Instant?, by: UUID): ScheduledRolloutStepBackPreview? {
+    val rollout = find(id, by) ?: return null
+    requireEditor(rollout, by)
+    return stepBacks.preview(rollout, toAt, person(by))
+  }
+
+  override fun stepBack(id: UUID, stepBack: ScheduledRolloutStepBack, by: UUID): ScheduledRollout? {
+    val rollout = find(id, by) ?: return null
+    requireEditor(rollout, by)
+    stepBacks.run(rollout.id, stepBack, person(by))
+    return after(rollout.id, by)
+  }
 
   // ---- changing
 

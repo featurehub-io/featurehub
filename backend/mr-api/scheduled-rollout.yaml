@@ -761,6 +761,115 @@ paths:
           description: "No such thing, or the caller can't see it"
         409:
           description: "It can't be done now, or it has changed since the version sent: the answer lists every reason"
+  /mr-api/scheduled-rollout/{id}/positions:
+    parameters:
+      - name: id
+        description: "The scheduled rollout"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      description: "The points it can be stepped back to"
+      tags:
+        - ScheduledRolloutService
+      security:
+        - bearerAuth: [ ]
+      operationId: getScheduledRolloutPositions
+      responses:
+        200:
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledRolloutPositions"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not allowed"
+        404:
+          description: "No such thing, or the caller can't see it"
+  /mr-api/scheduled-rollout/{id}/step-back/preview:
+    parameters:
+      - name: id
+        description: "The scheduled rollout"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      description: "What stepping back would change, what others have changed since, and which values are locked. Nothing is saved."
+      tags:
+        - ScheduledRolloutService
+      security:
+        - bearerAuth: [ ]
+      operationId: previewScheduledRolloutStepBack
+      x-java-annotations: "@io.featurehub.mr.api.ReadScope"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScheduledRolloutStepBackTo"
+      responses:
+        200:
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledRolloutStepBackPreview"
+        400:
+          description: "Bad request: the answer lists every reason"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not allowed"
+        404:
+          description: "No such thing, or the caller can't see it"
+        409:
+          description: "It can't be done now, or it has changed since the version sent: the answer lists every reason"
+  /mr-api/scheduled-rollout/{id}/step-back:
+    parameters:
+      - name: id
+        description: "The scheduled rollout"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      description: "Undoes what it changed after a point, in the caller's name and with their permissions."
+      tags:
+        - ScheduledRolloutService
+      security:
+        - bearerAuth: [ ]
+      operationId: stepBackScheduledRollout
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"feature-values\")"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScheduledRolloutStepBack"
+      responses:
+        200:
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledRollout"
+        400:
+          description: "Bad request: the answer lists every reason"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not allowed"
+        404:
+          description: "No such thing, or the caller can't see it"
+        409:
+          description: "It can't be done now, or it has changed since the version sent: the answer lists every reason"
   /mr-api/scheduled-rollout/{id}/log:
     parameters:
       - name: id

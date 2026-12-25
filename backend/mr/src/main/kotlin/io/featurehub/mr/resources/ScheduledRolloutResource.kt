@@ -14,11 +14,15 @@ import io.featurehub.mr.model.ScheduledRolloutImpactRequest
 import io.featurehub.mr.model.ScheduledRolloutList
 import io.featurehub.mr.model.ScheduledRolloutLog
 import io.featurehub.mr.model.ScheduledRolloutOwner
+import io.featurehub.mr.model.ScheduledRolloutPositions
 import io.featurehub.mr.model.ScheduledRolloutPreview
 import io.featurehub.mr.model.ScheduledRolloutPreviewRequest
 import io.featurehub.mr.model.ScheduledRolloutRefusal
 import io.featurehub.mr.model.ScheduledRolloutRefusalCode
 import io.featurehub.mr.model.ScheduledRolloutRefusalReason
+import io.featurehub.mr.model.ScheduledRolloutStepBack
+import io.featurehub.mr.model.ScheduledRolloutStepBackPreview
+import io.featurehub.mr.model.ScheduledRolloutStepBackTo
 import io.featurehub.mr.model.ScheduledRolloutVersion
 import io.featurehub.mr.model.UpdateScheduledRollout
 import io.featurehub.mr.model.UpdateScheduledRolloutEditors
@@ -136,6 +140,17 @@ class ScheduledRolloutResource @Inject constructor(
   override fun setScheduledRolloutEditors(
     id: UUID, updateScheduledRolloutEditors: UpdateScheduledRolloutEditors, securityContext: SecurityContext
   ): ScheduledRolloutEditors = asked(securityContext) { by -> api.setEditors(id, updateScheduledRolloutEditors.editors, by) }
+
+  override fun getScheduledRolloutPositions(id: UUID, securityContext: SecurityContext): ScheduledRolloutPositions =
+    asked(securityContext) { by -> api.positions(id, by) }
+
+  override fun previewScheduledRolloutStepBack(
+    id: UUID, scheduledRolloutStepBackTo: ScheduledRolloutStepBackTo, securityContext: SecurityContext
+  ): ScheduledRolloutStepBackPreview =
+    asked(securityContext) { by -> api.previewStepBack(id, scheduledRolloutStepBackTo.toAt?.toInstant(), by) }
+
+  override fun stepBackScheduledRollout(id: UUID, scheduledRolloutStepBack: ScheduledRolloutStepBack, securityContext: SecurityContext) =
+    asked(securityContext) { by -> api.stepBack(id, scheduledRolloutStepBack, by) }
 
   override fun getScheduledRolloutLog(id: UUID, securityContext: SecurityContext): ScheduledRolloutLog =
     asked(securityContext) { by -> api.log(id, by) }

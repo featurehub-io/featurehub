@@ -2,6 +2,7 @@ package io.featurehub.db.scheduledrollout
 
 import io.featurehub.db.model.DbScheduledRollout
 import io.featurehub.db.model.query.QDbScheduledRollout
+import io.featurehub.db.model.query.QDbScheduledRolloutStepBack
 import io.featurehub.db.services.ScheduledRollouts
 import io.featurehub.metrics.MetricsCollector
 import io.featurehub.mr.model.ScheduledRolloutArchiveReason
@@ -19,6 +20,7 @@ import java.util.UUID
 class ScheduledRolloutMaintenance @Inject constructor(
   private val organisations: ScheduledRolloutOrganisations,
   private val permissions: ScheduledRolloutPermissions,
+  private val stepBacks: ScheduledRolloutStepBacks,
   private val relocker: ScheduledRolloutRelocker,
   private val notices: ScheduledRolloutNotices,
   private val converter: ScheduledRolloutConverter,
@@ -30,6 +32,9 @@ class ScheduledRolloutMaintenance @Inject constructor(
     val paused = mutableMapOf<ScheduledRolloutPauseReason, Int>()
     organisationIds.forEach { organisationId ->
       each(organisationId) {
+        QDbScheduledRolloutStepBack().whenFinished.isNull.heartbeatAt.lt(clock.now().minus(settings.claimTimeout))
+          .findIds<UUID>().forEach { stepBacks.endIfStopped(it, clock.now().minus(settings.claimTimeout)) }
+
         of(organisationId).archivedAt.isNull.status.notIn(ScheduledRolloutStatus.DRAFT, ScheduledRolloutStatus.COMPLETED,
           ScheduledRolloutStatus.CANCELLED).findList().forEach { rollout ->
           if (rollout.status == ScheduledRolloutStatus.PAUSED) rollout.pauseReason?.let { paused.merge(it, 1, Int::plus) }

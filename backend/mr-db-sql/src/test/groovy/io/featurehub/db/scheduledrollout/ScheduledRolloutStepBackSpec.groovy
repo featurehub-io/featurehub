@@ -1,0 +1,421 @@
+package io.featurehub.db.scheduledrollout
+
+import io.featurehub.db.services.FeatureHistorySqlApi
+import io.featurehub.db.model.DbFeatureValue
+import io.featurehub.mr.model.FeatureValueType
+import io.featurehub.mr.model.RoleType
+import io.featurehub.mr.model.ScheduledRollout
+import io.featurehub.mr.model.ScheduledRolloutPauseReason
+import io.featurehub.mr.model.ScheduledRolloutProblemCode
+import io.featurehub.mr.model.ScheduledRolloutResult
+import io.featurehub.mr.model.ScheduledRolloutStatus
+
+import static io.featurehub.mr.model.ScheduledRolloutTargetType.*
+
+class ScheduledRolloutStepBackSpec extends ScheduledRolloutSpecification {
+  def "every kind of change is put back, as one version, by whoever asked"() {
+    given:
+      change(feature) { it.value = "tofu" }
+      def ref = inline(feature, "lingling", 100000, "char-siu")
+      def shared = appStrategy(feature, "chago", 100000)
+      def portfolioShared = portfolioStrategy(feature, "fiona")
+      def group = featureGroup(feature, "uni")
+      def orm = person("Ormkorn")
+      def r = enabled([covering(feature,
+        byDefault(toValue(10, "a"), toValue(20, "b"), toValue(30, "c")),
+        target(FV_INLINE, ref, toPercentage(10, 300000), toPercentage(20, 600000)),
+        target(FV_APP_LINK, shared, toPercentage(20, 400000), toValue(30, "juad")),
+        target(FV_PORTFOLIO_LINK, portfolioShared, toPercentage(20, 500000)),
+        target(FG_VALUE, group.id, toValue(20, "orm"), toValue(30, "kornaphat")))])
+      api.setEditors(r.id, [orm.id], ling.id)
+      [10, 20, 30].each { runAt(r, it) }
+      def before = fv(feature).version
+      sent.clear()
+    when:
+      r = stepBack(r, to, orm)
+    then:
+      r.status == ScheduledRolloutStatus.PAUSED
+      r.pauseReason == ScheduledRolloutPauseReason.STEPPED_BACK
+      r.positionAt == (to == null ? null : at(to))
+      r.enabler.id == ling.id
+      r.problems.isEmpty()
+      with(fv(feature)) {
+        version == before + 1
+        whoUpdated.id == orm.id
+        defaultValue == value
+        rolloutStrategies*.percentage == [inlinePercentage]
+        sharedRolloutStrategies*.percentageOverride == [appPercentage]
+        sharedRolloutStrategies*.value == ["chago"]
+        sharedPortfolioRolloutStrategies*.percentageOverride == [portfolioPercentage]
+      }
+      groupValue(group.id, feature) == groupV
+      sent.size() == 1
+      sent[0].source.stepBack
+      sent[0].source.pointAt == (to == null ? null : at(to).toInstant())
+      history(feature).last().rolloutStepBack
+      changes(r).findAll { it.undoneAt == null }.every { to != null && !it.tick.pointAt.isAfter(at(to).toInstant()) }
+      changes(r).findAll { it.undoneAt != null }.every { it.undoneBy.id == orm.id }
+    where:
+      to   | value  | inlinePercentage | appPercentage | portfolioPercentage | groupV
+      20   | "b"    | 600000           | 400000        | 500000              | "orm"
+      10   | "a"    | 300000           | 100000        | null                | "uni"
+      null | "tofu" | 100000           | 100000        | null                | "uni"
+  }
+
+  def "the feature's history says which scheduled rollout made each version"() {
+    given:
+      def r = enabled([values([(10): "a", (20): "b"])])
+      runAt(r, 10)
+      runAt(r, 20)
+      stepBack(r, 10)
+      stepBack(r, null)
+      change(feature) { it.value = "kwong pastry" }
+    when:
+      def made = new FeatureHistorySqlApi().listHistory(app1.id, [env1.id], [], [], [feature.id], 5, null, true)
+        .items[0].history*.scheduledRollout
+    then:
+      made[0] == null
+      made.drop(1)*.id.unique() == [r.id]
+      made.drop(1)*.name.unique() == [r.name]
+      made.drop(1).collect { [it.pointAt, it.stepBack] } == [[null, true], [at(10), true], [at(20), false], [at(10), false]]
+  }
+
+  def "it can go on from there once the points that have passed are changed, and be stepped back again"() {
+    given:
+      def r = enabled([values([(10): "a", (20): "b", (30): "c"])])
+      runAt(r, 10)
+      runAt(r, 20)
+      api.pause(r.id, ling.id)
+    when:
+      r = stepBack(r, 10)
+    then:
+      fv(feature).defaultValue == "a"
+      refusal { resume(r, true) } == ["POINT_IN_PAST"]
+      api.positions(r.id, ling.id).positions.isEmpty()
+    when:
+      update(r, [values([(10): "a", (25): "x", (35): "y"])])
+      r = resume(r)
+    then:
+      r.status == ScheduledRolloutStatus.RUNNING
+    when:
+      runAt(r, 25)
+      r = runAt(r, 35)
+    then:
+      r.status == ScheduledRolloutStatus.COMPLETED
+      fv(feature).defaultValue == "y"
+      api.positions(r.id, ling.id).positions*.at == [at(25), at(10)]
+    when: "what was undone before isn't undone again"
+      r = stepBack(r, null)
+    then:
+      fv(feature).defaultValue == null
+      r.positionAt == null
+  }
+
+  def "the places it can go back to say the versions it made there"() {
+    given:
+      def r = enabled([values([(10): "a", (20): "b", (30): "c"])])
+      runAt(r, 10)
+      def first = fv(feature).version
+      runAt(r, 20)
+      def second = fv(feature).version
+      runAt(r, 30)
+    when:
+      def positions = api.positions(r.id, ling.id).positions
+    then:
+      positions*.at == [at(20), at(10)]
+      positions*.versions*.version == [[second], [first]]
+      positions*.versions*.featureValueId.flatten() as Set == [fv(feature).id] as Set
+  }
+
+  def "a change someone has made since is left alone, unless overwriting it was asked for"() {
+    given:
+      def ref = inline(feature, "lingling", 100000, "char-siu")
+      def r = enabled([covering(feature, target(FV_INLINE, ref, toPercentage(10, 300000), toPercentage(20, 600000)),
+        byDefault(toValue(20, "b")))])
+      runAt(r, 10)
+      runAt(r, 20)
+      change(feature) { it.rolloutStrategies[0].percentage = 700000 }
+    when:
+      def preview = api.previewStepBack(r.id, at(10).toInstant(), ling.id)
+    then:
+      with(preview.featureValues[0]) {
+        featureKey == feature.key
+        !needsUnlock
+        changedSinceVersion == fv(feature).version
+        changedSinceBy.id == superuser
+        with(items.find { it.field == "percentage" }) {
+          result == ScheduledRolloutResult.UNDO_CONFLICT
+          current == 700000
+          set == 600000
+          to == 300000
+        }
+        with(items.find { it.field == "value" }) {
+          result == ScheduledRolloutResult.UNDONE
+          current == "b"
+          to == null
+        }
+      }
+      preview.version == get(r).version
+    when:
+      r = stepBack(r, 10, ling, [], overwrite ? [fv(feature).id] : [])
+    then:
+      r.status == ScheduledRolloutStatus.PAUSED
+      fv(feature).defaultValue == null
+      fv(feature).rolloutStrategies*.percentage == [percentage]
+      api.log(r.id, ling.id).entries[0].stepBack
+      api.log(r.id, ling.id).entries[0].results*.result as Set == [ScheduledRolloutResult.UNDONE, conflict] as Set
+    where:
+      overwrite | percentage | conflict
+      false     | 700000     | ScheduledRolloutResult.UNDO_CONFLICT
+      true      | 300000     | ScheduledRolloutResult.UNDO_OVERWRITTEN
+  }
+
+  def "a change someone made between two points is where it stops"() {
+    given:
+      def r = enabled([values([(10): "a", (20): "b"])])
+      runAt(r, 10)
+      change(feature) { it.value = "fwend" }
+      runAt(r, 20)
+    when: "undoing b gives fwend, which isn't what the first point set"
+      stepBack(r, null)
+    then:
+      fv(feature).defaultValue == "fwend"
+  }
+
+  def "a strategy someone has taken off isn't brought back"() {
+    given:
+      def ref = inline(feature, "lingling", 100000, "char-siu")
+      def r = enabled([covering(feature, target(FV_INLINE, ref, toPercentage(10, 300000)), byDefault(toValue(10, "a"), toValue(20, "b")))])
+      runAt(r, 10)
+      change(feature) { it.rolloutStrategies = [] }
+      api.pause(r.id, ling.id)
+    when:
+      r = stepBack(r, null)
+    then:
+      fv(feature).rolloutStrategies.isEmpty()
+      fv(feature).defaultValue == null
+      api.log(r.id, ling.id).entries[0].results*.result.contains(ScheduledRolloutResult.SKIPPED_ORPHANED)
+  }
+
+  def "locks: unlocked by it, relocked #relock, ended as #how, stepped back to #to"() {
+    given:
+      feature = newFeature(FeatureValueType.STRING, true)
+      def r = enabled([values([(10): "a", (20): "b"]).unlock(true).relockAtEnd(relock)])
+      runAt(r, 10)
+      if (how == "COMPLETED") runAt(r, 20)
+      if (how == "PAUSED") api.pause(r.id, ling.id)
+      if (how == "CANCELLED") api.cancel(r.id, ling.id)
+      def before = fv(feature).version
+    expect:
+      fv(feature).locked == (relock && how != "PAUSED")
+    when:
+      r = stepBack(r, to)
+    then:
+      r.status == (how == "CANCELLED" ? ScheduledRolloutStatus.CANCELLED : ScheduledRolloutStatus.PAUSED)
+      fv(feature).locked == locked
+      fv(feature).version == before + 1
+      fv(feature).defaultValue == (to == null ? null : "a")
+    where:
+      relock | how         | to   || locked
+      true   | "COMPLETED" | 10   || false
+      false  | "COMPLETED" | 10   || false
+      true   | "COMPLETED" | null || true
+      false  | "COMPLETED" | null || true
+      true   | "PAUSED"    | null || true
+      true   | "CANCELLED" | null || true
+      false  | "CANCELLED" | null || true
+  }
+
+  def "stepped back to the start and resumed, it is unlocked again"() {
+    given:
+      feature = newFeature(FeatureValueType.STRING, true)
+      def r = enabled([values([(10): "a", (20): "b"]).unlock(true).relockAtEnd(true)])
+      runAt(r, 10)
+      api.pause(r.id, ling.id)
+      stepBack(r, null)
+    when:
+      update(r, [values([(12): "a", (20): "b"]).unlock(true).relockAtEnd(true)])
+      r = resume(r)
+    then:
+      r.status == ScheduledRolloutStatus.SCHEDULED
+      fv(feature).locked
+    when:
+      r = runAt(r, 12)
+    then:
+      !fv(feature).locked
+      fv(feature).defaultValue == "a"
+    when:
+      runAt(r, 20)
+    then:
+      fv(feature).locked
+      fv(feature).defaultValue == "b"
+  }
+
+  def "one that someone else locked has to be unlocked for it, and is locked again after"() {
+    given:
+      def (first, second) = [feature, newFeature()].sort { fv(it).id }
+      def r = enabled([values([(10): "a", (20): "b"], first), values([(10): "x", (20): "y"], second)])
+      runAt(r, 10)
+      runAt(r, 20)
+      change(second) { it.locked = true }
+    expect:
+      api.previewStepBack(r.id, at(10).toInstant(), ling.id).featureValues.collectEntries { [it.featureKey, it.needsUnlock] } ==
+        [(first.key): false, (second.key): true]
+    when: "it isn't said to unlock it"
+      r = stepBack(r, 10)
+    then:
+      r.status == ScheduledRolloutStatus.STEP_BACK_INCOMPLETE
+      r.problems*.code == [ScheduledRolloutProblemCode.STEP_BACK_INCOMPLETE]
+      r.problems[0].detail.contains(second.key)
+      fv(first).defaultValue == "a"
+      fv(second).defaultValue == "y"
+    when: "it is run again"
+      def before = fv(first).version
+      r = stepBack(r, 10, ling, [fv(second).id])
+    then:
+      r.status == ScheduledRolloutStatus.PAUSED
+      r.problems.isEmpty()
+      fv(first).version == before
+      fv(second).defaultValue == "x"
+      fv(second).locked
+  }
+
+  def "it is done with the permissions of whoever asks"() {
+    given:
+      def orm = person("Ormkorn", [RoleType.READ, RoleType.LOCK] as Set)
+      def r = enabled([values([(10): "a"])])
+      api.setEditors(r.id, [orm.id], ling.id)
+      runAt(r, 10)
+    when:
+      r = stepBack(r, null, orm)
+    then:
+      r.status == ScheduledRolloutStatus.STEP_BACK_INCOMPLETE
+      fv(feature).defaultValue == "a"
+  }
+
+  def "a cancelled one stays cancelled, and can be resumed without doing again what was undone"() {
+    given:
+      def r = enabled([values([(10): "a", (20): "b", (30): "c"])])
+      runAt(r, 10)
+      runAt(r, 20)
+      api.cancel(r.id, ling.id)
+    when:
+      r = stepBack(r, 10)
+    then:
+      r.status == ScheduledRolloutStatus.CANCELLED
+      r.positionAt == at(10)
+      fv(feature).defaultValue == "a"
+      refusal { resume(r, true) } == ["POINT_IN_PAST"]
+  }
+
+  def "a completed one can be stepped back while another covers its feature value, but not resumed"() {
+    given:
+      def r = enabled([values([(10): "a", (20): "b"])])
+      runAt(r, 10)
+      runAt(r, 20)
+      def other = enabled([values([(60): "z"])])
+    when:
+      r = stepBack(r, 10)
+      update(r, [values([(10): "a"])])
+    then:
+      def e = thrown(io.featurehub.db.api.ScheduledRolloutApi.Refused)
+      e.reasons*.code*.name() == ["OVERLAP"]
+      fv(feature).defaultValue == "a"
+    and:
+      refusal { resume(r) }.contains("OVERLAP")
+    when:
+      api.cancel(other.id, ling.id)
+      update(r, [values([(10): "a", (40): "b"])])
+    then:
+      resume(r).status == ScheduledRolloutStatus.RUNNING
+  }
+
+  def "a change that was skipped before the point it goes back to is still to be made"() {
+    given:
+      def other = newFeature()
+      def r = enabled([values([(10): "a", (20): "b", (30): "c"]), values([(10): "x", (20): "y", (30): "z"], other)])
+      runAt(r, 10)
+      change(feature) { it.locked = true }
+      runAt(r, 20)
+      change(feature) { it.locked = false }
+      runAt(r, 30)
+    when:
+      r = stepBack(r, 20)
+    then:
+      fv(feature).defaultValue == "a"
+      fv(other).defaultValue == "y"
+      r.featureValues.find { it.featureKey == feature.key }.outstanding
+      r.featureValues.find { it.featureKey == feature.key }.positionAt == at(10)
+      !r.featureValues.find { it.featureKey == other.key }.outstanding
+    when:
+      api.retry(r.id, r.version, ling.id)
+      runDue(r)
+    then:
+      fv(feature).defaultValue == "b"
+  }
+
+  def "one whose server stopped part way can be done again"() {
+    given:
+      def (first, second) = [feature, newFeature()].sort { fv(it).id }
+      def r = enabled([values([(10): "a"], first), values([(10): "x"], second)])
+      runAt(r, 10)
+      def secondId = fv(second).id
+      updates.before = { DbFeatureValue existing -> if (existing.id == secondId) throw new Error("the server stopped") }
+    when:
+      stepBack(r, null)
+    then:
+      thrown(Error)
+      get(r).status == ScheduledRolloutStatus.STEPPING_BACK
+      fv(first).defaultValue == null
+    when: "it might still be going"
+      updates.before = { DbFeatureValue existing -> }
+      maintenance.lookAfter([org.id])
+    then:
+      get(r).status == ScheduledRolloutStatus.STEPPING_BACK
+    when:
+      later(61)
+      maintenance.lookAfter([org.id])
+      r = get(r)
+    then:
+      r.status == ScheduledRolloutStatus.STEP_BACK_INCOMPLETE
+      r.problems*.code == [ScheduledRolloutProblemCode.STEP_BACK_INCOMPLETE]
+      told(r).contains("step-back-incomplete Lingling Kwong")
+    when:
+      r = stepBack(r, null)
+    then:
+      r.status == ScheduledRolloutStatus.PAUSED
+      fv(second).defaultValue == null
+      told(r).every { !it.startsWith("step-back-incomplete") }
+  }
+
+  def "a server that is only slow stops once another has said it stopped"() {
+    given:
+      def (first, second) = [feature, newFeature()].sort { fv(it).id }
+      def r = enabled([values([(10): "a"], first), values([(10): "x"], second)])
+      runAt(r, 10)
+      afterPublish = { UUID fvId ->
+        if (fvId == fv(first).id) {
+          later(61)
+          maintenance.lookAfter([org.id])
+        }
+      }
+    when:
+      r = stepBack(r, null)
+      afterPublish = { UUID fvId -> }
+    then:
+      r.status == ScheduledRolloutStatus.STEP_BACK_INCOMPLETE
+      fv(first).defaultValue == null
+      fv(second).defaultValue == "x"
+  }
+
+  def "a step back to somewhere it wasn't is refused"() {
+    given:
+      def r = enabled([values([(10): "a", (20): "b"])])
+      runAt(r, 10)
+      api.pause(r.id, ling.id)
+    expect:
+      refusal { stepBack(r, to) } == ["INVALID"]
+    where:
+      to << [10, 15, 20]
+  }
+}

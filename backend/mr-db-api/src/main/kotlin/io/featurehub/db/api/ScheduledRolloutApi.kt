@@ -7,11 +7,15 @@ import io.featurehub.mr.model.ScheduledRolloutEditors
 import io.featurehub.mr.model.ScheduledRolloutImpact
 import io.featurehub.mr.model.ScheduledRolloutImpactRequest
 import io.featurehub.mr.model.ScheduledRolloutLog
+import io.featurehub.mr.model.ScheduledRolloutPositions
 import io.featurehub.mr.model.ScheduledRolloutPreview
 import io.featurehub.mr.model.ScheduledRolloutPreviewRequest
 import io.featurehub.mr.model.ScheduledRolloutRefusalCode
 import io.featurehub.mr.model.ScheduledRolloutRefusalReason
+import io.featurehub.mr.model.ScheduledRolloutStepBack
+import io.featurehub.mr.model.ScheduledRolloutStepBackPreview
 import io.featurehub.mr.model.UpdateScheduledRollout
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -83,6 +87,12 @@ interface ScheduledRolloutApi {
   fun editors(id: UUID, by: UUID): ScheduledRolloutEditors?
   fun setEditors(id: UUID, editors: List<UUID>, by: UUID): ScheduledRolloutEditors?
 
+  /** the points it can be stepped back to */
+  fun positions(id: UUID, by: UUID): ScheduledRolloutPositions?
+  fun previewStepBack(id: UUID, toAt: Instant?, by: UUID): ScheduledRolloutStepBackPreview?
+
+  /** undoes the changes it made after a point, in the name of [by] */
+  fun stepBack(id: UUID, stepBack: ScheduledRolloutStepBack, by: UUID): ScheduledRollout?
   fun log(id: UUID, by: UUID): ScheduledRolloutLog?
 }
 

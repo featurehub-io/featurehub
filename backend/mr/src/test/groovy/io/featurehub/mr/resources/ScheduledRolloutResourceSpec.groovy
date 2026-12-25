@@ -12,6 +12,7 @@ import io.featurehub.mr.model.ScheduledRollout
 import io.featurehub.mr.model.ScheduledRolloutRefusal
 import io.featurehub.mr.model.ScheduledRolloutRefusalCode
 import io.featurehub.mr.model.ScheduledRolloutRefusalReason
+import io.featurehub.mr.model.ScheduledRolloutStepBackTo
 import io.featurehub.mr.model.ScheduledRolloutVersion
 import jakarta.persistence.OptimisticLockException
 import jakarta.ws.rs.ForbiddenException
@@ -88,6 +89,14 @@ class ScheduledRolloutResourceSpec extends Specification {
       def e = thrown(WebApplicationException)
       e.response.status == 409
       (e.response.entity as ScheduledRolloutRefusal).reasons*.code == [ScheduledRolloutRefusalCode.VERSION]
+  }
+
+  def "going back to before the first point is asked for with no time"() {
+    when:
+      resource.previewScheduledRolloutStepBack(id, new ScheduledRolloutStepBackTo(), sc)
+    then:
+      1 * api.previewStepBack(id, null, ling) >> null
+      thrown(NotFoundException)
   }
 
   def "a change to no value and one that leaves the value alone are told apart in what is sent"() {
