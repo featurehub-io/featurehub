@@ -378,7 +378,7 @@ class SamlResourceSpec extends Specification {
       browser.jar.keySet().every { !it.startsWith("__Host-fh-saml-confirm") }
   }
 
-  def "Continue from another site, a second time, after it expired, or from another browser is refused"() {
+  def "Continue from another site, a second time, or from a browser without its cookie (another one, or once it expired) is refused"() {
     given:
       signsInThroughSample(lingResponse(null, "assertion-$why"))
       def page = post("payload")
@@ -388,13 +388,13 @@ class SamlResourceSpec extends Specification {
         post("payload", "sample", token)
         post("payload")
       }
-      if (why == "expired" || why == "another browser") browser.jar.keySet().removeIf { it.startsWith("__Host-fh-saml-confirm") }
+      if (why == "no cookie") browser.jar.keySet().removeIf { it.startsWith("__Host-fh-saml-confirm") }
       def response = post("payload", "sample", token, why == "another site" ? "cross-site" : "same-origin")
     then:
       (why == "twice" ? 1 : 0) * listener.successfulCompletion(*_) >> Response.ok().build()
       response302(response)
     where:
-      why << ["another site", "twice", "expired", "another browser"]
+      why << ["another site", "twice", "no cookie"]
   }
 
   def "two questions open at once in one browser can each be continued, in either order"() {
