@@ -37,6 +37,37 @@ object SettingUrl {
     return null
   }
 
+  /**
+   * What is wrong with the setting [key], a page of the Admin UI the browser is sent to when a sign-in ends, or null
+   * when nothing is. As well as a full URL it may be a path on this server, starting with a /.
+   */
+  @JvmStatic
+  fun pageProblem(key: String, value: String?): String? {
+    val url = value?.trim()
+    if (url == null || !url.startsWith("/")) {
+      return problem(key, value)?.replace("URL, with a host", "URL, with a host, or a path starting with /")
+    }
+
+    return try {
+      URI(url)
+      null
+    } catch (e: URISyntaxException) {
+      "$key isn't a URL: ${e.reason} at character ${e.index + 1}"
+    }
+  }
+
+  /** true for an http URL to another machine, which someone between it and this server could read or change */
+  @JvmStatic
+  fun insecure(url: String): Boolean {
+    val uri = URI(url.trim())
+    if (uri.scheme?.lowercase() != "http") return false
+
+    // not uri.host, which is null when the host has an _
+    val host = (uri.rawAuthority ?: "").substringAfterLast('@').replace(Regex(":[0-9]*$"), "").lowercase()
+    return host != "localhost" && !host.endsWith(".localhost") && host != "[::1]" &&
+      !Regex("127(\\.[0-9]{1,3}){3}").matches(host)
+  }
+
   /** a URL as it may be logged: without its user info, query or fragment */
   @JvmStatic
   fun forLog(url: String?): String = try {

@@ -1,7 +1,5 @@
 package io.featurehub.web.security.saml
 
-import cd.connect.app.config.ConfigKey
-import cd.connect.app.config.DeclaredConfigResolver
 import cd.connect.jersey.prometheus.Prometheus
 import com.onelogin.saml2.authn.SamlResponse
 import com.onelogin.saml2.settings.Saml2Settings
@@ -121,9 +119,6 @@ class SamlResource @Inject constructor(
 ) {
   private val log: Logger = LoggerFactory.getLogger(SamlResource::class.java)
 
-  @ConfigKey("saml.misconfigured-url")
-  var samlMisconfiguredUrl: String? = "https://docs.featurehub.io/featurehub/latest/identity.html#_saml"
-
   var clock: Clock = Clock.systemUTC()
 
   /** the request's URIs (a proxy, from Jersey), so what a login carries on can name this server */
@@ -143,10 +138,6 @@ class SamlResource @Inject constructor(
     const val DISPLAY_NAME = "urn:oid:2.16.840.1.113730.3.1.241"
     const val FIRST_NAME = "urn:oid:2.5.4.42"
     const val LAST_NAME = "urn:oid:2.5.4.4"
-  }
-
-  init {
-    DeclaredConfigResolver.resolve(this)
   }
 
   @POST

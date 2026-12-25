@@ -210,4 +210,68 @@ class OAuth2ConfigCheckSpec extends Specification {
       ["oauth2.providers.keycloak.issuer": "https://sso.example.com/realms/omu"]  | []
       ["oauth2.providers.keycloak.issuer": "sso.example.com/realms/omu"]          | ["oauth2.providers.keycloak.issuer"]
   }
+
+  def "an Admin UI URL may be a path on this server, as the browser is sent to it from here"() {
+    given:
+      config["oauth2.adminUiUrlSuccess"] = "/"
+      config["oauth2.adminUiUrlFailure"] = failure
+    expect:
+      problems(["oauth2-google"]).empty
+    where:
+      failure << ["/oauth2-failure", "/#oauth2-failure", "/featurehub/oauth2-failure?lang=th"]
+  }
+
+  def "a keycloak or generic client without a secret is a public client, which only warns"() {
+    given:
+      config.putAll([
+        "oauth2.providers.generic.id"                  : "fwend",
+        "oauth2.providers.generic.auth-url"            : "https://idp.example.com/authorize",
+        "oauth2.providers.generic.token-url"           : "https://idp.example.com/token",
+        "oauth2.providers.generic.icon.url"            : "https://kwong-pastry.example.com/icon.png",
+        "oauth2.providers.generic.icon.background-color": "0xFFF44336",
+        "oauth2.providers.generic.icon.text"           : "Kwong Pastry",
+        "oauth2.providers.keycloak.id"                 : "abu-chicken-kwong",
+        "oauth2.providers.keycloak.url"                : "https://sso.example.com",
+        "oauth2.providers.keycloak.realm"              : "omu",
+      ])
+      if (secret != null) {
+        config["oauth2.providers.generic.secret"] = secret
+        config["oauth2.providers.keycloak.secret"] = secret
+      }
+    when:
+      OAuth2ConfigCheck.INSTANCE.check(["oauth2-generic", "oauth2-keycloak"], source())
+      def warned = OAuth2ConfigCheck.INSTANCE.warnings(["oauth2-generic", "oauth2-keycloak"], source())
+    then:
+      noExceptionThrown()
+      warned.size() == 2
+      warned.any { it.startsWith("oauth2.providers.generic.secret isn't set") }
+      warned.any { it.startsWith("oauth2.providers.keycloak.secret isn't set") }
+    where:
+      secret << [null, ""]
+  }
+
+  def "a secret that is set isn't warned about"() {
+    expect:
+      OAuth2ConfigCheck.INSTANCE.warnings(["oauth2-google"], source()).empty
+  }
+
+  def "an issuer or metadata url must be https, unless it is on this machine or http is allowed"() {
+    given:
+      genericButton()
+      config[key] = url
+      if (allowed != null) config["oauth2.providers.generic.allow-insecure-metadata"] = allowed
+    when:
+      def found = problems(["oauth2-generic"])
+    then:
+      found.size() == (ok ? 0 : 1)
+      ok || (found[0].startsWith("$key is http") && found[0].contains("allow-insecure-metadata"))
+    where:
+      key                                     | url                                | allowed | ok
+      "oauth2.providers.generic.issuer"       | "http://idp.kwong.example.com/omu" | null    | false
+      "oauth2.providers.generic.metadata-url" | "http://fh_idp:8080/meta.json"     | null    | false
+      "oauth2.providers.generic.issuer"       | "http://idp.kwong.example.com/omu" | "false" | false
+      "oauth2.providers.generic.issuer"       | "http://idp.kwong.example.com/omu" | "true"  | true
+      "oauth2.providers.generic.issuer"       | "http://localhost:8080/omu"        | null    | true
+      "oauth2.providers.generic.metadata-url" | "http://127.0.0.1:8080/meta.json"  | null    | true
+  }
 }

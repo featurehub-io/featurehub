@@ -95,4 +95,19 @@ class AuthProvidersSpec extends Specification {
       noauth.codes.isEmpty()
       noauth.find("anything") == null
   }
+
+  def "a provider its collection only has later is found, as one whose metadata couldn't be fetched at first is"() {
+    given:
+      def available = [new FakeProvSource("uni")]
+      provider.iterator() >> { [new FakeProviderCollection(available)].iterator() }
+      authProviders = new AuthProviders(provider)
+    expect:
+      authProviders.codes == ["uni"]
+      authProviders.find("isaan") == null
+    when:
+      available.add(new FakeProvSource("isaan"))
+    then:
+      authProviders.codes == ["isaan", "uni"]
+      authProviders.find("isaan").redirectUrl == "isaan"
+  }
 }

@@ -4,6 +4,10 @@ import cd.connect.app.config.ThreadLocalConfigurationSource
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import io.featurehub.health.CommonFeatureHubFeatures
+import io.featurehub.web.security.oauth.AuthProviderCollection
+import io.featurehub.web.security.oauth.AuthProviders
+import jakarta.inject.Singleton
+import org.glassfish.jersey.internal.inject.AbstractBinder
 import org.glassfish.jersey.server.ApplicationHandler
 import org.glassfish.jersey.server.ResourceConfig
 import spock.lang.Specification
@@ -38,7 +42,14 @@ class SamlStartupSpec extends Specification {
       "saml.adminUiUrlSuccess"  : "https://ormkorn.example.com/",
       "saml.adminUiUrlFailure"  : "https://ormkorn.example.com/oauth2-failure",
     ] + settings)
-    app = new ApplicationHandler(new ResourceConfig(CommonFeatureHubFeatures, SamlEnvironmentalFeature))
+    app = new ApplicationHandler(new ResourceConfig(CommonFeatureHubFeatures, SamlEnvironmentalFeature)
+      .register(new AbstractBinder() {
+        @Override
+        protected void configure() {
+          // as the server does, for its sign-in page
+          bind(AuthProviders).to(AuthProviderCollection).in(Singleton)
+        }
+      }))
   }
 
   private Map<String, String> complete(String entityId) {
@@ -89,5 +100,21 @@ class SamlStartupSpec extends Specification {
       start(complete("http://127.0.0.1:${idp.address.port}/metadata"))
     then:
       app.injectionManager.getInstance(SamlConfigSources).getSourceFromRegistrationId("isaan").samlProviderName == "isaan"
+  }
+
+  def "a provider that comes back can be signed in with, though the sign-in page was asked for while it was down"() {
+    given:
+      status = 429
+      start(complete("http://127.0.0.1:${idp.address.port}/metadata"))
+      def authProviders = app.injectionManager.getInstance(AuthProviderCollection)
+    expect:
+      authProviders.codes.empty
+      authProviders.find("isaan") == null
+    when:
+      status = 200
+      app.injectionManager.getInstance(EnvironmentSamlProviders).loadUnreachable()
+    then:
+      authProviders.codes == ["isaan"]
+      authProviders.find("isaan").redirectUrl.contains("SAMLRequest=")
   }
 }

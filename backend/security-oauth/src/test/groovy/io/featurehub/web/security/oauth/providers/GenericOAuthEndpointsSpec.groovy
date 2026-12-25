@@ -11,10 +11,13 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class GenericOAuthEndpointsSpec extends Specification {
   static class MovingClock extends Clock {
-    Instant now = Instant.parse("2026-12-25T00:00:00Z")
+    volatile Instant now = Instant.parse("2026-12-25T00:00:00Z")
 
     ZoneId getZone() { ZoneOffset.UTC }
 
@@ -286,5 +289,93 @@ class GenericOAuthEndpointsSpec extends Specification {
   /** what a JAX-RS client throws when it can't connect */
   static class ProcessingExceptionStandIn extends RuntimeException {
     ProcessingExceptionStandIn(Throwable cause) { super(cause) }
+  }
+
+  def "endpoints in the metadata must be https URLs, as the client secret goes to one of them"() {
+    given:
+      answers[rfc8414] = metadata([(field): url])
+    when:
+      endpoints().load()
+    then:
+      def e = thrown(IllegalStateException)
+      e.message.contains(expected)
+    where:
+      field                    | url                            | expected
+      "token_endpoint"         | "http://fiona.example.com/tok" | "token_endpoint is http"
+      "authorization_endpoint" | "http://fiona.example.com/a"   | "authorization_endpoint is http"
+      "token_endpoint"         | "ftp://fiona.example.com/tok"  | "token_endpoint is `ftp://fiona.example.com/tok`, which must be a full http:// or https:// URL"
+      "authorization_endpoint" | "/isaan/authorize"             | "authorization_endpoint is `/isaan/authorize`, which must be a full"
+  }
+
+  def "http endpoints are used when that is allowed, or they are on this machine"() {
+    given:
+      if (allowed) settings["oauth2.providers.generic.allow-insecure-metadata"] = "true"
+      answers[rfc8414] = metadata(token_endpoint: url)
+      def e = endpoints()
+    when:
+      e.load()
+    then:
+      e.tokenEndpoint() == url
+    where:
+      url                             | allowed
+      "http://fh_idp:8080/token"      | true
+      "http://localhost:8080/token"   | false
+  }
+
+  def "an endpoint in the metadata that a setting replaces isn't checked"() {
+    given:
+      settings["oauth2.providers.generic.token-url"] = "https://proxy.example.com/token"
+      answers[rfc8414] = metadata(token_endpoint: "http://fh_idp:8080/token")
+      def e = endpoints()
+    when:
+      e.load()
+    then:
+      e.tokenEndpoint() == "https://proxy.example.com/token"
+  }
+
+  def "a provider that says it is asked too often, or timed out, is unreachable rather than without metadata"() {
+    given:
+      answers[rfc8414] = new MetadataAnswer(status, "slow down")
+      def e = endpoints()
+    when: "the server starts"
+      e.load()
+    then:
+      noExceptionThrown()
+    when:
+      e.tokenEndpoint()
+    then:
+      def refused = thrown(OAuth2LoginException)
+      refused.reason == SsoFailureReason.UNREACHABLE
+    where:
+      status << [408, 429]
+  }
+
+  def "people who sign in during a slow fetch of the metadata wait for it, rather than each fetching it again"() {
+    given: "a provider that was down at startup, and takes longer than the retry interval to say it still is"
+      def fetching = new CountDownLatch(1)
+      def answer = new CountDownLatch(1)
+      def fetches = new AtomicInteger()
+      def e = new GenericOAuthEndpoints({ String k -> settings[k] } as Function1<String, String>,
+        { String url ->
+          if (fetches.incrementAndGet() > 1) {
+            fetching.countDown()
+            answer.await(10, TimeUnit.SECONDS)
+          }
+          return new MetadataAnswer(503, "down")
+        } as Function1<String, MetadataAnswer>, clock)
+      e.load()
+      clock.now = clock.now.plus(OAuthEndpoints.retryInterval)
+      def signIn = { Thread.start { try { e.tokenEndpoint() } catch (OAuth2LoginException ignored) { } } }
+    when: "one person signs in, and two more long after, while it is still being fetched"
+      def people = [signIn()]
+      fetching.await(10, TimeUnit.SECONDS)
+      clock.now = clock.now.plus(OAuthEndpoints.retryInterval.multipliedBy(2))
+      people.addAll([signIn(), signIn()])
+      def deadline = System.currentTimeMillis() + 10000
+      while (people.count { it.state == Thread.State.BLOCKED } < 2 && System.currentTimeMillis() < deadline) Thread.sleep(5)
+      answer.countDown()
+      people*.join(10000)
+    then: "it was fetched once at startup, and once for them all"
+      fetches.get() == 2
   }
 }

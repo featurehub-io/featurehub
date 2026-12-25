@@ -1,11 +1,16 @@
 ---
 type: improvement
 ---
-FeatureHub now checks its OAuth2 settings when it starts. If `oauth2.providers` names a provider FeatureHub doesn't
-have, a listed provider is missing a setting it needs, or `oauth2.redirectUrl`, `oauth2.adminUiUrlSuccess`,
-`oauth2.adminUiUrlFailure` or a provider's URL isn't a full http or https URL, it logs each problem and doesn't start.
-A server that used to start with an unknown name in `oauth2.providers` next to working ones will now stop until that
-name is removed.
+FeatureHub now checks its OAuth2 settings when it starts, and logs each problem and doesn't start if:
+
+- `oauth2.providers` names a provider FeatureHub doesn't have. A server that used to start with an unknown name next to
+  working ones will now stop until that name is removed.
+- a setting a listed provider needs is missing or blank. A `secret` that isn't set for the generic provider or Keycloak
+  is only warned about, as a public client has none; those two now work without the setting, where before it had to be
+  there, if only blank.
+- `oauth2.redirectUrl` or a provider's URL isn't a full http or https URL.
+- `oauth2.adminUiUrlSuccess` or `oauth2.adminUiUrlFailure` isn't a full http or https URL, or a path on the server
+  starting with `/`.
 
 When an OAuth2 sign-in fails, the sign-in failure page now says why: FeatureHub's settings don't match the provider's
 (such as a wrong client id, secret or callback URL), the provider couldn't be reached, the provider refused the sign-in

@@ -15,8 +15,9 @@ class KeycloakProvider @Inject constructor(private val endpoints: KeycloakOAuthE
   /** the endpoints from its settings, fetching its realm's metadata itself */
   constructor() : this(KeycloakOAuthEndpoints.fromSettings().also { it.load() })
 
+  // blank for a public client, which has no secret
   @ConfigKey("oauth2.providers.keycloak.secret")
-  override var clientSecret: String? = null
+  override var clientSecret: String? = ""
     protected set
 
   @ConfigKey("oauth2.providers.keycloak.id")
