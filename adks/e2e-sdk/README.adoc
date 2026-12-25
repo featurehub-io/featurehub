@@ -38,6 +38,23 @@ The points of a scheduled rollout are hours apart, so scenarios tagged `@needs-t
 one straight away. A server only allows that when it is started with `mr.scheduled-rollout.test-tick-now=true`, and
 those scenarios are skipped when it isn't. It is only for tests: don't set it on a server people use.
 
+To fill a server on your own machine with scheduled rollouts to look at in the Admin UI, run:
+
+[source,sh]
+----
+sh run.sh @demo-scheduled-rollouts
+----
+
+It makes two portfolios, named with the time they were made, and prints where to find them:
+
+* _Rollouts to come_ has a draft and two that are scheduled, over every type of feature and strategy, and
+* _Rollouts at every stage_ has one in every state (draft, scheduled, running, with problems, paused, stepped back,
+completed, cancelled and archived). It needs `mr.scheduled-rollout.test-tick-now=true`, and is skipped without it.
+
+Nothing is deleted afterwards, and every run makes two new ones. The points are a day apart, so what they made stays as it
+was for a day. On a server nobody has set up yet it creates the superuser `irina@i.com`, with the password in
+`app/support/hooks.ts`, which is who to sign in as. If you set yours up yourself, set `REMOTE_BEARER_TOKEN` to your token.
+
 == Running against a remote server
 
 This assumes that SSE is enabled. 

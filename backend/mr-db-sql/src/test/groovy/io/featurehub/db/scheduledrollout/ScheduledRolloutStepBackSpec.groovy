@@ -2,7 +2,10 @@ package io.featurehub.db.scheduledrollout
 
 import io.featurehub.db.api.ScheduledRolloutApi
 import io.featurehub.db.services.FeatureHistorySqlApi
+import io.featurehub.db.model.DbApplicationFeature
 import io.featurehub.db.model.DbFeatureValue
+import io.featurehub.db.model.DbScheduledRolloutStepBack
+import io.featurehub.db.services.ScheduledRolloutHooks
 import io.featurehub.mr.model.FeatureValueType
 import io.featurehub.mr.model.RoleType
 import io.featurehub.mr.model.ScheduledRollout
@@ -439,6 +442,100 @@ class ScheduledRolloutStepBackSpec extends ScheduledRolloutSpecification {
       api.log(r.id, ling.id).entries[0].results.findAll { it.featureValueId == archivedId }*.result == [ScheduledRolloutResult.SKIPPED_FEATURE_ARCHIVED]
     where:
       how << ["completed", "cancelled"]
+  }
+
+  /** as restoring one does, which isn't something the API has yet */
+  void restore(DbFeatureValue value, String key) {
+    def f = db.find(DbApplicationFeature).where().idEq(value.feature.id).findOne()
+    f.whenArchived = null
+    f.key = key
+    f.save()
+  }
+
+  def "a feature that was archived is stepped back once it is restored, and the others aren't changed again: to #to, #how"() {
+    given:
+      def other = newFeature(FeatureValueType.STRING, true)
+      def r = enabled([values([(10): "a", (20): "b"]), values([(10): "x", (20): "y"], other).unlock(true).relockAtEnd(false)])
+      runAt(r, 10)
+      runAt(r, 20)
+      if (how == "archived when stepped back") archiveStrategy.archiveApplicationFeature(fv(other).feature)
+      r = stepBack(r, to)
+      def before = fv(feature).version
+      sent.clear()
+    when: "it is still archived, or was never"
+      def refused = [refusal { stepBack(r, to) }, refusal { api.previewStepBack(r.id, to == null ? null : at(to), ling.id) }]
+    then:
+      refused == [["NOTHING_TO_DO"]] * 2
+      api.positions(r.id, ling.id).positions*.at.every { it != r.positionAt }
+    when:
+      if (how == "archived when stepped back") {
+        restore(fv(other), other.key)
+        assert to == null || api.positions(r.id, ling.id).positions[0].at.toInstant() == at(to).toInstant()
+        def preview = api.previewStepBack(r.id, to == null ? null : at(to), ling.id)
+        assert preview.featureValues*.featureValueId == [fv(other).id]
+        r = stepBack(r, to)
+        assert sent*.featureValue*.id == [fv(other).id]
+      }
+    then:
+      r.status == ScheduledRolloutStatus.PAUSED
+      r.positionAt == (to == null ? null : at(to))
+      fv(feature).version == before
+      fv(feature).defaultValue == (to == null ? null : "a")
+      fv(other).defaultValue == (to == null ? null : "x")
+      fv(other).locked == (to == null)
+    and: "that was all there was"
+      refusal { stepBack(r, to) } == ["NOTHING_TO_DO"]
+      api.positions(r.id, ling.id).positions*.at.every { it != r.positionAt }
+    when: "it goes on from there"
+      r = update(r, [values(to == null ? [(30): "c"] : [(10): "a", (30): "c"]), values(to == null ? [(30): "z"] : [(10): "x", (30): "z"], other).unlock(true)])
+      resume(r)
+      r = runAt(r, 30)
+    then:
+      r.status == ScheduledRolloutStatus.COMPLETED
+      fv(feature).defaultValue == "c"
+      fv(other).defaultValue == "z"
+    where:
+      to   | how
+      10   | "archived when stepped back"
+      null | "archived when stepped back"
+      10   | "never archived"
+      null | "never archived"
+  }
+
+  def "it can't be stepped back to where it is when it hasn't been before: #how"() {
+    given:
+      feature = newFeature(FeatureValueType.STRING, true)
+      def r = enabled([values([(10): "a", (20): "b"]).unlock(true).relockAtEnd(true)])
+      runAt(r, 10)
+      if (how == "completed") runAt(r, 20) else api.cancel(r.id, ling.id)
+      def at = get(r).positionAt
+    expect: "locking it again at the end isn't something it did after that point"
+      fv(feature).locked
+      refusal { api.previewStepBack(r.id, at.toInstant(), ling.id) } == ["NOTHING_TO_DO"]
+      !api.positions(r.id, ling.id).positions*.at.contains(at)
+    where:
+      how << ["completed", "cancelled"]
+  }
+
+  def "a step back whose server stopped doesn't bring back one that was cancelled for its organisation since"() {
+    given:
+      def r = enabled([values([(10): "a", (20): "b"])])
+      runAt(r, 10)
+      r = api.pause(r.id, ling.id)
+      def stopped = stored(r)
+      stopped.status = ScheduledRolloutStatus.STEPPING_BACK
+      stopped.save()
+      def stepBack = new DbScheduledRolloutStepBack(rollout: stopped, who: ling, whenStarted: clock.at, claimedBy: "another server",
+        heartbeatAt: clock.at, statusBefore: ScheduledRolloutStatus.PAUSED)
+      stepBack.save()
+      ScheduledRolloutHooks.INSTANCE.organisationArchived(org.id)
+      later(300)
+    when:
+      maintenance.lookAfter([org.id])
+    then:
+      get(r).status == ScheduledRolloutStatus.CANCELLED
+      get(r).problems.isEmpty()
+      db.find(DbScheduledRolloutStepBack).where().idEq(stepBack.id).findOne().whenFinished != null
   }
 
   def "there is nothing to step back if every feature it covers is archived"() {

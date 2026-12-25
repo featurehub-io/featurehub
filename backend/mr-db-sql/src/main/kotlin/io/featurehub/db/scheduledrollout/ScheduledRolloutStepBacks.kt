@@ -67,7 +67,7 @@ class ScheduledRolloutStepBacks @Inject constructor(
   )
 
   fun positions(rollout: DbScheduledRollout): ScheduledRolloutPositions = ScheduledRolloutPositions().positions(
-    points(rollout).map { (at, ticks) ->
+    points(rollout).filter { (at, _) -> at != rollout.positionAt || leftToUndo(rollout, at) }.map { (at, ticks) ->
       ScheduledRolloutPosition().at(at.atOffset(ZoneOffset.UTC)).versions(
         QDbScheduledRolloutLog().tick.id.`in`(ticks).fvVersion.isNotNull.findList()
           .distinctBy { Pair(it.featureValueId, it.fvVersion) }.sortedBy { it.fvVersion }
@@ -75,17 +75,37 @@ class ScheduledRolloutStepBacks @Inject constructor(
     })
 
   /**
-   * The points before where it is now that it stopped at, newest first, with what ran at each. Those that were caught
-   * up on are left out, as no version was ever as they would have left it.
+   * The points that it stopped at, newest first and starting with where it is now, with what ran at each. Those that
+   * were caught up on are left out, as no version was ever as they would have left it.
    */
   private fun points(rollout: DbScheduledRollout): List<Pair<Instant, List<UUID>>> {
     val position = rollout.positionAt ?: return listOf()
     val ran = setOf(ScheduledRolloutResult.APPLIED.name, ScheduledRolloutResult.SUPERSEDED.name)
     val applied = QDbScheduledRolloutLog().tick.rollout.id.eq(rollout.id).tick.undoneAt.isNull
       .result.`in`(ScheduledRolloutResult.APPLIED, ScheduledRolloutResult.NO_CHANGE).findList().map { it.tick!!.id }.toSet()
-    return QDbScheduledRolloutTick().rollout.id.eq(rollout.id).undoneAt.isNull.doneAt.isNotNull.pointAt.lt(position).findList()
+    return QDbScheduledRolloutTick().rollout.id.eq(rollout.id).undoneAt.isNull.doneAt.isNotNull.pointAt.le(position).findList()
       .filter { it.outcome in ran && it.id in applied }.groupBy({ it.pointAt }, { it.id }).toList().sortedByDescending { it.first }
   }
+
+  /**
+   * Whether anything it changed after [toAt] is still to be undone, though it has been stepped back to there. That is so
+   * of a feature that was archived then, and has been restored since.
+   */
+  private fun leftToUndo(rollout: DbScheduledRollout, toAt: Instant?): Boolean {
+    val covered = ScheduledRolloutParts(rollout).featureValues.map { it.featureValue }.filter { it.feature.whenArchived == null }.map { it.id }
+    if (covered.isEmpty()) return false
+    return QDbScheduledRolloutChange().rollout.id.eq(rollout.id).featureValue.id.`in`(covered).undoneAt.isNull
+      .tick.fetch().findList().any {
+        // the lock is only as it was before once it is back at the start
+        if (it.phase == "STEP") ScheduledRolloutParts.isAfter(it.tick!!.pointAt, toAt) else toAt == null
+      }
+  }
+
+  /** One that didn't finish can be done again, even if there turns out to be nothing left but to say that it has. */
+  private fun didNotFinish(rollout: DbScheduledRollout, toAt: Instant?): Boolean =
+    rollout.status == ScheduledRolloutStatus.STEP_BACK_INCOMPLETE &&
+      QDbScheduledRolloutStepBack().rollout.id.eq(rollout.id).orderBy().whenStarted.desc().setMaxRows(1).findOne()
+        ?.let { it.toAt == toAt } ?: false
 
   // ---- what it would do
 
@@ -125,7 +145,9 @@ class ScheduledRolloutStepBacks @Inject constructor(
       status != ScheduledRolloutStatus.PAUSED && status != ScheduledRolloutStatus.COMPLETED &&
         status != ScheduledRolloutStatus.CANCELLED && status != ScheduledRolloutStatus.STEP_BACK_INCOMPLETE ->
         reason(ScheduledRolloutRefusalCode.STATUS, "It is ${status.name.lowercase().replace('_', ' ')}")
-      rollout.positionAt == null -> reason(ScheduledRolloutRefusalCode.NOTHING_TO_DO, "It hasn't changed anything")
+      toAt == rollout.positionAt && !leftToUndo(rollout, toAt) && !didNotFinish(rollout, toAt) ->
+        reason(ScheduledRolloutRefusalCode.NOTHING_TO_DO,
+          if (toAt == null) "There is nothing it changed left to undo" else "It is already there, with nothing left to undo")
       toAt != null && points(rollout).none { it.first == toAt } ->
         reason(ScheduledRolloutRefusalCode.INVALID, "$toAt isn't an earlier point that it can be stepped back to")
       // whoever is running it could make one more change after this had undone the others
@@ -389,10 +411,14 @@ class ScheduledRolloutStepBacks @Inject constructor(
     log.info("scheduled rollout {}: stepped back from {} to {} by {}", rollout.id, stepBack.fromAt, run.toAt, run.by.id)
   }
 
-  private fun incomplete(rollout: DbScheduledRollout, stepBack: DbScheduledRolloutStepBack, detail: String, now: Instant) {
+  private fun end(stepBack: DbScheduledRolloutStepBack, now: Instant) {
     stepBack.whenFinished = now
     stepBack.outcome = "INCOMPLETE"
     stepBack.save()
+  }
+
+  private fun incomplete(rollout: DbScheduledRollout, stepBack: DbScheduledRolloutStepBack, detail: String, now: Instant) {
+    end(stepBack, now)
     rollout.status = ScheduledRolloutStatus.STEP_BACK_INCOMPLETE
     rollout.runRevision += 1
     ScheduledRollouts.raise(rollout, ScheduledRolloutProblemCode.STEP_BACK_INCOMPLETE, now, detail = detail)
@@ -408,7 +434,12 @@ class ScheduledRolloutStepBacks @Inject constructor(
     val rollout = ScheduledRollouts.lock(rolloutId) ?: return@inTransaction
     val stepBack = QDbScheduledRolloutStepBack().id.eq(stepBackId).whenFinished.isNull.heartbeatAt.lt(notHeardFromSince)
       .forUpdate().findOne() ?: return@inTransaction
-    incomplete(rollout, stepBack, "The server doing it stopped", clock.now())
+    if (rollout.status == ScheduledRolloutStatus.STEPPING_BACK && rollout.archivedAt == null) {
+      incomplete(rollout, stepBack, "The server doing it stopped", clock.now())
+    } else {
+      // something else ended the scheduled rollout while it was being done, such as its environment being archived
+      end(stepBack, clock.now())
+    }
   }
 
   private fun write(
