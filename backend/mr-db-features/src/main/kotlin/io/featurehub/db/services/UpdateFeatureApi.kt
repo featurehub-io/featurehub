@@ -91,8 +91,9 @@ interface UpdateFeatureApi {
    *
    * [groupValues] also sets what this feature serves in feature groups of the same environment. That is saved with the
    * rest as one version and sent in the one webhook, rather than each having its own as a change to the group does.
-   * The groups themselves, and the other features in them, don't change, so they get no new version. The caller must
-   * check the person may change the groups, but a locked value's group values can't be changed, as with the rest of it.
+   * The other features in the groups don't change. The groups get a new version, so someone who loaded one before this
+   * can't save it and put the old value back. A caller that locks the groups does so before the feature value. The caller
+   * must check the person may change the groups, but a locked value's group values can't be changed, as with the rest of it.
    * [featureValue]'s version says what the group values were changed from too. They aren't merged with a later change as
    * the rest is: one that differs from what is there now can only be set from the latest version.
    *
@@ -213,8 +214,9 @@ class UpdateFeatureApiImpl@Inject constructor(
 
 
   /**
-   * Sets what the feature serves in each group, without giving anything a version: the caller saves the feature value
-   * next, whose history then has the group strategies as they are after this.
+   * Sets what the feature serves in each group, and gives the group a new version, which is all that stops a save of the
+   * group as it was before. The caller saves the feature value next, whose history then has the group strategies as they
+   * are after this.
    *
    * @return what changed in the strategies the feature gets from its groups, for the message about it, or null if no
    * value was changed. A group with no strategy serves nothing yet, so a change to its value alone has nothing to tell.
@@ -233,6 +235,7 @@ class UpdateFeatureApiImpl@Inject constructor(
         .key.feature.eq(feature.id)
         .group.environment.id.eq(environmentId)
         .group.whenArchived.isNull
+        .group.fetch()
         .findOne()
       requireNotNull(member) { "feature ${feature.key} is not in feature group ${update.featureGroupId}" }
       Pair(member, update.value?.toString() ?: if (feature.valueType == FeatureValueType.BOOLEAN) "false" else null)
@@ -255,6 +258,8 @@ class UpdateFeatureApiImpl@Inject constructor(
     changing.forEach { (member, value) ->
       member.value = value
       member.update()
+      member.group.markAsDirty()
+      member.group.save()
     }
     val after = featureGroupApi.collectStrategiesFromGroupsForEnvironmentFeature(environmentId, feature.id)
 
