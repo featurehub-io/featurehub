@@ -17,6 +17,9 @@ object SamlPages {
   /** the form field a Continue carries its token in */
   const val CONFIRM_FIELD = "fh_confirm"
 
+  /** the query parameter a response posted again from [repost] arrives with, so it is only posted again once */
+  const val REPOSTED_PARAMETER = "fh_reposted"
+
   private const val SUBMIT_SCRIPT = "document.forms[0].submit();"
   private val submitScriptHash = "sha256-" + Base64.getEncoder().encodeToString(
     MessageDigest.getInstance("SHA-256").digest(SUBMIT_SCRIPT.toByteArray(StandardCharsets.UTF_8)))
@@ -35,7 +38,9 @@ object SamlPages {
         (if (script) "script-src '$submitScriptHash'; " else "") + "frame-ancestors 'none'; base-uri 'none'")
       .header("X-Frame-Options", "DENY")
       .header("Cache-Control", "no-store")
-      .header("Referrer-Policy", "no-referrer")
+      // not no-referrer: a browser would then send these pages' own posts with Origin: null, and one that doesn't send
+      // Sec-Fetch-Site couldn't be told apart from another site's (SamlBrowserBinding.postedFromHere)
+      .header("Referrer-Policy", "same-origin")
       .cookie(*cookies)
       .build()
 
@@ -46,7 +51,7 @@ object SamlPages {
   fun repost(assertionConsumerUrl: String, samlResponse: String): Response = page("""
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Signing in</title><style>$STYLE</style></head>
-<body><form method="post" action="${escape(assertionConsumerUrl)}">
+<body><form method="post" action="${escape(assertionConsumerUrl)}?$REPOSTED_PARAMETER=1">
 <input type="hidden" name="$RESPONSE_FIELD" value="${escape(samlResponse)}">
 <noscript><p>Your identity provider has signed you in.</p><button type="submit">Carry on</button></noscript>
 </form><script>$SUBMIT_SCRIPT</script></body></html>
