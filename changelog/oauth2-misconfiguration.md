@@ -1,5 +1,5 @@
 ---
-type: breaking
+type: improvement
 ---
 FeatureHub now checks its OAuth2 settings when it starts. If `oauth2.providers` names a provider FeatureHub doesn't
 have, a listed provider is missing a setting it needs, or `oauth2.redirectUrl`, `oauth2.adminUiUrlSuccess`,
