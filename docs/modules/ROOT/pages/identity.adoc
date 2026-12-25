@@ -295,6 +295,9 @@ Related to these is a further mandatory config:
 - `saml.google.sp.base-url` - To be able to figure out what the URL is for FeatureHub's own metadata, you need to tell the SAML config where you
 have mounted FeatureHub's SAML links. E.g. if you have mounted at a root location like `https://featurehub.somesite.com` or
 at an offset within your organisation's website because you have a partitioned site, like `https://somesite.com/engineering/tools/featurehub`.
+Don't end it with a `/`: the ACS URL and SP entity ID made from it would have a doubled slash (`//saml/`), which only
+works behind a proxy that makes it one, and FeatureHub logs a warning. If you take the `/` off a setup that is in use,
+change both URLs at your identity provider at the same time.
 
 === Configuring the Private Key and X.509 Certificate
 
@@ -365,13 +368,13 @@ refused; signing in again works.
 ==== When SAML is misconfigured, or signing in fails
 
 FeatureHub checks each SAML provider in `saml.idp-providers` when it starts. If a setting it needs is missing or
-blank, if `saml.<provider>.sp.base-url`, `saml.adminUiUrlSuccess` or `saml.adminUiUrlFailure` isn't a full `http://` or
-`https://` URL, if the certificate or private key can't be read, or if the provider's metadata can't be read, isn't at
+blank, if `saml.<provider>.sp.base-url` isn't a full `http://` or `https://` URL, if `saml.adminUiUrlSuccess` or
+`saml.adminUiUrlFailure` is neither one of those nor a path starting with `/`, if the certificate or private key can't be read, or if the provider's metadata can't be read, isn't at
 its URL or has no single sign-on URL, it logs an error naming the setting (for every provider that has one) and doesn't
 start. A certificate or private key may keep the line breaks it has in its PEM file, without its `BEGIN` and `END` lines.
 
 If FeatureHub fetches the metadata from `saml.<provider>.idp.entity-id` and the provider can't be reached, or answers
-with a server error, FeatureHub starts anyway and logs an error, so people can still sign in another way. It tries again
+with a server error (or HTTP 408 or 429), FeatureHub starts anyway and logs an error, so people can still sign in another way. It tries again
 every 30 seconds. Until it has the metadata, the provider isn't shown on the sign-in page, and signing in with it fails
 with the reason `unreachable`. To avoid depending on the provider when FeatureHub starts, give it the metadata with
 `idp.metadata-file` or `idp.metadata-text`.

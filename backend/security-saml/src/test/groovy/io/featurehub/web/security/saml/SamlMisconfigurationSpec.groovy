@@ -78,14 +78,16 @@ class SamlMisconfigurationSpec extends Specification {
       problemWith(settings) == null
   }
 
-  def "a base url ending in a slash still gives one assertion consumer URL"() {
+  def "a base url ending in a slash keeps the URLs its identity provider was set up with"() {
     given:
       def settings = complete()
       settings["saml.isaan.sp.base-url"] = "https://ormkorn.example.com/featurehub/"
       ThreadLocalConfigurationSource.createContext(settings)
-    expect:
-      new EnvironmentalSamlServiceProviderConfig("isaan", client).saml2Settings().spAssertionConsumerServiceUrl
-        .toExternalForm() == "https://ormkorn.example.com/featurehub/saml/isaan/sso"
+    when:
+      def saml = new EnvironmentalSamlServiceProviderConfig("isaan", client).saml2Settings()
+    then:
+      saml.spAssertionConsumerServiceUrl.toExternalForm() == "https://ormkorn.example.com/featurehub//saml/isaan/sso"
+      saml.spEntityId == "https://ormkorn.example.com/featurehub//saml/isaan/metadata"
   }
 
   def "a certificate or key that isn't one is named, with what to give instead"() {
@@ -157,6 +159,9 @@ class SamlMisconfigurationSpec extends Specification {
     where:
       status | expected                                             | tryAgain
       404    | "answered HTTP 404"                                  | false
+      403    | "answered HTTP 403"                                  | false
+      408    | "answered HTTP 408"                                  | true
+      429    | "answered HTTP 429"                                  | true
       503    | "answered HTTP 503"                                  | true
       null   | "UnknownHostException: idp.kwong-pastry.example.com" | true
   }
@@ -203,7 +208,16 @@ class SamlMisconfigurationSpec extends Specification {
       sources.providers*.code == ["isaan", "uni"]
   }
 
-  def "the pages a sign-in ends on must be full URLs"() {
+  def "the pages a sign-in ends on may be paths on this server"() {
+    given:
+      def config = ["saml.adminUiUrlSuccess": "/", "saml.adminUiUrlFailure": "/oauth2-failure"]
+    when:
+      SamlMisconfigured.checkFailurePages({ String k -> config[k] } as Function1<String, String>)
+    then:
+      noExceptionThrown()
+  }
+
+  def "the pages a sign-in ends on must be URLs"() {
     given:
       def config = ["saml.adminUiUrlSuccess": "https://ormkorn.example.com/", "saml.adminUiUrlFailure": failure]
     when:
@@ -214,6 +228,6 @@ class SamlMisconfigurationSpec extends Specification {
     where:
       failure            | expected
       null               | "saml.adminUiUrlFailure must be set"
-      "/oauth2-failure"  | "saml.adminUiUrlFailure is `/oauth2-failure`"
+      "omu/failure"      | "saml.adminUiUrlFailure is `omu/failure`"
   }
 }
