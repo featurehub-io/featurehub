@@ -2002,7 +2002,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get strategyAttrValUnsafeRegex =>
-      'This regular expression isn\'t valid in the (Java) dialect FeatureHub checks it with, or could take too long to check, which would slow down every application using the feature (for example a repeated group like (a+)+, or alternatives like (a|aa)+). Simplify it, and keep it under 1000 characters.';
+      'This regular expression isn\'t valid JavaScript, which is how FeatureHub reads it (so no (?i) or a++), or could take too long to check, which would slow down every application using the feature (for example a repeated group like (a+)+, or alternatives like (a|aa)+). Simplify it, and keep it under 1000 characters.';
 
   @override
   String get strategySavedInvalid =>

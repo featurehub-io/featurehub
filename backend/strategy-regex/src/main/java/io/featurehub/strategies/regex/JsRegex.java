@@ -1,4 +1,4 @@
-package io.featurehub.strategies.matchers;
+package io.featurehub.strategies.regex;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -6,6 +6,9 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 /**
  * rollout-strategies.yaml matchers.regex: a strategy's pattern is JavaScript's, with no flags, and this writes it for
@@ -28,7 +31,7 @@ import java.util.Map;
  * <li>What only the newest JavaScript engines accept never matches: (?i:a), and two groups of the same name.</li>
  * </ul>
  */
-final class JsRegex {
+public final class JsRegex {
   private JsRegex() {}
 
   // JavaScript's white space and line terminators, written for use inside a Java class
@@ -39,11 +42,30 @@ final class JsRegex {
     "(?:(?<=[" + WORD + "])(?![" + WORD + "])|(?<![" + WORD + "])(?=[" + WORD + "]))";
   private static final String NOT_BOUNDARY =
     "(?:(?<=[" + WORD + "])(?=[" + WORD + "])|(?<![" + WORD + "])(?![" + WORD + "]))";
+  // an escape in a group's name: a surrogate pair, one character, or a code point in braces
+  private static final Pattern NAME_ESCAPE = Pattern.compile(
+    "\\\\u([dD][89abAB][0-9a-fA-F]{2})\\\\u([dD][c-fC-F][0-9a-fA-F]{2})|" +
+      "\\\\u([0-9a-fA-F]{4})|\\\\u\\{0*([0-9a-fA-F]{1,6})\\}");
   private static final String ANY_BUT_LINE_END = "[^\\n\\r\\u2028\\u2029]";
 
   private static final class Invalid extends RuntimeException {
     Invalid() {
       super(null, null, false, false);
+    }
+  }
+
+  /**
+   * The admin app's save check uses this as well as Edge, so that it checks the pattern Edge will run.
+   *
+   * @return the pattern compiled, or null if JavaScript rejects it or Java can't run it: it then never matches
+   */
+  public static Pattern compile(String pattern) {
+    final String java = toJava(pattern);
+
+    try {
+      return java == null ? null : Pattern.compile(java);
+    } catch (PatternSyntaxException e) {
+      return null;
     }
   }
 
@@ -121,8 +143,7 @@ final class JsRegex {
 
             final int close = p.indexOf('>', k + 3);
 
-            if (close < 0 || !validName(p.substring(k + 3, close)) ||
-              names.put(p.substring(k + 3, close), count) != null) {
+            if (close < 0 || names.put(name(p.substring(k + 3, close)), count) != null) {
               throw new Invalid();
             }
           }
@@ -356,6 +377,40 @@ final class JsRegex {
       }
     }
 
+    // a group's name with its escapes read, so that \u0061 and a are the same one
+    private String name(String written) {
+      final Matcher escapes = NAME_ESCAPE.matcher(written);
+      final StringBuffer name = new StringBuffer();
+
+      while (escapes.find()) {
+        final String read;
+
+        if (escapes.group(1) != null) {
+          read = new String(new char[] {
+            (char) Integer.parseInt(escapes.group(1), 16), (char) Integer.parseInt(escapes.group(2), 16) });
+        } else {
+          final int c = Integer.parseInt(escapes.group(3) != null ? escapes.group(3) : escapes.group(4), 16);
+
+          // half a surrogate pair is not a character, even when another half is next to it
+          if (c > Character.MAX_CODE_POINT || (c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE)) {
+            throw new Invalid();
+          }
+
+          read = new String(Character.toChars(c));
+        }
+
+        escapes.appendReplacement(name, Matcher.quoteReplacement(read));
+      }
+
+      escapes.appendTail(name);
+
+      if (!validName(name.toString())) { // any other backslash is refused here
+        throw new Invalid();
+      }
+
+      return name.toString();
+    }
+
     private boolean validName(String name) {
       if (name.isEmpty()) {
         return false;
@@ -399,7 +454,7 @@ final class JsRegex {
           if (named) {
             final int close = p.indexOf('>', i);
 
-            final Integer number = !p.startsWith("<", i) || close < 0 ? null : names.get(p.substring(i + 1, close));
+            final Integer number = !p.startsWith("<", i) || close < 0 ? null : names.get(name(p.substring(i + 1, close)));
 
             if (number == null) {
               throw new Invalid();

@@ -2,6 +2,9 @@ package io.featurehub.strategies.matchers
 
 import spock.lang.Specification
 
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+
 /**
  * JavaScript's patterns beyond the spec's regex_vectors (SpecVectorsSpec). Unless a comment says otherwise, every result
  * here is what new RegExp(pattern).test(supplied) gives in Node, with an invalid pattern as false.
@@ -37,6 +40,17 @@ class JsRegexSpec extends Specification {
       '^(?<$f>orm)\\k<$f>$'          | 'ormorm'    || true
       '^(?<ชื่อ>หลิง)\\k<ชื่อ>$'         | 'หลิงหลิง'    || true
       '^(?<a>o)?\\k<a>rm$'           | 'rm'        || true
+      '^(?<\\u0061>x)\\k<a>$'         | 'xx'        || true
+      '^(?<a>x)\\k<\\u0061>$'         | 'xx'        || true
+      '^(?<\\u{61}b>x)\\k<a\\u{062}>$' | 'xx'       || true
+      '^(?<\\ud835\\udc9c>x)\\k<\\u{1d49c}>$' | 'xx' || true
+      '(?<\\u0031a>x)'                | 'x'         || false
+      '(?<\\u{110000}>x)'             | 'x'         || false
+      '(?<\\ud835>x)'                 | 'x'         || false
+      '(?<\\u{d835}\\u{dc9c}>x)'      | 'x'         || false
+      '(?<\\u61>x)'                   | 'x'         || false
+      '(?<\\x61>x)'                   | 'x'         || false
+      '(?<a>x)(?<\\u0061>y)'          | 'xy'        || false
       '(?<1a>orm)'                   | 'orm'       || false
       '(?<>orm)'                     | 'orm'       || false
       '(?<a>orm)\\k<b>'              | 'ormorm'    || false
@@ -102,6 +116,29 @@ class JsRegexSpec extends Specification {
   def "a value too long for Java's engine does not match, and raises no error"() {
     expect:
       !StringConditionals.found('^(l|i|n|g)*!$', 'ling' * 100_000)
+  }
+
+  // Node would take hours over these, so this is Edge's own answer
+  def "a match that takes too long is given up, and does not match: #pattern"() {
+    expect: "an answer in time: a match can't be interrupted, so it runs in a thread that can be left behind"
+      !CompletableFuture.supplyAsync { StringConditionals.found(pattern, supplied) }.get(10, TimeUnit.SECONDS)
+    where:
+      pattern            | supplied
+      'Q(a+)+\\1E'       | 'Q' + 'a' * 60
+      '\\Q(a+)+\\1\\E'   | 'Q' + 'a' * 60
+      '^(l|i|li)*\\1!$'  | 'li' * 40
+  }
+
+  def "an ordinary pattern on a long value is not given up: #pattern"() {
+    expect:
+      StringConditionals.found(pattern, supplied) == result
+    where:
+      pattern            | supplied                       || result
+      '\\Q(a+)+\\E'      | 'Q' + 'a' * 2_000 + 'E'        || true
+      'orm$'             | 'ling ' * 200_000 + 'orm'      || true
+      'l.*orm$'          | 'ling ' * 400 + 'orm'          || true
+      '^.*kwong.*orm$'   | 'kwong ' * 500 + 'orm'         || true
+      '\\s+orm$'         | ' ' * 2_000 + 'ling orm'       || true
   }
 
   def "a pattern is compiled once and reused, one that never matches included"() {
