@@ -422,6 +422,35 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
       groupValue(group.id, feature.id) == "tofu"
   }
 
+  def "a group being saved as its value is changed is a conflict too: #saving"() {
+    given: "it is changed once the save has checked the version it was sent"
+      def group = createGroup("kwong", feature, "tofu")
+      def update = new FeatureGroupUpdate().id(group.id).version(groupVersion(group.id)).description(description)
+        .features([new FeatureGroupUpdateFeature().id(feature.id).value(value)])
+      def changed = false
+      def strategies = Mock(CacheSourceFeatureGroupApi) {
+        collectStrategiesFromGroupsForEnvironmentFeatures(_, _) >> {
+          if (!changed) {
+            changed = true
+            Thread.start { changeGroupValue(group.id, "char-siu") }.join()
+          }
+          return [:]
+        }
+      }
+      def racing = new FeatureGroupSqlApi(convertUtils, Mock(CacheSource),
+        new InternalFeatureSqlApi(convertUtils, Mock(CacheSource), Mock(FeatureMessagingPublisher)), archiveStrategy,
+        strategies, Mock(FeatureMessagingPublisher))
+    when:
+      racing.updateGroup(app1.id, superPerson, update)
+    then:
+      thrown(FeatureGroupApi.OptimisticLockingException)
+      groupValue(group.id, feature.id) == "char-siu"
+    where:
+      saving              | description | value
+      "its description"   | "isaan"     | "tofu"
+      "a feature's value" | null        | "uni"
+  }
+
   def "the webhook has the version that was saved, even if the caller's transaction is batching"() {
     given:
       def before = stored(env1.id, feature.id).version
