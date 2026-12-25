@@ -9,6 +9,10 @@ import jakarta.ws.rs.core.Feature
 import jakarta.ws.rs.core.FeatureContext
 import org.glassfish.jersey.internal.inject.AbstractBinder
 
+/**
+ * What scheduled rollouts need, for whatever changes or reads them. It runs none of their points: see
+ * [ScheduledRolloutPollerFeature].
+ */
 class ScheduledRolloutFeature : Feature {
   override fun configure(context: FeatureContext): Boolean {
     context.register(object : AbstractBinder() {
@@ -28,6 +32,13 @@ class ScheduledRolloutFeature : Feature {
           .`in`(Singleton::class.java)
       }
     })
+    return true
+  }
+}
+
+/** Runs the points of scheduled rollouts. A server needs one, however many applications it has that register the database's. */
+class ScheduledRolloutPollerFeature : Feature {
+  override fun configure(context: FeatureContext): Boolean {
     LifecycleListeners.wrap(ScheduledRolloutPoller::class.java, context)
     return true
   }

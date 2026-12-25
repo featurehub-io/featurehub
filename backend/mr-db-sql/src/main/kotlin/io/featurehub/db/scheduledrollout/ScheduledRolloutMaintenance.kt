@@ -42,8 +42,10 @@ class ScheduledRolloutMaintenance @Inject constructor(
         }
 
         // anything whose own transaction committed, but whose server stopped before the rest was done. One just changed is
-        // still being seen to
-        of(organisationId).relockBy.isNotNull.findIds<UUID>().forEach { relocker.relock(it) }
+        // still being seen to. Locking a value again publishes it, which an organisation that isn't active has to wait for
+        if (organisations.isOrganisationActive(organisationId)) {
+          of(organisationId).relockBy.isNotNull.findIds<UUID>().forEach { relocker.relock(it) }
+        }
         of(organisationId).noticesDue.isNotNull.findIds<UUID>().forEach { notices.update(it, clock.now()) }
       }
     }

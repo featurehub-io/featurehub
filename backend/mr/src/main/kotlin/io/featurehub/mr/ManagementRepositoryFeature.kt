@@ -1,6 +1,7 @@
 package io.featurehub.mr
 
 import io.featurehub.app.db.utils.CommonDbFeature
+import io.featurehub.db.scheduledrollout.ScheduledRolloutPollerFeature
 import io.featurehub.db.services.PersonalAccessTokenFeature
 import io.featurehub.mr.api.ScimServiceDelegate
 import io.featurehub.mr.api.ScimServiceDelegator
@@ -106,6 +107,7 @@ class ManagementRepositoryFeature : Feature {
     context.register(CommonDbFeature::class.java)
     context.register(ApiToSqlApiBinder::class.java)
     context.register(PersonalAccessTokenFeature::class.java)
+    context.register(ScheduledRolloutPollerFeature::class.java)
     context.register(ComplexUpdateMigrations())
     context.register(EventingFeature::class.java)
     context.register(ManagementRepositoryWebhookFeature::class.java)
