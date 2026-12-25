@@ -1,0 +1,92 @@
+import { expect, Page, test } from '@playwright/test';
+import { MrApi, Seeded, uniqueSuffix } from './support/mr';
+import { idle, openFeatures, selectPortfolio, signIn, typeInto } from './support/admin';
+
+/**
+ * The features table with more features than fit on a page and more environments than fit on the screen: its pages,
+ * sorting, the search with its chip, the strategies of a value, and scrolling across.
+ */
+
+let mr: MrApi;
+let seeded: Seeded;
+const suffix = uniqueSuffix();
+const keys = [...'abcdefg'].map((letter) => `${letter}_laksa_${suffix}`);
+const more = ['dev', 'test', 'staging', 'uat', 'demo', 'canary', 'nightly'];
+
+test.beforeAll(async ({ baseURL }) => {
+  mr = await MrApi.connect(baseURL!);
+  seeded = await mr.seedApplicationWithServiceAccount();
+  for (const name of more) {
+    await mr.createEnvironment(seeded.application.id, name);
+  }
+  for (const key of keys) {
+    await mr.createFeature(seeded.application.id, key);
+  }
+  await mr.setFeatureValue(seeded.environment.id, keys[0], {
+    locked: false, rolloutStrategies: [{ id: 'orm1', name: 'Omu regulars', percentage: 200000, value: true, attributes: [] }],
+  });
+});
+
+test.afterAll(async () => {
+  await mr?.dispose();
+});
+
+function cell(page: Page, key: string, environment = seeded.environment.name) {
+  return page.getByTestId(`feature-value-${key}-${environment}`);
+}
+
+async function expectShown(page: Page, shown: string[]) {
+  await idle(page);
+  for (const key of keys) {
+    await expect(cell(page, key), key).toHaveCount(shown.includes(key) ? 1 : 0);
+  }
+}
+
+test('its pages, sorting and search show the right features', async ({ page }) => {
+  await signIn(page);
+  await selectPortfolio(page, seeded.portfolio.name);
+  await openFeatures(page, seeded.application.name);
+  await expectShown(page, keys.slice(0, 5));
+  await expect(page.getByText('Showing 1–5 of 7 features')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Next page' }).click();
+  await expectShown(page, keys.slice(5));
+  await expect(page.getByText('Showing 6–7 of 7 features')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Sort Z to A' }).click();
+  await expectShown(page, keys.slice(2));
+
+  await typeInto(page, page.getByRole('textbox', { name: 'Search features' }), keys[0]);
+  await expect(page.getByText('Showing 1–1 of 1 feature')).toBeVisible();
+  await expectShown(page, [keys[0]]);
+
+  // the sorting stays when the search is taken away
+  await page.getByRole('button', { name: `Remove Search: ${keys[0]}` }).click();
+  await expect(page.getByText('Showing 1–5 of 7 features')).toBeVisible();
+  await expectShown(page, keys.slice(2));
+});
+
+test('a value\'s strategies are listed when asked, and other environments are a scroll away', async ({ page }) => {
+  await signIn(page);
+  await selectPortfolio(page, seeded.portfolio.name);
+  await openFeatures(page, seeded.application.name);
+
+  await expect(page.getByText('Omu regulars')).toHaveCount(0);
+  await page.getByRole('button', { name: '1 strategy' }).click();
+  await expect(page.getByText('Omu regulars')).toBeVisible();
+
+  const name = page.getByRole('group', { name: new RegExp(`^${keys[0]} `) });
+  const nameBox = await name.boundingBox();
+  const first = (await cell(page, keys[0]).boundingBox())!;
+  await page.mouse.move(first.x + 10, first.y + 10);
+  await page.mouse.wheel(5000, 0);
+  await expect(cell(page, keys[0], 'nightly')).toBeVisible();
+  // the feature is still beside it
+  await expect.poll(() => name.boundingBox()).toEqual(nameBox);
+
+  await cell(page, keys[0], 'nightly').click();
+  await expect(page.getByTestId('feature-value-editor')).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('key')).toBe(keys[0]);
+  const nightly = (await mr.environments(seeded.application.id)).find((e) => e.name === 'nightly')!;
+  expect(new URL(page.url()).searchParams.get('envid')).toBe(nightly.id);
+});

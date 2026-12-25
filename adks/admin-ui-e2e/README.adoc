@@ -130,7 +130,7 @@ Put an `FHTestId` around a single control, not around a group of them. It merges
 
 == What is covered, and what is not
 
-Covered: feature values of every type (boolean, string, number, JSON), the page they are edited on (its link, unsaved changes, moving between environments), retiring, locking and unlocking (by the LOCK,
+Covered: feature values of every type (boolean, string, number, JSON), the page they are edited on (its link, unsaved changes, moving between environments), the features table (pages, sorting, search, strategies, scrolling across), webhook HTTP headers, retiring, locking and unlocking (by the LOCK,
 UNLOCK and CHANGE_VALUE roles), archiving and restoring features, environments (create, rename, delete, reorder),
 shared strategies (create, use, rename, delete), groups and group permissions, service accounts and their
 permissions, API Keys, feature groups, feature filters, Integrations, setup progress, sign-in failures and signing

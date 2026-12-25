@@ -60,7 +60,8 @@ async function connectAssistant(page: Page, baseURL: string, person: Person, cli
   // the assistant listens on the loopback address for the browser to come back with the code
   let returned: URL | undefined;
   const listener = createServer((req, res) => {
-    returned = new URL(req.url!, 'http://127.0.0.1');
+    // the browser asks for a favicon too, which has no code
+    if (req.url!.startsWith('/callback')) returned = new URL(req.url!, 'http://127.0.0.1');
     res.writeHead(200, { 'Content-Type': 'text/html' });
     res.end(`<h1>${clientName} is connected</h1><p>You can close this window.</p>`);
   });

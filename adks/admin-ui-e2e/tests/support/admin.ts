@@ -173,13 +173,16 @@ export async function openFeatureMenu(page: Page, name: string) {
  * button from 3.50. Escape alone doesn't always close it, as the menu may not have the keyboard focus.
  */
 export async function closeMenu(page: Page) {
-  await page.keyboard.press('Escape');
   const dismiss = page.getByRole('group', { name: 'Dismiss menu' })
     .or(page.getByRole('button', { name: 'Dismiss menu' }));
-  if (await dismiss.count() > 0) {
-    await page.mouse.click(700, 880);
-  }
-  await expect(page.getByRole('menuitem')).toHaveCount(0);
+  // an Escape pressed the moment the menu opens, before it has the focus, does nothing: press it again
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    if (await dismiss.count() > 0) {
+      await page.mouse.click(700, 880);
+    }
+    await expect(page.getByRole('menuitem')).toHaveCount(0, { timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
 }
 
 /**
