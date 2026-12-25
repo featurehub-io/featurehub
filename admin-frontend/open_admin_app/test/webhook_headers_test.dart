@@ -1,0 +1,149 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mrapi/api.dart';
+import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/api/identity_providers.dart';
+import 'package:open_admin_app/widgets/apps/webhook/webhook_configuration_widget.dart';
+import 'package:open_admin_app/widgets/apps/webhook/webhook_env_bloc.dart';
+
+class _Providers implements ServerCapabilities {
+  @override
+  bool get capabilityWebhookEncryption => true;
+  @override
+  bool get capabilityWebhookDecryption => false;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Client implements ManagementRepositoryClientBloc {
+  @override
+  final ServerCapabilities identityProviders = _Providers();
+  @override
+  void addSnackbar(Widget? content) {}
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Bloc implements WebhookEnvironmentBloc {
+  @override
+  final mrBloc = _Client();
+  Map<String, String>? saved;
+
+  @override
+  Future<void> updateEnvironment(Environment env) async =>
+      saved = Map.of(env.webhookEnvironmentInfo!);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+const _headers = 'webhook.features.headers.';
+
+void main() {
+  late _Bloc bloc;
+
+  /// opens the page with these headers, 'secret' ones being encrypted
+  Future<void> open(WidgetTester tester, Map<String, String> headers,
+      {String encrypt = ''}) async {
+    bloc = _Bloc();
+    final environment = Environment(
+        id: 'e1',
+        name: 'Kwong Pastry',
+        version: 1,
+        applicationId: 'a1',
+        webhookEnvironmentInfo: {
+          'webhook.features.enabled': 'true',
+          'webhook.features.endpoint': 'https://ling.example',
+          'webhook.features.encrypt': encrypt,
+          for (final h in headers.entries) '$_headers${h.key}': h.value,
+        });
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: SingleChildScrollView(
+                child: WebhookConfiguration(
+                    environment,
+                    WebhookTypeDetail(
+                        messageType: 'm',
+                        description: 'd',
+                        envPrefix: 'webhook.features'),
+                    bloc)))));
+  }
+
+  /// the headers sent when it is saved, by their names
+  Future<Map<String, String>> save(WidgetTester tester) async {
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    return {
+      for (final e in bloc.saved!.entries)
+        if (e.key.startsWith(_headers))
+          e.key.substring(_headers.length): e.value
+    };
+  }
+
+  Finder field(String shown) => find.widgetWithText(TextField, shown);
+
+  testWidgets('headers are shown, added, changed and saved', (tester) async {
+    await open(tester, {'X-Orm': 'laksa'});
+    await tester.enterText(field('laksa'), 'ramen');
+    await tester.tap(find.text('Add HTTP Header'));
+    await tester.tap(find.text('Add HTTP Header'));
+    await tester.pump();
+    await tester.enterText(field('X-NewHeader'), 'X-Juad');
+    await tester.pump();
+
+    expect(await save(tester),
+        {'X-Orm': 'ramen', 'X-Juad': 'value', 'X-NewHeader-2': 'value'});
+    expect(bloc.saved!['webhook.features.endpoint'], 'https://ling.example');
+  });
+
+  testWidgets('a renamed header no longer goes by its old name', (tester) async {
+    await open(tester, {'X-Orm': 'laksa'});
+    await tester.enterText(field('X-Orm'), 'X-Juad');
+    await tester.pump();
+    // the server adds what it is sent to what it has, less what is marked as deleted
+    expect(await save(tester), {'X-Juad': 'laksa', 'X-Orm.deleted': ''});
+  });
+
+  testWidgets('a header deleted and then added again is kept', (tester) async {
+    await open(tester, {'X-NewHeader': 'laksa', 'X-Orm': 'ramen'});
+    await tester.tap(find.byTooltip('Remove HTTP header').first);
+    await tester.pump();
+    expect(await save(tester), {'X-Orm': 'ramen', 'X-NewHeader.deleted': ''});
+
+    await tester.tap(find.text('Add HTTP Header'));
+    await tester.pump();
+    expect(await save(tester), {'X-Orm': 'ramen', 'X-NewHeader': 'value'});
+  });
+
+  testWidgets('a header is encrypted by its name, also when renamed', (tester) async {
+    await open(tester, {'X-Orm': 'laksa'});
+    await tester.tap(find.byWidgetPredicate(
+        (w) => w is Checkbox && w.semanticLabel == 'Encrypt X-Orm'));
+    await tester.pump();
+    await tester.enterText(field('X-Orm'), 'X-Juad');
+    await tester.pump();
+    await save(tester);
+    expect(bloc.saved!['webhook.features.encrypt'], 'webhook.features.headers.X-Juad');
+  });
+
+  testWidgets('an encrypted header can only be cleared or removed', (tester) async {
+    await open(tester, {'X-Orm': 'ENCRYPTED-TEXT'},
+        encrypt: 'webhook.features.headers.X-Orm');
+    expect(tester.widget<TextField>(field('X-Orm')).enabled, isFalse);
+    expect(tester.widget<TextField>(field('ENCRYPTED-TEXT')).enabled, isFalse);
+    expect(await save(tester), {'X-Orm': 'ENCRYPTED-TEXT'});
+    expect(bloc.saved!['webhook.features.encrypt'], 'webhook.features.headers.X-Orm');
+
+    await tester.tap(find.byTooltip('Clear HTTP header'));
+    await tester.pump();
+    await tester.enterText(field('value'), 'ramen');
+    await tester.pump();
+    expect(await save(tester), {'X-Orm': 'ramen'});
+    expect(bloc.saved!['webhook.features.encrypt'], '');
+  });
+
+  testWidgets('a value with a % in it is shown', (tester) async {
+    await open(tester, {'X-Orm': '50% off'});
+    expect(field('50% off'), findsOneWidget);
+    expect(await save(tester), {'X-Orm': '50% off'});
+  });
+}

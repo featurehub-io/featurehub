@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/widgets/apps/webhook/webhook_env_bloc.dart';
 import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
-import 'package:syncfusion_flutter_datagrid/datagrid.dart';
+import 'package:open_admin_app/widgets/common/fh_key_value_table.dart';
 
 mixin WebhookEncryption {
   List<String> _encryptFields = [];
@@ -40,192 +40,91 @@ class WebhookHeader {
 
 const _encryptedText = 'ENCRYPTED-TEXT';
 
-class _WebhookHeadersDataSource extends DataGridSource with WebhookEncryption {
-  final List<WebhookHeader> _headers = [];
-  final List<WebhookHeader> _deletedHeaders = [];
-  List<DataGridRow> _rows = [];
-  final bool encryptionEnabled;
+/// The HTTP headers a webhook is sent with, as they are edited.
+class _WebhookHeaders extends ChangeNotifier with WebhookEncryption {
+  final String prefix;
+  final List<WebhookHeader> headers = [];
 
-  _WebhookHeadersDataSource(this.encryptionEnabled);
+  // as they are stored
+  final Set<String> _originalKeys = {};
 
-  void fillFromConfig(Map<String, String?> headers, String prefix,
+  _WebhookHeaders(this.prefix, Map<String, String?> stored,
       List<String> encryptedFields) {
-    _headers.clear();
+    // the same list the webhook's URL is in
     _encryptFields = encryptedFields;
-    for (var item in headers.entries) {
-      _headers.add(WebhookHeader(
-          Uri.decodeComponent(item.key.replaceAll("$prefix.headers.", "")),
-          Uri.decodeComponent(item.value ?? "")));
+    for (final item in stored.entries) {
+      _originalKeys.add(item.key);
+      headers.add(WebhookHeader(
+          _decoded(item.key.substring(prefix.length)), _decoded(item.value ?? "")));
     }
-
-    _rows = _headers
-        .map((e) => DataGridRow(cells: [
-              DataGridCell(columnName: 'header', value: e.key),
-              DataGridCell(columnName: 'value', value: e.value),
-            ]))
-        .toList();
-    notifyListeners();
   }
 
-  @override
-  List<DataGridRow> get rows {
-    return _rows;
-  }
-
-  TextEditingController editingController = TextEditingController();
-
-  ///
-  dynamic newCellValue;
-
-  ///
-  @override
-  Widget? buildEditWidget(DataGridRow dataGridRow,
-      RowColumnIndex rowColumnIndex, GridColumn column, CellSubmit submitCell) {
-    // To set the value for TextField when cell is moved into edit mode.
-    final String displayText = dataGridRow
-            .getCells()
-            .firstWhere((DataGridCell dataGridCell) =>
-                dataGridCell.columnName == column.columnName)
-            .value
-            ?.toString() ??
-        '';
-
-    return Container(
-        padding: const EdgeInsets.all(8.0),
-        alignment: Alignment.centerRight,
-        child: TextField(
-          enabled: displayText != _encryptedText,
-          autofocus: true,
-          controller: editingController..text = displayText,
-          textAlign: TextAlign.left,
-          decoration: const InputDecoration(
-              contentPadding: EdgeInsets.all(8),
-              // border: InputBorder.none,
-              isDense: true),
-          keyboardType: TextInputType.text,
-          onChanged: (String value) {
-            newCellValue = value;
-          },
-          onSubmitted: (String value) {
-            submitCell();
-          },
-        ));
-  }
-
-  @override
-  Future<void> onCellSubmit(DataGridRow dataGridRow,
-      RowColumnIndex rowColumnIndex, GridColumn column) async {
-    final index = dataGridRow.getCells().indexWhere(
-        (DataGridCell dataGridCell) =>
-            dataGridCell.columnName == column.columnName);
-
-    if (index == -1) return;
-
-    final oldValue = index >= 0 ? dataGridRow.getCells()[index].value : null;
-
-    final int dataRowIndex = _rows.indexOf(dataGridRow);
-
-    if (newCellValue == null || oldValue == newCellValue) {
-      return;
+  // one with a % of its own isn't encoded
+  static String _decoded(String text) {
+    try {
+      return Uri.decodeComponent(text);
+    } catch (_) {
+      return text;
     }
-
-    rows[dataRowIndex].getCells()[index] = DataGridCell<String?>(
-        columnName: column.columnName, value: newCellValue.toString());
-
-    if (column.columnName == 'header') {
-      _headers[dataRowIndex].key = newCellValue.toString();
-    } else if (column.columnName == 'value') {
-      _headers[dataRowIndex].value = newCellValue.toString();
-    }
-
-    // To reset the new cell value after successfully updated to DataGridRow
-    //and underlying mode.
-    newCellValue = null;
   }
 
-  String encodeFromHeaders() => _headers
-      .map((e) =>
-          "${Uri.encodeComponent(e.key)}=${Uri.encodeComponent(e.value)}")
-      .join(",");
+  bool isEncrypted(WebhookHeader header) =>
+      isEncryptEnabled("headers.${header.key}");
 
-  // Concatenates header value in the headers map with the given prefix
-  Map<String, String> getHeadersMapWithPrefix(String prefix) {
-    return {for (var item in _headers) "$prefix${item.key}": item.value};
-  }
+  bool get hasSecrets => headers.any((h) => h.value == _encryptedText);
 
-  // Returns all the headers that have been deleted with the deleted suffix key
-  Map<String, String> getDeletedHeadersMapWithPrefix(String prefix) {
+  /// What to save: the server adds these to what it has, so those that are gone, renamed ones among them, are marked
+  /// as deleted.
+  Map<String, String> toSave() {
+    final kept = {
+      for (final header in headers)
+        if (header.key.isNotEmpty) "$prefix${header.key}": header.value
+    };
     return {
-      for (var item in _deletedHeaders) "$prefix${item.key}.deleted": item.value
+      ...kept,
+      for (final key in _originalKeys)
+        if (!kept.containsKey(key)) "$key.deleted": '',
     };
   }
 
-  @override
-  DataGridRowAdapter? buildRow(DataGridRow row) {
-    final rowIndex = _rows.indexOf(row);
-    return DataGridRowAdapter(cells: [
-      Container(
-        padding: const EdgeInsets.all(8.0),
-        alignment: Alignment.centerLeft,
-        child: Tooltip(
-            message: "Click to edit", child: Text(row.getCells()[0].value)),
-      ),
-      Container(
-        padding: const EdgeInsets.all(8.0),
-        alignment: Alignment.centerLeft,
-        child: Tooltip(
-            message: "Click to edit", child: Text(row.getCells()[1].value)),
-      ),
-      if (encryptionEnabled)
-        Container(
-            padding: const EdgeInsets.all(8.0),
-            alignment: Alignment.centerLeft,
-            child: (row.getCells()[1].value == _encryptedText)
-                ? Checkbox(
-                    value:
-                        isEncryptEnabled("headers.${_headers[rowIndex].key}"),
-                    onChanged: null)
-                : Checkbox(
-                    value:
-                        isEncryptEnabled("headers.${_headers[rowIndex].key}"),
-                    onChanged: (changedValue) {
-                      toggleEncrypt("headers.${_headers[rowIndex].key}");
-                      notifyListeners();
-                    }))
-    ]);
-  }
-
-  void addRow() {
-    var wh = WebhookHeader('X-NewHeader', 'value');
-    _headers.add(wh);
-    _rows.add(DataGridRow(cells: [
-      DataGridCell(columnName: 'header', value: wh.key),
-      DataGridCell(columnName: 'value', value: wh.value),
-    ]));
+  void rename(WebhookHeader header, String key) {
+    final encrypted = isEncrypted(header);
+    if (encrypted) removeEncrypt("headers.${header.key}");
+    header.key = key;
+    if (encrypted && !isEncrypted(header)) toggleEncrypt("headers.$key");
     notifyListeners();
   }
 
-  void deleteRow(int index) {
-    _rows.removeAt(index);
-    _deletedHeaders.add(_headers[index]);
-    _encryptFields
-        .removeWhere((element) => element == "headers.${_headers[index].key}");
-    _headers.removeAt(index);
+  void setValue(WebhookHeader header, String value) {
+    header.value = value;
     notifyListeners();
   }
 
-  // resets the value back to empty and returns the header key
-  void resetRow(int index) {
-    if (index < _headers.length) {
-      final wh = _headers[index];
-      wh.value = 'value';
-      _rows[index] = DataGridRow(cells: [
-        DataGridCell(columnName: 'header', value: wh.key),
-        DataGridCell(columnName: 'value', value: wh.value),
-      ]);
-      notifyListeners();
-      removeEncrypt("headers.${wh.key}");
+  void toggleEncrypted(WebhookHeader header) {
+    toggleEncrypt("headers.${header.key}");
+    notifyListeners();
+  }
+
+  void add() {
+    var name = 'X-NewHeader';
+    for (var i = 2; headers.any((h) => h.key == name); i++) {
+      name = 'X-NewHeader-$i';
     }
+    headers.add(WebhookHeader(name, 'value'));
+    notifyListeners();
+  }
+
+  void delete(WebhookHeader header) {
+    removeEncrypt("headers.${header.key}");
+    headers.remove(header);
+    notifyListeners();
+  }
+
+  /// forgets the value, which is the only way to change an encrypted one
+  void clear(WebhookHeader header) {
+    header.value = 'value';
+    removeEncrypt("headers.${header.key}");
+    notifyListeners();
   }
 }
 
@@ -248,8 +147,7 @@ class _WebhookConfigurationState extends State<WebhookConfiguration>
     with WebhookEncryption {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _url = TextEditingController();
-  late _WebhookHeadersDataSource _headers;
-  final DataGridController _dataGridController = DataGridController();
+  late _WebhookHeaders _headers;
   bool enabled = false;
 
   // List<String> encrypt = [];
@@ -272,8 +170,9 @@ class _WebhookConfigurationState extends State<WebhookConfiguration>
     _setup();
   }
 
+  String get _headerPrefix => '${widget.type.envPrefix}.headers.';
+
   void _setup() {
-    _headers = _WebhookHeadersDataSource(widget.encryptionEnabled);
     final envInfo = widget.environment.webhookEnvironmentInfo ?? {};
     enabled = envInfo['${widget.type.envPrefix}.enabled'] == 'true';
 
@@ -288,7 +187,7 @@ class _WebhookConfigurationState extends State<WebhookConfiguration>
     // Extract items with key starting with '${widget.type.envPrefix}.headers'
     final headers = Map.of(envInfo)
       ..removeWhere(
-          (key, v) => !key.startsWith('${widget.type.envPrefix}.headers'));
+          (key, v) => !key.startsWith(_headerPrefix) || key.endsWith('.deleted'));
 
     // Collect all webhook keys that are enabled to encryption. The list may have spaces after its commas
     // ("a, b"), so trim each key before taking the prefix off, or the key saved back won't match its field.
@@ -302,7 +201,7 @@ class _WebhookConfigurationState extends State<WebhookConfiguration>
             .toList() ??
         [];
 
-    _headers.fillFromConfig(headers, widget.type.envPrefix, _encryptFields);
+    _headers = _WebhookHeaders(_headerPrefix, headers, _encryptFields);
   }
 
   @override
@@ -353,10 +252,7 @@ class _WebhookConfigurationState extends State<WebhookConfiguration>
                       if (widget.encryptionEnabled &&
                           widget.decryptionEnabled &&
                           (_url.text == _encryptedText ||
-                              _headers._headers
-                                  .where((element) =>
-                                      element.value == _encryptedText)
-                                  .isNotEmpty))
+                              _headers.hasSecrets))
                         TextButton.icon(
                             icon: const Icon(Icons.lock_open),
                             label: const Text("Show encrypted values"),
@@ -393,71 +289,21 @@ class _WebhookConfigurationState extends State<WebhookConfiguration>
                       TextButton.icon(
                           icon: const Icon(Icons.add),
                           label: const Text("Add HTTP Header"),
-                          onPressed: () => _headers.addRow()),
-                      FHIconButton(
-                          tooltip: "Remove selected HTTP header",
-                          icon: const Icon(Icons.delete),
-                          onPressed: () => _deleteSelected()),
-                      FHIconButton(
-                          tooltip: "Clear selected HTTP header",
-                          icon: const Icon(Icons.reset_tv),
-                          onPressed: () => _resetSelected()),
+                          onPressed: _headers.add),
                     ],
                   ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: SfDataGrid(
-                            defaultColumnWidth: 240,
-                            source: _headers,
-                            allowColumnsResizing: true,
-                            allowPullToRefresh: false,
-                            showCheckboxColumn: false,
-                            checkboxColumnSettings:
-                                const DataGridCheckboxColumnSettings(
-                                    showCheckboxOnHeader: false),
-                            selectionMode: SelectionMode.single,
-                            navigationMode: GridNavigationMode.cell,
-                            controller: _dataGridController,
-                            gridLinesVisibility: GridLinesVisibility.both,
-                            headerGridLinesVisibility: GridLinesVisibility.both,
-                            allowEditing: true,
-                            editingGestureType: EditingGestureType.tap,
-                            columns: [
-                              GridColumn(
-                                  columnName: 'header',
-                                  allowEditing: true,
-                                  label: Container(
-                                      // padding: EdgeInsets.all(16.0),
-                                      alignment: Alignment.center,
-                                      child: const Text(
-                                        'HTTP Header',
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.bold),
-                                      ))),
-                              GridColumn(
-                                  columnName: 'value',
-                                  allowEditing: true,
-                                  label: Container(
-                                      padding: const EdgeInsets.all(8.0),
-                                      alignment: Alignment.center,
-                                      child: const Text('Value',
-                                          style: TextStyle(
-                                              fontWeight: FontWeight.bold)))),
-                              if (widget.encryptionEnabled)
-                                GridColumn(
-                                    columnName: 'encrypt',
-                                    allowEditing: true,
-                                    label: Container(
-                                        padding: const EdgeInsets.all(8.0),
-                                        alignment: Alignment.center,
-                                        child: const Text('Encrypt',
-                                            style: TextStyle(
-                                                fontWeight: FontWeight.bold))))
-                            ]),
-                      ),
-                    ],
-                  )
+                  ListenableBuilder(
+                    listenable: _headers,
+                    builder: (context, _) => FHKeyValueTable(
+                      nameHeader: 'HTTP Header',
+                      valueHeader: 'Value',
+                      trailingHeader:
+                          widget.encryptionEnabled ? 'Encrypt' : null,
+                      rows: [
+                        for (final header in _headers.headers) _headerRow(header)
+                      ],
+                    ),
+                  ),
                 ])),
           ],
         ),
@@ -496,16 +342,33 @@ class _WebhookConfigurationState extends State<WebhookConfiguration>
     ];
   }
 
-  void _deleteSelected() {
-    if (_dataGridController.selectedIndex != -1) {
-      _headers.deleteRow(_dataGridController.selectedIndex);
-    }
-  }
-
-  void _resetSelected() {
-    if (_dataGridController.selectedIndex != -1) {
-      _headers.resetRow(_dataGridController.selectedIndex);
-    }
+  FHKeyValueRow _headerRow(WebhookHeader header) {
+    // its value isn't known here, so it can't be given to another header, nor saved unencrypted
+    final secret = header.value == _encryptedText;
+    return FHKeyValueRow(
+      id: header,
+      name: header.key,
+      value: header.value,
+      onNameChanged: secret ? null : (key) => _headers.rename(header, key),
+      onValueChanged:
+          secret ? null : (value) => _headers.setValue(header, value),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (widget.encryptionEnabled)
+          Checkbox(
+              semanticLabel: 'Encrypt ${header.key}',
+              value: _headers.isEncrypted(header),
+              onChanged:
+                  secret ? null : (_) => _headers.toggleEncrypted(header)),
+        FHIconButton(
+            tooltip: "Clear HTTP header",
+            icon: const Icon(Icons.reset_tv),
+            onPressed: () => _headers.clear(header)),
+        FHIconButton(
+            tooltip: "Remove HTTP header",
+            icon: const Icon(Icons.delete),
+            onPressed: () => _headers.delete(header)),
+      ]),
+    );
   }
 
   void _revert() {
@@ -518,18 +381,11 @@ class _WebhookConfigurationState extends State<WebhookConfiguration>
     envInfo['${widget.type.envPrefix}.enabled'] = enabled.toString();
     envInfo['${widget.type.envPrefix}.endpoint'] = _url.text;
 
-    final headers =
-        _headers.getHeadersMapWithPrefix("${widget.type.envPrefix}.headers.");
-    final deletedHeaders = _headers
-        .getDeletedHeadersMapWithPrefix("${widget.type.envPrefix}.headers.");
-
     // remove all the existing header entries for this prefix from the webhookEnvInfo
     envInfo.removeWhere(
         (key, v) => key.startsWith('${widget.type.envPrefix}.headers'));
 
-    // add all the header entries - this will have the updated headers
-    envInfo.addAll(headers);
-    envInfo.addAll(deletedHeaders);
+    envInfo.addAll(_headers.toSave());
 
     envInfo['${widget.type.envPrefix}.encrypt'] = _encryptFields
         .map((item) => '${widget.type.envPrefix}.$item')
