@@ -11,6 +11,13 @@ interface SamlServiceProviderConfig {
   val samlProviderName: String
 
   /**
+   * What a person is asked whether to sign in to, when a login reaches their browser without starting there: the
+   * provider's name, unless the server knows a better one.
+   */
+  val signInTo: String
+    get() = samlProviderName
+
+  /**
    * IDP Entity ID - where their metadata is
    */
   val idpEntityId: String
@@ -47,5 +54,19 @@ interface SamlServiceProviderConfig {
 
   fun saml2Settings(): Saml2Settings {
     return FeatureHubSaml2Settings(this)
+  }
+
+  companion object {
+    /**
+     * Our own /saml/{id}/auth, next to the provider's assertion consumer (/saml/{id}/sso), which starts a login: what
+     * a login button hands out, rather than the provider's own URL, so a request is recorded only when a browser
+     * actually starts one.
+     */
+    @JvmStatic
+    fun authUrl(config: SamlServiceProviderConfig): String? {
+      val acs = config.saml2Settings().spAssertionConsumerServiceUrl.toExternalForm()
+      if (!acs.endsWith("/sso")) return null
+      return acs.removeSuffix("sso") + "auth"
+    }
   }
 }
