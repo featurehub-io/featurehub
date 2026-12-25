@@ -1,6 +1,7 @@
 package io.featurehub.web.security.oauth.providers
 
 import io.featurehub.web.security.oauth.AuthClientResult
+import io.featurehub.web.security.oauth.OAuth2LoginException
 import io.featurehub.web.security.oauth.OAuth2JerseyClient
 import jakarta.ws.rs.client.Client
 import jakarta.ws.rs.client.Invocation
@@ -44,5 +45,7 @@ class OAuth2JerseyClientSpec extends Specification {
         1 * target.request() >> req
         1 * req.accept(MediaType.APPLICATION_JSON) >> req
         1 * req.post(_) >> response
+      and: "the provider refused it"
+        thrown(OAuth2LoginException)
     }
 }
