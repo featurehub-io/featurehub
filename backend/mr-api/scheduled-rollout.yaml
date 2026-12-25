@@ -880,7 +880,7 @@ paths:
           type: string
           format: uuid
     post:
-      description: "Undoes what it changed after a point, in the caller's name and with their permissions."
+      description: "Undoes what it changed after a point, in the caller's name and with their permissions. It can be stepped back again to where it already is, to undo what couldn't be undone in a feature that was archived then."
       tags:
         - ScheduledRolloutService
       security:
@@ -964,7 +964,6 @@ components:
         - ENABLER_ARCHIVED
         - STEPPED_BACK
         - CHANGES_OUTSTANDING
-        - ORGANISATION_ARCHIVED
     ScheduledRolloutArchiveReason:
       type: string
       description: "Why it was archived"
@@ -1709,7 +1708,7 @@ components:
           $ref: "#/components/schemas/ScheduledRolloutTarget"
     ScheduledRolloutPositions:
       type: object
-      description: "The points it can be stepped back to, newest first. It can also be stepped back to before the first point"
+      description: "The points it can be stepped back to, newest first. It can also be stepped back to before the first point. The one it is at is among them only while something it changed after that is still to be undone, as in a feature that was archived when it was stepped back there, and has been restored since"
       required:
         - positions
       properties:

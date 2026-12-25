@@ -38,14 +38,14 @@ interface RampedFeature {
   shared: boolean;
 }
 
-interface RolloutState {
+export interface RolloutState {
   features: Record<string, RampedFeature>;
   rollout?: ScheduledRollout;
   points: Array<Date>;
   etag?: string;
 }
 
-function state(world: SdkWorld): RolloutState {
+export function state(world: SdkWorld): RolloutState {
   const w = world as any;
   w.scheduledRolloutState = w.scheduledRolloutState ?? {features: {}, points: []};
   return w.scheduledRolloutState;
@@ -64,7 +64,7 @@ Before({tags: '@needs-tick-now'}, async function () {
   return response.status === 404 ? 'skipped' : undefined;
 });
 
-async function currentValue(world: SdkWorld, name: string): Promise<FeatureValue> {
+export async function currentValue(world: SdkWorld, name: string): Promise<FeatureValue> {
   return (await world.featureValueApi.getFeatureForEnvironment(world.environment.id, state(world).features[name].key)).data;
 }
 
@@ -80,7 +80,7 @@ async function createFeature(world: SdkWorld, name: string, value: string): Prom
   return fv;
 }
 
-async function save(world: SdkWorld, fv: FeatureValue): Promise<FeatureValue> {
+export async function save(world: SdkWorld, fv: FeatureValue): Promise<FeatureValue> {
   const saved = await world.featureValueApi.updateFeatureForEnvironment(world.environment.id, fv.key, fv);
   expect(saved.status).to.eq(200);
   return saved.data;
@@ -152,7 +152,7 @@ When('I schedule and enable a rollout {string} of', async function (name: string
   expect(s.rollout.status).to.eq('SCHEDULED');
 });
 
-async function refresh(world: SdkWorld): Promise<ScheduledRollout> {
+export async function refresh(world: SdkWorld): Promise<ScheduledRollout> {
   const s = state(world);
   s.rollout = (await world.currentUser.scheduledRolloutApi.getScheduledRollout(s.rollout.id)).data;
   return s.rollout;

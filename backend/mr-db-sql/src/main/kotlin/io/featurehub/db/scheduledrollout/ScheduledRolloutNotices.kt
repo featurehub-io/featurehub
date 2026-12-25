@@ -27,7 +27,9 @@ import java.util.UUID
  * It is run after whatever changed the scheduled rollout has committed, so a notification that can't be written doesn't
  * undo that. The scheduled rollout says it is due until it has been, so it isn't lost if this server stops in between.
  */
-class ScheduledRolloutNotices @Inject constructor(private val permissions: ScheduledRolloutPermissions) {
+class ScheduledRolloutNotices @Inject constructor(
+  private val permissions: ScheduledRolloutPermissions, private val organisations: ScheduledRolloutOrganisations
+) {
   private data class Recipient(val audience: NotificationAudience, val person: DbPerson? = null, val portfolio: DbPortfolio? = null) {
     val target: String get() = "${audience.name}:${person?.id ?: portfolio?.id ?: "-"}"
   }
@@ -42,7 +44,9 @@ class ScheduledRolloutNotices @Inject constructor(private val permissions: Sched
       ?.takeIf { it.noticesDue != null || isOwnerWarned(rolloutId) } ?: return
 
     try {
-      val problems = if (rollout.archivedAt != null) listOf() else problemNotices(rollout) + listOfNotNull(ownerNotice(rollout))
+      // nobody is left to read about one whose organisation isn't active, so all there is to do is to resolve what is open
+      val active = organisations.isOrganisationActive(rollout.organizationId)
+      val problems = if (rollout.archivedAt != null || !active) listOf() else problemNotices(rollout) + listOfNotNull(ownerNotice(rollout))
       val wanted = problems.associateBy { it.key }
       val existing = QDbNotification().subjectType.eq(SUBJECT).subjectId.eq(rollout.id).findList()
 
@@ -53,7 +57,7 @@ class ScheduledRolloutNotices @Inject constructor(private val permissions: Sched
       existing.forEach { told -> wanted[told.dedupeKey]?.takeIf { it.params != told.params }?.let { reword(told, it) } }
 
       val there = existing.map { it.dedupeKey }.toSet()
-      (problems + eventNotices(rollout)).filter { it.key !in there }.forEach { write(rollout, it) }
+      (problems + if (active) eventNotices(rollout) else listOf()).filter { it.key !in there }.forEach { write(rollout, it) }
 
       // only if nothing more has happened to it since. This isn't a change to the scheduled rollout, so gives it no version
       QDbScheduledRollout().id.eq(rolloutId).version.eq(rollout.version).asUpdate()

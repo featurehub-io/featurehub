@@ -21,7 +21,7 @@ interface ScheduledRolloutOrganisations {
   /** runs [work], on this thread, as that organisation */
   fun <T> within(organisationId: UUID, work: () -> T): T
 
-  /** the points of an organisation that isn't active apply nothing, and pause their scheduled rollout */
+  /** the points of an organisation that isn't active apply nothing, and cancel their scheduled rollout */
   fun isOrganisationActive(organisationId: UUID): Boolean
 
   /** whether someone who isn't archived may still act in the organisation */
