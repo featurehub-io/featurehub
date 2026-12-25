@@ -970,7 +970,6 @@
   "filterChipFilter": "特性筛选器：{name}",
   "removeFilterNamed": "移除 {name}",
   "clearAllFilters": "全部清除",
-  "updatedAgo": "更新于 {when}",
   "sortFeaturesDescending": "按 Z 到 A 排序",
   "sortFeaturesAscending": "按 A 到 Z 排序"
 }

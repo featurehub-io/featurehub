@@ -3088,7 +3088,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String showingFeatures(int from, int to, int total) {
-    return 'Showing $from–$to of $total features';
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: '$total features',
+      one: '1 feature',
+    );
+    return 'Showing $from–$to of $_temp0';
   }
 
   @override
@@ -3122,11 +3128,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get clearAllFilters => 'Clear all';
-
-  @override
-  String updatedAgo(String when) {
-    return 'Updated $when';
-  }
 
   @override
   String get sortFeaturesDescending => 'Sort Z to A';

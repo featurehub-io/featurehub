@@ -931,7 +931,7 @@ void main() {
       manyFeatures(23);
       server.filters = ['team-orm'];
       await open(tester);
-      expect(find.byType(InputChip), findsNothing);
+      expect(find.byType(ActiveFilter), findsNothing);
       expect(find.text(l10n.clearAllFilters), findsNothing);
 
       await pick(tester, 1, 'STRING');
@@ -951,7 +951,7 @@ void main() {
         expect(find.text(chip), findsNothing);
       }
 
-      expect(find.byType(InputChip), findsNWidgets(3));
+      expect(find.byType(ActiveFilter), findsNWidgets(3));
       await remove(l10n.filterChipType('STRING'));
       expect(theLoad()['featureTypes'] ?? [], isEmpty);
       expect(theLoad()['filter'], ['laksa']);
@@ -967,7 +967,7 @@ void main() {
 
       await remove(l10n.filterChipFilter('team-orm'));
       expect(theLoad()['featureFilter'] ?? [], isEmpty);
-      expect(find.byType(InputChip), findsNothing);
+      expect(find.byType(ActiveFilter), findsNothing);
     });
 
     testWidgets('clear every filter at once, but not showing archived ones', (
@@ -991,7 +991,7 @@ void main() {
       expect(theLoad()['filter'] ?? [''], ['']);
       expect(theLoad()['featureTypes'] ?? [], isEmpty);
       expect(theLoad()['includeArchived'], ['true']);
-      expect(find.byType(InputChip), findsNothing);
+      expect(find.byType(ActiveFilter), findsNothing);
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
         '',

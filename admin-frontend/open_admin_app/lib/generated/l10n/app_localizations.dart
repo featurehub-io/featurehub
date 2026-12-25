@@ -5400,7 +5400,7 @@ abstract class AppLocalizations {
   /// Which of the features the table is showing
   ///
   /// In en, this message translates to:
-  /// **'Showing {from}–{to} of {total} features'**
+  /// **'Showing {from}–{to} of {total, plural, =1{1 feature} other{{total} features}}'**
   String showingFeatures(int from, int to, int total);
 
   /// Label of the switch between compact and comfortable rows
@@ -5450,12 +5450,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Clear all'**
   String get clearAllFilters;
-
-  /// When a feature value was last changed
-  ///
-  /// In en, this message translates to:
-  /// **'Updated {when}'**
-  String updatedAgo(String when);
 
   /// Button on the header of the feature column
   ///

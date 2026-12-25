@@ -11,7 +11,6 @@ import 'package:open_admin_app/widgets/features/feature_value_link.dart';
 import 'package:open_admin_app/widgets/features/feature_value_pill.dart';
 import 'package:open_admin_app/widgets/features/features_palette.dart';
 import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
-import 'package:timeago/timeago.dart' as timeago;
 
 /// A feature's value in one environment, in the features table.
 class ValueCellHolder extends StatelessWidget {
@@ -137,24 +136,6 @@ class _ValueContainerState extends State<_ValueContainer> {
             )
           else
             _strategies(bloc, const GroupStrategyDetails(), open),
-          if (widget.comfortable && fv.whenUpdated != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
-              child: Text(
-                [
-                  AppLocalizations.of(context)!
-                      .updatedAgo(timeago.format(fv.whenUpdated!.toLocal())),
-                  if (fv.whoUpdated?.name?.isNotEmpty == true)
-                    fv.whoUpdated!.name!,
-                ].join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: FeaturesPalette.of(context).muted,
-                ),
-              ),
-            ),
         ],
       ),
     );

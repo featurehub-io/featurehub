@@ -2986,11 +2986,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get clearAllFilters => '全部清除';
 
   @override
-  String updatedAgo(String when) {
-    return '更新于 $when';
-  }
-
-  @override
   String get sortFeaturesDescending => '按 Z 到 A 排序';
 
   @override

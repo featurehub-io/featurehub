@@ -390,16 +390,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         for (final (label, remove) in chips)
-          InputChip(
-            label: Text(label, style: TextStyle(color: palette.valueText)),
-            backgroundColor: palette.valueBack,
-            side: BorderSide.none,
-            shape: const StadiumBorder(),
-            visualDensity: VisualDensity.compact,
-            deleteIcon: Icon(Icons.close, size: 16, color: palette.valueText),
-            deleteButtonTooltipMessage: l10n.removeFilterNamed(label),
-            onDeleted: remove,
-          ),
+          ActiveFilter(label: label, onRemoved: remove),
         if (chips.isNotEmpty)
           TextButton(
             onPressed: _clearFilters,
@@ -640,3 +631,48 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
 FeatureValueType convertToFeatureValueType(String value) => FeatureValueType
     .values
     .firstWhere((t) => t.name == value, orElse: () => FeatureValueType.BOOLEAN);
+
+/// Something the table is narrowed to, with a button that takes it away.
+class ActiveFilter extends StatelessWidget {
+  final String label;
+  final VoidCallback onRemoved;
+
+  const ActiveFilter({super.key, required this.label, required this.onRemoved});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = FeaturesPalette.of(context);
+    return Material(
+      color: palette.valueBack,
+      shape: const StadiumBorder(),
+      child: Padding(
+        padding: const EdgeInsets.only(left: 12, right: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13, color: palette.valueText),
+              ),
+            ),
+            IconButton(
+              tooltip: AppLocalizations.of(context)!.removeFilterNamed(label),
+              icon: const Icon(Icons.close),
+              iconSize: 16,
+              color: palette.valueText,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              style: IconButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: onRemoved,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

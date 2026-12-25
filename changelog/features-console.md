@@ -6,7 +6,7 @@ Features page: a feature's value is now edited on a page of its own instead of a
 The features table has been redesigned:
 
 * production environments are marked, and the features and the environments' names stay in view however far you scroll
-* a value's strategies are counted, with a letter for each kind, and listed when you click the count; **Comfortable** rows always list them, and say when each value was changed and by whom
+* a value's strategies are counted, with a letter for each kind, and listed when you click the count; **Comfortable** rows always list them
 * what the table is narrowed to is shown above it, each filter with its own button to remove it, and **Clear all**
 * it says which features are showing, and can be sorted either way
 * HTTP headers of webhooks and of external Slack delivery are typed straight into their table, with the buttons for each one beside it
