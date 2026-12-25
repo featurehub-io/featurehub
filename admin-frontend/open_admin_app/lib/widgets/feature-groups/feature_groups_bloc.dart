@@ -23,6 +23,10 @@ class FeatureGroupsBloc implements Bloc, ManagementRepositoryAwareBloc {
   ApplicationPermissions? userRoles;
   bool triggerEnvironmentListener = true;
 
+  /// true once roles were asked for a particular environment (a group's settings page does), so they no longer follow
+  /// the current one
+  bool _rolesPinned = false;
+
   FeatureGroupsBloc(this._mrClient) {
     _currentApplicationsListListener = mrClient
         .streamValley.currentPortfolioApplicationsStream
@@ -74,12 +78,16 @@ class FeatureGroupsBloc implements Bloc, ManagementRepositoryAwareBloc {
     currentEnvId = envId;
     // the environment often changes after the application's permissions have arrived, so the roles shown have to
     // follow it, or the page keeps the roles (and the Create button) of the environment it started with
-    _publishEnvRoles(envId);
+    _publishCurrentEnvRoles();
   }
 
-  void _publishEnvRoles(String? envId) {
+  void _publishCurrentEnvRoles() {
+    if (!_rolesPinned) _publishEnvRoles(userRoles, currentEnvId);
+  }
+
+  void _publishEnvRoles(ApplicationPermissions? permissions, String? envId) {
     final envRoles =
-        userRoles?.environments.firstWhereOrNull((env) => env.id == envId);
+        permissions?.environments.firstWhereOrNull((env) => env.id == envId);
     _envRoleTypeStream.add(envRoles?.roles ?? []);
   }
 
@@ -99,14 +107,20 @@ class FeatureGroupsBloc implements Bloc, ManagementRepositoryAwareBloc {
     }
   }
 
+  /// The roles in the current environment, or with [envId] those in that one, which are then kept whatever becomes the
+  /// current application or environment.
   Future<void> getPermissions(String? appId, {String? envId}) async {
-    if (appId != null) {
-      userRoles = await applicationServiceApi.applicationPermissions(appId);
-      _publishEnvRoles(envId ?? currentEnvId);
-    } else {
-      userRoles = null;
-      _publishEnvRoles(null);
+    if (appId != null && envId != null) {
+      _rolesPinned = true;
+      _publishEnvRoles(
+          await applicationServiceApi.applicationPermissions(appId), envId);
+      return;
     }
+
+    userRoles = appId == null
+        ? null
+        : await applicationServiceApi.applicationPermissions(appId);
+    _publishCurrentEnvRoles();
   }
 
   Future<void> createFeatureGroup(String name, String? description) async {

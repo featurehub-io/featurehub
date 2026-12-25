@@ -26,8 +26,9 @@ class _Server extends ApiClient {
     final Object json;
     if (path.endsWith('/permissions')) {
       json = ApplicationPermissions(applicationRoles: [], environments: [
-        for (final e in roles.entries)
-          EnvironmentPermission(id: e.key, name: e.key, roles: e.value)
+        if (path.contains(_pastry))
+          for (final e in roles.entries)
+            EnvironmentPermission(id: e.key, name: e.key, roles: e.value)
       ]).toJson();
     } else {
       json = {'max': 0, 'featureGroups': []};
@@ -106,5 +107,52 @@ void main() {
     await pumpEventQueue();
 
     expect(bloc.envRoleTypeStream.value, [RoleType.READ]);
+  });
+
+  group('the settings page of a group, which asks for its environment\'s roles',
+      () {
+    test('keeps them when another environment is current, or becomes so',
+        () async {
+      client.streamValley.envId.add(_isaan);
+      client.streamValley.appId.add(_pastry);
+      await pumpEventQueue();
+
+      await bloc.getPermissions(_pastry, envId: _khonKaen);
+      expect(bloc.envRoleTypeStream.value, contains(RoleType.CHANGE_VALUE));
+
+      client.streamValley.envId.add(_isaan);
+      await pumpEventQueue();
+      expect(bloc.envRoleTypeStream.value, contains(RoleType.CHANGE_VALUE));
+    });
+
+    test('keeps them when the application\'s own permissions arrive later',
+        () async {
+      client.streamValley.envId.add('env-chago');
+      await bloc.getPermissions(_pastry, envId: _khonKaen);
+
+      client.streamValley.appId.add(_pastry);
+      await pumpEventQueue();
+
+      expect(bloc.envRoleTypeStream.value, contains(RoleType.CHANGE_VALUE));
+    });
+
+    test('keeps them when another application is current', () async {
+      await bloc.getPermissions(_pastry, envId: _khonKaen);
+
+      client.streamValley.appId.add('app-omu-and-co');
+      await pumpEventQueue();
+
+      expect(bloc.envRoleTypeStream.value, contains(RoleType.CHANGE_VALUE));
+    });
+
+    test('has no roles for an environment the person can\'t see', () async {
+      client.streamValley.envId.add(_khonKaen);
+      client.streamValley.appId.add(_pastry);
+      await pumpEventQueue();
+
+      await bloc.getPermissions(_pastry, envId: 'env-chago');
+
+      expect(bloc.envRoleTypeStream.value, isEmpty);
+    });
   });
 }
