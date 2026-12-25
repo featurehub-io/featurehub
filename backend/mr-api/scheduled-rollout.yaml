@@ -964,7 +964,6 @@ components:
         - ENABLER_ARCHIVED
         - STEPPED_BACK
         - CHANGES_OUTSTANDING
-        - ORGANISATION_ARCHIVED
     ScheduledRolloutArchiveReason:
       type: string
       description: "Why it was archived"

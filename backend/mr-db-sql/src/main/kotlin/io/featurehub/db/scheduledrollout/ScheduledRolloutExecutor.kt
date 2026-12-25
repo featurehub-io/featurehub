@@ -131,8 +131,9 @@ class ScheduledRolloutExecutor @Inject constructor(
     if (!runnable) return stop(ScheduledRolloutResult.SKIPPED_PAUSED, "It was ${rollout.status.name.lowercase()}")
 
     if (!organisations.isOrganisationActive(organisationId)) {
-      return stop(ScheduledRolloutResult.SKIPPED_ORGANISATION_ARCHIVED, "The organisation is archived",
-        ScheduledRolloutPauseReason.ORGANISATION_ARCHIVED)
+      // it may have been part way through being changed when the organisation's others were
+      ScheduledRollouts.cancel(rollout, null, now)
+      return stop(ScheduledRolloutResult.SKIPPED_ORGANISATION_ARCHIVED, "The organisation is archived")
     }
 
     missed(tick, now)?.let { why ->
@@ -177,20 +178,11 @@ class ScheduledRolloutExecutor @Inject constructor(
 
   /**
    * Why this counts as missed, if it does. That is judged on when it was first claimed, so one that was started in time
-   * by a server that stopped is finished by another, however late that is.
+   * by a server that stopped is finished by another, however late that is. Others being due as well doesn't matter:
+   * points can be closer together than the time between looks for them, and each has its own time to be in.
    */
-  private fun missed(tick: DbScheduledRolloutTick, now: Instant): String? {
-    val first = tick.firstClaimedAt ?: now
-    // already under way, so whoever started it found it wasn't missed
-    if (QDbScheduledRolloutLog().tick.id.eq(tick.id).exists()) return null
-    if (first.isAfter(tick.fireAt.plus(settings.missedGrace))) return "It started too long after its time"
-    if (tick.tickKind != ScheduledRolloutTickKind.POINT) return null
-
-    // it is meant to wait for the one before it to finish, and more may have come due while it did
-    val waited = QDbScheduledRolloutTick().rollout.id.eq(tick.rollout.id).generation.eq(tick.generation).id.ne(tick.id)
-      .doneAt.ge(tick.fireAt).fireAt.lt(tick.fireAt).exists()
-    return if (!waited && othersDue(tick, first).isNotEmpty()) "Several points were due at once" else null
-  }
+  private fun missed(tick: DbScheduledRolloutTick, now: Instant): String? =
+    if ((tick.firstClaimedAt ?: now).isAfter(tick.fireAt.plus(settings.missedGrace))) "It started too long after its time" else null
 
   /** @return false to stop there */
   private fun change(run: Run, fvId: UUID): Boolean {
@@ -242,7 +234,7 @@ class ScheduledRolloutExecutor @Inject constructor(
     stillRunning(run, tick, fvId, now) ?: return false
     if (!organisations.isOrganisationActive(run.organisationId)) {
       // it was when this started, and what it serves has been taken away since
-      ScheduledRollouts.pause(rollout, ScheduledRolloutPauseReason.ORGANISATION_ARCHIVED, now)
+      ScheduledRollouts.cancel(rollout, null, now)
       rollout.save()
       return false
     }

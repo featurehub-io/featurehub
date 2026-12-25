@@ -36,7 +36,7 @@ create table fh_sched_rollout (
   when_created                  timestamp not null,
   version                       bigint not null,
   constraint ck_fh_sched_rollout_status check ( status in ('DRAFT','SCHEDULED','RUNNING','PAUSED','STEPPING_BACK','STEP_BACK_INCOMPLETE','COMPLETED','CANCELLED')),
-  constraint ck_fh_sched_rollout_pause_reason check ( pause_reason in ('USER','MISSED_TICKS','NO_PERMISSION','FEATURE_ARCHIVED','ENABLER_ARCHIVED','STEPPED_BACK','CHANGES_OUTSTANDING','ORGANISATION_ARCHIVED')),
+  constraint ck_fh_sched_rollout_pause_reason check ( pause_reason in ('USER','MISSED_TICKS','NO_PERMISSION','FEATURE_ARCHIVED','ENABLER_ARCHIVED','STEPPED_BACK','CHANGES_OUTSTANDING')),
   constraint ck_fh_sched_rollout_archive_reason check ( archive_reason in ('USER','AUTO','APPLICATION_ARCHIVED','ENVIRONMENT_ARCHIVED')),
   constraint ck_fh_sched_rollout_status_when_archived check ( status_when_archived in ('DRAFT','SCHEDULED','RUNNING','PAUSED','STEPPING_BACK','STEP_BACK_INCOMPLETE','COMPLETED','CANCELLED')),
   constraint pk_fh_sched_rollout primary key (id)

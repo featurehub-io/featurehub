@@ -15,7 +15,7 @@
             <column name="time_zone" type="varchar(60)" notnull="true"/>
             <column name="status" type="varchar(30)" notnull="true" checkConstraint="check ( status in ('DRAFT','SCHEDULED','RUNNING','PAUSED','STEPPING_BACK','STEP_BACK_INCOMPLETE','COMPLETED','CANCELLED'))" checkConstraintName="ck_fh_sched_rollout_status"/>
             <column name="paused_at" type="timestamp"/>
-            <column name="pause_reason" type="varchar(30)" checkConstraint="check ( pause_reason in ('USER','MISSED_TICKS','NO_PERMISSION','FEATURE_ARCHIVED','ENABLER_ARCHIVED','STEPPED_BACK','CHANGES_OUTSTANDING','ORGANISATION_ARCHIVED'))" checkConstraintName="ck_fh_sched_rollout_pause_reason"/>
+            <column name="pause_reason" type="varchar(30)" checkConstraint="check ( pause_reason in ('USER','MISSED_TICKS','NO_PERMISSION','FEATURE_ARCHIVED','ENABLER_ARCHIVED','STEPPED_BACK','CHANGES_OUTSTANDING'))" checkConstraintName="ck_fh_sched_rollout_pause_reason"/>
             <column name="fk_owner" type="uuid" notnull="true" references="fh_person.id" foreignKeyName="fk_fh_sched_rollout_fk_owner"/>
             <column name="fk_created_by" type="uuid" notnull="true" references="fh_person.id" foreignKeyName="fk_fh_sched_rollout_fk_created_by" foreignKeyIndex="ix_fh_sched_rollout_fk_created_by"/>
             <column name="fk_enabled_by" type="uuid" references="fh_person.id" foreignKeyName="fk_fh_sched_rollout_fk_enabled_by"/>
