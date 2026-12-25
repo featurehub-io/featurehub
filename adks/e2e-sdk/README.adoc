@@ -47,8 +47,8 @@ sh run.sh @demo-scheduled-rollouts
 
 It makes two portfolios, named with the time they were made, and prints where to find them:
 
-* _Rollouts to come_ has a draft and two that are scheduled, over every type of feature and strategy, and
-* _Rollouts at every stage_ has one in every state (draft, scheduled, running, with problems, paused, stepped back,
+* _To come_ has a draft and two that are scheduled, over every type of feature and strategy, and
+* _Every stage_ has one in every state (draft, scheduled, running, with problems, paused, stepped back,
 completed, cancelled and archived). It needs `mr.scheduled-rollout.test-tick-now=true`, and is skipped without it.
 
 Nothing is deleted afterwards, and every run makes two new ones. The points are a day apart, so what they made stays as it

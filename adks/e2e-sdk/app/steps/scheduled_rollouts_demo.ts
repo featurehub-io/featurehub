@@ -44,8 +44,9 @@ function demo(world: SdkWorld): Record<string, DemoFeature> {
 Given('I create a portfolio to look at called {string}', async function (name: string) {
   const world = this as SdkWorld;
   world.reset();
-  // it is kept, so each run needs a name of its own
-  const unique = `${name} ${new Date().toISOString().substring(0, 19).replace('T', ' ')}`;
+  // it is kept, so each run needs a name of its own. The Admin UI's menu shows about 20 characters of it
+  const now = new Date();
+  const unique = `${name} ${now.toLocaleTimeString('en-GB')}, ${now.toLocaleDateString('en-GB')}`;
   const created = await world.portfolioApi.createPortfolio(new CreatePortfolio({name: unique, description: name}));
   expect(created.status).to.eq(200);
   world.portfolio = created.data;
