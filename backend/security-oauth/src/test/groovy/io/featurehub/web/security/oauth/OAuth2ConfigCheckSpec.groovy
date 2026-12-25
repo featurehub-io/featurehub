@@ -190,9 +190,11 @@ class OAuth2ConfigCheckSpec extends Specification {
       def found = problems(["oauth2-generic"])
     then:
       found.size() == 1
-      found[0].startsWith("oauth2.providers.generic.issuer is `$issuer`")
+      found[0].startsWith(expected)
     where:
-      issuer << ["idp.kwong-pastry.example.com", "https://idp.kwong-pastry.example.com/?tenant=isaan",
-                 "https://idp.kwong-pastry.example.com/#uni"]
+      issuer                                             | expected
+      "idp.kwong-pastry.example.com"                       | "oauth2.providers.generic.issuer is `idp.kwong-pastry.example.com`"
+      "https://idp.kwong-pastry.example.com/?tenant=isaan" | "oauth2.providers.generic.issuer (`https://idp.kwong-pastry.example.com/`) can't have a query"
+      "https://idp.kwong-pastry.example.com/#uni"          | "oauth2.providers.generic.issuer (`https://idp.kwong-pastry.example.com/`) can't have a query"
   }
 }

@@ -247,7 +247,8 @@ oauth2.providers.generic.icon.text=[required,text to appear on button]
 next to the client's settings, and is the `iss` in the tokens it issues). It must be a full URL with no query or
 fragment. FeatureHub looks for the metadata where RFC 8414 puts it,
 `https://login.example.com/.well-known/oauth-authorization-server/tenant-a`, and then where OpenID Connect does,
-`https://login.example.com/tenant-a/.well-known/openid-configuration`. The metadata's `issuer` must be the same as this
+`https://login.example.com/tenant-a/.well-known/openid-configuration`, if the first doesn't have it (some providers, such
+as AWS Cognito, only publish the second). The metadata's `issuer` must be the same as this
 setting (a trailing `/` aside), or FeatureHub won't use it.
 - `oauth2.providers.generic.metadata-url` - (instead of `issuer`) the full URL of the metadata document, if your
 provider publishes it somewhere else. FeatureHub uses the issuer that document names.
