@@ -164,7 +164,10 @@ class SystemConfigDataSource extends ChangeNotifier {
       final decrypted = await configBloc.systemConfigServiceApi
           .decryptSystemConfig(systemConfigKey, mapKey: row.key);
       // it may have been deleted, or cleared and given another value, while waiting
-      if (decrypted.result != null && rows.contains(row) && row.secret) {
+      if (decrypted.result != null &&
+          rows.contains(row) &&
+          row.encrypted &&
+          row.secret) {
         row.value = decrypted.result!;
         row.revealed = true;
         _changed();

@@ -117,6 +117,22 @@ void main() {
     expect(source.sourceData, {'fiona': 'new-token', 'webhook.headers.encrypt': ''});
   });
 
+  test('nor when it is given the placeholder itself', () async {
+    final api = _SlowDecrypt();
+    final source = SystemConfigDataSource('webhook.headers', true,
+        {'fiona': 'ENCRYPTED-TEXT', 'webhook.headers.encrypt': 'fiona'}, _Bloc(api));
+
+    final row = source.rows.single;
+    final decrypting = source.decrypt(row);
+    source.clear(row);
+    source.setValue(row, 'ENCRYPTED-TEXT');
+    api.pending['fiona']!.complete(SystemConfigDecryptResult(result: 'old-token'));
+    await decrypting;
+
+    // it is no longer encrypted, so the old secret would be saved in plain text
+    expect(source.sourceData, {'fiona': 'ENCRYPTED-TEXT', 'webhook.headers.encrypt': ''});
+  });
+
   group('on the page', () {
     final l10n = lookupAppLocalizations(const Locale('en'));
     late _SlowDecrypt api;
