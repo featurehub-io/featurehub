@@ -773,7 +773,7 @@ class ScheduledRolloutRunSpec extends ScheduledRolloutSpecification {
   }
 
   /** unlocked by its first point and to be locked again at the end, which nothing that isn't active may be */
-  private ScheduledRollout underWay() {
+  ScheduledRollout underWay() {
     feature = newFeature(FeatureValueType.STRING, true)
     def r = enabled([values([(10): "tofu", (20): "uni"]).unlock(true).relockAtEnd(true)])
     r = runAt(r, 10)
@@ -783,7 +783,7 @@ class ScheduledRolloutRunSpec extends ScheduledRolloutSpecification {
     return r
   }
 
-  private void quietlyCancelled(ScheduledRollout r, Set<String> before) {
+  void quietlyCancelled(ScheduledRollout r, Set<String> before) {
     r = get(r)
     assert r.status == ScheduledRolloutStatus.CANCELLED
     assert stored(r).cancelledAt != null
