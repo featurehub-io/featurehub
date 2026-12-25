@@ -392,6 +392,22 @@ void main() {
     expect(client.environments, ['prod']);
   });
 
+  testWidgets('lists its strategies in the order they are checked',
+      (tester) async {
+    await open(tester);
+    final tops = [
+      for (final heading in [
+        l10n.strategyVariations,
+        l10n.applicationStrategyVariations,
+        l10n.portfolioStrategyVariations,
+        l10n.groupStrategyVariations,
+      ])
+        tester.getTopLeft(find.text(heading)).dy
+    ];
+    expect(tops, [...tops]..sort());
+    expect(tops.toSet(), hasLength(4));
+  });
+
   testWidgets('without an environment shows the first they can see',
       (tester) async {
     server.noAccess = {'dev'};

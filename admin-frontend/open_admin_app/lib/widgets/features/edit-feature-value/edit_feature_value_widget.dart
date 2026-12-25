@@ -252,6 +252,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
         ],
       ));
 
+  /// the strategies, in the order they are checked
   Widget _strategiesCard(AppLocalizations l10n, bool canChangeValue,
       bool editable, AsyncSnapshot<FeatureValue> featureValueLatest) {
     final groupStrategies =
@@ -285,6 +286,12 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
                   strategiesLatest: strategiesLatest);
             }),
         const SizedBox(height: 24.0),
+        ...applicationStrategies(
+            l10n, canChangeValue, editable, featureValueLatest),
+        const SizedBox(height: 24.0),
+        ...portfolioStrategies(
+            l10n, canChangeValue, editable, featureValueLatest),
+        const SizedBox(height: 24.0),
         _heading(l10n.groupStrategyVariations,
             info: l10n.groupStrategyVariationsInfo),
         if (groupStrategies.isEmpty) Text(l10n.noGroupStrategiesSet),
@@ -293,12 +300,6 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
               groupRolloutStrategy: groupStrategy,
               strBloc: widget.bloc,
               featureValueType: widget.bloc.feature.valueType),
-        const SizedBox(height: 24.0),
-        ...applicationStrategies(
-            l10n, canChangeValue, editable, featureValueLatest),
-        const SizedBox(height: 24.0),
-        ...portfolioStrategies(
-            l10n, canChangeValue, editable, featureValueLatest),
       ],
     ));
   }
