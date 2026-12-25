@@ -314,6 +314,76 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
       false  | false | false   | ["NO_PERMISSION"]
   }
 
+  def "someone who couldn't make its changes themselves can't change what one that is enabled does: #who, #status"() {
+    given: "what it does is done in the name of whoever enabled it, who has the permissions"
+      def fwend = person("Fwend", roles as Set)
+      def r = enabled([values([(10): "a", (20): "b"])])
+      if (who == "owner") api.transfer(r.id, fwend.id, ling.id) else api.setEditors(r.id, [fwend.id], ling.id)
+      if (status != "SCHEDULED") runAt(r, 10)
+      if (status == "PAUSED") api.pause(r.id, superuser)
+      if (status == "CANCELLED") api.cancel(r.id, superuser)
+      def before = get(r)
+    expect:
+      refusal { update(r, [values([(10): "a", (20): "fwend was here"])], fwend) } == codes
+      get(r).version == before.version + (codes ? 0 : 1)
+    when:
+      if (status != "SCHEDULED") resume(r, false, dbSuperPerson)
+      runAt(r, 10)
+      runAt(r, 20)
+    then:
+      fv(feature).defaultValue == (codes ? "b" : "fwend was here")
+    where:
+      who      | roles                                                   | status      | codes
+      "owner"  | [RoleType.READ]                                         | "SCHEDULED" | ["NO_PERMISSION", "NO_PERMISSION"]
+      "owner"  | [RoleType.READ]                                         | "PAUSED"    | ["NO_PERMISSION", "NO_PERMISSION"]
+      "owner"  | [RoleType.READ]                                         | "CANCELLED" | ["NO_PERMISSION", "NO_PERMISSION"]
+      "editor" | [RoleType.READ]                                         | "SCHEDULED" | ["NO_PERMISSION", "NO_PERMISSION"]
+      "editor" | [RoleType.READ, RoleType.CHANGE_VALUE]                  | "PAUSED"    | ["NO_PERMISSION"]
+      "editor" | [RoleType.READ, RoleType.CHANGE_VALUE, RoleType.UNLOCK] | "PAUSED"    | []
+  }
+
+  def "the id of a shared strategy or group can be sent in upper case"() {
+    given:
+      def shared = appStrategy(feature, "chago")
+      def group = featureGroup(feature, "uni")
+      def config = [covering(feature, target(FV_APP_LINK, shared.toString().toUpperCase(), toPercentage(10, 300000)),
+        target(FG_VALUE, group.id.toString().toUpperCase(), toValue(10, "orm")))]
+    when:
+      def r = enabled(config)
+      r = runAt(r, 10)
+    then:
+      r.status == ScheduledRolloutStatus.COMPLETED
+      fv(feature).sharedRolloutStrategies*.percentageOverride == [300000]
+      groupValue(group.id, feature) == "orm"
+    and: "the same one twice is still the same one"
+      refusal { draft([covering(feature, target(FG_VALUE, group.id, toValue(10, "a")),
+        target(FG_VALUE, group.id.toString().toUpperCase(), toValue(10, "b")))]) } == ["INVALID"]
+  }
+
+  def "a draft can be changed by an editor who could never enable it"() {
+    given:
+      def fwend = person("Fwend", [RoleType.READ] as Set)
+      def r = draft([values([(10): "a"])])
+      api.setEditors(r.id, [fwend.id], ling.id)
+    expect:
+      refusal { update(r, [values([(10): "b"])], fwend) } == []
+  }
+
+  def "taking out a feature value that is to be locked again needs the LOCK permission"() {
+    given:
+      def other = newFeature(FeatureValueType.STRING, true)
+      def orm = person("Ormkorn", [RoleType.READ, RoleType.CHANGE_VALUE, RoleType.UNLOCK] as Set)
+      def r = enabled([values([(10): "a", (20): "b"]), values([(10): "x", (20): "y"], other).unlock(true).relockAtEnd(true)])
+      api.setEditors(r.id, [orm.id], ling.id)
+      runAt(r, 10)
+      api.pause(r.id, ling.id)
+    expect:
+      refusal { update(r, [values([(10): "a", (20): "b"])], orm) } == ["NO_PERMISSION"]
+      get(r).featureValues.size() == 2
+      refusal { update(r, [values([(10): "a", (20): "b"])]) } == []
+      fv(other).locked
+  }
+
   def "a feature value added part way starts from where it is now"() {
     given:
       def other = newFeature()

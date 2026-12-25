@@ -8,7 +8,6 @@ import io.featurehub.mr.model.UpdatedSystemConfig
 import io.featurehub.systemcfg.KnownSystemConfigSource
 import io.featurehub.systemcfg.ReadOnlySystemConfig
 import io.featurehub.systemcfg.ValidSystemConfig
-import io.featurehub.utils.FallbackPropertyConfig
 import jakarta.inject.Inject
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -19,38 +18,41 @@ import java.util.UUID
 
 /**
  * How often each server looks for scheduled rollouts with something to do. Whoever runs the servers can set the shortest
- * there may be, which wins over a setting that was saved before it.
+ * there may be, which wins over a setting that was saved before it. The longest is well short of when a point counts as
+ * missed ([ScheduledRolloutSettings.missedGrace]).
  */
 class ScheduledRolloutConfig @Inject constructor(
   private val conversions: Conversions,
-  private val organisations: ScheduledRolloutOrganisations
+  private val organisations: ScheduledRolloutOrganisations,
+  private val settings: ScheduledRolloutSettings
 ) : KnownSystemConfigSource {
   private data class Read(val seconds: Int, val at: Instant)
 
   @Volatile
   private var read: Read? = null
 
-  val floor: Int = floor(FallbackPropertyConfig.getConfig(FLOOR_PROPERTY))
+  val floor: Int get() = settings.shortestPollSeconds
+  private val longest: Int get() = settings.longestPollSeconds
 
-  /** the setting, or the shortest there may be if that is longer. Another server's change is seen within a minute. */
+  /** the setting, or the shortest or longest there may be if it is outside those. Another server's change is seen within a minute. */
   fun pollSeconds(): Int {
     if (!organisations.organisationSetsPollInterval) return floor
     val now = Instant.now()
-    read?.let { if (it.at.isAfter(now.minus(REMEMBERED_FOR))) return it.seconds.coerceAtLeast(floor) }
+    read?.let { if (it.at.isAfter(now.minus(REMEMBERED_FOR))) return it.seconds.coerceIn(floor, longest) }
 
     val stored = if (!conversions.hasOrganisation()) null else
       QDbSystemConfig().id.key.eq(cfg_poll_seconds).id.orgId.eq(conversions.organizationId()).findOne()?.value
     val seconds = stored?.trim()?.removeSurrounding("\"")?.toIntOrNull()?.takeIf { it > 0 } ?: DEFAULT_SECONDS
     read = Read(seconds, now)
-    return seconds.coerceAtLeast(floor)
+    return seconds.coerceIn(floor, longest)
   }
 
   override fun presaveUpdateCheck(changes: List<UpdatedSystemConfig>, orgId: UUID): String? {
     val change = changes.find { it.key == cfg_poll_seconds } ?: return null
     val value = change.value ?: return null // cleared: back to the default
     val seconds = wholeNumber(value)
-    return if (seconds == null || seconds < floor) {
-      "$cfg_poll_seconds must be a whole number of seconds, and at least $floor"
+    return if (seconds == null || seconds !in floor..longest) {
+      "$cfg_poll_seconds must be a whole number of seconds, from $floor to $longest"
     } else null
   }
 

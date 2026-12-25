@@ -7,6 +7,7 @@ import io.ebean.TxScope
 import io.ebean.annotation.Platform
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.query.QDbOrganization
+import io.featurehub.utils.FallbackPropertyConfig
 import java.math.BigDecimal
 import java.time.Duration
 import java.time.Instant
@@ -108,7 +109,15 @@ class ScheduledRolloutSettings {
   }
 
   val claimTimeout: Duration get() = Duration.ofSeconds((claimTimeoutSeconds ?: 60).coerceAtLeast(1))
-  val missedGrace: Duration get() = Duration.ofSeconds((missedGraceSeconds ?: 180).coerceAtLeast(1))
+
+  /** the shortest time there may be between looks for something to do, which whoever runs the servers can set */
+  val shortestPollSeconds: Int = ScheduledRolloutConfig.floor(FallbackPropertyConfig.getConfig(ScheduledRolloutConfig.FLOOR_PROPERTY))
+
+  /** at least twice the shortest poll, so a point that is only found late is never one that was missed */
+  val missedGrace: Duration get() = Duration.ofSeconds((missedGraceSeconds ?: 180).coerceAtLeast(shortestPollSeconds * 2L))
+
+  /** the longest time there may be between looks: half the grace, which leaves the rest for a point to wait its turn */
+  val longestPollSeconds: Int get() = (missedGrace.seconds / 2).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 }
 
 /** Runs [work] in a transaction of its own, which commits unless it throws. */

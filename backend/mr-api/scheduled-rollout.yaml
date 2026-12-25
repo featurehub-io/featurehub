@@ -1406,7 +1406,7 @@ components:
             $ref: "#/components/schemas/ScheduledRolloutRefusalReason"
         ownerProblems:
           type: array
-          description: "The permissions it needs that the person lacks. It carries on without them, but until they have them they can't enable it, or take over from whoever enabled it if it pauses"
+          description: "The permissions it needs that the person lacks. It carries on without them, but until they have them they can't enable it, change what it does once it is enabled, or take over from whoever enabled it if it pauses"
           items:
             $ref: "#/components/schemas/ScheduledRolloutRefusalReason"
     ScheduledRolloutRefusalReason:

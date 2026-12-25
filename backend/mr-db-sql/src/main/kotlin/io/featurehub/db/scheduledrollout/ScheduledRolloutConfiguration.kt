@@ -115,7 +115,7 @@ class ScheduledRolloutConfiguration @Inject constructor(
         return@mapNotNull null
       }
       if (requested.targets.isEmpty()) reasons.invalid("${fv.feature.key}: there is nothing to change", fv.id)
-      if (requested.targets.map { Pair(it.type, it.strategyRef) }.distinct().size != requested.targets.size) {
+      if (requested.targets.map { Pair(it.type, ref(it.type, it.strategyRef)) }.distinct().size != requested.targets.size) {
         reasons.invalid("${fv.feature.key}: the same thing is there twice", fv.id)
       }
       CheckedFeatureValue(fv, requested.unlock == true, requested.unlock == true && requested.relockAtEnd == true,
@@ -131,12 +131,24 @@ class ScheduledRolloutConfiguration @Inject constructor(
     if (count > most) reasons.add(ScheduledRolloutRefusalCode.LIMIT, "A scheduled rollout can have up to $most $what, and this has $count")
   }
 
+  /** as it is stored, and compared with: an id can be sent in upper case */
+  private fun ref(type: ScheduledRolloutTargetType, sent: String?): String? = when (type) {
+    ScheduledRolloutTargetType.FV_DEFAULT -> null
+    ScheduledRolloutTargetType.FV_INLINE -> sent
+    ScheduledRolloutTargetType.FV_APP_LINK, ScheduledRolloutTargetType.FV_PORTFOLIO_LINK, ScheduledRolloutTargetType.FG_VALUE ->
+      try {
+        sent?.let { UUID.fromString(it).toString() }
+      } catch (e: IllegalArgumentException) {
+        sent // it isn't there, which is said below
+      }
+  }
+
   private fun target(
     requested: ScheduledRolloutTargetConfig, fv: DbFeatureValue, existing: ScheduledRolloutParts?, now: Instant, reasons: Reasons
   ): CheckedTarget {
     val key = fv.feature.key
     val type = requested.type
-    val ref = if (type == ScheduledRolloutTargetType.FV_DEFAULT) null else requested.strategyRef
+    val ref = ref(type, requested.strategyRef)
     val current = existing?.targetsOf(fv.id)?.find { it.targetType == type && it.strategyRef == ref }
     if (requested.id != null && existing?.targets?.any { it.id == requested.id } == true && current?.id != requested.id) {
       reasons.invalid("$key: a target can't be made into a different one", fv.id)

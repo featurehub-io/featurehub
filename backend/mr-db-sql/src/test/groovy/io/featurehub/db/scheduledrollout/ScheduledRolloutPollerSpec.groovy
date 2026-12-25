@@ -13,8 +13,11 @@ import io.featurehub.mr.model.ScheduledRolloutPauseReason
 import io.featurehub.mr.model.ScheduledRolloutProblemCode
 import io.featurehub.mr.model.ScheduledRolloutStatus
 
+import spock.util.concurrent.PollingConditions
+
 import java.time.Duration
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -29,7 +32,7 @@ class ScheduledRolloutPollerSpec extends ScheduledRolloutSpecification {
   }
 
   ScheduledRolloutPoller newPoller() {
-    new ScheduledRolloutPoller(executor, maintenance, new ScheduledRolloutConfig(convertUtils, organisations), clock, settings)
+    new ScheduledRolloutPoller(executor, maintenance, new ScheduledRolloutConfig(convertUtils, organisations, settings), clock, settings)
   }
 
   @CompileStatic
@@ -150,15 +153,18 @@ class ScheduledRolloutPollerSpec extends ScheduledRolloutSpecification {
 
   // ---- how often it looks
 
-  def "the interval has to be a whole number of seconds, and no less than the least allowed"() {
+  def "the interval has to be a whole number of seconds, between the least and the most allowed"() {
     given:
-      def config = new ScheduledRolloutConfig(convertUtils, organisations)
+      def config = new ScheduledRolloutConfig(convertUtils, organisations, settings)
       def change = new io.featurehub.mr.model.UpdatedSystemConfig().key(ScheduledRolloutConfig.cfg_poll_seconds).value(value).version(1)
     expect:
       (config.presaveUpdateCheck([change], org.id) == null) == accepted
-      accepted || config.presaveUpdateCheck([change], org.id).contains("at least 15")
+      accepted || config.presaveUpdateCheck([change], org.id).contains("from 15 to 90")
     where:
       value | accepted
+      90    | true
+      91    | false
+      300   | false
       15    | true
       60    | true
       60.0  | true
@@ -182,10 +188,69 @@ class ScheduledRolloutPollerSpec extends ScheduledRolloutSpecification {
     }
   }
 
+  def "a point found as late as the interval allows is never missed: grace #grace, least #floor, set to #saved"() {
+    given:
+      if (floor != null) System.setProperty(ScheduledRolloutConfig.FLOOR_PROPERTY, floor)
+      settings = new ScheduledRolloutSettings()
+      settings.missedGraceSeconds = grace
+      executor = newExecutor()
+      save(saved)
+      def config = new ScheduledRolloutConfig(convertUtils, organisations, settings)
+      def r = enabled([values([(10): "tofu"])])
+    expect:
+      config.pollSeconds() == used
+    when: "it was looked for just before it was due"
+      clock.at = start.plusSeconds(10 * 60 + used + 1)
+      r = runDue(r)
+    then:
+      r.status == ScheduledRolloutStatus.COMPLETED
+    cleanup:
+      System.clearProperty(ScheduledRolloutConfig.FLOOR_PROPERTY)
+      save(null)
+    where:
+      grace | floor | saved || used
+      180   | null  | "300" || 90
+      180   | null  | "60"  || 60
+      10    | null  | null  || 15
+      180   | "400" | null  || 400
+  }
+
+  def "looking after them doesn't hold up looking for what is due"() {
+    given:
+      def looking = new CountDownLatch(1)
+      def go = new CountDownLatch(1)
+      def slow = new ScheduledRolloutMaintenance(new TestOrganisations() {
+        @Override List<UUID> organisationIds() {
+          looking.countDown()
+          go.await(20, TimeUnit.SECONDS)
+          return []
+        }
+      }, permissions, relocker, notices, converter, clock, settings)
+      System.setProperty(ScheduledRolloutConfig.FLOOR_PROPERTY, "1")
+      settings = new ScheduledRolloutSettings()
+      settings.poolSize = 1
+      organisations.setsPollInterval = false
+      def r = enabled([values([(10): "tofu"])])
+      poller = new ScheduledRolloutPoller(executor, slow, new ScheduledRolloutConfig(convertUtils, organisations, settings), clock, settings)
+    when:
+      poller.started()
+      def started = looking.await(20, TimeUnit.SECONDS)
+      clock.at = at(10).toInstant()
+    then:
+      started
+      new PollingConditions(timeout: 10).eventually { assert get(r).status == ScheduledRolloutStatus.COMPLETED }
+      go.count == 1
+    cleanup:
+      go.countDown()
+      poller.shutdown()
+      System.clearProperty(ScheduledRolloutConfig.FLOOR_PROPERTY)
+  }
+
   def "the longer of the setting and the least allowed is used"() {
     given:
       if (floor != null) System.setProperty(ScheduledRolloutConfig.FLOOR_PROPERTY, floor)
-      def config = new ScheduledRolloutConfig(convertUtils, organisations)
+      settings = new ScheduledRolloutSettings()
+      def config = new ScheduledRolloutConfig(convertUtils, organisations, settings)
       save(saved)
       organisations.setsPollInterval = organisationSets
     expect:

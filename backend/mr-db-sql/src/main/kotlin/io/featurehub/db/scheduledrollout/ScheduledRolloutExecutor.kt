@@ -46,7 +46,7 @@ class ScheduledRolloutExecutor @Inject constructor(
 
   /** what this server is running, and what the scheduled rollout was when it started: if that changes, it stops */
   private class Run(
-    val tickId: UUID, val rolloutId: UUID, val generation: Long, val runRevision: Long, val status: ScheduledRolloutStatus,
+    val tickId: UUID, val rolloutId: UUID, val organisationId: UUID, val generation: Long, val runRevision: Long, val status: ScheduledRolloutStatus,
     val kind: ScheduledRolloutTickKind, val pointAt: Instant, val featureValueIds: List<UUID>,
     val permission: PersonFeaturePermission, val source: FeatureValueChangeSource
   )
@@ -161,7 +161,7 @@ class ScheduledRolloutExecutor @Inject constructor(
       rollout.save()
     }
 
-    return Run(tickId, rolloutId, rollout.generation, rollout.runRevision, rollout.status, tick.tickKind, tick.pointAt,
+    return Run(tickId, rolloutId, organisationId, rollout.generation, rollout.runRevision, rollout.status, tick.tickKind, tick.pointAt,
       parts.featureValues.map { it.featureValue.id }, permissions.inEnvironment(enabler, rollout.environment.id),
       parts.source(tick.pointAt, false))
   }
@@ -240,6 +240,12 @@ class ScheduledRolloutExecutor @Inject constructor(
     tick.claimedAt = now
     tick.save()
     stillRunning(run, tick, fvId, now) ?: return false
+    if (!organisations.isOrganisationActive(run.organisationId)) {
+      // it was when this started, and what it serves has been taken away since
+      ScheduledRollouts.pause(rollout, ScheduledRolloutPauseReason.ORGANISATION_ARCHIVED, now)
+      rollout.save()
+      return false
+    }
 
     val parts = ScheduledRolloutParts(rollout)
     val covered = parts.featureValues.find { it.featureValue.id == fvId } ?: return true
