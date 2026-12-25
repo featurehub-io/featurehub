@@ -2,6 +2,7 @@ package io.featurehub.db.services
 
 import groovy.transform.CompileStatic
 import io.featurehub.db.api.FeatureApi
+import io.featurehub.db.api.FeatureGroupApi
 import io.featurehub.db.api.FeatureMessagingOperation
 import io.featurehub.db.api.OptimisticLockingException
 import io.featurehub.db.api.Opts
@@ -22,6 +23,7 @@ import io.featurehub.mr.model.CreateFeature
 import io.featurehub.mr.model.Feature
 import io.featurehub.mr.model.FeatureGroup
 import io.featurehub.mr.model.FeatureGroupCreate
+import io.featurehub.mr.model.FeatureGroupUpdate
 import io.featurehub.mr.model.FeatureGroupUpdateFeature
 import io.featurehub.mr.model.FeatureValueType
 import io.featurehub.mr.model.GroupRolloutStrategy
@@ -177,7 +179,7 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
       }
       groupValue(group.id, feature.id) == "ormkorn"
       groupValue(other.id, feature.id) == "fwend"
-      groupVersion(group.id) == groupVersionBefore
+      groupVersion(group.id) == groupVersionBefore + 1
     and: "its history has the group strategies as they are now"
       with(history(env1.id, feature.id).last()) {
         id.version == before + 1
@@ -390,6 +392,43 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
     then:
       groupValue(group.id, feature.id) == "uni"
       stored(env1.id, feature.id).defaultValue == "char-siu"
+  }
+
+  def "a group saved from before its value was changed is a conflict, and doesn't put the old value back"() {
+    given: "someone has the group open"
+      def group = createGroup("kwong", feature, "tofu")
+      def untouched = createGroup("orm", feature, "uni")
+      def untouchedVersion = groupVersion(untouched.id)
+      def open = groupApi.getGroup(app1.id, group.id)
+      def update = new FeatureGroupUpdate().id(group.id).version(open.version).description("isaan")
+        .features([new FeatureGroupUpdateFeature().id(feature.id).value("tofu")])
+    when:
+      changeGroupValue(group.id, "char-siu")
+      groupApi.updateGroup(app1.id, superPerson, update)
+    then:
+      thrown(FeatureGroupApi.OptimisticLockingException)
+      groupValue(group.id, feature.id) == "char-siu"
+      groupVersion(untouched.id) == untouchedVersion
+    when: "they load it again"
+      groupApi.updateGroup(app1.id, superPerson, update.version(groupApi.getGroup(app1.id, group.id).version))
+    then:
+      groupValue(group.id, feature.id) == "tofu"
+  }
+
+  def "the webhook has the version that was saved, even if the caller's transaction is batching"() {
+    given:
+      def before = stored(env1.id, feature.id).version
+    when:
+      db.beginTransaction().withCloseable { tx ->
+        tx.batchMode = true
+        change("char-siu")
+        tx.commit()
+      }
+    then:
+      stored(env1.id, feature.id).version == before + 1
+      sent*.versionUpdate*.updated == [before + 1]
+      sent*.versionUpdate*.previous == [before]
+      history(env1.id, feature.id).last().id.version == before + 1
   }
 
   void changeGroupValue(UUID groupId, String value) {
