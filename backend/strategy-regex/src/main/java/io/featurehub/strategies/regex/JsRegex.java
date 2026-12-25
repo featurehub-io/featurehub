@@ -4,8 +4,10 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -27,8 +29,12 @@ import java.util.regex.PatternSyntaxException;
  * two, nor a repeated group, a lazy repeat, {n,} or a back reference, nor one in a look-behind that also has a | or
  * another repeat of a varying count, as (?&lt;=a|bc+), (?&lt;=@[a-z]+|#) or (?&lt;=a{1,3}b*) have. It refuses some of
  * those, and gives the wrong answer for the rest, so all of them are refused here and never match.</li>
+ * <li>JavaScript reads a look-behind from right to left, and Java from left to right, so a group in one can hold
+ * different text in each: b in one and a in the other for (?&lt;=(\w){2})c on abc. So a back reference to a group in a
+ * look-behind that has a |, a repeat of a varying count or a repeated group is refused, wherever the reference is, as is
+ * any back reference written in a look-behind, even in a look-ahead in it. These never match.</li>
  * <li>JavaScript forgets what a group matched at each repetition of what is around it, and when an alternative with it
- * fails; Java can keep it, so a back reference to such a group, as in (?:(a)|b)*\1, can differ.</li>
+ * fails; Java can keep it, so a back reference to such a group, as in (?:(a)|b)*\1 or (?=(a)?)\1, can differ.</li>
  * <li>What only the newest JavaScript engines accept never matches: (?i:a), and two groups of the same name.</li>
  * </ul>
  */
@@ -91,8 +97,15 @@ public final class JsRegex {
     // a look-behind with a | in it, and how many repeats of a varying count it has (?, *, +, {n,m})
     boolean alternation;
     int varying;
+    // a look-behind with a repeated group in it, whatever the count
+    boolean repeatedGroup;
+    // a negative look-ahead or look-behind
+    boolean negative;
+    // how many capturing groups had been opened before this one
+    final int openedBefore;
 
-    Open(Group kind, int number, int javaNumber) {
+    Open(Group kind, int number, int javaNumber, int openedBefore) {
+      this.openedBefore = openedBefore;
       this.kind = kind;
       this.number = number;
       this.javaNumber = javaNumber;
@@ -111,6 +124,10 @@ public final class JsRegex {
     // the number each of the pattern's groups has in the Java pattern, and that of its marker, once it is closed
     private final Map<Integer, Integer> closed = new HashMap<>();
     private final Map<Integer, Integer> markers = new HashMap<>();
+    // the groups that can hold different text in Java and JavaScript: see the known differences
+    private final Set<Integer> captureDiffers = new HashSet<>();
+    // the groups in a negative look-around that is closed: a back reference to one matches nothing
+    private final Set<Integer> alwaysEmpty = new HashSet<>();
     private final Deque<Open> groups = new ArrayDeque<>();
     private int opened;
     private int javaGroups;
@@ -202,6 +219,16 @@ public final class JsRegex {
             if (group.kind == Group.LOOKBEHIND && group.unlimited && (group.alternation || group.varying > 1)) {
               throw new Invalid(); // see the known differences
             }
+            if (group.negative) {
+              // JavaScript forgets what matched in a negative look-around, where Java can keep it
+              for (int n = group.openedBefore + 1; n <= opened; n++) {
+                alwaysEmpty.add(n);
+              }
+            } else if (group.kind == Group.LOOKBEHIND && (group.alternation || group.varying > 0 || group.repeatedGroup)) {
+              for (int n = group.openedBefore + 1; n <= opened; n++) {
+                captureDiffers.add(n);
+              }
+            }
             closeGroup(group);
             i++;
             // a lookahead may take a quantifier (Annex B), a lookbehind may not
@@ -273,6 +300,10 @@ public final class JsRegex {
 
       if (lookbehind() != null && varies(q)) {
         lookbehind().varying++;
+      }
+
+      if (lookbehind() != null && out.charAt(out.length() - 1) == ')') {
+        lookbehind().repeatedGroup = true;
       }
 
       if (unlimited) {
@@ -378,10 +409,12 @@ public final class JsRegex {
         throw new Invalid(); // inline flags, atomic groups and the like
       }
 
+      final Open open = new Open(group, 0, 0, opened);
+      open.negative = p.charAt(i + length - 1) == '!';
       out.append(p, i, i + length);
       i += length;
       mark(false);
-      return new Open(group, 0, 0);
+      return open;
     }
 
     /**
@@ -392,7 +425,7 @@ public final class JsRegex {
     private Open openCapture() {
       out.append(backreferences ? "((?:" : "(");
       mark(false);
-      return new Open(Group.PLAIN, ++opened, ++javaGroups);
+      return new Open(Group.PLAIN, ++opened, ++javaGroups, opened - 1);
     }
 
     private void closeGroup(Open group) {
@@ -527,12 +560,12 @@ public final class JsRegex {
     }
 
     private void reference(int number) {
-      if (lookbehind() != null) {
-        throw new Invalid();
+      if ((captureDiffers.contains(number) && !alwaysEmpty.contains(number)) || groups.stream().anyMatch(g -> g.kind == Group.LOOKBEHIND)) {
+        throw new Invalid(); // see the known differences
       }
 
       // a group that is still open, or comes later, has matched nothing yet
-      atom(closed.containsKey(number)
+      atom(closed.containsKey(number) && !alwaysEmpty.contains(number)
         ? "(?:\\" + closed.get(number) + "|(?!\\" + markers.get(number) + "))"
         : "(?:)");
     }

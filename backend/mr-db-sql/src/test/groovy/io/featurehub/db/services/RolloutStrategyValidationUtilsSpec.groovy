@@ -380,7 +380,9 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   // a look-behind that Edge can't run, or gets wrong: an unlimited repeat with a | or another
                   // count that varies
                   '(?<=l+i+)orm', '(?<=a|bc+)x', '(?<!a|bc+)x', '(?<=@[a-z]+|#)\\.com', '(?<=z(?:a|bc+))x',
-                  '(?<!a|[ab]+c)x', '(?<=[a-z]{1,3}[a-z]*)x', '(?<=^a{1,3}b*)x', '(?<=.*c?(?:ab)?)x']
+                  '(?<!a|[ab]+c)x', '(?<=[a-z]{1,3}[a-z]*)x', '(?<=^a{1,3}b*)x', '(?<=.*c?(?:ab)?)x',
+                  // a back reference to a group in a look-behind that Edge would capture differently
+                  '(?<=(\\w+))-\\1', '(?<=(?<ling>l+))i\\k<ling>', '(?<=(l{1,3}))i\\1', '(?<=(li|i))n\\1', '(?<=(\\w){2})m\\1']
   }
 
   def "an ordinary regular expression is accepted: #pattern"() {
@@ -404,7 +406,8 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   // JavaScript's own: a { that starts no quantifier, [^] and [], a name with _, and unknown escapes
                   '^user-{id}$', 'a{,2000}', 'a{๒๐๐๐}', '^[^]ling$', '[]', '^(?<first_name>orm)-\\k<first_name>$', '\\-ling\\_orm',
                   '^([\\]a]|b)+$', '^(\\u0061|b)+$', '^(\\bling|\\born)+$', '(?=orm)ormkorn', '(?<!ling )orm$', '(?<=l+)orm',
-                  '(?<=@[a-z]+\\.)com$', '(?<=ling |orm )kwong', '(?<=l{1,4}i?)ng']
+                  '(?<=@[a-z]+\\.)com$', '(?<=ling |orm )kwong', '(?<=l{1,4}i?)ng',
+                  '(?<=(\\w))-\\1']
   }
 
   def "dates and date-times are checked too, as they match regular expressions as strings"() {

@@ -116,6 +116,9 @@ portfolio strategy, if:
 - it has a look-behind that Edge can't run, or would get wrong. A look-behind can have one unlimited repetition
   (`{asterisk}`, `{plus}`), as in `(?<=@[a-z]{plus}\.)`, but not two, as in `(?<=a{plus}b{plus})`. It can't have one alongside a `|`, as in
   `(?<=a|bc{plus})`, or another repetition of a varying count, as in `(?<=[a-z]{1,3}[a-z]{asterisk})`;
+- it has a back reference inside a look-behind, or one to a group in a look-behind that has a `|`, a repetition of a
+  varying count or a repeated group, as in `(?<=(\w{plus}))-\1` or `(?<=(\w){2})-\1`. Edge could take a different part
+  of the text for the group. A group in a look-behind of one length is fine, as in `(?<=(\w))-\1`;
 - it counts a repetition above 1000, such as `a{5000}`;
 - it repeats a group in which something repeated a varying number of times can run on into the next repetition,
   such as `(a+)+`, `(\w*)*`, `(a+b?)+`, `(a{1,10})+` or `(a?a)+`;
