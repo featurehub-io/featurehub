@@ -365,9 +365,15 @@ refused; signing in again works.
 
 FeatureHub checks each SAML provider in `saml.idp-providers` when it starts. If a setting it needs is missing or
 blank, if `saml.<provider>.sp.base-url`, `saml.adminUiUrlSuccess` or `saml.adminUiUrlFailure` isn't a full `http://` or
-`https://` URL, if the certificate or private key can't be read, or if the provider's metadata can't be read, fetched or
-has no single sign-on URL, it logs an error naming the setting (for every provider that has one) and doesn't start. A
-certificate or private key may keep the line breaks it has in its PEM file, without its `BEGIN` and `END` lines.
+`https://` URL, if the certificate or private key can't be read, or if the provider's metadata can't be read, isn't at
+its URL or has no single sign-on URL, it logs an error naming the setting (for every provider that has one) and doesn't
+start. A certificate or private key may keep the line breaks it has in its PEM file, without its `BEGIN` and `END` lines.
+
+If FeatureHub fetches the metadata from `saml.<provider>.idp.entity-id` and the provider can't be reached, or answers
+with a server error, FeatureHub starts anyway and logs an error, so people can still sign in another way. It tries again
+every 30 seconds. Until it has the metadata, the provider isn't shown on the sign-in page, and signing in with it fails
+with the reason `unreachable`. To avoid depending on the provider when FeatureHub starts, give it the metadata with
+`idp.metadata-file` or `idp.metadata-text`.
 
 When a sign-in fails, the person is sent to `saml.adminUiUrlFailure` with a `reason`, as for
 <<_when_oauth2_is_misconfigured_or_signing_in_fails,OAuth2>>, and the Admin UI tells them what kind of problem it was.

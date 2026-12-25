@@ -56,6 +56,7 @@ class SamlResourceSpec extends Specification {
       def response = resource.receiveSamlPayload("blah", "sample", null)
     then:
       1 * samlSources.getSourceFromRegistrationId("sample") >> null
+      1 * samlSources.isUnreachable("sample") >> false
       response302(response, failureUrl + "?reason=configuration")
       0 * _
   }
@@ -229,6 +230,7 @@ class SamlResourceSpec extends Specification {
       def response = resource.authRedirect("blah", null, null)
     then:
       1 * samlSources.getSourceFromRegistrationId("blah") >> null
+      1 * samlSources.isUnreachable("blah") >> false
       response302(response, failureUrl + "?reason=configuration")
       0 * _
   }

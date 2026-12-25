@@ -160,6 +160,7 @@ class SamlResource @Inject constructor(
   ) : Response {
     val samlSource = samlSources.getSourceFromRegistrationId(registrationId)
     if (samlSource == null) {
+      if (samlSources.isUnreachable(registrationId)) return unreachable(registrationId)
       log.warn("SAML response sent to /saml/{}/sso, but there is no SAML provider called `{}`. The identity " +
         "provider's assertion consumer (ACS) URL for FeatureHub must be <sp.base-url>/saml/<provider>/sso, with the " +
         "provider's name as FeatureHub has it, in the same case", forLog(registrationId), forLog(registrationId))
@@ -251,6 +252,10 @@ class SamlResource @Inject constructor(
         email, name,
         samlSource.userMustExist, samlFailureUrl, samlSuccessUrl, registrationId
       )
+    } catch (e: ValidationError) {
+      // the library throws, rather than finding the response invalid, for one it can't read or decrypt, or that has no
+      // NameID
+      return invalidResponse(samlSource, e)
     } catch (e: java.lang.Exception) {
       log.error("SAML {}: signing in failed unexpectedly", samlSource.samlProviderName, e)
     }
@@ -316,6 +321,12 @@ class SamlResource @Inject constructor(
     return failure(reason, code?.let { "saml-$it" })
   }
 
+  private fun unreachable(registrationId: String): Response {
+    log.warn("SAML {}: sign-in refused, as the identity provider's metadata couldn't be fetched yet: see the error when " +
+      "this server started", forLog(registrationId))
+    return failure(SsoFailureReason.UNREACHABLE)
+  }
+
   private fun failure(reason: SsoFailureReason, detail: String? = null): Response =
     Response.status(302).location(URI.create(SsoFailure.url(samlFailureUrl, reason, detail))).build()
 
@@ -373,6 +384,7 @@ class SamlResource @Inject constructor(
   ): Response {
     val config = samlSources.getSourceFromRegistrationId(registrationId)
     if (config == null) {
+      if (samlSources.isUnreachable(registrationId)) return unreachable(registrationId)
       log.warn("SAML sign-in asked for provider `{}`, which isn't a SAML provider FeatureHub has",
         forLog(registrationId))
       return failure(SsoFailureReason.CONFIGURATION)

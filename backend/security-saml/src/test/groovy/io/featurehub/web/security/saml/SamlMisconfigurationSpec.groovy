@@ -70,6 +70,14 @@ class SamlMisconfigurationSpec extends Specification {
       problemWith(settings).startsWith("saml.isaan.sp.base-url is `ormkorn.example.com`, which must be a full")
   }
 
+  def "a base url whose host has an underscore, such as a Docker service's name, is a URL"() {
+    given:
+      def settings = complete()
+      settings["saml.isaan.sp.base-url"] = "http://feature_hub:8085"
+    expect:
+      problemWith(settings) == null
+  }
+
   def "a base url ending in a slash still gives one assertion consumer URL"() {
     given:
       def settings = complete()
@@ -139,25 +147,60 @@ class SamlMisconfigurationSpec extends Specification {
         builder.get() >> response
       }
     when:
-      def problem = problemWith(settings)
-    then:
-      problem.contains(expected)
-      problem.contains("idp.metadata-file or idp.metadata-text")
+      ThreadLocalConfigurationSource.createContext(settings)
+      new EnvironmentalSamlServiceProviderConfig("isaan", client)
+    then: "only a provider that is down is worth trying again"
+      def problem = thrown(SamlMisconfigured)
+      problem.message.contains(expected)
+      problem.message.contains("idp.metadata-file or idp.metadata-text")
+      (problem instanceof SamlMetadataUnreachable) == tryAgain
     where:
-      status | expected
-      404    | "answered HTTP 404"
-      null   | "UnknownHostException: idp.kwong-pastry.example.com"
+      status | expected                                             | tryAgain
+      404    | "answered HTTP 404"                                  | false
+      503    | "answered HTTP 503"                                  | true
+      null   | "UnknownHostException: idp.kwong-pastry.example.com" | true
   }
 
   def "every provider that is misconfigured is named before the server stops"() {
     given:
       ThreadLocalConfigurationSource.createContext(["saml.idp-providers": "isaan, uni"])
     when:
-      new EnvironmentSamlSources(new EnvironmentSamlSourceProviderImpl(), new InMemorySamlRequestStore())
+      new EnvironmentSamlProviders(new EnvironmentSamlSourceProviderImpl())
     then:
       def e = thrown(IllegalStateException)
       e.message.contains("saml.isaan.idp.entity-id must be set")
       e.message.contains("saml.uni.idp.entity-id must be set")
+  }
+
+  def "a provider that can't be reached is left out, and tried again, while the others work"() {
+    given:
+      ThreadLocalConfigurationSource.createContext(["saml.idp-providers": "isaan, uni"])
+      def isaan = Mock(SamlServiceProviderConfig) { getSamlProviderName() >> "isaan" }
+      def uni = Mock(SamlServiceProviderConfig) { getSamlProviderName() >> "uni" }
+      def answers = [{ throw new SamlMetadataUnreachable("isaan is down") },
+                     { throw new SamlMetadataUnreachable("isaan is down") },
+                     { isaan }]
+      def provider = Mock(EnvironmentSamlSourceProvider)
+      provider.create("isaan", _) >> { answers.remove(0).call() }
+      provider.create("uni", _) >> uni
+    when: "the server starts"
+      def loaded = new EnvironmentSamlProviders(provider)
+      def sources = new EnvironmentSamlSources(loaded, new InMemorySamlRequestStore())
+    then:
+      sources.getSourceFromRegistrationId("isaan") == null
+      sources.isUnreachable("isaan")
+      !sources.isUnreachable("uni")
+      sources.providers*.code == ["uni"]
+    when: "it is still down"
+      loaded.loadUnreachable()
+    then:
+      sources.isUnreachable("isaan")
+    when: "it is back"
+      loaded.loadUnreachable()
+    then: "it is where its place in the settings puts it"
+      sources.getSourceFromRegistrationId("isaan") == isaan
+      !sources.isUnreachable("isaan")
+      sources.providers*.code == ["isaan", "uni"]
   }
 
   def "the pages a sign-in ends on must be full URLs"() {

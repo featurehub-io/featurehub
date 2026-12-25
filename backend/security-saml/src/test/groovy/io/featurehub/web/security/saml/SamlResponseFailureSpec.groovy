@@ -14,6 +14,7 @@ import org.apache.logging.log4j.core.appender.AbstractAppender
 import org.apache.logging.log4j.core.config.Property
 import spock.lang.Specification
 
+import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** what the failure page is told, and what is logged, when a SAML response is refused */
@@ -125,9 +126,46 @@ class SamlResponseFailureSpec extends Specification {
       ValidationError.WRONG_ISSUER               | "configuration"    | "saml.isaan.idp.entity-id"
       ValidationError.ASSERTION_EXPIRED          | "expired"          | "this server's clock"
       ValidationError.WRONG_INRESPONSETO         | "expired"          | "another sign-in request"
-      ValidationError.NO_NAMEID                  | "no-identity"      | "NameID"
       ValidationError.NO_ENCRYPTED_ASSERTION     | "configuration"    | "saml.isaan.sp.x509-cert"
-      ValidationError.INVALID_XML_FORMAT         | "configuration"    | "ACS URL `https://ormkorn.example.com/saml/isaan/sso`"
+  }
+
+  /** the library finds a response with no NameID valid, and only throws when it is asked for */
+  static class NoNameId implements FeatureHubSamlResponse {
+    int code
+
+    boolean isValid() { true }
+    boolean isValid(String requestId) { true }
+    String getNameId() { throw new ValidationError("no NameID in the assertion", code) }
+    Map<String, List<String>> getAttributes() { [:] }
+    Exception getValidationException() { null }
+    String inResponseTo() { null }
+    String replayId() { "pastry-1" }
+    Instant notOnOrAfter() { null }
+    Instant authnInstant() { null }
+  }
+
+  def "a valid response with no NameID says the provider didn't say who signed in"() {
+    given:
+      decoder.decodeResponse(provider, "char-siu") >> new NoNameId(code: code)
+    when:
+      def r = resource.receiveSamlPayload("char-siu", "isaan", null)
+    then:
+      0 * listener.successfulCompletion(*_)
+      location(r) == failureUrl + "?reason=no-identity&detail=saml-" + code
+      capture.logged("set the identity provider to send the person's email address as the NameID")
+    where:
+      code << [ValidationError.NO_NAMEID, ValidationError.EMPTY_NAMEID]
+  }
+
+  def "a response that isn't XML, which the library refuses while it is read, says to check the provider's settings"() {
+    given: "the library itself"
+      def real = new SamlResource(sources, listener, new SamlResponseProviderImpl(), new InMemorySamlRequestStore(),
+        Mock(SsoLoginContinuation), "https://ormkorn.example.com/", failureUrl)
+    when:
+      def r = real.receiveSamlPayload("char-siu".bytes.encodeBase64().toString(), "isaan", null)
+    then:
+      location(r) == failureUrl + "?reason=configuration&detail=saml-" + ValidationError.INVALID_XML_FORMAT
+      capture.logged("ACS URL `https://ormkorn.example.com/saml/isaan/sso`")
   }
 
   def "a NameID that isn't an email address says the provider didn't say who signed in"() {
@@ -167,6 +205,15 @@ class SamlResponseFailureSpec extends Specification {
     then:
       location(r) == failureUrl + "?reason=configuration"
       capture.logged("<sp.base-url>/saml/<provider>/sso")
+  }
+
+  def "a provider whose metadata couldn't be fetched yet is unreachable, not unknown"() {
+    given:
+      sources.isUnreachable("uni") >> true
+    expect:
+      location(resource.authRedirect("uni", null, null)) == failureUrl + "?reason=unreachable"
+      location(resource.receiveSamlPayload("char-siu", "uni", null)) == failureUrl + "?reason=unreachable"
+      capture.logged("SAML uni: sign-in refused, as the identity provider's metadata couldn't be fetched yet")
   }
 
   def "a sign-in request that can't be made is a configuration problem rather than an error page"() {

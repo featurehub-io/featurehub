@@ -3,8 +3,9 @@ type: improvement
 ---
 FeatureHub now checks each SAML provider in `saml.idp-providers` when it starts. If a setting it needs is missing or
 blank, a URL setting (`sp.base-url`, `saml.adminUiUrlSuccess`, `saml.adminUiUrlFailure`) isn't a full http or https
-URL, the certificate or private key can't be read, or the provider's metadata can't be read, fetched or has no single
-sign-on URL, it logs the setting that is wrong, for every provider, and doesn't start. Certificates and keys may now
+URL, the certificate or private key can't be read, or the provider's metadata can't be read, isn't at its URL or has no
+single sign-on URL, it logs the setting that is wrong, for every provider, and doesn't start. A provider that is down
+when FeatureHub starts doesn't stop it: FeatureHub fetches its metadata again every 30 seconds. Certificates and keys may now
 keep their line breaks. A `sp.base-url` ending in `/` no longer gives URLs with `//saml/`: if your identity provider
 was set up with such an ACS URL, change it to the one without the doubled slash.
 
