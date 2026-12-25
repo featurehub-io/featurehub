@@ -106,6 +106,7 @@
     <module>backend/eventing-kafka</module>
     <module>backend/eventing-cloudevents</module>
     <module>backend/eventing-tracker</module>
+    <module>backend/strategy-regex</module>
     <module>backend/sdk-strategy-matchers</module>
     <module>backend/party-server</module>
     <module>backend/party-server-ish</module>

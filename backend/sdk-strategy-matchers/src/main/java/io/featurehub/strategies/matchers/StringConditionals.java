@@ -1,6 +1,7 @@
 package io.featurehub.strategies.matchers;
 
 import io.featurehub.mr.model.RolloutStrategyAttributeConditional;
+import io.featurehub.strategies.regex.JsRegex;
 
 import java.util.List;
 import java.util.Map;
@@ -8,7 +9,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
 import java.util.stream.Collectors;
 
 /**
@@ -24,6 +24,12 @@ final class StringConditionals {
    */
   static final int PATTERN_CACHE_LIMIT = 1024;
   private static final Map<String, Optional<Pattern>> patternCache = new ConcurrentHashMap<>();
+
+  /**
+   * How many characters one match may read, about a tenth of a second. A pattern whose time grows with the square of
+   * the value's length can still try values of some thousands of characters.
+   */
+  static final int MATCH_STEP_LIMIT = 10_000_000;
 
   private StringConditionals() {}
 
@@ -75,13 +81,16 @@ final class StringConditionals {
   /**
    * matchers.regex: the value is the pattern, a JavaScript one without flags ({@link JsRegex}), and it is searched
    * for, not matched against the whole of the supplied value (String.matches would anchor both ends). A pattern that
-   * is invalid, or that Java's engine can't run, never matches.
+   * is invalid, or that Java's engine can't run, never matches. Nor does one that takes more than
+   * {@link #MATCH_STEP_LIMIT} steps: the admin app refuses slow patterns, but not ones that were saved before it did.
    */
   static boolean found(String pattern, String supplied) {
     Pattern compiled = cachedPattern(pattern);
 
     try {
-      return compiled != null && compiled.matcher(supplied).find();
+      return compiled != null && compiled.matcher(new LimitedText(supplied)).find();
+    } catch (TooManySteps e) {
+      return false;
     } catch (StackOverflowError e) {
       return false; // Java's engine recurses for each repetition of a group, so a long value can run it out of stack
     }
@@ -95,20 +104,50 @@ final class StringConditionals {
         patternCache.clear();
       }
 
-      compiled = Optional.ofNullable(compile(pattern));
+      compiled = Optional.ofNullable(JsRegex.compile(pattern));
       patternCache.put(pattern, compiled);
     }
 
     return compiled.orElse(null);
   }
 
-  private static Pattern compile(String pattern) {
-    String java = JsRegex.toJava(pattern);
+  private static final class TooManySteps extends RuntimeException {
+    TooManySteps() {
+      super(null, null, false, false);
+    }
+  }
 
-    try {
-      return java == null ? null : Pattern.compile(java);
-    } catch (PatternSyntaxException e) {
-      return null;
+  /** A match can't be interrupted, but it reads a character at every step, so this ends it after too many. */
+  private static final class LimitedText implements CharSequence {
+    private final String text;
+    private int reads;
+
+    LimitedText(String text) {
+      this.text = text;
+    }
+
+    @Override
+    public int length() {
+      return text.length();
+    }
+
+    @Override
+    public char charAt(int index) {
+      if (++reads > MATCH_STEP_LIMIT) {
+        throw new TooManySteps();
+      }
+
+      return text.charAt(index);
+    }
+
+    @Override
+    public CharSequence subSequence(int start, int end) {
+      return text.substring(start, end);
+    }
+
+    @Override
+    public String toString() {
+      return text;
     }
   }
 }
