@@ -209,6 +209,10 @@ class OAuth2ConfigCheckSpec extends Specification {
       [:]                                                                          | ["oauth2.providers.keycloak.url", "oauth2.providers.keycloak.realm"]
       ["oauth2.providers.keycloak.issuer": "https://sso.example.com/realms/omu"]  | []
       ["oauth2.providers.keycloak.issuer": "sso.example.com/realms/omu"]          | ["oauth2.providers.keycloak.issuer"]
+      ["oauth2.providers.keycloak.issuer": "http://sso.example.com/realms/omu"]   | ["oauth2.providers.keycloak.issuer"]
+      ["oauth2.providers.keycloak.metadata-url": "https://sso.example.com/m.json"] | []
+      ["oauth2.providers.keycloak.metadata-url": "sso.example.com/m.json"]        | ["oauth2.providers.keycloak.metadata-url"]
+      ["oauth2.providers.keycloak.url": "http://keycloak:8080", "oauth2.providers.keycloak.realm": "omu"] | []
   }
 
   def "an Admin UI URL may be a path on this server, as the browser is sent to it from here"() {

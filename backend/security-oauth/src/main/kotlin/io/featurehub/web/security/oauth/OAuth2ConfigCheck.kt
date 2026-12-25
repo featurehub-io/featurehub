@@ -28,7 +28,7 @@ object OAuth2ConfigCheck {
     ProviderSettings(GithubProvider.PROVIDER_NAME, "oauth2.providers.github", listOf("id", "secret")),
     ProviderSettings(AzureProvider.PROVIDER_NAME, "oauth2.providers.azure", listOf("id", "secret", "tenant")),
     ProviderSettings(KeycloakProvider.PROVIDER_NAME, "oauth2.providers.keycloak",
-      listOf("id", "url", "realm"), listOf("url", "issuer"), allowsPublicClients = true),
+      listOf("id", "url", "realm"), listOf("url", "issuer", "metadata-url"), allowsPublicClients = true),
     ProviderSettings(GenericOAuthProvider.PROVIDER_NAME, "oauth2.providers.generic",
       listOf("id", "auth-url", "token-url", "icon.url", "icon.background-color", "icon.text"),
       listOf("auth-url", "token-url", "issuer", "metadata-url"), allowsPublicClients = true),

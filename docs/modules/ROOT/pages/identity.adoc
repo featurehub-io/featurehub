@@ -222,18 +222,29 @@ This will enable Keycloak to be used as your authentication provider, so users c
 FeatureHub finds the realm's sign-in and token endpoints in the metadata Keycloak publishes for it. It looks for the
 realm at `<url>/realms/<realm>` (Keycloak 17 and later) and then at `<url>/auth/realms/<realm>` (earlier versions,
 and later ones set to serve under `/auth`), so `url` is Keycloak's address without `/auth` either way. The metadata is
-fetched when FeatureHub starts, as for the <<_finding_the_endpoints_from_the_providers_metadata,generic provider>>: if
-there is no such realm FeatureHub logs where it looked and doesn't start; if Keycloak can't be reached it starts
-anyway, and fetches the metadata again when someone signs in.
+fetched when FeatureHub starts, as for the <<_finding_the_endpoints_from_the_providers_metadata,generic provider>>. If
+Keycloak can't be reached FeatureHub starts anyway, and fetches it again when someone signs in.
+
+If the metadata isn't there or can't be used, for example because a proxy in front of Keycloak doesn't let
+`/.well-known/` through, FeatureHub logs a warning saying where it looked and what was wrong, and signs people in at
+`<url>/auth/realms/<realm>/protocol/openid-connect/`, as versions that didn't read the metadata do. It looks for the
+metadata again when someone signs in (at most every 30 seconds). If signing in fails after that warning, check `url` and
+`realm` (which must be in the same case).
 
 If FeatureHub reaches Keycloak at another address than the one Keycloak calls itself (for example an internal
-hostname), FeatureHub logs a warning naming the issuer Keycloak gave and uses the endpoints it published. To have
-FeatureHub check the issuer exactly instead, set it, in place of `url` and `realm`:
+hostname), FeatureHub logs a warning naming the issuer Keycloak gave and uses the endpoints it published, as long as each
+is at `url` or at that issuer's address, and isn't `http` when `url` is `https`. To have FeatureHub check the issuer
+exactly instead, set it, in place of `url` and `realm`. Then metadata that is wrong or isn't there stops FeatureHub
+starting:
 
 [source,properties]
 ----
 oauth2.providers.keycloak.issuer=https://login.example.com/realms/example
 ----
+
+If the metadata is published somewhere else, set `oauth2.providers.keycloak.metadata-url` to its full URL. As for the
+generic provider, `issuer` and `metadata-url` must be `https`, except on the same machine, unless you set
+`oauth2.providers.keycloak.allow-insecure-metadata=true`. An `http` address in `url` still works without it.
 
 === Generic OAuth2 Provider
 

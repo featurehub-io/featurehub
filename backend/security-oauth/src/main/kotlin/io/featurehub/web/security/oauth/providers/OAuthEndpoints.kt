@@ -40,7 +40,8 @@ data class MetadataAnswer(val status: Int, val body: String?)
  * The metadata is fetched when the server starts. Metadata that is wrong (not JSON, for another issuer, without the
  * endpoints, or without the authorization code flow) stops the server, naming what is wrong. A server that can't be
  * reached, or answers with a 5xx (or a 408 or 429), doesn't: it is fetched again when someone signs in (at most every
- * [retryInterval]), and until then signing in fails as unreachable.
+ * [retryInterval]), and until then signing in fails as unreachable. A provider with endpoints to use instead
+ * ([withoutMetadata]) uses those when the metadata is wrong, and looks for it again in the same way.
  */
 abstract class OAuthEndpoints(
   /** the provider's name, such as oauth2-generic, for log messages */
@@ -56,7 +57,10 @@ abstract class OAuthEndpoints(
   /** the issuer set for it, which its metadata must name exactly */
   val issuer: String? = setting("issuer")
   val metadataUrl: String? = setting("metadata-url")
-  private val allowInsecure = setting(OAuth2ConfigCheck.ALLOW_INSECURE_METADATA) == "true"
+
+  /** true when the endpoints in the metadata may be http on another machine */
+  protected open val allowInsecure: Boolean = setting(OAuth2ConfigCheck.ALLOW_INSECURE_METADATA) == "true"
+
   protected open val authUrl: String? = null
   protected open val tokenUrl: String? = null
 
@@ -67,6 +71,12 @@ abstract class OAuthEndpoints(
   protected abstract fun issuers(): List<String>
 
   protected open val strictIssuer: Boolean = true
+
+  /** what is wrong with an endpoint in metadata for [issuer], beyond not being a URL or being http, or null */
+  protected open fun endpointProblem(endpoint: String, issuer: String): String? = null
+
+  /** the endpoints to use while the metadata is wrong or isn't there, instead of stopping the server, if there are any */
+  protected open fun withoutMetadata(): DiscoveredEndpoints? = null
 
   /** what to tell someone whose provider's metadata can't be found */
   protected abstract val notFoundHint: String
@@ -80,6 +90,13 @@ abstract class OAuthEndpoints(
 
   @Volatile
   private var lastAttempt: Instant? = null
+
+  /** in use since the metadata turned out to be wrong, or not there, until it can be used */
+  @Volatile
+  private var fallback: DiscoveredEndpoints? = null
+
+  /** what was wrong with it, logged again only when that changes */
+  private var fallbackProblem: String? = null
 
   /** why the last fetch failed: unreachable, or (only after the server started) wrong metadata */
   @Volatile
@@ -116,7 +133,7 @@ abstract class OAuthEndpoints(
       }
     }
 
-    return discovered
+    return discovered ?: fallback
   }
 
   private fun retryIsDue(): Boolean =
@@ -132,6 +149,16 @@ abstract class OAuthEndpoints(
         SettingUrl.forLog(tokenUrl ?: found.tokenEndpoint),
         if (authUrl != null || tokenUrl != null) " (auth-url and token-url, where set, are used instead)" else "")
     } catch (e: IllegalStateException) {
+      val instead = withoutMetadata()
+      if (instead != null) {
+        fallback = instead
+        if (fallbackProblem != e.message) {
+          fallbackProblem = e.message
+          log.warn("{}. Signing in uses {} and {} until it can be used", e.message,
+            SettingUrl.forLog(instead.authorizationEndpoint), SettingUrl.forLog(instead.tokenEndpoint))
+        }
+        return
+      }
       // wrong metadata stops the server when it starts; found later (it was unreachable then), it is logged instead
       if (startup) throw e
       lastFailure = SsoFailureReason.CONFIGURATION
@@ -233,8 +260,8 @@ abstract class OAuthEndpoints(
           if (token == null) "token_endpoint" else null).joinToString(" or "))
     }
 
-    if (authUrl == null) checkEndpoint(url, "authorization_endpoint", authorization!!)
-    if (tokenUrl == null) checkEndpoint(url, "token_endpoint", token!!)
+    if (authUrl == null) checkEndpoint(url, foundIssuer, "authorization_endpoint", authorization!!)
+    if (tokenUrl == null) checkEndpoint(url, foundIssuer, "token_endpoint", token!!)
 
     list("response_types_supported")?.let { types ->
       if (types.none { it.split(' ').contains("code") }) {
@@ -261,7 +288,7 @@ abstract class OAuthEndpoints(
   }
 
   /** the client secret goes to one of these, and whoever answers there says who is signing in */
-  private fun checkEndpoint(source: String, name: String, endpoint: String) {
+  private fun checkEndpoint(source: String, issuer: String, name: String, endpoint: String) {
     SettingUrl.problem(name, endpoint)?.let {
       throw misconfigured("in the authorisation server metadata at $source, $it")
     }
@@ -269,6 +296,9 @@ abstract class OAuthEndpoints(
       throw misconfigured("in the authorisation server metadata at $source, $name is http " +
         "(`${SettingUrl.forLog(endpoint)}`): the provider must use https, or set " +
         "$prefix.${OAuth2ConfigCheck.ALLOW_INSECURE_METADATA}=true if you trust the network in between")
+    }
+    endpointProblem(endpoint, issuer)?.let {
+      throw misconfigured("in the authorisation server metadata at $source, $name `${SettingUrl.forLog(endpoint)}` $it")
     }
   }
 
@@ -337,10 +367,14 @@ class GenericOAuthEndpoints @JvmOverloads constructor(
 }
 
 /**
- * Keycloak's endpoints, always from its realm's metadata: at `oauth2.providers.keycloak.issuer` when it is set,
+ * Keycloak's endpoints, from its realm's metadata: at `oauth2.providers.keycloak.issuer` when it is set,
  * otherwise at `<url>/realms/<realm>` (Keycloak 17 and later) or, failing that, `<url>/auth/realms/<realm>` (earlier
  * versions, and later ones serving under /auth). Only an issuer that is set must be the one the metadata names: one
- * worked out from the url can differ when Keycloak has another public hostname, which is only warned about.
+ * worked out from the url can differ when Keycloak has another public hostname, which is only warned about. Then the
+ * endpoints must be at the url or at the issuer the metadata names.
+ *
+ * With no issuer set, metadata that can't be used doesn't stop the server: FeatureHub signs in at the URLs under
+ * `<url>/auth/realms/<realm>` it used before it read the metadata, which a proxy may be all that lets through.
  */
 class KeycloakOAuthEndpoints @JvmOverloads constructor(
   settings: (String) -> String?,
@@ -353,6 +387,32 @@ class KeycloakOAuthEndpoints @JvmOverloads constructor(
   override val discovers: Boolean = true
 
   override val strictIssuer: Boolean = issuer != null
+
+  /** a url that is already http gives nothing away by its endpoints being http too */
+  override val allowInsecure: Boolean = super.allowInsecure || (issuer == null && url != null && SettingUrl.insecure(url))
+
+  override fun endpointProblem(endpoint: String, issuer: String): String? {
+    if (strictIssuer || origin(endpoint) in listOfNotNull(url, issuer).map { origin(it) }) return null
+    return "is neither at $prefix.url nor at the issuer it names (`${SettingUrl.forLog(issuer)}`): set $prefix.issuer " +
+      "if that is right"
+  }
+
+  override fun withoutMetadata(): DiscoveredEndpoints? {
+    if (issuer != null || url == null || realm == null) return null
+    val base = "$url/auth/realms/$realm"
+    return DiscoveredEndpoints(base, "$base/protocol/openid-connect/auth", "$base/protocol/openid-connect/token", null,
+      null, "$prefix.url")
+  }
+
+  /** the scheme, host and port of a URL, with the scheme's own port left out; null when it isn't one */
+  private fun origin(url: String): String? = try {
+    val uri = URI(url)
+    val scheme = uri.scheme.lowercase()
+    val host = uri.rawAuthority.substringAfterLast('@').lowercase()
+    "$scheme://" + host.removeSuffix(if (scheme == "https") ":443" else ":80")
+  } catch (e: Exception) {
+    null
+  }
 
   override fun issuers(): List<String> = issuer?.let { listOf(it) } ?: listOf("$url/realms/$realm", "$url/auth/realms/$realm")
 
