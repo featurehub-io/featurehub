@@ -3010,4 +3010,48 @@ class AppLocalizationsEn extends AppLocalizations {
   ) {
     return 'The token \"$name\" ($hint) of Admin Service Account $owner expired on $date. Create a new token, switch whatever used the old one over to it, then revoke the old one.';
   }
+
+  @override
+  String notificationStrategyDisabledFeatureValue(
+    String strategy,
+    String feature,
+    String application,
+    String environment,
+    String attribute,
+    String pattern,
+  ) {
+    return 'The strategy \"$strategy\" of feature $feature in $application / $environment was turned off when FeatureHub was upgraded: its rule on $attribute uses the regular expression $pattern, which could take too long to check. Change the pattern, then turn the strategy on again.';
+  }
+
+  @override
+  String notificationStrategyDisabledApplication(
+    String strategy,
+    String application,
+    String attribute,
+    String pattern,
+  ) {
+    return 'The application strategy \"$strategy\" in $application was turned off when FeatureHub was upgraded: its rule on $attribute uses the regular expression $pattern, which could take too long to check. Change the pattern, then turn the strategy on again.';
+  }
+
+  @override
+  String notificationStrategyDisabledPortfolio(
+    String strategy,
+    String portfolio,
+    String attribute,
+    String pattern,
+  ) {
+    return 'The portfolio strategy \"$strategy\" in $portfolio was turned off when FeatureHub was upgraded: its rule on $attribute uses the regular expression $pattern, which could take too long to check. Change the pattern, then turn the strategy on again.';
+  }
+
+  @override
+  String notificationStrategyDisabledFeatureGroup(
+    String strategy,
+    String group,
+    String application,
+    String environment,
+    String attribute,
+    String pattern,
+  ) {
+    return 'The strategy \"$strategy\" of feature group $group in $application / $environment was turned off when FeatureHub was upgraded: its rule on $attribute uses the regular expression $pattern, which could take too long to check. Change the pattern, then turn the strategy on again.';
+  }
 }

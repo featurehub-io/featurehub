@@ -165,8 +165,10 @@ class RolloutStrategyValidationUtils : RolloutStrategyValidator {
           }
 
           // every SDK runs a regular expression against each user's attributes, so one that can take exponential
-          // time is refused. A rule saved before this check, with the same values, is left alone, as above.
-          if (unsafeRegex(attr, if (saved?.conditional == attr.conditional) values(saved) else setOf())) {
+          // time is refused. A rule saved before this check, with the same values, is left alone, as above, but only
+          // in a strategy that stays disabled: one that is on again has every pattern checked
+          if (unsafeRegex(attr,
+              if (rs.disabled == true && saved?.conditional == attr.conditional) values(saved) else setOf())) {
             failures.add(
               RolloutStrategyViolation().violation(RolloutStrategyViolationType.ATTR_VAL_UNSAFE_REGEX).id(attr.id), rs
             )

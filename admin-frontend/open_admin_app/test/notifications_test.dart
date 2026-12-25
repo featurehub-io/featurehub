@@ -64,6 +64,33 @@ mr.Notification _notification(String id,
         whenCreated: DateTime.utc(2026, 12, 22),
         read: read);
 
+/// a strategy of [kind] the upgrade turned off, with the values the server sends
+mr.Notification _strategyDisabled(String kind, {String id = 'abu-chicken', Map<String, String> extra = const {}}) =>
+    mr.Notification(
+        id: 'n-$kind',
+        code: 'strategy.unsafe-regex-disabled',
+        severity: mr.NotificationSeverity.WARNING,
+        audience: mr.NotificationAudience.PORTFOLIO_ADMIN,
+        portfolioId: 'omu',
+        subjectType: 'STRATEGY',
+        subjectId: id,
+        params: {
+          'kind': kind,
+          'portfolioId': 'omu',
+          'portfolioName': 'Omu & Co',
+          'applicationId': 'char-siu',
+          'applicationName': 'Kwong Pastry',
+          'environmentId': 'khon-kaen',
+          'environmentName': 'Khon Kaen',
+          'strategyId': 'lingling',
+          'strategyName': 'Always Wonder',
+          'pattern': '^(a+)+\$',
+          'attribute': 'city',
+          ...extra,
+        },
+        whenCreated: DateTime.utc(2026, 12, 25),
+        read: false);
+
 /// a portfolio switch that fails, as nothing in it does today
 class _FailingSwitchBloc extends NotificationsBloc {
   _FailingSwitchBloc(super.mrClient, mr.NotificationServiceApi api)
@@ -217,6 +244,42 @@ void main() {
           audience: mr.NotificationAudience.SUPERADMIN);
       notice.params['accountPortfolioId'] = 'isaan';
       expect(notificationLink(notice)!.portfolioId, 'isaan');
+    });
+
+    test("a strategy the upgrade turned off says which, where, and the pattern that was too slow", () {
+      expect(
+          notificationMessage(l10n,
+              _strategyDisabled('FEATURE_VALUE', extra: {'featureKey': 'juad', 'featureId': 'fwend'})),
+          'The strategy "Always Wonder" of feature juad in Kwong Pastry / Khon Kaen was turned off when FeatureHub was '
+          'upgraded: its rule on city uses the regular expression ^(a+)+\$, which could take too long to check. Change '
+          'the pattern, then turn the strategy on again.');
+      expect(notificationMessage(l10n, _strategyDisabled('APPLICATION_STRATEGY')),
+          startsWith('The application strategy "Always Wonder" in Kwong Pastry was turned off'));
+      expect(notificationMessage(l10n, _strategyDisabled('PORTFOLIO_STRATEGY')),
+          startsWith('The portfolio strategy "Always Wonder" in Omu & Co was turned off'));
+      expect(notificationMessage(l10n, _strategyDisabled('FEATURE_GROUP', extra: {'groupName': 'Tofu'})),
+          startsWith('The strategy "Always Wonder" of feature group Tofu in Kwong Pastry / Khon Kaen was turned off'));
+    });
+
+    test("a strategy of a kind this version doesn't know still says something", () {
+      expect(notificationMessage(l10n, _strategyDisabled('ENVIRONMENT_STRATEGY')), l10n.notificationUnknown);
+      expect(notificationLink(_strategyDisabled('ENVIRONMENT_STRATEGY')), isNull);
+    });
+
+    test("a strategy the upgrade turned off links to where it is changed, in its portfolio", () {
+      final app = notificationLink(_strategyDisabled('APPLICATION_STRATEGY'))!;
+      expect(app.route, '/edit-application-strategy');
+      expect(app.params, {'id': ['abu-chicken'], 'appid': ['char-siu']});
+      expect(app.portfolioId, 'omu');
+      final portfolio = notificationLink(_strategyDisabled('PORTFOLIO_STRATEGY'))!;
+      expect(portfolio.route, '/edit-portfolio-strategy');
+      expect(portfolio.params, {'id': ['abu-chicken'], 'pid': ['omu']});
+      final group = notificationLink(_strategyDisabled('FEATURE_GROUP'))!;
+      expect(group.route, '/edit-feature-group-strategy-values');
+      expect(group.params, {'appid': ['char-siu'], 'envid': ['khon-kaen'], 'groupid': ['abu-chicken']});
+      expect(group.portfolioId, 'omu');
+      // a feature value's strategies are changed where its value is, which has no page of its own
+      expect(notificationLink(_strategyDisabled('FEATURE_VALUE')), isNull);
     });
   });
 

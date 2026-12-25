@@ -40,7 +40,8 @@ class DefaultCommonCacheGenerator : CommonCacheGenerator {
     log.trace("cache combine strategies")
 
     val allStrategies = mutableListOf<CacheRolloutStrategy>()
-    allStrategies.addAll(featureValue.rolloutStrategies.map { rs -> fromRolloutStrategy(rs) })
+    // a disabled strategy is left out, as a disabled shared one is below
+    allStrategies.addAll(featureValue.rolloutStrategies.filter { rs -> rs.disabled != true }.map { rs -> fromRolloutStrategy(rs) })
 
     val activeSharedStrategies = QDbStrategyForFeatureValue()
       .select(QDbStrategyForFeatureValue.Alias.value)
@@ -71,7 +72,7 @@ class DefaultCommonCacheGenerator : CommonCacheGenerator {
     })
 
     featureGroupRolloutStrategies?.let { fgStrategies ->
-      allStrategies.addAll(fgStrategies.map { fromRolloutStrategy(it) })
+      allStrategies.addAll(fgStrategies.filter { it.disabled != true }.map { fromRolloutStrategy(it) })
     }
 
     return allStrategies

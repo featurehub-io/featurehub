@@ -5270,6 +5270,54 @@ abstract class AppLocalizations {
     String hint,
     String date,
   );
+
+  /// A feature value's own strategy was disabled because a regular expression in it is too slow to check
+  ///
+  /// In en, this message translates to:
+  /// **'The strategy \"{strategy}\" of feature {feature} in {application} / {environment} was turned off when FeatureHub was upgraded: its rule on {attribute} uses the regular expression {pattern}, which could take too long to check. Change the pattern, then turn the strategy on again.'**
+  String notificationStrategyDisabledFeatureValue(
+    String strategy,
+    String feature,
+    String application,
+    String environment,
+    String attribute,
+    String pattern,
+  );
+
+  /// An application strategy was disabled because a regular expression in it is too slow to check
+  ///
+  /// In en, this message translates to:
+  /// **'The application strategy \"{strategy}\" in {application} was turned off when FeatureHub was upgraded: its rule on {attribute} uses the regular expression {pattern}, which could take too long to check. Change the pattern, then turn the strategy on again.'**
+  String notificationStrategyDisabledApplication(
+    String strategy,
+    String application,
+    String attribute,
+    String pattern,
+  );
+
+  /// A portfolio strategy was disabled because a regular expression in it is too slow to check
+  ///
+  /// In en, this message translates to:
+  /// **'The portfolio strategy \"{strategy}\" in {portfolio} was turned off when FeatureHub was upgraded: its rule on {attribute} uses the regular expression {pattern}, which could take too long to check. Change the pattern, then turn the strategy on again.'**
+  String notificationStrategyDisabledPortfolio(
+    String strategy,
+    String portfolio,
+    String attribute,
+    String pattern,
+  );
+
+  /// A feature group's strategy was disabled because a regular expression in it is too slow to check
+  ///
+  /// In en, this message translates to:
+  /// **'The strategy \"{strategy}\" of feature group {group} in {application} / {environment} was turned off when FeatureHub was upgraded: its rule on {attribute} uses the regular expression {pattern}, which could take too long to check. Change the pattern, then turn the strategy on again.'**
+  String notificationStrategyDisabledFeatureGroup(
+    String strategy,
+    String group,
+    String application,
+    String environment,
+    String attribute,
+    String pattern,
+  );
 }
 
 class _AppLocalizationsDelegate

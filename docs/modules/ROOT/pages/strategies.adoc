@@ -134,12 +134,27 @@ Most patterns are unaffected: `^[a-z0-9.]+@example\.com$`, `(red|green|blue)` an
 repeated group is fine when something that must be there separates the repetitions, and what is repeated inside it
 can't match that: `^\w+(\.\w+)*@example\.com$` and `^[a-z]+(-[a-z]+)*$` are accepted, because `\w` and `[a-z]` can't
 match the `.` or `-` that starts each repetition. If a pattern is refused, rewrite it so each
-part of the text can only be matched one way, for example `a+` instead of `(a+)+`. A rule saved before this check keeps working, and its feature can still be updated, until the pattern is
-changed.
+part of the text can only be matched one way, for example `a+` instead of `(a+)+`.
 
-Where Edge evaluates features for a client (server-evaluated API keys), it runs these expressions itself, so a slow
-pattern saved before this check can slow Edge down too. Edge gives up on a match that takes too many steps, and the
-rule then doesn't match. Change any such pattern.
+==== Strategies saved before this check
+
+When FeatureHub is upgraded to a version with this check, it turns off (disables) every strategy with a rule it would
+now refuse: a feature value's own strategies, feature group strategies, and application and portfolio strategies. A
+disabled strategy is no longer sent to the SDKs or used by Edge, so the feature is served as if the strategy weren't
+there, and the feature's webhooks are told it changed. Each one disabled is shown in the notifications (the bell in
+the Admin UI) of:
+
+- the person who last changed it (for a feature value's strategy, whoever last updated the value; for an application
+  or portfolio strategy, whoever last changed it). A feature group doesn't record who made it, so nobody is named for
+  one;
+- the admins of its portfolio;
+- the superusers.
+
+The notice names the strategy, where it is, and the pattern that was too slow. To use the strategy again, change
+the pattern so it passes the check, then turn the strategy back on by saving it with `disabled` set to `false`
+through the Management API (the Admin UI has no switch for this yet). While it stays disabled, its feature, feature
+group or shared strategy can still be updated with the slow pattern left as it is, but a disabled strategy can't be
+turned on again until its pattern is changed.
 
 `\p{L}`, `\A`, `\Z` and `\Q...\E` can be saved, but in JavaScript they are plain letters: `\p{L}` matches the text
 `p{L}`, and not any letter.

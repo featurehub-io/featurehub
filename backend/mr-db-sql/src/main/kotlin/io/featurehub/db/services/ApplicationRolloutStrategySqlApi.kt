@@ -170,7 +170,18 @@ class ApplicationRolloutStrategySqlApi @Inject constructor(
 
       update.avatar?.let { strategy.strategy.avatar = it }
       update.colouring?.let { strategy.strategy.colouring = it }
-      update.disabled?.let { strategy.strategy.disabled = it }
+      update.disabled?.let {
+        if (it != strategy.strategy.disabled) {
+          strategy.strategy.disabled = it
+          // Edge leaves out a disabled strategy, so the values it is attached to are published again
+          notifyAttachedFeatures = true
+        }
+      }
+
+      // a pattern saved before the check is kept only while the strategy is disabled: one that is on again is checked
+      if (strategy.strategy.disabled != true) {
+        refuseUnsafeRegex(strategy.strategy.attributes, null)
+      }
 
       strategy.whoChanged = p
 

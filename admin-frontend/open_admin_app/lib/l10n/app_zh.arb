@@ -939,5 +939,9 @@
   "notificationTokenExpiring": "您的访问令牌“{name}”（{hint}）将于 {date} 过期。请在此之前创建新令牌并替换它。",
   "notificationTokenExpired": "您的访问令牌“{name}”（{hint}）已于 {date} 过期。仍在使用它的请求将被拒绝。",
   "notificationServiceAccountTokenExpiring": "管理服务账号 {owner} 的令牌“{name}”（{hint}）将于 {date} 过期。请在此之前创建新令牌，将所有使用旧令牌的地方切换到新令牌，然后撤销旧令牌。",
-  "notificationServiceAccountTokenExpired": "管理服务账号 {owner} 的令牌“{name}”（{hint}）已于 {date} 过期。请创建新令牌，将所有使用旧令牌的地方切换到新令牌，然后撤销旧令牌。"
+  "notificationServiceAccountTokenExpired": "管理服务账号 {owner} 的令牌“{name}”（{hint}）已于 {date} 过期。请创建新令牌，将所有使用旧令牌的地方切换到新令牌，然后撤销旧令牌。",
+  "notificationStrategyDisabledFeatureValue": "在 FeatureHub 升级时，{application} / {environment} 中功能 {feature} 的策略“{strategy}”已被关闭：其针对 {attribute} 的规则使用的正则表达式 {pattern} 可能需要过长时间才能检查完。请修改该表达式，然后重新开启该策略。",
+  "notificationStrategyDisabledApplication": "在 FeatureHub 升级时，{application} 中的应用程序策略“{strategy}”已被关闭：其针对 {attribute} 的规则使用的正则表达式 {pattern} 可能需要过长时间才能检查完。请修改该表达式，然后重新开启该策略。",
+  "notificationStrategyDisabledPortfolio": "在 FeatureHub 升级时，{portfolio} 中的项目组合策略“{strategy}”已被关闭：其针对 {attribute} 的规则使用的正则表达式 {pattern} 可能需要过长时间才能检查完。请修改该表达式，然后重新开启该策略。",
+  "notificationStrategyDisabledFeatureGroup": "在 FeatureHub 升级时，{application} / {environment} 中功能标志组 {group} 的策略“{strategy}”已被关闭：其针对 {attribute} 的规则使用的正则表达式 {pattern} 可能需要过长时间才能检查完。请修改该表达式，然后重新开启该策略。"
 }

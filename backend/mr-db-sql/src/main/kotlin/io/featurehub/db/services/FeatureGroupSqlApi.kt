@@ -120,6 +120,43 @@ class FeatureGroupSqlApi @Inject constructor(
     person: DbPerson,
     beforeStrategies: Map<UUID, List<RolloutStrategy>>
   ) {
+    republish(env, featureIds, person, beforeStrategies)
+  }
+
+  @Transactional
+  override fun disableStrategies(groupId: UUID, strategyIds: Set<String>, by: Person): Boolean {
+    val person = conversions.byPerson(by.id?.id) ?: return false
+    val group = QDbFeatureGroup().id.eq(groupId).whenArchived.isNull.forUpdate().findOne() ?: return false
+    val strategies = group.strategies ?: return false
+    val disabling = strategies.filter { it.id != null && it.id in strategyIds && it.disabled != true }
+
+    if (disabling.isEmpty()) return false
+
+    val featureIds = group.features.map { it.key.feature }
+    val beforeStrategies = if (featureIds.isNotEmpty())
+      featureGroupApi.collectStrategiesFromGroupsForEnvironmentFeatures(group.environment.id, featureIds)
+    else emptyMap()
+
+    disabling.forEach { it.disabled = true }
+    group.strategies = strategies
+    group.whoUpdated = person
+    group.markAsDirty()
+    group.save()
+
+    // in this transaction, which sees the group as it now is, and publishes once it commits
+    if (featureIds.isNotEmpty()) {
+      republish(group.environment, featureIds, person, beforeStrategies)
+    }
+
+    return true
+  }
+
+  private fun republish(
+    env: DbEnvironment,
+    featureIds: List<UUID>,
+    person: DbPerson,
+    beforeStrategies: Map<UUID, List<RolloutStrategy>>
+  ) {
     internalFeatureApi.forceVersionBump(featureIds, env.id, person)
 
     // one batched lookup for every affected feature, rather than a query per feature value
@@ -595,7 +632,9 @@ class FeatureGroupSqlApi @Inject constructor(
   private fun refuseUnsafeRegex(strategies: List<GroupRolloutStrategy>, saved: List<GroupRolloutStrategy>?) {
     val savedById = (saved ?: listOf()).filter { it.id != null }.associateBy { it.id }
     val unsafe = strategies.flatMap { strategy ->
-      RolloutStrategyValidationUtils.unsafeRegexRules(strategy.attributes, strategy.id?.let { savedById[it] }?.attributes)
+      // a pattern saved before the check is kept only while the strategy stays disabled
+      val before = if (strategy.disabled == true) strategy.id?.let { savedById[it] }?.attributes else null
+      RolloutStrategyValidationUtils.unsafeRegexRules(strategy.attributes, before)
     }
     if (unsafe.isNotEmpty()) throw RolloutStrategyValidator.UnsafeRegexException(unsafe)
   }

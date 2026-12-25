@@ -53,6 +53,9 @@ open class NotificationSqlApi @Inject constructor(
     const val ACCOUNT_PORTFOLIO_ID = "accountPortfolioId"
     const val TOKEN_EXPIRING = "token.expiring"
     const val TOKEN_EXPIRED = "token.expired"
+    const val SUBJECT_STRATEGY = "STRATEGY"
+    /** a strategy was disabled as a rule of it has a regular expression too slow to check (UnsafeRegexStrategies) */
+    const val STRATEGY_UNSAFE_REGEX_DISABLED = "strategy.unsafe-regex-disabled"
 
     /**
      * a token is first warned about this many days before it expires, and again at the second threshold. A threshold
@@ -390,6 +393,42 @@ open class NotificationSqlApi @Inject constructor(
   private enum class Written { NEW, ALREADY_THERE, FAILED, REVOKED, SUPERSEDED }
 
   private fun dedupeKey(keyPrefix: String, recipient: Recipient) = "$keyPrefix:${recipient.audience.name}:${recipient.target}"
+
+  override fun notifyPersonAndAdmins(
+    organizationId: UUID, portfolioId: UUID, personId: UUID?, code: String, severity: NotificationSeverity,
+    subjectType: String, subjectId: UUID, keyPrefix: String, params: Map<String, String>
+  ): Int {
+    val organization = QDbOrganization().id.eq(organizationId).findOne() ?: return 0
+    val portfolio = QDbPortfolio().id.eq(portfolioId).findOne() ?: return 0
+    val person = personId?.let { QDbPerson().id.eq(it).whenArchived.isNull.findOne() }
+      ?.takeIf { it.personType != PersonType.SERVICEACCOUNT }
+
+    // a superadmin doesn't read a notice addressed to a portfolio's admins (see visibleTo), so is sent one of their own
+    val recipients = listOfNotNull(
+      person?.let { Recipient(NotificationAudience.PERSON, it.id, null) },
+      Recipient(NotificationAudience.PORTFOLIO_ADMIN, null, portfolio.id),
+      Recipient(NotificationAudience.SUPERADMIN, null, null),
+    )
+
+    return recipients.count { recipient ->
+      val dedupeKey = dedupeKey(keyPrefix, recipient)
+      if (QDbNotification().dedupeKey.eq(dedupeKey).exists()) return@count false
+
+      DbNotification().apply {
+        this.organization = organization
+        audience = recipient.audience.name
+        this.person = if (recipient.personId != null) person else null
+        this.portfolio = if (recipient.portfolioId != null) portfolio else null
+        this.code = code
+        this.severity = severity.name
+        this.subjectType = subjectType
+        this.subjectId = subjectId
+        this.params = params
+        this.dedupeKey = dedupeKey
+      }.insert()
+      true
+    }
+  }
 
   private fun write(
     token: DbPersonalAccessToken,

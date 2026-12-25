@@ -420,10 +420,10 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
       type << [RolloutStrategyFieldType.DATE, RolloutStrategyFieldType.DATETIME]
   }
 
-  def "an unsafe regular expression already saved in the rule is left alone, but a new one is refused"() {
-    given:
-      def saved = [kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, savedValues)]
-      def incoming = [kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, values)]
+  def "an unsafe regular expression already saved in a disabled strategy's rule is left alone, but a new one is refused"() {
+    given: "the strategy was disabled when the pattern was found to be slow, and stays disabled"
+      def saved = [kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, savedValues).disabled(true)]
+      def incoming = [kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, values).disabled(true)]
     when:
       def violations = validator.validateStrategies(FeatureValueType.BOOLEAN, incoming, [], null, saved)
         .customStrategyViolations[incoming[0]] ?: []
@@ -438,6 +438,22 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
       ['(?i)admin']    | ['(?i)admin']                 || false
       ['(?i)admin']    | ['(?i)admin', '(?i)tofu']     || true
       ['\\Q(a+)+\\E'] | ['\\Q(a+)+\\E']              || false
+  }
+
+  def "an unsafe regular expression already saved is refused once its strategy is on: #why"() {
+    given:
+      def saved = [kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, ['^(a+)+$']).disabled(savedDisabled)]
+      def incoming = [kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, ['^(a+)+$']).disabled(incomingDisabled)]
+    when:
+      def violations = validator.validateStrategies(FeatureValueType.BOOLEAN, incoming, [], null, saved)
+        .customStrategyViolations[incoming[0]] ?: []
+    then:
+      violations*.violation.contains(RolloutStrategyViolationType.ATTR_VAL_UNSAFE_REGEX)
+    where:
+      savedDisabled | incomingDisabled || why
+      true          | false            || 'turned on again'
+      false         | false            || 'never disabled'
+      null          | null             || 'never disabled, saved without the flag'
   }
 
   def "a regular expression on a type that never matches one is only reported as never matching"() {
