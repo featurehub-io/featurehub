@@ -1,6 +1,7 @@
 package io.featurehub.db.services
 
 import io.ebean.Database
+import io.ebean.PersistenceContextScope
 import io.ebean.annotation.Transactional
 import io.ebean.annotation.TxType
 import io.featurehub.dacha.model.PublishAction
@@ -424,15 +425,22 @@ class EnvironmentSqlApi @Inject constructor(
     }
 
     saveNewEnvironment(newEnv, labelChange)
+    var created = newEnv
     try {
       createFeatureValuesForThisEnvironment(newEnv, dbPerson)
     } finally {
+      // it may have been changed since it was saved (given a label, say), which this one doesn't have all of
+      created = asStored(newEnv)
       // once, with all of its values: a message for each feature would be thousands in a large application. It is
       // saved whether or not they could be made, so it is published either way
-      cacheSource.updateEnvironment(newEnv, PublishAction.UPDATE)
+      cacheSource.updateEnvironment(created, PublishAction.UPDATE)
     }
-    return convertUtils.toEnvironment(newEnv, Opts.empty())
+    return convertUtils.toEnvironment(created, Opts.empty())
   }
+
+  /** the environment read again, never the copy a surrounding transaction already has */
+  private fun asStored(env: DbEnvironment): DbEnvironment =
+    QDbEnvironment().id.eq(env.id).setPersistenceContextScope(PersistenceContextScope.QUERY).findOne() ?: env
 
   /**
    * Every feature of the application, whatever its type, starts with a value in a new environment. Each gets a history

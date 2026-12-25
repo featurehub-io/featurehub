@@ -28,8 +28,9 @@ The `production` field of an environment (when creating, updating or reading one
 a label shown as production, instead. It still works. Sending `production: true` for an environment that already has a
 label shown as production, as a client that sends back what it read does, now leaves its labels as they are rather
 than also giving it the built-in `production` label. One that has no such label (as a server of an older version can
-leave a production environment during an upgrade) is given the built-in `production` label. When creating an environment, `production` no longer defaults to `false`:
-leaving it out makes the environment a production one only if one of its `labels` is shown as production.
+leave a production environment during an upgrade) is given the built-in `production` label. When creating an
+environment, `production` no longer defaults to `false`: leaving it out makes the environment a production one only if
+one of its `labels` is shown as production.
 
 A request that sets a feature's first value with no version is refused as a conflict (409) if the value was made locked
 or retired by the environment's labels, and they now say something else of new values: read the value and send its
