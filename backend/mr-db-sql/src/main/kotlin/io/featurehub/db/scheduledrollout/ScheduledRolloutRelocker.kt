@@ -24,6 +24,14 @@ class ScheduledRolloutRelocker @Inject constructor(
   private val clock: ScheduledRolloutClock,
 ) {
   fun relock(rolloutId: UUID) {
+    try {
+      relockAll(rolloutId)
+    } catch (e: Exception) {
+      log.error("scheduled rollout {}: unable to lock its feature values again, it will be tried again", rolloutId, e)
+    }
+  }
+
+  private fun relockAll(rolloutId: UUID) {
     val rollout = QDbScheduledRollout().id.eq(rolloutId).relockBy.isNotNull.findOne() ?: return
     toLock(rollout).forEach { fvId ->
       try {

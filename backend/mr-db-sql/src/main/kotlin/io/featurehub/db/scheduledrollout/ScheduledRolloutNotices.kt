@@ -50,6 +50,7 @@ class ScheduledRolloutNotices @Inject constructor(private val permissions: Sched
         .forEach { resolve(it, now) }
       // someone it concerns again hasn't been told of what is still open
       existing.filter { it.whenResolved != null && it.dedupeKey in wanted }.forEach { resolve(it, null) }
+      existing.forEach { told -> wanted[told.dedupeKey]?.takeIf { it.params != told.params }?.let { reword(told, it) } }
 
       val there = existing.map { it.dedupeKey }.toSet()
       (problems + eventNotices(rollout)).filter { it.key !in there }.forEach { write(rollout, it) }
@@ -68,6 +69,12 @@ class ScheduledRolloutNotices @Inject constructor(private val permissions: Sched
   private fun resolve(notification: DbNotification, at: Instant?) {
     QDbNotification().id.eq(notification.id).asUpdate().let { if (at == null) it.setNull("whenResolved") else it.set("whenResolved", at) }
       .update()
+  }
+
+  /** the same thing, that there is something different to say about */
+  private fun reword(notification: DbNotification, notice: Notice) {
+    notification.params = notice.params
+    notification.save()
   }
 
   private fun problemNotices(rollout: DbScheduledRollout): List<Notice> {
@@ -102,7 +109,9 @@ class ScheduledRolloutNotices @Inject constructor(private val permissions: Sched
     val problems = check.ownerProblems + if (check.willPause) check.enablerProblems else listOf()
     if (problems.isEmpty()) return null
     val recipient = Recipient(NotificationAudience.PERSON, owner)
-    return Notice("$PREFIX:${rollout.id}:$OWNER_PERMISSIONS:${given.id}:${recipient.target}", "$PREFIX.$OWNER_PERMISSIONS",
+    // that it is going to pause is news, even to someone who has read what they lack
+    val what = if (check.willPause) "$OWNER_PERMISSIONS-pause" else OWNER_PERMISSIONS
+    return Notice("$PREFIX:${rollout.id}:$what:${given.id}:${recipient.target}", "$PREFIX.$OWNER_PERMISSIONS",
       NotificationSeverity.WARNING, recipient, params(rollout) + mapOf(
         "willPause" to check.willPause.toString(),
         "detail" to problems.map { it.message }.distinct().joinToString("; ").take(300)

@@ -91,13 +91,15 @@ interface UpdateFeatureApi {
    *
    * [groupValues] also sets what this feature serves in feature groups of the same environment. That is saved with the
    * rest as one version and sent in the one webhook, rather than each having its own as a change to the group does.
-   * The groups themselves, and the other features in them, don't change, so they get no new version. The caller must
-   * check the person may change the groups, but a locked value's group values can't be changed, as with the rest of it.
+   * The other features in the groups don't change. The groups get a new version, so someone who loaded one before this
+   * can't save it and put the old value back. A caller that locks the groups does so before the feature value. The caller
+   * must check the person may change the groups, but a locked value's group values can't be changed, as with the rest of it.
    * [featureValue]'s version says what the group values were changed from too. They aren't merged with a later change as
    * the rest is: one that differs from what is there now can only be set from the latest version.
    *
    * [source] is kept in the history and sent in the webhook, as what made the change. With [throughLock], a locked value
-   * is changed and stays locked, as if it were unlocked, changed and locked again, so the person needs both roles.
+   * is changed and stays locked, as if it were unlocked, changed and locked again, so the person needs both roles. It
+   * makes no difference to one that isn't locked.
    *
    * @throws OptimisticLockingException the value has been changed since the one [featureValue] was made from
    * @throws FeatureApi.LockedException the value is locked, and this doesn't unlock it
@@ -153,7 +155,7 @@ class UpdateFeatureApiImpl@Inject constructor(
     source: FeatureValueChangeSource?,
     throughLock: Boolean,
   ): FeatureValue? {
-    if (throughLock && !(person.hasUnlockRole() && person.hasLockRole())) {
+    if (throughLock && existing.isLocked && !(person.hasUnlockRole() && person.hasLockRole())) {
       log.debug("changing a locked value and leaving it locked needs both the unlock and lock roles")
       throw FeatureApi.NoAppropriateRole()
     }
@@ -196,7 +198,7 @@ class UpdateFeatureApiImpl@Inject constructor(
       log.trace("historical is null, updating old way")
       val wasLocked = existing.isLocked
       updateFeatureValue(featureValue, person, existing, existing.feature.valueType, dbPerson,
-        changingDefaultValue, updatingLock)
+        changingDefaultValue, updatingLock, joined?.throughLock == true)
       val groupUpdates = updateGroupValues(existing, joined?.groupValues, wasLocked && existing.isLocked && joined?.throughLock != true,
         fromLatest)
 
@@ -213,8 +215,9 @@ class UpdateFeatureApiImpl@Inject constructor(
 
 
   /**
-   * Sets what the feature serves in each group, without giving anything a version: the caller saves the feature value
-   * next, whose history then has the group strategies as they are after this.
+   * Sets what the feature serves in each group, and gives the group a new version, which is all that stops a save of the
+   * group as it was before. The caller saves the feature value next, whose history then has the group strategies as they
+   * are after this.
    *
    * @return what changed in the strategies the feature gets from its groups, for the message about it, or null if no
    * value was changed. A group with no strategy serves nothing yet, so a change to its value alone has nothing to tell.
@@ -233,6 +236,7 @@ class UpdateFeatureApiImpl@Inject constructor(
         .key.feature.eq(feature.id)
         .group.environment.id.eq(environmentId)
         .group.whenArchived.isNull
+        .group.fetch()
         .findOne()
       requireNotNull(member) { "feature ${feature.key} is not in feature group ${update.featureGroupId}" }
       Pair(member, update.value?.toString() ?: if (feature.valueType == FeatureValueType.BOOLEAN) "false" else null)
@@ -255,6 +259,8 @@ class UpdateFeatureApiImpl@Inject constructor(
     changing.forEach { (member, value) ->
       member.value = value
       member.update()
+      member.group.markAsDirty()
+      member.group.save()
     }
     val after = featureGroupApi.collectStrategiesFromGroupsForEnvironmentFeature(environmentId, feature.id)
 
@@ -1173,10 +1179,13 @@ class UpdateFeatureApiImpl@Inject constructor(
     valueType: FeatureValueType,
     dbPerson: DbPerson,
     changingDefaultValue: Boolean,
-    updatingLock: Boolean
+    updatingLock: Boolean,
+    throughLock: Boolean
   ) {
-    // a locked value can only be changed by someone unlocking it in the same update
-    val unlocking = updatingLock && java.lang.Boolean.FALSE == featureValue.locked && person.hasUnlockRole()
+    // a locked value can only be changed by someone unlocking it in the same update, or through its lock, which the
+    // person has been checked for
+    val unlocking = throughLock ||
+      (updatingLock && java.lang.Boolean.FALSE == featureValue.locked && person.hasUnlockRole())
     val canChangeValue = changingDefaultValue && person.hasChangeValueRole() &&
       (!dbFeatureValue.isLocked || unlocking)
 

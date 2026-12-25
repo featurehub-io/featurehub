@@ -203,7 +203,7 @@ class ScheduledRolloutSqlApi @Inject constructor(
     }
 
     fun check() {
-      if (reasons.isNotEmpty()) throw Refused(reasons.toList())
+      if (reasons.isNotEmpty()) throw Refused(reasons.distinct())
     }
 
     fun requireStatus(vararg allowed: ScheduledRolloutStatus) {
@@ -247,13 +247,13 @@ class ScheduledRolloutSqlApi @Inject constructor(
     work: Change.() -> Unit
   ): ScheduledRollout? {
     find(id, by) ?: return null
-    retryingConflicts {
+    val found = retryingConflicts {
       inTransaction {
         val fvs = if (!lockFeatureValues) mapOf() else {
           val ids = QDbScheduledRolloutFeatureValue().rollout.id.eq(id).findList().map { it.featureValue.id }
           (ids + adding).distinct().sorted().mapNotNull { QDbFeatureValue().id.eq(it).forUpdate().findOne() }.associateBy { it.id }
         }
-        val rollout = ScheduledRollouts.lock(id) ?: throw NotAllowed("It has gone")
+        val rollout = ScheduledRollouts.lock(id) ?: return@inTransaction false
         val caller = person(by)
         if (editorsOnly) requireEditor(rollout, by)
         val change = Change(rollout, caller, clock.now(), fvs)
@@ -265,9 +265,10 @@ class ScheduledRolloutSqlApi @Inject constructor(
         change.check()
         rollout.whoUpdated = caller
         rollout.save()
+        true
       }
     }
-    return after(id, by)
+    return if (found) after(id, by) else null
   }
 
   private fun recordOwner(
@@ -334,11 +335,16 @@ class ScheduledRolloutSqlApi @Inject constructor(
         description = rollout.description
         timeZone = rollout.timeZone ?: "UTC"
       }
-      if (configuration.save(this.rollout, checked, before, this.by, now)) this.rollout.relockBy = this.by
+      val relocking = configuration.save(this.rollout, checked, before, this.by, now)
+      if (relocking) this.rollout.relockBy = this.by
       parts = ScheduledRolloutParts(this.rollout)
       this.rollout.runRevision += 1
 
-      if (this.rollout.status != ScheduledRolloutStatus.DRAFT) checkCanRun()
+      if (this.rollout.status != ScheduledRolloutStatus.DRAFT) {
+        // its changes are made in the enabler's name, so nobody can have it make one that they couldn't make themselves
+        reasons.addAll(permissions.targetProblems(this.rollout, this.by, relocks() || relocking))
+        checkCanRun()
+      }
       if (ScheduledRollouts.isLive(this.rollout)) {
         reasons.addAll(overlaps(id, parts.featureValues.map { it.featureValue.id }))
         val covered = before.featureValues.map { it.featureValue.id }.toSet()

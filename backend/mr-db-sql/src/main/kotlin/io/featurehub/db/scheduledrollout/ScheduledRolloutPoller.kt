@@ -16,6 +16,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Finds the points that are due, and runs them. Every server looks. A point isn't claimed until a thread is running it,
@@ -33,8 +34,12 @@ class ScheduledRolloutPoller @Inject constructor(
 ) : LifecycleStarted, LifecycleShutdown {
   private var scheduler: ScheduledExecutorService? = null
   private var pool: ExecutorService? = null
+  private var maintainer: ExecutorService? = null
+  private val lookingAfter = AtomicBoolean()
   private val submitted: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
+  @Volatile
   private var lookedAfter: Instant = Instant.EPOCH
+  @Volatile
   private var archivedOld: Instant = Instant.EPOCH
 
   override fun started() {
@@ -43,6 +48,7 @@ class ScheduledRolloutPoller @Inject constructor(
       return
     }
     pool = Executors.newFixedThreadPool((settings.poolSize ?: 4).coerceAtLeast(1)) { Thread(it, "scheduled-rollout").apply { isDaemon = true } }
+    maintainer = Executors.newSingleThreadExecutor { Thread(it, "scheduled-rollout-maintenance").apply { isDaemon = true } }
     scheduler = Executors.newSingleThreadScheduledExecutor { Thread(it, "scheduled-rollout-poll").apply { isDaemon = true } }
     next()
   }
@@ -59,7 +65,7 @@ class ScheduledRolloutPoller @Inject constructor(
     scheduler.schedule({
       try {
         poll(pool!!)
-        lookAfter()
+        startLookingAfter()
       } catch (e: Exception) {
         log.error("unable to look for scheduled rollouts with something to do", e)
       } finally {
@@ -111,6 +117,24 @@ class ScheduledRolloutPoller @Inject constructor(
     return waiting.filter { it.id !in submitted }.take(room)
   }
 
+  /** on a thread of its own, as there can be a lot of them, and points have to be found in time */
+  private fun startLookingAfter() {
+    if (!lookingAfter.compareAndSet(false, true)) return
+    try {
+      maintainer!!.execute {
+        try {
+          lookAfter()
+        } catch (e: Exception) {
+          log.error("unable to look after scheduled rollouts", e)
+        } finally {
+          lookingAfter.set(false)
+        }
+      }
+    } catch (e: java.util.concurrent.RejectedExecutionException) {
+      lookingAfter.set(false) // this server is stopping
+    }
+  }
+
   private fun lookAfter() {
     val now = clock.now()
     if (lookedAfter.isBefore(now.minus(Duration.ofMinutes(1)))) {
@@ -126,6 +150,7 @@ class ScheduledRolloutPoller @Inject constructor(
 
   override fun shutdown() {
     scheduler?.shutdown()
+    maintainer?.shutdown()
     pool?.let {
       it.shutdown()
       // one that doesn't finish is finished by another server

@@ -672,6 +672,36 @@ class ScheduledRolloutRunSpec extends ScheduledRolloutSpecification {
       !told(r).any { it.startsWith("owner-permissions") }
   }
 
+  def "a new owner is told again if whoever enabled it then can't make its changes, and what they are told is kept right"() {
+    given:
+      def fwend = person("Fwend", [RoleType.READ, RoleType.CHANGE_VALUE] as Set)
+      def r = enabled([values([(10): "a", (20): "b"])])
+      api.transfer(r.id, fwend.id, ling.id)
+      def open = { notifications(r).findAll { it.code == "scheduled-rollout.owner-permissions" && it.whenResolved == null } }
+      def first = open()
+    when: "they lack something else as well"
+      setRoles(fwend, [RoleType.READ] as Set)
+      notices.update(r.id, clock.now())
+    then:
+      open()*.id == first*.id
+      open()*.params*.detail == ["Fwend needs the CHANGE_VALUE permission in the environment; " +
+        "Fwend needs the UNLOCK permission in the environment"]
+    when:
+      setRoles(ling, [RoleType.READ, RoleType.CHANGE_VALUE] as Set)
+      notices.update(r.id, clock.now())
+    then: "that it is going to pause is news, to someone who has read the first"
+      open().size() == 1
+      open()*.id != first*.id
+      open()[0].params.willPause == "true"
+      open()[0].params.detail.contains("Lingling Kwong needs the UNLOCK permission")
+    when:
+      setRoles(ling, ALL_ROLES)
+      notices.update(r.id, clock.now())
+    then:
+      open()*.id == first*.id
+      open()[0].params.willPause == "false"
+  }
+
   def "nobody is warned about a draft, or an owner who has what it needs"() {
     given:
       def fwend = person("Fwend", [RoleType.READ] as Set)
@@ -724,6 +754,50 @@ class ScheduledRolloutRunSpec extends ScheduledRolloutSpecification {
       organisation | reason
       true         | ScheduledRolloutPauseReason.ORGANISATION_ARCHIVED
       false        | ScheduledRolloutPauseReason.ENABLER_ARCHIVED
+  }
+
+  def "an organisation that stops being active part way through a point has nothing more changed"() {
+    given:
+      def (first, second) = [feature, newFeature()].sort { fv(it).id }
+      def r = enabled([values([(10): "a"], first), values([(10): "x"], second)])
+      afterPublish = { UUID fvId -> organisations.inactive.add(org.id) }
+      sent.clear()
+    when:
+      r = runAt(r, 10)
+    then:
+      r.status == ScheduledRolloutStatus.PAUSED
+      r.pauseReason == ScheduledRolloutPauseReason.ORGANISATION_ARCHIVED
+      fv(first).defaultValue == "a"
+      fv(second).defaultValue == null
+      sent.size() == 1
+    when: "it is active again"
+      organisations.inactive.clear()
+      afterPublish = { UUID fvId -> }
+      api.retry(r.id, r.version, ling.id)
+      r = runDue(r)
+    then:
+      r.status == ScheduledRolloutStatus.COMPLETED
+      fv(second).defaultValue == "x"
+  }
+
+  def "a change stands if it can't be locked again straight away"() {
+    given:
+      def locked = newFeature(FeatureValueType.STRING, true)
+      def r = enabled([values([(10): "a", (20): "b"], locked).unlock(true).relockAtEnd(true)])
+      runAt(r, 10)
+      def failing = new ScheduledRolloutRelocker(permissions, featureValues, Mock(ScheduledRolloutClock) {
+        now() >> { throw new IllegalStateException("the database has gone") }
+      })
+      def flaky = new ScheduledRolloutSqlApi(convertUtils, permissions, configuration, converter, executor, failing, notices, clock)
+    when:
+      r = flaky.cancel(r.id, ling.id)
+    then:
+      r.status == ScheduledRolloutStatus.CANCELLED
+      !fv(locked).locked
+    when:
+      maintenance.lookAfter([org.id])
+    then:
+      fv(locked).locked
   }
 
   def "archiving the feature pauses it"() {

@@ -8,5 +8,6 @@ permissions, and shows in the feature's history, webhooks and Slack messages. On
 finished early or cancelled, and its owner is notified when it needs attention. It can be given to another owner while it
 runs, and carries on in the name of whoever enabled it. The permissions the new owner lacks can be checked beforehand,
 and they are told of them.
-How often the server looks for changes to make is the system setting `scheduled-rollout.poll-seconds` (15 seconds or
-more, unless the server's `mr.scheduled-rollout.min-poll-seconds` says otherwise).
+Once it is enabled, only people with the permissions to make its changes themselves can change what it does.
+How often the server looks for changes to make is the system setting `scheduled-rollout.poll-seconds` (15 to 90 seconds,
+unless the server's `mr.scheduled-rollout.min-poll-seconds` says otherwise).
