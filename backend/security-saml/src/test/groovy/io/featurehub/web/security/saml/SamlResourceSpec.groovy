@@ -7,6 +7,7 @@ import io.featurehub.web.security.oauth.VerifiedSsoLogin
 import jakarta.ws.rs.NotAuthorizedException
 import jakarta.ws.rs.core.Cookie
 import jakarta.ws.rs.core.HttpHeaders
+import jakarta.ws.rs.core.MultivaluedHashMap
 import jakarta.ws.rs.core.Response
 import jakarta.ws.rs.core.UriInfo
 import spock.lang.Specification
@@ -147,7 +148,7 @@ class SamlResourceSpec extends Specification {
       0 * listener.successfulCompletion(*_)
       response.status == 200
       def html = response.entity.toString()
-      html.contains('<form method="post" action="https://flags.kwong.example/saml/sample/sso">')
+      html.contains('<form method="post" action="https://flags.kwong.example/saml/sample/sso?fh_reposted=1">')
       html.contains('name="SAMLResponse" value="PHNhbWw+"')
       response.headers.getFirst("Content-Security-Policy").toString().contains("frame-ancestors 'none'")
       response.headers.getFirst("X-Frame-Options") == "DENY"
@@ -168,6 +169,40 @@ class SamlResourceSpec extends Specification {
       def response = resource.receiveSamlPayload("payload", "sample", headers, null)
     then: "it is read, and the person asked"
       asks(response)
+  }
+
+  def "a response already posted again, but still not from here, fails rather than being posted again forever"() {
+    given:
+      samlSources.getSourceFromRegistrationId("sample") >> providerConfig
+      hasBrowserBinding(providerConfig)
+      listener.initialAppSetupComplete() >> true
+      resource.uriInfo = Mock(UriInfo) {
+        getQueryParameters() >> new MultivaluedHashMap<String, String>(["fh_reposted": "1"])
+      }
+    when: "a browser with no Sec-Fetch-Site posts it with no origin that can be used"
+      def response = resource.receiveSamlPayload("payload", "sample", headers, null)
+    then:
+      0 * samlImplProvider.decodeResponse(*_)
+      0 * listener.successfulCompletion(*_)
+      response302(response)
+    where:
+      headers << [headers(["Origin": "null"]), headers([:]), headers(["Origin": "https://idp.example"])]
+  }
+
+  def "the origin of this server's page is recognised as a browser sends it"() {
+    given:
+      hasBrowserBinding(providerConfig, acsUrl)
+      def binding = new SamlBrowserBinding(providerConfig)
+    expect:
+      binding.postedFromHere(headers(["Origin": origin])) == here
+    where:
+      acsUrl                                          | origin                      | here
+      "https://flags.kwong.example/saml/sample/sso"     | "https://flags.kwong.example" | true
+      "https://flags.kwong.example:443/saml/sample/sso" | "https://flags.kwong.example" | true
+      "http://feature_hub:8085/saml/sample/sso"         | "http://feature_hub:8085"     | true
+      "http://feature_hub:8085/saml/sample/sso"         | "http://feature_hub:8086"     | false
+      "https://flags.kwong.example/saml/sample/sso"     | "http://flags.kwong.example"  | false
+      "https://flags.kwong.example/saml/sample/sso"     | "null"                        | false
   }
 
   def "we have an invalid payload"() {
