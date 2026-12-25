@@ -31,6 +31,9 @@ class FakePortfolioApi implements PortfolioServiceApi {
 class FakeApplicationApi implements ApplicationServiceApi {
   final Map<String, Completer<Application>> requests = {};
 
+  // the applications of a portfolio, when they aren't answered straight away
+  final Map<String, Completer<List<Application>>> lists = {};
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
     if (invocation.memberName == #getApplication) {
@@ -38,7 +41,8 @@ class FakeApplicationApi implements ApplicationServiceApi {
       return requests.putIfAbsent(appId, () => Completer<Application>()).future;
     }
     if (invocation.memberName == #findApplications) {
-      return Future.value(<Application>[]);
+      final portfolioId = invocation.positionalArguments.first as String;
+      return lists[portfolioId]?.future ?? Future.value(<Application>[]);
     }
     return super.noSuchMethod(invocation);
   }
@@ -94,6 +98,37 @@ void main() {
     await pumpEventQueue();
 
     expect(valley.currentAppId, 'char-siu');
+  });
+
+  test('a slow list of the last portfolio\'s applications does not take the new one\'s application away', () async {
+    final ling = Portfolio(id: 'ling', name: 'Ling', version: 1, applications: [app('tofu')]);
+    final orm = Portfolio(id: 'orm', name: 'Ormkorn', version: 1, applications: [app('juad')]);
+    valley = makeValley([ling, orm]);
+    applications.lists['ling'] = Completer();
+    applications.lists['orm'] = Completer();
+
+    await valley.loadPortfolios();
+    await pumpEventQueue();
+    final first = valley.currentPortfolioId;
+    final (last, next, lastApp, nextApp) =
+        first == 'ling' ? ('ling', 'orm', 'tofu', 'juad') : ('orm', 'ling', 'juad', 'tofu');
+    valley.currentPortfolioId = next;
+    await pumpEventQueue();
+    applications.requests[nextApp]!.complete(app(nextApp));
+    applications.lists[next]!.complete([app(nextApp)]);
+    await pumpEventQueue();
+    expect(valley.currentAppId, nextApp);
+
+    applications.lists[last]!.complete([app(lastApp)]);
+    applications.requests.putIfAbsent(lastApp, () => Completer());
+    if (!applications.requests[lastApp]!.isCompleted) {
+      applications.requests[lastApp]!.complete(app(lastApp));
+    }
+    await pumpEventQueue();
+
+    expect(valley.currentPortfolioId, next);
+    expect(valley.currentAppId, nextApp);
+    expect((await valley.currentPortfolioApplicationsStream.first).map((a) => a.id), [nextApp]);
   });
 
   test('switching back to the shown application while another loads keeps the shown one', () async {
