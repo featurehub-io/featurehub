@@ -5,6 +5,7 @@ import io.featurehub.db.api.McpClientInfo
 import io.featurehub.db.api.McpClientPolicy
 import io.featurehub.db.api.McpProductionWrites
 import io.featurehub.db.api.McpSessionApi
+import io.featurehub.db.api.McpSkill
 import io.featurehub.mr.model.UpdatedSystemConfig
 import org.glassfish.hk2.api.IterableProvider
 import spock.lang.Specification
@@ -35,6 +36,37 @@ class McpConfigSpec extends Specification {
       policy.productionWrites == McpProductionWrites.DENY
       !policy.allowLocalAssistants
       policy.trustedAppSchemes.isEmpty()
+    and: "every skill is on until it is switched off"
+      policy.disabledSkills.isEmpty()
+      McpSkill.values().every { policy.allowsSkill(it) }
+  }
+
+  def "a skill is off only when it is stored as false, or as something that can't be read"() {
+    expect:
+      McpConfig.policyFrom(stored).allowsSkill(McpSkill.STRATEGY_VALUES) == on
+    where:
+      stored                                      || on
+      [:]                                         || true
+      ['mcp.skills.strategy-values': null]        || true
+      ['mcp.skills.strategy-values': 'true']      || true
+      ['mcp.skills.strategy-values': 'false']     || false
+      ['mcp.skills.strategy-values': 'null']      || false
+      ['mcp.skills.strategy-values': '"true"']    || false
+      ['mcp.skills.strategy-values': 'not json']  || false
+  }
+
+  def "a tool in no skill is always allowed, even with every skill switched off"() {
+    expect:
+      McpConfig.policyFrom(['mcp.skills.strategy-values': 'false']).allowsSkill(null)
+  }
+
+  def "each skill is a setting of its own, on by default, so the admin app can list it"() {
+    expect:
+      McpSkill.values().every { skill ->
+        def known = config.knownConfig.find { it.key == McpConfig.skillKey(skill) }
+        known != null && known.defaultValue == true && known.description.length() > 0
+      }
+      McpConfig.skillKey(McpSkill.STRATEGY_VALUES) == 'mcp.skills.strategy-values'
   }
 
   def "with the allowlist, assistants on the person's own computer connect only when local assistants are allowed"() {
@@ -194,6 +226,10 @@ class McpConfigSpec extends Specification {
       'mcp.trusted-app-schemes'  | ['k' + 'w' * 63]                      || true
       'mcp.trusted-app-schemes'  | ['k' + 'w' * 64]                      || false
       'mcp.trusted-app-schemes'  | ['a' * 255]                           || false
+      'mcp.skills.strategy-values' | false                               || true
+      'mcp.skills.strategy-values' | true                                || true
+      'mcp.skills.strategy-values' | 'false'                             || false
+      'mcp.skills.strategy-values' | ['false']                           || false
   }
 
   def "changing the session limit applies it to sessions already running"() {
@@ -215,5 +251,16 @@ class McpConfigSpec extends Specification {
     then:
       1 * api.forgetPolicy()
       0 * api.applyMaxSessionTtl(_, _)
+  }
+
+  def "switching a skill off forgets the policy every session reads, as any other MCP setting does"() {
+    given:
+      def api = Mock(McpSessionApi)
+      def provider = Mock(IterableProvider)
+      provider.iterator() >> { [api].iterator() }
+    when:
+      new McpConfig(provider).configUpdateCheck(['mcp.skills.strategy-values': null], UUID.randomUUID())
+    then:
+      1 * api.forgetPolicy()
   }
 }

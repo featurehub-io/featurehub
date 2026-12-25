@@ -13,6 +13,7 @@ import io.featurehub.db.api.McpScopes
 import io.featurehub.db.api.McpPolicy
 import io.featurehub.db.api.McpSessionApi
 import io.featurehub.db.api.McpSessionCheck
+import io.featurehub.db.api.McpSkill
 import io.featurehub.db.api.NewMcpPendingRequest
 import io.featurehub.db.api.NewMcpSession
 import io.featurehub.db.api.Opts
@@ -288,6 +289,24 @@ class McpSessionSpec extends Base2Spec {
       setting(McpConfig.cfg_allowed_clients, '["chatgpt.com", "claude.ai"]')
     then:
       api.check(tokens.accessToken, null) instanceof McpSessionCheck.Active
+  }
+
+  def "a skill switched off reaches sessions already connected, and switching it on again does too"() {
+    given:
+      access('EVERYONE')
+      def ling = person('Ling')
+      groupWith(portfolio(), ling)
+      def tokens = api.create(connect(ling))
+    expect:
+      (api.check(tokens.accessToken, null) as McpSessionCheck.Active).session.policy.allowsSkill(McpSkill.STRATEGY_VALUES)
+    when:
+      setting(McpConfig.skillKey(McpSkill.STRATEGY_VALUES), 'false')
+    then: "the session still works, but without the skill"
+      !(api.check(tokens.accessToken, null) as McpSessionCheck.Active).session.policy.allowsSkill(McpSkill.STRATEGY_VALUES)
+    when:
+      setting(McpConfig.skillKey(McpSkill.STRATEGY_VALUES), 'true')
+    then:
+      (api.check(tokens.accessToken, null) as McpSessionCheck.Active).session.policy.allowsSkill(McpSkill.STRATEGY_VALUES)
   }
 
   def "a client nothing was verified about can't connect under an allowlist"() {

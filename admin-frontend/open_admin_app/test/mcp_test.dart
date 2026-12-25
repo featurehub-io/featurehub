@@ -493,6 +493,62 @@ void main() {
           reason: 'nothing else changed');
     });
 
+    testWidgets('each skill has a switch, on unless switched off, and switching it off saves false', (tester) async {
+      final configs = [
+        SystemConfig(key: 'mcp.access', encrypted: false, version: 1, value: 'EVERYONE'),
+        SystemConfig(key: 'mcp.skills.strategy-values', encrypted: false, version: 2, value: true),
+      ];
+      final configApi = _ConfigApi(configs);
+      await _pump(
+          tester,
+          client,
+          BlocProvider<SystemConfigBloc>(
+              creator: (_, _) => _ConfigBloc(configApi, client),
+              child: McpSystemConfigWidget(groupsController: () => McpAccessGroupsController(api, _PortfolioApi()))));
+
+      expect(find.text('Skills'), findsOneWidget);
+      expect(find.textContaining('already connected'), findsOneWidget);
+      final skill = find.descendant(of: _testId('mcp-skills-strategy-values'), matching: find.byType(SwitchListTile));
+      expect(skill, findsOneWidget);
+      expect(find.text('Set the value a strategy serves'), findsOneWidget);
+      expect(find.textContaining('application and portfolio strategies linked to it'), findsOneWidget);
+      expect(tester.widget<SwitchListTile>(skill).value, isTrue);
+
+      await tester.ensureVisible(skill);
+      await tester.tap(skill);
+      await tester.pump();
+      expect(tester.widget<SwitchListTile>(skill).value, isFalse);
+      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Save'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      final sent = configApi.saved.single.configs.singleWhere((c) => c.key == 'mcp.skills.strategy-values');
+      expect(sent.value, isFalse);
+      expect(sent.version, 2);
+      expect(configApi.saved.single.configs.map((c) => c.key), ['mcp.skills.strategy-values'],
+          reason: 'nothing else changed');
+    });
+
+    testWidgets('a skill that has never been stored is shown on, as the server takes it to be', (tester) async {
+      final field = SystemConfig(key: 'mcp.skills.strategy-values', version: 0, encrypted: false, value: null);
+      await tester.pumpWidget(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: McpSkillSwitch(field: field)),
+      ));
+      expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isTrue);
+    });
+
+    testWidgets('without the skill settings, as from a server that has none, no skills are shown', (tester) async {
+      await _pump(
+          tester,
+          client,
+          BlocProvider<SystemConfigBloc>(
+              creator: (_, _) => _ConfigBloc(
+                  _ConfigApi([SystemConfig(key: 'mcp.access', encrypted: false, version: 1, value: 'NONE')]), client),
+              child: McpSystemConfigWidget(groupsController: () => McpAccessGroupsController(api, _PortfolioApi()))));
+      expect(find.text('Skills'), findsNothing);
+    });
+
     testWidgets('trusted app links are only shown with the allowlist, as any assistant may connect without it', (tester) async {
       final configs = [
         SystemConfig(key: 'mcp.client-policy', encrypted: false, version: 1, value: 'ANY'),

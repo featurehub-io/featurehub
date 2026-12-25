@@ -4769,6 +4769,30 @@ abstract class AppLocalizations {
   /// **'Allowed'**
   String get mcpProductionAllow;
 
+  /// Heading for the MCP skills an organisation can switch off
+  ///
+  /// In en, this message translates to:
+  /// **'Skills'**
+  String get mcpSkills;
+
+  /// Explains the skills
+  ///
+  /// In en, this message translates to:
+  /// **'What AI assistants may do with read and change access, beyond setting a feature\'s value. Switching a skill off also applies to assistants already connected.'**
+  String get mcpSkillsHelp;
+
+  /// A skill: setting the value a strategy serves
+  ///
+  /// In en, this message translates to:
+  /// **'Set the value a strategy serves'**
+  String get mcpSkillStrategyValues;
+
+  /// Help under the strategy values skill
+  ///
+  /// In en, this message translates to:
+  /// **'For strategies a feature already has in an environment: its own, and the application and portfolio strategies linked to it. Nothing else changes: not the strategies themselves, their order, or the feature\'s default value, lock or retired flag.'**
+  String get mcpSkillStrategyValuesHelp;
+
   /// Heading
   ///
   /// In en, this message translates to:

@@ -63,6 +63,25 @@ enum class McpClientPolicy { ANY, ALLOWLIST }
  */
 enum class McpProductionWrites { ALLOW, CONFIRM, DENY }
 
+/**
+ * A group of MCP tools an organisation can switch off: each is on unless the organisation turns it off (System Config
+ * `mcp.skills.<key>`). A tool in no skill is always offered, as far as the session's scope allows.
+ */
+enum class McpSkill(
+  /** the part of its System Config key after `mcp.skills.`, and how the admin app names it */
+  val key: String,
+) {
+  /**
+   * Setting the value a strategy serves, for strategies already attached to a feature value: its own, and the
+   * application or portfolio strategies linked to it. Nothing else about the strategy or the value changes.
+   */
+  STRATEGY_VALUES("strategy-values");
+
+  companion object {
+    fun ofKey(key: String): McpSkill? = entries.firstOrNull { it.key == key }
+  }
+}
+
 /** why a session stopped working. Refusing a refresh with one of these makes the person log in again */
 enum class McpEndReason { REVOKED, EXPIRED, POLICY_DENIED, USER_DISABLED, REFRESH_REUSED }
 
@@ -87,7 +106,11 @@ data class McpPolicy @JvmOverloads constructor(
    * app's link is only let in when a superuser has listed its scheme (System Config `mcp.trusted-app-schemes`)
    */
   val trustedAppSchemes: Set<String> = setOf(),
+  /** the skills the organisation has switched off: their tools aren't offered, and calling one is refused */
+  val disabledSkills: Set<McpSkill> = setOf(),
 ) {
+  fun allowsSkill(skill: McpSkill?): Boolean = skill == null || skill !in disabledSkills
+
   /**
    * Whether [client] may be used: one verified as an allowed identifier; one receiving access through an app's link
    * whose scheme is trusted; or with local assistants allowed, one that receives access at a loopback address or

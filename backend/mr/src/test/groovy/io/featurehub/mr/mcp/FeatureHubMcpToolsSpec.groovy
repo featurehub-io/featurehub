@@ -15,6 +15,11 @@ import io.featurehub.mr.model.Feature
 import io.featurehub.mr.model.FeatureValue
 import io.featurehub.mr.model.FeatureValueType
 import io.featurehub.mr.model.RolloutStrategy
+import io.featurehub.mr.model.RolloutStrategyAttribute
+import io.featurehub.mr.model.RolloutStrategyAttributeConditional
+import io.featurehub.mr.model.RolloutStrategyFieldType
+import io.featurehub.mr.model.RolloutStrategyInstance
+import io.featurehub.db.api.McpSkill
 import jakarta.ws.rs.ForbiddenException
 import jakarta.ws.rs.NotFoundException
 import jakarta.ws.rs.WebApplicationException
@@ -438,7 +443,8 @@ class FeatureHubMcpToolsSpec extends Specification {
 
   def "every tool that changes something needs full, and the catalogue has no delete"() {
     expect:
-      tools.registry.tools.findAll { !it.readOnly }*.name.sort() == ['create_feature', 'set_feature_value', 'update_feature_details']
+      tools.registry.tools.findAll { !it.readOnly }*.name.sort() ==
+        ['create_feature', 'set_feature_value', 'set_strategy_value', 'update_feature_details']
       tools.registry.tools.every { it.readOnly == (it.scope == McpScopes.READ) }
       tools.registry.tools.every { !it.name.contains('delete') }
   }
@@ -458,5 +464,243 @@ class FeatureHubMcpToolsSpec extends Specification {
       FeatureValueType.NUMBER  | 1                   | 12.5              || new BigDecimal('12.5')
       FeatureValueType.STRING  | 'chago'             | 'fiona'           || 'fiona'
       FeatureValueType.JSON    | '{"tofu":1}'        | [uni: 'juad']     || '{"uni":"juad"}'
+  }
+
+  UUID juadId = UUID.randomUUID()
+  UUID fwendId = UUID.randomUUID()
+
+  /** a value with a strategy of its own, an application strategy and a portfolio strategy */
+  FeatureValue strategised(long version, boolean locked = false) {
+    return new FeatureValue().id(UUID.randomUUID()).key('ALWAYS_WONDER').environmentId(envId).valueBoolean(false)
+      .locked(locked).retired(false).version(version)
+      .rolloutStrategies([
+        new RolloutStrategy().id('kk01').name('khon kaen').percentage(200000).value(false)
+          .attributes([new RolloutStrategyAttribute().id('at01').fieldName('country')
+            .conditional(RolloutStrategyAttributeConditional.EQUALS).type(RolloutStrategyFieldType.STRING)
+            .values(['thailand'])]),
+        new RolloutStrategy().id('is02').name('isaan').value(true),
+      ])
+      .rolloutStrategyInstances([new RolloutStrategyInstance().strategyId(juadId).name('juad').value(true).percentageOverride(5000)])
+      .portfolioStrategyInstances([new RolloutStrategyInstance().strategyId(fwendId).name('fwend').value(false).disabled(true)])
+  }
+
+  McpToolResult setStrategy(Map args, McpProductionWrites writes = McpProductionWrites.DENY) {
+    return call('set_strategy_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER'] + args, writes)
+  }
+
+  /** what the update asked to change: nothing but [changed] may differ from what was read */
+  static boolean onlyChanged(FeatureValue sent, FeatureValue read, Closure<Void> change) {
+    def expected = CacheJsonMapper.mapper.convertValue(read, FeatureValue)
+    change(expected)
+    return CacheJsonMapper.mapper.valueToTree(sent) == CacheJsonMapper.mapper.valueToTree(expected)
+  }
+
+  def "a strategy of the value's own serves the new value, and nothing else on the value changes"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      def read = strategised(7)
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> read
+      FeatureValue sent = null
+    when:
+      def result = setStrategy([version: 7, strategy: 'khon kaen', value: true])
+    then:
+      1 * values.updateFeatureForEnvironment(envId, 'ALWAYS_WONDER', _, security) >> { args ->
+        sent = args[2]
+        return strategised(8).tap { rolloutStrategies[0].value = true }
+      }
+      onlyChanged(sent, read) { FeatureValue fv -> fv.rolloutStrategies[0].value = true }
+      !result.isError
+      result.structured.strategy == [id: 'kk01', name: 'khon kaen', from: 'feature value']
+      result.structured.value.version == 8
+  }
+
+  def "an application strategy linked to the value is chosen by name, keeping its percentage override"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      def read = strategised(7)
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> read
+      FeatureValue sent = null
+    when:
+      def result = setStrategy([version: 7, strategy: 'Juad', value: false])
+    then:
+      1 * values.updateFeatureForEnvironment(envId, 'ALWAYS_WONDER', _, security) >> { args ->
+        sent = args[2]
+        // shared strategies' values come back as text
+        return strategised(8).tap { rolloutStrategyInstances[0].value = 'false' }
+      }
+      onlyChanged(sent, read) { FeatureValue fv -> fv.rolloutStrategyInstances[0].value = false }
+      sent.rolloutStrategyInstances[0].percentageOverride == 5000
+      !result.isError
+      result.structured.strategy.from == 'application'
+  }
+
+  def "a portfolio strategy linked to the value is chosen by id, and stays disabled"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      def read = strategised(7)
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> read
+      FeatureValue sent = null
+    when:
+      def result = setStrategy([version: 7, strategy: fwendId.toString(), value: true])
+    then:
+      1 * values.updateFeatureForEnvironment(envId, 'ALWAYS_WONDER', _, security) >> { args ->
+        sent = args[2]
+        return strategised(8).tap { portfolioStrategyInstances[0].value = 'true' }
+      }
+      onlyChanged(sent, read) { FeatureValue fv -> fv.portfolioStrategyInstances[0].value = true }
+      sent.portfolioStrategyInstances[0].disabled
+      !result.isError
+      result.structured.strategy == [id: fwendId.toString(), name: 'fwend', from: 'portfolio']
+  }
+
+  def "a strategy the value doesn't have is refused with the ones it has, and nothing is saved"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> strategised(7)
+    when:
+      def result = setStrategy([version: 7, strategy: 'kohn kaen pastry', value: true])
+    then:
+      0 * values.updateFeatureForEnvironment(*_)
+      result.outcome == McpOutcome.INVALID
+      result.structured.strategies*.name == ['khon kaen', 'isaan', 'juad', 'fwend']
+      result.structured.strategies*.from == ['feature value', 'feature value', 'application', 'portfolio']
+  }
+
+  def "a name more than one strategy has is refused with the list, so one can be picked by id"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> strategised(7).tap {
+        portfolioStrategyInstances[0].name = 'Khon Kaen'
+      }
+    when:
+      def byName = setStrategy([version: 7, strategy: 'khon kaen', value: true])
+    then:
+      0 * values.updateFeatureForEnvironment(*_)
+      byName.outcome == McpOutcome.INVALID
+      byName.structured.error.contains('give its id')
+      byName.structured.strategies*.id == ['kk01', 'is02', juadId.toString(), fwendId.toString()]
+  }
+
+  def "a strategy value of the wrong type is refused, and nothing is saved"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(type)
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> strategised(7)
+    when:
+      def result = setStrategy([version: 7, strategy: 'isaan', value: value])
+    then:
+      0 * values.updateFeatureForEnvironment(*_)
+      result.outcome == McpOutcome.INVALID
+    where:
+      type                      | value
+      FeatureValueType.BOOLEAN  | 'true'
+      FeatureValueType.BOOLEAN  | null
+      FeatureValueType.NUMBER   | 'twelve'
+      FeatureValueType.STRING   | 12
+      FeatureValueType.JSON     | '{"uni": '
+  }
+
+  def "a number strategy's value is stored as the number, and one saved as text of the same number is what was asked for"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.NUMBER)
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> strategised(7)
+    when:
+      def result = setStrategy([version: 7, strategy: 'juad', value: 12.5])
+    then:
+      1 * values.updateFeatureForEnvironment(envId, 'ALWAYS_WONDER', { FeatureValue fv ->
+        fv.rolloutStrategyInstances[0].value == new BigDecimal('12.5') }, security) >>
+        strategised(8).tap { rolloutStrategyInstances[0].value = '12.50' }
+      !result.isError
+  }
+
+  def "a locked value's strategies can't be changed"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> strategised(7, true)
+    when:
+      def result = setStrategy([version: 7, strategy: 'isaan', value: false])
+    then:
+      0 * values.updateFeatureForEnvironment(*_)
+      result.outcome == McpOutcome.DENIED
+  }
+
+  def "a strategy value read at an older version is a conflict with the current state, and nothing is saved"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> strategised(8)
+    when:
+      def result = setStrategy([version: 7, strategy: 'isaan', value: false])
+    then:
+      0 * values.updateFeatureForEnvironment(*_)
+      result.outcome == McpOutcome.CONFLICT
+      result.structured.current.version == 8
+  }
+
+  def "a strategy value in production follows the organisation's production setting"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env(true)
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> strategised(7)
+    when:
+      def result = setStrategy([version: 7, strategy: 'isaan', value: false], writes)
+    then:
+      (allowed ? 1 : 0) * values.updateFeatureForEnvironment(*_) >> strategised(8).tap { rolloutStrategies[1].value = false }
+      result.outcome == (allowed ? McpOutcome.OK : McpOutcome.DENIED)
+    where:
+      writes                        | allowed
+      McpProductionWrites.DENY      | false
+      McpProductionWrites.CONFIRM   | false
+      McpProductionWrites.ALLOW     | true
+  }
+
+  def "a strategy value someone else's change beat while it was saved is a conflict, not a success"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> strategised(7)
+    when:
+      def result = setStrategy([version: 7, strategy: 'isaan', value: false])
+    then: "the merge kept their value, so the strategy still serves true"
+      1 * values.updateFeatureForEnvironment(*_) >> strategised(9)
+      result.outcome == McpOutcome.CONFLICT
+      result.structured.current.version == 9
+  }
+
+  def "a value that has never been set has no strategies to change"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> { throw new NotFoundException() }
+    when:
+      def result = setStrategy([version: 1, strategy: 'isaan', value: false])
+    then:
+      0 * values.updateFeatureForEnvironment(*_)
+      result.outcome == McpOutcome.INVALID
+  }
+
+  def "set_strategy_value belongs to the skill an organisation can switch off, and the other tools to none"() {
+    expect:
+      tools.registry.find('set_strategy_value').skill == McpSkill.STRATEGY_VALUES
+      tools.registry.tools.findAll { it.name != 'set_strategy_value' }.every { it.skill == null }
+  }
+
+  def "strategies are returned with their ids, so one can be chosen by id"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> strategised(7)
+    when:
+      def result = call('get_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER'], McpProductionWrites.DENY, McpScopes.READ)
+    then:
+      result.structured.value.strategies*.id == ['kk01', 'is02']
+      result.structured.value.sharedStrategies*.id == [juadId, fwendId]
   }
 }

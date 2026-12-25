@@ -3,6 +3,7 @@ package io.featurehub.mr.mcp
 import com.fasterxml.jackson.databind.JsonNode
 import io.featurehub.db.api.McpClientInfo
 import io.featurehub.db.api.McpPolicy
+import io.featurehub.db.api.McpSkill
 import io.featurehub.db.api.McpScopes
 import io.featurehub.metrics.MetricsCollector
 import io.featurehub.mr.model.Person
@@ -72,6 +73,9 @@ interface McpTool {
   val inputSchema: Map<String, Any>
   /** true for a tool that changes nothing */
   val readOnly: Boolean
+  /** the skill it belongs to, which the organisation may switch off; null for a tool always offered */
+  val skill: McpSkill?
+    get() = null
 
   fun call(context: McpRequestContext, arguments: JsonNode): McpToolResult
 }
@@ -95,8 +99,9 @@ class McpToolRegistry(tools: List<McpTool>) {
 
   fun find(name: String): McpTool? = byName[name]
 
-  /** the tools a session with this scope may call */
-  fun visibleTo(context: McpRequestContext): List<McpTool> = tools.filter { context.allows(it.scope) }
+  /** the tools a session with this scope may call, of the skills its organisation hasn't switched off */
+  fun visibleTo(context: McpRequestContext): List<McpTool> =
+    tools.filter { context.allows(it.scope) && context.policy.allowsSkill(it.skill) }
 
   companion object {
     private val toolName = Regex("^[a-z][a-z0-9_]{1,63}$")

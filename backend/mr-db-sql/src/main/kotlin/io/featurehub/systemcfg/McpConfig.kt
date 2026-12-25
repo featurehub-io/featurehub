@@ -7,6 +7,7 @@ import io.featurehub.db.api.McpClientPolicy
 import io.featurehub.db.api.McpPolicy
 import io.featurehub.db.api.McpProductionWrites
 import io.featurehub.db.api.McpSessionApi
+import io.featurehub.db.api.McpSkill
 import io.featurehub.db.services.SystemConfigChange
 import io.featurehub.jersey.config.CacheJsonMapper
 import io.featurehub.mr.model.UpdatedSystemConfig
@@ -46,7 +47,8 @@ class McpConfig @Inject constructor(
         cfg_allow_local_assistants -> if (value == null || value is Boolean) null
           else "$cfg_allow_local_assistants must be true or false"
         cfg_trusted_app_schemes -> trustedAppSchemesProblem(value)
-        else -> null
+        else -> if (change.key in skillKeys && value != null && value !is Boolean) "${change.key} must be true or false"
+          else null
       }
       if (problem != null) return problem
     }
@@ -78,6 +80,22 @@ class McpConfig @Inject constructor(
     const val cfg_production_writes = "mcp.production-writes"
     const val cfg_allow_local_assistants = "mcp.allow-local-assistants"
     const val cfg_trusted_app_schemes = "mcp.trusted-app-schemes"
+    const val skillPrefix = "mcp.skills."
+
+    /** a skill's System Config key: on unless it is stored as false */
+    @JvmStatic
+    fun skillKey(skill: McpSkill) = skillPrefix + skill.key
+
+    private val skillKeys = McpSkill.entries.map { skillKey(it) }.toSet()
+
+    /** what each skill lets an AI assistant do, for System Config's list of settings */
+    private fun skillDescription(skill: McpSkill): String = when (skill) {
+      McpSkill.STRATEGY_VALUES ->
+        "Whether AI assistants may set the value a strategy serves on a feature value (its tool is " +
+          "set_strategy_value). Only strategies already attached to the value: its own, and the application and " +
+          "portfolio strategies linked to it. Nothing else changes: not which strategies there are, their order, " +
+          "rules or percentage, nor the value's default, lock or retired flag. On unless switched off."
+    }
 
     private val stringListRef = object : TypeReference<List<String>>() {}
 
@@ -226,6 +244,18 @@ class McpConfig @Inject constructor(
         }
       } ?: listOf()
 
+      // a skill is on unless stored as false: one that can't be read is off, the safer choice
+      val disabledSkills = McpSkill.entries.filter { skill ->
+        stored[skillKey(skill)]?.let {
+          try {
+            CacheJsonMapper.mapper.readTree(it).let { node -> !(node.isBoolean && node.booleanValue()) }
+          } catch (e: Exception) {
+            log.warn("mcp: the stored {} can't be read, so it is off: {}", skillKey(skill), e.message)
+            true
+          }
+        } ?: false
+      }.toSet()
+
       return McpPolicy(
         access = enum(cfg_access, McpAccessMode.entries, McpAccessMode.NONE, McpAccessMode.NONE),
         maxSessionTtl = duration(cfg_max_session_ttl, McpPolicy.DEFAULT_MAX_SESSION_TTL, McpPolicy.LONGEST_SESSION_TTL),
@@ -237,6 +267,7 @@ class McpConfig @Inject constructor(
           McpProductionWrites.DENY),
         allowLocalAssistants = flag(cfg_allow_local_assistants),
         trustedAppSchemes = trustedSchemes.toSet(),
+        disabledSkills = disabledSkills,
       )
     }
 
@@ -277,7 +308,9 @@ class McpConfig @Inject constructor(
         "What an AI assistant may change in an environment marked production: DENY (the default), CONFIRM (ask the " +
           "person each time; assistants that can't ask are denied) or ALLOW.",
         false, stringRef, true, McpProductionWrites.DENY.name),
-    )
+    ) + McpSkill.entries.map { skill ->
+      ValidSystemConfig(skillKey(skill), skillDescription(skill), false, KnownSystemConfigSource.boolRef, true, true)
+    }
   }
 
   override val name: String

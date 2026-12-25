@@ -1,18 +1,22 @@
 package io.featurehub.mr.mcp
 
 import com.fasterxml.jackson.databind.JsonNode
+import io.featurehub.db.api.McpProductionWrites
 import io.featurehub.db.api.McpScopes
+import io.featurehub.db.api.McpSkill
 import io.featurehub.jersey.config.CacheJsonMapper
 import spock.lang.Specification
 
 class McpDispatcherSpec extends Specification {
   boolean writeCalled
+  boolean skillCalled
   McpDispatcher dispatcher
 
   class Fake implements McpTool {
     String name
     String scope
     boolean readOnly
+    McpSkill skill
     Closure<McpToolResult> body
     String title = 'fake'
     String description = 'a fake tool'
@@ -30,11 +34,16 @@ class McpDispatcherSpec extends Specification {
       body: { JsonNode args -> writeCalled = true; McpToolResult.ok([done: true]) })
     def strict = new Fake(name: 'pick_tofu', scope: McpScopes.READ, readOnly: true,
       body: { JsonNode args -> throw new McpInvalidArgument('`kind` is required') })
-    dispatcher = new McpDispatcher(new McpToolRegistry([read, write, strict]), '1.12.0')
+    def skilled = new Fake(name: 'set_tofu_strategy', scope: McpScopes.FULL, readOnly: false,
+      skill: McpSkill.STRATEGY_VALUES,
+      body: { JsonNode args -> skillCalled = true; McpToolResult.ok([done: true]) })
+    dispatcher = new McpDispatcher(new McpToolRegistry([read, write, strict, skilled]), '1.12.0')
   }
 
-  JsonNode send(Map message, String scope = McpScopes.READ) {
-    def outcome = dispatcher.dispatch(CacheJsonMapper.mapper.writeValueAsString(message), McpTestSupport.context(scope))
+  JsonNode send(Map message, String scope = McpScopes.READ, Set<McpSkill> disabledSkills = [] as Set) {
+    def outcome = dispatcher.dispatch(CacheJsonMapper.mapper.writeValueAsString(message),
+      McpTestSupport.context(scope, McpProductionWrites.DENY, [isSecure: { true }] as jakarta.ws.rs.core.SecurityContext,
+        disabledSkills))
     return outcome instanceof McpDispatcher.Outcome.Reply ? outcome.body : null
   }
 
@@ -114,7 +123,38 @@ class McpDispatcherSpec extends Specification {
       send([jsonrpc: '2.0', id: 1, method: 'tools/list'], McpScopes.READ).at('/result/tools').collect { it.get('name').asText() } ==
         ['list_tofu', 'pick_tofu']
       send([jsonrpc: '2.0', id: 1, method: 'tools/list'], McpScopes.FULL).at('/result/tools').collect { it.get('name').asText() } ==
-        ['list_tofu', 'set_tofu', 'pick_tofu']
+        ['list_tofu', 'set_tofu', 'pick_tofu', 'set_tofu_strategy']
+  }
+
+  def "a skill the organisation has switched off has its tools left out of tools/list, and the others stay"() {
+    expect:
+      send([jsonrpc: '2.0', id: 1, method: 'tools/list'], McpScopes.FULL, [McpSkill.STRATEGY_VALUES] as Set)
+        .at('/result/tools').collect { it.get('name').asText() } == ['list_tofu', 'set_tofu', 'pick_tofu']
+  }
+
+  def "calling a switched-off skill's tool by name is refused as out of scope, and it doesn't run"() {
+    when:
+      def reply = send([jsonrpc: '2.0', id: 9, method: 'tools/call', params: [name: 'set_tofu_strategy', arguments: [:]]],
+        McpScopes.FULL, [McpSkill.STRATEGY_VALUES] as Set)
+    then:
+      reply.at('/error/code').asInt() == McpDispatcher.OUT_OF_SCOPE
+      reply.at('/error/data/skill').asText() == 'strategy-values'
+      !skillCalled
+    when: "with the skill on, the same call runs"
+      reply = send([jsonrpc: '2.0', id: 9, method: 'tools/call', params: [name: 'set_tofu_strategy', arguments: [:]]],
+        McpScopes.FULL)
+    then:
+      skillCalled
+      reply.at('/result/isError').asBoolean() == false
+  }
+
+  def "a read session is still told it needs full access for a skill's write tool, not that the skill is off"() {
+    when:
+      def reply = send([jsonrpc: '2.0', id: 9, method: 'tools/call', params: [name: 'set_tofu_strategy', arguments: [:]]],
+        McpScopes.READ, [McpSkill.STRATEGY_VALUES] as Set)
+    then:
+      reply.at('/error/data/requiredScope').asText() == 'full'
+      !skillCalled
   }
 
   def "a read session calling a write tool by name gets an error and nothing runs"() {
