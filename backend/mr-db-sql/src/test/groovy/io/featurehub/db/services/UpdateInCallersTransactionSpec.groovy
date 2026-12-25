@@ -509,17 +509,21 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
       stepBack << [false, true]
   }
 
-  def "a locked value changed through its lock stays locked, which needs both roles: #roles"() {
+  def "a locked value changed through its lock stays locked, which needs both roles: #roles, no history: #noHistory"() {
     given:
+      def group = createGroup("kwong", feature, "chago")
       def locking = convertUtils.toFeatureValue(stored(env1.id, feature.id), Opts.empty()).value("tofu").locked(true)
       featureSqlApi.updateFeatureValueForEnvironment(env1.id, feature.key, locking, perms)
+      if (noHistory) deleteHistory(feature.id)
       def fv = convertUtils.toFeatureValue(stored(env1.id, feature.id), Opts.empty()).value("uni")
+        .rolloutStrategies([new RolloutStrategy().name("lingling").percentage(300000).value("fiona")])
       def by = new PersonFeaturePermission(superPerson, roles as Set<RoleType>)
       def refused = false
     when:
       try {
         DB.execute {
-          updateApi.updateFeatureValueInCallersTransaction(fv, by, stored(env1.id, feature.id), [], null, true)
+          updateApi.updateFeatureValueInCallersTransaction(fv, by, stored(env1.id, feature.id),
+            [new FeatureGroupValueUpdate(group.id, "char-siu")], null, true)
         }
       } catch (PersistenceException e) {
         refused = e.cause instanceof FeatureApi.NoAppropriateRole
@@ -528,11 +532,31 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
       refused == !changed
       stored(env1.id, feature.id).locked
       stored(env1.id, feature.id).defaultValue == (changed ? "uni" : "tofu")
+      stored(env1.id, feature.id).rolloutStrategies*.name == (changed ? ["lingling"] : [])
+      groupValue(group.id, feature.id) == (changed ? "char-siu" : "chago")
       sent.size() == (changed ? 1 : 0)
     where:
-      roles                                                    || changed
-      [RoleType.CHANGE_VALUE, RoleType.UNLOCK, RoleType.LOCK] || true
-      [RoleType.CHANGE_VALUE, RoleType.UNLOCK]                || false
-      [RoleType.CHANGE_VALUE, RoleType.LOCK]                  || false
+      roles                                                   | noHistory || changed
+      [RoleType.CHANGE_VALUE, RoleType.UNLOCK, RoleType.LOCK] | false     || true
+      [RoleType.CHANGE_VALUE, RoleType.UNLOCK]                | false     || false
+      [RoleType.CHANGE_VALUE, RoleType.LOCK]                  | false     || false
+      [RoleType.CHANGE_VALUE, RoleType.UNLOCK, RoleType.LOCK] | true      || true
+      [RoleType.CHANGE_VALUE, RoleType.UNLOCK]                | true      || false
+      [RoleType.CHANGE_VALUE, RoleType.LOCK]                  | true      || false
+  }
+
+  def "a value that isn't locked needs no lock roles, even where it could be changed through its lock"() {
+    given:
+      def fv = convertUtils.toFeatureValue(stored(env1.id, feature.id), Opts.empty()).value("uni")
+      def by = new PersonFeaturePermission(superPerson, [RoleType.CHANGE_VALUE] as Set<RoleType>)
+    when:
+      DB.execute {
+        updateApi.updateFeatureValueInCallersTransaction(fv, by, stored(env1.id, feature.id), [], null, true)
+      }
+    then:
+      with(stored(env1.id, feature.id)) {
+        !locked
+        defaultValue == "uni"
+      }
   }
 }

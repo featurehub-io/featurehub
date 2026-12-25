@@ -98,7 +98,8 @@ interface UpdateFeatureApi {
    * the rest is: one that differs from what is there now can only be set from the latest version.
    *
    * [source] is kept in the history and sent in the webhook, as what made the change. With [throughLock], a locked value
-   * is changed and stays locked, as if it were unlocked, changed and locked again, so the person needs both roles.
+   * is changed and stays locked, as if it were unlocked, changed and locked again, so the person needs both roles. It
+   * makes no difference to one that isn't locked.
    *
    * @throws OptimisticLockingException the value has been changed since the one [featureValue] was made from
    * @throws FeatureApi.LockedException the value is locked, and this doesn't unlock it
@@ -154,7 +155,7 @@ class UpdateFeatureApiImpl@Inject constructor(
     source: FeatureValueChangeSource?,
     throughLock: Boolean,
   ): FeatureValue? {
-    if (throughLock && !(person.hasUnlockRole() && person.hasLockRole())) {
+    if (throughLock && existing.isLocked && !(person.hasUnlockRole() && person.hasLockRole())) {
       log.debug("changing a locked value and leaving it locked needs both the unlock and lock roles")
       throw FeatureApi.NoAppropriateRole()
     }
@@ -197,7 +198,7 @@ class UpdateFeatureApiImpl@Inject constructor(
       log.trace("historical is null, updating old way")
       val wasLocked = existing.isLocked
       updateFeatureValue(featureValue, person, existing, existing.feature.valueType, dbPerson,
-        changingDefaultValue, updatingLock)
+        changingDefaultValue, updatingLock, joined?.throughLock == true)
       val groupUpdates = updateGroupValues(existing, joined?.groupValues, wasLocked && existing.isLocked && joined?.throughLock != true,
         fromLatest)
 
@@ -1178,10 +1179,13 @@ class UpdateFeatureApiImpl@Inject constructor(
     valueType: FeatureValueType,
     dbPerson: DbPerson,
     changingDefaultValue: Boolean,
-    updatingLock: Boolean
+    updatingLock: Boolean,
+    throughLock: Boolean
   ) {
-    // a locked value can only be changed by someone unlocking it in the same update
-    val unlocking = updatingLock && java.lang.Boolean.FALSE == featureValue.locked && person.hasUnlockRole()
+    // a locked value can only be changed by someone unlocking it in the same update, or through its lock, which the
+    // person has been checked for
+    val unlocking = throughLock ||
+      (updatingLock && java.lang.Boolean.FALSE == featureValue.locked && person.hasUnlockRole())
     val canChangeValue = changingDefaultValue && person.hasChangeValueRole() &&
       (!dbFeatureValue.isLocked || unlocking)
 
