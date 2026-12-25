@@ -84,6 +84,7 @@ class ManagementRepositoryFeature : Feature {
       McpAuthorisationResource::class.java,
       McpChallengeFilter::class.java,
       NotificationServiceDelegator::class.java,
+      ScheduledRolloutServiceDelegator::class.java,
       CorsFilter::class.java,
       CacheControlFilter::class.java,
       AdminUiLevelFilter::class.java,
@@ -96,6 +97,7 @@ class ManagementRepositoryFeature : Feature {
     ).forEach { componentClass: Class<out Any?>? -> context.register(componentClass) }
 
     context.register(CacheServiceDelegator::class.java)
+    if (ScheduledRolloutTickNowResource.enabled) context.register(ScheduledRolloutTickNowResource::class.java)
 
     // MR's Dacha2 API (MRDacha2ApiFeature) is deliberately not registered here: this feature is shared with
     // party-server, whose Dacha2 reads MR in-process and must not have the API mounted on any port. Standalone MR
@@ -146,6 +148,7 @@ class ManagementRepositoryFeature : Feature {
         // SSO logins started from the MCP login page come back to it (the security modules bind a no-op at rank 0)
         bind(McpLoginContinuation::class.java).to(SsoLoginContinuation::class.java).`in`(Singleton::class.java)
           .ranked(10)
+        bind(ScheduledRolloutResource::class.java).to(ScheduledRolloutServiceDelegate::class.java).`in`(Singleton::class.java)
         bind(NotificationResource::class.java).to(NotificationServiceDelegate::class.java).`in`(Singleton::class.java)
         bind(ApplicationResource::class.java).to(ApplicationServiceDelegate::class.java).`in`(
           Singleton::class.java

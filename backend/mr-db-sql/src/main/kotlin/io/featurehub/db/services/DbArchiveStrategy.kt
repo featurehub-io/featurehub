@@ -64,6 +64,8 @@ class DbArchiveStrategy @Inject constructor(private val cacheSource: CacheSource
       }
     }
 
+    ScheduledRolloutHooks.environmentArchived(environment)
+
     environmentListeners.forEach {
       it.invoke(environment)
     }
@@ -107,6 +109,7 @@ class DbArchiveStrategy @Inject constructor(private val cacheSource: CacheSource
     feature.key =
       (feature.key + Conversions.archiveSuffix + isoDate.format(feature.whenArchived)).take(250)
     feature.save()
+    ScheduledRolloutHooks.featureArchived(feature)
 
     featureListeners.forEach {
       try {
@@ -149,6 +152,7 @@ class DbArchiveStrategy @Inject constructor(private val cacheSource: CacheSource
       .update()
     // nobody needs telling about an archived person's tokens any more, expired ones included
     NotificationSqlApi.resolveTokenNotificationsOf(person.id, now)
+    ScheduledRolloutHooks.personArchived(person)
   }
 
   @Transactional

@@ -1,0 +1,570 @@
+package io.featurehub.db.scheduledrollout
+
+import io.featurehub.db.api.ScheduledRolloutApi
+import io.featurehub.db.api.ScheduledRolloutApi.NotAllowed
+import io.featurehub.db.api.ScheduledRolloutApi.Refused
+import io.featurehub.db.api.ScheduledRolloutTickNowApi
+import io.featurehub.db.model.DbEnvironment
+import io.featurehub.db.model.DbFeatureValue
+import io.featurehub.db.model.DbPerson
+import io.featurehub.db.model.DbScheduledRollout
+import io.featurehub.db.model.DbScheduledRolloutEditor
+import io.featurehub.db.model.DbScheduledRolloutLog
+import io.featurehub.db.model.DbScheduledRolloutOwnerHistory
+import io.featurehub.db.model.query.QDbFeatureValue
+import io.featurehub.db.model.query.QDbPerson
+import io.featurehub.db.model.query.QDbScheduledRollout
+import io.featurehub.db.model.query.QDbScheduledRolloutEditor
+import io.featurehub.db.model.query.QDbScheduledRolloutFeatureValue
+import io.featurehub.db.model.query.QDbScheduledRolloutLog
+import io.featurehub.db.model.query.QDbScheduledRolloutTarget
+import io.featurehub.db.model.query.QDbScheduledRolloutTick
+import io.featurehub.db.services.Conversions
+import io.featurehub.db.services.ScheduledRollouts
+import io.featurehub.mr.model.CreateScheduledRollout
+import io.featurehub.mr.model.ResumeScheduledRollout
+import io.featurehub.mr.model.ScheduledRollout
+import io.featurehub.mr.model.ScheduledRolloutArchiveReason
+import io.featurehub.mr.model.ScheduledRolloutEditors
+import io.featurehub.mr.model.ScheduledRolloutImpact
+import io.featurehub.mr.model.ScheduledRolloutImpactRequest
+import io.featurehub.mr.model.ScheduledRolloutImpactTarget
+import io.featurehub.mr.model.ScheduledRolloutLog
+import io.featurehub.mr.model.ScheduledRolloutLogEntry
+import io.featurehub.mr.model.ScheduledRolloutLogResult
+import io.featurehub.mr.model.ScheduledRolloutPauseReason
+import io.featurehub.mr.model.ScheduledRolloutPreview
+import io.featurehub.mr.model.ScheduledRolloutPreviewRequest
+import io.featurehub.mr.model.ScheduledRolloutProblemCode
+import io.featurehub.mr.model.ScheduledRolloutRefusalCode
+import io.featurehub.mr.model.ScheduledRolloutRefusalReason
+import io.featurehub.mr.model.ScheduledRolloutStatus
+import io.featurehub.mr.model.ScheduledRolloutTargetState
+import io.featurehub.mr.model.ScheduledRolloutTargetType
+import io.featurehub.mr.model.ScheduledRolloutTickKind
+import io.featurehub.mr.model.UpdateScheduledRollout
+import jakarta.inject.Inject
+import java.time.Instant
+import java.util.UUID
+
+class ScheduledRolloutSqlApi @Inject constructor(
+  private val conversions: Conversions,
+  private val permissions: ScheduledRolloutPermissions,
+  private val configuration: ScheduledRolloutConfiguration,
+  private val converter: ScheduledRolloutConverter,
+  private val executor: ScheduledRolloutExecutor,
+  private val relocker: ScheduledRolloutRelocker,
+  private val notices: ScheduledRolloutNotices,
+  private val clock: ScheduledRolloutClock,
+) : ScheduledRolloutApi, ScheduledRolloutTickNowApi {
+
+  // ---- reading
+
+  private fun environment(id: UUID, by: UUID): DbEnvironment? = conversions.byEnvironment(id)?.takeIf {
+    it.whenArchived == null && it.parentApplication.whenArchived == null && permissions.canView(it.parentApplication.id, by)
+  }
+
+  private fun find(id: UUID, by: UUID): DbScheduledRollout? = QDbScheduledRollout().id.eq(id)
+    .organizationId.eq(conversions.organizationId()).findOne()
+    ?.takeIf { permissions.canView(it.environment.parentApplication.id, by) }
+
+  private fun person(id: UUID): DbPerson = QDbPerson().id.eq(id).findOne() ?: throw NotAllowed("There is no such person")
+
+  override fun get(id: UUID, by: UUID): ScheduledRollout? = find(id, by)?.let { converter.toApi(it, by) }
+
+  override fun list(environmentId: UUID, includeArchived: Boolean, by: UUID): List<ScheduledRollout>? {
+    environment(environmentId, by) ?: return null
+    return listed(QDbScheduledRollout().environment.id.eq(environmentId), includeArchived, by)
+  }
+
+  override fun listForFeature(environmentId: UUID, key: String, includeArchived: Boolean, by: UUID): List<ScheduledRollout>? {
+    environment(environmentId, by) ?: return null
+    val fv = QDbFeatureValue().environment.id.eq(environmentId).feature.key.eq(key).feature.whenArchived.isNull.findOne()
+      ?: return null
+    val ids = QDbScheduledRolloutFeatureValue().featureValue.id.eq(fv.id).findList().map { it.rollout.id }
+    return if (ids.isEmpty()) listOf() else listed(QDbScheduledRollout().id.`in`(ids), includeArchived, by)
+  }
+
+  private fun listed(query: QDbScheduledRollout, includeArchived: Boolean, by: UUID): List<ScheduledRollout> =
+    (if (includeArchived) query else query.archivedAt.isNull).orderBy().whenCreated.desc().findList()
+      .map { converter.toApi(it, by) }
+
+  override fun listProblems(by: UUID): List<ScheduledRollout> =
+    QDbScheduledRollout().organizationId.eq(conversions.organizationId()).problems.isNotNull.archivedAt.isNull
+      .orderBy().whenCreated.desc().findList()
+      .filter { permissions.canEdit(it, by) }.map { converter.toApi(it, by) }
+
+  override fun preview(request: ScheduledRolloutPreviewRequest, by: UUID): ScheduledRolloutPreview? {
+    val environment = environment(request.environmentId, by) ?: return null
+    return configuration.preview(configuration.check(request.featureValues, environment, null, clock.now()))
+  }
+
+  override fun impact(environmentId: UUID, request: ScheduledRolloutImpactRequest, by: UUID): ScheduledRolloutImpact? {
+    val environment = environment(environmentId, by) ?: return null
+    val proposed = request.featureValue
+
+    fun losing(type: ScheduledRolloutTargetType, ref: String?, fvId: UUID, featureId: UUID): Boolean = when (type) {
+      ScheduledRolloutTargetType.FV_DEFAULT -> false
+      ScheduledRolloutTargetType.FV_INLINE ->
+        proposed?.id == fvId && proposed.rolloutStrategies?.none { it.id == ref } ?: false
+      ScheduledRolloutTargetType.FV_APP_LINK -> request.applicationStrategyId?.toString() == ref ||
+        (proposed?.id == fvId && proposed.rolloutStrategyInstances?.none { it.strategyId?.toString() == ref } ?: false)
+      ScheduledRolloutTargetType.FV_PORTFOLIO_LINK -> request.portfolioStrategyId?.toString() == ref ||
+        (proposed?.id == fvId && proposed.portfolioStrategyInstances?.none { it.strategyId?.toString() == ref } ?: false)
+      ScheduledRolloutTargetType.FG_VALUE -> request.featureGroupId?.toString() == ref &&
+        request.featureIdsLeavingGroup?.contains(featureId) ?: true
+    }
+
+    // a shared strategy is attached in other environments too, all of which deleting it takes it from. Only the ones
+    // they can see are named
+    val shared = request.applicationStrategyId != null || request.portfolioStrategyId != null
+    val live = QDbScheduledRolloutFeatureValue().live.isTrue.rollout.organizationId.eq(environment.parentApplication.portfolio.organization.id)
+      .let { if (shared) it else it.rollout.environment.id.eq(environmentId) }.findList().map { it.rollout }.distinctBy { it.id }
+      .filter { it.environment.id == environmentId || permissions.canView(it.environment.parentApplication.id, by) }
+
+    return ScheduledRolloutImpact().targets(live.flatMap { rollout ->
+      val parts = ScheduledRolloutParts(rollout)
+      parts.targets.filter {
+        it.state == ScheduledRolloutTargetState.OK &&
+          losing(it.targetType, it.strategyRef, it.featureValue.id, it.featureValue.feature.id)
+      }.map {
+        ScheduledRolloutImpactTarget().scheduledRolloutId(rollout.id).scheduledRolloutName(rollout.name)
+          .featureValueId(it.featureValue.id).featureKey(it.featureValue.feature.key).target(converter.toApi(it, parts))
+      }
+    })
+  }
+
+  override fun log(id: UUID, by: UUID): ScheduledRolloutLog? {
+    find(id, by) ?: return null
+    val byTick = QDbScheduledRolloutLog().tick.rollout.id.eq(id).findList().groupBy { it.tick!!.id }
+
+    val ticks = QDbScheduledRolloutTick().rollout.id.eq(id).firstClaimedAt.isNotNull.findList().map { tick ->
+      Pair(tick.firstClaimedAt!!, ScheduledRolloutLogEntry().id(tick.id).stepBack(false).kind(tick.tickKind)
+        .pointAt(converter.utc(tick.pointAt)).whenDone(converter.utc(tick.doneAt)).undoneAt(converter.utc(tick.undoneAt))
+        .results(results(byTick[tick.id])))
+    }
+    return ScheduledRolloutLog().entries(ticks.sortedByDescending { it.first }.map { it.second })
+  }
+
+  private fun results(rows: List<DbScheduledRolloutLog>?): List<ScheduledRolloutLogResult> =
+    (rows ?: listOf()).sortedBy { it.whenLogged }.map {
+      ScheduledRolloutLogResult().featureValueId(it.featureValueId).targetId(it.targetId).result(it.result)
+        .message(it.message).version(it.fvVersion)
+    }
+
+  // ---- changing
+
+  private fun requireEditor(rollout: DbScheduledRollout, by: UUID) {
+    if (!permissions.canEdit(rollout, by)) throw NotAllowed("Only its owner, its editors and portfolio admins can do that")
+  }
+
+  /** what is left to do once a change has committed. It stands whether or not this works, and is tried again if not. */
+  private fun after(id: UUID, by: UUID): ScheduledRollout {
+    relocker.relock(id)
+    notices.update(id, clock.now())
+    return converter.toApi(QDbScheduledRollout().id.eq(id).findOne()!!, by)
+  }
+
+  private inner class Change(
+    val rollout: DbScheduledRollout, val by: DbPerson, val now: Instant, val fvs: Map<UUID, DbFeatureValue>
+  ) {
+    val reasons = mutableListOf<ScheduledRolloutRefusalReason>()
+    var parts = ScheduledRolloutParts(rollout)
+
+    fun refuse(code: ScheduledRolloutRefusalCode, message: String) {
+      reasons.add(reason(code, message))
+    }
+
+    fun check() {
+      if (reasons.isNotEmpty()) throw Refused(reasons.toList())
+    }
+
+    fun requireStatus(vararg allowed: ScheduledRolloutStatus) {
+      if (rollout.archivedAt != null) refuse(ScheduledRolloutRefusalCode.STATUS, "It is archived")
+      else if (rollout.status !in allowed) refuse(ScheduledRolloutRefusalCode.STATUS, "It is ${rollout.status.name.lowercase().replace('_', ' ')}")
+      check()
+    }
+
+    fun requireVersion(version: Long) {
+      if (rollout.version != version) refuse(ScheduledRolloutRefusalCode.VERSION, "It has changed since version $version")
+      check()
+    }
+
+    fun relocks() = parts.unlocks.values.any { it.isRelockAtEnd }
+
+    fun checkOverlap() = reasons.addAll(overlaps(rollout.id, fvs.keys))
+
+    /** whether its changes can still be made in its enabler's name */
+    fun checkEnabler() {
+      val enabler = rollout.enabledBy
+      if (enabler == null) refuse(ScheduledRolloutRefusalCode.ENABLER_ARCHIVED, "Nobody has it enabled")
+      else reasons.addAll(permissions.enablerProblems(rollout, enabler, relocks()))
+    }
+
+    fun checkCanRun() = reasons.addAll(configuration.problemsRunning(parts, fvs))
+
+    fun history(role: String, from: DbPerson?, to: DbPerson?, why: String) = recordOwner(rollout, role, from, to, by, why, now)
+
+    fun clear(vararg codes: ScheduledRolloutProblemCode) = ScheduledRollouts.clear(rollout, now, *codes)
+  }
+
+  /**
+   * Makes a change to a scheduled rollout.
+   *
+   * @param lockFeatureValues for what depends on the feature values it covers staying as they are. They are locked before
+   * it is, as everything does, and anyone else who wants to cover one of them waits for this
+   * @param adding feature values it doesn't cover yet, to lock as well
+   */
+  private fun change(
+    id: UUID, by: UUID, editorsOnly: Boolean = true, lockFeatureValues: Boolean = false, adding: Collection<UUID> = listOf(),
+    work: Change.() -> Unit
+  ): ScheduledRollout? {
+    find(id, by) ?: return null
+    retryingConflicts {
+      inTransaction {
+        val fvs = if (!lockFeatureValues) mapOf() else {
+          val ids = QDbScheduledRolloutFeatureValue().rollout.id.eq(id).findList().map { it.featureValue.id }
+          (ids + adding).distinct().sorted().mapNotNull { QDbFeatureValue().id.eq(it).forUpdate().findOne() }.associateBy { it.id }
+        }
+        val rollout = ScheduledRollouts.lock(id) ?: throw NotAllowed("It has gone")
+        val caller = person(by)
+        if (editorsOnly) requireEditor(rollout, by)
+        val change = Change(rollout, caller, clock.now(), fvs)
+        if (lockFeatureValues && change.parts.featureValues.any { it.featureValue.id !in fvs }) {
+          // it was changed to cover something else before it was locked
+          throw jakarta.persistence.OptimisticLockException("it now covers other feature values")
+        }
+        change.work()
+        change.check()
+        rollout.whoUpdated = caller
+        rollout.save()
+      }
+    }
+    return after(id, by)
+  }
+
+  private fun recordOwner(
+    rollout: DbScheduledRollout, role: String, from: DbPerson?, to: DbPerson?, by: DbPerson, why: String, now: Instant
+  ) {
+    DbScheduledRolloutOwnerHistory().apply {
+      this.rollout = rollout
+      roleType = role
+      fromPerson = from
+      toPerson = to
+      byPerson = by
+      reason = why
+      whenChanged = now
+    }.save()
+  }
+
+  /** the live scheduled rollouts that have any of these feature values, which are locked */
+  private fun overlaps(rolloutId: UUID, fvIds: Collection<UUID>): List<ScheduledRolloutRefusalReason> {
+    if (fvIds.isEmpty()) return listOf()
+    return QDbScheduledRolloutFeatureValue().live.isTrue.featureValue.id.`in`(fvIds).rollout.id.ne(rolloutId)
+      .rollout.fetch().featureValue.feature.fetch().findList().map {
+        reason(ScheduledRolloutRefusalCode.OVERLAP, "${it.featureValue.feature.key} is already in scheduled rollout ${it.rollout.name}",
+          it.featureValue.id).scheduledRolloutId(it.rollout.id).scheduledRolloutName(it.rollout.name)
+      }
+  }
+
+  override fun create(environmentId: UUID, rollout: CreateScheduledRollout, by: UUID): ScheduledRollout? {
+    val environment = environment(environmentId, by) ?: return null
+    configuration.checkDetails(rollout.name, rollout.description, rollout.timeZone)
+    val now = clock.now()
+    val creator = person(by)
+    val id = inTransaction {
+      val checked = configuration.check(rollout.featureValues, environment, null, now)
+      val created = DbScheduledRollout().apply {
+        this.environment = environment
+        organizationId = environment.parentApplication.portfolio.organization.id
+        name = rollout.name.trim()
+        description = rollout.description
+        timeZone = rollout.timeZone ?: "UTC"
+        status = ScheduledRolloutStatus.DRAFT
+        owner = creator
+        createdBy = creator
+        whoUpdated = creator
+        save()
+      }
+      configuration.save(created, checked, null, creator, now)
+      recordOwner(created, OWNER, null, creator, creator, "CREATED", now)
+      created.id
+    }
+    return after(id, by)
+  }
+
+  override fun update(id: UUID, rollout: UpdateScheduledRollout, by: UUID): ScheduledRollout? {
+    configuration.checkDetails(rollout.name, rollout.description, rollout.timeZone)
+    return change(id, by, lockFeatureValues = true, adding = rollout.featureValues.map { it.featureValueId }) {
+      requireVersion(rollout.version)
+      requireStatus(ScheduledRolloutStatus.DRAFT, ScheduledRolloutStatus.SCHEDULED, ScheduledRolloutStatus.PAUSED,
+        ScheduledRolloutStatus.CANCELLED)
+
+      val before = parts
+      val checked = configuration.check(rollout.featureValues, this.rollout.environment, before, now)
+      this.rollout.apply {
+        name = rollout.name.trim()
+        description = rollout.description
+        timeZone = rollout.timeZone ?: "UTC"
+      }
+      if (configuration.save(this.rollout, checked, before, this.by, now)) this.rollout.relockBy = this.by
+      parts = ScheduledRolloutParts(this.rollout)
+      this.rollout.runRevision += 1
+
+      if (this.rollout.status != ScheduledRolloutStatus.DRAFT) checkCanRun()
+      if (ScheduledRollouts.isLive(this.rollout)) {
+        reasons.addAll(overlaps(id, parts.featureValues.map { it.featureValue.id }))
+        val covered = before.featureValues.map { it.featureValue.id }.toSet()
+        val relocked = before.unlocks.values.filter { it.isRelockAtEnd }.map { it.featureValue.id }.toSet()
+        // one that is paused for a lost permission can still be changed to need less
+        if (parts.featureValues.any { it.featureValue.id !in covered } ||
+          parts.unlocks.values.any { it.isRelockAtEnd && it.featureValue.id !in relocked }) checkEnabler()
+        clear(ScheduledRolloutProblemCode.ENDED_WHILE_PAUSED)
+        ScheduledRolloutTicks.rewrite(this.rollout, parts, now)
+      }
+    }
+  }
+
+  override fun enable(id: UUID, version: Long, by: UUID): ScheduledRollout? = change(id, by, lockFeatureValues = true) {
+    requireVersion(version)
+    requireStatus(ScheduledRolloutStatus.DRAFT)
+
+    parts.points.filter { it.isBefore(now.plus(ScheduledRolloutConfiguration.NOTICE)) }.forEach {
+      refuse(ScheduledRolloutRefusalCode.POINT_IN_PAST, "$it isn't at least a minute from now")
+    }
+    reasons.addAll(permissions.enablerProblems(rollout, this.by, relocks()))
+    checkCanRun()
+    checkOverlap()
+    check()
+
+    rollout.status = ScheduledRolloutStatus.SCHEDULED
+    rollout.enabledAt = now
+    rollout.enabledBy = this.by
+    rollout.runRevision += 1
+    ScheduledRollouts.updateLive(rollout)
+    ScheduledRolloutTicks.rewrite(rollout, parts, now)
+    history(ENABLER, null, this.by, "ENABLED")
+  }
+
+  override fun disable(id: UUID, version: Long, by: UUID): ScheduledRollout? = change(id, by) {
+    requireVersion(version)
+    requireStatus(ScheduledRolloutStatus.SCHEDULED)
+    if (rollout.positionAt != null) refuse(ScheduledRolloutRefusalCode.STATUS, "It has already changed something")
+    check()
+
+    QDbScheduledRolloutLog().tick.rollout.id.eq(id).delete()
+    QDbScheduledRolloutTick().rollout.id.eq(id).delete()
+    history(ENABLER, rollout.enabledBy, null, "DISABLED")
+    rollout.status = ScheduledRolloutStatus.DRAFT
+    rollout.enabledAt = null
+    rollout.enabledBy = null
+    rollout.runRevision += 1
+    ScheduledRollouts.clear(rollout, now) { true }
+    ScheduledRollouts.updateLive(rollout)
+  }
+
+  override fun pause(id: UUID, by: UUID): ScheduledRollout? = change(id, by) {
+    requireStatus(ScheduledRolloutStatus.RUNNING)
+    ScheduledRollouts.pause(rollout, ScheduledRolloutPauseReason.USER, now)
+  }
+
+  /** what has to be so for its changes to carry on being made, whoever is asking */
+  private fun Change.checkCanCarryOn() {
+    checkEnabler()
+    checkCanRun()
+    // it could only overlap if it was cancelled, or was completed and has been stepped back
+    checkOverlap()
+  }
+
+  override fun resume(id: UUID, resume: ResumeScheduledRollout, by: UUID): ScheduledRollout? =
+    change(id, by, lockFeatureValues = true) {
+      requireVersion(resume.version)
+      requireStatus(ScheduledRolloutStatus.PAUSED, ScheduledRolloutStatus.CANCELLED)
+      checkCanCarryOn()
+
+      val overdue = parts.pointsLeft.filter { !it.isAfter(now) }
+      if (overdue.isNotEmpty()) {
+        if (rollout.pauseReason == ScheduledRolloutPauseReason.STEPPED_BACK) {
+          refuse(ScheduledRolloutRefusalCode.POINT_IN_PAST,
+            "It was stepped back, so catching up would make the same changes again. Change the points that have passed first")
+        } else if (resume.catchUp != true) {
+          refuse(ScheduledRolloutRefusalCode.NEEDS_CATCH_UP, "${overdue.size} points have passed. Catch up, or change them first")
+        }
+      }
+      val nothingLeft = parts.pointsLeft.isEmpty()
+      if (nothingLeft && parts.outstanding().isNotEmpty()) {
+        refuse(ScheduledRolloutRefusalCode.NOTHING_TO_DO, "There are no more points. Retry what was skipped")
+      }
+      check()
+
+      rollout.status = if (rollout.positionAt == null) ScheduledRolloutStatus.SCHEDULED else ScheduledRolloutStatus.RUNNING
+      rollout.pauseReason = null
+      rollout.pausedAt = null
+      rollout.cancelledAt = null
+      rollout.relockBy = null
+      rollout.runRevision += 1
+      clear(ScheduledRolloutProblemCode.MISSED_TICKS, ScheduledRolloutProblemCode.ENDED_WHILE_PAUSED,
+        ScheduledRolloutProblemCode.NO_PERMISSION, ScheduledRolloutProblemCode.ENABLER_ARCHIVED,
+        ScheduledRolloutProblemCode.FEATURE_ARCHIVED, ScheduledRolloutProblemCode.RELOCK_FAILED)
+      ScheduledRollouts.updateLive(rollout)
+      if (nothingLeft) {
+        executor.end(rollout, parts, now)
+      } else {
+        ScheduledRolloutTicks.rewrite(rollout, parts, now)
+        overdue.lastOrNull()?.let { ScheduledRolloutTicks.add(rollout, it, now, ScheduledRolloutTickKind.CATCH_UP) }
+      }
+    }
+
+  override fun finishNow(id: UUID, version: Long, by: UUID): ScheduledRollout? = change(id, by, lockFeatureValues = true) {
+    requireVersion(version)
+    requireStatus(ScheduledRolloutStatus.PAUSED)
+    checkCanCarryOn()
+    val last = parts.lastPoint
+    if (last == null || parts.pointsLeft.isEmpty()) {
+      refuse(ScheduledRolloutRefusalCode.NOTHING_TO_DO, "There are no more points")
+    }
+    if (isRunning(id)) refuse(ScheduledRolloutRefusalCode.STATUS, "A point is still being applied. Try again shortly")
+    check()
+
+    ScheduledRollouts.deleteTicksToCome(rollout)
+    rollout.runRevision += 1
+    clear(ScheduledRolloutProblemCode.MISSED_TICKS, ScheduledRolloutProblemCode.NO_PERMISSION,
+      ScheduledRolloutProblemCode.ENABLER_ARCHIVED, ScheduledRolloutProblemCode.FEATURE_ARCHIVED)
+    ScheduledRolloutTicks.add(rollout, last!!, now, ScheduledRolloutTickKind.FINISH_NOW)
+  }
+
+  override fun retry(id: UUID, version: Long, by: UUID): ScheduledRollout? = change(id, by, lockFeatureValues = true) {
+    requireVersion(version)
+    requireStatus(ScheduledRolloutStatus.RUNNING, ScheduledRolloutStatus.PAUSED)
+    val behind = parts.outstanding().map { it.featureValue.id }
+    if (behind.isEmpty()) refuse(ScheduledRolloutRefusalCode.NOTHING_TO_DO, "Nothing was skipped")
+    checkEnabler()
+    // the others aren't changed by this
+    reasons.addAll(configuration.problemsRunning(parts, fvs.filterKeys { it in behind }))
+    checkOverlap()
+    if (isRunning(id)) refuse(ScheduledRolloutRefusalCode.STATUS, "A point is still being applied. Try again shortly")
+    check()
+
+    ScheduledRolloutTicks.add(rollout, rollout.positionAt!!, now, ScheduledRolloutTickKind.RETRY)
+  }
+
+  /** whether something asked for has yet to be done */
+  private fun isRunning(id: UUID): Boolean = QDbScheduledRolloutTick().rollout.id.eq(id).doneAt.isNull
+    .or().firstClaimedAt.isNotNull.tickKind.ne(ScheduledRolloutTickKind.POINT).endOr().exists()
+
+  override fun cancel(id: UUID, by: UUID): ScheduledRollout? = change(id, by) {
+    requireStatus(ScheduledRolloutStatus.SCHEDULED, ScheduledRolloutStatus.RUNNING, ScheduledRolloutStatus.PAUSED,
+      ScheduledRolloutStatus.STEP_BACK_INCOMPLETE)
+    ScheduledRollouts.cancel(rollout, this.by, now)
+  }
+
+  override fun archive(id: UUID, by: UUID): ScheduledRollout? = change(id, by) {
+    requireStatus(ScheduledRolloutStatus.COMPLETED, ScheduledRolloutStatus.CANCELLED)
+    ScheduledRollouts.archive(rollout, ScheduledRolloutArchiveReason.USER, now)
+  }
+
+  override fun unarchive(id: UUID, by: UUID): ScheduledRollout? = change(id, by, lockFeatureValues = true) {
+    if (rollout.archivedAt == null) refuse(ScheduledRolloutRefusalCode.STATUS, "It isn't archived")
+    if (rollout.environment.whenArchived != null || rollout.environment.parentApplication.whenArchived != null) {
+      refuse(ScheduledRolloutRefusalCode.STATUS, "Its application or environment is archived")
+    }
+    reasons.addAll(permissions.targetProblems(rollout, this.by, relocks()))
+
+    rollout.archivedAt = null
+    rollout.archiveReason = null
+    rollout.unarchivedAt = now
+    if (ScheduledRollouts.isLive(rollout)) checkOverlap()
+    check()
+    ScheduledRollouts.updateLive(rollout)
+    rollout.noticesDue = now
+    changeOwner(this.by, "UNARCHIVED")
+  }
+
+  // ---- who looks after it
+
+  private fun Change.changeOwner(to: DbPerson, why: String) {
+    clear(ScheduledRolloutProblemCode.OWNER_ARCHIVED)
+    rollout.noticesDue = now
+    if (rollout.owner.id == to.id) return
+    history(OWNER, rollout.owner, to, why)
+    rollout.owner = to
+  }
+
+  override fun transfer(id: UUID, to: UUID, by: UUID): ScheduledRollout? = change(id, by, editorsOnly = false) {
+    val applicationId = rollout.environment.parentApplication.id
+    if (rollout.owner.id != by && !permissions.isAdmin(applicationId, by)) {
+      throw NotAllowed("Only its owner and portfolio admins can do that")
+    }
+    changeOwner(viewer(rollout, to), "TRANSFER")
+  }
+
+  private fun viewer(rollout: DbScheduledRollout, id: UUID): DbPerson = QDbPerson().id.eq(id).findOne()?.takeIf {
+    permissions.isActive(it, rollout.organizationId) && permissions.canView(rollout.environment.parentApplication.id, id)
+  } ?: throw Refused(listOf(reason(ScheduledRolloutRefusalCode.INVALID, "$id is not someone who can see the application")))
+
+  override fun takeOwnership(id: UUID, by: UUID): ScheduledRollout? = change(id, by, editorsOnly = false) {
+    if (permissions.isActive(rollout.owner, rollout.organizationId)) {
+      refuse(ScheduledRolloutRefusalCode.STATUS, "Its owner is still active")
+    }
+    reasons.addAll(permissions.targetProblems(rollout, this.by, relocks()))
+    check()
+    changeOwner(this.by, "TAKEOVER_ARCHIVED_OWNER")
+  }
+
+  override fun takeOverEnabler(id: UUID, by: UUID): ScheduledRollout? = change(id, by) {
+    requireStatus(ScheduledRolloutStatus.PAUSED)
+    if (rollout.pauseReason != ScheduledRolloutPauseReason.ENABLER_ARCHIVED &&
+      rollout.pauseReason != ScheduledRolloutPauseReason.NO_PERMISSION) {
+      refuse(ScheduledRolloutRefusalCode.STATUS, "Whoever enabled it can still make its changes")
+    }
+    reasons.addAll(permissions.enablerProblems(rollout, this.by, relocks()))
+    check()
+
+    history(ENABLER, rollout.enabledBy, this.by, "TAKEOVER_ENABLER")
+    rollout.enabledBy = this.by
+    rollout.pauseReason = ScheduledRolloutPauseReason.USER
+    rollout.runRevision += 1
+    rollout.noticesDue = now
+    clear(ScheduledRolloutProblemCode.ENABLER_ARCHIVED, ScheduledRolloutProblemCode.NO_PERMISSION)
+  }
+
+  override fun editors(id: UUID, by: UUID): ScheduledRolloutEditors? {
+    find(id, by) ?: return null
+    return ScheduledRolloutEditors().editors(QDbScheduledRolloutEditor().rollout.id.eq(id).person.fetch().findList()
+      .map { converter.anemic(it.person) }.sortedBy { it.name })
+  }
+
+  override fun setEditors(id: UUID, editors: List<UUID>, by: UUID): ScheduledRolloutEditors? {
+    change(id, by, editorsOnly = false) {
+      if (rollout.owner.id != by) throw NotAllowed("Only its owner can say who its editors are")
+      val current = QDbScheduledRolloutEditor().rollout.id.eq(id).findList()
+      current.filter { it.person.id !in editors }.forEach { it.delete() }
+      (editors.toSet() - current.map { it.person.id }.toSet()).forEach { personId ->
+        val editor = viewer(rollout, personId)
+        DbScheduledRolloutEditor().apply {
+          this.rollout = this@change.rollout
+          person = editor
+          addedBy = this@change.by
+          whenAdded = now
+        }.save()
+      }
+      rollout.noticesDue = now
+    } ?: return null
+    return editors(id, by)
+  }
+
+  // ---- for tests
+
+  override fun tickNow(id: UUID): Boolean {
+    val rollout = QDbScheduledRollout().id.eq(id).findOne() ?: return false
+    val next = QDbScheduledRolloutTick().rollout.id.eq(id).doneAt.isNull.orderBy().fireAt.asc().setMaxRows(1).findOne()
+      ?: return false
+    QDbScheduledRolloutTick().id.eq(next.id).asUpdate().set("fireAt", clock.now()).update()
+    return executor.run(next.id, rollout.organizationId)
+  }
+
+  companion object {
+    private const val OWNER = "OWNER"
+    private const val ENABLER = "ENABLER"
+  }
+}

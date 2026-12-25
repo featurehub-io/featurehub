@@ -322,6 +322,9 @@ class FeatureGroupSqlApi @Inject constructor(
       republishFeatureValues(group.environment, featureIds, person, beforeStrategies)
     }
 
+    // last, as the changes above are made in transactions of their own
+    ScheduledRolloutHooks.featureGroupChanged(group.id, person)
+
     return true
   }
 
@@ -556,6 +559,11 @@ class FeatureGroupSqlApi @Inject constructor(
           log.trace("Publishing added features {}", updates.addedFeatures)
           republishFeatureValues(group.environment, updates.addedFeatures.map { it.key.feature }, person, beforeStrategies)
         }
+      }
+
+      if (updates.deletedFeatures.isNotEmpty()) {
+        // last, as the changes above are made in transactions of their own
+        ScheduledRolloutHooks.featureGroupChanged(group.id, person)
       }
     }
     return toFeatureGroup(group)

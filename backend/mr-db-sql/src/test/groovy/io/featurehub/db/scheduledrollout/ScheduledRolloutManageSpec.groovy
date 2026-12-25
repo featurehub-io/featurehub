@@ -1,0 +1,485 @@
+package io.featurehub.db.scheduledrollout
+
+import io.featurehub.db.api.Opts
+import io.featurehub.db.api.ScheduledRolloutApi
+import io.featurehub.db.model.DbPerson
+import io.featurehub.db.services.ScheduledRollouts
+import io.featurehub.mr.model.CreateEnvironment
+import io.featurehub.mr.model.CreateGroup
+import io.featurehub.mr.model.CreateScheduledRollout
+import io.featurehub.mr.model.FeatureValueType
+import io.featurehub.mr.model.RoleType
+import io.featurehub.mr.model.ScheduledRollout
+import io.featurehub.mr.model.ScheduledRolloutArchiveReason
+import io.featurehub.mr.model.ScheduledRolloutImpactRequest
+import io.featurehub.mr.model.ScheduledRolloutPauseReason
+import io.featurehub.mr.model.ScheduledRolloutPreviewRequest
+import io.featurehub.mr.model.ScheduledRolloutRefusalCode
+import io.featurehub.mr.model.ScheduledRolloutStatus
+import io.featurehub.mr.model.ScheduledRolloutStep
+import io.featurehub.mr.model.ScheduledRolloutTargetType
+import io.featurehub.mr.model.UpdateScheduledRollout
+
+import java.time.temporal.ChronoUnit
+
+import static io.featurehub.mr.model.ScheduledRolloutTargetType.*
+
+class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
+  // ---- drafts
+
+  def "a draft keeps everything it is given, and says who made it"() {
+    given:
+      def ref = inline(feature, "หลิงหลิง", 100000, "char-siu")
+    when:
+      def r = draft([covering(feature, byDefault(toValue(10, null), toValue(20, "uni")),
+        target(FV_INLINE, ref, toPercentage(10, 300000))).unlock(true).relockAtEnd(true)])
+    then:
+      r.status == ScheduledRolloutStatus.DRAFT
+      r.name == "Always Wonder"
+      r.timeZone == "Asia/Bangkok"
+      r.owner.id == ling.id
+      r.createdBy.id == ling.id
+      r.enabler == null
+      r.canEdit
+      r.points == [at(10), at(20)]
+      with(r.featureValues[0]) {
+        featureKey == feature.key
+        unlock
+        relockAtEnd
+        targets.find { it.type == FV_DEFAULT }.steps*.value*.set == [null, "uni"]
+        targets.find { it.type == FV_DEFAULT }.steps*.percentage == [null, null]
+        targets.find { it.type == FV_INLINE }.strategyName == "หลิงหลิง"
+        targets.find { it.type == FV_INLINE }.steps*.percentage*.set == [300000]
+        targets.find { it.type == FV_INLINE }.steps*.value == [null]
+      }
+      ticks(r).isEmpty()
+      api.list(env1.id, false, ling.id)*.id.contains(r.id)
+      api.listForFeature(env1.id, feature.key, false, ling.id)*.id == [r.id]
+  }
+
+  def "what doesn't make sense is refused: #why"() {
+    given:
+      def ref = inline(feature, "lingling", 100000, "char-siu")
+      def number = newFeature(FeatureValueType.NUMBER)
+      def bool = newFeature(FeatureValueType.BOOLEAN)
+    expect:
+      refusal { draft(config.rehydrate(this, this, this).call(feature, ref, number, bool)) } == codes
+    where:
+      why                                   | codes                       | config
+      "nothing covered"                     | ["INVALID"]                 | { f, s, n, b -> [] }
+      "nothing to change"                   | ["INVALID"]                 | { f, s, n, b -> [covering(f)] }
+      "a target with no steps"              | ["INVALID"]                 | { f, s, n, b -> [covering(f, byDefault())] }
+      "a feature value there twice"         | ["INVALID"]                 | { f, s, n, b -> [values([(10): "a"]), values([(20): "b"])] }
+      "a target there twice"                | ["INVALID"]                 | { f, s, n, b -> [covering(f, byDefault(toValue(10, "a")), byDefault(toValue(20, "b")))] }
+      "a point there twice"                 | ["INVALID"]                 | { f, s, n, b -> [covering(f, byDefault(toValue(10, "a"), toValue(10, "b")))] }
+      "a point that isn't a whole minute"   | ["INVALID"]                 | { f, s, n, b -> [covering(f, byDefault(toValue(10, "a").at(at(10).plusSeconds(1))))] }
+      "a step that changes nothing"         | ["INVALID"]                 | { f, s, n, b -> [covering(f, byDefault(new ScheduledRolloutStep().at(at(10))))] }
+      "a percentage for the default value"  | ["INVALID"]                 | { f, s, n, b -> [covering(f, byDefault(toPercentage(10, 5)))] }
+      "a percentage over 100%"              | ["INVALID"]                 | { f, s, n, b -> [covering(f, target(FV_INLINE, s, toPercentage(10, 1000001)))] }
+      "a strategy's percentage removed"     | ["INVALID"]                 | { f, s, n, b -> [covering(f, target(FV_INLINE, s, toPercentage(10, null)))] }
+      "a value of the wrong type"           | ["INVALID"]                 | { f, s, n, b -> [values([(10): "tofu"], n)] }
+      "a boolean set to nothing"            | ["INVALID"]                 | { f, s, n, b -> [values([(10): null], b)] }
+      "a strategy that isn't there"         | ["TARGET_MISSING"]          | { f, s, n, b -> [covering(f, target(FV_INLINE, "none", toPercentage(10, 5)))] }
+      "a shared strategy not attached"      | ["TARGET_MISSING"]          | { f, s, n, b -> [covering(f, target(FV_APP_LINK, UUID.randomUUID(), toPercentage(10, 5)))] }
+      "a group it isn't in"                 | ["TARGET_MISSING"]          | { f, s, n, b -> [covering(f, target(FG_VALUE, UUID.randomUUID(), toValue(10, "a")))] }
+      "too many points"                     | ["LIMIT"]                   | { f, s, n, b -> [covering(f, byDefault(*(1..101).collect { toValue(it, "a") }))] }
+  }
+
+  def "a name, description and time zone are checked"() {
+    expect:
+      refusal {
+        api.create(env1.id, new CreateScheduledRollout().name(name).description(description).timeZone(zone)
+          .featureValues([values([(10): "tofu"])]), ling.id)
+      } == ["INVALID"]
+    where:
+      name        | description   | zone
+      " "         | null          | null
+      "u" * 121   | null          | null
+      "uni"       | "u" * 1001    | null
+      "uni"       | null          | "Asia/Isaan"
+  }
+
+  def "a preview says what will be served after each point, and which would be too much"() {
+    given:
+      def ref = inline(feature, "lingling", 100000, "char-siu")
+      inline(feature, "ormkorn", 500000, "uni")
+    when:
+      def preview = api.preview(new ScheduledRolloutPreviewRequest().environmentId(env1.id).featureValues([
+        covering(feature, target(FV_INLINE, ref, toPercentage(10, 300000), toPercentage(20, 600000)), byDefault(toValue(20, "orm")))]), ling.id)
+    then:
+      with(preview.featureValues[0]) {
+        points*.at == [at(10), at(20)]
+        points*.value == [null, "orm"]
+        points[0].strategies*.percentage == [300000, 500000]
+        points[0].problems.isEmpty()
+        points[1].strategies*.percentage == [600000, 500000]
+        points[1].problems*.code == [ScheduledRolloutRefusalCode.PERCENTAGE_OVER_100]
+      }
+      fv(feature).rolloutStrategies*.percentage == [100000, 500000]
+  }
+
+  // ---- enabling
+
+  def "enabling is refused with every reason"() {
+    given: "someone with no UNLOCK, a locked value, a point in the past, and a ramp that goes over 100%"
+      setRoles(ling, [RoleType.READ, RoleType.CHANGE_VALUE] as Set)
+      def ref = inline(feature, "lingling", 100000, "char-siu")
+      inline(feature, "ormkorn", 500000, "uni")
+      def locked = newFeature(FeatureValueType.STRING, true)
+      def live = newFeature()
+      def other = enabled([values([(10): "a"], live)], person("Ormkorn"))
+      def r = draft([covering(feature, target(FV_INLINE, ref, toPercentage(0, 200000), toPercentage(20, 600000))),
+        values([(10): "tofu"], locked), values([(20): "b"], live)])
+    when:
+      api.enable(r.id, r.version, ling.id)
+    then:
+      def e = thrown(ScheduledRolloutApi.Refused)
+      e.reasons*.code*.name() as Set == ["POINT_IN_PAST", "NO_PERMISSION", "PERCENTAGE_OVER_100", "LOCKED", "OVERLAP"] as Set
+      !e.invalid
+      e.reasons.find { it.code == ScheduledRolloutRefusalCode.LOCKED }.featureValueId == fv(locked).id
+      with(e.reasons.find { it.code == ScheduledRolloutRefusalCode.OVERLAP }) {
+        scheduledRolloutId == other.id
+        scheduledRolloutName == "Always Wonder"
+      }
+      get(r).status == ScheduledRolloutStatus.DRAFT
+      ticks(r).isEmpty()
+  }
+
+  def "locking again at the end needs the LOCK permission to enable"() {
+    given:
+      setRoles(ling, [RoleType.READ, RoleType.CHANGE_VALUE, RoleType.UNLOCK] as Set)
+      feature = newFeature(FeatureValueType.STRING, true)
+    expect:
+      refusal { enabled([values([(10): "a"]).unlock(true).relockAtEnd(true)]) } == ["NO_PERMISSION"]
+      enabled([values([(10): "a"]).unlock(true)]).status == ScheduledRolloutStatus.SCHEDULED
+  }
+
+  def "a feature value can be in many drafts, but only one that is live"() {
+    given:
+      def first = draft([values([(10): "a", (20): "b"])])
+      def second = draft([values([(10): "c", (20): "d"])])
+      first = api.enable(first.id, first.version, ling.id)
+    expect:
+      refusal { api.enable(second.id, second.version, ling.id) } == ["OVERLAP"]
+    when: "the first is out of the way"
+      switch (how) {
+        case "disabled": api.disable(first.id, first.version, ling.id); break
+        case "cancelled": api.cancel(first.id, ling.id); break
+        case "completed": runAt(first, 10); runAt(first, 20); clock.at = start; break
+      }
+    then:
+      api.enable(second.id, second.version, ling.id).status == ScheduledRolloutStatus.SCHEDULED
+    where:
+      how << ["disabled", "cancelled", "completed"]
+  }
+
+  def "of two enabled at once that cover the same feature value, one is refused"() {
+    given:
+      def drafts = (1..2).collect { draft([values([(10): "a"])]) }
+      def results = Collections.synchronizedList([])
+    when:
+      drafts.collect { d -> Thread.start { results.add(refusal { api.enable(d.id, d.version, ling.id) }) } }*.join()
+    then:
+      results.sort { it.size() } == [[], ["OVERLAP"]]
+      drafts.collect { get(it).status } as Set == [ScheduledRolloutStatus.DRAFT, ScheduledRolloutStatus.SCHEDULED] as Set
+  }
+
+  def "disabling makes it a draft again, that nobody has enabled"() {
+    given:
+      def r = enabled([values([(10): "a"])])
+    when:
+      r = api.disable(r.id, r.version, ling.id)
+    then:
+      r.status == ScheduledRolloutStatus.DRAFT
+      r.enabler == null
+      r.enabledAt == null
+      ticks(r).isEmpty()
+      runAt(r, 10).status == ScheduledRolloutStatus.DRAFT
+      fv(feature).defaultValue == null
+  }
+
+  def "a version someone else has changed is refused"() {
+    given:
+      def r = draft([values([(10): "a"])])
+      update(r, [values([(10): "b"])])
+    expect:
+      refusal { api.enable(r.id, r.version, ling.id) } == ["VERSION"]
+  }
+
+  // ---- what can be done when
+
+  /** one in each status, with points at 10 and 20 minutes, the first already reached if it can be */
+  ScheduledRollout inStatus(String status) {
+    def config = [values([(10): "a", (20): "b"])]
+    if (status == "DRAFT") return draft(config)
+    def r = enabled(config)
+    if (status == "SCHEDULED") return r
+    r = runAt(r, 10)
+    switch (status) {
+      case "RUNNING": return r
+      case "PAUSED": return api.pause(r.id, ling.id)
+      case "COMPLETED": return runAt(r, 20)
+      case "CANCELLED": return api.cancel(r.id, ling.id)
+      case "ARCHIVED":
+        api.cancel(r.id, ling.id)
+        return api.archive(r.id, ling.id)
+      default: // the two there is no asking for
+        db.sqlUpdate("update fh_sched_rollout set status = :status where id = :id").setParameter("status", status)
+          .setParameter("id", r.id).execute()
+        return get(r)
+    }
+  }
+
+  static final Map<String, List<String>> ALLOWED = [
+    DRAFT               : ["edit", "enable"],
+    SCHEDULED           : ["edit", "disable", "cancel"],
+    RUNNING             : ["pause", "cancel"],
+    PAUSED              : ["edit", "resume", "finish", "cancel"],
+    STEPPING_BACK       : [],
+    STEP_BACK_INCOMPLETE: ["cancel"],
+    COMPLETED           : ["archive"],
+    CANCELLED           : ["edit", "resume", "archive"],
+    ARCHIVED            : ["unarchive"],
+  ]
+  static final List<String> ACTIONS = ["edit", "enable", "disable", "pause", "resume", "finish", "cancel", "archive", "unarchive"]
+
+  def "#action when it is #status: allowed #allowed"() {
+    given:
+      def r = inStatus(status)
+    when:
+      def refused = refusal {
+        switch (action) {
+          case "edit": update(r, [values([(10): "a", (20): "c"])]); break
+          case "enable": api.enable(r.id, r.version, ling.id); break
+          case "disable": api.disable(r.id, r.version, ling.id); break
+          case "pause": api.pause(r.id, ling.id); break
+          case "resume": resume(r); break
+          case "finish": api.finishNow(r.id, r.version, ling.id); break
+          case "cancel": api.cancel(r.id, ling.id); break
+          case "archive": api.archive(r.id, ling.id); break
+          case "unarchive": api.unarchive(r.id, ling.id); break
+        }
+      }
+    then:
+      refused == (allowed ? [] : ["STATUS"])
+    where:
+      [status, action] << [ALLOWED.keySet().toList(), ACTIONS].combinations()
+      allowed = action in ALLOWED[status]
+  }
+
+  // ---- changing it
+
+  def "only points still to come can be changed once it has started"() {
+    given:
+      def r = enabled([values([(10): "a", (20): "b", (30): "c"])])
+      runAt(r, 10)
+      api.pause(r.id, ling.id)
+    expect:
+      refusal { update(r, [values(config)]) } == codes
+    where:
+      config                                  | codes
+      [(10): "a", (25): "b", (30): "d"]       | []
+      [(10): "a"]                             | []
+      [(10): "z", (20): "b", (30): "c"]       | ["POINT_APPLIED"]
+      [(20): "b", (30): "c"]                  | ["POINT_APPLIED"]
+      [(5): "z", (10): "a", (20): "b"]        | ["POINT_APPLIED"]
+      [(10): "a", (11): "b"]                  | []
+  }
+
+  def "a point has to be at least a minute off when a live one is changed"() {
+    given:
+      def r = enabled([values([(10): "a", (20): "b"])])
+      clock.at = start.plus(15, ChronoUnit.MINUTES).plusSeconds(1)
+      runAt(r, 10)
+      api.pause(r.id, ling.id)
+      clock.at = start.plus(15, ChronoUnit.MINUTES).plusSeconds(1)
+    expect:
+      refusal { update(r, [values([(10): "a", (16): "b"])]) } == ["POINT_IN_PAST"]
+      refusal { update(r, [values([(10): "a", (17): "b"])]) } == []
+  }
+
+  def "a feature value added to a live one has to be free, unlocked and allowed"() {
+    given:
+      def other = newFeature(FeatureValueType.STRING, locked)
+      if (taken) enabled([values([(30): "z"], other)])
+      def r = enabled([values([(10): "a"])])
+      if (!allowed) setRoles(ling, [RoleType.READ, RoleType.CHANGE_VALUE] as Set)
+    expect:
+      refusal { update(r, [values([(10): "a"]), values([(20): "b"], other)]) } == codes
+    where:
+      locked | taken | allowed | codes
+      false  | false | true    | []
+      true   | false | true    | ["LOCKED"]
+      false  | true  | true    | ["OVERLAP"]
+      false  | false | false   | ["NO_PERMISSION"]
+  }
+
+  def "a feature value added part way starts from where it is now"() {
+    given:
+      def other = newFeature()
+      def r = enabled([values([(10): "a", (20): "b"])])
+      runAt(r, 10)
+      api.pause(r.id, ling.id)
+    when:
+      update(r, [values([(10): "a", (20): "b"]), values([(20): "z"], other)])
+      resume(r)
+      r = runAt(r, 20)
+    then:
+      r.status == ScheduledRolloutStatus.COMPLETED
+      fv(other).defaultValue == "z"
+  }
+
+  def "a cancelled one is checked again when it is resumed"() {
+    given:
+      def r = enabled([values([(10): "a", (20): "b"])])
+      runAt(r, 10)
+      api.cancel(r.id, ling.id)
+      def other = enabled([values([(30): "z"])])
+    expect:
+      refusal { resume(r) } == ["OVERLAP"]
+    when:
+      api.cancel(other.id, ling.id)
+      r = resume(r)
+    then:
+      r.status == ScheduledRolloutStatus.RUNNING
+      r.cancelledAt == null
+      runAt(r, 20).status == ScheduledRolloutStatus.COMPLETED
+      fv(feature).defaultValue == "b"
+  }
+
+  // ---- archiving
+
+  def "unarchiving makes the caller its owner, and leaves it as it was"() {
+    given:
+      def orm = person("Ormkorn")
+      def r = enabled([values([(10): "a", (20): "b"])])
+      api.setEditors(r.id, [orm.id], ling.id)
+      runAt(r, 10)
+      api.cancel(r.id, ling.id)
+      r = api.archive(r.id, ling.id)
+    expect:
+      r.archiveReason == ScheduledRolloutArchiveReason.USER
+      !api.list(env1.id, false, ling.id)*.id.contains(r.id)
+      api.list(env1.id, true, ling.id)*.id.contains(r.id)
+    when:
+      r = api.unarchive(r.id, orm.id)
+    then:
+      r.status == ScheduledRolloutStatus.CANCELLED
+      r.archivedAt == null
+      r.owner.id == orm.id
+      r.enabler.id == ling.id
+  }
+
+  def "archiving its environment ends and archives it, and it can't be brought back"() {
+    given:
+      def r = enabled([values([(10): "a", (20): "b"])])
+      runAt(r, 10)
+      def env = env1
+      env1 = environmentSqlApi.create(new CreateEnvironment().description("isaan").name("isaan " + ranName()), app1.id, superPerson)
+    when:
+      environmentSqlApi.delete(env.id)
+      def stored = stored(r)
+    then:
+      stored.status == ScheduledRolloutStatus.CANCELLED
+      stored.archiveReason == ScheduledRolloutArchiveReason.ENVIRONMENT_ARCHIVED
+      ticks(r).findAll { it.doneAt == null }.isEmpty()
+      refusal { api.unarchive(r.id, superuser) }.contains("STATUS")
+  }
+
+  // ---- who can do it
+
+  def "someone who can see the application can see it, but only its owner, editors and admins can change it"() {
+    given:
+      def orm = person("Ormkorn")
+      def stranger = new DbPerson.Builder().email("juad-${ranName()}@mailinator.com".toLowerCase()).name("Juad").build()
+      db.save(stranger)
+      def r = draft([values([(10): "a"])])
+    expect:
+      !api.get(r.id, orm.id).canEdit
+      api.get(r.id, superuser).canEdit
+      api.get(r.id, stranger.id) == null
+      api.list(env1.id, true, stranger.id) == null
+      api.create(env1.id, new CreateScheduledRollout().name("uni").featureValues([values([(10): "a"])]), stranger.id) == null
+    when:
+      update(r, [values([(10): "b"])], orm)
+    then:
+      thrown(ScheduledRolloutApi.NotAllowed)
+    when:
+      api.setEditors(r.id, [orm.id], orm.id)
+    then:
+      thrown(ScheduledRolloutApi.NotAllowed)
+    when:
+      def editors = api.setEditors(r.id, [orm.id], ling.id)
+      r = update(r, [values([(10): "b"])], orm)
+    then:
+      editors.editors*.name == ["Ormkorn"]
+      r.canEdit
+    when: "whoever enables it is who makes its changes"
+      r = api.enable(r.id, r.version, orm.id)
+    then:
+      r.enabler.id == orm.id
+      r.owner.id == ling.id
+    when: "an editor can't hand it over"
+      api.transfer(r.id, orm.id, orm.id)
+    then:
+      thrown(ScheduledRolloutApi.NotAllowed)
+    when: "nor can it go to someone who can't see it"
+      api.transfer(r.id, stranger.id, ling.id)
+    then:
+      thrown(ScheduledRolloutApi.Refused)
+  }
+
+  def "it can only be taken from an owner who has gone, by someone who could enable it"() {
+    given:
+      def orm = person("Ormkorn")
+      def reader = person("Fwend", [RoleType.READ] as Set)
+      def r = draft([values([(10): "a"])])
+    expect:
+      refusal { api.takeOwnership(r.id, orm.id) } == ["STATUS"]
+    when:
+      organisations.disabledPeople.add(ling.id)
+    then:
+      refusal { api.takeOwnership(r.id, reader.id) } == ["NO_PERMISSION", "NO_PERMISSION"]
+      api.takeOwnership(r.id, orm.id).owner.id == orm.id
+  }
+
+  def "the enabler can only be taken over from when they can't make its changes"() {
+    given:
+      def r = enabled([values([(10): "a", (20): "b"])])
+      runAt(r, 10)
+      api.pause(r.id, ling.id)
+    expect:
+      refusal { api.takeOverEnabler(r.id, superuser) }.contains("STATUS")
+  }
+
+  // ---- what would be lost
+
+  def "it says which targets a change to a feature value, strategy or group would take away"() {
+    given:
+      def ref = inline(feature, "lingling", 100000, "char-siu")
+      def shared = appStrategy(feature, "chago")
+      def group = featureGroup(feature, "uni")
+      def r = enabled([covering(feature, byDefault(toValue(10, "a")), target(FV_INLINE, ref, toPercentage(10, 5)),
+        target(FV_APP_LINK, shared, toPercentage(10, 5)), target(FG_VALUE, group.id, toValue(10, "z")))])
+      def without = featureSqlApi.getFeatureValueForEnvironment(env1.id, feature.key, Opts.empty())
+      without.rolloutStrategies = []
+      def request = [
+        value   : new ScheduledRolloutImpactRequest().featureValue(without),
+        strategy: new ScheduledRolloutImpactRequest().applicationStrategyId(shared),
+        group   : new ScheduledRolloutImpactRequest().featureGroupId(group.id),
+        nothing : new ScheduledRolloutImpactRequest().featureGroupId(UUID.randomUUID())
+      ][change]
+    when:
+      def impact = api.impact(env1.id, request, ling.id)
+    then:
+      impact.targets*.target*.type.containsAll(lost)
+      impact.targets.every { it.scheduledRolloutId == r.id && it.featureKey == feature.key }
+      impact.targets.isEmpty() == lost.isEmpty()
+    where:
+      change     | lost
+      "value"    | [FV_INLINE]
+      "strategy" | [FV_APP_LINK]
+      "group"    | [FG_VALUE]
+      "nothing"  | []
+  }
+}

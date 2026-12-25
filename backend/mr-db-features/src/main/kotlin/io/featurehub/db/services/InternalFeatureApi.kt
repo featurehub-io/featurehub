@@ -181,6 +181,8 @@ class InternalFeatureSqlApi @JvmOverloads @Inject constructor(
         rolloutStepBack = source?.stepBack
       }.save()
     }
+
+    ScheduledRolloutHooks.featureValueSaved(featureValue, source?.id)
   }
 
   override fun createMissingFeatureValues(
