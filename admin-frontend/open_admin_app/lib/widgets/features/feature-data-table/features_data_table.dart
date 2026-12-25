@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
@@ -29,10 +31,15 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
   List<FeatureStatusFeatures> featuresList = [];
 
   int _maxFeatures = 0;
-  int _pageIndex = 0;
-  List<FeatureValueType> _selectedFeatureTypes = [];
   List<String> _selectedEnvironmentList = [];
-  List<String> _selectedFeatureFilterIds = [];
+
+  // the pager keeps the page it is on itself and takes a new one only when it is created, so when what is loaded is on
+  // another page (after a search, or for another application) it is created again
+  int _pagerPage = 0;
+  int _pagerCreated = 0;
+
+  final _searchDebouncer = Debouncer(milliseconds: 500);
+  late StreamSubscription<CollectedFeatureTableData?> _featuresSubscription;
   final CustomColumnSizer _customColumnSizer = CustomColumnSizer();
   final TextEditingController _searchTermController = TextEditingController(text: '');
   late FeatureFilterBloc _filterBloc;
@@ -43,27 +50,37 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
     final bloc = BlocProvider.of<PerApplicationFeaturesBloc>(context);
     _filterBloc = BlocProvider.of<FeatureFilterBloc>(context);
 
-    bloc.appFeatureValuesStream.listen((features) {
+    _featuresSubscription = bloc.appFeatureValuesStream.listen((features) {
       if (mounted && features != null) {
         setState(() {
           _selectedEnvironmentList = bloc.selectedEnvironmentNamesByUser;
           var featuresList =
               FeatureStatusFeatures(features.applicationFeatureValues);
-          _selectedFeatureTypes = bloc.selectedFeatureTypesByUser;
-          _selectedFeatureFilterIds = bloc.selectedFeatureFilterIdsByUser;
-          _featuresDataSource = FeaturesDataSource(featuresList, bloc,
-              _searchTermController.text, _selectedFeatureTypes, bloc.currentRowsPerPage);
+          _featuresDataSource = _dataSource(featuresList);
           _maxFeatures = features.applicationFeatureValues.maxFeatures;
-          _pageIndex = bloc.currentPageIndex - 1;
+          if (_pagerPage != bloc.currentPageIndex) {
+            _pagerPage = bloc.currentPageIndex;
+            _pagerCreated++;
+          }
         });
       }
     });
   }
 
+  FeaturesDataSource _dataSource(FeatureStatusFeatures features) =>
+      FeaturesDataSource(features, onPageChange: _pageChanged);
+
+  void _pageChanged(int page) {
+    // a pager created on a later page says it is going there, when that is the one already loaded
+    if (page != _pagerPage) {
+      _pagerPage = page;
+      widget.bloc.showPage(page);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final debouncer = Debouncer(milliseconds: 500);
     List<GridColumn> gridColumnsList = [];
 
     return StreamBuilder<CollectedFeatureTableData?>(
@@ -98,12 +115,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
 
             var featuresList =
                 FeatureStatusFeatures(snapshot.data!.applicationFeatureValues);
-            _featuresDataSource = FeaturesDataSource(
-                featuresList,
-                widget.bloc,
-                _searchTermController.text,
-                _selectedFeatureTypes,
-                widget.bloc.currentRowsPerPage);
+            _featuresDataSource = _dataSource(featuresList);
             _maxFeatures = snapshot.data!.applicationFeatureValues.maxFeatures;
 
             return Card(
@@ -160,22 +172,15 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
                                 style: Theme.of(context).textTheme.bodyMedium),
                             onChanged: (List<String> selection) {
                               setState(() {
-                                _selectedFeatureTypes = selection
+                                widget.bloc.filterByFeatureTypes(selection
                                     .map((e) => convertToFeatureValueType(e))
-                                    .toList();
+                                    .toList());
                               });
-                              widget.bloc.getApplicationFeatureValuesData(
-                                  widget.bloc.applicationId!,
-                                  _searchTermController.text,
-                                  _selectedFeatureTypes,
-                                  widget.bloc.currentRowsPerPage,
-                                  _pageIndex,
-                                  featureFilterIds: _selectedFeatureFilterIds);
                             },
                             availableValues: FeatureValueType.values
                                 .map((e) => e.name!)
                                 .toList(),
-                            selectedValues: _selectedFeatureTypes
+                            selectedValues: widget.bloc.selectedFeatureTypesByUser
                                 .map((e) => e.name!)
                                 .toList(),
                             // whenEmpty: 'Select Something',
@@ -199,27 +204,21 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
                                   Icons.filter_list,
                                   size: 18,
                                 ),
-                                selectedDisplay: Text("${l10n.filterByFeatureFilters} - ${filters.where((f) => _selectedFeatureFilterIds.contains(f.id)).map((f) => f.name).join(", ")}"),
+                                selectedDisplay: Text("${l10n.filterByFeatureFilters} - ${filters.where((f) => widget.bloc.selectedFeatureFilterIdsByUser.contains(f.id)).map((f) => f.name).join(", ")}"),
                                 hint: Text(
                                   l10n.filterByFeatureFilters,
                                   style: Theme.of(context).textTheme.bodyMedium,
                                 ),
                                 availableValues: filters,
                                 selectedValues: filters
-                                    .where((f) => _selectedFeatureFilterIds.contains(f.id))
+                                    .where((f) => widget.bloc.selectedFeatureFilterIdsByUser.contains(f.id))
                                     .toList(),
                                 itemLabel: (f) => f.name,
                                 onChanged: (selection) {
                                   setState(() {
-                                    _selectedFeatureFilterIds = selection.map((f) => f.id).toList();
+                                    widget.bloc.filterByFeatureFilters(
+                                        selection.map((f) => f.id).toList());
                                   });
-                                  widget.bloc.getApplicationFeatureValuesData(
-                                      widget.bloc.applicationId!,
-                                      _searchTermController.text,
-                                      _selectedFeatureTypes,
-                                      widget.bloc.currentRowsPerPage,
-                                      _pageIndex,
-                                      featureFilterIds: _selectedFeatureFilterIds);
                                 },
                               ),
                             );
@@ -246,15 +245,14 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
                                       icon: Icon(Icons.clear),
                                       onPressed: () {
                                         _searchTermController.clear();
+                                        _searchDebouncer.cancel();
                                         _bounceSearchTerm();
                                       },
                                     ),
                                   border: const OutlineInputBorder(),
                                 ),
                                 onChanged: (val) {
-                                  debouncer.run(() {
-                                    _bounceSearchTerm();
-                                  });
+                                  _searchDebouncer.run(_bounceSearchTerm);
                                 },
                               ),
                             ),
@@ -336,22 +334,17 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
                       ),
                     if (_maxFeatures > 0) // only display paginator if needed
                       SfDataPager(
+                        key: ValueKey(_pagerCreated),
                         delegate: _featuresDataSource,
                         pageCount:
                             (_maxFeatures / widget.bloc.currentRowsPerPage)
                                 .ceil()
                                 .ceilToDouble(),
-                        initialPageIndex: widget.bloc.currentPageIndex,
+                        // counted from 1, unlike every other page here, and 0 when there is none to go to
+                        initialPageIndex: _pagerPage == 0 ? 0 : _pagerPage + 1,
                         direction: Axis.horizontal,
-                        onRowsPerPageChanged: (rpp) {
-                          widget.bloc.currentRowsPerPage = rpp!;
-                          widget.bloc.getApplicationFeatureValuesData(
-                              widget.bloc.applicationId!,
-                              _searchTermController.text,
-                              _selectedFeatureTypes,
-                              widget.bloc.currentRowsPerPage,
-                              _pageIndex);
-                        },
+                        onRowsPerPageChanged: (rpp) =>
+                            widget.bloc.showRowsPerPage(rpp!),
                         availableRowsPerPage: const [5, 10, 15, 20],
                       )
                   ],
@@ -370,15 +363,8 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
 
   void _setIncludeArchived(bool selected) {
     setState(() {
-      widget.bloc.includeArchived = selected;
+      widget.bloc.showArchived(selected);
     });
-    widget.bloc.getApplicationFeatureValuesData(
-        widget.bloc.applicationId!,
-        _searchTermController.text,
-        _selectedFeatureTypes,
-        widget.bloc.currentRowsPerPage,
-        _pageIndex,
-        featureFilterIds: _selectedFeatureFilterIds);
   }
 
   Widget _refreshButton(AppLocalizations l10n) => FHTestId('features-refresh',
@@ -401,18 +387,14 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
 
   void _bounceSearchTerm() {
     setState(() {
-      widget.bloc.getApplicationFeatureValuesData(
-          widget.bloc.applicationId!,
-          _searchTermController.text,
-          _selectedFeatureTypes,
-          widget.bloc.currentRowsPerPage,
-          _pageIndex,
-          featureFilterIds: _selectedFeatureFilterIds);
+      widget.bloc.searchFor(_searchTermController.text);
     });
   }
 
   @override
   void dispose() {
+    _searchDebouncer.cancel();
+    _featuresSubscription.cancel();
     _searchTermController.dispose();
     super.dispose();
   }

@@ -20,6 +20,7 @@ import 'package:open_admin_app/widgets/features/feature-data-table/features_data
 import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
 import 'package:open_admin_app/widgets/portfolio/feature_filter_bloc.dart';
 import 'package:openapi_dart_common/openapi.dart';
+import 'package:rxdart/rxdart.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // What the features table shows and what its controls ask the server for, whichever widgets it is built from: nothing
@@ -37,52 +38,63 @@ String _envId(String name) => 'id-$name';
 
 Feature _feature(String key, FeatureValueType type, {DateTime? archived}) =>
     Feature(
-        id: 'id-$key',
-        key: key,
-        name: 'Name of $key',
-        valueType: type,
-        version: 1,
-        whenArchived: archived);
+      id: 'id-$key',
+      key: key,
+      name: 'Name of $key',
+      valueType: type,
+      version: 1,
+      whenArchived: archived,
+    );
 
-FeatureValue _value(String key, String env, dynamic value,
-        {bool locked = false,
-        bool retired = false,
-        List<RolloutStrategy>? custom,
-        List<ThinGroupRolloutStrategy>? group,
-        List<RolloutStrategyInstance>? application,
-        List<RolloutStrategyInstance>? portfolio}) =>
-    FeatureValue(
-        id: 'fv-$key-$env',
-        key: key,
-        environmentId: _envId(env),
-        locked: locked,
-        retired: retired,
-        version: 1,
-        value: value,
-        // ignore: deprecated_member_use
-        valueBoolean: value is bool ? value : null,
-        // ignore: deprecated_member_use
-        valueString: value is String ? value : null,
-        // ignore: deprecated_member_use
-        valueNumber: value is num ? value : null,
-        rolloutStrategies: custom ?? [],
-        featureGroupStrategies: group ?? [],
-        rolloutStrategyInstances: application ?? [],
-        portfolioStrategyInstances: portfolio ?? []);
+FeatureValue _value(
+  String key,
+  String env,
+  dynamic value, {
+  bool locked = false,
+  bool retired = false,
+  List<RolloutStrategy>? custom,
+  List<ThinGroupRolloutStrategy>? group,
+  List<RolloutStrategyInstance>? application,
+  List<RolloutStrategyInstance>? portfolio,
+}) => FeatureValue(
+  id: 'fv-$key-$env',
+  key: key,
+  environmentId: _envId(env),
+  locked: locked,
+  retired: retired,
+  version: 1,
+  value: value,
+  // ignore: deprecated_member_use
+  valueBoolean: value is bool ? value : null,
+  // ignore: deprecated_member_use
+  valueString: value is String ? value : null,
+  // ignore: deprecated_member_use
+  valueNumber: value is num ? value : null,
+  rolloutStrategies: custom ?? [],
+  featureGroupStrategies: group ?? [],
+  rolloutStrategyInstances: application ?? [],
+  portfolioStrategyInstances: portfolio ?? [],
+);
 
 /// Holds one application, and notes what the table asks for.
 class _Server extends ApiClient {
   var environments = ['dev', 'prod'];
   var features = <Feature>[];
 
-  /// by environment name
+  /// by environment name. As the server does, a value is sent for every feature: one not here is off, or not set
   var values = <String, List<FeatureValue>>{};
 
   /// the environments the person has no roles in
   var noAccess = <String>{};
 
+  /// the features the server sends no value for at all
+  var missing = <String>{};
+
   /// how many features there are over every page, when more than are in [features]
   int? total;
+
+  /// whether loading the table fails
+  var failing = false;
 
   var shownIds = <String>[];
   var filters = <String>[];
@@ -91,28 +103,51 @@ class _Server extends ApiClient {
   final loads = <_Query>[];
   final savedEnvironments = <HiddenEnvironments>[];
 
-  Object _applicationFeatures(_Query query) {
+  List<FeatureValue> _values(String env) {
+    final set = values[env] ?? [];
+    return [
+      ...set,
+      for (final f in features)
+        if (!missing.contains(f.key) && !set.any((v) => v.key == f.key))
+          _value(
+            f.key,
+            env,
+            f.valueType == FeatureValueType.BOOLEAN ? false : null,
+          ),
+    ];
+  }
+
+  Object _applicationFeatures(String path, _Query query) {
     final ids = query['environmentIds'] ?? [];
     return ApplicationFeatureValues(
-        applicationId: _app,
-        features: features,
-        maxFeatures: total ?? features.length,
-        environments: [
-          for (final env in environments)
-            if (ids.isEmpty || ids.contains(_envId(env)))
-              EnvironmentFeatureValues(
-                  environmentId: _envId(env),
-                  environmentName: env,
-                  features: noAccess.contains(env) ? [] : values[env] ?? [],
-                  roles: noAccess.contains(env)
-                      ? []
-                      : [RoleType.READ, RoleType.CHANGE_VALUE])
-        ]).toJson();
+      applicationId: path
+          .split('/')
+          .firstWhere((p) => p == 'noodles', orElse: () => _app),
+      features: features,
+      maxFeatures: total ?? features.length,
+      environments: [
+        for (final env in environments)
+          if (ids.isEmpty || ids.contains(_envId(env)))
+            EnvironmentFeatureValues(
+              environmentId: _envId(env),
+              environmentName: env,
+              features: noAccess.contains(env) ? [] : _values(env),
+              roles: noAccess.contains(env)
+                  ? []
+                  : [RoleType.READ, RoleType.CHANGE_VALUE],
+            ),
+      ],
+    ).toJson();
   }
 
   @override
-  Future<ApiResponse> invokeAPI(String path, Iterable<QueryParam> queryParams,
-      Object? body, List<String> authNames, Options options) async {
+  Future<ApiResponse> invokeAPI(
+    String path,
+    Iterable<QueryParam> queryParams,
+    Object? body,
+    List<String> authNames,
+    Options options,
+  ) async {
     final Object json;
     if (path.endsWith('/all-feature-environment')) {
       final query = <String, List<String>>{};
@@ -120,20 +155,28 @@ class _Server extends ApiClient {
         query.putIfAbsent(q.name, () => []).add(q.value);
       }
       loads.add(query);
-      json = _applicationFeatures(query);
+      if (failing) {
+        throw ApiException(500, 'try later');
+      }
+      json = _applicationFeatures(path, query);
     } else if (path.endsWith('/hidden-environments')) {
       if (options.method == 'GET') {
         json = HiddenEnvironments(environmentIds: shownIds).toJson();
       } else {
         json = body!;
-        savedEnvironments.add(HiddenEnvironments.fromJson(body as Map<String, dynamic>));
+        savedEnvironments.add(
+          HiddenEnvironments.fromJson(body as Map<String, dynamic>),
+        );
       }
     } else if (path.endsWith('/environment')) {
       json = [
         for (final env in environments)
           Environment(
-                  id: _envId(env), name: env, applicationId: _app, version: 1)
-              .toJson()
+            id: _envId(env),
+            name: env,
+            applicationId: _app,
+            version: 1,
+          ).toJson(),
       ];
     } else if (path.endsWith('/application')) {
       json = [Application(id: _app, name: 'Pastry', version: 1).toJson()];
@@ -141,12 +184,16 @@ class _Server extends ApiClient {
       json = {'max': 0, 'page': 0, 'items': []};
     } else if (path.contains('/feature-filter')) {
       json = SearchFeatureFilterResult(
-          pagination: PaginationResult(
-              total: filters.length, page: 0, pageSize: filters.length),
-          filters: [
-            for (final f in filters)
-              SearchFeatureFilterItem(id: 'id-$f', name: f, version: 1)
-          ]).toJson();
+        pagination: PaginationResult(
+          total: filters.length,
+          page: 0,
+          pageSize: filters.length,
+        ),
+        filters: [
+          for (final f in filters)
+            SearchFeatureFilterItem(id: 'id-$f', name: f, version: 1),
+        ],
+      ).toJson();
     } else {
       throw ApiException(404, 'nothing at ${options.method} $path');
     }
@@ -155,8 +202,10 @@ class _Server extends ApiClient {
 }
 
 class _StreamValley implements StreamValley {
+  final appIds = BehaviorSubject<String?>.seeded(_app);
+
   @override
-  Stream<String?> get currentAppIdStream => Stream.value(_app);
+  Stream<String?> get currentAppIdStream => appIds.stream;
 
   @override
   Stream<String?> get currentPortfolioIdStream => Stream.value(_portfolio);
@@ -190,11 +239,13 @@ class _Client implements ManagementRepositoryClientBloc {
   bool get userHasFeatureEditRoleInCurrentApplication => true;
 
   @override
-  Future<void> dialogError(Object? e, StackTrace? s,
-          {String? messageTitle,
-          String messageBody = '',
-          bool showDetails = true}) async =>
-      errors.add(e);
+  Future<void> dialogError(
+    Object? e,
+    StackTrace? s, {
+    String? messageTitle,
+    String messageBody = '',
+    bool showDetails = true,
+  }) async => errors.add(e);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
@@ -202,17 +253,23 @@ class _Client implements ManagementRepositoryClientBloc {
 
 /// The parts of the table. How the header and the pager are found is all a new table might need to change.
 Finder _header(String text) => find.descendant(
-    of: find.byType(FeaturesDataTable),
-    matching: find.byWidgetPredicate((w) =>
-        w is Text && w.data == text && w.style?.fontWeight == FontWeight.bold));
+  of: find.byType(FeaturesDataTable),
+  matching: find.byWidgetPredicate(
+    (w) =>
+        w is Text && w.data == text && w.style?.fontWeight == FontWeight.bold,
+  ),
+);
 
 Finder _nameCell(String key) => find.byWidgetPredicate(
-    (w) => w is FeatureCellHolder && w.feature.key == key);
+  (w) => w is FeatureCellHolder && w.feature.key == key,
+);
 
-Finder _cell(String key, String env) => find.byWidgetPredicate((w) =>
-    w is ValueCellHolder &&
-    w.feature.key == key &&
-    w.efv.environmentName == env);
+Finder _cell(String key, String env) => find.byWidgetPredicate(
+  (w) =>
+      w is ValueCellHolder &&
+      w.feature.key == key &&
+      w.efv.environmentName == env,
+);
 
 Finder _inCell(String key, String env, Finder matching) =>
     find.descendant(of: _cell(key, env), matching: matching);
@@ -242,29 +299,35 @@ void main() {
 
   tearDown(() => expect(client.errors, isEmpty));
 
-  Future<void> open(WidgetTester tester,
-      {Size size = const Size(1600, 1200)}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    Size size = const Size(1600, 1200),
+  }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(MaterialApp(
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: Scaffold(
-        body: BlocProvider<FeatureFilterBloc>(
-          creator: (c, b) => FeatureFilterBloc(client),
-          child: BlocProvider<PerApplicationFeaturesBloc>(
-            creator: (c, b) => PerApplicationFeaturesBloc(client),
-            child: Builder(
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: BlocProvider<FeatureFilterBloc>(
+            creator: (c, b) => FeatureFilterBloc(client),
+            child: BlocProvider<PerApplicationFeaturesBloc>(
+              creator: (c, b) => PerApplicationFeaturesBloc(client),
+              child: Builder(
                 builder: (context) => SingleChildScrollView(
-                    child: FeaturesDataTable(
-                        bloc: BlocProvider.of<PerApplicationFeaturesBloc>(
-                            context)))),
+                  child: FeaturesDataTable(
+                    bloc: BlocProvider.of<PerApplicationFeaturesBloc>(context),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
-    ));
+    );
     // the rows per page and the page are read from the preferences, which were loaded outside the test's clock
     for (var i = 0; i < 20 && server.loads.isEmpty; i++) {
       await tester.runAsync(pumpEventQueue);
@@ -274,46 +337,52 @@ void main() {
   }
 
   /// what the one load of the table since [server.loads] was cleared asked for
-  _Query theLoad() => server.loads.single;
+  _Query theLoad({int since = 0}) => server.loads.skip(since).single;
 
   /// opens the [index]th of the environment, type and feature filter pickers and ticks [option]
   Future<void> pick(WidgetTester tester, int index, String option) async {
-    await tester.tap(find.byWidgetPredicate((w) => w is FHMultiSelect).at(index));
+    await tester.tap(
+      find.byWidgetPredicate((w) => w is FHMultiSelect).at(index),
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find
-        .ancestor(of: find.text(option).last, matching: find.byType(InkWell))
-        .first);
+    await tester.tap(
+      find
+          .ancestor(of: find.text(option).last, matching: find.byType(InkWell))
+          .first,
+    );
     await tester.pumpAndSettle();
   }
 
   Future<void> rememberRowsPerPage(int rows) async =>
-      (await SharedPreferences.getInstance())
-          .setInt('features_rpp_$_app', rows);
+      (await SharedPreferences.getInstance()).setInt(
+        'features_rpp_$_app',
+        rows,
+      );
 
   void manyFeatures(int count) {
     server.features = [
-      for (var i = 0; i < 5; i++) _feature('flag-$i', FeatureValueType.BOOLEAN)
+      for (var i = 0; i < 5; i++) _feature('flag-$i', FeatureValueType.BOOLEAN),
     ];
     server.total = count;
   }
 
   group('what it shows', () {
-    testWidgets('a column for the features and one for each environment',
-        (tester) async {
+    testWidgets('a column for the features and one for each environment', (
+      tester,
+    ) async {
       server.environments = ['dev', 'test', 'prod'];
       server.features = [_feature('tofu', FeatureValueType.BOOLEAN)];
       await open(tester);
 
       final columns = [l10n.featuresColumnHeader, 'dev', 'test', 'prod'];
-      final lefts = [
-        for (final c in columns) tester.getCenter(_header(c)).dx
-      ];
+      final lefts = [for (final c in columns) tester.getCenter(_header(c)).dx];
       expect(lefts, [...lefts]..sort());
       expect(server.loads, hasLength(1), reason: 'opening it loads it once');
     });
 
-    testWidgets('each value under its own environment and beside its feature',
-        (tester) async {
+    testWidgets('each value under its own environment and beside its feature', (
+      tester,
+    ) async {
       server.features = [
         _feature('flag', FeatureValueType.BOOLEAN),
         _feature('text', FeatureValueType.STRING),
@@ -324,12 +393,12 @@ void main() {
         'dev': [
           _value('count', 'dev', 7.5),
           _value('flag', 'dev', true),
-          _value('text', 'dev', 'laksa')
+          _value('text', 'dev', 'laksa'),
         ],
         'prod': [
           _value('text', 'prod', 'ramen'),
           _value('count', 'prod', 42.25),
-          _value('flag', 'prod', false)
+          _value('flag', 'prod', false),
         ],
       };
       await open(tester);
@@ -342,17 +411,25 @@ void main() {
         ('count', 'dev', '7.5'),
         ('count', 'prod', '42.25'),
       ]) {
-        expect(_inCell(key, env, find.text(shown)), findsOneWidget,
-            reason: '$key in $env');
-        expect(tester.getTopLeft(_cell(key, env)).dy,
-            tester.getTopLeft(_nameCell(key)).dy);
-        expect(tester.getCenter(_cell(key, env)).dx,
-            moreOrLessEquals(tester.getCenter(_header(env)).dx, epsilon: 1));
+        expect(
+          _inCell(key, env, find.text(shown)),
+          findsOneWidget,
+          reason: '$key in $env',
+        );
+        expect(
+          tester.getTopLeft(_cell(key, env)).dy,
+          tester.getTopLeft(_nameCell(key)).dy,
+        );
+        expect(
+          tester.getCenter(_cell(key, env)).dx,
+          moreOrLessEquals(tester.getCenter(_header(env)).dx, epsilon: 1),
+        );
       }
       expect(find.text('Name of flag'), findsOneWidget);
       expect(
-          find.descendant(of: _nameCell('text'), matching: find.text('STRING')),
-          findsOneWidget);
+        find.descendant(of: _nameCell('text'), matching: find.text('STRING')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('JSON on one line', (tester) async {
@@ -362,23 +439,30 @@ void main() {
       // ignore: deprecated_member_use
       value.valueJson = '{\n"spice": 3\n}';
       server.values = {
-        'dev': [value]
+        'dev': [value],
       };
       await open(tester);
 
-      expect(_inCell('config', 'dev', find.text('{"spice": 3}')), findsOneWidget);
+      expect(
+        _inCell('config', 'dev', find.text('{"spice": 3}')),
+        findsOneWidget,
+      );
     });
 
-    testWidgets('a feature with no value yet as off, or not set',
-        (tester) async {
+    testWidgets('a feature with no value yet as off, or not set', (
+      tester,
+    ) async {
       server.environments = ['dev'];
       server.features = [
         _feature('flag', FeatureValueType.BOOLEAN),
-        _feature('text', FeatureValueType.STRING)
+        _feature('text', FeatureValueType.STRING),
       ];
       await open(tester);
 
-      expect(_inCell('flag', 'dev', find.text(l10n.featureOff)), findsOneWidget);
+      expect(
+        _inCell('flag', 'dev', find.text(l10n.featureOff)),
+        findsOneWidget,
+      );
       expect(_inCell('text', 'dev', find.text(l10n.notSet)), findsOneWidget);
     });
 
@@ -386,32 +470,50 @@ void main() {
       server.features = [_feature('flag', FeatureValueType.BOOLEAN)];
       server.values = {
         'dev': [_value('flag', 'dev', true, locked: true)],
-        'prod': [_value('flag', 'prod', true, retired: true)]
+        'prod': [_value('flag', 'prod', true, retired: true)],
       };
       await open(tester);
 
-      expect(_inCell('flag', 'dev', find.byType(LockedIndicator)), findsOneWidget);
-      expect(_inCell('flag', 'dev', find.byType(RetiredIndicator)), findsNothing);
-      expect(_inCell('flag', 'prod', find.byType(LockedIndicator)), findsNothing);
       expect(
-          _inCell('flag', 'prod', find.byType(RetiredIndicator)), findsOneWidget);
+        _inCell('flag', 'dev', find.byType(LockedIndicator)),
+        findsOneWidget,
+      );
+      expect(
+        _inCell('flag', 'dev', find.byType(RetiredIndicator)),
+        findsNothing,
+      );
+      expect(
+        _inCell('flag', 'prod', find.byType(LockedIndicator)),
+        findsNothing,
+      );
+      expect(
+        _inCell('flag', 'prod', find.byType(RetiredIndicator)),
+        findsOneWidget,
+      );
     });
 
-    testWidgets('an environment the person has no access to, without a value to open',
-        (tester) async {
-      server.features = [_feature('flag', FeatureValueType.BOOLEAN)];
-      server.values = {
-        'dev': [_value('flag', 'dev', true)]
-      };
-      server.noAccess = {'prod'};
-      await open(tester);
+    testWidgets(
+      'an environment the person has no access to, without a value to open',
+      (tester) async {
+        server.features = [_feature('flag', FeatureValueType.BOOLEAN)];
+        server.values = {
+          'dev': [_value('flag', 'dev', true)],
+        };
+        server.noAccess = {'prod'};
+        await open(tester);
 
-      expect(_inCell('flag', 'prod', find.text('NO ACCESS')), findsOneWidget);
-      expect(_inCell('flag', 'prod', find.byType(InkWell)), findsNothing);
-      expect(_inCell('flag', 'dev', find.text(l10n.featureOn)), findsOneWidget);
-    });
+        expect(_inCell('flag', 'prod', find.text('NO ACCESS')), findsOneWidget);
+        expect(_inCell('flag', 'prod', find.byType(InkWell)), findsNothing);
+        expect(
+          _inCell('flag', 'dev', find.text(l10n.featureOn)),
+          findsOneWidget,
+        );
+      },
+    );
 
-    testWidgets('only the environments the person chose to see', (tester) async {
+    testWidgets('only the environments the person chose to see', (
+      tester,
+    ) async {
       server.environments = ['dev', 'test', 'prod'];
       server.shownIds = [_envId('dev'), _envId('prod')];
       server.features = [_feature('flag', FeatureValueType.BOOLEAN)];
@@ -423,8 +525,9 @@ void main() {
       expect(_header('test'), findsNothing);
     });
 
-    testWidgets('a message and no pages when there are no features',
-        (tester) async {
+    testWidgets('a message and no pages when there are no features', (
+      tester,
+    ) async {
       await open(tester);
 
       expect(find.text(l10n.noFeaturesToDisplay), findsOneWidget);
@@ -443,24 +546,39 @@ void main() {
       ];
       server.values = {
         'prod': [
-          _value('busy', 'prod', 'default-value', custom: [
-            RolloutStrategy(id: 'c1', name: 'custom-1', value: 'v-custom-1'),
-            RolloutStrategy(id: 'c2', name: 'custom-2', value: 'v-custom-2'),
-          ], group: [
-            ThinGroupRolloutStrategy(name: 'group-1', value: 'v-group')
-          ], application: [
-            RolloutStrategyInstance(
-                strategyId: 'a1', name: 'app-1', value: 'v-app')
-          ], portfolio: [
-            RolloutStrategyInstance(
-                strategyId: 'p1', name: 'portfolio-1', value: 'v-portfolio')
-          ])
-        ]
+          _value(
+            'busy',
+            'prod',
+            'default-value',
+            custom: [
+              RolloutStrategy(id: 'c1', name: 'custom-1', value: 'v-custom-1'),
+              RolloutStrategy(id: 'c2', name: 'custom-2', value: 'v-custom-2'),
+            ],
+            group: [
+              ThinGroupRolloutStrategy(name: 'group-1', value: 'v-group'),
+            ],
+            application: [
+              RolloutStrategyInstance(
+                strategyId: 'a1',
+                name: 'app-1',
+                value: 'v-app',
+              ),
+            ],
+            portfolio: [
+              RolloutStrategyInstance(
+                strategyId: 'p1',
+                name: 'portfolio-1',
+                value: 'v-portfolio',
+              ),
+            ],
+          ),
+        ],
       };
     }
 
-    testWidgets('lists the default value, then every strategy with its value',
-        (tester) async {
+    testWidgets('lists the default value, then every strategy with its value', (
+      tester,
+    ) async {
       strategies();
       await open(tester);
 
@@ -473,16 +591,21 @@ void main() {
         ('app-1', 'v-app'),
         ('portfolio-1', 'v-portfolio'),
       ]) {
-        final label = tester.getCenter(_inCell('busy', 'prod', find.text(name)));
-        final shown = tester.getCenter(_inCell('busy', 'prod', find.text(value)));
+        final label = tester.getCenter(
+          _inCell('busy', 'prod', find.text(name)),
+        );
+        final shown = tester.getCenter(
+          _inCell('busy', 'prod', find.text(value)),
+        );
         expect(shown.dy, moreOrLessEquals(label.dy, epsilon: 4), reason: name);
         expect(label.dy, greaterThan(above), reason: name);
         above = label.dy;
       }
     });
 
-    testWidgets('makes a row as high as its cell with the most strategies',
-        (tester) async {
+    testWidgets('makes a row as high as its cell with the most strategies', (
+      tester,
+    ) async {
       strategies();
       await open(tester);
 
@@ -497,41 +620,56 @@ void main() {
       expect(busy, moreOrLessEquals(51 + 38 * 6, epsilon: 1));
 
       final row = tester.getRect(_cell('busy', 'prod'));
-      expect(tester.getBottomLeft(_inCell('busy', 'prod', find.text('v-portfolio'))).dy,
-          lessThan(row.bottom));
+      expect(
+        tester
+            .getBottomLeft(_inCell('busy', 'prod', find.text('v-portfolio')))
+            .dy,
+        lessThan(row.bottom),
+      );
       for (final env in ['dev', 'prod']) {
-        expect(tester.getTopLeft(_cell('after', env)).dy,
-            tester.getTopLeft(_nameCell('after')).dy,
-            reason: 'the row below lines up in $env');
+        expect(
+          tester.getTopLeft(_cell('after', env)).dy,
+          tester.getTopLeft(_nameCell('after')).dy,
+          reason: 'the row below lines up in $env',
+        );
       }
     });
 
-    testWidgets('keeps the features in view when scrolled across to more environments',
-        (tester) async {
-      server.environments = [for (var i = 0; i < 12; i++) 'env-$i'];
-      server.features = [_feature('flag', FeatureValueType.BOOLEAN)];
-      await open(tester);
+    testWidgets(
+      'keeps the features in view when scrolled across to more environments',
+      (tester) async {
+        server.environments = [for (var i = 0; i < 12; i++) 'env-$i'];
+        server.features = [_feature('flag', FeatureValueType.BOOLEAN)];
+        await open(tester);
 
-      expect(_header('env-11').hitTestable(), findsNothing);
-      final name = tester.getTopLeft(_nameCell('flag'));
-      final header = tester.getTopLeft(_header('env-0'));
+        expect(_header('env-11').hitTestable(), findsNothing);
+        final name = tester.getTopLeft(_nameCell('flag'));
+        final header = tester.getTopLeft(_header('env-0'));
 
-      await tester.drag(_cell('flag', 'env-2'), const Offset(-3000, 0),
-          kind: PointerDeviceKind.touch);
-      await tester.pumpAndSettle();
+        await tester.drag(
+          _cell('flag', 'env-2'),
+          const Offset(-3000, 0),
+          kind: PointerDeviceKind.touch,
+        );
+        await tester.pumpAndSettle();
 
-      expect(tester.getTopLeft(_nameCell('flag')), name);
-      expect(_header('env-11').hitTestable(), findsOneWidget);
-      expect(_header('env-0').hitTestable(), findsNothing);
-      expect(tester.getCenter(_cell('flag', 'env-11')).dx,
-          moreOrLessEquals(tester.getCenter(_header('env-11')).dx, epsilon: 1));
-      expect(tester.getTopLeft(_header('env-11')).dy, header.dy);
-    });
+        expect(tester.getTopLeft(_nameCell('flag')), name);
+        expect(_header('env-11').hitTestable(), findsOneWidget);
+        expect(_header('env-0').hitTestable(), findsNothing);
+        expect(
+          tester.getCenter(_cell('flag', 'env-11')).dx,
+          moreOrLessEquals(tester.getCenter(_header('env-11')).dx, epsilon: 1),
+        );
+        expect(tester.getTopLeft(_header('env-11')).dy, header.dy);
+      },
+    );
 
-    testWidgets('keeps the environment names in view when scrolled down',
-        (tester) async {
+    testWidgets('keeps the environment names in view when scrolled down', (
+      tester,
+    ) async {
       server.features = [
-        for (var i = 0; i < 20; i++) _feature('flag-$i', FeatureValueType.BOOLEAN)
+        for (var i = 0; i < 20; i++)
+          _feature('flag-$i', FeatureValueType.BOOLEAN),
       ];
       await rememberRowsPerPage(20);
       await open(tester);
@@ -544,17 +682,20 @@ void main() {
       // several times, as a table may only find out how far it goes as its rows come into view
       for (var i = 0; i < 5; i++) {
         await tester.dragFrom(
-            tester.getCenter(_header('dev')) + const Offset(0, 400),
-            const Offset(0, -1000),
-            kind: PointerDeviceKind.touch);
+          tester.getCenter(_header('dev')) + const Offset(0, 400),
+          const Offset(0, -1000),
+          kind: PointerDeviceKind.touch,
+        );
         await tester.pumpAndSettle();
       }
 
       expect(_nameCell('flag-19').hitTestable(), findsOneWidget);
       expect(_cell('flag-19', 'dev').hitTestable(), findsOneWidget);
       expect(tester.getTopLeft(_header('dev')), header);
-      expect(tester.getTopLeft(_cell('flag-19', 'dev')).dy,
-          tester.getTopLeft(_nameCell('flag-19')).dy);
+      expect(
+        tester.getTopLeft(_cell('flag-19', 'dev')).dy,
+        tester.getTopLeft(_nameCell('flag-19')).dy,
+      );
       expect(tester.getTopLeft(_nextPage), pager);
     });
   });
@@ -563,14 +704,14 @@ void main() {
     testWidgets('edits that feature in that environment', (tester) async {
       server.features = [
         _feature('tofu', FeatureValueType.STRING),
-        _feature('laksa', FeatureValueType.STRING)
+        _feature('laksa', FeatureValueType.STRING),
       ];
       server.values = {
         for (final env in ['dev', 'prod'])
           env: [
             _value('tofu', env, 'tofu-$env'),
-            _value('laksa', env, 'laksa-$env')
-          ]
+            _value('laksa', env, 'laksa-$env'),
+          ],
       };
       await open(tester);
 
@@ -587,7 +728,7 @@ void main() {
       expect(editor.currentFeatureValue.value, 'laksa-prod');
     });
 
-    testWidgets('that isn\'t set yet edits a new one', (tester) async {
+    testWidgets('that isn\'t set yet edits that one', (tester) async {
       server.features = [_feature('tofu', FeatureValueType.STRING)];
       await open(tester);
 
@@ -600,15 +741,31 @@ void main() {
           .currentFeatureValue;
       expect(value.key, 'tofu');
       expect(value.environmentId, _envId('prod'));
-      expect(value.id, isNull);
+      expect(value.value, isNull);
+    });
+
+    testWidgets('the server sent nothing for isn\'t offered', (tester) async {
+      server.features = [_feature('tofu', FeatureValueType.STRING)];
+      server.missing = {'tofu'};
+      await open(tester);
+
+      final cell = _cell('tofu', 'prod');
+      expect(cell, findsOneWidget);
+      expect(
+        find.descendant(of: cell, matching: find.byType(InkWell)),
+        findsNothing,
+      );
+      await tester.tap(cell);
+      await tester.pumpAndSettle();
+      expect(find.byType(EditFeatureValueWidget), findsNothing);
     });
 
     testWidgets('of an archived feature does nothing', (tester) async {
       server.features = [
-        _feature('tofu', FeatureValueType.STRING, archived: DateTime(2026))
+        _feature('tofu', FeatureValueType.STRING, archived: DateTime(2026)),
       ];
       server.values = {
-        'dev': [_value('tofu', 'dev', 'silken')]
+        'dev': [_value('tofu', 'dev', 'silken')],
       };
       await open(tester);
 
@@ -621,8 +778,9 @@ void main() {
   });
 
   group('its controls', () {
-    testWidgets('search once typing stops, by all that was typed',
-        (tester) async {
+    testWidgets('search once typing stops, by all that was typed', (
+      tester,
+    ) async {
       manyFeatures(5);
       await open(tester);
       server.loads.clear();
@@ -641,39 +799,45 @@ void main() {
       await tester.tap(find.byTooltip(l10n.clearSearch));
       await tester.pumpAndSettle();
       expect(theLoad()['filter'] ?? [''], ['']);
-      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '');
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        '',
+      );
     });
 
-    testWidgets('filter by type, by feature filter and with archived features, all kept together',
-        (tester) async {
-      manyFeatures(5);
-      server.filters = ['team-orm', 'team-juad'];
-      await open(tester);
-      expect(theLoad()['includeArchived'], ['false']);
+    testWidgets(
+      'filter by type, by feature filter and with archived features, all kept together',
+      (tester) async {
+        manyFeatures(5);
+        server.filters = ['team-orm', 'team-juad'];
+        await open(tester);
+        expect(theLoad()['includeArchived'], ['false']);
 
-      server.loads.clear();
-      await pick(tester, 1, 'STRING');
-      expect(theLoad()['featureTypes'], ['STRING']);
-      await tester.tapAt(const Offset(1590, 1190)); // closes the picker
-      await tester.pumpAndSettle();
+        server.loads.clear();
+        await pick(tester, 1, 'STRING');
+        expect(theLoad()['featureTypes'], ['STRING']);
+        await tester.tapAt(const Offset(1590, 1190)); // closes the picker
+        await tester.pumpAndSettle();
 
-      server.loads.clear();
-      await pick(tester, 2, 'team-juad');
-      expect(theLoad()['featureFilter'], ['id-team-juad']);
-      expect(theLoad()['featureTypes'], ['STRING']);
-      await tester.tapAt(const Offset(1590, 1190));
-      await tester.pumpAndSettle();
+        server.loads.clear();
+        await pick(tester, 2, 'team-juad');
+        expect(theLoad()['featureFilter'], ['id-team-juad']);
+        expect(theLoad()['featureTypes'], ['STRING']);
+        await tester.tapAt(const Offset(1590, 1190));
+        await tester.pumpAndSettle();
 
-      server.loads.clear();
-      await tester.tap(find.text(l10n.showArchivedFeatures));
-      await tester.pumpAndSettle();
-      expect(theLoad()['includeArchived'], ['true']);
-      expect(theLoad()['featureFilter'], ['id-team-juad']);
-      expect(theLoad()['featureTypes'], ['STRING']);
-    });
+        server.loads.clear();
+        await tester.tap(find.text(l10n.showArchivedFeatures));
+        await tester.pumpAndSettle();
+        expect(theLoad()['includeArchived'], ['true']);
+        expect(theLoad()['featureFilter'], ['id-team-juad']);
+        expect(theLoad()['featureTypes'], ['STRING']);
+      },
+    );
 
-    testWidgets('choose which environments are shown, and save it',
-        (tester) async {
+    testWidgets('choose which environments are shown, and save it', (
+      tester,
+    ) async {
       server.environments = ['dev', 'test', 'prod'];
       manyFeatures(5);
       await open(tester);
@@ -681,16 +845,19 @@ void main() {
 
       await pick(tester, 0, 'test');
 
-      expect(server.savedEnvironments.single.environmentIds,
-          [_envId('dev'), _envId('prod')]);
+      expect(server.savedEnvironments.single.environmentIds, [
+        _envId('dev'),
+        _envId('prod'),
+      ]);
       expect(theLoad()['environmentIds'], [_envId('dev'), _envId('prod')]);
       expect(_header('test'), findsNothing);
       expect(_header('dev'), findsOneWidget);
       expect(_header('prod'), findsOneWidget);
     });
 
-    testWidgets('go to the next, last, previous, first and a numbered page',
-        (tester) async {
+    testWidgets('go to the next, last, previous, first and a numbered page', (
+      tester,
+    ) async {
       manyFeatures(23); // five pages of five
       await open(tester);
       expect(theLoad()['page'], ['0']);
@@ -711,8 +878,9 @@ void main() {
       }
     });
 
-    testWidgets('keep the search and the types when the page changes',
-        (tester) async {
+    testWidgets('keep the search and the types when the page changes', (
+      tester,
+    ) async {
       manyFeatures(23);
       await open(tester);
       await pick(tester, 1, 'BOOLEAN');
@@ -738,11 +906,12 @@ void main() {
       await tester.tap(_rowsPerPage);
       await tester.pumpAndSettle();
       expect(
-          tester
-              .widget<DropdownButton<int>>(_rowsPerPage)
-              .items!
-              .map((i) => i.value),
-          [5, 10, 15, 20]);
+        tester
+            .widget<DropdownButton<int>>(_rowsPerPage)
+            .items!
+            .map((i) => i.value),
+        [5, 10, 15, 20],
+      );
       await tester.tap(find.text('10').last);
       await tester.pumpAndSettle();
 
@@ -750,87 +919,237 @@ void main() {
     });
   });
 
-  // What the table does today and shouldn't. These hold it still while it is rebuilt: whoever fixes one changes its
-  // expectation, on purpose, in the same pull request.
-  group('known bugs:', () {
+  group('its pages', () {
     Future<void> openPageThree(WidgetTester tester) async {
+      server.filters = ['team-orm'];
       manyFeatures(23);
       await open(tester);
       await tester.tap(find.text('3'));
       await tester.pumpAndSettle();
-      expect(server.loads.last['page'], ['2']);
+      expect(theLoad(since: 1)['page'], ['2']);
       server.loads.clear();
     }
 
-    testWidgets('a search on the first page asks for page -1, not 0',
-        (tester) async {
-      manyFeatures(23);
-      await open(tester);
-      server.loads.clear();
-
-      await tester.enterText(find.byType(TextField), 'flag');
+    Future<void> search(WidgetTester tester, String text) async {
+      await tester.enterText(find.byType(TextField), text);
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pumpAndSettle();
+    }
 
-      expect(theLoad()['page'], ['-1']);
+    Future<void> closePicker(WidgetTester tester) async {
+      await tester.tapAt(const Offset(1590, 1190));
+      await tester.pumpAndSettle();
+    }
 
-      // and another page back each time, though the server takes any of these as the first
+    /// that the pager is on the first page too: that is the one it goes on from, and there is none before it
+    Future<void> expectPagerOnFirst(WidgetTester tester) async {
+      server.loads.clear();
+      await tester.tap(_previousPage, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(server.loads, isEmpty);
+      await tester.tap(find.text('3'));
+      await tester.pumpAndSettle();
+      expect(theLoad()['page'], ['2']);
+    }
+
+    final narrowed = <String, Future<void> Function(WidgetTester)>{
+      'searching': (tester) => search(tester, 'flag'),
+      'choosing a type': (tester) => pick(tester, 1, 'BOOLEAN'),
+      'choosing a feature filter': (tester) => pick(tester, 2, 'team-orm'),
+      'showing archived features': (tester) async {
+        await tester.tap(find.text(l10n.showArchivedFeatures));
+        await tester.pumpAndSettle();
+      },
+      'changing the rows per page': (tester) async {
+        await tester.tap(_rowsPerPage);
+        await tester.pumpAndSettle();
+        // 23 features still have a third page of ten
+        await tester.tap(find.text('10').last);
+        await tester.pumpAndSettle();
+      },
+    };
+    for (final MapEntry(key: what, value: change) in narrowed.entries) {
+      testWidgets('$what goes to the first', (tester) async {
+        await openPageThree(tester);
+
+        await change(tester);
+        expect(theLoad()['page'], ['0']);
+
+        await closePicker(tester);
+        expect(tester.widget<DropdownButton<int>>(_rowsPerPage).value,
+            int.parse(theLoad()['max']!.single));
+        await expectPagerOnFirst(tester);
+      });
+    }
+
+    testWidgets('searching and clearing it on the first page stays there', (
+      tester,
+    ) async {
+      manyFeatures(23);
+      await open(tester);
+
+      server.loads.clear();
+      await search(tester, 'flag');
+      expect(theLoad()['page'], ['0']);
+
       server.loads.clear();
       await tester.tap(find.byTooltip(l10n.clearSearch));
       await tester.pumpAndSettle();
-      expect(theLoad()['page'], ['-2']);
+      expect(theLoad()['page'], ['0']);
     });
 
-    testWidgets('a search on a later page goes back one page, not to the first',
-        (tester) async {
+    testWidgets('choosing environments stays on the page', (tester) async {
       await openPageThree(tester);
-
-      await tester.enterText(find.byType(TextField), 'flag');
-      await tester.pump(const Duration(milliseconds: 600));
-      await tester.pumpAndSettle();
-
-      expect(server.loads.first['page'], ['1']);
+      await pick(tester, 0, 'prod');
+      expect(theLoad()['page'], ['2']);
     });
 
-    testWidgets('a type filter on a later page goes back one page, not to the first',
-        (tester) async {
-      await openPageThree(tester);
-      await pick(tester, 1, 'BOOLEAN');
-      expect(server.loads.first['page'], ['1']);
-    });
-
-    testWidgets('changing page drops the feature filter', (tester) async {
+    testWidgets('and rows per page keep every filter', (tester) async {
       server.filters = ['team-orm'];
-      manyFeatures(23);
+      manyFeatures(43);
       await open(tester);
+      await pick(tester, 1, 'BOOLEAN');
+      await closePicker(tester);
       await pick(tester, 2, 'team-orm');
-      expect(server.loads.last['featureFilter'], ['id-team-orm']);
-      await tester.tapAt(const Offset(1590, 1190));
+      await closePicker(tester);
+      await tester.tap(find.text(l10n.showArchivedFeatures));
       await tester.pumpAndSettle();
-      server.loads.clear();
+      await search(tester, 'flag');
 
+      void expectFilters() {
+        expect(theLoad()['filter'], ['flag']);
+        expect(theLoad()['featureTypes'], ['BOOLEAN']);
+        expect(theLoad()['featureFilter'], ['id-team-orm']);
+        expect(theLoad()['includeArchived'], ['true']);
+      }
+
+      server.loads.clear();
       await tester.tap(_nextPage);
       await tester.pumpAndSettle();
+      expect(theLoad()['page'], ['1']);
+      expectFilters();
 
-      expect(server.loads.first['featureFilter'], isNull);
-    });
-
-    testWidgets('changing the rows per page drops the feature filter',
-        (tester) async {
-      server.filters = ['team-orm'];
-      manyFeatures(23);
-      await open(tester);
-      await pick(tester, 2, 'team-orm');
-      await tester.tapAt(const Offset(1590, 1190));
-      await tester.pumpAndSettle();
       server.loads.clear();
-
       await tester.tap(_rowsPerPage);
       await tester.pumpAndSettle();
       await tester.tap(find.text('10').last);
       await tester.pumpAndSettle();
+      expect(theLoad()['max'], ['10']);
+      expectFilters();
+    });
 
-      expect(server.loads.last['featureFilter'], isNull);
+    testWidgets('open on the one last looked at, loaded once', (tester) async {
+      (await SharedPreferences.getInstance()).setInt('features_page_$_app', 2);
+      manyFeatures(23);
+      await open(tester);
+      expect(theLoad()['page'], ['2']);
+
+      server.loads.clear();
+      await tester.tap(_nextPage);
+      await tester.pumpAndSettle();
+      expect(theLoad()['page'], ['3']);
+    });
+
+    for (final noodlesPage in [0, 3]) {
+      testWidgets('follow another application, last on page $noodlesPage', (
+        tester,
+      ) async {
+        await openPageThree(tester);
+        (await SharedPreferences.getInstance()).setInt(
+          'features_page_noodles',
+          noodlesPage,
+        );
+
+        client.streamValley.appIds.add('noodles');
+        for (var i = 0; i < 20 && server.loads.isEmpty; i++) {
+          await tester.runAsync(pumpEventQueue);
+          await tester.pump();
+        }
+        await tester.pumpAndSettle();
+
+        expect(theLoad()['page'], ['$noodlesPage']);
+        server.loads.clear();
+        await tester.tap(_nextPage);
+        await tester.pumpAndSettle();
+        expect(theLoad()['page'], ['${noodlesPage + 1}']);
+      });
+    }
+  });
+
+  testWidgets('a search that fails says so, and a page can be asked for after it',
+      (tester) async {
+    manyFeatures(23);
+    await open(tester);
+    await tester.tap(find.text('3'));
+    await tester.pumpAndSettle();
+    server.loads.clear();
+
+    server.failing = true;
+    await tester.enterText(find.byType(TextField), 'flag');
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    expect(client.errors.single, isA<ApiException>());
+    client.errors.clear();
+
+    server.failing = false;
+    server.loads.clear();
+    await tester.tap(find.text('1'));
+    await tester.pumpAndSettle();
+    expect(theLoad()['page'], ['0']);
+    expect(theLoad()['filter'], ['flag']);
+  });
+
+  group('typing a search', () {
+    testWidgets('loads once, though the table changes meanwhile', (
+      tester,
+    ) async {
+      manyFeatures(23);
+      await open(tester);
+      server.loads.clear();
+
+      await tester.enterText(find.byType(TextField), 'fl');
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(_nextPage);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.enterText(find.byType(TextField), 'flag');
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+
+      expect(
+        server.loads.map((l) => (l['page'], l['filter'])).toString(),
+        '(([1], []), ([0], [flag]))',
+      );
+    });
+
+    testWidgets('and leaving the page straight away searches nothing', (
+      tester,
+    ) async {
+      manyFeatures(23);
+      await open(tester);
+      server.loads.clear();
+
+      await tester.enterText(find.byType(TextField), 'flag');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 600));
+
+      expect(server.loads, isEmpty);
+    });
+
+    testWidgets('and clearing it loads once', (tester) async {
+      manyFeatures(23);
+      await open(tester);
+      await tester.enterText(find.byType(TextField), 'flag');
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      server.loads.clear();
+
+      await tester.enterText(find.byType(TextField), 'flags');
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.byTooltip(l10n.clearSearch));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+
+      expect(theLoad()['filter'] ?? [''], ['']);
     });
   });
 }

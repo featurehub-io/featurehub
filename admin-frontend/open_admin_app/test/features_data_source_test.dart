@@ -3,8 +3,6 @@ import 'package:mrapi/api.dart';
 import 'package:open_admin_app/widgets/features/feature-data-table/features_data_source.dart';
 import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
 
-class _FakeBloc extends Fake implements PerApplicationFeaturesBloc {}
-
 void main() {
   Feature feature(String key, FeatureValueType type) =>
       Feature(id: key, key: key, name: key, valueType: type, version: 1);
@@ -21,10 +19,7 @@ void main() {
             features: [feature('juad', FeatureValueType.BOOLEAN), feature('tofu', FeatureValueType.STRING)],
             environments: [environment('isaan', [juad])],
             maxFeatures: 2)),
-        _FakeBloc(),
-        '',
-        [],
-        10);
+        onPageChange: (_) {});
 
     AggregatedFeatureCellData cell(String key) => source.rows
         .firstWhere((row) => (row.getCells().first.value as Feature).key == key)

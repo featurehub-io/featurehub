@@ -681,6 +681,51 @@ class PerApplicationFeaturesBloc
         featureFilterIds: selectedFeatureFilterIdsByUser);
   }
 
+  // What the controls of the table do. Each changes one thing and keeps the rest of what was chosen. All but
+  // choosing a page change which features there are, or where they fall, so they start again at the first page.
+
+  Future<void> showPage(int page) => _loadTable(page: page);
+
+  Future<void> showRowsPerPage(int rowsPerPage) =>
+      _loadTable(rowsPerPage: rowsPerPage);
+
+  Future<void> searchFor(String term) => _loadTable(searchTerm: term);
+
+  Future<void> filterByFeatureTypes(List<FeatureValueType> types) =>
+      _loadTable(featureTypes: types);
+
+  Future<void> filterByFeatureFilters(List<String> ids) =>
+      _loadTable(featureFilterIds: ids);
+
+  Future<void> showArchived(bool archived) {
+    includeArchived = archived;
+    return _loadTable();
+  }
+
+  Future<void> _loadTable(
+      {int page = 0,
+      int? rowsPerPage,
+      String? searchTerm,
+      List<FeatureValueType>? featureTypes,
+      List<String>? featureFilterIds}) async {
+    final appId = applicationId;
+    if (appId == null) {
+      return;
+    }
+    try {
+      await getApplicationFeatureValuesData(
+          appId,
+          searchTerm ?? searchFieldTerm,
+          featureTypes ?? selectedFeatureTypesByUser,
+          rowsPerPage ?? currentRowsPerPage,
+          page,
+          featureFilterIds: featureFilterIds ?? selectedFeatureFilterIdsByUser);
+    } catch (e, s) {
+      // the table still shows what it did before, which must not pass for what was asked for
+      await _mrClient.dialogError(e, s);
+    }
+  }
+
   EditingFeatureValueBloc perFeatureStateTrackingBloc(
       Feature feature,
       FeatureValue featureValue,

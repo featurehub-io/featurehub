@@ -9,13 +9,11 @@ import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 class FeaturesDataSource extends DataGridSource {
   /// Creates the data source class with required details.
   final FeatureStatusFeatures data;
-  final PerApplicationFeaturesBloc bloc;
-  final String searchTerm;
-  final List<FeatureValueType> selectedFeatureTypes;
-  final int rowsPerPage;
 
-  FeaturesDataSource(
-      this.data, this.bloc, this.searchTerm, this.selectedFeatureTypes, this.rowsPerPage) {
+  /// told which page the pager is going to, as it keeps that itself
+  final void Function(int page) onPageChange;
+
+  FeaturesDataSource(this.data, {required this.onPageChange}) {
     buildDataGridRows();
   }
 
@@ -47,8 +45,7 @@ class FeaturesDataSource extends DataGridSource {
   @override
   Future<bool> handlePageChange(int oldPageIndex, int newPageIndex) async {
     if (oldPageIndex != newPageIndex) {
-      bloc.getApplicationFeatureValuesData(bloc.applicationId!, searchTerm,
-          selectedFeatureTypes, rowsPerPage, newPageIndex);
+      onPageChange(newPageIndex);
       return Future<bool>.value(true);
     }
     return Future<bool>.value(false);
