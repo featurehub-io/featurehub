@@ -44,7 +44,8 @@ class KeycloakProvider : OAuth2Provider {
 
   override fun discoverProviderUser(authed: AuthClientResult): ProviderUser? {
     val idInfo = Jwt.decodeJwt(authed.accessToken) ?: return null
-    return ProviderUser(idInfo["email"].toString(), idInfo["name"].toString())
+    // a token with no email claim is no one, not a person called "null"
+    return ProviderUser(idInfo["email"]?.toString(), idInfo["name"]?.toString())
   }
 
   override fun providerName(): String {

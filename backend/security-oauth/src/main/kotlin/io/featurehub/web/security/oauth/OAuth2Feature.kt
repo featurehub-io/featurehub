@@ -21,6 +21,9 @@ class OAuth2Feature : Feature {
     if (!oauth2ProvidersExist()) return false
 
     if (!validProviderSources.isEmpty()) {
+      // stops the server, naming each setting that is missing or wrong, before anyone tries to sign in
+      OAuth2ConfigCheck.check(validProviderSources)
+
       val providers: MutableList<Class<out OAuth2Provider>> = ArrayList()
       if (validProviderSources.contains(GoogleProvider.Companion.PROVIDER_NAME)) {
         providers.add(GoogleProvider::class.java)

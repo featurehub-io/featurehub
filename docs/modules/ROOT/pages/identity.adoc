@@ -83,6 +83,59 @@ the browser won't let another subdomain set it.
 NOTE: If a proxy serves FeatureHub's `/oauth/auth` at a different public path, it must also serve `/oauth/login/` at the
 matching path next to it (for a public `/sso/callback`, `/sso/login/`), or logins will fail.
 
+=== When OAuth2 is misconfigured, or signing in fails
+
+FeatureHub checks the OAuth2 settings when it starts. If `oauth2.providers` names a provider FeatureHub doesn't have,
+if a setting a listed provider needs is missing or blank, or if `oauth2.redirectUrl`, `oauth2.adminUiUrlSuccess`,
+`oauth2.adminUiUrlFailure` or a provider's URL isn't a full `http://` or `https://` URL, it logs an error naming each
+setting and doesn't start. If `oauth2.redirectUrl` doesn't end in `/oauth/auth` it starts, with a warning, as that is
+only right behind a proxy that serves FeatureHub's callback at another path.
+
+When a sign-in fails, the person is sent to `oauth2.adminUiUrlFailure` with a `reason` added (and the provider's error
+code as `detail`, when it sent one), and the Admin UI tells them what kind of problem it was and whether trying again
+might help. The server logs what went wrong, naming the provider, and for a refused token request the token endpoint,
+the HTTP status, the provider's error and description, and the setting to check. It never logs the client secret, the
+sign-in code or the tokens.
+
+[cols="1,3"]
+|===
+|`reason` |What it means
+
+|`configuration`
+|FeatureHub's settings don't match the provider's: for example, the provider doesn't accept the client id or secret
+(`invalid_client`), `oauth2.redirectUrl` isn't a callback URL registered for the client (`redirect_uri_mismatch`), or
+the token URL is wrong. Check the log for the setting to fix.
+
+|`code-refused`
+|The provider refused the sign-in's code (`invalid_grant`). That happens if signing in took too long or the page was
+reloaded. If every sign-in fails like this, check `oauth2.redirectUrl` is exactly the callback URL registered with the
+provider.
+
+|`unreachable`
+|FeatureHub couldn't reach the provider's token endpoint (the log says why, such as an unknown host), or the provider
+reported a problem of its own.
+
+|`no-identity`
+|The provider signed the person in, but its token has no email address (or name). Check the client may use the `email`
+and `profile` scopes (and `openid`, for an ID token), and for the generic provider check
+`oauth2.providers.generic.email-field`, `name-fields` and `use-access-token`.
+
+|`provider-refused`
+|The provider sent the person back without signing them in, such as when they cancelled (`access_denied`).
+
+|`expired`
+|The sign-in took longer than 10 minutes, or was finished in a different browser from the one it started in.
+
+|`not-set-up`
+|FeatureHub hasn't been set up yet.
+
+|`error`
+|Something unexpected went wrong: the log has the details.
+|===
+
+A person who signs in successfully but may not use FeatureHub (for example, because `auth.userMustBeCreatedFirst` is
+set and they haven't been added) is sent to `oauth2.adminUiUrlFailure` without a `reason`.
+
 
 === Google Config
 

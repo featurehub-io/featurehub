@@ -1,0 +1,126 @@
+package io.featurehub.web.security.oauth
+
+import kotlin.jvm.functions.Function1
+import spock.lang.Specification
+
+class OAuth2ConfigCheckSpec extends Specification {
+  Map<String, String> config
+
+  def setup() {
+    config = [
+      "oauth2.redirectUrl"            : "https://kwong-pastry.example.com/oauth/auth",
+      "oauth2.adminUiUrlSuccess"      : "https://kwong-pastry.example.com/",
+      "oauth2.adminUiUrlFailure"      : "https://kwong-pastry.example.com/oauth2-failure",
+      "oauth2.providers.google.id"    : "ling-client",
+      "oauth2.providers.google.secret": "juad-secret",
+    ]
+  }
+
+  private Function1<String, String> source() {
+    return { String key -> config[key] } as Function1<String, String>
+  }
+
+  private List<String> problems(List<String> providers) {
+    return OAuth2ConfigCheck.INSTANCE.problems(providers, source())
+  }
+
+  def "complete settings have no problems"() {
+    expect:
+      problems(["oauth2-google"]).empty
+  }
+
+  def "a provider FeatureHub doesn't have is named, with the ones it does"() {
+    when:
+      def found = problems(["oauth2-google", "oauth2-omu"])
+    then:
+      found.size() == 1
+      found[0].contains("`oauth2-omu`")
+      found[0].contains("oauth2-generic")
+  }
+
+  def "each missing or blank setting a provider needs is named"() {
+    given:
+      config.remove("oauth2.providers.google.secret")
+      config["oauth2.providers.google.id"] = "  "
+    when:
+      def found = problems(["oauth2-google"])
+    then:
+      found.size() == 2
+      found.any { it.startsWith("oauth2.providers.google.id must be set") }
+      found.any { it.startsWith("oauth2.providers.google.secret must be set") }
+  }
+
+  def "the callback and Admin UI URLs must be full http or https URLs"() {
+    given:
+      config[key] = value
+    when:
+      def found = problems(["oauth2-google"])
+    then:
+      found.size() == 1
+      found[0].startsWith(key)
+    where:
+      key                        | value
+      "oauth2.redirectUrl"       | null
+      "oauth2.redirectUrl"       | "/oauth/auth"
+      "oauth2.adminUiUrlSuccess" | "ftp://kwong-pastry.example.com/"
+      "oauth2.adminUiUrlFailure" | "https://kwong pastry/oauth2-failure"
+      "oauth2.adminUiUrlFailure" | "kwong-pastry.example.com/oauth2-failure"
+  }
+
+  def "the generic provider needs its URLs, which must be URLs, and the text for its button"() {
+    given:
+      config.putAll([
+        "oauth2.providers.generic.id"                  : "fwend",
+        "oauth2.providers.generic.secret"              : "char-siu",
+        "oauth2.providers.generic.auth-url"            : "idp.example.com/authorize",
+        "oauth2.providers.generic.icon.url"            : "https://kwong-pastry.example.com/icon.png",
+        "oauth2.providers.generic.icon.background-color": "0xFFF44336",
+      ])
+    when:
+      def found = problems(["oauth2-generic"])
+    then:
+      found.size() == 3
+      found.any { it.startsWith("oauth2.providers.generic.auth-url is `idp.example.com/authorize`") }
+      found.any { it.startsWith("oauth2.providers.generic.token-url must be set") }
+      found.any { it.startsWith("oauth2.providers.generic.icon.text must be set") }
+  }
+
+  def "azure needs its tenant and keycloak its url and realm"() {
+    given:
+      config.putAll([
+        "oauth2.providers.azure.id"       : "uni",
+        "oauth2.providers.azure.secret"   : "tofu",
+        "oauth2.providers.keycloak.id"    : "abu-chicken-kwong",
+        "oauth2.providers.keycloak.secret": "kohn-kaen",
+        "oauth2.providers.keycloak.url"   : "keycloak:8080",
+      ])
+    when:
+      def found = problems(["oauth2-azure", "oauth2-keycloak"])
+    then:
+      found.size() == 3
+      found.any { it.startsWith("oauth2.providers.azure.tenant must be set") }
+      found.any { it.startsWith("oauth2.providers.keycloak.url is `keycloak:8080`") }
+      found.any { it.startsWith("oauth2.providers.keycloak.realm must be set") }
+  }
+
+  def "misconfigured settings stop the server, naming every problem"() {
+    given:
+      config.remove("oauth2.redirectUrl")
+      config.remove("oauth2.providers.google.id")
+    when:
+      OAuth2ConfigCheck.INSTANCE.check(["oauth2-google"], source())
+    then:
+      def e = thrown(IllegalStateException)
+      e.message.contains("oauth2.redirectUrl must be set")
+      e.message.contains("oauth2.providers.google.id must be set")
+  }
+
+  def "complete settings start, even with a callback a proxy serves at another path"() {
+    given:
+      config["oauth2.redirectUrl"] = "https://kwong-pastry.example.com/sso/callback"
+    when:
+      OAuth2ConfigCheck.INSTANCE.check(["oauth2-google"], source())
+    then:
+      noExceptionThrown()
+  }
+}
