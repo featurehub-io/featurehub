@@ -463,7 +463,7 @@ class ScheduledRolloutStepBackSpec extends ScheduledRolloutSpecification {
       def before = fv(feature).version
       sent.clear()
     when: "it is still archived, or was never"
-      def refused = [refusal { stepBack(r, to) }, refusal { api.previewStepBack(r.id, to == null ? null : at(to), ling.id) }]
+      def refused = [refusal { stepBack(r, to) }, refusal { api.previewStepBack(r.id, to == null ? null : at(to).toInstant(), ling.id) }]
     then:
       refused == [["NOTHING_TO_DO"]] * 2
       api.positions(r.id, ling.id).positions*.at.every { it != r.positionAt }
@@ -471,7 +471,7 @@ class ScheduledRolloutStepBackSpec extends ScheduledRolloutSpecification {
       if (how == "archived when stepped back") {
         restore(fv(other), other.key)
         assert to == null || api.positions(r.id, ling.id).positions[0].at.toInstant() == at(to).toInstant()
-        def preview = api.previewStepBack(r.id, to == null ? null : at(to), ling.id)
+        def preview = api.previewStepBack(r.id, to == null ? null : at(to).toInstant(), ling.id)
         assert preview.featureValues*.featureValueId == [fv(other).id]
         r = stepBack(r, to)
         assert sent*.featureValue*.id == [fv(other).id]
@@ -609,8 +609,11 @@ class ScheduledRolloutStepBackSpec extends ScheduledRolloutSpecification {
       runAt(r, 10)
       api.pause(r.id, ling.id)
     expect:
-      refusal { stepBack(r, to) } == ["INVALID"]
+      refusal { stepBack(r, to) } == [code]
     where:
-      to << [10, 15, 20]
+      to | code
+      10 | "NOTHING_TO_DO"    // it is there already
+      15 | "INVALID"
+      20 | "INVALID"
   }
 }
