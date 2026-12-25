@@ -3273,11 +3273,11 @@ components:
         production:
           deprecated: true
           nullable: true
-          description: "Deprecated: give the environment `labels` instead, one of them shown as production to make it a production one. true gives it the portfolio's production label (made if the portfolio has none); false, null or missing makes it a production one only if one of its `labels` is shown as production. Ignored when `labels` is sent."
+          description: "Deprecated: give the environment `labels` instead, one of them shown as production to make it a production one. true gives it the portfolio's production label (made if the portfolio has none); false, null or missing makes it a production one only if one of its `labels` is shown as production. Ignored when `labels` is sent and isn't null: `labels: null` is taken as not sent, and this is used."
           type: boolean
         labels:
           nullable: true
-          description: "The ids of the portfolio's environment labels the environment has. When sent, `production` is ignored: the environment is a production one when one of these labels is shown as production."
+          description: "The ids of the portfolio's environment labels the environment has. When sent and not null, `production` is ignored: the environment is a production one when one of these labels is shown as production. null is taken as not sent, and `production` is used."
           type: array
           items:
             type: string
@@ -3315,7 +3315,7 @@ components:
             production:
               deprecated: true
               nullable: true
-              description: "Deprecated: an environment is a production one when one of its `labels` is shown as production, so read that from its labels. On an update with this object, true gives it the portfolio's production label (made if the portfolio has none) unless it already has a label shown as production, and false takes off every label shown as production."
+              description: "Deprecated: an environment is a production one when one of its `labels` is shown as production, so read that from its labels. On an update with this object, true gives it the portfolio's production label (made if the portfolio has none) unless it already has a label shown as production, and false takes off every label shown as production. An environment a server of an older version marked as a production one during an upgrade can read true here with no label shown as production, until a later start gives it the portfolio's production label: until then, this is whether it is a production one."
               type: boolean
             labels:
               nullable: true
@@ -3385,12 +3385,12 @@ components:
           nullable: true
         production:
           deprecated: true
-          description: "Deprecated: change the environment's `labels` instead. true gives it the portfolio's production label (made if the portfolio has none) unless it already has a label shown as production, false takes off every label shown as production, and null or missing changes neither. Ignored when `labels` is sent."
+          description: "Deprecated: change the environment's `labels` instead. true gives it the portfolio's production label (made if the portfolio has none) unless it already has a label shown as production, false takes off every label shown as production, and null or missing changes neither. Ignored when `labels` is sent and isn't null: `labels: null` is taken as not sent, and this is used. If the label shown as production that it already has stops being shown as production while the update is saved, the update is refused as a conflict: read the environment again."
           nullable: true
           type: boolean
         labels:
           nullable: true
-          description: "The ids of the portfolio's environment labels the environment has: it gets exactly these. null or missing changes no labels. When sent, `production` is ignored."
+          description: "The ids of the portfolio's environment labels the environment has: it gets exactly these. null or missing changes no labels, and `production` is then used. When sent and not null, `production` is ignored."
           type: array
           items:
             type: string
