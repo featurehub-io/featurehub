@@ -13,6 +13,7 @@ import jakarta.ws.rs.client.Client
 import jakarta.ws.rs.client.Entity
 import jakarta.ws.rs.core.Form
 import jakarta.ws.rs.core.MediaType
+import jakarta.ws.rs.core.Response
 import org.slf4j.LoggerFactory
 import java.util.*
 
@@ -24,7 +25,8 @@ class OAuth2JerseyClient @Inject constructor(protected val client: Client) : OAu
   /**
    * Exchanges the code the provider sent the browser back with for the person's tokens. When the provider refuses,
    * or can't be reached, this logs what went wrong and which setting is likely to be the cause, and throws an
-   * [OAuth2LoginException] saying what kind of problem it was. It never logs the code or the secret.
+   * [OAuth2LoginException] saying what kind of problem it was. It never logs the code, the secret, the answer's body
+   * (which can hold the tokens) or the parts of a URL that can hold a credential.
    */
   override fun requestAccess(code: String?, provider: OAuth2Provider): AuthClientResult? {
     val form = Form()
@@ -51,6 +53,7 @@ class OAuth2JerseyClient @Inject constructor(protected val client: Client) : OAu
     }
 
     val name = provider.providerName()
+    val loggedUrl = SettingUrl.forLog(tokenUrl)
 
     val response = try {
       request
@@ -59,7 +62,7 @@ class OAuth2JerseyClient @Inject constructor(protected val client: Client) : OAu
     } catch (e: ProcessingException) {
       log.error("OAuth2 {}: couldn't reach its token endpoint {} to finish a sign-in ({}). Check the token URL is " +
         "right and that this server can reach it: DNS, an outgoing proxy, a firewall or the TLS certificate.",
-        name, tokenUrl, rootCause(e))
+        name, loggedUrl, rootCause(e, tokenUrl))
       throw OAuth2LoginException(SsoFailureReason.UNREACHABLE, null, "the token endpoint can't be reached", e)
     }
 
@@ -67,6 +70,13 @@ class OAuth2JerseyClient @Inject constructor(protected val client: Client) : OAu
     val body = try {
       response.readEntity(String::class.java)
     } catch (e: Exception) {
+      // a refusal's status says enough without its body; a success is no use without it
+      if (status in 200..299) {
+        log.error("OAuth2 {}: its token endpoint {} answered {}, but the rest of its answer couldn't be read ({}). " +
+          "Try again: if it keeps happening, check what is between this server and the provider.", name, loggedUrl,
+          status, rootCause(e, tokenUrl))
+        throw OAuth2LoginException(SsoFailureReason.UNREACHABLE, null, "the token endpoint's answer broke off", e)
+      }
       null
     }
     val json = parse(body)
@@ -84,8 +94,8 @@ class OAuth2JerseyClient @Inject constructor(protected val client: Client) : OAu
 
       if (result == null || (result.accessToken == null && result.idToken == null)) {
         log.error("OAuth2 {}: its token endpoint {} answered {} but not with tokens (JSON with an access_token or " +
-          "id_token). Check the token URL is the provider's token endpoint. It answered: {}", name, tokenUrl, status,
-          forLog(body))
+          "id_token). Check the token URL is the provider's token endpoint. It answered with {}.", name, loggedUrl,
+          status, describe(response, body, json))
         throw OAuth2LoginException(SsoFailureReason.CONFIGURATION, null, "the token endpoint sent no tokens")
       }
 
@@ -95,7 +105,8 @@ class OAuth2JerseyClient @Inject constructor(protected val client: Client) : OAu
     val description = json?.get("error_description")?.takeIf { it.isTextual }?.asText()
     val refusal = refusal(error, status, provider)
     log.error("OAuth2 {}: its token endpoint {} refused to finish a sign-in (HTTP {}, error `{}`: {}). {}",
-      name, tokenUrl, status, forLog(error ?: "none"), forLog(description ?: body ?: "no description"),
+      name, loggedUrl, status, forLog(error ?: "none"),
+      forLog(description) ?: ("no description, " + describe(response, body, json)),
       refusal.second)
 
     throw OAuth2LoginException(refusal.first, safeCode(error), "the token endpoint refused the code")
@@ -107,7 +118,7 @@ class OAuth2JerseyClient @Inject constructor(protected val client: Client) : OAu
     val clientHint = "The provider doesn't accept the client id `${provider.clientId}` or its secret: check " +
       "$settings.id and $settings.secret are the ones the provider has for this application (and that the secret " +
       "hasn't expired)."
-    val redirectHint = "check ${OAuth2ConfigCheck.REDIRECT_URL} (`$redirectUrl`) is exactly a callback URL " +
+    val redirectHint = "check ${OAuth2ConfigCheck.REDIRECT_URL} (`${SettingUrl.forLog(redirectUrl)}`) is exactly a callback URL " +
       "registered with the provider for this client."
 
     return when (error) {
@@ -148,9 +159,18 @@ class OAuth2JerseyClient @Inject constructor(protected val client: Client) : OAu
     }
   }
 
-  private fun rootCause(e: Throwable): String {
+  /** what an answer was like, without repeating any of its values: they can be the tokens */
+  private fun describe(response: Response, body: String?, json: JsonNode?): String = when {
+    body.isNullOrBlank() -> "an empty body"
+    json != null -> "a JSON object with the fields ${forLog(json.fieldNames().asSequence().toList().toString())}"
+    else -> "${body.length} characters of ${forLog(response.getHeaderString("Content-Type") ?: "no content type", 100)} " +
+      "that isn't a JSON object"
+  }
+
+  /** the cause of a failed request; some name the URL in full, which can hold a credential */
+  private fun rootCause(e: Throwable, tokenUrl: String): String {
     val root = generateSequence(e) { it.cause }.last()
-    return "${root.javaClass.simpleName}: ${root.message}"
+    return "${root.javaClass.simpleName}: ${root.message?.replace(tokenUrl, SettingUrl.forLog(tokenUrl))}"
   }
 
   companion object {

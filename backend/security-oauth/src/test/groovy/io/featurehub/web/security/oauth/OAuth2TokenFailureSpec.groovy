@@ -74,6 +74,7 @@ class OAuth2TokenFailureSpec extends Specification {
   private Response answer(int status, String body) {
     def response = Mock(Response)
     response.status >> status
+    response.getHeaderString("Content-Type") >> "application/x-www-form-urlencoded"
     response.readEntity(String) >> body
     return response
   }
@@ -129,9 +130,89 @@ class OAuth2TokenFailureSpec extends Specification {
       def e = thrown(OAuth2LoginException)
       e.reason == SsoFailureReason.CONFIGURATION
       capture.text().contains("not with tokens")
+      capture.text().contains(described)
     where:
-      body << ['<html>sign in</html>', '{"token_type":"Bearer"}', '', 'access_token=a&scope=x']
+      body                              | described
+      '<html>sign in</html>'            | "20 characters of application/x-www-form-urlencoded that isn't a JSON object"
+      '{"token_type":"Bearer"}'         | "a JSON object with the fields [token_type]"
+      ''                                | "an empty body"
+      'access_token=a&scope=x'          | "that isn't a JSON object"
   }
+
+  def "an answer's body is never logged, as it can hold the tokens"() {
+    given:
+      request.post(_) >> answer(status, body)
+    when:
+      tokenClient.requestAccess("always-wonder-code", provider)
+    then:
+      thrown(OAuth2LoginException)
+      !capture.text().empty
+      !capture.text().contains("char-siu-token")
+    where:
+      status | body
+      200    | "access_token=char-siu-token&token_type=bearer"
+      200    | '{"accessToken":"char-siu-token"}'
+      200    | '"char-siu-token"'
+      400    | "access_token=char-siu-token&token_type=bearer"
+      500    | '{"access_token":"char-siu-token"}'
+  }
+
+  def "an answer that breaks off while it is read is the provider being unreachable, not a wrong setting"() {
+    given:
+      def response = Mock(Response)
+      response.status >> 200
+      response.readEntity(String) >> { throw new ProcessingException(new SocketTimeoutException("Read timed out")) }
+      request.post(_) >> response
+    when:
+      tokenClient.requestAccess("always-wonder-code", provider)
+    then:
+      def e = thrown(OAuth2LoginException)
+      e.reason == SsoFailureReason.UNREACHABLE
+      e.cause instanceof ProcessingException
+      capture.text().contains("SocketTimeoutException: Read timed out")
+      !capture.text().contains("not with tokens")
+  }
+
+  def "a refusal whose body can't be read is still a refusal"() {
+    given:
+      def response = Mock(Response)
+      response.status >> 401
+      response.readEntity(String) >> { throw new ProcessingException(new SocketTimeoutException("Read timed out")) }
+      request.post(_) >> response
+    when:
+      tokenClient.requestAccess("always-wonder-code", provider)
+    then:
+      def e = thrown(OAuth2LoginException)
+      e.reason == SsoFailureReason.CONFIGURATION
+      capture.text().contains("oauth2.providers.keycloak.secret")
+  }
+
+  def "a credential in the token or callback URL isn't logged"() {
+    given:
+      System.setProperty("oauth2.redirectUrl", "https://kwong-pastry.example.com/oauth/auth?key=tofu-key")
+      tokenClient = new OAuth2JerseyClient(client)
+      def secretive = Mock(OAuth2Provider)
+      secretive.clientId >> "ormkorn-client"
+      secretive.clientSecret >> "keep-silent-secret"
+      secretive.providerName() >> "oauth2-generic"
+      secretive.requestTokenUrl() >> "https://ling:tofu-key@idp.example.com/token?api_key=tofu-key"
+      request.post(_) >> { outcome.call() }
+    when:
+      tokenClient.requestAccess("always-wonder-code", secretive)
+    then:
+      thrown(OAuth2LoginException)
+      capture.text().contains("https://idp.example.com/token")
+      !capture.text().contains("tofu-key")
+    where:
+      outcome << [
+        { throw new ProcessingException(new IOException("no answer from https://ling:tofu-key@idp.example.com/token?api_key=tofu-key")) },
+        { [getStatus: { 200 }, readEntity: { Class c -> "" }] as StubResponse },
+        { [getStatus: { 400 }, readEntity: { Class c -> '{"error":"invalid_grant"}' }] as StubResponse },
+      ]
+  }
+
+  /** a response to answer with from a where block, which can't use mocks */
+  static abstract class StubResponse extends Response {}
 
   def "a token endpoint that can't be reached says so, with why"() {
     given:
