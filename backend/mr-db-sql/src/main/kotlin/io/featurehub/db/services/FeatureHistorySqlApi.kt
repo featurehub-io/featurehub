@@ -9,6 +9,7 @@ import io.featurehub.db.model.query.QDbFeatureValue
 import io.featurehub.db.model.query.QDbFeatureValueVersion
 import io.featurehub.db.model.query.QDbPerson
 import io.featurehub.db.model.query.QDbPortfolioRolloutStrategy
+import io.featurehub.db.model.query.QDbScheduledRollout
 import io.featurehub.mr.model.*
 import java.time.ZoneOffset
 import java.util.UUID
@@ -47,6 +48,9 @@ class FeatureHistorySqlApi : InternalFeatureHistoryApi, FeatureHistoryApi {
         QDbFeatureValueVersion.Alias.whenCreated,
         QDbFeatureValueVersion.Alias.featureKey,
         QDbFeatureValueVersion.Alias.valueType,
+        QDbFeatureValueVersion.Alias.rolloutId,
+        QDbFeatureValueVersion.Alias.rolloutPointAt,
+        QDbFeatureValueVersion.Alias.rolloutStepBack,
       )
       .whoUpdated.fetch(QDbPerson.Alias.id, QDbPerson.Alias.name, QDbPerson.Alias.personType, QDbPerson.Alias.email)
       .featureValue.fetch(QDbFeatureValue.Alias.id, QDbFeatureValue.Alias.environment.id)
@@ -86,6 +90,12 @@ class FeatureHistorySqlApi : InternalFeatureHistoryApi, FeatureHistoryApi {
     }
 
     val data = finder.findList()
+
+    val scheduledRollouts = data.mapNotNull { it.rolloutId }.toSet().let { ids ->
+      if (ids.isEmpty()) emptyMap() else
+        QDbScheduledRollout().select(QDbScheduledRollout.Alias.id, QDbScheduledRollout.Alias.name).id.`in`(ids).findList()
+          .associate { it.id to it.name }
+    }
 
     val items = mutableMapOf<FeatureHistoryItem, FeatureHistoryItem>()
 
@@ -172,6 +182,10 @@ class FeatureHistorySqlApi : InternalFeatureHistoryApi, FeatureHistoryApi {
             AnemicPerson().id(it.whoUpdated.id).name(it.whoUpdated.name).type(it.whoUpdated.personType)
               .email(it.whoUpdated.email)
           )
+          .scheduledRollout(it.rolloutId?.let { id ->
+            FeatureHistoryScheduledRollout().id(id).name(scheduledRollouts[id])
+              .pointAt(it.rolloutPointAt?.atOffset(ZoneOffset.UTC)).stepBack(it.rolloutStepBack == true)
+          })
       )
     }
 

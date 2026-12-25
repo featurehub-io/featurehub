@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import io.featurehub.messaging.model.FeatureMessagingOperation
 import io.featurehub.messaging.model.FeatureMessagingUpdate
 import io.featurehub.mr.model.FeatureVersion
+import io.featurehub.messaging.model.MessagingChangeSource
+import io.featurehub.messaging.model.MessagingChangeSourceAction
+import io.featurehub.messaging.model.MessagingChangeSourceType
 import io.featurehub.messaging.model.MessagingFeatureKeyUpdate
 import io.featurehub.messaging.model.MessagingFeatureValueTypeUpdate
 import io.featurehub.messaging.utils.FeatureMessageFormatterImpl
@@ -86,5 +89,32 @@ class SlackWebClientSpec extends Specification {
     then:
       !message.contains("Feature key changed")
       !message.contains("Feature type changed")
+  }
+
+  def "the default message says which scheduled rollout made the change: #expected"() {
+    given:
+      def update = new FeatureMessagingUpdate()
+        .featureName("Kwong Pastry").featureKey("KWONG_PASTRY").featureValueType(FeatureValueType.STRING)
+        .environmentName("production").portfolioName("omu&co").appName("chago").whoUpdated("Orm Kornaphat")
+        .whenUpdated(OffsetDateTime.of(2026, 12, 24, 1, 2, 3, 0, ZoneOffset.UTC))
+        .operation(FeatureMessagingOperation.UPDATE)
+        .version(new FeatureVersion().curr(4).prev(3))
+      if (action != null) {
+        update.source(new MessagingChangeSource().type(MessagingChangeSourceType.SCHEDULED_ROLLOUT).id(UUID.randomUUID())
+          .name("isaan ramp").action(action).step(step).of(6))
+      }
+      def formatter = new FeatureMessageFormatterImpl()
+    when:
+      def lines = formatter.formatMessage(formatter.enhanceMessagingUpdateForHandlebars(update),
+        SlackWebClient.DEFAULT_MESSAGE_FORMAT).trim().readLines()
+    then:
+      lines[0] == "Feature *Kwong Pastry* (`KWONG_PASTRY`) in *production* was changed by *Orm Kornaphat* at 2026-12-24T01:02:03Z"
+      lines[1] == expected
+    where:
+      action                                | step || expected
+      null                                  | 0    || ""
+      MessagingChangeSourceAction.STEP      | 3    || "By scheduled rollout *isaan ramp*, step 3 of 6"
+      MessagingChangeSourceAction.STEP_BACK | 2    || "Scheduled rollout *isaan ramp* was stepped back to step 2 of 6"
+      MessagingChangeSourceAction.STEP_BACK | 0    || "Scheduled rollout *isaan ramp* was stepped back to before its first step"
   }
 }

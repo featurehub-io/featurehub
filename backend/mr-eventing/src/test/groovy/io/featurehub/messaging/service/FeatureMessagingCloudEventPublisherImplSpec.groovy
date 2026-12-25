@@ -7,16 +7,22 @@ import io.featurehub.db.api.SingleFeatureValueUpdate
 import io.featurehub.db.api.SingleNullableFeatureValueUpdate
 import io.featurehub.db.api.TrackingEventApi
 import io.featurehub.db.messaging.FeatureMessagingParameter
+import io.featurehub.db.messaging.FeatureValueChangeSource
 import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.DbPerson
 import io.featurehub.events.CloudEventDynamicPublisherRegistry
 import io.featurehub.events.CloudEventPublisherRegistry
 import io.featurehub.events.DynamicCloudEventDestination
 import io.featurehub.messaging.model.FeatureMessagingUpdate
+import io.featurehub.messaging.model.MessagingChangeSource
+import io.featurehub.messaging.model.MessagingChangeSourceAction
+import io.featurehub.messaging.model.MessagingChangeSourceType
 import io.featurehub.messaging.model.MessagingFeatureValueUpdate
+import io.featurehub.mr.model.FeatureValueType
 import io.featurehub.utils.ExecutorSupplier
 import spock.lang.Specification
 
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.util.concurrent.ExecutorService
@@ -61,7 +67,7 @@ class FeatureMessagingCloudEventPublisherImplSpec extends Specification {
         .previous(oldFeatureValue))
   }
 
-  FeatureMessagingParameter fmParam() {
+  FeatureMessagingParameter fmParam(FeatureValueChangeSource source = null) {
     def oldFeatureValue = "old"
     def defaultValueUpdate = new SingleNullableFeatureValueUpdate<String>(
       true, dbFeatureValue.defaultValue, oldFeatureValue)
@@ -71,7 +77,33 @@ class FeatureMessagingCloudEventPublisherImplSpec extends Specification {
     def appStrategiesUpdate = new MultiFeatureValueUpdate(false, [], [], [])
     def portfolioStrategiesUpdate = new MultiFeatureValueUpdate(false, [], [], [])
     return new FeatureMessagingParameter(dbFeatureValue, lockUpdate, defaultValueUpdate, retiredUpdate, strategiesUpdate, appStrategiesUpdate, portfolioStrategiesUpdate, version,
-      new MultiFeatureValueUpdate(false, [], [], []), FeatureMessagingOperation.UPDATE)
+      new MultiFeatureValueUpdate(false, [], [], []), FeatureMessagingOperation.UPDATE,
+      new SingleNullableFeatureValueUpdate<String>(), new SingleNullableFeatureValueUpdate<FeatureValueType>(), source)
+  }
+
+  def "the message says which scheduled rollout made the change, and which of its points it was"() {
+    given:
+      dbFeatureValue.whoUpdated = new DbPerson.Builder().name("Lingling Kwong").build()
+      dbFeatureValue.whenUpdated = LocalDateTime.parse("2026-01-01T00:00:00")
+      def id = UUID.randomUUID()
+    when:
+      def source = cePublisher.toFeatureMessagingUpdate(fmParam(new FeatureValueChangeSource(id, "isaan ramp", stepBack, at, step, 6))).source
+    then:
+      source == new MessagingChangeSource().type(MessagingChangeSourceType.SCHEDULED_ROLLOUT).id(id).name("isaan ramp")
+        .action(action).point(at?.atOffset(ZoneOffset.UTC)).step(step).of(6)
+    where:
+      stepBack | at                                     | step || action
+      false    | Instant.parse("2026-01-01T00:00:00Z") | 3    || MessagingChangeSourceAction.STEP
+      true     | Instant.parse("2026-01-01T00:00:00Z") | 2    || MessagingChangeSourceAction.STEP_BACK
+      true     | null                                   | 0    || MessagingChangeSourceAction.STEP_BACK
+  }
+
+  def "a change a person makes has no source"() {
+    given:
+      dbFeatureValue.whoUpdated = new DbPerson.Builder().name("Lingling Kwong").build()
+      dbFeatureValue.whenUpdated = LocalDateTime.parse("2026-01-01T00:00:00")
+    expect:
+      cePublisher.toFeatureMessagingUpdate(fmParam()).source == null
   }
 
   def "should publish FeatureMessagingUpdate cloud event"() {

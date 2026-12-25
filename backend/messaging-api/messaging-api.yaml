@@ -165,12 +165,62 @@ components:
           #description: "Strategies reorder changes"
           allOf:
             - $ref: '#/components/schemas/MessagingStrategiesReorder'
+        source:
+          nullable: true
+          description: "What made the change, when it wasn't a person changing the value directly"
+          allOf:
+            - $ref: '#/components/schemas/MessagingChangeSource'
         additionalInfo:
           description: "Any additional info, webhook headers etc"
           nullable: true
           type: string
           additionalProperties:
             type: string
+    MessagingChangeSource:
+      x-package: io.featurehub.messaging.model
+      type: object
+      description: "The scheduled rollout that made a change"
+      required:
+        - type
+        - id
+        - name
+        - action
+        - step
+        - of
+      properties:
+        type:
+          $ref: '#/components/schemas/MessagingChangeSourceType'
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        action:
+          $ref: '#/components/schemas/MessagingChangeSourceAction'
+        point:
+          type: string
+          format: date-time
+          nullable: true
+          description: "The point it was applying, or was stepped back to. Null if it was stepped back to before the first"
+        step:
+          type: integer
+          format: int32
+          description: "Which point that is, counting from 1. 0 is before the first"
+        of:
+          type: integer
+          format: int32
+          description: "How many points it has"
+    MessagingChangeSourceType:
+      x-package: io.featurehub.messaging.model
+      type: string
+      enum:
+        - scheduledRollout
+    MessagingChangeSourceAction:
+      x-package: io.featurehub.messaging.model
+      type: string
+      enum:
+        - step
+        - step-back
     FeatureVersion:
       type: object
       description: "Describes the previous and current versions"
