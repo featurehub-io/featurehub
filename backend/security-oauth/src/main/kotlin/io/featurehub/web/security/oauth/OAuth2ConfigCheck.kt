@@ -7,7 +7,6 @@ import io.featurehub.web.security.oauth.providers.GithubProvider
 import io.featurehub.web.security.oauth.providers.GoogleProvider
 import io.featurehub.web.security.oauth.providers.KeycloakProvider
 import org.slf4j.LoggerFactory
-import java.net.URI
 
 /**
  * Checks the OAuth2 settings when the server starts, so a missing or malformed one stops it with a message that names
@@ -51,7 +50,7 @@ object OAuth2ConfigCheck {
     }
 
     listOf(REDIRECT_URL, SUCCESS_URL, FAILURE_URL).forEach { key ->
-      urlProblem(key, value(key))?.let { problems.add(it) }
+      SettingUrl.problem(key, value(key))?.let { problems.add(it) }
     }
 
     providers.filter { it.name in providerNames }.forEach { p ->
@@ -60,7 +59,7 @@ object OAuth2ConfigCheck {
         if (value(key) == null) {
           problems.add("$key must be set, as oauth2.providers lists ${p.name}")
         } else if (setting in p.urls) {
-          urlProblem(key, value(key))?.let { problems.add(it) }
+          SettingUrl.problem(key, value(key))?.let { problems.add(it) }
         }
       }
     }
@@ -85,26 +84,10 @@ object OAuth2ConfigCheck {
     if (!redirect.endsWith("/oauth/auth")) {
       log.warn("OAuth2: {} is {}, which doesn't end in /oauth/auth. That's only right if a proxy serves " +
         "FeatureHub's /oauth/auth there (and its /oauth/login/ next to it), and it must be the callback URL " +
-        "registered with every provider.", REDIRECT_URL, redirect)
+        "registered with every provider.", REDIRECT_URL, SettingUrl.forLog(redirect))
     }
 
     log.info("OAuth2: signing in with {}; providers send the browser back to {}", providerNames.joinToString(", "),
-      redirect)
-  }
-
-  private fun urlProblem(key: String, value: String?): String? {
-    if (value == null) return "$key must be set"
-
-    val uri = try {
-      URI.create(value)
-    } catch (e: IllegalArgumentException) {
-      return "$key is `$value`, which isn't a URL: ${e.message}"
-    }
-
-    if ((uri.scheme != "http" && uri.scheme != "https") || uri.host.isNullOrEmpty()) {
-      return "$key is `$value`, which must be a full http:// or https:// URL, with a host"
-    }
-
-    return null
+      SettingUrl.forLog(redirect))
   }
 }
