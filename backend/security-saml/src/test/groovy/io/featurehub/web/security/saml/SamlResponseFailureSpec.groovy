@@ -32,6 +32,18 @@ class SamlResponseFailureSpec extends Specification {
     }
 
     String text() { events.collect { it.message.formattedMessage }.join("\n") }
+
+    /**
+     * true once something logged contains [expected]. The test log configuration makes io.featurehub an AsyncLogger,
+     * so events arrive on another thread, and on a loaded machine after the response is returned.
+     */
+    boolean logged(String expected) {
+      def deadline = System.currentTimeMillis() + 5000
+      while (!text().contains(expected) && System.currentTimeMillis() < deadline) {
+        Thread.sleep(10)
+      }
+      return text().contains(expected)
+    }
   }
 
   static final String failureUrl = "https://ormkorn.example.com/oauth2-failure"
@@ -100,8 +112,8 @@ class SamlResponseFailureSpec extends Specification {
     then:
       0 * listener.successfulCompletion(*_)
       location(r) == failureUrl + "?reason=" + reason + "&detail=saml-" + code
-      capture.text().contains("SAML isaan: the response was refused (the library says no)")
-      capture.text().contains(hint)
+      capture.logged("SAML isaan: the response was refused (the library says no)")
+      capture.logged(hint)
     where:
       code                                       | reason             | hint
       ValidationError.STATUS_CODE_IS_NOT_SUCCESS | "provider-refused" | "isn't assigned to the FeatureHub application"
@@ -126,7 +138,7 @@ class SamlResponseFailureSpec extends Specification {
     then:
       0 * listener.successfulCompletion(*_)
       location(r) == failureUrl + "?reason=no-identity"
-      capture.text().contains("emailAddress format")
+      capture.logged("emailAddress format")
   }
 
   def "a response without a name logs the attribute names it has, not their values"() {
@@ -137,7 +149,7 @@ class SamlResponseFailureSpec extends Specification {
       def r = resource.receiveSamlPayload("char-siu", "isaan", null)
     then:
       location(r) == failureUrl + "?reason=no-identity"
-      capture.text().contains("[department, urn:oid:2.5.4.42]")
+      capture.logged("[department, urn:oid:2.5.4.42]")
       !capture.text().contains("Kwong Pastry")
   }
 
@@ -154,7 +166,7 @@ class SamlResponseFailureSpec extends Specification {
       def r = resource.receiveSamlPayload("char-siu", "Isaan", null)
     then:
       location(r) == failureUrl + "?reason=configuration"
-      capture.text().contains("<sp.base-url>/saml/<provider>/sso")
+      capture.logged("<sp.base-url>/saml/<provider>/sso")
   }
 
   def "a sign-in request that can't be made is a configuration problem rather than an error page"() {
@@ -162,6 +174,6 @@ class SamlResponseFailureSpec extends Specification {
       decoder.createRequest(provider) >> { throw new RuntimeException("no SSO url") }
     expect:
       location(resource.authRedirect("isaan", null, null)) == failureUrl + "?reason=configuration"
-      capture.text().contains("single sign-on URL")
+      capture.logged("single sign-on URL")
   }
 }
