@@ -47,7 +47,7 @@ class SamlPagesSpec extends Specification {
       csp(page).contains("style-src '${hash(between(html, 'style'))}'")
       page.headers.getFirst("X-Frame-Options") == "DENY"
       page.headers.getFirst("Cache-Control") == "no-store"
-      page.headers.getFirst("Referrer-Policy") == "no-referrer"
+      page.headers.getFirst("Referrer-Policy") == "same-origin"
   }
 
   def "the page that posts the response again runs only its own script"() {
@@ -60,5 +60,7 @@ class SamlPagesSpec extends Specification {
       csp(page).contains("frame-ancestors 'none'")
       html.contains("<noscript>")
       page.headers.getFirst("Cache-Control") == "no-store"
+    and: "the browser says where its post comes from: with no-referrer it would send Origin: null"
+      page.headers.getFirst("Referrer-Policy") == "same-origin"
   }
 }
