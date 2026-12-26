@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_actions.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_draft.dart';
@@ -360,7 +361,7 @@ class _RolloutViewerState extends State<RolloutViewer> {
   Widget _attention(AppLocalizations l10n, ThemeData theme) {
     final since = _changedSince(l10n);
     if (_rollout.problems.isEmpty && since.isEmpty) return const SizedBox();
-    const amber = Color(0xFFB45309);
+    final amber = FHColors.of(context).warning;
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(top: 16.0),
