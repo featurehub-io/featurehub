@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -184,6 +185,9 @@ class _Bloc implements ScheduledRolloutsBloc {
   bool? enabled;
   Object? refuse;
   RolloutEdit? moved;
+
+  /// The next preview waits for this.
+  Completer<void>? slow;
   final looked = <int?>[];
 
   @override
@@ -203,6 +207,9 @@ class _Bloc implements ScheduledRolloutsBloc {
     ScheduledRolloutPreviewRequest request,
   ) async {
     asked.add(request);
+    final wait = slow;
+    slow = null;
+    if (wait != null) await wait.future;
     if (refuse != null) throw refuse!;
     return ScheduledRolloutPreview(
       featureValues: [
@@ -573,6 +580,27 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Point 1 of 3'), findsOneWidget);
       expect(find.text('Go to now'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('does not go back when an older preview is answered last', (
+      tester,
+    ) async {
+      final first = Completer<void>();
+      final bloc = _Bloc()..slow = first;
+      await tester.pumpWidget(
+        _app(RolloutViewer(bloc: bloc, edit: _viewing(1))),
+      );
+      bloc.moved = _viewing(2);
+      await tester.pump(RolloutViewer.idle);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Point 2 of 3'), findsOneWidget);
+
+      first.complete();
+      await tester.pumpAndSettle();
+      expect(bloc.asked, hasLength(2));
+      expect(find.textContaining('Point 2 of 3'), findsOneWidget);
+      expect(inPlayer('isaan'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 

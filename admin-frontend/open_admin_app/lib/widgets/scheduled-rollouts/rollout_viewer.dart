@@ -49,6 +49,7 @@ class _RolloutViewerState extends State<RolloutViewer> {
   Timer? _looking;
   String? _previewError;
   bool _stale = false;
+  int _previews = 0;
 
   ScheduledRollout get _rollout => _edit.draft.existing!;
 
@@ -96,20 +97,22 @@ class _RolloutViewerState extends State<RolloutViewer> {
   }
 
   /// Shows [edit] once what is still to come is known, so that the points don't go and come back.
+  /// An answer that comes after a newer one was asked for is dropped.
   Future<void> _preview(RolloutEdit edit) async {
+    final asked = ++_previews;
     final request = edit.draft.previewRequest;
     ScheduledRolloutPreview? preview;
     String? error;
     try {
       if (request != null) preview = await widget.bloc.preview(request);
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || asked != _previews) return;
       final reasons = refusalReasons(e);
       error = reasons.isEmpty
           ? AppLocalizations.of(context)!.rolloutPreviewFailed
           : reasons.map((r) => r.message).join(' ');
     }
-    if (!mounted) return;
+    if (!mounted || asked != _previews) return;
     setState(() {
       _edit = edit;
       _frames = _framesOf(edit.draft, preview);
