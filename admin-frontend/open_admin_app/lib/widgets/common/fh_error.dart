@@ -20,7 +20,7 @@ class FHErrorWidget extends StatelessWidget {
       GestureDetector(
         onTap: () => mrBloc.addError(null),
         child: Container(
-          color: Colors.black54,
+          color: Theme.of(context).colorScheme.scrim.withValues(alpha: 0.54),
         ),
       ),
       FHAlertDialog(

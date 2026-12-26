@@ -140,7 +140,7 @@ export class MrApi {
    */
   async seedApplicationWithServiceAccount(label: string = specLabel()): Promise<Seeded> {
     const suffix = uniqueSuffix();
-    const portfolio = await this.post('/portfolio', { name: `${label} ${suffix}`, description: (testDescription() || label).slice(0, 400) });
+    const portfolio = await this.post('/portfolio', { name: `${label} ${suffix}`, description: (testDescription() || label).slice(0, 255) });
     const application = await this.post(`/portfolio/${portfolio.id}/application`,
       { name: `Always Wonder ${suffix}`, description: 'always wonder' });
     const environments: any[] = await this.get(`/application/${application.id}/environment`);

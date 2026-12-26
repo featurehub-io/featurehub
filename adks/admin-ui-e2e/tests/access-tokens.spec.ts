@@ -68,9 +68,9 @@ test('the access tokens page can be reached with the keyboard alone', async ({ p
   await expect(page.getByTestId('access-token-new')).toBeVisible();
 });
 
-/** The least contrast for text, and for a button or an icon: the Admin UI's blue with white on it is 4.2 in light and dark. */
+/** The least contrast for text, buttons' labels included: WCAG AA's 4.5:1, which the Admin UI's blue now meets. */
 const forText = 4.5;
-const forButtons = 3;
+const forButtons = forText;
 
 /** Checks each of [texts] can be read, by its contrast with what is behind it. */
 async function expectReadable(page: Page, texts: Record<string, Locator>, least = forText) {

@@ -61,7 +61,7 @@ public class DbScheduledRolloutStepBack extends Model {
   @Column(name = "status_before", nullable = false, length = 30)
   private ScheduledRolloutStatus statusBefore;
 
-  /** JSON: the feature values put back whatever has changed since */
+  /** JSON: the target and field of each part put back whatever has changed since */
   @Lob
   @Column(name = "overwrite_conflicts")
   private String overwriteConflicts;

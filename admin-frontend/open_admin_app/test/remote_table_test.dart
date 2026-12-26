@@ -9,6 +9,7 @@ import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/api/identity_providers.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/theme/theme_data.dart';
 import 'package:open_admin_app/widgets/application-strategies/application_strategy_bloc.dart';
 import 'package:open_admin_app/widgets/application-strategies/application_strategy_list.dart';
 import 'package:open_admin_app/widgets/user/list/list_users_bloc.dart';
@@ -118,6 +119,8 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
       debugShowCheckedModeBanner: false,
+      theme: myTheme,
+      darkTheme: darkTheme,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(body: SingleChildScrollView(child: page)),
@@ -210,6 +213,24 @@ void main() {
     await tapAnd(tester, find.text('Name'));
     expect(find.text('0–0 of 0'), findsOneWidget);
     expect(enabled(tester, Icons.chevron_left), isFalse);
+  });
+
+  testWidgets('a switch to dark recolours the rows, and stays on the page',
+      (tester) async {
+    final users = _Users(25);
+    await showUsers(tester, users);
+    await tapAnd(tester, find.byIcon(Icons.chevron_right));
+    Color? info() => tester.widget<Icon>(find.byIcon(Icons.info).first).color;
+    final light = info();
+    final asked = users.asked.length;
+
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    await tester.pumpAndSettle();
+
+    expect(info(), isNot(light));
+    expect(shown(tester), people(11, 20));
+    expect(users.asked.length, asked);
   });
 
   testWidgets('sorting asks the server for the order', (tester) async {

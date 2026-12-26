@@ -131,9 +131,9 @@ class EditAttributeStrategyWidgetState
                       shape: const CircleBorder(),
                       child: IconButton(
                           tooltip: AppLocalizations.of(context)!.deleteRule,
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.delete_forever_sharp,
-                            color: Colors.red,
+                            color: Theme.of(context).colorScheme.error,
                             size: 20.0,
                           ),
                           onPressed: () =>

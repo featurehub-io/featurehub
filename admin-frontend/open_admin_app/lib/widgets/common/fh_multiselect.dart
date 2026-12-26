@@ -185,7 +185,7 @@ class FHMultiSelectState<T> extends State<FHMultiSelect<T>> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             height: 40,
             decoration: BoxDecoration(
-              border: Border.all(color: Theme.of(context).dividerColor),
+              border: Border.all(color: Theme.of(context).colorScheme.outline),
               borderRadius: BorderRadius.circular(4),
             ),
             child: Row(

@@ -476,19 +476,19 @@ class _ServiceAccountCopyWidget extends StatelessWidget {
             if (saPermission.sdkUrlClientEval == null)
               Tooltip(
                 message: AppLocalizations.of(context)!.apiKeyUnavailable,
-                child: const Icon(
+                child: Icon(
                   Icons.error_outline,
                   size: 24.0,
-                  color: Colors.red,
+                  color: Theme.of(context).colorScheme.error,
                 ),
               ),
             if (saPermission.sdkUrlServerEval == null)
               Tooltip(
                 message: AppLocalizations.of(context)!.apiKeyUnavailable,
-                child: const Icon(
+                child: Icon(
                   Icons.error_outline,
                   size: 24.0,
-                  color: Colors.red,
+                  color: Theme.of(context).colorScheme.error,
                 ),
               )
           ]),

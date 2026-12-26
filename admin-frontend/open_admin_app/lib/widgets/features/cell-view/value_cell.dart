@@ -13,6 +13,7 @@ import 'package:open_admin_app/widgets/features/feature_dashboard_constants.dart
 import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
 import 'package:side_sheet/side_sheet.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 
 class ValueCellHolder extends StatelessWidget {
   final FeatureValue? fv;
@@ -62,7 +63,7 @@ class _ValueContainer extends StatelessWidget {
             ? null
             : () {
                 SideSheet.right(
-                    sheetColor: Theme.of(context).canvasColor,
+                    sheetColor: Theme.of(context).colorScheme.surface,
                     body: BlocProvider<EditingFeatureValueBloc>.builder(
                         creator: (c, b) =>
                             bloc.perFeatureStateTrackingBloc(feature, fv!, efv),
@@ -219,11 +220,10 @@ class LockedIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    var lightTheme = Theme.of(context).brightness == Brightness.light;
     return Tooltip(
         message: "Locked",
         child: Icon(Icons.lock_outline,
-            size: 14.0, color: lightTheme ? Colors.black54 : Colors.white70));
+            size: 14.0, color: Theme.of(context).colorScheme.onSurfaceVariant));
   }
 }
 
@@ -232,7 +232,6 @@ class RetiredIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    var lightTheme = Theme.of(context).brightness == Brightness.light;
     return Container(
       padding: const EdgeInsets.only(right: 8.0),
       child: Tooltip(
@@ -240,7 +239,7 @@ class RetiredIndicator extends StatelessWidget {
         child: Icon(
           Icons.do_not_disturb,
           size: 14.0,
-          color: lightTheme ? Colors.black54 : Colors.white70,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       ),
     );
@@ -273,16 +272,16 @@ class _ValueCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     var displayValue = _findDisplayValue();
-    var lightTheme = Theme.of(context).brightness == Brightness.light;
+    final colors = FHColors.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: strategyCardPadding),
       child: Container(
         height: strategyCardHeight,
         decoration: BoxDecoration(
-          color: lightTheme ? Colors.white70 : Colors.black12,
+          color: Theme.of(context).colorScheme.surfaceContainerLowest,
           borderRadius: const BorderRadius.all(Radius.circular(4.0)),
           border: Border.all(
-            color: Colors.black12,
+            color: Theme.of(context).colorScheme.outlineVariant,
             width: 0.5,
           ),
         ),
@@ -295,14 +294,14 @@ class _ValueCard extends StatelessWidget {
               child: Container(
                 decoration: BoxDecoration(
                   color: rolloutStrategy != null
-                      ? strategyTextColor.withAlpha(38)
+                      ? colors.rolloutStrategy.withAlpha(38)
                       : groupStrategy != null
-                          ? groupStrategyTextColor.withAlpha(38)
+                          ? colors.groupStrategy.withAlpha(38)
                           : applicationStrategy != null
-                              ? applicationStrategyTextColor.withAlpha(38)
+                              ? colors.applicationStrategy.withAlpha(38)
                               : portfolioStrategy != null
-                                  ? portfolioStrategyTextColor.withAlpha(38)
-                                  : defaultTextColor.withAlpha(38),
+                                  ? colors.portfolioStrategy.withAlpha(38)
+                                  : colors.defaultValue.withAlpha(38),
                   borderRadius: const BorderRadius.only(
                       topLeft: Radius.circular(4.0),
                       bottomLeft: Radius.circular(4.0)),
@@ -311,7 +310,7 @@ class _ValueCard extends StatelessWidget {
                     ? StrategyTooltip(
                         name: rolloutStrategy!.name,
                         kind: StrategyTooltipKind.custom,
-                        accent: strategyTextColor,
+                        accent: colors.rolloutStrategy,
                         details: StrategyTooltipDetails(
                             percentage: rolloutStrategy!.percentage,
                             attributes: rolloutStrategy!.attributes),
@@ -325,7 +324,7 @@ class _ValueCard extends StatelessWidget {
                                 .textTheme
                                 .labelLarge!
                                 .copyWith(
-                                    color: strategyTextColor,
+                                    color: colors.rolloutStrategy,
                                     // fontWeight: FontWeight.bold,
                                     letterSpacing: 0.9),
                           ),
@@ -335,7 +334,7 @@ class _ValueCard extends StatelessWidget {
                         ? StrategyTooltip(
                             name: groupStrategy!.name,
                             kind: StrategyTooltipKind.group,
-                            accent: groupStrategyTextColor,
+                            accent: colors.groupStrategy,
                             details: sharedStrategyDetails,
                             loading: sharedStrategyDetailsLoading,
                             child: Padding(
@@ -348,7 +347,7 @@ class _ValueCard extends StatelessWidget {
                                     .textTheme
                                     .labelLarge!
                                     .copyWith(
-                                        color: groupStrategyTextColor,
+                                        color: colors.groupStrategy,
                                         // fontWeight: FontWeight.bold,
                                         letterSpacing: 0.9),
                               ),
@@ -358,7 +357,7 @@ class _ValueCard extends StatelessWidget {
                             ? StrategyTooltip(
                                 name: applicationStrategy!.name ?? '',
                                 kind: StrategyTooltipKind.application,
-                                accent: applicationStrategyTextColor,
+                                accent: colors.applicationStrategy,
                                 details: sharedStrategyDetails,
                                 child: Padding(
                                   padding: const EdgeInsets.all(4.0),
@@ -370,7 +369,7 @@ class _ValueCard extends StatelessWidget {
                                         .textTheme
                                         .labelLarge!
                                         .copyWith(
-                                            color: applicationStrategyTextColor,
+                                            color: colors.applicationStrategy,
                                             // fontWeight: FontWeight.bold,
                                             letterSpacing: 0.9),
                                   ),
@@ -380,7 +379,7 @@ class _ValueCard extends StatelessWidget {
                                 ? StrategyTooltip(
                                     name: portfolioStrategy!.name ?? '',
                                     kind: StrategyTooltipKind.portfolio,
-                                    accent: portfolioStrategyTextColor,
+                                    accent: colors.portfolioStrategy,
                                     details: sharedStrategyDetails,
                                     child: Padding(
                                       padding: const EdgeInsets.all(4.0),
@@ -393,7 +392,7 @@ class _ValueCard extends StatelessWidget {
                                             .labelLarge!
                                             .copyWith(
                                                 color:
-                                                    portfolioStrategyTextColor,
+                                                    colors.portfolioStrategy,
                                                 // fontWeight: FontWeight.bold,
                                                 letterSpacing: 0.9),
                                       ),
@@ -405,7 +404,7 @@ class _ValueCard extends StatelessWidget {
                                         style: Theme.of(context)
                                             .textTheme
                                             .labelLarge!
-                                            .copyWith(color: defaultTextColor)),
+                                            .copyWith(color: colors.defaultValue)),
                                   ),
               ),
             ),
@@ -426,7 +425,7 @@ class _ValueCard extends StatelessWidget {
                             : Theme.of(context)
                                 .textTheme
                                 .bodyMedium
-                                ?.copyWith(color: const Color(0xff11C8B5))),
+                                ?.copyWith(color: colors.featureOn)),
                   ),
           ],
         ),
