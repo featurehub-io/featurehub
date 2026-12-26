@@ -63,7 +63,7 @@ class _ValueContainer extends StatelessWidget {
             ? null
             : () {
                 SideSheet.right(
-                    sheetColor: Theme.of(context).canvasColor,
+                    sheetColor: Theme.of(context).colorScheme.surface,
                     body: BlocProvider<EditingFeatureValueBloc>.builder(
                         creator: (c, b) =>
                             bloc.perFeatureStateTrackingBloc(feature, fv!, efv),

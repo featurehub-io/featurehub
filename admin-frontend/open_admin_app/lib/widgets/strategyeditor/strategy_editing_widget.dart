@@ -208,8 +208,9 @@ class _StrategyEditingWidgetState extends State<StrategyEditingWidget> {
                                         color: Theme.of(context).colorScheme.error,
                                         size: 20.0,
                                       ),
-                                      hoverColor:
-                                          Theme.of(context).primaryColorLight,
+                                      hoverColor: Theme.of(context)
+                                          .colorScheme
+                                          .tertiaryContainer,
                                       splashRadius: 20,
                                       onPressed: () {
                                         setState(() {

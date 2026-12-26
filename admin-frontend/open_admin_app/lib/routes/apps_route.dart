@@ -251,7 +251,7 @@ class _ApplicationCard extends StatelessWidget {
                                     .copyWith(
                                         color: Theme.of(context).brightness ==
                                                 Brightness.light
-                                            ? Theme.of(context).primaryColor
+                                            ? Theme.of(context).colorScheme.primary
                                             : null)),
                             const SizedBox(height: 4.0),
                             Text(application.description ?? '',
@@ -364,7 +364,7 @@ class _NumberContainer extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 4.0, horizontal: 16.0),
         decoration: BoxDecoration(
           borderRadius: const BorderRadius.all(Radius.circular(12.0)),
-          color: Theme.of(context).cardColor,
+          color: Theme.of(context).colorScheme.surface,
         ),
         child: child);
   }
