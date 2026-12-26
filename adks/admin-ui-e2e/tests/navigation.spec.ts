@@ -1,0 +1,192 @@
+import { expect, Page, test } from '@playwright/test';
+import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
+import { escapeRegExp, idle, selectPortfolio, signIn, typeInto } from './support/admin';
+
+/**
+ * The top bar: the portfolio and application buttons and their lists, the search (which only finds what the person
+ * could already open, in the UI and in the API), and the help menu's documentation and GitHub links.
+ */
+
+let mr: MrApi;
+let bakery: Seeded;
+let studio: Seeded;
+let orm: Person;
+let suffix: string;
+/** the feature group called Tofu Tuesday in each portfolio */
+const tofuTuesday: Record<string, string> = {};
+
+test.beforeAll(async ({ baseURL }) => {
+  mr = await MrApi.connect(baseURL!);
+  suffix = uniqueSuffix();
+  bakery = await mr.seedApplicationWithServiceAccount();
+  studio = await mr.seedApplicationWithServiceAccount();
+  await mr.createFeature(bakery.application.id, `keep_silent_${suffix}`);
+  await mr.createFeature(studio.application.id, `always_silent_${suffix}`);
+
+  // orm can read the bakery's application, and has nothing in the studio
+  const readers = await mr.createGroup(bakery.portfolio.id, `Readers ${suffix}`);
+  await mr.setGroupRoles(bakery.portfolio.id, readers.id, { environments: { [bakery.environment.id]: ['READ'] } });
+  orm = await mr.createPerson(`Orm reader ${suffix}`, [readers.id]);
+
+  // one of the other kinds in each portfolio, with the same name, so only what the person may see tells them apart
+  for (const where of [bakery, studio]) {
+    const group = await mr.send('POST', `/application/${where.application.id}/feature-groups`,
+      { name: `Tofu Tuesday ${suffix}`, description: 'tofu tuesday', environmentId: where.environment.id, features: [] });
+    expect(group.ok(), await group.text()).toBeTruthy();
+    tofuTuesday[where.portfolio.id] = (await group.json()).id;
+    await mr.createApplicationStrategy(where.application.id, `Isaan only ${suffix}`, 'thailand');
+    await mr.createPortfolioStrategy(where.portfolio.id, `Khon Kaen ${suffix}`, 'city', ['khon kaen']);
+  }
+});
+
+test.afterAll(async () => {
+  await mr?.dispose();
+});
+
+async function search(page: Page, text: string) {
+  await page.getByTestId('global-search-open').click();
+  await typeInto(page, page.getByTestId('global-search-field'), text);
+}
+
+test('the search finds only the features the person can read, and opens one in its portfolio and application',
+  async ({ page, baseURL }) => {
+    await signIn(page, orm);
+    await idle(page);
+    await search(page, `silent_${suffix}`);
+    await page.getByTestId('global-search-scope-everywhere').click();
+
+    await expect(page.getByTestId(`search-feature-keep_silent_${suffix}`)).toBeVisible();
+    await expect(page.getByTestId(`search-feature-always_silent_${suffix}`)).toHaveCount(0);
+    // someone who may not search for people gets no people heading at all
+    await expect(page.getByText('PEOPLE', { exact: true })).toHaveCount(0);
+
+    // and the API gives them no more than the UI shows
+    const asOrm = await MrApi.connectAs(baseURL!, orm);
+    const response = await asOrm.send('GET', `/search?q=silent_${suffix}`);
+    expect(response.ok()).toBeTruthy();
+    const found = await response.json();
+    expect(found.features.map((f: any) => f.key)).toEqual([`keep_silent_${suffix}`]);
+    expect(found.applications).toEqual([]);
+    expect(found.peopleSearched).toBe(false);
+    expect(found.people).toEqual([]);
+    const theirs = await asOrm.send('GET', `/search?q=${encodeURIComponent(studio.application.name)}`);
+    expect((await theirs.json()).applications).toEqual([]);
+    await asOrm.dispose();
+
+    await page.getByTestId(`search-feature-keep_silent_${suffix}`).click();
+    await idle(page);
+    await expect(page.getByTestId('portfolio-selector'))
+      .toHaveAccessibleName(new RegExp(escapeRegExp(bakery.portfolio.name)));
+    await expect(page.getByTestId('current-application-selector'))
+      .toHaveAccessibleName(new RegExp(escapeRegExp(bakery.application.name)));
+  });
+
+test('feature groups, strategies and service accounts are found only where the person may see them', async ({ page, baseURL }) => {
+  await signIn(page, orm);
+  await selectPortfolio(page, bakery.portfolio.name);
+  await idle(page);
+  await search(page, `Tofu Tuesday ${suffix}`);
+  await page.getByTestId('global-search-scope-everywhere').click();
+  // the bakery's group is in the environment orm reads; the studio's, with the same name, is not found
+  await expect(page.getByTestId(`search-feature-group-${tofuTuesday[bakery.portfolio.id]}`)).toBeVisible();
+  await expect(page.getByTestId(`search-feature-group-${tofuTuesday[studio.portfolio.id]}`)).toHaveCount(0);
+
+  // and the API, asked as orm, agrees for every kind
+  const asOrm = await MrApi.connectAs(baseURL!, orm);
+  try {
+    const found = await (await asOrm.send('GET', `/search?q=${encodeURIComponent(suffix)}&max=20`)).json();
+    expect(found.featureGroups.map((g: any) => g.applicationId)).toEqual([bakery.application.id]);
+    expect(found.applicationStrategies.map((g: any) => g.applicationId)).toEqual([bakery.application.id]);
+    expect(found.portfolioStrategies.map((g: any) => g.portfolioId)).toEqual([bakery.portfolio.id]);
+    const accounts = await (await asOrm.send('GET',
+      `/search?q=${encodeURIComponent(bakery.serviceAccount.name)}`)).json();
+    expect(accounts.serviceAccounts.map((a: any) => a.name)).toEqual([bakery.serviceAccount.name]);
+    const studioAccounts = await (await asOrm.send('GET',
+      `/search?q=${encodeURIComponent(studio.serviceAccount.name)}`)).json();
+    expect(studioAccounts.serviceAccounts).toEqual([]);
+  } finally {
+    await asOrm.dispose();
+  }
+});
+
+test('a feature group found by the search opens its settings, in its portfolio and application', async ({ page }) => {
+  await signIn(page);
+  await selectPortfolio(page, bakery.portfolio.name);
+  await idle(page);
+  await search(page, `Tofu Tuesday ${suffix}`);
+  await page.getByTestId('global-search-scope-everywhere').click();
+  const studioGroup = page.getByTestId(`search-feature-group-${tofuTuesday[studio.portfolio.id]}`);
+  await expect(studioGroup).toHaveAccessibleName(new RegExp(escapeRegExp(studio.application.name)));
+  await studioGroup.click();
+  await idle(page);
+  await expect(page).toHaveURL(/edit-feature-group-strategy-values/);
+  await expect(page.getByTestId('portfolio-selector'))
+    .toHaveAccessibleName(new RegExp(escapeRegExp(studio.portfolio.name)));
+});
+
+test('a superuser finds features in every portfolio, people and pages, and a result takes them there',
+  async ({ page }) => {
+    await signIn(page);
+    await selectPortfolio(page, bakery.portfolio.name);
+    await idle(page);
+
+    await search(page, `silent_${suffix}`);
+    // this portfolio first: only the bakery's feature
+    await expect(page.getByTestId(`search-feature-keep_silent_${suffix}`)).toBeVisible();
+    await expect(page.getByTestId(`search-feature-always_silent_${suffix}`)).toHaveCount(0);
+    await page.getByTestId('global-search-scope-everywhere').click();
+    await expect(page.getByTestId(`search-feature-always_silent_${suffix}`)).toBeVisible();
+
+    await typeInto(page, page.getByTestId('global-search-field'), orm.name);
+    await expect(page.getByTestId(`search-person-${orm.email}`)).toBeVisible();
+
+    await typeInto(page, page.getByTestId('global-search-field'), 'Environment labels');
+    await expect(page.getByTestId('search-page-/environment-labels')).toBeVisible();
+
+    // Enter opens the first result: here the studio's feature, in the studio's portfolio
+    await typeInto(page, page.getByTestId('global-search-field'), `always_silent_${suffix}`);
+    await expect(page.getByTestId(`search-feature-always_silent_${suffix}`)).toBeVisible();
+    await page.keyboard.press('Enter');
+    await idle(page);
+    await expect(page.getByTestId('portfolio-selector'))
+      .toHaveAccessibleName(new RegExp(escapeRegExp(studio.portfolio.name)));
+    await expect(page.getByTestId('current-application-selector'))
+      .toHaveAccessibleName(new RegExp(escapeRegExp(studio.application.name)));
+  });
+
+test('a portfolio name too long for its button is shown whole in its tooltip and list', async ({ page }) => {
+  const long = `Kwong Pastry and Omu and Co, the Khon Kaen and Isaan bakery collaboration ${suffix}`;
+  const portfolio = await mr.send('POST', '/portfolio', { name: long, description: 'char siu and tofu' });
+  expect(portfolio.ok()).toBeTruthy();
+
+  await signIn(page);
+  await selectPortfolio(page, long);
+  await expect(page.getByTestId('portfolio-selector')).toHaveAccessibleName(new RegExp(escapeRegExp(long)));
+
+  await page.getByTestId('portfolio-selector').click();
+  await expect(page.getByRole('button', { name: long, exact: true })).toBeVisible();
+  await expect(page.getByText('char siu and tofu')).toBeVisible();
+  await page.keyboard.press('Escape');
+});
+
+test('the help menu opens the documentation and GitHub in a new tab', async ({ page, context }) => {
+  // the pages themselves aren't fetched: only where the tab was sent matters
+  await context.route(/^https:\/\/(docs\.featurehub\.io|github\.com)\//,
+    route => route.fulfill({ contentType: 'text/html', body: '<p>stand-in</p>' }));
+  await signIn(page);
+
+  for (const [item, url] of [['help-link-docs', 'https://docs.featurehub.io/'],
+    ['help-link-github', 'https://github.com/featurehub-io/featurehub']]) {
+    await page.getByTestId('help-menu').click();
+    const tab = context.waitForEvent('page');
+    await page.getByTestId(item).click();
+    expect((await tab).url()).toBe(url);
+    await (await tab).close();
+  }
+});
+
+test('a search too short or too long is refused by the API', async () => {
+  expect((await mr.send('GET', '/search?q=x')).status()).toBe(400);
+  expect((await mr.send('GET', `/search?q=${'x'.repeat(101)}`)).status()).toBe(400);
+  expect((await mr.send('GET', '/search?q=ling&max=21')).status()).toBe(400);
+});

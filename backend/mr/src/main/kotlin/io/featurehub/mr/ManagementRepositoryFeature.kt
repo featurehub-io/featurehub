@@ -85,6 +85,7 @@ class ManagementRepositoryFeature : Feature {
       McpAuthorisationResource::class.java,
       McpChallengeFilter::class.java,
       NotificationServiceDelegator::class.java,
+      SearchServiceDelegator::class.java,
       ScheduledRolloutServiceDelegator::class.java,
       CorsFilter::class.java,
       CacheControlFilter::class.java,
@@ -152,6 +153,7 @@ class ManagementRepositoryFeature : Feature {
           .ranked(10)
         bind(ScheduledRolloutResource::class.java).to(ScheduledRolloutServiceDelegate::class.java).`in`(Singleton::class.java)
         bind(NotificationResource::class.java).to(NotificationServiceDelegate::class.java).`in`(Singleton::class.java)
+        bind(SearchResource::class.java).to(SearchServiceDelegate::class.java).`in`(Singleton::class.java)
         bind(ApplicationResource::class.java).to(ApplicationServiceDelegate::class.java).`in`(
           Singleton::class.java
         )

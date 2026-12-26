@@ -10,7 +10,7 @@ import 'package:open_admin_app/config/route_names.dart';
 import 'package:open_admin_app/utils/custom_scroll_behavior.dart';
 import 'package:open_admin_app/widget_creator.dart';
 import 'package:open_admin_app/widgets/common/fh_label_container.dart';
-import 'package:open_admin_app/widgets/common/fh_portfolio_selector.dart';
+import 'package:open_admin_app/version.dart';
 
 class DrawerViewWidget extends StatefulWidget {
   const DrawerViewWidget({super.key});
@@ -52,79 +52,125 @@ class _MenuContainer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 260,
-      height: MediaQuery.of(context).size.height - kToolbarHeight,
-      child: Drawer(
-        child: ScrollConfiguration(
-          behavior: CustomScrollBehavior(),
-          child: SingleChildScrollView(
-            physics: const ClampingScrollPhysics(),
-            controller: controller,
-            child: StreamBuilder<Person>(
-                stream: mrBloc.personState.personStream,
-                builder: (context, snapshot) {
-                  if (!snapshot.hasData || !mrBloc.personState.isLoggedIn) {
-                    return const SizedBox.shrink();
-                  }
-                  return StreamBuilder<String?>(
-                      stream: mrBloc.streamValley.globalRefresherStream,
-                      builder: (context, snapshot) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const PortfolioSelectorWidget(),
-                            const SizedBox(height: 16),
-                            _MenuFeaturesOptionsWidget(mrBloc),
-                            StreamBuilder<ReleasedPortfolio?>(
-                                stream:
-                                    mrBloc.streamValley.currentPortfolioStream,
-                                builder: (context, snapshot) {
-                                  // print("new released portfolio ${snapshot.data}");
-                                  if (snapshot.hasData) {
-                                    var rel = snapshot.data!;
-                                    if (rel.currentPortfolioOrSuperAdmin) {
-                                      return menuForPortfolioAdmin(
-                                          context, rel);
-                                    }
-                                    if (rel.currentPortfolioFeatureCreator ||
-                                        rel.currentPortfolioGroupManager ||
-                                        rel.currentPortfolioStrategyEditDelete ||
-                                        rel.currentPortfolioStrategyEditor) {
-                                      return menuForFeatureCreator(
-                                          context, rel);
-                                    }
-                                  }
-
-                                  return SizedBox.shrink();
-                                }),
-                            if (widgetCreator
-                                .canSeeOrganisationMenuDrawer(mrBloc))
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: <Widget>[
-                                  Container(
-                                    padding: const EdgeInsets.only(
-                                        left: 16.0, top: 32.0, bottom: 8.0),
-                                    child: Text(
-                                      AppLocalizations.of(context)!
-                                          .organizationSettings,
-                                      style:
-                                          Theme.of(context).textTheme.bodySmall,
-                                    ),
-                                  ),
-                                  _SiteAdminOptionsWidget(),
-                                  _MenuDivider(),
-                                ],
-                              )
-                          ],
-                        );
-                      });
-                }),
-          ),
+    // the menu's container, for tests to find its options in: not an FHTestId, which would merge them into one element
+    return Semantics(
+      identifier: 'side-menu',
+      container: true,
+      explicitChildNodes: true,
+      child: SizedBox(
+        width: 260,
+        height: MediaQuery.of(context).size.height - kToolbarHeight,
+        child: Drawer(
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          elevation: 0,
+          shape: Border(
+              right: BorderSide(
+                  color: Theme.of(context).colorScheme.outlineVariant)),
+          child: StreamBuilder<Person>(
+              stream: mrBloc.personState.personStream,
+              builder: (context, snapshot) {
+                if (!snapshot.hasData || !mrBloc.personState.isLoggedIn) {
+                  return const SizedBox.shrink();
+                }
+                return Column(children: [
+                  Expanded(
+                    child: ScrollConfiguration(
+                      behavior: CustomScrollBehavior(),
+                      child: SingleChildScrollView(
+                        physics: const ClampingScrollPhysics(),
+                        controller: controller,
+                        child: StreamBuilder<String?>(
+                            stream: mrBloc.streamValley.globalRefresherStream,
+                            builder: (context, snapshot) {
+                              return StreamBuilder<ReleasedPortfolio?>(
+                                  stream: mrBloc
+                                      .streamValley.currentPortfolioStream,
+                                  builder: (context, snapshot) {
+                                    final rel = snapshot.data;
+                                    return Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        _applicationSection(context, rel),
+                                        _portfolioSection(context, rel),
+                                        if (widgetCreator
+                                            .canSeeOrganisationMenuDrawer(
+                                                mrBloc))
+                                          _organisationSection(context),
+                                        const SizedBox(height: 16),
+                                      ],
+                                    );
+                                  });
+                            }),
+                      ),
+                    ),
+                  ),
+                  widgetCreator.menuFooter(mrBloc),
+                ]);
+              }),
         ),
       ),
+    );
+  }
+
+  /// The current application's pages. Its settings are only for portfolio admins and superusers, as before.
+  Widget _applicationSection(BuildContext context, ReleasedPortfolio? rel) {
+    final l10n = AppLocalizations.of(context)!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        StreamBuilder<ReleasedApplication>(
+            stream: mrBloc.streamValley.currentAppStream,
+            builder: (context, app) {
+              final name = app.data == null || app.data!.isNull()
+                  ? null
+                  : app.data!.application.name;
+              // titled as the application's pages, with which application under it
+              return _MenuHeading(l10n.menuApplicationHeading, subject: name);
+            }),
+        _MenuFeaturesOptionsWidget(mrBloc),
+        if (rel != null && rel.currentPortfolioOrSuperAdmin)
+          _ApplicationSettings(),
+        ...widgetCreator.extraApplicationMenuItems(mrBloc),
+      ],
+    );
+  }
+
+  /// The current portfolio's pages: its applications for everyone, then what the person's portfolio roles allow.
+  Widget _portfolioSection(BuildContext context, ReleasedPortfolio? rel) {
+    final l10n = AppLocalizations.of(context)!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _MenuHeading(l10n.menuPortfolioHeading),
+        FHMenuItem(
+          name: l10n.applications,
+          iconData: Icons.apps_outlined,
+          path: '/applications',
+          params: {},
+        ),
+        if (rel != null && rel.currentPortfolioOrSuperAdmin)
+          _MenuPortfolioAdminOptionsWidget()
+        else if (rel != null &&
+            (rel.currentPortfolioFeatureCreator ||
+                rel.currentPortfolioGroupManager ||
+                rel.currentPortfolioStrategyEditDelete ||
+                rel.currentPortfolioStrategyEditor))
+          menuForFeatureCreator(context, rel),
+        ...widgetCreator.extraPortfolioMenuItems(mrBloc),
+      ],
+    );
+  }
+
+  Widget _organisationSection(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        _MenuHeading(l10n.menuOrganizationHeading),
+        _SiteAdminOptionsWidget(),
+      ],
     );
   }
 
@@ -132,7 +178,6 @@ class _MenuContainer extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      portfolioSubmenu(context),
       if (rel.currentPortfolioFeatureCreator)
         FHMenuItem(
             name: l10n.featureFilters,
@@ -158,33 +203,70 @@ class _MenuContainer extends StatelessWidget {
             params: {}),
     ]);
   }
+}
 
-  Widget portfolioSubmenu(BuildContext context) {
+/// A section heading in the menu, with what it is about (the application's name) under it if it has one. A long name
+/// is cut short, with all of it in a tooltip.
+class _MenuHeading extends StatelessWidget {
+  final String heading;
+  final String? subject;
+
+  const _MenuHeading(this.heading, {this.subject});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(left: 16.0, top: 32.0, bottom: 8.0),
-      child: Text(
-        AppLocalizations.of(context)!.portfolioSettings,
-        style: Theme.of(context).textTheme.bodySmall,
+      padding: const EdgeInsets.only(left: 24, right: 16, top: 20, bottom: 6),
+      child: Semantics(
+        header: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(heading.toUpperCase(),
+                style: theme.textTheme.labelSmall?.copyWith(
+                    letterSpacing: 0.8,
+                    fontWeight: FontWeight.w700,
+                    color: theme.colorScheme.onSurfaceVariant)),
+            if (subject != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Tooltip(
+                  message: subject!,
+                  child: Text(subject!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant)),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
+}
 
-  Widget menuForPortfolioAdmin(BuildContext context, ReleasedPortfolio rel) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 16.0, top: 32.0, bottom: 8.0),
-          child: Text(
-            AppLocalizations.of(context)!.applicationSettings,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ),
-        _ApplicationSettings(),
-        portfolioSubmenu(context),
-        _MenuPortfolioAdminOptionsWidget(),
-        _MenuDivider(),
-      ],
+/// The foot of the menu in open-source FeatureHub: the Admin UI's version, and whether a newer one is out.
+class MenuVersionFooter extends StatelessWidget {
+  const MenuVersionFooter({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    if (appVersion == 'main') return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(24, 8, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(AppLocalizations.of(context)!.menuVersion(appVersion),
+              style: theme.textTheme.bodySmall),
+          widgetCreator.newVersionCheckWidget(),
+        ],
+      ),
     );
   }
 }
@@ -354,12 +436,6 @@ class _MenuFeaturesOptionsWidget extends StatelessWidget {
     return Column(
       children: [
         FHMenuItem(
-          name: l10n.applications,
-          iconData: Icons.apps_outlined,
-          path: '/applications',
-          params: {},
-        ),
-        FHMenuItem(
           name: l10n.features,
           iconData: Icons.flag_outlined,
           path: routeNameFeatureDashboard,
@@ -435,6 +511,7 @@ class FHMenuItem extends StatelessWidget {
 
     return InkWell(
       canRequestFocus: false,
+      borderRadius: BorderRadius.circular(8),
       onTap: () {
         if (menuOkForThisUser) {
           ManagementRepositoryClientBloc.router
@@ -451,23 +528,25 @@ class FHMenuItem extends StatelessWidget {
 
             final selected = snapshot.data!.route == path &&
                 equalsParams(snapshot.data!.params);
+            final scheme = Theme.of(context).colorScheme;
+            // text only, as the section headings say what the pages are about: the icon is kept for those who
+            // pass one, but not drawn
             return Container(
-              padding: const EdgeInsets.fromLTRB(16, 12, 0, 12),
-              color: selected
-                  ? Theme.of(context).colorScheme.tertiaryContainer
-                  : null,
+              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              decoration: BoxDecoration(
+                color: selected ? scheme.primary.withValues(alpha: 0.1) : null,
+                borderRadius: BorderRadius.circular(8),
+              ),
               child: Row(
                 children: <Widget>[
-                  Icon(
-                    iconData,
-                    size: iconSize ?? 18.0,
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 12.0),
-                    child: Text(' $name',
+                  Flexible(
+                    child: Text(name,
+                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                              color: selected ? scheme.primary : null,
                               fontWeight: selected
-                                  ? FontWeight.bold
+                                  ? FontWeight.w600
                                   : FontWeight.normal,
                             )),
                   ),
@@ -482,16 +561,5 @@ class FHMenuItem extends StatelessWidget {
             );
           }),
     );
-  }
-}
-
-class _MenuDivider extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-        padding: const EdgeInsets.only(top: 16.0),
-        decoration: const BoxDecoration(
-            border:
-                Border(bottom: BorderSide(color: Colors.black, width: 0.5))));
   }
 }

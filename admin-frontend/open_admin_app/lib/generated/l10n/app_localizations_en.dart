@@ -1215,7 +1215,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get filterByFeatureType => 'Filter by feature type';
 
   @override
-  String get searchFeatures => 'Search features';
+  String get searchFeatures => 'Features';
 
   @override
   String get createNewStrategy => 'Create new strategy';
@@ -1631,7 +1631,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get copyContent => 'Copy Content';
 
   @override
-  String get searchServiceAccounts => 'Search Service Accounts';
+  String get searchServiceAccounts => 'Service accounts';
 
   @override
   String get colName => 'Name';
@@ -3790,5 +3790,153 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String envLabelChangedElsewhere(String name) {
     return 'Environment label \'$name\' was not saved: someone else changed it meanwhile. Open it again to see their changes and make yours.';
+  }
+
+  @override
+  String get navPortfolio => 'Portfolio';
+
+  @override
+  String get navApplication => 'Application';
+
+  @override
+  String get navChooseApplication => 'Choose an application';
+
+  @override
+  String navSwitchPortfolio(String name) {
+    return 'Switch portfolio: $name';
+  }
+
+  @override
+  String navSwitchApplication(String name) {
+    return 'Switch application: $name';
+  }
+
+  @override
+  String get navFindPortfolio => 'Find a portfolio';
+
+  @override
+  String get navFindApplication => 'Find an application';
+
+  @override
+  String navShownOf(String shown, String total) {
+    return '$shown of $total';
+  }
+
+  @override
+  String get navNoMatch => 'Nothing matches';
+
+  @override
+  String get navNoApplications =>
+      'This portfolio has no applications you can see.';
+
+  @override
+  String get navCurrent => 'Current';
+
+  @override
+  String get navManagePortfolios => 'Manage portfolios';
+
+  @override
+  String get navAllApplications => 'All applications';
+
+  @override
+  String get menuApplicationHeading => 'Application';
+
+  @override
+  String get menuPortfolioHeading => 'Portfolio';
+
+  @override
+  String get menuOrganizationHeading => 'Organization';
+
+  @override
+  String menuVersion(String version) {
+    return 'v$version';
+  }
+
+  @override
+  String get searchButton => 'Search features, apps, people';
+
+  @override
+  String get searchShortcut => 'Search (Ctrl+K)';
+
+  @override
+  String get searchHint =>
+      'Search features, applications, strategies, groups, rollouts, people and pages';
+
+  @override
+  String get searchScopePortfolio => 'This portfolio';
+
+  @override
+  String get searchScopeEverywhere => 'Everywhere';
+
+  @override
+  String get searchApplications => 'Applications';
+
+  @override
+  String get searchPeople => 'People';
+
+  @override
+  String get searchPages => 'Pages';
+
+  @override
+  String get searchMore => 'There are more: type more to narrow the search.';
+
+  @override
+  String get searchTooShort =>
+      'Type at least 2 characters to search features, applications and people.';
+
+  @override
+  String searchNothing(String query) {
+    return 'Nothing found for “$query”.';
+  }
+
+  @override
+  String get searchFailed => 'The search failed. Try again.';
+
+  @override
+  String searchInPortfolio(String application, String portfolio) {
+    return '$application in $portfolio';
+  }
+
+  @override
+  String get searchClose => 'Close search';
+
+  @override
+  String get searchKeys => 'Enter opens the first result, Esc closes';
+
+  @override
+  String get helpMenu => 'Help and documentation';
+
+  @override
+  String userMenu(String name) {
+    return 'Your account: $name';
+  }
+
+  @override
+  String get userRoleSuperuser => 'Superuser';
+
+  @override
+  String get userRolePortfolioAdmin => 'Portfolio admin';
+
+  @override
+  String get userRoleMember => 'Member';
+
+  @override
+  String get userLanguage => 'Language';
+
+  @override
+  String get searchApplicationStrategies => 'Application strategies';
+
+  @override
+  String get searchPortfolioStrategies => 'Portfolio strategies';
+
+  @override
+  String get searchFeatureGroups => 'Feature groups';
+
+  @override
+  String get searchScheduledRollouts => 'Scheduled rollouts';
+
+  @override
+  String searchInEnvironment(String application, String environment) {
+    return '$application · $environment';
   }
 }

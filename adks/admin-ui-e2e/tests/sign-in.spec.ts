@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { MrApi, uniqueSuffix } from './support/mr';
-import { signIn, typeInto } from './support/admin';
+import { signIn, signedIn, signOut, typeInto } from './support/admin';
 
 /**
  * Signing in with a wrong password, and signing out. The sign-in form is a group named "Sign in to FeatureHub", and an
@@ -30,22 +30,22 @@ test('a wrong password is refused, and the right one then signs in', async ({ pa
   await page.getByRole('button', { name: 'Sign in' }).click();
 
   await expect(signInForm(page)).toHaveAccessibleName('Sign in to FeatureHub Incorrect email address or password');
-  await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
+  await expect(signedIn(page)).toHaveCount(0);
 
   await typeInto(page, page.getByRole('textbox', { name: 'Password' }), person.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(signedIn(page)).toBeVisible();
 });
 
 test('signing out goes back to sign in, and stays signed out after a reload', async ({ page }) => {
   const person = await mr.createPerson(`Orm leaving ${uniqueSuffix()}`, []);
   await signIn(page, person);
 
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signOut(page);
   await expect(signInForm(page)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
+  await expect(signedIn(page)).toHaveCount(0);
 
   await page.reload();
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
+  await expect(signedIn(page)).toHaveCount(0);
 });

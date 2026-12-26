@@ -1,0 +1,224 @@
+openapi: 3.0.1
+info:
+  title: ManagementResourceApi
+  description: "Search: one query across the features, applications, people, service accounts, shared strategies, feature
+    groups and scheduled rollouts the caller may see, for the Admin UI's search box."
+paths:
+  /mr-api/search:
+    get:
+      security:
+        - bearerAuth: [ ]
+      tags:
+        - SearchService
+      description: "Finds features (by key or name), applications (by name), people (by name or email), and service
+        accounts, application and portfolio strategies, feature groups and scheduled rollouts (by name) whose text contains
+        the query, ignoring case. Only what the caller could already list is returned, by the rule of each kind's own list:
+        features and application strategies of applications whose features they may read; applications they could list;
+        service accounts and portfolio strategies of portfolios they are in a group of; feature groups and scheduled
+        rollouts of environments they hold a role in (every one in a portfolio they administer); and people only when they
+        may search for people (and then with the same rules as the person search). Archived items, and items in archived
+        applications, environments and portfolios, are left out. Each kind is cut at `max`, and says when there were more."
+      operationId: search
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: "What to look for: at least 2 and at most 100 characters once trimmed"
+          schema:
+            type: string
+        - name: portfolioId
+          in: query
+          required: false
+          description: "Only look in this portfolio. Without it, every portfolio the caller can see is searched."
+          schema:
+            type: string
+            format: uuid
+        - name: max
+          in: query
+          required: false
+          description: "The most of each kind to return, 1 to 20; 5 if left out"
+          schema:
+            type: integer
+      responses:
+        200:
+          description: "What was found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResults"
+        400:
+          description: "The query is shorter than 2 or longer than 100 characters, or max is outside 1 to 20"
+        401:
+          description: "no permission"
+components:
+  schemas:
+    SearchResults:
+      type: object
+      required:
+        - features
+        - moreFeatures
+        - applications
+        - moreApplications
+        - people
+        - morePeople
+        - peopleSearched
+        - serviceAccounts
+        - moreServiceAccounts
+        - applicationStrategies
+        - moreApplicationStrategies
+        - portfolioStrategies
+        - morePortfolioStrategies
+        - featureGroups
+        - moreFeatureGroups
+        - scheduledRollouts
+        - moreScheduledRollouts
+      properties:
+        features:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchFeature"
+        moreFeatures:
+          type: boolean
+          description: "There were more features than were returned"
+        applications:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchApplication"
+        moreApplications:
+          type: boolean
+          description: "There were more applications than were returned"
+        people:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchResultPerson"
+        morePeople:
+          type: boolean
+          description: "There were more people than were returned"
+        peopleSearched:
+          type: boolean
+          description: "False when the caller may not search for people, so none could be returned"
+        serviceAccounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchResultItem"
+        moreServiceAccounts:
+          type: boolean
+        applicationStrategies:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchResultItem"
+        moreApplicationStrategies:
+          type: boolean
+        portfolioStrategies:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchResultItem"
+        morePortfolioStrategies:
+          type: boolean
+        featureGroups:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchResultItem"
+        moreFeatureGroups:
+          type: boolean
+        scheduledRollouts:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchResultItem"
+        moreScheduledRollouts:
+          type: boolean
+    SearchResultItem:
+      type: object
+      description: "Something found by its name, with where it is: its portfolio always, and its application and
+        environment when it belongs to one"
+      required:
+        - id
+        - name
+        - portfolioId
+        - portfolioName
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        portfolioId:
+          type: string
+          format: uuid
+        portfolioName:
+          type: string
+        applicationId:
+          type: string
+          format: uuid
+        applicationName:
+          type: string
+        environmentId:
+          type: string
+          format: uuid
+        environmentName:
+          type: string
+    SearchFeature:
+      type: object
+      required:
+        - id
+        - key
+        - name
+        - valueType
+        - applicationId
+        - applicationName
+        - portfolioId
+        - portfolioName
+      properties:
+        id:
+          type: string
+          format: uuid
+        key:
+          type: string
+        name:
+          type: string
+        valueType:
+          $ref: "#/components/schemas/FeatureValueType"
+        applicationId:
+          type: string
+          format: uuid
+        applicationName:
+          type: string
+        portfolioId:
+          type: string
+          format: uuid
+        portfolioName:
+          type: string
+    SearchApplication:
+      type: object
+      required:
+        - id
+        - name
+        - portfolioId
+        - portfolioName
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        portfolioId:
+          type: string
+          format: uuid
+        portfolioName:
+          type: string
+    SearchResultPerson:
+      type: object
+      required:
+        - id
+        - name
+        - email
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
