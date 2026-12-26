@@ -146,6 +146,7 @@
                 <file>${project.basedir}/mcp.yaml</file>
                 <file>${project.basedir}/notifications.yaml</file>
                 <file>${project.basedir}/environment-labels.yaml</file>
+                <file>${project.basedir}/scheduled-rollout.yaml</file>
               </files>
               <finalYaml>${project.basedir}/final.yaml</finalYaml>
             </configuration>

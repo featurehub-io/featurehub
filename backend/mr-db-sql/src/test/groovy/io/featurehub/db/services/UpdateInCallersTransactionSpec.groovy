@@ -1,6 +1,7 @@
 package io.featurehub.db.services
 
 import groovy.transform.CompileStatic
+import io.ebean.DB
 import io.ebean.test.LoggedSql
 import io.featurehub.db.api.FeatureApi
 import io.featurehub.db.api.FeatureGroupApi
@@ -10,6 +11,7 @@ import io.featurehub.db.api.Opts
 import io.featurehub.db.api.PersonFeaturePermission
 import io.featurehub.db.messaging.FeatureMessagingParameter
 import io.featurehub.db.messaging.FeatureMessagingPublisher
+import io.featurehub.db.messaging.FeatureValueChangeSource
 import io.featurehub.db.model.DbFeatureGroup
 import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.DbFeatureValueVersion
@@ -27,11 +29,16 @@ import io.featurehub.mr.model.FeatureGroup
 import io.featurehub.mr.model.FeatureGroupCreate
 import io.featurehub.mr.model.FeatureGroupUpdate
 import io.featurehub.mr.model.FeatureGroupUpdateFeature
+import io.featurehub.mr.model.FeatureHistoryScheduledRollout
 import io.featurehub.mr.model.FeatureValueType
 import io.featurehub.mr.model.GroupRolloutStrategy
 import io.featurehub.mr.model.RoleType
 import io.featurehub.mr.model.RolloutStrategy
+import jakarta.persistence.PersistenceException
 import kotlin.Unit
+
+import java.time.Instant
+import java.time.ZoneOffset
 
 class UpdateInCallersTransactionSpec extends Base3Spec {
   CacheSource publishes
@@ -127,7 +134,7 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
     def existing = stored(env1.id, feature.id)
     def fv = convertUtils.toFeatureValue(existing, Opts.empty()).value(value)
     if (and != null) and(fv)
-    return updateApi.updateFeatureValueInCallersTransaction(fv, perms, existing, groupValues)
+    return updateApi.updateFeatureValueInCallersTransaction(fv, perms, existing, groupValues, null, false)
   }
 
   def "nothing the update did is left, published or sent if the caller's transaction rolls back"() {
@@ -354,7 +361,7 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
       featureSqlApi.updateFeatureValueForEnvironment(env1.id, feature.key, fv.value("uni"), perms)
     when:
       db.beginTransaction().withCloseable { tx ->
-        updateApi.updateFeatureValueInCallersTransaction(stale.value("char-siu"), perms, stored(env1.id, feature.id), [])
+        updateApi.updateFeatureValueInCallersTransaction(stale.value("char-siu"), perms, stored(env1.id, feature.id), [], null, false)
         tx.commit()
       }
     then:
@@ -373,7 +380,7 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
     when:
       db.beginTransaction().withCloseable { tx ->
         updateApi.updateFeatureValueInCallersTransaction(stale, perms, stored(env1.id, feature.id),
-          [new FeatureGroupValueUpdate(group.id, "char-siu")])
+          [new FeatureGroupValueUpdate(group.id, "char-siu")], null, false)
         tx.commit()
       }
     then:
@@ -390,7 +397,7 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
     when:
       db.beginTransaction().withCloseable { tx ->
         updateApi.updateFeatureValueInCallersTransaction(stale.value("char-siu"), perms, stored(env1.id, feature.id),
-          [new FeatureGroupValueUpdate(group.id, "uni")])
+          [new FeatureGroupValueUpdate(group.id, "uni")], null, false)
         tx.commit()
       }
     then:
@@ -459,7 +466,7 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
         LoggedSql.start()
         try {
           updateApi.updateFeatureValueInCallersTransaction(fv, perms, existing,
-            groups.collect { new FeatureGroupValueUpdate(it.id, "char-siu") })
+            groups.collect { new FeatureGroupValueUpdate(it.id, "char-siu") }, null, false)
           tx.flush()
         } finally {
           sql = LoggedSql.stop()
@@ -487,7 +494,7 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
             new FeatureGroupUpdate().id(group.id).version(groupVersion(group.id)).description("isaan"))
         }.join()
         updateApi.updateFeatureValueInCallersTransaction(convertUtils.toFeatureValue(existing, Opts.empty()), perms, existing,
-          [new FeatureGroupValueUpdate(group.id, "char-siu")])
+          [new FeatureGroupValueUpdate(group.id, "char-siu")], null, false)
         tx.commit()
       }
     then:
@@ -544,9 +551,9 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
       db.beginTransaction().withCloseable { tx ->
         def existing = stored(env1.id, feature.id)
         updateApi.updateFeatureValueInCallersTransaction(
-          convertUtils.toFeatureValue(existing, Opts.empty()).value("tofu"), perms, existing, [])
+          convertUtils.toFeatureValue(existing, Opts.empty()).value("tofu"), perms, existing, [], null, false)
         updateApi.updateFeatureValueInCallersTransaction(
-          convertUtils.toFeatureValue(existing, Opts.empty()).value("uni"), ormPerms, existing, [])
+          convertUtils.toFeatureValue(existing, Opts.empty()).value("uni"), ormPerms, existing, [], null, false)
         tx.commit()
       }
     then:
@@ -576,5 +583,77 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
       }
       history(env1.id, feature.id).last().id.version == before + 1
       !sent[0].featureGroupStrategyUpdates.hasChanged
+  }
+
+  def "what made the change is kept in the history, and sent with the webhook"() {
+    given: "a scheduled rollout, which may since have been renamed"
+      def id = UUID.randomUUID()
+      def at = Instant.parse("2026-12-31T10:00:00Z")
+      def source = new FeatureValueChangeSource(id, "isaan ramp", stepBack, stepBack ? null : at, stepBack ? 0 : 2, 6)
+      def fv = convertUtils.toFeatureValue(stored(env1.id, feature.id), Opts.empty()).value("tofu")
+    when:
+      DB.execute {
+        updateApi.updateFeatureValueInCallersTransaction(fv, perms, stored(env1.id, feature.id), [], source, false)
+      }
+      def latest = new FeatureHistorySqlApi().listHistory(app1.id, [env1.id], [], [], [feature.id], 2, null, true).items[0].history
+    then:
+      sent*.source == [source]
+      latest[0].value == "tofu"
+      latest[0].scheduledRollout == new FeatureHistoryScheduledRollout().id(id).stepBack(stepBack)
+        .pointAt(stepBack ? null : at.atOffset(ZoneOffset.UTC))
+      latest[1].scheduledRollout == null
+    where:
+      stepBack << [false, true]
+  }
+
+  def "a locked value changed through its lock stays locked, which needs both roles: #roles, no history: #noHistory"() {
+    given:
+      def group = createGroup("kwong", feature, "chago")
+      def locking = convertUtils.toFeatureValue(stored(env1.id, feature.id), Opts.empty()).value("tofu").locked(true)
+      featureSqlApi.updateFeatureValueForEnvironment(env1.id, feature.key, locking, perms)
+      if (noHistory) deleteHistory(feature.id)
+      def fv = convertUtils.toFeatureValue(stored(env1.id, feature.id), Opts.empty()).value("uni")
+        .rolloutStrategies([new RolloutStrategy().name("lingling").percentage(300000).value("fiona")])
+      def by = new PersonFeaturePermission(superPerson, roles as Set<RoleType>)
+      def refused = false
+    when:
+      try {
+        DB.execute {
+          updateApi.updateFeatureValueInCallersTransaction(fv, by, stored(env1.id, feature.id),
+            [new FeatureGroupValueUpdate(group.id, "char-siu")], null, true)
+        }
+      } catch (PersistenceException e) {
+        refused = e.cause instanceof FeatureApi.NoAppropriateRole
+      }
+    then:
+      refused == !changed
+      stored(env1.id, feature.id).locked
+      stored(env1.id, feature.id).defaultValue == (changed ? "uni" : "tofu")
+      stored(env1.id, feature.id).rolloutStrategies*.name == (changed ? ["lingling"] : [])
+      groupValue(group.id, feature.id) == (changed ? "char-siu" : "chago")
+      sent.size() == (changed ? 1 : 0)
+    where:
+      roles                                                   | noHistory || changed
+      [RoleType.CHANGE_VALUE, RoleType.UNLOCK, RoleType.LOCK] | false     || true
+      [RoleType.CHANGE_VALUE, RoleType.UNLOCK]                | false     || false
+      [RoleType.CHANGE_VALUE, RoleType.LOCK]                  | false     || false
+      [RoleType.CHANGE_VALUE, RoleType.UNLOCK, RoleType.LOCK] | true      || true
+      [RoleType.CHANGE_VALUE, RoleType.UNLOCK]                | true      || false
+      [RoleType.CHANGE_VALUE, RoleType.LOCK]                  | true      || false
+  }
+
+  def "a value that isn't locked needs no lock roles, even where it could be changed through its lock"() {
+    given:
+      def fv = convertUtils.toFeatureValue(stored(env1.id, feature.id), Opts.empty()).value("uni")
+      def by = new PersonFeaturePermission(superPerson, [RoleType.CHANGE_VALUE] as Set<RoleType>)
+    when:
+      DB.execute {
+        updateApi.updateFeatureValueInCallersTransaction(fv, by, stored(env1.id, feature.id), [], null, true)
+      }
+    then:
+      with(stored(env1.id, feature.id)) {
+        !locked
+        defaultValue == "uni"
+      }
   }
 }
