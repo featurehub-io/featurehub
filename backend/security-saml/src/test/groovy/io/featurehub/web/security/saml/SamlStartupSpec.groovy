@@ -65,6 +65,18 @@ class SamlStartupSpec extends Specification {
     return e.cause == null || e.cause.is(e) ? e : root(e.cause)
   }
 
+  def "a server whose provider list is blank starts without SAML, and needs none of its settings"() {
+    given:
+      ThreadLocalConfigurationSource.createContext(["saml.idp-providers": providers])
+    when:
+      app = new ApplicationHandler(new ResourceConfig(CommonFeatureHubFeatures, SamlEnvironmentalFeature))
+    then:
+      noExceptionThrown()
+      !app.configuration.classes.contains(SamlResource)
+    where:
+      providers << ["", "  ", " , "]
+  }
+
   def "a server with a misconfigured provider doesn't start"() {
     when:
       start([:])

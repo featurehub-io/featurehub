@@ -72,8 +72,9 @@ class SamlEnvironmentalFeature : Feature {
 
 
   companion object {
+    /** whether any provider is listed: a blank list (as a deployment template may leave it) has none */
     fun samlProvidersExist(): Boolean {
-      return FallbackPropertyConfig.getConfig("saml.idp-providers") != null
+      return FallbackPropertyConfig.getConfig("saml.idp-providers", "").split(",").any { it.isNotBlank() }
     }
   }
 }
