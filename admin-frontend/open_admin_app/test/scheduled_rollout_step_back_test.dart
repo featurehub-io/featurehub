@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:bloc_provider/bloc_provider.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
@@ -10,6 +11,7 @@ import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/routes/scheduled_rollouts_route.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_step_back.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_track.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_words.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/scheduled_rollouts_bloc.dart';
 import 'package:openapi_dart_common/openapi.dart';
@@ -212,7 +214,13 @@ ScheduledRolloutStepBackItem _item(
   Object? set,
   Object? to,
   Object? overwritten,
+  String? by,
 }) => ScheduledRolloutStepBackItem(
+  targetId: type == null ? null : '$type',
+  changedBy: by == null
+      ? null
+      : OptionalAnemicPerson(id: 'p', name: by, type: PersonType.person),
+  changedAt: by == null ? null : _at(3),
   result: result,
   type: type,
   strategyName: type == ScheduledRolloutTargetType.FV_DEFAULT ? null : 'uni',
@@ -227,16 +235,11 @@ ScheduledRolloutStepBackFeatureValue _changes({
   List<ScheduledRolloutStepBackItem>? items,
   bool needsUnlock = false,
   bool toOverwrite = false,
-  String? by,
 }) => ScheduledRolloutStepBackFeatureValue(
   featureValueId: 'fv',
   featureKey: 'kwong_pastry',
   needsUnlock: needsUnlock,
   needsUnlockToOverwrite: toOverwrite || needsUnlock,
-  changedSinceVersion: by == null ? null : 9,
-  changedSinceBy: by == null
-      ? null
-      : OptionalAnemicPerson(id: 'p', name: by, type: PersonType.person),
   items:
       items ??
       [
@@ -257,6 +260,16 @@ final _conflict = _item(
   set: 600000,
   to: 700000,
   overwritten: 300000,
+  by: 'Ormkorn',
+);
+
+final _lock = _item(
+  ScheduledRolloutResult.NO_CHANGE,
+  type: null,
+  field: 'lock',
+  current: true,
+  set: true,
+  to: true,
 );
 
 ApiException _refused(String message) => ApiException(
@@ -323,21 +336,27 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> choose(WidgetTester tester, String to) async {
-    await tester.tap(
-      find.byType(DropdownButton<({DateTime? toAt, bool cancel})>),
+  /// where on the screen a stop of the timeline is: 0 is before it started, and it is now at 3
+  Offset at(WidgetTester tester, int stop) {
+    final slider = tester.getRect(find.byType(Slider));
+    return Offset(
+      slider.left + 24 + (slider.width - 48) * stop / 3,
+      slider.center.dy,
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(to).last);
+  }
+
+  Future<void> goTo(WidgetTester tester, int stop) async {
+    await tester.tapAt(at(tester, stop));
+    await tester.pump(RolloutStepBackScreen.settles);
     await tester.pumpAndSettle();
   }
 
-  /// opened from the list, and gone back to [to]
+  /// opened from the list, with the handle put at a stop
   Future<void> open(
     WidgetTester tester, {
     ScheduledRolloutStatus status = ScheduledRolloutStatus.PAUSED,
     void Function(_Api)? given,
-    String? to,
+    int? to,
   }) async {
     await page(tester, status);
     given?.call(api);
@@ -345,29 +364,46 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Step back'));
     await tester.pumpAndSettle();
-    if (to != null) await choose(tester, to);
+    if (to != null) await goTo(tester, to);
   }
 
   final confirm = find.byType(FilledButton);
   bool canConfirm(WidgetTester tester) =>
       tester.widget<FilledButton>(confirm).onPressed != null;
+  Finder button(String words) => find.widgetWithText(FilledButton, words);
+  int handle(WidgetTester tester) =>
+      tester.widget<RolloutTrack>(find.byType(RolloutTrack)).index;
 
-  testWidgets('nothing is chosen or done until they say where to', (
+  Future<void> tap(WidgetTester tester, Finder what) async {
+    await tester.tap(what);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('it starts at now, with nothing to do until they go back', (
     tester,
   ) async {
     await open(tester);
-    expect(find.text('Step back: Always Wonder'), findsOneWidget);
+    expect(find.text('Always Wonder'), findsOneWidget);
+    expect(find.text('Paused for stepping back'), findsOneWidget);
+    expect(find.text('Now'), findsOneWidget);
+    expect(handle(tester), 3);
     expect(api.previewed, isEmpty);
     expect(canConfirm(tester), isFalse);
 
-    await choose(tester, pointText(_at(1)));
+    await goTo(tester, 2);
     expect(api.previewed, [_at(1)]);
+    expect(find.text('Stepping back to Point 2 changes'), findsOneWidget);
     expect(find.text('Default value'), findsOneWidget);
-    expect(find.text('From juad to tofu'), findsOneWidget);
+    expect(find.text('At Point 2'), findsOneWidget);
+    expect(find.text('juad'), findsOneWidget);
+    expect(find.text('Goes back to tofu'), findsOneWidget);
+    expect(
+      find.textContaining('isaan serves these values as soon as'),
+      findsOneWidget,
+    );
     expect(api.asked, isEmpty);
 
-    await tester.tap(confirm);
-    await tester.pumpAndSettle();
+    await tap(tester, button('Step back to Point 2 · 1 change'));
     expect(api.asked.single.version, 7);
     expect(api.asked.single.toAt, _at(1));
     expect(api.asked.single.overwriteConflicts, isEmpty);
@@ -376,12 +412,97 @@ void main() {
     expect(find.byType(RolloutStepBackScreen), findsNothing);
   });
 
-  testWidgets('where it is can be chosen while something is left there', (
+  testWidgets('stopping leaves it as it was, and does not resume it', (
     tester,
   ) async {
-    await open(tester, given: (api) => api.positions = [_at(2), _at(1)]);
-    await choose(tester, '${pointText(_at(2))} (where it is now)');
-    expect(api.previewed, [_at(2)]);
+    await open(tester, to: 2);
+    expect(find.textContaining('it stays paused.'), findsOneWidget);
+    await tap(tester, find.text('Stop stepping back'));
+    expect(find.byType(RolloutStepBackScreen), findsNothing);
+    expect(api.did, isEmpty);
+    expect(api.asked, isEmpty);
+  });
+
+  group('the handle', () {
+    testWidgets('is moved by the arrow keys, and asks once it settles', (
+      tester,
+    ) async {
+      await open(tester);
+      final track = find.descendant(
+        of: find.byType(Slider),
+        matching: find.byType(FocusableActionDetector),
+      );
+      Focus.of(
+        tester.element(
+          find.descendant(
+            of: track,
+            matching: find.byType(CompositedTransformTarget),
+          ),
+        ),
+      ).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(handle(tester), 1);
+      expect(api.previewed, isEmpty);
+      expect(canConfirm(tester), isFalse);
+      await tester.pump(RolloutStepBackScreen.settles);
+      await tester.pumpAndSettle();
+      expect(api.previewed, [_at(0)]);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump(RolloutStepBackScreen.settles);
+      await tester.pumpAndSettle();
+      expect(handle(tester), 2);
+      expect(api.previewed, [_at(0), _at(1)]);
+    });
+
+    testWidgets('snaps to a point when it is dragged', (tester) async {
+      await open(tester);
+      await tester.dragFrom(
+        at(tester, 3),
+        at(tester, 1) - at(tester, 3) + const Offset(20, 0),
+      );
+      await tester.pump(RolloutStepBackScreen.settles);
+      await tester.pumpAndSettle();
+      expect(handle(tester), 1);
+      expect(api.previewed, [_at(0)]);
+    });
+
+    testWidgets('can not be put at a point it has not reached', (tester) async {
+      await open(
+        tester,
+        given: (api) => api
+          ..positions = [_at(0)]
+          ..rollout.positionAt = _at(1),
+      );
+      expect(find.text('Not reached'), findsOneWidget);
+      expect(handle(tester), 2);
+      await goTo(tester, 1);
+      await goTo(tester, 3);
+      // as far on as it can go, where there is nothing to undo
+      expect(handle(tester), 2);
+      expect(api.previewed, [_at(0)]);
+      expect(canConfirm(tester), isFalse);
+    });
+
+    testWidgets('goes past a point that it was never stopped at', (
+      tester,
+    ) async {
+      await open(tester, given: (api) => api.positions = [_at(0)]);
+      expect(find.text('Passed over'), findsOneWidget);
+      await goTo(tester, 2);
+      expect(handle(tester), 1);
+      expect(api.previewed, [_at(0)]);
+    });
+
+    testWidgets('starts where something is left to undo', (tester) async {
+      await open(tester, given: (api) => api.positions = [_at(2), _at(1)]);
+      expect(api.previewed, [_at(2)]);
+      expect(button('Step back to Point 3 · 1 change'), findsOneWidget);
+    });
   });
 
   testWidgets('a change someone made is kept, unless they say otherwise', (
@@ -390,31 +511,32 @@ void main() {
     await open(
       tester,
       given: (api) => api.changes = [
-        _changes(items: [_conflict], by: 'Ormkorn', toOverwrite: true),
+        _changes(items: [_conflict, _lock], toOverwrite: true),
       ],
-      to: pointText(_at(0)),
+      to: 1,
     );
     expect(find.text('Strategy uni'), findsOneWidget);
-    expect(find.text('Stays at 70%'), findsOneWidget);
+    expect(find.text('70%'), findsOneWidget);
+    expect(find.text('30%'), findsOneWidget);
     expect(
-      find.text('Changed since: this rollout set it to 60%.'),
+      find.text(
+        'Changed by Ormkorn at ${pointText(_at(3))}, after this rollout set 60%',
+      ),
       findsOneWidget,
     );
-    expect(
-      find.text('Ormkorn has changed this feature since.'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('also needs it unlocked'), findsOneWidget);
     // it is only in the way of overwriting that
-    expect(find.textContaining('Unlock kwong_pastry'), findsNothing);
+    expect(find.byType(CheckboxListTile), findsNothing);
+    expect(find.text('No change'), findsOneWidget);
+    expect(button('Step back to Point 1 · no changes'), findsOneWidget);
 
-    await tester.tap(find.textContaining('Overwrite the changes'));
-    await tester.pumpAndSettle();
-    expect(find.text('From 70% to 30%'), findsOneWidget);
-    await tester.tap(find.textContaining('Unlock kwong_pastry'));
-    await tester.pumpAndSettle();
-    await tester.tap(confirm);
-    await tester.pumpAndSettle();
-    expect(api.asked.single.overwriteConflicts, ['fv']);
+    await tap(tester, find.text('Overwrite with 30%'));
+    // nothing changes while it is locked
+    expect(button('Step back to Point 1 · no changes'), findsOneWidget);
+    await tap(tester, find.textContaining('Unlock kwong_pastry'));
+    await tap(tester, button('Step back to Point 1 · 1 change'));
+    final asked = api.asked.single.overwriteConflicts!.single;
+    expect((asked.targetId, asked.field), (_conflict.targetId, 'percentage'));
     expect(api.asked.single.unlock, ['fv']);
   });
 
@@ -424,20 +546,105 @@ void main() {
     await open(
       tester,
       given: (api) => api.changes = [
-        _changes(items: [_conflict], toOverwrite: true),
+        _changes(items: [_conflict, _lock], toOverwrite: true),
       ],
-      to: pointText(_at(0)),
+      to: 1,
     );
-    await tester.tap(find.textContaining('Overwrite the changes'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Unlock kwong_pastry'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Overwrite the changes'));
-    await tester.pumpAndSettle();
-    await tester.tap(confirm);
-    await tester.pumpAndSettle();
+    await tap(tester, find.text('Overwrite with 30%'));
+    await tap(tester, find.textContaining('Unlock kwong_pastry'));
+    await tap(tester, find.text('Keep 70%'));
+    await tap(tester, confirm);
     expect(api.asked.single.overwriteConflicts, isEmpty);
     expect(api.asked.single.unlock, isEmpty);
+  });
+
+  testWidgets('each change is decided on its own, or all of them at once', (
+    tester,
+  ) async {
+    final value = _item(
+      ScheduledRolloutResult.UNDO_CONFLICT,
+      current: 'tofu',
+      set: 'chago',
+      to: 'tofu',
+      overwritten: 'juad',
+    );
+    await open(
+      tester,
+      given: (api) => api
+        ..refuseStepBack = _refused('uni')
+        ..changes = [
+          _changes(items: [_conflict, value]),
+        ],
+      to: 1,
+    );
+    // a feature group's value has no history to say who changed it
+    expect(find.text('Changed since this rollout set chago'), findsOneWidget);
+    expect(find.textContaining('2 changed by someone since'), findsOneWidget);
+    await tap(tester, find.text('Overwrite with juad'));
+    await tap(tester, button('Step back to Point 1 · 1 change'));
+    expect(api.asked.last.overwriteConflicts!.map((o) => o.targetId), [
+      value.targetId,
+    ]);
+
+    await tap(tester, find.text('Overwrite all changes'));
+    await tap(tester, button('Step back to Point 1 · 2 changes'));
+    expect(api.asked.last.overwriteConflicts!.map((o) => o.targetId), [
+      _conflict.targetId,
+      value.targetId,
+    ]);
+  });
+
+  testWidgets('a change made between two points is what it goes back to', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      given: (api) => api.changes = [
+        _changes(
+          items: [
+            _item(
+              ScheduledRolloutResult.UNDO_CONFLICT,
+              current: 'juad',
+              set: 'juad',
+              to: 'fwend',
+              overwritten: 'tofu',
+              by: 'Ormkorn',
+            ),
+          ],
+        ),
+      ],
+      to: 0,
+    );
+    expect(find.textContaining('between two points'), findsOneWidget);
+    expect(find.text('Go back to fwend'), findsOneWidget);
+    expect(find.text('Overwrite with tofu'), findsOneWidget);
+    expect(button('Step back to the start · 1 change'), findsOneWidget);
+  });
+
+  testWidgets('there is no choice when they changed it to what it was', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      given: (api) => api.changes = [
+        _changes(
+          items: [
+            _item(
+              ScheduledRolloutResult.UNDO_CONFLICT,
+              current: 'tofu',
+              set: 'juad',
+              to: 'tofu',
+              overwritten: 'tofu',
+              by: 'Ormkorn',
+            ),
+          ],
+        ),
+      ],
+      to: 1,
+    );
+    expect(find.byType(SegmentedButton<bool>), findsNothing);
+    expect(find.text('No change'), findsOneWidget);
+    expect(find.text('Overwrite all changes'), findsNothing);
   });
 
   testWidgets('a locked one says what happens if it is not unlocked', (
@@ -445,15 +652,29 @@ void main() {
   ) async {
     await open(
       tester,
-      given: (api) => api.changes = [_changes(needsUnlock: true)],
-      to: pointText(_at(0)),
+      given: (api) => api.changes = [
+        _changes(
+          needsUnlock: true,
+          items: [
+            _item(
+              ScheduledRolloutResult.UNDONE,
+              current: 'juad',
+              set: 'juad',
+              to: 'tofu',
+            ),
+            _lock,
+          ],
+        ),
+      ],
+      to: 1,
     );
     expect(find.textContaining('left incomplete'), findsOneWidget);
-    await tester.tap(find.textContaining('Unlock kwong_pastry'));
-    await tester.pumpAndSettle();
+    expect(find.text('Not changed, as it is locked'), findsOneWidget);
+    expect(button('Step back to Point 1 · no changes'), findsOneWidget);
+    await tap(tester, find.textContaining('Unlock kwong_pastry'));
     expect(find.textContaining('left incomplete'), findsNothing);
-    await tester.tap(confirm);
-    await tester.pumpAndSettle();
+    expect(find.text('Goes back to tofu'), findsOneWidget);
+    await tap(tester, button('Step back to Point 1 · 1 change'));
     expect(api.asked.single.unlock, ['fv']);
   });
 
@@ -486,31 +707,48 @@ void main() {
           ],
         ),
         _changes(
-            items: [_item(ScheduledRolloutResult.SKIPPED_FEATURE_ARCHIVED)],
+            items: [
+              _item(
+                ScheduledRolloutResult.SKIPPED_FEATURE_ARCHIVED,
+                current: 'juad',
+                to: 'juad',
+              ),
+            ],
           )
           ..featureKey = 'chago'
           ..featureValueId = 'other',
       ],
-      to: 'Before the first point',
+      to: 0,
     );
     expect(find.textContaining('No longer there'), findsOneWidget);
-    expect(find.text("From 20% to Strategy's own percentage"), findsOneWidget);
-    expect(find.text('From Unlocked to Locked'), findsOneWidget);
+    expect(find.text("Goes back to Strategy's own percentage"), findsOneWidget);
+    expect(find.text('Goes back to Locked'), findsOneWidget);
+    expect(find.text('Archived, so it stays as it is'), findsOneWidget);
     expect(find.textContaining('chago is archived'), findsOneWidget);
-    expect(find.byType(CheckboxListTile), findsNothing);
+    expect(button('Step back to the start · 2 changes'), findsOneWidget);
   });
 
   group('back to the start', () {
-    const andCancel = 'Before the first point, then cancel it';
+    final andCancel = find.text('Then cancel the rollout');
 
     testWidgets('it can be cancelled in one go', (tester) async {
-      await open(tester, to: andCancel);
-      expect(find.text('Step back and cancel'), findsOneWidget);
-      expect(find.textContaining('and then cancels it'), findsOneWidget);
-      await tester.tap(confirm);
-      await tester.pumpAndSettle();
+      await open(tester, to: 1);
+      expect(andCancel, findsNothing);
+      await goTo(tester, 0);
+      await tap(tester, andCancel);
+      expect(find.textContaining('is then cancelled'), findsOneWidget);
+      await tap(tester, confirm);
       expect(api.asked.single.toAt, isNull);
       expect(api.did, ['step back', 'cancel']);
+    });
+
+    testWidgets('it is not cancelled unless they say so', (tester) async {
+      await open(tester, to: 0);
+      await tap(tester, andCancel);
+      await goTo(tester, 1);
+      await goTo(tester, 0);
+      await tap(tester, confirm);
+      expect(api.did, ['step back']);
     });
 
     testWidgets('it is not cancelled if some of it could not be undone', (
@@ -520,10 +758,10 @@ void main() {
         tester,
         given: (api) =>
             api.becomes = ScheduledRolloutStatus.STEP_BACK_INCOMPLETE,
-        to: andCancel,
+        to: 0,
       );
-      await tester.tap(confirm);
-      await tester.pumpAndSettle();
+      await tap(tester, andCancel);
+      await tap(tester, confirm);
       expect(api.did, ['step back']);
       expect(find.textContaining('Step back incomplete'), findsOneWidget);
     });
@@ -534,10 +772,10 @@ void main() {
       await open(
         tester,
         given: (api) => api.refuseCancel = _refused('uni did it first'),
-        to: andCancel,
+        to: 0,
       );
-      await tester.tap(confirm);
-      await tester.pumpAndSettle();
+      await tap(tester, andCancel);
+      await tap(tester, confirm);
       expect(find.byType(RolloutStepBackScreen), findsNothing);
       await tester.pumpWidget(_app(client.snackbars.single!));
       expect(
@@ -547,32 +785,11 @@ void main() {
       expect(find.textContaining('uni did it first'), findsOneWidget);
     });
 
-    testWidgets('choosing to cancel as well keeps what was ticked', (
-      tester,
-    ) async {
-      await open(
-        tester,
-        given: (api) => api.changes = [_changes(needsUnlock: true)],
-        to: 'Before the first point',
-      );
-      await tester.tap(find.textContaining('Unlock kwong_pastry'));
-      await tester.pumpAndSettle();
-      await choose(tester, andCancel);
-      expect(api.previewed, [null]);
-      await tester.tap(confirm);
-      await tester.pumpAndSettle();
-      expect(api.asked.single.unlock, ['fv']);
-    });
-
     testWidgets('one already cancelled is not offered it', (tester) async {
-      await open(tester, status: ScheduledRolloutStatus.CANCELLED);
-      expect(find.textContaining('It stays cancelled'), findsOneWidget);
-      await tester.tap(
-        find.byType(DropdownButton<({DateTime? toAt, bool cancel})>),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Before the first point'), findsWidgets);
-      expect(find.text(andCancel), findsNothing);
+      await open(tester, status: ScheduledRolloutStatus.CANCELLED, to: 0);
+      expect(find.textContaining('stays cancelled'), findsOneWidget);
+      expect(find.textContaining('stays paused'), findsNothing);
+      expect(andCancel, findsNothing);
     });
   });
 
@@ -582,29 +799,24 @@ void main() {
     await open(
       tester,
       given: (api) {
-        api.changes = [_changes(needsUnlock: true)];
+        api.changes = [
+          _changes(items: [_conflict]),
+        ];
         api.refuseStepBack = _refused('It has changed since version 7');
       },
-      to: pointText(_at(0)),
+      to: 1,
     );
-    await tester.tap(find.textContaining('Unlock kwong_pastry'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.text('Overwrite with 30%'));
     api.rollout = _rollout(ScheduledRolloutStatus.PAUSED, version: 8);
-    await tester.tap(confirm);
-    await tester.pumpAndSettle();
+    await tap(tester, confirm);
     expect(find.text('It has changed since version 7'), findsOneWidget);
     expect(api.previewed, [_at(0), _at(0)]);
-    // what they agreed to was about how it was
-    expect(
-      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
-      isFalse,
-    );
 
+    // what they chose was about how it was
     api.refuseStepBack = null;
-    await tester.tap(confirm);
-    await tester.pumpAndSettle();
+    await tap(tester, button('Step back to Point 1 · no changes'));
     expect(api.asked.last.version, 8);
-    expect(api.asked.last.unlock, isEmpty);
+    expect(api.asked.last.overwriteConflicts, isEmpty);
     expect(api.did, ['step back']);
   });
 
@@ -614,13 +826,12 @@ void main() {
     await open(
       tester,
       given: (api) => api.refuseStepBack = _refused('It has changed'),
-      to: pointText(_at(1)),
+      to: 2,
     );
     api.positions = [_at(0)];
-    await tester.tap(confirm);
-    await tester.pumpAndSettle();
+    await tap(tester, confirm);
     expect(find.text('It has changed'), findsOneWidget);
-    expect(find.text('Choose a point'), findsOneWidget);
+    expect(handle(tester), 3);
     expect(canConfirm(tester), isFalse);
   });
 
@@ -630,14 +841,13 @@ void main() {
       tester,
       given: (api) =>
           api.refusePreview = _refused('A point is still being applied'),
-      to: pointText(_at(0)),
+      to: 1,
     );
     expect(find.text('A point is still being applied'), findsOneWidget);
     expect(canConfirm(tester), isFalse);
 
     api.refusePreview = null;
-    await tester.tap(find.text('Check again'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.text('Check again'));
     expect(find.text('A point is still being applied'), findsNothing);
     expect(canConfirm(tester), isTrue);
   });
@@ -645,40 +855,31 @@ void main() {
   testWidgets('a slow answer about another point is dropped', (tester) async {
     await open(tester);
     final slow = api.slowPreviews[_at(1)] = Completer();
-    await tester.tap(
-      find.byType(DropdownButton<({DateTime? toAt, bool cancel})>),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(pointText(_at(1))).last);
+    await tester.tapAt(at(tester, 2));
     // it is still being asked about, so this never settles
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(RolloutStepBackScreen.settles);
+    expect(api.previewed, [_at(1)]);
     api.changes = [];
-    await tester.tap(
-      find.byType(DropdownButton<({DateTime? toAt, bool cancel})>),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.text(pointText(_at(0))).last);
-    await tester.pumpAndSettle();
-    expect(find.text('No feature value would change.'), findsOneWidget);
-
+    await tester.tapAt(at(tester, 1));
+    // not even while the handle is still settling
     slow.complete();
+    await tester.pump();
+    expect(canConfirm(tester), isFalse);
+    await tester.pump(RolloutStepBackScreen.settles);
     await tester.pumpAndSettle();
     expect(find.text('No feature value would change.'), findsOneWidget);
-    expect(find.text('From juad to tofu'), findsNothing);
+    expect(find.text('Goes back to tofu'), findsNothing);
   });
 
   testWidgets('one refused after they have left is still said', (tester) async {
-    await open(tester, to: pointText(_at(0)));
+    await open(tester, to: 1);
     final slow = api.slowStepBack = Completer();
     api.refuseStepBack = _refused('uni changes it');
     await tester.tap(confirm);
     await tester.pump();
     // it is only asked for once
     expect(canConfirm(tester), isFalse);
-    await tester.tap(find.byTooltip('Back to scheduled rollouts'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Back to scheduled rollouts'));
     slow.complete();
     await tester.pumpAndSettle();
     expect(api.asked, hasLength(1));
@@ -689,18 +890,40 @@ void main() {
 
   testWidgets('a running one is paused first, once they agree', (tester) async {
     await page(tester, ScheduledRolloutStatus.RUNNING);
-    await tester.tap(find.byTooltip('Actions for Always Wonder'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Pause and step back'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Actions for Always Wonder'));
+    await tap(tester, find.text('Pause and step back'));
     expect(api.did, isEmpty);
     expect(find.byType(RolloutStepBackScreen), findsNothing);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Pause and step back'));
-    await tester.pumpAndSettle();
+    await tap(tester, button('Pause and step back'));
     expect(api.did, ['pause']);
     expect(client.overlay.value, isNull);
-    expect(find.text('Step back: Always Wonder'), findsOneWidget);
-    expect(find.text('Choose a point'), findsOneWidget);
+    expect(find.text('Paused for stepping back'), findsOneWidget);
+    expect(handle(tester), 3);
+  });
+
+  testWidgets('with more points than there is room for, the ones that matter '
+      'are named', (tester) async {
+    tester.view.physicalSize = const Size(700, 400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app(
+        RolloutTrack(
+          testId: 'ling',
+          stops: [for (var i = 0; i < 40; i++) RolloutStop('Kwong $i')],
+          index: 20,
+          now: 30,
+          nowLabel: 'Now',
+          says: (i) => 'Kwong $i',
+          onChanged: (_) {},
+        ),
+      ),
+    );
+    for (final i in [0, 20, 30]) {
+      expect(find.text('Kwong $i'), findsOneWidget);
+    }
+    expect(find.textContaining('Kwong'), findsNWidgets(4));
+    expect(tester.takeException(), isNull);
   });
 }

@@ -51,8 +51,7 @@ class ScheduledRolloutsRoute extends StatelessWidget {
                   child: FHHeader(
                     title: switch (open) {
                       null => l10n.scheduledRollouts,
-                      RolloutStepBack(:final rollout) =>
-                        l10n.rolloutStepBackTitle(rollout.name),
+                      RolloutStepBack(:final rollout) => rollout.name,
                       RolloutEdit(viewing: true, :final draft) => draft.name,
                       RolloutEdit(:final draft) =>
                         draft.existing == null

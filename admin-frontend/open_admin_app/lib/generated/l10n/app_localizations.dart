@@ -6273,59 +6273,233 @@ abstract class AppLocalizations {
   /// **'It is paused now, so that nothing more changes while you choose what to undo. Nothing is undone until you confirm it on the next screen.'**
   String get rolloutPauseStepBackHelp;
 
-  /// Title of the step back screen
+  /// Status of a paused scheduled rollout on the step back screen
   ///
   /// In en, this message translates to:
-  /// **'Step back: {name}'**
-  String rolloutStepBackTitle(String name);
+  /// **'Paused for stepping back'**
+  String get rolloutPausedToStepBack;
 
-  /// Intro of the step back screen
+  /// Button that leaves the step back screen
   ///
   /// In en, this message translates to:
-  /// **'This undoes what it has changed since the point you choose, straight away and in your name. It is then paused, and the points that have passed have to be moved before it can resume.'**
-  String get rolloutStepBackHelp;
+  /// **'Stop stepping back'**
+  String get rolloutStopSteppingBack;
 
-  /// Intro of the step back screen for a cancelled scheduled rollout
+  /// Beside the button that leaves the step back screen
   ///
   /// In en, this message translates to:
-  /// **'This undoes what it has changed since the point you choose, straight away and in your name. It stays cancelled.'**
-  String get rolloutStepBackHelpCancelled;
+  /// **'If you stop, nothing is undone and it stays paused.'**
+  String get rolloutStopSteppingBackHelp;
 
-  /// Intro of the step back screen when they have chosen to cancel it as well
+  /// Help above the step back timeline
   ///
   /// In en, this message translates to:
-  /// **'This undoes everything it has changed, straight away and in your name, and then cancels it.'**
-  String get rolloutStepBackHelpCancels;
+  /// **'Drag back to the point to return to, or use the arrow keys.'**
+  String get rolloutStepBackDrag;
 
-  /// Label of the menu of points to step back to
+  /// The first stop of the timeline
   ///
   /// In en, this message translates to:
-  /// **'Go back to'**
-  String get rolloutStepBackTo;
+  /// **'Before it started'**
+  String get rolloutBeforeStart;
 
-  /// Hint of the menu of points to step back to
+  /// A stop of the timeline
   ///
   /// In en, this message translates to:
-  /// **'Choose a point'**
-  String get rolloutStepBackChoose;
+  /// **'Point {number}'**
+  String rolloutPointNumber(int number);
 
-  /// Choice of the menu of points to step back to
+  /// Under a stop of the timeline
   ///
   /// In en, this message translates to:
-  /// **'Before the first point'**
-  String get rolloutStepBackStart;
+  /// **'Not reached'**
+  String get rolloutNotReached;
 
-  /// Choice of the menu of points to step back to
+  /// Under a stop of the timeline that was caught up on, so was never stopped at
   ///
   /// In en, this message translates to:
-  /// **'Before the first point, then cancel it'**
-  String get rolloutStepBackStartCancel;
+  /// **'Passed over'**
+  String get rolloutPassedOver;
 
-  /// Choice of the menu of points to step back to, while something there is still to be undone
+  /// Under the handle of the step back timeline
   ///
   /// In en, this message translates to:
-  /// **'{at} (where it is now)'**
-  String rolloutStepBackHere(String at);
+  /// **'Step back to here'**
+  String get rolloutStepBackToHere;
+
+  /// What a screen reader says of the handle of the step back timeline
+  ///
+  /// In en, this message translates to:
+  /// **'Step back to {stop}'**
+  String rolloutStepBackHandle(String stop);
+
+  /// Title of the table of what a step back changes
+  ///
+  /// In en, this message translates to:
+  /// **'Stepping back to {point} changes'**
+  String rolloutStepBackChanges(String point);
+
+  /// Title of the table of what a step back to the start changes
+  ///
+  /// In en, this message translates to:
+  /// **'Stepping back to the start changes'**
+  String get rolloutStepBackStartChanges;
+
+  /// Beside the title of the table
+  ///
+  /// In en, this message translates to:
+  /// **'{features, plural, one{1 feature} other{{features} features}} · {values, plural, one{1 value} other{{values} values}}'**
+  String rolloutStepBackSummary(int features, int values);
+
+  /// Follows the summary beside the title of the table
+  ///
+  /// In en, this message translates to:
+  /// **'{count} changed by someone since'**
+  String rolloutStepBackSince(int count);
+
+  /// Table heading
+  ///
+  /// In en, this message translates to:
+  /// **'Feature'**
+  String get rolloutColumnFeature;
+
+  /// Table heading: the part of the feature
+  ///
+  /// In en, this message translates to:
+  /// **'What'**
+  String get rolloutColumnWhat;
+
+  /// Table heading: what it was at a point
+  ///
+  /// In en, this message translates to:
+  /// **'At {point}'**
+  String rolloutColumnAt(String point);
+
+  /// Table heading: what a step back does
+  ///
+  /// In en, this message translates to:
+  /// **'Result'**
+  String get rolloutColumnResult;
+
+  /// What a step back does to a value
+  ///
+  /// In en, this message translates to:
+  /// **'Goes back to {value}'**
+  String rolloutStepBackGoesBack(String value);
+
+  /// What a step back does to a value
+  ///
+  /// In en, this message translates to:
+  /// **'No change'**
+  String get rolloutStepBackNoChange;
+
+  /// What a step back does to a value
+  ///
+  /// In en, this message translates to:
+  /// **'Archived, so it stays as it is'**
+  String get rolloutStepBackIsArchived;
+
+  /// What a step back does to a value
+  ///
+  /// In en, this message translates to:
+  /// **'Not changed, as it is locked'**
+  String get rolloutStepBackIsLocked;
+
+  /// Choice about a value that someone has changed
+  ///
+  /// In en, this message translates to:
+  /// **'Keep {value}'**
+  String rolloutStepBackKeep(String value);
+
+  /// Choice about a value that someone changed before the scheduled rollout last did
+  ///
+  /// In en, this message translates to:
+  /// **'Go back to {value}'**
+  String rolloutStepBackPutBack(String value);
+
+  /// Choice about a value that someone has changed
+  ///
+  /// In en, this message translates to:
+  /// **'Overwrite with {value}'**
+  String rolloutStepBackOverwriteWith(String value);
+
+  /// Name of the choice about one value
+  ///
+  /// In en, this message translates to:
+  /// **'{what} of {feature}'**
+  String rolloutStepBackChoiceOf(String what, String feature);
+
+  /// Under a value that someone changed after the scheduled rollout did
+  ///
+  /// In en, this message translates to:
+  /// **'Changed by {name} at {at}, after this rollout set {value}'**
+  String rolloutStepBackChangedAfter(String name, String at, String value);
+
+  /// Under a value that someone changed between two points
+  ///
+  /// In en, this message translates to:
+  /// **'Changed by {name} at {at}, between two points'**
+  String rolloutStepBackChangedBetween(String name, String at);
+
+  /// Under a value that has been changed, when nothing says by whom
+  ///
+  /// In en, this message translates to:
+  /// **'Changed since this rollout set {value}'**
+  String rolloutStepBackChangedSince(String value);
+
+  /// Under the choice to overwrite a value of a locked feature
+  ///
+  /// In en, this message translates to:
+  /// **'It is locked: overwriting it also needs it unlocked, below'**
+  String get rolloutStepBackNeedsUnlock;
+
+  /// Button that chooses to overwrite everything that was changed
+  ///
+  /// In en, this message translates to:
+  /// **'Overwrite all changes'**
+  String get rolloutStepBackOverwriteAll;
+
+  /// Tick box beside the button that steps back to the start
+  ///
+  /// In en, this message translates to:
+  /// **'Then cancel the rollout'**
+  String get rolloutStepBackThenCancel;
+
+  /// What happens on stepping back to a point
+  ///
+  /// In en, this message translates to:
+  /// **'{environment} serves these values as soon as you step back. The rollout stays paused at {point} until you resume it, and points that have passed have to be moved first.'**
+  String rolloutStepBackFooterPoint(String environment, String point);
+
+  /// What happens on stepping back to the start
+  ///
+  /// In en, this message translates to:
+  /// **'{environment} serves these values as soon as you step back. The rollout stays paused, as it was before it started, until you resume it, and points that have passed have to be moved first.'**
+  String rolloutStepBackFooterStart(String environment);
+
+  /// What happens on stepping back to the start and cancelling
+  ///
+  /// In en, this message translates to:
+  /// **'{environment} serves these values as soon as you step back. The rollout is then cancelled, unless something could not be undone.'**
+  String rolloutStepBackFooterCancels(String environment);
+
+  /// What happens on stepping back a cancelled scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'{environment} serves these values as soon as you step back. The rollout stays cancelled.'**
+  String rolloutStepBackFooterCancelled(String environment);
+
+  /// Button that steps back to a point
+  ///
+  /// In en, this message translates to:
+  /// **'Step back to {point} · {count, plural, =0{no changes} one{1 change} other{{count} changes}}'**
+  String rolloutStepBackDo(String point, int count);
+
+  /// Button that steps back to the start
+  ///
+  /// In en, this message translates to:
+  /// **'Step back to the start · {count, plural, =0{no changes} one{1 change} other{{count} changes}}'**
+  String rolloutStepBackDoStart(int count);
 
   /// The step back preview is empty
   ///
@@ -6345,24 +6519,6 @@ abstract class AppLocalizations {
   /// **'Check again'**
   String get rolloutStepBackCheckAgain;
 
-  /// What a part of a feature changes from and to
-  ///
-  /// In en, this message translates to:
-  /// **'From {from} to {to}'**
-  String rolloutStepBackBecomes(String from, String to);
-
-  /// A part of a feature that isn't changed by a step back
-  ///
-  /// In en, this message translates to:
-  /// **'Stays at {value}'**
-  String rolloutStepBackStays(String value);
-
-  /// Someone has changed what the scheduled rollout set
-  ///
-  /// In en, this message translates to:
-  /// **'Changed since: this rollout set it to {value}.'**
-  String rolloutStepBackConflict(String value);
-
   /// A strategy that has been removed
   ///
   /// In en, this message translates to:
@@ -6375,28 +6531,16 @@ abstract class AppLocalizations {
   /// **'{name} is archived, so it stays as it is. If it is restored, step back again to undo it.'**
   String rolloutStepBackArchived(String name);
 
-  /// Who changed a feature after the scheduled rollout did
-  ///
-  /// In en, this message translates to:
-  /// **'{name} has changed this feature since.'**
-  String rolloutStepBackChangedBy(String name);
-
-  /// Tick box to put a feature back even though someone has changed it
-  ///
-  /// In en, this message translates to:
-  /// **'Overwrite the changes made to {name} since'**
-  String rolloutStepBackOverwrite(String name);
-
   /// Tick box to change a feature that is locked
   ///
   /// In en, this message translates to:
-  /// **'Unlock {name} to step it back. It is locked again afterwards'**
+  /// **'Unlock {name} to step it back, and lock it again after'**
   String rolloutStepBackUnlock(String name);
 
   /// Explains the tick box to unlock a feature
   ///
   /// In en, this message translates to:
-  /// **'It is locked. If you don\'t unlock it, it isn\'t changed, and the step back is left incomplete.'**
+  /// **'If you don\'t unlock it, it isn\'t changed, and the step back is left incomplete.'**
   String get rolloutStepBackUnlockHelp;
 
   /// The part of a feature that is its lock
@@ -6416,12 +6560,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unlocked'**
   String get rolloutUnlocked;
-
-  /// Button that steps back to the start and cancels the scheduled rollout
-  ///
-  /// In en, this message translates to:
-  /// **'Step back and cancel'**
-  String get rolloutStepBackAndCancel;
 
   /// A step back failed, told to someone who has left its screen. The reasons follow
   ///

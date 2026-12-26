@@ -49,6 +49,7 @@ import io.featurehub.mr.model.FeatureValue
 import io.featurehub.mr.model.FeatureValueType
 import io.featurehub.mr.model.GroupRolloutStrategy
 import io.featurehub.mr.model.ResumeScheduledRollout
+import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.RoleType
 import io.featurehub.mr.model.RolloutStrategy
 import io.featurehub.mr.model.RolloutStrategyInstance
@@ -57,6 +58,8 @@ import io.featurehub.mr.model.ScheduledRolloutFeatureValueConfig
 import io.featurehub.mr.model.ScheduledRolloutPercentageChange
 import io.featurehub.mr.model.ScheduledRolloutStep
 import io.featurehub.mr.model.ScheduledRolloutStepBack
+import io.featurehub.mr.model.ScheduledRolloutStepBackItem
+import io.featurehub.mr.model.ScheduledRolloutStepBackOverwrite
 import io.featurehub.mr.model.ScheduledRolloutTargetConfig
 import io.featurehub.mr.model.ScheduledRolloutTargetType
 import io.featurehub.mr.model.ScheduledRolloutValueChange
@@ -240,7 +243,7 @@ abstract class ScheduledRolloutSpecification extends Base3Spec {
   }
 
   /** changes a feature value as someone using the Admin UI does */
-  void change(Feature f, Closure how) {
+  void change(Feature f, Person by = superPerson, Closure how) {
     def existing = fv(f)
     // a copy, as one that comes from a browser is
     def mapper = CacheJsonMapper.mapper
@@ -248,7 +251,7 @@ abstract class ScheduledRolloutSpecification extends Base3Spec {
       convertUtils.toFeatureValue(existing, Opts.opts(FillOpts.RolloutStrategies))), FeatureValue)
     how(value)
     updateApi.onlyUpdateFeatureValueForEnvironment(value,
-      new PersonFeaturePermission(superPerson, ALL_ROLES), existing, true, true)
+      new PersonFeaturePermission(by, ALL_ROLES), existing, true, true)
   }
 
   /** gives a feature a strategy, and says what its id is */
@@ -293,6 +296,13 @@ abstract class ScheduledRolloutSpecification extends Base3Spec {
   @CompileStatic
   List<DbFeatureValueVersion> history(Feature f) {
     return new QDbFeatureValueVersion().id.id.eq(fv(f).id).orderBy().id.version.asc().findList()
+  }
+
+  @CompileStatic
+  static void setGroupValue(UUID groupId, Feature f, String value) {
+    def member = new QDbFeatureGroupFeature().key.group.eq(groupId).key.feature.eq(f.id).findOne()
+    member.value = value
+    member.save()
   }
 
   @CompileStatic
@@ -348,9 +358,9 @@ abstract class ScheduledRolloutSpecification extends Base3Spec {
     api.resume(r.id, new ResumeScheduledRollout().version(get(r).version).catchUp(catchUp), by.id)
   }
 
-  ScheduledRollout stepBack(ScheduledRollout r, Integer minutes, DbPerson by = ling, List<UUID> unlock = [], List<UUID> overwrite = []) {
+  ScheduledRollout stepBack(ScheduledRollout r, Integer minutes, DbPerson by = ling, List<UUID> unlock = [], List<ScheduledRolloutStepBackItem> overwrite = []) {
     api.stepBack(r.id, new ScheduledRolloutStepBack().version(get(r).version).toAt(minutes == null ? null : at(minutes))
-      .unlock(unlock).overwriteConflicts(overwrite), by.id)
+      .unlock(unlock).overwriteConflicts(overwrite.collect { new ScheduledRolloutStepBackOverwrite().targetId(it.targetId).field(it.field) }), by.id)
   }
 
   /** what is due for a scheduled rollout that many minutes after the start, run in turn */

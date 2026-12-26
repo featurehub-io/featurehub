@@ -14,12 +14,13 @@ import 'package:rxdart/rxdart.dart';
 /// What is open in place of the list.
 sealed class RolloutOpen {}
 
-/// One to step back, and the points it can go back to, newest first, as well as to before the first.
+/// One to step back, the points it can go back to as well as to before the first, and the name of its environment.
 class RolloutStepBack extends RolloutOpen {
   final ScheduledRollout rollout;
   final List<ScheduledRolloutPosition> positions;
+  final String environment;
 
-  RolloutStepBack(this.rollout, this.positions);
+  RolloutStepBack(this.rollout, this.positions, this.environment);
 }
 
 /// One being edited, or only looked at, and what the environment has that it could change.
@@ -228,6 +229,9 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
   final _editing = BehaviorSubject<RolloutOpen?>.seeded(null);
   late final StreamSubscription<List<Environment>> _environments;
   String? _environmentId;
+
+  /// what each environment is called, by id
+  Map<String, String> _names = const {};
   bool _includeArchived = false;
 
   /// null until the current environment's have been loaded
@@ -303,6 +307,7 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
   }
 
   void _environmentsAre(List<Environment> environments) {
+    _names = {for (final e in environments) e.id: e.name};
     final ids = environments.map((e) => e.id).toSet();
     if (ids.contains(_environmentId)) return;
     final remembered = mrClient.streamValley.currentEnvId;
@@ -537,7 +542,11 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
   Future<RolloutStepBack> stepBackOf(String id) async {
     final rollout = await _api.getScheduledRollout(id);
     final found = await _api.getScheduledRolloutPositions(id);
-    return RolloutStepBack(rollout, found.positions);
+    return RolloutStepBack(
+      rollout,
+      found.positions,
+      _names[rollout.environmentId] ?? '',
+    );
   }
 
   Future<ScheduledRolloutStepBackPreview> previewStepBack(
