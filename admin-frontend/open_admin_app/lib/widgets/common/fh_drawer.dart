@@ -281,6 +281,13 @@ class _MenuPortfolioAdminOptionsWidget extends StatelessWidget {
           permissionType: PermissionType.portfolioadmin,
           path: '/feature-filters',
           params: {}),
+      FHMenuItem(
+          name: l10n.environmentLabels,
+          iconData: Icons.label_outline,
+          permissionType: PermissionType.portfolioadmin,
+          path: '/environment-labels',
+          displayNewLabel: true,
+          params: {}),
     ]);
   }
 }

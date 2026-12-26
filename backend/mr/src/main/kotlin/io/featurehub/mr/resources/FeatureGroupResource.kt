@@ -145,6 +145,8 @@ class FeatureGroupResource @Inject constructor(
       throw WebApplicationException("Environment is archived", 414)
     } catch(arGroup: FeatureGroupApi.ArchivedGroup) {
       throw WebApplicationException("Feature Group is archived", 415)
+    } catch (locked: FeatureGroupApi.LockedFeatures) {
+      throw WebApplicationException(Response.status(409).type(MediaType.TEXT_PLAIN_TYPE).entity(locked.message).build())
     } catch (e: RolloutStrategyValidator.UnsafeRegexException) {
       throw unsafeRegex(e)
     }

@@ -513,7 +513,7 @@ class FeatureGroupSqlApi @Inject constructor(
           val newVal =
             found.value?.toString() ?: (if (feat.feature.valueType == FeatureValueType.BOOLEAN) "false" else null)
 
-          if (feat.value != newVal) {
+          if (!sameValue(feat.value, newVal, feat.feature.valueType)) {
             feat.value = newVal
             updates.updatedFeatures.add(feat)
           }
@@ -568,6 +568,29 @@ class FeatureGroupSqlApi @Inject constructor(
       }
     }
     return toFeatureGroup(group)
+  }
+
+  /** a number can come back written another way than it was saved, such as 2.0 for 2 */
+  private fun sameValue(saved: String?, sent: String?, type: FeatureValueType): Boolean {
+    if (saved == sent) return true
+    if (saved == null || sent == null || type != FeatureValueType.NUMBER) return false
+    val was = saved.toBigDecimalOrNull() ?: return false
+    return sent.toBigDecimalOrNull()?.compareTo(was) == 0
+  }
+
+  /**
+   * What a locked feature serves to those the group's strategy matches is as locked as the rest of its value. The group
+   * itself (its strategy, name, order and which features are in it) isn't any one feature's, so it isn't.
+   *
+   * It is called in the transaction that saves the group, and holds the features' values until that ends: one being
+   * locked at the same time is waited for, and none can be locked before the group is saved.
+   */
+  private fun refuseLocked(environment: DbEnvironment, changed: List<DbFeatureGroupFeature>) {
+    if (changed.isEmpty()) return
+    val locked = QDbFeatureValue().environment.id.eq(environment.id).feature.id.`in`(changed.map { it.key.feature })
+      .orderBy().id.asc().setPersistenceContextScope(PersistenceContextScope.QUERY).forUpdate().findList()
+      .filter { it.isLocked }.map { it.feature.key }.sorted()
+    if (locked.isNotEmpty()) throw FeatureGroupApi.LockedFeatures(locked)
   }
 
   /**
@@ -648,6 +671,7 @@ class FeatureGroupSqlApi @Inject constructor(
     }
 
     group.save()
+    refuseLocked(group.environment, features.updatedFeatures)
 
     features.deletedFeatures.forEach { it.delete() }
     features.updatedFeatures.forEach { it.update() }

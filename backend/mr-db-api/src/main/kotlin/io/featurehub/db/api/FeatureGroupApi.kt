@@ -9,6 +9,8 @@ interface FeatureGroupApi {
   class DuplicateOrder: Exception()
   class ArchivedEnvironment: Exception()
   class ArchivedGroup: Exception()
+  /** the values of these features in the group can't be changed while they are locked in its environment */
+  class LockedFeatures(val keys: List<String>): RuntimeException("Locked: ${keys.joinToString(", ")}")
 
   fun createGroup(appId: UUID, current: Person, featureGroup: FeatureGroupCreate): FeatureGroup?
   fun deleteGroup(appId: UUID, current: Person, fgId: UUID): Boolean

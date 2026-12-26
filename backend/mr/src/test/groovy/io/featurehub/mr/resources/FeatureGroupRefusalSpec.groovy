@@ -16,7 +16,7 @@ import jakarta.ws.rs.WebApplicationException
 import jakarta.ws.rs.core.SecurityContext
 import spock.lang.Specification
 
-class FeatureGroupUnsafeRegexSpec extends Specification {
+class FeatureGroupRefusalSpec extends Specification {
   AuthManagerService authManager = Mock()
   EnvironmentApi environmentApi = Mock()
   FeatureGroupApi featureGroupApi = Mock()
@@ -54,5 +54,18 @@ class FeatureGroupUnsafeRegexSpec extends Specification {
       1 * featureGroupApi.updateGroup(appId, ling, _) >> { throw new RolloutStrategyValidator.UnsafeRegexException(['kwong']) }
       def e = thrown(WebApplicationException)
       e.response.status == 422
+  }
+
+  def "changing the value of a locked feature in a group is a 409 that names the feature"() {
+    given:
+      def groupId = UUID.randomUUID()
+      featureGroupApi.getGroup(appId, groupId) >> new FeatureGroup().id(groupId).environmentId(envId)
+    when:
+      resource.updateFeatureGroup(appId, new FeatureGroupUpdate().id(groupId).version(1), ctx)
+    then:
+      1 * featureGroupApi.updateGroup(appId, ling, _) >> { throw new FeatureGroupApi.LockedFeatures(['chago', 'tofu']) }
+      def e = thrown(WebApplicationException)
+      e.response.status == 409
+      e.response.entity == 'Locked: chago, tofu'
   }
 }

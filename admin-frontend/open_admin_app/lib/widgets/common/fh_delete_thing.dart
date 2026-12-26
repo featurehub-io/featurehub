@@ -63,7 +63,8 @@ class FHDeleteThingWarningWidget extends StatelessWidget {
         FHFlatButton(
             title: isResetThing ? AppLocalizations.of(context)!.reset : AppLocalizations.of(context)!.delete,
             onPressed: () async {
-              if (await deleteSelected() && removeOverlay) {
+              // only this dialog: it may have been closed, and another opened, while it deleted
+              if (await deleteSelected() && removeOverlay && context.mounted) {
                 bloc.removeOverlay();
               }
             })

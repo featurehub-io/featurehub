@@ -826,6 +826,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get applyAllChanges => 'Apply all changes';
 
   @override
+  String get featureGroupLockedTitle => 'Nothing was saved';
+
+  @override
+  String featureGroupLockedMessage(String locked) {
+    return 'The value of a locked feature can\'t be changed. Unlock it from the main Features dashboard first.\n\n$locked';
+  }
+
+  @override
   String featureGroupSettingsUpdated(String name) {
     return 'Settings for group \'$name\' have been updated';
   }
@@ -1382,9 +1390,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get envNameTooShort =>
       'Environment name needs to be at least 2 characters long';
-
-  @override
-  String get markAsProductionEnvironment => 'Mark as production environment';
 
   @override
   String envUpdated(String name) {
@@ -3594,4 +3599,192 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rolloutOff => 'Off';
+
+  @override
+  String get environmentLabels => 'Environment Labels';
+
+  @override
+  String get environmentLabelsInfo =>
+      'A label says how a new feature\'s value starts in the environments that have it, and whether they are production environments. Give labels to environments on the Environments page. Changing a label changes no value that already exists.';
+
+  @override
+  String get createEnvironmentLabel => 'Create environment label';
+
+  @override
+  String get editEnvironmentLabel => 'Edit environment label';
+
+  @override
+  String get noEnvironmentLabels =>
+      'This portfolio has no environment labels yet.';
+
+  @override
+  String get envLabelName => 'Label name';
+
+  @override
+  String get envLabelNameRequired => 'Label name is required';
+
+  @override
+  String get envLabelDescription => 'Description (optional)';
+
+  @override
+  String get envLabelLockDefault => 'A new feature\'s value starts';
+
+  @override
+  String get envLabelLocked => 'Locked';
+
+  @override
+  String get envLabelUnlocked => 'Unlocked';
+
+  @override
+  String get envLabelLockUnsaid => 'This label doesn\'t say';
+
+  @override
+  String get envLabelRetireDefault => 'A new feature\'s value starts retired';
+
+  @override
+  String get envLabelRetired => 'Retired';
+
+  @override
+  String get envLabelNotRetired => 'Not retired';
+
+  @override
+  String get envLabelRetireUnsaid => 'This label doesn\'t say';
+
+  @override
+  String get envLabelDefaultsHelp =>
+      'Where an environment\'s labels disagree, locked and retired win. Where none says, a flag starts locked, other features unlocked, and nothing starts retired.';
+
+  @override
+  String get envLabelShownAsProduction =>
+      'Environments with this label are production environments';
+
+  @override
+  String get envLabelBuiltInProduction =>
+      'This is the portfolio\'s production label: it always marks production environments, and can\'t be deleted.';
+
+  @override
+  String get envLabelMcpWrites => 'What AI assistants (MCP) may change';
+
+  @override
+  String get envLabelMcpWritesHelp =>
+      'Stored with the label for now: AI assistants don\'t use it yet.';
+
+  @override
+  String get envLabelMcpAllow => 'Allow changes';
+
+  @override
+  String get envLabelMcpConfirm => 'Each change must be confirmed';
+
+  @override
+  String get envLabelMcpDeny => 'No changes';
+
+  @override
+  String get envLabelMcpUnsaid => 'This label doesn\'t say';
+
+  @override
+  String get envLabelColumnNewFeatures => 'New features';
+
+  @override
+  String get envLabelColumnProduction => 'Production';
+
+  @override
+  String get envLabelColumnMcp => 'AI assistants';
+
+  @override
+  String get envLabelProductionYes => 'Production';
+
+  @override
+  String get envLabelProductionNo => '-';
+
+  @override
+  String get envLabelPartLocked => 'locked';
+
+  @override
+  String get envLabelPartUnlocked => 'unlocked';
+
+  @override
+  String get envLabelPartLockedIfFlag =>
+      'locked if they are flags, otherwise unlocked';
+
+  @override
+  String get envLabelPartRetired => 'retired';
+
+  @override
+  String get envLabelPartNotRetired => 'not retired';
+
+  @override
+  String get envLabelPartSeparator => ', ';
+
+  @override
+  String envLabelNewFeaturesStart(String parts) {
+    return 'New features start $parts';
+  }
+
+  @override
+  String get envLabelSaysNothing => 'Says nothing about new features';
+
+  @override
+  String envLabelEnvironmentInApp(String environment, String application) {
+    return '$environment ($application)';
+  }
+
+  @override
+  String envLabelThing(String name) {
+    return 'environment label \'$name\'';
+  }
+
+  @override
+  String envLabelDeleteContent(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'the $count environments that have it',
+      one: 'the environment that has it',
+    );
+    return 'It is taken off $_temp0. This cannot be undone.';
+  }
+
+  @override
+  String envLabelCreated(String name) {
+    return 'Environment label \'$name\' created';
+  }
+
+  @override
+  String envLabelUpdated(String name) {
+    return 'Environment label \'$name\' updated';
+  }
+
+  @override
+  String envLabelDeleted(String name) {
+    return 'Environment label \'$name\' deleted';
+  }
+
+  @override
+  String envLabelConflict(String name) {
+    return 'Environment label \'$name\' was not saved: the portfolio already has a label with this name, or someone else changed it. The labels have been read again.';
+  }
+
+  @override
+  String get envLabelsPickerTitle => 'Labels';
+
+  @override
+  String get envLabelsPickerNone =>
+      'This portfolio has no environment labels. Create them in Portfolio Settings, Environment Labels.';
+
+  @override
+  String envLabelPickerProductionName(String name) {
+    return '$name (production)';
+  }
+
+  @override
+  String get envLabelsPickerIsProduction => 'A production environment.';
+
+  @override
+  String get envLabelsLoadFailed =>
+      'The portfolio\'s environment labels couldn\'t be read.';
+
+  @override
+  String envLabelChangedElsewhere(String name) {
+    return 'Environment label \'$name\' was not saved: someone else changed it meanwhile. Open it again to see their changes and make yours.';
+  }
 }

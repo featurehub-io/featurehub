@@ -1541,6 +1541,18 @@ abstract class AppLocalizations {
   /// **'Apply all changes'**
   String get applyAllChanges;
 
+  /// Title of the error when saving a feature group would change the value of a locked feature
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was saved'**
+  String get featureGroupLockedTitle;
+
+  /// Why saving a feature group was refused. 'locked' is the server's list of the features that are locked
+  ///
+  /// In en, this message translates to:
+  /// **'The value of a locked feature can\'t be changed. Unlock it from the main Features dashboard first.\n\n{locked}'**
+  String featureGroupLockedMessage(String locked);
+
   /// Snackbar after saving feature group settings
   ///
   /// In en, this message translates to:
@@ -2482,12 +2494,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Environment name needs to be at least 2 characters long'**
   String get envNameTooShort;
-
-  /// Checkbox label for flagging an environment as production
-  ///
-  /// In en, this message translates to:
-  /// **'Mark as production environment'**
-  String get markAsProductionEnvironment;
 
   /// Snackbar after updating an environment
   ///
@@ -6242,6 +6248,312 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Off'**
   String get rolloutOff;
+
+  /// Menu option and page title for a portfolio's environment labels
+  ///
+  /// In en, this message translates to:
+  /// **'Environment Labels'**
+  String get environmentLabels;
+
+  /// Help on the environment labels page
+  ///
+  /// In en, this message translates to:
+  /// **'A label says how a new feature\'s value starts in the environments that have it, and whether they are production environments. Give labels to environments on the Environments page. Changing a label changes no value that already exists.'**
+  String get environmentLabelsInfo;
+
+  /// Button and dialog title for a new environment label
+  ///
+  /// In en, this message translates to:
+  /// **'Create environment label'**
+  String get createEnvironmentLabel;
+
+  /// Dialog title when editing an environment label
+  ///
+  /// In en, this message translates to:
+  /// **'Edit environment label'**
+  String get editEnvironmentLabel;
+
+  /// Shown when a portfolio has no environment labels
+  ///
+  /// In en, this message translates to:
+  /// **'This portfolio has no environment labels yet.'**
+  String get noEnvironmentLabels;
+
+  /// Field for an environment label's name
+  ///
+  /// In en, this message translates to:
+  /// **'Label name'**
+  String get envLabelName;
+
+  /// Validation for an environment label's name
+  ///
+  /// In en, this message translates to:
+  /// **'Label name is required'**
+  String get envLabelNameRequired;
+
+  /// Field for an environment label's description
+  ///
+  /// In en, this message translates to:
+  /// **'Description (optional)'**
+  String get envLabelDescription;
+
+  /// Dropdown: whether a new feature's value starts locked
+  ///
+  /// In en, this message translates to:
+  /// **'A new feature\'s value starts'**
+  String get envLabelLockDefault;
+
+  /// Lock choice
+  ///
+  /// In en, this message translates to:
+  /// **'Locked'**
+  String get envLabelLocked;
+
+  /// Lock choice
+  ///
+  /// In en, this message translates to:
+  /// **'Unlocked'**
+  String get envLabelUnlocked;
+
+  /// Lock choice: the label says nothing about locking
+  ///
+  /// In en, this message translates to:
+  /// **'This label doesn\'t say'**
+  String get envLabelLockUnsaid;
+
+  /// Dropdown: whether a new feature's value starts retired
+  ///
+  /// In en, this message translates to:
+  /// **'A new feature\'s value starts retired'**
+  String get envLabelRetireDefault;
+
+  /// Retire choice
+  ///
+  /// In en, this message translates to:
+  /// **'Retired'**
+  String get envLabelRetired;
+
+  /// Retire choice
+  ///
+  /// In en, this message translates to:
+  /// **'Not retired'**
+  String get envLabelNotRetired;
+
+  /// Retire choice: the label says nothing about retiring
+  ///
+  /// In en, this message translates to:
+  /// **'This label doesn\'t say'**
+  String get envLabelRetireUnsaid;
+
+  /// Help under the new-value choices
+  ///
+  /// In en, this message translates to:
+  /// **'Where an environment\'s labels disagree, locked and retired win. Where none says, a flag starts locked, other features unlocked, and nothing starts retired.'**
+  String get envLabelDefaultsHelp;
+
+  /// Checkbox on an environment label
+  ///
+  /// In en, this message translates to:
+  /// **'Environments with this label are production environments'**
+  String get envLabelShownAsProduction;
+
+  /// Shown for the portfolio's built-in production label
+  ///
+  /// In en, this message translates to:
+  /// **'This is the portfolio\'s production label: it always marks production environments, and can\'t be deleted.'**
+  String get envLabelBuiltInProduction;
+
+  /// Dropdown: what AI assistants may change in environments with this label
+  ///
+  /// In en, this message translates to:
+  /// **'What AI assistants (MCP) may change'**
+  String get envLabelMcpWrites;
+
+  /// Help under the AI assistants choice
+  ///
+  /// In en, this message translates to:
+  /// **'Stored with the label for now: AI assistants don\'t use it yet.'**
+  String get envLabelMcpWritesHelp;
+
+  /// MCP choice
+  ///
+  /// In en, this message translates to:
+  /// **'Allow changes'**
+  String get envLabelMcpAllow;
+
+  /// MCP choice
+  ///
+  /// In en, this message translates to:
+  /// **'Each change must be confirmed'**
+  String get envLabelMcpConfirm;
+
+  /// MCP choice
+  ///
+  /// In en, this message translates to:
+  /// **'No changes'**
+  String get envLabelMcpDeny;
+
+  /// MCP choice: the label says nothing
+  ///
+  /// In en, this message translates to:
+  /// **'This label doesn\'t say'**
+  String get envLabelMcpUnsaid;
+
+  /// Column: what a label says of new features
+  ///
+  /// In en, this message translates to:
+  /// **'New features'**
+  String get envLabelColumnNewFeatures;
+
+  /// Column: whether a label marks production environments
+  ///
+  /// In en, this message translates to:
+  /// **'Production'**
+  String get envLabelColumnProduction;
+
+  /// Column: what AI assistants may change
+  ///
+  /// In en, this message translates to:
+  /// **'AI assistants'**
+  String get envLabelColumnMcp;
+
+  /// A label marks production environments
+  ///
+  /// In en, this message translates to:
+  /// **'Production'**
+  String get envLabelProductionYes;
+
+  /// A label does not mark production environments
+  ///
+  /// In en, this message translates to:
+  /// **'-'**
+  String get envLabelProductionNo;
+
+  /// Part of a sentence: new features start locked
+  ///
+  /// In en, this message translates to:
+  /// **'locked'**
+  String get envLabelPartLocked;
+
+  /// Part of a sentence: new features start unlocked
+  ///
+  /// In en, this message translates to:
+  /// **'unlocked'**
+  String get envLabelPartUnlocked;
+
+  /// Part of a sentence: when no label says
+  ///
+  /// In en, this message translates to:
+  /// **'locked if they are flags, otherwise unlocked'**
+  String get envLabelPartLockedIfFlag;
+
+  /// Part of a sentence: new features start retired
+  ///
+  /// In en, this message translates to:
+  /// **'retired'**
+  String get envLabelPartRetired;
+
+  /// Part of a sentence: new features start not retired
+  ///
+  /// In en, this message translates to:
+  /// **'not retired'**
+  String get envLabelPartNotRetired;
+
+  /// Separator between the parts of a sentence
+  ///
+  /// In en, this message translates to:
+  /// **', '**
+  String get envLabelPartSeparator;
+
+  /// What labels say of new features
+  ///
+  /// In en, this message translates to:
+  /// **'New features start {parts}'**
+  String envLabelNewFeaturesStart(String parts);
+
+  /// A label that says nothing of new features
+  ///
+  /// In en, this message translates to:
+  /// **'Says nothing about new features'**
+  String get envLabelSaysNothing;
+
+  /// An environment with a label, and its application
+  ///
+  /// In en, this message translates to:
+  /// **'{environment} ({application})'**
+  String envLabelEnvironmentInApp(String environment, String application);
+
+  /// The thing being deleted, in the delete confirmation
+  ///
+  /// In en, this message translates to:
+  /// **'environment label \'{name}\''**
+  String envLabelThing(String name);
+
+  /// Delete confirmation for a label some environments have
+  ///
+  /// In en, this message translates to:
+  /// **'It is taken off {count, plural, =1{the environment that has it} other{the {count} environments that have it}}. This cannot be undone.'**
+  String envLabelDeleteContent(int count);
+
+  /// Snackbar
+  ///
+  /// In en, this message translates to:
+  /// **'Environment label \'{name}\' created'**
+  String envLabelCreated(String name);
+
+  /// Snackbar
+  ///
+  /// In en, this message translates to:
+  /// **'Environment label \'{name}\' updated'**
+  String envLabelUpdated(String name);
+
+  /// Snackbar
+  ///
+  /// In en, this message translates to:
+  /// **'Environment label \'{name}\' deleted'**
+  String envLabelDeleted(String name);
+
+  /// Error when a label save is refused with a conflict
+  ///
+  /// In en, this message translates to:
+  /// **'Environment label \'{name}\' was not saved: the portfolio already has a label with this name, or someone else changed it. The labels have been read again.'**
+  String envLabelConflict(String name);
+
+  /// Heading for the labels in the environment dialog
+  ///
+  /// In en, this message translates to:
+  /// **'Labels'**
+  String get envLabelsPickerTitle;
+
+  /// Shown in the environment dialog when the portfolio has no labels
+  ///
+  /// In en, this message translates to:
+  /// **'This portfolio has no environment labels. Create them in Portfolio Settings, Environment Labels.'**
+  String get envLabelsPickerNone;
+
+  /// A label that marks production environments, in the environment dialog
+  ///
+  /// In en, this message translates to:
+  /// **'{name} (production)'**
+  String envLabelPickerProductionName(String name);
+
+  /// Summary in the environment dialog when a chosen label marks production
+  ///
+  /// In en, this message translates to:
+  /// **'A production environment.'**
+  String get envLabelsPickerIsProduction;
+
+  /// Shown in place of the labels when reading them failed, with a Retry button
+  ///
+  /// In en, this message translates to:
+  /// **'The portfolio\'s environment labels couldn\'t be read.'**
+  String get envLabelsLoadFailed;
+
+  /// Error when a label save is refused because someone else changed the label; the editor closes
+  ///
+  /// In en, this message translates to:
+  /// **'Environment label \'{name}\' was not saved: someone else changed it meanwhile. Open it again to see their changes and make yours.'**
+  String envLabelChangedElsewhere(String name);
 }
 
 class _AppLocalizationsDelegate
