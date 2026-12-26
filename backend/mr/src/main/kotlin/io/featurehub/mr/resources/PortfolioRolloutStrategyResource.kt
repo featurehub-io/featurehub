@@ -19,6 +19,8 @@ import jakarta.inject.Inject
 import jakarta.ws.rs.ForbiddenException
 import jakarta.ws.rs.NotFoundException
 import jakarta.ws.rs.WebApplicationException
+import jakarta.ws.rs.core.MediaType
+import jakarta.ws.rs.core.Response
 import jakarta.ws.rs.core.SecurityContext
 import java.util.*
 
@@ -41,6 +43,10 @@ class PortfolioRolloutStrategyResource @Inject
       ) ?: throw NotFoundException()
     } catch (e: PortfolioRolloutStrategyApi.DuplicateNameException) {
       throw WebApplicationException("Duplicate name", 409)
+    } catch (e: RolloutStrategyValidator.UnsafeRegexException) {
+      throw WebApplicationException(
+        Response.status(422).type(MediaType.TEXT_PLAIN_TYPE).entity(e.message).build()
+      )
     }
   }
 
@@ -119,6 +125,10 @@ class PortfolioRolloutStrategyResource @Inject
       ) ?: throw ForbiddenException()
     } catch (e: PortfolioRolloutStrategyApi.DuplicateNameException) {
       throw WebApplicationException("Duplicate name", 409)
+    } catch (e: RolloutStrategyValidator.UnsafeRegexException) {
+      throw WebApplicationException(
+        Response.status(422).type(MediaType.TEXT_PLAIN_TYPE).entity(e.message).build()
+      )
     }
   }
 

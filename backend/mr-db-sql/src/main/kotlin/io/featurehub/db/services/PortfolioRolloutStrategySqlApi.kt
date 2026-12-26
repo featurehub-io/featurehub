@@ -3,6 +3,8 @@ package io.featurehub.db.services
 import io.ebean.annotation.Transactional
 import io.featurehub.db.api.FillOpts
 import io.featurehub.db.api.Opts
+import io.featurehub.db.api.RolloutStrategyValidator
+import io.featurehub.db.services.strategies.RolloutStrategyValidationUtils
 import io.featurehub.db.api.PortfolioRolloutStrategyApi
 import io.featurehub.db.model.DbPortfolioRolloutStrategy
 import io.featurehub.db.model.query.QDbPortfolioRolloutStrategy
@@ -44,6 +46,7 @@ class PortfolioRolloutStrategySqlApi @Inject constructor(
     }
 
     rolloutStrategy.attributes?.let { rationaliseAttributeIds(it) }
+    refuseUnsafeRegex(rolloutStrategy.attributes, null)
     val strategy = PortfolioRolloutStrategy()
       .id(UUID.randomUUID())
       .name(rolloutStrategy.name)
@@ -67,6 +70,12 @@ class PortfolioRolloutStrategySqlApi @Inject constructor(
     } catch (e: Exception) {
       throw PortfolioRolloutStrategyApi.DuplicateNameException()
     }
+  }
+
+  /** every SDK runs a strategy's regular expressions, so one that could take exponential time is refused */
+  private fun refuseUnsafeRegex(attributes: List<RolloutStrategyAttribute>?, saved: List<RolloutStrategyAttribute>?) {
+    val unsafe = RolloutStrategyValidationUtils.unsafeRegexRules(attributes, saved)
+    if (unsafe.isNotEmpty()) throw RolloutStrategyValidator.UnsafeRegexException(unsafe)
   }
 
   private fun rationaliseAttributeIds(attributes: List<RolloutStrategyAttribute>): Boolean {
@@ -136,6 +145,7 @@ class PortfolioRolloutStrategySqlApi @Inject constructor(
       }
       update.attributes?.let { attr ->
         rationaliseAttributeIds(attr)
+        refuseUnsafeRegex(attr, originalRolloutStrategy.attributes)
         strategy.strategy.attributes = attr
         notifyAttachedFeatures = true
       }

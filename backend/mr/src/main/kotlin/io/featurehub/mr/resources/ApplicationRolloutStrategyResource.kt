@@ -12,6 +12,8 @@ import jakarta.inject.Inject
 import jakarta.ws.rs.ForbiddenException
 import jakarta.ws.rs.NotFoundException
 import jakarta.ws.rs.WebApplicationException
+import jakarta.ws.rs.core.MediaType
+import jakarta.ws.rs.core.Response
 import jakarta.ws.rs.core.SecurityContext
 import org.slf4j.LoggerFactory
 import java.util.*
@@ -35,6 +37,10 @@ class ApplicationRolloutStrategyResource @Inject constructor(
       ) ?: throw NotFoundException()
     } catch (e: ApplicationRolloutStrategyApi.DuplicateNameException) {
       throw WebApplicationException("Duplicate name", 409)
+    } catch (e: RolloutStrategyValidator.UnsafeRegexException) {
+      throw WebApplicationException(
+        Response.status(422).type(MediaType.TEXT_PLAIN_TYPE).entity(e.message).build()
+      )
     }
   }
 
@@ -101,6 +107,10 @@ class ApplicationRolloutStrategyResource @Inject constructor(
       ) ?: throw ForbiddenException()
     } catch (e: ApplicationRolloutStrategyApi.DuplicateNameException) {
       throw WebApplicationException("Duplicate name", 409)
+    } catch (e: RolloutStrategyValidator.UnsafeRegexException) {
+      throw WebApplicationException(
+        Response.status(422).type(MediaType.TEXT_PLAIN_TYPE).entity(e.message).build()
+      )
     }
   }
 
