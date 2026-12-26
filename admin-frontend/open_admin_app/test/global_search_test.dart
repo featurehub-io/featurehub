@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart' as mr;
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/widgets/navigation/global_search.dart';
 import 'package:open_admin_app/widgets/navigation/global_search_bloc.dart';
 import 'package:open_admin_app/widgets/navigation/nav_context_bar.dart';
 import 'package:open_admin_app/widgets/navigation/nav_pages.dart';
@@ -212,5 +213,17 @@ void main() {
     expect(NameBadge.initials('omu'), 'O');
     expect(NameBadge.initials('鄺玲玲 Kwong'), '鄺K');
     expect(NameBadge.initials('  '), '?');
+  });
+
+  test('the choice of this portfolio or everywhere is only offered with more than one portfolio to see', () {
+    mr.Portfolio portfolio(String name) => mr.Portfolio(id: name, name: name, version: 1);
+    final bakery = portfolio('Kwong Pastry');
+    final studio = portfolio('Omu&Co');
+    expect(offerSearchScope('Kwong Pastry', [bakery, studio]), isTrue);
+    // most organizations have one portfolio, where both would find the same things
+    expect(offerSearchScope('Kwong Pastry', [bakery]), isFalse);
+    // the list not loaded yet, or no current portfolio to narrow to
+    expect(offerSearchScope('Kwong Pastry', null), isFalse);
+    expect(offerSearchScope(null, [bakery, studio]), isFalse);
   });
 }

@@ -2,6 +2,7 @@ import 'package:bloc_provider/bloc_provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mrapi/api.dart' show Portfolio;
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/config/route_names.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
@@ -115,6 +116,11 @@ class _GlobalSearchBoxState extends State<GlobalSearchBox> {
 }
 
 /// Opens the search panel over the page.
+/// Whether the search offers a choice between the current portfolio and everywhere: only when there is a current
+/// portfolio and the person can see more than one.
+bool offerSearchScope(String? currentPortfolioId, List<Portfolio>? portfolios) =>
+    currentPortfolioId != null && (portfolios?.length ?? 0) > 1;
+
 Future<void> showGlobalSearch(
     BuildContext context, ManagementRepositoryClientBloc mrClient) {
   return showDialog<void>(
@@ -231,8 +237,14 @@ class _GlobalSearchPanelState extends State<GlobalSearchPanel> {
                               onPressed: () => Navigator.of(context).pop()),
                         ]),
                       ),
-                      if (widget.mrClient.currentPid != null)
-                        Padding(
+                      // "this portfolio" and "everywhere" are the same search for someone who can see only one portfolio
+                      // (as in most organizations), so the choice is only offered when there is more than one
+                      StreamBuilder<List<Portfolio>>(
+                        stream: widget.mrClient.streamValley.portfolioListStream,
+                        builder: (context, portfolios) => !offerSearchScope(
+                                widget.mrClient.currentPid, portfolios.data)
+                            ? const SizedBox.shrink()
+                            : Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           child: Wrap(spacing: 8, children: [
                             FHTestId('global-search-scope-portfolio',
@@ -249,6 +261,7 @@ class _GlobalSearchPanelState extends State<GlobalSearchPanel> {
                                         bloc.setEverywhere(true))),
                           ]),
                         ),
+                      ),
                       const Divider(height: 16),
                       Flexible(
                         child: ListView(
