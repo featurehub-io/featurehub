@@ -7,8 +7,10 @@ import io.featurehub.db.api.RolloutStrategyUpdate
 import io.featurehub.db.api.SingleFeatureValueUpdate
 import io.featurehub.db.api.SingleNullableFeatureValueUpdate
 import io.featurehub.db.model.DbFeatureValue
+import io.featurehub.db.model.DbPerson
 import io.featurehub.mr.model.FeatureValueType
 import io.featurehub.mr.model.RolloutStrategy
+import java.time.LocalDateTime
 import java.util.UUID
 
 data class FeatureMessagingParameter @JvmOverloads constructor(
@@ -25,7 +27,11 @@ data class FeatureMessagingParameter @JvmOverloads constructor(
   // the feature's own key and type, which change for every value of the feature at once
   val keyUpdate: SingleNullableFeatureValueUpdate<String> = SingleNullableFeatureValueUpdate(),
   val valueTypeUpdate: SingleNullableFeatureValueUpdate<FeatureValueType> = SingleNullableFeatureValueUpdate(),
-)
+) {
+  // as they are when this is made: it can be sent after the feature value has been changed again
+  val whoUpdated: DbPerson? = featureValue.whoUpdated
+  val whenUpdated: LocalDateTime? = featureValue.whenUpdated
+}
 
 interface FeatureMessagingPublisher {
   /**

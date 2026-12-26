@@ -8,6 +8,7 @@ import io.featurehub.db.api.SingleNullableFeatureValueUpdate
 import io.featurehub.db.api.TrackingEventApi
 import io.featurehub.db.messaging.FeatureMessagingParameter
 import io.featurehub.db.model.DbFeatureValue
+import io.featurehub.db.model.DbPerson
 import io.featurehub.events.CloudEventDynamicPublisherRegistry
 import io.featurehub.events.CloudEventPublisherRegistry
 import io.featurehub.events.DynamicCloudEventDestination
@@ -95,6 +96,23 @@ class FeatureMessagingCloudEventPublisherImplSpec extends Specification {
         CloudEventLinkType.env, featureMessagingUpdate.environmentId, _, _, _)
       1 * hook.publish('messaging-feature-v1', orgId, _, _, _)
       0 * _
+  }
+
+  def "the message says who made the change and when, even if someone has changed the value again since"() {
+    given:
+      dbFeatureValue.whoUpdated = new DbPerson.Builder().name("Lingling Kwong").build()
+      dbFeatureValue.whoUpdated.id = UUID.randomUUID()
+      dbFeatureValue.whenUpdated = LocalDateTime.parse("2026-01-01T00:00:00")
+      def ling = dbFeatureValue.whoUpdated
+      def param = fmParam()
+    when:
+      dbFeatureValue.whoUpdated = new DbPerson.Builder().name("Ormkorn").build()
+      dbFeatureValue.whenUpdated = LocalDateTime.parse("2026-01-02T00:00:00")
+      def update = cePublisher.toFeatureMessagingUpdate(param)
+    then:
+      update.whoUpdated == "Lingling Kwong"
+      update.whoUpdatedId == ling.id
+      update.whenUpdated.toLocalDateTime() == LocalDateTime.parse("2026-01-01T00:00:00")
   }
 
   def "should not publish FeatureMessagingUpdate when messaging publish is not enabled"() {
