@@ -671,7 +671,7 @@ paths:
           type: string
           format: uuid
     post:
-      description: "Gives it to another person who has access to the environment. Only its owner or a portfolio admin may."
+      description: "Gives it to another person who has access to the environment. Only its owner or a portfolio admin may. If it is enabled it carries on, in the name of whoever enabled it. The new owner is notified if they lack a permission it needs."
       tags:
         - ScheduledRolloutService
       security:
@@ -691,6 +691,46 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ScheduledRollout"
+        400:
+          description: "Bad request: the answer lists every reason"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not allowed"
+        404:
+          description: "No such thing, or the caller can't see it"
+        409:
+          description: "It can't be done now, or it has changed since the version sent: the answer lists every reason"
+  /mr-api/scheduled-rollout/{id}/owner/check:
+    parameters:
+      - name: id
+        description: "The scheduled rollout"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      description: "What a person should know before being made its owner: which permissions they lack, and whether it is going to pause. Nothing is changed. Its owner and portfolio admins can ask about anyone who can see its environment, and others about themselves."
+      tags:
+        - ScheduledRolloutService
+      security:
+        - bearerAuth: [ ]
+      operationId: checkScheduledRolloutOwner
+      x-java-annotations: "@io.featurehub.mr.api.ReadScope"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScheduledRolloutOwner"
+      responses:
+        200:
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledRolloutOwnerCheck"
         400:
           description: "Bad request: the answer lists every reason"
         401:
@@ -1346,6 +1386,27 @@ components:
         reasons:
           type: array
           description: "The reasons"
+          items:
+            $ref: "#/components/schemas/ScheduledRolloutRefusalReason"
+    ScheduledRolloutOwnerCheck:
+      type: object
+      description: "What a person should know before being made the owner of a scheduled rollout"
+      required:
+        - willPause
+        - enablerProblems
+        - ownerProblems
+      properties:
+        willPause:
+          type: boolean
+          description: "Whether it is going to pause at its next point, whoever owns it, because of enablerProblems"
+        enablerProblems:
+          type: array
+          description: "What stops its changes being made in the name of whoever enabled it. Empty if it isn't enabled"
+          items:
+            $ref: "#/components/schemas/ScheduledRolloutRefusalReason"
+        ownerProblems:
+          type: array
+          description: "The permissions it needs that the person lacks. It carries on without them, but until they have them they can't enable it, change what it does once it is enabled, or take over from whoever enabled it if it pauses"
           items:
             $ref: "#/components/schemas/ScheduledRolloutRefusalReason"
     ScheduledRolloutRefusalReason:

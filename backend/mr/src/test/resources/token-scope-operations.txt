@@ -12,6 +12,7 @@
 # marker it needs on the method Jersey invokes, and list it as "hand-written <Class>.<method>" followed by its
 # markers (@SessionOnly, @ReadScope, @McpEndpoint, @ScimEndpoint). @McpEndpoint and @ScimEndpoint methods take only MCP
 # and SCIM tokens respectively, which nothing else takes.
+hand-written ScheduledRolloutTickNowResource.tickNow @SessionOnly
 hand-written ScimGroupResource.createGroup @ScimEndpoint
 hand-written ScimGroupResource.deleteGroup @ScimEndpoint
 hand-written ScimGroupResource.findGroups @ScimEndpoint
@@ -33,6 +34,7 @@ read @ReadScope ApplicationRolloutStrategyService.validate
 read @ReadScope PortfolioRolloutStrategyService.portfolioStrategyValidate
 read @ReadScope NotificationService.dismissNotification
 read @ReadScope NotificationService.markNotificationRead
+read @ReadScope ScheduledRolloutService.checkScheduledRolloutOwner
 read @ReadScope ScheduledRolloutService.previewScheduledRollout
 read @ReadScope ScheduledRolloutService.scheduledRolloutImpact
 read GET ApplicationRolloutStrategyService.getApplicationStrategy

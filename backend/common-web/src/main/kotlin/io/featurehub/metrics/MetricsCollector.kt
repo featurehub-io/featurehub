@@ -31,6 +31,13 @@ class MetricsCollector {
       }
     }
 
+    /** A gauge with labels, whose values have to be a small, fixed set, as with [labelledCounter] */
+    fun labelledGauge(key: String, help: String, vararg labelNames: String): Gauge {
+      return gauges.computeIfAbsent(rationaliseKey(key)) {
+        Gauge.build(it, help).labelNames(*labelNames).register()!!
+      }
+    }
+
     private fun rationaliseKey(key: String): String {
       var k = key.replace("-", "_").replace(".", "_")
       while (k.endsWith("_")) {

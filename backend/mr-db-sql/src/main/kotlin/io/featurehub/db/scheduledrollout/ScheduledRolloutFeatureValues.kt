@@ -1,0 +1,188 @@
+package io.featurehub.db.scheduledrollout
+
+import io.featurehub.db.api.EnvironmentApi
+import io.featurehub.db.api.Opts
+import io.featurehub.db.api.FillOpts
+import io.featurehub.db.api.PersonFeaturePermission
+import io.featurehub.db.messaging.FeatureValueChangeSource
+import io.featurehub.db.model.DbEnvironment
+import io.featurehub.db.model.DbFeatureValue
+import io.featurehub.db.model.DbPerson
+import io.featurehub.db.model.DbScheduledRollout
+import io.featurehub.db.model.DbScheduledRolloutChange
+import io.featurehub.db.model.DbScheduledRolloutTick
+import io.featurehub.db.model.query.QDbAcl
+import io.featurehub.db.model.query.QDbFeatureGroup
+import io.featurehub.db.model.query.QDbFeatureGroupFeature
+import io.featurehub.db.model.query.QDbFeatureValue
+import io.featurehub.db.model.query.QDbScheduledRolloutEditor
+import io.featurehub.db.services.Conversions
+import io.featurehub.db.services.FeatureGroupValueUpdate
+import io.featurehub.db.services.FieldChange
+import io.featurehub.db.services.RolloutFeatureValue
+import io.featurehub.db.services.ScheduledRolloutSteps
+import io.featurehub.db.services.ScheduledRollouts
+import io.featurehub.db.services.StepsApplied
+import io.featurehub.db.services.UpdateFeatureApi
+import io.featurehub.mr.model.ScheduledRolloutOwnerCheck
+import io.featurehub.mr.model.ScheduledRolloutRefusalCode
+import io.featurehub.mr.model.ScheduledRolloutRefusalReason
+import io.featurehub.mr.model.ScheduledRolloutTargetType
+import jakarta.inject.Inject
+import java.time.Instant
+import java.util.UUID
+
+internal fun reason(
+  code: ScheduledRolloutRefusalCode, message: String, featureValueId: UUID? = null
+): ScheduledRolloutRefusalReason =
+  ScheduledRolloutRefusalReason().code(code).message(message).featureValueId(featureValueId)
+
+/** Who may do what with a scheduled rollout */
+class ScheduledRolloutPermissions @Inject constructor(
+  private val conversions: Conversions,
+  private val environmentApi: EnvironmentApi,
+  private val organisations: ScheduledRolloutOrganisations,
+) {
+  /** access to another environment of the application isn't enough: what this says is about this environment's values */
+  fun canView(environment: DbEnvironment, personId: UUID): Boolean =
+    isAdmin(environment.parentApplication.id, personId) || QDbAcl().environment.id.eq(environment.id)
+      .group.whenArchived.isNull.group.groupMembers.person.id.eq(personId).findList().any { !it.roles.isNullOrBlank() }
+
+  fun isAdmin(applicationId: UUID, personId: UUID): Boolean = conversions.isPersonApplicationAdmin(personId, applicationId)
+
+  fun canEdit(rollout: DbScheduledRollout, personId: UUID): Boolean {
+    // someone who has lost access to the environment has lost it to what is in it
+    return isAdmin(rollout.environment.parentApplication.id, personId) ||
+      ((rollout.owner.id == personId || isEditor(rollout.id, personId)) && canView(rollout.environment, personId))
+  }
+
+  private fun isEditor(rolloutId: UUID, personId: UUID): Boolean =
+    QDbScheduledRolloutEditor().rollout.id.eq(rolloutId).person.id.eq(personId).exists()
+
+  fun isActive(person: DbPerson, organisationId: UUID): Boolean =
+    person.whenArchived == null && organisations.isPersonActive(person, organisationId)
+
+  fun inEnvironment(person: DbPerson, environmentId: UUID): PersonFeaturePermission {
+    val caller = conversions.toPerson(person, Opts.empty())!!
+    val roles = environmentApi.personRoles(caller, environmentId)
+    return PersonFeaturePermission.Builder().person(caller).roles(roles?.environmentRoles ?: setOf())
+      .appRoles(roles?.applicationRoles ?: setOf()).build()
+  }
+
+  /** what stops [person] becoming its enabler: nothing if it is empty */
+  fun enablerProblems(rollout: DbScheduledRollout, person: DbPerson, relocks: Boolean): List<ScheduledRolloutRefusalReason> {
+    val problems = carryOnProblems(rollout, person, relocks).toMutableList()
+    if (isActive(person, rollout.organizationId) && !canEdit(rollout, person.id)) {
+      problems.add(reason(ScheduledRolloutRefusalCode.NOT_ALLOWED,
+        "${person.name ?: person.email} is not the owner, an editor or a portfolio admin"))
+    }
+    return problems
+  }
+
+  /**
+   * What stops changes being made in the name of [enabler], who has it enabled. They needn't be able to edit it any more:
+   * it carries on when they hand it over, or are no longer one of its editors.
+   */
+  fun carryOnProblems(rollout: DbScheduledRollout, enabler: DbPerson, relocks: Boolean): List<ScheduledRolloutRefusalReason> =
+    if (isActive(enabler, rollout.organizationId)) targetProblems(rollout, enabler, relocks)
+    else listOf(reason(ScheduledRolloutRefusalCode.ENABLER_ARCHIVED, "${enabler.name ?: enabler.email} is no longer active"))
+
+  /** what someone it is given to should know: what they couldn't do with it, and whether it is going to pause */
+  fun checkOwner(rollout: DbScheduledRollout, owner: DbPerson): ScheduledRolloutOwnerCheck {
+    val relocks = ScheduledRolloutParts(rollout).unlocks.values.any { it.isRelockAtEnd }
+    val enabler = rollout.enabledBy?.takeIf { ScheduledRollouts.isLive(rollout) }
+    val enablerProblems = if (enabler == null) listOf() else carryOnProblems(rollout, enabler, relocks)
+    return ScheduledRolloutOwnerCheck()
+      .willPause(rollout.status in ScheduledRollouts.started && enablerProblems.isNotEmpty())
+      .enablerProblems(enablerProblems)
+      .ownerProblems(targetProblems(rollout, owner, relocks))
+  }
+
+  /** what stops [person] being able to make every change it makes */
+  fun targetProblems(rollout: DbScheduledRollout, person: DbPerson, relocks: Boolean): List<ScheduledRolloutRefusalReason> {
+    val permission = inEnvironment(person, rollout.environment.id)
+    return listOfNotNull(
+      "CHANGE_VALUE".takeUnless { permission.hasChangeValueRole() },
+      "UNLOCK".takeUnless { permission.hasUnlockRole() },
+      "LOCK".takeUnless { !relocks || permission.hasLockRole() }
+    ).map {
+      reason(ScheduledRolloutRefusalCode.NO_PERMISSION, "${person.name ?: person.email} needs the $it permission in the environment")
+    }
+  }
+}
+
+/** Reads and changes the feature values a scheduled rollout covers */
+class ScheduledRolloutFeatureValues @Inject constructor(
+  private val conversions: Conversions,
+  private val updateFeatureApi: UpdateFeatureApi,
+) {
+  /** Locks what a change to a feature value changes, in the order everything takes them. */
+  internal fun lock(featureValueId: UUID, groupIds: Collection<UUID>): DbFeatureValue? {
+    groupIds.sorted().forEach { QDbFeatureGroup().id.eq(it).forUpdate().findOne() }
+    return QDbFeatureValue().id.eq(featureValueId).forUpdate().findOne()
+  }
+
+  /** as it is now */
+  fun read(fv: DbFeatureValue): RolloutFeatureValue = RolloutFeatureValue(
+    conversions.toFeatureValue(fv, Opts.opts(FillOpts.RolloutStrategies))!!,
+    QDbFeatureGroupFeature().key.feature.eq(fv.feature.id).group.environment.id.eq(fv.environment.id)
+      .group.whenArchived.isNull.findList().associate { it.key.group to it.value }
+  )
+
+  /** what is wrong with a feature value after steps are applied to it, or null */
+  fun problem(applied: StepsApplied, fv: DbFeatureValue): String? = when {
+    applied.changes.any { it.field == "value" && !ScheduledRolloutSteps.suits(it.after, fv.feature.valueType) } ->
+      "A value doesn't suit the feature's type"
+    // someone may have left it over 100% already, which isn't for this to stop on unless it is changing one of them
+    applied.changes.any { it.type == ScheduledRolloutTargetType.FV_INLINE && it.field == "percentage" } &&
+      ScheduledRolloutSteps.percentagesOver100(applied.featureValue) ->
+      "The percentages of its strategies would add up to more than 100%"
+    else -> null
+  }
+
+  /** Saves [applied] as one version, in the caller's transaction, which has locked [fv]. */
+  internal fun save(
+    fv: DbFeatureValue, applied: StepsApplied, permission: PersonFeaturePermission, source: FeatureValueChangeSource,
+    throughLock: Boolean = false
+  ) {
+    val groupValues = applied.changes.filter { it.type == ScheduledRolloutTargetType.FG_VALUE }.map { it.targetId }.toSet()
+    val before = if (groupValues.isEmpty()) mapOf() else read(fv).groupValues
+    updateFeatureApi.updateFeatureValueInCallersTransaction(
+      applied.featureValue, permission, fv,
+      if (groupValues.isEmpty()) listOf() else applied.groupValues
+        .filter { (group, value) -> !ScheduledRolloutSteps.sameValue(value, before[group], fv.feature.valueType) }
+        .map { (group, value) -> FeatureGroupValueUpdate(group, value) },
+      source, throughLock
+    )
+  }
+
+  /** The [rollout] is locked, and saved afterwards by the caller: it numbers its changes, so they can be undone in turn. */
+  internal fun record(
+    rollout: DbScheduledRollout, fv: DbFeatureValue, tick: DbScheduledRolloutTick?, now: Instant, change: FieldChange
+  ) = record(rollout, fv, tick, now, "STEP", change.targetId, change.kind, change.field, change.before, change.after)
+
+  internal fun recordLock(
+    rollout: DbScheduledRollout, fv: DbFeatureValue, tick: DbScheduledRolloutTick?, now: Instant, locked: Boolean
+  ) = record(rollout, fv, tick, now, if (locked) "RELOCK" else "UNLOCK", null, "LOCK", null, !locked, locked)
+
+  private fun record(
+    rollout: DbScheduledRollout, fv: DbFeatureValue, tick: DbScheduledRolloutTick?, now: Instant, phase: String,
+    targetId: UUID?, kind: String, field: String?, before: Any?, after: Any?
+  ) {
+    rollout.changeCount += 1
+    DbScheduledRolloutChange().apply {
+      this.rollout = rollout
+      featureValue = fv
+      this.tick = tick
+      changeNo = rollout.changeCount
+      this.phase = phase
+      this.targetId = targetId
+      changeKind = kind
+      this.field = field
+      beforeV = ScheduledRolloutSteps.setJson(before)
+      afterV = ScheduledRolloutSteps.setJson(after)
+      fvVersion = fv.version
+      whenChanged = now
+    }.save()
+  }
+}
