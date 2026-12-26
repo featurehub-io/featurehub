@@ -7,6 +7,7 @@ import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_draft.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_timeline.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_track.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_words.dart';
 
 /// Shows what each feature serves at each point of a scheduled rollout. A slider moves through the points, and play
@@ -89,12 +90,14 @@ class _RolloutPlayerState extends State<RolloutPlayer> {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final frame = widget.frames[_index];
-    final points = widget.frames.where((f) => f.at != null).length;
+    // the slider can ask about these once there are others
+    final frames = widget.frames;
+    final points = frames.where((f) => f.at != null).length;
     String title(int i) {
-      final f = widget.frames[i];
+      final f = frames[i];
       if (f.at == null) return l10n.rolloutNow;
       // how things are now isn't at a point until one has been applied, and then it is first
-      final number = i + 1 - (widget.frames.length - points);
+      final number = i + 1 - (frames.length - points);
       final point = l10n.rolloutPointOf(number, points, pointText(f.at!));
       return f.isNow ? l10n.rolloutPointIsNow(point) : point;
     }
@@ -120,30 +123,14 @@ class _RolloutPlayerState extends State<RolloutPlayer> {
               onPressed: _index == 0 ? null : () => _show(_index - 1),
             ),
             Expanded(
-              child: // a Slider puts an empty layer over the whole of its overlay for its label, shown or not. With
-                  // accessibility on, that layer would be over every control on the page, so it gets an overlay of its own
-                  SizedBox(
-                    height: 48.0,
-                    child: Overlay.wrap(
-                      child: FHTestId(
-                        'rollout-scrubber',
-                        child: Slider(
-                          value: _index.toDouble(),
-                          max: max(_last, 1).toDouble(),
-                          divisions: max(_last, 1),
-                          inactiveColor: theme.colorScheme.outlineVariant,
-                          // the title below says where it is
-                          showValueIndicator: ShowValueIndicator.never,
-                          // it also asks about the next position, which isn't there with nothing to scrub
-                          semanticFormatterCallback: (v) =>
-                              title(min(v.round(), _last)),
-                          onChanged: _last == 0
-                              ? null
-                              : (v) => _show(v.round()),
-                        ),
-                      ),
-                    ),
-                  ),
+              child: RolloutSlider(
+                testId: 'rollout-scrubber',
+                index: _index,
+                count: widget.frames.length,
+                says: title,
+                onChanged: _show,
+                inactiveColor: theme.colorScheme.outlineVariant,
+              ),
             ),
             IconButton(
               icon: const Icon(Icons.skip_next),
