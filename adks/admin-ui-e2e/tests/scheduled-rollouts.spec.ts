@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Locator, Page, test } from '@playwright/test';
 import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
 import { choose, idle, pickFromMenu, selectPortfolio, signIn, typeInto } from './support/admin';
 
@@ -37,6 +37,16 @@ async function openRollouts(page: Page, seeded: Seeded, as?: Person) {
   await page.getByRole('button', { name: 'Scheduled Rollouts', exact: true }).click();
   await choose(page, 'application-selector', seeded.application.name);
   await idle(page);
+}
+
+/** Moves a slider with the keyboard, as someone who tabbed to it would. */
+async function press(page: Page, slider: Locator, arrow: 'ArrowLeft' | 'ArrowRight') {
+  // just after a click it can't be focused
+  await expect(slider).toBeEnabled();
+  await slider.focus();
+  await expect(slider).toBeFocused();
+  await idle(page);
+  await page.keyboard.press(arrow);
 }
 
 async function rollouts(seeded: Seeded): Promise<any[]> {
@@ -106,9 +116,13 @@ test('someone who can only read sees them, and can not change them', async ({ pa
 
   await page.getByRole('button', { name: 'View Keep Silent' }).click();
   await expect(page.getByTestId('rollout-view-status')).toContainText('Draft');
-  await expect(page.getByRole('slider')).toHaveAttribute('aria-valuetext', 'Now');
-  await page.getByRole('button', { name: 'Next point' }).click();
-  await expect(page.getByRole('slider')).toHaveAttribute('aria-valuetext', /^Point 1 of 1/);
+  const slider = page.getByRole('slider');
+  await expect(slider).toHaveAttribute('aria-valuetext', 'Before it started (now)');
+  await press(page, slider, 'ArrowRight');
+  await expect(slider).toHaveAttribute('aria-valuetext', /^Point 1 of 1/);
+  await expect(page.getByText('juad', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('rollout-view-edit')).toHaveCount(0);
+  await expect(page.getByTestId('rollout-view-enable')).toHaveCount(0);
   await expect(page.getByTestId('rollout-save')).toHaveCount(0);
   await page.getByTestId('rollout-back').click();
   await expect(page.getByTestId('rollout-status-Keep Silent')).toBeVisible();
@@ -142,6 +156,8 @@ test('someone who can only see another environment sees none of them', async ({ 
 });
 
 test('one being looked at moves on when its next point is applied', async ({ page }) => {
+  // it only looks once a minute while nothing is due
+  test.setTimeout(120_000);
   const seeded = await seedFeature();
   const value = await mr.featureValue(seeded.environment.id, key);
   const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
@@ -167,11 +183,12 @@ test('one being looked at moves on when its next point is applied', async ({ pag
   await page.getByRole('button', { name: 'View Kwong hours' }).click();
   const scrubber = page.getByRole('slider');
   await expect(scrubber).toHaveAttribute('aria-valuetext', /^Point 1 of 2.*\(now\)$/);
-  await expect(page.getByText('juad', { exact: true })).toBeVisible();
+  // now, and at the point it is at
+  await expect(page.getByText('juad', { exact: true })).toHaveCount(2);
 
   expect((await tick()).ok()).toBeTruthy();
-  await expect(scrubber).toHaveAttribute('aria-valuetext', /^Point 2 of 2.*\(now\)$/, { timeout: 45_000 });
-  await expect(page.getByText('chago', { exact: true })).toBeVisible();
+  await expect(scrubber).toHaveAttribute('aria-valuetext', /^Point 2 of 2.*\(now\)$/, { timeout: 75_000 });
+  await expect(page.getByText('chago', { exact: true })).toHaveCount(2);
   await expect(page.getByTestId('rollout-view-status')).toContainText('Completed');
 });
 
@@ -300,7 +317,6 @@ test('one is stepped back, keeping or overwriting what someone changed since, th
 
   await openRollouts(page, seeded);
   const actions = page.getByRole('button', { name: 'Actions for Khon Kaen' });
-  const status = page.getByTestId('rollout-status-Khon Kaen');
   const to = page.getByRole('slider');
   await actions.click();
   await page.getByRole('menuitem', { name: 'Pause and step back' }).click();
@@ -310,16 +326,8 @@ test('one is stepped back, keeping or overwriting what someone changed since, th
   await expect(page.getByText('Paused for stepping back')).toBeVisible();
 
   // from where it is now, at the second point
-  const back = async () => {
-    // just after a click it can't be focused
-    await expect(to).toBeEnabled();
-    await to.focus();
-    await expect(to).toBeFocused();
-    await idle(page);
-    await page.keyboard.press('ArrowLeft');
-  };
   await expect(to).toHaveAttribute('aria-valuetext', /^Step back to Point 2 of 3/);
-  await back();
+  await press(page, to, 'ArrowLeft');
   await expect(to).toHaveAttribute('aria-valuetext', /^Step back to Point 1 of 3/);
   await expect(page.getByText('Goes back to 25%')).toBeVisible();
   await expect(page.getByText(/after this rollout set chago/)).toBeVisible();
@@ -328,12 +336,16 @@ test('one is stepped back, keeping or overwriting what someone changed since, th
   await expect(page.getByRole('button', { name: 'Step back to Point 1 · 2 changes' })).toBeVisible();
   await page.getByText('Keep tofu').click();
   await page.getByRole('button', { name: 'Step back to Point 1 · 1 change' }).click();
+  // it is then being looked at, where it says that someone's change was kept
+  const status = page.getByTestId('rollout-view-status');
   await expect(status).toContainText('Paused');
+  await expect(to).toHaveAttribute('aria-valuetext', /^Point 1 of 3.*\(now\)$/);
+  await expect(page.getByText(/Default value has been changed since this rollout set it to juad/)).toBeVisible();
   expect(await served()).toEqual(['tofu', 250000, false]);
 
-  await actions.click();
-  await page.getByRole('menuitem', { name: 'Step back', exact: true }).click();
-  await back();
+  await press(page, to, 'ArrowLeft');
+  await page.getByTestId('rollout-view-step-back').click();
+  await expect(to).toHaveAttribute('aria-valuetext', 'Step back to Before it started');
   await expect(page.getByText('Goes back to Locked')).toBeVisible();
   await page.getByTestId('rollout-step-back-cancel').click();
   await page.getByTestId('rollout-step-back-ok').click();

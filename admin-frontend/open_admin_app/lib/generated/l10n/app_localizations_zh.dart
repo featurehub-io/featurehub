@@ -3032,27 +3032,100 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get rolloutNotYet => '尚未更改';
-
-  @override
-  String get rolloutPercentageNotYet => '百分比尚未更改';
-
-  @override
   String rolloutPointIsNow(String point) {
     return '$point（现在）';
   }
 
   @override
-  String get rolloutGoToNow => '回到现在';
+  String get rolloutBackToNow => '回到现在';
 
   @override
-  String get rolloutPastHelp => '这是为此时间点安排的内容。当前实际提供的内容位于标记为“现在”的时间点。';
+  String get rolloutViewDrag => '拖动或使用方向键查看每个时间点。';
 
   @override
-  String get rolloutProgress => '进度';
+  String rolloutChecked(int seconds) {
+    String _temp0 = intl.Intl.pluralLogic(
+      seconds,
+      locale: localeName,
+      other: '$seconds 秒前与服务器核对',
+      zero: '刚刚与服务器核对',
+    );
+    return '$_temp0';
+  }
 
   @override
-  String get rolloutProgressHelp => '应用下一个时间点后会自动前进。按播放键或拖动滑块可查看其他时间点。';
+  String rolloutNowIs(String time) {
+    return '现在 · $time';
+  }
+
+  @override
+  String get rolloutDueNow => '即将应用';
+
+  @override
+  String rolloutInMinutes(int count) {
+    return '$count 分钟后';
+  }
+
+  @override
+  String rolloutInHours(int count) {
+    return '$count 小时后';
+  }
+
+  @override
+  String rolloutInDays(int count) {
+    return '$count 天后';
+  }
+
+  @override
+  String rolloutWillServe(String point, String environment) {
+    return '在$point，$environment 将提供';
+  }
+
+  @override
+  String rolloutWasToServe(String point, String environment) {
+    return '在$point，$environment 按计划应提供';
+  }
+
+  @override
+  String rolloutServedBefore(String environment) {
+    return '开始之前，$environment 提供';
+  }
+
+  @override
+  String rolloutServesNow(String environment) {
+    return '现在，$environment 提供';
+  }
+
+  @override
+  String get rolloutDiffersHelp => '与现在不同的内容已标出';
+
+  @override
+  String get rolloutDiffers => '与现在不同';
+
+  @override
+  String get rolloutNotKnown => '未知';
+
+  @override
+  String rolloutChangedSince(String feature, String what, String value) {
+    return '$feature：此发布将$what设为 $value 后，它又被更改了。';
+  }
+
+  @override
+  String get rolloutChangedSinceStays => '之后没有时间点会更改它，因此它保持现状。';
+
+  @override
+  String rolloutChangedSinceAgain(String point) {
+    return '$point会再次更改它。';
+  }
+
+  @override
+  String get rolloutCopy => '复制';
+
+  @override
+  String get rolloutViewStepBackHelp => '在进行任何更改之前，您可以查看将撤销的内容并作出选择。';
+
+  @override
+  String get rolloutViewStepBackPauses => '发布会先暂停。然后您可以查看将撤销的内容并作出选择，之后才会撤销。';
 
   @override
   String get rolloutRefreshFailed => '无法刷新，内容可能已过时。正在重试。';
@@ -3435,7 +3508,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get rolloutPauseStepBackHelp =>
-      '它将立即暂停，这样在您选择要撤销的内容时不会再有更改。在下一个页面确认之前，不会撤销任何内容。';
+      '确认后它将立即暂停，这样在您选择要撤销的内容时不会再有更改。在下一个页面确认之前，不会撤销任何内容。';
 
   @override
   String get rolloutPausedToStepBack => '已暂停以进行回退';

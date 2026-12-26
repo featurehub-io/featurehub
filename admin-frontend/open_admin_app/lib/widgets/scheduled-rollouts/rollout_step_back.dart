@@ -7,6 +7,7 @@ import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/access_tokens/labelled_checkbox.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_table.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_track.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_words.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/scheduled_rollouts_bloc.dart';
@@ -67,7 +68,8 @@ class _RolloutStepBackScreenState extends State<RolloutStepBackScreen> {
   void initState() {
     super.initState();
     _place();
-    _to = _now;
+    final to = widget.stepBack.to;
+    _to = to == null ? _now : _stopAt(to.at);
     // something it changed may still be left to undo where it is
     if (_canGoTo(_to)) _check();
   }
@@ -87,6 +89,12 @@ class _RolloutStepBackScreenState extends State<RolloutStepBackScreen> {
       ?at,
     }.sorted((a, b) => a.compareTo(b));
     _now = at == null ? 0 : _points.indexOf(at) + 1;
+  }
+
+  /// the stop for a point, or now if it can't be gone back to
+  int _stopAt(DateTime? at) {
+    final stop = at == null ? 0 : _points.indexOf(at.toUtc()) + 1;
+    return at == null || (stop > 0 && _canGoTo(stop)) ? stop : _now;
   }
 
   void _forget() {
@@ -177,6 +185,15 @@ class _RolloutStepBackScreenState extends State<RolloutStepBackScreen> {
       _becomes(item) != item.current &&
       !_staysLocked(f);
 
+  /// Whether something it did will still be there to undo, once what is archived is restored. It isn't cancelled then.
+  bool get _leavesSome =>
+      _preview?.featureValues
+          .expand((f) => f.items)
+          .any(
+            (i) => i.result == ScheduledRolloutResult.SKIPPED_FEATURE_ARCHIVED,
+          ) ??
+      false;
+
   Future<void> _run() async {
     final preview = _preview;
     if (_running || preview == null) return;
@@ -203,7 +220,7 @@ class _RolloutStepBackScreenState extends State<RolloutStepBackScreen> {
               if (_asksToUnlock(f) && !_staysLocked(f)) f.featureValueId,
           ],
         ),
-        cancel: _cancel,
+        cancel: _cancel && !_leavesSome,
       );
     } catch (e) {
       if (!mounted) return;
@@ -220,8 +237,7 @@ class _RolloutStepBackScreenState extends State<RolloutStepBackScreen> {
       if (!mounted) return;
       _latest = latest;
       _place();
-      final there = toAt == null ? 0 : _points.indexOf(toAt) + 1;
-      _to = toAt == null || (there > 0 && _canGoTo(there)) ? there : _now;
+      _to = _stopAt(toAt);
       if (_to != 0 || _cancelled) _cancel = false;
     } catch (_) {
       // checking again says what is wrong
@@ -246,7 +262,7 @@ class _RolloutStepBackScreenState extends State<RolloutStepBackScreen> {
         _status(l10n, theme),
         RolloutProblems(_rollout),
         const SizedBox(height: 16.0),
-        _Panel(
+        RolloutPanel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -271,7 +287,11 @@ class _RolloutStepBackScreenState extends State<RolloutStepBackScreen> {
               onPressed: _running
                   ? null
                   : () {
-                      setState(() => _errors = const []);
+                      // the handle must not be moved from under them
+                      setState(() {
+                        _running = true;
+                        _errors = const [];
+                      });
                       _refresh();
                     },
               child: Text(l10n.rolloutStepBackCheckAgain),
@@ -308,7 +328,9 @@ class _RolloutStepBackScreenState extends State<RolloutStepBackScreen> {
         FHTestId(
           'rollout-step-back-stop',
           child: OutlinedButton(
-            onPressed: _running ? null : widget.bloc.close,
+            onPressed: _running
+                ? null
+                : () => widget.bloc.stopSteppingBack(_rollout),
             child: Text(l10n.rolloutStopSteppingBack),
           ),
         ),
@@ -368,8 +390,7 @@ class _RolloutStepBackScreenState extends State<RolloutStepBackScreen> {
         .where((i) => i.result == ScheduledRolloutResult.UNDO_CONFLICT)
         .length;
     final heading = theme.textTheme.bodySmall;
-    final line = BorderSide(color: theme.colorScheme.outlineVariant);
-    return _Panel(
+    return RolloutPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -393,42 +414,21 @@ class _RolloutStepBackScreenState extends State<RolloutStepBackScreen> {
             ],
           ),
           const SizedBox(height: 8.0),
-          LayoutBuilder(
-            builder: (context, constraints) => SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SizedBox(
-                width: constraints.maxWidth < 900 ? 900 : constraints.maxWidth,
-                child: Table(
-                  columnWidths: const {
-                    0: FlexColumnWidth(2),
-                    1: FlexColumnWidth(2),
-                    2: FlexColumnWidth(3),
-                    3: FlexColumnWidth(2),
-                    4: FlexColumnWidth(5),
-                  },
-                  border: TableBorder(horizontalInside: line),
-                  defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-                  children: [
-                    TableRow(
-                      children: [
-                        for (final h in [
-                          l10n.rolloutColumnFeature,
-                          l10n.rolloutColumnWhat,
-                          l10n.rolloutNow,
-                          _to == 0
-                              ? l10n.rolloutBeforeStart
-                              : l10n.rolloutColumnAt(_name(l10n, _to)),
-                          l10n.rolloutColumnResult,
-                        ])
-                          _Cell(Text(h, style: heading)),
-                      ],
-                    ),
-                    for (final f in found)
-                      for (final item in f.items) _row(l10n, theme, f, item),
-                  ],
-                ),
-              ),
-            ),
+          RolloutTable(
+            widths: const [2, 2, 3, 2, 5],
+            headings: [
+              l10n.rolloutColumnFeature,
+              l10n.rolloutColumnWhat,
+              l10n.rolloutNow,
+              _to == 0
+                  ? l10n.rolloutBeforeStart
+                  : l10n.rolloutColumnAt(_name(l10n, _to)),
+              l10n.rolloutColumnResult,
+            ],
+            rows: [
+              for (final f in found)
+                for (final item in f.items) _row(l10n, theme, f, item),
+            ],
           ),
           for (final f in found)
             if (f.items.any(
@@ -475,9 +475,9 @@ class _RolloutStepBackScreenState extends State<RolloutStepBackScreen> {
             : null,
       ),
       children: [
-        _Cell(Text(f.featureKey)),
-        _Cell(Text(what)),
-        _Cell(
+        RolloutCell(Text(f.featureKey)),
+        RolloutCell(Text(what)),
+        RolloutCell(
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -493,7 +493,7 @@ class _RolloutStepBackScreenState extends State<RolloutStepBackScreen> {
             ],
           ),
         ),
-        _Cell(
+        RolloutCell(
           Text(
             _text(l10n, item, switch (item.result) {
               ScheduledRolloutResult.UNDO_CONFLICT => item.toIfOverwritten,
@@ -501,7 +501,7 @@ class _RolloutStepBackScreenState extends State<RolloutStepBackScreen> {
             }),
           ),
         ),
-        _Cell(
+        RolloutCell(
           type == null
               ? _lockResult(l10n, theme, f, item)
               : _asksToOverwrite(item)
@@ -647,7 +647,7 @@ class _RolloutStepBackScreenState extends State<RolloutStepBackScreen> {
         .where(_asksToOverwrite)
         .toList();
     final environment = _latest.environment;
-    return _Panel(
+    return RolloutPanel(
       child: Wrap(
         spacing: 16.0,
         runSpacing: 8.0,
@@ -678,7 +678,7 @@ class _RolloutStepBackScreenState extends State<RolloutStepBackScreen> {
                 child: Text(l10n.rolloutStepBackOverwriteAll),
               ),
             ),
-          if (preview != null && _to == 0 && !_cancelled)
+          if (preview != null && _to == 0 && !_cancelled && !_leavesSome)
             LabelledCheckbox(
               testId: 'rollout-step-back-cancel',
               label: l10n.rolloutStepBackThenCancel,
@@ -709,33 +709,4 @@ class _RolloutStepBackScreenState extends State<RolloutStepBackScreen> {
       ),
     );
   }
-}
-
-class _Panel extends StatelessWidget {
-  final Widget child;
-
-  const _Panel({required this.child});
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(16.0),
-    decoration: BoxDecoration(
-      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-      borderRadius: BorderRadius.circular(8.0),
-    ),
-    child: child,
-  );
-}
-
-class _Cell extends StatelessWidget {
-  final Widget child;
-
-  const _Cell(this.child);
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 12.0),
-    child: child,
-  );
 }

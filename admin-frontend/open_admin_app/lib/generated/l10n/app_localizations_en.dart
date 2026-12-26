@@ -3176,29 +3176,110 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get rolloutNotYet => 'Not changed yet';
-
-  @override
-  String get rolloutPercentageNotYet => 'Percentage not changed yet';
-
-  @override
   String rolloutPointIsNow(String point) {
     return '$point (now)';
   }
 
   @override
-  String get rolloutGoToNow => 'Go to now';
+  String get rolloutBackToNow => 'Back to now';
 
   @override
-  String get rolloutPastHelp =>
-      'This is what was scheduled for this point. What is served today is at the point marked now.';
+  String get rolloutViewDrag =>
+      'Drag, or use the arrow keys, to see each point.';
 
   @override
-  String get rolloutProgress => 'Progress';
+  String rolloutChecked(int seconds) {
+    String _temp0 = intl.Intl.pluralLogic(
+      seconds,
+      locale: localeName,
+      other: 'Checked with the server $seconds seconds ago',
+      zero: 'Checked with the server just now',
+    );
+    return '$_temp0';
+  }
 
   @override
-  String get rolloutProgressHelp =>
-      'It moves on by itself when the next point has been applied. Press play, or drag the slider, to see the other points.';
+  String rolloutNowIs(String time) {
+    return 'Now · $time';
+  }
+
+  @override
+  String get rolloutDueNow => 'Due now';
+
+  @override
+  String rolloutInMinutes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'In $count minutes',
+      one: 'In 1 minute',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutInHours(int count) {
+    return 'In $count hours';
+  }
+
+  @override
+  String rolloutInDays(int count) {
+    return 'In $count days';
+  }
+
+  @override
+  String rolloutWillServe(String point, String environment) {
+    return 'At $point, $environment will serve';
+  }
+
+  @override
+  String rolloutWasToServe(String point, String environment) {
+    return 'At $point, $environment was due to serve';
+  }
+
+  @override
+  String rolloutServedBefore(String environment) {
+    return 'Before it started, $environment served';
+  }
+
+  @override
+  String rolloutServesNow(String environment) {
+    return 'Now, $environment serves';
+  }
+
+  @override
+  String get rolloutDiffersHelp => 'What differs from now is marked';
+
+  @override
+  String get rolloutDiffers => 'Different from now';
+
+  @override
+  String get rolloutNotKnown => 'Not known';
+
+  @override
+  String rolloutChangedSince(String feature, String what, String value) {
+    return '$feature: $what has been changed since this rollout set it to $value.';
+  }
+
+  @override
+  String get rolloutChangedSinceStays =>
+      'No later point changes it, so it stays as it is.';
+
+  @override
+  String rolloutChangedSinceAgain(String point) {
+    return '$point changes it again.';
+  }
+
+  @override
+  String get rolloutCopy => 'Copy';
+
+  @override
+  String get rolloutViewStepBackHelp =>
+      'You see what would be undone, and choose, before anything changes.';
+
+  @override
+  String get rolloutViewStepBackPauses =>
+      'The rollout is paused first. You then see what would be undone, and choose, before anything is.';
 
   @override
   String get rolloutRefreshFailed =>
@@ -3612,7 +3693,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rolloutPauseStepBackHelp =>
-      'It is paused now, so that nothing more changes while you choose what to undo. Nothing is undone until you confirm it on the next screen.';
+      'It is paused as soon as you confirm, so that nothing more changes while you choose what to undo. Nothing is undone until you confirm it on the next screen.';
 
   @override
   String get rolloutPausedToStepBack => 'Paused for stepping back';

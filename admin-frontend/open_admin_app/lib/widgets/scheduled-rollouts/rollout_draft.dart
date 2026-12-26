@@ -427,34 +427,38 @@ class RolloutDraft {
     for (final f in featureValues.where((f) => f.type != null)) f.id: f.now,
   };
 
-  /// the last point that has been applied
-  DateTime? get appliedUpTo => points.where(isApplied).lastOrNull;
-
-  /// What each point before the one it is at was to do. Nothing keeps what a value was before the first change made to
-  /// it, so until then it is [NotYet]. One that hasn't been changed so far is as it is now.
-  List<RolloutFrame> get pastFrames {
+  /// What the points applied by [at] were to do, or before any of them if it is null. Nothing keeps what a value was
+  /// before the first change made to it, so until then it is [NotKnown]. One that hasn't been changed so far is as it is
+  /// now.
+  FeatureStates scheduledBy(DateTime? at) {
     final applied = points.where(isApplied).toList();
-    if (applied.isEmpty) return const [];
-    final frames = <RolloutFrame>[];
-    for (final at in applied.take(applied.length - 1)) {
-      frames.add(
-        RolloutFrame(
-          at,
-          {
-            for (final f in featureValues.where((f) => f.type != null))
-              f.id: _stateAt(f, at, applied),
-          },
-          frames.lastOrNull?.states ?? const {},
-          const [],
-        ),
-      );
-    }
-    return frames;
+    return {
+      for (final f in featureValues.where((f) => f.type != null))
+        f.id: _stateAt(f, at, applied),
+    };
+  }
+
+  /// Whether [f] is locked at a point, or before the first if [at] is null. It is unlocked at the start, and can be
+  /// locked at the end. Null if that isn't known: nothing says whether it was locked before it was unlocked.
+  bool? lockedAt(DraftFeatureValue f, DateTime? at) {
+    final covered = existing?.featureValues.firstWhereOrNull(
+      (v) => v.featureValueId == f.id,
+    );
+    final started = existing?.positionAt != null;
+    // once it has been locked at the end, nothing says that it was unlocked
+    final unlocked =
+        covered?.unlockedAt != null ||
+        (started && f.unlock && f.relockAtEnd && f.locked);
+    if (at == null) return started && unlocked ? null : f.locked;
+    if (!f.unlock || (started && !unlocked)) return f.locked;
+    if (at == points.last && f.relockAtEnd) return true;
+    // someone else can have locked it since
+    return started && !isApplied(at) && f.locked;
   }
 
   FeatureState _stateAt(
     DraftFeatureValue f,
-    DateTime at,
+    DateTime? at,
     List<DateTime> applied,
   ) {
     // the last thing it was set to by then, and whether that is known
@@ -474,13 +478,15 @@ class RolloutDraft {
           if (steps[p] case final step? when sets(step).$1) (p, sets(step).$2),
       ];
       if (changes.isEmpty) return (now, true);
-      final last = changes.lastWhereOrNull((c) => !c.$1.isAfter(at));
+      final last = at == null
+          ? null
+          : changes.lastWhereOrNull((c) => !c.$1.isAfter(at));
       return last == null ? (null, false) : (last.$2, true);
     }
 
     (bool, Object?) value(DraftStep s) => (s.setsValue, s.value);
     (bool, Object?) percentage(DraftStep s) => (s.setsPercentage, s.percentage);
-    Object? shown((Object?, bool) was) => was.$2 ? was.$1 : const NotYet();
+    Object? shown((Object?, bool) was) => was.$2 ? was.$1 : const NotKnown();
 
     return FeatureState(
       shown(

@@ -24,7 +24,7 @@ DateTime? pointFromText(String text) {
 
 String valueText(AppLocalizations l10n, Object? value) => switch (value) {
   null => l10n.rolloutNoValue,
-  NotYet() => l10n.rolloutNotYet,
+  NotKnown() => l10n.rolloutNotKnown,
   true => l10n.rolloutOn,
   false => l10n.rolloutOff,
   // JSON gives a whole number as 2 in a browser and 2.0 elsewhere
