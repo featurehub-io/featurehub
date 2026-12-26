@@ -83,6 +83,60 @@ the browser won't let another subdomain set it.
 NOTE: If a proxy serves FeatureHub's `/oauth/auth` at a different public path, it must also serve `/oauth/login/` at the
 matching path next to it (for a public `/sso/callback`, `/sso/login/`), or logins will fail.
 
+=== When OAuth2 is misconfigured, or signing in fails
+
+FeatureHub checks the OAuth2 settings when it starts. If `oauth2.providers` names a provider FeatureHub doesn't have,
+if a setting a listed provider needs is missing or blank, if `oauth2.redirectUrl` or a provider's URL isn't a full
+`http://` or `https://` URL, or if `oauth2.adminUiUrlSuccess` or `oauth2.adminUiUrlFailure` is neither one of those nor
+a path starting with `/`, it logs an error naming each setting and doesn't start. A `secret` that isn't set for Keycloak
+or the generic provider is only warned about, as a public client has none. If `oauth2.redirectUrl` doesn't end in `/oauth/auth` it starts, with a warning, as that is
+only right behind a proxy that serves FeatureHub's callback at another path.
+
+When a sign-in fails, the person is sent to `oauth2.adminUiUrlFailure` with a `reason` added (and the provider's error
+code as `detail`, when it sent one), and the Admin UI tells them what kind of problem it was and whether trying again
+might help. The server logs what went wrong, naming the provider, and for a refused token request the token endpoint,
+the HTTP status, the provider's error and description, and the setting to check. It never logs the client secret, the
+sign-in code or the tokens.
+
+[cols="1,3"]
+|===
+|`reason` |What it means
+
+|`configuration`
+|FeatureHub's settings don't match the provider's: for example, the provider doesn't accept the client id or secret
+(`invalid_client`), `oauth2.redirectUrl` isn't a callback URL registered for the client (`redirect_uri_mismatch`), or
+the token URL is wrong. Check the log for the setting to fix.
+
+|`code-refused`
+|The provider refused the sign-in's code (`invalid_grant`). That happens if signing in took too long or the page was
+reloaded. If every sign-in fails like this, check `oauth2.redirectUrl` is exactly the callback URL registered with the
+provider.
+
+|`unreachable`
+|FeatureHub couldn't reach the provider's token endpoint (the log says why, such as an unknown host), or the provider
+reported a problem of its own.
+
+|`no-identity`
+|The provider signed the person in, but its token has no email address (or name). Check the client may use the `email`
+and `profile` scopes (and `openid`, for an ID token), and for the generic provider check
+`oauth2.providers.generic.email-field`, `name-fields` and `use-access-token`.
+
+|`provider-refused`
+|The provider sent the person back without signing them in, such as when they cancelled (`access_denied`).
+
+|`expired`
+|The sign-in took longer than 10 minutes, or was finished in a different browser from the one it started in.
+
+|`not-set-up`
+|FeatureHub hasn't been set up yet.
+
+|`error`
+|Something unexpected went wrong: the log has the details.
+|===
+
+A person who signs in successfully but may not use FeatureHub (for example, because `auth.userMustBeCreatedFirst` is
+set and they haven't been added) is sent to `oauth2.adminUiUrlFailure` without a `reason`.
+
 
 === Google Config
 
@@ -155,7 +209,7 @@ example setups).
 [source,properties]
 ----
 oauth2.providers=oauth2-keycloak
-oauth2.providers.keycloak.secret=[insert-client-secret]
+oauth2.providers.keycloak.secret=[insert-client-secret, leave out for a public client]
 oauth2.providers.keycloak.url=[the main url for your keycloak server, e.g. http://localhost:8080]
 oauth2.providers.keycloak.realm=[your realm name]
 oauth2.providers.keycloak.id=[the name of the client you created]
@@ -174,7 +228,7 @@ oauth2.providers=oauth2-generic
 oauth2.providers.generic.auth-url=[full auth url, including https]
 oauth2.providers.generic.token-url=[full token url, including https]
 oauth2.providers.generic.id=[required, client-id]
-oauth2.providers.generic.secret=[required, client-id]
+oauth2.providers.generic.secret=[client secret, leave out for a public client]
 oauth2.providers.generic.scope=[defaults to "profile email"]
 oauth2.providers.generic.name-fields=[optional, field to find inside JWT for the user's name, defaults to "name"]
 oauth2.providers.generic.email-field[optional, field to find inside JWT for user's email, defaults to "email"]
@@ -234,7 +288,8 @@ There are three endpoints that FeatureHub provides that are of use to you:
  - `/metadata` - this is the endpoint which provides the details about the FeatureHub service to the remote site,
 it is also called the *SP Entity ID*. It provides the remote side information about the X.509 Certificate that is
 being used and confirms the Issuer of the request (your site)
- - `/auth` - this redirects to your iDP - it is a GET request and it allows you to create your own landing page, or a link on your corporate website that will end up redirecting to FeatureHub. It is not used by FeatureHub itself.
+ - `/auth` - this starts a login and redirects to your iDP. It is a GET request: FeatureHub's own login button uses it, and
+you can link to it from your own landing page or corporate website.
 
 Related to these is a further mandatory config:
 
@@ -307,6 +362,26 @@ post its response to any of them.
 
 A login that was started before you upgraded, or on a server that hadn't been upgraded yet during a rolling deploy, is
 refused; signing in again works.
+
+==== Signing in only the person who asked to
+
+A valid response from your provider could still be for someone else: a person with an account at your provider could
+make another person's browser post a response for _their own_ account, and anything the other person then entered
+into FeatureHub would go into the wrong account. So FeatureHub signs a response in straight away only when the browser
+it arrives in started the login itself:
+
+* from FeatureHub's login button, or by typing or opening a bookmark of the `/auth` link;
+* or from a login that person already said yes to: once someone has signed in through a provider in a browser, that
+  browser remembers it for 30 days, for that person and that provider only.
+
+Anything else, such as your provider's app dashboard the first time, or an `/auth` link opened from another site,
+asks first: "Sign in to _provider_?", as whom, with Continue and Cancel. Nobody is signed in until they press Continue,
+which must be pressed in the same browser, within five minutes.
+
+As your provider posts its response from its own site, the browser doesn't send FeatureHub's cookies with it, so
+FeatureHub posts the response again from its own page (with script; without, the person presses a button). This works
+the same over http and https. The cookies are kept to the SAML endpoints, are `HttpOnly` and `SameSite=Lax`, and over
+https are `Secure` with the `__Host-` prefix.
 
 === Appearance
 

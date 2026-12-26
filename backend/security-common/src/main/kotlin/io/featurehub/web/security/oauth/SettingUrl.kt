@@ -1,0 +1,67 @@
+package io.featurehub.web.security.oauth
+
+import java.net.URI
+import java.net.URISyntaxException
+
+/**
+ * Checks and logs the URLs in the server's sign-in settings. They can hold a credential (in the user info, or a query
+ * parameter such as an API key), so what is logged leaves those out.
+ */
+object SettingUrl {
+  /** a host (a name, which may have an _ as Docker's do, or an IPv6 address in []) and perhaps a port */
+  private val hostAndPort = Regex("^(\\[[0-9A-Fa-f:.%]+]|[^\\[\\]:@]+)(:[0-9]*)?$")
+
+  /** what is wrong with the setting [key], which must be a full http or https URL, or null when nothing is */
+  @JvmStatic
+  fun problem(key: String, value: String?): String? {
+    val url = value?.trim()
+    if (url.isNullOrEmpty()) return "$key must be set"
+
+    // only a value that can't hold a credential is repeated
+    val named = if (url.any { it in "@?#" }) key else "$key is `$url`, which"
+
+    val uri = try {
+      URI(url)
+    } catch (e: URISyntaxException) {
+      // its reason, as its message repeats the URL
+      return "$named isn't a URL: ${e.reason} at character ${e.index + 1}"
+    }
+
+    // not uri.host, which is null when the host has an _
+    val host = uri.rawAuthority?.substringAfterLast('@')
+    if ((uri.scheme?.lowercase() != "http" && uri.scheme?.lowercase() != "https") || host == null ||
+      !hostAndPort.matches(host)) {
+      return "$named must be a full http:// or https:// URL, with a host"
+    }
+
+    return null
+  }
+
+  /**
+   * What is wrong with the setting [key], a page of the Admin UI the browser is sent to when a sign-in ends, or null
+   * when nothing is. As well as a full URL it may be a path on this server, starting with a /.
+   */
+  @JvmStatic
+  fun pageProblem(key: String, value: String?): String? {
+    val url = value?.trim()
+    if (url == null || !url.startsWith("/")) {
+      return problem(key, value)?.replace("URL, with a host", "URL, with a host, or a path starting with /")
+    }
+
+    return try {
+      URI(url)
+      null
+    } catch (e: URISyntaxException) {
+      "$key isn't a URL: ${e.reason} at character ${e.index + 1}"
+    }
+  }
+
+  /** a URL as it may be logged: without its user info, query or fragment */
+  @JvmStatic
+  fun forLog(url: String?): String = try {
+    val uri = URI(url!!.trim())
+    "${uri.scheme}://${uri.rawAuthority.substringAfterLast('@')}${uri.rawPath ?: ""}"
+  } catch (e: Exception) {
+    "(not a URL)"
+  }
+}

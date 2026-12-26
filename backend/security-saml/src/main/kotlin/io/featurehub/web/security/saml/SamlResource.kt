@@ -14,6 +14,7 @@ import jakarta.ws.rs.*
 import jakarta.ws.rs.core.Context
 import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.core.MediaType
+import jakarta.ws.rs.core.NewCookie
 import jakarta.ws.rs.core.Response
 import jakarta.ws.rs.core.UriInfo
 import org.slf4j.Logger
@@ -140,14 +141,21 @@ class SamlResource @Inject constructor(
     DeclaredConfigResolver.resolve(this)
   }
 
+  /**
+   * The identity provider posts its response here. A response signs the person in straight away only when this
+   * browser started the login ([SamlBrowserBinding]); otherwise the person is asked first. As the provider's post comes
+   * from its own site, this browser's cookies aren't sent with it: the response is first posted again from this page,
+   * where they are. Nothing about the login (its request, its assertion) is used up until it signs in.
+   */
   @POST
   @Path("/{registrationId}/sso")
   @Prometheus(name = "saml_sso", help = "SAML SSO Endpoint")
   @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
   fun receiveSamlPayload(
-    @FormParam("SAMLResponse") samlPayload: String?,
+    @FormParam(SamlPages.RESPONSE_FIELD) samlPayload: String?,
     @PathParam("registrationId") registrationId: String,
     @Context headers: HttpHeaders?,
+    @FormParam(SamlPages.CONFIRM_FIELD) confirmToken: String?,
   ) : Response {
     if (samlPayload.isNullOrBlank()) {
       throw NotAuthorizedException("expecting SAMLResponse in form and did not receive one")
@@ -162,6 +170,27 @@ class SamlResource @Inject constructor(
     }
 
     try {
+      val binding = SamlBrowserBinding(samlSource)
+
+      if (!binding.postedFromHere(headers)) {
+        // a Continue from another site is refused outright: it can only be someone else's page posting it
+        if (confirmToken != null) {
+          log.warn("SAML login to {} refused: its Continue didn't come from this server's page", registrationId)
+          return Response.status(302).location(URI.create(samlFailureUrl)).build()
+        }
+
+        // already posted again from here, but the browser (or a proxy that strips its headers) doesn't say so: posting
+        // it again would go round forever
+        if (uriInfo?.queryParameters?.containsKey(SamlPages.REPOSTED_PARAMETER) == true) {
+          log.warn("SAML login to {} refused: the browser's post from this server's page had neither a Sec-Fetch-Site " +
+            "of same-origin nor this server's Origin. Check a proxy doesn't remove or change those headers, and that " +
+            "{} is the URL browsers use for this server", registrationId, binding.assertionConsumerUrl)
+          return Response.status(302).location(URI.create(samlFailureUrl)).build()
+        }
+
+        return SamlPages.repost(binding.assertionConsumerUrl, samlPayload)
+      }
+
       val samlResponse = samlImplProvider.decodeResponse(samlSource, samlPayload)
       // an unsolicited (IdP-initiated) response, such as from an app tile, has no InResponseTo and is accepted for an
       // ordinary login. One that answers a request must answer one this server sent, and only once.
@@ -169,22 +198,6 @@ class SamlResource @Inject constructor(
       val valid = if (inResponseTo == null) samlResponse.isValid() else samlResponse.isValid(inResponseTo)
       if (valid) {
         val now = clock.instant()
-        // requests and assertions are recorded under the source's own name, not the path's, which a source may look up
-        // ignoring case: otherwise each spelling of the path would be a new key for the same assertion
-        val canonical = samlSource.samlProviderName
-        if (inResponseTo != null && !requestStore.answerRequest(inResponseTo, canonical, now)) {
-          log.warn("SAML response to {} refused: it answers a request this server didn't send, has expired, or was " +
-            "already answered", registrationId)
-          return Response.status(302).location(URI.create(samlFailureUrl)).build()
-        }
-
-        // the request is answered first, so if recording the assertion fails for another reason than a replay (the
-        // database is unreachable, say) the person signs in again: rare, and it keeps each step a single statement
-        if (!recordAssertion(samlResponse, canonical, now)) {
-          log.warn("SAML response to {} refused: its assertion has already been used", registrationId)
-          return Response.status(302).location(URI.create(samlFailureUrl)).build()
-        }
-
         val email = samlResponse.getNameId()
 
         if (!matchEmail(email, samlSource.mustMatchEmailDomains)) {
@@ -210,17 +223,56 @@ class SamlResource @Inject constructor(
           "${firstName} ${lastName}"
         } else displayName
 
+        if (confirmToken != null) {
+          if (!binding.confirmed(headers, confirmToken)) {
+            log.warn("SAML login to {} refused: its Continue came from another browser, was used, or has expired",
+              registrationId)
+            return Response.status(302).location(URI.create(samlFailureUrl)).build()
+          }
+        } else if (!binding.startedHere(headers, inResponseTo) && !binding.remembers(headers, email, now)) {
+          // the login didn't start in this browser, and its person hasn't said yes to this one: ask them
+          val token = SamlBrowserBinding.newToken()
+          return SamlPages.confirm(binding.assertionConsumerUrl, samlPayload, token, samlSource.signInTo, email,
+            samlFailureUrl, binding.confirmCookie(token))
+        }
+
+        // requests and assertions are recorded under the source's own name, not the path's, which a source may look up
+        // ignoring case: otherwise each spelling of the path would be a new key for the same assertion
+        val canonical = samlSource.samlProviderName
+        if (inResponseTo != null && !requestStore.answerRequest(inResponseTo, canonical, now)) {
+          log.warn("SAML response to {} refused: it answers a request this server didn't send, has expired, or was " +
+            "already answered", registrationId)
+          return Response.status(302).location(URI.create(samlFailureUrl)).build()
+        }
+
+        // the request is answered first, so if recording the assertion fails for another reason than a replay (the
+        // database is unreachable, say) the person signs in again: rare, and it keeps each step a single statement
+        if (!recordAssertion(samlResponse, canonical, now)) {
+          log.warn("SAML response to {} refused: its assertion has already been used", registrationId)
+          return Response.status(302).location(URI.create(samlFailureUrl)).build()
+        }
+
+        // what this login used is cleared, whether or not the person is then let in
+        val used = listOfNotNull(confirmToken?.let { binding.clearConfirmCookie(it) },
+          inResponseTo?.let { binding.clearStartCookie(it) })
+        // once they are, this browser remembers that its person signs in as them through this provider, so a tile asks once
+        val finished = { response: Response ->
+          withCookies(response, if (refused(response)) used else used + listOfNotNull(binding.rememberCookie(email, now)))
+        }
+
         // only a response to a request this server sent (and that nothing has answered before) can carry on something
         // waiting on a login; an unsolicited one is always an ordinary login
         if (inResponseTo != null && headers != null) {
           continuation.completed(loginKey(inResponseTo), VerifiedSsoLogin(email, name, registrationId,
-            samlSource.userMustExist, samlResponse.authnInstant(), uriInfo?.baseUri), headers)?.let { return it }
+            samlSource.userMustExist, samlResponse.authnInstant(), uriInfo?.baseUri), headers)?.let {
+            return finished(it)
+          }
         }
 
-        return completionListener.successfulCompletion(
+        return finished(completionListener.successfulCompletion(
           email, name,
           samlSource.userMustExist, samlFailureUrl, samlSuccessUrl, registrationId
-        )
+        ))
       } else {
         log.warn("SAML login request failed", samlResponse.getValidationException())
       }
@@ -230,6 +282,13 @@ class SamlResource @Inject constructor(
 
     return Response.status(302).location(URI.create(samlFailureUrl)).build()
   }
+
+  /** the login was good, but the person isn't let in: an error page, or sent to the failure page */
+  private fun refused(response: Response): Boolean =
+    response.status >= 400 || response.location == URI.create(samlFailureUrl)
+
+  private fun withCookies(response: Response, cookies: List<NewCookie>): Response =
+    if (cookies.isEmpty()) response else Response.fromResponse(response).cookie(*cookies.toTypedArray()).build()
 
   /** @return false for a replay, or an assertion with nothing to identify it by */
   private fun recordAssertion(samlResponse: FeatureHubSamlResponse, registrationId: String, now: Instant): Boolean {
@@ -260,8 +319,10 @@ class SamlResource @Inject constructor(
     return mustMatchEmailDomains.contains(domain)
   }
 
-  /*
-   * This is only used for testing in our circumstance
+  /**
+   * Starts a login: records the request and sends the browser to the identity provider. The login button and a
+   * continuing login send the browser here. When the person started it themselves (from this server's own page, or a
+   * typed or bookmarked link), the browser is given a cookie for the request, so its response signs in without asking.
    */
   @GET
   @Path("/{registrationId}/auth")
@@ -284,7 +345,12 @@ class SamlResource @Inject constructor(
       }
       // under the source's own name, as the response comes back to its assertion consumer URL
       requestStore.recordSent(request, config.samlProviderName, clock.instant())
-      return Response.status(302).location(URI.create(request.url)).build()
+      val redirect = Response.status(302).location(URI.create(request.url)).header("Cache-Control", "no-store")
+      // something waiting on the login has already checked this browser started it
+      if (waiting != null || SamlBrowserBinding.startedByThisBrowser(headers)) {
+        redirect.cookie(SamlBrowserBinding(config).startCookie(request.id))
+      }
+      return redirect.build()
     } catch (e: Exception) {
       log.error("Unable to create issuer request", e)
       throw BadRequestException()
