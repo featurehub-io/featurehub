@@ -301,33 +301,41 @@ test('one is stepped back, keeping or overwriting what someone changed since, th
   await openRollouts(page, seeded);
   const actions = page.getByRole('button', { name: 'Actions for Khon Kaen' });
   const status = page.getByTestId('rollout-status-Khon Kaen');
-  const to = page.getByTestId('rollout-step-back-to');
+  const to = page.getByRole('slider');
   await actions.click();
   await page.getByRole('menuitem', { name: 'Pause and step back' }).click();
   await page.getByTestId('rollout-action-ok').click();
   await expect(page.getByTestId('rollout-step-back-ok')).toBeDisabled();
 
-  // the choices are in the browser's time zone
-  const point = await page.evaluate((iso) => {
-    const d = new Date(iso);
-    const two = (n: number) => `${n}`.padStart(2, '0');
-    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
-  }, at[0]);
-  await pickFromMenu(page, to, point);
-  await expect(page.getByText('From 50% to 25%')).toBeVisible();
-  await expect(page.getByText('Stays at tofu')).toBeVisible();
-  await page.getByTestId(`rollout-step-back-overwrite-${key}`).click();
-  await expect(page.getByText('From tofu to juad')).toBeVisible();
-  await page.getByTestId(`rollout-step-back-overwrite-${key}`).click();
-  await expect(page.getByText('Stays at tofu')).toBeVisible();
-  await page.getByTestId('rollout-step-back-ok').click();
+  await expect(page.getByText('Paused for stepping back')).toBeVisible();
+
+  // from where it is now, at the second point
+  const back = async () => {
+    // just after a click it can't be focused
+    await expect(to).toBeEnabled();
+    await to.focus();
+    await expect(to).toBeFocused();
+    await idle(page);
+    await page.keyboard.press('ArrowLeft');
+  };
+  await expect(to).toHaveAttribute('aria-valuetext', /^Step back to Point 2 of 3/);
+  await back();
+  await expect(to).toHaveAttribute('aria-valuetext', /^Step back to Point 1 of 3/);
+  await expect(page.getByText('Goes back to 25%')).toBeVisible();
+  await expect(page.getByText(/after this rollout set chago/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Step back to Point 1 · 1 change' })).toBeVisible();
+  await page.getByText('Overwrite with juad').click();
+  await expect(page.getByRole('button', { name: 'Step back to Point 1 · 2 changes' })).toBeVisible();
+  await page.getByText('Keep tofu').click();
+  await page.getByRole('button', { name: 'Step back to Point 1 · 1 change' }).click();
   await expect(status).toContainText('Paused');
   expect(await served()).toEqual(['tofu', 250000, false]);
 
   await actions.click();
   await page.getByRole('menuitem', { name: 'Step back', exact: true }).click();
-  await pickFromMenu(page, to, 'Before the first point, then cancel it');
-  await expect(page.getByText('From Unlocked to Locked')).toBeVisible();
+  await back();
+  await expect(page.getByText('Goes back to Locked')).toBeVisible();
+  await page.getByTestId('rollout-step-back-cancel').click();
   await page.getByTestId('rollout-step-back-ok').click();
   await expect(status).toContainText('Cancelled');
   expect(await served()).toEqual(['tofu', 50000, true]);
