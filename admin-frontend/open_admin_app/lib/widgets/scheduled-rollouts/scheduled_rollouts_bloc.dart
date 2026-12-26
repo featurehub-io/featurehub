@@ -206,6 +206,9 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
 
   /// null until the current environment's have been loaded
   List<ScheduledRollout>? _found;
+
+  /// why the last load has nothing to show
+  (Object, StackTrace)? _failed;
   RolloutOrder _order = RolloutOrder.updated;
   bool _descending = true;
   int _loads = 0;
@@ -255,11 +258,11 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
   void _show() {
     final found = _found;
     if (found == null) {
-      // still loading, or it failed: only how it will be sorted has changed. The last error is kept after it is over
-      final error = _rollouts.hasValue ? null : _rollouts.errorOrNull;
-      return error == null
-          ? _rollouts.add(null)
-          : _rollouts.addError(error, _rollouts.stackTrace);
+      // still loading, or it failed: only how it will be sorted has changed
+      return switch (_failed) {
+        (final e, final s) => _rollouts.addError(e, s),
+        null => _rollouts.add(null),
+      };
     }
     final now = _now();
     final shown = [for (final r in found) asOf(r, now)];
@@ -306,6 +309,7 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
     final environmentId = _environmentId;
     _moving?.cancel();
     _found = environmentId == null ? const [] : null;
+    _failed = null;
     if (environmentId == null) return _rollouts.add(const []);
     _rollouts.add(null);
     try {
@@ -318,7 +322,10 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
         _show();
       }
     } catch (e, s) {
-      if (load == _loads && !_rollouts.isClosed) _rollouts.addError(e, s);
+      if (load == _loads && !_rollouts.isClosed) {
+        _failed = (e, s);
+        _rollouts.addError(e, s);
+      }
     }
   }
 

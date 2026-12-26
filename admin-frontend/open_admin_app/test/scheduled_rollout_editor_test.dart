@@ -993,6 +993,36 @@ void main() {
       await tester.pump();
       expect(shown.last, 1);
     });
+
+    testWidgets('sorting after a failed load still shows that it failed', (
+      tester,
+    ) async {
+      await start(tester);
+      final shown = <Object?>[];
+      bloc.rollouts.listen(
+        (r) => shown.add(r?.length),
+        onError: (_) => shown.add('failed'),
+      );
+      api.slow['uni'] = Completer()..completeError(ApiException(503, 'gone'));
+      await bloc.selectEnvironment('uni');
+      bloc.sortBy(RolloutOrder.name);
+      await tester.pump();
+      expect(shown.last, 'failed');
+
+      // once it has loaded, the old failure doesn't come back
+      api.slow.clear();
+      await bloc.load();
+      bloc.reverse();
+      await tester.pump();
+      expect(shown.last, 1);
+      final slow = api.slow['uni'] = Completer();
+      final loading = bloc.load();
+      bloc.reverse();
+      await tester.pump();
+      expect(shown.last, isNull);
+      slow.complete();
+      await loading;
+    });
   });
 
   group('an action', () {
