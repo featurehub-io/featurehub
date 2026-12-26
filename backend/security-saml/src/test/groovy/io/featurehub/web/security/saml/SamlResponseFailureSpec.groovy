@@ -5,6 +5,7 @@ import com.onelogin.saml2.exception.ValidationError
 import com.onelogin.saml2.settings.Saml2Settings
 import io.featurehub.web.security.oauth.SSOCompletionListener
 import io.featurehub.web.security.oauth.SsoLoginContinuation
+import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.core.Response
 import org.apache.logging.log4j.Level
 import org.apache.logging.log4j.LogManager
@@ -55,6 +56,13 @@ class SamlResponseFailureSpec extends Specification {
   SamlImplementationProvider decoder
   SamlServiceProviderConfig provider
   SamlResource resource
+
+  /** a post from this server's own page, as a response arrives once the browser has posted it again */
+  HttpHeaders fromHere() {
+    def headers = Stub(HttpHeaders)
+    headers.getHeaderString(SamlBrowserBinding.SEC_FETCH_SITE) >> "same-origin"
+    return headers
+  }
 
   def setup() {
     capture = new Capture()
@@ -109,7 +117,7 @@ class SamlResponseFailureSpec extends Specification {
     given:
       decoder.decodeResponse(provider, "char-siu") >> response(error: new ValidationError("the library says no", code))
     when:
-      def r = resource.receiveSamlPayload("char-siu", "isaan", null)
+      def r = resource.receiveSamlPayload("char-siu", "isaan", fromHere(), null)
     then:
       0 * listener.successfulCompletion(*_)
       location(r) == failureUrl + "?reason=" + reason + "&detail=saml-" + code
@@ -148,7 +156,7 @@ class SamlResponseFailureSpec extends Specification {
     given:
       decoder.decodeResponse(provider, "char-siu") >> new NoNameId(code: code)
     when:
-      def r = resource.receiveSamlPayload("char-siu", "isaan", null)
+      def r = resource.receiveSamlPayload("char-siu", "isaan", fromHere(), null)
     then:
       0 * listener.successfulCompletion(*_)
       location(r) == failureUrl + "?reason=no-identity&detail=saml-" + code
@@ -162,7 +170,7 @@ class SamlResponseFailureSpec extends Specification {
       def real = new SamlResource(sources, listener, new SamlResponseProviderImpl(), new InMemorySamlRequestStore(),
         Mock(SsoLoginContinuation), "https://ormkorn.example.com/", failureUrl)
     when:
-      def r = real.receiveSamlPayload("char-siu".bytes.encodeBase64().toString(), "isaan", null)
+      def r = real.receiveSamlPayload("char-siu".bytes.encodeBase64().toString(), "isaan", fromHere(), null)
     then:
       location(r) == failureUrl + "?reason=configuration&detail=saml-" + ValidationError.INVALID_XML_FORMAT
       capture.logged("ACS URL `https://ormkorn.example.com/saml/isaan/sso`")
@@ -172,7 +180,7 @@ class SamlResponseFailureSpec extends Specification {
     given:
       decoder.decodeResponse(provider, "char-siu") >> response(valid: true, nameId: "Kornaphat")
     when:
-      def r = resource.receiveSamlPayload("char-siu", "isaan", null)
+      def r = resource.receiveSamlPayload("char-siu", "isaan", fromHere(), null)
     then:
       0 * listener.successfulCompletion(*_)
       location(r) == failureUrl + "?reason=no-identity"
@@ -184,7 +192,7 @@ class SamlResponseFailureSpec extends Specification {
       decoder.decodeResponse(provider, "char-siu") >> response(valid: true, nameId: "ling@example.com",
         attributes: ["urn:oid:2.5.4.42": ["Lingling"], "department": ["Kwong Pastry"]])
     when:
-      def r = resource.receiveSamlPayload("char-siu", "isaan", null)
+      def r = resource.receiveSamlPayload("char-siu", "isaan", fromHere(), null)
     then:
       location(r) == failureUrl + "?reason=no-identity"
       capture.logged("[department, urn:oid:2.5.4.42]")
@@ -196,12 +204,12 @@ class SamlResponseFailureSpec extends Specification {
       ThreadLocalConfigurationSource.createContext(["saml.misconfigured-url": "https://docs.example.com/saml"])
       decoder.decodeResponse(provider, "char-siu") >> response(valid: true, nameId: "ling@example.com")
     expect:
-      location(resource.receiveSamlPayload("char-siu", "isaan", null)) == "https://docs.example.com/saml"
+      location(resource.receiveSamlPayload("char-siu", "isaan", fromHere(), null)) == "https://docs.example.com/saml"
   }
 
   def "an unknown provider in the assertion consumer URL logs what that URL must be"() {
     when:
-      def r = resource.receiveSamlPayload("char-siu", "Isaan", null)
+      def r = resource.receiveSamlPayload("char-siu", "Isaan", fromHere(), null)
     then:
       location(r) == failureUrl + "?reason=configuration"
       capture.logged("<sp.base-url>/saml/<provider>/sso")
@@ -212,7 +220,7 @@ class SamlResponseFailureSpec extends Specification {
       sources.isUnreachable("uni") >> true
     expect:
       location(resource.authRedirect("uni", null, null)) == failureUrl + "?reason=unreachable"
-      location(resource.receiveSamlPayload("char-siu", "uni", null)) == failureUrl + "?reason=unreachable"
+      location(resource.receiveSamlPayload("char-siu", "uni", fromHere(), null)) == failureUrl + "?reason=unreachable"
       capture.logged("SAML uni: sign-in refused, as the identity provider's metadata couldn't be fetched yet")
   }
 

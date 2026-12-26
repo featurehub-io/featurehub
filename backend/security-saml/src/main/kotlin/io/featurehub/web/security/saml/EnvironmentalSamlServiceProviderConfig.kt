@@ -196,7 +196,6 @@ class EnvironmentSamlProviders(private val provider: EnvironmentSamlSourceProvid
 
 class EnvironmentSamlSources @Inject constructor(
   private val samlProviders: EnvironmentSamlProviders,
-  private val requestStore: SamlRequestStore
 ) : SamlConfigSources, SSOProviderCollection {
   override fun getSourceFromRegistrationId(registrationId: String): SamlServiceProviderConfig? {
     return samlProviders[registrationId]
@@ -207,21 +206,18 @@ class EnvironmentSamlSources @Inject constructor(
   override val providers: Collection<AuthProviderInfo>
     get() = samlProviders.all().map { SamlConfigAsAuthProvider(it) }
 
-  override fun requestRedirectUrl(provider: String): String? {
-    val found = samlProviders[provider] ?: return null
-    val request = SamlRequestGenerator(found).createRequest()
-    // so the IdP's answer is accepted only once, and only for this request
-    requestStore.recordSent(request, provider)
-    return request.url
-  }
+  /**
+   * Our own /saml/{id}/auth, which records the request when the browser actually starts the login: building the
+   * provider's URL here would record one for every anonymous look at the login page.
+   */
+  override fun requestRedirectUrl(provider: String): String? =
+    samlProviders[provider]?.let { SamlServiceProviderConfig.authUrl(it) }
 
   /** our own /saml/{id}/auth, next to the assertion consumer (/saml/{id}/sso), which records the request first */
   override fun continuingLoginUrl(provider: String, waiting: String): String? {
     val found = samlProviders[provider] ?: return null
-    val acs = found.saml2Settings().spAssertionConsumerServiceUrl.toExternalForm()
-    if (!acs.endsWith("/sso")) return null
-    return acs.removeSuffix("sso") + "auth?" + SsoLoginContinuation.WAITING_PARAMETER + "=" +
-      java.net.URLEncoder.encode(waiting, Charsets.UTF_8)
+    return SamlServiceProviderConfig.authUrl(found)?.let { it + "?" + SsoLoginContinuation.WAITING_PARAMETER + "=" +
+      java.net.URLEncoder.encode(waiting, Charsets.UTF_8) }
   }
 }
 

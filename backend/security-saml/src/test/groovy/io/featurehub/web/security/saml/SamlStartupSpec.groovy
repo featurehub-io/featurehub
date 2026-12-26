@@ -127,6 +127,6 @@ class SamlStartupSpec extends Specification {
       app.injectionManager.getInstance(EnvironmentSamlProviders).loadUnreachable()
     then:
       authProviders.codes == ["isaan"]
-      authProviders.find("isaan").redirectUrl.contains("SAMLRequest=")
+      authProviders.find("isaan").redirectUrl == "https://ormkorn.example.com/saml/isaan/auth"
   }
 }
