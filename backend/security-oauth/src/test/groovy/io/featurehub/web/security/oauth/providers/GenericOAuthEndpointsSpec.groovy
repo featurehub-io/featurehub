@@ -230,6 +230,7 @@ class GenericOAuthEndpointsSpec extends Specification {
       ["client_secret_basic"]                        | true
       ["client_secret_basic", "client_secret_post"]  | false
       ["private_key_jwt"]                            | null
+      // RFC 8414 takes no list to mean client_secret_basic: the form is kept, as identity.adoc says
       null                                           | null
   }
 

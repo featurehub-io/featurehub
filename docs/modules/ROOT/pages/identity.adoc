@@ -89,7 +89,7 @@ FeatureHub checks the OAuth2 settings when it starts. If `oauth2.providers` name
 if a setting a listed provider needs is missing or blank, if `oauth2.redirectUrl`, Keycloak's `url`
 or the generic provider's `auth-url` or `token-url` isn't a full
 `http://` or `https://` URL, or if `oauth2.adminUiUrlSuccess` or `oauth2.adminUiUrlFailure` is neither one of those nor
-a path starting with `/`, it logs an error naming each setting and doesn't start. A `secret` that isn't set for Keycloak
+a path starting with a single `/`, it logs an error naming each setting and doesn't start. A `secret` that isn't set for Keycloak
 or the generic provider is only warned about, as a public client has none. For the generic provider, `auth-url` and
 `token-url` aren't needed when `issuer` or `metadata-url` is set, and metadata that is wrong also stops it starting (see
 <<_finding_the_endpoints_from_the_providers_metadata>>). If `oauth2.redirectUrl` doesn't end in `/oauth/auth` it starts, with a warning, as that is
@@ -297,7 +297,9 @@ From the metadata FeatureHub takes:
 those are used instead, for example when you reach the token endpoint through a proxy.
 - `token_endpoint_auth_methods_supported`, to decide how to send the client secret, unless you set
 `oauth2.providers.generic.secret-in-header`: in the `Authorization` header when the provider lists only
-`client_secret_basic`, otherwise in the form, as before.
+`client_secret_basic`, otherwise in the form, as before. That includes metadata that doesn't list them at all, which
+RFC 8414 and OpenID Connect Discovery say means `client_secret_basic`: FeatureHub keeps to the form there, as most
+providers take it, so if yours only takes the header and doesn't say so, set `secret-in-header` to `true`.
 - `scopes_supported`: FeatureHub logs a warning if it lists them and doesn't include one it asks for.
 
 When the endpoints come from the metadata and you don't set `oauth2.providers.generic.scope`, FeatureHub asks for
@@ -496,7 +498,7 @@ https are `Secure` with the `__Host-` prefix.
 
 FeatureHub checks each SAML provider in `saml.idp-providers` when it starts. If a setting it needs is missing or
 blank, if `saml.<provider>.sp.base-url` isn't a full `http://` or `https://` URL, if `saml.adminUiUrlSuccess` or
-`saml.adminUiUrlFailure` is neither one of those nor a path starting with `/`, if the certificate or private key can't be read, or if the provider's metadata can't be read, isn't at
+`saml.adminUiUrlFailure` is neither one of those nor a path starting with a single `/`, if the certificate or private key can't be read, or if the provider's metadata can't be read, isn't at
 its URL or has no single sign-on URL, it logs an error naming the setting (for every provider that has one) and doesn't
 start. A certificate or private key may keep the line breaks it has in its PEM file, without its `BEGIN` and `END` lines.
 

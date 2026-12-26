@@ -341,7 +341,10 @@ abstract class OAuthEndpoints(
       }
     }
 
-    // FeatureHub sends the secret in the form unless the server only takes it in the Authorization header
+    // FeatureHub sends the secret in the form unless the server only takes it in the Authorization header. Metadata
+    // without the list means client_secret_basic to RFC 8414 and OpenID Connect Discovery, but this keeps to the form
+    // there, as most providers take it and it is what FeatureHub always did: the docs say to set secret-in-header for
+    // a provider that only takes the header and doesn't say so
     val methods = list("token_endpoint_auth_methods_supported")
     val secretInHeader = methods?.let {
       if (it.contains("client_secret_post")) false else if (it.contains("client_secret_basic")) true else null

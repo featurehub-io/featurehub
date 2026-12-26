@@ -47,13 +47,20 @@ object SettingUrl {
 
   /**
    * What is wrong with the setting [key], a page of the Admin UI the browser is sent to when a sign-in ends, or null
-   * when nothing is. As well as a full URL it may be a path on this server, starting with a /.
+   * when nothing is. As well as a full URL it may be a path on this server, starting with a single /: a browser takes
+   * one starting with // (or /\, as it reads a \ as a /) as the start of another host's address.
    */
   @JvmStatic
   fun pageProblem(key: String, value: String?): String? {
     val url = value?.trim()
     if (url == null || !url.startsWith("/")) {
       return problem(key, value)?.replace("URL, with a host", "URL, with a host, or a path starting with /")
+    }
+
+    if (url.length > 1 && (url[1] == '/' || url[1] == '\\')) {
+      val named = if (url.any { it in "@?#" }) key else "$key is `$url`, which"
+      return "$named is another host to a browser: give a full http:// or https:// URL, or a path starting with a " +
+        "single /"
     }
 
     return try {

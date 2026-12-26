@@ -86,6 +86,14 @@ class SettingUrlSpec extends Specification {
       "/oauth2 failure"                  | "oauth2.adminUiUrlFailure isn't a URL: Illegal character in path at character 8"
   }
 
+  def "a page that starts with // or /\\ is refused, as a browser takes it as another host"() {
+    expect:
+      SettingUrl.pageProblem("oauth2.adminUiUrlFailure", url) ==
+        "oauth2.adminUiUrlFailure is `${url.trim()}`, which is another host to a browser: give a full http:// or https:// URL, or a path starting with a single /"
+    where:
+      url << ["//chago.example.com/failure", " //chago.example.com/failure", "/\\chago.example.com/failure", "///failure"]
+  }
+
   def "only plain http to another machine is insecure"() {
     expect:
       SettingUrl.insecure(url) == insecure
