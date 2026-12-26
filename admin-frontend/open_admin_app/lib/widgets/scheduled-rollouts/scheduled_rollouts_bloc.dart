@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:collection/collection.dart';
@@ -27,6 +28,40 @@ DateTime? nextChange(ScheduledRollout rollout) =>
         rollout.status == ScheduledRolloutStatus.CANCELLED
     ? null
     : rollout.nextPointAt;
+
+/// A server looks for points that are due every so often, so it can be this long before one is applied.
+const applyingTakes = Duration(seconds: 15);
+
+/// when [rollout] will have moved on, or null if time alone doesn't move it
+DateTime? movesOnAt(ScheduledRollout rollout) =>
+    rollout.archivedAt == null &&
+        const {
+          ScheduledRolloutStatus.SCHEDULED,
+          ScheduledRolloutStatus.RUNNING,
+        }.contains(rollout.status)
+    ? rollout.nextPointAt?.add(applyingTakes)
+    : null;
+
+/// How [rollout] should be by [now], if its points have been applied when they were due. Only the server knows
+/// whether they were, so this is for showing, and never for acting on.
+ScheduledRollout asOf(ScheduledRollout rollout, DateTime now) {
+  final moves = movesOnAt(rollout);
+  if (moves == null || moves.isAfter(now)) return rollout;
+  final due = now.subtract(applyingTakes);
+  final points = rollout.points.sorted((a, b) => a.compareTo(b));
+  final next = points.firstWhereOrNull((p) => p.isAfter(due));
+  // one with something wrong doesn't complete on its own
+  final completed =
+      next == null &&
+      rollout.problems.isEmpty &&
+      !rollout.featureValues.any((f) => f.outstanding);
+  return ScheduledRollout.fromJson(jsonDecode(jsonEncode(rollout.toJson())))
+    ..status = completed
+        ? ScheduledRolloutStatus.COMPLETED
+        : ScheduledRolloutStatus.RUNNING
+    ..positionAt = points.lastWhereOrNull((p) => !p.isAfter(due))
+    ..nextPointAt = next;
+}
 
 /// what needs attention, or is happening, comes first
 int _statusOrder(ScheduledRollout rollout) => rollout.archivedAt != null
@@ -149,12 +184,16 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
   RolloutOrder _order = RolloutOrder.updated;
   bool _descending = true;
   int _loads = 0;
+  Timer? _moving;
+  final DateTime Function() _now;
 
   ScheduledRolloutsBloc(
     this.mrClient, {
     ScheduledRolloutServiceApi? api,
     EnvironmentFeatureServiceApi? features,
-  }) : _api = api ?? ScheduledRolloutServiceApi(mrClient.apiClient),
+    DateTime Function() now = DateTime.now,
+  }) : _now = now,
+       _api = api ?? ScheduledRolloutServiceApi(mrClient.apiClient),
        _features =
            features ?? EnvironmentFeatureServiceApi(mrClient.apiClient) {
     final valley = mrClient.streamValley;
@@ -185,8 +224,19 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
     _show();
   }
 
-  void _show() =>
-      _rollouts.add(sortRollouts(_found, _order, descending: _descending));
+  /// Shows what was found as it should be by now, and again when the next of them moves on.
+  void _show() {
+    final now = _now();
+    final shown = [for (final r in _found) asOf(r, now)];
+    _rollouts.add(sortRollouts(shown, _order, descending: _descending));
+    _moving?.cancel();
+    final next = shown.map(movesOnAt).nonNulls.minOrNull;
+    if (next == null) return;
+    final wait = next.difference(now);
+    // a browser can't wait for more than 24 days
+    const longest = Duration(hours: 1);
+    _moving = Timer(wait > longest ? longest : wait, _show);
+  }
 
   void _environmentsAre(List<Environment> environments) {
     final ids = environments.map((e) => e.id).toSet();
@@ -217,6 +267,7 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
     // a slower answer about another environment must not replace this one's
     final load = ++_loads;
     final environmentId = _environmentId;
+    _moving?.cancel();
     if (environmentId == null) return _rollouts.add(const []);
     _rollouts.add(null);
     try {
@@ -244,6 +295,18 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
     // the list may be old
     final latest = await _api.getScheduledRollout(rollout.id);
     await _open((environment) => RolloutDraft.edit(latest, environment));
+  }
+
+  /// [rollout] as the server has it, to do [action] to. The list may be behind, or have only worked out where it should
+  /// be: if it can't be done any more, the list is loaded again to show why, and this is null.
+  Future<ScheduledRollout?> readyFor(
+    RolloutAction action,
+    ScheduledRollout rollout,
+  ) async {
+    final latest = await _api.getScheduledRollout(rollout.id);
+    if (actionsFor(latest).contains(action)) return latest;
+    if (!_rollouts.isClosed) load();
+    return null;
   }
 
   Future<void> view(ScheduledRollout rollout) async {
@@ -331,6 +394,7 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
 
   @override
   void dispose() {
+    _moving?.cancel();
     _environments.cancel();
     _rollouts.close();
     _editing.close();

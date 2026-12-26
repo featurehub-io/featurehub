@@ -194,3 +194,47 @@ test("a point sets an inline strategy's percentage, on its own", async ({ page }
   const [draft] = await rollouts(seeded);
   expect(draft.featureValues[0].targets.map((t: any) => t.steps.map((s: any) => s.percentage.set))).toEqual([[350000]]);
 });
+
+test('the list shows one starting without asking the server, until it is refreshed', async ({ page }) => {
+  const seeded = await seedFeature();
+  const value = await mr.featureValue(seeded.environment.id, key);
+  const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
+    name: 'Char siu', featureValues: [{
+      featureValueId: value.id, unlock: true,
+      targets: [{ type: 'FV_DEFAULT', steps: [
+        { at: '2099-01-04T10:00:00Z', value: { set: 'juad' } },
+        { at: '2099-01-05T10:00:00Z', value: { set: 'chago' } },
+      ] }],
+    }],
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const rollout = await created.json();
+  const enabled = await mr.send('POST', `/scheduled-rollout/${rollout.id}/enable`, { version: rollout.version });
+  expect(enabled.ok(), await enabled.text()).toBeTruthy();
+
+  // the first list says its first point is a few seconds away, rather than having the test wait for a real one
+  let lists = 0;
+  await page.route('**/scheduled-rollouts*', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const response = await route.fetch();
+    const body = await response.json();
+    if (lists++ === 0) {
+      const soon = new Date(Date.now() + 5000).toISOString();
+      for (const r of body.scheduledRollouts) {
+        r.points[0] = soon;
+        r.nextPointAt = soon;
+      }
+    }
+    await route.fulfill({ response, json: body });
+  });
+  await openRollouts(page, seeded);
+  const status = page.getByTestId('rollout-status-Char siu');
+  await expect(status).toContainText('Scheduled');
+  const before = lists;
+  await expect(status).toContainText('Running', { timeout: 40_000 });
+  expect(lists).toBe(before);
+
+  await page.getByTestId('rollouts-refresh').click();
+  await expect(status).toContainText('Scheduled');
+  expect(lists).toBe(before + 1);
+});

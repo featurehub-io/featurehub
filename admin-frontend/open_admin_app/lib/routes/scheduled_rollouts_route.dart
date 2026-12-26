@@ -135,6 +135,14 @@ class _RolloutList extends StatelessWidget {
                   value: bloc.includeArchived,
                   onChanged: bloc.showArchived,
                 ),
+                FHTestId(
+                  'rollouts-refresh',
+                  child: IconButton(
+                    icon: const Icon(Icons.refresh),
+                    tooltip: l10n.refresh,
+                    onPressed: bloc.load,
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 8.0),
@@ -225,6 +233,18 @@ class _RolloutRow extends StatelessWidget {
 
   const _RolloutRow({super.key, required this.bloc, required this.rollout});
 
+  Future<void> _start(RolloutAction action) async {
+    try {
+      final latest = await bloc.readyFor(action, rollout);
+      if (latest == null) return;
+      bloc.mrClient.addOverlay(
+        (_) => RolloutActionDialog(bloc: bloc, rollout: latest, action: action),
+      );
+    } catch (e, s) {
+      bloc.mrClient.dialogError(e, s);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -298,13 +318,7 @@ class _RolloutRow extends StatelessWidget {
                   ? null
                   : PopupMenuButton<RolloutAction>(
                       tooltip: l10n.rolloutActionsFor(rollout.name),
-                      onSelected: (action) => bloc.mrClient.addOverlay(
-                        (_) => RolloutActionDialog(
-                          bloc: bloc,
-                          rollout: rollout,
-                          action: action,
-                        ),
-                      ),
+                      onSelected: _start,
                       itemBuilder: (_) => [
                         for (final a in actions)
                           PopupMenuItem(

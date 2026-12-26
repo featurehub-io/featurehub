@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_draft.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_editor.dart';
@@ -61,6 +62,65 @@ Widget _player(List<RolloutFrame> frames) =>
     _app(RolloutPlayer(frames: frames, features: const {'fv': 'Kwong Pastry'}));
 
 class _Client implements ManagementRepositoryClientBloc {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _Valley implements StreamValley {
+  @override
+  Stream<List<Environment>> get currentApplicationEnvironmentsStream =>
+      Stream.value([
+        Environment(
+          id: 'env',
+          name: 'isaan',
+          description: '',
+          version: 1,
+          applicationId: 'app',
+          production: false,
+        ),
+      ]);
+
+  @override
+  Future<List<Environment>> getCurrentApplicationEnvironments() async => [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _ListClient extends _Client {
+  final _valley = _Valley();
+
+  @override
+  StreamValley get streamValley => _valley;
+}
+
+class _Features implements EnvironmentFeatureServiceApi {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _Rollouts implements ScheduledRolloutServiceApi {
+  ScheduledRollout rollout;
+  int lists = 0;
+
+  _Rollouts(this.rollout);
+
+  @override
+  Future<ScheduledRolloutList> listScheduledRollouts(
+    String id, {
+    bool? includeArchived,
+    dynamic options,
+  }) async {
+    lists++;
+    return ScheduledRolloutList(scheduledRollouts: [rollout]);
+  }
+
+  @override
+  Future<ScheduledRollout> getScheduledRollout(
+    String id, {
+    dynamic options,
+  }) async => rollout;
+
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
@@ -587,6 +647,72 @@ void main() {
           ? expect(step.value, '35')
           : expect(step.percentage, 350000);
     }
+  });
+
+  group('as time goes by', () {
+    ScheduledRollout scheduled() =>
+        _rollout(ScheduledRolloutStatus.SCHEDULED, nextPointAt: _at(0));
+
+    test('one starts, moves on, and completes', () {
+      final r = scheduled();
+      expect(asOf(r, _at(0)), same(r), reason: 'it may not be applied yet');
+      final started = asOf(r, _at(0).add(applyingTakes));
+      expect(
+        [started.status, started.positionAt, started.nextPointAt],
+        [ScheduledRolloutStatus.RUNNING, _at(0), _at(1)],
+      );
+      expect(r.status, ScheduledRolloutStatus.SCHEDULED);
+      final ended = asOf(r, _at(2));
+      expect(
+        [ended.status, ended.nextPointAt],
+        [ScheduledRolloutStatus.COMPLETED, null],
+      );
+    });
+
+    test('one with something wrong is not said to have completed', () {
+      final r = scheduled()..featureValues.single.outstanding = true;
+      expect(asOf(r, _at(2)).status, ScheduledRolloutStatus.RUNNING);
+    });
+
+    test('nothing moves one that is paused, a draft or archived', () {
+      for (final r in [
+        _rollout(ScheduledRolloutStatus.PAUSED, nextPointAt: _at(0)),
+        _rollout(ScheduledRolloutStatus.DRAFT, nextPointAt: _at(0)),
+        scheduled()..archivedAt = _ten,
+      ]) {
+        expect(asOf(r, _at(5)), same(r));
+      }
+    });
+
+    testWidgets('the list moves on without asking the server', (tester) async {
+      final api = _Rollouts(scheduled());
+      var now = _at(0).subtract(const Duration(seconds: 5));
+      final bloc = ScheduledRolloutsBloc(
+        _ListClient(),
+        api: api,
+        features: _Features(),
+        now: () => now,
+      );
+      Iterable<ScheduledRolloutStatus>? shown;
+      bloc.rollouts.listen((r) => shown = r?.map((r) => r.status));
+      await tester.pump();
+      expect(shown, [ScheduledRolloutStatus.SCHEDULED]);
+      now = _at(0).add(applyingTakes);
+      await tester.pump(const Duration(seconds: 20));
+      expect(shown, [ScheduledRolloutStatus.RUNNING]);
+      expect(api.lists, 1);
+
+      // it was in fact paused, so it can't be, and the list says so
+      api.rollout = _rollout(ScheduledRolloutStatus.PAUSED);
+      expect(await bloc.readyFor(RolloutAction.pause, scheduled()), isNull);
+      await tester.pump();
+      expect(shown, [ScheduledRolloutStatus.PAUSED]);
+      expect(
+        await bloc.readyFor(RolloutAction.resume, scheduled()),
+        same(api.rollout),
+      );
+      bloc.dispose();
+    });
   });
 
   group('the order of the list', () {
