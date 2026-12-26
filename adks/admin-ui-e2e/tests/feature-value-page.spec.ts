@@ -136,7 +136,7 @@ test('the search is in the address, and is kept when coming back from a value', 
   await selectPortfolio(page, seeded.portfolio.name);
   await page.getByRole('button', { name: 'Features', exact: true }).click();
   await expect(cell(page, other)).toBeVisible();
-  await typeInto(page, page.getByRole('textbox', { name: 'Search features' }), key);
+  await typeInto(page, page.getByRole('textbox', { name: 'Search by name or key' }), key);
   await expect(cell(page, other)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/dashboard\\?search=${key}`));
 

@@ -10,13 +10,13 @@ import 'package:open_admin_app/common/fh_shared_prefs.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/utils/utils.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
-import 'package:open_admin_app/widgets/common/fh_multiselect.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/features/cell-view/strategy_summary.dart';
 import 'package:open_admin_app/widgets/features/cell-view/strategy_tooltip.dart';
 import 'package:open_admin_app/widgets/features/cell-view/value_cell.dart';
 import 'package:open_admin_app/widgets/features/edit-feature/feature_cell_holder.dart';
 import 'package:open_admin_app/widgets/features/feature-data-table/features_table_pager.dart';
+import 'package:open_admin_app/widgets/features/feature-data-table/filter_menu.dart';
 import 'package:open_admin_app/widgets/features/feature-data-table/handle_validation_messages.dart';
 import 'package:open_admin_app/widgets/features/feature-data-table/pinned_table.dart';
 import 'package:open_admin_app/widgets/features/feature_dashboard_constants.dart';
@@ -122,13 +122,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
   void _clearFilters() {
     final shown = _bloc.shownView;
     setState(() {
-      // all the chips: showing archived features has its own checkbox
-      _bloc.showView(
-        FeaturesTableView(
-          includeArchived: shown.includeArchived,
-          descending: shown.descending,
-        ),
-      );
+      _bloc.showView(FeaturesTableView(descending: shown.descending));
     });
   }
 
@@ -190,169 +184,218 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
     );
   }
 
-  Widget _filters(AppLocalizations l10n, CollectedFeatureTableData table) {
-    final hintStyle = Theme.of(context).textTheme.bodyMedium;
-    final shown = _bloc.shownView;
-    return StreamBuilder<SearchFeatureFilterResult?>(
-      stream: _filterBloc.filterResultStream,
-      builder: (context, filterSnapshot) {
-        final filters = filterSnapshot.data?.filters;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: 12.0,
-              runSpacing: 12.0,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                _searchField(l10n),
-                _picker(
-                  300,
-                  FHMultiSelect(
-                    hint: Text(
-                      l10n.selectEnvironmentsToDisplay,
-                      overflow: TextOverflow.ellipsis,
-                      style: hintStyle,
-                    ),
-                    onChanged: (List<String> selectedValues) {
-                      setState(() {
-                        _selectedEnvironmentList = selectedValues;
-                      });
-                      _bloc.updateShownEnvironments(selectedValues);
-                    },
-                    icon: const Icon(Icons.visibility_outlined, size: 18),
-                    availableValues: table.availableEnvironments
-                        .map((e) => e.name)
-                        .toList(),
-                    selectedValues: _selectedEnvironmentList,
+  Widget _filters(AppLocalizations l10n, CollectedFeatureTableData table) =>
+      StreamBuilder<SearchFeatureFilterResult?>(
+        stream: _filterBloc.filterResultStream,
+        builder: (context, filterSnapshot) {
+          final filters = filterSnapshot.data?.filters;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [_searchField(l10n), _filterMenu(l10n, filters)],
                   ),
-                ),
-                _picker(
-                  250,
-                  FHMultiSelect(
-                    icon: const Icon(Icons.filter_alt_outlined, size: 18),
-                    hint: Text(
-                      l10n.filterByFeatureType,
-                      overflow: TextOverflow.ellipsis,
-                      style: hintStyle,
-                    ),
-                    onChanged: (List<String> selection) => setState(() {
-                      _bloc.filterByFeatureTypes(
-                        selection.map(convertToFeatureValueType).toList(),
-                      );
-                    }),
-                    availableValues: FeatureValueType.values
-                        .map((e) => e.name!)
-                        .toList(),
-                    selectedValues: shown.types.map((e) => e.name!).toList(),
+                  Wrap(
+                    spacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      _environmentMenu(l10n, table),
+                      _refreshButton(l10n),
+                    ],
                   ),
-                ),
-                if (filters != null)
-                  _picker(
-                    250,
-                    FHMultiSelect<SearchFeatureFilterItem>(
-                      icon: const Icon(Icons.filter_list, size: 18),
-                      selectedDisplay: Text(
-                        '${l10n.filterByFeatureFilters} (${shown.featureFilterIds.length})',
-                        overflow: TextOverflow.ellipsis,
-                        style: hintStyle,
-                      ),
-                      hint: Text(
-                        l10n.filterByFeatureFilters,
-                        overflow: TextOverflow.ellipsis,
-                        style: hintStyle,
-                      ),
-                      whenEmpty: (close) => _noFeatureFilters(l10n, close),
-                      availableValues: filters,
-                      selectedValues: filters
-                          .where((f) => shown.featureFilterIds.contains(f.id))
-                          .toList(),
-                      itemLabel: (f) => f.name,
-                      onChanged: (selection) => setState(() {
-                        _bloc.filterByFeatureFilters(
-                          selection.map((f) => f.id).toList(),
-                        );
-                      }),
-                    ),
-                  ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    InkWell(
-                      onTap: () => _setIncludeArchived(!shown.includeArchived),
-                      borderRadius: BorderRadius.circular(4.0),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Checkbox(
-                            value: shown.includeArchived,
-                            visualDensity: VisualDensity.compact,
-                            materialTapTargetSize:
-                                MaterialTapTargetSize.shrinkWrap,
-                            onChanged: (selected) =>
-                                _setIncludeArchived(selected ?? false),
-                          ),
-                          const SizedBox(width: 4.0),
-                          Text(l10n.showArchivedFeatures, style: hintStyle),
-                          const SizedBox(width: 8.0),
-                        ],
-                      ),
-                    ),
-                    _refreshButton(l10n),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            _summary(l10n, table, filters ?? []),
-          ],
-        );
-      },
-    );
-  }
+                ],
+              ),
+              const SizedBox(height: 12),
+              _summary(l10n, table, filters ?? []),
+            ],
+          );
+        },
+      );
 
-  /// in place of an empty list, which looks broken
-  Widget _noFeatureFilters(AppLocalizations l10n, VoidCallback close) {
-    final portfolio = _bloc.mrClient.streamValley.currentPortfolio;
-    final canCreate =
-        portfolio.currentPortfolioOrSuperAdmin ||
-        portfolio.currentPortfolioFeatureCreator;
-    return Padding(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  /// which features are shown
+  Widget _filterMenu(
+    AppLocalizations l10n,
+    List<SearchFeatureFilterItem>? filters,
+  ) {
+    final view = _bloc.shownView;
+    final count =
+        view.types.length +
+        view.featureFilterIds.length +
+        (view.includeArchived ? 1 : 0);
+    return FilterMenu(
+      label: count == 0 ? l10n.filtersButton : l10n.filtersButtonActive(count),
+      icon: Icons.filter_list,
+      active: count > 0,
+      width: 380,
+      builder: (context, close) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(l10n.noFeatureFiltersYet),
-          if (canCreate)
-            TextButton(
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-              ),
-              onPressed: () {
-                close();
-                ManagementRepositoryClientBloc.router.navigateTo(
-                  '/feature-filters',
-                );
-              },
-              child: Text(l10n.setUpFeatureFilters),
-            )
-          else ...[
-            const SizedBox(height: 4),
-            Text(l10n.askForFeatureFilters),
+          FilterSection(
+            title: l10n.filterSectionType,
+            children: [
+              for (final pair in FeatureValueType.values.slices(2))
+                Row(
+                  children: [
+                    for (final type in pair)
+                      Expanded(
+                        child: FilterOption(
+                          label: type.name!,
+                          selected: view.types.contains(type),
+                          onChanged: (selected) => setState(() {
+                            _bloc.filterByFeatureTypes([
+                              ...view.types.where((t) => t != type),
+                              if (selected) type,
+                            ]);
+                          }),
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+          if (filters != null) ...[
+            const SizedBox(height: 16),
+            FilterSection(
+              title: l10n.filterSectionFeatureFilters,
+              children: [
+                if (filters.isEmpty)
+                  _noFeatureFilters(l10n, close)
+                else ...[
+                  _FeatureFilterOptions(
+                    filters: filters,
+                    selectedIds: view.featureFilterIds,
+                    onChanged: (ids) => setState(() {
+                      _bloc.filterByFeatureFilters(ids);
+                    }),
+                  ),
+                  if (_canSetUpFilters)
+                    _setUpFilters(l10n.manageFeatureFilters, close),
+                ],
+              ],
+            ),
           ],
+          const SizedBox(height: 16),
+          FilterSection(
+            title: l10n.archivedFeatureBadge,
+            children: [
+              FilterOption(
+                label: l10n.showArchivedFeatures,
+                selected: view.includeArchived,
+                onChanged: _setIncludeArchived,
+              ),
+            ],
+          ),
         ],
       ),
     );
   }
 
-  Widget _picker(double maxWidth, Widget child) => Container(
-    constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: 45),
-    child: child,
+  /// which environments are shown
+  Widget _environmentMenu(
+    AppLocalizations l10n,
+    CollectedFeatureTableData table,
+  ) {
+    final environments = table.availableEnvironments;
+    void show(Set<String> names) {
+      final shown = [
+        for (final e in environments)
+          if (names.contains(e.name)) e.name,
+      ];
+      setState(() => _selectedEnvironmentList = shown);
+      _bloc.updateShownEnvironments(shown);
+    }
+
+    final selected = _selectedEnvironmentList.toSet();
+    final shown = environments.where((e) => selected.contains(e.name)).length;
+    final all = shown == environments.length;
+    return FilterMenu(
+      label: l10n.environmentsShownButton(shown, environments.length),
+      icon: Icons.visibility_outlined,
+      active: !all,
+      width: 300,
+      alignEnd: true,
+      builder: (context, close) => FilterSection(
+        title: l10n.environmentsToShow,
+        children: [
+          for (final environment in environments)
+            FilterOption(
+              label: environment.name,
+              selected: selected.contains(environment.name),
+              // ignore: deprecated_member_use
+              trailing: environment.production == true
+                  ? ProductionBadge(l10n.productionBadge)
+                  : null,
+              onChanged: (ticked) => show(
+                ticked
+                    ? {...selected, environment.name}
+                    : selected.difference({environment.name}),
+              ),
+            ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: all
+                  ? null
+                  : () => show(environments.map((e) => e.name).toSet()),
+              child: Text(l10n.showAllEnvironments),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            l10n.environmentsToShowNote,
+            style: TextStyle(
+              fontSize: 13,
+              color: FeaturesPalette.of(context).muted,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  bool get _canSetUpFilters {
+    final portfolio = _bloc.mrClient.streamValley.currentPortfolio;
+    return portfolio.currentPortfolioOrSuperAdmin ||
+        portfolio.currentPortfolioFeatureCreator;
+  }
+
+  Widget _setUpFilters(String label, VoidCallback close) => Align(
+    alignment: Alignment.centerLeft,
+    child: TextButton(
+      onPressed: () {
+        close();
+        ManagementRepositoryClientBloc.router.navigateTo('/feature-filters');
+      },
+      child: Text(label),
+    ),
+  );
+
+  /// in place of an empty list, which looks broken
+  Widget _noFeatureFilters(AppLocalizations l10n, VoidCallback close) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(l10n.noFeatureFiltersYet),
+      const SizedBox(height: 4),
+      if (_canSetUpFilters)
+        _setUpFilters(l10n.setUpFeatureFilters, close)
+      else
+        Text(l10n.askForFeatureFilters),
+    ],
   );
 
   Widget _searchField(AppLocalizations l10n) => Container(
-    constraints: const BoxConstraints(maxWidth: 300, minWidth: 150),
+    constraints: const BoxConstraints(maxWidth: 330, minWidth: 150),
     child: TextField(
       controller: _searchTermController,
       decoration: InputDecoration(
@@ -421,6 +464,8 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
             );
           }),
         ),
+      if (view.includeArchived)
+        (l10n.filterChipArchived, () => _setIncludeArchived(false)),
     ];
 
     return Wrap(
@@ -716,6 +761,93 @@ class ActiveFilter extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+// with more than this, the feature filters can be searched
+const _manyFilters = 6;
+
+/// The portfolio's feature filters, to tick.
+class _FeatureFilterOptions extends StatefulWidget {
+  final List<SearchFeatureFilterItem> filters;
+  final List<String> selectedIds;
+  final ValueChanged<List<String>> onChanged;
+
+  const _FeatureFilterOptions({
+    required this.filters,
+    required this.selectedIds,
+    required this.onChanged,
+  });
+
+  @override
+  State<_FeatureFilterOptions> createState() => _FeatureFilterOptionsState();
+}
+
+class _FeatureFilterOptionsState extends State<_FeatureFilterOptions> {
+  final _scroll = ScrollController();
+  String _find = '';
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final many = widget.filters.length > _manyFilters;
+    final find = many ? _find.trim().toLowerCase() : '';
+    final found = widget.filters
+        .where((f) => f.name.toLowerCase().contains(find))
+        .toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (many)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: TextField(
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: l10n.findFeatureFilter,
+                border: const OutlineInputBorder(),
+              ),
+              onChanged: (text) => setState(() => _find = text),
+            ),
+          ),
+        if (found.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(l10n.noFeatureFilterMatches),
+          ),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 240),
+          child: Scrollbar(
+            controller: _scroll,
+            thumbVisibility: many,
+            child: SingleChildScrollView(
+              controller: _scroll,
+              child: Column(
+                children: [
+                  for (final filter in found)
+                    FilterOption(
+                      key: ValueKey(filter.id),
+                      label: filter.name,
+                      selected: widget.selectedIds.contains(filter.id),
+                      onChanged: (selected) => widget.onChanged([
+                        ...widget.selectedIds.where((id) => id != filter.id),
+                        if (selected) filter.id,
+                      ]),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

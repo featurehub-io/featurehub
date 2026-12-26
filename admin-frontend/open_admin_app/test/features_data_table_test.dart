@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:dio/dio.dart' show Options;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
@@ -14,7 +15,7 @@ import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations_en.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
-import 'package:open_admin_app/widgets/common/fh_multiselect.dart';
+import 'package:open_admin_app/widgets/features/feature-data-table/filter_menu.dart';
 import 'package:open_admin_app/widgets/features/cell-view/strategy_summary.dart';
 import 'package:open_admin_app/widgets/features/cell-view/strategy_tooltip.dart';
 import 'package:open_admin_app/widgets/features/cell-view/value_cell.dart';
@@ -104,6 +105,9 @@ class _Server extends ApiClient {
   var shownIds = <String>[];
   var filters = <String>[];
 
+  /// what the feature filters wait for before they load
+  Future<void>? filtersHeld;
+
   /// the queries the table has been loaded with
   final loads = <_Query>[];
   final savedEnvironments = <HiddenEnvironments>[];
@@ -180,6 +184,8 @@ class _Server extends ApiClient {
             id: _envId(env),
             name: env,
             applicationId: _app,
+            // ignore: deprecated_member_use
+            production: env == 'prod',
             version: 1,
           ).toJson(),
       ];
@@ -188,6 +194,7 @@ class _Server extends ApiClient {
     } else if (path.contains('strateg')) {
       json = {'max': 0, 'page': 0, 'items': []};
     } else if (path.contains('/feature-filter')) {
+      await filtersHeld;
       json = SearchFeatureFilterResult(
         pagination: PaginationResult(
           total: filters.length,
@@ -369,18 +376,34 @@ void main() {
   /// what the one load of the table since [server.loads] was cleared asked for
   _Query theLoad({int since = 0}) => server.loads.skip(since).single;
 
-  /// opens the [index]th of the environment, type and feature filter pickers and ticks [option]
-  Future<void> pick(WidgetTester tester, int index, String option) async {
-    await tester.tap(
-      find.byWidgetPredicate((w) => w is FHMultiSelect).at(index),
-    );
+  final filterMenu = find.widgetWithIcon(FilterMenu, Icons.filter_list);
+  final environmentMenu = find.widgetWithIcon(
+    FilterMenu,
+    Icons.visibility_outlined,
+  );
+
+  Finder option(String label) => find.widgetWithText(FilterOption, label);
+
+  bool ticked(WidgetTester tester, String label) =>
+      tester.widget<FilterOption>(option(label)).selected;
+
+  Future<void> closeMenu(WidgetTester tester) async {
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    await tester.tap(
-      find
-          .ancestor(of: find.text(option).last, matching: find.byType(InkWell))
-          .first,
-    );
+    expect(find.byType(FilterOption), findsNothing);
+  }
+
+  Future<void> openMenu(WidgetTester tester, Finder menu) async {
+    await tester.tap(menu);
     await tester.pumpAndSettle();
+  }
+
+  /// opens [menu], ticks (or unticks) the option called [label], and closes it
+  Future<void> pick(WidgetTester tester, Finder menu, String label) async {
+    await openMenu(tester, menu);
+    await tester.tap(option(label));
+    await tester.pumpAndSettle();
+    await closeMenu(tester);
   }
 
   Future<void> rememberRowsPerPage(int rows) async =>
@@ -918,21 +941,18 @@ void main() {
         expect(theLoad()['includeArchived'], ['false']);
 
         server.loads.clear();
-        await pick(tester, 1, 'STRING');
+        await pick(tester, filterMenu, 'STRING');
         expect(theLoad()['featureTypes'], ['STRING']);
         await tester.tapAt(const Offset(1590, 1190)); // closes the picker
         await tester.pumpAndSettle();
 
         server.loads.clear();
-        await pick(tester, 2, 'team-juad');
+        await pick(tester, filterMenu, 'team-juad');
         expect(theLoad()['featureFilter'], ['id-team-juad']);
         expect(theLoad()['featureTypes'], ['STRING']);
-        await tester.tapAt(const Offset(1590, 1190));
-        await tester.pumpAndSettle();
 
         server.loads.clear();
-        await tester.tap(find.text(l10n.showArchivedFeatures));
-        await tester.pumpAndSettle();
+        await pick(tester, filterMenu, l10n.showArchivedFeatures);
         expect(theLoad()['includeArchived'], ['true']);
         expect(theLoad()['featureFilter'], ['id-team-juad']);
         expect(theLoad()['featureTypes'], ['STRING']);
@@ -948,12 +968,8 @@ void main() {
       expect(find.byType(ActiveFilter), findsNothing);
       expect(find.text(l10n.clearAllFilters), findsNothing);
 
-      await pick(tester, 1, 'STRING');
-      await tester.tapAt(const Offset(1590, 1190));
-      await tester.pumpAndSettle();
-      await pick(tester, 2, 'team-orm');
-      await tester.tapAt(const Offset(1590, 1190));
-      await tester.pumpAndSettle();
+      await pick(tester, filterMenu, 'STRING');
+      await pick(tester, filterMenu, 'team-orm');
       await tester.enterText(find.byType(TextField), 'laksa');
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pumpAndSettle();
@@ -984,16 +1000,13 @@ void main() {
       expect(find.byType(ActiveFilter), findsNothing);
     });
 
-    testWidgets('clear every filter at once, but not showing archived ones', (
+    testWidgets('clear every filter at once', (
       tester,
     ) async {
       manyFeatures(23);
       await open(tester);
-      await tester.tap(find.text(l10n.showArchivedFeatures));
-      await tester.pumpAndSettle();
-      await pick(tester, 1, 'STRING');
-      await tester.tapAt(const Offset(1590, 1190));
-      await tester.pumpAndSettle();
+      await pick(tester, filterMenu, l10n.showArchivedFeatures);
+      await pick(tester, filterMenu, 'STRING');
       await tester.enterText(find.byType(TextField), 'laksa');
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pumpAndSettle();
@@ -1004,7 +1017,7 @@ void main() {
 
       expect(theLoad()['filter'] ?? [''], ['']);
       expect(theLoad()['featureTypes'] ?? [], isEmpty);
-      expect(theLoad()['includeArchived'], ['true']);
+      expect(theLoad()['includeArchived'], ['false']);
       expect(find.byType(ActiveFilter), findsNothing);
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
@@ -1050,7 +1063,7 @@ void main() {
       await open(tester);
       server.loads.clear();
 
-      await pick(tester, 0, 'test');
+      await pick(tester, environmentMenu, 'test');
 
       expect(server.savedEnvironments.single.environmentIds, [
         _envId('dev'),
@@ -1102,7 +1115,7 @@ void main() {
     ) async {
       manyFeatures(23);
       await open(tester);
-      await pick(tester, 1, 'BOOLEAN');
+      await pick(tester, filterMenu, 'BOOLEAN');
       await tester.tapAt(const Offset(1590, 1190));
       await tester.enterText(find.byType(TextField), 'flag');
       await tester.pump(const Duration(milliseconds: 600));
@@ -1155,11 +1168,6 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Future<void> closePicker(WidgetTester tester) async {
-      await tester.tapAt(const Offset(1590, 1190));
-      await tester.pumpAndSettle();
-    }
-
     /// that the pager is on the first page too: that is the one it goes on from, and there is none before it
     Future<void> expectPagerOnFirst(WidgetTester tester) async {
       server.loads.clear();
@@ -1173,11 +1181,10 @@ void main() {
 
     final narrowed = <String, Future<void> Function(WidgetTester)>{
       'searching': (tester) => search(tester, 'flag'),
-      'choosing a type': (tester) => pick(tester, 1, 'BOOLEAN'),
-      'choosing a feature filter': (tester) => pick(tester, 2, 'team-orm'),
+      'choosing a type': (tester) => pick(tester, filterMenu, 'BOOLEAN'),
+      'choosing a feature filter': (tester) => pick(tester, filterMenu, 'team-orm'),
       'showing archived features': (tester) async {
-        await tester.tap(find.text(l10n.showArchivedFeatures));
-        await tester.pumpAndSettle();
+        await pick(tester, filterMenu, l10n.showArchivedFeatures);
       },
       'changing the rows per page': (tester) async {
         await tester.tap(_rowsPerPage);
@@ -1194,7 +1201,6 @@ void main() {
         await change(tester);
         expect(theLoad()['page'], ['0']);
 
-        await closePicker(tester);
         expect(tester.widget<DropdownButton<int>>(_rowsPerPage).value,
             int.parse(theLoad()['max']!.single));
         await expectPagerOnFirst(tester);
@@ -1219,7 +1225,7 @@ void main() {
 
     testWidgets('choosing environments stays on the page', (tester) async {
       await openPageThree(tester);
-      await pick(tester, 0, 'prod');
+      await pick(tester, environmentMenu, 'prod');
       expect(theLoad()['page'], ['2']);
     });
 
@@ -1227,12 +1233,9 @@ void main() {
       server.filters = ['team-orm'];
       manyFeatures(43);
       await open(tester);
-      await pick(tester, 1, 'BOOLEAN');
-      await closePicker(tester);
-      await pick(tester, 2, 'team-orm');
-      await closePicker(tester);
-      await tester.tap(find.text(l10n.showArchivedFeatures));
-      await tester.pumpAndSettle();
+      await pick(tester, filterMenu, 'BOOLEAN');
+      await pick(tester, filterMenu, 'team-orm');
+      await pick(tester, filterMenu, l10n.showArchivedFeatures);
       await search(tester, 'flag');
 
       void expectFilters() {
@@ -1337,19 +1340,19 @@ void main() {
     server.failing = true;
     await type('flag');
     await tap(find.byTooltip(l10n.sortFeaturesDescending));
-    await tap(find.text(l10n.showArchivedFeatures));
+    await pick(tester, filterMenu, l10n.showArchivedFeatures);
     expect(client.errors, hasLength(3));
     client.errors.clear();
     expect(find.byType(ActiveFilter), findsNothing);
     expect(find.byTooltip(l10n.sortFeaturesDescending), findsOneWidget);
-    expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isFalse);
+    expect(find.text(l10n.filtersButton), findsOneWidget);
 
     // the next one that loads has all that was asked for
     server.failing = false;
     await tap(find.text('2'));
     expect(find.text(l10n.filterChipSearch('flag')), findsOneWidget);
     expect(find.byTooltip(l10n.sortFeaturesAscending), findsOneWidget);
-    expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
+    expect(find.text(l10n.filterChipArchived), findsOneWidget);
 
     server.failing = true;
     await tap(find.text(l10n.clearAllFilters));
@@ -1448,6 +1451,167 @@ void main() {
     );
   });
 
+  group('the filters menu', () {
+    testWidgets('stays open while things are ticked, and counts them', (
+      tester,
+    ) async {
+      manyFeatures(23);
+      server.filters = ['team-orm'];
+      await open(tester);
+      expect(find.text(l10n.filtersButton), findsOneWidget);
+      await openMenu(tester, filterMenu);
+      for (final label in ['STRING', 'team-orm', l10n.showArchivedFeatures]) {
+        expect(ticked(tester, label), isFalse);
+        await tester.tap(option(label));
+        await tester.pumpAndSettle();
+        expect(ticked(tester, label), isTrue);
+      }
+      expect(find.text(l10n.filtersButtonActive(3)), findsOneWidget);
+      expect(find.byType(ActiveFilter), findsNWidgets(3));
+
+      server.loads.clear();
+      await tester.tap(option('STRING'));
+      await tester.pumpAndSettle();
+      expect(theLoad()['featureTypes'] ?? [], isEmpty);
+      expect(theLoad()['featureFilter'], ['id-team-orm']);
+      expect(find.text(l10n.filtersButtonActive(2)), findsOneWidget);
+    });
+
+    testWidgets('closes on a click elsewhere, which does nothing else', (
+      tester,
+    ) async {
+      manyFeatures(23);
+      await open(tester);
+      await openMenu(tester, filterMenu);
+      await tester.tap(
+        find.byTooltip(l10n.sortFeaturesDescending),
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(FilterOption), findsNothing);
+      expect(find.byTooltip(l10n.sortFeaturesDescending), findsOneWidget);
+
+      // and can be used with the keyboard alone, going back to its button
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(option('BOOLEAN'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.filtersButtonActive(1)), findsOneWidget);
+      await closeMenu(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(option('BOOLEAN'), findsOneWidget);
+    });
+
+    testWidgets('can search the feature filters when there are many', (
+      tester,
+    ) async {
+      manyFeatures(23);
+      server.filters = [for (var i = 1; i <= 7; i++) 'team-$i', 'Laksa'];
+      await open(tester);
+      await openMenu(tester, filterMenu);
+      final find_ = find.widgetWithText(TextField, l10n.findFeatureFilter);
+      await tester.enterText(find_, 'lak');
+      await tester.pumpAndSettle();
+      expect(option('Laksa'), findsOneWidget);
+      expect(option('team-1'), findsNothing);
+      await tester.tap(option('Laksa'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.filterChipFilter('Laksa')), findsOneWidget);
+      await tester.enterText(find_, 'tofu');
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.noFeatureFilterMatches), findsOneWidget);
+      // the ones it doesn't list stay chosen
+      expect(find.text(l10n.filterChipFilter('Laksa')), findsOneWidget);
+    });
+
+    testWidgets('links to the page of feature filters for those who can use it', (
+      tester,
+    ) async {
+      manyFeatures(2);
+      server.filters = ['team-orm'];
+      for (final creates in [true, false]) {
+        client.streamValley.createsFilters = creates;
+        await tester.pumpWidget(const SizedBox());
+        server.loads.clear();
+        await open(tester);
+        await openMenu(tester, filterMenu);
+        expect(find.widgetWithText(FilterOption, 'team-orm'), findsOneWidget);
+        expect(
+          find.text(l10n.manageFeatureFilters),
+          creates ? findsOneWidget : findsNothing,
+        );
+      }
+    });
+  });
+
+  testWidgets('the environments menu says how many are shown, and shows all', (
+    tester,
+  ) async {
+    manyFeatures(2);
+    await open(tester);
+    final total = server.environments.length;
+    expect(find.text(l10n.environmentsShownButton(total, total)), findsOneWidget);
+    await openMenu(tester, environmentMenu);
+    expect(
+      find.descendant(
+        of: option('prod'),
+        matching: find.text(l10n.productionBadge),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(option('prod'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(l10n.environmentsShownButton(total - 1, total)),
+      findsOneWidget,
+    );
+    await tester.tap(find.text(l10n.showAllEnvironments));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.environmentsShownButton(total, total)), findsOneWidget);
+    expect(ticked(tester, 'prod'), isTrue);
+  });
+
+  testWidgets('leaving while the feature filters load is not an error', (
+    tester,
+  ) async {
+    for (final fails in [false, true]) {
+      final held = Completer<void>();
+      server.filtersHeld = held.future;
+      server.loads.clear();
+      manyFeatures(2);
+      await open(tester);
+      await tester.pumpWidget(const SizedBox());
+      fails ? held.completeError(ApiException(500, 'try later')) : held.complete();
+      await tester.runAsync(pumpEventQueue);
+      await tester.pumpAndSettle();
+      expect(client.errors, isEmpty);
+    }
+  });
+
+  testWidgets('its menus stay inside a narrow window', (tester) async {
+    manyFeatures(2);
+    server.filters = [for (var i = 1; i <= 30; i++) 'team-$i'];
+    const window = Size(380, 500);
+    await open(tester, size: window);
+    for (final menu in [filterMenu, environmentMenu]) {
+      await openMenu(tester, menu);
+      final panel = tester.getRect(
+        find
+            .ancestor(
+              of: find.byType(FilterSection).first,
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      expect((Offset.zero & window).expandToInclude(panel), Offset.zero & window);
+      expect(panel.height, greaterThan(150));
+      await closeMenu(tester);
+    }
+  });
+
   testWidgets('without feature filters, their list says so', (tester) async {
     manyFeatures(2);
     server.filters = [];
@@ -1456,10 +1620,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       server.loads.clear();
       await open(tester);
-      await tester.tap(
-        find.byWidgetPredicate((w) => w is FHMultiSelect).at(2),
-      );
-      await tester.pumpAndSettle();
+      await openMenu(tester, filterMenu);
       expect(find.text(l10n.noFeatureFiltersYet), findsOneWidget);
       expect(find.text(l10n.askForFeatureFilters), creates ? findsNothing : findsOneWidget);
       expect(find.text(l10n.setUpFeatureFilters), creates ? findsOneWidget : findsNothing);
@@ -1496,7 +1657,7 @@ void main() {
     expect(find.widgetWithText(TextField, 'flag'), findsOneWidget);
     expect(find.text(l10n.filterChipSearch('flag')), findsOneWidget);
     expect(find.text(l10n.filterChipType('BOOLEAN')), findsOneWidget);
-    expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
+    expect(find.text(l10n.filterChipArchived), findsOneWidget);
   });
 
   testWidgets('each application keeps its own search', (tester) async {

@@ -342,8 +342,6 @@
   "matchingFeatures": "Applications using filter",
   "@matchingFeatures": { "description": "Label for matching applications list" },
 
-  "filterByFeatureFilters": "Filter by feature filters",
-  "@filterByFeatureFilters": { "description": "Hint text for the dashboard filters filter" },
 
   "createNewPortfolio": "Create new portfolio",
   "@createNewPortfolio": { "description": "Button to create a new portfolio" },
@@ -1185,10 +1183,8 @@
   "add": "Add",
   "@add": { "description": "Button label to add/save a new strategy" },
 
-  "filterByFeatureType": "Filter by feature type",
-  "@filterByFeatureType": { "description": "Hint text on the feature type filter dropdown in the features dashboard" },
 
-  "searchFeatures": "Search features",
+  "searchFeatures": "Search by name or key",
   "@searchFeatures": { "description": "Hint text in the features search field in the features dashboard" },
 
   "createNewStrategy": "Create new strategy",
@@ -1763,8 +1759,6 @@
   "valueColumnLabel": "Value",
   "@valueColumnLabel": { "description": "Column header label for the value column in the delivery headers table" },
 
-  "selectEnvironmentsToDisplay": "Select environments to display",
-  "@selectEnvironmentsToDisplay": { "description": "Hint text for the environment multi-select dropdown on the features data table" },
 
   "appThingLabel": "application '{name}'",
   "@appThingLabel": { "description": "The 'thing' label for the delete dialog for an application", "placeholders": { "name": { "type": "String" } } },
@@ -1829,7 +1823,7 @@
   "featureThingLabel": "feature '{name}'",
   "@featureThingLabel": { "description": "The 'thing' label for the delete dialog for a feature", "placeholders": { "name": { "type": "String" } } },
 
-  "featureDeleteContent": "You need to make sure all your code is cleaned up and can deal without this feature!\n\nThe feature will be archived. You can restore it later by turning on 'Show archived'.",
+  "featureDeleteContent": "You need to make sure all your code is cleaned up and can deal without this feature!\n\nThe feature will be archived. You can restore it later by turning on 'Show archived' in Filters.",
   "@featureDeleteContent": { "description": "Body text of the delete-feature confirmation dialog" },
 
   "featureDeleted": "Feature '{name}' deleted!",
@@ -3153,5 +3147,27 @@
   "envLabelsLoadFailed": "The portfolio's environment labels couldn't be read.",
   "@envLabelsLoadFailed": {"description": "Shown in place of the labels when reading them failed, with a Retry button"},
   "envLabelChangedElsewhere": "Environment label '{name}' was not saved: someone else changed it meanwhile. Open it again to see their changes and make yours.",
-  "@envLabelChangedElsewhere": {"description": "Error when a label save is refused because someone else changed the label; the editor closes", "placeholders": {"name": {"type": "String"}}}
+  "@envLabelChangedElsewhere": {"description": "Error when a label save is refused because someone else changed the label; the editor closes", "placeholders": {"name": {"type": "String"}}},
+  "filtersButton": "Filters",
+  "@filtersButton": {"description": "Button that opens what the features table can be narrowed by"},
+  "filtersButtonActive": "Filters {count}",
+  "@filtersButtonActive": {"description": "Button that opens what the features table can be narrowed by, when some are chosen", "placeholders": {"count": {"type": "int"}}},
+  "environmentsShownButton": "Environments {shown} of {total}",
+  "@environmentsShownButton": {"description": "Button that opens which environments the features table shows", "placeholders": {"shown": {"type": "int"}, "total": {"type": "int"}}},
+  "filterSectionType": "Type",
+  "@filterSectionType": {"description": "Heading in the filters of the features table, above the types a feature can have"},
+  "filterSectionFeatureFilters": "Feature filters",
+  "@filterSectionFeatureFilters": {"description": "Heading in the filters of the features table, above the portfolio's feature filters"},
+  "findFeatureFilter": "Find a filter",
+  "@findFeatureFilter": {"description": "Hint in the field that searches the list of feature filters"},
+  "noFeatureFilterMatches": "No feature filter has this in its name.",
+  "@noFeatureFilterMatches": {"description": "Shown when searching the list of feature filters finds nothing"},
+  "environmentsToShow": "Environments to show",
+  "@environmentsToShow": {"description": "Heading above the environments the features table can show"},
+  "showAllEnvironments": "Show all",
+  "@showAllEnvironments": {"description": "Button that shows every environment in the features table"},
+  "environmentsToShowNote": "Only changes what you see. Remembered for you in this application.",
+  "@environmentsToShowNote": {"description": "Under the list of environments the features table can show"},
+  "filterChipArchived": "Including archived",
+  "@filterChipArchived": {"description": "Removable chip shown while the features table includes archived features"}
 }

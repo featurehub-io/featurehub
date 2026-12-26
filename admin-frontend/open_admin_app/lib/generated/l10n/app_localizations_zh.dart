@@ -339,9 +339,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get matchingFeatures => '使用过滤器的应用程序';
 
   @override
-  String get filterByFeatureFilters => '按功能过滤器筛选';
-
-  @override
   String get createNewPortfolio => '创建新项目组合';
 
   @override
@@ -1154,10 +1151,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get add => '添加';
 
   @override
-  String get filterByFeatureType => '按功能标志类型筛选';
-
-  @override
-  String get searchFeatures => '搜索功能标志';
+  String get searchFeatures => '按名称或键搜索';
 
   @override
   String get createNewStrategy => '创建新策略';
@@ -1697,9 +1691,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get valueColumnLabel => '值';
 
   @override
-  String get selectEnvironmentsToDisplay => '选择要显示的环境';
-
-  @override
   String appThingLabel(String name) {
     return '应用程序「$name」';
   }
@@ -1772,7 +1763,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get featureDeleteContent =>
-      '您需要确保所有相关代码已清理，且能够在没有此功能标志的情况下正常运行！\n\n此功能标志将被归档。您之后可以通过开启「显示已归档」来恢复它。';
+      '您需要确保所有相关代码已清理，且能够在没有此功能标志的情况下正常运行！\n\n此功能标志将被归档。您之后可以通过在「筛选」中开启「显示已归档」来恢复它。';
 
   @override
   String featureDeleted(String name) {
@@ -3758,4 +3749,41 @@ class AppLocalizationsZh extends AppLocalizations {
   String envLabelChangedElsewhere(String name) {
     return '环境标签“$name”未保存：其他人在此期间修改了它。请重新打开以查看他们的修改，然后再做您的修改。';
   }
+
+  @override
+  String get filtersButton => '筛选';
+
+  @override
+  String filtersButtonActive(int count) {
+    return '筛选 $count';
+  }
+
+  @override
+  String environmentsShownButton(int shown, int total) {
+    return '环境 $shown/$total';
+  }
+
+  @override
+  String get filterSectionType => '类型';
+
+  @override
+  String get filterSectionFeatureFilters => '功能过滤器';
+
+  @override
+  String get findFeatureFilter => '查找过滤器';
+
+  @override
+  String get noFeatureFilterMatches => '没有名称包含此内容的功能过滤器。';
+
+  @override
+  String get environmentsToShow => '要显示的环境';
+
+  @override
+  String get showAllEnvironments => '全部显示';
+
+  @override
+  String get environmentsToShowNote => '仅影响您看到的内容，并会为您在此应用程序中记住。';
+
+  @override
+  String get filterChipArchived => '包含已归档';
 }

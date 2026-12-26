@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { MrApi, Seeded, uniqueSuffix } from './support/mr';
-import { idle, menuOption, openFeatures, selectPortfolio, signIn, typeInto } from './support/admin';
+import { idle, menuOption, openFeatures, openFilters, selectPortfolio, signIn, typeInto } from './support/admin';
 
 /**
  * The features table with more features than fit on a page and more environments than fit on the screen: its pages,
@@ -56,7 +56,7 @@ test('its pages, sorting and search show the right features', async ({ page }) =
   await page.getByRole('button', { name: 'Sort by key, Z to A' }).click();
   await expectShown(page, keys.slice(2));
 
-  await typeInto(page, page.getByRole('textbox', { name: 'Search features' }), keys[0]);
+  await typeInto(page, page.getByRole('textbox', { name: 'Search by name or key' }), keys[0]);
   await expect(page.getByText('Showing 1–1 of 1 feature')).toBeVisible();
   await expectShown(page, [keys[0]]);
 
@@ -97,7 +97,7 @@ test('the search and sorting are still there after visiting another page', async
   await selectPortfolio(page, seeded.portfolio.name);
   await openFeatures(page, seeded.application.name);
   await page.getByRole('button', { name: 'Sort by key, Z to A' }).click();
-  await typeInto(page, page.getByRole('textbox', { name: 'Search features' }), keys[2]);
+  await typeInto(page, page.getByRole('textbox', { name: 'Search by name or key' }), keys[2]);
   await expectShown(page, [keys[2]]);
 
   await menuOption(page, 'featureGroups').click();
@@ -106,7 +106,7 @@ test('the search and sorting are still there after visiting another page', async
 
   await expect(page.getByRole('button', { name: `Remove Search: ${keys[2]}` })).toBeVisible();
   await expectShown(page, [keys[2]]);
-  await expect(page.getByRole('textbox', { name: 'Search features' })).toHaveValue(keys[2]);
+  await expect(page.getByRole('textbox', { name: 'Search by name or key' })).toHaveValue(keys[2]);
   await expect(page.getByRole('button', { name: 'Sort by key, A to Z' })).toBeVisible();
   await expect(page).toHaveURL((url) => url.searchParams.get('search') === keys[2]);
 });
@@ -115,8 +115,32 @@ test('without feature filters, their list links to the page that sets them up', 
   await signIn(page);
   await selectPortfolio(page, seeded.portfolio.name);
   await openFeatures(page, seeded.application.name);
-  await page.getByText('Filter by feature filters').click();
+  await openFilters(page);
   await expect(page.getByText('No feature filters are available in this portfolio yet.')).toBeVisible();
   await page.getByRole('button', { name: 'Set up feature filters' }).click();
   await expect(page).toHaveURL(/feature-filters/);
+});
+
+test('the menus narrow the features and choose the environments shown', async ({ page }) => {
+  await signIn(page);
+  await selectPortfolio(page, seeded.portfolio.name);
+  await openFeatures(page, seeded.application.name);
+
+  await openFilters(page);
+  await page.getByRole('checkbox', { name: 'STRING' }).click();
+  await expect(page.getByRole('checkbox', { name: 'STRING' })).toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('checkbox', { name: 'STRING' })).toHaveCount(0);
+  await expectShown(page, []);
+  await page.getByRole('button', { name: 'Remove Type: STRING' }).click();
+  await expectShown(page, keys.slice(0, 5));
+
+  const total = more.length + 1;
+  await page.getByRole('button', { name: `Environments ${total} of ${total}` }).click();
+  await page.getByRole('checkbox', { name: 'staging' }).click();
+  await expect(page.getByRole('button', { name: `Environments ${total - 1} of ${total}` })).toBeVisible();
+  await expect(cell(page, keys[0], 'staging')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show all' }).click();
+  await expect(page.getByRole('button', { name: `Environments ${total} of ${total}` })).toBeVisible();
+  await expect(cell(page, keys[0], 'staging')).toHaveCount(1);
 });

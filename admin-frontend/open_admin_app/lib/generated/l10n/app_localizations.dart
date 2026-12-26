@@ -713,12 +713,6 @@ abstract class AppLocalizations {
   /// **'Applications using filter'**
   String get matchingFeatures;
 
-  /// Hint text for the dashboard filters filter
-  ///
-  /// In en, this message translates to:
-  /// **'Filter by feature filters'**
-  String get filterByFeatureFilters;
-
   /// Button to create a new portfolio
   ///
   /// In en, this message translates to:
@@ -2171,16 +2165,10 @@ abstract class AppLocalizations {
   /// **'Add'**
   String get add;
 
-  /// Hint text on the feature type filter dropdown in the features dashboard
-  ///
-  /// In en, this message translates to:
-  /// **'Filter by feature type'**
-  String get filterByFeatureType;
-
   /// Hint text in the features search field in the features dashboard
   ///
   /// In en, this message translates to:
-  /// **'Search features'**
+  /// **'Search by name or key'**
   String get searchFeatures;
 
   /// Button to create a new application strategy
@@ -3173,12 +3161,6 @@ abstract class AppLocalizations {
   /// **'Value'**
   String get valueColumnLabel;
 
-  /// Hint text for the environment multi-select dropdown on the features data table
-  ///
-  /// In en, this message translates to:
-  /// **'Select environments to display'**
-  String get selectEnvironmentsToDisplay;
-
   /// The 'thing' label for the delete dialog for an application
   ///
   /// In en, this message translates to:
@@ -3308,7 +3290,7 @@ abstract class AppLocalizations {
   /// Body text of the delete-feature confirmation dialog
   ///
   /// In en, this message translates to:
-  /// **'You need to make sure all your code is cleaned up and can deal without this feature!\n\nThe feature will be archived. You can restore it later by turning on \'Show archived\'.'**
+  /// **'You need to make sure all your code is cleaned up and can deal without this feature!\n\nThe feature will be archived. You can restore it later by turning on \'Show archived\' in Filters.'**
   String get featureDeleteContent;
 
   /// Snackbar after deleting a feature
@@ -6836,6 +6818,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Environment label \'{name}\' was not saved: someone else changed it meanwhile. Open it again to see their changes and make yours.'**
   String envLabelChangedElsewhere(String name);
+
+  /// Button that opens what the features table can be narrowed by
+  ///
+  /// In en, this message translates to:
+  /// **'Filters'**
+  String get filtersButton;
+
+  /// Button that opens what the features table can be narrowed by, when some are chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Filters {count}'**
+  String filtersButtonActive(int count);
+
+  /// Button that opens which environments the features table shows
+  ///
+  /// In en, this message translates to:
+  /// **'Environments {shown} of {total}'**
+  String environmentsShownButton(int shown, int total);
+
+  /// Heading in the filters of the features table, above the types a feature can have
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
+  String get filterSectionType;
+
+  /// Heading in the filters of the features table, above the portfolio's feature filters
+  ///
+  /// In en, this message translates to:
+  /// **'Feature filters'**
+  String get filterSectionFeatureFilters;
+
+  /// Hint in the field that searches the list of feature filters
+  ///
+  /// In en, this message translates to:
+  /// **'Find a filter'**
+  String get findFeatureFilter;
+
+  /// Shown when searching the list of feature filters finds nothing
+  ///
+  /// In en, this message translates to:
+  /// **'No feature filter has this in its name.'**
+  String get noFeatureFilterMatches;
+
+  /// Heading above the environments the features table can show
+  ///
+  /// In en, this message translates to:
+  /// **'Environments to show'**
+  String get environmentsToShow;
+
+  /// Button that shows every environment in the features table
+  ///
+  /// In en, this message translates to:
+  /// **'Show all'**
+  String get showAllEnvironments;
+
+  /// Under the list of environments the features table can show
+  ///
+  /// In en, this message translates to:
+  /// **'Only changes what you see. Remembered for you in this application.'**
+  String get environmentsToShowNote;
+
+  /// Removable chip shown while the features table includes archived features
+  ///
+  /// In en, this message translates to:
+  /// **'Including archived'**
+  String get filterChipArchived;
 }
 
 class _AppLocalizationsDelegate

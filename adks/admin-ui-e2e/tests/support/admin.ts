@@ -158,6 +158,12 @@ export async function openFeatures(page: Page, application: string) {
   await idle(page);
 }
 
+/** Opens the Filters menu above the features table. Escape closes it. */
+export async function openFilters(page: Page) {
+  await page.getByRole('button', { name: /^Filters( \d+)?$/ }).click();
+  await page.getByRole('checkbox', { name: 'Show archived' }).waitFor();
+}
+
 /**
  * Opens the "Show more" menu of the feature called [name] on the features page: its items are menuitems. The row is
  * named by the feature's name, not its key ("{name} {name} {type}", the second from its tooltip). A feature made by

@@ -350,9 +350,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get matchingFeatures => 'Applications using filter';
 
   @override
-  String get filterByFeatureFilters => 'Filter by feature filters';
-
-  @override
   String get createNewPortfolio => 'Create new portfolio';
 
   @override
@@ -1212,10 +1209,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get add => 'Add';
 
   @override
-  String get filterByFeatureType => 'Filter by feature type';
-
-  @override
-  String get searchFeatures => 'Search features';
+  String get searchFeatures => 'Search by name or key';
 
   @override
   String get createNewStrategy => 'Create new strategy';
@@ -1770,9 +1764,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get valueColumnLabel => 'Value';
 
   @override
-  String get selectEnvironmentsToDisplay => 'Select environments to display';
-
-  @override
   String appThingLabel(String name) {
     return 'application \'$name\'';
   }
@@ -1846,7 +1837,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get featureDeleteContent =>
-      'You need to make sure all your code is cleaned up and can deal without this feature!\n\nThe feature will be archived. You can restore it later by turning on \'Show archived\'.';
+      'You need to make sure all your code is cleaned up and can deal without this feature!\n\nThe feature will be archived. You can restore it later by turning on \'Show archived\' in Filters.';
 
   @override
   String featureDeleted(String name) {
@@ -3960,4 +3951,43 @@ class AppLocalizationsEn extends AppLocalizations {
   String envLabelChangedElsewhere(String name) {
     return 'Environment label \'$name\' was not saved: someone else changed it meanwhile. Open it again to see their changes and make yours.';
   }
+
+  @override
+  String get filtersButton => 'Filters';
+
+  @override
+  String filtersButtonActive(int count) {
+    return 'Filters $count';
+  }
+
+  @override
+  String environmentsShownButton(int shown, int total) {
+    return 'Environments $shown of $total';
+  }
+
+  @override
+  String get filterSectionType => 'Type';
+
+  @override
+  String get filterSectionFeatureFilters => 'Feature filters';
+
+  @override
+  String get findFeatureFilter => 'Find a filter';
+
+  @override
+  String get noFeatureFilterMatches =>
+      'No feature filter has this in its name.';
+
+  @override
+  String get environmentsToShow => 'Environments to show';
+
+  @override
+  String get showAllEnvironments => 'Show all';
+
+  @override
+  String get environmentsToShowNote =>
+      'Only changes what you see. Remembered for you in this application.';
+
+  @override
+  String get filterChipArchived => 'Including archived';
 }

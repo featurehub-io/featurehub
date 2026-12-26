@@ -366,8 +366,7 @@
   "percentageTotalOver100Error": "所有发布值的百分比总和不能超过 100%。请输入不同的值。",
   "add": "添加",
 
-  "filterByFeatureType": "按功能标志类型筛选",
-  "searchFeatures": "搜索功能标志",
+  "searchFeatures": "按名称或键搜索",
 
   "createNewStrategy": "创建新策略",
   "searchStrategy": "搜索策略",
@@ -557,7 +556,6 @@
   "headerColumnLabel": "标头",
   "valueColumnLabel": "值",
 
-  "selectEnvironmentsToDisplay": "选择要显示的环境",
   "appThingLabel": "应用程序「{name}」",
   "appDeleted": "应用程序「{name}」已删除！",
   "appDeleteError": "无法删除应用程序 {name}",
@@ -579,7 +577,7 @@
   "notSet": "未设置",
   "retired": "已停用",
   "featureThingLabel": "功能标志「{name}」",
-  "featureDeleteContent": "您需要确保所有相关代码已清理，且能够在没有此功能标志的情况下正常运行！\n\n此功能标志将被归档。您之后可以通过开启「显示已归档」来恢复它。",
+  "featureDeleteContent": "您需要确保所有相关代码已清理，且能够在没有此功能标志的情况下正常运行！\n\n此功能标志将被归档。您之后可以通过在「筛选」中开启「显示已归档」来恢复它。",
   "featureDeleted": "功能标志「{name}」已删除！",
   "showArchivedFeatures": "显示已归档",
   "archivedFeatureBadge": "已归档",
@@ -772,7 +770,6 @@
   "selectFiltersToApply": "选择要应用的过滤器",
   "matchingServiceAccounts": "使用过滤器的服务账号",
   "matchingFeatures": "使用过滤器的应用程序",
-  "filterByFeatureFilters": "按功能过滤器筛选",
   "editNamed": "编辑 {name}",
   "deleteNamed": "删除 {name}",
   "removeNamed": "移除 {name}",
@@ -1200,5 +1197,16 @@
   "envLabelPickerProductionName": "{name}（生产）",
   "envLabelsPickerIsProduction": "生产环境。",
   "envLabelsLoadFailed": "无法读取项目组合的环境标签。",
-  "envLabelChangedElsewhere": "环境标签“{name}”未保存：其他人在此期间修改了它。请重新打开以查看他们的修改，然后再做您的修改。"
+  "envLabelChangedElsewhere": "环境标签“{name}”未保存：其他人在此期间修改了它。请重新打开以查看他们的修改，然后再做您的修改。",
+  "filtersButton": "筛选",
+  "filtersButtonActive": "筛选 {count}",
+  "environmentsShownButton": "环境 {shown}/{total}",
+  "filterSectionType": "类型",
+  "filterSectionFeatureFilters": "功能过滤器",
+  "findFeatureFilter": "查找过滤器",
+  "noFeatureFilterMatches": "没有名称包含此内容的功能过滤器。",
+  "environmentsToShow": "要显示的环境",
+  "showAllEnvironments": "全部显示",
+  "environmentsToShowNote": "仅影响您看到的内容，并会为您在此应用程序中记住。",
+  "filterChipArchived": "包含已归档"
 }
