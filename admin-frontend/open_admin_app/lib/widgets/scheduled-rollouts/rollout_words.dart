@@ -33,6 +33,23 @@ String valueText(AppLocalizations l10n, Object? value) => switch (value) {
   _ => '$value',
 };
 
+/// what a scheduled rollout changes the value or percentage of
+String targetWords(
+  AppLocalizations l10n,
+  ScheduledRolloutTargetType type,
+  String? name,
+) => switch (type) {
+  ScheduledRolloutTargetType.FV_DEFAULT => l10n.rolloutDefaultValue,
+  ScheduledRolloutTargetType.FV_INLINE => l10n.rolloutTargetStrategy(
+    name ?? '',
+  ),
+  ScheduledRolloutTargetType.FV_APP_LINK =>
+    l10n.rolloutTargetApplicationStrategy(name ?? ''),
+  ScheduledRolloutTargetType.FV_PORTFOLIO_LINK =>
+    l10n.rolloutTargetPortfolioStrategy(name ?? ''),
+  ScheduledRolloutTargetType.FG_VALUE => l10n.rolloutTargetGroup(name ?? ''),
+};
+
 String percentText(int percentage) {
   final text = percentageText(percentage);
   return '${text.endsWith('.0') ? text.substring(0, text.length - 2) : text}%';
@@ -204,12 +221,12 @@ List<ScheduledRolloutRefusalReason> refusalReasons(Object error) {
   }
 }
 
-/// Says that the scheduled rollout called [name] was saved but not enabled, and why, to someone no longer looking at it.
-class RolloutNotEnabled extends StatelessWidget {
-  final String name;
+/// Says what wasn't done to a scheduled rollout, and why, to someone who may no longer be looking at it.
+class RolloutNotDone extends StatelessWidget {
+  final String Function(AppLocalizations) says;
   final Object error;
 
-  const RolloutNotEnabled({super.key, required this.name, required this.error});
+  const RolloutNotDone({super.key, required this.says, required this.error});
 
   @override
   Widget build(BuildContext context) {
@@ -217,7 +234,7 @@ class RolloutNotEnabled extends StatelessWidget {
     final reasons = refusalReasons(error);
     return Text(
       [
-        l10n.rolloutNamedNotEnabled(name),
+        says(l10n),
         if (reasons.isEmpty) l10n.rolloutActionFailed,
         for (final r in reasons) r.message,
       ].join('\n'),

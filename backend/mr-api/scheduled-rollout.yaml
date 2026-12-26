@@ -1809,6 +1809,7 @@ components:
         - featureValueId
         - featureKey
         - needsUnlock
+        - needsUnlockToOverwrite
         - items
       properties:
         featureValueId:
@@ -1821,6 +1822,9 @@ components:
         needsUnlock:
           type: boolean
           description: "Whether it is locked, so has to be in unlock"
+        needsUnlockToOverwrite:
+          type: boolean
+          description: "Whether it has to be in unlock if it is in overwriteConflicts. It can be locked with nothing else to change"
         changedSinceVersion:
           type: integer
           format: int64
