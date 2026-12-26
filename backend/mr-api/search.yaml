@@ -148,14 +148,18 @@ components:
         portfolioName:
           type: string
         applicationId:
+          nullable: true
           type: string
           format: uuid
         applicationName:
+          nullable: true
           type: string
         environmentId:
+          nullable: true
           type: string
           format: uuid
         environmentName:
+          nullable: true
           type: string
     SearchFeature:
       type: object
@@ -202,6 +206,7 @@ components:
         name:
           type: string
         description:
+          nullable: true
           type: string
         portfolioId:
           type: string

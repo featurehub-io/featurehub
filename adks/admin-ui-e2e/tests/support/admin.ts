@@ -108,12 +108,15 @@ export async function pickFromMenu(page: Page, opener: Locator, option: string) 
 export async function selectPortfolio(page: Page, portfolio: string) {
   const button = page.getByTestId('portfolio-selector');
   await button.waitFor();
-  if (!((await button.getAttribute('aria-label')) ?? (await button.textContent()) ?? '').includes(portfolio)) {
+  // the button is named by its caption and then the portfolio, so the name has to end with all of it: "Shop 1" must
+  // not pass for "Shop 12"
+  const current = new RegExp(`(^|\\s)${escapeRegExp(portfolio)}$`);
+  if (!current.test(((await button.getAttribute('aria-label')) ?? (await button.textContent()) ?? '').trim())) {
     await button.click();
     await typeInto(page, page.getByTestId('portfolio-switcher-search'), portfolio);
     await page.getByRole('button', { name: portfolio, exact: true }).click();
   }
-  await expect(button).toHaveAccessibleName(new RegExp(escapeRegExp(portfolio)));
+  await expect(button).toHaveAccessibleName(current);
 }
 
 /** [text] with the characters a regular expression gives a meaning to escaped. */

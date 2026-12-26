@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart' as mr;
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/common/person_state.dart';
 import 'package:open_admin_app/widgets/navigation/global_search.dart';
 import 'package:open_admin_app/widgets/navigation/global_search_bloc.dart';
 import 'package:open_admin_app/widgets/navigation/nav_context_bar.dart';
@@ -225,5 +226,101 @@ void main() {
     // the list not loaded yet, or no current portfolio to narrow to
     expect(offerSearchScope('Kwong Pastry', null), isFalse);
     expect(offerSearchScope(null, [bakery, studio]), isFalse);
+  });
+
+  group('Enter', () {
+    Future<void> found() async {}
+    Future<void> page() async {}
+
+    test('opens the first row that can be opened, skipping those that cannot', () {
+      final hits = [SearchHit(null), SearchHit(found), SearchHit(page, page: true)];
+      expect(enterTarget(hits, const GlobalSearchState(query: 'tofu')), same(found));
+    });
+
+    test('never opens a result for the query before while the next is on its way', () async {
+      bloc.setQuery('tofu');
+      await Future.delayed(pause * 3);
+      api.answers.single.complete(_found('tofu_tart'));
+      await Future.delayed(Duration.zero);
+      expect(bloc.current.results!.features.single.key, 'tofu_tart');
+
+      // typed more, and pressed Enter before the answer (or before the pause in typing ended): tofu's rows still show
+      bloc.setQuery('char siu');
+      expect(bloc.current.results!.features.single.key, 'tofu_tart');
+      expect(enterTarget([SearchHit(found)], bloc.current), isNull);
+      // a page is matched against what is in the box, so it can still be opened
+      expect(enterTarget([SearchHit(found), SearchHit(page, page: true)], bloc.current), same(page));
+
+      await Future.delayed(pause * 3);
+      api.answers.last.complete(_found('char_siu'));
+      await Future.delayed(Duration.zero);
+      expect(enterTarget([SearchHit(found)], bloc.current), same(found));
+    });
+  });
+
+  group('opening a result decides by its own portfolio', () {
+    const bakery = 'kwong-pastry';
+    const studio = 'always-wonder';
+
+    mr.Group group(String id, String? portfolioId, {bool admin = false}) =>
+        mr.Group(id: id, version: 1, name: id, portfolioId: portfolioId, admin: admin);
+
+    PersonState personIn(List<mr.Group> groups) => PersonState()
+      ..updatePerson(
+          mr.Person(
+              id: mr.PersonId(id: 'orm'),
+              name: 'Orm Kornaphat',
+              email: 'orm@kwongpastry.example',
+              groups: groups),
+          'org');
+
+    test('a service account opens for an admin of its portfolio, wherever they are now', () {
+      // orm administers the studio, and is only a member of the bakery
+      final orm = personIn([group('studio admins', studio, admin: true), group('bakers', bakery)]);
+      expect(canOpenServiceAccount(orm, studio), isTrue);
+      expect(canOpenServiceAccount(orm, bakery), isFalse);
+      expect(canOpenServiceAccount(personIn([group('superusers', null, admin: true)]), bakery), isTrue);
+    });
+
+    test('a person opens where the one searching may manage people', () {
+      final adminOfStudio = personIn([group('studio admins', studio, admin: true), group('bakers', bakery)]);
+      // in the bakery they may not manage people, so it opens in the studio
+      expect(whereToManagePeople(adminOfStudio, bakery), (switchTo: studio));
+      expect(whereToManagePeople(adminOfStudio, studio), (switchTo: null));
+      expect(whereToManagePeople(personIn([group('superusers', null, admin: true)]), bakery), (switchTo: null));
+      // an admin of nothing may not
+      expect(whereToManagePeople(personIn([group('bakers', bakery)]), bakery), isNull);
+    });
+  });
+
+  test('pages the side menu hides are not offered, even when their route would open', () {
+    const pages = [
+      NavPage(name: 'Applications', section: 'Portfolio', icon: Icons.apps, route: '/applications'),
+      NavPage(
+          name: 'Portfolio strategies',
+          section: 'Portfolio',
+          icon: Icons.call_split,
+          route: '/portfolio-strategies',
+          inMenu: false),
+      NavPage(name: 'Users', section: 'Organization', icon: Icons.person, route: '/users'),
+    ];
+    expect(shownNavPages(pages, (route) => true).map((p) => p.name), ['Applications', 'Users']);
+    expect(shownNavPages(pages, (route) => route != '/users').map((p) => p.name), ['Applications']);
+  });
+
+  test('an answer with a service account (in no application) and an application with no description can be read', () {
+    // read from JSON, as the server sends it: anything not in an application or environment leaves those out
+    final read = mr.SearchResults.fromJson({
+      ..._found('kwong').toJson(),
+      'applications': [
+        {'id': 'tofu', 'name': 'Tofu', 'portfolioId': 'kwong-pastry', 'portfolioName': 'Kwong Pastry'}
+      ],
+      'serviceAccounts': [
+        {'id': 'chago', 'name': 'chago', 'portfolioId': 'kwong-pastry', 'portfolioName': 'Kwong Pastry'}
+      ],
+    });
+    expect(read.applications.single.description, isNull);
+    expect(read.serviceAccounts.single.applicationId, isNull);
+    expect(read.serviceAccounts.single.environmentName, isNull);
   });
 }

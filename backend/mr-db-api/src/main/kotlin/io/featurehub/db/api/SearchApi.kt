@@ -13,6 +13,23 @@ interface SearchApi {
   /** at most [max] items, and whether there were more */
   data class Found<T>(val items: List<T>, val more: Boolean)
 
+  /** what [findAll] found of each kind */
+  data class All(
+    val features: Found<SearchFeature>,
+    val applications: Found<SearchApplication>,
+    val serviceAccounts: Found<SearchResultItem>,
+    val applicationStrategies: Found<SearchResultItem>,
+    val portfolioStrategies: Found<SearchResultItem>,
+    val featureGroups: Found<SearchResultItem>,
+    val scheduledRollouts: Found<SearchResultItem>,
+  )
+
+  /**
+   * Every kind below at once, each by its own rule, working out only once what the person may see (rather than once
+   * for each kind, as calling them one by one does).
+   */
+  fun findAll(personId: UUID, text: String, portfolioId: UUID?, max: Int): All
+
   /**
    * Features whose key or name contains [text] (ignoring case), in applications whose features the person may read:
    * every application for a superuser, otherwise those where a group they are in has an application role, or an

@@ -37,14 +37,14 @@ class SearchResource @Inject constructor(
 
     val personId = authManager.who(securityContext)
 
-    val features = searchApi.findFeatures(personId, text, holder.portfolioId, max)
-    val applications = searchApi.findApplications(personId, text, holder.portfolioId, max)
-    val pid = holder.portfolioId
-    val serviceAccounts = searchApi.findServiceAccounts(personId, text, pid, max)
-    val applicationStrategies = searchApi.findApplicationStrategies(personId, text, pid, max)
-    val portfolioStrategies = searchApi.findPortfolioStrategies(personId, text, pid, max)
-    val featureGroups = searchApi.findFeatureGroups(personId, text, pid, max)
-    val scheduledRollouts = searchApi.findScheduledRollouts(personId, text, pid, max)
+    val found = searchApi.findAll(personId, text, holder.portfolioId, max)
+    val features = found.features
+    val applications = found.applications
+    val serviceAccounts = found.serviceAccounts
+    val applicationStrategies = found.applicationStrategies
+    val portfolioStrategies = found.portfolioStrategies
+    val featureGroups = found.featureGroups
+    val scheduledRollouts = found.scheduledRollouts
 
     val results = SearchResults()
       .features(features.items)

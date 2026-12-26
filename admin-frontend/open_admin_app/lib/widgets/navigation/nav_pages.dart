@@ -12,16 +12,22 @@ class NavPage {
   final String route;
   final Map<String, List<String>> params;
 
+  /// false when the side menu doesn't show it to this person, though the router would let them open it
+  final bool inMenu;
+
   const NavPage(
       {required this.name,
       required this.section,
       required this.icon,
       required this.route,
-      this.params = const {}});
+      this.params = const {},
+      this.inMenu = true});
 }
 
-/// The pages this person may open now: each is a route the router lets them use (the same check the menu and the
-/// route itself make), and a page that needs a server capability is left out when the server doesn't have it.
+/// The pages this person may open now and the side menu shows them: each is a route the router lets them use (the
+/// check the route itself makes), that the menu offers them too (the organization's pages only to those who see that
+/// section, portfolio strategies only to their editors and portfolio admins), and a page that needs a server
+/// capability is left out when the server doesn't have it.
 List<NavPage> navPages(
     BuildContext context, ManagementRepositoryClientBloc client) {
   final l10n = AppLocalizations.of(context)!;
@@ -29,6 +35,9 @@ List<NavPage> navPages(
   final app = l10n.menuApplicationHeading;
   final portfolio = l10n.menuPortfolioHeading;
   final org = l10n.menuOrganizationHeading;
+  final orgMenu = widgetCreator.canSeeOrganisationMenuDrawer(client);
+  final person = client.personState;
+  final pid = client.currentPid;
 
   final pages = <NavPage>[
     NavPage(
@@ -109,7 +118,9 @@ List<NavPage> navPages(
         name: l10n.portfolioStrategies,
         section: portfolio,
         icon: Icons.call_split_outlined,
-        route: '/portfolio-strategies'),
+        route: '/portfolio-strategies',
+        inMenu: person.isPersonSuperUserOrPortfolioAdmin(pid) ||
+            person.isPortfolioStrategyEditor(pid)),
     NavPage(
         name: l10n.featureFilters,
         section: portfolio,
@@ -124,23 +135,27 @@ List<NavPage> navPages(
         name: l10n.portfolios,
         section: org,
         icon: Icons.cases_sharp,
-        route: '/portfolios'),
+        route: '/portfolios',
+        inMenu: orgMenu),
     NavPage(
         name: l10n.users,
         section: org,
         icon: Icons.group_add,
-        route: '/users'),
+        route: '/users',
+        inMenu: orgMenu),
     NavPage(
         name: l10n.adminServiceAccounts,
         section: org,
         icon: Icons.api_outlined,
-        route: '/admin-service-accounts'),
+        route: '/admin-service-accounts',
+        inMenu: orgMenu),
     if (caps.accessTokensSupported) ...[
       NavPage(
           name: l10n.accessTokens,
           section: org,
           icon: Icons.vpn_key_outlined,
-          route: '/organization-access-tokens'),
+          route: '/organization-access-tokens',
+          inMenu: orgMenu),
       NavPage(
           name: l10n.accessTokens,
           section: client.person.name ?? '',
@@ -152,7 +167,8 @@ List<NavPage> navPages(
           name: l10n.mcpOrganizationConnections,
           section: org,
           icon: Icons.smart_toy_outlined,
-          route: '/organization-ai-assistants'),
+          route: '/organization-ai-assistants',
+          inMenu: orgMenu),
       NavPage(
           name: l10n.mcpConnections,
           section: client.person.name ?? '',
@@ -164,20 +180,24 @@ List<NavPage> navPages(
           name: l10n.scimMenu,
           section: org,
           icon: Icons.sync_alt,
-          route: '/scim'),
+          route: '/scim',
+          inMenu: orgMenu),
     if (caps.systemConfigEnabled)
       NavPage(
           name: l10n.systemConfig,
           section: org,
           icon: Icons.settings_applications_outlined,
-          route: '/system-config'),
+          route: '/system-config',
+          inMenu: orgMenu),
     ...widgetCreator.extraNavPages(context, client),
   ];
 
-  return pages
-      .where((p) => ManagementRepositoryClientBloc.router.canUseRoute(p.route))
-      .toList();
+  return shownNavPages(pages, ManagementRepositoryClientBloc.router.canUseRoute);
 }
+
+/// The [pages] the side menu shows and [canUseRoute] lets the person open.
+List<NavPage> shownNavPages(List<NavPage> pages, bool Function(String route) canUseRoute) =>
+    pages.where((p) => p.inMenu && canUseRoute(p.route)).toList();
 
 /// The pages whose name or section contains [query], ignoring case.
 List<NavPage> matchingNavPages(List<NavPage> pages, String query) {

@@ -12,6 +12,9 @@ let bakery: Seeded;
 let studio: Seeded;
 let orm: Person;
 let suffix: string;
+/** the ids of the features the search looks for: their rows are known by id, as keys repeat across applications */
+let keepSilent: string;
+let alwaysSilent: string;
 /** the feature group called Tofu Tuesday in each portfolio */
 const tofuTuesday: Record<string, string> = {};
 
@@ -20,8 +23,8 @@ test.beforeAll(async ({ baseURL }) => {
   suffix = uniqueSuffix();
   bakery = await mr.seedApplicationWithServiceAccount();
   studio = await mr.seedApplicationWithServiceAccount();
-  await mr.createFeature(bakery.application.id, `keep_silent_${suffix}`);
-  await mr.createFeature(studio.application.id, `always_silent_${suffix}`);
+  keepSilent = (await mr.createFeature(bakery.application.id, `keep_silent_${suffix}`)).id;
+  alwaysSilent = (await mr.createFeature(studio.application.id, `always_silent_${suffix}`)).id;
 
   // orm can read the bakery's application, and has nothing in the studio
   const readers = await mr.createGroup(bakery.portfolio.id, `Readers ${suffix}`);
@@ -57,8 +60,8 @@ test('the search finds only the features the person can read, and opens one in i
     await expect(page.getByTestId('global-search-scope-everywhere')).toHaveCount(0);
     await expect(page.getByTestId('global-search-scope-portfolio')).toHaveCount(0);
 
-    await expect(page.getByTestId(`search-feature-keep_silent_${suffix}`)).toBeVisible();
-    await expect(page.getByTestId(`search-feature-always_silent_${suffix}`)).toHaveCount(0);
+    await expect(page.getByTestId(`search-feature-${keepSilent}`)).toBeVisible();
+    await expect(page.getByTestId(`search-feature-${alwaysSilent}`)).toHaveCount(0);
     // someone who may not search for people gets no people heading at all
     await expect(page.getByText('PEOPLE', { exact: true })).toHaveCount(0);
 
@@ -75,7 +78,7 @@ test('the search finds only the features the person can read, and opens one in i
     expect((await theirs.json()).applications).toEqual([]);
     await asOrm.dispose();
 
-    await page.getByTestId(`search-feature-keep_silent_${suffix}`).click();
+    await page.getByTestId(`search-feature-${keepSilent}`).click();
     await idle(page);
     await expect(page.getByTestId('portfolio-selector'))
       .toHaveAccessibleName(new RegExp(escapeRegExp(bakery.portfolio.name)));
@@ -136,20 +139,20 @@ test('a superuser finds features in every portfolio, people and pages, and a res
 
     await search(page, `silent_${suffix}`);
     // this portfolio first: only the bakery's feature
-    await expect(page.getByTestId(`search-feature-keep_silent_${suffix}`)).toBeVisible();
-    await expect(page.getByTestId(`search-feature-always_silent_${suffix}`)).toHaveCount(0);
+    await expect(page.getByTestId(`search-feature-${keepSilent}`)).toBeVisible();
+    await expect(page.getByTestId(`search-feature-${alwaysSilent}`)).toHaveCount(0);
     await page.getByTestId('global-search-scope-everywhere').click();
-    await expect(page.getByTestId(`search-feature-always_silent_${suffix}`)).toBeVisible();
+    await expect(page.getByTestId(`search-feature-${alwaysSilent}`)).toBeVisible();
 
     await typeInto(page, page.getByTestId('global-search-field'), orm.name);
-    await expect(page.getByTestId(`search-person-${orm.email}`)).toBeVisible();
+    await expect(page.getByTestId(`search-person-${orm.id}`)).toBeVisible();
 
     await typeInto(page, page.getByTestId('global-search-field'), 'Environment labels');
     await expect(page.getByTestId('search-page-/environment-labels')).toBeVisible();
 
     // Enter opens the first result: here the studio's feature, in the studio's portfolio
     await typeInto(page, page.getByTestId('global-search-field'), `always_silent_${suffix}`);
-    await expect(page.getByTestId(`search-feature-always_silent_${suffix}`)).toBeVisible();
+    await expect(page.getByTestId(`search-feature-${alwaysSilent}`)).toBeVisible();
     await page.keyboard.press('Enter');
     await idle(page);
     await expect(page.getByTestId('portfolio-selector'))
@@ -194,3 +197,40 @@ test('a search too short or too long is refused by the API', async () => {
   expect((await mr.send('GET', `/search?q=${'x'.repeat(101)}`)).status()).toBe(400);
   expect((await mr.send('GET', '/search?q=ling&max=21')).status()).toBe(400);
 });
+
+test('a service account or a person opens by what the person may do in its own portfolio, not the current one',
+  async ({ page }) => {
+    // kornaphat administers the studio, and is only a member of the bakery, which is where they are
+    const studioAdmins = await mr.portfolioAdminGroup(studio.portfolio.id);
+    const bakers = await mr.createGroup(bakery.portfolio.id, `Bakers ${suffix}`);
+    const kornaphat = await mr.createPerson(`Kornaphat admin ${suffix}`, [studioAdmins.id, bakers.id]);
+    await signIn(page, kornaphat);
+    await selectPortfolio(page, bakery.portfolio.name);
+    await idle(page);
+
+    await search(page, bakery.serviceAccount.name);
+    await page.getByTestId('global-search-scope-everywhere').click();
+    // they may see the bakery's service accounts, but not open their list
+    const bakerySa = page.getByTestId(`search-service-account-${bakery.serviceAccount.id}`);
+    await expect(bakerySa).toBeVisible();
+    await bakerySa.click({ force: true });
+    await expect(page.getByTestId('global-search-field')).toBeVisible();
+
+    // the studio's opens, in the studio
+    await typeInto(page, page.getByTestId('global-search-field'), studio.serviceAccount.name);
+    await page.getByTestId(`search-service-account-${studio.serviceAccount.id}`).click();
+    await idle(page);
+    await expect(page).toHaveURL(/service-accounts/);
+    await expect(page.getByTestId('portfolio-selector'))
+      .toHaveAccessibleName(new RegExp(escapeRegExp(studio.portfolio.name)));
+
+    // back in the bakery, where they may not manage people, a person opens in the studio, where they may
+    await selectPortfolio(page, bakery.portfolio.name);
+    await idle(page);
+    await search(page, orm.name);
+    await page.getByTestId(`search-person-${orm.id}`).click();
+    await idle(page);
+    await expect(page).toHaveURL(/manage-user/);
+    await expect(page.getByTestId('portfolio-selector'))
+      .toHaveAccessibleName(new RegExp(escapeRegExp(studio.portfolio.name)));
+  });

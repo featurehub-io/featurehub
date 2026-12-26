@@ -34,14 +34,16 @@ class SearchResourceSpec extends Specification {
     sc = Mock()
     authManager.who(sc) >> ling
     // nothing found of any kind, unless a test says otherwise
-    searchApi.findFeatures(*_) >> new SearchApi.Found([], false)
-    searchApi.findApplications(*_) >> new SearchApi.Found([], false)
-    searchApi.findServiceAccounts(*_) >> new SearchApi.Found([], false)
-    searchApi.findApplicationStrategies(*_) >> new SearchApi.Found([], false)
-    searchApi.findPortfolioStrategies(*_) >> new SearchApi.Found([], false)
-    searchApi.findFeatureGroups(*_) >> new SearchApi.Found([], false)
-    searchApi.findScheduledRollouts(*_) >> new SearchApi.Found([], false)
+    searchApi.findAll(*_) >> all()
     resource = new SearchResource(authManager, searchApi, personSearch)
+  }
+
+  /** what the search API finds: nothing of each kind not given */
+  static SearchApi.All all(Map<String, SearchApi.Found> found = [:]) {
+    def none = new SearchApi.Found([], false)
+    return new SearchApi.All(found.features ?: none, found.applications ?: none, found.serviceAccounts ?: none,
+      found.applicationStrategies ?: none, found.portfolioStrategies ?: none, found.featureGroups ?: none,
+      found.scheduledRollouts ?: none)
   }
 
   SearchServiceDelegate.SearchHolder holder(UUID portfolioId = null, Integer max = null) {
@@ -59,8 +61,8 @@ class SearchResourceSpec extends Specification {
     when:
       def found = resource.search('  silent  ', holder(bakery, 3), sc)
     then: "the text is trimmed, and the caller and portfolio passed on"
-      1 * searchApi.findFeatures(ling, 'silent', bakery, 3) >> new SearchApi.Found([feature], true)
-      1 * searchApi.findApplications(ling, 'silent', bakery, 3) >> new SearchApi.Found([app], false)
+      1 * searchApi.findAll(ling, 'silent', bakery, 3) >> all(
+        features: new SearchApi.Found([feature], true), applications: new SearchApi.Found([app], false))
     and: "people belong to the organisation, so they are looked for too"
       1 * personSearch.findPeople(_, sc) >> new SearchPersonResult().people([])
       found.features == [feature]
@@ -81,11 +83,12 @@ class SearchResourceSpec extends Specification {
     when:
       def found = resource.search('kwong', holder(bakery, 4), sc)
     then:
-      1 * searchApi.findServiceAccounts(ling, 'kwong', bakery, 4) >> new SearchApi.Found([sa], true)
-      1 * searchApi.findApplicationStrategies(ling, 'kwong', bakery, 4) >> new SearchApi.Found([appStrategy], false)
-      1 * searchApi.findPortfolioStrategies(ling, 'kwong', bakery, 4) >> new SearchApi.Found([portfolioStrategy], true)
-      1 * searchApi.findFeatureGroups(ling, 'kwong', bakery, 4) >> new SearchApi.Found([group], false)
-      1 * searchApi.findScheduledRollouts(ling, 'kwong', bakery, 4) >> new SearchApi.Found([rollout], true)
+      1 * searchApi.findAll(ling, 'kwong', bakery, 4) >> all(
+        serviceAccounts: new SearchApi.Found([sa], true),
+        applicationStrategies: new SearchApi.Found([appStrategy], false),
+        portfolioStrategies: new SearchApi.Found([portfolioStrategy], true),
+        featureGroups: new SearchApi.Found([group], false),
+        scheduledRollouts: new SearchApi.Found([rollout], true))
       1 * personSearch.findPeople(_, sc) >> new SearchPersonResult().people([])
       found.serviceAccounts == [sa]
       found.moreServiceAccounts
@@ -100,9 +103,6 @@ class SearchResourceSpec extends Specification {
   }
 
   def "someone who may not search for people gets none, and is told so"() {
-    given:
-      searchApi.findFeatures(*_) >> new SearchApi.Found([], false)
-      searchApi.findApplications(*_) >> new SearchApi.Found([], false)
     when:
       def found = resource.search('orm', holder(), sc)
     then:
@@ -114,8 +114,6 @@ class SearchResourceSpec extends Specification {
 
   def "people come from the person search, as people only, with nothing but their names and emails"() {
     given:
-      searchApi.findFeatures(*_) >> new SearchApi.Found([], false)
-      searchApi.findApplications(*_) >> new SearchApi.Found([], false)
       def orm = person('Orm Kornaphat', 'orm@kwongpastry.com')
       def ormkorn = person('Ormkorn', 'ormkorn@kwongpastry.com')
       def archived = person('Orm (left)', 'orm.old@kwongpastry.com').whenArchived(OffsetDateTime.now())

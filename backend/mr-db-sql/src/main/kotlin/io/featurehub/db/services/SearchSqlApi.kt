@@ -99,8 +99,26 @@ class SearchSqlApi @Inject constructor(private val convertUtils: Conversions) : 
   }
 
   @Transactional(readOnly = true)
-  override fun findFeatures(personId: UUID, text: String, portfolioId: UUID?, max: Int): SearchApi.Found<SearchFeature> {
-    val visible = visibleTo(personId) ?: return SearchApi.Found(emptyList(), false)
+  override fun findAll(personId: UUID, text: String, portfolioId: UUID?, max: Int): SearchApi.All {
+    // what the person may see is the same for every kind, so it is worked out once (it takes several queries)
+    val visible = visibleTo(personId)
+    return SearchApi.All(
+      features = featuresIn(visible, text, portfolioId, max),
+      applications = applicationsIn(visible, text, portfolioId, max),
+      serviceAccounts = serviceAccountsIn(visible, text, portfolioId, max),
+      applicationStrategies = applicationStrategiesIn(visible, text, portfolioId, max),
+      portfolioStrategies = portfolioStrategiesIn(visible, text, portfolioId, max),
+      featureGroups = featureGroupsIn(visible, text, portfolioId, max),
+      scheduledRollouts = scheduledRolloutsIn(visible, text, portfolioId, max),
+    )
+  }
+
+  @Transactional(readOnly = true)
+  override fun findFeatures(personId: UUID, text: String, portfolioId: UUID?, max: Int): SearchApi.Found<SearchFeature> =
+    featuresIn(visibleTo(personId), text, portfolioId, max)
+
+  private fun featuresIn(visible: Visible?, text: String, portfolioId: UUID?, max: Int): SearchApi.Found<SearchFeature> {
+    if (visible == null) return SearchApi.Found(emptyList(), false)
     if (!visible.superuser && visible.readableApplications.isEmpty()) return SearchApi.Found(emptyList(), false)
 
     var query = QDbApplicationFeature()
@@ -138,13 +156,11 @@ class SearchSqlApi @Inject constructor(private val convertUtils: Conversions) : 
   }
 
   @Transactional(readOnly = true)
-  override fun findApplications(
-    personId: UUID,
-    text: String,
-    portfolioId: UUID?,
-    max: Int
-  ): SearchApi.Found<SearchApplication> {
-    val visible = visibleTo(personId) ?: return SearchApi.Found(emptyList(), false)
+  override fun findApplications(personId: UUID, text: String, portfolioId: UUID?, max: Int): SearchApi.Found<SearchApplication> =
+    applicationsIn(visibleTo(personId), text, portfolioId, max)
+
+  private fun applicationsIn(visible: Visible?, text: String, portfolioId: UUID?, max: Int): SearchApi.Found<SearchApplication> {
+    if (visible == null) return SearchApi.Found(emptyList(), false)
     if (!visible.superuser && visible.adminPortfolios.isEmpty() && visible.listableApplications.isEmpty()) {
       return SearchApi.Found(emptyList(), false)
     }
@@ -201,8 +217,11 @@ class SearchSqlApi @Inject constructor(private val convertUtils: Conversions) : 
     SearchApi.Found(list.take(max).map(map), list.size > max)
 
   @Transactional(readOnly = true)
-  override fun findServiceAccounts(personId: UUID, text: String, portfolioId: UUID?, max: Int): SearchApi.Found<SearchResultItem> {
-    val visible = visibleTo(personId) ?: return none()
+  override fun findServiceAccounts(personId: UUID, text: String, portfolioId: UUID?, max: Int): SearchApi.Found<SearchResultItem> =
+    serviceAccountsIn(visibleTo(personId), text, portfolioId, max)
+
+  private fun serviceAccountsIn(visible: Visible?, text: String, portfolioId: UUID?, max: Int): SearchApi.Found<SearchResultItem> {
+    if (visible == null) return none()
     if (!visible.superuser && visible.memberPortfolios.isEmpty()) return none()
 
     var query = QDbServiceAccount()
@@ -218,8 +237,11 @@ class SearchSqlApi @Inject constructor(private val convertUtils: Conversions) : 
   }
 
   @Transactional(readOnly = true)
-  override fun findPortfolioStrategies(personId: UUID, text: String, portfolioId: UUID?, max: Int): SearchApi.Found<SearchResultItem> {
-    val visible = visibleTo(personId) ?: return none()
+  override fun findPortfolioStrategies(personId: UUID, text: String, portfolioId: UUID?, max: Int): SearchApi.Found<SearchResultItem> =
+    portfolioStrategiesIn(visibleTo(personId), text, portfolioId, max)
+
+  private fun portfolioStrategiesIn(visible: Visible?, text: String, portfolioId: UUID?, max: Int): SearchApi.Found<SearchResultItem> {
+    if (visible == null) return none()
     if (!visible.superuser && visible.memberPortfolios.isEmpty()) return none()
 
     var query = QDbPortfolioRolloutStrategy()
@@ -235,8 +257,11 @@ class SearchSqlApi @Inject constructor(private val convertUtils: Conversions) : 
   }
 
   @Transactional(readOnly = true)
-  override fun findApplicationStrategies(personId: UUID, text: String, portfolioId: UUID?, max: Int): SearchApi.Found<SearchResultItem> {
-    val visible = visibleTo(personId) ?: return none()
+  override fun findApplicationStrategies(personId: UUID, text: String, portfolioId: UUID?, max: Int): SearchApi.Found<SearchResultItem> =
+    applicationStrategiesIn(visibleTo(personId), text, portfolioId, max)
+
+  private fun applicationStrategiesIn(visible: Visible?, text: String, portfolioId: UUID?, max: Int): SearchApi.Found<SearchResultItem> {
+    if (visible == null) return none()
     if (!visible.superuser && visible.adminPortfolios.isEmpty() && visible.readableApplications.isEmpty()) return none()
 
     var query = QDbApplicationRolloutStrategy()
@@ -266,8 +291,11 @@ class SearchSqlApi @Inject constructor(private val convertUtils: Conversions) : 
   }
 
   @Transactional(readOnly = true)
-  override fun findFeatureGroups(personId: UUID, text: String, portfolioId: UUID?, max: Int): SearchApi.Found<SearchResultItem> {
-    val visible = visibleTo(personId) ?: return none()
+  override fun findFeatureGroups(personId: UUID, text: String, portfolioId: UUID?, max: Int): SearchApi.Found<SearchResultItem> =
+    featureGroupsIn(visibleTo(personId), text, portfolioId, max)
+
+  private fun featureGroupsIn(visible: Visible?, text: String, portfolioId: UUID?, max: Int): SearchApi.Found<SearchResultItem> {
+    if (visible == null) return none()
     if (!visible.superuser && visible.adminPortfolios.isEmpty() && visible.roleEnvironments.isEmpty()) return none()
 
     var query = QDbFeatureGroup()
@@ -300,8 +328,11 @@ class SearchSqlApi @Inject constructor(private val convertUtils: Conversions) : 
   }
 
   @Transactional(readOnly = true)
-  override fun findScheduledRollouts(personId: UUID, text: String, portfolioId: UUID?, max: Int): SearchApi.Found<SearchResultItem> {
-    val visible = visibleTo(personId) ?: return none()
+  override fun findScheduledRollouts(personId: UUID, text: String, portfolioId: UUID?, max: Int): SearchApi.Found<SearchResultItem> =
+    scheduledRolloutsIn(visibleTo(personId), text, portfolioId, max)
+
+  private fun scheduledRolloutsIn(visible: Visible?, text: String, portfolioId: UUID?, max: Int): SearchApi.Found<SearchResultItem> {
+    if (visible == null) return none()
     if (!visible.superuser && visible.adminPortfolios.isEmpty() && visible.roleEnvironments.isEmpty()) return none()
 
     var query = QDbScheduledRollout()
