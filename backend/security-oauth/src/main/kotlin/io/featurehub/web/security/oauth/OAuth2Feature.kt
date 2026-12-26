@@ -21,6 +21,9 @@ class OAuth2Feature : Feature {
     if (!oauth2ProvidersExist()) return false
 
     if (!validProviderSources.isEmpty()) {
+      // stops the server, naming each setting that is missing or wrong, before anyone tries to sign in
+      OAuth2ConfigCheck.check(validProviderSources)
+
       val providers: MutableList<Class<out OAuth2Provider>> = ArrayList()
       if (validProviderSources.contains(GoogleProvider.Companion.PROVIDER_NAME)) {
         providers.add(GoogleProvider::class.java)
@@ -40,9 +43,18 @@ class OAuth2Feature : Feature {
       if (providers.isEmpty()) {
         throw RuntimeException("oauth2.providers list is not empty and contains unsupported oauth2 providers.")
       }
+      // the providers' endpoints, fetched from their authorisation servers' metadata now where they use it
+      val genericEndpoints = if (providers.contains(GenericOAuthProvider::class.java))
+        GenericOAuthEndpoints.fromSettings().also { it.load() } else null
+      val keycloakEndpoints = if (providers.contains(KeycloakProvider::class.java))
+        KeycloakOAuthEndpoints.fromSettings().also { it.load() } else null
+
       context.register(OauthResource::class.java)
       context.register(object : AbstractBinder() {
         override fun configure() {
+          genericEndpoints?.let { bind(it).to(GenericOAuthEndpoints::class.java) }
+          keycloakEndpoints?.let { bind(it).to(KeycloakOAuthEndpoints::class.java) }
+
           // bind all the providers
           providers.forEach(Consumer { p: Class<out OAuth2Provider>? ->
             bind(p).to(

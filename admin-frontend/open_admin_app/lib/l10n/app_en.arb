@@ -620,6 +620,63 @@
   "oauth2ContactAdmin": "Please contact your administrator and ask them nicely to add your email to your organization's user list",
   "@oauth2ContactAdmin": { "description": "OAuth2 failure screen: instructions" },
 
+  "oauth2ProviderRefusedTitle": "You weren't signed in",
+  "@oauth2ProviderRefusedTitle": { "description": "OAuth2 failure screen: heading when the identity provider didn't sign the person in" },
+
+  "oauth2ProviderRefused": "Your identity provider didn't sign you in. If you cancelled, you can try again. If it refused you, please contact your FeatureHub administrator.",
+  "@oauth2ProviderRefused": { "description": "OAuth2 failure screen: the identity provider didn't sign the person in" },
+
+  "oauth2ConfigurationTitle": "Signing in isn't set up correctly",
+  "@oauth2ConfigurationTitle": { "description": "OAuth2 failure screen: heading when FeatureHub's sign-in settings are wrong" },
+
+  "oauth2Configuration": "FeatureHub's settings for this identity provider don't match the provider's, so no one can sign in with it yet. Please contact your FeatureHub administrator: the server's log says which setting to fix.",
+  "@oauth2Configuration": { "description": "OAuth2 failure screen: FeatureHub's sign-in settings are wrong" },
+
+  "oauth2CodeRefusedTitle": "Your sign-in couldn't be finished",
+  "@oauth2CodeRefusedTitle": { "description": "OAuth2 failure screen: heading when the provider refused the sign-in's code" },
+
+  "oauth2CodeRefused": "Your identity provider refused the sign-in when FeatureHub checked it. That happens when signing in takes too long or the page is reloaded, so please try again. If it keeps happening, contact your FeatureHub administrator: the server's log says why.",
+  "@oauth2CodeRefused": { "description": "OAuth2 failure screen: the provider refused the sign-in's code" },
+
+  "oauth2UnreachableTitle": "FeatureHub couldn't reach your identity provider",
+  "@oauth2UnreachableTitle": { "description": "OAuth2 failure screen: heading when the provider can't be reached" },
+
+  "oauth2Unreachable": "Please try again in a few minutes. If it keeps happening, contact your FeatureHub administrator: the server's log says why.",
+  "@oauth2Unreachable": { "description": "OAuth2 failure screen: the provider can't be reached" },
+
+  "oauth2NoIdentityTitle": "Your identity provider didn't say who you are",
+  "@oauth2NoIdentityTitle": { "description": "OAuth2 failure screen: heading when the provider didn't give an email address" },
+
+  "oauth2NoIdentity": "It signed you in, but didn't give FeatureHub your email address and name. Please contact your FeatureHub administrator, who needs to let FeatureHub ask for them.",
+  "@oauth2NoIdentity": { "description": "OAuth2 failure screen: the provider didn't give an email address" },
+
+  "oauth2ExpiredTitle": "Your sign-in expired",
+  "@oauth2ExpiredTitle": { "description": "OAuth2 failure screen: heading when the sign-in expired" },
+
+  "oauth2Expired": "It took too long, or was finished in a different browser from the one it started in. Please sign in again.",
+  "@oauth2Expired": { "description": "OAuth2 failure screen: the sign-in expired" },
+
+  "oauth2NotSetUpTitle": "FeatureHub isn't set up yet",
+  "@oauth2NotSetUpTitle": { "description": "OAuth2 failure screen: heading when FeatureHub hasn't been set up" },
+
+  "oauth2NotSetUp": "FeatureHub needs to be set up before anyone can sign in with an identity provider.",
+  "@oauth2NotSetUp": { "description": "OAuth2 failure screen: FeatureHub hasn't been set up" },
+
+  "oauth2ErrorTitle": "Something went wrong signing you in",
+  "@oauth2ErrorTitle": { "description": "OAuth2 failure screen: heading for an unexpected error" },
+
+  "oauth2Error": "Please try again. If it keeps happening, contact your FeatureHub administrator: the server's log says what went wrong.",
+  "@oauth2Error": { "description": "OAuth2 failure screen: an unexpected error" },
+
+  "oauth2SignInAgain": "Sign in again",
+  "@oauth2SignInAgain": { "description": "OAuth2 failure screen: button to start signing in again" },
+
+  "oauth2ProviderErrorCode": "Error code to give your administrator: {code}",
+  "@oauth2ProviderErrorCode": {
+    "description": "OAuth2 and SAML failure screen: the error code (the identity provider's, or FeatureHub's for a refused SAML response)",
+    "placeholders": { "code": { "type": "String" } }
+  },
+
   "registerUrlUnexpectedError": "Unexpected error occured\n.Please contact your FeatureHub administrator.",
   "@registerUrlUnexpectedError": { "description": "Register URL screen: unexpected server error" },
 

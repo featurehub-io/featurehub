@@ -112,7 +112,9 @@ class RouteCreator {
 
   Widget oauth2Fail(ManagementRepositoryClientBloc mrBloc,
       {Map<String, List<String>> params = const {}}) {
-    return const Oauth2FailRoute();
+    return Oauth2FailRoute(
+        reason: params['reason']?.elementAt(0),
+        detail: params['detail']?.elementAt(0));
   }
 
   Widget portfolios(ManagementRepositoryClientBloc mrBloc,
