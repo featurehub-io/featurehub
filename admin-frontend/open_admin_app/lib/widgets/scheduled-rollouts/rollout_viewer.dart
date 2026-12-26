@@ -1,42 +1,61 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_actions.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_draft.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_player.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_table.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_timeline.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_track.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_words.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/scheduled_rollouts_bloc.dart';
 
-/// Shows a scheduled rollout without being able to change it: what is wrong with it, and what each feature serves at
-/// each point, from the one it is at. It keeps up with the scheduled rollout while it is open.
+/// Shows a scheduled rollout: what is wrong with it, where it is on its timeline, and what each feature serves at each
+/// point beside what it serves now. Looking changes nothing. It keeps up with the scheduled rollout while it is open,
+/// and is the same page as stepping it back, which is started from here.
 class RolloutViewer extends StatefulWidget {
   /// how often to look when nothing is about to happen: someone can still pause it, say
-  static const idle = Duration(seconds: 30);
+  static const idle = Duration(minutes: 1);
 
   /// how often to look once a point is due, until it has been applied
   static const due = Duration(seconds: 5);
 
+  /// how often now is moved along the timeline
+  static const moves = Duration(seconds: 10);
+
   final ScheduledRolloutsBloc bloc;
   final RolloutEdit edit;
+  final DateTime Function() now;
 
-  const RolloutViewer({super.key, required this.bloc, required this.edit});
+  const RolloutViewer({
+    super.key,
+    required this.bloc,
+    required this.edit,
+    this.now = DateTime.now,
+  });
 
   @override
   State<RolloutViewer> createState() => _RolloutViewerState();
 }
 
+const _onTime = {
+  ScheduledRolloutStatus.SCHEDULED,
+  ScheduledRolloutStatus.RUNNING,
+};
+
+bool _movesByItself(ScheduledRollout rollout) =>
+    rollout.archivedAt == null && _onTime.contains(rollout.status);
+
 /// how long to wait before seeing whether [rollout] has moved on
 Duration untilNextLook(ScheduledRollout rollout, DateTime now) {
   final next = nextChange(rollout);
-  if (next == null ||
-      !const {
-        ScheduledRolloutStatus.SCHEDULED,
-        ScheduledRolloutStatus.RUNNING,
-      }.contains(rollout.status)) {
+  if (next == null || !_onTime.contains(rollout.status)) {
     return RolloutViewer.idle;
   }
   final wait = next.difference(now) + const Duration(seconds: 1);
@@ -44,42 +63,88 @@ Duration untilNextLook(ScheduledRollout rollout, DateTime now) {
   return wait.isNegative ? RolloutViewer.due : wait;
 }
 
+/// Where [rollout] is along its [points] at [now], counted in stops: 0 is before it started, and part of a stop is how
+/// much of the time to the next point has gone. It doesn't get to a point until that has been applied, and one that
+/// was paused on the way stays there.
+double placeOf(ScheduledRollout rollout, List<DateTime> points, DateTime now) {
+  final position = rollout.positionAt;
+  final reached = position == null
+      ? 0
+      : points.where((p) => !p.isAfter(position)).length;
+  final from = position ?? rollout.enabledAt;
+  final paused = rollout.status == ScheduledRolloutStatus.PAUSED;
+  final at = _movesByItself(rollout)
+      ? now
+      : paused && rollout.archivedAt == null
+      ? rollout.pausedAt
+      : null;
+  if (reached == points.length || from == null || at == null) {
+    return reached.toDouble();
+  }
+  final next = points[reached];
+  // stepped back past points whose time has gone, it isn't on its way to them
+  if (!next.isAfter(from) || (paused && !at.isBefore(next))) {
+    return reached.toDouble();
+  }
+  final share =
+      at.difference(from).inMilliseconds / next.difference(from).inMilliseconds;
+  return reached + share.clamp(0.0, 0.97);
+}
+
+/// Something in the table: what it is, how it is now, and how it is at the point being looked at. That is null until it
+/// has been worked out, and [known] is whether it says how it was, rather than that nothing does.
+typedef _Row = ({
+  String feature,
+  String what,
+  String now,
+  String? then,
+  bool known,
+});
+
 class _RolloutViewerState extends State<RolloutViewer> {
   late RolloutEdit _edit = widget.edit;
-  late List<RolloutFrame> _frames = _framesOf(_edit.draft, null);
+
+  /// how things are, and then after each point that is still to come. Null until that is known
+  List<RolloutFrame>? _frames;
+
+  /// where the handle is: 0 is before it started
+  late int _index = _reached;
+  late DateTime _checked = widget.now();
   Timer? _looking;
+  Timer? _moving;
+  Timer? _playing;
   String? _previewError;
   bool _stale = false;
   int _previews = 0;
 
-  ScheduledRollout get _rollout => _edit.draft.existing!;
+  RolloutDraft get _draft => _edit.draft;
+  ScheduledRollout get _rollout => _draft.existing!;
+  List<DateTime> get _points => _draft.points;
+
+  /// the stop of the last point applied
+  int get _reached => _points.where(_draft.isApplied).length;
+
+  DateTime? _at(int stop) => stop == 0 ? null : _points[stop - 1];
 
   @override
   void initState() {
     super.initState();
     _preview(_edit);
     _lookLater();
+    _moving = Timer.periodic(RolloutViewer.moves, (_) => setState(() {}));
   }
 
   @override
   void dispose() {
     _looking?.cancel();
+    _moving?.cancel();
+    _playing?.cancel();
     super.dispose();
   }
 
-  static List<RolloutFrame> _framesOf(
-    RolloutDraft draft,
-    ScheduledRolloutPreview? preview,
-  ) => framesOf(
-    draft.now,
-    preview,
-    past: draft.pastFrames,
-    nowAt: draft.appliedUpTo,
-  );
-
   void _lookLater() {
     _looking?.cancel();
-    _looking = Timer(untilNextLook(_rollout, DateTime.now()), _look);
+    _looking = Timer(untilNextLook(_rollout, widget.now()), _look);
   }
 
   Future<void> _look() async {
@@ -93,14 +158,19 @@ class _RolloutViewerState extends State<RolloutViewer> {
           !setEquals(latest.groups, _edit.groups)) {
         await _preview(latest);
       }
-      if (mounted && _stale) setState(() => _stale = false);
+      if (mounted) {
+        setState(() {
+          _stale = false;
+          _checked = widget.now();
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _stale = true);
     }
     if (mounted) _lookLater();
   }
 
-  /// Shows [edit] once what is still to come is known, so that the points don't go and come back.
+  /// Shows [edit] once what is still to come is known, so that it doesn't go and come back.
   /// An answer that comes after a newer one was asked for is dropped.
   Future<void> _preview(RolloutEdit edit) async {
     final asked = ++_previews;
@@ -118,39 +188,126 @@ class _RolloutViewerState extends State<RolloutViewer> {
     }
     if (!mounted || asked != _previews) return;
     setState(() {
+      final follows = _index == _reached && _playing == null;
+      final at = _at(_index);
       _edit = edit;
-      _frames = _framesOf(edit.draft, preview);
+      _frames = error == null ? framesOf(edit.draft.now, preview) : null;
       _previewError = error;
+      if (follows) {
+        _index = _reached;
+      } else if (at != null) {
+        // an edit can take away the point being looked at
+        final same = _points.indexOf(at);
+        _index = same < 0 ? min(_index, _points.length) : same + 1;
+      }
+      if (_index == _points.length) _stop();
     });
   }
+
+  void _stop() {
+    _playing?.cancel();
+    _playing = null;
+  }
+
+  void _show(int index) => setState(() {
+    _stop();
+    _index = index;
+  });
+
+  void _playOrPause() => setState(() {
+    if (_playing != null) return _stop();
+    if (_index == _points.length) _index = 0;
+    _playing = Timer.periodic(RolloutPlayer.pace, (_) {
+      setState(() {
+        if (_index < _points.length) _index++;
+        if (_index == _points.length) _stop();
+      });
+    });
+  });
+
+  void _start(RolloutAction action, {StepBackTo? to}) => startRolloutAction(
+    widget.bloc,
+    _rollout,
+    action,
+    stepBackTo: to,
+    onTried: _look,
+  );
+
+  Future<void> _open(Future<void> Function() open) async {
+    try {
+      await open();
+    } catch (e, s) {
+      widget.bloc.mrClient.dialogError(e, s);
+    }
+  }
+
+  String _name(AppLocalizations l10n, int stop) =>
+      stop == 0 ? l10n.rolloutBeforeStart : l10n.rolloutPointNumber(stop);
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final error = TextStyle(color: theme.colorScheme.error);
-    final draft = _edit.draft;
-    final next = nextChange(_rollout);
-    final owner = _rollout.owner?.name;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            RolloutStatusIcon(_rollout),
-            const SizedBox(width: 8.0),
-            FHTestId(
-              'rollout-view-status',
-              child: Text(
-                rolloutStatusText(l10n, _rollout),
-                style: theme.textTheme.titleMedium,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8.0),
+        _header(l10n, theme),
         if (_rollout.description?.isNotEmpty == true)
           Text(_rollout.description!),
+        _attention(l10n, theme),
+        if (_stale)
+          Padding(
+            padding: const EdgeInsets.only(top: 8.0),
+            child: Text(l10n.rolloutRefreshFailed, style: error),
+          ),
+        const SizedBox(height: 16.0),
+        if (_points.isNotEmpty) ...[
+          RolloutPanel(child: _timeline(l10n, theme)),
+          const SizedBox(height: 16.0),
+        ],
+        if (_previewError != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8.0),
+            child: Text(_previewError!, style: error),
+          ),
+        if (_draft.now.isNotEmpty) RolloutPanel(child: _table(l10n, theme)),
+        if (_index < _reached &&
+            actionsFor(_rollout).contains(RolloutAction.stepBack)) ...[
+          const SizedBox(height: 16.0),
+          _stepBack(l10n),
+        ],
+      ],
+    );
+  }
+
+  Widget _header(AppLocalizations l10n, ThemeData theme) {
+    final next = nextChange(_rollout);
+    final owner = _rollout.owner?.name;
+    final actions = actionsFor(_rollout);
+    // what someone is most likely to want is a button, and the rest are in the menu
+    final first = actions.where(
+      const {
+        RolloutAction.enable,
+        RolloutAction.pause,
+        RolloutAction.resume,
+      }.contains,
+    );
+    final bloc = widget.bloc;
+    return Wrap(
+      spacing: 16.0,
+      runSpacing: 8.0,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        RolloutStatusIcon(_rollout),
+        FHTestId(
+          'rollout-view-status',
+          child: Text(
+            rolloutStatusText(l10n, _rollout),
+            style: theme.textTheme.titleMedium,
+          ),
+        ),
+        Text(_edit.environmentName, style: theme.textTheme.bodyMedium),
         Text(
           [
             if (next != null) l10n.rolloutNextAt(pointText(next)),
@@ -158,20 +315,410 @@ class _RolloutViewerState extends State<RolloutViewer> {
           ].join(' · '),
           style: theme.textTheme.bodySmall,
         ),
-        RolloutProblems(_rollout),
-        if (_stale) Text(l10n.rolloutRefreshFailed, style: error),
-        const SizedBox(height: 24.0),
-        Text(l10n.rolloutProgress, style: theme.textTheme.titleLarge),
-        Text(l10n.rolloutProgressHelp, style: theme.textTheme.bodySmall),
-        const SizedBox(height: 8.0),
-        if (_previewError != null) Text(_previewError!, style: error),
-        if (draft.now.isNotEmpty)
-          RolloutPlayer(
-            frames: _frames,
-            current: _frames.indexWhere((f) => f.isNow),
-            features: {for (final f in draft.featureValues) f.id: f.name},
+        for (final a in first)
+          FHTestId(
+            'rollout-view-${a.name}',
+            child: OutlinedButton(
+              onPressed: () => _start(a),
+              child: Text(actionText(l10n, _rollout, a)),
+            ),
           ),
+        if (canChange(_rollout))
+          FHTestId(
+            'rollout-view-edit',
+            child: OutlinedButton(
+              onPressed: () => _open(() => bloc.edit(_rollout)),
+              child: Text(l10n.edit),
+            ),
+          ),
+        FHTestId(
+          'rollout-view-more',
+          child: PopupMenuButton<VoidCallback>(
+            tooltip: l10n.rolloutActionsFor(_rollout.name),
+            onSelected: (run) => run(),
+            itemBuilder: (_) => [
+              for (final a in actions.difference(first.toSet()))
+                PopupMenuItem(
+                  value: () => _start(a),
+                  child: Text(actionText(l10n, _rollout, a)),
+                ),
+              PopupMenuItem(
+                value: () => _open(
+                  () =>
+                      bloc.copy(_rollout, l10n.rolloutCopyName(_rollout.name)),
+                ),
+                child: Text(l10n.rolloutCopy),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
+
+  /// everything wrong with it, and what it set that is no longer how it set it
+  Widget _attention(AppLocalizations l10n, ThemeData theme) {
+    final since = _changedSince(l10n);
+    if (_rollout.problems.isEmpty && since.isEmpty) return const SizedBox();
+    const amber = Color(0xFFB45309);
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 16.0),
+      padding: const EdgeInsets.all(12.0),
+      decoration: BoxDecoration(
+        color: amber.withValues(alpha: 0.10),
+        border: Border.all(color: amber.withValues(alpha: 0.5)),
+        borderRadius: BorderRadius.circular(8.0),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          RolloutProblems(_rollout),
+          for (final s in since)
+            Padding(padding: const EdgeInsets.only(top: 4.0), child: Text(s)),
+        ],
+      ),
+    );
+  }
+
+  /// What something else has changed since this set it, and whether this will change it again. A change that this has
+  /// still to make, or undo, isn't one of them.
+  List<String> _changedSince(AppLocalizations l10n) {
+    if (_reached == 0 ||
+        const {
+          ScheduledRolloutStatus.STEPPING_BACK,
+          ScheduledRolloutStatus.STEP_BACK_INCOMPLETE,
+        }.contains(_rollout.status)) {
+      return const [];
+    }
+    final outstanding = {
+      for (final f in _rollout.featureValues)
+        if (f.outstanding) f.featureValueId,
+    };
+    final set = _draft.scheduledBy(_at(_reached));
+    return [
+      for (final f in _draft.featureValues)
+        if (f.type != null && !outstanding.contains(f.id))
+          for (final t in f.targets)
+            if ((
+                  _served(l10n, set[f.id]!, t.type, t.ref),
+                  _served(l10n, f.now, t.type, t.ref),
+                )
+                case (final was?, final now?) when was != now)
+              [
+                l10n.rolloutChangedSince(
+                  f.key,
+                  targetWords(l10n, t.type, t.name),
+                  was,
+                ),
+                switch (_points.indexWhere(
+                  (p) => !_draft.isApplied(p) && t.steps.containsKey(p),
+                )) {
+                  -1 => l10n.rolloutChangedSinceStays,
+                  final i => l10n.rolloutChangedSinceAgain(_name(l10n, i + 1)),
+                },
+              ].join(' '),
+    ];
+  }
+
+  Widget _timeline(AppLocalizations l10n, ThemeData theme) {
+    // the slider can ask about these once there are others
+    final points = _points;
+    final reached = _reached;
+    final now = widget.now();
+    final next = reached < points.length ? points[reached] : null;
+    final ago = now.difference(_checked).inSeconds ~/ 10 * 10;
+    String says(int i) {
+      final stop = i == 0
+          ? l10n.rolloutBeforeStart
+          : l10n.rolloutPointOf(i, points.length, pointText(points[i - 1]));
+      return i == reached ? l10n.rolloutPointIsNow(stop) : stop;
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 16.0,
+          runSpacing: 8.0,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            FHTestId(
+              'rollout-view-play',
+              child: IconButton(
+                icon: Icon(_playing == null ? Icons.play_arrow : Icons.pause),
+                tooltip: _playing == null
+                    ? l10n.rolloutPlay
+                    : l10n.rolloutPausePlaying,
+                onPressed: _playOrPause,
+              ),
+            ),
+            Text(l10n.rolloutViewDrag, style: theme.textTheme.bodySmall),
+            Text(l10n.rolloutChecked(ago), style: theme.textTheme.bodySmall),
+            FHTestId(
+              'rollout-view-now',
+              child: OutlinedButton(
+                onPressed: _index == reached ? null : () => _show(reached),
+                child: Text(l10n.rolloutBackToNow),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8.0),
+        TweenAnimationBuilder<double>(
+          tween: Tween(end: placeOf(_rollout, points, now)),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(seconds: 2),
+          curve: Curves.easeInOut,
+          builder: (_, place, _) => RolloutTrack(
+            testId: 'rollout-view-at',
+            index: _index,
+            now: min(place, points.length.toDouble()),
+            nowMoves: true,
+            nowLabel: _movesByItself(_rollout)
+                ? l10n.rolloutNowIs(DateFormat.Hm().format(now.toLocal()))
+                : l10n.rolloutNow,
+            says: says,
+            onChanged: _show,
+            stops: [
+              for (var i = 0; i <= points.length; i++)
+                RolloutStop(
+                  _name(l10n, i),
+                  at: i == 0 ? null : pointText(points[i - 1]),
+                  note: i == 0
+                      ? null
+                      : i <= reached
+                      ? l10n.rolloutApplied
+                      : i == reached + 1 && _movesByItself(_rollout)
+                      ? _until(l10n, next!.difference(now))
+                      : l10n.rolloutNotReached,
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _until(AppLocalizations l10n, Duration wait) => wait.isNegative
+      ? l10n.rolloutDueNow
+      : wait.inDays >= 2
+      ? l10n.rolloutInDays(wait.inDays)
+      : wait.inHours >= 2
+      ? l10n.rolloutInHours(wait.inHours)
+      : l10n.rolloutInMinutes(max(1, wait.inMinutes));
+
+  /// what is served at the stop being looked at, or null if that isn't known yet
+  FeatureStates? get _then {
+    if (_index <= _reached) {
+      return _reached == 0 ? _draft.now : _draft.scheduledBy(_at(_index));
+    }
+    final at = _at(_index)!;
+    return _frames?.lastWhere((f) => f.at == null || !f.at!.isAfter(at)).states;
+  }
+
+  /// What one of a feature's strategies serves in [state], and to how many, or else its default value. Null if it has
+  /// no such strategy.
+  String? _served(
+    AppLocalizations l10n,
+    FeatureState state,
+    ScheduledRolloutTargetType type,
+    String? ref,
+  ) {
+    if (type == ScheduledRolloutTargetType.FV_DEFAULT) {
+      return valueText(l10n, state.value);
+    }
+    final s = state.strategy(type, ref ?? '');
+    if (s == null) return null;
+    final linked =
+        type == ScheduledRolloutTargetType.FV_APP_LINK ||
+        type == ScheduledRolloutTargetType.FV_PORTFOLIO_LINK;
+    return {
+      if (!s.percentageKnown)
+        l10n.rolloutNotKnown
+      else if (s.percentage case final p?)
+        percentText(p)
+      else if (linked)
+        l10n.rolloutOwnPercentage,
+      valueText(l10n, s.value),
+    }.join(' · ');
+  }
+
+  bool _isKnown(
+    FeatureState? state,
+    ScheduledRolloutTargetType type,
+    String? ref,
+  ) {
+    if (type == ScheduledRolloutTargetType.FV_DEFAULT) {
+      return state?.value is! NotKnown;
+    }
+    final s = state?.strategy(type, ref ?? '');
+    return s == null || (s.percentageKnown && s.value is! NotKnown);
+  }
+
+  List<_Row> _rows(AppLocalizations l10n) {
+    final then = _then;
+    final at = _at(_index);
+    String lock(bool locked) =>
+        locked ? l10n.rolloutLocked : l10n.rolloutUnlocked;
+    return [
+      for (final f in _draft.featureValues)
+        if (f.type != null) ...[
+          for (final (type, ref, name) in [
+            for (final s in f.now.strategies) (s.type, s.ref, s.name),
+            (ScheduledRolloutTargetType.FV_DEFAULT, null, null),
+          ])
+            (
+              feature: f.key,
+              what: targetWords(l10n, type, name),
+              now: _served(l10n, f.now, type, ref) ?? '',
+              then: switch (then?[f.id]) {
+                null => null,
+                final state => _served(l10n, state, type, ref) ?? '',
+              },
+              known: _isKnown(then?[f.id], type, ref),
+            ),
+          (
+            feature: f.key,
+            what: l10n.rolloutStepBackLock,
+            now: lock(f.locked),
+            then: then == null
+                ? null
+                : switch (_draft.lockedAt(f, at)) {
+                    null => l10n.rolloutNotKnown,
+                    final locked => lock(locked),
+                  },
+            known: _draft.lockedAt(f, at) != null,
+          ),
+        ],
+    ];
+  }
+
+  Widget _table(AppLocalizations l10n, ThemeData theme) {
+    final environment = _edit.environmentName;
+    final rows = _rows(l10n);
+    final colours = theme.colorScheme;
+    final at = _at(_index);
+    final problems = [
+      for (final f in _frames ?? const <RolloutFrame>[])
+        if (at != null && f.at == at) ...f.problems,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 16.0,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              _index > _reached
+                  ? l10n.rolloutWillServe(_name(l10n, _index), environment)
+                  : _reached == 0
+                  ? l10n.rolloutServesNow(environment)
+                  : _index == 0
+                  ? l10n.rolloutServedBefore(environment)
+                  : l10n.rolloutWasToServe(_name(l10n, _index), environment),
+              style: theme.textTheme.titleMedium,
+            ),
+            Text(l10n.rolloutDiffersHelp, style: theme.textTheme.bodySmall),
+          ],
+        ),
+        for (final p in problems)
+          Padding(
+            padding: const EdgeInsets.only(top: 4.0),
+            child: Text(p, style: TextStyle(color: colours.error)),
+          ),
+        const SizedBox(height: 8.0),
+        RolloutTable(
+          widths: const [2, 2, 3, 3],
+          headings: [
+            l10n.rolloutColumnFeature,
+            l10n.rolloutColumnWhat,
+            l10n.rolloutNow,
+            _index == 0
+                ? l10n.rolloutBeforeStart
+                : l10n.rolloutColumnAt(_name(l10n, _index)),
+          ],
+          rows: [
+            for (final r in rows)
+              TableRow(
+                children: [
+                  RolloutCell(Text(r.feature)),
+                  RolloutCell(Text(r.what)),
+                  RolloutCell(Text(r.now)),
+                  RolloutCell(
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: _thenOf(l10n, theme, r),
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _thenOf(AppLocalizations l10n, ThemeData theme, _Row row) {
+    final then = row.then;
+    if (then == null) {
+      return Text(_previewError == null ? '…' : l10n.rolloutNotKnown);
+    }
+    if (then == row.now || !row.known) return Text(then);
+    final colours = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 2.0),
+      decoration: BoxDecoration(
+        color: colours.primaryContainer,
+        borderRadius: BorderRadius.circular(4.0),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              then,
+              style: TextStyle(
+                color: colours.onPrimaryContainer,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8.0),
+          // not by colour alone
+          Icon(
+            Icons.change_circle_outlined,
+            size: 16.0,
+            semanticLabel: l10n.rolloutDiffers,
+            color: colours.onPrimaryContainer,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stepBack(AppLocalizations l10n) => RolloutPanel(
+    child: Wrap(
+      spacing: 16.0,
+      runSpacing: 8.0,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          pausesToStepBack(_rollout)
+              ? l10n.rolloutViewStepBackPauses
+              : l10n.rolloutViewStepBackHelp,
+        ),
+        FHTestId(
+          'rollout-view-step-back',
+          child: FilledButton(
+            onPressed: () =>
+                _start(RolloutAction.stepBack, to: (at: _at(_index))),
+            child: Text(l10n.rolloutStepBackToHere),
+          ),
+        ),
+      ],
+    ),
+  );
 }
