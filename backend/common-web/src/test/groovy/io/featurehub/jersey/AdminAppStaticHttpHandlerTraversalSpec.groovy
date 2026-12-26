@@ -42,7 +42,7 @@ class AdminAppStaticHttpHandlerTraversalSpec extends Specification {
   }
 
   def cleanup() {
-    host?.stop()
+    // 1.10.x has no way to stop a host, so it is left running
     System.clearProperty("web.asset.location")
     System.clearProperty("run.nginx")
     root?.toFile()?.deleteDir()
