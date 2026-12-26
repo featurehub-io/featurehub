@@ -518,7 +518,8 @@ class _RolloutEditorState extends State<RolloutEditor> {
 
     final title = '${f.name}: ${targetText(l10n, t)}, ${pointText(at)}';
     return Semantics(
-      label: title,
+      // an empty cell's icon says it, as it is all there is to name the button
+      label: step == null ? null : title,
       child: TextButton(
         onPressed: () => widget.bloc.mrClient.addOverlay(
           (_) => StepDialog(
@@ -526,13 +527,7 @@ class _RolloutEditorState extends State<RolloutEditor> {
             type: type,
             target: t,
             title: title,
-            step:
-                step ??
-                DraftStep(
-                  // what is most likely wanted
-                  setsPercentage: t.hasPercentage,
-                  setsValue: !t.hasPercentage,
-                ),
+            step: step,
             onStep: (s) {
               _draft.setStep(t, at, s);
               _changed();
@@ -545,7 +540,7 @@ class _RolloutEditorState extends State<RolloutEditor> {
               ? Tooltip(
                   message: l10n.rolloutSetChange,
                   excludeFromSemantics: true,
-                  child: const Icon(Icons.add, size: 16.0),
+                  child: Icon(Icons.add, size: 16.0, semanticLabel: title),
                 )
               : Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
         ),

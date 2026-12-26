@@ -157,7 +157,9 @@ class StepDialog extends StatefulWidget {
   final FeatureValueType type;
   final DraftTarget target;
   final String title;
-  final DraftStep step;
+
+  /// null when the cell is empty, which isn't the same as one that sets something to null
+  final DraftStep? step;
   final void Function(DraftStep step) onStep;
 
   const StepDialog({
@@ -175,25 +177,29 @@ class StepDialog extends StatefulWidget {
 }
 
 class _StepDialogState extends State<StepDialog> {
-  late bool _setsValue = widget.step.setsValue;
-  late bool _setsPercentage = widget.step.setsPercentage;
+  // an empty cell starts with what is most likely wanted
+  late bool _setsValue = widget.step?.setsValue ?? !widget.target.hasPercentage;
+  late bool _setsPercentage =
+      widget.step?.setsPercentage ?? widget.target.hasPercentage;
   // a boolean is always on or off
   late bool _noValue =
       widget.type != FeatureValueType.BOOLEAN &&
-      widget.step.setsValue &&
-      widget.step.value == null;
-  late bool _on = widget.step.value == true;
+      widget.step?.setsValue == true &&
+      widget.step?.value == null;
+  late bool _on = widget.step?.value == true;
   late bool _noOverride =
-      widget.step.setsPercentage && widget.step.percentage == null;
+      widget.target.percentageIsOverride &&
+      widget.step?.setsPercentage == true &&
+      widget.step?.percentage == null;
   late final _text = TextEditingController(
-    text: widget.step.value is num
-        ? valueText(AppLocalizations.of(context)!, widget.step.value)
-        : '${widget.step.value ?? ''}',
+    text: widget.step?.value is num
+        ? valueText(AppLocalizations.of(context)!, widget.step?.value)
+        : '${widget.step?.value ?? ''}',
   );
   late final _percent = TextEditingController(
-    text: widget.step.percentage == null
+    text: widget.step?.percentage == null
         ? ''
-        : percentText(widget.step.percentage!).replaceAll('%', ''),
+        : percentText(widget.step!.percentage!).replaceAll('%', ''),
   );
   String? _valueError;
   String? _percentError;

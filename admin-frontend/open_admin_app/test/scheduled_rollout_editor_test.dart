@@ -65,7 +65,18 @@ class _Client implements ManagementRepositoryClientBloc {
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
+/// keeps the dialog it is given, to be shown on its own
+class _Overlays extends _Client {
+  WidgetBuilder? shown;
+
+  @override
+  void addOverlay(WidgetBuilder builder) => shown = builder;
+}
+
 class _Bloc implements ScheduledRolloutsBloc {
+  _Bloc([ManagementRepositoryClientBloc? client])
+    : mrClient = client ?? _Client();
+
   final asked = <ScheduledRolloutPreviewRequest>[];
   RolloutDraft? saved;
   Object? refuse;
@@ -82,7 +93,7 @@ class _Bloc implements ScheduledRolloutsBloc {
   }
 
   @override
-  final ManagementRepositoryClientBloc mrClient = _Client();
+  final ManagementRepositoryClientBloc mrClient;
 
   @override
   Future<ScheduledRolloutPreview> preview(
@@ -524,6 +535,58 @@ void main() {
       await open(tester, FeatureValueType.STRING);
       expect(find.textContaining('Clear the value'), findsOneWidget);
     });
+  });
+
+  testWidgets('an empty cell asks for the percentage or value to set', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1600, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final type in [
+      ScheduledRolloutTargetType.FV_INLINE,
+      ScheduledRolloutTargetType.FV_APP_LINK,
+      ScheduledRolloutTargetType.FV_DEFAULT,
+    ]) {
+      final client = _Overlays();
+      final edit = _edit()..draft.name = 'fiona';
+      final target = DraftTarget(type, 'isaan', name: 'isaan');
+      edit.draft.featureValues.single.targets
+        ..removeWhere((t) => t.type == type)
+        ..add(target);
+      edit.draft.addPoint(_at(0));
+      Widget page([Widget? dialog]) => _dialog(
+        Stack(
+          children: [
+            SingleChildScrollView(
+              child: RolloutEditor(
+                key: ValueKey(type),
+                bloc: _Bloc(client),
+                edit: edit,
+              ),
+            ),
+            ?dialog,
+          ],
+        ),
+      );
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.add).last);
+      await tester.pumpWidget(page(Builder(builder: client.shown!)));
+      await tester.pumpAndSettle();
+      final field = find.descendant(
+        of: find.byType(StepDialog),
+        matching: find.byType(TextField),
+      );
+      expect(field, findsOneWidget, reason: '$type');
+      await tester.enterText(field, '35');
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      final step = target.steps[_at(0)]!;
+      type == ScheduledRolloutTargetType.FV_DEFAULT
+          ? expect(step.value, '35')
+          : expect(step.percentage, 350000);
+    }
   });
 
   group('the order of the list', () {

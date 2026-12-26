@@ -174,3 +174,23 @@ test('one being looked at moves on when its next point is applied', async ({ pag
   await expect(page.getByText('chago', { exact: true })).toBeVisible();
   await expect(page.getByTestId('rollout-view-status')).toContainText('Completed');
 });
+
+test("a point sets an inline strategy's percentage, on its own", async ({ page }) => {
+  const seeded = await seedFeature();
+  await openRollouts(page, seeded);
+  await page.getByTestId('rollout-new').click();
+  await typeInto(page, page.getByTestId('rollout-name'), 'Fwend share');
+  await pickFromMenu(page, page.getByTestId('rollout-add-feature'), key);
+  await page.getByTestId('rollout-add-point').click();
+  await page.getByTestId('rollout-point-ok').click();
+
+  await page.getByRole('button', { name: /isaan/ }).last().click();
+  await typeInto(page, page.getByTestId('rollout-step-percentage'), '35');
+  await page.getByTestId('rollout-step-ok').click();
+  await expect(page.getByText('35%', { exact: true })).toBeVisible();
+  await page.getByTestId(`rollout-unlock-${key}`).click();
+  await page.getByTestId('rollout-save').click();
+  await expect(page.getByTestId('rollout-status-Fwend share')).toContainText('Draft');
+  const [draft] = await rollouts(seeded);
+  expect(draft.featureValues[0].targets.map((t: any) => t.steps.map((s: any) => s.percentage.set))).toEqual([[350000]]);
+});
