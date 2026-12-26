@@ -5,12 +5,15 @@ import jakarta.ws.rs.NotAuthorizedException
 import jakarta.ws.rs.core.Response
 import spock.lang.Specification
 
+import java.time.Instant
+
 class SamlResourceSpec extends Specification {
   SamlConfigSources samlSources
   SSOCompletionListener listener
   SamlImplementationProvider samlImplProvider
   SamlResource resource
   SamlServiceProviderConfig providerConfig
+  SamlRequestStore store
   static final String failureUrl = "http://failure"
   static final String successUrl = "http://success"
 
@@ -20,7 +23,8 @@ class SamlResourceSpec extends Specification {
     samlImplProvider = Mock(SamlImplementationProvider)
     providerConfig = Mock(SamlServiceProviderConfig)
 
-    resource = new SamlResource(samlSources, listener, samlImplProvider,
+    store = new InMemorySamlRequestStore()
+    resource = new SamlResource(samlSources, listener, samlImplProvider, store,
       successUrl, failureUrl)
   }
 
@@ -71,6 +75,7 @@ class SamlResourceSpec extends Specification {
       1 * samlSources.getSourceFromRegistrationId("sample") >> Mock(SamlServiceProviderConfig)
       1 * listener.initialAppSetupComplete() >> true
       1 * payload.valid >> false
+      1 * payload.inResponseTo() >> null
       1 * samlImplProvider.decodeResponse(_, "blah") >> payload
       1 * payload.validationException >> new RuntimeException("blah")
       response302(response)
@@ -89,6 +94,9 @@ class SamlResourceSpec extends Specification {
       1 * payload.attributes >> [:]
       1 * payload.nameId >> "fred@fred.com"
       1 * payload.valid >> true
+      1 * payload.inResponseTo() >> null
+      1 * payload.replayId() >> UUID.randomUUID().toString()
+      1 * payload.notOnOrAfter() >> null
       1 * samlImplProvider.decodeResponse(_, "blah") >> payload
       response302(response, resource.samlMisconfiguredUrl)
       0 * _
@@ -112,6 +120,9 @@ class SamlResourceSpec extends Specification {
       1 * payload.attributes >> ["urn:oid:2.16.840.1.113730.3.1.241":["fred"]]
       1 * payload.nameId >> "fred@fred.com"
       1 * payload.valid >> true
+      1 * payload.inResponseTo() >> null
+      1 * payload.replayId() >> UUID.randomUUID().toString()
+      1 * payload.notOnOrAfter() >> null
       1 * samlImplProvider.decodeResponse(_, "blah") >> payload
       1 * listener.successfulCompletion("fred@fred.com",
         "fred", false, failureUrl, successUrl, 'sample') >> Response.ok().build()
@@ -131,6 +142,9 @@ class SamlResourceSpec extends Specification {
       1 * listener.initialAppSetupComplete() >> true
       1 * payload.nameId >> "fred@fred.com"
       1 * payload.valid >> true
+      1 * payload.inResponseTo() >> null
+      1 * payload.replayId() >> UUID.randomUUID().toString()
+      1 * payload.notOnOrAfter() >> null
       1 * samlImplProvider.decodeResponse(_, "blah") >> payload
       response302(response)
       0 * _
@@ -149,6 +163,9 @@ class SamlResourceSpec extends Specification {
       1 * payload.attributes >> ["urn:oid:2.5.4.42":["fred"], "urn:oid:2.5.4.4": ["xml"]]
       1 * payload.nameId >> "fred@fred.com"
       1 * payload.valid >> true
+      1 * payload.inResponseTo() >> null
+      1 * payload.replayId() >> UUID.randomUUID().toString()
+      1 * payload.notOnOrAfter() >> null
       1 * samlImplProvider.decodeResponse(_, "blah") >> payload
       1 * listener.successfulCompletion("fred@fred.com", "fred xml", false, failureUrl,
         successUrl, 'sample') >> Response.ok().build()
@@ -169,6 +186,9 @@ class SamlResourceSpec extends Specification {
       1 * payload.attributes >> ["urn:oid:2.5.4.42":["fred"]]
       1 * payload.nameId >> "fred@fred.com"
       1 * payload.valid >> true
+      1 * payload.inResponseTo() >> null
+      1 * payload.replayId() >> UUID.randomUUID().toString()
+      1 * payload.notOnOrAfter() >> null
       1 * samlImplProvider.decodeResponse(_, "blah") >> payload
       response302(response, resource.samlMisconfiguredUrl)
       0 * _
@@ -201,8 +221,126 @@ class SamlResourceSpec extends Specification {
       def response = resource.authRedirect("blah")
     then:
       1 * samlSources.getSourceFromRegistrationId("blah") >> config
-      1 * samlImplProvider.createRequest(config) >> "http://trouper"
+      1 * samlImplProvider.createRequest(config) >> new SamlAuthnRequest("http://trouper", "ONELOGIN_kwong")
       response302(response, "http://trouper")
       0 * _
+  }
+
+  /** a response that signs in Ling, through the "sample" IdP */
+  FeatureHubSamlResponse lingResponse(String inResponseTo, String assertionId, Instant expires = null,
+                                      boolean validForRequest = true) {
+    def payload = Stub(FeatureHubSamlResponse)
+    payload.inResponseTo() >> inResponseTo
+    payload.replayId() >> assertionId
+    payload.notOnOrAfter() >> expires
+    payload.isValid() >> true
+    payload.isValid(_ as String) >> { String id -> validForRequest && id == inResponseTo }
+    payload.validationException >> new RuntimeException("InResponseTo doesn't match")
+    payload.nameId >> "ling@kwong.example"
+    payload.attributes >> ["urn:oid:2.16.840.1.113730.3.1.241": ["Lingling Kwong"]]
+    return payload
+  }
+
+  void signsInThroughSample(FeatureHubSamlResponse payload) {
+    samlSources.getSourceFromRegistrationId("sample") >> providerConfig
+    providerConfig.mustMatchEmailDomains >> []
+    providerConfig.userMustExist >> false
+    listener.initialAppSetupComplete() >> true
+    samlImplProvider.decodeResponse(_, _) >> payload
+  }
+
+  def "an unsolicited response (from the IdP's app tile) still signs in"() {
+    given:
+      signsInThroughSample(lingResponse(null, "assertion-orm"))
+    when:
+      def response = resource.receiveSamlPayload("payload", "sample")
+    then:
+      1 * listener.successfulCompletion("ling@kwong.example", "Lingling Kwong", false, failureUrl, successUrl, "sample") >> Response.ok().build()
+      response.status == 200
+  }
+
+  def "a response answering a request this server sent signs in once, and not again"() {
+    given:
+      store.recordSent(new SamlAuthnRequest("https://idp.example", "ONELOGIN_ling"), "sample", Instant.now())
+      signsInThroughSample(lingResponse("ONELOGIN_ling", "assertion-1"))
+    when:
+      def first = resource.receiveSamlPayload("payload", "sample")
+    then:
+      1 * listener.successfulCompletion(*_) >> Response.ok().build()
+      first.status == 200
+    when: "a second response answers the same request, with a different assertion"
+      samlImplProvider.decodeResponse(_, _) >> lingResponse("ONELOGIN_ling", "assertion-2")
+      def second = resource.receiveSamlPayload("payload", "sample")
+    then:
+      0 * listener.successfulCompletion(*_)
+      response302(second)
+  }
+
+  def "a response answering a request this server didn't send is refused"() {
+    given:
+      signsInThroughSample(lingResponse("ONELOGIN_someone_else", "assertion-3"))
+    when:
+      def response = resource.receiveSamlPayload("payload", "sample")
+    then:
+      0 * listener.successfulCompletion(*_)
+      response302(response)
+  }
+
+  def "a response answering a request sent for another IdP, or one that has expired, is refused"() {
+    given:
+      store.recordRequest("ONELOGIN_tofu", "other-idp", Instant.now().plusSeconds(600))
+      store.recordRequest("ONELOGIN_uni", "sample", Instant.now().minusSeconds(1))
+    when:
+      signsInThroughSample(lingResponse(requestId, "assertion-$requestId"))
+      def response = resource.receiveSamlPayload("payload", "sample")
+    then:
+      0 * listener.successfulCompletion(*_)
+      response302(response)
+    where:
+      requestId << ["ONELOGIN_tofu", "ONELOGIN_uni"]
+  }
+
+  def "a replayed assertion is refused, even with no request involved"() {
+    given:
+      signsInThroughSample(lingResponse(null, "assertion-chago"))
+    when:
+      resource.receiveSamlPayload("payload", "sample")
+      def replay = resource.receiveSamlPayload("payload", "sample")
+    then:
+      1 * listener.successfulCompletion(*_) >> Response.ok().build()
+      response302(replay)
+  }
+
+  def "a response with nothing to identify its assertion by is refused"() {
+    given:
+      signsInThroughSample(lingResponse(null, null))
+    when:
+      def response = resource.receiveSamlPayload("payload", "sample")
+    then:
+      0 * listener.successfulCompletion(*_)
+      response302(response)
+  }
+
+  def "a response that isn't valid for the request it names is refused"() {
+    given: "the library says it doesn't answer that request"
+      store.recordSent(new SamlAuthnRequest("https://idp.example", "ONELOGIN_fiona"), "sample", Instant.now())
+      signsInThroughSample(lingResponse("ONELOGIN_fiona", "assertion-fiona", null, false))
+    when:
+      def response = resource.receiveSamlPayload("payload", "sample")
+    then:
+      0 * listener.successfulCompletion(*_)
+      response302(response)
+  }
+
+  def "the request a redirect sends is then accepted as answered"() {
+    given:
+      def config = Mock(SamlServiceProviderConfig)
+      samlSources.getSourceFromRegistrationId("sample") >> config
+      samlImplProvider.createRequest(config) >> new SamlAuthnRequest("https://idp.example/sso", "ONELOGIN_juad")
+    when:
+      resource.authRedirect("sample")
+    then:
+      store.answerRequest("ONELOGIN_juad", "sample", Instant.now())
+      !store.answerRequest("ONELOGIN_juad", "sample", Instant.now())
   }
 }
