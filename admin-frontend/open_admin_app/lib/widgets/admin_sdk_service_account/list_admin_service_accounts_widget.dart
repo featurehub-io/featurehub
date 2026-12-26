@@ -1,5 +1,3 @@
-import 'package:advanced_datatable/advanced_datatable_source.dart';
-import 'package:advanced_datatable/datatable.dart';
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
@@ -13,6 +11,7 @@ import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
+import 'package:open_admin_app/widgets/common/fh_remote_table.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/user/list/list_users_bloc.dart';
 
@@ -26,10 +25,6 @@ class AdminServiceAccountsListWidget extends StatefulWidget {
 
 class AdminServiceAccountsListWidgetState
     extends State<AdminServiceAccountsListWidget> {
-  var sortIndex = 0;
-  var sortAsc = true;
-  var rowsPerPage = AdvancedPaginatedDataTable.defaultRowsPerPage;
-
   late AdminServiceAccountDataTableSource source;
   late ListUsersBloc bloc;
 
@@ -38,6 +33,12 @@ class AdminServiceAccountsListWidgetState
     super.initState();
     bloc = BlocProvider.of<ListUsersBloc>(context);
     source = AdminServiceAccountDataTableSource(bloc, context);
+  }
+
+  @override
+  void dispose() {
+    source.dispose();
+    super.dispose();
   }
 
   @override
@@ -63,26 +64,13 @@ class AdminServiceAccountsListWidgetState
             )),
         const SizedBox(height: 16.0),
         SelectionArea(
-          child: AdvancedPaginatedDataTable(
-            rowsPerPage: rowsPerPage,
-            showCheckboxColumn: false,
-            showFirstLastButtons: true,
-            addEmptyRows: false,
+          child: FHRemoteTable(
             availableRowsPerPage: const [10, 20, 50, 100],
-            sortAscending: sortAsc,
-            sortColumnIndex: sortIndex,
-            showHorizontalScrollbarAlways: true,
-            onRowsPerPageChanged: (newRowsPerPage) {
-              if (newRowsPerPage != null) {
-                setState(() {
-                  rowsPerPage = newRowsPerPage;
-                });
-              }
-            },
+            alwaysShowScrollbar: true,
             columns: [
               DataColumn(
                   label: Text(AppLocalizations.of(context)!.colName),
-                  onSort: setSort),
+                  onSort: source.sort),
               DataColumn(
                 label: Text(AppLocalizations.of(context)!.colGroups),
               ),
@@ -99,55 +87,41 @@ class AdminServiceAccountsListWidgetState
       ],
     );
   }
-
-  void setSort(int i, bool asc) => setState(() {
-        sortIndex = i;
-        sortAsc = asc;
-      });
 }
 
 class AdminServiceAccountDataTableSource
-    extends AdvancedDataTableSource<SearchPerson> {
+    extends RemoteTableSource<SearchPerson> {
   String lastSearchTerm = '';
   final ListUsersBloc bloc;
   final BuildContext context;
 
   AdminServiceAccountDataTableSource(this.bloc, this.context);
 
-  @override
-  bool get isRowCountApproximate => false;
-
-  @override
-  int get selectedRowCount => 0;
-
   void filterServerSide(String filterQuery) {
     lastSearchTerm = filterQuery.toLowerCase().trim();
-    setNextView();
+    reload();
   }
 
   @override
-  Future<RemoteDataSourceDetails<SearchPerson>> getNextPage(
-      NextPageRequest pageRequest) async {
+  Future<RemoteTablePage<SearchPerson>> fetchPage() async {
     final data = await bloc.findPeople(
-      pageRequest.pageSize,
-      pageRequest.offset,
+      rowsPerPage,
+      firstRowIndex,
       lastSearchTerm.isNotEmpty ? lastSearchTerm : null,
-      (pageRequest.sortAscending ?? true) == true
+      sortAscending
           ? SortOrder.ASC
           : SortOrder.DESC,
       PersonType.serviceAccount,
     );
     final userList = bloc.transformAdminApiKeys(data);
-    return RemoteDataSourceDetails(
+    return RemoteTablePage(
       data.max,
       userList.toList(),
-      filteredRows: null, //the total amount of filtered rows, null by default
     );
   }
 
   @override
-  DataRow getRow(int index) {
-    final serviceAccount = lastDetails!.rows[index];
+  DataRow buildRow(int index, SearchPerson serviceAccount) {
     return DataRow.byIndex(
         index: index,
         cells: [
@@ -200,7 +174,7 @@ class AdminServiceAccountDataTableSource
                   deleteSelected: () async {
                     try {
                       await bloc.deletePerson(serviceAccount.id, true);
-                      setNextView(); // triggers reload from server with latest settings and rebuilds state
+                      reload();
                       bloc.mrClient.addSnackbar(
                           Text(l10n.adminSADeleted(serviceAccount.name)));
                       return true;

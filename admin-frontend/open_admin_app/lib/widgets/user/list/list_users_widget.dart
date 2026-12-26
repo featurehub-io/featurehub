@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:advanced_datatable/advanced_datatable_source.dart';
-import 'package:advanced_datatable/datatable.dart';
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
@@ -16,6 +14,7 @@ import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
+import 'package:open_admin_app/widgets/common/fh_remote_table.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/user/list/list_users_bloc.dart';
 
@@ -27,10 +26,6 @@ class PersonListWidget extends StatefulWidget {
 }
 
 class PersonListWidgetState extends State<PersonListWidget> {
-  var sortIndex = 0;
-  var sortAsc = true;
-  var rowsPerPage = AdvancedPaginatedDataTable.defaultRowsPerPage;
-
   late PersonDataTableSource source;
   late ListUsersBloc bloc;
 
@@ -39,6 +34,12 @@ class PersonListWidgetState extends State<PersonListWidget> {
     super.initState();
     bloc = BlocProvider.of<ListUsersBloc>(context);
     source = PersonDataTableSource(bloc, context);
+  }
+
+  @override
+  void dispose() {
+    source.dispose();
+    super.dispose();
   }
 
   @override
@@ -63,29 +64,16 @@ class PersonListWidgetState extends State<PersonListWidget> {
         ),
         const SizedBox(height: 16.0),
         SelectionArea(
-          child: AdvancedPaginatedDataTable(
-            rowsPerPage: rowsPerPage,
-            showCheckboxColumn: false,
-            showFirstLastButtons: true,
-            addEmptyRows: false,
-            showHorizontalScrollbarAlways: true,
+          child: FHRemoteTable(
+            alwaysShowScrollbar: true,
             availableRowsPerPage: const [10, 20, 50, 100],
-            sortAscending: sortAsc,
-            sortColumnIndex: sortIndex,
-            onRowsPerPageChanged: (newRowsPerPage) {
-              if (newRowsPerPage != null) {
-                setState(() {
-                  rowsPerPage = newRowsPerPage;
-                });
-              }
-            },
             columns: [
               DataColumn(
                   label: Text(AppLocalizations.of(context)!.columnName),
-                  onSort: setSort),
+                  onSort: source.sort),
               DataColumn(
                   label: Text(AppLocalizations.of(context)!.columnStatus),
-                  onSort: setSort),
+                  onSort: source.sort),
               DataColumn(
                   label: Text(AppLocalizations.of(context)!.columnEmail)),
               DataColumn(label: Text(AppLocalizations.of(context)!.groups)),
@@ -104,58 +92,44 @@ class PersonListWidgetState extends State<PersonListWidget> {
       ],
     );
   }
-
-  void setSort(int i, bool asc) => setState(() {
-        sortIndex = i;
-        sortAsc = asc;
-      });
 }
 
 // The "source" of the table
-class PersonDataTableSource extends AdvancedDataTableSource<SearchPersonEntry> {
+class PersonDataTableSource extends RemoteTableSource<SearchPersonEntry> {
   String lastSearchTerm = '';
   final ListUsersBloc bloc;
   final BuildContext context;
 
   PersonDataTableSource(this.bloc, this.context);
 
-  @override
-  bool get isRowCountApproximate => false;
-
-  @override
-  int get selectedRowCount => 0;
-
   void filterServerSide(String filterQuery) {
     lastSearchTerm = filterQuery.toLowerCase().trim();
-    setNextView();
+    reload();
   }
 
   @override
-  Future<RemoteDataSourceDetails<SearchPersonEntry>> getNextPage(
-      NextPageRequest pageRequest) async {
+  Future<RemoteTablePage<SearchPersonEntry>> fetchPage() async {
     final data = await bloc.findPeople(
-        pageRequest.pageSize,
-        pageRequest.offset,
+        rowsPerPage,
+        firstRowIndex,
         lastSearchTerm.isNotEmpty ? lastSearchTerm : null,
-        (pageRequest.sortAscending ?? true) == true
+        sortAscending
             ? SortOrder.ASC
             : SortOrder.DESC,
         PersonType.person,
         includeDeactivated: true,
-        sortBy: pageRequest.columnSortIndex == 1
+        sortBy: sortColumnIndex == 1
             ? SearchPersonSortBy.activationStatus
             : SearchPersonSortBy.name);
     final userList = bloc.transformPeople(data);
-    return RemoteDataSourceDetails(
+    return RemoteTablePage(
       data.max,
       userList.toList(),
-      filteredRows: null, //the total amount of filtered rows, null by default
     );
   }
 
   @override
-  DataRow getRow(int index) {
-    final personEntry = lastDetails!.rows[index];
+  DataRow buildRow(int index, SearchPersonEntry personEntry) {
     final allowedLocalIdentity = bloc.mrClient.identityProviders.hasLocal;
     return DataRow.byIndex(
         index: index,
@@ -203,7 +177,7 @@ class PersonDataTableSource extends AdvancedDataTableSource<SearchPersonEntry> {
                           onPressed: () async {
                             try {
                               await bloc.activatePerson(personEntry.person);
-                              setNextView(); // triggers reload from server with latest settings and rebuilds state
+                              reload();
                               bloc.mrClient.addSnackbar(Text(
                                   l10n.userActivated(personEntry.person.name)));
                               bloc.mrClient.removeOverlay();
@@ -259,7 +233,7 @@ class PersonDataTableSource extends AdvancedDataTableSource<SearchPersonEntry> {
                             try {
                               await bloc.deletePerson(
                                   personEntry.person.id, true);
-                              setNextView(); // triggers reload from server with latest settings and rebuilds state
+                              reload();
                               if (context.mounted) {
                                 bloc.mrClient.addSnackbar(Text(
                                     AppLocalizations.of(context)!
