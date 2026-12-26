@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
 /// A slider that stops at each of [count] places, and says where it is in words.
@@ -125,9 +126,7 @@ class RolloutTrack extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colours = theme.colorScheme;
-    final amber = theme.brightness == Brightness.dark
-        ? const Color(0xFFFFB74D)
-        : const Color(0xFFB45309);
+    final amber = FHColors.of(context).warning;
     final nowStop = now.round();
     return LayoutBuilder(
       builder: (context, constraints) {

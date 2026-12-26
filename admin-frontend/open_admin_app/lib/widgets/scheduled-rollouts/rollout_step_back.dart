@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 import 'package:open_admin_app/widgets/access_tokens/labelled_checkbox.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
@@ -471,7 +472,12 @@ class _RolloutStepBackScreenState extends State<RolloutStepBackScreen> {
       key: ValueKey((f.featureValueId, _part(item))),
       decoration: BoxDecoration(
         color: conflict
-            ? const Color(0xFFB45309).withValues(alpha: 0.10)
+            ? (theme.extension<FHColors>() ??
+                      (theme.brightness == Brightness.dark
+                          ? FHColors.dark
+                          : FHColors.light))
+                  .warning
+                  .withValues(alpha: 0.10)
             : null,
       ),
       children: [
