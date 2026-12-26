@@ -127,7 +127,11 @@ class ScheduledRolloutNotices @Inject constructor(
       val name = event.substringBefore(":")
       listOfNotNull(rollout.owner, rollout.enabledBy).distinctBy { it.id }
         .flatMap { person ->
-          if (person.personType == PersonType.SERVICEACCOUNT) admins(rollout) else listOf(Recipient(NotificationAudience.PERSON, person))
+          when {
+            person.personType == PersonType.SERVICEACCOUNT -> admins(rollout)
+            permissions.canView(rollout.environment, person.id) -> listOf(Recipient(NotificationAudience.PERSON, person))
+            else -> listOf()
+          }
         }.distinctBy { it.target }
         .map { recipient ->
           Notice("$PREFIX:${rollout.id}:$event:${recipient.target}", "$PREFIX.$name", NotificationSeverity.INFO, recipient, params(rollout))
@@ -135,13 +139,14 @@ class ScheduledRolloutNotices @Inject constructor(
     }
 
   /**
-   * The people who can edit it. A service account doesn't read notifications, and is looked after by the portfolio's
-   * admins, who are told of every problem anyway.
+   * The people who can edit it, or have it enabled, and still have access to the environment. A service account doesn't
+   * read notifications, and is looked after by the portfolio's admins, who are told of every problem anyway.
    */
   private fun problemRecipients(rollout: DbScheduledRollout): List<Recipient> {
     val editors = QDbScheduledRolloutEditor().rollout.id.eq(rollout.id).person.fetch().findList().map { it.person }
     return (listOfNotNull(rollout.owner, rollout.enabledBy) + editors).distinctBy { it.id }
       .filter { it.personType != PersonType.SERVICEACCOUNT && it.whenArchived == null }
+      .filter { permissions.canView(rollout.environment, it.id) }
       .map { Recipient(NotificationAudience.PERSON, it) } + admins(rollout)
   }
 
