@@ -130,4 +130,16 @@ class ArchiveStrategySpec extends Specification {
       now(gone).whenArchived == before
       now(gone).name == "keep silent" + EARLIER
   }
+
+  def "archiving an organisation that was archived before keeps when that was, and archives what is still live in it"() {
+    given: "organisations aren't renamed when archived, so only the date marks it"
+      org.whenArchived = before
+      org.save()
+    when:
+      archiveStrategy.archiveOrganization(now(org))
+    then:
+      now(org).whenArchived == before
+      now(org).name == "omu&co"
+      now(portfolio).whenArchived?.isAfter(before)
+  }
 }
