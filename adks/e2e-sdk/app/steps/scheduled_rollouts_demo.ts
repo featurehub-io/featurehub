@@ -46,8 +46,15 @@ Given('I create a portfolio to look at called {string}', async function (name: s
   world.reset();
   // it is kept, so each run needs a name of its own. The Admin UI's menu shows about 20 characters of it
   const now = new Date();
-  const unique = `${name} ${now.toLocaleTimeString('en-GB')}, ${now.toLocaleDateString('en-GB')}`;
-  const created = await world.portfolioApi.createPortfolio(new CreatePortfolio({name: unique, description: name}));
+  const time = `${now.toLocaleTimeString('en-GB')}, ${now.toLocaleDateString('en-GB')}`;
+  // PORTFOLIO_NAME is used as it is, with which of the two this is, unless an earlier run has taken that name
+  const chosen = process.env.PORTFOLIO_NAME ? `${process.env.PORTFOLIO_NAME} ${name}` : undefined;
+  const create = (called: string) => world.portfolioApi.createPortfolio(
+    new CreatePortfolio({name: called, description: name}), undefined, undefined, {validateStatus: () => true});
+  let created = await create(chosen ?? `${name} ${time}`);
+  if (chosen && created.status === 409) {
+    created = await create(`${chosen} ${time}`);
+  }
   expect(created.status).to.eq(200);
   world.portfolio = created.data;
 });
