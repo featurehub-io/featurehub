@@ -1,10 +1,12 @@
 package io.featurehub.db.services
 
 import groovy.transform.CompileStatic
+import io.ebean.DB
 import io.featurehub.db.model.query.QDbSamlAssertion
 import io.featurehub.db.model.query.QDbSamlRequest
 import spock.lang.Specification
 
+import java.time.Duration
 import java.time.Instant
 
 class SamlReplaySqlApiSpec extends Specification {
@@ -53,11 +55,35 @@ class SamlReplaySqlApiSpec extends Specification {
       def oldRequest = id('old-request')
       def oldAssertion = id('old-assertion')
       api.recordRequest(oldRequest, 'sample', now.minusSeconds(60))
-      api.recordAssertion(oldAssertion, now.minusSeconds(60), now.minusSeconds(120))
+      api.recordAssertion(oldAssertion, now.minus(Duration.ofMinutes(6)), now.minus(Duration.ofMinutes(7)))
     when:
       api.recordAssertion(id('new'), now.plusSeconds(60), now)
     then:
       !requestExists(oldRequest)
       !assertionExists(oldAssertion)
+  }
+
+  def "an assertion just expired by this server's clock is kept a while, for a server whose clock is behind"() {
+    given:
+      def justExpired = id('just-expired')
+      api.recordAssertion(justExpired, now.minusSeconds(60), now.minusSeconds(120))
+    when:
+      api.recordAssertion(id('next'), now.plusSeconds(60), now)
+    then:
+      assertionExists(justExpired)
+      !api.recordAssertion(justExpired, now.plusSeconds(60), now)
+  }
+
+  def "removing expired rows failing doesn't stop an assertion being recorded"() {
+    given:
+      def chago = id('chago')
+    when: "the requests can't be cleaned up"
+      DB.sqlUpdate('ALTER TABLE fh_saml_request RENAME TO fh_saml_request_away').execute()
+      def recorded = api.recordAssertion(chago, now.plusSeconds(60), now)
+    then:
+      recorded
+      assertionExists(chago)
+    cleanup:
+      DB.sqlUpdate('ALTER TABLE fh_saml_request_away RENAME TO fh_saml_request').execute()
   }
 }
