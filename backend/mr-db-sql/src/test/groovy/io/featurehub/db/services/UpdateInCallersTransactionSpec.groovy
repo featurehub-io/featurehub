@@ -466,7 +466,7 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
         LoggedSql.start()
         try {
           updateApi.updateFeatureValueInCallersTransaction(fv, perms, existing,
-            groups.collect { new FeatureGroupValueUpdate(it.id, "char-siu") })
+            groups.collect { new FeatureGroupValueUpdate(it.id, "char-siu") }, null, false)
           tx.flush()
         } finally {
           sql = LoggedSql.stop()
@@ -494,7 +494,7 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
             new FeatureGroupUpdate().id(group.id).version(groupVersion(group.id)).description("isaan"))
         }.join()
         updateApi.updateFeatureValueInCallersTransaction(convertUtils.toFeatureValue(existing, Opts.empty()), perms, existing,
-          [new FeatureGroupValueUpdate(group.id, "char-siu")])
+          [new FeatureGroupValueUpdate(group.id, "char-siu")], null, false)
         tx.commit()
       }
     then:
