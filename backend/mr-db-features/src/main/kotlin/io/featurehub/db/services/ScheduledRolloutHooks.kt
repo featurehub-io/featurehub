@@ -80,7 +80,7 @@ object ScheduledRolloutHooks {
 
   fun isThere(type: ScheduledRolloutTargetType, ref: String?, fv: DbFeatureValue): Boolean = when (type) {
     ScheduledRolloutTargetType.FV_DEFAULT -> true
-    ScheduledRolloutTargetType.FV_INLINE -> fv.rolloutStrategies.any { it.id == ref }
+    ScheduledRolloutTargetType.FV_INLINE -> ref != null && fv.rolloutStrategies.any { it.id == ref }
     ScheduledRolloutTargetType.FV_APP_LINK -> fv.sharedRolloutStrategies.any { it.rolloutStrategy.id.toString() == ref }
     ScheduledRolloutTargetType.FV_PORTFOLIO_LINK ->
       fv.sharedPortfolioRolloutStrategies.any { it.rolloutStrategy.id.toString() == ref }
