@@ -99,7 +99,7 @@ class OauthResourceSpec extends Specification {
       def headers = Mock(HttpHeaders)
       headers.getCookies() >> [(first.name): new Cookie.Builder(first.name).value(first.value).build(),
                                (second.name): new Cookie.Builder(second.name).value(second.value).build()]
-      resource.token("code-from-idp", states[0], null, headers)
+      resource.token("code-from-idp", states[0], null, null, headers)
     then:
       1 * completion.initialAppSetupComplete() >> true
       1 * discovery.getProviderFromState(states[0]) >> null // stop here: the state was accepted
@@ -117,13 +117,13 @@ class OauthResourceSpec extends Specification {
       states[0] != states[1]
   }
 
-  def "starting a login for an unknown provider goes to the failure page without a cookie"() {
+  def "starting a login for an unknown provider goes to the failure page, as a configuration problem, without a cookie"() {
     when:
       def response = resource.login("oauth2-chago", null, null)
     then:
       1 * discovery.authorizationUrl("oauth2-chago", _, false) >> null
       response.status == 302
-      response.location.toString() == "https://kwong-pastry.example.com/oauth2-failure"
+      response.location.toString() == "https://kwong-pastry.example.com/oauth2-failure?reason=configuration"
       stateCookie(response) == null
   }
 
@@ -133,7 +133,7 @@ class OauthResourceSpec extends Specification {
       def success = Response.status(302).location(URI.create("https://kwong-pastry.example.com/"))
         .cookie(new NewCookie.Builder("bearer-token").value("tofu").build()).build()
     when:
-      def response = resource.token("code-from-idp", "oauth2-orm;nonce-sethratanapong", null,
+      def response = resource.token("code-from-idp", "oauth2-orm;nonce-sethratanapong", null, null,
         browserWith("nonce-sethratanapong", "nonce-sethratanapong"))
     then:
       1 * completion.initialAppSetupComplete() >> true
@@ -153,9 +153,9 @@ class OauthResourceSpec extends Specification {
       stateCookie(response).value == ""
   }
 
-  def "a callback is refused without exchanging the code when the state is not the one this browser started"() {
+  def "a callback is refused as expired without exchanging the code when the state is not the one this browser started"() {
     when:
-      def response = resource.token("attackers-code", state, null, browserWith(cookieFor, cookie))
+      def response = resource.token("attackers-code", state, null, null, browserWith(cookieFor, cookie))
     then:
       1 * completion.initialAppSetupComplete() >> true
       0 * discovery.getProviderFromState(_)
@@ -163,7 +163,7 @@ class OauthResourceSpec extends Specification {
       0 * completion.successfulCompletion(_, _, _, _, _, _)
     and:
       response.status == 302
-      response.location.toString() == "https://kwong-pastry.example.com/oauth2-failure"
+      response.location.toString() == "https://kwong-pastry.example.com/oauth2-failure?reason=expired"
       stateCookie(response) == null || stateCookie(response).maxAge == 0
     where:
       state                       | cookieFor     | cookie
@@ -185,12 +185,12 @@ class OauthResourceSpec extends Specification {
       resource.stateCookieName("nonce-ling-kwong-pastry") == "__Host-fh-oauth-state-nonce-ling-kwong"
   }
 
-  def "a provider error goes to the failure page and clears the cookie"() {
+  def "a provider error goes to the failure page, saying the provider refused and with its error code, and clears the cookie"() {
     when:
-      def response = resource.token(null, "oauth2-orm;nonce-ling", "access_denied", browserWith("nonce-ling", "nonce-ling"))
+      def response = resource.token(null, "oauth2-orm;nonce-ling", "access_denied", "Ling cancelled", browserWith("nonce-ling", "nonce-ling"))
     then:
       0 * client.requestAccess(_, _)
-      response.location.toString() == "https://kwong-pastry.example.com/oauth2-failure"
+      response.location.toString() == "https://kwong-pastry.example.com/oauth2-failure?reason=provider-refused&detail=access_denied"
       stateCookie(response).maxAge == 0
   }
 
@@ -249,7 +249,7 @@ class OauthResourceSpec extends Specification {
     when:
       def response = resource.login("oauth2-orm", "pending-juad", browserWith(null, null))
     then:
-      response.location.toString() == "https://kwong-pastry.example.com/oauth2-failure"
+      response.location.toString() == "https://kwong-pastry.example.com/oauth2-failure?reason=expired"
       stateCookie(response) == null
   }
 
@@ -260,7 +260,7 @@ class OauthResourceSpec extends Specification {
       def carryOn = Response.status(302).location(URI.create("https://kwong-pastry.example.com/mcp/oauth/consent")).build()
       def headers = browserWith("nonce-chago", "nonce-chago")
     when:
-      def response = resource.token("code-from-idp", "oauth2-orm;nonce-chago", null, headers)
+      def response = resource.token("code-from-idp", "oauth2-orm;nonce-chago", null, null, headers)
     then:
       1 * completion.initialAppSetupComplete() >> true
       1 * discovery.getProviderFromState("oauth2-orm;nonce-chago") >> provider
@@ -280,7 +280,7 @@ class OauthResourceSpec extends Specification {
       def authed = new AuthClientResult()
       def success = Response.status(302).location(URI.create("https://kwong-pastry.example.com/")).build()
     when:
-      def response = resource.token("code-from-idp", "oauth2-orm;nonce-fiona", null, browserWith("nonce-fiona", "nonce-fiona"))
+      def response = resource.token("code-from-idp", "oauth2-orm;nonce-fiona", null, null, browserWith("nonce-fiona", "nonce-fiona"))
     then:
       1 * completion.initialAppSetupComplete() >> true
       1 * discovery.getProviderFromState(_) >> provider
@@ -291,6 +291,123 @@ class OauthResourceSpec extends Specification {
       1 * completion.successfulCompletion("fiona@example.com", "Fiona", false, _, _, "oauth2-orm") >> success
     and:
       response.location.toString() == "https://kwong-pastry.example.com/"
+  }
+
+  def "a provider error that means FeatureHub's settings are wrong says so"() {
+    when:
+      def response = resource.token(null, "oauth2-orm;nonce-ling", error, null, browserWith("nonce-ling", "nonce-ling"))
+    then:
+      response.location.toString() == "https://kwong-pastry.example.com/oauth2-failure?reason=" + reason +
+        "&detail=" + error
+    where:
+      error                     | reason
+      "unauthorized_client"     | "configuration"
+      "invalid_scope"           | "configuration"
+      "invalid_request"         | "configuration"
+      "temporarily_unavailable" | "unreachable"
+      "login_required"          | "provider-refused"
+  }
+
+  def "a provider error code that isn't one is not passed on to the failure page"() {
+    when:
+      def response = resource.token(null, "oauth2-orm;nonce-ling", "<b>kwong pastry</b>", null,
+        browserWith("nonce-ling", "nonce-ling"))
+    then:
+      response.location.toString() == "https://kwong-pastry.example.com/oauth2-failure?reason=provider-refused"
+  }
+
+  def "a callback before FeatureHub is set up says it isn't set up"() {
+    when:
+      def response = resource.token("code-from-idp", "oauth2-orm;nonce-ling", null, null,
+        browserWith("nonce-ling", "nonce-ling"))
+    then:
+      1 * completion.initialAppSetupComplete() >> false
+      0 * client.requestAccess(_, _)
+      response.location.toString() == "https://kwong-pastry.example.com/oauth2-failure?reason=not-set-up"
+  }
+
+  def "a callback for a provider that isn't configured is a configuration problem"() {
+    when:
+      def response = resource.token("code-from-idp", "oauth2-isaan;nonce-ling", null, null,
+        browserWith("nonce-ling", "nonce-ling"))
+    then:
+      1 * completion.initialAppSetupComplete() >> true
+      1 * discovery.getProviderFromState("oauth2-isaan;nonce-ling") >> null
+      0 * client.requestAccess(_, _)
+      response.location.toString() == "https://kwong-pastry.example.com/oauth2-failure?reason=configuration"
+  }
+
+  def "when the token endpoint refuses the code, the failure page is told why and no one is signed in"() {
+    when:
+      def response = resource.token("code-from-idp", "oauth2-orm;nonce-ling", null, null,
+        browserWith("nonce-ling", "nonce-ling"))
+    then:
+      1 * completion.initialAppSetupComplete() >> true
+      1 * discovery.getProviderFromState(_) >> provider
+      1 * client.requestAccess("code-from-idp", provider) >> {
+        throw new OAuth2LoginException(reason, detail, "refused", null)
+      }
+      0 * provider.discoverProviderUser(_)
+      0 * completion.successfulCompletion(_, _, _, _, _, _)
+      response.location.toString() == "https://kwong-pastry.example.com/oauth2-failure?" + query
+      stateCookie(response).maxAge == 0
+    where:
+      reason                                | detail           | query
+      SsoFailureReason.CONFIGURATION     | "invalid_client" | "reason=configuration&detail=invalid_client"
+      SsoFailureReason.CODE_REFUSED      | "invalid_grant"  | "reason=code-refused&detail=invalid_grant"
+      SsoFailureReason.UNREACHABLE       | null             | "reason=unreachable"
+  }
+
+  def "something unexpected going wrong while signing in goes to the failure page rather than an error"() {
+    when:
+      def response = resource.token("code-from-idp", "oauth2-orm;nonce-ling", null, null,
+        browserWith("nonce-ling", "nonce-ling"))
+    then:
+      1 * completion.initialAppSetupComplete() >> true
+      1 * discovery.getProviderFromState(_) >> provider
+      _ * provider.providerName() >> "oauth2-orm"
+      1 * client.requestAccess(_, _) >> new AuthClientResult()
+      1 * provider.discoverProviderUser(_) >> { throw new NullPointerException("tofu") }
+      0 * completion.successfulCompletion(_, _, _, _, _, _)
+      response.location.toString() == "https://kwong-pastry.example.com/oauth2-failure?reason=error"
+  }
+
+  def "a provider that doesn't say who signed in is reported as not giving their details"() {
+    when:
+      def response = resource.token("code-from-idp", "oauth2-orm;nonce-ling", null, null,
+        browserWith("nonce-ling", "nonce-ling"))
+    then:
+      1 * completion.initialAppSetupComplete() >> true
+      1 * discovery.getProviderFromState(_) >> provider
+      _ * provider.providerName() >> "oauth2-orm"
+      1 * client.requestAccess(_, _) >> new AuthClientResult()
+      1 * provider.discoverProviderUser(_) >> user
+      0 * completion.successfulCompletion(_, _, _, _, _, _)
+      response.location.toString() == "https://kwong-pastry.example.com/oauth2-failure?reason=no-identity"
+    where:
+      user << [null, new ProviderUser(null, "Ling Ling Kwong"), new ProviderUser(" ", "Ling Ling Kwong")]
+  }
+
+  def "a sign-in whose provider's endpoints aren't known yet goes to the failure page, saying it can't be reached"() {
+    when:
+      def response = resource.login("oauth2-generic", null, null)
+    then:
+      1 * discovery.authorizationUrl("oauth2-generic", _, false) >> {
+        throw new OAuth2LoginException(SsoFailureReason.UNREACHABLE, null, "not fetched", null)
+      }
+      response.location.toString() == "https://kwong-pastry.example.com/oauth2-failure?reason=unreachable"
+      stateCookie(response) == null
+  }
+
+  def "the reason is added to the failure page whether it is a path, has a query, or is in the fragment"() {
+    expect:
+      SsoFailure.url(base, SsoFailureReason.EXPIRED, detail) == expected
+    where:
+      base                                          | detail       | expected
+      "https://ormkorn.example.com/oauth2-failure"  | null         | "https://ormkorn.example.com/oauth2-failure?reason=expired"
+      "https://ormkorn.example.com/f?uni=1"         | null         | "https://ormkorn.example.com/f?uni=1&reason=expired"
+      "http://localhost:8085/#oauth2-failure"       | null         | "http://localhost:8085/#oauth2-failure?reason=expired"
+      "http://localhost:8085/#oauth2-failure?a=b"   | "x_y"        | "http://localhost:8085/#oauth2-failure?a=b&reason=expired&detail=x_y"
   }
 
   def "auth_time is read from an ID token when it has one"() {
