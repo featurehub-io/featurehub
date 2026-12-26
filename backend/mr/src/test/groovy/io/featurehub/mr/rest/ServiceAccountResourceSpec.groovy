@@ -2,6 +2,7 @@ package io.featurehub.mr.rest
 
 import io.featurehub.db.api.Opts
 import io.featurehub.db.api.ServiceAccountApi
+import io.featurehub.mr.api.ServiceAccountServiceDelegate
 import io.featurehub.mr.auth.AuthManagerService
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.ServiceAccount
@@ -87,5 +88,32 @@ class ServiceAccountResourceSpec extends Specification {
     then:
       thrown(NotFoundException)
       0 * serviceAccountApi.delete(_, _)
+  }
+
+  def "only a member of the portfolio or an org admin can list its service accounts"() {
+    given:
+      authManager.isPortfolioGroupMember(portfolioId, ling) >> member
+      authManager.isOrgAdmin(ling) >> orgAdmin
+      serviceAccountApi.search(portfolioId, null, null, ling, _) >> [new ServiceAccount().name('chago')]
+    expect:
+      resource.searchServiceAccountsInPortfolio(portfolioId,
+        new ServiceAccountServiceDelegate.SearchServiceAccountsInPortfolioHolder(), ctx)*.name == ['chago']
+    where:
+      member | orgAdmin
+      true   | false
+      false  | true
+      true   | true
+  }
+
+  def "someone outside the portfolio is refused its service accounts"() {
+    given:
+      authManager.isPortfolioGroupMember(portfolioId, ling) >> false
+      authManager.isOrgAdmin(ling) >> false
+    when:
+      resource.searchServiceAccountsInPortfolio(portfolioId,
+        new ServiceAccountServiceDelegate.SearchServiceAccountsInPortfolioHolder(), ctx)
+    then:
+      thrown(ForbiddenException)
+      0 * serviceAccountApi.search(*_)
   }
 }
