@@ -10,6 +10,7 @@ import io.featurehub.db.model.DbOrganization
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbPortfolio
 import io.featurehub.db.model.query.QDbEnvironment
+import io.featurehub.db.model.DbEnvironment
 import io.featurehub.encryption.WebhookEncryptionService
 import io.featurehub.mr.events.common.CacheSource
 import io.featurehub.mr.model.Application
@@ -28,6 +29,8 @@ import io.featurehub.mr.model.UpdateEnvironmentV2
 import io.featurehub.mr.model.UpdateGroup
 import org.apache.commons.lang3.RandomStringUtils
 import org.jetbrains.annotations.Nullable
+
+import java.time.LocalDateTime
 
 class Environment2Spec extends Base2Spec {
   PersonSqlApi personSqlApi
@@ -249,6 +252,23 @@ class Environment2Spec extends Base2Spec {
       def after = envApi.get(isaan.id, Opts.empty(), superPerson)
       after.priorEnvironmentId == production.id
       after.version == isaan.version
+  }
+
+  def "an environment's own prior is accepted unchanged, even if it is no longer a live environment"() {
+    given: "kohn kaen, then omu after it"
+      def suffix = RandomStringUtils.randomAlphabetic(6)
+      def kohnKaen = envApi.create(new CreateEnvironment().name("kohn-kaen-${suffix}").description("k"), appTreeEnvs.id, superPerson)
+      def omu = envApi.create(new CreateEnvironment().name("omu-${suffix}").description("o").priorEnvironmentId(kohnKaen.id), appTreeEnvs.id, superPerson)
+    and: "kohn kaen is archived without omu being moved, as old data may have it"
+      def stored = db.find(DbEnvironment, kohnKaen.id)
+      stored.whenArchived = LocalDateTime.now()
+      db.save(stored)
+    when: "omu is updated as it was read, with only its description changed"
+      def read = envApi.get(omu.id, Opts.empty(), superPerson)
+      def updated = envApi.update(omu.id, read.description("always wonder"), Opts.empty())
+    then: "the update is accepted, and omu still comes after kohn kaen"
+      updated.priorEnvironmentId == kohnKaen.id
+      db.find(DbEnvironment, omu.id).description == "always wonder"
   }
 
   def "i can create two environments and cannot create a circular link on update"() {
