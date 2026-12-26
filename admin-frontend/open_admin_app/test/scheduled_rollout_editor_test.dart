@@ -91,6 +91,10 @@ class _Valley implements StreamValley {
 
 class _ListClient extends _Client {
   final _valley = _Valley();
+  final snackbars = <Widget?>[];
+
+  @override
+  void addSnackbar(Widget? content) => snackbars.add(content);
 
   @override
   StreamValley get streamValley => _valley;
@@ -124,6 +128,34 @@ class _Rollouts implements ScheduledRolloutServiceApi {
   /// the ones other than [rollout]
   final others = <String, ScheduledRollout>{};
   Object? refuseToEnable;
+  final previewed = <ScheduledRolloutPreviewRequest>[];
+
+  @override
+  Future<ScheduledRolloutPreview> previewScheduledRollout(
+    ScheduledRolloutPreviewRequest request, {
+    dynamic options,
+  }) async {
+    previewed.add(request);
+    return ScheduledRolloutPreview(
+      featureValues: [
+        for (final f in request.featureValues)
+          ScheduledRolloutPreviewFeatureValue(
+            featureValueId: f.featureValueId,
+            featureKey: 'kwong_pastry',
+            points: [
+              for (final t in f.targets)
+                for (final step in t.steps)
+                  ScheduledRolloutPreviewPoint(
+                    at: step.at,
+                    value: 'juad',
+                    strategies: [],
+                    problems: [],
+                  ),
+            ],
+          ),
+      ],
+    );
+  }
 
   @override
   Future<ScheduledRollout> createScheduledRollout(
@@ -152,6 +184,7 @@ class _Rollouts implements ScheduledRolloutServiceApi {
     ScheduledRolloutVersion version, {
     dynamic options,
   }) async {
+    await slow['enable']?.future;
     if (refuseToEnable != null) throw refuseToEnable!;
     return rollout;
   }
@@ -398,6 +431,22 @@ FeatureGroupListGroup _group(String id, String feature) =>
       version: 1,
       hasStrategy: false,
       features: [FeatureGroupListFeature(key: feature)],
+    );
+
+/// sets the value a feature group gives the feature
+ScheduledRolloutTarget _groupTarget(String id, String name) =>
+    ScheduledRolloutTarget(
+      id: 't-$id',
+      type: ScheduledRolloutTargetType.FG_VALUE,
+      strategyRef: id,
+      strategyName: name,
+      state: ScheduledRolloutTargetState.OK,
+      steps: [
+        ScheduledRolloutStep(
+          at: _at(0),
+          value: ScheduledRolloutValueChange(set_: 'juad'),
+        ),
+      ],
     );
 
 ApiException _refused(int code, String message) => ApiException(
@@ -734,6 +783,59 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('previews a group without a strategy, until it goes', (
+      tester,
+    ) async {
+      final api = _Rollouts(
+        _rollout(ScheduledRolloutStatus.RUNNING, nextPointAt: _at(0)),
+      );
+      api.rollout.featureValues.single.targets = [
+        _groupTarget('omu', 'omu&co'),
+      ];
+      final groups = _Groups([_group('omu', 'kwong_pastry')]);
+      final bloc = ScheduledRolloutsBloc(
+        _ListClient(),
+        api: api,
+        features: _Features(),
+        groups: groups,
+      );
+      addTearDown(bloc.dispose);
+      await tester.pump();
+      RolloutEdit? edit;
+      bloc.editing.listen((e) => edit = e);
+      await bloc.view(api.rollout);
+      await tester.pump();
+
+      List<String?> previewed() => [
+        for (final f in api.previewed.last.featureValues)
+          for (final t in f.targets) t.strategyRef,
+      ];
+      int frames() => tester
+          .widget<RolloutPlayer>(find.byType(RolloutPlayer))
+          .frames
+          .length;
+      await tester.pumpWidget(_app(RolloutViewer(bloc: bloc, edit: edit!)));
+      await tester.pumpAndSettle();
+      expect(api.previewed, hasLength(1));
+      expect(previewed(), ['omu']);
+
+      // looking again, once it has changed
+      api.rollout = ScheduledRollout.fromJson(api.rollout.toJson())
+        ..version = 2;
+      await tester.pump(RolloutViewer.idle);
+      await tester.pumpAndSettle();
+      expect(api.previewed, hasLength(2));
+      expect(previewed(), ['omu']);
+
+      // the group can go without anything else changing
+      expect(frames(), 2);
+      groups.groups.clear();
+      await tester.pump(RolloutViewer.idle);
+      await tester.pumpAndSettle();
+      expect(frames(), 1);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     test('looks again as its next point comes due', () {
       final r = _rollout(ScheduledRolloutStatus.RUNNING, nextPointAt: _at(1));
       Duration at(Duration before) => untilNextLook(r, _at(1).subtract(before));
@@ -898,6 +1000,7 @@ void main() {
 
   group('what is answered late', () {
     late _Rollouts api;
+    late _ListClient client;
     late ScheduledRolloutsBloc bloc;
     final edits = <RolloutEdit?>[];
     ScheduledRollout other() => _rollout(ScheduledRolloutStatus.DRAFT)
@@ -908,7 +1011,7 @@ void main() {
       api = _Rollouts(_rollout(ScheduledRolloutStatus.DRAFT));
       api.others['other'] = other();
       bloc = ScheduledRolloutsBloc(
-        _ListClient(),
+        client = _ListClient(),
         api: api,
         features: _Features(),
         groups: _Groups(const []),
@@ -972,6 +1075,42 @@ void main() {
       expect(edits.last?.draft.name, 'Keep Silent');
       expect(api.lists, lists + 1, reason: 'the list has to have it');
     });
+
+    for (final (what, opensAnother, refusal, said) in [
+      ('left', false, _refused(409, 'uni changes it'), 'uni changes it'),
+      (
+        'left for another',
+        true,
+        _refused(409, 'uni changes it'),
+        'uni changes it',
+      ),
+      ('left', false, ApiException(503, 'gone'), 'Try again later'),
+    ]) {
+      testWidgets('one that is $what still says it was not enabled: $said', (
+        tester,
+      ) async {
+        await start(tester);
+        api.refuseToEnable = refusal;
+        final slow = api.slow['enable'] = Completer();
+        await bloc.edit(api.rollout);
+        await tester.pump();
+        final saving = bloc.save(edits.last!.draft, enable: true);
+        bloc.close();
+        if (opensAnother) await bloc.edit(other());
+        await tester.pump();
+        final lists = api.lists;
+
+        slow.complete();
+        await saving;
+        await tester.pump();
+        expect(edits.last?.draft.name, opensAnother ? 'Keep Silent' : null);
+        expect(edits.last?.notEnabled, isNull);
+        expect(api.lists, lists + 1);
+        await tester.pumpWidget(_app(client.snackbars.single!));
+        expect(find.textContaining('Always Wonder'), findsOneWidget);
+        expect(find.textContaining(said), findsOneWidget);
+      });
+    }
 
     testWidgets('sorting does not bring back another environment\'s', (
       tester,
@@ -1080,23 +1219,9 @@ void main() {
     tester,
   ) async {
     final api = _Rollouts(_rollout(ScheduledRolloutStatus.DRAFT));
-    ScheduledRolloutTarget group(String id, String name) =>
-        ScheduledRolloutTarget(
-          id: 't-$id',
-          type: ScheduledRolloutTargetType.FG_VALUE,
-          strategyRef: id,
-          strategyName: name,
-          state: ScheduledRolloutTargetState.OK,
-          steps: [
-            ScheduledRolloutStep(
-              at: _at(0),
-              value: ScheduledRolloutValueChange(set_: 'juad'),
-            ),
-          ],
-        );
     api.rollout.featureValues.single.targets = [
-      group('omu', 'omu&co'),
-      group('gone', 'chago'),
+      _groupTarget('omu', 'omu&co'),
+      _groupTarget('gone', 'chago'),
     ];
     final groups = _Groups([
       for (var i = 0; i < 100; i++) _group('fwend-$i', 'char_siu'),

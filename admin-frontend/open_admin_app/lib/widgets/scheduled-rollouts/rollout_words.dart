@@ -203,3 +203,24 @@ List<ScheduledRolloutRefusalReason> refusalReasons(Object error) {
     return const [];
   }
 }
+
+/// Says that the scheduled rollout called [name] was saved but not enabled, and why, to someone no longer looking at it.
+class RolloutNotEnabled extends StatelessWidget {
+  final String name;
+  final Object error;
+
+  const RolloutNotEnabled({super.key, required this.name, required this.error});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final reasons = refusalReasons(error);
+    return Text(
+      [
+        l10n.rolloutNamedNotEnabled(name),
+        if (reasons.isEmpty) l10n.rolloutActionFailed,
+        for (final r in reasons) r.message,
+      ].join('\n'),
+    );
+  }
+}

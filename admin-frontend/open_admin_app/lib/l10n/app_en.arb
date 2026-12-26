@@ -2780,6 +2780,8 @@
   "@rolloutDraftHelp": { "description": "Explains the buttons that save a scheduled rollout" },
   "rolloutSavedNotEnabled": "It was saved as a draft, but it couldn't be enabled:",
   "@rolloutSavedNotEnabled": { "description": "Comes before the reasons" },
+  "rolloutNamedNotEnabled": "“{name}” was saved as a draft, but it couldn't be enabled:",
+  "@rolloutNamedNotEnabled": { "description": "Comes before the reasons, once the scheduled rollout is no longer on screen", "placeholders": { "name": { "type": "String" } } },
   "rolloutNow": "Now",
   "@rolloutNow": {"description": "Scheduled rollouts"},
   "rolloutPointOf": "Point {index} of {count}: {at}",

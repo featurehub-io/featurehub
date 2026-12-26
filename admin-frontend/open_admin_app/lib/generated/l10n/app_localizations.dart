@@ -5715,6 +5715,12 @@ abstract class AppLocalizations {
   /// **'It was saved as a draft, but it couldn\'t be enabled:'**
   String get rolloutSavedNotEnabled;
 
+  /// Comes before the reasons, once the scheduled rollout is no longer on screen
+  ///
+  /// In en, this message translates to:
+  /// **'“{name}” was saved as a draft, but it couldn\'t be enabled:'**
+  String rolloutNamedNotEnabled(String name);
+
   /// Scheduled rollouts
   ///
   /// In en, this message translates to:

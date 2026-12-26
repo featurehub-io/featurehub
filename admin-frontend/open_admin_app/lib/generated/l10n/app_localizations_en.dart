@@ -3289,6 +3289,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'It was saved as a draft, but it couldn\'t be enabled:';
 
   @override
+  String rolloutNamedNotEnabled(String name) {
+    return '“$name” was saved as a draft, but it couldn\'t be enabled:';
+  }
+
+  @override
   String get rolloutNow => 'Now';
 
   @override

@@ -1014,6 +1014,7 @@
   "rolloutSaveEnable": "保存并启用",
   "rolloutDraftHelp": "草稿在启用之前不会执行任何操作。启用后，它将按时间点运行，并以您的名义进行更改。",
   "rolloutSavedNotEnabled": "已保存为草稿，但无法启用：",
+  "rolloutNamedNotEnabled": "“{name}”已保存为草稿，但无法启用：",
   "rolloutNow": "现在",
   "rolloutPointOf": "第 {index} 个时间点（共 {count} 个）：{at}",
   "rolloutPlay": "播放",

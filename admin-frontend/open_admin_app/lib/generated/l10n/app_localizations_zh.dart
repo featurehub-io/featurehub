@@ -3133,6 +3133,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get rolloutSavedNotEnabled => '已保存为草稿，但无法启用：';
 
   @override
+  String rolloutNamedNotEnabled(String name) {
+    return '“$name”已保存为草稿，但无法启用：';
+  }
+
+  @override
   String get rolloutNow => '现在';
 
   @override

@@ -8,6 +8,7 @@ import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/api/mr_client_aware.dart';
 import 'package:open_admin_app/utils/browser/browser.dart' as browser;
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_draft.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_words.dart';
 import 'package:rxdart/rxdart.dart';
 
 /// One being edited, or only looked at, and what the environment has that it could change.
@@ -386,10 +387,12 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
   Future<RolloutEdit> latest(String id) async {
     final rollout = await _api.getScheduledRollout(id);
     final environment = await _featuresOf(rollout.environmentId);
+    final groups = await _groupsOf(rollout, environment);
     return RolloutEdit(
-      RolloutDraft.edit(rollout, environment),
+      RolloutDraft.edit(rollout, environment, groups: groups),
       environment,
       viewing: true,
+      groups: groups,
     );
   }
 
@@ -482,6 +485,8 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
           );
           return;
         }
+        // they have left it, so they are told wherever they are now
+        mrClient.addSnackbar(RolloutNotEnabled(name: saved.name, error: e));
       }
     }
     if (_editing.isClosed) return;

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
@@ -88,7 +89,8 @@ class _RolloutViewerState extends State<RolloutViewer> {
       // a value it covers can change without it changing
       if (_previewError != null ||
           latest.draft.existing!.version != _rollout.version ||
-          latest.environment != _edit.environment) {
+          latest.environment != _edit.environment ||
+          !setEquals(latest.groups, _edit.groups)) {
         await _preview(latest);
       }
       if (mounted && _stale) setState(() => _stale = false);
