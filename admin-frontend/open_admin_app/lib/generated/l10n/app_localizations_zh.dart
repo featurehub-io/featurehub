@@ -3428,6 +3428,121 @@ class AppLocalizationsZh extends AppLocalizations {
   String get rolloutOff => '关';
 
   @override
+  String get rolloutStepBack => '回退';
+
+  @override
+  String get rolloutPauseStepBack => '暂停并回退';
+
+  @override
+  String get rolloutPauseStepBackHelp =>
+      '它将立即暂停，这样在您选择要撤销的内容时不会再有更改。在下一个页面确认之前，不会撤销任何内容。';
+
+  @override
+  String rolloutStepBackTitle(String name) {
+    return '回退：$name';
+  }
+
+  @override
+  String get rolloutStepBackHelp =>
+      '这将立即以您的名义撤销它在所选时间点之后进行的更改。之后它会暂停，必须先移动已过去的时间点才能恢复。';
+
+  @override
+  String get rolloutStepBackHelpCancelled =>
+      '这将立即以您的名义撤销它在所选时间点之后进行的更改。它将保持已取消状态。';
+
+  @override
+  String get rolloutStepBackHelpCancels => '这将立即以您的名义撤销它进行的所有更改，然后取消发布。';
+
+  @override
+  String get rolloutStepBackTo => '回退到';
+
+  @override
+  String get rolloutStepBackChoose => '选择时间点';
+
+  @override
+  String get rolloutStepBackStart => '第一个时间点之前';
+
+  @override
+  String get rolloutStepBackStartCancel => '第一个时间点之前，然后取消发布';
+
+  @override
+  String rolloutStepBackHere(String at) {
+    return '$at（当前所在位置）';
+  }
+
+  @override
+  String get rolloutStepBackNothing => '不会更改任何功能值。';
+
+  @override
+  String get rolloutStepBackCheckFailed => '无法确定将更改的内容。请稍后重试。';
+
+  @override
+  String get rolloutStepBackCheckAgain => '重新检查';
+
+  @override
+  String rolloutStepBackBecomes(String from, String to) {
+    return '从 $from 变为 $to';
+  }
+
+  @override
+  String rolloutStepBackStays(String value) {
+    return '保持为 $value';
+  }
+
+  @override
+  String rolloutStepBackConflict(String value) {
+    return '此后已被更改：此发布曾将其设为 $value。';
+  }
+
+  @override
+  String get rolloutStepBackStrategyGone => '已不存在，因此无法还原';
+
+  @override
+  String rolloutStepBackArchived(String name) {
+    return '$name 已归档，因此保持不变。如果恢复该功能，请再次回退以撤销更改。';
+  }
+
+  @override
+  String rolloutStepBackChangedBy(String name) {
+    return '$name 此后更改了此功能。';
+  }
+
+  @override
+  String rolloutStepBackOverwrite(String name) {
+    return '覆盖此后对 $name 所做的更改';
+  }
+
+  @override
+  String rolloutStepBackUnlock(String name) {
+    return '解锁 $name 以进行回退，之后会重新锁定';
+  }
+
+  @override
+  String get rolloutStepBackUnlockHelp => '它已锁定。如果不解锁，它不会被更改，回退将处于未完成状态。';
+
+  @override
+  String get rolloutStepBackLock => '锁定状态';
+
+  @override
+  String get rolloutLocked => '已锁定';
+
+  @override
+  String get rolloutUnlocked => '未锁定';
+
+  @override
+  String get rolloutStepBackAndCancel => '回退并取消';
+
+  @override
+  String rolloutNotSteppedBack(String name) {
+    return '“$name”无法回退：';
+  }
+
+  @override
+  String rolloutSteppedBackNotCancelled(String name) {
+    return '“$name”已回退，但无法取消：';
+  }
+
+  @override
   String get environmentLabels => '环境标签';
 
   @override

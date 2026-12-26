@@ -289,6 +289,22 @@ class ScheduledRolloutStepBackSpec extends ScheduledRolloutSpecification {
       fv(second).locked
   }
 
+  def "one that someone changed and locked only has to be unlocked to overwrite their change"() {
+    given:
+      def r = enabled([values([(10): "a", (20): "b"])])
+      runAt(r, 10)
+      runAt(r, 20)
+      change(feature) { it.value = "kwong pastry"; it.locked = locked }
+    expect:
+      with(api.previewStepBack(r.id, at(10).toInstant(), ling.id).featureValues[0]) {
+        items*.result == [ScheduledRolloutResult.UNDO_CONFLICT]
+        !needsUnlock
+        needsUnlockToOverwrite == locked
+      }
+    where:
+      locked << [true, false]
+  }
+
   def "the preview of a change someone made between two points is what is then set"() {
     given:
       def r = enabled([values([(10): "a", (20): "b"])])
