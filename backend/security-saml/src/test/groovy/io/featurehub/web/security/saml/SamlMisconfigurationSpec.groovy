@@ -190,7 +190,7 @@ class SamlMisconfigurationSpec extends Specification {
       provider.create("uni", _) >> uni
     when: "the server starts"
       def loaded = new EnvironmentSamlProviders(provider)
-      def sources = new EnvironmentSamlSources(loaded, new InMemorySamlRequestStore())
+      def sources = new EnvironmentSamlSources(loaded)
     then:
       sources.getSourceFromRegistrationId("isaan") == null
       sources.isUnreachable("isaan")
