@@ -11,6 +11,9 @@ Feature: All string based functionality works as expected
   Scenario: A new portfolio with a strings feature
 #    Given I connect to the Edge server using <ConnectionType>
     Given There is a new string feature
+    # the application's only environment is production, where a new value starts locked
+    Then the string feature is locked and null
+    When I unlock the feature
     Then the string feature is unlocked and null
     When I lock the feature
     Then the string feature is locked and null
