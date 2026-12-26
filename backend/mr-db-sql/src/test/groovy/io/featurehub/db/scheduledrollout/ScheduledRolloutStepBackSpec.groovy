@@ -44,6 +44,7 @@ class ScheduledRolloutStepBackSpec extends ScheduledRolloutSpecification {
       r.pauseReason == ScheduledRolloutPauseReason.STEPPED_BACK
       r.positionAt == (to == null ? null : at(to))
       r.enabler.id == ling.id
+      stored(r).whoUpdated.id == orm.id
       r.problems.isEmpty()
       with(fv(feature)) {
         version == before + 1

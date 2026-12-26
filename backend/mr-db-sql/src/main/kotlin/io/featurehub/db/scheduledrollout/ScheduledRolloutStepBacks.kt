@@ -296,6 +296,7 @@ class ScheduledRolloutStepBacks @Inject constructor(
       save()
     }
 
+    rollout.whoUpdated = by
     rollout.status = ScheduledRolloutStatus.STEPPING_BACK
     rollout.pauseReason = ScheduledRolloutPauseReason.STEPPED_BACK
     rollout.completedAt = null
