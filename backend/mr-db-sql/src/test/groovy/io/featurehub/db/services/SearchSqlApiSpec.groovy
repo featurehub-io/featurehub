@@ -1,5 +1,6 @@
 package io.featurehub.db.services
 
+import io.ebean.test.LoggedSql
 import io.featurehub.db.api.Opts
 import io.featurehub.db.model.DbApplicationRolloutStrategy
 import io.featurehub.db.model.DbFeatureGroup
@@ -394,5 +395,36 @@ class SearchSqlApiSpec extends BaseSpec {
       strategy.size() == 1
       strategy[0].portfolioName == bakery.name
       strategy[0].applicationId == null
+  }
+
+  def "finding every kind at once finds what each kind finds alone"() {
+    expect:
+      [superPerson, ling, orm, fiona, uni, kornaphat, juad].every { person ->
+        def id = person.id.id
+        def all = searchApi.findAll(id, tag, null, 20)
+        all.features == searchApi.findFeatures(id, tag, null, 20) &&
+          all.applications == searchApi.findApplications(id, tag, null, 20) &&
+          all.serviceAccounts == searchApi.findServiceAccounts(id, tag, null, 20) &&
+          all.applicationStrategies == searchApi.findApplicationStrategies(id, tag, null, 20) &&
+          all.portfolioStrategies == searchApi.findPortfolioStrategies(id, tag, null, 20) &&
+          all.featureGroups == searchApi.findFeatureGroups(id, tag, null, 20) &&
+          all.scheduledRollouts == searchApi.findScheduledRollouts(id, tag, null, 20)
+      }
+    and: "a portfolio limits it in the same way"
+      searchApi.findAll(orm.id.id, tag, studio.id, 20).features.items.isEmpty()
+      searchApi.findAll(superuser, tag, studio.id, 20).applications.items*.id == [isaan.id]
+  }
+
+  def "finding every kind at once works out only once what the person may see"() {
+    when:
+      List<String> sql
+      LoggedSql.start()
+      try {
+        searchApi.findAll(orm.id.id, tag, null, 5)
+      } finally {
+        sql = LoggedSql.stop()
+      }
+    then: "their permissions are read once, not once for each of the seven kinds"
+      sql.count { it.contains('from fh_acl') } == 1
   }
 }

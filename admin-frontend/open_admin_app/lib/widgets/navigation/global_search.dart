@@ -1,9 +1,11 @@
 import 'package:bloc_provider/bloc_provider.dart';
+import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart' show Portfolio;
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/common/person_state.dart';
 import 'package:open_admin_app/config/route_names.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
@@ -133,11 +135,40 @@ Future<void> showGlobalSearch(
   );
 }
 
-/// What the search found, in the order Enter takes them: features, applications, people, then pages.
-class _Hit {
+/// A row of the search panel, in the order Enter takes them: features, applications, service accounts, application
+/// strategies, portfolio strategies, feature groups, scheduled rollouts, people, then pages.
+class SearchHit {
+  /// null when the person may not open it
   final Future<void> Function()? open;
 
-  _Hit(this.open);
+  /// one of the Admin UI's own pages, found in the app rather than by the server
+  final bool page;
+
+  SearchHit(this.open, {this.page = false});
+}
+
+/// What Enter opens: the first row that can be opened. While a search is on its way, the rows the server found answer
+/// the query before it, so then only a page (always matched against what is in the box) can be opened by Enter.
+Future<void> Function()? enterTarget(List<SearchHit> hits, GlobalSearchState state) => hits
+    .firstWhereOrNull((h) => h.open != null && (h.page || !state.loading))
+    ?.open;
+
+/// Whether a service account found by the search can be opened: its list is only for superusers and the admins of
+/// its own portfolio, which need not be the current one.
+bool canOpenServiceAccount(PersonState person, String portfolioId) =>
+    person.isPersonSuperUserOrPortfolioAdmin(portfolioId);
+
+/// Where a person found by the search can be managed, as that page is only for superusers and portfolio admins, in
+/// the portfolio it opens in: null when the person searching may not; otherwise the portfolio to switch to first, or
+/// a null [switchTo] to stay in the current one.
+({String? switchTo})? whereToManagePeople(PersonState person, String? currentPid) {
+  if (person.userIsSuperAdmin || person.isPersonSuperUserOrPortfolioAdmin(currentPid)) {
+    return (switchTo: null);
+  }
+  final administered = person.groupList
+      .firstWhereOrNull((g) => g.admin == true && g.portfolioId != null)
+      ?.portfolioId;
+  return administered == null ? null : (switchTo: administered);
 }
 
 class GlobalSearchPanel extends StatefulWidget {
@@ -218,10 +249,8 @@ class _GlobalSearchPanelState extends State<GlobalSearchPanel> {
                                   ),
                                   onChanged: bloc.setQuery,
                                   onSubmitted: (_) {
-                                    final first = hits
-                                        .where((h) => h.open != null)
-                                        .firstOrNull;
-                                    if (first != null) _go(first.open!);
+                                    final open = enterTarget(hits, state);
+                                    if (open != null) _go(open);
                                   },
                                 )),
                           ),
@@ -325,7 +354,7 @@ class _GlobalSearchPanelState extends State<GlobalSearchPanel> {
       sections.add(_Section(context, l10n.searchFeatures, results.moreFeatures, [
         for (final f in results.features)
           _Row(
-            id: 'search-feature-${f.key}',
+            id: 'search-feature-${f.id}',
             icon: Icons.flag_outlined,
             title: f.key,
             detail: f.name == f.key ? null : f.name,
@@ -340,7 +369,7 @@ class _GlobalSearchPanelState extends State<GlobalSearchPanel> {
           context, l10n.searchApplications, results.moreApplications, [
         for (final a in results.applications)
           _Row(
-            id: 'search-application-${a.name}',
+            id: 'search-application-${a.id}',
             icon: Icons.apps_outlined,
             title: a.name,
             detail: a.description,
@@ -351,9 +380,11 @@ class _GlobalSearchPanelState extends State<GlobalSearchPanel> {
                 route: routeNameFeatureDashboard),
           ),
       ]));
-      // the other kinds: each opens what its own list opens, in its portfolio (and application). Their names can be
-      // the same in different applications and portfolios, so their rows are known by id
-      final canSeeServiceAccounts = router.canUseRoute('/service-accounts');
+      // the other kinds: each opens what its own list opens (the server always gives the application and environment
+      // of those that are in one), in its portfolio (and application). Their names can be
+      // the same in different applications and portfolios, so their rows are known by id, as the features and
+      // applications are. Whether one can be opened is decided in its own portfolio, not the current one
+      final person = widget.mrClient.personState;
       sections.add(_Section(context, l10n.searchServiceAccounts,
           results.moreServiceAccounts, [
         for (final i in results.serviceAccounts)
@@ -362,7 +393,7 @@ class _GlobalSearchPanelState extends State<GlobalSearchPanel> {
             icon: Icons.build_outlined,
             title: i.name,
             where: i.portfolioName,
-            open: canSeeServiceAccounts
+            open: canOpenServiceAccount(person, i.portfolioId)
                 ? () => bloc.open(
                     portfolioId: i.portfolioId, route: '/service-accounts')
                 : null,
@@ -376,7 +407,7 @@ class _GlobalSearchPanelState extends State<GlobalSearchPanel> {
             icon: Icons.call_split_outlined,
             title: i.name,
             where: l10n.searchInPortfolio(
-                i.applicationName, i.portfolioName),
+                i.applicationName ?? '', i.portfolioName),
             open: () => bloc.open(
                 portfolioId: i.portfolioId,
                 applicationId: i.applicationId,
@@ -403,14 +434,14 @@ class _GlobalSearchPanelState extends State<GlobalSearchPanel> {
             icon: Icons.auto_awesome_motion_outlined,
             title: i.name,
             where: l10n.searchInEnvironment(
-                i.applicationName, i.environmentName),
+                i.applicationName ?? '', i.environmentName ?? ''),
             open: () => bloc.open(
                 portfolioId: i.portfolioId,
                 applicationId: i.applicationId,
                 route: '/edit-feature-group-strategy-values',
                 params: {
-                  'appid': [i.applicationId],
-                  'envid': [i.environmentId],
+                  'appid': [i.applicationId ?? ''],
+                  'envid': [i.environmentId ?? ''],
                   'groupid': [i.id],
                 }),
           ),
@@ -423,27 +454,35 @@ class _GlobalSearchPanelState extends State<GlobalSearchPanel> {
             icon: Icons.schedule_outlined,
             title: i.name,
             where: l10n.searchInEnvironment(
-                i.applicationName, i.environmentName),
+                i.applicationName ?? '', i.environmentName ?? ''),
             open: () => bloc.open(
                 portfolioId: i.portfolioId,
                 applicationId: i.applicationId,
                 route: '/scheduled-rollouts'),
           ),
       ]));
-      // only someone who may manage people can open one; others (a group member manager) just see who matched
-      final canManage = router.canUseRoute('/manage-user');
+      // only someone who may manage people can open one, in a portfolio they administer (people aren't in a
+      // portfolio); others (a group member manager) just see who matched
+      final manage = whereToManagePeople(person, widget.mrClient.currentPid);
       sections.add(_Section(context, l10n.searchPeople, results.morePeople, [
         for (final p in results.people)
           _Row(
-            id: 'search-person-${p.email}',
+            id: 'search-person-${p.id}',
             icon: Icons.person_outline,
             title: p.name,
             detail: p.email,
-            open: canManage
-                ? () async => router.navigateTo('/manage-user', params: {
-                      'id': [p.id]
-                    })
-                : null,
+            open: manage == null
+                ? null
+                : manage.switchTo == null
+                    ? () async => router.navigateTo('/manage-user', params: {
+                          'id': [p.id]
+                        })
+                    : () => bloc.open(
+                        portfolioId: manage.switchTo!,
+                        route: '/manage-user',
+                        params: {
+                          'id': [p.id]
+                        }),
           ),
       ]));
     }
@@ -457,6 +496,7 @@ class _GlobalSearchPanelState extends State<GlobalSearchPanel> {
           title: page.name,
           where: page.section,
           open: () async => router.navigateTo(page.route, params: page.params),
+          page: true,
         ),
     ]));
 
@@ -471,6 +511,7 @@ class _Row {
   final String? detail;
   final String? where;
   final Future<void> Function()? open;
+  final bool page;
 
   _Row(
       {required this.id,
@@ -478,11 +519,12 @@ class _Row {
       required this.title,
       this.detail,
       this.where,
-      this.open});
+      this.open,
+      this.page = false});
 }
 
 class _Section {
-  final List<_Hit> hits;
+  final List<SearchHit> hits;
   final List<Widget> widgets;
 
   _Section._(this.hits, this.widgets);
@@ -492,7 +534,7 @@ class _Section {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
     final state = context.findAncestorStateOfType<_GlobalSearchPanelState>()!;
-    return _Section._(rows.map((r) => _Hit(r.open)).toList(), [
+    return _Section._(rows.map((r) => SearchHit(r.open, page: r.page)).toList(), [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
         child: Semantics(
