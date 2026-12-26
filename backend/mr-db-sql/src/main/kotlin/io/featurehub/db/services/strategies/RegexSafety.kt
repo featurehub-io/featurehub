@@ -12,14 +12,17 @@ import java.util.regex.Pattern
  *
  * - it is longer than [MAX_LENGTH] characters;
  * - JavaScript rejects it, as it does inline flags (`(?i)`), possessive repetitions (`a++`) and atomic groups
- *   (`(?>...)`), or it has a look-behind that Edge can't run ([JsRegex]): it would never match;
+ *   (`(?>...)`): it would never match;
+ * - only JavaScript can run it: it has a look-behind that Edge can't run, or something only the newest engines accept
+ *   (`(?i:a)`), which never match in Edge ([JsRegex]). It is looked at for the slow forms all the same, as the SDKs run it;
  * - it counts a repetition above [MAX_COUNT], such as `a{5000}` or `(?:){1000000000}`, or repetitions inside
  *   repetitions whose counts multiplied come to more, such as `((?:a){100}){100}`: that is work the probes below can't
  *   measure when what is repeated reads no characters;
  * - it repeats a group that can match nothing more than once, such as `(?:){1000}` or `(a?|b?)*`: each repetition can
  *   be tried without reading a character, so the probes can't measure it either;
  * - it refers back to a group that doesn't exist, such as `\141` with no groups or `\10` with fewer than ten: JavaScript
- *   reads those as octal characters, but it is more likely a mistake, and older SDKs read it differently;
+ *   reads those as octal characters, but it is more likely a mistake, and older SDKs read it differently
+ *   ([Problem.UNSUPPORTED], unless it is slow as well);
  * - a repeated group can match the same text in more than one way (see [hasNestedRepetition]), such as `(a+)+`,
  *   `(\w*)*`, `(a|aa)+` or `(a|[ab])+`;
  * - a match attempt against a few probe strings built from the pattern's own characters takes more than
@@ -38,23 +41,41 @@ object RegexSafety {
   /** stands for any character: what an alternative starts with when its first part is optional */
   private const val ANY = "\u0000ANY"
 
-  enum class Problem { TOO_LONG, INVALID, COUNT_TOO_LARGE, NESTED_REPETITION, TOO_SLOW }
+  enum class Problem {
+    TOO_LONG, COUNT_TOO_LARGE, NESTED_REPETITION, TOO_SLOW,
+    /** JavaScript rejects it, so it never matches */
+    INVALID,
+    /**
+     * JavaScript accepts it, so an SDK can run it, and nothing slow was found in it, but it is refused: Edge can't run
+     * it, or it refers to a group that isn't there
+     */
+    UNSUPPORTED
+  }
 
   /**
    * Whether [problem] is about what running the pattern could cost. [Problem.INVALID] isn't: a pattern that isn't a
-   * JavaScript regular expression never matches, in Edge or in the SDKs, so it costs nothing to run.
+   * JavaScript regular expression never matches, in Edge or in the SDKs, so it costs nothing to run. Nor is
+   * [Problem.UNSUPPORTED], which is only given to a pattern that was looked at for the slow forms and has none.
    */
-  fun costly(problem: Problem?): Boolean = problem != null && problem != Problem.INVALID
+  fun costly(problem: Problem?): Boolean =
+    problem != null && problem != Problem.INVALID && problem != Problem.UNSUPPORTED
 
   /** null when the pattern is safe, otherwise why it isn't. */
   fun check(pattern: String): Problem? {
     if (pattern.length > MAX_LENGTH) return Problem.TOO_LONG
 
-    val compiled = JsRegex.compile(pattern) ?: return Problem.INVALID
+    if (!JsRegex.isJavaScript(pattern)) return Problem.INVALID
 
-    scan(pattern)?.let { return it }
+    // what is slow about it comes first: a pattern refused for something else as well can still be slow in the SDKs
+    val scanned = scan(pattern)
+    if (costly(scanned)) return scanned
 
-    return if (probes(pattern).any { tooSlow(compiled, it) }) Problem.TOO_SLOW else null
+    val edges = JsRegex.compile(pattern)
+    // one that can't be timed is taken as slow
+    val timed = edges ?: JsRegex.compileForTiming(pattern) ?: return Problem.TOO_SLOW
+    if (probes(pattern).any { tooSlow(timed, it) }) return Problem.TOO_SLOW
+
+    return scanned ?: if (edges == null) Problem.UNSUPPORTED else null
   }
 
   /**
@@ -113,8 +134,8 @@ object RegexSafety {
   private class CountTooLarge : RuntimeException(null, null, false, false)
 
   /**
-   * [Problem.COUNT_TOO_LARGE], [Problem.NESTED_REPETITION] or [Problem.INVALID] (a back reference to a group that isn't
-   * there), whichever it finds first
+   * [Problem.COUNT_TOO_LARGE] or [Problem.NESTED_REPETITION], whichever it finds first, otherwise
+   * [Problem.UNSUPPORTED] if it has a back reference to a group that isn't there
    */
   private fun scan(pattern: String): Problem? = try {
     scanFor(pattern)
@@ -124,6 +145,7 @@ object RegexSafety {
 
   private fun scanFor(pattern: String): Problem? {
     val groupCount = groupCount(pattern)
+    var missingGroup = false
     val overlap = TokenOverlap(pattern)
     val groups = ArrayDeque<Group>()
     groups.addLast(Group(overlap, false))
@@ -144,15 +166,19 @@ object RegexSafety {
       when (pattern[i]) {
         '\\' -> {
           var end = endOfEscape(pattern, i)
+          var octal = false
           // a back reference must name a group that is there, with all its digits: `\141` with no groups, or `\10` with
-          // fewer than ten, is an octal character
+          // fewer than ten, is an octal character. It is refused, but still read as that, to see if it is slow too
           if (i + 1 < pattern.length && pattern[i + 1] in '1'..'9') {
             val digits = pattern.substring(i + 1).takeWhile { it in '0'..'9' }
-            if (digits.toBigInteger() > groupCount.toBigInteger()) return Problem.INVALID
-            end = i + 1 + digits.length
+            octal = digits.toBigInteger() > groupCount.toBigInteger()
+            end = if (octal) endOfOctal(pattern, i + 1) else i + 1 + digits.length
           }
           val escape = pattern.substring(i, end)
-          if (isReference(escape)) {
+          if (octal) {
+            missingGroup = true
+            token(escape)
+          } else if (isReference(escape)) {
             reference(if (escape[1] == 'k') names[escape.substring(3, escape.length - 1)] else escape.substring(1).toIntOrNull())
           } else if (escape !in zeroWidth) {
             token(escape)
@@ -215,7 +241,7 @@ object RegexSafety {
       i++
     }
 
-    return null
+    return if (missingGroup) Problem.UNSUPPORTED else null
   }
 
   private fun isReference(escape: String) = escape.length > 1 && (escape[1] in '1'..'9' || escape.startsWith("\\k<"))
@@ -247,6 +273,8 @@ object RegexSafety {
    * token written the same way.
    */
   private class TokenOverlap(pattern: String) {
+    // which of these a group turns on, taken as on for the whole pattern: (?i:a|A) and (?s:.|\n) overlap
+    private val modifiers = MODIFIERS.findAll(pattern).flatMap { it.groupValues[1].toList() }.toSet()
     private val samples = ((0..0x7f).map { it.toChar() } + pattern.toList() +
       listOf('\u00a0', '\u00e9', '\u00df', '\u0e2b', '\u9127', '\u2028')).distinct().map { it.toString() }
     private val anyButNewLine = Pattern.compile("[^\\n]")
@@ -254,8 +282,10 @@ object RegexSafety {
 
     private fun matches(token: String): Set<String>? = matched.getOrPut(token) {
       // `.` is taken as Python reads it, matching anything but a new line (`\r` too), as it is broadest there
+      if (token == "." && 's' in modifiers) return@getOrPut samples.toSet()
       val p = (if (token == ".") anyButNewLine else JsRegex.compile(token)) ?: return@getOrPut null
-      samples.filter { p.matcher(it).matches() }.toSet()
+      val same = samples.filter { p.matcher(it).matches() }.toSet()
+      if ('i' in modifiers) same + same.map { it.lowercase() } + same.map { it.uppercase() } else same
     }
 
     fun overlap(a: String, b: String): Boolean {
@@ -423,6 +453,16 @@ object RegexSafety {
     }
   }
 
+  /** the index after the octal character whose first digit is at [start]: up to three digits, at most `\377` */
+  private fun endOfOctal(pattern: String, start: Int): Int {
+    var end = start
+    var value = 0
+    while (end < pattern.length && end < start + 3 && pattern[end] in '0'..'7' && value * 8 + (pattern[end] - '0') <= 0xff) {
+      value = value * 8 + (pattern[end++] - '0')
+    }
+    return maxOf(end, start + 1) // \8 and \9 are the digits
+  }
+
   /** `\k` is a reference only in a pattern with a named group; otherwise it is a `k` */
   private fun namedGroups(pattern: String): Boolean {
     var i = 0
@@ -437,8 +477,12 @@ object RegexSafety {
     return false
   }
 
-  /** skips `?:`, `?=`, `?!`, `?<=`, `?<!` and `?<name>` after an opening bracket */
+  /** `(?i:` and the like, with the letters turned on: only the newest JavaScript engines accept them */
+  private val MODIFIERS = Regex("\\(\\?([ims]*)(?:-[ims]*)?:")
+
+  /** skips `?:`, `?i:`, `?=`, `?!`, `?<=`, `?<!` and `?<name>` after an opening bracket */
   private fun skipGroupPrefix(pattern: String, i: Int): Int = when {
+    MODIFIERS.matchesAt(pattern, i - 1) -> pattern.indexOf(':', i) + 1
     namedGroup(pattern, i - 1) -> pattern.indexOf('>', i) + 1
     pattern.startsWith("?<", i) -> i + 3
     pattern.startsWith("?", i) -> i + 2

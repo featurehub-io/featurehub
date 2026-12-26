@@ -32,6 +32,46 @@ class JsRegexSpec extends Specification {
       '^\\8$'                   | '8'        || true
   }
 
+  def "whether JavaScript accepts a pattern is told apart from whether Edge can run it: #pattern"() {
+    expect:
+      JsRegex.isJavaScript(pattern) == accepted
+      (JsRegex.compile(pattern) != null) == run
+      (JsRegex.compileForTiming(pattern) != null) == accepted
+    where:
+      pattern                             || accepted | run
+      '^(?:a|\\141)+$'                    || true     | true
+      '(?<=l+i+)orm'                      || true     | false
+      '(?<!a|bc+)x'                       || true     | false
+      '(?<=a+?)b'                         || true     | false
+      '(?<=a{2,})b'                       || true     | false
+      '(?<=(\\w+))-\\1'                   || true     | false
+      '(?<=(a)\\1)b'                      || true     | false
+      '(?<=a|bc+)x('                      || false    | false
+      '(?<=a|bc+)+x'                      || false    | false
+      '(?<=a|bc+)x++'                     || false    | false
+      '(?i)a'                             || false    | false
+      '(?>a)'                             || false    | false
+      'a++'                               || false    | false
+      '[b-a]'                             || false    | false
+      // the newest engines only
+      '(?i:a)'                            || true     | false
+      '(?-i:a)'                           || true     | false
+      '(?i-:a)'                           || true     | false
+      '(?im-s:a)'                         || true     | false
+      '(?-:a)'                            || false    | false
+      '(?ii:a)'                           || false    | false
+      '(?i-i:a)'                          || false    | false
+      '(?x:a)'                            || false    | false
+      '(?<a>x)|(?<a>y)'                   || true     | false
+      '(?:(?<a>x)|(?<a>y))\\k<a>'         || true     | false
+      '(?:(?<a>x)|(?<a>y))|(?<a>z)'       || true     | false
+      '(?<a>x)(?<a>y)'                    || false    | false
+      '(?<a>x(?<a>y))'                    || false    | false
+      '(?:(?<a>x)|y)(?<a>z)'              || false    | false
+      '(?:(?<a>x)|(?<a>y))(?<a>z)'        || false    | false
+      '(?<a>[|]\\|)(?<a>y)'               || false    | false
+  }
+
   def "a group's name can have what JavaScript's can: #pattern on #supplied is #result"() {
     expect:
       StringConditionals.found(pattern, supplied) == result

@@ -448,6 +448,40 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
       ['\\Q(a+)+\\E'] | ['\\Q(a+)+\\E']              || false
   }
 
+  def "a slow pattern JavaScript accepts is turned off and not kept, although it is also refused for something else: #pattern"() {
+    given:
+      def rule = kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, [pattern]).attributes[0]
+    expect:
+      RolloutStrategyValidationUtils.slowRegex(rule)
+      RolloutStrategyValidationUtils.keptPatterns([pattern].toSet(), false).isEmpty()
+      RolloutStrategyValidationUtils.keptPatterns([pattern].toSet(), true) == [pattern].toSet()
+    where:
+      pattern << [// \\141 is an a, as there is no group 141
+                  '^(?:a|\\141)+$', '^(\\141+)+$', '^(a+)+\\8$', '(x)^(?:a|\\141)+$', '^(?:\\x01|\\18?)+$',
+                  // Edge can't run the look-behind, but the SDKs can
+                  '(?<=a|bc+)(a+)+$', '(?<=l+i+)(?:orm|ormkorn)+$', '(?<=(\\w+))-\\1(x+x+)+y', '(?<=(a+)+b|c)d',
+                  // Java can't count that far
+                  '^(a+)+b{99999999999}$', 'a{99999999999}',
+                  // the newest JavaScript engines
+                  '(?i:(a+)+)$', '^(?i:a|A)+$', '^(?s:.|\\n)+$', '^(?-i:(a+)+)$', '^(?i-:(a+)+)$', '(?<ling>a)|(?<ling>(b+)+)$']
+  }
+
+  def "a pattern that never matches, or that nothing slow is found in, is left on and kept: #pattern"() {
+    given:
+      def rule = kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, [pattern]).attributes[0]
+    expect: "it is refused when saved, but not as slow"
+      RolloutStrategyValidationUtils.unsafeRegex(rule, [].toSet())
+      !RolloutStrategyValidationUtils.slowRegex(rule)
+      RolloutStrategyValidationUtils.keptPatterns([pattern].toSet(), false) == [pattern].toSet()
+    where:
+      pattern << [// JavaScript rejects these, however slow they would be
+                  '(?i)^admin$', '(?i)^(a+)+$', '^(a++)+$', '(?>a+)+$', '(a+)+(orm', '(?P<ling>a+)+$', '[b-a](a+)+$', '^(a+)+$\\',
+                  '(?<=a|bc+)(a+)+$)', '(?-:(a+)+)$', '(?ii:(a+)+)$', '(?<ling>a)(?<ling>(b+)+)$',
+                  // and accepts these, which are quick
+                  '^\\141dmin$', '\\1ling', '(a)\\10', '^\\8$', '(?<=a|bc+)x', '(?<=l+i+)orm', '(?<=(\\w+))-\\1', '(?<=a+?)b',
+                  '^(?i:ling|orm)$', '(?<ling>a)|(?<ling>b)']
+  }
+
   def "an unsafe regular expression already saved is refused once its strategy is on: #why"() {
     given:
       def saved = [kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, ['^(a+)+$']).disabled(savedDisabled)]
