@@ -188,7 +188,7 @@ abstract class ScheduledRolloutSpecification extends Base3Spec {
     portfolioStrategyApi = new PortfolioRolloutStrategySqlApi(convertUtils, internalApi)
     personSqlApi = new PersonSqlApi(db, convertUtils, archiveStrategy, groupSqlApi)
 
-    permissions = new ScheduledRolloutPermissions(convertUtils, environmentSqlApi, applicationSqlApi, organisations)
+    permissions = new ScheduledRolloutPermissions(convertUtils, environmentSqlApi, organisations)
     featureValues = new ScheduledRolloutFeatureValues(convertUtils, updates.watched())
     configuration = new ScheduledRolloutConfiguration(featureValues, settings)
     converter = new ScheduledRolloutConverter(convertUtils, permissions, settings, clock)
@@ -222,10 +222,10 @@ abstract class ScheduledRolloutSpecification extends Base3Spec {
     return person
   }
 
-  void setRoles(DbPerson person, Set<RoleType> roles) {
+  void setRoles(DbPerson person, Set<RoleType> roles, UUID environmentId = env1.id) {
     def group = groups[person.id]
     groupSqlApi.updateGroup(group, new UpdateGroup().version(groupSqlApi.getGroup(group, Opts.empty(), superPerson).version)
-      .environmentRoles([new EnvironmentGroupRole().environmentId(env1.id).roles(roles.toList())]), app1.id, false, true,
+      .environmentRoles([new EnvironmentGroupRole().environmentId(environmentId).roles(roles.toList())]), app1.id, false, true,
       superuser, Opts.empty())
   }
 

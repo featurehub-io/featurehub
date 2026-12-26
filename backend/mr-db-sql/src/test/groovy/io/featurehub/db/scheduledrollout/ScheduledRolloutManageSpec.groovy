@@ -459,7 +459,7 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
 
   // ---- who can do it
 
-  def "someone who can see the application can see it, but only its owner, editors and admins can change it"() {
+  def "someone who can see the environment can see it, but only its owner, editors and admins can change it"() {
     given:
       def orm = person("Ormkorn")
       def stranger = new DbPerson.Builder().email("juad-${ranName()}@mailinator.com".toLowerCase()).name("Juad").build()
@@ -496,6 +496,32 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
       thrown(ScheduledRolloutApi.NotAllowed)
     when: "nor can it go to someone who can't see it"
       api.transfer(r.id, stranger.id, ling.id)
+    then:
+      thrown(ScheduledRolloutApi.Refused)
+  }
+
+  def "access to another environment of the application isn't enough to see it"() {
+    given:
+      def kornaphat = person("Kornaphat")
+      def other = environmentSqlApi.create(new CreateEnvironment().name("uni " + ranName()).description("uni"), app1.id, superPerson)
+      def r = draft([values([(10): "a"])])
+      api.setEditors(r.id, [kornaphat.id], ling.id)
+    expect:
+      api.get(r.id, kornaphat.id).canEdit
+    when: "they can now only read another environment"
+      setRoles(kornaphat, [] as Set)
+      setRoles(kornaphat, [RoleType.READ] as Set, other.id)
+    then:
+      applicationSqlApi.personIsFeatureReader(app1.id, kornaphat.id)
+      api.list(other.id, true, kornaphat.id) == []
+      api.list(env1.id, true, kornaphat.id) == null
+      api.listForFeature(env1.id, feature.key, true, kornaphat.id) == null
+      api.get(r.id, kornaphat.id) == null
+      api.log(r.id, kornaphat.id) == null
+      api.pause(r.id, kornaphat.id) == null
+      !permissions.canEdit(stored(r), kornaphat.id)
+    when: "nor can it be given to them"
+      api.transfer(r.id, kornaphat.id, ling.id)
     then:
       thrown(ScheduledRolloutApi.Refused)
   }

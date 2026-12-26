@@ -67,12 +67,12 @@ class ScheduledRolloutSqlApi @Inject constructor(
   // ---- reading
 
   private fun environment(id: UUID, by: UUID): DbEnvironment? = conversions.byEnvironment(id)?.takeIf {
-    it.whenArchived == null && it.parentApplication.whenArchived == null && permissions.canView(it.parentApplication.id, by)
+    it.whenArchived == null && it.parentApplication.whenArchived == null && permissions.canView(it, by)
   }
 
   private fun find(id: UUID, by: UUID): DbScheduledRollout? = QDbScheduledRollout().id.eq(id)
     .organizationId.eq(conversions.organizationId()).findOne()
-    ?.takeIf { permissions.canView(it.environment.parentApplication.id, by) }
+    ?.takeIf { permissions.canView(it.environment, by) }
 
   private fun person(id: UUID): DbPerson = QDbPerson().id.eq(id).findOne() ?: throw NotAllowed("There is no such person")
 
@@ -126,7 +126,7 @@ class ScheduledRolloutSqlApi @Inject constructor(
     val shared = request.applicationStrategyId != null || request.portfolioStrategyId != null
     val live = QDbScheduledRolloutFeatureValue().live.isTrue.rollout.organizationId.eq(environment.parentApplication.portfolio.organization.id)
       .let { if (shared) it else it.rollout.environment.id.eq(environmentId) }.findList().map { it.rollout }.distinctBy { it.id }
-      .filter { it.environment.id == environmentId || permissions.canView(it.environment.parentApplication.id, by) }
+      .filter { it.environment.id == environmentId || permissions.canView(it.environment, by) }
 
     return ScheduledRolloutImpact().targets(live.flatMap { rollout ->
       val parts = ScheduledRolloutParts(rollout)
@@ -537,8 +537,8 @@ class ScheduledRolloutSqlApi @Inject constructor(
   }
 
   private fun viewer(rollout: DbScheduledRollout, id: UUID): DbPerson = QDbPerson().id.eq(id).findOne()?.takeIf {
-    permissions.isActive(it, rollout.organizationId) && permissions.canView(rollout.environment.parentApplication.id, id)
-  } ?: throw Refused(listOf(reason(ScheduledRolloutRefusalCode.INVALID, "$id is not someone who can see the application")))
+    permissions.isActive(it, rollout.organizationId) && permissions.canView(rollout.environment, id)
+  } ?: throw Refused(listOf(reason(ScheduledRolloutRefusalCode.INVALID, "$id is not someone who can see the environment")))
 
   override fun takeOwnership(id: UUID, by: UUID): ScheduledRollout? = change(id, by, editorsOnly = false) {
     if (permissions.isActive(rollout.owner, rollout.organizationId)) {
