@@ -13,7 +13,7 @@ paths:
           type: string
           format: uuid
     get:
-      description: "The environment's scheduled rollouts. Anyone who can see its application may list them."
+      description: "The environment's scheduled rollouts. Seeing them, or anything about one, needs access to the environment, as seeing its feature values does: a role in it, or being an admin of its portfolio."
       tags:
         - ScheduledRolloutService
       security:
@@ -124,7 +124,7 @@ paths:
         schema:
           type: string
     get:
-      description: "The scheduled rollouts that cover a feature's value in the environment"
+      description: "The scheduled rollouts that cover a feature's value in the environment. It needs access to the environment."
       tags:
         - ScheduledRolloutService
       security:
@@ -207,7 +207,7 @@ paths:
           type: string
           format: uuid
     get:
-      description: "A scheduled rollout"
+      description: "A scheduled rollout. It needs access to its environment."
       tags:
         - ScheduledRolloutService
       security:
@@ -227,7 +227,7 @@ paths:
         404:
           description: "No such thing, or the caller can't see it"
     put:
-      description: "Replaces what a scheduled rollout does. A draft can change completely. Otherwise it has to be scheduled, paused or cancelled, and only the points not yet applied can change."
+      description: "Replaces what a scheduled rollout does. A draft can change completely. Otherwise it has to be scheduled, paused or cancelled, and only the points not yet applied can change. Its owner, its editors and the portfolio's admins may. The changes are made in the name of whoever enabled it, so unless it is a draft the caller also needs the permissions in the environment to make them: CHANGE_VALUE and UNLOCK, and LOCK if it locks anything again."
       tags:
         - ScheduledRolloutService
       security:
@@ -347,7 +347,7 @@ paths:
           type: string
           format: uuid
     post:
-      description: "Applies everything a paused scheduled rollout has left to do, at once."
+      description: "Applies everything a paused scheduled rollout has left to do, at once. The caller needs the permissions to make its changes, as does whoever enabled it."
       tags:
         - ScheduledRolloutService
       security:
@@ -387,7 +387,7 @@ paths:
           type: string
           format: uuid
     post:
-      description: "Applies the changes that were skipped or failed at the points already reached."
+      description: "Applies the changes that were skipped or failed at the points already reached. The caller needs the permissions to make its changes, as does whoever enabled it."
       tags:
         - ScheduledRolloutService
       security:
@@ -631,7 +631,7 @@ paths:
           type: string
           format: uuid
     post:
-      description: "Carries on with a paused or cancelled one. If any point it hasn't applied has passed, catchUp has to be true, which applies all of those at once."
+      description: "Carries on with a paused or cancelled one. If any point it hasn't applied has passed, catchUp has to be true, which applies all of those at once. The caller needs the permissions to make its changes, as does whoever enabled it."
       tags:
         - ScheduledRolloutService
       security:
@@ -671,7 +671,7 @@ paths:
           type: string
           format: uuid
     post:
-      description: "Gives it to another person who can see its environment. Only its owner or a portfolio admin may. If it is enabled it carries on, in the name of whoever enabled it. The new owner is notified if they lack a permission it needs."
+      description: "Gives it to another person who has access to the environment. Only its owner or a portfolio admin may. If it is enabled it carries on, in the name of whoever enabled it. The new owner is notified if they lack a permission it needs."
       tags:
         - ScheduledRolloutService
       security:
@@ -771,7 +771,7 @@ paths:
         404:
           description: "No such thing, or the caller can't see it"
     put:
-      description: "Replaces the editors. Only its owner may."
+      description: "Replaces the editors. Only its owner may, and each has to have access to the environment. Being an editor gives nobody a permission: to enable it, change it once it is enabled, or make it apply something, an editor needs the permissions in the environment to make its changes."
       tags:
         - ScheduledRolloutService
       security:
@@ -920,7 +920,7 @@ paths:
           type: string
           format: uuid
     get:
-      description: "What it did at each point, and each time it was stepped back, newest first"
+      description: "What it did at each point, and each time it was stepped back, newest first. It needs access to its environment."
       tags:
         - ScheduledRolloutService
       security:

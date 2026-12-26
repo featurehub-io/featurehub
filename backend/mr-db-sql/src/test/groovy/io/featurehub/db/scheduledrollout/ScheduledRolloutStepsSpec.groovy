@@ -101,6 +101,19 @@ class ScheduledRolloutStepsSpec extends Specification {
       FG_VALUE          | APP.toString()
   }
 
+  def "an inline strategy step that names no strategy doesn't change one that has no id"() {
+    given:
+      def before = current()
+      before.featureValue.rolloutStrategies[0].id(null)
+      def step = change(FV_INLINE, null, percentage(500000))
+    when:
+      def applied = ScheduledRolloutSteps.INSTANCE.apply(before, FeatureValueType.STRING, [step])
+    then:
+      applied.changes.isEmpty()
+      applied.missing == [step.targetId] as Set
+      ScheduledRolloutSteps.INSTANCE.currentField(before, FeatureValueType.STRING, FV_INLINE, null, "percentage") == null
+  }
+
   def "applying the same step twice changes nothing the second time"() {
     given:
       def steps = [change(FV_INLINE, "ling", new StepChange(new SetTo(500000), new SetTo("orm"))), change(FG_VALUE, GROUP.toString(), toValue("orm"))]

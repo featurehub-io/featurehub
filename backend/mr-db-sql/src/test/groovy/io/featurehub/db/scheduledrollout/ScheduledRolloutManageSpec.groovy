@@ -1,16 +1,22 @@
 package io.featurehub.db.scheduledrollout
 
+import groovy.transform.CompileStatic
+import io.ebean.test.LoggedSql
 import io.featurehub.db.api.Opts
 import io.featurehub.db.api.ScheduledRolloutApi
 import io.featurehub.db.model.DbPerson
+import io.featurehub.db.model.query.QDbFeatureValue
 import io.featurehub.db.services.ScheduledRollouts
 import io.featurehub.mr.model.CreateEnvironment
 import io.featurehub.mr.model.CreateGroup
 import io.featurehub.mr.model.CreateScheduledRollout
+import io.featurehub.mr.model.Feature
 import io.featurehub.mr.model.FeatureValueType
 import io.featurehub.mr.model.RoleType
+import io.featurehub.mr.model.RolloutStrategyInstance
 import io.featurehub.mr.model.ScheduledRollout
 import io.featurehub.mr.model.ScheduledRolloutArchiveReason
+import io.featurehub.mr.model.ScheduledRolloutFeatureValueConfig
 import io.featurehub.mr.model.ScheduledRolloutImpactRequest
 import io.featurehub.mr.model.ScheduledRolloutPauseReason
 import io.featurehub.mr.model.ScheduledRolloutPreviewRequest
@@ -328,7 +334,10 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
       refusal { update(r, [values([(10): "a", (20): "fwend was here"])], fwend) } == codes
       get(r).version == before.version + (codes ? 0 : 1)
     when:
-      if (status != "SCHEDULED") resume(r, false, dbSuperPerson)
+      if (status != "SCHEDULED") {
+        setRoles(fwend, ALL_ROLES)
+        resume(r, false, fwend)
+      }
       runAt(r, 10)
       runAt(r, 20)
     then:
@@ -341,6 +350,108 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
       "editor" | [RoleType.READ]                                         | "SCHEDULED" | ["NO_PERMISSION", "NO_PERMISSION"]
       "editor" | [RoleType.READ, RoleType.CHANGE_VALUE]                  | "PAUSED"    | ["NO_PERMISSION"]
       "editor" | [RoleType.READ, RoleType.CHANGE_VALUE, RoleType.UNLOCK] | "PAUSED"    | []
+  }
+
+  def "someone who couldn't make its changes themselves can't have it make them: #action, #who"() {
+    given: "whoever enabled it still can, and nothing else is in the way"
+      def fwend = person("Fwend", roles as Set)
+      def r = enabled([values([(10): "a", (20): "b"])])
+      if (who == "owner") api.transfer(r.id, fwend.id, ling.id) else api.setEditors(r.id, [fwend.id], ling.id)
+      runAt(r, 10)
+      if (action == "retry") {
+        change(feature) { it.locked = true }
+        runAt(r, 20)
+        change(feature) { it.locked = false }
+      } else if (action == "resume a cancelled one") {
+        api.cancel(r.id, superuser)
+      } else {
+        api.pause(r.id, superuser)
+      }
+      def before = get(r)
+      if (action == "catch up") clock.at = at(20).toInstant()
+    when:
+      def refused = refusal {
+        switch (action) {
+          case "finish now": api.finishNow(r.id, before.version, fwend.id); break
+          case "retry": api.retry(r.id, before.version, fwend.id); break
+          default: resume(r, action == "catch up", fwend)
+        }
+      }
+      def version = get(r).version
+      if (codes) runDue(r)
+    then:
+      refused == codes
+      version == before.version || !codes
+      get(r).status == before.status || !codes
+      fv(feature).defaultValue == "a"
+    when:
+      if (!codes) {
+        runDue(r)
+        runAt(r, 20)
+      }
+    then:
+      fv(feature).defaultValue == (codes ? "a" : "b")
+      fv(feature).whoUpdated.id == (action == "retry" && codes ? superuser : ling.id)
+    where:
+      action                  | who      | roles                                                   | codes
+      "resume"                | "owner"  | [RoleType.READ]                                         | ["NO_PERMISSION", "NO_PERMISSION"]
+      "resume a cancelled one"| "owner"  | [RoleType.READ]                                         | ["NO_PERMISSION", "NO_PERMISSION"]
+      "catch up"              | "editor" | [RoleType.READ, RoleType.UNLOCK]                        | ["NO_PERMISSION"]
+      "finish now"            | "owner"  | [RoleType.READ]                                         | ["NO_PERMISSION", "NO_PERMISSION"]
+      "retry"                 | "editor" | [RoleType.READ]                                         | ["NO_PERMISSION", "NO_PERMISSION"]
+      "resume"                | "editor" | [RoleType.READ, RoleType.CHANGE_VALUE, RoleType.UNLOCK] | []
+      "finish now"            | "editor" | [RoleType.READ, RoleType.CHANGE_VALUE, RoleType.UNLOCK] | []
+      "retry"                 | "owner"  | [RoleType.READ, RoleType.CHANGE_VALUE, RoleType.UNLOCK] | []
+  }
+
+  def "nobody can hold up feature values that aren't in its environment, or that they can't change it to have"() {
+    given:
+      def fwend = person("Fwend", [RoleType.READ] as Set)
+      def r = draft([values([(10): "a"])])
+      def env = environmentSqlApi.create(new CreateEnvironment().name("uni " + ranName()).description("uni"), app1.id, superPerson)
+      def elsewhere = valueIn(env.id, feature)
+      def config = [values([(10): "a"]), new ScheduledRolloutFeatureValueConfig().featureValueId(elsewhere)
+        .targets([byDefault(toValue(10, "b"))])]
+    when: "they can see it, but not change it"
+      def sql = lockedBy { update(r, [values([(10): "z"])], fwend) }
+    then:
+      sql.isEmpty()
+    when: "its owner names one from another environment"
+      sql = lockedBy { update(r, config) }
+    then:
+      !sql.isEmpty()
+      !sql.any { it.contains(elsewhere.toString()) }
+  }
+
+  @CompileStatic
+  static UUID valueIn(UUID envId, Feature f) {
+    return new QDbFeatureValue().environment.id.eq(envId).feature.id.eq(f.id).findOne().id
+  }
+
+  /** the feature values that were locked, by something that is refused */
+  static List<String> lockedBy(Closure refused) {
+    List<String> sql
+    boolean allowed = false
+    LoggedSql.start()
+    try {
+      refused()
+      allowed = true
+    } catch (ScheduledRolloutApi.NotAllowed | ScheduledRolloutApi.Refused ignored) {
+    } finally {
+      sql = LoggedSql.stop()
+    }
+    assert !allowed
+    return sql.findAll { it.contains("from fh_env_feature_strategy") && it.contains("for update") }
+  }
+
+  def "a point can only be brought forward for a test in its own organisation"() {
+    given:
+      def r = enabled([values([(10): "a"])])
+      db.sqlUpdate("update fh_sched_rollout set fk_organization_id = :org where id = :id").setParameter("org", UUID.randomUUID())
+        .setParameter("id", r.id).execute()
+    expect:
+      !api.tickNow(r.id)
+      ticks(r)*.doneAt == [null]
   }
 
   def "the id of a shared strategy or group can be sent in upper case"() {
@@ -604,6 +715,28 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
   }
 
   // ---- what would be lost
+
+  def "a shared strategy's scheduled rollouts in an environment the caller can't see aren't named"() {
+    given: "it is used in two environments, with one in each"
+      def shared = appStrategy(feature, "chago")
+      def mine = enabled([covering(feature, target(FV_APP_LINK, shared, toPercentage(10, 5)))])
+      def env = env1
+      env1 = environmentSqlApi.create(new CreateEnvironment().name("uni " + ranName()).description("uni"), app1.id, superPerson)
+      change(feature) { it.locked = false }
+      change(feature) { it.rolloutStrategyInstances = [new RolloutStrategyInstance().strategyId(shared).value("fiona")] }
+      setRoles(ling, ALL_ROLES)
+      def theirs = enabled([covering(feature, target(FV_APP_LINK, shared, toPercentage(10, 5)))])
+      def request = new ScheduledRolloutImpactRequest().applicationStrategyId(shared)
+    expect:
+      api.impact(env.id, request, ling.id).targets*.scheduledRolloutId as Set == [mine.id, theirs.id] as Set
+    when:
+      setRoles(ling, [] as Set)
+    then:
+      api.impact(env.id, request, ling.id).targets*.scheduledRolloutId == [mine.id]
+      api.impact(env.id, request, superuser).targets*.scheduledRolloutId as Set == [mine.id, theirs.id] as Set
+    cleanup:
+      env1 = env
+  }
 
   def "it says which targets a change to a feature value, strategy or group would take away"() {
     given:
