@@ -124,6 +124,20 @@ class TelemetryClientAndBaggageSpec extends Specification {
       scope?.close()
   }
 
+  def "a caller cannot send baggage for a key that a baggage source owns, and the source still adds its own"() {
+    given:
+      WebBaggageSource auth = Stub() {
+        ownedKeys() >> (['X-FH-UID'] as Set)
+        sourceBaggage(_) >> [new kotlin.Pair('x-fh-uid', 'orm')]
+      }
+      def map = new JaxRsContainerRequestMap(['x-fh-reqid', 'x-fh-uid'], [auth])
+      ContainerRequestContext request = Stub() {
+        getHeaderString(_) >> 'x-fh-uid=fiona,x-fh-reqid=kwong'
+      }
+    expect:
+      map.get(request, 'baggage') == 'x-fh-uid=orm,x-fh-reqid=kwong'
+  }
+
   def "the baggage header is filtered however the key string was made"() {
     given:
       def map = new JaxRsContainerRequestMap(['x-fh-uid'], [])
