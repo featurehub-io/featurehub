@@ -90,8 +90,9 @@ public final class JsRegex {
 
   /**
    * For finding out how long a pattern takes, and not what it matches: a pattern that does about the work JavaScript's
-   * engine would for {@code pattern}, including one {@link #compile} refuses because of a known difference. Look-behinds
-   * are written as look-aheads, as Java limits what it runs in a look-behind.
+   * engine would for {@code pattern}, including one {@link #compile} refuses because of a known difference. Java limits
+   * what it runs in a look-behind, and reads it from left to right, so a look-behind is written as its mirror image in
+   * a look-ahead: (?&lt;=ba*) as (?=a*b). On a run of one character that is the work of reading it from right to left.
    *
    * @return the pattern compiled, or null if JavaScript rejects it, or Java can't compile it (a count over its limit)
    */
@@ -101,6 +102,15 @@ public final class JsRegex {
     try {
       return java == null ? null : Pattern.compile(java);
     } catch (PatternSyntaxException e) {
+      return null;
+    }
+  }
+
+  /** @return a group's name as written, (?&lt;&#92;u0061&gt;), with its escapes read, a, or null if JavaScript rejects it */
+  public static String groupName(String written) {
+    try {
+      return Translator.name(written);
+    } catch (Invalid e) {
       return null;
     }
   }
@@ -137,6 +147,8 @@ public final class JsRegex {
     boolean negative;
     // how many capturing groups had been opened before this one
     final int openedBefore;
+    // for timing, in a look-behind: where each term of the alternative being written starts, to write them in reverse
+    List<Integer> terms;
 
     Open(Group kind, int number, int javaNumber, int openedBefore) {
       this.openedBefore = openedBefore;
@@ -175,6 +187,8 @@ public final class JsRegex {
     private boolean lazy;
     // the last quantifier written has no upper limit
     private boolean unlimited;
+    // for timing, a back reference: whether its group is before it is only known when everything is written
+    private static final Pattern TIMED_REFERENCE = Pattern.compile("\\(\\?:\\\\k<g(\\d+)>\\|\\(\\?!\\\\k<m\\1>\\)\\)");
 
     Translator(String p, boolean timing) {
       this.p = p;
@@ -320,6 +334,7 @@ public final class JsRegex {
             if (group.kind == Group.LOOKBEHIND && group.unlimited && (group.alternation || group.varying > 1)) {
               knownDifference();
             }
+            reverseTerms(group);
             if (group.negative) {
               // JavaScript forgets what matched in a negative look-around, where Java can keep it
               for (int n = group.openedBefore + 1; n <= opened; n++) {
@@ -340,7 +355,7 @@ public final class JsRegex {
             i++;
             continue;
           case '$':
-            out.append("\\z");
+            out.append(term() ? "^" : "\\z");
             i++;
             mark(false);
             continue;
@@ -349,12 +364,13 @@ public final class JsRegex {
             if (alternative != null) {
               alternative.alternation = true;
             }
+            reverseTerms(groups.peek());
             out.append(c);
             i++;
             mark(false);
             continue;
           case '^':
-            out.append(c);
+            out.append(term() ? "\\z" : "^");
             i++;
             mark(false);
             continue;
@@ -368,7 +384,47 @@ public final class JsRegex {
         throw new Invalid();
       }
 
-      return out.toString();
+      return timing ? timedReferences() : out.toString();
+    }
+
+    // a term starts here; returns whether it is one that is written in mirror image
+    private boolean term() {
+      final Open group = groups.peek();
+
+      if (group == null || group.terms == null) {
+        return false;
+      }
+
+      group.terms.add(out.length());
+      return true;
+    }
+
+    // at the end of an alternative: its terms, each with its quantifier, are put in reverse order
+    private void reverseTerms(Open group) {
+      if (group == null || group.terms == null || group.terms.isEmpty()) {
+        return;
+      }
+
+      final int start = group.terms.get(0);
+      final StringBuilder reversed = new StringBuilder();
+      int end = out.length();
+
+      for (int k = group.terms.size() - 1; k >= 0; k--) {
+        reversed.append(out, group.terms.get(k), end);
+        end = group.terms.get(k);
+      }
+
+      out.replace(start, out.length(), reversed.toString());
+      group.terms.clear();
+    }
+
+    // a reference to a group that isn't closed before it, in the order things are matched, matches nothing
+    private String timedReferences() {
+      final String java = out.toString();
+      return TIMED_REFERENCE.matcher(java).replaceAll(found -> {
+        final int marker = java.indexOf("(?<m" + found.group(1) + ">)");
+        return Matcher.quoteReplacement(marker >= 0 && marker < found.start() ? found.group() : "(?:)");
+      });
     }
 
     // JavaScript accepts it, but Java can't run it or gets it wrong
@@ -384,6 +440,7 @@ public final class JsRegex {
     }
 
     private void atom(String java) {
+      term();
       out.append(java);
       mark(true);
     }
@@ -510,10 +567,11 @@ public final class JsRegex {
           throw new Invalid(); // (?-:a), or a letter twice
         }
 
+        final Open modified = open(Group.PLAIN, 0, 0);
         out.append(modifiers.group());
         i = modifiers.end();
         mark(false);
-        return new Open(Group.PLAIN, 0, 0, opened);
+        return modified;
       }
 
       final Group group;
@@ -537,7 +595,7 @@ public final class JsRegex {
         throw new Invalid(); // inline flags, atomic groups and the like
       }
 
-      final Open open = new Open(group, 0, 0, opened);
+      final Open open = open(group, 0, 0);
       open.negative = p.charAt(i + length - 1) == '!';
       if (timing && group == Group.LOOKBEHIND) {
         out.append(open.negative ? "(?!" : "(?=");
@@ -549,20 +607,33 @@ public final class JsRegex {
       return open;
     }
 
+    private Open open(Group kind, int number, int javaNumber) {
+      final boolean mirrored = term();
+      final Open open = new Open(kind, number, javaNumber, number > 0 ? opened - 1 : opened);
+
+      if (timing && (kind == Group.LOOKBEHIND || (kind == Group.PLAIN && mirrored))) {
+        open.terms = new ArrayList<>();
+      }
+
+      return open;
+    }
+
     /**
      * In JavaScript a back reference to a group that took no part in the match matches nothing, and in Java it fails.
      * So where there are back references, a group ends with an empty one that shows whether it took part:
      * (a|b) is written ((?:a|b)()), and \1 is then (?:\1|(?!\2)).
+     * For timing the groups have names instead, as their order can change.
      */
     private Open openCapture() {
-      out.append(backreferences ? "((?:" : "(");
+      final Open open = open(Group.PLAIN, ++opened, ++javaGroups);
+      out.append(!backreferences ? "(" : timing ? "(?<g" + open.number + ">(?:" : "((?:");
       mark(false);
-      return new Open(Group.PLAIN, ++opened, ++javaGroups, opened - 1);
+      return open;
     }
 
     private void closeGroup(Open group) {
       if (group.number > 0 && backreferences) {
-        out.append(")())");
+        out.append(timing ? ")(?<m" + group.number + ">))" : ")())");
         javaGroups++;
         closed.put(group.number, group.javaNumber);
         markers.put(group.number, javaGroups);
@@ -572,7 +643,7 @@ public final class JsRegex {
     }
 
     // a group's name with its escapes read, so that \u0061 and a are the same one
-    private String name(String written) {
+    private static String name(String written) {
       final Matcher escapes = NAME_ESCAPE.matcher(written);
       final StringBuffer name = new StringBuffer();
 
@@ -605,7 +676,7 @@ public final class JsRegex {
       return name.toString();
     }
 
-    private boolean validName(String name) {
+    private static boolean validName(String name) {
       if (name.isEmpty()) {
         return false;
       }
@@ -638,10 +709,12 @@ public final class JsRegex {
           atom("[^" + SPACES + "]");
           return;
         case 'b':
+          term();
           out.append(BOUNDARY);
           mark(false);
           return;
         case 'B':
+          term();
           out.append(NOT_BOUNDARY);
           mark(false);
           return;
@@ -695,6 +768,11 @@ public final class JsRegex {
     private void reference(int number) {
       if ((captureDiffers.contains(number) && !alwaysEmpty.contains(number)) || groups.stream().anyMatch(g -> g.kind == Group.LOOKBEHIND)) {
         knownDifference();
+      }
+
+      if (timing) {
+        atom(alwaysEmpty.contains(number) ? "(?:)" : "(?:\\k<g" + number + ">|(?!\\k<m" + number + ">))");
+        return;
       }
 
       // a group that is still open, or comes later, has matched nothing yet

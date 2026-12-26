@@ -16,7 +16,7 @@ import java.util.regex.Pattern
  * - only JavaScript can run it: it has a look-behind that Edge can't run, or something only the newest engines accept
  *   (`(?i:a)`), which never match in Edge ([JsRegex]). It is looked at for the slow forms all the same, as the SDKs run it;
  * - it counts a repetition above [MAX_COUNT], such as `a{5000}` or `(?:){1000000000}`, or repetitions inside
- *   repetitions whose counts multiplied come to more, such as `((?:a){100}){100}`: that is work the probes below can't
+ *   repetitions whose counts multiplied come to more, such as `((?:a){100}){100}` or `(?=(?=a){100}){100}`: that is work the probes below can't
  *   measure when what is repeated reads no characters;
  * - it repeats a group that can match nothing more than once, such as `(?:){1000}` or `(a?|b?)*`: each repetition can
  *   be tried without reading a character, so the probes can't measure it either;
@@ -71,9 +71,11 @@ object RegexSafety {
     if (costly(scanned)) return scanned
 
     val edges = JsRegex.compile(pattern)
+    // the SDKs read a look-behind from right to left, and Edge from left to right, so it has to be quick both ways
+    val sdks = if (edges == null || "(?<=" in pattern || "(?<!" in pattern) JsRegex.compileForTiming(pattern) else edges
     // one that can't be timed is taken as slow
-    val timed = edges ?: JsRegex.compileForTiming(pattern) ?: return Problem.TOO_SLOW
-    if (probes(pattern).any { tooSlow(timed, it) }) return Problem.TOO_SLOW
+    if (sdks == null) return Problem.TOO_SLOW
+    if (setOfNotNull(edges, sdks).any { timed -> probes(pattern).any { tooSlow(timed, it) } }) return Problem.TOO_SLOW
 
     return scanned ?: if (edges == null) Problem.UNSUPPORTED else null
   }
@@ -120,6 +122,8 @@ object RegexSafety {
   private class Atom(
     val starts: Set<String>, val tokens: Set<String>, val group: Group?, val product: Long = 1,
     val canBeEmpty: Boolean = false, val captured: Set<Int> = setOf(),
+    /** a look-ahead or look-behind: it matches no character, but repeating it is work that is counted */
+    val assertion: Boolean = false,
   )
 
   /**
@@ -179,7 +183,7 @@ object RegexSafety {
             missingGroup = true
             token(escape)
           } else if (isReference(escape)) {
-            reference(if (escape[1] == 'k') names[escape.substring(3, escape.length - 1)] else escape.substring(1).toIntOrNull())
+            reference(if (escape[1] == 'k') names[JsRegex.groupName(escape.substring(3, escape.length - 1))] else escape.substring(1).toIntOrNull())
           } else if (escape !in zeroWidth) {
             token(escape)
           }
@@ -193,7 +197,9 @@ object RegexSafety {
         }
         '(' -> {
           val number = if (!pattern.startsWith("(?", i) || namedGroup(pattern, i)) ++captures else null
-          if (number != null && namedGroup(pattern, i)) names[pattern.substring(i + 3, pattern.indexOf('>', i))] = number
+          if (number != null && namedGroup(pattern, i)) {
+            JsRegex.groupName(pattern.substring(i + 3, pattern.indexOf('>', i)))?.let { names[it] = number }
+          }
           groups.addLast(Group(overlap, lookarounds.any { pattern.startsWith(it, i) },
             pattern.startsWith("(?<=", i) || pattern.startsWith("(?<!", i), number))
           i = skipGroupPrefix(pattern, i + 1)
@@ -203,7 +209,7 @@ object RegexSafety {
         ')' -> {
           val group = if (groups.size > 1) groups.removeLast() else Group(overlap, false)
           group.close()
-          if (group.lookaround) groups.last().zeroWidth()
+          if (group.lookaround) groups.last().atom(Atom(setOf(), setOf(), null, group.product, assertion = true))
           else groups.last().atom(
             Atom(group.starts(), group.tokens, group, group.product, group.canBeEmpty(), group.alwaysCaptured()))
         }
@@ -274,7 +280,7 @@ object RegexSafety {
    */
   private class TokenOverlap(pattern: String) {
     // which of these a group turns on, taken as on for the whole pattern: (?i:a|A) and (?s:.|\n) overlap
-    private val modifiers = MODIFIERS.findAll(pattern).flatMap { it.groupValues[1].toList() }.toSet()
+    private val modifiers = modifiers(pattern)
     private val samples = ((0..0x7f).map { it.toChar() } + pattern.toList() +
       listOf('\u00a0', '\u00e9', '\u00df', '\u0e2b', '\u9127', '\u2028')).distinct().map { it.toString() }
     private val anyButNewLine = Pattern.compile("[^\\n]")
@@ -378,11 +384,17 @@ object RegexSafety {
       last = null
       val group = atom.group
 
+      val weight = atom.product * quantifier.count
+      if (atom.assertion) {
+        if (weight > MAX_COUNT) throw CountTooLarge()
+        product = maxOf(product, weight)
+        return true
+      }
+
       if (quantifier.unbounded && group != null && group.ambiguousIfRepeated()) return false
       // repeating what can match nothing: each repetition can be tried without reading anything
       if (quantifier.repeats && atom.canBeEmpty) return false
 
-      val weight = atom.product * quantifier.count
       if (weight > MAX_COUNT) throw CountTooLarge()
       product = maxOf(product, weight)
       if (!quantifier.optional && !atom.canBeEmpty) required[required.size - 1] = true
@@ -479,6 +491,21 @@ object RegexSafety {
 
   /** `(?i:` and the like, with the letters turned on: only the newest JavaScript engines accept them */
   private val MODIFIERS = Regex("\\(\\?([ims]*)(?:-[ims]*)?:")
+
+  /** the letters that `(?i:` and the like turn on anywhere in the pattern */
+  private fun modifiers(pattern: String): Set<Char> {
+    val on = mutableSetOf<Char>()
+    var i = 0
+    while (i < pattern.length) {
+      when (pattern[i]) {
+        '\\' -> i++
+        '[' -> i = endOfClass(pattern, i)
+        '(' -> MODIFIERS.matchAt(pattern, i)?.let { on.addAll(it.groupValues[1].toList()) }
+      }
+      i++
+    }
+    return on
+  }
 
   /** skips `?:`, `?i:`, `?=`, `?!`, `?<=`, `?<!` and `?<name>` after an opening bracket */
   private fun skipGroupPrefix(pattern: String, i: Int): Int = when {

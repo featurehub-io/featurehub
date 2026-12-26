@@ -479,7 +479,32 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   '(?<=a|bc+)(a+)+$)', '(?-:(a+)+)$', '(?ii:(a+)+)$', '(?<ling>a)(?<ling>(b+)+)$',
                   // and accepts these, which are quick
                   '^\\141dmin$', '\\1ling', '(a)\\10', '^\\8$', '(?<=a|bc+)x', '(?<=l+i+)orm', '(?<=(\\w+))-\\1', '(?<=a+?)b',
-                  '^(?i:ling|orm)$', '(?<ling>a)|(?<ling>b)']
+                  '^(?i:ling|orm)$', '(?<ling>a)|(?<ling>b)',
+                  // JavaScript reads a look-behind from right to left, so the b ends this at once
+                  '(?<!a*a*a*a*a*a*b)x', '(?<!(?:a*a*a*a*a*a*b|ling))x']
+  }
+
+  def "a look-behind is slow if it is read from right to left, and repeated assertions are counted: #pattern"() {
+    given:
+      def rule = kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, [pattern]).attributes[0]
+    expect:
+      RolloutStrategyValidationUtils.unsafeRegex(rule, [].toSet())
+      RolloutStrategyValidationUtils.slowRegex(rule)
+    where:
+      pattern << ['(?<=ba*a*a*a*a*a*)x', '(?<=(?:ling|ba*a*a*a*a*a*))x', '(?<=(b)a*a*a*a*a*a*)x\\1',
+                  // Edge can run this one, but it is quick only from left to right
+                  '(?<=ba{0,300}a{0,300}a{0,300}a{0,300}a{0,300})x',
+                  '(?i:(?=(?=){1000}){100})a', '(?=(?=){1000}){100}a', '^(?=(?:(?=o){1000}o){100})orm$', '(?!(?!a){1000}){100}a']
+  }
+
+  def "a group's name is the one its escapes stand for, and what is written in a class or escaped opens no group: #pattern"() {
+    given:
+      def rule = kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, [pattern]).attributes[0]
+    expect:
+      !RolloutStrategyValidationUtils.unsafeRegex(rule, [].toSet())
+    where:
+      pattern << ['^(?<\\u0061>orm)\\k<a>{2}$', '^(?<a>orm)\\k<\\u{61}>{2}$', '^[(?i:](a|A)+$', '^\\(?i:(a|A)+$',
+                  '(?=orm){3}ormkorn']
   }
 
   def "an unsafe regular expression already saved is refused once its strategy is on: #why"() {

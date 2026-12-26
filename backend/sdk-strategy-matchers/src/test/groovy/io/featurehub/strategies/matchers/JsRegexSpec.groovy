@@ -46,6 +46,9 @@ class JsRegexSpec extends Specification {
       '(?<=a{2,})b'                       || true     | false
       '(?<=(\\w+))-\\1'                   || true     | false
       '(?<=(a)\\1)b'                      || true     | false
+      '(?<=\\1(a))b'                      || true     | false
+      '(?<=(a)(b)\\1\\2)\\2\\1'            || true     | false
+      '(?<=^(a|b(c)+)$|(?=d)e)\\2'        || true     | false
       '(?<=a|bc+)x('                      || false    | false
       '(?<=a|bc+)+x'                      || false    | false
       '(?<=a|bc+)x++'                     || false    | false
