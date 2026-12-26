@@ -39,9 +39,10 @@ data class MetadataAnswer(val status: Int, val body: String?)
  *
  * The metadata is fetched when the server starts. Metadata that is wrong (not JSON, for another issuer, without the
  * endpoints, or without the authorization code flow) stops the server, naming what is wrong. A server that can't be
- * reached, or answers with a 5xx (or a 408 or 429), doesn't: it is fetched again when someone signs in (at most every
- * [retryInterval]), and until then signing in fails as unreachable. A provider with endpoints to use instead
- * ([withoutMetadata]) uses those when the metadata is wrong, and looks for it again in the same way.
+ * reached, or answers with a 5xx (or a 408 or 429), doesn't: the next place the metadata may be is tried, and if none
+ * has it, it is fetched again when someone signs in (at most every [retryInterval]), and until then signing in fails
+ * as unreachable. A provider with endpoints to use instead ([withoutMetadata]) uses those when the metadata is wrong
+ * or can't be fetched, and looks for it again in the same way.
  */
 abstract class OAuthEndpoints(
   /** the provider's name, such as oauth2-generic, for log messages */
@@ -71,6 +72,9 @@ abstract class OAuthEndpoints(
   protected abstract fun issuers(): List<String>
 
   protected open val strictIssuer: Boolean = true
+
+  /** whether to look where RFC 8414 puts the metadata, at the root of the issuer's host, as well as under the issuer */
+  protected open val rootMetadata: Boolean = true
 
   /** what is wrong with an endpoint in metadata for [issuer], beyond not being a URL or being http, or null */
   protected open fun endpointProblem(endpoint: String, issuer: String): String? = null
@@ -164,6 +168,17 @@ abstract class OAuthEndpoints(
       lastFailure = SsoFailureReason.CONFIGURATION
       log.error("{}", e.message)
     } catch (e: Unreachable) {
+      val instead = withoutMetadata()
+      if (instead != null) {
+        fallback = instead
+        val problem = "OAuth2 $providerName: ${e.message}"
+        if (fallbackProblem != problem) {
+          fallbackProblem = problem
+          log.warn("{}. Signing in uses {} and {} until it can be fetched", problem,
+            SettingUrl.forLog(instead.authorizationEndpoint), SettingUrl.forLog(instead.tokenEndpoint))
+        }
+        return
+      }
       lastFailure = SsoFailureReason.UNREACHABLE
       log.error("OAuth2 {}: {}. {}", providerName, e.message,
         if (startup) "FeatureHub starts anyway, and fetches it again when someone signs in; until it can, signing " +
@@ -186,13 +201,16 @@ abstract class OAuthEndpoints(
       val origin = "${uri.scheme}://${uri.rawAuthority}"
       val path = uri.rawPath ?: ""
       // RFC 8414 puts the well-known part between the host and the issuer's path; OpenID Connect Discovery appends it
-      listOf("$origin/.well-known/oauth-authorization-server$path" to issuer,
+      listOfNotNull(if (rootMetadata) "$origin/.well-known/oauth-authorization-server$path" to issuer else null,
         "$i/.well-known/openid-configuration" to issuer)
     }.distinctBy { it.first }
   }
 
   private fun discover(): DiscoveredEndpoints {
     val tried = mutableListOf<String>()
+    // a place that can't be reached may be another application on the same host: the next is tried, and only if none
+    // has the metadata is it unreachable
+    val unreachable = mutableListOf<String>()
 
     for ((candidate, expectedIssuer) in locations()) {
       val url = SettingUrl.forLog(candidate)
@@ -200,13 +218,15 @@ abstract class OAuthEndpoints(
         fetch(candidate)
       } catch (e: Exception) {
         val root = generateSequence(e as Throwable) { it.cause }.last()
-        throw Unreachable("couldn't fetch the authorisation server's metadata from $url " +
+        unreachable.add("couldn't fetch the authorisation server's metadata from $url " +
           "(${root.javaClass.simpleName}: ${root.message?.replace(candidate, url)})")
+        continue
       }
 
       // 408 (timed out) and 429 (asked too often) say as little about where the metadata is as a 5xx does
       if (answer.status >= 500 || answer.status == 408 || answer.status == 429) {
-        throw Unreachable("fetching the authorisation server's metadata from $url answered HTTP ${answer.status}")
+        unreachable.add("fetching the authorisation server's metadata from $url answered HTTP ${answer.status}")
+        continue
       }
 
       // a provider with no metadata here can answer anything: AWS Cognito a 400, a gateway a 401 or 403, a web site its
@@ -225,6 +245,9 @@ abstract class OAuthEndpoints(
       return parse(url, json, expectedIssuer)
     }
 
+    if (unreachable.isNotEmpty()) {
+      throw Unreachable((unreachable + tried.map { "there is none at $it" }).joinToString("; "))
+    }
     throw misconfigured("there is no authorisation server metadata at ${tried.joinToString(" or ")}. $notFoundHint")
   }
 
@@ -388,6 +411,9 @@ class KeycloakOAuthEndpoints @JvmOverloads constructor(
 
   override val strictIssuer: Boolean = issuer != null
 
+  /** Keycloak serves a realm's metadata only under the realm, so the root of a host it may share isn't asked */
+  override val rootMetadata: Boolean = false
+
   /** a url that is already http gives nothing away by its endpoints being http too */
   override val allowInsecure: Boolean = super.allowInsecure || (issuer == null && url != null && SettingUrl.insecure(url))
 
@@ -398,7 +424,8 @@ class KeycloakOAuthEndpoints @JvmOverloads constructor(
   }
 
   override fun withoutMetadata(): DiscoveredEndpoints? {
-    if (issuer != null || url == null || realm == null) return null
+    // metadata that was asked for exactly must be used: wrong, it stops the server
+    if (issuer != null || metadataUrl != null || url == null || realm == null) return null
     val base = "$url/auth/realms/$realm"
     return DiscoveredEndpoints(base, "$base/protocol/openid-connect/auth", "$base/protocol/openid-connect/token", null,
       null, "$prefix.url")

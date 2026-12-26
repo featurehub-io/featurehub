@@ -222,11 +222,12 @@ This will enable Keycloak to be used as your authentication provider, so users c
 FeatureHub finds the realm's sign-in and token endpoints in the metadata Keycloak publishes for it. It looks for the
 realm at `<url>/realms/<realm>` (Keycloak 17 and later) and then at `<url>/auth/realms/<realm>` (earlier versions,
 and later ones set to serve under `/auth`), so `url` is Keycloak's address without `/auth` either way. The metadata is
-fetched when FeatureHub starts, as for the <<_finding_the_endpoints_from_the_providers_metadata,generic provider>>. If
-Keycloak can't be reached FeatureHub starts anyway, and fetches it again when someone signs in.
+fetched when FeatureHub starts, as for the <<_finding_the_endpoints_from_the_providers_metadata,generic provider>>,
+but only from under the realm (`<realm URL>/.well-known/openid-configuration`), which is the only place Keycloak
+publishes it.
 
-If the metadata isn't there or can't be used, for example because a proxy in front of Keycloak doesn't let
-`/.well-known/` through, FeatureHub logs a warning saying where it looked and what was wrong, and signs people in at
+If the metadata isn't there, can't be used or can't be fetched, for example because a proxy in front of Keycloak doesn't
+let `/.well-known/` through or answers 503 for it, FeatureHub logs a warning saying where it looked and what was wrong, and signs people in at
 `<url>/auth/realms/<realm>/protocol/openid-connect/`, as versions that didn't read the metadata do. It looks for the
 metadata again when someone signs in (at most every 30 seconds). If signing in fails after that warning, check `url` and
 `realm` (which must be in the same case).
@@ -304,7 +305,8 @@ FeatureHub fetches the metadata when it starts:
 
 - If the metadata is wrong (it isn't JSON, is for another issuer, has no endpoints or ones that aren't `https`, or says the provider doesn't support
 the authorization code flow) FeatureHub logs what is wrong and doesn't start.
-- If the provider can't be reached, or answers with a server error (or HTTP 408 or 429), FeatureHub starts anyway and logs an error. It
+- If one of the places the metadata may be can't be reached, or answers with a server error (or HTTP 408 or 429), FeatureHub tries the
+next. If none of them has it, FeatureHub starts anyway and logs an error. It
 fetches the metadata again when someone tries to sign in with the provider (at most every 30 seconds); until it can,
 they are sent to the sign-in failure page, which says FeatureHub couldn't reach their identity provider.
 

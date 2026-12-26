@@ -47,8 +47,19 @@ class KeycloakOAuthEndpointsSpec extends Specification {
     then:
       e.authorizationEndpoint() == "https://sso.ormkorn.example.com/realms/omu/protocol/openid-connect/auth"
       e.tokenEndpoint() == "https://sso.ormkorn.example.com/realms/omu/protocol/openid-connect/token"
-      fetched == ["https://sso.ormkorn.example.com/.well-known/oauth-authorization-server/realms/omu",
-                  "https://sso.ormkorn.example.com/realms/omu/.well-known/openid-configuration"]
+      fetched == ["https://sso.ormkorn.example.com/realms/omu/.well-known/openid-configuration"]
+  }
+
+  def "the root of a host Keycloak may share isn't asked, as Keycloak only serves a realm's metadata under it"() {
+    given:
+      answers["https://sso.ormkorn.example.com/auth/realms/omu/.well-known/openid-configuration"] =
+        realm("https://sso.ormkorn.example.com/auth/realms/omu")
+    when:
+      endpoints().tokenEndpoint()
+    then:
+      fetched == ["https://sso.ormkorn.example.com/realms/omu/.well-known/openid-configuration",
+                  "https://sso.ormkorn.example.com/auth/realms/omu/.well-known/openid-configuration"]
+      !fetched.any { it.contains("oauth-authorization-server") }
   }
 
   def "a Keycloak serving under /auth is found there next"() {
@@ -126,9 +137,39 @@ class KeycloakOAuthEndpointsSpec extends Specification {
       e.tokenEndpoint() == "https://sso.ormkorn.example.com/realms/omu/protocol/openid-connect/token"
   }
 
-  def "a Keycloak that is unreachable isn't signed in to at the old URLs, which may not be there"() {
+  def "one place that can't be reached doesn't stop the next being tried"() {
+    given: "another application answering for the first"
+      answers["https://sso.ormkorn.example.com/realms/omu/.well-known/openid-configuration"] = answer
+      answers["https://sso.ormkorn.example.com/auth/realms/omu/.well-known/openid-configuration"] =
+        realm("https://sso.ormkorn.example.com/auth/realms/omu")
+    expect:
+      endpoints().tokenEndpoint() == "https://sso.ormkorn.example.com/auth/realms/omu/protocol/openid-connect/token"
+    where:
+      answer << [new MetadataAnswer(503, "starting"), new MetadataAnswer(502, ""), new MetadataAnswer(429, "")]
+  }
+
+  def "a Keycloak whose metadata can't be fetched signs in at the URLs FeatureHub always used, until it can be"() {
+    given: "a proxy that answers 503 for the metadata, though it lets the sign-in URLs through"
+      [
+        "https://sso.ormkorn.example.com/realms/omu/.well-known/openid-configuration",
+        "https://sso.ormkorn.example.com/auth/realms/omu/.well-known/openid-configuration"
+      ].each { answers[it] = new MetadataAnswer(503, "starting") }
+      def e = endpoints()
+    expect: "the server starts, and signs in as it did before it read the metadata"
+      e.authorizationEndpoint() == "https://sso.ormkorn.example.com/auth/realms/omu/protocol/openid-connect/auth"
+      e.tokenEndpoint() == "https://sso.ormkorn.example.com/auth/realms/omu/protocol/openid-connect/token"
+    when: "the metadata can be fetched, and it is time to look again"
+      answers["https://sso.ormkorn.example.com/realms/omu/.well-known/openid-configuration"] =
+        realm("https://sso.ormkorn.example.com/realms/omu")
+      clock.now = clock.now.plus(OAuthEndpoints.retryInterval)
+    then:
+      e.tokenEndpoint() == "https://sso.ormkorn.example.com/realms/omu/protocol/openid-connect/token"
+  }
+
+  def "a Keycloak with its issuer set that can't be reached isn't signed in to at other URLs"() {
     given:
-      answers["https://sso.ormkorn.example.com/.well-known/oauth-authorization-server/realms/omu"] =
+      settings["oauth2.providers.keycloak.issuer"] = "https://sso.ormkorn.example.com/realms/omu"
+      answers["https://sso.ormkorn.example.com/realms/omu/.well-known/openid-configuration"] =
         new MetadataAnswer(503, "starting")
       def e = endpoints()
     when:
@@ -177,6 +218,17 @@ class KeycloakOAuthEndpointsSpec extends Specification {
       answers["http://fh_keycloak:8080/realms/omu/.well-known/openid-configuration"] = realm("http://fh_keycloak:8080/realms/omu")
     expect:
       endpoints().tokenEndpoint() == "http://fh_keycloak:8080/realms/omu/protocol/openid-connect/token"
+  }
+
+  def "wrong metadata at a metadata url stops the server, though url and realm are still set"() {
+    given:
+      settings["oauth2.providers.keycloak.metadata-url"] = "https://sso.ormkorn.example.com/omu.json"
+      answers["https://sso.ormkorn.example.com/omu.json"] = new MetadataAnswer(200, "{}")
+    when:
+      endpoints()
+    then:
+      def e = thrown(IllegalStateException)
+      e.message.contains("has no issuer")
   }
 
   def "a metadata url is used as it is"() {

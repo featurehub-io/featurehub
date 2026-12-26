@@ -187,14 +187,14 @@ class GenericOAuthEndpointsSpec extends Specification {
     expect: "not known yet, and signing in carries on without it"
       e.secretInHeader() == null
       e.tokenEndpoint() == "https://proxy.example.com/token"
-      fetched == [rfc8414]
+      fetched == [rfc8414, oidc]
     when: "someone signs in once the retry interval has passed and the provider is back"
       clock.now = clock.now.plus(OAuthEndpoints.retryInterval)
       answers[rfc8414] = metadata(token_endpoint_auth_methods_supported: ["client_secret_basic"])
     then:
       e.secretInHeader()
       e.secretInHeader()
-      fetched == [rfc8414, rfc8414]
+      fetched == [rfc8414, oidc, rfc8414]
   }
 
   def "how to send the secret isn't looked for when no metadata is used"() {
@@ -246,13 +246,13 @@ class GenericOAuthEndpointsSpec extends Specification {
     then: "it isn't fetched again yet, and signing in fails as unreachable"
       def refused = thrown(OAuth2LoginException)
       refused.reason == SsoFailureReason.UNREACHABLE
-      fetched == [rfc8414]
+      fetched == [rfc8414, oidc]
     when: "someone signs in once the retry interval has passed and the provider is back"
       clock.now = clock.now.plus(OAuthEndpoints.retryInterval)
       answers[rfc8414] = metadata()
     then:
       e.tokenEndpoint() == "https://idp.kwong-pastry.example.com/isaan/token"
-      fetched == [rfc8414, rfc8414]
+      fetched == [rfc8414, oidc, rfc8414]
     where:
       failure << [new ProcessingExceptionStandIn(new UnknownHostException("idp.kwong-pastry.example.com")),
                   new MetadataAnswer(503, "down")]
@@ -333,6 +333,21 @@ class GenericOAuthEndpointsSpec extends Specification {
       e.tokenEndpoint() == "https://proxy.example.com/token"
   }
 
+  def "a place that can't be reached doesn't stop the next being tried"() {
+    given: "the root of the issuer's host served by another application, which is down"
+      answers[rfc8414] = failure
+      answers[oidc] = metadata()
+      def e = endpoints()
+    when:
+      e.load()
+    then:
+      e.tokenEndpoint() == "https://idp.kwong-pastry.example.com/isaan/token"
+      fetched == [rfc8414, oidc]
+    where:
+      failure << [new ProcessingExceptionStandIn(new UnknownHostException("idp.kwong-pastry.example.com")),
+                  new MetadataAnswer(502, "bad gateway")]
+  }
+
   def "a provider that says it is asked too often, or timed out, is unreachable rather than without metadata"() {
     given:
       answers[rfc8414] = new MetadataAnswer(status, "slow down")
@@ -357,7 +372,7 @@ class GenericOAuthEndpointsSpec extends Specification {
       def fetches = new AtomicInteger()
       def e = new GenericOAuthEndpoints({ String k -> settings[k] } as Function1<String, String>,
         { String url ->
-          if (fetches.incrementAndGet() > 1) {
+          if (url == rfc8414 && fetches.incrementAndGet() > 1) {
             fetching.countDown()
             answer.await(10, TimeUnit.SECONDS)
           }
@@ -375,7 +390,7 @@ class GenericOAuthEndpointsSpec extends Specification {
       while (people.count { it.state == Thread.State.BLOCKED } < 2 && System.currentTimeMillis() < deadline) Thread.sleep(5)
       answer.countDown()
       people*.join(10000)
-    then: "it was fetched once at startup, and once for them all"
+    then: "it was fetched once at startup, and once for them all (counted where it is looked for first)"
       fetches.get() == 2
   }
 }
