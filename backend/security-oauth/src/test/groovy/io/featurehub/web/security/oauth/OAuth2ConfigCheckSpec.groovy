@@ -198,6 +198,23 @@ class OAuth2ConfigCheckSpec extends Specification {
       "https://idp.kwong-pastry.example.com/#uni"          | "oauth2.providers.generic.issuer (`https://idp.kwong-pastry.example.com/`) can't have a query"
   }
 
+  def "keycloak needs its url and realm, or an issuer instead of them"() {
+    given:
+      config.putAll(["oauth2.providers.keycloak.id": "abu-chicken-kwong", "oauth2.providers.keycloak.secret": "kohn-kaen"])
+      config.putAll(extra)
+    expect:
+      problems(["oauth2-keycloak"]).collect { it.substring(0, it.indexOf(" ")) } == missing
+    where:
+      extra                                                                        | missing
+      [:]                                                                          | ["oauth2.providers.keycloak.url", "oauth2.providers.keycloak.realm"]
+      ["oauth2.providers.keycloak.issuer": "https://sso.example.com/realms/omu"]  | []
+      ["oauth2.providers.keycloak.issuer": "sso.example.com/realms/omu"]          | ["oauth2.providers.keycloak.issuer"]
+      ["oauth2.providers.keycloak.issuer": "http://sso.example.com/realms/omu"]   | ["oauth2.providers.keycloak.issuer"]
+      ["oauth2.providers.keycloak.metadata-url": "https://sso.example.com/m.json"] | []
+      ["oauth2.providers.keycloak.metadata-url": "sso.example.com/m.json"]        | ["oauth2.providers.keycloak.metadata-url"]
+      ["oauth2.providers.keycloak.url": "http://keycloak:8080", "oauth2.providers.keycloak.realm": "omu"] | []
+  }
+
   def "an Admin UI URL may be a path on this server, as the browser is sent to it from here"() {
     given:
       config["oauth2.adminUiUrlSuccess"] = "/"

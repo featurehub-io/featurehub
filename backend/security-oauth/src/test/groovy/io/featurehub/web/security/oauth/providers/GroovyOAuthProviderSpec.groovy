@@ -136,7 +136,7 @@ class GroovyOAuthProviderSpec extends Specification {
       def gen = new GenericOAuthProvider(e)
     when: "the provider is back when people sign in"
       down = false
-      clock.now = clock.now.plus(GenericOAuthEndpoints.retryInterval)
+      clock.now = clock.now.plus(OAuthEndpoints.retryInterval)
       gen.requestAuthorizationUrl()
       gen.requestAuthorizationUrl()
     then:
