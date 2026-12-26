@@ -10,6 +10,7 @@ import io.featurehub.db.model.query.QDbSamlAssertion
 import io.featurehub.db.model.query.QDbSamlRequest
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
+import java.security.MessageDigest
 import java.time.Duration
 import java.time.Instant
 
@@ -25,23 +26,45 @@ open class SamlReplaySqlApi : SamlReplayApi {
      * and one whose clock is ahead mustn't forget an assertion another server would still accept
      */
     val assertionMargin: Duration = Duration.ofMinutes(5)
+
+    /**
+     * how long a request is kept past its expiry, for the same reason: a server whose clock is ahead mustn't remove a
+     * request another server would still accept. It is still answered only before it expires
+     */
+    val requestMargin: Duration = assertionMargin
+
+    /** the lengths of fh_saml_request.registration_id and fh_saml_assertion.assertion_id */
+    const val REGISTRATION_ID_LENGTH = 100
+    const val ASSERTION_ID_LENGTH = 400
+
+    /**
+     * A value as it is kept in a column of [length]: as it is if it fits, otherwise as its SHA-256. A provider's name
+     * has no length limit, and an assertion's id is the provider's choice, so neither may fail a login for its length.
+     */
+    @JvmStatic
+    fun keyOf(value: String, length: Int): String {
+      if (value.length <= length) return value
+
+      val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+      return "sha256:" + digest.joinToString("") { "%02x".format(it) }
+    }
   }
 
   override fun recordRequest(requestId: String, registrationId: String, expires: Instant) {
     removeExpired(Instant.now())
-    DbSamlRequest(requestId, registrationId, expires).insert()
+    DbSamlRequest(requestId, keyOf(registrationId, REGISTRATION_ID_LENGTH), expires).insert()
   }
 
   override fun answerRequest(requestId: String, registrationId: String, now: Instant): Boolean =
     // one conditional update, so two servers given the same response can't both accept it
-    QDbSamlRequest().requestId.eq(requestId).registrationId.eq(registrationId)
+    QDbSamlRequest().requestId.eq(requestId).registrationId.eq(keyOf(registrationId, REGISTRATION_ID_LENGTH))
       .whenAnswered.isNull.whenExpires.gt(now)
       .asUpdate().set("whenAnswered", now).update() == 1
 
   override fun recordAssertion(assertionId: String, expires: Instant, now: Instant): Boolean {
     removeExpired(now)
     return try {
-      insertAlone(DbSamlAssertion(assertionId, expires))
+      insertAlone(DbSamlAssertion(keyOf(assertionId, ASSERTION_ID_LENGTH), expires))
       true
     } catch (e: DuplicateKeyException) {
       false
@@ -66,7 +89,7 @@ open class SamlReplaySqlApi : SamlReplayApi {
   /** in its own transaction, so a failure (a deadlock between two servers) doesn't spoil the one the login is in */
   @Transactional(type = TxType.REQUIRES_NEW)
   protected open fun deleteExpired(now: Instant) {
-    val requests = QDbSamlRequest().select(QDbSamlRequest.Alias.requestId).whenExpires.lt(now)
+    val requests = QDbSamlRequest().select(QDbSamlRequest.Alias.requestId).whenExpires.lt(now.minus(requestMargin))
       .setMaxRows(EXPIRED_BATCH).findIds<String>()
     if (requests.isNotEmpty()) QDbSamlRequest().requestId.`in`(requests).delete()
 
