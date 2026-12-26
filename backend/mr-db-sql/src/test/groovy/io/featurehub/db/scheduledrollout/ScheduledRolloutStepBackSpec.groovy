@@ -148,25 +148,33 @@ class ScheduledRolloutStepBackSpec extends ScheduledRolloutSpecification {
       with(preview.featureValues[0]) {
         featureKey == feature.key
         !needsUnlock
-        changedSinceVersion == fv(feature).version
-        changedSinceBy.id == superuser
         with(items.find { it.field == "percentage" }) {
           result == ScheduledRolloutResult.UNDO_CONFLICT
           current == 700000
           set == 600000
           to == 700000
           toIfOverwritten == 300000
+          changedBy.id == superuser
+          changedAt != null
         }
         with(items.find { it.field == "value" }) {
           result == ScheduledRolloutResult.UNDONE
           current == "b"
           to == null
           toIfOverwritten == null
+          changedBy == null
+          changedAt == null
+        }
+        with(items.last()) {
+          field == "lock"
+          result == ScheduledRolloutResult.NO_CHANGE
+          current == false
+          to == false
         }
       }
       preview.version == get(r).version
     when:
-      r = stepBack(r, 10, ling, [], overwrite ? [fv(feature).id] : [])
+      r = stepBack(r, 10, ling, [], overwrite ? preview.featureValues[0].items.findAll { it.field == "percentage" } : [])
     then:
       r.status == ScheduledRolloutStatus.PAUSED
       fv(feature).defaultValue == null
@@ -177,6 +185,37 @@ class ScheduledRolloutStepBackSpec extends ScheduledRolloutSpecification {
       overwrite | percentage | conflict
       false     | 700000     | ScheduledRolloutResult.UNDO_CONFLICT
       true      | 300000     | ScheduledRolloutResult.UNDO_OVERWRITTEN
+  }
+
+  def "each change someone has made is overwritten or kept on its own, and says who made it last"() {
+    given:
+      def ref = inline(feature, "lingling", 100000, "char-siu")
+      def shared = appStrategy(feature, "chago", 100000)
+      def group = featureGroup(feature, "uni")
+      def r = enabled([covering(feature, byDefault(toValue(10, "a"), toValue(20, "b")),
+        target(FV_INLINE, ref, toPercentage(10, 300000), toPercentage(20, 600000)),
+        target(FV_APP_LINK, shared, toPercentage(10, 200000), toPercentage(20, 400000)),
+        target(FG_VALUE, group.id, toValue(10, "orm"), toValue(20, "kornaphat")))])
+      def orm = person("Ormkorn")
+      runAt(r, 10)
+      runAt(r, 20)
+      change(feature, convertUtils.toPerson(orm)) { it.value = "tofu" }
+      change(feature) { it.rolloutStrategies[0].percentage = 700000 }
+      change(feature) { it.rolloutStrategyInstances[0].percentageOverride = 800000 }
+      setGroupValue(group.id, feature, "fwend")
+    when:
+      def items = api.previewStepBack(r.id, at(10).toInstant(), ling.id).featureValues[0].items
+      def by = items.findAll { it.result == ScheduledRolloutResult.UNDO_CONFLICT }.collectEntries { [it.type, it.changedBy?.id] }
+    then: "a feature group's value has no history to say who"
+      by == [(FV_DEFAULT): orm.id, (FV_INLINE): superuser, (FV_APP_LINK): superuser, (FG_VALUE): null]
+    when:
+      r = stepBack(r, 10, ling, [], items.findAll { it.type == FV_INLINE })
+    then:
+      r.status == ScheduledRolloutStatus.PAUSED
+      fv(feature).defaultValue == "tofu"
+      fv(feature).rolloutStrategies*.percentage == [300000]
+      fv(feature).sharedRolloutStrategies*.percentageOverride == [800000]
+      groupValue(group.id, feature) == "fwend"
   }
 
   def "a change someone made between two points is where it stops"() {
@@ -289,6 +328,22 @@ class ScheduledRolloutStepBackSpec extends ScheduledRolloutSpecification {
       fv(second).locked
   }
 
+  def "one that someone changed and locked only has to be unlocked to overwrite their change"() {
+    given:
+      def r = enabled([values([(10): "a", (20): "b"])])
+      runAt(r, 10)
+      runAt(r, 20)
+      change(feature) { it.value = "kwong pastry"; it.locked = locked }
+    expect:
+      with(api.previewStepBack(r.id, at(10).toInstant(), ling.id).featureValues[0]) {
+        items*.result == [ScheduledRolloutResult.UNDO_CONFLICT, ScheduledRolloutResult.NO_CHANGE]
+        !needsUnlock
+        needsUnlockToOverwrite == locked
+      }
+    where:
+      locked << [true, false]
+  }
+
   def "the preview of a change someone made between two points is what is then set"() {
     given:
       def r = enabled([values([(10): "a", (20): "b"])])
@@ -302,6 +357,7 @@ class ScheduledRolloutStepBackSpec extends ScheduledRolloutSpecification {
       item.current == "b"
       item.to == "fwend"
       item.toIfOverwritten == null
+      item.changedBy.id == superuser
     when:
       stepBack(r, null)
     then:

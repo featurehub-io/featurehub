@@ -4,6 +4,7 @@ import io.featurehub.db.api.FeatureApi
 import io.featurehub.db.api.PersonFeaturePermission
 import io.featurehub.db.api.ScheduledRolloutApi.Refused
 import io.featurehub.db.model.DbFeatureValue
+import io.featurehub.db.model.DbFeatureValueVersion
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbScheduledRollout
 import io.featurehub.db.model.DbScheduledRolloutChange
@@ -56,10 +57,13 @@ class ScheduledRolloutStepBacks @Inject constructor(
 ) {
   private val server = UUID.randomUUID().toString()
 
+  /** a field of a target, as is asked to be overwritten */
+  private data class Part(val targetId: UUID, val field: String)
+
   /** a field of a target, and what becomes of it */
   private class Item(
     val target: DbScheduledRolloutTarget, val field: String, val current: Any?, val set: Any?, val overwritten: Any?,
-    val becomes: Any?, val result: ScheduledRolloutResult
+    val becomes: Any?, val result: ScheduledRolloutResult, val firstVersion: Long?
   )
 
   private class Plan(
@@ -116,29 +120,56 @@ class ScheduledRolloutStepBacks @Inject constructor(
     val cancelled = rollout.cancelledAt != null
     return ScheduledRolloutStepBackPreview().version(rollout.version).featureValues(parts.featureValues.mapNotNull { covered ->
       val fv = covered.featureValue
-      val plan = plan(rollout, parts, fv, toAt, cancelled, false)
+      val plan = plan(rollout, parts, fv, toAt, cancelled) { false }
       val lockChanges = fv.isLocked != plan.lockedAfter
       if (plan.items.isEmpty() && !lockChanges) return@mapNotNull null
 
-      val since = changedSince(rollout, fv)
       val type = fv.feature.valueType
       ScheduledRolloutStepBackFeatureValue().featureValueId(fv.id).featureKey(fv.feature.key).needsUnlock(plan.needsUnlock)
-        .changedSinceVersion(if (since) fv.version else null)
-        .changedSinceBy(if (since) converter.person(fv.whoUpdated) else null)
+        .needsUnlockToOverwrite(plan(rollout, parts, fv, toAt, cancelled) { true }.needsUnlock)
         .items(plan.items.map {
           fun shown(value: Any?) = if (it.field == StepChange.VALUE) ScheduledRolloutSteps.typed(value, type) else value
+          val changed = if (it.result == ScheduledRolloutResult.UNDO_CONFLICT) lastChanged(rollout, fv, it) else null
           ScheduledRolloutStepBackItem().targetId(it.target.id).type(it.target.targetType).strategyName(it.target.strategyName)
             .field(it.field).current(shown(it.current)).set(shown(it.set))
             .to(shown(it.becomes)).result(it.result)
             .toIfOverwritten(if (it.result == ScheduledRolloutResult.UNDO_CONFLICT) shown(it.overwritten) else null)
-        } + (if (lockChanges) listOf(ScheduledRolloutStepBackItem().field("lock").current(fv.isLocked).set(fv.isLocked)
-          .to(plan.lockedAfter).result(ScheduledRolloutResult.UNDONE)) else listOf()))
+            .changedBy(converter.person(changed?.whoUpdated)).changedAt(changed?.whenCreated?.atOffset(ZoneOffset.UTC))
+        } + (if (fv.feature.whenArchived != null) listOf() else listOf(
+          ScheduledRolloutStepBackItem().field("lock").current(fv.isLocked).set(fv.isLocked).to(plan.lockedAfter)
+            .result(if (lockChanges) ScheduledRolloutResult.UNDONE else ScheduledRolloutResult.NO_CHANGE))))
     })
   }
 
-  /** whether someone has changed it since the scheduled rollout last did */
-  private fun changedSince(rollout: DbScheduledRollout, fv: DbFeatureValue): Boolean =
-    QDbFeatureValueVersion().id.id.eq(fv.id).id.version.eq(fv.version).findOne()?.rolloutId != rollout.id
+  /**
+   * The last version in which something other than the scheduled rollout changed [item], since it first did. A group's
+   * value isn't one of the feature value's own, so none of its versions say.
+   */
+  private fun lastChanged(rollout: DbScheduledRollout, fv: DbFeatureValue, item: Item): DbFeatureValueVersion? {
+    val since = item.firstVersion
+    if (since == null || item.target.targetType == ScheduledRolloutTargetType.FG_VALUE) return null
+    val type = fv.feature.valueType
+    return QDbFeatureValueVersion().id.id.eq(fv.id).id.version.ge(since).orderBy().id.version.asc().findList()
+      .zipWithNext().lastOrNull { (before, after) ->
+        after.rolloutId != rollout.id && !same(item.field, fieldIn(before, item), fieldIn(after, item), type)
+      }?.second
+  }
+
+  /** what an item was in a version, or null if its strategy wasn't there */
+  private fun fieldIn(version: DbFeatureValueVersion, item: Item): Any? {
+    val ref = item.target.strategyRef
+    val percentage = item.field == StepChange.PERCENTAGE
+    return when (item.target.targetType) {
+      ScheduledRolloutTargetType.FV_DEFAULT -> version.defaultValue
+      ScheduledRolloutTargetType.FV_INLINE -> version.rolloutStrategies.find { it.id == ref }
+        ?.let { if (percentage) it.percentage else it.value }
+      ScheduledRolloutTargetType.FV_APP_LINK -> version.sharedRolloutStrategies.find { it.strategyId.toString() == ref }
+        ?.let { if (percentage) it.getpOride() else it.value }
+      ScheduledRolloutTargetType.FV_PORTFOLIO_LINK -> version.sharedPortfolioRolloutStrategies.find { it.strategyId.toString() == ref }
+        ?.let { if (percentage) it.getpOride() else it.value }
+      else -> null
+    }
+  }
 
   private fun check(rollout: DbScheduledRollout, toAt: Instant?) {
     val status = rollout.status
@@ -163,7 +194,7 @@ class ScheduledRolloutStepBacks @Inject constructor(
   }
 
   private fun plan(
-    rollout: DbScheduledRollout, parts: ScheduledRolloutParts, fv: DbFeatureValue, toAt: Instant?, cancelled: Boolean, overwrite: Boolean
+    rollout: DbScheduledRollout, parts: ScheduledRolloutParts, fv: DbFeatureValue, toAt: Instant?, cancelled: Boolean, overwrite: (Part) -> Boolean
   ): Plan {
     val type = fv.feature.valueType
     val current = featureValues.read(fv)
@@ -178,13 +209,13 @@ class ScheduledRolloutStepBacks @Inject constructor(
         val target = targets[key.first] ?: return@mapNotNull null
         val now = ScheduledRolloutSteps.currentField(current, type, target.targetType, target.strategyRef, key.second!!)?.set
         Item(target, key.second!!, now, ScheduledRolloutSteps.fromSetJson(changes.first().afterV),
-          ScheduledRolloutSteps.fromSetJson(changes.last().beforeV), now, ScheduledRolloutResult.SKIPPED_FEATURE_ARCHIVED)
+          ScheduledRolloutSteps.fromSetJson(changes.last().beforeV), now, ScheduledRolloutResult.SKIPPED_FEATURE_ARCHIVED, changes.last().fvVersion)
       }, listOf(), fv.isLocked, needsUnlock = false, undone = listOf(), unlockedAt = null, locksUndone = false)
     }
 
     val items = steps.groupBy { Pair(it.targetId, it.field) }.mapNotNull { (key, changes) ->
       val target = targets[key.first] ?: return@mapNotNull null
-      item(target, key.second!!, changes, current, type, overwrite)
+      item(target, key.second!!, changes, current, type, overwrite(Part(target.id, key.second!!)))
     }
     val changing = items.filter { it.result != ScheduledRolloutResult.SKIPPED_ORPHANED && !same(it.field, it.becomes, it.current, type) }
       .map {
@@ -217,8 +248,9 @@ class ScheduledRolloutStepBacks @Inject constructor(
   ): Item {
     val set = ScheduledRolloutSteps.fromSetJson(changes.first().afterV)
     val first = ScheduledRolloutSteps.fromSetJson(changes.last().beforeV)
+    val since = changes.last().fvVersion
     val now = ScheduledRolloutSteps.currentField(current, type, target.targetType, target.strategyRef, field)
-      ?: return Item(target, field, null, set, first, null, ScheduledRolloutResult.SKIPPED_ORPHANED)
+      ?: return Item(target, field, null, set, first, null, ScheduledRolloutResult.SKIPPED_ORPHANED, since)
 
     var value = now.set
     changes.forEach { change ->
@@ -227,11 +259,11 @@ class ScheduledRolloutStepBacks @Inject constructor(
         value = before
       } else if (!same(field, value, before, type)) {
         // someone has changed it since
-        return if (overwrite) Item(target, field, now.set, set, first, first, ScheduledRolloutResult.UNDO_OVERWRITTEN)
-          else Item(target, field, now.set, set, first, value, ScheduledRolloutResult.UNDO_CONFLICT)
+        return if (overwrite) Item(target, field, now.set, set, first, first, ScheduledRolloutResult.UNDO_OVERWRITTEN, since)
+          else Item(target, field, now.set, set, first, value, ScheduledRolloutResult.UNDO_CONFLICT, since)
       }
     }
-    return Item(target, field, now.set, set, first, value, ScheduledRolloutResult.UNDONE)
+    return Item(target, field, now.set, set, first, value, ScheduledRolloutResult.UNDONE, since)
   }
 
   private fun same(field: String, a: Any?, b: Any?, type: FeatureValueType) =
@@ -241,7 +273,7 @@ class ScheduledRolloutStepBacks @Inject constructor(
 
   private class Run(
     val id: UUID, val rolloutId: UUID, val toAt: Instant?, val cancelled: Boolean, val by: DbPerson,
-    val permission: PersonFeaturePermission, val featureValueIds: List<UUID>, val unlock: Set<UUID>, val overwrite: Set<UUID>
+    val permission: PersonFeaturePermission, val featureValueIds: List<UUID>, val unlock: Set<UUID>, val overwrite: Set<Part>
   )
 
   fun run(rolloutId: UUID, request: ScheduledRolloutStepBack, by: DbPerson) {
@@ -292,7 +324,7 @@ class ScheduledRolloutStepBacks @Inject constructor(
       claimedBy = server
       heartbeatAt = now
       statusBefore = rollout.status
-      overwriteConflicts = request.overwriteConflicts?.takeIf { it.isNotEmpty() }?.let { ScheduledRolloutSteps.setJson(it.map(UUID::toString)) }
+      overwriteConflicts = request.overwriteConflicts?.takeIf { it.isNotEmpty() }?.let { ScheduledRolloutSteps.setJson(it.map { part -> mapOf("targetId" to part.targetId, "field" to part.field) }) }
       save()
     }
 
@@ -310,7 +342,7 @@ class ScheduledRolloutStepBacks @Inject constructor(
 
     return Run(stepBack.id, rolloutId, toAt, cancelled, by, permission,
       ScheduledRolloutParts(rollout).featureValues.map { it.featureValue.id }, (request.unlock ?: listOf()).toSet(),
-      (request.overwriteConflicts ?: listOf()).toSet())
+      overwrites(request))
   }
 
   /**
@@ -321,10 +353,11 @@ class ScheduledRolloutStepBacks @Inject constructor(
     rollout: DbScheduledRollout, request: ScheduledRolloutStepBack, cancelled: Boolean, by: DbPerson, permission: PersonFeaturePermission
   ): List<ScheduledRolloutRefusalReason> {
     val parts = ScheduledRolloutParts(rollout)
+    val overwrite = overwrites(request)
     var unlocks = false
     var locks = false
     parts.featureValues.map { it.featureValue }.forEach { fv ->
-      val plan = plan(rollout, parts, fv, request.toAt?.toInstant(), cancelled, fv.id in (request.overwriteConflicts ?: listOf()))
+      val plan = plan(rollout, parts, fv, request.toAt?.toInstant(), cancelled, overwrite::contains)
       if (plan.needsUnlock && fv.id !in (request.unlock ?: listOf())) return@forEach
       if (plan.steps.isEmpty() && !plan.locksUndone) return@forEach
       if (fv.isLocked) unlocks = true
@@ -332,6 +365,9 @@ class ScheduledRolloutStepBacks @Inject constructor(
     }
     return permissions.lacking(by, permission, unlocks, locks)
   }
+
+  private fun overwrites(request: ScheduledRolloutStepBack): Set<Part> =
+    (request.overwriteConflicts ?: listOf()).map { Part(it.targetId, it.field) }.toSet()
 
   /** the step back, locked, if it is still this server's to do */
   private fun mine(run: Run, now: Instant): DbScheduledRolloutStepBack? =
@@ -351,7 +387,7 @@ class ScheduledRolloutStepBacks @Inject constructor(
 
     val parts = ScheduledRolloutParts(rollout)
     val covered = parts.featureValues.find { it.featureValue.id == fvId } ?: return true
-    val plan = plan(rollout, parts, fv, run.toAt, run.cancelled, fvId in run.overwrite)
+    val plan = plan(rollout, parts, fv, run.toAt, run.cancelled, run.overwrite::contains)
     if (plan.needsUnlock && fvId !in run.unlock) throw NeedsUnlock()
     if (fv.feature.whenArchived != null) {
       write(stepBack, fvId, ScheduledRolloutResult.SKIPPED_FEATURE_ARCHIVED, "The feature is archived", null, now)

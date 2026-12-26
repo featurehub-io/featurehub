@@ -1781,11 +1781,24 @@ components:
             format: uuid
         overwriteConflicts:
           type: array
-          description: "The feature values to put back even where someone has changed them since"
+          description: "What to put back even though someone has changed it since. Anything else that was changed is left alone"
           nullable: true
           items:
-            type: string
-            format: uuid
+            $ref: "#/components/schemas/ScheduledRolloutStepBackOverwrite"
+    ScheduledRolloutStepBackOverwrite:
+      type: object
+      description: "One part of a feature value, as an item of the preview says it"
+      required:
+        - targetId
+        - field
+      properties:
+        targetId:
+          type: string
+          format: uuid
+          description: "The target"
+        field:
+          type: string
+          description: "percentage or value"
     ScheduledRolloutStepBackPreview:
       type: object
       description: "What stepping back would do"
@@ -1809,6 +1822,7 @@ components:
         - featureValueId
         - featureKey
         - needsUnlock
+        - needsUnlockToOverwrite
         - items
       properties:
         featureValueId:
@@ -1821,21 +1835,17 @@ components:
         needsUnlock:
           type: boolean
           description: "Whether it is locked, so has to be in unlock"
-        changedSinceVersion:
-          type: integer
-          format: int64
-          nullable: true
-          description: "The latest version, if a person has changed it since"
-        changedSinceBy:
-          $ref: "#/components/schemas/OptionalAnemicPerson"
+        needsUnlockToOverwrite:
+          type: boolean
+          description: "Whether it has to be in unlock if all of its conflicts are overwritten. It can be locked with nothing else to change"
         items:
           type: array
-          description: "The parts of it that would change"
+          description: "The parts of it that the scheduled rollout has changed since, and then its lock, unless its feature is archived"
           items:
             $ref: "#/components/schemas/ScheduledRolloutStepBackItem"
     ScheduledRolloutStepBackItem:
       type: object
-      description: "A part of a feature value that stepping back would change, from current to to. set is what the scheduled rollout last set it to. If someone has changed it since (its result is UNDO_CONFLICT), their change is kept, and toIfOverwritten is what it becomes if overwriteConflicts has the feature value."
+      description: "A part of a feature value that stepping back would change, from current to to. set is what the scheduled rollout last set it to. If someone has changed it since (its result is UNDO_CONFLICT), their change is kept, and toIfOverwritten is what it becomes if overwriteConflicts has it. The result of a lock that stays as it is is NO_CHANGE."
       required:
         - field
         - result
@@ -1865,6 +1875,13 @@ components:
           $ref: "#/components/schemas/FeatureValueData"
         toIfOverwritten:
           $ref: "#/components/schemas/FeatureValueData"
+        changedBy:
+          $ref: "#/components/schemas/OptionalAnemicPerson"
+        changedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: "When changedBy last changed it, if someone has since. Both are missing for a feature group's value, which has no history"
         result:
           $ref: "#/components/schemas/ScheduledRolloutResult"
     ScheduledRolloutLog:

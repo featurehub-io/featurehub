@@ -802,7 +802,7 @@ void main() {
       addTearDown(bloc.dispose);
       await tester.pump();
       RolloutEdit? edit;
-      bloc.editing.listen((e) => edit = e);
+      bloc.editing.listen((e) => edit = e as RolloutEdit?);
       await bloc.view(api.rollout);
       await tester.pump();
 
@@ -976,7 +976,7 @@ void main() {
       );
       await tester.pump();
       RolloutEdit? edit;
-      bloc.editing.listen((e) => edit = e);
+      bloc.editing.listen((e) => edit = e as RolloutEdit?);
       await bloc.copy(api.rollout, 'Copy of Always Wonder');
       await tester.pump();
       await bloc.save(edit!.draft, enable: true);
@@ -1017,7 +1017,7 @@ void main() {
         groups: _Groups(const []),
       );
       edits.clear();
-      bloc.editing.listen(edits.add);
+      bloc.editing.listen((e) => edits.add(e as RolloutEdit?));
       await tester.pump();
       addTearDown(bloc.dispose);
     }
@@ -1235,7 +1235,7 @@ void main() {
     );
     await tester.pump();
     RolloutEdit? edit;
-    bloc.editing.listen((e) => edit = e);
+    bloc.editing.listen((e) => edit = e as RolloutEdit?);
     await bloc.edit(api.rollout);
     await tester.pump();
     expect(groups.pages, [0, 1]);
@@ -1473,9 +1473,27 @@ void main() {
       expect(of(ScheduledRolloutStatus.DRAFT), {RolloutAction.enable});
       expect(of(ScheduledRolloutStatus.RUNNING), {
         RolloutAction.pause,
+        RolloutAction.stepBack,
         RolloutAction.cancel,
       });
-      expect(of(ScheduledRolloutStatus.COMPLETED), {RolloutAction.archive});
+      expect(of(ScheduledRolloutStatus.COMPLETED), {
+        RolloutAction.stepBack,
+        RolloutAction.archive,
+      });
+      expect(of(ScheduledRolloutStatus.CANCELLED), {
+        RolloutAction.resume,
+        RolloutAction.stepBack,
+        RolloutAction.archive,
+      });
+      expect(of(ScheduledRolloutStatus.STEP_BACK_INCOMPLETE), {
+        RolloutAction.stepBack,
+        RolloutAction.cancel,
+      });
+      // nothing has been done yet to undo
+      expect(of(ScheduledRolloutStatus.SCHEDULED), {
+        RolloutAction.disable,
+        RolloutAction.cancel,
+      });
       expect(of(ScheduledRolloutStatus.STEPPING_BACK), isEmpty);
       expect(
         actionsFor(
@@ -1489,6 +1507,7 @@ void main() {
           RolloutAction.resume,
           RolloutAction.retry,
           RolloutAction.finishNow,
+          RolloutAction.stepBack,
           RolloutAction.cancel,
         },
       );

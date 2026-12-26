@@ -3605,6 +3605,247 @@ class AppLocalizationsEn extends AppLocalizations {
   String get rolloutOff => 'Off';
 
   @override
+  String get rolloutStepBack => 'Step back';
+
+  @override
+  String get rolloutPauseStepBack => 'Pause and step back';
+
+  @override
+  String get rolloutPauseStepBackHelp =>
+      'It is paused now, so that nothing more changes while you choose what to undo. Nothing is undone until you confirm it on the next screen.';
+
+  @override
+  String get rolloutPausedToStepBack => 'Paused for stepping back';
+
+  @override
+  String get rolloutStopSteppingBack => 'Stop stepping back';
+
+  @override
+  String get rolloutStopSteppingBackHelp =>
+      'If you stop, nothing is undone and it stays paused.';
+
+  @override
+  String get rolloutStepBackDrag =>
+      'Drag back to the point to return to, or use the arrow keys.';
+
+  @override
+  String get rolloutBeforeStart => 'Before it started';
+
+  @override
+  String rolloutPointNumber(int number) {
+    return 'Point $number';
+  }
+
+  @override
+  String get rolloutNotReached => 'Not reached';
+
+  @override
+  String get rolloutPassedOver => 'Passed over';
+
+  @override
+  String get rolloutStepBackToHere => 'Step back to here';
+
+  @override
+  String rolloutStepBackHandle(String stop) {
+    return 'Step back to $stop';
+  }
+
+  @override
+  String rolloutStepBackChanges(String point) {
+    return 'Stepping back to $point changes';
+  }
+
+  @override
+  String get rolloutStepBackStartChanges =>
+      'Stepping back to the start changes';
+
+  @override
+  String rolloutStepBackSummary(int features, int values) {
+    String _temp0 = intl.Intl.pluralLogic(
+      features,
+      locale: localeName,
+      other: '$features features',
+      one: '1 feature',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      values,
+      locale: localeName,
+      other: '$values values',
+      one: '1 value',
+    );
+    return '$_temp0 · $_temp1';
+  }
+
+  @override
+  String rolloutStepBackSince(int count) {
+    return '$count changed by someone since';
+  }
+
+  @override
+  String get rolloutColumnFeature => 'Feature';
+
+  @override
+  String get rolloutColumnWhat => 'What';
+
+  @override
+  String rolloutColumnAt(String point) {
+    return 'At $point';
+  }
+
+  @override
+  String get rolloutColumnResult => 'Result';
+
+  @override
+  String rolloutStepBackGoesBack(String value) {
+    return 'Goes back to $value';
+  }
+
+  @override
+  String get rolloutStepBackNoChange => 'No change';
+
+  @override
+  String get rolloutStepBackIsArchived => 'Archived, so it stays as it is';
+
+  @override
+  String get rolloutStepBackIsLocked => 'Not changed, as it is locked';
+
+  @override
+  String rolloutStepBackKeep(String value) {
+    return 'Keep $value';
+  }
+
+  @override
+  String rolloutStepBackPutBack(String value) {
+    return 'Go back to $value';
+  }
+
+  @override
+  String rolloutStepBackOverwriteWith(String value) {
+    return 'Overwrite with $value';
+  }
+
+  @override
+  String rolloutStepBackChoiceOf(String what, String feature) {
+    return '$what of $feature';
+  }
+
+  @override
+  String rolloutStepBackChangedAfter(String name, String at, String value) {
+    return 'Changed by $name at $at, after this rollout set $value';
+  }
+
+  @override
+  String rolloutStepBackChangedBetween(String name, String at) {
+    return 'Changed by $name at $at, between two points';
+  }
+
+  @override
+  String rolloutStepBackChangedSince(String value) {
+    return 'Changed since this rollout set $value';
+  }
+
+  @override
+  String get rolloutStepBackNeedsUnlock =>
+      'It is locked: overwriting it also needs it unlocked, below';
+
+  @override
+  String get rolloutStepBackOverwriteAll => 'Overwrite all changes';
+
+  @override
+  String get rolloutStepBackThenCancel => 'Then cancel the rollout';
+
+  @override
+  String rolloutStepBackFooterPoint(String environment, String point) {
+    return '$environment serves these values as soon as you step back. The rollout stays paused at $point until you resume it, and points that have passed have to be moved first.';
+  }
+
+  @override
+  String rolloutStepBackFooterStart(String environment) {
+    return '$environment serves these values as soon as you step back. The rollout stays paused, as it was before it started, until you resume it, and points that have passed have to be moved first.';
+  }
+
+  @override
+  String rolloutStepBackFooterCancels(String environment) {
+    return '$environment serves these values as soon as you step back. The rollout is then cancelled, unless something could not be undone.';
+  }
+
+  @override
+  String rolloutStepBackFooterCancelled(String environment) {
+    return '$environment serves these values as soon as you step back. The rollout stays cancelled.';
+  }
+
+  @override
+  String rolloutStepBackDo(String point, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count changes',
+      one: '1 change',
+      zero: 'no changes',
+    );
+    return 'Step back to $point · $_temp0';
+  }
+
+  @override
+  String rolloutStepBackDoStart(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count changes',
+      one: '1 change',
+      zero: 'no changes',
+    );
+    return 'Step back to the start · $_temp0';
+  }
+
+  @override
+  String get rolloutStepBackNothing => 'No feature value would change.';
+
+  @override
+  String get rolloutStepBackCheckFailed =>
+      'What it would change couldn\'t be worked out. Try again later.';
+
+  @override
+  String get rolloutStepBackCheckAgain => 'Check again';
+
+  @override
+  String get rolloutStepBackStrategyGone =>
+      'No longer there, so it can\'t be put back';
+
+  @override
+  String rolloutStepBackArchived(String name) {
+    return '$name is archived, so it stays as it is. If it is restored, step back again to undo it.';
+  }
+
+  @override
+  String rolloutStepBackUnlock(String name) {
+    return 'Unlock $name to step it back, and lock it again after';
+  }
+
+  @override
+  String get rolloutStepBackUnlockHelp =>
+      'If you don\'t unlock it, it isn\'t changed, and the step back is left incomplete.';
+
+  @override
+  String get rolloutStepBackLock => 'Lock';
+
+  @override
+  String get rolloutLocked => 'Locked';
+
+  @override
+  String get rolloutUnlocked => 'Unlocked';
+
+  @override
+  String rolloutNotSteppedBack(String name) {
+    return '“$name” couldn\'t be stepped back:';
+  }
+
+  @override
+  String rolloutSteppedBackNotCancelled(String name) {
+    return '“$name” was stepped back, but it couldn\'t be cancelled:';
+  }
+
+  @override
   String get environmentLabels => 'Environment Labels';
 
   @override
