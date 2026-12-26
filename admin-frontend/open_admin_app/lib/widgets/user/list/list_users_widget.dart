@@ -18,6 +18,7 @@ import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/user/list/list_users_bloc.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 
 class PersonListWidget extends StatefulWidget {
   const PersonListWidget({super.key});
@@ -179,9 +180,9 @@ class PersonDataTableSource extends AdvancedDataTableSource<SearchPersonEntry> {
             DataCell(
               FHIconButton(
                 tooltip: AppLocalizations.of(context)!.activateUserTooltip,
-                icon: const Icon(
+                icon: Icon(
                   Icons.restart_alt_sharp,
-                  color: Colors.red,
+                  color: Theme.of(context).colorScheme.error,
                 ),
                 onPressed: () =>
                     bloc.mrClient.addOverlay((BuildContext context) {
@@ -224,7 +225,7 @@ class PersonDataTableSource extends AdvancedDataTableSource<SearchPersonEntry> {
                     AppLocalizations.of(context)!),
                 child: FHIconButton(
                   icon: Icon(Icons.info,
-                      color: _infoColour(personEntry, allowedLocalIdentity)),
+                      color: _infoColour(context, personEntry, allowedLocalIdentity)),
                   onPressed: () =>
                       bloc.mrClient.addOverlay((BuildContext context) {
                     return ListUserInfoDialog(bloc, personEntry);
@@ -508,10 +509,11 @@ String _infoTooltip(
   return "";
 }
 
-Color _infoColour(SearchPersonEntry entry, bool allowedLocalLogin) {
+Color _infoColour(
+    BuildContext context, SearchPersonEntry entry, bool allowedLocalLogin) {
   if (entry.registration.expired) {
-    return Colors.red;
+    return Theme.of(context).colorScheme.error;
   }
 
-  return Colors.green;
+  return FHColors.of(context).success;
 }

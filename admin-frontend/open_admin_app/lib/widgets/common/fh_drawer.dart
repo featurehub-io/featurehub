@@ -11,6 +11,7 @@ import 'package:open_admin_app/utils/custom_scroll_behavior.dart';
 import 'package:open_admin_app/widget_creator.dart';
 import 'package:open_admin_app/widgets/common/fh_label_container.dart';
 import 'package:open_admin_app/widgets/common/fh_portfolio_selector.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 
 class DrawerViewWidget extends StatefulWidget {
   const DrawerViewWidget({super.key});
@@ -472,10 +473,11 @@ class FHMenuItem extends StatelessWidget {
                             )),
                   ),
                   if (displayNewLabel)
-                    const FHLabelContainer(
+                    FHLabelContainer(
                       text: "NEW",
-                      color: Color(0xff2DCD7A),
-                      margin: EdgeInsets.symmetric(horizontal: 8.0),
+                      color: FHColors.of(context).successContainer,
+                      textColor: FHColors.of(context).onSuccessContainer,
+                      margin: const EdgeInsets.symmetric(horizontal: 8.0),
                     )
                 ],
               ),
@@ -490,8 +492,10 @@ class _MenuDivider extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
         padding: const EdgeInsets.only(top: 16.0),
-        decoration: const BoxDecoration(
-            border:
-                Border(bottom: BorderSide(color: Colors.black, width: 0.5))));
+        decoration: BoxDecoration(
+            border: Border(
+                bottom: BorderSide(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                    width: 0.5))));
   }
 }

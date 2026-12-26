@@ -13,6 +13,7 @@ import 'package:open_admin_app/widgets/features/edit-feature/set_feature_metadat
 import 'package:open_admin_app/widgets/features/edit-feature/unarchive_feature_widget.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 
 class FeatureCellHolder extends StatelessWidget {
   final Feature feature;
@@ -93,8 +94,8 @@ class FeatureCellHolder extends StatelessWidget {
                     onPressed: () => bloc.mrClient.addOverlay(
                         (BuildContext context) => FeatureUnarchiveDialogWidget(
                             bloc: bloc, feature: feature)),
-                    icon: const Icon(Icons.unarchive_outlined,
-                        size: 18, color: Colors.green),
+                    icon: Icon(Icons.unarchive_outlined,
+                        size: 18, color: FHColors.of(context).success),
                     label: Text(l10n.restore),
                   ),
                 if (!isArchived)
@@ -160,8 +161,8 @@ class FeatureCellHolder extends StatelessWidget {
                             DateFormat('yyyy-MM-dd HH:mm:ss')
                                 .format(feature.whenArchived!)),
                         child: Chip(
-                          avatar: const Icon(Icons.archive_outlined,
-                              size: 14, color: Colors.red),
+                          avatar: Icon(Icons.archive_outlined,
+                              size: 14, color: Theme.of(context).colorScheme.error),
                           label: Text(l10n.archivedFeatureBadge),
                           labelStyle: Theme.of(context).textTheme.labelSmall,
                           visualDensity: VisualDensity.compact,

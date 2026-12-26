@@ -9,6 +9,7 @@ import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 
 import 'webhook_env_bloc.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 
 class TrackingEventPanelListViewWidget extends StatefulWidget {
   final WebhookEnvironmentBloc bloc;
@@ -156,7 +157,7 @@ class TrackEventItemWidget extends StatelessWidget {
     if (event.eventResponses == null) {
       return Card(
           elevation: 4.0,
-          color: Colors.green,
+          color: FHColors.of(context).successContainer,
           shadowColor: Colors.transparent,
           child: Padding(
               padding: const EdgeInsets.all(8.0),
@@ -176,7 +177,7 @@ class TrackEventItemWidget extends StatelessWidget {
     if (_isSuccess(response)) {
       return Card(
           elevation: 4.0,
-          color: Colors.green,
+          color: FHColors.of(context).successContainer,
           shadowColor: Colors.transparent,
           child: Padding(
               padding: const EdgeInsets.all(8.0),

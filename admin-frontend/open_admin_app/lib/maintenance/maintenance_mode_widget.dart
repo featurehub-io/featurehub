@@ -79,7 +79,7 @@ class _MaintenanceModeWidgetState extends State<MaintenanceModeWidget>
                 constraints: const BoxConstraints(maxWidth: 460),
                 child: Card(
                   elevation: 12,
-                  shadowColor: Colors.black38,
+                  shadowColor: scheme.shadow.withValues(alpha: 0.38),
                   clipBehavior: Clip.antiAlias,
                   color: scheme.surface,
                   shape: RoundedRectangleBorder(

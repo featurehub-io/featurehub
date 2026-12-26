@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 
 class LockUnlockSwitch extends StatefulWidget {
   final EnvironmentFeatureValues environmentFeatureValue;
@@ -46,7 +47,10 @@ class LockUnlockSwitchState extends State<LockUnlockSwitch> {
                   ? null
                   : (_locked ? l10n.clickToUnlock : l10n.clickToLock),
               icon: Icon(_locked ? Icons.lock_outline : Icons.lock_open,
-                  size: 20, color: _locked ? Colors.orange : Colors.green),
+                  size: 20,
+                  color: _locked
+                      ? FHColors.of(context).warning
+                      : FHColors.of(context).success),
               onPressed: disabled || (_initiallyLocked && !_locked)
                   ? null
                   : () {
@@ -65,14 +69,14 @@ class LockUnlockSwitchState extends State<LockUnlockSwitch> {
                     style: Theme.of(context)
                         .textTheme
                         .bodySmall
-                        ?.copyWith(color: Colors.orange),
+                        ?.copyWith(color: FHColors.of(context).warning),
                   )
                 : Text(
                     l10n.featureIsUnlocked,
                     style: Theme.of(context)
                         .textTheme
                         .bodySmall
-                        ?.copyWith(color: Colors.green),
+                        ?.copyWith(color: FHColors.of(context).success),
                   )
           ],
         )

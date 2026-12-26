@@ -130,7 +130,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
                           children: [
                             Text(
                               l10n.environmentLabel,
-                              style: CustomTextStyle.bodySmallLight(context),
+                              style: Theme.of(context).textTheme.bodySmall,
                             ),
                             Text(widget
                                 .bloc.environmentFeatureValue.environmentName),
@@ -151,7 +151,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
                                   Text(
                                     l10n.lockedStatus,
                                     style:
-                                        CustomTextStyle.bodySmallLight(context),
+                                        Theme.of(context).textTheme.bodySmall,
                                   ),
                                   const SizedBox(
                                     width: 4.0,
@@ -206,8 +206,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(l10n.defaultValue,
-                                          style: CustomTextStyle.bodySmallLight(
-                                              context)),
+                                          style: Theme.of(context).textTheme.bodySmall),
                                       StrategyCard(
                                           strBloc: widget.bloc,
                                           featureValueType:
@@ -216,8 +215,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
                                       Row(
                                         children: [
                                           Text(l10n.strategyVariations,
-                                              style: CustomTextStyle
-                                                  .bodySmallLight(context)),
+                                              style: Theme.of(context).textTheme.bodySmall),
                                           const SizedBox(
                                             width: 4.0,
                                           ),
@@ -245,8 +243,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
                                       Row(
                                         children: [
                                           Text(l10n.groupStrategyVariations,
-                                              style: CustomTextStyle
-                                                  .bodySmallLight(context)),
+                                              style: Theme.of(context).textTheme.bodySmall),
                                           const SizedBox(
                                             width: 4.0,
                                           ),
@@ -284,8 +281,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
                                           Text(
                                             l10n.retiredStatus,
                                             style:
-                                                CustomTextStyle.bodySmallLight(
-                                                    context),
+                                                Theme.of(context).textTheme.bodySmall,
                                           ),
                                           const SizedBox(
                                             width: 4.0,
@@ -358,8 +354,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
                   padding: const EdgeInsets.all(8.0),
                   child: Text(l10n.showingLast20,
                       style:
-                      CustomTextStyle.bodySmallLight(
-                          context)),
+                      Theme.of(context).textTheme.bodySmall),
                 ),
                 Card(
                     child: SingleChildScrollView(
@@ -562,8 +557,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
         children: [
           Text(
               l10n.applicationStrategyVariations,
-              style: CustomTextStyle
-                  .bodySmallLight(context)),
+              style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(
             width: 4.0,
           ),
@@ -658,8 +652,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
         children: [
           Text(
               l10n.portfolioStrategyVariations,
-              style: CustomTextStyle
-                  .bodySmallLight(context)),
+              style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(
             width: 4.0,
           ),

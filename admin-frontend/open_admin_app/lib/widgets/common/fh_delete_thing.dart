@@ -40,7 +40,7 @@ class FHDeleteThingWarningWidget extends StatelessWidget {
             extra: extraWarning,
           ),
           Text(wholeWarning ?? AppLocalizations.of(context)!.deleteConfirmTitle(thing ?? ''),
-              style: TextStyle(color: extraWarning ? Colors.red : null)),
+              style: TextStyle(color: extraWarning ? Theme.of(context).colorScheme.error : null)),
         ],
       ),
       content: Row(
@@ -88,7 +88,7 @@ class _WarningWidget extends StatelessWidget {
       child: Icon(
         Icons.warning,
         size: iconSize,
-        color: Colors.red,
+        color: Theme.of(context).colorScheme.error,
       ),
     );
   }

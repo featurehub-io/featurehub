@@ -38,7 +38,7 @@ class RetireFeatureValueCheckboxWidgetState
       children: [
         Checkbox(
           value: retired,
-          activeColor: Colors.red,
+          activeColor: Theme.of(context).colorScheme.error,
           onChanged: (bool? value) {
             if (widget.editable) {
               setState(() {
