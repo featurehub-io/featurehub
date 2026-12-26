@@ -36,7 +36,7 @@ class StatKeyEventCollectionSpec extends Specification {
       squashed.serviceKeyId == '3'
       squashed.environmentId == envId
       squashed.counters.size() == (EdgeHitResultType.values().size() * EdgeHitSourceType.values().size())
-      squashed.counters.each {it.count == 6}
+      squashed.counters*.count.unique() == [6L]
   }
 
   def "the bundle says whether the key was the client-evaluated one (it holds a *) or the server-evaluated one"() {
