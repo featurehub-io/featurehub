@@ -225,10 +225,10 @@ class _MenuHeading extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(heading.toUpperCase(),
-                style: theme.textTheme.labelSmall?.copyWith(
-                    letterSpacing: 0.8,
-                    fontWeight: FontWeight.w700,
-                    color: theme.colorScheme.onSurfaceVariant)),
+                style: theme.textTheme.labelMedium?.copyWith(
+                    letterSpacing: 0.9,
+                    fontWeight: FontWeight.w800,
+                    color: theme.colorScheme.onSurface)),
             if (subject != null)
               Padding(
                 padding: const EdgeInsets.only(top: 2),
@@ -238,7 +238,8 @@ class _MenuHeading extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant)),
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.primary)),
                 ),
               ),
           ],

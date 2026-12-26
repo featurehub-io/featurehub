@@ -53,7 +53,9 @@ test('the search finds only the features the person can read, and opens one in i
     await signIn(page, orm);
     await idle(page);
     await search(page, `silent_${suffix}`);
-    await page.getByTestId('global-search-scope-everywhere').click();
+    // orm can see only the bakery, so this portfolio and everywhere are the same search, and no choice is offered
+    await expect(page.getByTestId('global-search-scope-everywhere')).toHaveCount(0);
+    await expect(page.getByTestId('global-search-scope-portfolio')).toHaveCount(0);
 
     await expect(page.getByTestId(`search-feature-keep_silent_${suffix}`)).toBeVisible();
     await expect(page.getByTestId(`search-feature-always_silent_${suffix}`)).toHaveCount(0);
@@ -86,7 +88,9 @@ test('feature groups, strategies and service accounts are found only where the p
   await selectPortfolio(page, bakery.portfolio.name);
   await idle(page);
   await search(page, `Tofu Tuesday ${suffix}`);
-  await page.getByTestId('global-search-scope-everywhere').click();
+  // orm can see only the bakery, so this portfolio and everywhere are the same search, and no choice is offered
+  await expect(page.getByTestId('global-search-scope-everywhere')).toHaveCount(0);
+  await expect(page.getByTestId('global-search-scope-portfolio')).toHaveCount(0);
   // the bakery's group is in the environment orm reads; the studio's, with the same name, is not found
   await expect(page.getByTestId(`search-feature-group-${tofuTuesday[bakery.portfolio.id]}`)).toBeVisible();
   await expect(page.getByTestId(`search-feature-group-${tofuTuesday[studio.portfolio.id]}`)).toHaveCount(0);
