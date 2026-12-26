@@ -151,6 +151,53 @@ class OAuth2ConfigCheckSpec extends Specification {
       noExceptionThrown()
   }
 
+  private void genericButton() {
+    config.putAll([
+      "oauth2.providers.generic.id"                  : "fwend",
+      "oauth2.providers.generic.secret"              : "char-siu",
+      "oauth2.providers.generic.icon.url"            : "https://kwong-pastry.example.com/icon.png",
+      "oauth2.providers.generic.icon.background-color": "0xFFF44336",
+      "oauth2.providers.generic.icon.text"           : "Sign in with Kwong Pastry",
+    ])
+  }
+
+  def "the generic provider needs no auth-url or token-url when it has an issuer or metadata url"() {
+    given:
+      genericButton()
+      config[key] = "https://idp.kwong-pastry.example.com/isaan"
+    expect:
+      problems(["oauth2-generic"]).empty
+    where:
+      key << ["oauth2.providers.generic.issuer", "oauth2.providers.generic.metadata-url"]
+  }
+
+  def "without either, a missing token-url says the issuer could find it"() {
+    given:
+      genericButton()
+      config["oauth2.providers.generic.auth-url"] = "https://idp.kwong-pastry.example.com/authorize"
+    when:
+      def found = problems(["oauth2-generic"])
+    then:
+      found == ["oauth2.providers.generic.token-url must be set, as oauth2.providers lists oauth2-generic (or set " +
+                  "oauth2.providers.generic.issuer to find it in the provider's authorisation server metadata)"]
+  }
+
+  def "an issuer must be a full URL with no query or fragment"() {
+    given:
+      genericButton()
+      config["oauth2.providers.generic.issuer"] = issuer
+    when:
+      def found = problems(["oauth2-generic"])
+    then:
+      found.size() == 1
+      found[0].startsWith(expected)
+    where:
+      issuer                                             | expected
+      "idp.kwong-pastry.example.com"                       | "oauth2.providers.generic.issuer is `idp.kwong-pastry.example.com`"
+      "https://idp.kwong-pastry.example.com/?tenant=isaan" | "oauth2.providers.generic.issuer (`https://idp.kwong-pastry.example.com/`) can't have a query"
+      "https://idp.kwong-pastry.example.com/#uni"          | "oauth2.providers.generic.issuer (`https://idp.kwong-pastry.example.com/`) can't have a query"
+  }
+
   def "an Admin UI URL may be a path on this server, as the browser is sent to it from here"() {
     given:
       config["oauth2.adminUiUrlSuccess"] = "/"
@@ -193,5 +240,25 @@ class OAuth2ConfigCheckSpec extends Specification {
   def "a secret that is set isn't warned about"() {
     expect:
       OAuth2ConfigCheck.INSTANCE.warnings(["oauth2-google"], source()).empty
+  }
+
+  def "an issuer or metadata url must be https, unless it is on this machine or http is allowed"() {
+    given:
+      genericButton()
+      config[key] = url
+      if (allowed != null) config["oauth2.providers.generic.allow-insecure-metadata"] = allowed
+    when:
+      def found = problems(["oauth2-generic"])
+    then:
+      found.size() == (ok ? 0 : 1)
+      ok || (found[0].startsWith("$key is http") && found[0].contains("allow-insecure-metadata"))
+    where:
+      key                                     | url                                | allowed | ok
+      "oauth2.providers.generic.issuer"       | "http://idp.kwong.example.com/omu" | null    | false
+      "oauth2.providers.generic.metadata-url" | "http://fh_idp:8080/meta.json"     | null    | false
+      "oauth2.providers.generic.issuer"       | "http://idp.kwong.example.com/omu" | "false" | false
+      "oauth2.providers.generic.issuer"       | "http://idp.kwong.example.com/omu" | "true"  | true
+      "oauth2.providers.generic.issuer"       | "http://localhost:8080/omu"        | null    | true
+      "oauth2.providers.generic.metadata-url" | "http://127.0.0.1:8080/meta.json"  | null    | true
   }
 }

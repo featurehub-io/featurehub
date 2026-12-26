@@ -86,7 +86,12 @@ class OauthResource @Inject constructor(
     val nonce = newNonce()
 
     // a login something is waiting on asks the provider to authenticate the person again
-    val authorizationUrl = discovery.authorizationUrl(provider, "$provider;$nonce", waiting != null)
+    val authorizationUrl = try {
+      discovery.authorizationUrl(provider, "$provider;$nonce", waiting != null)
+    } catch (e: OAuth2LoginException) {
+      // the provider's endpoints aren't known yet (its metadata couldn't be fetched): already logged
+      return failure(e.reason, e.detail)
+    }
     if (authorizationUrl == null) {
       log.warn("OAuth2 sign-in asked for provider `{}`, which isn't one of oauth2.providers", forLog(provider))
       return failure(SsoFailureReason.CONFIGURATION)
