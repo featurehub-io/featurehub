@@ -47,9 +47,17 @@ sh run.sh @demo-scheduled-rollouts
 
 It makes two portfolios, named with the time they were made, and prints where to find them:
 
-* _Rollouts to come_ has a draft and two that are scheduled, over every type of feature and strategy, and
-* _Rollouts at every stage_ has one in every state (draft, scheduled, running, with problems, paused, stepped back,
+* _To come_ has a draft and two that are scheduled, over every type of feature and strategy, and
+* _Every stage_ has one in every state (draft, scheduled, running, with problems, paused, stepped back,
 completed, cancelled and archived). It needs `mr.scheduled-rollout.test-tick-now=true`, and is skipped without it.
+
+To choose the names yourself, set `PORTFOLIO_NAME`. This makes _Demo To come_ and _Demo Every stage_, with the time added
+if an earlier run has taken the name:
+
+[source,sh]
+----
+PORTFOLIO_NAME=Demo sh run.sh @demo-scheduled-rollouts
+----
 
 Nothing is deleted afterwards, and every run makes two new ones. The points are a day apart, so what they made stays as it
 was for a day. On a server nobody has set up yet it creates the superuser `irina@i.com`, with the password in

@@ -1,12 +1,12 @@
 # These make scheduled rollouts to look at in the Admin UI, and leave them there. See "Scheduled rollouts" in README.adoc.
-@demo-scheduled-rollouts
+@demo-scheduled-rollouts @notsaas
 Feature: Scheduled rollouts to look at in the Admin UI
 
   Background:
     Given I am logged in and have a person configured
 
   Scenario: Scheduled rollouts that haven't started
-    Given I create a portfolio to look at called "Rollouts to come"
+    Given I create a portfolio to look at called "To come"
     And I create an application "Kwong Pastry"
     And it has these features
       | feature         | name                | type    | value        | from        | strategy          | percentage | serves     | locked |
@@ -36,7 +36,7 @@ Feature: Scheduled rollouts to look at in the Admin UI
 
   @needs-tick-now
   Scenario: Scheduled rollouts at every stage
-    Given I create a portfolio to look at called "Rollouts at every stage"
+    Given I create a portfolio to look at called "Every stage"
     And I create an application "Kwong Pastry"
     And it has these features
       | feature         | name                | type    | value        | from        | strategy          | percentage | serves     | locked |
