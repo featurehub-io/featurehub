@@ -275,7 +275,7 @@ class ServiceAccountSqlApi @Inject constructor(
     val environmentPermissions: List<DbAcl>? = if (personAdmin) {
       null
     } else if (opts.contains(FillOpts.Permissions) || opts.contains(FillOpts.SdkURL)) {
-      val acls = QDbAcl().roles.notEqualTo("")
+      val acls = QDbAcl().roles.hasText()
         .environment.whenUnpublished.isNull
         .environment.whenArchived.isNull
         .group.whenArchived.isNull
