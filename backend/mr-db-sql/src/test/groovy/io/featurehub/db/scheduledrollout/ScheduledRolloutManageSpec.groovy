@@ -453,6 +453,24 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
       ticks(r)*.doneAt == [null]
   }
 
+  def "a target has to say which strategy it is, even if there is one that was never given an id"() {
+    given:
+      inline(feature, "lingling", 100000, "char-siu")
+      withoutStrategyIds(feature)
+    expect:
+      refusal { draft([covering(feature, target(type, null, toValue(10, "a")))]) } == ["TARGET_MISSING"]
+    where:
+      type << [FV_INLINE, FV_APP_LINK, FV_PORTFOLIO_LINK, FG_VALUE]
+  }
+
+  @CompileStatic
+  void withoutStrategyIds(Feature f) {
+    def value = fv(f)
+    value.rolloutStrategies = value.rolloutStrategies.collect { it.id(null) }
+    db.markAsDirty(value)
+    db.save(value)
+  }
+
   def "the id of a shared strategy or group can be sent in upper case"() {
     given:
       def shared = appStrategy(feature, "chago")
