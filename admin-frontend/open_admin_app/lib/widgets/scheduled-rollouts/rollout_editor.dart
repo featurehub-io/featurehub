@@ -14,19 +14,7 @@ import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_words.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/scheduled_rollouts_bloc.dart';
 
 String targetText(AppLocalizations l10n, DraftTarget target) =>
-    switch (target.type) {
-      ScheduledRolloutTargetType.FV_DEFAULT => l10n.rolloutDefaultValue,
-      ScheduledRolloutTargetType.FV_INLINE => l10n.rolloutTargetStrategy(
-        target.name ?? '',
-      ),
-      ScheduledRolloutTargetType.FV_APP_LINK =>
-        l10n.rolloutTargetApplicationStrategy(target.name ?? ''),
-      ScheduledRolloutTargetType.FV_PORTFOLIO_LINK =>
-        l10n.rolloutTargetPortfolioStrategy(target.name ?? ''),
-      ScheduledRolloutTargetType.FG_VALUE => l10n.rolloutTargetGroup(
-        target.name ?? '',
-      ),
-    };
+    targetWords(l10n, target.type, target.name);
 
 /// Edits a scheduled rollout: the features it covers, a grid of what changes at each point, and a preview, worked out
 /// by the server, of what each feature then serves.

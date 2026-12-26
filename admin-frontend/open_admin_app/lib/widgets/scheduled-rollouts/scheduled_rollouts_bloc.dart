@@ -11,8 +11,19 @@ import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_draft.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_words.dart';
 import 'package:rxdart/rxdart.dart';
 
+/// What is open in place of the list.
+sealed class RolloutOpen {}
+
+/// One to step back, and the points it can go back to, newest first, as well as to before the first.
+class RolloutStepBack extends RolloutOpen {
+  final ScheduledRollout rollout;
+  final List<ScheduledRolloutPosition> positions;
+
+  RolloutStepBack(this.rollout, this.positions);
+}
+
 /// One being edited, or only looked at, and what the environment has that it could change.
-class RolloutEdit {
+class RolloutEdit extends RolloutOpen {
   final RolloutDraft draft;
   final EnvironmentFeaturesResult environment;
   final bool viewing;
@@ -136,6 +147,7 @@ enum RolloutAction {
   resume,
   retry,
   finishNow,
+  stepBack,
   cancel,
   archive,
   unarchive,
@@ -155,23 +167,36 @@ Set<RolloutAction> actionsFor(ScheduledRollout rollout) {
     ScheduledRolloutStatus.RUNNING => {
       RolloutAction.pause,
       if (outstanding) RolloutAction.retry,
+      RolloutAction.stepBack,
       RolloutAction.cancel,
     },
     ScheduledRolloutStatus.PAUSED => {
       RolloutAction.resume,
       if (outstanding) RolloutAction.retry,
       if (rollout.nextPointAt != null) RolloutAction.finishNow,
+      RolloutAction.stepBack,
       RolloutAction.cancel,
     },
     ScheduledRolloutStatus.CANCELLED => {
       RolloutAction.resume,
+      RolloutAction.stepBack,
       RolloutAction.archive,
     },
-    ScheduledRolloutStatus.COMPLETED => {RolloutAction.archive},
-    ScheduledRolloutStatus.STEP_BACK_INCOMPLETE => const {RolloutAction.cancel},
+    ScheduledRolloutStatus.COMPLETED => const {
+      RolloutAction.stepBack,
+      RolloutAction.archive,
+    },
+    ScheduledRolloutStatus.STEP_BACK_INCOMPLETE => const {
+      RolloutAction.stepBack,
+      RolloutAction.cancel,
+    },
     ScheduledRolloutStatus.STEPPING_BACK => const {},
   };
 }
+
+/// one that is running could change more while they choose what to undo
+bool pausesToStepBack(ScheduledRollout rollout) =>
+    rollout.status == ScheduledRolloutStatus.RUNNING;
 
 /// a running one has to be paused first, and a completed or archived one is history
 bool canChange(ScheduledRollout rollout) =>
@@ -200,7 +225,7 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
   final FeatureGroupServiceApi _groups;
 
   final _rollouts = BehaviorSubject<List<ScheduledRollout>?>();
-  final _editing = BehaviorSubject<RolloutEdit?>.seeded(null);
+  final _editing = BehaviorSubject<RolloutOpen?>.seeded(null);
   late final StreamSubscription<List<Environment>> _environments;
   String? _environmentId;
   bool _includeArchived = false;
@@ -237,7 +262,7 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
 
   /// null while they are being loaded
   Stream<List<ScheduledRollout>?> get rollouts => _rollouts.stream;
-  Stream<RolloutEdit?> get editing => _editing.stream;
+  Stream<RolloutOpen?> get editing => _editing.stream;
   String? get environmentId => _environmentId;
   bool get includeArchived => _includeArchived;
   RolloutOrder get order => _order;
@@ -437,7 +462,7 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
   }
 
   /// Opens what [make] makes, unless something else was opened, or this was left, while it was being made.
-  Future<void> _open(Future<RolloutEdit> Function(String) make) async {
+  Future<void> _open(Future<RolloutOpen> Function(String) make) async {
     final asked = ++_opens;
     try {
       final edit = await make(_environmentId!);
@@ -486,7 +511,12 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
           return;
         }
         // they have left it, so they are told wherever they are now
-        mrClient.addSnackbar(RolloutNotEnabled(name: saved.name, error: e));
+        mrClient.addSnackbar(
+          RolloutNotDone(
+            says: (l10n) => l10n.rolloutNamedNotEnabled(saved.name),
+            error: e,
+          ),
+        );
       }
     }
     if (_editing.isClosed) return;
@@ -497,7 +527,61 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
   /// what is being edited, if it is still [draft]
   RolloutEdit? _editingOf(RolloutDraft draft) {
     final edit = _editing.isClosed ? null : _editing.value;
-    return identical(edit?.draft, draft) ? edit : null;
+    return edit is RolloutEdit && identical(edit.draft, draft) ? edit : null;
+  }
+
+  Future<void> stepBack(ScheduledRollout rollout) =>
+      _open((_) => stepBackOf(rollout.id));
+
+  /// A scheduled rollout to step back, and where to, as they are now.
+  Future<RolloutStepBack> stepBackOf(String id) async {
+    final rollout = await _api.getScheduledRollout(id);
+    final found = await _api.getScheduledRolloutPositions(id);
+    return RolloutStepBack(rollout, found.positions);
+  }
+
+  Future<ScheduledRolloutStepBackPreview> previewStepBack(
+    String id,
+    DateTime? toAt,
+  ) => _api.previewScheduledRolloutStepBack(
+    id,
+    ScheduledRolloutStepBackTo(toAt: toAt),
+  );
+
+  /// Steps [open] back, and then cancels it if asked to and all of it could be undone. Being refused is only thrown to
+  /// someone who still has it open.
+  Future<void> runStepBack(
+    RolloutStepBack open,
+    ScheduledRolloutStepBack request, {
+    bool cancel = false,
+  }) async {
+    final ScheduledRollout(:id, :name) = open.rollout;
+    bool isOpen() => !_editing.isClosed && identical(_editing.value, open);
+    try {
+      final after = await _api.stepBackScheduledRollout(id, request);
+      if (cancel && after.status == ScheduledRolloutStatus.PAUSED) {
+        try {
+          await _api.cancelScheduledRollout(id);
+        } catch (e) {
+          mrClient.addSnackbar(
+            RolloutNotDone(
+              says: (l10n) => l10n.rolloutSteppedBackNotCancelled(name),
+              error: e,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (isOpen()) rethrow;
+      mrClient.addSnackbar(
+        RolloutNotDone(
+          says: (l10n) => l10n.rolloutNotSteppedBack(name),
+          error: e,
+        ),
+      );
+    }
+    if (_editing.isClosed) return;
+    isOpen() ? close() : load();
   }
 
   Future<void> run(
@@ -518,6 +602,8 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
         ),
         RolloutAction.retry => _api.retryScheduledRollout(id, version),
         RolloutAction.finishNow => _api.finishScheduledRolloutNow(id, version),
+        // the rest is done from its own screen
+        RolloutAction.stepBack => _api.pauseScheduledRollout(id),
         RolloutAction.cancel => _api.cancelScheduledRollout(id),
         RolloutAction.archive => _api.archiveScheduledRollout(id),
         RolloutAction.unarchive => _api.unarchiveScheduledRollout(id),

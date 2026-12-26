@@ -123,6 +123,7 @@ class ScheduledRolloutStepBacks @Inject constructor(
       val since = changedSince(rollout, fv)
       val type = fv.feature.valueType
       ScheduledRolloutStepBackFeatureValue().featureValueId(fv.id).featureKey(fv.feature.key).needsUnlock(plan.needsUnlock)
+        .needsUnlockToOverwrite(plan(rollout, parts, fv, toAt, cancelled, true).needsUnlock)
         .changedSinceVersion(if (since) fv.version else null)
         .changedSinceBy(if (since) converter.person(fv.whoUpdated) else null)
         .items(plan.items.map {
