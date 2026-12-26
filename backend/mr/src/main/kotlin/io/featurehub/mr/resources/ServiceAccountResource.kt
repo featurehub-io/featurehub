@@ -108,6 +108,10 @@ class ServiceAccountResource @Inject constructor(
     securityContext: SecurityContext
   ): List<ServiceAccount> {
     val person = authManager.from(securityContext)
+    if (!authManager.isPortfolioGroupMember(id, person) && !authManager.isOrgAdmin(person)) {
+      throw ForbiddenException()
+    }
+
     val serviceAccounts = serviceAccountApi.search(
       id, holder.filter, holder.applicationId,
       person,

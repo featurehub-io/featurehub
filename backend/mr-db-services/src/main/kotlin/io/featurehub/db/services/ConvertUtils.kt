@@ -262,7 +262,7 @@ open class ConvertUtils @Inject constructor(
       )
     }
     if (opt.contains(FillOpts.SdkURL)) {
-      // if role perms is null (i.e. we don't care) or the roles that a person has is a super-set of
+      // if they don't have to have role perms (i.e. we don't care) or the roles that a person has is a super-set of
       // the roles of the service account
       if (!mustHaveRolePerms || rolePerms != null && rolePerms.containsAll(sap.permissions)) {
         sap.sdkUrlClientEval(
@@ -879,7 +879,8 @@ open class ConvertUtils @Inject constructor(
             toServiceAccountPermission(
               sae,
               envs[sae.environment.id],
-              envs.isNotEmpty(),
+              // null is someone who can see every environment, empty is someone who can see none
+              environmentsUserHasAccessTo != null,
               opts.minus(FillOpts.ServiceAccounts)
             )
           }

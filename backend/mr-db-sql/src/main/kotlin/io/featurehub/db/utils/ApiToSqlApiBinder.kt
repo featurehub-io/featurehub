@@ -1,5 +1,7 @@
 package io.featurehub.db.utils
 
+import io.featurehub.db.api.SamlReplayApi
+import io.featurehub.db.services.SamlReplaySqlApi
 import io.featurehub.db.api.ApplicationApi
 import io.featurehub.db.api.ApplicationRolloutStrategyApi
 import io.featurehub.db.api.AuthenticationApi
@@ -69,6 +71,7 @@ class ApiToSqlApiBinder : Feature {
     context.register(SystemConfigFeature::class.java)
     context.register(object: AbstractBinder() {
       override fun configure() {
+        bind(SamlReplaySqlApi::class.java).to(SamlReplayApi::class.java).`in`(Singleton::class.java)
         bind(OrganizationSqlApi::class.java).to(OrganizationApi::class.java).`in`(Singleton::class.java)
         bind(AuthenticationSqlApi::class.java).to(AuthenticationApi::class.java).to(SessionApi::class.java).`in`(
           Singleton::class.java

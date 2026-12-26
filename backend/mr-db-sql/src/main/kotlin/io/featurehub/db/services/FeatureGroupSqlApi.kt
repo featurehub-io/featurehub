@@ -6,6 +6,7 @@ import io.featurehub.db.api.FeatureGroupApi
 import io.featurehub.db.api.FeatureMessagingOperation
 import io.featurehub.db.api.MultiFeatureValueUpdate
 import io.featurehub.db.api.RolloutStrategyUpdate
+import io.featurehub.db.api.RolloutStrategyValidator
 import io.featurehub.db.api.SingleFeatureValueUpdate
 import io.featurehub.db.api.SingleNullableFeatureValueUpdate
 import io.featurehub.db.messaging.FeatureMessagingParameter
@@ -26,6 +27,7 @@ import io.featurehub.db.model.query.QDbFeatureValue
 import io.featurehub.db.model.query.QFeatureGroupOrderHighest
 import io.featurehub.db.publish.CacheSourceFeatureGroupApi
 import io.featurehub.db.publish.FeatureGroupHelper
+import io.featurehub.db.services.strategies.RolloutStrategyValidationUtils
 import io.featurehub.mr.events.common.CacheSource
 import io.featurehub.mr.model.ApplicationPermissions
 import io.featurehub.mr.model.FeatureGroup
@@ -202,7 +204,10 @@ class FeatureGroupSqlApi @Inject constructor(
   ): DbFeatureGroup {
     val fg = with(DbFeatureGroup(featureGroup.name, env)) {
       order = highest
-      featureGroup.strategies?.let { rationaliseStrategyIdsAndAttributeIds(it) }
+      featureGroup.strategies?.let {
+        rationaliseStrategyIdsAndAttributeIds(it)
+        refuseUnsafeRegex(it, null)
+      }
       strategies = if (featureGroup.strategies?.isEmpty() == false) featureGroup.strategies else null
       description = featureGroup.description
 
@@ -516,6 +521,7 @@ class FeatureGroupSqlApi @Inject constructor(
       if (group.strategies == null || newStrat != group.strategies) {
 
         rationaliseStrategyIdsAndAttributeIds(newStrat)
+        refuseUnsafeRegex(newStrat, group.strategies)
         strategyChanged = !Objects.deepEquals(newStrat, group.strategies)
         if (strategyChanged) {
           group.strategies = newStrat
@@ -586,6 +592,18 @@ class FeatureGroupSqlApi @Inject constructor(
       }
     }
     return toFeatureGroup(group)
+  }
+
+  /**
+   * Every SDK runs a strategy's regular expressions, so one that could take exponential time is refused. A rule keeps
+   * the patterns it was saved with ([saved], the group's strategies before this change), as library strategies do.
+   */
+  private fun refuseUnsafeRegex(strategies: List<GroupRolloutStrategy>, saved: List<GroupRolloutStrategy>?) {
+    val savedById = (saved ?: listOf()).filter { it.id != null }.associateBy { it.id }
+    val unsafe = strategies.flatMap { strategy ->
+      RolloutStrategyValidationUtils.unsafeRegexRules(strategy.attributes, strategy.id?.let { savedById[it] }?.attributes)
+    }
+    if (unsafe.isNotEmpty()) throw RolloutStrategyValidator.UnsafeRegexException(unsafe)
   }
 
   private fun rationaliseStrategyIdsAndAttributeIds(strategies: List<GroupRolloutStrategy>): Boolean {

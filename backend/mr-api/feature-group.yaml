@@ -89,6 +89,9 @@ paths:
           description: "no permission"
         404:
           description: "no application"
+        422:
+          description: "A rule has a regular expression that could take too long to match (as the strategy validation's
+            attr_val_unsafe_regex). Patterns the group's strategy already had are left alone."
     put:
       security:
         - bearerAuth: [ ]
@@ -121,6 +124,9 @@ paths:
           description: "attempting to update feature group for archived environment"
         415:
           description: "attempting to update feature group that is archived"
+        422:
+          description: "A rule has a regular expression that could take too long to match (as the strategy validation's
+            attr_val_unsafe_regex). Patterns the group's strategy already had are left alone."
   /mr-api/application/{appId}/feature-groups/environment/{envId}:
     parameters:
       - name: appId
