@@ -53,9 +53,12 @@ object RegexSafety {
    * Whether a repeated group (`*`, `+`, `{n,}` or a large `{n,m}`) can match the same text in more than one way, which
    * is what makes a backtracking engine take exponential time:
    * - two of its alternatives can start with the same character, such as `(a|aa)+`, `(.|x)*` or `(a|[ab])+`. An
-   *   alternative that starts with a group starts with whatever that group's alternatives start with;
+   *   alternative that starts with a group starts with whatever that group's alternatives start with. Only the first
+   *   character is compared, so `(ab|ac)+` and `(GET|POST|PUT)+` are refused too, although the next one tells them
+   *   apart;
    * - or something repeated inside it can go on into the next repetition, such as `(a+)+`, `(\w+\w)+` or `(a+b?)+`:
-   *   nothing that must be there, and that it can't match, ends it before the group starts again.
+   *   nothing that must be there, and that it can't match, ends it before the group starts again. Anything that can
+   *   match a varying number of times counts, however few: `(a{1,10})+`, `(a?a)+` and `^(\d{1,3}\.?)+$` too.
    *
    * So `(\.\w+)*` and `([a-z]+\.)+` are accepted: the `.` that must be there ends what `\w+` or `[a-z]+` matches. What
    * can't be backtracked into is accepted too: a possessive repetition (`a++`) or an atomic group (`(?>...)`).
@@ -65,7 +68,13 @@ object RegexSafety {
    */
   fun hasNestedRepetition(pattern: String): Boolean = scan(pattern) == Problem.NESTED_REPETITION
 
-  private data class Quantifier(val unbounded: Boolean, val optional: Boolean, val possessive: Boolean) {
+  /**
+   * [variable] is whether it can match a different number of times (`?`, `*`, `+`, `{1,10}`): what it repeats can then
+   * go on into what follows, as `(a{1,10})+` and `(a?a)+` show, however small its largest count
+   */
+  private data class Quantifier(
+    val unbounded: Boolean, val optional: Boolean, val possessive: Boolean, val variable: Boolean = unbounded || optional
+  ) {
     companion object {
       val ONCE = Quantifier(unbounded = false, optional = false, possessive = false)
     }
@@ -137,8 +146,12 @@ object RegexSafety {
           } else {
             if (largestCount(bounds) > MAX_COUNT) return Problem.COUNT_TOO_LARGE
             val possessive = end + 1 < pattern.length && pattern[end + 1] == '+'
-            val optional = bounds.split(",")[0].toLongOrNull() == 0L
-            if (!groups.last().quantified(Quantifier(large, optional, possessive))) return Problem.NESTED_REPETITION
+            val parts = bounds.split(",")
+            val optional = parts[0].toLongOrNull() == 0L
+            val variable = parts.size == 2 && (parts[1].isEmpty() || parts[0].toLongOrNull() != parts[1].toLongOrNull())
+            if (!groups.last().quantified(Quantifier(large, optional, possessive, large || optional || variable))) {
+              return Problem.NESTED_REPETITION
+            }
             i = skipModifier(pattern, end + 1)
             continue
           }
@@ -246,7 +259,7 @@ object RegexSafety {
 
       val goesOn: Set<String> = when {
         quantifier.possessive || group?.kind == GroupKind.ATOMIC -> setOf()
-        quantifier.unbounded -> atom.tokens
+        quantifier.variable -> atom.tokens
         group == null -> setOf()
         group.alternativesOverlap() -> group.tokens
         else -> group.trailing
