@@ -111,7 +111,7 @@ class _StrategyRow extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(4),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+        padding: const EdgeInsets.fromLTRB(8, 5, 8, 5),
         decoration: BoxDecoration(
           color: palette.header,
           border: Border(
@@ -121,22 +121,14 @@ class _StrategyRow extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    strategy.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12.5),
-                  ),
-                  Text(
-                    strategy.kind.label(AppLocalizations.of(context)!),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, color: palette.muted),
-                  ),
-                ],
+              child: Text(
+                strategy.name,
+                // the kind is otherwise only the colour, and in the card shown on hover
+                semanticsLabel:
+                    '${strategy.name}, ${strategy.kind.label(AppLocalizations.of(context)!)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12.5),
               ),
             ),
             const SizedBox(width: 6),

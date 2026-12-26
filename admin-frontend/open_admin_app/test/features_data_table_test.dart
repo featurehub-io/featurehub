@@ -650,10 +650,15 @@ void main() {
         final row = find
             .ancestor(of: find.text(name), matching: find.byType(StrategyTooltip))
             .first;
+        // its kind is a colour, a hover card and what a screen reader says
         expect(
           find.descendant(of: row, matching: find.text(kind)),
-          findsOneWidget,
+          findsNothing,
           reason: name,
+        );
+        expect(
+          tester.widget<Text>(find.text(name)).semanticsLabel,
+          '$name, $kind',
         );
         expect(
           shown.dy,
