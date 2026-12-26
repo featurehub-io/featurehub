@@ -86,5 +86,6 @@ class SetupResourceSpec extends Specification {
       resource.capabilityInfo(false)["mcp"] == "false"
       resource.capabilityInfo(false)["system.config"] == "false"
       resource.capabilityInfo(true).keySet().containsAll(["personal-access-tokens", "trackingId", "webhook.features"])
+      resource.capabilityInfo(true)["scheduled-rollouts"] == "true"
   }
 }

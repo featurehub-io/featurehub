@@ -38,7 +38,9 @@ import 'package:open_admin_app/routes/not_found_route.dart';
 import 'package:open_admin_app/routes/oauth2_fail_route.dart';
 import 'package:open_admin_app/routes/register_url_route.dart';
 import 'package:open_admin_app/routes/setup_route.dart';
+import 'package:open_admin_app/routes/scheduled_rollouts_route.dart';
 import 'package:open_admin_app/routes/signin_route.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/scheduled_rollouts_bloc.dart';
 import 'package:open_admin_app/widgets/access_tokens/access_tokens_bloc.dart';
 import 'package:open_admin_app/widgets/access_tokens/organization_access_tokens_bloc.dart';
 import 'package:open_admin_app/widgets/application-strategies/application_strategy_bloc.dart';
@@ -343,6 +345,13 @@ class RouteCreator {
     return BlocProvider<FeatureGroupsBloc>(
         creator: (context, bag) => FeatureGroupsBloc(mrBloc),
         child: FeatureGroupsRoute(createApp: _actionCreate(params)));
+  }
+
+  Widget scheduledRollouts(ManagementRepositoryClientBloc mrBloc,
+      {Map<String, List<String>> params = const {}}) {
+    return BlocProvider<ScheduledRolloutsBloc>(
+        creator: (context, bag) => ScheduledRolloutsBloc(mrBloc),
+        child: const ScheduledRolloutsRoute());
   }
 
   Widget applicationStrategies(ManagementRepositoryClientBloc mrBloc,

@@ -5385,6 +5385,876 @@ abstract class AppLocalizations {
     String date,
   );
 
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled Rollouts'**
+  String get scheduledRollouts;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Change feature values at set times, one step after another.'**
+  String get rolloutIntro;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'New scheduled rollout'**
+  String get rolloutNew;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Edit scheduled rollout'**
+  String get rolloutEditTitle;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'There are no scheduled rollouts in this environment.'**
+  String get rolloutNone;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Show archived'**
+  String get rolloutShowArchived;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Draft'**
+  String get rolloutStatusDraft;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled'**
+  String get rolloutStatusScheduled;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get rolloutStatusRunning;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get rolloutStatusPaused;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Stepping back'**
+  String get rolloutStatusSteppingBack;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Step back incomplete'**
+  String get rolloutStatusStepBackIncomplete;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get rolloutStatusCompleted;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get rolloutStatusCancelled;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Archived'**
+  String get rolloutStatusArchived;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Next change: {at}'**
+  String rolloutNextAt(String at);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Owner: {name}'**
+  String rolloutOwnedBy(String name);
+
+  /// Tooltip of the button that leaves a scheduled rollout for the list, without saving
+  ///
+  /// In en, this message translates to:
+  /// **'Back to scheduled rollouts'**
+  String get rolloutBack;
+
+  /// Tooltip of the button that opens a scheduled rollout to look at
+  ///
+  /// In en, this message translates to:
+  /// **'View {name}'**
+  String rolloutView(String name);
+
+  /// Label of what the list of scheduled rollouts is sorted by
+  ///
+  /// In en, this message translates to:
+  /// **'Sort by'**
+  String get rolloutSortBy;
+
+  /// Sorts scheduled rollouts by name
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get rolloutSortName;
+
+  /// Sorts scheduled rollouts by status
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get rolloutSortStatus;
+
+  /// Sorts scheduled rollouts by when they last changed
+  ///
+  /// In en, this message translates to:
+  /// **'Last updated'**
+  String get rolloutSortUpdated;
+
+  /// Sorts scheduled rollouts by when they next change something
+  ///
+  /// In en, this message translates to:
+  /// **'Next change'**
+  String get rolloutSortNext;
+
+  /// Tooltip of the button that reverses the order
+  ///
+  /// In en, this message translates to:
+  /// **'Sorted first to last. Choose to reverse it'**
+  String get rolloutSortAscending;
+
+  /// Tooltip of the button that reverses the order
+  ///
+  /// In en, this message translates to:
+  /// **'Sorted last to first. Choose to reverse it'**
+  String get rolloutSortDescending;
+
+  /// When a scheduled rollout last changed
+  ///
+  /// In en, this message translates to:
+  /// **'Updated: {at}'**
+  String rolloutUpdatedAt(String at);
+
+  /// Shown for a value at a point before the first change to it
+  ///
+  /// In en, this message translates to:
+  /// **'Not changed yet'**
+  String get rolloutNotYet;
+
+  /// Shown for a percentage at a point before the first change to it
+  ///
+  /// In en, this message translates to:
+  /// **'Percentage not changed yet'**
+  String get rolloutPercentageNotYet;
+
+  /// The point a scheduled rollout is at
+  ///
+  /// In en, this message translates to:
+  /// **'{point} (now)'**
+  String rolloutPointIsNow(String point);
+
+  /// Button that moves the slider back to the point the scheduled rollout is at
+  ///
+  /// In en, this message translates to:
+  /// **'Go to now'**
+  String get rolloutGoToNow;
+
+  /// Explains a point that has gone by
+  ///
+  /// In en, this message translates to:
+  /// **'This is what was scheduled for this point. What is served today is at the point marked now.'**
+  String get rolloutPastHelp;
+
+  /// Heading of the slider when viewing a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Progress'**
+  String get rolloutProgress;
+
+  /// Help for the slider when viewing a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'It moves on by itself when the next point has been applied. Press play, or drag the slider, to see the other points.'**
+  String get rolloutProgressHelp;
+
+  /// Shown when a scheduled rollout being viewed can't be refreshed
+  ///
+  /// In en, this message translates to:
+  /// **'This may be out of date: it couldn\'t be refreshed. Trying again.'**
+  String get rolloutRefreshFailed;
+
+  /// Tooltip of an empty cell of the grid
+  ///
+  /// In en, this message translates to:
+  /// **'Set a change'**
+  String get rolloutSetChange;
+
+  /// Sets a feature's value to null at a point. Not offered for a boolean
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the value (set it to null)'**
+  String get rolloutClearValue;
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'{feature} is locked, so its change was skipped. Unlock it, then choose Retry now.'**
+  String rolloutProblemLocked(String feature);
+
+  /// A problem with a scheduled rollout: name is a strategy or feature group
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is no longer on {feature}, so it isn\'t being changed.'**
+  String rolloutProblemTargetGone(String name, String feature);
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'{feature} has been archived, so it can\'t be changed.'**
+  String rolloutProblemFeatureArchived(String feature);
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Whoever enabled it no longer has a permission it needs.'**
+  String get rolloutProblemNoPermission;
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Its owner is no longer active, so it needs a new one.'**
+  String get rolloutProblemOwnerArchived;
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Whoever enabled it is no longer active, so it can\'t make its changes.'**
+  String get rolloutProblemEnablerArchived;
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'It missed some of its times, so it stopped to be checked.'**
+  String get rolloutProblemMissedTicks;
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Its last time went by while it was paused.'**
+  String get rolloutProblemEndedWhilePaused;
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'It couldn\'t be stepped back completely.'**
+  String get rolloutProblemStepBackIncomplete;
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'{feature} couldn\'t be changed.'**
+  String rolloutProblemChangeFailed(String feature);
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'{feature} couldn\'t be locked again.'**
+  String rolloutProblemRelockFailed(String feature);
+
+  /// Tooltip of the button that starts a new scheduled rollout from another
+  ///
+  /// In en, this message translates to:
+  /// **'Copy {name}'**
+  String rolloutCopyAction(String name);
+
+  /// The name a copy of a scheduled rollout starts with
+  ///
+  /// In en, this message translates to:
+  /// **'Copy of {name}'**
+  String rolloutCopyName(String name);
+
+  /// Shown at the top of a copy of a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'This is a new scheduled rollout with the same changes. If the original has already started, the times have been moved so that it starts soon, as far apart as they were. Choose Move all points to start at another time.'**
+  String get rolloutCopyHelp;
+
+  /// Comes before a list of features and strategies
+  ///
+  /// In en, this message translates to:
+  /// **'These are no longer there, so they were left out:'**
+  String get rolloutCopyLeftOut;
+
+  /// Button that saves a scheduled rollout and lets it run
+  ///
+  /// In en, this message translates to:
+  /// **'Save and enable'**
+  String get rolloutSaveEnable;
+
+  /// Explains the buttons that save a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'A draft does nothing until it is enabled. Once enabled, it runs at its times, and its changes are made in your name.'**
+  String get rolloutDraftHelp;
+
+  /// Comes before the reasons
+  ///
+  /// In en, this message translates to:
+  /// **'It was saved as a draft, but it couldn\'t be enabled:'**
+  String get rolloutSavedNotEnabled;
+
+  /// Comes before the reasons, once the scheduled rollout is no longer on screen
+  ///
+  /// In en, this message translates to:
+  /// **'“{name}” was saved as a draft, but it couldn\'t be enabled:'**
+  String rolloutNamedNotEnabled(String name);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Now'**
+  String get rolloutNow;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Point {index} of {count}: {at}'**
+  String rolloutPointOf(int index, int count, String at);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Play'**
+  String get rolloutPlay;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Stop playing'**
+  String get rolloutPausePlaying;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Previous point'**
+  String get rolloutPreviousPoint;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Next point'**
+  String get rolloutNextPoint;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Changed at this point'**
+  String get rolloutChangedHere;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Default value'**
+  String get rolloutDefaultValue;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Not set (null)'**
+  String get rolloutNoValue;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'(empty)'**
+  String get rolloutEmptyText;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Strategy\'s own percentage'**
+  String get rolloutOwnPercentage;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Strategy {name}'**
+  String rolloutTargetStrategy(String name);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Application strategy {name}'**
+  String rolloutTargetApplicationStrategy(String name);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio strategy {name}'**
+  String rolloutTargetPortfolioStrategy(String name);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Feature group {name}'**
+  String rolloutTargetGroup(String name);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'{name} (no longer there)'**
+  String rolloutTargetMissing(String name);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get rolloutName;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get rolloutDescription;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Add a feature'**
+  String get rolloutAddFeature;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'No more features to add'**
+  String get rolloutNoMoreFeatures;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String rolloutRemoveFeature(String name);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'What changes'**
+  String get rolloutWhatChanges;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a cell to set what changes at that time. An empty cell leaves things as they are.'**
+  String get rolloutGridHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Add a point'**
+  String get rolloutAddPoint;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Change the time'**
+  String get rolloutMovePoint;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {at}'**
+  String rolloutRemovePoint(String at);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Already applied'**
+  String get rolloutApplied;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Date and time'**
+  String get rolloutTime;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'In your time zone, for example 2027-01-31 09:00'**
+  String get rolloutTimeHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a date and time like 2027-01-31 09:00'**
+  String get rolloutTimeInvalid;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'There is already a point then, or it is before a point that has been applied'**
+  String get rolloutTimeTaken;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Change the percentage'**
+  String get rolloutSetPercentage;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Go back to the strategy\'s own percentage'**
+  String get rolloutRemoveOverride;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Percentage (0 to 100)'**
+  String get rolloutPercentage;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Enter percentages from 0 to 100'**
+  String get rolloutNotAPercentage;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Change the value'**
+  String get rolloutSetValue;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Value'**
+  String get rolloutValue;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a number'**
+  String get rolloutNotANumber;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Enter valid JSON'**
+  String get rolloutNotJson;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Fill in a ramp'**
+  String get rolloutFillRamp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Fill in'**
+  String get rolloutFill;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Strategy'**
+  String get rolloutStrategy;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'From (%)'**
+  String get rolloutRampFrom;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'To (%)'**
+  String get rolloutRampTo;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Number of points'**
+  String get rolloutRampCount;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Hours between points'**
+  String get rolloutRampGap;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'A ramp has 1 to 100 points'**
+  String get rolloutRampCountInvalid;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Points have to be at least a minute apart'**
+  String get rolloutRampGapInvalid;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Move all points'**
+  String get rolloutShift;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Hours later'**
+  String get rolloutShiftHours;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Points already applied stay where they are. Use a negative number to move them earlier.'**
+  String get rolloutShiftHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'That would move a point to before one that has been applied'**
+  String get rolloutShiftTooFar;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock {name} when this starts'**
+  String rolloutUnlock(String name);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Lock it again when this ends'**
+  String get rolloutRelock;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get rolloutPreview;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Press play, or drag the slider, to see what each feature will serve after each point.'**
+  String get rolloutPreviewHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'The preview couldn\'t be worked out. Try again later.'**
+  String get rolloutPreviewFailed;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'It couldn\'t be saved. Try again later.'**
+  String get rolloutSaveFailed;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'That didn\'t work. Try again later.'**
+  String get rolloutActionFailed;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Give it a name.'**
+  String get rolloutNeedsName;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Add at least one feature.'**
+  String get rolloutNeedsFeature;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'A feature has nothing to change. Set a change, or remove the feature.'**
+  String get rolloutFeatureUnchanged;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'A point has nothing to change. Set a change, or remove the point.'**
+  String get rolloutPointEmpty;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Save as a draft'**
+  String get rolloutSaveDraft;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get rolloutSave;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Enable'**
+  String get rolloutEnable;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'It will run at its times, and its changes will be made in your name.'**
+  String get rolloutEnableHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Disable'**
+  String get rolloutDisable;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'It goes back to being a draft. Nothing has been changed yet.'**
+  String get rolloutDisableHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Pause'**
+  String get rolloutPause;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing more is changed until it is resumed. What it has changed stays.'**
+  String get rolloutPauseHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Resume'**
+  String get rolloutResume;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'It carries on at its next point, in the name of whoever enabled it.'**
+  String get rolloutResumeHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Points have passed while it was stopped. Resume applies all of them now, then carries on. To run them later instead, edit it and move them first.'**
+  String get rolloutResumeOverdue;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'It was stepped back, so its points in the past have to be moved before it can resume. Edit it first.'**
+  String get rolloutResumeSteppedBack;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Retry now'**
+  String get rolloutRetry;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Applies the changes that were skipped.'**
+  String get rolloutRetryHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Finish now'**
+  String get rolloutFinishNow;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Applies every remaining point at once, in the name of whoever enabled it.'**
+  String get rolloutFinishNowHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel rollout'**
+  String get rolloutCancel;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'It stops for good unless someone resumes it. What it has changed stays.'**
+  String get rolloutCancelHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Archive'**
+  String get rolloutArchive;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'It is hidden from the list unless archived ones are shown.'**
+  String get rolloutArchiveHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Unarchive'**
+  String get rolloutUnarchive;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'It goes back to how it was, and you become its owner.'**
+  String get rolloutUnarchiveHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Edit {name}'**
+  String rolloutEditAction(String name);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Actions for {name}'**
+  String rolloutActionsFor(String name);
+
+  /// Scheduled rollouts: a boolean value
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get rolloutOn;
+
+  /// Scheduled rollouts: a boolean value
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get rolloutOff;
+
   /// Menu option and page title for a portfolio's environment labels
   ///
   /// In en, this message translates to:

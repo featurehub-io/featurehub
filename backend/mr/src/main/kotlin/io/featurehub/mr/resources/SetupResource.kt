@@ -107,6 +107,7 @@ class SetupResource @Inject constructor(
       java.util.Map.entry("mcp", flag(systemConfigEnabled)),
       // and only shows its notification bell where the server keeps notifications
       java.util.Map.entry("notifications", "true"),
+      java.util.Map.entry("scheduled-rollouts", "true"),
       // SCIM is turned on with a System Config setting, so the Admin UI offers it only where those can be changed
       java.util.Map.entry("scim", flag(systemConfigEnabled)),
     )
