@@ -1,8 +1,10 @@
 package io.featurehub.edge.db.sql
 
+import io.ebean.test.LoggedSql
 import io.featurehub.db.model.DbApplication
 import io.featurehub.db.model.DbApplicationFeature
 import io.featurehub.db.model.DbEnvironment
+import io.featurehub.db.model.DbFeatureFilter
 import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.DbOrganization
 import io.featurehub.db.model.DbPerson
@@ -122,6 +124,58 @@ class DbDachaSqlApiSpec extends DbSpecification {
       perms.applicationId == app.id
       perms.portfolioId == portfolio.id
       perms.organizationId == org.id
+  }
+
+  /** Oracle refuses a select distinct of a CLOB: a feature's metadata, or a value and its strategies */
+  static List<String> distinctClobs(List<String> sql) {
+    return sql.findAll {
+      def selected = it.split(' from ')[0]
+      selected.contains('distinct') && ['meta_data', 'default_value', 'rollout_strat'].any { clob -> selected.contains(clob) }
+    }
+  }
+
+  def "a filtered service account is given only its filter's features, with their metadata, and no select distinct"() {
+    given: "a filter with one of the two features, twice over"
+      grant('READ,EXTENDED_DATA')
+      def filters = ['fwend', 'juad'].collect {
+        def filter = new DbFeatureFilter.Builder().name(it).portfolio(portfolio).whoCreated(person).build()
+        db.save(filter)
+        return filter
+      }
+      pastry.metaData = 'char-siu'
+      pastry.filters = filters
+      db.save(pastry)
+      sa.featureFilters = filters
+      db.save(sa)
+    when:
+      LoggedSql.start()
+      def details = api.getApiKeyDetails(env.id, serverKey, false)
+      def sql = LoggedSql.stop()
+    then:
+      details.features*.feature*.key == ['kwong_pastry']
+      sql.any { it.contains('t0.meta_data') }
+      distinctClobs(sql) == []
+  }
+
+  def "a feature's value and permissions are read without a select distinct"() {
+    given:
+      grant('READ,CHANGE_VALUE')
+    when:
+      LoggedSql.start()
+      def perms = api.getApiKeyPermissions(env.id, serverKey, 'kwong_pastry')
+      def unknown = api.getApiKeyPermissions(env.id, serverKey, 'uni')
+      def sql = LoggedSql.stop()
+    then:
+      perms.feature.feature.key == 'kwong_pastry'
+      perms.feature.value.value == true
+      unknown == null
+      sql.any { it.contains('default_value') }
+      distinctClobs(sql) == []
+    when: "the feature is archived"
+      pastry.whenArchived = java.time.LocalDateTime.now()
+      db.save(pastry)
+    then:
+      api.getApiKeyPermissions(env.id, serverKey, 'kwong_pastry') == null
   }
 
   def "an unknown key has no details and no permissions"() {

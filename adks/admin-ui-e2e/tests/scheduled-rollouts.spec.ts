@@ -20,8 +20,8 @@ test.afterAll(async () => {
 const key = 'kwong_pastry';
 
 /** An application whose feature has a strategy at 5% in production, where it is locked as new values there are. */
-async function seedFeature(): Promise<Seeded> {
-  const seeded = await mr.seedApplicationWithServiceAccount();
+async function seedFeature(label?: string): Promise<Seeded> {
+  const seeded = await mr.seedApplicationWithServiceAccount(label);
   await mr.createFeature(seeded.application.id, key, 'STRING');
   await mr.setFeatureValue(seeded.environment.id, key, {
     locked: false, value: 'tofu', valueString: 'tofu',
@@ -46,7 +46,7 @@ async function rollouts(seeded: Seeded): Promise<any[]> {
 }
 
 test('a ramp is drafted, scrubbed through, saved and enabled', async ({ page }) => {
-  const seeded = await seedFeature();
+  const seeded = await seedFeature('Rollout ramp');
   await openRollouts(page, seeded);
 
   await page.getByTestId('rollout-new').click();
@@ -84,7 +84,7 @@ test('a ramp is drafted, scrubbed through, saved and enabled', async ({ page }) 
 });
 
 test('someone who can only read sees them, and can not change them', async ({ page, baseURL }) => {
-  const seeded = await seedFeature();
+  const seeded = await seedFeature('Rollout read only');
   const value = await mr.featureValue(seeded.environment.id, key);
   const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
     name: 'Keep Silent', featureValues: [{
@@ -120,7 +120,7 @@ test('someone who can only read sees them, and can not change them', async ({ pa
 });
 
 test('someone who can only see another environment sees none of them', async ({ baseURL }) => {
-  const seeded = await seedFeature();
+  const seeded = await seedFeature('Rollout other env');
   const value = await mr.featureValue(seeded.environment.id, key);
   const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
     name: 'Chago', featureValues: [{
@@ -142,7 +142,7 @@ test('someone who can only see another environment sees none of them', async ({ 
 });
 
 test('one being looked at moves on when its next point is applied', async ({ page }) => {
-  const seeded = await seedFeature();
+  const seeded = await seedFeature('Rollout moves on');
   const value = await mr.featureValue(seeded.environment.id, key);
   const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
     name: 'Kwong hours', featureValues: [{
@@ -176,7 +176,7 @@ test('one being looked at moves on when its next point is applied', async ({ pag
 });
 
 test("a point sets an inline strategy's percentage, on its own", async ({ page }) => {
-  const seeded = await seedFeature();
+  const seeded = await seedFeature('Rollout inline percent');
   await openRollouts(page, seeded);
   await page.getByTestId('rollout-new').click();
   await typeInto(page, page.getByTestId('rollout-name'), 'Fwend share');
@@ -196,7 +196,7 @@ test("a point sets an inline strategy's percentage, on its own", async ({ page }
 });
 
 test('the list shows one starting without asking the server, until it is refreshed', async ({ page }) => {
-  const seeded = await seedFeature();
+  const seeded = await seedFeature('Rollout list refresh');
   const value = await mr.featureValue(seeded.environment.id, key);
   const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
     name: 'Char siu', featureValues: [{
@@ -240,7 +240,7 @@ test('the list shows one starting without asking the server, until it is refresh
 });
 
 test('a cancelled one is copied, and the copy is saved and enabled in one go', async ({ page }) => {
-  const seeded = await seedFeature();
+  const seeded = await seedFeature('Rollout copied');
   const value = await mr.featureValue(seeded.environment.id, key);
   const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
     name: 'Tofu', featureValues: [{
