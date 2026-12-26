@@ -1,16 +1,17 @@
 package io.featurehub.db.scheduledrollout
 
-import io.featurehub.db.api.ApplicationApi
 import io.featurehub.db.api.EnvironmentApi
 import io.featurehub.db.api.Opts
 import io.featurehub.db.api.FillOpts
 import io.featurehub.db.api.PersonFeaturePermission
 import io.featurehub.db.messaging.FeatureValueChangeSource
+import io.featurehub.db.model.DbEnvironment
 import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbScheduledRollout
 import io.featurehub.db.model.DbScheduledRolloutChange
 import io.featurehub.db.model.DbScheduledRolloutTick
+import io.featurehub.db.model.query.QDbAcl
 import io.featurehub.db.model.query.QDbFeatureGroup
 import io.featurehub.db.model.query.QDbFeatureGroupFeature
 import io.featurehub.db.model.query.QDbFeatureValue
@@ -40,19 +41,19 @@ internal fun reason(
 class ScheduledRolloutPermissions @Inject constructor(
   private val conversions: Conversions,
   private val environmentApi: EnvironmentApi,
-  private val applicationApi: ApplicationApi,
   private val organisations: ScheduledRolloutOrganisations,
 ) {
-  fun canView(applicationId: UUID, personId: UUID): Boolean =
-    applicationApi.personIsFeatureReader(applicationId, personId) || isAdmin(applicationId, personId)
+  /** access to another environment of the application isn't enough: what this says is about this environment's values */
+  fun canView(environment: DbEnvironment, personId: UUID): Boolean =
+    isAdmin(environment.parentApplication.id, personId) || QDbAcl().environment.id.eq(environment.id)
+      .group.whenArchived.isNull.group.groupMembers.person.id.eq(personId).findList().any { !it.roles.isNullOrBlank() }
 
   fun isAdmin(applicationId: UUID, personId: UUID): Boolean = conversions.isPersonApplicationAdmin(personId, applicationId)
 
   fun canEdit(rollout: DbScheduledRollout, personId: UUID): Boolean {
-    val applicationId = rollout.environment.parentApplication.id
-    // someone who has lost access to the application has lost it to what is in it
-    return isAdmin(applicationId, personId) ||
-      ((rollout.owner.id == personId || isEditor(rollout.id, personId)) && canView(applicationId, personId))
+    // someone who has lost access to the environment has lost it to what is in it
+    return isAdmin(rollout.environment.parentApplication.id, personId) ||
+      ((rollout.owner.id == personId || isEditor(rollout.id, personId)) && canView(rollout.environment, personId))
   }
 
   private fun isEditor(rolloutId: UUID, personId: UUID): Boolean =

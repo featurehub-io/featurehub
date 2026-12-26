@@ -671,7 +671,7 @@ paths:
           type: string
           format: uuid
     post:
-      description: "Gives it to another person who can see the application. Only its owner or a portfolio admin may. If it is enabled it carries on, in the name of whoever enabled it. The new owner is notified if they lack a permission it needs."
+      description: "Gives it to another person who can see its environment. Only its owner or a portfolio admin may. If it is enabled it carries on, in the name of whoever enabled it. The new owner is notified if they lack a permission it needs."
       tags:
         - ScheduledRolloutService
       security:
@@ -711,7 +711,7 @@ paths:
           type: string
           format: uuid
     post:
-      description: "What a person should know before being made its owner: which permissions they lack, and whether it is going to pause. Nothing is changed. Its owner and portfolio admins can ask about anyone who can see the application, and others about themselves."
+      description: "What a person should know before being made its owner: which permissions they lack, and whether it is going to pause. Nothing is changed. Its owner and portfolio admins can ask about anyone who can see its environment, and others about themselves."
       tags:
         - ScheduledRolloutService
       security:
