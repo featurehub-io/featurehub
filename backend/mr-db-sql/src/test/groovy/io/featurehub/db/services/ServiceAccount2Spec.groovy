@@ -466,11 +466,11 @@ class ServiceAccount2Spec extends Base2Spec {
     def person = convertUtils.toPerson(dbPerson, Opts.empty())
     def group = admin ? groupSqlApi.findPortfolioAdminGroup(portfolio1Id, Opts.empty()) :
       groupSqlApi.createGroup(portfolio1Id, new CreateGroup().name(ranName()), superPerson)
-    groupSqlApi.systemAddPersonsToGroup(group.id, [dbPerson.id], Opts.empty())
+    groupSqlApi.addPersonsToGroup(group.id, [dbPerson.id], Opts.empty())
     if (environmentIds) {
       groupSqlApi.updateGroup(group.id, new UpdateGroup().version(group.version).environmentRoles(
         environmentIds.collect { new EnvironmentGroupRole().roles([RoleType.READ]).environmentId(it) }
-      ), null, false, true, superuser, Opts.empty())
+      ), null, false, true, Opts.empty())
     }
     return person
   }

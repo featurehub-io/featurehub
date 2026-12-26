@@ -44,19 +44,19 @@ class FeatureUpdateApplicationRolesSpec extends Base3Spec {
 
     lingsGroup { Group g ->
       groupSqlApi.updateGroup(g.id, new UpdateGroup().version(g.version).environmentRoles([
-        new EnvironmentGroupRole().environmentId(env1.id).roles([RoleType.CHANGE_VALUE])]), app1.id, false, true, superuser, Opts.empty())
+        new EnvironmentGroupRole().environmentId(env1.id).roles([RoleType.CHANGE_VALUE])]), app1.id, false, true, Opts.empty())
     }
   }
 
   void lingsGroup(Closure giveRoles) {
     def group = groupSqlApi.createGroup(portfolio.id, new CreateGroup().name(ranName()), superPerson)
-    giveRoles(groupSqlApi.addPersonsToGroup(group.id, [ling.id.id], superuser, Opts.empty()))
+    giveRoles(groupSqlApi.addPersonsToGroup(group.id, [ling.id.id], Opts.empty()))
   }
 
   void lingHas(ApplicationRoleType role, Application app) {
     lingsGroup { Group g ->
       groupSqlApi.updateGroup(g.id, new UpdateGroup().version(g.version).applicationRoles([
-        new ApplicationGroupRole().applicationId(app.id).groupId(g.id).roles([role])]), app.id, true, false, superuser, Opts.empty())
+        new ApplicationGroupRole().applicationId(app.id).groupId(g.id).roles([role])]), app.id, true, false, Opts.empty())
     }
   }
 
