@@ -41,6 +41,8 @@ extension MapNamesForRolloutStrategyViolations on RolloutStrategyViolationType {
         return l10n.strategyAttrUnknownFailure;
       case RolloutStrategyViolationType.attrConditionalNeverMatches:
         return l10n.strategyAttrConditionalNeverMatches;
+      case RolloutStrategyViolationType.attrValUnsafeRegex:
+        return l10n.strategyAttrValUnsafeRegex;
     }
   }
 }
