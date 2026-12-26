@@ -16,6 +16,7 @@ import 'package:open_admin_app/generated/l10n/app_localizations_en.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/common/fh_multiselect.dart';
 import 'package:open_admin_app/widgets/features/cell-view/strategy_summary.dart';
+import 'package:open_admin_app/widgets/features/cell-view/strategy_tooltip.dart';
 import 'package:open_admin_app/widgets/features/cell-view/value_cell.dart';
 import 'package:open_admin_app/widgets/features/edit-feature/feature_cell_holder.dart';
 import 'package:open_admin_app/widgets/features/feature-data-table/features_data_table.dart';
@@ -217,6 +218,18 @@ class _StreamValley implements StreamValley {
 
   @override
   Stream<ReleasedPortfolio> get currentPortfolioStream => const Stream.empty();
+
+  var createsFilters = true;
+
+  @override
+  ReleasedPortfolio get currentPortfolio => ReleasedPortfolio(
+    portfolio: Portfolio(id: _portfolio, name: 'Kwong', description: '', version: 1),
+    currentPortfolioOrSuperAdmin: false,
+    currentPortfolioFeatureCreator: createsFilters,
+    currentPortfolioGroupManager: false,
+    currentPortfolioStrategyEditDelete: false,
+    currentPortfolioStrategyEditor: false,
+  );
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
@@ -651,7 +664,7 @@ void main() {
       expect(summary, findsOneWidget);
       expect(find.byType(StrategySummary), findsOneWidget);
       expect(find.text('custom-1'), findsNothing);
-      for (final letter in ['C', 'G', 'A', 'P']) {
+      for (final letter in ['D', 'F', 'G', 'A', 'P']) {
         expect(_inCell('busy', 'prod', find.text(letter)), findsOneWidget);
       }
 
@@ -1378,6 +1391,139 @@ void main() {
     await tester.pumpAndSettle();
     expect(theLoad(since: server.loads.length - 1)['page'], ['1']);
     expect(down().offset, 0);
+  });
+
+  testWidgets('says which value is the default, and explains the letters', (
+    tester,
+  ) async {
+    manyFeatures(2);
+    await open(tester);
+    expect(_inCell('flag-0', 'prod', find.byType(DefaultValueBadge)), findsOneWidget);
+    for (final text in ['Default value', 'Feature Strategy', 'Application', 'Portfolio', 'Feature group']) {
+      expect(find.text(text), findsOneWidget);
+    }
+    expect(find.text(l10n.featureLocked), findsNothing);
+  });
+
+  testWidgets('hovering a strategy shows the whole of what it serves', (
+    tester,
+  ) async {
+    final long = 'every regular gets a second helping ' * 6;
+    server.features = [_feature('soup', FeatureValueType.STRING)];
+    server.values = {
+      'prod': [
+        FeatureValue(
+          id: 'soup-prod',
+          key: 'soup',
+          version: 1,
+          locked: false,
+          retired: false,
+          valueString: 'plain',
+          rolloutStrategies: [
+            RolloutStrategy(id: 's', name: 'regulars', value: long),
+          ],
+        ),
+      ],
+    };
+    await open(tester);
+    await tester.tap(_inCell('soup', 'prod', find.text(l10n.strategyCount(1))));
+    await tester.pumpAndSettle();
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    // over the value, which is cut off
+    await mouse.addPointer(
+      location: tester.getCenter(
+        _inCell('soup', 'prod', find.textContaining('every regular')),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(StrategyTooltipCard),
+        matching: find.text(long),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('without feature filters, their list says so', (tester) async {
+    manyFeatures(2);
+    server.filters = [];
+    for (final creates in [true, false]) {
+      client.streamValley.createsFilters = creates;
+      await tester.pumpWidget(const SizedBox());
+      server.loads.clear();
+      await open(tester);
+      await tester.tap(
+        find.byWidgetPredicate((w) => w is FHMultiSelect).at(2),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.noFeatureFiltersYet), findsOneWidget);
+      expect(find.text(l10n.askForFeatureFilters), creates ? findsNothing : findsOneWidget);
+      expect(find.text(l10n.setUpFeatureFilters), creates ? findsOneWidget : findsNothing);
+      if (creates) {
+        await tester.tap(find.text(l10n.setUpFeatureFilters));
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.noFeatureFiltersYet), findsNothing);
+        expect(client.routes.single.route, '/feature-filters');
+      }
+    }
+  });
+
+  testWidgets('opened again, it is narrowed as it was last shown', (
+    tester,
+  ) async {
+    addTearDown(FeaturesTableView.forget);
+    manyFeatures(23);
+    FeaturesTableView.shown(
+      'another-app',
+      const FeaturesTableView(search: 'chago'),
+    );
+    FeaturesTableView.shown(
+      _app,
+      const FeaturesTableView(
+        search: 'flag',
+        types: [FeatureValueType.BOOLEAN],
+        includeArchived: true,
+        descending: true,
+      ),
+    );
+    await open(tester);
+    expect(theLoad()['filter'], ['flag']);
+    expect(theLoad()['sortOrder'], ['DESC']);
+    expect(find.widgetWithText(TextField, 'flag'), findsOneWidget);
+    expect(find.text(l10n.filterChipSearch('flag')), findsOneWidget);
+    expect(find.text(l10n.filterChipType('BOOLEAN')), findsOneWidget);
+    expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
+  });
+
+  test('is restored for the application a change of portfolio ends at', () async {
+    addTearDown(FeaturesTableView.forget);
+    const left = FeaturesTableView(search: 'left', featureFilterIds: ['theirs']);
+    FeaturesTableView.shown('left-app', left);
+    FeaturesTableView.shown(_app, const FeaturesTableView(search: 'flag'));
+    client.streamValley.appIds.add('left-app');
+    final bloc = PerApplicationFeaturesBloc(client);
+    addTearDown(bloc.dispose);
+    client.streamValley.appIds.add(_app);
+    while (bloc.applicationId != _app) {
+      await pumpEventQueue();
+    }
+    expect(bloc.view, const FeaturesTableView(search: 'flag'));
+  });
+
+  test('is not restored over what the address asks for', () async {
+    addTearDown(FeaturesTableView.forget);
+    const asked = FeaturesTableView(search: 'asked');
+    FeaturesTableView.shown(_app, const FeaturesTableView(search: 'flag'));
+    final bloc = PerApplicationFeaturesBloc(client, view: asked);
+    addTearDown(bloc.dispose);
+    while (bloc.applicationId != _app) {
+      await pumpEventQueue();
+    }
+    expect(bloc.view, asked);
   });
 
   group('typing a search', () {

@@ -146,10 +146,11 @@ class PerApplicationFeaturesBloc
 
   Stream<Feature?> get featureMetadataStream => _featureMetadataStream.stream;
 
-  /// [view] is what the address of the page asks for
+  /// [view] is what the address of the page asks for. If that is nothing, the table is as it was last shown.
   PerApplicationFeaturesBloc(this._mrClient,
       {FeaturesTableView view = const FeaturesTableView()}) {
     _setView(view);
+    _restoring = view == const FeaturesTableView();
     _appServiceApi = ApplicationServiceApi(_mrClient.apiClient);
     _featureServiceApi = FeatureServiceApi(_mrClient.apiClient);
     _userStateServiceApi = UserStateServiceApi(_mrClient.apiClient);
@@ -232,16 +233,21 @@ class PerApplicationFeaturesBloc
       _log.fine("setAppId: $appId");
       applicationId = appId;
       _applicationPicked();
+      final selection = _applicationSelection;
       _tableLoadGeneration++; // a load still running was for the filters cleared here
       // the filters belong to the portfolio, so the ones the page was opened with are for its first application only
       if (_applicationShown) {
         selectedFeatureFilterIdsByUser = [];
       }
       if (applicationId != null) {
+        _restoreView(applicationId!);
         _applicationShown = true;
-        currentRowsPerPage = (await prefs.getInt(_rppKey(applicationId!))) ?? 5;
-        currentPageIndex = (await prefs.getInt(_pageKey(applicationId!))) ?? 0;
+        currentRowsPerPage = (await prefs.getInt(_rppKey(appId!))) ?? 5;
+        currentPageIndex = (await prefs.getInt(_pageKey(appId))) ?? 0;
+        // it wasn't one of the portfolio's, or the page was left
+        if (selection != _applicationSelection) return;
         await fetchEnvironmentsAvailableToApp();
+        if (selection != _applicationSelection) return;
         await updateHiddenEnvironments();
       }
     } finally {
@@ -528,6 +534,7 @@ class PerApplicationFeaturesBloc
     _applicationStrategies = applicationStrategies;
     _portfolioStrategies = portfolioStrategies;
     // a copy, as the environments change before the table that goes with them has loaded
+    _restoring = false;
     _appFeatureValues.add(CollectedFeatureTableData(
         allFeatureValues, List.of(_environments),
         page: pageOffset, rowsPerPage: rowsPerPage, view: asked));
@@ -749,6 +756,15 @@ class PerApplicationFeaturesBloc
 
   bool _applicationShown = false;
 
+  // whether the table is to be as it was last shown: the page was opened without saying how, and has no table yet
+  bool _restoring = false;
+
+  /// Shows [appId] as it was last looked at. When the page opens while the portfolio is being changed, the application
+  /// left comes first, so this goes on until there is a table.
+  void _restoreView(String appId) {
+    if (_restoring) _setView(FeaturesTableView.lastOf(appId));
+  }
+
   // whether the latest load of the table failed, so that it doesn't show what was asked for
   bool _loadFailed = false;
 
@@ -780,6 +796,7 @@ class PerApplicationFeaturesBloc
 
   /// Narrows the table to [view], all at once.
   Future<void> showView(FeaturesTableView view) {
+    _restoring = false;
     _setView(view);
     _viewReplaced.add(null);
     return _loadTable();

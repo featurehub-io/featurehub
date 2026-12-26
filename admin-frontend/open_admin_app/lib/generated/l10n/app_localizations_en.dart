@@ -3141,7 +3141,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get strategiesLegend => 'Strategies';
 
   @override
-  String get strategyKindCustom => 'Custom';
+  String get strategyKindCustom => 'Feature Strategy';
 
   @override
   String get strategyKindGroup => 'Feature group';
@@ -3215,7 +3215,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'This feature has no value in this environment.';
 
   @override
-  String get strategyLetterCustom => 'C';
+  String get strategyLetterCustom => 'F';
 
   @override
   String get strategyLetterApplication => 'A';
@@ -3225,4 +3225,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get strategyLetterGroup => 'G';
+
+  @override
+  String get defaultValueLetter => 'D';
+
+  @override
+  String get defaultValuePerEnvironment => 'Default value in each environment';
+
+  @override
+  String get tooltipValue => 'Value';
+
+  @override
+  String get noFeatureFiltersYet =>
+      'No feature filters are available in this portfolio yet.';
+
+  @override
+  String get setUpFeatureFilters => 'Set up feature filters';
+
+  @override
+  String get askForFeatureFilters =>
+      'Ask a portfolio administrator to set them up.';
 }

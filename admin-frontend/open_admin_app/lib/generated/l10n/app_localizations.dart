@@ -5484,7 +5484,7 @@ abstract class AppLocalizations {
   /// Legend: a strategy of the feature value itself
   ///
   /// In en, this message translates to:
-  /// **'Custom'**
+  /// **'Feature Strategy'**
   String get strategyKindCustom;
 
   /// Legend: a feature group strategy
@@ -5598,7 +5598,7 @@ abstract class AppLocalizations {
   /// The letter that marks this kind of strategy in the features table: one character
   ///
   /// In en, this message translates to:
-  /// **'C'**
+  /// **'F'**
   String get strategyLetterCustom;
 
   /// The letter that marks this kind of strategy in the features table: one character
@@ -5618,6 +5618,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'G'**
   String get strategyLetterGroup;
+
+  /// The letter that marks the default value in the features table: one character
+  ///
+  /// In en, this message translates to:
+  /// **'D'**
+  String get defaultValueLetter;
+
+  /// Above the environments of a feature value, each of which shows its default value
+  ///
+  /// In en, this message translates to:
+  /// **'Default value in each environment'**
+  String get defaultValuePerEnvironment;
+
+  /// Label of the value a strategy serves, in its hover card
+  ///
+  /// In en, this message translates to:
+  /// **'Value'**
+  String get tooltipValue;
+
+  /// In the feature filter list of the features table, when there are none
+  ///
+  /// In en, this message translates to:
+  /// **'No feature filters are available in this portfolio yet.'**
+  String get noFeatureFiltersYet;
+
+  /// Link to the page where feature filters are created
+  ///
+  /// In en, this message translates to:
+  /// **'Set up feature filters'**
+  String get setUpFeatureFilters;
+
+  /// Shown when there are no feature filters, to someone who can not create them
+  ///
+  /// In en, this message translates to:
+  /// **'Ask a portfolio administrator to set them up.'**
+  String get askForFeatureFilters;
 }
 
 class _AppLocalizationsDelegate

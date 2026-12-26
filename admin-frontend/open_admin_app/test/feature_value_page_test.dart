@@ -14,6 +14,7 @@ import 'package:open_admin_app/config/route_handlers.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations_en.dart';
 import 'package:open_admin_app/routes/fh_navigator.dart';
+import 'package:open_admin_app/widgets/features/cell-view/strategy_summary.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/edit_feature_value_widget.dart';
 import 'package:open_admin_app/widgets/features/features_table_view.dart';
 import 'package:openapi_dart_common/openapi.dart';
@@ -220,7 +221,7 @@ void main() {
       'key': ['tofu'],
       'envid': ['prod'],
     };
-    FeaturesTableView.shown(null, const FeaturesTableView());
+    FeaturesTableView.forget();
     ManagementRepositoryClientBloc.router = FHRouter(
         mrBloc: client,
         notFoundHandler: Handler(handlerFunc: (c, p) => const SizedBox()));
@@ -318,6 +319,22 @@ void main() {
     server.onPage = 2;
     await open(tester);
     expect(field(tester), 'tofu-prod');
+  });
+
+  testWidgets('says that what each environment shows is its default value', (tester) async {
+    server.values = {'dev': 'x', 'prod': 'x', 'test': 'x'};
+    server.missing = {'dev'};
+    server.noAccess = {'test'};
+    await open(tester);
+    expect(find.text(l10n.defaultValuePerEnvironment), findsOneWidget);
+    for (final (env, marked) in [('dev', true), ('prod', true), ('test', false)]) {
+      expect(
+          find.descendant(
+              of: find.ancestor(of: find.text('the-$env'), matching: find.byType(InkWell)),
+              matching: find.byType(DefaultValueBadge)),
+          marked ? findsOneWidget : findsNothing,
+          reason: env);
+    }
   });
 
   testWidgets('no value in an environment is told from no access to it',

@@ -2998,7 +2998,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get strategiesLegend => '策略';
 
   @override
-  String get strategyKindCustom => '自定义';
+  String get strategyKindCustom => '功能策略';
 
   @override
   String get strategyKindGroup => '特性组';
@@ -3065,7 +3065,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get featureValueNotSet => '该特性在此环境中没有值。';
 
   @override
-  String get strategyLetterCustom => '自';
+  String get strategyLetterCustom => '功';
 
   @override
   String get strategyLetterApplication => '应';
@@ -3075,4 +3075,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get strategyLetterGroup => '组';
+
+  @override
+  String get defaultValueLetter => '默';
+
+  @override
+  String get defaultValuePerEnvironment => '各环境中的默认值';
+
+  @override
+  String get tooltipValue => '值';
+
+  @override
+  String get noFeatureFiltersYet => '此产品组合中还没有可用的功能过滤器。';
+
+  @override
+  String get setUpFeatureFilters => '设置功能过滤器';
+
+  @override
+  String get askForFeatureFilters => '请联系产品组合管理员进行设置。';
 }

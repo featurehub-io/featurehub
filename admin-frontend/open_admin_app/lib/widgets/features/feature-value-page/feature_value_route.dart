@@ -12,6 +12,7 @@ import 'package:open_admin_app/routes/fh_navigator.dart';
 import 'package:open_admin_app/utils/browser/browser.dart' as browser;
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
+import 'package:open_admin_app/widgets/features/cell-view/strategy_summary.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/edit_feature_value_widget.dart';
 import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart';
 import 'package:open_admin_app/widgets/features/feature-value-page/feature_value_page_bloc.dart';
@@ -256,6 +257,11 @@ class _FeatureValueHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: Text(l10n.defaultValuePerEnvironment,
+              style: TextStyle(fontSize: 13, color: palette.muted)),
+        ),
         Semantics(
           container: true,
           explicitChildNodes: true,
@@ -337,12 +343,14 @@ class _EnvironmentTab extends StatelessWidget {
                     ProductionBadge(l10n.productionBadge),
                   ],
                   const SizedBox(width: 8),
-                  if (value == null && page.hasAccess(environment))
+                  if (value == null && page.hasAccess(environment)) ...[
+                    const DefaultValueBadge(),
+                    const SizedBox(width: 4),
                     Flexible(
                         // not by its type, as a flag would show as off
                         child: FeatureValuePill(
-                            type: FeatureValueType.STRING, value: null))
-                  else if (value == null)
+                            type: FeatureValueType.STRING, value: null)),
+                  ] else if (value == null)
                     Icon(Icons.visibility_off_outlined,
                         size: 16, color: palette.muted)
                   else ...[
@@ -353,6 +361,8 @@ class _EnvironmentTab extends StatelessWidget {
                           semanticLabel: l10n.historyColumnLocked),
                       const SizedBox(width: 6),
                     ],
+                    const DefaultValueBadge(),
+                    const SizedBox(width: 4),
                     Flexible(
                         child: FeatureValuePill(
                             type: page.feature.valueType,

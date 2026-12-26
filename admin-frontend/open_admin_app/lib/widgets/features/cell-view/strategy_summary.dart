@@ -28,14 +28,45 @@ class StrategyBadge extends StatelessWidget {
   const StrategyBadge(this.kind, {super.key});
 
   @override
+  Widget build(BuildContext context) => _LetterBadge(
+    kind.letter(AppLocalizations.of(context)!),
+    colour: kind.colour,
+  );
+}
+
+/// Marks the value served when no strategy matches, in the same way as each strategy's kind.
+class DefaultValueBadge extends StatelessWidget {
+  const DefaultValueBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Tooltip(
+      message: l10n.defaultValue,
+      excludeFromSemantics: true,
+      child: _LetterBadge(
+        l10n.defaultValueLetter,
+        colour: const Color(0xff56606e),
+      ),
+    );
+  }
+}
+
+class _LetterBadge extends StatelessWidget {
+  final String letter;
+  final Color colour;
+
+  const _LetterBadge(this.letter, {required this.colour});
+
+  @override
   Widget build(BuildContext context) => ExcludeSemantics(
     child: Container(
       width: 18,
       height: 18,
       alignment: Alignment.center,
-      decoration: BoxDecoration(color: kind.colour, shape: BoxShape.circle),
+      decoration: BoxDecoration(color: colour, shape: BoxShape.circle),
       child: Text(
-        kind.letter(AppLocalizations.of(context)!),
+        letter,
         style: const TextStyle(
           fontSize: 10,
           height: 1,
@@ -89,17 +120,19 @@ class StrategyList extends StatelessWidget {
           for (final strategy in strategies)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Row(
-                children: [
-                  StrategyBadge(strategy.kind),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: StrategyTooltip(
-                      name: strategy.name,
-                      kind: strategy.kind,
-                      accent: strategy.kind.colour,
-                      details: strategy.details,
-                      loading: strategy.loading,
+              child: StrategyTooltip(
+                name: strategy.name,
+                kind: strategy.kind,
+                accent: strategy.kind.colour,
+                details: strategy.details,
+                loading: strategy.loading,
+                type: type,
+                value: strategy.value,
+                child: Row(
+                  children: [
+                    StrategyBadge(strategy.kind),
+                    const SizedBox(width: 6),
+                    Expanded(
                       child: Text(
                         strategy.name,
                         maxLines: 1,
@@ -107,18 +140,18 @@ class StrategyList extends StatelessWidget {
                         style: const TextStyle(fontSize: 12.5),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  // as wide as it needs to be, up to about half
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 90),
-                    child: FeatureValuePill(
-                      type: type,
-                      value: strategy.value,
-                      small: true,
+                    const SizedBox(width: 6),
+                    // as wide as it needs to be, up to about half
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 90),
+                      child: FeatureValuePill(
+                        type: type,
+                        value: strategy.value,
+                        small: true,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
         ],

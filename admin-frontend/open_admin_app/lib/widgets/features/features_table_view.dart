@@ -4,7 +4,8 @@ import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/config/route_names.dart';
 
 /// What the features table is narrowed to. It is kept in the page's address, so that it survives going to a feature
-/// value and back, a reload and a copied link.
+/// value and back, a reload and a copied link. It is also remembered until the browser is reloaded, for coming back to
+/// the page from any other.
 class FeaturesTableView {
   final String search;
   final List<FeatureValueType> types;
@@ -59,18 +60,18 @@ class FeaturesTableView {
   int get hashCode => Object.hash(search, includeArchived, descending,
       Object.hashAll(types), Object.hashAll(featureFilterIds));
 
-  // the view last shown, and of which application, to go back to
-  static String? _lastApplicationId;
-  static FeaturesTableView _last = const FeaturesTableView();
+  // the view last shown of each application, to come back to
+  static final _last = <String, FeaturesTableView>{};
 
-  static void shown(String? applicationId, FeaturesTableView view) {
-    _lastApplicationId = applicationId;
-    _last = view;
-  }
+  static void shown(String applicationId, FeaturesTableView view) =>
+      _last[applicationId] = view;
 
-  /// as it was last shown for the application. The filters belong to a portfolio, so they mean nothing in another
+  /// when someone else may sign in
+  static void forget() => _last.clear();
+
+  /// as it was last shown for the application
   static FeaturesTableView lastOf(String applicationId) =>
-      _lastApplicationId == applicationId ? _last : const FeaturesTableView();
+      _last[applicationId] ?? const FeaturesTableView();
 }
 
 /// Goes to the features page, narrowed as it was when [applicationId] was last looked at.

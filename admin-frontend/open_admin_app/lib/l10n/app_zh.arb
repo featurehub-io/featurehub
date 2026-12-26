@@ -975,7 +975,7 @@
   "featureLocked": "已锁定",
   "strategyCount": "{count, plural, other{{count} 个策略}}",
   "strategiesLegend": "策略",
-  "strategyKindCustom": "自定义",
+  "strategyKindCustom": "功能策略",
   "strategyKindGroup": "特性组",
   "strategyKindApplication": "应用",
   "strategyKindPortfolio": "产品组合",
@@ -994,8 +994,14 @@
   "tableNameRequired": "请输入名称",
   "tableNameRepeated": "该名称已被使用",
   "featureValueNotSet": "该特性在此环境中没有值。",
-  "strategyLetterCustom": "自",
+  "strategyLetterCustom": "功",
   "strategyLetterApplication": "应",
   "strategyLetterPortfolio": "产",
-  "strategyLetterGroup": "组"
+  "strategyLetterGroup": "组",
+  "defaultValueLetter": "默",
+  "defaultValuePerEnvironment": "各环境中的默认值",
+  "tooltipValue": "值",
+  "noFeatureFiltersYet": "此产品组合中还没有可用的功能过滤器。",
+  "setUpFeatureFilters": "设置功能过滤器",
+  "askForFeatureFilters": "请联系产品组合管理员进行设置。"
 }

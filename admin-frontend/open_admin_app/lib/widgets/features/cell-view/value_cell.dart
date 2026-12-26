@@ -210,6 +210,8 @@ class _DefaultValue extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
           child: Row(
             children: [
+              const DefaultValueBadge(),
+              const SizedBox(width: 6),
               Expanded(
                 child: Align(
                   alignment: Alignment.centerLeft,

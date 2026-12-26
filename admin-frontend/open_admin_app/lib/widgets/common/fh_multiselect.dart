@@ -9,6 +9,9 @@ class FHMultiSelect<T> extends StatefulWidget {
   final Widget? selectedDisplay;
   final String Function(T)? itemLabel;
 
+  /// what the list says when there is nothing to choose from. It is given what closes the list
+  final Widget Function(VoidCallback close)? whenEmpty;
+
   const FHMultiSelect({
     super.key,
     required this.availableValues,
@@ -17,6 +20,7 @@ class FHMultiSelect<T> extends StatefulWidget {
     this.icon,
     this.hint,
     this.itemLabel,
+    this.whenEmpty,
     this.selectedDisplay // what to display when items are selected
   });
 
@@ -96,6 +100,10 @@ class FHMultiSelectState<T> extends State<FHMultiSelect<T>> {
                   ),
                   child: StatefulBuilder(
                     builder: (context, setStateOverlay) {
+                      final whenEmpty = widget.whenEmpty;
+                      if (widget.availableValues.isEmpty && whenEmpty != null) {
+                        return whenEmpty(_toggleDropdown);
+                      }
                       return ListView(
                         padding: EdgeInsets.zero,
                         shrinkWrap: true,

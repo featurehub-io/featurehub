@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
@@ -14,6 +15,8 @@ Widget _wrap(Widget child) => MaterialApp(
 void main() {
   testWidgets('renders percentage, override note and rules', (tester) async {
     await tester.pumpWidget(_wrap(StrategyTooltipCard(
+      type: FeatureValueType.STRING,
+      value: 'served',
       name: 'Beta users in Europe',
       kind: StrategyTooltipKind.application,
       accent: Colors.purpleAccent,
@@ -43,8 +46,40 @@ void main() {
     expect(find.text('+4'), findsOneWidget);
   });
 
+  testWidgets('shows the whole value it serves', (tester) async {
+    final long = 'a value far too long for a cell of the table ' * 4;
+    for (final (type, value, shown) in [
+      (FeatureValueType.STRING, long, long),
+      (FeatureValueType.STRING, null, 'not set'),
+      (FeatureValueType.NUMBER, 0.5, '0.5'),
+      (FeatureValueType.BOOLEAN, true, 'ON'),
+      (FeatureValueType.BOOLEAN, false, 'OFF'),
+      (FeatureValueType.JSON, '{"orm":1}', '{\n  "orm": 1\n}'),
+      (FeatureValueType.JSON, '{"orm"', '{"orm"'),
+    ]) {
+      await tester.pumpWidget(_wrap(StrategyTooltipCard(
+        name: 'Beta',
+        kind: StrategyTooltipKind.custom,
+        accent: Colors.green,
+        details: null,
+        type: type,
+        value: value,
+      )));
+      expect(find.text('Value'), findsOneWidget);
+      expect(find.text(shown), findsOneWidget, reason: '$value');
+      expect(
+          tester
+              .renderObject<RenderParagraph>(find.descendant(
+                  of: find.text(shown), matching: find.byType(RichText)))
+              .didExceedMaxLines,
+          isFalse);
+    }
+  });
+
   testWidgets('shows unavailable when definition is unknown', (tester) async {
     await tester.pumpWidget(_wrap(StrategyTooltipCard(
+      type: FeatureValueType.STRING,
+      value: 'served',
       name: 'Shared',
       kind: StrategyTooltipKind.portfolio,
       accent: portfolioStrategyTextColor,
@@ -59,6 +94,8 @@ void main() {
   testWidgets('shows loading while details are being fetched',
       (tester) async {
     await tester.pumpWidget(_wrap(StrategyTooltipCard(
+      type: FeatureValueType.STRING,
+      value: 'served',
       name: 'Checkout group',
       kind: StrategyTooltipKind.group,
       accent: groupStrategyTextColor,
@@ -73,6 +110,8 @@ void main() {
 
   testWidgets('labels group strategies', (tester) async {
     await tester.pumpWidget(_wrap(StrategyTooltipCard(
+      type: FeatureValueType.STRING,
+      value: 'served',
       name: 'Checkout group',
       kind: StrategyTooltipKind.group,
       accent: groupStrategyTextColor,
@@ -87,6 +126,8 @@ void main() {
 
   testWidgets('labels feature strategies', (tester) async {
     await tester.pumpWidget(_wrap(StrategyTooltipCard(
+      type: FeatureValueType.STRING,
+      value: 'served',
       name: 'Internal testers',
       kind: StrategyTooltipKind.custom,
       accent: strategyTextColor,

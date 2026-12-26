@@ -5,6 +5,7 @@ import 'package:bloc_provider/bloc_provider.dart';
 import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
+import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/common/fh_shared_prefs.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/utils/utils.dart';
@@ -261,6 +262,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
                         overflow: TextOverflow.ellipsis,
                         style: hintStyle,
                       ),
+                      whenEmpty: (close) => _noFeatureFilters(l10n, close),
                       availableValues: filters,
                       selectedValues: filters
                           .where((f) => shown.featureFilterIds.contains(f.id))
@@ -306,6 +308,41 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
           ],
         );
       },
+    );
+  }
+
+  /// in place of an empty list, which looks broken
+  Widget _noFeatureFilters(AppLocalizations l10n, VoidCallback close) {
+    final portfolio = _bloc.mrClient.streamValley.currentPortfolio;
+    final canCreate =
+        portfolio.currentPortfolioOrSuperAdmin ||
+        portfolio.currentPortfolioFeatureCreator;
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(l10n.noFeatureFiltersYet),
+          if (canCreate)
+            TextButton(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+              ),
+              onPressed: () {
+                close();
+                ManagementRepositoryClientBloc.router.navigateTo(
+                  '/feature-filters',
+                );
+              },
+              child: Text(l10n.setUpFeatureFilters),
+            )
+          else ...[
+            const SizedBox(height: 4),
+            Text(l10n.askForFeatureFilters),
+          ],
+        ],
+      ),
     );
   }
 
@@ -583,6 +620,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              legend(const DefaultValueBadge(), l10n.defaultValue),
               Text(
                 l10n.strategiesLegend,
                 style: style.copyWith(fontWeight: FontWeight.w600),
@@ -594,10 +632,6 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
                 (StrategyTooltipKind.group, l10n.strategyKindGroup),
               ])
                 legend(StrategyBadge(kind), name),
-              legend(
-                Icon(Icons.lock_outline, size: 14, color: palette.lockedText),
-                l10n.featureLocked,
-              ),
             ],
           ),
           FeaturesTablePager(

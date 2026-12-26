@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { MrApi, Seeded, uniqueSuffix } from './support/mr';
-import { idle, openFeatures, selectPortfolio, signIn, typeInto } from './support/admin';
+import { idle, menuOption, openFeatures, selectPortfolio, signIn, typeInto } from './support/admin';
 
 /**
  * The features table with more features than fit on a page and more environments than fit on the screen: its pages,
@@ -90,4 +90,33 @@ test('a value\'s strategies are listed when asked, and other environments are a 
   const nightly = (await mr.environments(seeded.application.id)).find((e) => e.name === 'nightly')!;
   await expect(page).toHaveURL((url) => url.searchParams.get('key') === keys[0]
     && url.searchParams.get('envid') === nightly.id);
+});
+
+test('the search and sorting are still there after visiting another page', async ({ page }) => {
+  await signIn(page);
+  await selectPortfolio(page, seeded.portfolio.name);
+  await openFeatures(page, seeded.application.name);
+  await page.getByRole('button', { name: 'Sort by key, Z to A' }).click();
+  await typeInto(page, page.getByRole('textbox', { name: 'Search features' }), keys[2]);
+  await expectShown(page, [keys[2]]);
+
+  await menuOption(page, 'featureGroups').click();
+  await expect(page).toHaveURL(/feature-groups/);
+  await menuOption(page, 'features').click();
+
+  await expect(page.getByRole('button', { name: `Remove Search: ${keys[2]}` })).toBeVisible();
+  await expectShown(page, [keys[2]]);
+  await expect(page.getByRole('textbox', { name: 'Search features' })).toHaveValue(keys[2]);
+  await expect(page.getByRole('button', { name: 'Sort by key, A to Z' })).toBeVisible();
+  await expect(page).toHaveURL((url) => url.searchParams.get('search') === keys[2]);
+});
+
+test('without feature filters, their list links to the page that sets them up', async ({ page }) => {
+  await signIn(page);
+  await selectPortfolio(page, seeded.portfolio.name);
+  await openFeatures(page, seeded.application.name);
+  await page.getByText('Filter by feature filters').click();
+  await expect(page.getByText('No feature filters are available in this portfolio yet.')).toBeVisible();
+  await page.getByRole('button', { name: 'Set up feature filters' }).click();
+  await expect(page).toHaveURL(/feature-filters/);
 });

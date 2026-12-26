@@ -1,12 +1,14 @@
 ---
 type: feature
 ---
-Features page: a feature's value is now edited on a page of its own instead of a side panel, with an address you can copy and send to someone (**Copy link**). The page has a button for each environment to move between them, and asks before you go to another page of the console with unsaved changes (not when you close or reload the browser tab). The search and filters of the features table are kept in its address too, so they are still there when you come back from a value.
+Features page: a feature's value is now edited on a page of its own instead of a side panel, with an address you can copy and send to someone (**Copy link**). The page has a button for each environment to move between them, and asks before you go to another page of the console with unsaved changes (not when you close or reload the browser tab). The search and filters of the features table are kept in its address too, and remembered for each application until you reload or sign out, so they are still there when you come back from a value or any other page.
 
 The features table has been redesigned:
 
 * production environments are marked, and the features and the environments' names stay in view however far you scroll
-* a value's strategies are counted, with a letter for each kind, and listed when you click the count; **Comfortable** rows always list them
+* a value's strategies are counted, with a letter for each kind (**F** for a feature's own strategies), and listed when you click the count; **Comfortable** rows always list them, and pointing at one shows the whole value it serves
+* the default value is marked **D**, there and on the page of a value
+* the feature filter list says so when there are no filters yet, with a link to set them up
 * what the table is narrowed to is shown above it, each filter with its own button to remove it, and **Clear all**
 * it says which features are showing, and can be sorted by key, either way
 * HTTP headers of webhooks and of external Slack delivery are typed straight into their table, with the buttons for each one beside it
