@@ -42,6 +42,20 @@ class PersonListWidgetState extends State<PersonListWidget> {
     source = PersonDataTableSource(bloc, context);
   }
 
+  Brightness? _brightness;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // the table keeps the rows it has made, and their colours come from the theme, so a switch between light and
+    // dark makes them again
+    final brightness = Theme.of(context).brightness;
+    if (_brightness != null && _brightness != brightness) {
+      source.setNextView();
+    }
+    _brightness = brightness;
+  }
+
   @override
   Widget build(BuildContext context) {
     final debouncer = Debouncer(milliseconds: 500);

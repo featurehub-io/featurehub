@@ -49,11 +49,11 @@ class FHColors extends ThemeExtension<FHColors> {
   });
 
   static const light = FHColors(
-    success: Color(0xff2E7D32),
+    success: Color(0xff276B2B),
     onSuccess: Color(0xffFFFFFF),
     successContainer: Color(0xffC8E6C9),
     onSuccessContainer: Color(0xff0B3D10),
-    warning: Color(0xffB45309),
+    warning: Color(0xff9A4507),
     onWarning: Color(0xffFFFFFF),
     warningContainer: Color(0xffFFE9B3),
     onWarningContainer: Color(0xff4A2A00),

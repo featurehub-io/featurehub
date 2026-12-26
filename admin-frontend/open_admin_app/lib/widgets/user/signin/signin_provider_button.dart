@@ -25,6 +25,8 @@ class SignInProviderButton extends StatelessWidget {
       case 'oauth2-keycloak':
         return SignInButtonBuilder(
           backgroundColor: Theme.of(context).colorScheme.primary,
+          textColor: Theme.of(context).colorScheme.onPrimary,
+          iconColor: Theme.of(context).colorScheme.onPrimary,
           onPressed: () => func(),
           text: 'Sign in with Keycloak',
           padding: const EdgeInsets.symmetric(vertical: 16),
