@@ -23,6 +23,12 @@ class ProviderUserClaimsSpec extends Specification {
     settings.keySet().each { System.clearProperty(it) }
   }
 
+  /** Keycloak's endpoints, not fetched: reading a token's claims doesn't need them */
+  private static KeycloakOAuthEndpoints unfetched() {
+    new KeycloakOAuthEndpoints({ String k -> settings[k] } as kotlin.jvm.functions.Function1,
+      { String url -> throw new IllegalStateException("not fetched") } as kotlin.jvm.functions.Function1)
+  }
+
   private static String jwt(Map claims) {
     def enc = Base64.urlEncoder.withoutPadding()
     def body = new groovy.json.JsonBuilder(claims).toString()
@@ -33,7 +39,7 @@ class ProviderUserClaimsSpec extends Specification {
     given:
       def authed = new AuthClientResult(accessToken: jwt([name: "Ling Ling Kwong"]))
     when:
-      def user = new KeycloakProvider().discoverProviderUser(authed)
+      def user = new KeycloakProvider(unfetched()).discoverProviderUser(authed)
     then:
       user.email == null
       user.name == "Ling Ling Kwong"
@@ -43,7 +49,7 @@ class ProviderUserClaimsSpec extends Specification {
     given:
       def authed = new AuthClientResult(accessToken: jwt([email: "orm@example.com", name: "Kornaphat Sethratanapong"]))
     expect:
-      new KeycloakProvider().discoverProviderUser(authed).email == "orm@example.com"
+      new KeycloakProvider(unfetched()).discoverProviderUser(authed).email == "orm@example.com"
   }
 
   def "google: a token without a family name doesn't name the person with the text null"() {

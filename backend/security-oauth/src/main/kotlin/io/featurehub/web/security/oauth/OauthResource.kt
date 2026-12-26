@@ -4,8 +4,8 @@ import cd.connect.app.config.ConfigKey
 import cd.connect.app.config.DeclaredConfigResolver
 import cd.connect.jersey.prometheus.Prometheus
 import com.fasterxml.jackson.databind.ObjectMapper
-import io.featurehub.web.security.oauth.OAuth2LoginException.Companion.forLog
-import io.featurehub.web.security.oauth.OAuth2LoginException.Companion.safeCode
+import io.featurehub.web.security.oauth.SsoFailure.forLog
+import io.featurehub.web.security.oauth.SsoFailure.safeCode
 import io.featurehub.web.security.oauth.providers.OAuth2Provider
 import io.featurehub.web.security.oauth.providers.OAuth2ProviderDiscovery
 import io.featurehub.web.security.oauth.providers.ProviderUser
@@ -22,7 +22,6 @@ import jakarta.ws.rs.core.Response
 import jakarta.ws.rs.core.UriInfo
 import org.slf4j.LoggerFactory
 import java.net.URI
-import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -48,7 +47,7 @@ don't overwrite each other. Over https the cookie name starts with __Host-, so t
 host over https: a sibling subdomain, or someone injecting into a plain http response, can't plant a state of their
 own.
 
-When a login fails, the browser is sent to the failure page with a `reason` (an OAuth2FailureReason) saying what kind
+When a login fails, the browser is sent to the failure page with a `reason` (an SsoFailureReason) saying what kind
 of problem it was, and the server logs exactly what went wrong and which setting to check.
  */
 @Path("/oauth")
@@ -87,16 +86,21 @@ class OauthResource @Inject constructor(
     val nonce = newNonce()
 
     // a login something is waiting on asks the provider to authenticate the person again
-    val authorizationUrl = discovery.authorizationUrl(provider, "$provider;$nonce", waiting != null)
+    val authorizationUrl = try {
+      discovery.authorizationUrl(provider, "$provider;$nonce", waiting != null)
+    } catch (e: OAuth2LoginException) {
+      // the provider's endpoints aren't known yet (its metadata couldn't be fetched): already logged
+      return failure(e.reason, e.detail)
+    }
     if (authorizationUrl == null) {
       log.warn("OAuth2 sign-in asked for provider `{}`, which isn't one of oauth2.providers", forLog(provider))
-      return failure(OAuth2FailureReason.CONFIGURATION)
+      return failure(SsoFailureReason.CONFIGURATION)
     }
 
     if (waiting != null && (headers == null || !continuation.starting(waiting, loginKey(nonce), headers,
         uriInfo?.baseUri))) {
       log.warn("OAuth2 login refused: what it was started for has gone, or was started in another browser")
-      return failure(OAuth2FailureReason.EXPIRED)
+      return failure(SsoFailureReason.EXPIRED)
     }
 
     return Response.status(Response.Status.FOUND)
@@ -134,7 +138,7 @@ class OauthResource @Inject constructor(
       val reason = providerErrorReason(error)
       log.warn("OAuth2 {}: the provider sent the browser back with error `{}` ({}) instead of signing the person in.{}",
         forLog(provider ?: "unknown provider"), forLog(error), forLog(errorDescription ?: "no description"),
-        if (reason == OAuth2FailureReason.CONFIGURATION)
+        if (reason == SsoFailureReason.CONFIGURATION)
           " This usually means the provider's settings for this client don't match FeatureHub's (its client id, " +
             "the scopes it may ask for, or the callback URL registered for it)." else "")
       return failure(reason, safeCode(error))
@@ -143,7 +147,7 @@ class OauthResource @Inject constructor(
     // not initialized!
     if (!SSOCompletionListener.initialAppSetupComplete()) {
       log.warn("OAuth2 sign-in refused: FeatureHub hasn't been set up yet")
-      return failure(OAuth2FailureReason.NOT_SET_UP)
+      return failure(SsoFailureReason.NOT_SET_UP)
     }
 
     if (state == null || !stateMatchesCookie(state, stateCookie)) {
@@ -155,7 +159,7 @@ class OauthResource @Inject constructor(
       } else {
         log.warn("OAuth2 callback rejected: its state does not match the one this browser started the login with")
       }
-      return failure(OAuth2FailureReason.EXPIRED)
+      return failure(SsoFailureReason.EXPIRED)
     }
 
     // decode the ProviderUser
@@ -163,22 +167,22 @@ class OauthResource @Inject constructor(
     if (providerFromState == null) {
       log.warn("OAuth2 callback for provider `{}`, which isn't one of oauth2.providers",
         forLog(state.substringBefore(";")))
-      return failure(OAuth2FailureReason.CONFIGURATION)
+      return failure(SsoFailureReason.CONFIGURATION)
     }
 
     val authed: AuthClientResult
     val providerUser: ProviderUser
     try {
       authed = oAuth2Client.requestAccess(code, providerFromState)
-        ?: return failure(OAuth2FailureReason.CONFIGURATION)
+        ?: return failure(SsoFailureReason.CONFIGURATION)
       providerUser = discoverUser(providerFromState, authed)
-        ?: return failure(OAuth2FailureReason.NO_IDENTITY)
+        ?: return failure(SsoFailureReason.NO_IDENTITY)
     } catch (e: OAuth2LoginException) {
       // already logged, with what to check
       return failure(e.reason, e.detail)
     } catch (e: Exception) {
       log.error("OAuth2 {}: signing in failed unexpectedly", providerFromState.providerName(), e)
-      return failure(OAuth2FailureReason.ERROR)
+      return failure(SsoFailureReason.ERROR)
     }
 
     // the state has been matched to this browser's cookie, so only this browser can carry on what was waiting on it
@@ -256,15 +260,15 @@ class OauthResource @Inject constructor(
     return user
   }
 
-  private fun providerErrorReason(error: String): OAuth2FailureReason = when (error) {
+  private fun providerErrorReason(error: String): SsoFailureReason = when (error) {
     "unauthorized_client", "invalid_request", "invalid_scope", "unsupported_response_type", "invalid_client",
-    "redirect_uri_mismatch" -> OAuth2FailureReason.CONFIGURATION
-    "temporarily_unavailable", "server_error" -> OAuth2FailureReason.UNREACHABLE
-    else -> OAuth2FailureReason.PROVIDER_REFUSED
+    "redirect_uri_mismatch" -> SsoFailureReason.CONFIGURATION
+    "temporarily_unavailable", "server_error" -> SsoFailureReason.UNREACHABLE
+    else -> SsoFailureReason.PROVIDER_REFUSED
   }
 
-  private fun failure(reason: OAuth2FailureReason, detail: String? = null): Response {
-    return Response.status(Response.Status.FOUND).location(URI.create(failureUrl(failureUrl!!, reason, detail))).build()
+  private fun failure(reason: SsoFailureReason, detail: String? = null): Response {
+    return Response.status(Response.Status.FOUND).location(URI.create(SsoFailure.url(failureUrl!!, reason, detail))).build()
   }
 
   companion object {
@@ -278,22 +282,6 @@ class OauthResource @Inject constructor(
     private val random = SecureRandom()
 
     fun loginKey(nonce: String) = "oauth:$nonce"
-
-    /**
-     * The failure page with the reason (and the provider's error code, when there is one) added. A failure page in
-     * the URL's fragment (`/#oauth2-failure`) gets them in the fragment, where the Admin UI reads them.
-     */
-    @JvmStatic
-    fun failureUrl(base: String, reason: OAuth2FailureReason, detail: String? = null): String {
-      val params = "reason=" + reason.code +
-        (detail?.let { "&detail=" + URLEncoder.encode(it, StandardCharsets.UTF_8) } ?: "")
-      val hash = base.indexOf('#')
-      if (hash >= 0) {
-        val fragment = base.substring(hash + 1)
-        return base + (if (fragment.contains('?')) "&" else "?") + params
-      }
-      return base + (if (base.contains('?')) "&" else "?") + params
-    }
 
     /**
      * When the person authenticated, from the ID token's auth_time, if it has one. The ID token came straight from the

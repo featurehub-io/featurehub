@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<migration xmlns="http://ebean-orm.github.io/xml/ns/dbmigration">
+    <changeSet type="apply">
+        <addColumn tableName="fh_fv_version">
+            <column name="rollout_id" type="uuid"/>
+            <column name="rollout_point_at" type="timestamp"/>
+            <column name="rollout_step_back" type="boolean"/>
+        </addColumn>
+        <createTable name="fh_sched_rollout" identityType="external" pkName="pk_fh_sched_rollout">
+            <column name="id" type="uuid" primaryKey="true" identity="true"/>
+            <column name="fk_environment_id" type="uuid" notnull="true" references="fh_environment.id" foreignKeyName="fk_fh_sched_rollout_fk_environment_id" foreignKeyIndex="ix_fh_sched_rollout_fk_environment_id"/>
+            <column name="fk_organization_id" type="uuid" notnull="true"/>
+            <column name="name" type="varchar(120)" notnull="true"/>
+            <column name="description" type="varchar(1000)"/>
+            <column name="time_zone" type="varchar(60)" notnull="true"/>
+            <column name="status" type="varchar(30)" notnull="true" checkConstraint="check ( status in ('DRAFT','SCHEDULED','RUNNING','PAUSED','STEPPING_BACK','STEP_BACK_INCOMPLETE','COMPLETED','CANCELLED'))" checkConstraintName="ck_fh_sched_rollout_status"/>
+            <column name="paused_at" type="timestamp"/>
+            <column name="pause_reason" type="varchar(30)" checkConstraint="check ( pause_reason in ('USER','MISSED_TICKS','NO_PERMISSION','FEATURE_ARCHIVED','ENABLER_ARCHIVED','STEPPED_BACK','CHANGES_OUTSTANDING'))" checkConstraintName="ck_fh_sched_rollout_pause_reason"/>
+            <column name="fk_owner" type="uuid" notnull="true" references="fh_person.id" foreignKeyName="fk_fh_sched_rollout_fk_owner"/>
+            <column name="fk_created_by" type="uuid" notnull="true" references="fh_person.id" foreignKeyName="fk_fh_sched_rollout_fk_created_by" foreignKeyIndex="ix_fh_sched_rollout_fk_created_by"/>
+            <column name="fk_enabled_by" type="uuid" references="fh_person.id" foreignKeyName="fk_fh_sched_rollout_fk_enabled_by"/>
+            <column name="fk_who_updated" type="uuid" references="fh_person.id" foreignKeyName="fk_fh_sched_rollout_fk_who_updated" foreignKeyIndex="ix_fh_sched_rollout_fk_who_updated"/>
+            <column name="fk_copied_from" type="uuid" references="fh_sched_rollout.id" foreignKeyName="fk_fh_sched_rollout_fk_copied_from" foreignKeyIndex="ix_fh_sched_rollout_fk_copied_from"/>
+            <column name="fk_upstream" type="uuid" references="fh_sched_rollout.id" foreignKeyName="fk_fh_sched_rollout_fk_upstream" foreignKeyIndex="ix_fh_sched_rollout_fk_upstream"/>
+            <column name="config_revision" type="bigint" notnull="true"/>
+            <column name="upstream_revision" type="bigint"/>
+            <column name="position_at" type="timestamp"/>
+            <column name="generation" type="bigint" notnull="true"/>
+            <column name="run_revision" type="bigint" notnull="true"/>
+            <column name="change_count" type="bigint" notnull="true"/>
+            <column name="enabled_at" type="timestamp"/>
+            <column name="completed_at" type="timestamp"/>
+            <column name="cancelled_at" type="timestamp"/>
+            <column name="archived_at" type="timestamp"/>
+            <column name="archive_reason" type="varchar(30)" checkConstraint="check ( archive_reason in ('USER','AUTO','APPLICATION_ARCHIVED','ENVIRONMENT_ARCHIVED'))" checkConstraintName="ck_fh_sched_rollout_archive_reason"/>
+            <column name="status_when_archived" type="varchar(30)" checkConstraint="check ( status_when_archived in ('DRAFT','SCHEDULED','RUNNING','PAUSED','STEPPING_BACK','STEP_BACK_INCOMPLETE','COMPLETED','CANCELLED'))" checkConstraintName="ck_fh_sched_rollout_status_when_archived"/>
+            <column name="unarchived_at" type="timestamp"/>
+            <column name="problems" type="clob"/>
+            <column name="notice_events" type="varchar(100)"/>
+            <column name="notices_due" type="timestamp"/>
+            <column name="fk_relock_by" type="uuid" references="fh_person.id" foreignKeyName="fk_fh_sched_rollout_fk_relock_by" foreignKeyIndex="ix_fh_sched_rollout_fk_relock_by"/>
+            <column name="when_updated" type="localdatetime" notnull="true"/>
+            <column name="when_created" type="localdatetime" notnull="true"/>
+            <column name="version" type="bigint" notnull="true"/>
+        </createTable>
+        <createTable name="fh_sched_rollout_change" identityType="external" pkName="pk_fh_sched_rollout_change">
+            <column name="id" type="uuid" primaryKey="true" identity="true"/>
+            <column name="fk_rollout_id" type="uuid" notnull="true" references="fh_sched_rollout.id" foreignKeyName="fk_fh_sched_rollout_change_fk_rollout_id" foreignKeyIndex="ix_fh_sched_rollout_change_fk_rollout_id"/>
+            <column name="fk_fv_id" type="uuid" notnull="true" references="fh_env_feature_strategy.id" foreignKeyName="fk_fh_sched_rollout_change_fk_fv_id" foreignKeyIndex="ix_fh_sched_rollout_change_fk_fv_id"/>
+            <column name="fk_tick_id" type="uuid" references="fh_sched_rollout_tick.id" foreignKeyName="fk_fh_sched_rollout_change_fk_tick_id" foreignKeyIndex="ix_fh_sched_rollout_change_fk_tick_id"/>
+            <column name="change_no" type="bigint" notnull="true"/>
+            <column name="phase" type="varchar(10)" notnull="true"/>
+            <column name="target_id" type="uuid"/>
+            <column name="change_kind" type="varchar(30)" notnull="true"/>
+            <column name="field" type="varchar(20)"/>
+            <column name="before_v" type="clob"/>
+            <column name="after_v" type="clob"/>
+            <column name="fv_version" type="bigint"/>
+            <column name="when_changed" type="timestamp" notnull="true"/>
+            <column name="undone_at" type="timestamp"/>
+            <column name="fk_undone_by" type="uuid" references="fh_person.id" foreignKeyName="fk_fh_sched_rollout_change_fk_undone_by" foreignKeyIndex="ix_fh_sched_rollout_change_fk_undone_by"/>
+        </createTable>
+        <createTable name="fh_sched_rollout_editor" identityType="external" pkName="pk_fh_sched_rollout_editor">
+            <column name="id" type="uuid" primaryKey="true" identity="true"/>
+            <column name="fk_rollout_id" type="uuid" notnull="true" references="fh_sched_rollout.id" foreignKeyName="fk_fh_sched_rollout_editor_fk_rollout_id" foreignKeyIndex="ix_fh_sched_rollout_editor_fk_rollout_id"/>
+            <column name="fk_person_id" type="uuid" notnull="true" references="fh_person.id" foreignKeyName="fk_fh_sched_rollout_editor_fk_person_id"/>
+            <column name="fk_added_by" type="uuid" references="fh_person.id" foreignKeyName="fk_fh_sched_rollout_editor_fk_added_by" foreignKeyIndex="ix_fh_sched_rollout_editor_fk_added_by"/>
+            <column name="when_added" type="timestamp" notnull="true"/>
+            <uniqueConstraint name="idx_sched_ro_editor_unique" columnNames="fk_rollout_id,fk_person_id" oneToOne="false" nullableColumns=""/>
+        </createTable>
+        <createTable name="fh_sched_rollout_fv" identityType="external" pkName="pk_fh_sched_rollout_fv">
+            <column name="id" type="uuid" primaryKey="true" identity="true"/>
+            <column name="fk_rollout_id" type="uuid" notnull="true" references="fh_sched_rollout.id" foreignKeyName="fk_fh_sched_rollout_fv_fk_rollout_id" foreignKeyIndex="ix_fh_sched_rollout_fv_fk_rollout_id"/>
+            <column name="fk_fv_id" type="uuid" notnull="true" references="fh_env_feature_strategy.id" foreignKeyName="fk_fh_sched_rollout_fv_fk_fv_id" foreignKeyIndex="ix_fh_sched_rollout_fv_fk_fv_id"/>
+            <column name="live" type="boolean" defaultValue="false" notnull="true"/>
+            <column name="position_at" type="timestamp"/>
+            <uniqueConstraint name="idx_sched_ro_fv_unique" columnNames="fk_rollout_id,fk_fv_id" oneToOne="false" nullableColumns=""/>
+        </createTable>
+        <createTable name="fh_sched_rollout_log" identityType="external" pkName="pk_fh_sched_rollout_log">
+            <column name="id" type="uuid" primaryKey="true" identity="true"/>
+            <column name="fk_tick_id" type="uuid" references="fh_sched_rollout_tick.id" foreignKeyName="fk_fh_sched_rollout_log_fk_tick_id" foreignKeyIndex="ix_fh_sched_rollout_log_fk_tick_id"/>
+            <column name="fk_step_back_id" type="uuid" references="fh_sched_rollout_step_back.id" foreignKeyName="fk_fh_sched_rollout_log_fk_step_back_id"/>
+            <column name="fv_id" type="uuid"/>
+            <column name="target_id" type="uuid"/>
+            <column name="result" type="varchar(40)" notnull="true" checkConstraint="check ( result in ('APPLIED','NO_CHANGE','SKIPPED_LOCKED','SKIPPED_ORPHANED','SKIPPED_PAUSED','SKIPPED_ENABLER_ARCHIVED','SKIPPED_NO_PERMISSION','SKIPPED_ORGANISATION_ARCHIVED','SKIPPED_FEATURE_ARCHIVED','SUPERSEDED','FAILED','UNDONE','UNDO_CONFLICT','UNDO_OVERWRITTEN'))" checkConstraintName="ck_fh_sched_rollout_log_result"/>
+            <column name="message" type="varchar(500)"/>
+            <column name="fv_version" type="bigint"/>
+            <column name="when_logged" type="timestamp" notnull="true"/>
+            <uniqueConstraint name="idx_sched_ro_log_unique" columnNames="fk_tick_id,target_id" oneToOne="false" nullableColumns="fk_tick_id,target_id"/>
+        </createTable>
+        <createTable name="fh_sched_rollout_own_hist" identityType="external" pkName="pk_fh_sched_rollout_own_hist">
+            <column name="id" type="uuid" primaryKey="true" identity="true"/>
+            <column name="fk_rollout_id" type="uuid" notnull="true" references="fh_sched_rollout.id" foreignKeyName="fk_fh_sched_rollout_own_hist_fk_rollout_id"/>
+            <column name="role_type" type="varchar(10)" notnull="true"/>
+            <column name="fk_from_person" type="uuid" references="fh_person.id" foreignKeyName="fk_fh_sched_rollout_own_hist_fk_from_person" foreignKeyIndex="ix_fh_sched_rollout_own_hist_fk_from_person"/>
+            <column name="fk_to_person" type="uuid" references="fh_person.id" foreignKeyName="fk_fh_sched_rollout_own_hist_fk_to_person" foreignKeyIndex="ix_fh_sched_rollout_own_hist_fk_to_person"/>
+            <column name="fk_by_person" type="uuid" references="fh_person.id" foreignKeyName="fk_fh_sched_rollout_own_hist_fk_by_person" foreignKeyIndex="ix_fh_sched_rollout_own_hist_fk_by_person"/>
+            <column name="reason" type="varchar(40)" notnull="true"/>
+            <column name="when_changed" type="timestamp" notnull="true"/>
+        </createTable>
+        <createTable name="fh_sched_rollout_step" identityType="external" pkName="pk_fh_sched_rollout_step">
+            <column name="id" type="uuid" primaryKey="true" identity="true"/>
+            <column name="fk_target_id" type="uuid" notnull="true" references="fh_sched_rollout_target.id" foreignKeyName="fk_fh_sched_rollout_step_fk_target_id" foreignKeyIndex="ix_fh_sched_rollout_step_fk_target_id"/>
+            <column name="at_point" type="timestamp" notnull="true"/>
+            <column name="changes" type="clob" notnull="true"/>
+            <column name="upstream_point" type="timestamp"/>
+            <uniqueConstraint name="idx_sched_ro_step_unique" columnNames="fk_target_id,at_point" oneToOne="false" nullableColumns=""/>
+        </createTable>
+        <createTable name="fh_sched_rollout_step_back" identityType="external" pkName="pk_fh_sched_rollout_step_back">
+            <column name="id" type="uuid" primaryKey="true" identity="true"/>
+            <column name="fk_rollout_id" type="uuid" notnull="true" references="fh_sched_rollout.id" foreignKeyName="fk_fh_sched_rollout_step_back_fk_rollout_id"/>
+            <column name="fk_who" type="uuid" notnull="true" references="fh_person.id" foreignKeyName="fk_fh_sched_rollout_step_back_fk_who" foreignKeyIndex="ix_fh_sched_rollout_step_back_fk_who"/>
+            <column name="when_started" type="timestamp" notnull="true"/>
+            <column name="when_finished" type="timestamp"/>
+            <column name="from_at" type="timestamp"/>
+            <column name="to_at" type="timestamp"/>
+            <column name="claimed_by" type="varchar(100)"/>
+            <column name="heartbeat_at" type="timestamp"/>
+            <column name="status_before" type="varchar(30)" notnull="true" checkConstraint="check ( status_before in ('DRAFT','SCHEDULED','RUNNING','PAUSED','STEPPING_BACK','STEP_BACK_INCOMPLETE','COMPLETED','CANCELLED'))" checkConstraintName="ck_fh_sched_rollout_step_back_status_before"/>
+            <column name="overwrite_conflicts" type="clob"/>
+            <column name="outcome" type="varchar(20)"/>
+        </createTable>
+        <createTable name="fh_sched_rollout_target" identityType="external" pkName="pk_fh_sched_rollout_target">
+            <column name="id" type="uuid" primaryKey="true" identity="true"/>
+            <column name="fk_rollout_id" type="uuid" notnull="true" references="fh_sched_rollout.id" foreignKeyName="fk_fh_sched_rollout_target_fk_rollout_id" foreignKeyIndex="ix_fh_sched_rollout_target_fk_rollout_id"/>
+            <column name="fk_fv_id" type="uuid" notnull="true" references="fh_env_feature_strategy.id" foreignKeyName="fk_fh_sched_rollout_target_fk_fv_id" foreignKeyIndex="ix_fh_sched_rollout_target_fk_fv_id"/>
+            <column name="target_type" type="varchar(30)" notnull="true" checkConstraint="check ( target_type in ('FV_DEFAULT','FV_INLINE','FV_APP_LINK','FV_PORTFOLIO_LINK','FG_VALUE'))" checkConstraintName="ck_fh_sched_rollout_target_target_type"/>
+            <column name="strategy_ref" type="varchar(100)"/>
+            <column name="strategy_name" type="varchar(255)"/>
+            <column name="state" type="varchar(20)" notnull="true" checkConstraint="check ( state in ('OK','ORPHANED'))" checkConstraintName="ck_fh_sched_rollout_target_state"/>
+            <column name="warning" type="varchar(500)"/>
+            <column name="when_removed" type="timestamp"/>
+            <column name="fk_upstream_target" type="uuid" references="fh_sched_rollout_target.id" foreignKeyName="fk_fh_sched_rollout_target_fk_upstream_target" foreignKeyIndex="ix_fh_sched_rollout_target_fk_upstream_target"/>
+        </createTable>
+        <createTable name="fh_sched_rollout_tick" identityType="external" pkName="pk_fh_sched_rollout_tick">
+            <column name="id" type="uuid" primaryKey="true" identity="true"/>
+            <column name="fk_rollout_id" type="uuid" notnull="true" references="fh_sched_rollout.id" foreignKeyName="fk_fh_sched_rollout_tick_fk_rollout_id" foreignKeyIndex="ix_fh_sched_rollout_tick_fk_rollout_id"/>
+            <column name="fk_organization_id" type="uuid" notnull="true"/>
+            <column name="point_at" type="timestamp" notnull="true"/>
+            <column name="generation" type="bigint" notnull="true"/>
+            <column name="fire_at" type="timestamp" notnull="true"/>
+            <column name="tick_kind" type="varchar(20)" notnull="true" checkConstraint="check ( tick_kind in ('POINT','CATCH_UP','FINISH_NOW','RETRY'))" checkConstraintName="ck_fh_sched_rollout_tick_tick_kind"/>
+            <column name="run_no" type="integer" notnull="true"/>
+            <column name="claimed_by" type="varchar(100)"/>
+            <column name="claimed_at" type="timestamp"/>
+            <column name="first_claimed_at" type="timestamp"/>
+            <column name="done_at" type="timestamp"/>
+            <column name="outcome" type="varchar(30)"/>
+            <column name="undone_at" type="timestamp"/>
+            <uniqueConstraint name="idx_sched_ro_tick_unique" columnNames="fk_rollout_id,generation,point_at,run_no" oneToOne="false" nullableColumns=""/>
+        </createTable>
+        <createTable name="fh_sched_rollout_unlock" identityType="external" pkName="pk_fh_sched_rollout_unlock">
+            <column name="id" type="uuid" primaryKey="true" identity="true"/>
+            <column name="fk_rollout_id" type="uuid" notnull="true" references="fh_sched_rollout.id" foreignKeyName="fk_fh_sched_rollout_unlock_fk_rollout_id" foreignKeyIndex="ix_fh_sched_rollout_unlock_fk_rollout_id"/>
+            <column name="fk_fv_id" type="uuid" notnull="true" references="fh_env_feature_strategy.id" foreignKeyName="fk_fh_sched_rollout_unlock_fk_fv_id"/>
+            <column name="fk_who_decided" type="uuid" notnull="true" references="fh_person.id" foreignKeyName="fk_fh_sched_rollout_unlock_fk_who_decided" foreignKeyIndex="ix_fh_sched_rollout_unlock_fk_who_decided"/>
+            <column name="when_decided" type="timestamp" notnull="true"/>
+            <column name="relock_at_end" type="boolean" defaultValue="false" notnull="true"/>
+            <column name="unlocked_at" type="timestamp"/>
+            <uniqueConstraint name="idx_sched_ro_unlock_unique" columnNames="fk_rollout_id,fk_fv_id" oneToOne="false" nullableColumns=""/>
+        </createTable>
+        <createTable name="fh_sched_rollout_up_hist" identityType="external" pkName="pk_fh_sched_rollout_up_hist">
+            <column name="id" type="uuid" primaryKey="true" identity="true"/>
+            <column name="fk_rollout_id" type="uuid" notnull="true" references="fh_sched_rollout.id" foreignKeyName="fk_fh_sched_rollout_up_hist_fk_rollout_id"/>
+            <column name="fk_upstream" type="uuid" notnull="true" references="fh_sched_rollout.id" foreignKeyName="fk_fh_sched_rollout_up_hist_fk_upstream" foreignKeyIndex="ix_fh_sched_rollout_up_hist_fk_upstream"/>
+            <column name="link_action" type="varchar(10)" notnull="true"/>
+            <column name="upstream_revision" type="bigint"/>
+            <column name="fk_by_person" type="uuid" references="fh_person.id" foreignKeyName="fk_fh_sched_rollout_up_hist_fk_by_person" foreignKeyIndex="ix_fh_sched_rollout_up_hist_fk_by_person"/>
+            <column name="when_done" type="timestamp" notnull="true"/>
+            <column name="summary" type="clob"/>
+        </createTable>
+        <createIndex indexName="idx_sched_ro_env" tableName="fh_sched_rollout" columns="fk_environment_id,archived_at"/>
+        <createIndex indexName="idx_sched_ro_status" tableName="fh_sched_rollout" columns="status,archived_at"/>
+        <createIndex indexName="idx_sched_ro_owner" tableName="fh_sched_rollout" columns="fk_owner"/>
+        <createIndex indexName="idx_sched_ro_enabler" tableName="fh_sched_rollout" columns="fk_enabled_by"/>
+        <createIndex indexName="idx_sched_ro_notices" tableName="fh_sched_rollout" columns="notices_due"/>
+        <createIndex indexName="idx_sched_ro_change_fv" tableName="fh_sched_rollout_change" columns="fk_rollout_id,fk_fv_id"/>
+        <createIndex indexName="idx_sched_ro_editor_person" tableName="fh_sched_rollout_editor" columns="fk_person_id"/>
+        <createIndex indexName="idx_sched_ro_fv_live" tableName="fh_sched_rollout_fv" columns="fk_fv_id,live"/>
+        <createIndex indexName="idx_sched_ro_log_back" tableName="fh_sched_rollout_log" columns="fk_step_back_id"/>
+        <createIndex indexName="idx_sched_ro_log_fv" tableName="fh_sched_rollout_log" columns="fv_id"/>
+        <createIndex indexName="idx_sched_ro_own_hist" tableName="fh_sched_rollout_own_hist" columns="fk_rollout_id"/>
+        <createIndex indexName="idx_sched_ro_step_back" tableName="fh_sched_rollout_step_back" columns="fk_rollout_id"/>
+        <createIndex indexName="idx_sched_ro_target_fv" tableName="fh_sched_rollout_target" columns="fk_rollout_id,fk_fv_id"/>
+        <createIndex indexName="idx_sched_ro_tick_due" tableName="fh_sched_rollout_tick" columns="done_at,fire_at"/>
+        <createIndex indexName="idx_sched_ro_unlock_fv" tableName="fh_sched_rollout_unlock" columns="fk_fv_id"/>
+        <createIndex indexName="idx_sched_ro_up_hist" tableName="fh_sched_rollout_up_hist" columns="fk_rollout_id"/>
+    </changeSet>
+</migration>

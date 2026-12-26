@@ -7,6 +7,7 @@ import io.featurehub.db.api.RolloutStrategyUpdate
 import io.featurehub.db.api.SingleFeatureValueUpdate
 import io.featurehub.db.api.SingleNullableFeatureValueUpdate
 import io.featurehub.db.messaging.FeatureMessagingParameter
+import io.featurehub.db.messaging.FeatureValueChangeSource
 import io.featurehub.db.messaging.FeatureMessagingPublisher
 import io.featurehub.db.model.DbApplicationFeature
 import io.featurehub.db.model.DbApplicationRolloutStrategy
@@ -32,6 +33,9 @@ import java.util.UUID
 
 interface InternalFeatureApi {
   fun saveFeatureValue(featureValue: DbFeatureValue, forceUpdate: Boolean = false)
+
+  /** As the other, keeping in its history that [source] made the change */
+  fun saveFeatureValue(featureValue: DbFeatureValue, forceUpdate: Boolean, source: FeatureValueChangeSource?)
 
   /**
    * Makes and saves, with its first history entry, the value [feature] starts with in [environment], for each
@@ -153,6 +157,10 @@ class InternalFeatureSqlApi @JvmOverloads @Inject constructor(
   private val log: Logger = LoggerFactory.getLogger(InternalFeatureSqlApi::class.java)
 
   override fun saveFeatureValue(featureValue: DbFeatureValue, forceUpdate: Boolean) {
+    saveFeatureValue(featureValue, forceUpdate, null)
+  }
+
+  override fun saveFeatureValue(featureValue: DbFeatureValue, forceUpdate: Boolean, source: FeatureValueChangeSource?) {
     val originalVersion = featureValue.version
 
     if (forceUpdate) {
@@ -167,8 +175,14 @@ class InternalFeatureSqlApi @JvmOverloads @Inject constructor(
       // own fields
       val featureGroupStrategies =
         featureGroupApi.collectStrategiesFromGroupsForEnvironmentFeature(featureValue.environment.id, featureValue.feature.id)
-      DbFeatureValueVersion.fromDbFeatureValue(featureValue, featureValue.version, featureGroupStrategies).save()
+      DbFeatureValueVersion.fromDbFeatureValue(featureValue, featureValue.version, featureGroupStrategies).apply {
+        rolloutId = source?.id
+        rolloutPointAt = source?.pointAt
+        rolloutStepBack = source?.stepBack
+      }.save()
     }
+
+    ScheduledRolloutHooks.featureValueSaved(featureValue, source?.id)
   }
 
   override fun createMissingFeatureValues(

@@ -8,8 +8,11 @@ import java.net.URISyntaxException
  * parameter such as an API key), so what is logged leaves those out.
  */
 object SettingUrl {
-  /** a host (a name, which may have an _ as Docker's do, or an IPv6 address in []) and perhaps a port */
-  private val hostAndPort = Regex("^(\\[[0-9A-Fa-f:.%]+]|[^\\[\\]:@]+)(:[0-9]*)?$")
+  /**
+   * a host (a name, which may have an _ as Docker's do, or an IPv6 address in [], which may name its network interface
+   * after a %) and perhaps a port
+   */
+  private val hostAndPort = Regex("^(?:\\[[0-9A-Fa-f:.]+(?:%[0-9A-Za-z_.]+)?]|[^\\[\\]:@]+)(?::([0-9]*))?$")
 
   /** what is wrong with the setting [key], which must be a full http or https URL, or null when nothing is */
   @JvmStatic
@@ -28,10 +31,15 @@ object SettingUrl {
     }
 
     // not uri.host, which is null when the host has an _
-    val host = uri.rawAuthority?.substringAfterLast('@')
-    if ((uri.scheme?.lowercase() != "http" && uri.scheme?.lowercase() != "https") || host == null ||
-      !hostAndPort.matches(host)) {
+    val host = uri.rawAuthority?.substringAfterLast('@')?.let { hostAndPort.matchEntire(it) }
+    if ((uri.scheme?.lowercase() != "http" && uri.scheme?.lowercase() != "https") || host == null) {
       return "$named must be a full http:// or https:// URL, with a host"
+    }
+
+    // URI takes any number, but a request to one that isn't a port fails. None (or an empty one) is the scheme's own
+    val port = host.groupValues[1]
+    if (port.isNotEmpty() && port.toIntOrNull() !in 1..65535) {
+      return "$named must have a port from 1 to 65535"
     }
 
     return null
@@ -54,6 +62,18 @@ object SettingUrl {
     } catch (e: URISyntaxException) {
       "$key isn't a URL: ${e.reason} at character ${e.index + 1}"
     }
+  }
+
+  /** true for an http URL to another machine, which someone between it and this server could read or change */
+  @JvmStatic
+  fun insecure(url: String): Boolean {
+    val uri = URI(url.trim())
+    if (uri.scheme?.lowercase() != "http") return false
+
+    // not uri.host, which is null when the host has an _
+    val host = (uri.rawAuthority ?: "").substringAfterLast('@').replace(Regex(":[0-9]*$"), "").lowercase()
+    return host != "localhost" && !host.endsWith(".localhost") && host != "[::1]" &&
+      !Regex("127(\\.[0-9]{1,3}){3}").matches(host)
   }
 
   /** a URL as it may be logged: without its user info, query or fragment */

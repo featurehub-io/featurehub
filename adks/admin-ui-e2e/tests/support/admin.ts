@@ -121,6 +121,7 @@ export const menuOptions = {
   serviceAccounts: 'Service Accounts',
   portfolioStrategies: 'Portfolio Strategies',
   featureFilters: 'Feature Filters',
+  environmentLabels: 'Environment Labels',
   portfolios: 'Portfolios',
   users: 'Users',
   adminServiceAccounts: 'Admin Service Accounts',

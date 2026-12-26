@@ -1,6 +1,7 @@
 package io.featurehub.db.services
 
 import groovy.transform.CompileStatic
+import io.featurehub.db.api.FeatureGroupApi
 import io.featurehub.db.api.FeatureMessagingOperation
 import io.featurehub.db.api.FillOpts
 import io.featurehub.db.api.Opts
@@ -8,10 +9,12 @@ import io.featurehub.db.api.RolloutStrategyValidator
 import io.featurehub.db.messaging.FeatureMessagingParameter
 import io.featurehub.db.messaging.FeatureMessagingPublisher
 import io.featurehub.db.model.DbEnvironment
+import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.DbFeatureValueVersion
 import io.featurehub.db.model.query.QDbFeatureGroup
 import io.featurehub.db.model.query.QDbFeatureValue
+import io.featurehub.db.model.query.QDbApplicationFeature
 import io.featurehub.db.model.query.QDbEnvironment
 import io.featurehub.db.publish.CacheSourceFeatureGroupSqlApi
 import io.featurehub.mr.events.common.CacheSource
@@ -35,6 +38,9 @@ import io.featurehub.mr.model.SortOrder
 import org.apache.commons.lang3.RandomStringUtils
 import org.jetbrains.annotations.NotNull
 import org.jetbrains.annotations.Nullable
+
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class FeatureGroupSpec extends Base3Spec {
   FeatureGroupSqlApi fgApi
@@ -111,6 +117,106 @@ class FeatureGroupSpec extends Base3Spec {
         .strategies(updated.strategies + [regexStrategy("orm", '^(ling|lingling)+$')]))
     then:
       thrown(RolloutStrategyValidator.UnsafeRegexException)
+  }
+
+  @CompileStatic
+  static DbEnvironment dbEnvironment(UUID id) { new QDbEnvironment().id.eq(id).findOne() }
+
+  /** a feature that isn't a flag has no value in an environment until something gives it one */
+  @CompileStatic
+  static void lock(DbPerson person, Feature feature, DbEnvironment env, boolean locked) {
+    def fv = new QDbFeatureValue().feature.id.eq(feature.id).environment.id.eq(env.id).findOne() ?:
+      new DbFeatureValue(person, locked, new QDbApplicationFeature().id.eq(feature.id).findOne(), env, null)
+    fv.locked = locked
+    fv.save()
+  }
+
+  def "the value of a locked feature in a group can't be changed, but the rest of the group can"() {
+    given: "a group in an environment of its own"
+      def env = dbEnvironment(environmentSqlApi.create(new CreateEnvironment().description("khon kaen")
+        .name(RandomStringUtils.secure().nextAlphabetic(10)), app1.id, superPerson).id)
+      def pastry = createFeature(FeatureValueType.STRING)
+      def price = createFeature(FeatureValueType.NUMBER)
+      def isOpen = createFeature()
+      def topping = createFeature(FeatureValueType.STRING)
+      def all = [pastry, price, isOpen, topping]
+      [pastry, price, isOpen].each { lock(dbSuperPerson, it, env, true) }
+      lock(dbSuperPerson, topping, env, false)
+      def values = { Map<Feature, Object> changed -> all.collect {
+        new FeatureGroupUpdateFeature().id(it.id).value(changed.containsKey(it) ? changed[it] :
+          it == pastry ? "tofu" : it == price ? 2 : it == isOpen ? true : "char-siu") } }
+      def created = fgApi.createGroup(app1.id, superPerson, new FeatureGroupCreate().name("kwong pastry").environmentId(env.id)
+        .features(values([:])).strategies([sally()]))
+      def update = { FeatureGroupUpdate to -> fgApi.updateGroup(app1.id, superPerson, to.id(created.id)
+        .version(fgApi.getGroup(app1.id, created.id).version)) }
+      def valueOf = { Feature f -> fgApi.getGroup(app1.id, created.id).features.find { it.id == f.id }.value }
+    when: "locked values are changed, along with one that isn't locked"
+      update(new FeatureGroupUpdate().name("omu&co").features(values([(pastry): "uni", (price): 3, (topping): "chago"])))
+    then: "nothing is"
+      def e = thrown(FeatureGroupApi.LockedFeatures)
+      e.keys == [pastry.key, price.key].sort()
+      valueOf(pastry) == "tofu"
+      valueOf(price) == 2
+      valueOf(topping) == "char-siu"
+      fgApi.getGroup(app1.id, created.id).name == "kwong pastry"
+    when: "a locked flag is"
+      update(new FeatureGroupUpdate().features(values([(isOpen): false])))
+    then:
+      thrown(FeatureGroupApi.LockedFeatures)
+    when: "the locked ones are sent as they were, with everything else changed"
+      def strategy = fgApi.getGroup(app1.id, created.id).strategies[0].percentage(20)
+      update(new FeatureGroupUpdate().name("omu&co").strategies([strategy]).features(values([(price): 2.0, (topping): "chago"])))
+    then:
+      valueOf(topping) == "chago"
+      valueOf(price) == 2
+      fgApi.getGroup(app1.id, created.id).name == "omu&co"
+      fgApi.getGroup(app1.id, created.id).strategies[0].percentage == 20
+    when: "a locked one is taken out"
+      update(new FeatureGroupUpdate().features(values([(topping): "chago"]).findAll { it.id != isOpen.id }))
+    then:
+      fgApi.getGroup(app1.id, created.id).features*.id as Set == [pastry.id, price.id, topping.id] as Set
+    when: "one is unlocked"
+      lock(dbSuperPerson, pastry, env, false)
+      update(new FeatureGroupUpdate().features(values([(pastry): "uni", (topping): "chago"]).findAll { it.id != isOpen.id }))
+    then:
+      valueOf(pastry) == "uni"
+  }
+
+  def "a lock that is being made as a group is saved is waited for, and then holds"() {
+    given:
+      def env = dbEnvironment(environmentSqlApi.create(new CreateEnvironment().description("khon kaen")
+        .name(RandomStringUtils.secure().nextAlphabetic(10)), app1.id, superPerson).id)
+      def pastry = createFeature(FeatureValueType.STRING)
+      lock(dbSuperPerson, pastry, env, false)
+      def value = { new FeatureGroupUpdateFeature().id(pastry.id).value(it) }
+      def group = fgApi.createGroup(app1.id, superPerson, new FeatureGroupCreate().name("always wonder").environmentId(env.id)
+        .features([value("tofu")]).strategies([sally()]))
+      def locking = new CountDownLatch(1)
+      def locker = Thread.start {
+        db.beginTransaction().withCloseable { tx ->
+          lock(dbSuperPerson, pastry, env, true)
+          tx.flush()
+          locking.countDown()
+          // long enough for the group to get as far as it can without the lock's transaction ending
+          Thread.sleep(500)
+          tx.commit()
+        }
+      }
+      locking.await(10, TimeUnit.SECONDS)
+    when:
+      fgApi.updateGroup(app1.id, superPerson, new FeatureGroupUpdate().id(group.id).version(group.version).name("keep silent")
+        .features([value("uni")]))
+    then:
+      def e = thrown(FeatureGroupApi.LockedFeatures)
+      e.keys == [pastry.key]
+    and: "nothing was saved"
+      with(fgApi.getGroup(app1.id, group.id)) {
+        name == "always wonder"
+        version == group.version
+        features[0].value == "tofu"
+      }
+    cleanup:
+      locker?.join()
   }
 
   def "i expect that the archive strategy got a listener attached"() {

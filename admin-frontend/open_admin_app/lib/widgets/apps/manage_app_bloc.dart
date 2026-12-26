@@ -366,29 +366,45 @@ class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
 
   Future<void> updateEnvs(String appId, List<Environment> envs) async {
     try {
-      environmentsList =
-          await _environmentServiceApi.environmentOrdering(appId, envs);
+      // only the order is changed, so only what says which environment comes after which is sent: not the deprecated
+      // production field or the labels
+      environmentsList = await _environmentServiceApi.environmentOrdering(
+          appId,
+          envs
+              .map((e) => Environment(
+                  id: e.id,
+                  name: e.name,
+                  applicationId: e.applicationId,
+                  version: e.version,
+                  priorEnvironmentId: e.priorEnvironmentId))
+              .toList());
       _environmentBS.add(environmentsList);
     } catch (e, s) {
       _mrClient.dialogError(e, s);
     }
   }
 
-  Future<void> updateEnv(Environment env, {String? name, String? desc, bool? production}) async {
-    try {
-      final update = UpdateEnvironmentV2(version: env.version, id: env.id);
-      if (name != null) update.name = name;
-      if (desc != null) update.description = desc;
-      if (production != null) update.production = production;
-      await _environmentServiceApi
-          .updateEnvironmentOnApplication(applicationId!, update)
-          .then((e) => _refreshApplication());
-    } catch (e, s) {
-      _mrClient.dialogError(e, s);
-    }
+  /// The portfolio's environment labels, which an environment can be given. Whether an environment is a production one
+  /// comes from its labels: the deprecated `production` field is never sent.
+  Future<List<EnvironmentLabel>> portfolioEnvironmentLabels() async {
+    final pid = portfolio?.id ?? _mrClient.currentPid;
+    if (pid == null) return [];
+    return (await _mrClient.environmentLabelServiceApi.listEnvironmentLabels(pid)).labels;
   }
 
-  Future<void> createEnv(String name, bool isProduction) async {
+  /// Changes [env]'s name, description or labels: [labelIds] are the ids of exactly the labels it is to have, and null
+  /// leaves them as they are. Errors are left to the caller, which shows them.
+  Future<void> updateEnv(Environment env, {String? name, String? desc, List<String>? labelIds}) async {
+    final update = UpdateEnvironmentV2(version: env.version, id: env.id);
+    if (name != null) update.name = name;
+    if (desc != null) update.description = desc;
+    if (labelIds != null) update.labels = labelIds;
+    await _environmentServiceApi.updateEnvironmentOnApplication(applicationId!, update);
+    await _refreshApplication();
+  }
+
+  /// Creates an environment with the labels [labelIds], the first in the order. Errors are left to the caller.
+  Future<void> createEnv(String name, List<String> labelIds) async {
     final toUpdate = environmentsList
         .firstWhereOrNull((env) => env.priorEnvironmentId == null);
     final env = await _environmentServiceApi.createEnvironmentOnApplication(
@@ -396,7 +412,7 @@ class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
         CreateEnvironment(
           name: name,
           description: name,
-          production: isProduction,
+          labels: labelIds,
         ));
     if (toUpdate != null) {
       toUpdate.priorEnvironmentId = env.id;

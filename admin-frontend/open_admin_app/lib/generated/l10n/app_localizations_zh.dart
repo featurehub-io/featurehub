@@ -663,7 +663,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String oauth2ProviderErrorCode(String code) {
-    return '身份提供商的错误代码：$code';
+    return '请将此错误代码告知管理员：$code';
   }
 
   @override
@@ -785,6 +785,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get applyAllChanges => '应用所有更改';
+
+  @override
+  String get featureGroupLockedTitle => '未保存任何更改';
+
+  @override
+  String featureGroupLockedMessage(String locked) {
+    return '无法更改已锁定功能的值。请先在功能主面板中解锁。\n\n$locked';
+  }
 
   @override
   String featureGroupSettingsUpdated(String name) {
@@ -1322,9 +1330,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get envNameTooShort => '环境名称至少需要 2 个字符';
-
-  @override
-  String get markAsProductionEnvironment => '标记为生产环境';
 
   @override
   String envUpdated(String name) {
@@ -3093,4 +3098,179 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get askForFeatureFilters => '请联系产品组合管理员进行设置。';
+
+  @override
+  String get environmentLabels => '环境标签';
+
+  @override
+  String get environmentLabelsInfo =>
+      '标签决定新功能的值在带有该标签的环境中如何开始，以及这些环境是否为生产环境。在“环境”页面为环境添加标签。修改标签不会改变已有的值。';
+
+  @override
+  String get createEnvironmentLabel => '创建环境标签';
+
+  @override
+  String get editEnvironmentLabel => '编辑环境标签';
+
+  @override
+  String get noEnvironmentLabels => '此项目组合还没有环境标签。';
+
+  @override
+  String get envLabelName => '标签名称';
+
+  @override
+  String get envLabelNameRequired => '标签名称为必填项';
+
+  @override
+  String get envLabelDescription => '描述（可选）';
+
+  @override
+  String get envLabelLockDefault => '新功能的值开始时';
+
+  @override
+  String get envLabelLocked => '已锁定';
+
+  @override
+  String get envLabelUnlocked => '未锁定';
+
+  @override
+  String get envLabelLockUnsaid => '此标签未指定';
+
+  @override
+  String get envLabelRetireDefault => '新功能的值开始时是否已停用';
+
+  @override
+  String get envLabelRetired => '已停用';
+
+  @override
+  String get envLabelNotRetired => '未停用';
+
+  @override
+  String get envLabelRetireUnsaid => '此标签未指定';
+
+  @override
+  String get envLabelDefaultsHelp =>
+      '当环境的标签不一致时，锁定和停用优先。若都未指定，开关类功能开始时锁定，其他功能未锁定，且都不停用。';
+
+  @override
+  String get envLabelShownAsProduction => '带有此标签的环境是生产环境';
+
+  @override
+  String get envLabelBuiltInProduction => '这是项目组合的生产标签：它始终标记生产环境，且不能删除。';
+
+  @override
+  String get envLabelMcpWrites => 'AI 助手（MCP）可以修改的内容';
+
+  @override
+  String get envLabelMcpWritesHelp => '目前仅随标签保存：AI 助手尚未使用它。';
+
+  @override
+  String get envLabelMcpAllow => '允许修改';
+
+  @override
+  String get envLabelMcpConfirm => '每次修改都需确认';
+
+  @override
+  String get envLabelMcpDeny => '不允许修改';
+
+  @override
+  String get envLabelMcpUnsaid => '此标签未指定';
+
+  @override
+  String get envLabelColumnNewFeatures => '新功能';
+
+  @override
+  String get envLabelColumnProduction => '生产';
+
+  @override
+  String get envLabelColumnMcp => 'AI 助手';
+
+  @override
+  String get envLabelProductionYes => '生产';
+
+  @override
+  String get envLabelProductionNo => '-';
+
+  @override
+  String get envLabelPartLocked => '已锁定';
+
+  @override
+  String get envLabelPartUnlocked => '未锁定';
+
+  @override
+  String get envLabelPartLockedIfFlag => '开关类锁定，其他未锁定';
+
+  @override
+  String get envLabelPartRetired => '已停用';
+
+  @override
+  String get envLabelPartNotRetired => '未停用';
+
+  @override
+  String get envLabelPartSeparator => '，';
+
+  @override
+  String envLabelNewFeaturesStart(String parts) {
+    return '新功能开始时$parts';
+  }
+
+  @override
+  String get envLabelSaysNothing => '未指定新功能如何开始';
+
+  @override
+  String envLabelEnvironmentInApp(String environment, String application) {
+    return '$environment（$application）';
+  }
+
+  @override
+  String envLabelThing(String name) {
+    return '环境标签“$name”';
+  }
+
+  @override
+  String envLabelDeleteContent(int count) {
+    return '它将从带有它的 $count 个环境中移除。此操作无法撤销。';
+  }
+
+  @override
+  String envLabelCreated(String name) {
+    return '环境标签“$name”已创建';
+  }
+
+  @override
+  String envLabelUpdated(String name) {
+    return '环境标签“$name”已更新';
+  }
+
+  @override
+  String envLabelDeleted(String name) {
+    return '环境标签“$name”已删除';
+  }
+
+  @override
+  String envLabelConflict(String name) {
+    return '环境标签“$name”未保存：项目组合中已有同名标签，或其他人修改了它。已重新读取标签。';
+  }
+
+  @override
+  String get envLabelsPickerTitle => '标签';
+
+  @override
+  String get envLabelsPickerNone => '此项目组合没有环境标签。请在“项目组合设置”的“环境标签”中创建。';
+
+  @override
+  String envLabelPickerProductionName(String name) {
+    return '$name（生产）';
+  }
+
+  @override
+  String get envLabelsPickerIsProduction => '生产环境。';
+
+  @override
+  String get envLabelsLoadFailed => '无法读取项目组合的环境标签。';
+
+  @override
+  String envLabelChangedElsewhere(String name) {
+    return '环境标签“$name”未保存：其他人在此期间修改了它。请重新打开以查看他们的修改，然后再做您的修改。';
+  }
 }

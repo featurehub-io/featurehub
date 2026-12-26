@@ -353,9 +353,9 @@ class OauthResourceSpec extends Specification {
       stateCookie(response).maxAge == 0
     where:
       reason                                | detail           | query
-      OAuth2FailureReason.CONFIGURATION     | "invalid_client" | "reason=configuration&detail=invalid_client"
-      OAuth2FailureReason.CODE_REFUSED      | "invalid_grant"  | "reason=code-refused&detail=invalid_grant"
-      OAuth2FailureReason.UNREACHABLE       | null             | "reason=unreachable"
+      SsoFailureReason.CONFIGURATION     | "invalid_client" | "reason=configuration&detail=invalid_client"
+      SsoFailureReason.CODE_REFUSED      | "invalid_grant"  | "reason=code-refused&detail=invalid_grant"
+      SsoFailureReason.UNREACHABLE       | null             | "reason=unreachable"
   }
 
   def "something unexpected going wrong while signing in goes to the failure page rather than an error"() {
@@ -388,9 +388,20 @@ class OauthResourceSpec extends Specification {
       user << [null, new ProviderUser(null, "Ling Ling Kwong"), new ProviderUser(" ", "Ling Ling Kwong")]
   }
 
+  def "a sign-in whose provider's endpoints aren't known yet goes to the failure page, saying it can't be reached"() {
+    when:
+      def response = resource.login("oauth2-generic", null, null)
+    then:
+      1 * discovery.authorizationUrl("oauth2-generic", _, false) >> {
+        throw new OAuth2LoginException(SsoFailureReason.UNREACHABLE, null, "not fetched", null)
+      }
+      response.location.toString() == "https://kwong-pastry.example.com/oauth2-failure?reason=unreachable"
+      stateCookie(response) == null
+  }
+
   def "the reason is added to the failure page whether it is a path, has a query, or is in the fragment"() {
     expect:
-      OauthResource.failureUrl(base, OAuth2FailureReason.EXPIRED, detail) == expected
+      SsoFailure.url(base, SsoFailureReason.EXPIRED, detail) == expected
     where:
       base                                          | detail       | expected
       "https://ormkorn.example.com/oauth2-failure"  | null         | "https://ormkorn.example.com/oauth2-failure?reason=expired"
