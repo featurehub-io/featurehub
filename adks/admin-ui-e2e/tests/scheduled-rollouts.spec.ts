@@ -266,3 +266,42 @@ test('a cancelled one is copied, and the copy is saved and enabled in one go', a
   expect(copy.featureValues[0].unlock).toBe(true);
   expect(copy.featureValues[0].targets[0].steps[0].value.set).toBe('juad');
 });
+
+test("its owner is told it started, and View opens it on its portfolio, application and environment", async ({ page }) => {
+  const seeded = await seedFeature();
+  const elsewhere = await seedFeature();
+  const value = await mr.featureValue(seeded.environment.id, key);
+  const name = `Omu started ${uniqueSuffix()}`;
+  const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
+    name, featureValues: [{
+      featureValueId: value.id, unlock: true,
+      targets: [{ type: 'FV_DEFAULT', steps: [
+        { at: '2099-01-04T10:00:00Z', value: { set: 'juad' } },
+        { at: '2099-01-05T10:00:00Z', value: { set: 'chago' } },
+      ] }],
+    }],
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const rollout = await created.json();
+  const enabled = await mr.send('POST', `/scheduled-rollout/${rollout.id}/enable`, { version: rollout.version });
+  expect(enabled.ok(), await enabled.text()).toBeTruthy();
+  const first = await mr.send('POST', `/test/scheduled-rollout/${rollout.id}/tick-now`);
+  test.skip(first.status() === 404, 'the server does not let tests run a point early');
+  expect(first.ok()).toBeTruthy();
+
+  // the notice is written once the point has been applied
+  const started = async () => ((await (await mr.send('GET', '/notifications')).json()) as any[])
+    .find((n) => n.subjectId === rollout.id && n.code === 'scheduled-rollout.started');
+  await expect.poll(started, { timeout: 30_000 }).toBeTruthy();
+  const notice = await started();
+
+  // looking at another portfolio, as a reader may be
+  await signIn(page);
+  await selectPortfolio(page, elsewhere.portfolio.name);
+  await page.getByTestId('notifications-bell').click();
+  await expect(page.getByTestId(`notification-${notice.id}`))
+    .toContainText(`Scheduled rollout "${name}" in ${seeded.environment.name} has started.`);
+  await page.getByTestId(`notification-view-${notice.id}`).click();
+  await idle(page);
+  await expect(page.getByTestId(`rollout-status-${name}`)).toContainText('Running');
+});

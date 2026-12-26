@@ -2943,6 +2943,43 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String notificationRolloutStarted(String name, String environment) {
+    return '环境 $environment 中的定时发布“$name”已开始。';
+  }
+
+  @override
+  String notificationRolloutCompleted(String name, String environment) {
+    return '环境 $environment 中的定时发布“$name”已完成。';
+  }
+
+  @override
+  String notificationRolloutOwnerPermissions(String name, String environment) {
+    return '你被指定为环境 $environment 中定时发布“$name”的负责人，但你缺少它所需的部分权限。请打开它查看缺少哪些权限。';
+  }
+
+  @override
+  String notificationRolloutOwnerPermissionsPause(
+    String name,
+    String environment,
+  ) {
+    return '你被指定为环境 $environment 中定时发布“$name”的负责人，但你缺少它所需的部分权限，因此它将暂停。请打开它查看缺少哪些权限。';
+  }
+
+  @override
+  String notificationRolloutProblem(
+    String name,
+    String environment,
+    String problem,
+  ) {
+    return '环境 $environment 中的定时发布“$name”：$problem';
+  }
+
+  @override
+  String notificationRolloutTargetGone(String feature) {
+    return '它更改的某个策略或功能组已不在 $feature 上，因此不会再更改它。';
+  }
+
+  @override
   String get scheduledRollouts => '定时发布';
 
   @override

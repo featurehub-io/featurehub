@@ -5385,6 +5385,49 @@ abstract class AppLocalizations {
     String date,
   );
 
+  /// A scheduled rollout made its first change
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled rollout \"{name}\" in {environment} has started.'**
+  String notificationRolloutStarted(String name, String environment);
+
+  /// A scheduled rollout made its last change
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled rollout \"{name}\" in {environment} has finished.'**
+  String notificationRolloutCompleted(String name, String environment);
+
+  /// The person given a scheduled rollout lacks a permission it needs
+  ///
+  /// In en, this message translates to:
+  /// **'You were given scheduled rollout \"{name}\" in {environment}, but you don\'t have every permission it needs. Open it to see what is missing.'**
+  String notificationRolloutOwnerPermissions(String name, String environment);
+
+  /// The person given a scheduled rollout lacks a permission it needs, and it will pause
+  ///
+  /// In en, this message translates to:
+  /// **'You were given scheduled rollout \"{name}\" in {environment}, but you don\'t have every permission it needs, so it will pause. Open it to see what is missing.'**
+  String notificationRolloutOwnerPermissionsPause(
+    String name,
+    String environment,
+  );
+
+  /// A problem with a scheduled rollout: problem is one of the rollout problem messages
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled rollout \"{name}\" in {environment}: {problem}'**
+  String notificationRolloutProblem(
+    String name,
+    String environment,
+    String problem,
+  );
+
+  /// A problem with a scheduled rollout, said without the strategy's name
+  ///
+  /// In en, this message translates to:
+  /// **'A strategy or feature group it changes is no longer on {feature}, so it isn\'t being changed.'**
+  String notificationRolloutTargetGone(String feature);
+
   /// Scheduled rollouts
   ///
   /// In en, this message translates to:
