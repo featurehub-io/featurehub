@@ -3,7 +3,7 @@ import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 
 /// Why an identity provider sign-in failed, as the server sends it in the failure page's `reason` (the server's
-/// OAuth2FailureReason). No reason means the person signed in but may not use FeatureHub.
+/// SsoFailureReason). No reason means the person signed in but may not use FeatureHub.
 enum Oauth2FailReason {
   notAuthorised(null),
   providerRefused('provider-refused'),
