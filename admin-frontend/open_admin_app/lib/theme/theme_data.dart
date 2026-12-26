@@ -17,6 +17,9 @@ export 'package:open_admin_app/theme/fh_colors.dart';
 ///   section's title, `titleSmall` a heading within a page or menu, `bodyMedium` ordinary text, `bodySmall`
 ///   secondary text (already in `onSurfaceVariant`), and `labelLarge`/`labelMedium`/`labelSmall` for buttons, chips
 ///   and tags.
+///
+/// test/theme_usage_test.dart fails on a page with a fixed colour (`Colors.orange`, `Color(0x...)`) or one of
+/// ThemeData's older colour names (`primaryColor`, `dividerColor`...), apart from the few it lists with a reason.
 final ThemeData myTheme = buildTheme(flexSchemeLight, FHColors.light);
 
 final ThemeData darkTheme = buildTheme(flexSchemeDark, FHColors.dark);
