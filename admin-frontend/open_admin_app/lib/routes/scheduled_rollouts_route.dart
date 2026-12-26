@@ -7,12 +7,11 @@ import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/access_tokens/labelled_checkbox.dart';
 import 'package:open_admin_app/widgets/common/application_drop_down.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
-import 'package:open_admin_app/widgets/common/fh_alert_dialog.dart';
-import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
 import 'package:open_admin_app/widgets/common/fh_header.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_actions.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_editor.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_step_back.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_viewer.dart';
@@ -248,21 +247,6 @@ class _RolloutRow extends StatelessWidget {
 
   const _RolloutRow({super.key, required this.bloc, required this.rollout});
 
-  Future<void> _start(RolloutAction action) async {
-    try {
-      final latest = await bloc.readyFor(action, rollout);
-      if (latest == null) return;
-      if (action == RolloutAction.stepBack && !pausesToStepBack(latest)) {
-        return await bloc.stepBack(latest);
-      }
-      bloc.mrClient.addOverlay(
-        (_) => RolloutActionDialog(bloc: bloc, rollout: latest, action: action),
-      );
-    } catch (e, s) {
-      bloc.mrClient.dialogError(e, s);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -345,17 +329,12 @@ class _RolloutRow extends StatelessWidget {
                   ? null
                   : PopupMenuButton<RolloutAction>(
                       tooltip: l10n.rolloutActionsFor(rollout.name),
-                      onSelected: _start,
+                      onSelected: (a) => startRolloutAction(bloc, rollout, a),
                       itemBuilder: (_) => [
                         for (final a in actions)
                           PopupMenuItem(
                             value: a,
-                            child: Text(
-                              a == RolloutAction.stepBack &&
-                                      !pausesToStepBack(rollout)
-                                  ? l10n.rolloutStepBack
-                                  : _words(l10n, a).$1,
-                            ),
+                            child: Text(actionText(l10n, rollout, a)),
                           ),
                       ],
                     ),
@@ -363,143 +342,6 @@ class _RolloutRow extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-(String, String) _words(
-  AppLocalizations l10n,
-  RolloutAction action,
-) => switch (action) {
-  RolloutAction.enable => (l10n.rolloutEnable, l10n.rolloutEnableHelp),
-  RolloutAction.disable => (l10n.rolloutDisable, l10n.rolloutDisableHelp),
-  RolloutAction.pause => (l10n.rolloutPause, l10n.rolloutPauseHelp),
-  RolloutAction.resume => (l10n.rolloutResume, l10n.rolloutResumeHelp),
-  RolloutAction.retry => (l10n.rolloutRetry, l10n.rolloutRetryHelp),
-  RolloutAction.finishNow => (l10n.rolloutFinishNow, l10n.rolloutFinishNowHelp),
-  RolloutAction.stepBack => (
-    l10n.rolloutPauseStepBack,
-    l10n.rolloutPauseStepBackHelp,
-  ),
-  RolloutAction.cancel => (l10n.rolloutCancel, l10n.rolloutCancelHelp),
-  RolloutAction.archive => (l10n.rolloutArchive, l10n.rolloutArchiveHelp),
-  RolloutAction.unarchive => (l10n.rolloutUnarchive, l10n.rolloutUnarchiveHelp),
-};
-
-/// Says what an action does before doing it, and every reason the server gives for refusing it.
-class RolloutActionDialog extends StatefulWidget {
-  final ScheduledRolloutsBloc bloc;
-  final ScheduledRollout rollout;
-  final RolloutAction action;
-  final DateTime Function() now;
-
-  const RolloutActionDialog({
-    super.key,
-    required this.bloc,
-    required this.rollout,
-    required this.action,
-    this.now = DateTime.now,
-  });
-
-  @override
-  State<RolloutActionDialog> createState() => _RolloutActionDialogState();
-}
-
-class _RolloutActionDialogState extends State<RolloutActionDialog> {
-  bool _running = false;
-  List<String> _errors = const [];
-
-  /// whether what is on screen says that it will catch up
-  bool _saysOverdue = false;
-
-  bool get _overdue =>
-      widget.action == RolloutAction.resume &&
-      isOverdue(widget.rollout, widget.now());
-
-  /// its past points have been undone, so catching up would only do them all again
-  bool get _steppedBack =>
-      widget.rollout.pauseReason == ScheduledRolloutPauseReason.STEPPED_BACK;
-
-  /// it has been paused by now, so not being able to open it isn't a reason to ask again here
-  Future<void> _stepBack() async {
-    final bloc = widget.bloc;
-    try {
-      await bloc.stepBack(widget.rollout);
-    } catch (e, s) {
-      bloc.mrClient.dialogError(e, s);
-    }
-  }
-
-  Future<void> _run() async {
-    if (_running) return;
-    final catchUp = _overdue;
-    // a point has passed since they read what this does: it now does something else, so they have to be told first
-    if (catchUp != _saysOverdue) return setState(() {});
-    setState(() => _running = true);
-    try {
-      await widget.bloc.run(widget.action, widget.rollout, catchUp: catchUp);
-      // closed meanwhile, it isn't the one that is showing
-      if (!mounted) return;
-      widget.bloc.mrClient.removeOverlay();
-      if (widget.action == RolloutAction.stepBack) _stepBack();
-    } catch (e) {
-      if (!mounted) return;
-      final reasons = refusalReasons(e);
-      setState(() {
-        _running = false;
-        _errors = reasons.isEmpty
-            ? [AppLocalizations.of(context)!.rolloutActionFailed]
-            : [for (final r in reasons) r.message];
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final (title, help) = _words(l10n, widget.action);
-    final overdue = _saysOverdue = _overdue;
-    final blocked = overdue && _steppedBack;
-    return FHAlertDialog(
-      title: Text('$title: ${widget.rollout.name}'),
-      content: SizedBox(
-        width: 480,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              blocked
-                  ? l10n.rolloutResumeSteppedBack
-                  : overdue
-                  ? l10n.rolloutResumeOverdue
-                  : help,
-            ),
-            for (final e in _errors)
-              Padding(
-                padding: const EdgeInsets.only(top: 8.0),
-                child: Text(
-                  e,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ),
-          ],
-        ),
-      ),
-      actions: [
-        FHFlatButtonTransparent(
-          title: l10n.close,
-          keepCase: true,
-          onPressed: widget.bloc.mrClient.removeOverlay,
-        ),
-        FHTestId(
-          'rollout-action-ok',
-          child: FilledButton(
-            onPressed: _running || blocked ? null : _run,
-            child: Text(title),
-          ),
-        ),
-      ],
     );
   }
 }

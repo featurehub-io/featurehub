@@ -438,9 +438,7 @@ void main() {
         applications: [],
       ),
     );
-    final past = draft.pastFrames;
-    expect(past.map((f) => f.at), [_at(0)]);
-    final state = past.single.states['fv-pastry']!;
+    final state = draft.scheduledBy(_at(0))['fv-pastry']!;
     expect(state.value, 'tofu', reason: 'nothing changes it');
     final isaan = state.strategies.firstWhere((s) => s.ref == 'isaan');
     expect([isaan.percentage, isaan.percentageKnown], [200000, true]);
@@ -450,9 +448,66 @@ void main() {
       (t) => t.ref == 'isaan',
     );
     target.steps.remove(_at(0));
-    final unknown = draft.pastFrames.single.states['fv-pastry']!.strategies
+    final unknown = draft
+        .scheduledBy(_at(0))['fv-pastry']!
+        .strategies
         .firstWhere((s) => s.ref == 'isaan');
     expect([unknown.percentage, unknown.percentageKnown], [null, false]);
+    final before = draft.scheduledBy(null)['fv-pastry']!;
+    expect(before.value, 'tofu');
+    expect(before.strategy(isaan.type, 'isaan')!.percentageKnown, isFalse);
+  });
+
+  test('says when it unlocks a feature, and locks it at the end', () {
+    List<bool?> locks({
+      DateTime? positionAt,
+      required bool locked,
+      DateTime? unlockedAt,
+      bool relock = true,
+    }) {
+      final rollout = _existing(positionAt: positionAt);
+      rollout.featureValues.single
+        ..unlock = true
+        ..relockAtEnd = relock
+        ..unlockedAt = unlockedAt;
+      final draft = RolloutDraft.edit(
+        rollout,
+        EnvironmentFeaturesResult(
+          features: [_pastry],
+          featureValues: [_value()..locked = locked],
+          environments: [],
+          applications: [],
+        ),
+      );
+      return [
+        for (final at in [null, ...draft.points])
+          draft.lockedAt(draft.featureValues.single, at),
+      ];
+    }
+
+    final points = _existing().points.length;
+    List<bool> middle(bool locked) => List.filled(points - 2, locked);
+    expect(locks(locked: true), [true, false, ...middle(false), true]);
+    expect(locks(locked: true, relock: false), [
+      true,
+      false,
+      ...middle(false),
+      false,
+    ]);
+    // nothing says whether it had been locked
+    expect(locks(positionAt: _at(0), locked: false, unlockedAt: _at(0)), [
+      null,
+      false,
+      ...middle(false),
+      true,
+    ]);
+    // someone has locked it again
+    expect(locks(positionAt: _at(0), locked: true, unlockedAt: _at(0)), [
+      null,
+      false,
+      ...middle(true),
+      true,
+    ]);
   });
 
   group('the timeline', () {

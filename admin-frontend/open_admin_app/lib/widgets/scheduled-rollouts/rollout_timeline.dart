@@ -1,9 +1,9 @@
 import 'package:collection/collection.dart';
 import 'package:mrapi/api.dart';
 
-/// Stands for a value a point has not got to yet, when what it was before isn't known any more.
-class NotYet {
-  const NotYet();
+/// Stands for what a value was before it was first changed, as nothing keeps that.
+class NotKnown {
+  const NotKnown();
 }
 
 /// What a strategy serves at one moment.
@@ -107,16 +107,7 @@ class RolloutFrame {
   final FeatureStates previous;
   final List<String> problems;
 
-  /// whether it is how things are now
-  final bool isNow;
-
-  const RolloutFrame(
-    this.at,
-    this.states,
-    this.previous,
-    this.problems, {
-    this.isNow = false,
-  });
+  const RolloutFrame(this.at, this.states, this.previous, this.problems);
 
   bool valueChanged(String featureValueId) =>
       previous[featureValueId] != null &&
@@ -132,24 +123,12 @@ class RolloutFrame {
 typedef FeatureStates = Map<String, FeatureState>;
 
 /// How things are [now], and then after each point, in order. A point that leaves a feature alone shows it as the
-/// point before did. For a scheduled rollout that has started, [past] is what comes before, and [nowAt] the point it
-/// is at.
+/// point before did.
 List<RolloutFrame> framesOf(
   FeatureStates now,
-  ScheduledRolloutPreview? preview, {
-  List<RolloutFrame> past = const [],
-  DateTime? nowAt,
-}) {
-  final frames = [
-    ...past,
-    RolloutFrame(
-      nowAt,
-      now,
-      past.lastOrNull?.states ?? const {},
-      const [],
-      isNow: true,
-    ),
-  ];
+  ScheduledRolloutPreview? preview,
+) {
+  final frames = [RolloutFrame(null, now, const {}, const [])];
   if (preview == null) return frames;
 
   final after = <DateTime, Map<String, ScheduledRolloutPreviewPoint>>{};

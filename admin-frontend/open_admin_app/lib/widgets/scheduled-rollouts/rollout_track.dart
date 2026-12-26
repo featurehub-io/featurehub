@@ -75,6 +75,7 @@ class RolloutTrack extends StatelessWidget {
 
   /// half of the handle's overlay, which a slider keeps clear at each end
   static const _overlay = 24.0;
+  static const _height = 112.0;
 
   final String testId;
   final List<RolloutStop> stops;
@@ -85,6 +86,9 @@ class RolloutTrack extends StatelessWidget {
   /// Where the scheduled rollout is, counted in stops. It can be part of the way to the next.
   final double now;
   final String nowLabel;
+
+  /// Whether now moves between the stops. It is then a mark on the line with a label of its own, under theirs.
+  final bool nowMoves;
 
   /// whether to mark what is between the handle and now as going to be undone
   final bool undoes;
@@ -101,6 +105,7 @@ class RolloutTrack extends StatelessWidget {
     required this.says,
     required this.onChanged,
     this.undoes = false,
+    this.nowMoves = false,
   });
 
   /// The nearest stop to [to] that the handle can be put at: on past it the way it was going, or else back towards
@@ -159,7 +164,7 @@ class RolloutTrack extends StatelessWidget {
                 : colours.onSurfaceVariant,
             fontWeight: i == index ? FontWeight.bold : null,
           );
-          final here = i == nowStop && now == nowStop;
+          final here = !nowMoves && i == nowStop;
           Text line(String s, TextStyle style) => Text(
             s,
             maxLines: 1,
@@ -171,7 +176,7 @@ class RolloutTrack extends StatelessWidget {
             left: x(i) - _labelWidth / 2,
             width: _labelWidth,
             top: 0,
-            bottom: 0,
+            height: _height,
             // the handle says all of it
             child: ExcludeSemantics(
               child: Column(
@@ -199,10 +204,25 @@ class RolloutTrack extends StatelessWidget {
         }
 
         return SizedBox(
-          height: 112.0,
+          height: nowMoves ? _height + 20.0 : _height,
           child: Stack(
             children: [
               for (final i in labelled) label(i),
+              if (nowMoves)
+                Positioned(
+                  left: x(now) - _labelWidth / 2,
+                  width: _labelWidth,
+                  top: _height,
+                  child: Text(
+                    nowLabel,
+                    maxLines: 1,
+                    textAlign: TextAlign.center,
+                    style: small.copyWith(
+                      color: amber,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
               Positioned.fill(
                 child: CustomPaint(
                   painter: _TrackPainter(
@@ -210,6 +230,7 @@ class RolloutTrack extends StatelessWidget {
                     enabled: [for (final s in stops) s.enabled],
                     nowX: x(now),
                     handleX: x(index),
+                    nowMoves: nowMoves,
                     undoes: undoes && index < now,
                     done: colours.primary,
                     toCome: colours.outline,
@@ -261,6 +282,7 @@ class _TrackPainter extends CustomPainter {
   final List<bool> enabled;
   final double nowX;
   final double handleX;
+  final bool nowMoves;
   final bool undoes;
   final Color done;
   final Color toCome;
@@ -272,6 +294,7 @@ class _TrackPainter extends CustomPainter {
     required this.enabled,
     required this.nowX,
     required this.handleX,
+    required this.nowMoves,
     required this.undoes,
     required this.done,
     required this.toCome,
@@ -327,10 +350,20 @@ class _TrackPainter extends CustomPainter {
         at,
         6.0,
         Paint()
-          ..color = enabled[i] ? done : toCome
+          ..color = enabled[i] && x <= nowX ? done : toCome
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.0,
       );
+    }
+    if (nowMoves) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(nowX, y), width: 4.0, height: 36.0),
+          const Radius.circular(2.0),
+        ),
+        Paint()..color = amber,
+      );
+      return;
     }
     canvas.drawCircle(Offset(nowX, y), 10.0, Paint()..color = surface);
     canvas.drawCircle(Offset(nowX, y), 8.0, Paint()..color = amber);

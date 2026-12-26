@@ -20,14 +20,23 @@ class RolloutStepBack extends RolloutOpen {
   final List<ScheduledRolloutPosition> positions;
   final String environment;
 
-  RolloutStepBack(this.rollout, this.positions, this.environment);
+  /// where to put the handle, if not at now
+  final StepBackTo? to;
+
+  RolloutStepBack(this.rollout, this.positions, this.environment, {this.to});
 }
+
+/// A point to step back to. Null is before it started.
+typedef StepBackTo = ({DateTime? at});
 
 /// One being edited, or only looked at, and what the environment has that it could change.
 class RolloutEdit extends RolloutOpen {
   final RolloutDraft draft;
   final EnvironmentFeaturesResult environment;
   final bool viewing;
+
+  /// what the environment is called
+  final String environmentName;
 
   /// what is in its feature groups, when that had to be asked for
   final GroupMembers groups;
@@ -42,6 +51,7 @@ class RolloutEdit extends RolloutOpen {
     this.draft,
     this.environment, {
     this.viewing = false,
+    this.environmentName = '',
     this.groups = const {},
     this.leftOut,
     this.notEnabled,
@@ -422,6 +432,7 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
       RolloutDraft.edit(rollout, environment, groups: groups),
       environment,
       viewing: true,
+      environmentName: _names[rollout.environmentId] ?? '',
       groups: groups,
     );
   }
@@ -535,17 +546,28 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
     return edit is RolloutEdit && identical(edit.draft, draft) ? edit : null;
   }
 
-  Future<void> stepBack(ScheduledRollout rollout) =>
-      _open((_) => stepBackOf(rollout.id));
+  Future<void> stepBack(ScheduledRollout rollout, {StepBackTo? to}) =>
+      _open((_) => stepBackOf(rollout.id, to: to));
+
+  /// Goes back to only looking at [rollout], or to the list if it can't be read.
+  Future<void> stopSteppingBack(ScheduledRollout rollout) async {
+    try {
+      await view(rollout);
+    } catch (e, s) {
+      close();
+      mrClient.dialogError(e, s);
+    }
+  }
 
   /// A scheduled rollout to step back, and where to, as they are now.
-  Future<RolloutStepBack> stepBackOf(String id) async {
+  Future<RolloutStepBack> stepBackOf(String id, {StepBackTo? to}) async {
     final rollout = await _api.getScheduledRollout(id);
     final found = await _api.getScheduledRolloutPositions(id);
     return RolloutStepBack(
       rollout,
       found.positions,
       _names[rollout.environmentId] ?? '',
+      to: to,
     );
   }
 
@@ -590,7 +612,7 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
       );
     }
     if (_editing.isClosed) return;
-    isOpen() ? close() : load();
+    isOpen() ? await stopSteppingBack(open.rollout) : load();
   }
 
   Future<void> run(

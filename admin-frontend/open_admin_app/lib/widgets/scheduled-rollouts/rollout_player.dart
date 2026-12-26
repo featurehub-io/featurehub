@@ -21,15 +21,10 @@ class RolloutPlayer extends StatefulWidget {
   /// what to call each feature, by feature value id, in the order to show them
   final Map<String, String> features;
 
-  /// The one to start at, for a scheduled rollout that has started. When it moves on, so does the slider, unless the
-  /// person has put it somewhere else.
-  final int current;
-
   const RolloutPlayer({
     super.key,
     required this.frames,
     required this.features,
-    this.current = 0,
   });
 
   @override
@@ -37,7 +32,7 @@ class RolloutPlayer extends StatefulWidget {
 }
 
 class _RolloutPlayerState extends State<RolloutPlayer> {
-  late int _index = widget.current;
+  int _index = 0;
   Timer? _playing;
 
   int get _last => widget.frames.length - 1;
@@ -46,15 +41,9 @@ class _RolloutPlayerState extends State<RolloutPlayer> {
   void didUpdateWidget(RolloutPlayer old) {
     super.didUpdateWidget(old);
     final at = old.frames[_index].at;
-    if (_index == old.current && _playing == null) {
-      _index = widget.current;
-    } else {
-      // an edit can take away the point being looked at
-      final same = at == null
-          ? -1
-          : widget.frames.indexWhere((f) => f.at == at);
-      _index = same < 0 ? min(_index, _last) : same;
-    }
+    // an edit can take away the point being looked at
+    final same = widget.frames.indexWhere((f) => f.at == at);
+    _index = same < 0 ? min(_index, _last) : same;
     if (_index == _last) _stop();
   }
 
@@ -92,15 +81,10 @@ class _RolloutPlayerState extends State<RolloutPlayer> {
     final frame = widget.frames[_index];
     // the slider can ask about these once there are others
     final frames = widget.frames;
-    final points = frames.where((f) => f.at != null).length;
-    String title(int i) {
-      final f = frames[i];
-      if (f.at == null) return l10n.rolloutNow;
-      // how things are now isn't at a point until one has been applied, and then it is first
-      final number = i + 1 - (frames.length - points);
-      final point = l10n.rolloutPointOf(number, points, pointText(f.at!));
-      return f.isNow ? l10n.rolloutPointIsNow(point) : point;
-    }
+    String title(int i) => switch (frames[i].at) {
+      null => l10n.rolloutNow,
+      final at => l10n.rolloutPointOf(i, frames.length - 1, pointText(at)),
+    };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -139,23 +123,7 @@ class _RolloutPlayerState extends State<RolloutPlayer> {
             ),
           ],
         ),
-        Wrap(
-          spacing: 16.0,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(title(_index), style: theme.textTheme.titleMedium),
-            if (widget.current > 0 && _index != widget.current)
-              FHTestId(
-                'rollout-go-to-now',
-                child: TextButton(
-                  onPressed: () => _show(widget.current),
-                  child: Text(l10n.rolloutGoToNow),
-                ),
-              ),
-          ],
-        ),
-        if (_index < widget.current)
-          Text(l10n.rolloutPastHelp, style: theme.textTheme.bodySmall),
+        Text(title(_index), style: theme.textTheme.titleMedium),
         for (final problem in frame.problems)
           Padding(
             padding: const EdgeInsets.only(top: 4.0),
@@ -226,7 +194,6 @@ class _FeatureCard extends StatelessWidget {
               name: s.name ?? '',
               value: s.value,
               percentage: s.percentage,
-              percentageKnown: s.percentageKnown,
               ownPercentage:
                   s.percentage == null &&
                   (s.type == ScheduledRolloutTargetType.FV_APP_LINK ||
@@ -249,7 +216,6 @@ class _Served extends StatelessWidget {
   final Object? value;
   final int? percentage;
   final bool ownPercentage;
-  final bool percentageKnown;
   final bool changed;
 
   const _Served({
@@ -257,7 +223,6 @@ class _Served extends StatelessWidget {
     required this.value,
     this.percentage,
     this.ownPercentage = false,
-    this.percentageKnown = true,
     required this.changed,
   });
 
@@ -315,12 +280,7 @@ class _Served extends StatelessWidget {
                 ],
               ],
             ),
-            if (!percentageKnown)
-              Text(
-                l10n.rolloutPercentageNotYet,
-                style: theme.textTheme.bodySmall,
-              )
-            else if (percent != null) ...[
+            if (percent != null) ...[
               const SizedBox(height: 4.0),
               Row(
                 children: [
