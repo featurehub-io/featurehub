@@ -331,7 +331,7 @@ void main() {
       expect(
           find.descendant(
               of: find.ancestor(of: find.text('the-$env'), matching: find.byType(InkWell)),
-              matching: find.byType(DefaultValueBadge)),
+              matching: find.byType(DefaultValueLabel)),
           marked ? findsOneWidget : findsNothing,
           reason: env);
     }

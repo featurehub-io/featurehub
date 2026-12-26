@@ -629,17 +629,17 @@ void main() {
       };
     }
 
-    /// that prod's value and its strategies are in the order they are checked, each beside what it serves
+    /// that prod's value and its strategies are in the order they are checked, each with its kind and beside what it serves
     void expectStrategies(WidgetTester tester) {
       var above = tester
           .getCenter(_inCell('busy', 'prod', find.text('default-value')))
           .dy;
-      for (final (name, value) in [
-        ('custom-1', 'v-custom-1'),
-        ('custom-2', 'v-custom-2'),
-        ('app-1', 'v-app'),
-        ('portfolio-1', 'v-portfolio'),
-        ('group-1', 'v-group'),
+      for (final (name, kind, value) in [
+        ('custom-1', l10n.tooltipFeatureStrategy, 'v-custom-1'),
+        ('custom-2', l10n.tooltipFeatureStrategy, 'v-custom-2'),
+        ('app-1', l10n.applicationStrategyTooltip, 'v-app'),
+        ('portfolio-1', l10n.portfolioStrategyTooltip, 'v-portfolio'),
+        ('group-1', l10n.groupStrategyTooltip, 'v-group'),
       ]) {
         final label = tester.getCenter(
           _inCell('busy', 'prod', find.text(name)),
@@ -647,7 +647,19 @@ void main() {
         final shown = tester.getCenter(
           _inCell('busy', 'prod', find.text(value)),
         );
-        expect(shown.dy, moreOrLessEquals(label.dy, epsilon: 4), reason: name);
+        final row = find
+            .ancestor(of: find.text(name), matching: find.byType(StrategyTooltip))
+            .first;
+        expect(
+          find.descendant(of: row, matching: find.text(kind)),
+          findsOneWidget,
+          reason: name,
+        );
+        expect(
+          shown.dy,
+          moreOrLessEquals(tester.getCenter(row).dy, epsilon: 2),
+          reason: name,
+        );
         expect(label.dy, greaterThan(above), reason: name);
         above = label.dy;
       }
@@ -687,9 +699,21 @@ void main() {
       expect(summary, findsOneWidget);
       expect(find.byType(StrategySummary), findsOneWidget);
       expect(find.text('custom-1'), findsNothing);
-      for (final letter in ['D', 'F', 'G', 'A', 'P']) {
-        expect(_inCell('busy', 'prod', find.text(letter)), findsOneWidget);
-      }
+      // one bar for each kind, though two are the feature's own, and a tooltip that names them
+      expect(
+        tester
+            .widgetList<StrategyKindBar>(
+              _inCell('busy', 'prod', find.byType(StrategyKindBar)),
+            )
+            .map((bar) => bar.kind),
+        StrategyTooltipKind.values,
+      );
+      expect(
+        find.byTooltip(
+          'Feature Strategy, Application Strategy, Portfolio Strategy, Group Strategy',
+        ),
+        findsOneWidget,
+      );
 
       await tester.tap(summary);
       await tester.pumpAndSettle();
@@ -1396,13 +1420,13 @@ void main() {
     expect(down().offset, 0);
   });
 
-  testWidgets('says which value is the default, and explains the letters', (
+  testWidgets('says which value is the default, and explains the colours', (
     tester,
   ) async {
     manyFeatures(2);
     await open(tester);
-    expect(_inCell('flag-0', 'prod', find.byType(DefaultValueBadge)), findsOneWidget);
-    for (final text in ['Default value', 'Feature Strategy', 'Application', 'Portfolio', 'Feature group']) {
+    expect(_inCell('flag-0', 'prod', find.byType(DefaultValueLabel)), findsOneWidget);
+    for (final text in ['Feature Strategy', 'Application', 'Portfolio', 'Feature group']) {
       expect(find.text(text), findsOneWidget);
     }
     expect(find.text(l10n.featureLocked), findsNothing);

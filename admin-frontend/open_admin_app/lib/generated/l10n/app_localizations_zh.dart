@@ -3061,21 +3061,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get featureValueNotSet => '该特性在此环境中没有值。';
 
   @override
-  String get strategyLetterCustom => '功';
-
-  @override
-  String get strategyLetterApplication => '应';
-
-  @override
-  String get strategyLetterPortfolio => '产';
-
-  @override
-  String get strategyLetterGroup => '组';
-
-  @override
-  String get defaultValueLetter => '默';
-
-  @override
   String get defaultValuePerEnvironment => '各环境中的默认值';
 
   @override

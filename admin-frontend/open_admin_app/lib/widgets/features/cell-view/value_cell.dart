@@ -210,23 +210,26 @@ class _DefaultValue extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
           child: Row(
             children: [
-              const DefaultValueBadge(),
-              const SizedBox(width: 6),
               Expanded(
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Tooltip(
-                    message: feature.valueType == FeatureValueType.BOOLEAN
-                        ? ''
-                        : text.length > 400
-                        ? '${text.characters.take(400)}…'
-                        : text,
-                    waitDuration: const Duration(milliseconds: 500),
-                    child: FeatureValuePill(
-                      type: feature.valueType,
-                      value: value,
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Tooltip(
+                        message: feature.valueType == FeatureValueType.BOOLEAN
+                            ? ''
+                            : text.length > 400
+                            ? '${text.characters.take(400)}…'
+                            : text,
+                        waitDuration: const Duration(milliseconds: 500),
+                        child: FeatureValuePill(
+                          type: feature.valueType,
+                          value: value,
+                        ),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 8),
+                    const DefaultValueLabel(),
+                  ],
                 ),
               ),
               if (fv.retired) ...[

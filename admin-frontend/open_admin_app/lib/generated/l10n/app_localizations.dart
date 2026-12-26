@@ -5583,36 +5583,6 @@ abstract class AppLocalizations {
   /// **'This feature has no value in this environment.'**
   String get featureValueNotSet;
 
-  /// The letter that marks this kind of strategy in the features table: one character
-  ///
-  /// In en, this message translates to:
-  /// **'F'**
-  String get strategyLetterCustom;
-
-  /// The letter that marks this kind of strategy in the features table: one character
-  ///
-  /// In en, this message translates to:
-  /// **'A'**
-  String get strategyLetterApplication;
-
-  /// The letter that marks this kind of strategy in the features table: one character
-  ///
-  /// In en, this message translates to:
-  /// **'P'**
-  String get strategyLetterPortfolio;
-
-  /// The letter that marks this kind of strategy in the features table: one character
-  ///
-  /// In en, this message translates to:
-  /// **'G'**
-  String get strategyLetterGroup;
-
-  /// The letter that marks the default value in the features table: one character
-  ///
-  /// In en, this message translates to:
-  /// **'D'**
-  String get defaultValueLetter;
-
   /// Above the environments of a feature value, each of which shows its default value
   ///
   /// In en, this message translates to:

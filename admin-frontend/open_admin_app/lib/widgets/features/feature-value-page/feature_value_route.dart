@@ -344,12 +344,12 @@ class _EnvironmentTab extends StatelessWidget {
                   ],
                   const SizedBox(width: 8),
                   if (value == null && page.hasAccess(environment)) ...[
-                    const DefaultValueBadge(),
-                    const SizedBox(width: 4),
                     Flexible(
                         // not by its type, as a flag would show as off
                         child: FeatureValuePill(
                             type: FeatureValueType.STRING, value: null)),
+                    const SizedBox(width: 6),
+                    const DefaultValueLabel(),
                   ] else if (value == null)
                     Icon(Icons.visibility_off_outlined,
                         size: 16, color: palette.muted)
@@ -361,12 +361,12 @@ class _EnvironmentTab extends StatelessWidget {
                           semanticLabel: l10n.historyColumnLocked),
                       const SizedBox(width: 6),
                     ],
-                    const DefaultValueBadge(),
-                    const SizedBox(width: 4),
                     Flexible(
                         child: FeatureValuePill(
                             type: page.feature.valueType,
                             value: defaultValueOf(page.feature, value))),
+                    const SizedBox(width: 6),
+                    const DefaultValueLabel(),
                   ],
                 ]),
               ),

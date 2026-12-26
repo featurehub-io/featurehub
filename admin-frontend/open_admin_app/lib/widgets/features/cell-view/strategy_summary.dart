@@ -5,76 +5,49 @@ import 'package:open_admin_app/widgets/features/cell-view/strategy_tooltip.dart'
 import 'package:open_admin_app/widgets/features/feature_value_pill.dart';
 import 'package:open_admin_app/widgets/features/features_palette.dart';
 
-/// The letter and colour each kind of strategy has in the features table. White on them has a contrast over 4.5:1.
-extension StrategyKindBadge on StrategyTooltipKind {
-  String letter(AppLocalizations l10n) => switch (this) {
-    StrategyTooltipKind.custom => l10n.strategyLetterCustom,
-    StrategyTooltipKind.group => l10n.strategyLetterGroup,
-    StrategyTooltipKind.application => l10n.strategyLetterApplication,
-    StrategyTooltipKind.portfolio => l10n.strategyLetterPortfolio,
-  };
-
-  Color get colour => switch (this) {
-    StrategyTooltipKind.custom => const Color(0xff1e7f4f),
-    StrategyTooltipKind.group => const Color(0xff8a5600),
-    StrategyTooltipKind.application => const Color(0xff6b3fc0),
-    StrategyTooltipKind.portfolio => const Color(0xffb2441d),
-  };
-}
-
-class StrategyBadge extends StatelessWidget {
-  final StrategyTooltipKind kind;
-
-  const StrategyBadge(this.kind, {super.key});
-
-  @override
-  Widget build(BuildContext context) => _LetterBadge(
-    kind.letter(AppLocalizations.of(context)!),
-    colour: kind.colour,
-  );
-}
-
-/// Marks the value served when no strategy matches, in the same way as each strategy's kind.
-class DefaultValueBadge extends StatelessWidget {
-  const DefaultValueBadge({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return Tooltip(
-      message: l10n.defaultValue,
-      excludeFromSemantics: true,
-      child: _LetterBadge(
-        l10n.defaultValueLetter,
-        colour: const Color(0xff56606e),
-      ),
-    );
+/// The colour each kind of strategy has in the features table. All have a contrast over 3:1 with what they are on.
+extension StrategyKindColour on StrategyTooltipKind {
+  Color colour(BuildContext context) {
+    final light = Theme.of(context).brightness == Brightness.light;
+    return switch (this) {
+      StrategyTooltipKind.custom =>
+        light ? const Color(0xff1e7f4f) : const Color(0xff5cc491),
+      StrategyTooltipKind.application =>
+        light ? const Color(0xff6b3fc0) : const Color(0xffb095f0),
+      StrategyTooltipKind.portfolio =>
+        light ? const Color(0xffb2441d) : const Color(0xfff0906a),
+      StrategyTooltipKind.group =>
+        light ? const Color(0xff8a5600) : const Color(0xffdda94a),
+    };
   }
 }
 
-class _LetterBadge extends StatelessWidget {
-  final String letter;
-  final Color colour;
+/// A short bar in the colour of a kind of strategy, always beside words that say what it is or in a tooltip.
+class StrategyKindBar extends StatelessWidget {
+  final StrategyTooltipKind kind;
 
-  const _LetterBadge(this.letter, {required this.colour});
+  const StrategyKindBar(this.kind, {super.key});
 
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: Container(
-      width: 18,
-      height: 18,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(color: colour, shape: BoxShape.circle),
-      child: Text(
-        letter,
-        style: const TextStyle(
-          fontSize: 10,
-          height: 1,
-          fontWeight: FontWeight.w700,
-          color: Colors.white,
-        ),
-      ),
+  Widget build(BuildContext context) => Container(
+    width: 4,
+    height: 13,
+    decoration: BoxDecoration(
+      color: kind.colour(context),
+      borderRadius: BorderRadius.circular(2),
     ),
+  );
+}
+
+/// Marks the value served when no strategy matches.
+class DefaultValueLabel extends StatelessWidget {
+  const DefaultValueLabel({super.key});
+
+  @override
+  Widget build(BuildContext context) => Text(
+    AppLocalizations.of(context)!.strategyDefault,
+    maxLines: 1,
+    style: TextStyle(fontSize: 12, color: FeaturesPalette.of(context).muted),
   );
 }
 
@@ -106,55 +79,78 @@ class StrategyList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 4,
+      children: [
+        for (final strategy in strategies)
+          StrategyTooltip(
+            name: strategy.name,
+            kind: strategy.kind,
+            accent: strategy.kind.colour(context),
+            details: strategy.details,
+            loading: strategy.loading,
+            type: type,
+            value: strategy.value,
+            child: _StrategyRow(type: type, strategy: strategy),
+          ),
+      ],
+    );
+  }
+}
+
+class _StrategyRow extends StatelessWidget {
+  final FeatureValueType type;
+  final StrategyShown strategy;
+
+  const _StrategyRow({required this.type, required this.strategy});
+
+  @override
+  Widget build(BuildContext context) {
     final palette = FeaturesPalette.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-      decoration: BoxDecoration(
-        color: palette.header,
-        border: Border.all(color: palette.border),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final strategy in strategies)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: StrategyTooltip(
-                name: strategy.name,
-                kind: strategy.kind,
-                accent: strategy.kind.colour,
-                details: strategy.details,
-                loading: strategy.loading,
-                type: type,
-                value: strategy.value,
-                child: Row(
-                  children: [
-                    StrategyBadge(strategy.kind),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        strategy.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12.5),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    // as wide as it needs to be, up to about half
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 90),
-                      child: FeatureValuePill(
-                        type: type,
-                        value: strategy.value,
-                        small: true,
-                      ),
-                    ),
-                  ],
-                ),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+        decoration: BoxDecoration(
+          color: palette.header,
+          border: Border(
+            left: BorderSide(color: strategy.kind.colour(context), width: 4),
+          ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    strategy.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12.5),
+                  ),
+                  Text(
+                    strategy.kind.label(AppLocalizations.of(context)!),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, color: palette.muted),
+                  ),
+                ],
               ),
             ),
-        ],
+            const SizedBox(width: 6),
+            // as wide as it needs to be, up to about half
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 90),
+              child: FeatureValuePill(
+                type: type,
+                value: strategy.value,
+                small: true,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -176,10 +172,11 @@ class StrategySummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = FeaturesPalette.of(context);
+    final l10n = AppLocalizations.of(context)!;
     final kinds = StrategyTooltipKind.values.where(
       (k) => strategies.any((s) => s.kind == k),
     );
-    return Semantics(
+    final button = Semantics(
       button: true,
       expanded: expanded,
       child: Material(
@@ -189,20 +186,19 @@ class StrategySummary extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(4, 3, 6, 3),
+            padding: const EdgeInsets.fromLTRB(10, 4, 6, 4),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 for (final kind in kinds)
                   Padding(
-                    padding: const EdgeInsets.only(right: 2),
-                    child: StrategyBadge(kind),
+                    padding: const EdgeInsets.only(right: 3),
+                    child: StrategyKindBar(kind),
                   ),
                 const SizedBox(width: 4),
                 Flexible(
                   child: Text(
-                    AppLocalizations.of(context)!
-                        .strategyCount(strategies.length),
+                    l10n.strategyCount(strategies.length),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -222,6 +218,11 @@ class StrategySummary extends StatelessWidget {
           ),
         ),
       ),
+    );
+    // the colours alone don't say which kinds they are
+    return Tooltip(
+      message: kinds.map((k) => k.label(l10n)).join(', '),
+      child: button,
     );
   }
 }

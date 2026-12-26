@@ -15,7 +15,19 @@ const _cardWidth = 340.0;
 const _maxValueLines = 15;
 
 /// in the order they are checked
-enum StrategyTooltipKind { custom, application, portfolio, group }
+enum StrategyTooltipKind {
+  custom,
+  application,
+  portfolio,
+  group;
+
+  String label(AppLocalizations l10n) => switch (this) {
+        custom => l10n.tooltipFeatureStrategy,
+        application => l10n.applicationStrategyTooltip,
+        portfolio => l10n.portfolioStrategyTooltip,
+        group => l10n.groupStrategyTooltip,
+      };
+}
 
 /// The rollout details of a strategy as shown in the dashboard hover card.
 class StrategyTooltipDetails {
@@ -100,19 +112,6 @@ class StrategyTooltipCard extends StatelessWidget {
       required this.type,
       required this.value});
 
-  String _kindLabel(AppLocalizations l10n) {
-    switch (kind) {
-      case StrategyTooltipKind.custom:
-        return l10n.tooltipFeatureStrategy;
-      case StrategyTooltipKind.group:
-        return l10n.groupStrategyTooltip;
-      case StrategyTooltipKind.application:
-        return l10n.applicationStrategyTooltip;
-      case StrategyTooltipKind.portfolio:
-        return l10n.portfolioStrategyTooltip;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -163,7 +162,7 @@ class StrategyTooltipCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _Header(name: name, kindLabel: _kindLabel(l10n), accent: accent),
+            _Header(name: name, kindLabel: kind.label(l10n), accent: accent),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
               child: Column(

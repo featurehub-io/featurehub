@@ -3211,21 +3211,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'This feature has no value in this environment.';
 
   @override
-  String get strategyLetterCustom => 'F';
-
-  @override
-  String get strategyLetterApplication => 'A';
-
-  @override
-  String get strategyLetterPortfolio => 'P';
-
-  @override
-  String get strategyLetterGroup => 'G';
-
-  @override
-  String get defaultValueLetter => 'D';
-
-  @override
   String get defaultValuePerEnvironment => 'Default value in each environment';
 
   @override

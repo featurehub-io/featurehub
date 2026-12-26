@@ -665,7 +665,6 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              legend(const DefaultValueBadge(), l10n.defaultValue),
               Text(
                 l10n.strategiesLegend,
                 style: style.copyWith(fontWeight: FontWeight.w600),
@@ -676,7 +675,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
                 (StrategyTooltipKind.portfolio, l10n.strategyKindPortfolio),
                 (StrategyTooltipKind.group, l10n.strategyKindGroup),
               ])
-                legend(StrategyBadge(kind), name),
+                legend(StrategyKindBar(kind), name),
             ],
           ),
           FeaturesTablePager(
