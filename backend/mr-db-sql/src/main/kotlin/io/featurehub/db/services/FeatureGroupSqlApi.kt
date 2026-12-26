@@ -1,5 +1,6 @@
 package io.featurehub.db.services
 
+import io.ebean.PersistenceContextScope
 import io.ebean.annotation.Transactional
 import io.ebean.annotation.TxType
 import io.featurehub.db.api.FeatureGroupApi
@@ -639,7 +640,8 @@ class FeatureGroupSqlApi @Inject constructor(
   @Transactional
   private fun updateGroup(group: DbFeatureGroup, features: FeatureUpdates, person: DbPerson) {
     // someone else may have changed it, or a feature's value in it, since its version was checked
-    val current = QDbFeatureGroup().select(QDbFeatureGroup.Alias.version).id.eq(group.id).forUpdate().findOne()
+    val current = QDbFeatureGroup().select(QDbFeatureGroup.Alias.version).id.eq(group.id)
+      .setPersistenceContextScope(PersistenceContextScope.QUERY).forUpdate().findOne()
     if (current?.version != group.version) {
       log.debug("Group {} was changed by someone else before it was saved", group.id)
       throw FeatureGroupApi.OptimisticLockingException()
