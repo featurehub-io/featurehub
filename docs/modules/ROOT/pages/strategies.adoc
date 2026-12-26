@@ -425,10 +425,12 @@ doesn't match.
 When FeatureHub is upgraded to a version with this check, it turns off (disables) every strategy with a rule whose
 pattern it would now refuse as too slow: a feature value's own strategies, feature group strategies, and application
 and portfolio strategies. A pattern refused only because it isn't a JavaScript regular expression is left as it is: it
-never matches, so the strategy stays on, and it can still be updated until that pattern is changed. A
+never matches, so the strategy stays on, and it can still be updated until that pattern is changed. So is one refused
+for another reason that isn't slow: a look-behind only JavaScript can run, or a back reference to a group that isn't there. A
 disabled strategy is no longer sent to the SDKs or used by Edge, so the feature is served as if the strategy weren't
-there, and the feature's webhooks are told it changed. Each one disabled is shown in the notifications (the bell in
-the Admin UI) of:
+there, and the feature's webhooks are told it changed. Each one disabled, except a feature group's second or
+later strategy (which was never served, as a group only uses its first), is shown in the notifications (the bell in the
+Admin UI) of:
 
 - the person who last changed it (for a feature value's strategy, whoever last updated the value; for an application
   or portfolio strategy, whoever last changed it), if they are still in one of its portfolio's groups. A feature group doesn't record who made it, so nobody is named for
