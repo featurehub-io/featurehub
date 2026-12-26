@@ -82,8 +82,10 @@ class DbArchiveStrategy @Inject constructor(private val cacheSource: CacheSource
 
   @Transactional
   override fun archiveOrganization(organization: DbOrganization) {
-    organization.whenArchived = LocalDateTime.now()
-    organization.save()
+    if (organization.whenArchived == null) {
+      organization.whenArchived = LocalDateTime.now()
+      organization.save()
+    }
     organization.portfolios.forEach { portfolio: DbPortfolio -> archivePortfolio(portfolio) }
   }
 
