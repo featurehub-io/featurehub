@@ -22,7 +22,7 @@ extension StrategyKindColour on StrategyTooltipKind {
   }
 }
 
-/// A short bar in the colour of a kind of strategy, always beside words that say what it is or in a tooltip.
+/// A short bar in the colour of a kind of strategy, for the key under the table.
 class StrategyKindBar extends StatelessWidget {
   final StrategyTooltipKind kind;
 
@@ -148,7 +148,7 @@ class _StrategyRow extends StatelessWidget {
   }
 }
 
-/// How many strategies a value has and of which kinds; shows or hides the list of them.
+/// How many strategies a value has, with a tooltip that names their kinds; shows or hides the list of them.
 class StrategySummary extends StatelessWidget {
   final List<StrategyShown> strategies;
   final bool expanded;
@@ -182,12 +182,6 @@ class StrategySummary extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                for (final kind in kinds)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 3),
-                    child: StrategyKindBar(kind),
-                  ),
-                const SizedBox(width: 4),
                 Flexible(
                   child: Text(
                     l10n.strategyCount(strategies.length),
@@ -211,7 +205,6 @@ class StrategySummary extends StatelessWidget {
         ),
       ),
     );
-    // the colours alone don't say which kinds they are
     return Tooltip(
       message: kinds.map((k) => k.label(l10n)).join(', '),
       child: button,

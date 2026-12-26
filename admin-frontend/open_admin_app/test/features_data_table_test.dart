@@ -704,15 +704,8 @@ void main() {
       expect(summary, findsOneWidget);
       expect(find.byType(StrategySummary), findsOneWidget);
       expect(find.text('custom-1'), findsNothing);
-      // one bar for each kind, though two are the feature's own, and a tooltip that names them
-      expect(
-        tester
-            .widgetList<StrategyKindBar>(
-              _inCell('busy', 'prod', find.byType(StrategyKindBar)),
-            )
-            .map((bar) => bar.kind),
-        StrategyTooltipKind.values,
-      );
+      // its colours are only in the list, and a tooltip names the kinds
+      expect(_inCell('busy', 'prod', find.byType(StrategyKindBar)), findsNothing);
       expect(
         find.byTooltip(
           'Feature Strategy, Application Strategy, Portfolio Strategy, Group Strategy',

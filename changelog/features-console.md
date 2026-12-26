@@ -6,7 +6,7 @@ Features page: a feature's value is now edited on a page of its own instead of a
 The features table has been redesigned:
 
 * production environments are marked, and the features and the environments' names stay in view however far you scroll
-* a value's strategies are counted, with a coloured bar for each kind, and listed when you click the count; **Comfortable** rows always list them, and pointing at one shows its kind and the value it serves, up to 15 lines of it
+* a value's strategies are counted, and listed when you click the count, each with an edge in the colour of its kind; **Comfortable** rows always list them, and pointing at one shows its kind and the value it serves, up to 15 lines of it
 * the default value is marked with the word "default", there and on the page of a value
 * feature types, feature filters and **Show archived** are together in one **Filters** menu, which says how many are on. A long list of feature filters can be searched, there is a link to manage them, and the menu says so when there are none yet
 * a separate **Environments** menu chooses which environments are shown, says how many are, and can show them all again
