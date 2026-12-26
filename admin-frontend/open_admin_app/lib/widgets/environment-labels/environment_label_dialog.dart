@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
@@ -112,7 +113,8 @@ class _EnvironmentLabelDialogState extends State<EnvironmentLabelDialog> {
       final saved = widget.label == null
           ? await widget.bloc.create(changes)
           : await widget.bloc.update(widget.label!, changes);
-      mrClient.removeOverlay();
+      // only this editor: it may have been closed, and another opened, while it saved
+      if (mounted) mrClient.removeOverlay();
       mrClient.addSnackbar(
         Text(widget.label == null ? l10n.envLabelCreated(saved.name) : l10n.envLabelUpdated(saved.name)),
       );
@@ -120,7 +122,16 @@ class _EnvironmentLabelDialogState extends State<EnvironmentLabelDialog> {
       if (e is ApiException && e.code == 409) {
         // the name is taken, or someone else changed the label: show it as it now is
         await widget.bloc.refresh();
-        mrClient.customError(messageTitle: l10n.envLabelConflict(changes.name));
+        final label = widget.label;
+        final now = label == null ? null : widget.bloc.labels?.firstWhereOrNull((l) => l.id == label.id);
+        if (label != null && now?.version != label.version) {
+          // someone else changed (or removed) it: saving again from here would be refused again, so it is opened again
+          // from what they saved
+          if (mounted) mrClient.removeOverlay();
+          mrClient.customError(messageTitle: l10n.envLabelChangedElsewhere(label.name));
+        } else {
+          mrClient.customError(messageTitle: l10n.envLabelConflict(changes.name));
+        }
       } else {
         await mrClient.dialogError(e, s);
       }

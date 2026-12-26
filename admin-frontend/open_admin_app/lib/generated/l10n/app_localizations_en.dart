@@ -3260,4 +3260,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get envLabelsPickerIsProduction => 'A production environment.';
+
+  @override
+  String get envLabelsLoadFailed =>
+      'The portfolio\'s environment labels couldn\'t be read.';
+
+  @override
+  String envLabelChangedElsewhere(String name) {
+    return 'Environment label \'$name\' was not saved: someone else changed it meanwhile. Open it again to see their changes and make yours.';
+  }
 }

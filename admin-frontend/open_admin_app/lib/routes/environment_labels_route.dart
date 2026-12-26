@@ -68,6 +68,22 @@ class _EnvironmentLabelsRouteState extends State<EnvironmentLabelsRoute> {
           child: StreamBuilder<List<EnvironmentLabel>?>(
             stream: bloc.labelsStream,
             builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 16.0,
+                    children: [
+                      Text(l10n.envLabelsLoadFailed),
+                      FHTestId(
+                        'environment-labels-retry',
+                        child: TextButton(onPressed: () => bloc.refresh(), child: Text(l10n.retry)),
+                      ),
+                    ],
+                  ),
+                );
+              }
               if (!snapshot.hasData) {
                 return const Center(child: CircularProgressIndicator());
               }
@@ -193,21 +209,20 @@ class _EnvironmentLabelsRouteState extends State<EnvironmentLabelsRoute> {
         bloc: bloc.mrClient,
         thing: l10n.envLabelThing(label.name),
         content: count == 0 ? null : l10n.envLabelDeleteContent(count),
+        // true closes this dialog, if it is still open, whether or not the label was deleted: the error is shown on its own
         deleteSelected: () async {
           try {
             await bloc.delete(label);
             bloc.mrClient.addSnackbar(Text(l10n.envLabelDeleted(label.name)));
-            return true;
           } catch (e, s) {
-            bloc.mrClient.removeOverlay();
             if (e is ApiException && e.code == 409) {
               await bloc.refresh();
               bloc.mrClient.customError(messageTitle: l10n.envLabelConflict(label.name));
             } else {
               await bloc.mrClient.dialogError(e, s);
             }
-            return false;
           }
+          return true;
         },
       ),
     );

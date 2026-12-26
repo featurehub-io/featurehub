@@ -6,10 +6,20 @@ import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 /// unlocked, retired beats not retired). When none says, a flag (boolean) starts locked, anything else unlocked, and
 /// nothing starts retired.
 
-/// Whether [environment] is a production one: one of its labels is shown as production. The environment's deprecated
-/// `production` field is never used.
+/// Whether [environment] is a production one: one of its labels is shown as production, or an older server marked it as
+/// one during an upgrade and it hasn't been given the portfolio's production label yet. Its deprecated `production` field
+/// then says so, and the server keeps that field in step with its labels otherwise.
 bool isProductionEnvironment(Environment environment) =>
-    environment.labels?.any((label) => label.shownAsProduction) ?? false;
+    (environment.labels?.any((label) => label.shownAsProduction) ?? false) ||
+    // deprecated, but it alone says so until the environment has the production label
+    // ignore: deprecated_member_use
+    environment.production == true;
+
+/// Whether [environment] is a production one only because an older server marked it as one: none of its labels is shown
+/// as production yet.
+bool isProductionWithoutLabel(Environment environment) =>
+    // ignore: deprecated_member_use
+    environment.production == true && !(environment.labels?.any((label) => label.shownAsProduction) ?? false);
 
 /// true if any of [settings] says true, false if they all say false, null if none says.
 bool? _stricter(Iterable<bool?> settings) {

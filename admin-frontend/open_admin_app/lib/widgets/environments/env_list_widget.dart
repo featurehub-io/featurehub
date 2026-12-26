@@ -1,4 +1,5 @@
 import 'package:bloc_provider/bloc_provider.dart';
+import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/widgets/apps/manage_app_bloc.dart';
@@ -145,31 +146,36 @@ class _EnvWidget extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: <Widget>[
-                Row(
-                  children: [
-                    Container(
-                        padding: const EdgeInsets.only(right: 30),
-                        child: const Icon(
-                          Icons.drag_handle,
-                          size: 24.0,
-                        )),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: <Widget>[
-                            FHSelectableText(env.name),
-                            Padding(
-                                padding: const EdgeInsets.only(left: 8.0),
-                                child: isProductionEnvironment(env)
-                                    ? _ProductionEnvironmentIndicatorWidget()
-                                    : Container()),
+                // the name and labels take what the buttons leave, and wrap in it
+                Flexible(
+                  child: Row(
+                    children: [
+                      Container(
+                          padding: const EdgeInsets.only(right: 30),
+                          child: const Icon(
+                            Icons.drag_handle,
+                            size: 24.0,
+                          )),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: <Widget>[
+                                Flexible(child: FHSelectableText(env.name)),
+                                Padding(
+                                    padding: const EdgeInsets.only(left: 8.0),
+                                    child: isProductionEnvironment(env)
+                                        ? _ProductionEnvironmentIndicatorWidget()
+                                        : Container()),
+                              ],
+                            ),
+                            _EnvironmentLabelsSummary(env: env),
                           ],
                         ),
-                        _EnvironmentLabelsSummary(env: env),
-                      ],
-                    ),
-                  ],
+                      ),
+                    ],
+                  ),
                 ),
                 bloc.mrClient.isPortfolioOrSuperAdmin(bloc.portfolio?.id)
                     ? _adminFunctions(context)
@@ -324,6 +330,12 @@ class _EnvUpdateDialogWidgetState extends State<EnvUpdateDialogWidget> {
 
   /// the portfolio's labels, once read
   List<EnvironmentLabel>? _portfolioLabels;
+
+  /// whether reading them failed: nothing is saved until they are read
+  bool _labelsFailed = false;
+
+  /// whether the labels picked have been changed here
+  bool _labelsChanged = false;
   bool _saving = false;
 
   @override
@@ -338,23 +350,48 @@ class _EnvUpdateDialogWidgetState extends State<EnvUpdateDialogWidget> {
   }
 
   Future<void> _loadLabels() async {
+    if (_labelsFailed) setState(() => _labelsFailed = false);
     try {
       final labels = await widget.bloc.portfolioEnvironmentLabels();
-      if (mounted) setState(() => _portfolioLabels = labels);
+      if (!mounted) return;
+      setState(() {
+        _portfolioLabels = labels;
+        // the portfolio's labels were read after the environment, so one it has that they lack was removed meanwhile,
+        // and saving it would be refused
+        final readIds = labels.map((l) => l.id).toSet();
+        _labelIds.retainWhere(readIds.contains);
+        // an older server marked it as production and it hasn't been given the production label yet: it is shown, and
+        // saved, with it, so it stays a production one
+        final env = widget.env;
+        final production = labels.firstWhereOrNull((l) => l.builtInProduction);
+        if (!_labelsChanged && env != null && production != null && isProductionWithoutLabel(env)) {
+          _labelIds.add(production.id);
+        }
+      });
     } catch (e, s) {
-      if (mounted) setState(() => _portfolioLabels = []);
+      if (mounted) setState(() => _labelsFailed = true);
       await widget.bloc.mrClient.dialogError(e, s);
     }
   }
 
-  /// the portfolio's labels, and any the environment has that weren't read with them (one made meanwhile)
-  List<EnvironmentLabel> get _choices {
-    final read = _portfolioLabels ?? [];
-    final readIds = read.map((l) => l.id).toSet();
-    return [...read, ...(widget.env?.labels ?? []).where((l) => !readIds.contains(l.id))];
-  }
+  List<EnvironmentLabel> get _choices => _portfolioLabels ?? [];
 
   Widget _labelPicker(AppLocalizations l10n) {
+    if (_labelsFailed) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 16.0),
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8.0,
+          children: [
+            Text(l10n.envLabelsLoadFailed),
+            FHTestId('environment-labels-retry',
+                child: TextButton(onPressed: _loadLabels, child: Text(l10n.retry))),
+          ],
+        ),
+      );
+    }
+
     if (_portfolioLabels == null) {
       return const Padding(
         padding: EdgeInsets.all(8.0),
@@ -385,6 +422,7 @@ class _EnvUpdateDialogWidgetState extends State<EnvUpdateDialogWidget> {
                 subtitle: Text(describeLabel(label, l10n)),
                 value: _labelIds.contains(label.id),
                 onChanged: (val) => setState(() {
+                  _labelsChanged = true;
                   if (val == true) {
                     _labelIds.add(label.id);
                   } else {
@@ -407,18 +445,25 @@ class _EnvUpdateDialogWidgetState extends State<EnvUpdateDialogWidget> {
 
   Future<void> _save(AppLocalizations l10n) async {
     if (!_formKey.currentState!.validate() || _saving || _portfolioLabels == null) return;
-    // only labels the portfolio has, as one removed since they were read would be refused
-    final labelIds = _choices.where((l) => _labelIds.contains(l.id)).map((l) => l.id).toList();
+    final env = widget.env;
+    // an environment an older server marked as production, with no production label to give it and its labels left as
+    // they were, is saved without labels, so it stays a production one
+    final List<String>? labelIds = env != null && !_labelsChanged && isProductionWithoutLabel(env) &&
+            !_choices.any((l) => l.builtInProduction)
+        ? null
+        : _choices.where((l) => _labelIds.contains(l.id)).map((l) => l.id).toList();
 
     setState(() => _saving = true);
     try {
       if (isUpdate) {
         await widget.bloc.updateEnv(widget.env!, name: _envName.text, labelIds: labelIds);
-        widget.bloc.mrClient.removeOverlay();
+        // only this dialog: it may have been closed, and another opened, while it saved
+        if (mounted) widget.bloc.mrClient.removeOverlay();
         widget.bloc.mrClient.addSnackbar(Text(l10n.envUpdated(_envName.text)));
       } else {
-        await widget.bloc.createEnv(_envName.text, labelIds);
-        widget.bloc.mrClient.removeOverlay();
+        await widget.bloc.createEnv(_envName.text, labelIds ?? []);
+        // only this dialog: it may have been closed, and another opened, while it saved
+        if (mounted) widget.bloc.mrClient.removeOverlay();
         widget.bloc.mrClient.addSnackbar(Text(l10n.envCreated(_envName.text)));
       }
     } catch (e, s) {
