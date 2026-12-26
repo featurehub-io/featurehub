@@ -25,26 +25,29 @@ import java.time.LocalDateTime
 class DbArchiveStrategy @Inject constructor(private val cacheSource: CacheSource) :
   ArchiveStrategy {
 
+  // what was archived before the thing it is in keeps when that was, and its name. Something archived is still looked
+  // in, in case anything in it isn't
+
   @Transactional
   override fun archivePortfolio(portfolio: DbPortfolio) {
-    portfolio.whenArchived = LocalDateTime.now()
-    portfolio.name = (portfolio.name + Conversions.archiveSuffix + isoDate.format(portfolio.whenArchived)).take(250)
-    portfolio.save()
-    portfolio.applications.forEach { application: DbApplication -> archiveApplication(application) }
-    portfolio.groups.forEach { group: DbGroup -> archiveGroup(group) }
-    portfolio.serviceAccounts.forEach { serviceAccount: DbServiceAccount ->
-      archiveServiceAccount(
-        serviceAccount
-      )
+    if (portfolio.whenArchived == null) {
+      portfolio.whenArchived = LocalDateTime.now()
+      portfolio.name = (portfolio.name + Conversions.archiveSuffix + isoDate.format(portfolio.whenArchived)).take(250)
+      portfolio.save()
     }
+    portfolio.applications.forEach { archiveApplication(it) }
+    portfolio.groups.filter { it.whenArchived == null }.forEach { archiveGroup(it) }
+    portfolio.serviceAccounts.filter { it.whenArchived == null }.forEach { archiveServiceAccount(it) }
   }
 
   @Transactional
   override fun archiveApplication(application: DbApplication) {
-    application.whenArchived = LocalDateTime.now()
-    application.save()
-    application.environments.forEach { environment: DbEnvironment -> archiveEnvironment(environment) }
-    application.features.forEach { feature: DbApplicationFeature -> archiveApplicationFeature(feature) }
+    if (application.whenArchived == null) {
+      application.whenArchived = LocalDateTime.now()
+      application.save()
+    }
+    application.environments.filter { it.whenArchived == null }.forEach { archiveEnvironment(it) }
+    application.features.filter { it.whenArchived == null }.forEach { archiveApplicationFeature(it) }
   }
 
   @Transactional
