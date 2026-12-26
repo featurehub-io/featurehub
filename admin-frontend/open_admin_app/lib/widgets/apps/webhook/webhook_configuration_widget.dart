@@ -42,7 +42,9 @@ class WebhookHeader {
         _storedKey = storedKey ?? key;
 
   /// The name to save it by. A secret is only kept under the name it was stored by, so that stays until it is renamed.
-  String get savedKey => key == _shownKey ? _storedKey : key;
+  /// Without spaces after it: the server drops those from the list of what to encrypt, so it wouldn't be.
+  String get savedKey =>
+      key == _shownKey ? _storedKey.trimRight() : key.trim();
 
   @override
   String toString() {

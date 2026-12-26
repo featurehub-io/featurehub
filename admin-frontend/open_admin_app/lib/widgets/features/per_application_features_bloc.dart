@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:bloc_provider/bloc_provider.dart';
@@ -146,11 +147,15 @@ class PerApplicationFeaturesBloc
 
   Stream<Feature?> get featureMetadataStream => _featureMetadataStream.stream;
 
-  /// [view] is what the address of the page asks for. If that is nothing, the table is as it was last shown.
+  /// [view] is what the address of the page asks for, of [viewApplicationId] if it says. If that is nothing, the table
+  /// is as it was last shown.
   PerApplicationFeaturesBloc(this._mrClient,
-      {FeaturesTableView view = const FeaturesTableView()}) {
-    _setView(view);
-    _viewAsked = view != const FeaturesTableView();
+      {FeaturesTableView view = const FeaturesTableView(),
+      String? viewApplicationId}) {
+    if (view != const FeaturesTableView()) {
+      _asked = (view: view, applicationId: viewApplicationId);
+      _setView(view);
+    }
     _appServiceApi = ApplicationServiceApi(_mrClient.apiClient);
     _featureServiceApi = FeatureServiceApi(_mrClient.apiClient);
     _userStateServiceApi = UserStateServiceApi(_mrClient.apiClient);
@@ -226,6 +231,12 @@ class PerApplicationFeaturesBloc
   String _rppKey(String appId) => 'features_rpp_$appId';
   String _pageKey(String appId) => 'features_page_$appId';
 
+  // what the table was narrowed to when that page of it was shown
+  String _pageViewKey(String appId) => 'features_page_view_$appId';
+
+  static String _written(FeaturesTableView view) =>
+      jsonEncode(view.toParams(null));
+
   Future<void> setAppId(String? appId) async {
     _currentAppId
         .pause(); // as we are async, we tell the subscription to not let any other requests thru
@@ -243,7 +254,11 @@ class PerApplicationFeaturesBloc
         _restoreView(applicationId!);
         _applicationShown = true;
         currentRowsPerPage = (await prefs.getInt(_rppKey(appId!))) ?? 5;
-        currentPageIndex = (await prefs.getInt(_pageKey(appId))) ?? 0;
+        final page = (await prefs.getInt(_pageKey(appId))) ?? 0;
+        final pageOf = await prefs.getString(_pageViewKey(appId)) ??
+            _written(const FeaturesTableView());
+        // a page of other features says nothing about where to start in these
+        currentPageIndex = pageOf == _written(view) ? page : 0;
         // it wasn't one of the portfolio's, or the page was left
         if (selection != _applicationSelection) return;
         await fetchEnvironmentsAvailableToApp();
@@ -510,6 +525,11 @@ class PerApplicationFeaturesBloc
       }
       // the table stays as it was, so what says how it is narrowed goes back to that
       _loadFailed = true;
+      // nor is it for the next application
+      final failed = _asked;
+      if (failed != null && failed.applicationId == null) {
+        _asked = (view: failed.view, applicationId: appId);
+      }
       final shown = _appFeatureValues.valueOrNull;
       if (shown != null) _appFeatureValues.add(shown);
       rethrow;
@@ -534,7 +554,7 @@ class PerApplicationFeaturesBloc
     _applicationStrategies = applicationStrategies;
     _portfolioStrategies = portfolioStrategies;
     // a copy, as the environments change before the table that goes with them has loaded
-    _viewAsked = false;
+    _asked = null;
     _appFeatureValues.add(CollectedFeatureTableData(
         allFeatureValues, List.of(_environments),
         page: pageOffset, rowsPerPage: rowsPerPage, view: asked));
@@ -544,6 +564,7 @@ class PerApplicationFeaturesBloc
     totalFeatures = allFeatureValues.maxFeatures;
     prefs.saveInt(_rppKey(appId), rowsPerPage);
     prefs.saveInt(_pageKey(appId), pageOffset);
+    prefs.saveString(_pageViewKey(appId), _written(asked));
     fhosLogger.fine(
         "finished: getApplicationFeatureValuesData with $appId search $searchTerm");
   }
@@ -756,14 +777,18 @@ class PerApplicationFeaturesBloc
 
   bool _applicationShown = false;
 
-  // whether the view is one that was asked for, by the page's address or a link, and has yet to be shown
-  bool _viewAsked = false;
+  // a view that was asked for, by the page's address or a link, and has yet to be shown. One with no application is for
+  // the first there is a table of
+  ({FeaturesTableView view, String? applicationId})? _asked;
 
-  /// Shows [appId] as it was last looked at. When the page opens while the portfolio is being changed, the application
-  /// left comes first, so a view that was asked for stays until there is a table.
+  /// Shows [appId] as it was last looked at, unless something else was asked for. When the page opens while the
+  /// portfolio is being changed, the application left comes first, so what was asked for stays until there is a table.
   void _restoreView(String appId) {
-    if (_viewAsked) return;
-    _setView(FeaturesTableView.lastOf(appId));
+    final asked = _asked;
+    if (asked != null && asked.applicationId == null) return;
+    _setView(asked?.applicationId == appId
+        ? asked!.view
+        : FeaturesTableView.lastOf(appId));
     _viewReplaced.add(null);
   }
 
@@ -798,7 +823,7 @@ class PerApplicationFeaturesBloc
 
   /// Narrows the table to [view], all at once.
   Future<void> showView(FeaturesTableView view) {
-    _viewAsked = true;
+    _asked = (view: view, applicationId: applicationId);
     _setView(view);
     _viewReplaced.add(null);
     return _loadTable();

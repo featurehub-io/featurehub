@@ -39,7 +39,21 @@ class FeaturesTableView {
       .where((v) => v.isNotEmpty)
       .toList();
 
-  Map<String, List<String>> toParams() => {
+  /// which application an address that narrows the table is of, if it says
+  static String? applicationIn(Map<String, List<String>> params) =>
+      params['appid']?.firstOrNull;
+
+  /// The address of the table of [applicationId] narrowed to this. What it is narrowed to only makes sense for that
+  /// application, so the address says which it is, unless there is nothing to say.
+  Map<String, List<String>> toParams(String? applicationId) {
+    final params = _narrowed();
+    return {
+      if (applicationId != null && params.isNotEmpty) 'appid': [applicationId],
+      ...params,
+    };
+  }
+
+  Map<String, List<String>> _narrowed() => {
         if (search.isNotEmpty) 'search': [search],
         if (types.isNotEmpty) 'types': types.map((t) => t.name!).toList(),
         if (featureFilterIds.isNotEmpty) 'filters': featureFilterIds,
@@ -77,4 +91,4 @@ class FeaturesTableView {
 /// Goes to the features page, narrowed as it was when [applicationId] was last looked at.
 void showFeatures(String applicationId) =>
     ManagementRepositoryClientBloc.router.navigateTo(routeNameFeatureDashboard,
-        params: FeaturesTableView.lastOf(applicationId).toParams());
+        params: FeaturesTableView.lastOf(applicationId).toParams(applicationId));

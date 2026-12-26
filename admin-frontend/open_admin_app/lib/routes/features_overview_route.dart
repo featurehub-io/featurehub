@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:bloc_provider/bloc_provider.dart';
+import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/router.dart';
@@ -25,10 +26,14 @@ class FeatureStatusRoute extends StatefulWidget {
   /// what the address asks the table to be narrowed to
   final FeaturesTableView view;
 
+  /// the application [view] is of. Null if the address doesn't say, which is then whichever is shown
+  final String? applicationId;
+
   const FeatureStatusRoute(
       {super.key,
       required this.createFeature,
-      this.view = const FeaturesTableView()});
+      this.view = const FeaturesTableView(),
+      this.applicationId});
 
   @override
   State<StatefulWidget> createState() => _FeatureStatusState();
@@ -39,13 +44,19 @@ class _FeatureStatusState extends State<FeatureStatusRoute> {
   late final StreamSubscription<CollectedFeatureTableData?> _tables;
 
   // as this page last put it in the address, or found it there
-  late FeaturesTableView _addressed;
+  late Map<String, List<String>> _addressed;
+  CollectedFeatureTableData? _table;
+
+  static final _same = const DeepCollectionEquality().equals;
+
+  static Map<String, List<String>> _addressOf(FeatureStatusRoute page) =>
+      page.view.toParams(page.applicationId);
 
   @override
   void initState() {
     super.initState();
     _bloc = BlocProvider.of<PerApplicationFeaturesBloc>(context);
-    _addressed = widget.view;
+    _addressed = _addressOf(widget);
     _tables = _bloc.appFeatureValuesStream.listen(_tableShown);
   }
 
@@ -53,22 +64,33 @@ class _FeatureStatusState extends State<FeatureStatusRoute> {
   @override
   void didUpdateWidget(FeatureStatusRoute oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.view != oldWidget.view && widget.view != _addressed) {
-      _addressed = widget.view;
+    final address = _addressOf(widget);
+    if (_same(address, _addressOf(oldWidget)) || _same(address, _addressed)) {
+      return;
+    }
+    _addressed = address;
+    if (widget.applicationId == null ||
+        widget.applicationId == _bloc.applicationId) {
       _bloc.showView(widget.view);
+    } else {
+      // it is of another application, so the address goes back to what is shown
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _tableShown(_table);
+      });
     }
   }
 
   // keeps the address up to date with the filters, without filling the browser's history
   void _tableShown(CollectedFeatureTableData? table) {
+    _table = table;
     if (table == null) return;
-    final view = table.view;
-    FeaturesTableView.shown(
-        table.applicationFeatureValues.applicationId, view);
-    if (view != _addressed) {
-      _addressed = view;
+    final applicationId = table.applicationFeatureValues.applicationId;
+    FeaturesTableView.shown(applicationId, table.view);
+    final address = table.view.toParams(applicationId);
+    if (!_same(address, _addressed)) {
+      _addressed = address;
       _bloc.mrClient.swapRoutes(RouteChange(routeNameFeatureDashboard,
-          params: view.toParams(), replace: true));
+          params: address, replace: true));
     }
   }
 

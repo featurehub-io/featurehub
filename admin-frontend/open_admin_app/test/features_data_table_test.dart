@@ -815,6 +815,36 @@ void main() {
       },
     );
 
+    testWidgets('keeps the features in view when it narrows while scrolled across', (
+      tester,
+    ) async {
+      server.environments = [for (var i = 0; i < 12; i++) 'env-$i'];
+      server.features = [_feature('flag', FeatureValueType.BOOLEAN)];
+      await open(tester);
+      final name = tester.getTopLeft(_nameCell('flag'));
+      await tester.drag(
+        _cell('flag', 'env-2'),
+        const Offset(-3000, 0),
+        kind: PointerDeviceKind.touch,
+      );
+      await tester.pumpAndSettle();
+
+      // so far that it can't stay scrolled as far as it was
+      server.environments = ['env-0', 'env-1', 'env-2', 'env-3', 'env-4', 'env-5', 'env-6', 'env-7'];
+      final bloc = tester
+          .widget<FeaturesDataTable>(find.byType(FeaturesDataTable))
+          .bloc;
+      await bloc.refresh();
+      await tester.pumpAndSettle();
+      expect(_cell('flag', 'env-8'), findsNothing);
+      expect(tester.getTopLeft(_nameCell('flag')), name);
+
+      // and when it all fits
+      tester.view.physicalSize = const Size(4000, 1200);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(_nameCell('flag')), name);
+    });
+
     testWidgets('keeps the environment names in view when scrolled down', (
       tester,
     ) async {
@@ -1733,6 +1763,76 @@ void main() {
       await pumpEventQueue();
     }
     expect(bloc.view, asked);
+  });
+
+  group('what an address asks for', () {
+    setUp(() => addTearDown(FeaturesTableView.forget));
+    const asked = FeaturesTableView(search: 'asked', featureFilterIds: ['theirs']);
+    const last = FeaturesTableView(search: 'last');
+
+    Future<PerApplicationFeaturesBloc> opened(String? of) async {
+      final bloc = PerApplicationFeaturesBloc(
+        client,
+        view: asked,
+        viewApplicationId: of,
+      );
+      addTearDown(bloc.dispose);
+      await bloc.appFeatureValuesStream.firstWhere((t) => t != null);
+      return bloc;
+    }
+
+    Future<void> goTo(PerApplicationFeaturesBloc bloc, String app) async {
+      final loads = server.loads.length;
+      client.streamValley.appIds.add(app);
+      while (server.loads.length == loads) {
+        await pumpEventQueue();
+      }
+      await pumpEventQueue();
+    }
+
+    test('of another application is not used for this one', () async {
+      FeaturesTableView.shown(_app, last);
+      expect((await opened('noodles')).view, last);
+      expect(theLoad()['filter'], ['last']);
+    });
+
+    test('of this one is', () async {
+      FeaturesTableView.shown(_app, last);
+      expect((await opened(_app)).view, asked);
+    });
+
+    test('starts at its first page, unless it is what that page was of', () async {
+      manyFeatures(100);
+      final bloc = await opened(_app);
+      await bloc.getApplicationFeatureValuesData(
+        _app, asked.search, [], bloc.currentRowsPerPage, 2,
+        featureFilterIds: asked.featureFilterIds);
+      await pumpEventQueue();
+      server.loads.clear();
+      await opened(_app);
+      expect(theLoad()['page'], ['2']);
+
+      FeaturesTableView.shown(_app, last);
+      server.loads.clear();
+      final again = PerApplicationFeaturesBloc(client);
+      addTearDown(again.dispose);
+      await again.appFeatureValuesStream.firstWhere((t) => t != null);
+      expect(theLoad()['filter'], ['last']);
+      expect(theLoad()['page'], ['0']);
+    });
+
+    test('and failed is forgotten in the next application', () async {
+      FeaturesTableView.shown('noodles', last);
+      final bloc = await opened(_app);
+      server.failing = true;
+      bloc.showView(const FeaturesTableView());
+      await pumpEventQueue();
+      expect((client.errors.single as ApiException).code, 500);
+      client.errors.clear();
+      server.failing = false;
+      await goTo(bloc, 'noodles');
+      expect(bloc.view, last);
+    });
   });
 
   group('typing a search', () {

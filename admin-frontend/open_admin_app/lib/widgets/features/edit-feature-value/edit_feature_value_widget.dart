@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:mrapi/api.dart';
@@ -27,6 +29,9 @@ class EditFeatureValueWidget extends StatefulWidget {
 
   /// puts back what is saved
   final VoidCallback onDiscard;
+
+  /// it has started to save, which says whether it was saved once it is known
+  final ValueChanged<Future<bool>>? onSaving;
   final VoidCallback onSaved;
 
   const EditFeatureValueWidget(
@@ -34,6 +39,7 @@ class EditFeatureValueWidget extends StatefulWidget {
       required this.bloc,
       this.header,
       required this.onDiscard,
+      this.onSaving,
       required this.onSaved});
 
   @override
@@ -59,9 +65,12 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
     final mrClient = bloc.mrClient;
 
     setState(() => _saving = true);
+    final saved = Completer<bool>();
+    widget.onSaving?.call(saved.future);
     try {
       await bloc.saveFeatureValueUpdates();
     } catch (e, s) {
+      saved.complete(false);
       // what was changed stays on the page. If it was refused as this page is too old, a message asks for a reload
       if (mrClient.adminUiLevelCheck.current == AdminUiReload.notNeeded) {
         await mrClient.dialogError(e, s);
@@ -70,6 +79,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
       return;
     }
 
+    saved.complete(true);
     mrClient.addSnackbar(Text(l10n.featureValueUpdated(
         bloc.feature.name.toUpperCase(),
         bloc.environmentFeatureValue.environmentName.toUpperCase())));

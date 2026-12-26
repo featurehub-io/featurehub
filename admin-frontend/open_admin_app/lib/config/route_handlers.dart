@@ -314,10 +314,12 @@ class RouteCreator {
       creator: (c, b) => FeatureFilterBloc(mrBloc),
       child: BlocProvider<PerApplicationFeaturesBloc>(
           creator: (c, b) => PerApplicationFeaturesBloc(mrBloc,
-              view: FeaturesTableView.fromParams(params)),
+              view: FeaturesTableView.fromParams(params),
+              viewApplicationId: FeaturesTableView.applicationIn(params)),
           child: Builder(
               builder: (context) => FeatureStatusRoute(
                     view: FeaturesTableView.fromParams(params),
+                    applicationId: FeaturesTableView.applicationIn(params),
                     createFeature: _actionCreate(params),
                   ))),
     );

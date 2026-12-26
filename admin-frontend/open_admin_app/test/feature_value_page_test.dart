@@ -60,6 +60,9 @@ class _Server extends ApiClient {
   var locked = <String>{};
   var noAccess = <String>{};
   var refuses = false;
+
+  /// what saving waits for before it is answered
+  Future<void>? saveHeld;
   var type = FeatureValueType.STRING;
 
   /// environments the feature has no value in
@@ -143,6 +146,7 @@ class _Server extends ApiClient {
               id: _app, name: 'Pastry', version: 1, portfolioId: _portfolio)
           .toJson();
     } else if (options.method == 'PUT') {
+      await saveHeld;
       if (refuses) throw ApiException(409, 'someone else changed it');
       saved.addAll((body as List).map((v) => v is FeatureValue
           ? v
@@ -480,6 +484,7 @@ void main() {
     expect(server.saved.single.environmentId, 'prod');
     expect(client.routes.single.route, '/dashboard');
     expect(client.routes.single.params, {
+      'appid': [_app],
       'search': ['to&fu']
     });
   });
@@ -527,6 +532,77 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     expect(router.leaveCheck, isNull);
+  });
+
+  group('leaving while it is being saved', () {
+    late Completer<void> answer;
+
+    Future<void> saving(WidgetTester tester) async {
+      answer = Completer();
+      server.saveHeld = answer.future;
+      await open(tester);
+      await type(tester, 'fried');
+      await tap(tester, find.text(l10n.save));
+    }
+
+    Future<void> answered(WidgetTester tester) async {
+      answer.complete();
+      await tester.runAsync(pumpEventQueue);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('asks nothing, and goes once it is saved', (tester) async {
+      await saving(tester);
+      final router = ManagementRepositoryClientBloc.router;
+      final first = router.navigateTo('/groups');
+      final second = router.navigateTo('/applications');
+      await tester.pump();
+      expect(find.text(l10n.leaveUnsavedTitle), findsNothing);
+      expect(client.routes, isEmpty);
+
+      await answered(tester);
+      expect(server.saved.single.value, 'fried');
+      // where they last asked for, and not back to the features too
+      expect(client.routes.single.route, '/applications');
+      expect(await first, isFalse);
+      expect(await second, isTrue);
+      expect(find.text(l10n.leaveUnsavedTitle), findsNothing);
+      expect(await router.mayLeave(), isTrue);
+    });
+
+    testWidgets('stays if it is refused, and asks after that', (tester) async {
+      await saving(tester);
+      server.refuses = true;
+      final router = ManagementRepositoryClientBloc.router;
+      router.navigateTo('/groups');
+      await answered(tester);
+      expect((client.errors.single as ApiException).code, 409);
+      expect(client.routes, isEmpty);
+      expect(field(tester), 'fried');
+
+      router.navigateTo('/groups');
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.leaveUnsavedTitle), findsOneWidget);
+    });
+
+    testWidgets('to another environment and back shows what was saved',
+        (tester) async {
+      await saving(tester);
+      await tester.tap(find.text('the-dev'));
+      server.values['prod'] = 'fried';
+      await answered(tester);
+      expect(client.routes.single.params['envid'], ['dev']);
+
+      params = client.routes.single.params;
+      await show(tester);
+      expect(field(tester), 'tofu-dev');
+      params = {
+        ...params,
+        'envid': ['prod']
+      };
+      await show(tester);
+      expect(field(tester), 'fried');
+    });
   });
 
   testWidgets('another environment is another address, and starts from what is saved there',
@@ -578,17 +654,18 @@ void main() {
           types: [FeatureValueType.JSON, FeatureValueType.NUMBER],
           featureFilterIds: ['one', 'two'],
           includeArchived: true);
-      final route = FHRoutePath('/dashboard', params: view.toParams()).make();
+      final route = FHRoutePath('/dashboard', params: view.toParams('app')).make();
       final parsed =
           await FHRouteInformationParser().parseRouteInformation(route);
       expect(parsed.routeName, '/dashboard');
       expect(FeaturesTableView.fromParams(parsed.params), view);
+      expect(FeaturesTableView.applicationIn(parsed.params), 'app');
     });
 
     test('of a table that is not narrowed has nothing added', () {
       expect(
           FHRoutePath('/dashboard',
-                  params: const FeaturesTableView().toParams())
+                  params: const FeaturesTableView().toParams('app'))
               .make()
               .uri
               .toString(),

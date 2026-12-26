@@ -129,6 +129,41 @@ void main() {
     expect(bloc.saved!['webhook.features.encrypt'], 'webhook.features.headers.X-Juad');
   });
 
+  testWidgets('spaces around a name are dropped, as the server wouldn\'t encrypt it with them', (tester) async {
+    await open(tester, {'X-Orm': 'laksa', 'X-Juad': 'ramen', 'X-Tofu ': 'silken'});
+    for (final name in ['X-Orm', 'X-Tofu ']) {
+      await tester.tap(find.byWidgetPredicate(
+          (w) => w is Checkbox && w.semanticLabel == 'Encrypt $name'));
+      await tester.pump();
+    }
+    await tester.enterText(field('X-Orm'), ' X-Key ');
+    await tester.pump();
+    expect(await save(tester), {
+      'X-Key': 'laksa',
+      'X-Juad': 'ramen',
+      'X-Tofu': 'silken',
+      'X-Orm.deleted': '',
+      'X-Tofu .deleted': '',
+    });
+    expect(bloc.saved!['webhook.features.encrypt'],
+        'webhook.features.headers.X-Key,webhook.features.headers.X-Tofu');
+
+    bloc.saved = null;
+    await tester.enterText(field('X-Juad'), 'X-Key');
+    await tester.pump();
+    expect(find.text(AppLocalizationsEn().tableNameRepeated), findsWidgets);
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(bloc.saved, isNull);
+  });
+
+  testWidgets('a secret stored with a space before its name keeps it', (tester) async {
+    const encrypt = 'webhook.features.headers. X-Orm';
+    await open(tester, {' X-Orm': 'ENCRYPTED-TEXT'}, encrypt: encrypt);
+    expect(await save(tester), {' X-Orm': 'ENCRYPTED-TEXT'});
+    expect(bloc.saved!['webhook.features.encrypt'], encrypt);
+  });
+
   testWidgets('an encrypted header can only be cleared or removed', (tester) async {
     await open(tester, {'X-Orm': 'ENCRYPTED-TEXT'},
         encrypt: 'webhook.features.headers.X-Orm');

@@ -65,6 +65,9 @@ class SystemConfigMapRow {
 
   SystemConfigMapRow(this.key, this.value, {this.encrypted = false});
 
+  /// Without the spaces around it: the server drops them from the list of what is encrypted, so it wouldn't be.
+  String get savedKey => key.trim();
+
   /// encrypted when it was saved, and its value isn't known here
   bool get secret => value == _encryptedText;
 }
@@ -120,15 +123,15 @@ class SystemConfigDataSource extends ChangeNotifier {
   void submit() {
     sourceData.clear();
     for (final row in rows) {
-      if (row.key.isNotEmpty) sourceData[row.key] = row.value;
+      if (row.savedKey.isNotEmpty) sourceData[row.savedKey] = row.value;
     }
     final deleted = _originalKeys.whereNot(sourceData.containsKey);
     if (deleted.isNotEmpty) {
       sourceData[_deletedKey] = deleted.join(',');
     }
     sourceData[_encryptedKey] = rows
-        .where((r) => r.encrypted && r.key.isNotEmpty)
-        .map((r) => r.key)
+        .where((r) => r.encrypted && r.savedKey.isNotEmpty)
+        .map((r) => r.savedKey)
         .join(",");
   }
 

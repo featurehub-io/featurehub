@@ -138,7 +138,7 @@ test('the search is in the address, and is kept when coming back from a value', 
   await expect(cell(page, other)).toBeVisible();
   await typeInto(page, page.getByRole('textbox', { name: 'Search by name or key' }), key);
   await expect(cell(page, other)).toHaveCount(0);
-  await expect(page).toHaveURL(new RegExp(`/dashboard\\?search=${key}`));
+  await expect(page).toHaveURL(new RegExp(`/dashboard\\?appid=${seeded.application.id}&search=${key}`));
 
   await cell(page, key).click();
   await typeInto(page, page.getByTestId('feature-value-string'), 'petis');
@@ -146,8 +146,28 @@ test('the search is in the address, and is kept when coming back from a value', 
   await expect(editor(page)).toHaveCount(0);
   await expect(cell(page, key)).toHaveAccessibleName(/petis/);
   await expect(cell(page, other)).toHaveCount(0);
-  await expect(page).toHaveURL(new RegExp(`/dashboard\\?search=${key}`));
+  await expect(page).toHaveURL(new RegExp(`/dashboard\\?appid=${seeded.application.id}&search=${key}`));
 
   await page.reload();
   await expect(page).toHaveURL(new RegExp(`search=${key}`));
+});
+
+test('going back to a search of another application leaves the one showing as it is', async ({ page }) => {
+  const other = await mr.seedApplicationWithServiceAccount();
+  const theirs = `popiah_${uniqueSuffix()}`;
+  await mr.createFeature(other.application.id, theirs, 'STRING');
+  const key = await newFeature('otak_otak', 'muar');
+  await signIn(page);
+  await selectPortfolio(page, seeded.portfolio.name);
+  await page.getByRole('button', { name: 'Features', exact: true }).click();
+  await typeInto(page, page.getByRole('textbox', { name: 'Search by name or key' }), key);
+  await expect(page).toHaveURL(new RegExp(`search=${key}`));
+
+  await page.getByRole('button', { name: 'Groups', exact: true }).click();
+  await expect(page).toHaveURL(/\/groups/);
+  await selectPortfolio(page, other.portfolio.name);
+  await idle(page);
+  await page.goBack();
+  await expect(page.getByTestId(`feature-value-${theirs}-${other.environment.name}`)).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard$/);
 });

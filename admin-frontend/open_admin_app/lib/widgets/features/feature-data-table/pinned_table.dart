@@ -45,6 +45,10 @@ class _PinnedTableState extends State<PinnedTable> {
   final _across = ScrollController();
   final _down = ScrollController();
 
+  // changes when how far across it can be scrolled does. That can move the table without the controller saying so
+  final _acrossChanged = ValueNotifier(0);
+  late final _shift = Listenable.merge([_across, _acrossChanged]);
+
   @override
   void didUpdateWidget(PinnedTable oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -59,6 +63,7 @@ class _PinnedTableState extends State<PinnedTable> {
   void dispose() {
     _across.dispose();
     _down.dispose();
+    _acrossChanged.dispose();
     super.dispose();
   }
 
@@ -85,47 +90,53 @@ class _PinnedTableState extends State<PinnedTable> {
             child: ScrollConfiguration(
               behavior: ScrollConfiguration.of(context)
                   .copyWith(scrollbars: false),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: widget.maxHeight),
-                child: SingleChildScrollView(
-                  controller: _across,
-                  scrollDirection: Axis.horizontal,
-                  physics: const ClampingScrollPhysics(),
-                  child: SizedBox(
-                    width: width,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox(
-                          height: widget.headerHeight,
-                          child: _row(widget.header, columnWidth),
-                        ),
-                        Flexible(
-                          child: SingleChildScrollView(
-                            controller: _down,
-                            physics: const ClampingScrollPhysics(),
-                            child: Column(
-                              children: [
-                                for (final row in widget.rows)
-                                  RepaintBoundary(
-                                    child: ConstrainedBox(
-                                      constraints: BoxConstraints(
-                                        minHeight: widget.minRowHeight,
-                                      ),
-                                      child: IntrinsicHeight(
-                                        child: _row(row, columnWidth),
+              child: NotificationListener<ScrollMetricsNotification>(
+                onNotification: (n) {
+                  if (n.metrics.axis == Axis.horizontal) _acrossChanged.value++;
+                  return false;
+                },
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: widget.maxHeight),
+                  child: SingleChildScrollView(
+                    controller: _across,
+                    scrollDirection: Axis.horizontal,
+                    physics: const ClampingScrollPhysics(),
+                    child: SizedBox(
+                      width: width,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            height: widget.headerHeight,
+                            child: _row(widget.header, columnWidth),
+                          ),
+                          Flexible(
+                            child: SingleChildScrollView(
+                              controller: _down,
+                              physics: const ClampingScrollPhysics(),
+                              child: Column(
+                                children: [
+                                  for (final row in widget.rows)
+                                    RepaintBoundary(
+                                      child: ConstrainedBox(
+                                        constraints: BoxConstraints(
+                                          minHeight: widget.minRowHeight,
+                                        ),
+                                        child: IntrinsicHeight(
+                                          child: _row(row, columnWidth),
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                // so that the bar along the bottom doesn't
-                                // cover the last row
-                                if (width > constraints.maxWidth)
-                                  const SizedBox(height: 14),
-                              ],
+                                  // so that the bar along the bottom doesn't
+                                  // cover the last row
+                                  if (width > constraints.maxWidth)
+                                    const SizedBox(height: 14),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -157,7 +168,7 @@ class _PinnedTableState extends State<PinnedTable> {
           SizedBox(width: columnWidth, child: cell(child)),
         // moved as far as the table was scrolled, so that it doesn't seem to
         AnimatedBuilder(
-          animation: _across,
+          animation: _shift,
           builder: (context, child) => Transform.translate(
             offset: Offset(
               _across.hasClients && _across.position.hasPixels

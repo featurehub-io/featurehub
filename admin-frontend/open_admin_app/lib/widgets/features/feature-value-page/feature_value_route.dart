@@ -46,6 +46,11 @@ class _FeatureValueRouteState extends State<FeatureValueRoute> {
   bool _asking = false;
   bool _leaving = false;
 
+  // whether it was saved, while that isn't known yet
+  Future<bool>? _saving;
+  // how many times they asked to leave while it was being saved: only the last place they asked for is gone to
+  int _leavesAsked = 0;
+
   @override
   void initState() {
     super.initState();
@@ -100,6 +105,13 @@ class _FeatureValueRouteState extends State<FeatureValueRoute> {
     if (_leaving || editor == null || !editor.hasUnsavedChanges) return true;
     if (_asking || !mounted) return false;
 
+    // it can't be left unsaved any more, so there is nothing to ask. If it is refused they stay, with what they changed
+    final saving = _saving;
+    if (saving != null) {
+      final asked = ++_leavesAsked;
+      return await saving && asked == _leavesAsked;
+    }
+
     _asking = true;
     try {
       final l10n = AppLocalizations.of(context)!;
@@ -125,7 +137,25 @@ class _FeatureValueRouteState extends State<FeatureValueRoute> {
     }
   }
 
+  void _savingStarted(Future<bool> saved) {
+    _leavesAsked = 0;
+    _saving = saved;
+    saved.whenComplete(() => _saving = null);
+  }
+
   void _saved() {
+    if (_leavesAsked > 0) {
+      // they are on their way somewhere else. That can be another environment on this page, whose values are then read
+      // again, as those it has are from before this was saved
+      final saved = _editor;
+      setState(() {
+        _loaded = false;
+        _editor = null;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => saved?.dispose());
+      unawaited(widget.bloc.load());
+      return;
+    }
     _leaving = true;
     widget.bloc.backToFeatures();
   }
@@ -159,6 +189,7 @@ class _FeatureValueRouteState extends State<FeatureValueRoute> {
               header: _FeatureValueHeader(
                   bloc: widget.bloc, page: _page!, selected: _environment!),
               onDiscard: () => setState(_edit),
+              onSaving: _savingStarted,
               onSaved: _saved,
             )));
   }

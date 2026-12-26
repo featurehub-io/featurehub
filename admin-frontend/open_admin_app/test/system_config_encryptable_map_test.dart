@@ -189,6 +189,19 @@ void main() {
       expect(saved(), {'orm': 'plain', 'juad': 'tofu', 'h.encrypt': ''});
     });
 
+    testWidgets('spaces around a name are dropped, as the server wouldn\'t encrypt it with them', (tester) async {
+      await open(tester, {'orm': 'secret', 'juad': 'plain'});
+      await tester.enterText(text('orm'), 'X-Key ');
+      await tester.pump();
+      await tester.tap(find.text(l10n.encryptAction).last);
+      await tester.pump();
+      expect(saved(), {'juad': 'plain', 'X-Key': 'secret', 'h.encrypt': 'X-Key', 'h.deleted': 'orm'});
+
+      await tester.enterText(text('juad'), 'X-Key');
+      await tester.pump();
+      expect(form.currentState!.validate(), isFalse);
+    });
+
     testWidgets('typing a name past another header\'s leaves that one alone', (tester) async {
       await open(tester, {'a': 'one', 'b': 'two'});
       await tester.enterText(text('b'), 'a');

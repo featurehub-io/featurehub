@@ -75,7 +75,9 @@ class FeatureValuePageBloc implements Bloc {
                   .where((e) => e.production == true)
                   .map((e) => e.id)
                   .toSet()));
-      if (feature != null) _showItsPortfolio(application);
+      if (feature != null && _portfolioIds == null) {
+        _showItsPortfolio(application);
+      }
     } catch (e, s) {
       if (_disposed) return;
       _page.add(null);

@@ -2,7 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 
 /// Names and values typed straight into a table, with something beside each, such as its buttons. A name that is
-/// empty, or the same as another, says so, and the form the table is in isn't valid while there is one.
+/// empty, or the same as another but for spaces around it, says so, and the form the table is in isn't valid while
+/// there is one.
 class FHKeyValueTable extends StatelessWidget {
   static const _leastWidth = 640.0;
 
@@ -21,9 +22,12 @@ class FHKeyValueTable extends StatelessWidget {
 
   String? _nameError(AppLocalizations l10n, FHKeyValueRow row) {
     if (row.name.trim().isEmpty) return l10n.tableNameRequired;
-    return rows.any((r) =>
-            r.id != row.id &&
-            (r.name == row.name || r.savedName == row.savedName))
+    return rows.any(
+          (r) =>
+              r.id != row.id &&
+              (r.name.trim() == row.name.trim() ||
+                  r.savedName.trim() == row.savedName.trim()),
+        )
         ? l10n.tableNameRepeated
         : null;
   }
@@ -33,7 +37,8 @@ class FHKeyValueTable extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     return FormField<void>(
       // the names themselves show what is wrong with them
-      validator: (_) => rows.map((r) => _nameError(l10n, r)).nonNulls.firstOrNull,
+      validator: (_) =>
+          rows.map((r) => _nameError(l10n, r)).nonNulls.firstOrNull,
       builder: (_) => _table(context, l10n),
     );
   }
