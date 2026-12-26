@@ -166,6 +166,31 @@ class SamlMisconfigurationSpec extends Specification {
       null   | "UnknownHostException: idp.kwong-pastry.example.com" | true
   }
 
+  def "the metadata response is closed whatever the identity provider answers, so its connection isn't held"() {
+    given:
+      def settings = complete()
+      settings.remove("saml.isaan.idp.metadata-text")
+      def target = Mock(WebTarget)
+      def builder = Mock(Invocation.Builder)
+      def response = Mock(Response)
+      client.target("https://idp.kwong-pastry.example.com/metadata") >> target
+      target.request() >> builder
+      builder.get() >> response
+      response.status >> status
+      response.readEntity(String) >> "<html>keep silent, always wonder</html>"
+    when:
+      ThreadLocalConfigurationSource.createContext(settings)
+      try {
+        new EnvironmentalSamlServiceProviderConfig("isaan", client)
+      } catch (SamlMisconfigured ignored) {
+        // a 503 and unreadable metadata both stop this provider: only the closing matters here
+      }
+    then:
+      (1.._) * response.close()
+    where:
+      status << [503, 404, 200]
+  }
+
   def "every provider that is misconfigured is named before the server stops"() {
     given:
       ThreadLocalConfigurationSource.createContext(["saml.idp-providers": "isaan, uni"])

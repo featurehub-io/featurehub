@@ -78,6 +78,7 @@
                 <file>${project.basedir}/../../backend/mr-api/notifications.yaml</file>
                 <file>${project.basedir}/../../backend/mr-api/environment-labels.yaml</file>
                 <file>${project.basedir}/../../backend/mr-api/scim-admin.yaml</file>
+                <file>${project.basedir}/../../backend/mr-api/scheduled-rollout.yaml</file>
               </files>
               <finalYaml>${project.basedir}/final.yaml</finalYaml>
             </configuration>

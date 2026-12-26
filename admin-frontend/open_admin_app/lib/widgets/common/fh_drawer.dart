@@ -371,6 +371,13 @@ class _MenuFeaturesOptionsWidget extends StatelessWidget {
           path: 'feature-groups',
           params: {},
         ),
+        if (mrBloc.identityProviders.scheduledRolloutsSupported)
+          FHMenuItem(
+            name: l10n.scheduledRollouts,
+            iconData: Icons.schedule_outlined,
+            path: '/scheduled-rollouts',
+            params: {},
+          ),
         FHMenuItem(
           name: l10n.applicationStrategies,
           iconData: Icons.call_split_outlined,

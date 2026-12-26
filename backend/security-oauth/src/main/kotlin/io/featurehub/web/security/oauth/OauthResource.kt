@@ -151,7 +151,9 @@ class OauthResource @Inject constructor(
     }
 
     if (state == null || !stateMatchesCookie(state, stateCookie)) {
-      if (state != null && stateCookie.isNullOrEmpty()) {
+      if (state != null && nonceOf(state) == null) {
+        log.warn("OAuth2 callback rejected: its state isn't one this server started a sign-in with")
+      } else if (state != null && stateCookie.isNullOrEmpty()) {
         log.warn("OAuth2 callback rejected: the browser didn't send back the cookie its sign-in started with. It " +
           "expired (after {} seconds), the sign-in was started in another browser, or the browser was sent to a " +
           "different host or path for {} than the one it started the sign-in on", STATE_COOKIE_MAX_AGE,

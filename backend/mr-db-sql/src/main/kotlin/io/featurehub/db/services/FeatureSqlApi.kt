@@ -159,11 +159,12 @@ class FeatureSqlApi @Inject constructor(
       QDbEnvironment().select(QDbEnvironment.Alias.id).parentApplication.fetch(QDbApplication.Alias.id).id.eq(eid)
         .findOne() ?: return EnvironmentFeaturesResult()
 
+    val dbValues = featureValuesByEnv(eid, opts).findList()
+    val values = dbValues.map { fs: DbFeatureValue? -> convertUtils.toFeatureValue(fs) }
+    fillInFeatureGroupStrategies(eid, dbValues.map { it.feature.id }.zip(values).toMap())
+
     val env = EnvironmentFeaturesResult()
-      .featureValues(
-        featureValuesByEnv(eid, opts).findList()
-          .map { fs: DbFeatureValue? -> convertUtils.toFeatureValue(fs) }
-      )
+      .featureValues(values)
       .environments(listOf(convertUtils.toEnvironment(QDbEnvironment().id.eq(eid).findOne(), Opts.empty())))
 
     if (includeFeatures) {
@@ -687,6 +688,17 @@ class FeatureSqlApi @Inject constructor(
     }
 
     return permEnvs
+  }
+
+  /**
+   * The feature groups' values for these feature values of one environment, by feature id, in the groups' order.
+   */
+  private fun fillInFeatureGroupStrategies(eid: UUID, byFeatureId: Map<UUID, FeatureValue?>) {
+    for (fg in featureGroupApi.collectStrategiesFromEnvironmentsWithFeatures(listOf(eid), byFeatureId.keys.toList())) {
+      byFeatureId[fg.featureId]?.addFeatureGroupStrategiesItem(
+        ThinGroupRolloutStrategy().name(fg.name).value(fg.value).featureGroupId(fg.featureGroupId)
+      )
+    }
   }
 
   private fun fillInFeatureGroupData(features: List<Feature>, values: List<EnvironmentFeatureValues>) {

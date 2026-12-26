@@ -3100,6 +3100,491 @@ class AppLocalizationsZh extends AppLocalizations {
   String get askForFeatureFilters => '请联系产品组合管理员进行设置。';
 
   @override
+  String get scheduledRollouts => '定时发布';
+
+  @override
+  String get rolloutIntro => '在设定的时间逐步更改功能值。';
+
+  @override
+  String get rolloutNew => '新建定时发布';
+
+  @override
+  String get rolloutEditTitle => '编辑定时发布';
+
+  @override
+  String get rolloutNone => '此环境中没有定时发布。';
+
+  @override
+  String get rolloutShowArchived => '显示已归档';
+
+  @override
+  String get rolloutStatusDraft => '草稿';
+
+  @override
+  String get rolloutStatusScheduled => '已计划';
+
+  @override
+  String get rolloutStatusRunning => '进行中';
+
+  @override
+  String get rolloutStatusPaused => '已暂停';
+
+  @override
+  String get rolloutStatusSteppingBack => '正在回退';
+
+  @override
+  String get rolloutStatusStepBackIncomplete => '回退未完成';
+
+  @override
+  String get rolloutStatusCompleted => '已完成';
+
+  @override
+  String get rolloutStatusCancelled => '已取消';
+
+  @override
+  String get rolloutStatusArchived => '已归档';
+
+  @override
+  String rolloutNextAt(String at) {
+    return '下次更改：$at';
+  }
+
+  @override
+  String rolloutOwnedBy(String name) {
+    return '所有者：$name';
+  }
+
+  @override
+  String get rolloutBack => '返回定时发布';
+
+  @override
+  String rolloutView(String name) {
+    return '查看 $name';
+  }
+
+  @override
+  String get rolloutSortBy => '排序方式';
+
+  @override
+  String get rolloutSortName => '名称';
+
+  @override
+  String get rolloutSortStatus => '状态';
+
+  @override
+  String get rolloutSortUpdated => '最后更新';
+
+  @override
+  String get rolloutSortNext => '下次更改';
+
+  @override
+  String get rolloutSortAscending => '当前为升序，点击可反转';
+
+  @override
+  String get rolloutSortDescending => '当前为降序，点击可反转';
+
+  @override
+  String rolloutUpdatedAt(String at) {
+    return '更新时间：$at';
+  }
+
+  @override
+  String get rolloutNotYet => '尚未更改';
+
+  @override
+  String get rolloutPercentageNotYet => '百分比尚未更改';
+
+  @override
+  String rolloutPointIsNow(String point) {
+    return '$point（现在）';
+  }
+
+  @override
+  String get rolloutGoToNow => '回到现在';
+
+  @override
+  String get rolloutPastHelp => '这是为此时间点安排的内容。当前实际提供的内容位于标记为“现在”的时间点。';
+
+  @override
+  String get rolloutProgress => '进度';
+
+  @override
+  String get rolloutProgressHelp => '应用下一个时间点后会自动前进。按播放键或拖动滑块可查看其他时间点。';
+
+  @override
+  String get rolloutRefreshFailed => '无法刷新，内容可能已过时。正在重试。';
+
+  @override
+  String get rolloutSetChange => '设置更改';
+
+  @override
+  String get rolloutClearValue => '清除该值（设为 null）';
+
+  @override
+  String rolloutProblemLocked(String feature) {
+    return '$feature 已锁定，因此跳过了更改。请先解锁，然后选择“立即重试”。';
+  }
+
+  @override
+  String rolloutProblemTargetGone(String name, String feature) {
+    return '$feature 上已不存在 $name，因此不会对其进行更改。';
+  }
+
+  @override
+  String rolloutProblemFeatureArchived(String feature) {
+    return '$feature 已归档，因此无法更改。';
+  }
+
+  @override
+  String get rolloutProblemNoPermission => '启用者不再拥有所需的权限。';
+
+  @override
+  String get rolloutProblemOwnerArchived => '其所有者已停用，需要新的所有者。';
+
+  @override
+  String get rolloutProblemEnablerArchived => '启用者已停用，因此无法进行更改。';
+
+  @override
+  String get rolloutProblemMissedTicks => '它错过了部分时间点，因此已停止以待检查。';
+
+  @override
+  String get rolloutProblemEndedWhilePaused => '其最后一个时间点在暂停期间已过。';
+
+  @override
+  String get rolloutProblemStepBackIncomplete => '未能完全回退。';
+
+  @override
+  String rolloutProblemChangeFailed(String feature) {
+    return '无法更改 $feature。';
+  }
+
+  @override
+  String rolloutProblemRelockFailed(String feature) {
+    return '无法重新锁定 $feature。';
+  }
+
+  @override
+  String rolloutCopyAction(String name) {
+    return '复制 $name';
+  }
+
+  @override
+  String rolloutCopyName(String name) {
+    return '$name 的副本';
+  }
+
+  @override
+  String get rolloutCopyHelp =>
+      '这是包含相同更改的新定时发布。如果原发布已经开始，时间点会整体后移以便尽快开始，间隔保持不变。选择“移动所有时间点”可更改开始时间。';
+
+  @override
+  String get rolloutCopyLeftOut => '以下内容已不存在，因此未包含：';
+
+  @override
+  String get rolloutSaveEnable => '保存并启用';
+
+  @override
+  String get rolloutDraftHelp => '草稿在启用之前不会执行任何操作。启用后，它将按时间点运行，并以您的名义进行更改。';
+
+  @override
+  String get rolloutSavedNotEnabled => '已保存为草稿，但无法启用：';
+
+  @override
+  String rolloutNamedNotEnabled(String name) {
+    return '“$name”已保存为草稿，但无法启用：';
+  }
+
+  @override
+  String get rolloutNow => '现在';
+
+  @override
+  String rolloutPointOf(int index, int count, String at) {
+    return '第 $index 个时间点（共 $count 个）：$at';
+  }
+
+  @override
+  String get rolloutPlay => '播放';
+
+  @override
+  String get rolloutPausePlaying => '停止播放';
+
+  @override
+  String get rolloutPreviousPoint => '上一个时间点';
+
+  @override
+  String get rolloutNextPoint => '下一个时间点';
+
+  @override
+  String get rolloutChangedHere => '在此时间点更改';
+
+  @override
+  String get rolloutDefaultValue => '默认值';
+
+  @override
+  String get rolloutNoValue => '未设置 (null)';
+
+  @override
+  String get rolloutEmptyText => '（空）';
+
+  @override
+  String get rolloutOwnPercentage => '策略自身的百分比';
+
+  @override
+  String rolloutTargetStrategy(String name) {
+    return '策略 $name';
+  }
+
+  @override
+  String rolloutTargetApplicationStrategy(String name) {
+    return '应用策略 $name';
+  }
+
+  @override
+  String rolloutTargetPortfolioStrategy(String name) {
+    return '组合策略 $name';
+  }
+
+  @override
+  String rolloutTargetGroup(String name) {
+    return '功能组 $name';
+  }
+
+  @override
+  String rolloutTargetMissing(String name) {
+    return '$name（已不存在）';
+  }
+
+  @override
+  String get rolloutName => '名称';
+
+  @override
+  String get rolloutDescription => '描述';
+
+  @override
+  String get rolloutAddFeature => '添加功能';
+
+  @override
+  String get rolloutNoMoreFeatures => '没有更多可添加的功能';
+
+  @override
+  String rolloutRemoveFeature(String name) {
+    return '移除 $name';
+  }
+
+  @override
+  String get rolloutWhatChanges => '更改内容';
+
+  @override
+  String get rolloutGridHelp => '选择单元格以设置该时间的更改。空单元格保持不变。';
+
+  @override
+  String get rolloutAddPoint => '添加时间点';
+
+  @override
+  String get rolloutMovePoint => '更改时间';
+
+  @override
+  String rolloutRemovePoint(String at) {
+    return '移除 $at';
+  }
+
+  @override
+  String get rolloutApplied => '已应用';
+
+  @override
+  String get rolloutTime => '日期和时间';
+
+  @override
+  String get rolloutTimeHelp => '使用您所在的时区，例如 2027-01-31 09:00';
+
+  @override
+  String get rolloutTimeInvalid => '请输入类似 2027-01-31 09:00 的日期和时间';
+
+  @override
+  String get rolloutTimeTaken => '该时间已有时间点，或早于已应用的时间点';
+
+  @override
+  String get rolloutSetPercentage => '更改百分比';
+
+  @override
+  String get rolloutRemoveOverride => '恢复为策略自身的百分比';
+
+  @override
+  String get rolloutPercentage => '百分比（0 到 100）';
+
+  @override
+  String get rolloutNotAPercentage => '请输入 0 到 100 之间的百分比';
+
+  @override
+  String get rolloutSetValue => '更改值';
+
+  @override
+  String get rolloutValue => '值';
+
+  @override
+  String get rolloutNotANumber => '请输入数字';
+
+  @override
+  String get rolloutNotJson => '请输入有效的 JSON';
+
+  @override
+  String get rolloutFillRamp => '填充渐进';
+
+  @override
+  String get rolloutFill => '填充';
+
+  @override
+  String get rolloutStrategy => '策略';
+
+  @override
+  String get rolloutRampFrom => '从 (%)';
+
+  @override
+  String get rolloutRampTo => '到 (%)';
+
+  @override
+  String get rolloutRampCount => '时间点数量';
+
+  @override
+  String get rolloutRampGap => '时间点间隔（小时）';
+
+  @override
+  String get rolloutRampCountInvalid => '渐进可有 1 到 100 个时间点';
+
+  @override
+  String get rolloutRampGapInvalid => '时间点之间至少间隔一分钟';
+
+  @override
+  String get rolloutShift => '移动所有时间点';
+
+  @override
+  String get rolloutShiftHours => '推后小时数';
+
+  @override
+  String get rolloutShiftHelp => '已应用的时间点保持不变。使用负数可提前。';
+
+  @override
+  String get rolloutShiftTooFar => '这会将时间点移到已应用的时间点之前';
+
+  @override
+  String rolloutUnlock(String name) {
+    return '开始时解锁 $name';
+  }
+
+  @override
+  String get rolloutRelock => '结束时重新锁定';
+
+  @override
+  String get rolloutPreview => '预览';
+
+  @override
+  String get rolloutPreviewHelp => '点击播放或拖动滑块，查看每个时间点之后各功能提供的值。';
+
+  @override
+  String get rolloutPreviewFailed => '无法生成预览。请稍后重试。';
+
+  @override
+  String get rolloutSaveFailed => '无法保存。请稍后重试。';
+
+  @override
+  String get rolloutActionFailed => '操作失败。请稍后重试。';
+
+  @override
+  String get rolloutNeedsName => '请输入名称。';
+
+  @override
+  String get rolloutNeedsFeature => '请至少添加一个功能。';
+
+  @override
+  String get rolloutFeatureUnchanged => '某个功能没有任何更改。请设置更改或移除该功能。';
+
+  @override
+  String get rolloutPointEmpty => '某个时间点没有任何更改。请设置更改或移除该时间点。';
+
+  @override
+  String get rolloutSaveDraft => '保存为草稿';
+
+  @override
+  String get rolloutSave => '保存';
+
+  @override
+  String get rolloutEnable => '启用';
+
+  @override
+  String get rolloutEnableHelp => '它将按设定时间运行，更改将以您的名义进行。';
+
+  @override
+  String get rolloutDisable => '停用';
+
+  @override
+  String get rolloutDisableHelp => '它将恢复为草稿。尚未进行任何更改。';
+
+  @override
+  String get rolloutPause => '暂停';
+
+  @override
+  String get rolloutPauseHelp => '恢复之前不会再有更改。已进行的更改将保留。';
+
+  @override
+  String get rolloutResume => '恢复';
+
+  @override
+  String get rolloutResumeHelp => '它将在下一个时间点以启用者的名义继续。';
+
+  @override
+  String get rolloutResumeOverdue =>
+      '停止期间已有时间点过去。恢复将立即应用它们，然后继续。如需稍后运行，请先编辑并移动它们。';
+
+  @override
+  String get rolloutResumeSteppedBack => '它已被回退，因此必须先移动过去的时间点才能恢复。请先编辑。';
+
+  @override
+  String get rolloutRetry => '立即重试';
+
+  @override
+  String get rolloutRetryHelp => '应用被跳过的更改。';
+
+  @override
+  String get rolloutFinishNow => '立即完成';
+
+  @override
+  String get rolloutFinishNowHelp => '以启用者的名义立即应用所有剩余时间点。';
+
+  @override
+  String get rolloutCancel => '取消发布';
+
+  @override
+  String get rolloutCancelHelp => '除非有人恢复，否则它将永久停止。已进行的更改将保留。';
+
+  @override
+  String get rolloutArchive => '归档';
+
+  @override
+  String get rolloutArchiveHelp => '除非显示已归档的发布，否则它将从列表中隐藏。';
+
+  @override
+  String get rolloutUnarchive => '取消归档';
+
+  @override
+  String get rolloutUnarchiveHelp => '它将恢复原状，您将成为其所有者。';
+
+  @override
+  String rolloutEditAction(String name) {
+    return '编辑 $name';
+  }
+
+  @override
+  String rolloutActionsFor(String name) {
+    return '$name 的操作';
+  }
+
+  @override
+  String get rolloutOn => '开';
+
+  @override
+  String get rolloutOff => '关';
+
+  @override
   String get environmentLabels => '环境标签';
 
   @override

@@ -634,4 +634,32 @@ class FeatureGroupSpec extends Base3Spec {
       created.size() == 1
       with(created[0].retiredUpdate) { hasChanged && updated && !previous }
   }
+
+  def "the feature values of an environment carry what each feature group with a strategy gives them, in the groups' order"() {
+    given: "two features, and a feature group with a strategy that gives the first one a value"
+      def chago = createFeature(FeatureValueType.NUMBER)
+      def fiona = createFeature(FeatureValueType.NUMBER)
+      def group = fgApi.createGroup(app1.id, superPerson, new FeatureGroupCreate().description("kwong pastry")
+        .name(RandomStringUtils.secure().nextAlphabetic(10)).environmentId(env1.id)
+        .strategies([new GroupRolloutStrategy().percentage(20).name("ormkorn")]))
+      fgApi.updateGroup(app1.id, superPerson, new FeatureGroupUpdate().id(group.id).version(group.version)
+        .features([new FeatureGroupUpdateFeature().id(chago.id).value(12.5)]))
+    and: "a group without a strategy, which gives the feature nothing"
+      def noStrategy = fgApi.createGroup(app1.id, superPerson, new FeatureGroupCreate().description("uni")
+        .name(RandomStringUtils.secure().nextAlphabetic(10)).environmentId(env1.id))
+      fgApi.updateGroup(app1.id, superPerson, new FeatureGroupUpdate().id(noStrategy.id).version(noStrategy.version)
+        .features([new FeatureGroupUpdateFeature().id(fiona.id).value(3)]))
+    and: "the feature api reading the real feature groups"
+      def features = new FeatureSqlApi(convertUtils, rsValidator, new CacheSourceFeatureGroupSqlApi(), updateFeatureApi)
+    when:
+      def values = features.getAllFeatureValuesForEnvironment(env1.id, false, Opts.empty()).featureValues
+    then:
+      with(values.find { it.key == chago.key }.featureGroupStrategies) {
+        size() == 1
+        it[0].featureGroupId == group.id
+        it[0].name == "ormkorn"
+        it[0].value == 12.5
+      }
+      !values.find { it.key == fiona.key }.featureGroupStrategies
+  }
 }

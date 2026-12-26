@@ -322,19 +322,22 @@ class EnvironmentalSamlServiceProviderConfig(private val samlProvider: String, c
         "this server can reach it, or set saml.${samlProvider}.idp.metadata-file or idp.metadata-text instead")
     }
 
-    if (response.status !in 200..299) {
-      val problem = "SAML provider $samlProvider: fetching the identity provider's metadata from $key " +
-        "`$loggedUrl` answered HTTP ${response.status}. Check the URL, or set saml.${samlProvider}.idp.metadata-file " +
-        "or idp.metadata-text instead"
-      // 408 (timed out) and 429 (asked too often) are worth trying again too
-      throw if (response.status >= 500 || response.status == 408 || response.status == 429) SamlMetadataUnreachable(problem) else SamlMisconfigured(problem)
-    }
+    // closed whatever it answered, so an error page's body doesn't hold the connection
+    return response.use {
+      if (response.status !in 200..299) {
+        val problem = "SAML provider $samlProvider: fetching the identity provider's metadata from $key " +
+          "`$loggedUrl` answered HTTP ${response.status}. Check the URL, or set saml.${samlProvider}.idp.metadata-file " +
+          "or idp.metadata-text instead"
+        // 408 (timed out) and 429 (asked too often) are worth trying again too
+        throw if (response.status >= 500 || response.status == 408 || response.status == 429) SamlMetadataUnreachable(problem) else SamlMisconfigured(problem)
+      }
 
-    return try {
-      response.readEntity(String::class.java)
-    } catch (e: ProcessingException) {
-      throw SamlMetadataUnreachable("SAML provider $samlProvider: the identity provider's metadata from $key " +
-        "`$loggedUrl` broke off while it was read")
+      try {
+        response.readEntity(String::class.java)
+      } catch (e: ProcessingException) {
+        throw SamlMetadataUnreachable("SAML provider $samlProvider: the identity provider's metadata from $key " +
+          "`$loggedUrl` broke off while it was read")
+      }
     }
   }
 

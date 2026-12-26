@@ -140,6 +140,9 @@ class Routes {
     router.define('/feature-groups',
         routeSlots: [RouteSlot.portfolio],
         handler: handleRouteChangeRequest(routeCreator.featureGroups));
+    router.define('/scheduled-rollouts',
+        routeSlots: [RouteSlot.portfolio],
+        handler: handleRouteChangeRequest(routeCreator.scheduledRollouts));
     router.define('/edit-feature-group-strategy-values',
         routeSlots: [RouteSlot.portfolio],
         handler: handleRouteChangeRequest(
