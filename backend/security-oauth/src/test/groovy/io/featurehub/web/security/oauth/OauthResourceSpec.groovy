@@ -1,6 +1,7 @@
 package io.featurehub.web.security.oauth
 
 import io.featurehub.web.security.oauth.providers.OAuth2Provider
+import io.featurehub.web.security.oauth.providers.LogCapture
 import io.featurehub.web.security.oauth.providers.OAuth2ProviderDiscovery
 import io.featurehub.web.security.oauth.providers.ProviderUser
 import jakarta.ws.rs.core.Cookie
@@ -174,6 +175,26 @@ class OauthResourceSpec extends Specification {
       "oauth2-orm;"               | "nonce-orm"   | "nonce-orm"
       "oauth2-orm"                | "oauth2-orm"  | "oauth2-orm"
       null                        | "nonce-ling"  | "nonce-ling"
+  }
+
+  def "a refused callback logs why: a missing cookie only when the state could be one this server started"() {
+    given:
+      def logs = new LogCapture(OauthResource.name)
+    when:
+      def response = resource.token("chago-code", state, null, null, browserWith(null, null))
+    then:
+      1 * completion.initialAppSetupComplete() >> true
+      response.location.toString() == "https://kwong-pastry.example.com/oauth2-failure?reason=expired"
+      logs.logged(expected)
+      logs.count("didn't send back the cookie") == (missingCookie ? 1 : 0)
+    cleanup:
+      logs.stop()
+    where:
+      state                      | missingCookie | expected
+      "oauth2-orm;nonce-ling"    | true          | "the browser didn't send back the cookie its sign-in started with"
+      "oauth2-orm"               | false         | "its state isn't one this server started a sign-in with"
+      "oauth2-orm;"              | false         | "its state isn't one this server started a sign-in with"
+      "oauth2-orm;nonce ling!"   | false         | "its state isn't one this server started a sign-in with"
   }
 
   def "over plain http the cookie has no __Host- prefix, so a __Host- cookie is not what is checked"() {
