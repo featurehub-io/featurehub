@@ -150,7 +150,7 @@ class PerApplicationFeaturesBloc
   PerApplicationFeaturesBloc(this._mrClient,
       {FeaturesTableView view = const FeaturesTableView()}) {
     _setView(view);
-    _restoring = view == const FeaturesTableView();
+    _viewAsked = view != const FeaturesTableView();
     _appServiceApi = ApplicationServiceApi(_mrClient.apiClient);
     _featureServiceApi = FeatureServiceApi(_mrClient.apiClient);
     _userStateServiceApi = UserStateServiceApi(_mrClient.apiClient);
@@ -534,7 +534,7 @@ class PerApplicationFeaturesBloc
     _applicationStrategies = applicationStrategies;
     _portfolioStrategies = portfolioStrategies;
     // a copy, as the environments change before the table that goes with them has loaded
-    _restoring = false;
+    _viewAsked = false;
     _appFeatureValues.add(CollectedFeatureTableData(
         allFeatureValues, List.of(_environments),
         page: pageOffset, rowsPerPage: rowsPerPage, view: asked));
@@ -756,13 +756,15 @@ class PerApplicationFeaturesBloc
 
   bool _applicationShown = false;
 
-  // whether the table is to be as it was last shown: the page was opened without saying how, and has no table yet
-  bool _restoring = false;
+  // whether the view is one that was asked for, by the page's address or a link, and has yet to be shown
+  bool _viewAsked = false;
 
   /// Shows [appId] as it was last looked at. When the page opens while the portfolio is being changed, the application
-  /// left comes first, so this goes on until there is a table.
+  /// left comes first, so a view that was asked for stays until there is a table.
   void _restoreView(String appId) {
-    if (_restoring) _setView(FeaturesTableView.lastOf(appId));
+    if (_viewAsked) return;
+    _setView(FeaturesTableView.lastOf(appId));
+    _viewReplaced.add(null);
   }
 
   // whether the latest load of the table failed, so that it doesn't show what was asked for
@@ -796,7 +798,7 @@ class PerApplicationFeaturesBloc
 
   /// Narrows the table to [view], all at once.
   Future<void> showView(FeaturesTableView view) {
-    _restoring = false;
+    _viewAsked = true;
     _setView(view);
     _viewReplaced.add(null);
     return _loadTable();

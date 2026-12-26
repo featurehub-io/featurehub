@@ -370,6 +370,7 @@ class _WebhookConfigurationState extends State<WebhookConfiguration>
     return FHKeyValueRow(
       id: header,
       name: header.key,
+      savedName: header.savedKey,
       value: header.value,
       onNameChanged: secret ? null : (key) => _headers.rename(header, key),
       onValueChanged:

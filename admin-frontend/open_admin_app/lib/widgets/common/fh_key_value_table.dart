@@ -21,7 +21,9 @@ class FHKeyValueTable extends StatelessWidget {
 
   String? _nameError(AppLocalizations l10n, FHKeyValueRow row) {
     if (row.name.trim().isEmpty) return l10n.tableNameRequired;
-    return rows.any((r) => r.id != row.id && r.name == row.name)
+    return rows.any((r) =>
+            r.id != row.id &&
+            (r.name == row.name || r.savedName == row.savedName))
         ? l10n.tableNameRepeated
         : null;
   }
@@ -107,6 +109,9 @@ class FHKeyValueRow {
   /// the same object for as long as it is the same row, whatever it is called
   final Object id;
   final String name;
+
+  /// what it is saved as, which no other can be either
+  final String savedName;
   final String value;
 
   /// null when it can't be changed
@@ -117,11 +122,12 @@ class FHKeyValueRow {
   const FHKeyValueRow({
     required this.id,
     required this.name,
+    String? savedName,
     required this.value,
     required this.onNameChanged,
     required this.onValueChanged,
     required this.trailing,
-  });
+  }) : savedName = savedName ?? name;
 }
 
 /// A text field that shows [text], also when something other than typing in it changes that.

@@ -174,6 +174,16 @@ void main() {
     expect(await save(tester), {'X-B': 'value', 'X%41.deleted': ''});
   });
 
+  testWidgets('a name can\'t be what another header is stored by', (tester) async {
+    await open(tester, {'X%41': 'laksa', 'X-Juad': 'ramen'});
+    await tester.enterText(field('X-Juad'), 'X%41');
+    await tester.pump();
+    expect(find.text(AppLocalizationsEn().tableNameRepeated), findsWidgets);
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(bloc.saved, isNull);
+  });
+
   testWidgets('a name that is empty or repeated says so, and isn\'t saved', (tester) async {
     await open(tester, {'X-Orm': 'laksa', 'X-Juad': 'ramen'});
     for (final (name, error) in [

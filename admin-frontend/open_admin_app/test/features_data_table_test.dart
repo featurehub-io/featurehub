@@ -1499,6 +1499,32 @@ void main() {
     expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
   });
 
+  testWidgets('each application keeps its own search', (tester) async {
+    addTearDown(FeaturesTableView.forget);
+    manyFeatures(23);
+    await open(tester);
+    Future<void> switchTo(String app, String search) async {
+      server.loads.clear();
+      client.streamValley.appIds.add(app);
+      for (var i = 0; i < 20 && server.loads.isEmpty; i++) {
+        await tester.runAsync(pumpEventQueue);
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(theLoad()['filter'] ?? [''], [search]);
+      expect(
+        tester.widget<TextField>(find.byType(TextField).first).controller!.text,
+        search,
+      );
+    }
+
+    FeaturesTableView.shown(_app, const FeaturesTableView(search: 'alpha'));
+    await switchTo('noodles', '');
+    FeaturesTableView.shown('noodles', const FeaturesTableView(search: 'beta'));
+    await switchTo(_app, 'alpha');
+    await switchTo('noodles', 'beta');
+  });
+
   test('is restored for the application a change of portfolio ends at', () async {
     addTearDown(FeaturesTableView.forget);
     const left = FeaturesTableView(search: 'left', featureFilterIds: ['theirs']);
