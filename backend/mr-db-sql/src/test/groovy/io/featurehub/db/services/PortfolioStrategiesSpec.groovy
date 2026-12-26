@@ -1,7 +1,13 @@
 package io.featurehub.db.services
 
+import groovy.transform.CompileStatic
 import io.featurehub.db.api.FillOpts
 import io.featurehub.db.api.Opts
+import io.featurehub.db.api.RolloutStrategyValidator
+import io.featurehub.db.model.query.QDbPortfolioRolloutStrategy
+import io.featurehub.mr.model.RolloutStrategyAttribute
+import io.featurehub.mr.model.RolloutStrategyAttributeConditional
+import io.featurehub.mr.model.RolloutStrategyFieldType
 import io.featurehub.db.api.PersonFeaturePermission
 import io.featurehub.db.messaging.FeatureMessagingParameter
 import io.featurehub.db.messaging.FeatureMessagingPublisher
@@ -96,6 +102,33 @@ class PortfolioStrategiesSpec extends Base3Spec {
   }
 
   @Unroll
+  def "a portfolio strategy with an unsafe regular expression is refused, unless it was saved earlier"() {
+    given:
+      def rule = { List<String> patterns ->
+        new RolloutStrategyAttribute().id('kwong').type(RolloutStrategyFieldType.STRING).fieldName('city')
+          .conditional(RolloutStrategyAttributeConditional.REGEX).values(patterns)
+      }
+    when: "it is created with one"
+      portfolioRolloutStrategySqlApi.createStrategy(portfolio.id,
+        new CreatePortfolioRolloutStrategy().name(ranName()).attributes([rule(['^(orm+)+$'])]), superPerson.id.id, Opts.empty())
+    then:
+      def e = thrown(RolloutStrategyValidator.UnsafeRegexException)
+      e.attributeIds.size() == 1 // the rule's id, which saving gives it
+    when: "one was saved before the check"
+      def strategy = createStrategy()
+      saveAttributesDirectly(strategy.id, [rule(['^(orm+)+$'])])
+    and: "it is updated with the same pattern"
+      portfolioRolloutStrategySqlApi.updateStrategy(portfolio.id, strategy.id,
+        new UpdatePortfolioRolloutStrategy().attributes([rule(['^(orm+)+$'])]), superPerson.id.id, Opts.empty())
+    then:
+      notThrown(RolloutStrategyValidator.UnsafeRegexException)
+    when: "an unsafe pattern is added"
+      portfolioRolloutStrategySqlApi.updateStrategy(portfolio.id, strategy.id,
+        new UpdatePortfolioRolloutStrategy().attributes([rule(['^(orm+)+$', '^foo(a|[ab])+$'])]), superPerson.id.id, Opts.empty())
+    then:
+      thrown(RolloutStrategyValidator.UnsafeRegexException)
+  }
+
   def "full lifecycle of portfolio strategies"() {
     given: "i have a feature for the application"
       String key = createFeature(featureType)
@@ -244,5 +277,13 @@ class PortfolioStrategiesSpec extends Base3Spec {
         p.portfolioStrategyUpdates.updated[0].new == null
         p.portfolioStrategyUpdates.updated[0].old.percentage == 1000
       }, _)
+  }
+
+  /** saves a strategy's rules without the checks, as one saved before they existed */
+  @CompileStatic
+  private static void saveAttributesDirectly(UUID id, List<RolloutStrategyAttribute> attributes) {
+    def saved = new QDbPortfolioRolloutStrategy().id.eq(id).findOne()
+    saved.strategy.attributes = attributes
+    saved.save()
   }
 }

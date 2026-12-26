@@ -1,6 +1,9 @@
 package io.featurehub.db.services
 
+import groovy.transform.CompileStatic
 import io.featurehub.db.api.Opts
+import io.featurehub.db.api.RolloutStrategyValidator
+import io.featurehub.db.model.query.QDbApplicationRolloutStrategy
 import io.featurehub.mr.model.CreateApplication
 import io.featurehub.mr.model.CreateApplicationRolloutStrategy
 import io.featurehub.mr.model.RolloutStrategyAttribute
@@ -51,6 +54,37 @@ class ApplicationStrategySpec extends Base3Spec {
       list.page == 0
       list.items.size() == 1
       list.items[0].strategy.name == "phred22"
+  }
+
+  private static RolloutStrategyAttribute regexRule(String id, List<String> patterns) {
+    new RolloutStrategyAttribute().id(id).type(RolloutStrategyFieldType.STRING).fieldName('city')
+      .conditional(RolloutStrategyAttributeConditional.REGEX).values(patterns)
+  }
+
+  def "an application strategy with an unsafe regular expression is refused when created"() {
+    when:
+      appStrategyApi.createStrategy(app1.id, new CreateApplicationRolloutStrategy().name(ranName()).disabled(false)
+        .attributes([regexRule('isaan', ['^khon kaen$']), regexRule('kwong', ['^(a+)+$'])]), superuser, Opts.empty())
+    then:
+      def e = thrown(RolloutStrategyValidator.UnsafeRegexException)
+      e.attributeIds.size() == 1 // the rule's id, which saving gives it
+  }
+
+  def "an application strategy's unsafe regular expression saved earlier is left alone, but a new one is refused"() {
+    given: "a strategy saved before the check, with an unsafe pattern"
+      def strat = appStrategyApi.createStrategy(app1.id, new CreateApplicationRolloutStrategy().name(ranName())
+        .disabled(false).attributes([regexRule('kwong', ['^khon kaen$'])]), superuser, Opts.empty())
+      saveAttributesDirectly(strat.id, [regexRule('kwong', ['^(a+)+$'])])
+    when: "it is updated with the same pattern"
+      def updated = appStrategyApi.updateStrategy(app1.id, strat.id, new UpdateApplicationRolloutStrategy()
+        .attributes([regexRule('kwong', ['^(a+)+$'])]).percentage(5000), superuser, Opts.empty())
+    then:
+      updated.percentage == 5000
+    when: "an unsafe pattern is added"
+      appStrategyApi.updateStrategy(app1.id, strat.id, new UpdateApplicationRolloutStrategy()
+        .attributes([regexRule('kwong', ['^(a+)+$', '(ling|lingling)+$'])]), superuser, Opts.empty())
+    then:
+      thrown(RolloutStrategyValidator.UnsafeRegexException)
   }
 
   void randomStrategies(String prefix, int count, UUID appId) {
@@ -109,5 +143,13 @@ class ApplicationStrategySpec extends Base3Spec {
       list.max == 10
       list.page == 1
       list.items.size() == 0
+  }
+
+  /** saves a strategy's rules without the checks, as one saved before they existed */
+  @CompileStatic
+  private static void saveAttributesDirectly(UUID id, List<RolloutStrategyAttribute> attributes) {
+    def saved = new QDbApplicationRolloutStrategy().id.eq(id).findOne()
+    saved.strategy.attributes = attributes
+    saved.save()
   }
 }
