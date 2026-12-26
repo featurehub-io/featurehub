@@ -176,6 +176,25 @@ class AuthenticationSpec extends BaseSpec {
       resetPerson.email == 'william2@featurehub.io'
   }
 
+  def "a session from before a superuser resets my password doesn't work, even after I choose a new one"() {
+    given: "i register, log in, and have a session"
+      personApi.create('lingling-session@featurehub.io', "Lingling", null)
+      Person person = auth.register("lingling", "lingling-session@featurehub.io", "kwong pastry", null)
+      Person loginPerson = auth.login("lingling-session@featurehub.io", "kwong pastry")
+      auth.createSession(new DBLoginSession(loginPerson, 'ling-stolen-session', Instant.now()))
+      auth.createSession(new DBLoginSession(superPerson, 'orm-session', Instant.now()))
+      assert auth.findSession('ling-stolen-session')
+      assert auth.findSession('orm-session')
+    when: "a superuser resets my password, and i replace it"
+      auth.resetPassword(person.id.id, "always wonder", superuser, false)
+      def duringReset = auth.findSession('ling-stolen-session')
+      auth.replaceTemporaryPassword(person.id.id, "keep silent")
+    then: "my old session is gone, and no one else's is touched"
+      duringReset == null
+      auth.findSession('ling-stolen-session') == null
+      auth.findSession('orm-session')
+  }
+
   def "a newly registered user has forgotten their password"() {
     given: "i register"
       personApi.create('william3@featurehub.io', "William", null)
