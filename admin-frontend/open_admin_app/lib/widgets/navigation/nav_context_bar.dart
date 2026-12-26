@@ -147,19 +147,25 @@ Future<T?> showAnchoredPanel<T>(
   final topLeft = box.localToGlobal(Offset.zero);
   final screen = MediaQuery.of(anchor).size;
   final left = topLeft.dx.clamp(8.0, (screen.width - width - 8).clamp(8.0, double.infinity));
+  final top = topLeft.dy + box.size.height + 4;
   return showDialog<T>(
     context: anchor,
     barrierColor: Colors.transparent,
     builder: (context) => Stack(children: [
       Positioned(
         left: left,
-        top: topLeft.dy + box.size.height + 4,
+        top: top,
         width: width.clamp(0, screen.width - 16),
-        child: Material(
-          elevation: 8,
-          borderRadius: BorderRadius.circular(12),
-          clipBehavior: Clip.antiAlias,
-          child: builder(context),
+        // no taller than the room below the anchor, so the panel's footer stays on screen: its list scrolls instead
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+              maxHeight: (screen.height - top - 8).clamp(0.0, double.infinity)),
+          child: Material(
+            elevation: 8,
+            borderRadius: BorderRadius.circular(12),
+            clipBehavior: Clip.antiAlias,
+            child: builder(context),
+          ),
         ),
       ),
     ]),
@@ -341,7 +347,9 @@ class _SwitcherListState extends State<_SwitcherList> {
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodySmall),
           ),
-        ConstrainedBox(
+        // the list gives up height first when the panel is short of room, so the search field and footer stay
+        Flexible(
+          child: ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: 360),
           child: shown.isEmpty
               ? Padding(
@@ -373,6 +381,7 @@ class _SwitcherListState extends State<_SwitcherList> {
                       ),
                   ],
                 ),
+          ),
         ),
         if (widget.footer != null) ...[
           const Divider(height: 1),
@@ -443,7 +452,6 @@ class ApplicationSwitcher extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final router = ManagementRepositoryClientBloc.router;
     return StreamBuilder<List<Application>>(
         stream: mrClient.streamValley.currentPortfolioApplicationsStream,
         builder: (context, snapshot) {
@@ -473,7 +481,7 @@ class ApplicationSwitcher extends StatelessWidget {
                 label: Text(l10n.navAllApplications),
                 onPressed: () {
                   Navigator.of(context).pop();
-                  router.navigateTo('/applications');
+                  ManagementRepositoryClientBloc.router.navigateTo('/applications');
                 }),
           );
         });

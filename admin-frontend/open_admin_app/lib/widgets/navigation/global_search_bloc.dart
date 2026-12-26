@@ -98,14 +98,16 @@ class GlobalSearchBloc extends Bloc {
     }
   }
 
-  /// Makes [portfolioId] the current portfolio and [applicationId] its current application, then opens [route]. The
-  /// application is set once the portfolio switch has taken effect, as switching portfolio clears it.
+  /// Makes [portfolioId] the current portfolio, [applicationId] its current application and [environmentId] the
+  /// current environment, then opens [route]. Throws [PortfolioUnavailable], without opening anything, when the
+  /// portfolio can't be switched to.
   Future<void> open(
       {required String portfolioId,
       String? applicationId,
+      String? environmentId,
       required String route,
       Map<String, List<String>> params = const {}}) async {
-    await switchTo(mrClient, portfolioId, applicationId);
+    await switchTo(mrClient, portfolioId, applicationId, environmentId: environmentId);
     ManagementRepositoryClientBloc.router.navigateTo(route, params: params);
   }
 
@@ -116,19 +118,63 @@ class GlobalSearchBloc extends Bloc {
   }
 }
 
-/// Switches to [portfolioId] (waiting, a short while at most, for the switch to take effect) and then to
-/// [applicationId] in it.
+/// A search result's portfolio could not be switched to: the person can't see it (any more), or the switch didn't
+/// take effect.
+class PortfolioUnavailable implements Exception {
+  final String portfolioId;
+
+  PortfolioUnavailable(this.portfolioId);
+
+  @override
+  String toString() => 'PortfolioUnavailable($portfolioId)';
+}
+
+/// Switches to [portfolioId], then to [applicationId] in it, then to [environmentId]. Throws [PortfolioUnavailable]
+/// before changing anything else if the portfolio isn't confirmed as switched to within [wait].
+///
+/// [portfolioKnown], [portfolioIds] and [applicationIds] stand in for the stream valley in tests.
 Future<void> switchTo(ManagementRepositoryClientBloc mrClient,
     String portfolioId, String? applicationId,
-    {Duration wait = const Duration(seconds: 3),
-    Stream<String?>? portfolioIds}) async {
+    {String? environmentId,
+    Duration wait = const Duration(seconds: 3),
+    Future<bool> Function(String portfolioId)? portfolioKnown,
+    Stream<String?>? portfolioIds,
+    Stream<String?>? applicationIds}) async {
   if (mrClient.currentPid != portfolioId) {
+    // the search reads what is there now, so it can find a portfolio made since the list here was loaded
+    final known = portfolioKnown ?? (id) => _knownOrReloaded(mrClient, id);
+    if (!await known(portfolioId)) throw PortfolioUnavailable(portfolioId);
     final switched = (portfolioIds ?? mrClient.streamValley.currentPortfolioIdStream)
         .firstWhere((p) => p == portfolioId)
-        .timeout(wait, onTimeout: () => portfolioId);
+        .then((_) => true, onError: (_) => false)
+        .timeout(wait, onTimeout: () => false);
     mrClient.setCurrentPid(portfolioId);
     mrClient.setCurrentAid(null);
-    await switched;
+    if (!await switched) throw PortfolioUnavailable(portfolioId);
   }
   if (applicationId != null) mrClient.setCurrentAid(applicationId);
+  if (environmentId != null) {
+    if (applicationId != null) {
+      // loading a newly selected application clears the current environment, so it is set once that has happened
+      await (applicationIds ??
+              mrClient.streamValley.currentAppStream
+                  .map((a) => a.isNull() ? null : a.application.id))
+          .firstWhere((a) => a == applicationId)
+          .then((_) => true, onError: (_) => false)
+          .timeout(wait, onTimeout: () => false);
+    }
+    mrClient.setCurrentEnvId(environmentId);
+  }
+}
+
+Future<bool> _knownOrReloaded(
+    ManagementRepositoryClientBloc mrClient, String portfolioId) async {
+  final valley = mrClient.streamValley;
+  if (valley.containsPid(portfolioId)) return true;
+  try {
+    await valley.loadPortfolios();
+  } catch (_) {
+    return false;
+  }
+  return valley.containsPid(portfolioId);
 }

@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
-import { escapeRegExp, idle, selectPortfolio, signIn, typeInto } from './support/admin';
+import { choose, escapeRegExp, idle, selectPortfolio, signIn, typeInto } from './support/admin';
 
 /**
  * The top bar: the portfolio and application buttons and their lists, the search (which only finds what the person
@@ -130,6 +130,37 @@ test('a feature group found by the search opens its settings, in its portfolio a
   await expect(page.getByTestId('portfolio-selector'))
     .toHaveAccessibleName(new RegExp(escapeRegExp(studio.portfolio.name)));
 });
+
+test('a scheduled rollout found by the search opens in its own environment, not the one being looked at',
+  async ({ page }) => {
+    // the bakery's application gets a second environment, and the rollout is in that one
+    const isaan = await mr.createEnvironment(bakery.application.id, `Isaan dev ${suffix}`);
+    const key = `char_siu_${suffix}`;
+    await mr.createFeature(bakery.application.id, key, 'STRING');
+    await mr.setFeatureValue(isaan.id, key, { locked: false, value: 'tofu', valueString: 'tofu' });
+    const value = await mr.featureValue(isaan.id, key);
+    const name = `Juad ramp ${suffix}`;
+    const rollout = await mr.send('POST', `/environment/${isaan.id}/scheduled-rollouts`, {
+      name, featureValues: [{
+        featureValueId: value.id,
+        targets: [{ type: 'FV_DEFAULT', steps: [{ at: '2099-01-04T10:00:00Z', value: { set: 'juad' } }] }],
+      }],
+    });
+    expect(rollout.ok(), await rollout.text()).toBeTruthy();
+
+    await signIn(page);
+    await selectPortfolio(page, bakery.portfolio.name);
+    await page.getByRole('button', { name: 'Scheduled Rollouts', exact: true }).click();
+    await choose(page, 'application-selector', bakery.application.name);
+    await idle(page);
+    // the page starts in the application's first environment, where this rollout isn't
+    await expect(page.getByTestId(`rollout-status-${name}`)).toHaveCount(0);
+
+    await search(page, name);
+    await page.getByTestId(`search-scheduled-rollout-${(await rollout.json()).id}`).click();
+    await idle(page);
+    await expect(page.getByTestId(`rollout-status-${name}`)).toBeVisible();
+  });
 
 test('a superuser finds features in every portfolio, people and pages, and a result takes them there',
   async ({ page }) => {

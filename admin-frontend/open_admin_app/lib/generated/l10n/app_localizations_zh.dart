@@ -4133,4 +4133,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String searchInEnvironment(String application, String environment) {
     return '$application · $environment';
   }
+
+  @override
+  String get searchCannotOpenTitle => '无法打开该结果';
+
+  @override
+  String get searchCannotOpen =>
+      '无法打开它所在的项目组合：它可能已被删除，或者您已无权访问。请重新搜索，查看您现在可以打开的内容。';
 }
