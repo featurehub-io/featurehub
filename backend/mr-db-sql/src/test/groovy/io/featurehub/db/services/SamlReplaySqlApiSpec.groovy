@@ -54,7 +54,7 @@ class SamlReplaySqlApiSpec extends Specification {
     given:
       def oldRequest = id('old-request')
       def oldAssertion = id('old-assertion')
-      api.recordRequest(oldRequest, 'sample', now.minusSeconds(60))
+      api.recordRequest(oldRequest, 'sample', now.minus(Duration.ofMinutes(6)))
       api.recordAssertion(oldAssertion, now.minus(Duration.ofMinutes(6)), now.minus(Duration.ofMinutes(7)))
     when:
       api.recordAssertion(id('new'), now.plusSeconds(60), now)
@@ -85,5 +85,38 @@ class SamlReplaySqlApiSpec extends Specification {
       assertionExists(chago)
     cleanup:
       DB.sqlUpdate('ALTER TABLE fh_saml_request_away RENAME TO fh_saml_request').execute()
+  }
+
+  def "a request just expired by this server's clock is kept a while, but still can't be answered once expired"() {
+    given:
+      def justExpired = id('just-expired-request')
+      api.recordRequest(justExpired, 'sample', now.minusSeconds(60))
+    when:
+      api.recordAssertion(id('juad'), now.plusSeconds(60), now)
+    then: "a server whose clock is behind can still answer it"
+      requestExists(justExpired)
+      api.answerRequest(justExpired, 'sample', now.minusSeconds(90))
+    and: "one whose clock is past its expiry can't"
+      !api.answerRequest(id('never'), 'sample', now)
+  }
+
+  def "a provider's name longer than the column still records and answers its requests"() {
+    given:
+      def name = 'lingling-kwong-' + ('a' * 200)
+      def request = id('long-name')
+    when:
+      api.recordRequest(request, name, now.plusSeconds(60))
+    then:
+      !api.answerRequest(request, name.substring(0, 100), now)
+      api.answerRequest(request, name, now)
+  }
+
+  def "an assertion id longer than the column is still recorded once, and a replay refused"() {
+    given:
+      def assertion = id('omu-and-co:' + ('x' * 500))
+    expect:
+      api.recordAssertion(assertion, now.plusSeconds(60), now)
+      !api.recordAssertion(assertion, now.plusSeconds(60), now)
+      SamlReplaySqlApi.keyOf('short', 100) == 'short'
   }
 }
