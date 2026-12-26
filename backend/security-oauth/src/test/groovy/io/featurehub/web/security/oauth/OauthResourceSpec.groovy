@@ -353,9 +353,9 @@ class OauthResourceSpec extends Specification {
       stateCookie(response).maxAge == 0
     where:
       reason                                | detail           | query
-      OAuth2FailureReason.CONFIGURATION     | "invalid_client" | "reason=configuration&detail=invalid_client"
-      OAuth2FailureReason.CODE_REFUSED      | "invalid_grant"  | "reason=code-refused&detail=invalid_grant"
-      OAuth2FailureReason.UNREACHABLE       | null             | "reason=unreachable"
+      SsoFailureReason.CONFIGURATION     | "invalid_client" | "reason=configuration&detail=invalid_client"
+      SsoFailureReason.CODE_REFUSED      | "invalid_grant"  | "reason=code-refused&detail=invalid_grant"
+      SsoFailureReason.UNREACHABLE       | null             | "reason=unreachable"
   }
 
   def "something unexpected going wrong while signing in goes to the failure page rather than an error"() {
@@ -390,7 +390,7 @@ class OauthResourceSpec extends Specification {
 
   def "the reason is added to the failure page whether it is a path, has a query, or is in the fragment"() {
     expect:
-      OauthResource.failureUrl(base, OAuth2FailureReason.EXPIRED, detail) == expected
+      SsoFailure.url(base, SsoFailureReason.EXPIRED, detail) == expected
     where:
       base                                          | detail       | expected
       "https://ormkorn.example.com/oauth2-failure"  | null         | "https://ormkorn.example.com/oauth2-failure?reason=expired"

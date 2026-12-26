@@ -35,7 +35,8 @@ class Oauth2FailRoute extends StatelessWidget {
   /// the `reason` the server sent, if any
   final String? reason;
 
-  /// the identity provider's own error code (such as `access_denied`), if it sent one
+  /// an error code: the identity provider's own (such as `access_denied`), or FeatureHub's for a refused SAML
+  /// response (such as `saml-24`)
   final String? detail;
 
   const Oauth2FailRoute({super.key, this.reason, this.detail});

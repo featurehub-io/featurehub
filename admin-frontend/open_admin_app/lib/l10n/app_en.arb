@@ -671,9 +671,9 @@
   "oauth2SignInAgain": "Sign in again",
   "@oauth2SignInAgain": { "description": "OAuth2 failure screen: button to start signing in again" },
 
-  "oauth2ProviderErrorCode": "The identity provider's error code: {code}",
+  "oauth2ProviderErrorCode": "Error code to give your administrator: {code}",
   "@oauth2ProviderErrorCode": {
-    "description": "OAuth2 failure screen: the error code the identity provider sent",
+    "description": "OAuth2 and SAML failure screen: the error code (the identity provider's, or FeatureHub's for a refused SAML response)",
     "placeholders": { "code": { "type": "String" } }
   },
 

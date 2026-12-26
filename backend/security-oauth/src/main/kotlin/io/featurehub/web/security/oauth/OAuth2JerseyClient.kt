@@ -4,8 +4,8 @@ import cd.connect.app.config.ConfigKey
 import cd.connect.app.config.DeclaredConfigResolver
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
-import io.featurehub.web.security.oauth.OAuth2LoginException.Companion.forLog
-import io.featurehub.web.security.oauth.OAuth2LoginException.Companion.safeCode
+import io.featurehub.web.security.oauth.SsoFailure.forLog
+import io.featurehub.web.security.oauth.SsoFailure.safeCode
 import io.featurehub.web.security.oauth.providers.OAuth2Provider
 import jakarta.inject.Inject
 import jakarta.ws.rs.ProcessingException
@@ -63,7 +63,7 @@ class OAuth2JerseyClient @Inject constructor(protected val client: Client) : OAu
       log.error("OAuth2 {}: couldn't reach its token endpoint {} to finish a sign-in ({}). Check the token URL is " +
         "right and that this server can reach it: DNS, an outgoing proxy, a firewall or the TLS certificate.",
         name, loggedUrl, rootCause(e, tokenUrl))
-      throw OAuth2LoginException(OAuth2FailureReason.UNREACHABLE, null, "the token endpoint can't be reached", e)
+      throw OAuth2LoginException(SsoFailureReason.UNREACHABLE, null, "the token endpoint can't be reached", e)
     }
 
     val status = response.status
@@ -75,7 +75,7 @@ class OAuth2JerseyClient @Inject constructor(protected val client: Client) : OAu
         log.error("OAuth2 {}: its token endpoint {} answered {}, but the rest of its answer couldn't be read ({}). " +
           "Try again: if it keeps happening, check what is between this server and the provider.", name, loggedUrl,
           status, rootCause(e, tokenUrl))
-        throw OAuth2LoginException(OAuth2FailureReason.UNREACHABLE, null, "the token endpoint's answer broke off", e)
+        throw OAuth2LoginException(SsoFailureReason.UNREACHABLE, null, "the token endpoint's answer broke off", e)
       }
       null
     }
@@ -96,7 +96,7 @@ class OAuth2JerseyClient @Inject constructor(protected val client: Client) : OAu
         log.error("OAuth2 {}: its token endpoint {} answered {} but not with tokens (JSON with an access_token or " +
           "id_token). Check the token URL is the provider's token endpoint. It answered with {}.", name, loggedUrl,
           status, describe(response, body, json))
-        throw OAuth2LoginException(OAuth2FailureReason.CONFIGURATION, null, "the token endpoint sent no tokens")
+        throw OAuth2LoginException(SsoFailureReason.CONFIGURATION, null, "the token endpoint sent no tokens")
       }
 
       return result
@@ -113,7 +113,7 @@ class OAuth2JerseyClient @Inject constructor(protected val client: Client) : OAu
   }
 
   /** what kind of failure a token endpoint's error is, and what to check for it */
-  private fun refusal(error: String?, status: Int, provider: OAuth2Provider): Pair<OAuth2FailureReason, String> {
+  private fun refusal(error: String?, status: Int, provider: OAuth2Provider): Pair<SsoFailureReason, String> {
     val settings = OAuth2ConfigCheck.settingsPrefix(provider.providerName())
     val clientHint = "The provider doesn't accept the client id `${provider.clientId}` or its secret: check " +
       "$settings.id and $settings.secret are the ones the provider has for this application (and that the secret " +
@@ -122,31 +122,31 @@ class OAuth2JerseyClient @Inject constructor(protected val client: Client) : OAu
       "registered with the provider for this client."
 
     return when (error) {
-      "invalid_client", "incorrect_client_credentials" -> OAuth2FailureReason.CONFIGURATION to clientHint
-      "unauthorized_client" -> OAuth2FailureReason.CONFIGURATION to
+      "invalid_client", "incorrect_client_credentials" -> SsoFailureReason.CONFIGURATION to clientHint
+      "unauthorized_client" -> SsoFailureReason.CONFIGURATION to
         "The provider doesn't let client `${provider.clientId}` sign people in with the authorization code flow: " +
           "allow it for the client, and check $settings.id is the right client."
-      "redirect_uri_mismatch" -> OAuth2FailureReason.CONFIGURATION to
+      "redirect_uri_mismatch" -> SsoFailureReason.CONFIGURATION to
         ("The callback URL doesn't match: " + redirectHint)
-      "invalid_grant", "bad_verification_code" -> OAuth2FailureReason.CODE_REFUSED to
+      "invalid_grant", "bad_verification_code" -> SsoFailureReason.CODE_REFUSED to
         ("The code was refused: it expired, was used twice (the browser went back or reloaded) or wasn't made for " +
           "this callback URL. If every sign-in fails like this, $redirectHint")
-      "unsupported_grant_type" -> OAuth2FailureReason.CONFIGURATION to
+      "unsupported_grant_type" -> SsoFailureReason.CONFIGURATION to
         "The provider doesn't let this client use the authorization code flow: allow it for the client."
-      "invalid_scope" -> OAuth2FailureReason.CONFIGURATION to
+      "invalid_scope" -> SsoFailureReason.CONFIGURATION to
         "The provider doesn't allow the scopes FeatureHub asks for: check the client may use them."
-      "invalid_request" -> OAuth2FailureReason.CONFIGURATION to
+      "invalid_request" -> SsoFailureReason.CONFIGURATION to
         "The provider says the request is missing something or has something wrong: its description says what."
-      "temporarily_unavailable", "server_error" -> OAuth2FailureReason.UNREACHABLE to
+      "temporarily_unavailable", "server_error" -> SsoFailureReason.UNREACHABLE to
         "The provider had a problem of its own: try again later."
       null -> when {
-        status == 401 || status == 403 -> OAuth2FailureReason.CONFIGURATION to clientHint
-        status == 404 || status == 405 -> OAuth2FailureReason.CONFIGURATION to
+        status == 401 || status == 403 -> SsoFailureReason.CONFIGURATION to clientHint
+        status == 404 || status == 405 -> SsoFailureReason.CONFIGURATION to
           "There is no token endpoint at that URL: check the provider's token URL."
-        status >= 500 -> OAuth2FailureReason.UNREACHABLE to "The provider had a problem of its own: try again later."
-        else -> OAuth2FailureReason.CONFIGURATION to "Check the provider's settings in $settings."
+        status >= 500 -> SsoFailureReason.UNREACHABLE to "The provider had a problem of its own: try again later."
+        else -> SsoFailureReason.CONFIGURATION to "Check the provider's settings in $settings."
       }
-      else -> OAuth2FailureReason.CONFIGURATION to "Check the provider's settings in $settings and its description."
+      else -> SsoFailureReason.CONFIGURATION to "Check the provider's settings in $settings and its description."
     }
   }
 

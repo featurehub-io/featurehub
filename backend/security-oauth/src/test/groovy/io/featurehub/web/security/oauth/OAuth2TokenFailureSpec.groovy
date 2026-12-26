@@ -108,17 +108,17 @@ class OAuth2TokenFailureSpec extends Specification {
       !log.contains("keep-silent-secret")
     where:
       status | body                                                                  | reason                                | detail                         | hint
-      401    | '{"error":"invalid_client","error_description":"Invalid secret"}'      | OAuth2FailureReason.CONFIGURATION     | "invalid_client"               | "oauth2.providers.keycloak.id and oauth2.providers.keycloak.secret"
-      400    | '{"error":"unauthorized_client"}'                                     | OAuth2FailureReason.CONFIGURATION     | "unauthorized_client"          | "client `ormkorn-client` sign people in with the authorization code flow"
-      400    | '{"error":"invalid_grant","error_description":"Code not valid"}'      | OAuth2FailureReason.CODE_REFUSED      | "invalid_grant"                | "https://kwong-pastry.example.com/oauth/auth"
-      200    | '{"error":"bad_verification_code"}'                                   | OAuth2FailureReason.CODE_REFUSED      | "bad_verification_code"        | "used twice"
-      200    | '{"error":"incorrect_client_credentials"}'                            | OAuth2FailureReason.CONFIGURATION     | "incorrect_client_credentials" | "oauth2.providers.keycloak.secret"
-      200    | '{"error":"redirect_uri_mismatch"}'                                   | OAuth2FailureReason.CONFIGURATION     | "redirect_uri_mismatch"        | "oauth2.redirectUrl (`https://kwong-pastry.example.com/oauth/auth`)"
-      400    | '{"error":"unsupported_grant_type"}'                                  | OAuth2FailureReason.CONFIGURATION     | "unsupported_grant_type"       | "authorization code flow"
-      401    | ''                                                                    | OAuth2FailureReason.CONFIGURATION     | null                           | "ormkorn-client"
-      404    | '<html>Not found</html>'                                              | OAuth2FailureReason.CONFIGURATION     | null                           | "no token endpoint at that URL"
-      503    | '<html>Down</html>'                                                   | OAuth2FailureReason.UNREACHABLE       | null                           | "try again later"
-      400    | '{"error":"server_error"}'                                            | OAuth2FailureReason.UNREACHABLE       | "server_error"                 | "try again later"
+      401    | '{"error":"invalid_client","error_description":"Invalid secret"}'      | SsoFailureReason.CONFIGURATION     | "invalid_client"               | "oauth2.providers.keycloak.id and oauth2.providers.keycloak.secret"
+      400    | '{"error":"unauthorized_client"}'                                     | SsoFailureReason.CONFIGURATION     | "unauthorized_client"          | "client `ormkorn-client` sign people in with the authorization code flow"
+      400    | '{"error":"invalid_grant","error_description":"Code not valid"}'      | SsoFailureReason.CODE_REFUSED      | "invalid_grant"                | "https://kwong-pastry.example.com/oauth/auth"
+      200    | '{"error":"bad_verification_code"}'                                   | SsoFailureReason.CODE_REFUSED      | "bad_verification_code"        | "used twice"
+      200    | '{"error":"incorrect_client_credentials"}'                            | SsoFailureReason.CONFIGURATION     | "incorrect_client_credentials" | "oauth2.providers.keycloak.secret"
+      200    | '{"error":"redirect_uri_mismatch"}'                                   | SsoFailureReason.CONFIGURATION     | "redirect_uri_mismatch"        | "oauth2.redirectUrl (`https://kwong-pastry.example.com/oauth/auth`)"
+      400    | '{"error":"unsupported_grant_type"}'                                  | SsoFailureReason.CONFIGURATION     | "unsupported_grant_type"       | "authorization code flow"
+      401    | ''                                                                    | SsoFailureReason.CONFIGURATION     | null                           | "ormkorn-client"
+      404    | '<html>Not found</html>'                                              | SsoFailureReason.CONFIGURATION     | null                           | "no token endpoint at that URL"
+      503    | '<html>Down</html>'                                                   | SsoFailureReason.UNREACHABLE       | null                           | "try again later"
+      400    | '{"error":"server_error"}'                                            | SsoFailureReason.UNREACHABLE       | "server_error"                 | "try again later"
   }
 
   def "an answer without tokens is a configuration problem, not a sign-in"() {
@@ -128,7 +128,7 @@ class OAuth2TokenFailureSpec extends Specification {
       tokenClient.requestAccess("always-wonder-code", provider)
     then:
       def e = thrown(OAuth2LoginException)
-      e.reason == OAuth2FailureReason.CONFIGURATION
+      e.reason == SsoFailureReason.CONFIGURATION
       capture.text().contains("not with tokens")
       capture.text().contains(described)
     where:
@@ -167,7 +167,7 @@ class OAuth2TokenFailureSpec extends Specification {
       tokenClient.requestAccess("always-wonder-code", provider)
     then:
       def e = thrown(OAuth2LoginException)
-      e.reason == OAuth2FailureReason.UNREACHABLE
+      e.reason == SsoFailureReason.UNREACHABLE
       e.cause instanceof ProcessingException
       capture.text().contains("SocketTimeoutException: Read timed out")
       !capture.text().contains("not with tokens")
@@ -183,7 +183,7 @@ class OAuth2TokenFailureSpec extends Specification {
       tokenClient.requestAccess("always-wonder-code", provider)
     then:
       def e = thrown(OAuth2LoginException)
-      e.reason == OAuth2FailureReason.CONFIGURATION
+      e.reason == SsoFailureReason.CONFIGURATION
       capture.text().contains("oauth2.providers.keycloak.secret")
   }
 
@@ -221,7 +221,7 @@ class OAuth2TokenFailureSpec extends Specification {
       tokenClient.requestAccess("always-wonder-code", provider)
     then:
       def e = thrown(OAuth2LoginException)
-      e.reason == OAuth2FailureReason.UNREACHABLE
+      e.reason == SsoFailureReason.UNREACHABLE
       capture.text().contains("UnknownHostException: idp.example.com")
       capture.text().contains("couldn't reach")
   }

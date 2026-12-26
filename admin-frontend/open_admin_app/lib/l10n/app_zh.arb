@@ -202,7 +202,7 @@
   "oauth2ErrorTitle": "登录时出错",
   "oauth2Error": "请再试一次。如果问题持续，请联系您的 FeatureHub 管理员：服务器日志会说明出了什么问题。",
   "oauth2SignInAgain": "重新登录",
-  "oauth2ProviderErrorCode": "身份提供商的错误代码：{code}",
+  "oauth2ProviderErrorCode": "请将此错误代码告知管理员：{code}",
 
   "registerUrlUnexpectedError": "发生意外错误\n请联系您的 FeatureHub 管理员。",
   "registerUrlExpiredOrInvalid": "此注册链接已过期或无效。\n\n请检查链接是否正确，或联系您的 FeatureHub 管理员。",
