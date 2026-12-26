@@ -30,12 +30,14 @@ Feature: Scheduled rollouts change feature values at set times
     And the next point of the rollout is reached
     Then the SDKs see "pastry" as "plain" with "isaan" at 60 percent
     And the SDKs see "topping" as "uni" with "khon-kaen" at 60 percent
-    When I clear cloud events
+    # nor does stepping it back, even if what they changed is something the rollout changes too
+    When I change the percentage of "topping" to 55
+    And I clear cloud events
     And I pause the rollout
     And I step the rollout back to point 1
     Then the rollout is "PAUSED"
     And the SDKs see "pastry" as "plain" with "isaan" at 30 percent
-    And the SDKs see "topping" as "uni" with "khon-kaen" at 30 percent
+    And the SDKs see "topping" as "uni" with "khon-kaen" at 55 percent
     And a message says that the rollout was stepped back to step 1 of 3, changing "pastry"
     When I change the percentage of the rollout's point 2 to 45 and resume it
     And the next point of the rollout is reached

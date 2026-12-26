@@ -967,6 +967,30 @@ class ScheduledRolloutRunSpec extends ScheduledRolloutSpecification {
       true        | ["Lingling Kwong", "Ormkorn"]
   }
 
+  def "an editor or enabler who has lost access to the environment isn't told of its problems, and everyone else is"() {
+    given:
+      def orm = person("Ormkorn")
+      def fwend = person("Fwend")
+      def r = enabled([values([(10): "a", (20): "b", (30): "c"])])
+      api.setEditors(r.id, [orm.id, fwend.id], ling.id)
+      runAt(r, 10)
+    when:
+      setRoles(orm, [] as Set)
+      change(feature) { it.locked = true }
+      runAt(r, 20)
+    then:
+      told(r) == ["target-locked Lingling Kwong", "target-locked Fwend", "target-locked PORTFOLIO_ADMIN",
+        "target-locked SUPERADMIN", "started Lingling Kwong"] as Set
+    when: "whoever has it enabled does too, so it can't carry on"
+      setRoles(ling, [] as Set)
+      runAt(r, 30)
+    then:
+      get(r).pauseReason == ScheduledRolloutPauseReason.NO_PERMISSION
+      told(r).findAll { it.startsWith("no-permission") } == ["no-permission Fwend", "no-permission PORTFOLIO_ADMIN",
+        "no-permission SUPERADMIN"] as Set
+      told(r).findAll { it.contains("Lingling") } == ["started Lingling Kwong"] as Set
+  }
+
   def "a problem that is cleared and comes back is told again, and moves with its owner"() {
     given:
       def orm = person("Ormkorn")

@@ -228,6 +228,12 @@ class ScheduledRolloutSqlApi @Inject constructor(
       else reasons.addAll(permissions.carryOnProblems(rollout, enabler, relocks()))
     }
 
+    /**
+     * Whether the caller could make its changes themselves. They are made in its enabler's name, so nobody can have it
+     * make one that they couldn't.
+     */
+    fun checkCaller(relocking: Boolean = false) = reasons.addAll(permissions.targetProblems(rollout, by, relocks() || relocking))
+
     fun checkCanRun() = reasons.addAll(configuration.problemsRunning(parts, fvs))
 
     fun history(role: String, from: DbPerson?, to: DbPerson?, why: String) = recordOwner(rollout, role, from, to, by, why, now)
@@ -240,18 +246,22 @@ class ScheduledRolloutSqlApi @Inject constructor(
    *
    * @param lockFeatureValues for what depends on the feature values it covers staying as they are. They are locked before
    * it is, as everything does, and anyone else who wants to cover one of them waits for this
-   * @param adding feature values it doesn't cover yet, to lock as well
+   * @param adding feature values it may not cover yet, to lock as well if they are in its environment
    */
   private fun change(
     id: UUID, by: UUID, editorsOnly: Boolean = true, lockFeatureValues: Boolean = false, adding: Collection<UUID> = listOf(),
     work: Change.() -> Unit
   ): ScheduledRollout? {
-    find(id, by) ?: return null
+    val existing = find(id, by) ?: return null
+    // before anything is locked for them, and again once it is
+    if (editorsOnly) requireEditor(existing, by)
     val found = retryingConflicts {
       inTransaction {
         val fvs = if (!lockFeatureValues) mapOf() else {
           val ids = QDbScheduledRolloutFeatureValue().rollout.id.eq(id).findList().map { it.featureValue.id }
-          (ids + adding).distinct().sorted().mapNotNull { QDbFeatureValue().id.eq(it).forUpdate().findOne() }.associateBy { it.id }
+          val added = if (adding.isEmpty()) listOf() else
+            QDbFeatureValue().environment.id.eq(existing.environment.id).id.`in`(adding).findIds<UUID>()
+          (ids + added).distinct().sorted().mapNotNull { QDbFeatureValue().id.eq(it).forUpdate().findOne() }.associateBy { it.id }
         }
         val rollout = ScheduledRollouts.lock(id) ?: return@inTransaction false
         val caller = person(by)
@@ -341,8 +351,7 @@ class ScheduledRolloutSqlApi @Inject constructor(
       this.rollout.runRevision += 1
 
       if (this.rollout.status != ScheduledRolloutStatus.DRAFT) {
-        // its changes are made in the enabler's name, so nobody can have it make one that they couldn't make themselves
-        reasons.addAll(permissions.targetProblems(this.rollout, this.by, relocks() || relocking))
+        checkCaller(relocking)
         checkCanRun()
       }
       if (ScheduledRollouts.isLive(this.rollout)) {
@@ -401,8 +410,9 @@ class ScheduledRolloutSqlApi @Inject constructor(
     ScheduledRollouts.pause(rollout, ScheduledRolloutPauseReason.USER, now)
   }
 
-  /** what has to be so for its changes to carry on being made, whoever is asking */
+  /** what has to be so for someone to have its changes carry on being made */
   private fun Change.checkCanCarryOn() {
+    checkCaller()
     checkEnabler()
     checkCanRun()
     // it could only overlap if it was cancelled, or was completed and has been stepped back
@@ -471,6 +481,7 @@ class ScheduledRolloutSqlApi @Inject constructor(
     requireStatus(ScheduledRolloutStatus.RUNNING, ScheduledRolloutStatus.PAUSED)
     val behind = parts.outstanding().map { it.featureValue.id }
     if (behind.isEmpty()) refuse(ScheduledRolloutRefusalCode.NOTHING_TO_DO, "Nothing was skipped")
+    checkCaller()
     checkEnabler()
     // the others aren't changed by this
     reasons.addAll(configuration.problemsRunning(parts, fvs.filterKeys { it in behind }))
@@ -594,7 +605,7 @@ class ScheduledRolloutSqlApi @Inject constructor(
   // ---- for tests
 
   override fun tickNow(id: UUID): Boolean {
-    val rollout = QDbScheduledRollout().id.eq(id).findOne() ?: return false
+    val rollout = QDbScheduledRollout().id.eq(id).organizationId.eq(conversions.organizationId()).findOne() ?: return false
     val next = QDbScheduledRolloutTick().rollout.id.eq(id).doneAt.isNull.orderBy().fireAt.asc().setMaxRows(1).findOne()
       ?: return false
     QDbScheduledRolloutTick().id.eq(next.id).asUpdate().set("fireAt", clock.now()).update()

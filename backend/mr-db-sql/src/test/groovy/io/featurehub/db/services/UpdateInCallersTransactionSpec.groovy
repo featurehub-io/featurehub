@@ -2,6 +2,7 @@ package io.featurehub.db.services
 
 import groovy.transform.CompileStatic
 import io.ebean.DB
+import io.ebean.test.LoggedSql
 import io.featurehub.db.api.FeatureApi
 import io.featurehub.db.api.FeatureGroupApi
 import io.featurehub.db.api.FeatureMessagingOperation
@@ -11,6 +12,7 @@ import io.featurehub.db.api.PersonFeaturePermission
 import io.featurehub.db.messaging.FeatureMessagingParameter
 import io.featurehub.db.messaging.FeatureMessagingPublisher
 import io.featurehub.db.messaging.FeatureValueChangeSource
+import io.featurehub.db.model.DbFeatureGroup
 import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.DbFeatureValueVersion
 import io.featurehub.db.model.DbPerson
@@ -121,9 +123,11 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
   }
 
   @CompileStatic
-  static long groupVersion(UUID groupId) {
-    return new QDbFeatureGroup().id.eq(groupId).findOne().version
+  static DbFeatureGroup readGroup(UUID groupId) {
+    return new QDbFeatureGroup().id.eq(groupId).findOne()
   }
+
+  static long groupVersion(UUID groupId) { readGroup(groupId).version }
 
   /** sets the value (and the group values) in the open transaction */
   def change(Object value, List<FeatureGroupValueUpdate> groupValues = [], Closure and = null) {
@@ -449,6 +453,70 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
       saving              | description | value
       "its description"   | "isaan"     | "tofu"
       "a feature's value" | null        | "uni"
+  }
+
+  def "a group is locked before what it serves is changed, as saving the group does, so neither waits for the other"() {
+    given:
+      def groups = [createGroup("kwong", feature, "tofu"), createGroup("orm", feature, "tofu")]
+      List<String> sql = []
+    when:
+      db.beginTransaction().withCloseable { tx ->
+        def existing = stored(env1.id, feature.id)
+        def fv = convertUtils.toFeatureValue(existing, Opts.empty())
+        LoggedSql.start()
+        try {
+          updateApi.updateFeatureValueInCallersTransaction(fv, perms, existing,
+            groups.collect { new FeatureGroupValueUpdate(it.id, "char-siu") }, null, false)
+          tx.flush()
+        } finally {
+          sql = LoggedSql.stop()
+        }
+        tx.commit()
+      }
+      def locks = sql.findIndexValues { it.contains("from fh_featgroup ") && it.contains("for update") }
+      def changes = sql.findIndexValues { it.contains("update fh_fg_feat ") }
+    then:
+      locks.size() == 2
+      changes.size() > 0
+      locks.max() < changes.min()
+      groups.every { groupValue(it.id, feature.id) == "char-siu" }
+  }
+
+  def "a group that is saved after the caller read it is a conflict, and nothing is changed"() {
+    given:
+      def group = createGroup("kwong", feature, "tofu")
+    when:
+      db.beginTransaction().withCloseable { tx ->
+        def existing = stored(env1.id, feature.id)
+        readGroup(group.id)
+        Thread.start {
+          groupApi.updateGroup(app1.id, superPerson,
+            new FeatureGroupUpdate().id(group.id).version(groupVersion(group.id)).description("isaan"))
+        }.join()
+        updateApi.updateFeatureValueInCallersTransaction(convertUtils.toFeatureValue(existing, Opts.empty()), perms, existing,
+          [new FeatureGroupValueUpdate(group.id, "char-siu")], null, false)
+        tx.commit()
+      }
+    then:
+      thrown(OptimisticLockingException)
+      groupValue(group.id, feature.id) == "tofu"
+      readGroup(group.id).description == "isaan"
+  }
+
+  def "a group saved in a transaction that had already read it is still a conflict if it has changed since"() {
+    given:
+      def group = createGroup("kwong", feature, "tofu")
+      def update = new FeatureGroupUpdate().id(group.id).version(groupVersion(group.id)).description("isaan")
+    when:
+      db.beginTransaction().withCloseable { tx ->
+        readGroup(group.id)
+        Thread.start { changeGroupValue(group.id, "char-siu") }.join()
+        groupApi.updateGroup(app1.id, superPerson, update)
+        tx.commit()
+      }
+    then:
+      thrown(FeatureGroupApi.OptimisticLockingException)
+      groupValue(group.id, feature.id) == "char-siu"
   }
 
   def "the webhook has the version that was saved, even if the caller's transaction is batching"() {

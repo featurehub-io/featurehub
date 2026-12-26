@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory
 import com.fasterxml.jackson.databind.node.ObjectNode
 import io.featurehub.mr.model.FeatureValue
 import io.featurehub.mr.model.FeatureValueType
+import io.featurehub.mr.model.RolloutStrategy
 import io.featurehub.mr.model.ScheduledRolloutTargetType
 import java.math.BigDecimal
 import java.util.UUID
@@ -115,7 +116,7 @@ object ScheduledRolloutSteps {
         ScheduledRolloutTargetType.FV_DEFAULT -> value(step, currentValue(fv, type)) { setValue(fv, it, type) }
 
         ScheduledRolloutTargetType.FV_INLINE -> {
-          val strategy = fv.rolloutStrategies?.find { it.id == step.strategyRef }
+          val strategy = inline(fv, step.strategyRef)
           if (strategy == null) missing.add(step.targetId) else {
             percentage(step, strategy.percentage) { strategy.percentage(it) }
             value(step, strategy.value) { strategy.value(typed(it, type)) }
@@ -151,7 +152,7 @@ object ScheduledRolloutSteps {
     val fv = current.featureValue
     return when (target) {
       ScheduledRolloutTargetType.FV_DEFAULT -> SetTo(currentValue(fv, type))
-      ScheduledRolloutTargetType.FV_INLINE -> fv.rolloutStrategies?.find { it.id == ref }
+      ScheduledRolloutTargetType.FV_INLINE -> inline(fv, ref)
         ?.let { SetTo(if (field == StepChange.PERCENTAGE) it.percentage else typed(it.value, type)) }
       ScheduledRolloutTargetType.FV_APP_LINK, ScheduledRolloutTargetType.FV_PORTFOLIO_LINK ->
         (if (target == ScheduledRolloutTargetType.FV_APP_LINK) fv.rolloutStrategyInstances else fv.portfolioStrategyInstances)
@@ -161,6 +162,10 @@ object ScheduledRolloutSteps {
         ?.let { SetTo(typed(current.groupValues[it], type)) }
     }
   }
+
+  /** no [ref] is no strategy, even if there is one that was never given an id */
+  private fun inline(fv: FeatureValue, ref: String?): RolloutStrategy? =
+    if (ref == null) null else fv.rolloutStrategies?.find { it.id == ref }
 
   /** the inline strategies that are only a percentage share out everyone, so together they can't be more than everyone */
   fun percentagesOver100(fv: FeatureValue): Boolean =

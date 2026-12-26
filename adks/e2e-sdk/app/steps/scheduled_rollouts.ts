@@ -117,6 +117,18 @@ When('I change the value of {string} to {string}', async function (name: string,
   await save(world, fv);
 });
 
+When('I change the percentage of {string} to {int}', async function (name: string, percentage: number) {
+  const world = this as SdkWorld;
+  const feature = state(world).features[name];
+  const fv = await currentValue(world, name);
+  if (feature.shared) {
+    fv.rolloutStrategyInstances.find(s => s.strategyId === feature.strategyId).percentageOverride = actualPercentage(percentage);
+  } else {
+    fv.rolloutStrategies.find(s => s.id === feature.strategyId).percentage = actualPercentage(percentage);
+  }
+  await save(world, fv);
+});
+
 When('I schedule and enable a rollout {string} of', async function (name: string, table: DataTable) {
   const world = this as SdkWorld;
   const s = state(world);
@@ -184,7 +196,8 @@ When('I step the rollout back to point {int}', async function (point: number) {
   const steppedBack = await world.currentUser.scheduledRolloutApi.stepBackScheduledRollout(s.rollout.id,
     new ScheduledRolloutStepBack({version: preview.data.version, toAt}));
   expect(steppedBack.status).to.eq(200);
-  expect(steppedBack.data.positionAt).to.not.be.undefined;
+  expect(steppedBack.data.status).to.eq('PAUSED');
+  expect(new Date(steppedBack.data.positionAt).getTime()).to.eq(toAt.getTime());
 });
 
 When('I change the percentage of the rollout\'s point {int} to {int} and resume it', async function (point: number, percentage: number) {
