@@ -296,6 +296,15 @@ class _RolloutRow extends StatelessWidget {
                     (Object e, StackTrace s) => bloc.mrClient.dialogError(e, s),
                   ),
             ),
+            IconButton(
+              icon: const Icon(Icons.copy),
+              tooltip: l10n.rolloutCopyAction(rollout.name),
+              onPressed: () => bloc
+                  .copy(rollout, l10n.rolloutCopyName(rollout.name))
+                  .catchError(
+                    (Object e, StackTrace s) => bloc.mrClient.dialogError(e, s),
+                  ),
+            ),
             // each keeps its place whether or not it can be used, so that they line up from row to row
             SizedBox(
               width: 48.0,

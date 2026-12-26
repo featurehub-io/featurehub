@@ -3190,6 +3190,35 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String rolloutCopyAction(String name) {
+    return 'Copy $name';
+  }
+
+  @override
+  String rolloutCopyName(String name) {
+    return 'Copy of $name';
+  }
+
+  @override
+  String get rolloutCopyHelp =>
+      'This is a new scheduled rollout with the same changes. If the original has already started, the times have been moved so that it starts soon, as far apart as they were. Choose Move all points to start at another time.';
+
+  @override
+  String get rolloutCopyLeftOut =>
+      'These are no longer there, so they were left out:';
+
+  @override
+  String get rolloutSaveEnable => 'Save and enable';
+
+  @override
+  String get rolloutDraftHelp =>
+      'A draft does nothing until it is enabled. Once enabled, it runs at its times, and its changes are made in your name.';
+
+  @override
+  String get rolloutSavedNotEnabled =>
+      'It was saved as a draft, but it couldn\'t be enabled:';
+
+  @override
   String get rolloutNow => 'Now';
 
   @override

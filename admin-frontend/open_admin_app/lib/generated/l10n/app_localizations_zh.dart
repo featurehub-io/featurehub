@@ -3041,6 +3041,32 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String rolloutCopyAction(String name) {
+    return '复制 $name';
+  }
+
+  @override
+  String rolloutCopyName(String name) {
+    return '$name 的副本';
+  }
+
+  @override
+  String get rolloutCopyHelp =>
+      '这是包含相同更改的新定时发布。如果原发布已经开始，时间点会整体后移以便尽快开始，间隔保持不变。选择“移动所有时间点”可更改开始时间。';
+
+  @override
+  String get rolloutCopyLeftOut => '以下内容已不存在，因此未包含：';
+
+  @override
+  String get rolloutSaveEnable => '保存并启用';
+
+  @override
+  String get rolloutDraftHelp => '草稿在启用之前不会执行任何操作。启用后，它将按时间点运行，并以您的名义进行更改。';
+
+  @override
+  String get rolloutSavedNotEnabled => '已保存为草稿，但无法启用：';
+
+  @override
   String get rolloutNow => '现在';
 
   @override

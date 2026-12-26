@@ -16,7 +16,25 @@ class RolloutEdit {
   final EnvironmentFeaturesResult environment;
   final bool viewing;
 
-  RolloutEdit(this.draft, this.environment, {this.viewing = false});
+  /// what a copy couldn't have: each a feature, and what of it if not all. Null if this isn't a copy.
+  final List<(String, DraftTarget?)>? leftOut;
+
+  /// why it couldn't be enabled, once it had been saved
+  final Object? notEnabled;
+
+  RolloutEdit(
+    this.draft,
+    this.environment, {
+    this.viewing = false,
+    this.leftOut,
+    this.notEnabled,
+  });
+}
+
+/// the next whole hour that is at least an hour off, to start from
+DateTime nextStart(DateTime now) {
+  final soon = now.toUtc().add(const Duration(hours: 1));
+  return DateTime.utc(soon.year, soon.month, soon.day, soon.hour + 1);
 }
 
 /// What the list can be sorted by.
@@ -297,6 +315,27 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
     await _open((environment) => RolloutDraft.edit(latest, environment));
   }
 
+  /// Starts a new draft from [rollout], whatever state it is in.
+  Future<void> copy(ScheduledRollout rollout, String name) async {
+    final environmentId = _environmentId;
+    final latest = await _api.getScheduledRollout(rollout.id);
+    final environment = await _features.getFeaturesForEnvironment(
+      latest.environmentId,
+      includeFeatures: true,
+    );
+    if (_environmentId != environmentId || _editing.isClosed) return;
+    final leftOut = <(String, DraftTarget?)>[];
+    final draft = RolloutDraft.copy(
+      latest,
+      environment,
+      name: name,
+      now: _now(),
+      start: nextStart(_now()),
+      leftOut: leftOut,
+    );
+    _editing.add(RolloutEdit(draft, environment, leftOut: leftOut));
+  }
+
   /// [rollout] as the server has it, to do [action] to. The list may be behind, or have only worked out where it should
   /// be: if it can't be done any more, the list is loaded again to show why, and this is null.
   Future<ScheduledRollout?> readyFor(
@@ -354,12 +393,35 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
     ScheduledRolloutPreviewRequest request,
   ) => _api.previewScheduledRollout(request);
 
-  Future<void> save(RolloutDraft draft) async {
+  /// Saves [draft], and then enables it if asked to. If that is refused it has still been saved, so what is being
+  /// edited becomes the saved one: saving it again must not make another.
+  Future<void> save(RolloutDraft draft, {bool enable = false}) async {
     final existing = draft.existing;
-    if (existing == null) {
-      await _api.createScheduledRollout(draft.environmentId, draft.toCreate());
-    } else {
-      await _api.updateScheduledRollout(existing.id, draft.toUpdate());
+    final saved = existing == null
+        ? await _api.createScheduledRollout(
+            draft.environmentId,
+            draft.toCreate(),
+          )
+        : await _api.updateScheduledRollout(existing.id, draft.toUpdate());
+    if (enable) {
+      try {
+        await _api.enableScheduledRollout(
+          saved.id,
+          ScheduledRolloutVersion(version: saved.version),
+        );
+      } catch (e) {
+        final edit = _editing.isClosed ? null : _editing.value;
+        if (edit != null && identical(edit.draft, draft)) {
+          _editing.add(
+            RolloutEdit(
+              RolloutDraft.edit(saved, edit.environment),
+              edit.environment,
+              notEnabled: e,
+            ),
+          );
+        }
+        return;
+      }
     }
     if (!_editing.isClosed) close();
   }

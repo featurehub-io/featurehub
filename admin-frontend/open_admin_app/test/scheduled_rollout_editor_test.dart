@@ -96,6 +96,14 @@ class _ListClient extends _Client {
 
 class _Features implements EnvironmentFeatureServiceApi {
   @override
+  Future<EnvironmentFeaturesResult> getFeaturesForEnvironment(
+    String id, {
+    String? filter,
+    bool? includeFeatures,
+    dynamic options,
+  }) async => _edit().environment;
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
@@ -104,6 +112,40 @@ class _Rollouts implements ScheduledRolloutServiceApi {
   int lists = 0;
 
   _Rollouts(this.rollout);
+
+  int created = 0;
+  int updated = 0;
+  Object? refuseToEnable;
+
+  @override
+  Future<ScheduledRollout> createScheduledRollout(
+    String id,
+    CreateScheduledRollout create, {
+    dynamic options,
+  }) async {
+    created++;
+    return rollout;
+  }
+
+  @override
+  Future<ScheduledRollout> updateScheduledRollout(
+    String id,
+    UpdateScheduledRollout update, {
+    dynamic options,
+  }) async {
+    updated++;
+    return rollout;
+  }
+
+  @override
+  Future<ScheduledRollout> enableScheduledRollout(
+    String id,
+    ScheduledRolloutVersion version, {
+    dynamic options,
+  }) async {
+    if (refuseToEnable != null) throw refuseToEnable!;
+    return rollout;
+  }
 
   @override
   Future<ScheduledRolloutList> listScheduledRollouts(
@@ -139,6 +181,7 @@ class _Bloc implements ScheduledRolloutsBloc {
 
   final asked = <ScheduledRolloutPreviewRequest>[];
   RolloutDraft? saved;
+  bool? enabled;
   Object? refuse;
   RolloutEdit? moved;
   final looked = <int?>[];
@@ -181,9 +224,10 @@ class _Bloc implements ScheduledRolloutsBloc {
   }
 
   @override
-  Future<void> save(RolloutDraft draft) async {
+  Future<void> save(RolloutDraft draft, {bool enable = false}) async {
     if (refuse != null) throw refuse!;
     saved = draft;
+    enabled = enable;
   }
 
   @override
@@ -647,6 +691,74 @@ void main() {
           ? expect(step.value, '35')
           : expect(step.percentage, 350000);
     }
+  });
+
+  group('saving and enabling', () {
+    testWidgets('only a draft can be enabled as it is saved', (tester) async {
+      tester.view.physicalSize = const Size(1600, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final bloc = _Bloc();
+      final edit = _edit()..draft.name = 'fiona';
+      await tester.pumpWidget(_app(RolloutEditor(bloc: bloc, edit: edit)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save and enable'));
+      await tester.pumpAndSettle();
+      expect([bloc.saved, bloc.enabled], [edit.draft, true]);
+
+      final paused = _rollout(ScheduledRolloutStatus.PAUSED);
+      await tester.pumpWidget(
+        _app(
+          RolloutEditor(
+            key: UniqueKey(),
+            bloc: bloc,
+            edit: RolloutEdit(
+              RolloutDraft.edit(paused, edit.environment),
+              edit.environment,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Save'), findsOneWidget);
+      expect(find.text('Save and enable'), findsNothing);
+    });
+
+    testWidgets('one that can not be enabled is still saved, and only once', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1600, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _Rollouts(_rollout(ScheduledRolloutStatus.DRAFT))
+        ..refuseToEnable = _refused(409, 'uni is changing it then');
+      final bloc = ScheduledRolloutsBloc(
+        _ListClient(),
+        api: api,
+        features: _Features(),
+      );
+      await tester.pump();
+      RolloutEdit? edit;
+      bloc.editing.listen((e) => edit = e);
+      await bloc.copy(api.rollout, 'Copy of Always Wonder');
+      await tester.pump();
+      await bloc.save(edit!.draft, enable: true);
+      await tester.pump();
+      expect(edit!.draft.existing, same(api.rollout));
+
+      await tester.pumpWidget(_app(RolloutEditor(bloc: bloc, edit: edit!)));
+      await tester.pump();
+      expect(find.textContaining('saved as a draft, but'), findsOneWidget);
+      expect(find.text('uni is changing it then'), findsOneWidget);
+
+      api.refuseToEnable = null;
+      await bloc.save(edit!.draft, enable: true);
+      await tester.pump();
+      expect([api.created, api.updated, edit], [1, 1, null]);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+      bloc.dispose();
+    });
   });
 
   group('as time goes by', () {

@@ -168,6 +168,23 @@ class DraftFeatureValue {
       s.at.toUtc(): DraftStep.of(s),
   };
 
+  /// the same changes, as something new and without what is no longer there
+  DraftFeatureValue copied() => DraftFeatureValue(
+    id: id,
+    key: key,
+    name: name,
+    type: type,
+    locked: locked,
+    now: now,
+    unlock: unlock,
+    relockAtEnd: relockAtEnd,
+    targets: [
+      for (final t in targets)
+        if (!t.missing)
+          DraftTarget(t.type, t.ref, name: t.name, steps: {...t.steps}),
+    ],
+  );
+
   bool get changes => targets.any((t) => t.steps.isNotEmpty);
 }
 
@@ -213,6 +230,50 @@ class RolloutDraft {
       {for (final p in rollout.points) p.toUtc()},
     );
   }
+
+  /// A new draft that does what [rollout] does. What is no longer there is left out, and goes in [leftOut] with the
+  /// name of its feature. If its time has gone, it starts at [start], with its points as far apart as they were.
+  factory RolloutDraft.copy(
+    ScheduledRollout rollout,
+    EnvironmentFeaturesResult environment, {
+    required String name,
+    required DateTime now,
+    required DateTime start,
+    required List<(String, DraftTarget?)> leftOut,
+  }) {
+    final features = <DraftFeatureValue>[];
+    for (final covered in rollout.featureValues) {
+      final f = _covered(covered, environment);
+      if (f.type == null) {
+        leftOut.add((f.name, null));
+        continue;
+      }
+      leftOut.addAll([
+        for (final t in f.targets)
+          if (t.missing) (f.name, t),
+      ]);
+      final copy = f.copied();
+      if (copy.changes) features.add(copy);
+    }
+    final draft = RolloutDraft._(
+      rollout.environmentId,
+      null,
+      name.length > longestName ? name.substring(0, longestName) : name,
+      rollout.description ?? '',
+      rollout.timeZone,
+      features,
+      {for (final f in features) ...f.targets.expand((t) => t.steps.keys)},
+    );
+    final first = draft.points.firstOrNull;
+    // it has to be at least a minute off to be enabled
+    if (first != null &&
+        first.isBefore(now.toUtc().add(const Duration(minutes: 2)))) {
+      draft.shift(_minute(start).difference(first));
+    }
+    return draft;
+  }
+
+  static const longestName = 120;
 
   static DraftFeatureValue _covered(
     ScheduledRolloutFeatureValue covered,

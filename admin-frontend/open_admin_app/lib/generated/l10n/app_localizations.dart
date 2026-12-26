@@ -5559,6 +5559,48 @@ abstract class AppLocalizations {
   /// **'{feature} couldn\'t be locked again.'**
   String rolloutProblemRelockFailed(String feature);
 
+  /// Tooltip of the button that starts a new scheduled rollout from another
+  ///
+  /// In en, this message translates to:
+  /// **'Copy {name}'**
+  String rolloutCopyAction(String name);
+
+  /// The name a copy of a scheduled rollout starts with
+  ///
+  /// In en, this message translates to:
+  /// **'Copy of {name}'**
+  String rolloutCopyName(String name);
+
+  /// Shown at the top of a copy of a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'This is a new scheduled rollout with the same changes. If the original has already started, the times have been moved so that it starts soon, as far apart as they were. Choose Move all points to start at another time.'**
+  String get rolloutCopyHelp;
+
+  /// Comes before a list of features and strategies
+  ///
+  /// In en, this message translates to:
+  /// **'These are no longer there, so they were left out:'**
+  String get rolloutCopyLeftOut;
+
+  /// Button that saves a scheduled rollout and lets it run
+  ///
+  /// In en, this message translates to:
+  /// **'Save and enable'**
+  String get rolloutSaveEnable;
+
+  /// Explains the buttons that save a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'A draft does nothing until it is enabled. Once enabled, it runs at its times, and its changes are made in your name.'**
+  String get rolloutDraftHelp;
+
+  /// Comes before the reasons
+  ///
+  /// In en, this message translates to:
+  /// **'It was saved as a draft, but it couldn\'t be enabled:'**
+  String get rolloutSavedNotEnabled;
+
   /// Scheduled rollouts
   ///
   /// In en, this message translates to:

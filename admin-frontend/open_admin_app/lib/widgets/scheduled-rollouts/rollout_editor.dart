@@ -53,6 +53,7 @@ class _RolloutEditorState extends State<RolloutEditor> {
   Timer? _settling;
   int _previews = 0;
   bool _saving = false;
+  bool _saidNotEnabled = false;
   List<String> _previewErrors = const [];
   List<String> _saveErrors = const [];
 
@@ -60,6 +61,18 @@ class _RolloutEditorState extends State<RolloutEditor> {
   void initState() {
     super.initState();
     _preview();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final refused = widget.edit.notEnabled;
+    if (refused == null || _saidNotEnabled) return;
+    _saidNotEnabled = true;
+    _saveErrors = [
+      AppLocalizations.of(context)!.rolloutSavedNotEnabled,
+      ..._words(refused, (l10n) => l10n.rolloutActionFailed),
+    ];
   }
 
   @override
@@ -109,14 +122,14 @@ class _RolloutEditorState extends State<RolloutEditor> {
         : [for (final r in reasons) r.message];
   }
 
-  Future<void> _save() async {
+  Future<void> _save({bool enable = false}) async {
     if (_saving) return;
     setState(() {
       _saving = true;
       _saveErrors = const [];
     });
     try {
-      await widget.bloc.save(_draft);
+      await widget.bloc.save(_draft, enable: enable);
     } catch (e) {
       final errors = _words(e, (l10n) => l10n.rolloutSaveFailed);
       if (mounted) setState(() => _saveErrors = errors);
@@ -125,14 +138,14 @@ class _RolloutEditorState extends State<RolloutEditor> {
     }
   }
 
-  /// after the last point, or the next whole hour that is at least an hour off
+  /// after the last point, or soon
   DateTime get _nextPoint {
     final last = _draft.points.lastOrNull;
     final soon = DateTime.now().toUtc().add(const Duration(hours: 1));
     if (last != null && last.isAfter(soon)) {
       return last.add(const Duration(days: 1));
     }
-    return DateTime.utc(soon.year, soon.month, soon.day, soon.hour + 1);
+    return nextStart(DateTime.now());
   }
 
   void _addPoint(AppLocalizations l10n) => widget.bloc.mrClient.addOverlay(
@@ -175,6 +188,11 @@ class _RolloutEditorState extends State<RolloutEditor> {
             t: '${f.name}: ${targetText(l10n, t)}',
     };
     final covered = _draft.featureValues.map((f) => f.id).toSet();
+    final leftOut = widget.edit.leftOut;
+    // only a draft can be enabled
+    final canEnable =
+        _draft.existing == null ||
+        _draft.existing!.status == ScheduledRolloutStatus.DRAFT;
     final others = [
       for (final fv in widget.edit.environment.featureValues)
         if (fv.id != null && !covered.contains(fv.id))
@@ -188,6 +206,19 @@ class _RolloutEditorState extends State<RolloutEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (leftOut != null) ...[
+          Text(l10n.rolloutCopyHelp),
+          if (leftOut.isNotEmpty) ...[
+            Text(l10n.rolloutCopyLeftOut),
+            for (final (feature, target) in leftOut)
+              Text(
+                target == null
+                    ? '• $feature'
+                    : '• $feature: ${targetText(l10n, target)}',
+              ),
+          ],
+          const SizedBox(height: 16.0),
+        ],
         SizedBox(
           width: 560,
           child: Column(
@@ -349,17 +380,34 @@ class _RolloutEditorState extends State<RolloutEditor> {
             const SizedBox(width: 16.0),
             FHTestId(
               'rollout-save',
-              child: FilledButton(
-                onPressed: problems.isNotEmpty || _saving ? null : _save,
-                child: Text(
-                  _draft.existing == null
-                      ? l10n.rolloutSaveDraft
-                      : l10n.rolloutSave,
+              child: canEnable
+                  ? OutlinedButton(
+                      onPressed: problems.isNotEmpty || _saving ? null : _save,
+                      child: Text(l10n.rolloutSaveDraft),
+                    )
+                  : FilledButton(
+                      onPressed: problems.isNotEmpty || _saving ? null : _save,
+                      child: Text(l10n.rolloutSave),
+                    ),
+            ),
+            if (canEnable) ...[
+              const SizedBox(width: 16.0),
+              FHTestId(
+                'rollout-save-enable',
+                child: FilledButton(
+                  onPressed: problems.isNotEmpty || _saving
+                      ? null
+                      : () => _save(enable: true),
+                  child: Text(l10n.rolloutSaveEnable),
                 ),
               ),
-            ),
+            ],
           ],
         ),
+        if (canEnable) ...[
+          const SizedBox(height: 8.0),
+          Text(l10n.rolloutDraftHelp, style: theme.textTheme.bodySmall),
+        ],
       ],
     );
   }

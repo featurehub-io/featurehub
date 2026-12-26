@@ -357,6 +357,77 @@ void main() {
     });
   });
 
+  group('a copy', () {
+    final environment = EnvironmentFeaturesResult(
+      features: [_pastry],
+      featureValues: [_value()],
+      environments: [],
+      applications: [],
+    );
+    RolloutDraft copy(
+      DateTime now, {
+      List<(String, DraftTarget?)>? leftOut,
+      String name = 'Copy of Keep Silent',
+    }) => RolloutDraft.copy(
+      _existing(positionAt: _at(2)),
+      environment,
+      name: name,
+      now: now,
+      start: _at(100),
+      leftOut: leftOut ?? [],
+    );
+
+    test('is new, and starts again with the same gaps', () {
+      final draft = copy(_at(5));
+      expect(draft.existing, isNull);
+      expect(draft.points, [_at(100), _at(101), _at(102)]);
+      expect(draft.points.any(draft.isApplied), isFalse);
+      final sent = draft.toCreate().featureValues.single;
+      expect([sent.unlock, sent.relockAtEnd], [true, true]);
+      expect(sent.targets.map((t) => t.id), everyElement(isNull));
+      final isaan = sent.targets.firstWhere((t) => t.strategyRef == 'isaan');
+      expect(isaan.steps.map((s) => s.percentage!.set_), [
+        200000,
+        400000,
+        600000,
+      ]);
+    });
+
+    test('keeps times that have not come yet', () {
+      expect(copy(_at(-5)).points, [_at(0), _at(1), _at(2)]);
+    });
+
+    test('leaves out what has gone, and says so', () {
+      final leftOut = <(String, DraftTarget?)>[];
+      final draft = copy(_at(5), leftOut: leftOut);
+      expect(
+        draft.featureValues.expand((f) => f.targets).any((t) => t.missing),
+        isFalse,
+      );
+      expect(leftOut.map((l) => (l.$1, l.$2?.missing)), [
+        ('Kwong Pastry', true),
+      ]);
+
+      leftOut.clear();
+      final gone = RolloutDraft.copy(
+        _existing(),
+        EnvironmentFeaturesResult(
+          features: [],
+          featureValues: [],
+          environments: [],
+          applications: [],
+        ),
+        name: 'x' * 200,
+        now: _at(5),
+        start: _at(100),
+        leftOut: leftOut,
+      );
+      expect(leftOut, [('kwong_pastry', null)]);
+      expect([gone.featureValues, gone.points], [isEmpty, isEmpty]);
+      expect(gone.name, hasLength(120));
+    });
+  });
+
   test('a point gone by shows what had been scheduled by then', () {
     final draft = RolloutDraft.edit(
       _existing(positionAt: _at(1)),

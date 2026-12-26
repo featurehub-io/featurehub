@@ -238,3 +238,31 @@ test('the list shows one starting without asking the server, until it is refresh
   await expect(status).toContainText('Scheduled');
   expect(lists).toBe(before + 1);
 });
+
+test('a cancelled one is copied, and the copy is saved and enabled in one go', async ({ page }) => {
+  const seeded = await seedFeature();
+  const value = await mr.featureValue(seeded.environment.id, key);
+  const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
+    name: 'Tofu', featureValues: [{
+      featureValueId: value.id, unlock: true,
+      targets: [{ type: 'FV_DEFAULT', steps: [{ at: '2099-01-04T10:00:00Z', value: { set: 'juad' } }] }],
+    }],
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const rollout = await created.json();
+  const enabled = await mr.send('POST', `/scheduled-rollout/${rollout.id}/enable`, { version: rollout.version });
+  expect(enabled.ok(), await enabled.text()).toBeTruthy();
+  const cancelled = await mr.send('POST', `/scheduled-rollout/${rollout.id}/cancel`);
+  expect(cancelled.ok(), await cancelled.text()).toBeTruthy();
+
+  await openRollouts(page, seeded);
+  await page.getByRole('button', { name: 'Copy Tofu' }).click();
+  await page.getByTestId('rollout-save-enable').click();
+  await expect(page.getByTestId('rollout-status-Copy of Tofu')).toContainText('Scheduled');
+  await expect(page.getByTestId('rollout-status-Tofu')).toContainText('Cancelled');
+
+  const copy = (await rollouts(seeded)).find((r) => r.name === 'Copy of Tofu');
+  expect(copy.status).toBe('SCHEDULED');
+  expect(copy.featureValues[0].unlock).toBe(true);
+  expect(copy.featureValues[0].targets[0].steps[0].value.set).toBe('juad');
+});
