@@ -7,8 +7,10 @@ import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_draft.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_editor.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_dialogs.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_player.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_timeline.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_viewer.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_words.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/scheduled_rollouts_bloc.dart';
 import 'package:openapi_dart_common/openapi.dart';
@@ -49,6 +51,12 @@ Widget _app(Widget child) => MaterialApp(
   home: Scaffold(body: SingleChildScrollView(child: child)),
 );
 
+Widget _dialog(Widget child) => MaterialApp(
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  supportedLocales: AppLocalizations.supportedLocales,
+  home: Scaffold(body: child),
+);
+
 Widget _player(List<RolloutFrame> frames) =>
     _app(RolloutPlayer(frames: frames, features: const {'fv': 'Kwong Pastry'}));
 
@@ -61,6 +69,17 @@ class _Bloc implements ScheduledRolloutsBloc {
   final asked = <ScheduledRolloutPreviewRequest>[];
   RolloutDraft? saved;
   Object? refuse;
+  RolloutEdit? moved;
+  final looked = <int?>[];
+
+  @override
+  Future<RolloutEdit?> latest(String id, {int? version}) async {
+    looked.add(version);
+    if (refuse != null) throw refuse!;
+    final to = moved;
+    moved = null;
+    return to;
+  }
 
   @override
   final ManagementRepositoryClientBloc mrClient = _Client();
@@ -77,12 +96,13 @@ class _Bloc implements ScheduledRolloutsBloc {
           featureValueId: 'fv',
           featureKey: 'kwong_pastry',
           points: [
-            ScheduledRolloutPreviewPoint(
-              at: _at(0),
-              value: 'juad',
-              strategies: [],
-              problems: [],
-            ),
+            for (final step in request.featureValues.first.targets.first.steps)
+              ScheduledRolloutPreviewPoint(
+                at: step.at,
+                value: 'juad',
+                strategies: [],
+                problems: [],
+              ),
           ],
         ),
       ],
@@ -128,6 +148,65 @@ RolloutEdit _edit() {
       environments: [],
       applications: [],
     ),
+  );
+}
+
+/// one that sets a value at each of three points, and has applied [applied] of them
+RolloutEdit _viewing(int applied) {
+  final feature = Feature(
+    id: 'f',
+    key: 'kwong_pastry',
+    name: 'Kwong Pastry',
+    valueType: FeatureValueType.STRING,
+    version: 1,
+  );
+  const values = ['tofu', 'char-siu', 'isaan', 'juad'];
+  final environment = EnvironmentFeaturesResult(
+    features: [feature],
+    featureValues: [
+      FeatureValue(
+        id: 'fv',
+        key: 'kwong_pastry',
+        locked: false,
+        value: values[applied],
+      ),
+    ],
+    environments: [],
+    applications: [],
+  );
+  final rollout =
+      _rollout(
+          ScheduledRolloutStatus.RUNNING,
+          positionAt: applied == 0 ? null : _at(applied - 1),
+          nextPointAt: _at(applied),
+        )
+        ..version = applied
+        ..points = [_at(0), _at(1), _at(2)]
+        ..problems = [
+          ScheduledRolloutProblem(
+            code: ScheduledRolloutProblemCode.TARGET_LOCKED,
+            featureKey: 'kwong_pastry',
+            since: _ten,
+          ),
+        ];
+  rollout.featureValues.single.targets = [
+    ScheduledRolloutTarget(
+      id: 't',
+      type: ScheduledRolloutTargetType.FV_DEFAULT,
+      state: ScheduledRolloutTargetState.OK,
+      steps: [
+        for (var i = 0; i < 3; i++)
+          ScheduledRolloutStep(
+            at: _at(i),
+            value: ScheduledRolloutValueChange(set_: values[i + 1]),
+          ),
+      ],
+    ),
+  ];
+  return RolloutEdit(
+    RolloutDraft.edit(rollout, environment),
+    environment,
+    viewing: true,
   );
 }
 
@@ -303,6 +382,191 @@ void main() {
         ),
       );
       semantics.dispose();
+    });
+  });
+
+  group('looking at one', () {
+    Finder inPlayer(String text) => find.descendant(
+      of: find.byType(RolloutPlayer),
+      matching: find.text(text),
+    );
+
+    testWidgets('starts at the point it is at, and shows those before it', (
+      tester,
+    ) async {
+      final bloc = _Bloc();
+      await tester.pumpWidget(
+        _app(RolloutViewer(bloc: bloc, edit: _viewing(2))),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Point 2 of 3'), findsOneWidget);
+      expect(find.textContaining('(now)'), findsOneWidget);
+      expect(inPlayer('isaan'), findsOneWidget);
+      expect(find.text('Running'), findsOneWidget);
+      expect(find.textContaining('kwong_pastry is locked'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+
+      await tester.tap(find.byTooltip('Previous point'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Point 1 of 3'), findsOneWidget);
+      expect(inPlayer('char-siu'), findsOneWidget);
+      expect(find.textContaining('what was scheduled'), findsOneWidget);
+
+      await tester.tap(find.text('Go to now'));
+      await tester.pumpAndSettle();
+      expect(inPlayer('isaan'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('starts with how things are when nothing has been applied', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(RolloutViewer(bloc: _Bloc(), edit: _viewing(0))),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Now'), findsOneWidget);
+      expect(inPlayer('tofu'), findsOneWidget);
+      await tester.tap(find.byTooltip('Next point'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Point 1 of 3'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('moves on by itself when the next point is applied', (
+      tester,
+    ) async {
+      final bloc = _Bloc();
+      await tester.pumpWidget(
+        _app(RolloutViewer(bloc: bloc, edit: _viewing(1))),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Point 1 of 3'), findsOneWidget);
+
+      bloc.moved = _viewing(2);
+      await tester.pump(RolloutViewer.idle);
+      await tester.pumpAndSettle();
+      expect(bloc.looked, [1]);
+      expect(find.textContaining('Point 2 of 3'), findsOneWidget);
+      expect(inPlayer('isaan'), findsOneWidget);
+
+      // someone looking at another point is left there
+      await tester.tap(find.byTooltip('Previous point'));
+      await tester.pumpAndSettle();
+      bloc.moved = _viewing(3);
+      await tester.pump(RolloutViewer.idle);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Point 1 of 3'), findsOneWidget);
+      expect(find.text('Go to now'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('keeps what it has when it can not be refreshed, and stops '
+        'looking once it is closed', (tester) async {
+      final bloc = _Bloc();
+      await tester.pumpWidget(
+        _app(RolloutViewer(bloc: bloc, edit: _viewing(1))),
+      );
+      await tester.pumpAndSettle();
+      bloc.refuse = ApiException(503, 'gone');
+      await tester.pump(RolloutViewer.idle);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('may be out of date'), findsOneWidget);
+      expect(find.textContaining('Point 1 of 3'), findsOneWidget);
+
+      bloc.refuse = null;
+      await tester.pump(RolloutViewer.idle);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('may be out of date'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox());
+      final looked = bloc.looked.length;
+      await tester.pump(RolloutViewer.idle * 3);
+      expect(bloc.looked, hasLength(looked));
+    });
+
+    test('looks again as its next point comes due', () {
+      final r = _rollout(ScheduledRolloutStatus.RUNNING, nextPointAt: _at(1));
+      Duration at(Duration before) => untilNextLook(r, _at(1).subtract(before));
+      expect(at(const Duration(hours: 1)), RolloutViewer.idle);
+      expect(at(const Duration(seconds: 10)), const Duration(seconds: 11));
+      expect(at(const Duration(seconds: -20)), RolloutViewer.due);
+      r.status = ScheduledRolloutStatus.PAUSED;
+      expect(at(const Duration(seconds: -20)), RolloutViewer.idle);
+    });
+  });
+
+  group('setting a change', () {
+    Future<void> open(WidgetTester tester, FeatureValueType type) async {
+      await tester.pumpWidget(
+        _dialog(
+          StepDialog(
+            client: _Client(),
+            onStep: (_) {},
+            title: 'Kwong Pastry',
+            type: type,
+            target: DraftTarget(ScheduledRolloutTargetType.FV_DEFAULT, null),
+            step: const DraftStep(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Change the value'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a boolean is on or off, never cleared', (tester) async {
+      await open(tester, FeatureValueType.BOOLEAN);
+      expect(find.textContaining('Clear the value'), findsNothing);
+    });
+
+    testWidgets('anything else can be cleared', (tester) async {
+      await open(tester, FeatureValueType.STRING);
+      expect(find.textContaining('Clear the value'), findsOneWidget);
+    });
+  });
+
+  group('the order of the list', () {
+    ScheduledRollout named(
+      String name,
+      ScheduledRolloutStatus status, {
+      int updated = 0,
+      int? next,
+    }) => _rollout(status, nextPointAt: next == null ? null : _at(next))
+      ..name = name
+      ..whenUpdated = _at(updated);
+    final all = [
+      named('tofu', ScheduledRolloutStatus.RUNNING, updated: 3, next: 5),
+      named('Isaan', ScheduledRolloutStatus.PAUSED, updated: 1, next: 2),
+      // it still has a next point, but won't get to it
+      named('fiona', ScheduledRolloutStatus.CANCELLED, updated: 2, next: 1),
+    ];
+    List<String> by(RolloutOrder order, {bool descending = false}) => [
+      for (final r in sortRollouts(all, order, descending: descending)) r.name,
+    ];
+
+    test('can be any of them, either way round', () {
+      expect(by(RolloutOrder.name), ['fiona', 'Isaan', 'tofu']);
+      expect(by(RolloutOrder.name, descending: true), [
+        'tofu',
+        'Isaan',
+        'fiona',
+      ]);
+      expect(by(RolloutOrder.status), ['tofu', 'Isaan', 'fiona']);
+      expect(by(RolloutOrder.updated, descending: true), [
+        'tofu',
+        'fiona',
+        'Isaan',
+      ]);
+    });
+
+    test('has those with nothing to come last, either way round', () {
+      expect(by(RolloutOrder.next), ['Isaan', 'tofu', 'fiona']);
+      expect(by(RolloutOrder.next, descending: true), [
+        'tofu',
+        'Isaan',
+        'fiona',
+      ]);
     });
   });
 

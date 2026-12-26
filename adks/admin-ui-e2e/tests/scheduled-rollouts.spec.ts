@@ -104,8 +104,73 @@ test('someone who can only read sees them, and can not change them', async ({ pa
   await expect(page.getByRole('button', { name: 'Edit Keep Silent' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Actions for Keep Silent' })).toHaveCount(0);
 
+  await page.getByRole('button', { name: 'View Keep Silent' }).click();
+  await expect(page.getByTestId('rollout-view-status')).toContainText('Draft');
+  await expect(page.getByRole('slider')).toHaveAttribute('aria-valuetext', 'Now');
+  await page.getByRole('button', { name: 'Next point' }).click();
+  await expect(page.getByRole('slider')).toHaveAttribute('aria-valuetext', /^Point 1 of 1/);
+  await expect(page.getByTestId('rollout-save')).toHaveCount(0);
+  await page.getByTestId('rollout-back').click();
+  await expect(page.getByTestId('rollout-status-Keep Silent')).toBeVisible();
+
   const asReader = await MrApi.connectAs(baseURL!, reader);
   const refused = await asReader.send('POST', `/scheduled-rollout/${rollout.id}/enable`, { version: rollout.version });
   expect(refused.status()).toBe(403);
   await asReader.dispose();
+});
+
+test('someone who can only see another environment sees none of them', async ({ baseURL }) => {
+  const seeded = await seedFeature();
+  const value = await mr.featureValue(seeded.environment.id, key);
+  const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
+    name: 'Chago', featureValues: [{
+      featureValueId: value.id, unlock: true,
+      targets: [{ type: 'FV_DEFAULT', steps: [{ at: '2099-01-04T10:00:00Z', value: { set: 'juad' } }] }],
+    }],
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const other = await mr.send('POST', `/application/${seeded.application.id}/environment`,
+    { name: 'isaan', description: 'isaan' });
+  expect(other.ok(), await other.text()).toBeTruthy();
+
+  const group = await mr.createGroup(seeded.portfolio.id, `uni-${uniqueSuffix()}`);
+  await mr.setGroupRoles(seeded.portfolio.id, group.id, { environments: { [(await other.json()).id]: ['READ'] } });
+  const elsewhere = await MrApi.connectAs(baseURL!, await mr.createPerson(`Uni ${uniqueSuffix()}`, [group.id]));
+  expect((await elsewhere.send('GET', `/environment/${seeded.environment.id}/scheduled-rollouts`)).status()).toBe(404);
+  expect((await elsewhere.send('GET', `/scheduled-rollout/${(await created.json()).id}`)).status()).toBe(404);
+  await elsewhere.dispose();
+});
+
+test('one being looked at moves on when its next point is applied', async ({ page }) => {
+  const seeded = await seedFeature();
+  const value = await mr.featureValue(seeded.environment.id, key);
+  const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
+    name: 'Kwong hours', featureValues: [{
+      featureValueId: value.id, unlock: true,
+      targets: [{ type: 'FV_DEFAULT', steps: [
+        { at: '2099-01-04T10:00:00Z', value: { set: 'juad' } },
+        { at: '2099-01-05T10:00:00Z', value: { set: 'chago' } },
+      ] }],
+    }],
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const rollout = await created.json();
+  const enabled = await mr.send('POST', `/scheduled-rollout/${rollout.id}/enable`, { version: rollout.version });
+  expect(enabled.ok(), await enabled.text()).toBeTruthy();
+  // runs the next point now, where the server lets tests do that (mr.scheduled-rollout.test-tick-now=true)
+  const tick = () => mr.send('POST', `/test/scheduled-rollout/${rollout.id}/tick-now`);
+  const first = await tick();
+  test.skip(first.status() === 404, 'the server does not let tests run a point early');
+  expect(first.ok()).toBeTruthy();
+
+  await openRollouts(page, seeded);
+  await page.getByRole('button', { name: 'View Kwong hours' }).click();
+  const scrubber = page.getByRole('slider');
+  await expect(scrubber).toHaveAttribute('aria-valuetext', /^Point 1 of 2.*\(now\)$/);
+  await expect(page.getByText('juad', { exact: true })).toBeVisible();
+
+  expect((await tick()).ok()).toBeTruthy();
+  await expect(scrubber).toHaveAttribute('aria-valuetext', /^Point 2 of 2.*\(now\)$/, { timeout: 45_000 });
+  await expect(page.getByText('chago', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('rollout-view-status')).toContainText('Completed');
 });

@@ -357,6 +357,33 @@ void main() {
     });
   });
 
+  test('a point gone by shows what had been scheduled by then', () {
+    final draft = RolloutDraft.edit(
+      _existing(positionAt: _at(1)),
+      EnvironmentFeaturesResult(
+        features: [_pastry],
+        featureValues: [_value()],
+        environments: [],
+        applications: [],
+      ),
+    );
+    final past = draft.pastFrames;
+    expect(past.map((f) => f.at), [_at(0)]);
+    final state = past.single.states['fv-pastry']!;
+    expect(state.value, 'tofu', reason: 'nothing changes it');
+    final isaan = state.strategies.firstWhere((s) => s.ref == 'isaan');
+    expect([isaan.percentage, isaan.percentageKnown], [200000, true]);
+
+    // nothing had changed it by then, and what it was isn't kept
+    final target = draft.featureValues.single.targets.firstWhere(
+      (t) => t.ref == 'isaan',
+    );
+    target.steps.remove(_at(0));
+    final unknown = draft.pastFrames.single.states['fv-pastry']!.strategies
+        .firstWhere((s) => s.ref == 'isaan');
+    expect([unknown.percentage, unknown.percentageKnown], [null, false]);
+  });
+
   group('the timeline', () {
     ScheduledRolloutPreviewFeatureValue preview(
       String id,

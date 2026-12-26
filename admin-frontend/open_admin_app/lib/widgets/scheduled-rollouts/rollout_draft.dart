@@ -358,6 +358,7 @@ class RolloutDraft {
   /// it, so until then it is [NotYet]. One that hasn't been changed so far is as it is now.
   List<RolloutFrame> get pastFrames {
     final applied = points.where(isApplied).toList();
+    if (applied.isEmpty) return const [];
     final frames = <RolloutFrame>[];
     for (final at in applied.take(applied.length - 1)) {
       frames.add(
