@@ -3,6 +3,8 @@ package io.featurehub.db.services
 import io.featurehub.db.api.Opts
 import io.featurehub.db.api.PersonFeaturePermission
 import io.featurehub.db.api.RolloutStrategyValidator
+import io.featurehub.db.api.TrackingEventApi
+import io.featurehub.db.messaging.FeatureMessagingParameter
 import io.featurehub.db.messaging.FeatureMessagingPublisher
 import io.featurehub.db.model.DbAfterMigrationJob
 import io.featurehub.db.model.DbApplication
@@ -17,7 +19,20 @@ import io.featurehub.db.publish.CacheSourceFeatureGroupSqlApi
 import io.featurehub.db.publish.DefaultCommonCacheGenerator
 import io.featurehub.db.services.strategies.RolloutStrategyValidationUtils
 import io.featurehub.db.utils.ComplexUpdateMigrations
+import io.featurehub.jersey.config.CacheJsonMapper
+import io.featurehub.lifecycle.LifecycleListenerFeature
+import io.featurehub.lifecycle.LifecycleListeners
+import io.featurehub.lifecycle.LifecycleStarted
+import io.featurehub.messaging.model.StrategyUpdateType
+import io.featurehub.messaging.service.FeatureMessagingCloudEventPublisherImpl
 import io.featurehub.mr.events.common.CacheSource
+import io.featurehub.utils.ExecutorSupplier
+import jakarta.ws.rs.core.Feature
+import jakarta.ws.rs.core.FeatureContext
+import org.glassfish.jersey.internal.inject.AbstractBinder
+import org.glassfish.jersey.server.ApplicationHandler
+import org.glassfish.jersey.server.ResourceConfig
+import org.glassfish.jersey.server.spi.Container
 import io.featurehub.mr.model.ApplicationRoleType
 import io.featurehub.mr.model.CreateApplicationRolloutStrategy
 import io.featurehub.mr.model.CreateFeature
@@ -534,5 +549,202 @@ class UnsafeRegexStrategiesSpec extends Base3Spec {
     then:
       before*.featureGroupId == [groupId]
       api.collectStrategiesFromEnvironmentsWithFeatures([env1.id], [featureId]).isEmpty()
+  }
+
+  /** a rule on a field with this name, which can be of any length */
+  static RolloutStrategyAttribute slowRuleOn(String fieldName) {
+    return regexRule(SLOW).fieldName(fieldName)
+  }
+
+  def "a notice about a rule on a field with a very long name still fits, whatever kind of strategy it is: #characters"() {
+    given: "a feature value, an application, a portfolio and a feature group strategy, each with such a rule"
+      def rule = slowRuleOn(characters * 2100)
+      def key = featureWith(new RolloutStrategy().id('ling').name('lingling').value('kwong').attributes([rule]))
+      def appId = appStrategyWith(SLOW)
+      def app = fresh(DbApplicationRolloutStrategy, appId)
+      app.strategy.attributes = [rule]
+      app.markAsDirty()
+      app.save()
+      def portId = portfolioStrategyWith(SLOW)
+      def port = fresh(DbPortfolioRolloutStrategy, portId)
+      port.strategy.attributes = [rule]
+      port.markAsDirty()
+      port.save()
+      def (groupId, featureId) = groupWith(SLOW)
+      def group = fresh(DbFeatureGroup, groupId)
+      def strategies = group.strategies
+      strategies[0].attributes = [rule]
+      group.strategies = strategies
+      group.markAsDirty()
+      group.save()
+      commit()
+    when:
+      job.disableAll()
+    then: "all are turned off"
+      value(key).rolloutStrategies[0].disabled
+      fresh(DbApplicationRolloutStrategy, appId).strategy.disabled
+      fresh(DbPortfolioRolloutStrategy, portId).strategy.disabled
+      fresh(DbFeatureGroup, groupId).strategies[0].disabled
+    and: "everyone is told, in what there is room for in every database, which on Oracle is 2000 bytes"
+      def notices = [value(key).id, appId, portId, groupId].collect { noticesAbout(it) }
+      notices*.size() == [3, 3, 3, 2]
+      notices.flatten().every { CacheJsonMapper.mapper.writeValueAsBytes(it.params).length <= 2000 }
+    and: "only the long name was cut"
+      notices.flatten().every {
+        def attribute = it.params.attribute
+        attribute.endsWith('…') && attribute.length() > 100 && (characters * 2100).startsWith(attribute.dropRight(1)) &&
+          it.params.pattern == SLOW && it.params.portfolioId == portfolio.id.toString() && it.params.portfolioName == portfolio.name
+      }
+    where: "one, three and four bytes to a character, and one JSON escapes"
+      characters << ['a', 'ห', '🥐', '"']
+  }
+
+  def "two old strategies of a feature value that have no id are both told about, and their changes can be sent to the integrations"() {
+    given:
+      def key = featureWith(new RolloutStrategy().id('ling').name('lingling').value('kwong').attributes([regexRule(SLOW)]),
+        new RolloutStrategy().id('orm').name('ormkorn').value('pastry').attributes([regexRule(SLOW)]),
+        new RolloutStrategy().id('uni').name('tofu').value('juad').attributes([regexRule(SAFE)]))
+      def fv = value(key)
+      fv.rolloutStrategies = fv.rolloutStrategies.collect { it.id(null) }
+      fv.save()
+      commit()
+      def sent = []
+      messages.publish(_, _) >> { FeatureMessagingParameter p, UUID orgId -> sent << p }
+    when:
+      job.disableAll()
+    then:
+      noticesAbout(fv.id).countBy { it.params.strategyName } == [lingling: 3, ormkorn: 3]
+      value(key).rolloutStrategies*.id.toSet().size() == 3
+      !value(key).rolloutStrategies*.id.contains(null)
+    and:
+      sent.size() == 1
+      def update = integrations().toFeatureMessagingUpdate(sent[0])
+      update.strategiesUpdated*.newStrategy*.name == ['lingling', 'ormkorn']
+  }
+
+  /** what turns a change into the message an integration, such as Slack, is sent */
+  FeatureMessagingCloudEventPublisherImpl integrations() {
+    return new FeatureMessagingCloudEventPublisherImpl(Mock(ExecutorSupplier), Mock(TrackingEventApi))
+  }
+
+  def "the feature a shared strategy that is turned off was attached to has its change sent to the integrations: #kind"() {
+    given:
+      def id = kind == 'application' ? appStrategyWith(SLOW) : portfolioStrategyWith(SLOW)
+      def key = featureWith()
+      def fv = featureSqlApi.getFeatureValueForEnvironment(env1.id, key, Opts.empty())
+      def attached = [new io.featurehub.mr.model.RolloutStrategyInstance().strategyId(id).value('kwong')]
+      featureSqlApi.updateFeatureValueForEnvironment(env1.id, key,
+        kind == 'application' ? fv.rolloutStrategyInstances(attached) : fv.portfolioStrategyInstances(attached), as(superPerson))
+      commit()
+      def sent = []
+      messages.publish({ it.featureValue.feature.key == key }, _) >> { FeatureMessagingParameter p, UUID orgId -> sent << p }
+    when:
+      job.disableAll()
+    then:
+      sent.size() == 1
+      def update = integrations().toFeatureMessagingUpdate(sent[0])
+      (kind == 'application' ? update.applicationStrategiesUpdated : update.portfolioStrategiesUpdated)*.updateType == [StrategyUpdateType.CHANGED]
+    where:
+      kind << ['application', 'portfolio']
+  }
+
+  /** puts this JSON straight in the database */
+  void setJson(String table, String column, UUID id, String json) {
+    assert db.sqlUpdate("update $table set $column = '$json' where id = :id".toString()).setParameter('id', id).execute() == 1
+  }
+
+  def "a strategy with no regular expression isn't read when looking for slow ones, as this runs on every start: #table"() {
+    given: "a slow strategy, and one with no regular expression, made unreadable so that reading it would fail"
+      def key = featureWith(new RolloutStrategy().id('ling').name('lingling').value('kwong').attributes([regexRule(SLOW)]))
+      def id = other.call(this)
+      setJson(table, column, id, '"kwong pastry"')
+      commit()
+    when:
+      job.disableAll()
+    then: "the slow one was found and turned off"
+      value(key).rolloutStrategies[0].disabled
+    cleanup:
+      setJson(table, column, id, readable)
+      commit()
+    where:
+      table                     | column          | readable                      | other
+      'fh_env_feature_strategy' | 'rollout_strat' | '[]'                          | { s -> s.value(s.featureWith()).id }
+      'fh_app_strategy'         | 'strategy'      | '{"name": "always wonder"}'   | { s -> s.appStrategyWith(SAFE) }
+      'fh_port_strategy'        | 'strategy'      | '{"name": "keep silent"}'     | { s -> s.portfolioStrategyWith(SAFE) }
+      'fh_featgroup'            | 'strategies'    | '[]'                          | { s -> s.groupWith(SAFE)[0] }
+  }
+
+  def "a slow pattern JavaScript accepts is turned off although it is also refused for something else, and a quick one isn't"() {
+    given:
+      def octal = appStrategyWith('^(?:a|\\141)+$')
+      def lookBehind = appStrategyWith('(?<=a|bc+)(a+)+$')
+      def quick = appStrategyWith('^\\141dmin$')
+    when:
+      job.disableAll()
+    then:
+      fresh(DbApplicationRolloutStrategy, octal).strategy.disabled
+      fresh(DbApplicationRolloutStrategy, lookBehind).strategy.disabled
+      !fresh(DbApplicationRolloutStrategy, quick).strategy.disabled
+      noticesAbout(octal)[0].params.pattern == '^(?:a|\\141)+$'
+    when: "one is turned on again as it is"
+      appStrategies.updateStrategy(app1.id, octal, new UpdateApplicationRolloutStrategy().disabled(false), superuser, Opts.empty())
+    then:
+      thrown(RolloutStrategyValidator.UnsafeRegexException)
+  }
+
+  static List<String> startOrder = []
+
+  /** registers with the integrations as the server starts, as SlackLifecycleListener does */
+  static class IntegrationStarter implements LifecycleStarted {
+    @Override
+    void started() { startOrder << 'integrations' }
+  }
+
+  static class ServerFeature implements Feature {
+    static UnsafeRegexStrategies strategies
+    static Database database
+
+    @Override
+    boolean configure(FeatureContext context) {
+      // as ManagementRepositoryFeature registers it
+      context.register(new ComplexUpdateMigrations())
+      context.register(new AbstractBinder() {
+        @Override
+        protected void configure() {
+          bind(database).to(Database)
+          bind(strategies).to(UnsafeRegexStrategies)
+        }
+      })
+      return true
+    }
+  }
+
+  def "the integrations have registered before the job runs as the server starts, so they are told what it turned off"() {
+    given:
+      startOrder.clear()
+      ServerFeature.database = db
+      ServerFeature.strategies = new UnsafeRegexStrategies(convertUtils, features, Mock(InternalPersonApi), groups, notifications, publisher, messages) {
+        @Override
+        protected <T> T inOrganisation(UUID orgId, Function0<? extends T> work) {
+          startOrder << 'job'
+          return work.invoke()
+        }
+      }
+      jobRow(false)
+      def config = new ResourceConfig(ServerFeature)
+      LifecycleListeners.@Companion.starter(IntegrationStarter, config)
+      // FeatureHubJerseyHost adds this last
+      config.register(LifecycleListenerFeature)
+      def handler = new ApplicationHandler(config)
+      def container = Stub(Container) {
+        getApplicationHandler() >> handler
+        getConfiguration() >> handler.configuration
+      }
+    when:
+      handler.onStartup(container)
+    then:
+      startOrder.unique() == ['integrations', 'job']
+    cleanup:
+      db.find(DbAfterMigrationJob).where().idEq(10).delete()
   }
 }

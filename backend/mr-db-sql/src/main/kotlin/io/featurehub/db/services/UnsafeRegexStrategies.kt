@@ -1,5 +1,7 @@
 package io.featurehub.db.services
 
+import io.ebean.DB
+import io.ebean.annotation.Platform
 import io.ebean.annotation.Transactional
 import io.ebean.annotation.TxType
 import io.ebean.typequery.QueryBean
@@ -26,6 +28,7 @@ import io.featurehub.mr.events.common.CacheSource
 import io.featurehub.mr.model.NotificationSeverity
 import io.featurehub.mr.model.RolloutStrategy
 import io.featurehub.mr.model.RolloutStrategyAttribute
+import io.featurehub.mr.model.RolloutStrategyAttributeConditional
 import jakarta.inject.Inject
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -48,9 +51,9 @@ import java.util.UUID
  * Each strategy is done in a transaction of its own, so one that can't be done is logged and left as it was, and the
  * others, and the after-migration jobs after this one, still run. On every later start (see
  * [io.featurehub.db.utils.ComplexUpdateMigrations]) it runs again, for those left out, and those a server from before
- * the check turned on again during a rolling upgrade. One already disabled is skipped, and nobody is told of the same
- * strategy twice. An archived organisation is left as it is, as are archived strategies, feature groups, features and
- * environments, none of which Edge serves.
+ * the check turned on again during a rolling upgrade; only strategies with a regular expression are read. One already
+ * disabled is skipped, and nobody is told of the same strategy twice. An archived organisation is left as it is, as are
+ * archived strategies, feature groups, features and environments, none of which Edge serves.
  */
 open class UnsafeRegexStrategies @Inject constructor(
   private val conversions: Conversions,
@@ -142,8 +145,20 @@ open class UnsafeRegexStrategies @Inject constructor(
     return ids
   }
 
+  /**
+   * SQL for whether the JSON in [property] names the regular expression conditional. This runs on every start, and most
+   * strategies have no such rule, so the database leaves them out before any is read. It also finds the word in a name
+   * or value, which does no harm: what is found is read and checked. On Oracle and H2 the JSON is a CLOB, which `like`
+   * takes, as it takes MySQL's and MariaDB's JSON; PostgreSQL's has to be made text first.
+   */
+  private fun namesRegex(property: String): String {
+    val text = if (DB.getDefault().platform().base() == Platform.POSTGRES) "cast($property as text)" else property
+    return "$text like '%${RolloutStrategyAttributeConditional.REGEX.name}%'"
+  }
+
   private fun featureValues(orgId: UUID): List<UUID> = idsOf(
     QDbFeatureValue().select(QDbFeatureValue.Alias.id, QDbFeatureValue.Alias.rolloutStrategies)
+      .raw(namesRegex("rolloutStrategies"))
       .environment.whenArchived.isNull
       .feature.whenArchived.isNull
       .environment.parentApplication.portfolio.organization.id.eq(orgId),
@@ -151,16 +166,19 @@ open class UnsafeRegexStrategies @Inject constructor(
 
   private fun applicationStrategies(orgId: UUID): List<UUID> = idsOf(
     QDbApplicationRolloutStrategy().whenArchived.isNull
+      .raw(namesRegex("strategy"))
       .application.portfolio.organization.id.eq(orgId),
     { it.id }) { needsDisabling(it.strategy.disabled, it.strategy.attributes) }
 
   private fun portfolioStrategies(orgId: UUID): List<UUID> = idsOf(
     QDbPortfolioRolloutStrategy().whenArchived.isNull
+      .raw(namesRegex("strategy"))
       .portfolio.organization.id.eq(orgId),
     { it.id }) { needsDisabling(it.strategy.disabled, it.strategy.attributes) }
 
   private fun featureGroups(orgId: UUID): List<UUID> = idsOf(
     QDbFeatureGroup().whenArchived.isNull
+      .raw(namesRegex("strategies"))
       .environment.whenArchived.isNull
       .environment.parentApplication.portfolio.organization.id.eq(orgId),
     { it.id }) { fg -> (fg.strategies ?: listOf()).any { needsDisabling(it.disabled, it.attributes) } }
@@ -170,6 +188,12 @@ open class UnsafeRegexStrategies @Inject constructor(
     val fv = QDbFeatureValue().id.eq(id).forUpdate().findOne() ?: return 0
     val disabling = fv.rolloutStrategies.filter { needsDisabling(it.disabled, it.attributes) }
     if (disabling.isEmpty()) return 0
+
+    // a strategy saved long ago can have no id: the notices, and the feature's webhooks, tell strategies apart by theirs
+    fv.rolloutStrategies.filter { it.id.isNullOrEmpty() }.forEach { strategy ->
+      strategy.id = generateSequence { Conversions.strategyCodeGenerator() }
+        .first { id -> fv.rolloutStrategies.none { it.id == id } }
+    }
 
     val lastChanged = fv.whoUpdated
     val prior = internalFeatureApi.collectFeatureValueStrategies(fv).map { copy(it) }
@@ -188,7 +212,7 @@ open class UnsafeRegexStrategies @Inject constructor(
     val portfolio = application.portfolio
     disabling.forEach { strategy ->
       notify(
-        orgId, portfolio.id, lastChanged?.id, Kind.FEATURE_VALUE, fv.id, strategy.id ?: "", strategy.name,
+        orgId, portfolio.id, lastChanged?.id, Kind.FEATURE_VALUE, fv.id, strategy.id!!, strategy.name,
         unsafe(strategy.attributes), mapOf(
           "portfolioName" to portfolio.name,
           "applicationId" to application.id.toString(),
@@ -310,7 +334,7 @@ open class UnsafeRegexStrategies @Inject constructor(
       "portfolioId" to portfolioId.toString(),
       "strategyId" to strategyId,
       "strategyName" to (strategyName ?: ""),
-      // a pattern can be up to 1000 characters, and the notice's values are kept in 2000
+      // enough to recognise it by; the notice is also kept to the size there is room for (NotificationSqlApi)
       "pattern" to if (pattern.length > MAX_PATTERN) pattern.take(MAX_PATTERN) + "…" else pattern,
       "attribute" to (unsafeRules.firstOrNull()?.fieldName ?: ""),
     )).mapNotNull { (k, v) -> v?.let { k to it } }.toMap()

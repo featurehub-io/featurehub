@@ -104,6 +104,8 @@ class ManagementRepositoryFeature : Feature {
     context.register(CommonDbFeature::class.java)
     context.register(ApiToSqlApiBinder::class.java)
     context.register(PersonalAccessTokenFeature::class.java)
+    // an instance, not a class: Jersey starts those last, so LifecycleListeners (a class) has registered everything that
+    // is told of a change, such as Slack, before a job makes one
     context.register(ComplexUpdateMigrations())
     context.register(EventingFeature::class.java)
     context.register(ManagementRepositoryWebhookFeature::class.java)

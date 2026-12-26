@@ -18,6 +18,7 @@ import io.featurehub.db.model.query.QDbOrganization
 import io.featurehub.db.model.query.QDbPerson
 import io.featurehub.db.model.query.QDbPersonalAccessToken
 import io.featurehub.db.model.query.QDbPortfolio
+import io.featurehub.jersey.config.CacheJsonMapper
 import io.featurehub.metrics.MetricsCollector
 import io.featurehub.mr.model.Notification
 import io.featurehub.mr.model.NotificationAudience
@@ -75,6 +76,37 @@ open class NotificationSqlApi @Inject constructor(
 
     /** a token.expired notification is only written for a token that expired this recently */
     val expiredWindow: Duration = Duration.ofDays(7)
+
+    /** the most bytes a notice's params may take as JSON: Oracle's column is varchar2(2000), which counts bytes */
+    const val MAX_PARAMS_BYTES = 2000
+
+    /**
+     * [params] as they are, or with the longest values cut short (ending in `…`) if they are more than there is room for:
+     * names and rules can be of any length, and a notice that can't be written would undo the change it is about. Ids
+     * are never cut, as cutting the longest values down to their length leaves plenty of room.
+     */
+    fun fitParams(params: Map<String, String>): Map<String, String> {
+      var most = MAX_PARAMS_BYTES
+      var fitted = params
+      while (jsonBytes(fitted) > MAX_PARAMS_BYTES && most - 20 >= LONGEST_ID) {
+        most -= 20
+        fitted = params.mapValues { (_, value) -> cut(value, most) }
+      }
+      return fitted
+    }
+
+    /** a UUID is 36 characters, and its quotes */
+    private const val LONGEST_ID = 38
+
+    private fun jsonBytes(value: Any): Int = CacheJsonMapper.mapper.writeValueAsBytes(value).size
+
+    private fun cut(value: String, most: Int): String {
+      if (jsonBytes(value) <= most) return value
+      // by whole characters, so that an emoji isn't cut in half
+      val ends = value.codePoints().toArray().runningFold(0) { end, c -> end + Character.charCount(c) }
+      val at = ends.binarySearch { end -> if (jsonBytes(value.substring(0, end) + "…") <= most) -1 else 1 }
+      return value.substring(0, ends[maxOf(0, -at - 2)]) + "…"
+    }
 
     /** the most ids in one IN list: Oracle allows 1000 */
     const val MAX_BATCH = 1000
@@ -428,7 +460,7 @@ open class NotificationSqlApi @Inject constructor(
         this.severity = severity.name
         this.subjectType = subjectType
         this.subjectId = subjectId
-        this.params = params
+        this.params = fitParams(params)
         this.dedupeKey = dedupeKey
       }.insert()
       true
@@ -466,7 +498,7 @@ open class NotificationSqlApi @Inject constructor(
       this.severity = severity.name
       subjectType = SUBJECT_PAT
       subjectId = token.id
-      this.params = params
+      this.params = fitParams(params)
       this.dedupeKey = dedupeKey
     }
 
