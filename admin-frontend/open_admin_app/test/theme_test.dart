@@ -3,6 +3,8 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/theme/theme_data.dart';
+import 'package:open_admin_app/widgets/common/fh_tag.dart';
+
 
 double _contrast(Color a, Color b) {
   final la = a.computeLuminance(), lb = b.computeLuminance();
@@ -28,6 +30,16 @@ void main() {
           'links (primary) on cards': (scheme.primary, scheme.surfaceContainerLow),
           'onTertiaryContainer on the selected item': (scheme.onTertiaryContainer, scheme.tertiaryContainer),
           'success on surface': (colors.success, scheme.surface),
+          'success on cards': (colors.success, scheme.surfaceContainerLow),
+          'success on the top bar and menu': (colors.success, scheme.surfaceContainer),
+          'success on surfaceContainerHighest': (colors.success, scheme.surfaceContainerHighest),
+          'warning on cards': (colors.warning, scheme.surfaceContainerLow),
+          'warning on the top bar and menu (the version notice)': (colors.warning, scheme.surfaceContainer),
+          'warning on surfaceContainerHighest': (colors.warning, scheme.surfaceContainerHighest),
+          'onErrorContainer on errorContainer (a failed webhook delivery)':
+              (scheme.onErrorContainer, scheme.errorContainer),
+          'onSurfaceVariant on surfaceContainerHighest (a disabled tag)':
+              (scheme.onSurfaceVariant, scheme.surfaceContainerHighest),
           'onSuccess on success': (colors.onSuccess, colors.success),
           'onSuccessContainer on successContainer': (colors.onSuccessContainer, colors.successContainer),
           'warning on surface': (colors.warning, scheme.surface),
@@ -38,6 +50,19 @@ void main() {
           expect(_contrast(fg, bg), greaterThanOrEqualTo(4.5), reason: what);
         }
       });
+
+      for (final state in TagStatus.values) {
+        testWidgets('a ${state.name} tag can be read', (tester) async {
+          await tester.pumpWidget(MaterialApp(
+              theme: theme,
+              home: Scaffold(body: FHTagWidget(text: 'NO ACCESS', state: state))));
+          final text = tester.widget<Text>(find.text('NO ACCESS'));
+          final box = tester.widget<Container>(
+              find.ancestor(of: find.text('NO ACCESS'), matching: find.byType(Container)).first);
+          final background = (box.decoration as BoxDecoration).color!;
+          expect(_contrast(text.style!.color!, background), greaterThanOrEqualTo(4.5));
+        });
+      }
 
       test('its components take their colours from its scheme', () {
         // the top bar, the menu and the rail are one background
