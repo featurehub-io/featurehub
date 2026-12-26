@@ -14,10 +14,11 @@ import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_editor.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_viewer.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_words.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/scheduled_rollouts_bloc.dart';
 
-/// An environment's scheduled rollouts, or the one being edited.
+/// An environment's scheduled rollouts, or the one being edited or looked at.
 class ScheduledRolloutsRoute extends StatelessWidget {
   const ScheduledRolloutsRoute({super.key});
 
@@ -34,18 +35,37 @@ class ScheduledRolloutsRoute extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 8.0),
-            FHHeader(
-              title: edit == null
-                  ? l10n.scheduledRollouts
-                  : edit.draft.existing == null
-                  ? l10n.rolloutNew
-                  : l10n.rolloutEditTitle,
+            Row(
+              children: [
+                if (edit != null)
+                  FHTestId(
+                    'rollout-back',
+                    child: IconButton(
+                      icon: const Icon(Icons.arrow_back),
+                      tooltip: l10n.rolloutBack,
+                      onPressed: bloc.close,
+                    ),
+                  ),
+                Flexible(
+                  child: FHHeader(
+                    title: edit == null
+                        ? l10n.scheduledRollouts
+                        : edit.viewing
+                        ? edit.draft.name
+                        : edit.draft.existing == null
+                        ? l10n.rolloutNew
+                        : l10n.rolloutEditTitle,
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 8.0),
             const FHPageDivider(),
             const SizedBox(height: 16.0),
             if (edit == null)
               _RolloutList(bloc: bloc)
+            else if (edit.viewing)
+              RolloutViewer(key: ObjectKey(edit), bloc: bloc, edit: edit)
             else
               RolloutEditor(key: ObjectKey(edit), bloc: bloc, edit: edit),
           ],
@@ -103,11 +123,19 @@ class _RolloutList extends StatelessWidget {
                   ),
               ],
             ),
-            LabelledCheckbox(
-              testId: 'rollouts-show-archived',
-              label: l10n.rolloutShowArchived,
-              value: bloc.includeArchived,
-              onChanged: bloc.showArchived,
+            const SizedBox(height: 8.0),
+            Wrap(
+              spacing: 24.0,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _sorting(l10n),
+                LabelledCheckbox(
+                  testId: 'rollouts-show-archived',
+                  label: l10n.rolloutShowArchived,
+                  value: bloc.includeArchived,
+                  onChanged: bloc.showArchived,
+                ),
+              ],
             ),
             const SizedBox(height: 8.0),
             if (snapshot.hasError)
@@ -124,6 +152,47 @@ class _RolloutList extends StatelessWidget {
       },
     );
   }
+
+  Widget _sorting(AppLocalizations l10n) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(l10n.rolloutSortBy),
+      const SizedBox(width: 8.0),
+      FHTestId(
+        'rollouts-sort',
+        child: DropdownButton<RolloutOrder>(
+          value: bloc.order,
+          items: [
+            for (final order in RolloutOrder.values)
+              DropdownMenuItem(
+                value: order,
+                child: Text(switch (order) {
+                  RolloutOrder.name => l10n.rolloutSortName,
+                  RolloutOrder.status => l10n.rolloutSortStatus,
+                  RolloutOrder.updated => l10n.rolloutSortUpdated,
+                  RolloutOrder.next => l10n.rolloutSortNext,
+                }),
+              ),
+          ],
+          onChanged: (order) {
+            if (order != null) bloc.sortBy(order);
+          },
+        ),
+      ),
+      FHTestId(
+        'rollouts-sort-direction',
+        child: IconButton(
+          icon: Icon(
+            bloc.descending ? Icons.arrow_downward : Icons.arrow_upward,
+          ),
+          tooltip: bloc.descending
+              ? l10n.rolloutSortDescending
+              : l10n.rolloutSortAscending,
+          onPressed: bloc.reverse,
+        ),
+      ),
+    ],
+  );
 
   Widget _environments(AppLocalizations l10n, List<Environment> environments) {
     if (environments.isEmpty) return Text(l10n.noEnvironmentsAvailable);
@@ -161,13 +230,15 @@ class _RolloutRow extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final actions = actionsFor(rollout);
-    final next = rollout.nextPointAt;
+    final next = nextChange(rollout);
     final owner = rollout.owner?.name;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Row(
           children: [
+            RolloutStatusIcon(rollout),
+            const SizedBox(width: 16.0),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -180,88 +251,74 @@ class _RolloutRow extends StatelessWidget {
                     rollout.featureValues.map((f) => f.featureKey).join(', '),
                     style: theme.textTheme.bodySmall,
                   ),
-                  Text(
-                    [
-                      if (next != null && rollout.archivedAt == null)
-                        l10n.rolloutNextAt(pointText(next)),
-                      if (owner != null) l10n.rolloutOwnedBy(owner),
-                    ].join(' · '),
-                    style: theme.textTheme.bodySmall,
+                  FHTestId(
+                    'rollout-status-${rollout.name}',
+                    child: Text(
+                      [
+                        rolloutStatusText(l10n, rollout),
+                        if (next != null) l10n.rolloutNextAt(pointText(next)),
+                        l10n.rolloutUpdatedAt(pointText(rollout.whenUpdated)),
+                        if (owner != null) l10n.rolloutOwnedBy(owner),
+                      ].join(' · '),
+                      style: theme.textTheme.bodySmall,
+                    ),
                   ),
-                  if (rollout.problems.isNotEmpty)
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.error_outline,
-                          size: 16.0,
-                          color: theme.colorScheme.error,
+                  RolloutProblems(rollout),
+                ],
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.visibility_outlined),
+              tooltip: l10n.rolloutView(rollout.name),
+              onPressed: () => bloc
+                  .view(rollout)
+                  .catchError(
+                    (Object e, StackTrace s) => bloc.mrClient.dialogError(e, s),
+                  ),
+            ),
+            // each keeps its place whether or not it can be used, so that they line up from row to row
+            SizedBox(
+              width: 48.0,
+              child: !canChange(rollout)
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.edit),
+                      tooltip: l10n.rolloutEditAction(rollout.name),
+                      onPressed: () => bloc
+                          .edit(rollout)
+                          .catchError(
+                            (Object e, StackTrace s) =>
+                                bloc.mrClient.dialogError(e, s),
+                          ),
+                    ),
+            ),
+            SizedBox(
+              width: 48.0,
+              child: actions.isEmpty
+                  ? null
+                  : PopupMenuButton<RolloutAction>(
+                      tooltip: l10n.rolloutActionsFor(rollout.name),
+                      onSelected: (action) => bloc.mrClient.addOverlay(
+                        (_) => RolloutActionDialog(
+                          bloc: bloc,
+                          rollout: rollout,
+                          action: action,
                         ),
-                        const SizedBox(width: 4.0),
-                        Text(
-                          l10n.rolloutProblems(rollout.problems.length),
-                          style: TextStyle(color: theme.colorScheme.error),
-                        ),
+                      ),
+                      itemBuilder: (_) => [
+                        for (final a in actions)
+                          PopupMenuItem(
+                            value: a,
+                            child: Text(_words(l10n, a).$1),
+                          ),
                       ],
                     ),
-                ],
-              ),
             ),
-            FHTestId(
-              'rollout-status-${rollout.name}',
-              child: _Status(
-                rollout.archivedAt == null
-                    ? statusText(l10n, rollout.status)
-                    : l10n.rolloutStatusArchived,
-              ),
-            ),
-            if (canChange(rollout))
-              IconButton(
-                icon: const Icon(Icons.edit),
-                tooltip: l10n.rolloutEditAction(rollout.name),
-                onPressed: () => bloc
-                    .edit(rollout)
-                    .catchError(
-                      (Object e, StackTrace s) =>
-                          bloc.mrClient.dialogError(e, s),
-                    ),
-              ),
-            if (actions.isNotEmpty)
-              PopupMenuButton<RolloutAction>(
-                tooltip: l10n.rolloutActionsFor(rollout.name),
-                onSelected: (action) => bloc.mrClient.addOverlay(
-                  (_) => RolloutActionDialog(
-                    bloc: bloc,
-                    rollout: rollout,
-                    action: action,
-                  ),
-                ),
-                itemBuilder: (_) => [
-                  for (final a in actions)
-                    PopupMenuItem(value: a, child: Text(_words(l10n, a).$1)),
-                ],
-              ),
           ],
         ),
       ),
     );
   }
-}
-
-/// not a Chip: a screen reader calls one a checkbox
-class _Status extends StatelessWidget {
-  final String status;
-
-  const _Status(this.status);
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 6.0),
-    decoration: BoxDecoration(
-      border: Border.all(color: Theme.of(context).colorScheme.outline),
-      borderRadius: BorderRadius.circular(8.0),
-    ),
-    child: Text(status),
-  );
 }
 
 (String, String) _words(

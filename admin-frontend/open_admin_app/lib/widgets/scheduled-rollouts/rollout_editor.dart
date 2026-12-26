@@ -542,7 +542,11 @@ class _RolloutEditorState extends State<RolloutEditor> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 200),
           child: step == null
-              ? const Icon(Icons.add, size: 16.0)
+              ? Tooltip(
+                  message: l10n.rolloutSetChange,
+                  excludeFromSemantics: true,
+                  child: const Icon(Icons.add, size: 16.0),
+                )
               : Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
         ),
       ),

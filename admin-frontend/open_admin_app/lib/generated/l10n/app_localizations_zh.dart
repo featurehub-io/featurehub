@@ -2932,13 +2932,112 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String rolloutProblems(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count 个问题',
-    );
-    return '$_temp0';
+  String get rolloutBack => '返回定时发布';
+
+  @override
+  String rolloutView(String name) {
+    return '查看 $name';
+  }
+
+  @override
+  String get rolloutSortBy => '排序方式';
+
+  @override
+  String get rolloutSortName => '名称';
+
+  @override
+  String get rolloutSortStatus => '状态';
+
+  @override
+  String get rolloutSortUpdated => '最后更新';
+
+  @override
+  String get rolloutSortNext => '下次更改';
+
+  @override
+  String get rolloutSortAscending => '当前为升序，点击可反转';
+
+  @override
+  String get rolloutSortDescending => '当前为降序，点击可反转';
+
+  @override
+  String rolloutUpdatedAt(String at) {
+    return '更新时间：$at';
+  }
+
+  @override
+  String get rolloutNotYet => '尚未更改';
+
+  @override
+  String get rolloutPercentageNotYet => '百分比尚未更改';
+
+  @override
+  String rolloutPointIsNow(String point) {
+    return '$point（现在）';
+  }
+
+  @override
+  String get rolloutGoToNow => '回到现在';
+
+  @override
+  String get rolloutPastHelp => '这是为此时间点安排的内容。当前实际提供的内容位于标记为“现在”的时间点。';
+
+  @override
+  String get rolloutProgress => '进度';
+
+  @override
+  String get rolloutProgressHelp => '应用下一个时间点后会自动前进。按播放键或拖动滑块可查看其他时间点。';
+
+  @override
+  String get rolloutRefreshFailed => '无法刷新，内容可能已过时。正在重试。';
+
+  @override
+  String get rolloutSetChange => '设置更改';
+
+  @override
+  String get rolloutClearValue => '清除该值 (null)，应用将使用其代码中的默认值';
+
+  @override
+  String rolloutProblemLocked(String feature) {
+    return '$feature 已锁定，因此跳过了更改。请先解锁，然后选择“立即重试”。';
+  }
+
+  @override
+  String rolloutProblemTargetGone(String name, String feature) {
+    return '$feature 上已不存在 $name，因此不会对其进行更改。';
+  }
+
+  @override
+  String rolloutProblemFeatureArchived(String feature) {
+    return '$feature 已归档，因此无法更改。';
+  }
+
+  @override
+  String get rolloutProblemNoPermission => '启用者不再拥有所需的权限。';
+
+  @override
+  String get rolloutProblemOwnerArchived => '其所有者已停用，需要新的所有者。';
+
+  @override
+  String get rolloutProblemEnablerArchived => '启用者已停用，因此无法进行更改。';
+
+  @override
+  String get rolloutProblemMissedTicks => '它错过了部分时间点，因此已停止以待检查。';
+
+  @override
+  String get rolloutProblemEndedWhilePaused => '其最后一个时间点在暂停期间已过。';
+
+  @override
+  String get rolloutProblemStepBackIncomplete => '未能完全回退。';
+
+  @override
+  String rolloutProblemChangeFailed(String feature) {
+    return '无法更改 $feature。';
+  }
+
+  @override
+  String rolloutProblemRelockFailed(String feature) {
+    return '无法重新锁定 $feature。';
   }
 
   @override
@@ -2968,7 +3067,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get rolloutDefaultValue => '默认值';
 
   @override
-  String get rolloutNoValue => '无值';
+  String get rolloutNoValue => '未设置 (null)';
 
   @override
   String get rolloutEmptyText => '（空）';

@@ -5373,11 +5373,191 @@ abstract class AppLocalizations {
   /// **'Owner: {name}'**
   String rolloutOwnedBy(String name);
 
-  /// Scheduled rollouts
+  /// Tooltip of the button that leaves a scheduled rollout for the list, without saving
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 problem} other{{count} problems}}'**
-  String rolloutProblems(int count);
+  /// **'Back to scheduled rollouts'**
+  String get rolloutBack;
+
+  /// Tooltip of the button that opens a scheduled rollout to look at
+  ///
+  /// In en, this message translates to:
+  /// **'View {name}'**
+  String rolloutView(String name);
+
+  /// Label of what the list of scheduled rollouts is sorted by
+  ///
+  /// In en, this message translates to:
+  /// **'Sort by'**
+  String get rolloutSortBy;
+
+  /// Sorts scheduled rollouts by name
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get rolloutSortName;
+
+  /// Sorts scheduled rollouts by status
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get rolloutSortStatus;
+
+  /// Sorts scheduled rollouts by when they last changed
+  ///
+  /// In en, this message translates to:
+  /// **'Last updated'**
+  String get rolloutSortUpdated;
+
+  /// Sorts scheduled rollouts by when they next change something
+  ///
+  /// In en, this message translates to:
+  /// **'Next change'**
+  String get rolloutSortNext;
+
+  /// Tooltip of the button that reverses the order
+  ///
+  /// In en, this message translates to:
+  /// **'Sorted first to last. Choose to reverse it'**
+  String get rolloutSortAscending;
+
+  /// Tooltip of the button that reverses the order
+  ///
+  /// In en, this message translates to:
+  /// **'Sorted last to first. Choose to reverse it'**
+  String get rolloutSortDescending;
+
+  /// When a scheduled rollout last changed
+  ///
+  /// In en, this message translates to:
+  /// **'Updated: {at}'**
+  String rolloutUpdatedAt(String at);
+
+  /// Shown for a value at a point before the first change to it
+  ///
+  /// In en, this message translates to:
+  /// **'Not changed yet'**
+  String get rolloutNotYet;
+
+  /// Shown for a percentage at a point before the first change to it
+  ///
+  /// In en, this message translates to:
+  /// **'Percentage not changed yet'**
+  String get rolloutPercentageNotYet;
+
+  /// The point a scheduled rollout is at
+  ///
+  /// In en, this message translates to:
+  /// **'{point} (now)'**
+  String rolloutPointIsNow(String point);
+
+  /// Button that moves the slider back to the point the scheduled rollout is at
+  ///
+  /// In en, this message translates to:
+  /// **'Go to now'**
+  String get rolloutGoToNow;
+
+  /// Explains a point that has gone by
+  ///
+  /// In en, this message translates to:
+  /// **'This is what was scheduled for this point. What is served today is at the point marked now.'**
+  String get rolloutPastHelp;
+
+  /// Heading of the slider when viewing a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Progress'**
+  String get rolloutProgress;
+
+  /// Help for the slider when viewing a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'It moves on by itself when the next point has been applied. Press play, or drag the slider, to see the other points.'**
+  String get rolloutProgressHelp;
+
+  /// Shown when a scheduled rollout being viewed can't be refreshed
+  ///
+  /// In en, this message translates to:
+  /// **'This may be out of date: it couldn\'t be refreshed. Trying again.'**
+  String get rolloutRefreshFailed;
+
+  /// Tooltip of an empty cell of the grid
+  ///
+  /// In en, this message translates to:
+  /// **'Set a change'**
+  String get rolloutSetChange;
+
+  /// Sets a feature's value to null at a point. Not offered for a boolean
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the value (null), so apps use the default in their code'**
+  String get rolloutClearValue;
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'{feature} is locked, so its change was skipped. Unlock it, then choose Retry now.'**
+  String rolloutProblemLocked(String feature);
+
+  /// A problem with a scheduled rollout: name is a strategy or feature group
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is no longer on {feature}, so it isn\'t being changed.'**
+  String rolloutProblemTargetGone(String name, String feature);
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'{feature} has been archived, so it can\'t be changed.'**
+  String rolloutProblemFeatureArchived(String feature);
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Whoever enabled it no longer has a permission it needs.'**
+  String get rolloutProblemNoPermission;
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Its owner is no longer active, so it needs a new one.'**
+  String get rolloutProblemOwnerArchived;
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Whoever enabled it is no longer active, so it can\'t make its changes.'**
+  String get rolloutProblemEnablerArchived;
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'It missed some of its times, so it stopped to be checked.'**
+  String get rolloutProblemMissedTicks;
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Its last time went by while it was paused.'**
+  String get rolloutProblemEndedWhilePaused;
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'It couldn\'t be stepped back completely.'**
+  String get rolloutProblemStepBackIncomplete;
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'{feature} couldn\'t be changed.'**
+  String rolloutProblemChangeFailed(String feature);
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'{feature} couldn\'t be locked again.'**
+  String rolloutProblemRelockFailed(String feature);
 
   /// Scheduled rollouts
   ///
@@ -5430,7 +5610,7 @@ abstract class AppLocalizations {
   /// Scheduled rollouts
   ///
   /// In en, this message translates to:
-  /// **'No value'**
+  /// **'Not set (null)'**
   String get rolloutNoValue;
 
   /// Scheduled rollouts

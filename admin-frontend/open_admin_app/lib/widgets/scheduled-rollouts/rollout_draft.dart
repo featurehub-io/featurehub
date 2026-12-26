@@ -351,6 +351,79 @@ class RolloutDraft {
     for (final f in featureValues.where((f) => f.type != null)) f.id: f.now,
   };
 
+  /// the last point that has been applied
+  DateTime? get appliedUpTo => points.where(isApplied).lastOrNull;
+
+  /// What each point before the one it is at was to do. Nothing keeps what a value was before the first change made to
+  /// it, so until then it is [NotYet]. One that hasn't been changed so far is as it is now.
+  List<RolloutFrame> get pastFrames {
+    final applied = points.where(isApplied).toList();
+    final frames = <RolloutFrame>[];
+    for (final at in applied.take(applied.length - 1)) {
+      frames.add(
+        RolloutFrame(
+          at,
+          {
+            for (final f in featureValues.where((f) => f.type != null))
+              f.id: _stateAt(f, at, applied),
+          },
+          frames.lastOrNull?.states ?? const {},
+          const [],
+        ),
+      );
+    }
+    return frames;
+  }
+
+  FeatureState _stateAt(
+    DraftFeatureValue f,
+    DateTime at,
+    List<DateTime> applied,
+  ) {
+    // the last thing it was set to by then, and whether that is known
+    (Object?, bool) was(
+      ScheduledRolloutTargetType type,
+      String? ref,
+      Object? now,
+      (bool, Object?) Function(DraftStep) sets,
+    ) {
+      final steps =
+          f.targets
+              .firstWhereOrNull((t) => t.type == type && t.ref == ref)
+              ?.steps ??
+          const <DateTime, DraftStep>{};
+      final changes = [
+        for (final p in applied)
+          if (steps[p] case final step? when sets(step).$1) (p, sets(step).$2),
+      ];
+      if (changes.isEmpty) return (now, true);
+      final last = changes.lastWhereOrNull((c) => !c.$1.isAfter(at));
+      return last == null ? (null, false) : (last.$2, true);
+    }
+
+    (bool, Object?) value(DraftStep s) => (s.setsValue, s.value);
+    (bool, Object?) percentage(DraftStep s) => (s.setsPercentage, s.percentage);
+    Object? shown((Object?, bool) was) => was.$2 ? was.$1 : const NotYet();
+
+    return FeatureState(
+      shown(
+        was(ScheduledRolloutTargetType.FV_DEFAULT, null, f.now.value, value),
+      ),
+      [
+        for (final s in f.now.strategies)
+          if (was(s.type, s.ref, s.percentage, percentage) case final p)
+            StrategyState(
+              s.type,
+              s.ref,
+              name: s.name,
+              percentage: p.$1 as int?,
+              percentageKnown: p.$2,
+              value: shown(was(s.type, s.ref, s.value, value)),
+            ),
+      ],
+    );
+  }
+
   List<ScheduledRolloutFeatureValueConfig> _config(
     bool Function(DraftFeatureValue) include, {
     bool missing = true,

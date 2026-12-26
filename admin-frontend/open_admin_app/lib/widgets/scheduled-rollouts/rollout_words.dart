@@ -1,9 +1,11 @@
 import 'dart:convert';
 
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/strategies/percentage_utils.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_timeline.dart';
 import 'package:openapi_dart_common/openapi.dart';
 
 final _format = DateFormat('yyyy-MM-dd HH:mm');
@@ -22,6 +24,7 @@ DateTime? pointFromText(String text) {
 
 String valueText(AppLocalizations l10n, Object? value) => switch (value) {
   null => l10n.rolloutNoValue,
+  NotYet() => l10n.rolloutNotYet,
   true => l10n.rolloutOn,
   false => l10n.rolloutOff,
   // JSON gives a whole number as 2 in a browser and 2.0 elsewhere
@@ -47,6 +50,146 @@ String statusText(AppLocalizations l10n, ScheduledRolloutStatus status) =>
       ScheduledRolloutStatus.COMPLETED => l10n.rolloutStatusCompleted,
       ScheduledRolloutStatus.CANCELLED => l10n.rolloutStatusCancelled,
     };
+
+/// how a scheduled rollout's status is said: an archived one keeps the status it had, which isn't what matters any more
+String rolloutStatusText(AppLocalizations l10n, ScheduledRollout rollout) =>
+    rollout.archivedAt == null
+    ? statusText(l10n, rollout.status)
+    : l10n.rolloutStatusArchived;
+
+/// A status as an icon. Each has a shape of its own, as well as a colour.
+class RolloutStatusIcon extends StatelessWidget {
+  final ScheduledRollout rollout;
+
+  const RolloutStatusIcon(this.rollout, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colours = Theme.of(context).colorScheme;
+    final dark = colours.brightness == Brightness.dark;
+    Color pick(int onLight, int onDark) => Color(dark ? onDark : onLight);
+    final quiet = colours.onSurfaceVariant;
+    final (icon, colour) = rollout.archivedAt != null
+        ? (Icons.archive_outlined, quiet)
+        : switch (rollout.status) {
+            ScheduledRolloutStatus.DRAFT => (Icons.edit_note, quiet),
+            ScheduledRolloutStatus.SCHEDULED => (
+              Icons.schedule,
+              pick(0xFF1565C0, 0xFF64B5F6),
+            ),
+            ScheduledRolloutStatus.RUNNING => (
+              Icons.play_circle,
+              pick(0xFF2E7D32, 0xFF81C784),
+            ),
+            ScheduledRolloutStatus.PAUSED => (
+              Icons.pause_circle,
+              pick(0xFFB26A00, 0xFFFFB74D),
+            ),
+            ScheduledRolloutStatus.STEPPING_BACK => (
+              Icons.fast_rewind,
+              pick(0xFF6A1B9A, 0xFFCE93D8),
+            ),
+            ScheduledRolloutStatus.STEP_BACK_INCOMPLETE => (
+              Icons.error,
+              colours.error,
+            ),
+            ScheduledRolloutStatus.COMPLETED => (
+              Icons.check_circle,
+              pick(0xFF00796B, 0xFF4DB6AC),
+            ),
+            ScheduledRolloutStatus.CANCELLED => (Icons.cancel, quiet),
+          };
+    // it is said in words beside it as well
+    return Tooltip(
+      message: rolloutStatusText(AppLocalizations.of(context)!, rollout),
+      excludeFromSemantics: true,
+      child: Icon(icon, color: colour, size: 28.0),
+    );
+  }
+}
+
+/// what is wrong, and what can be done about it
+String problemText(
+  AppLocalizations l10n,
+  ScheduledRollout rollout,
+  ScheduledRolloutProblem problem,
+) {
+  final feature = problem.featureKey ?? '';
+  final target = rollout.featureValues
+      .expand((f) => f.targets)
+      .where((t) => t.id == problem.targetId)
+      .firstOrNull;
+  final text = switch (problem.code) {
+    ScheduledRolloutProblemCode.TARGET_LOCKED => l10n.rolloutProblemLocked(
+      feature,
+    ),
+    ScheduledRolloutProblemCode.TARGET_ORPHANED =>
+      l10n.rolloutProblemTargetGone(target?.strategyName ?? '', feature),
+    ScheduledRolloutProblemCode.FEATURE_ARCHIVED =>
+      l10n.rolloutProblemFeatureArchived(feature),
+    ScheduledRolloutProblemCode.NO_PERMISSION =>
+      l10n.rolloutProblemNoPermission,
+    ScheduledRolloutProblemCode.OWNER_ARCHIVED =>
+      l10n.rolloutProblemOwnerArchived,
+    ScheduledRolloutProblemCode.ENABLER_ARCHIVED =>
+      l10n.rolloutProblemEnablerArchived,
+    ScheduledRolloutProblemCode.MISSED_TICKS => l10n.rolloutProblemMissedTicks,
+    ScheduledRolloutProblemCode.ENDED_WHILE_PAUSED =>
+      l10n.rolloutProblemEndedWhilePaused,
+    ScheduledRolloutProblemCode.STEP_BACK_INCOMPLETE =>
+      l10n.rolloutProblemStepBackIncomplete,
+    ScheduledRolloutProblemCode.CHANGE_FAILED =>
+      l10n.rolloutProblemChangeFailed(feature),
+    ScheduledRolloutProblemCode.RELOCK_FAILED =>
+      l10n.rolloutProblemRelockFailed(feature),
+  };
+  // for the others it would only say the same again
+  const explained = {
+    ScheduledRolloutProblemCode.NO_PERMISSION,
+    ScheduledRolloutProblemCode.STEP_BACK_INCOMPLETE,
+    ScheduledRolloutProblemCode.CHANGE_FAILED,
+    ScheduledRolloutProblemCode.RELOCK_FAILED,
+  };
+  final detail = problem.detail?.trim() ?? '';
+  return detail.isEmpty || !explained.contains(problem.code)
+      ? text
+      : '$text $detail';
+}
+
+/// Everything wrong with a scheduled rollout, in words.
+class RolloutProblems extends StatelessWidget {
+  final ScheduledRollout rollout;
+
+  const RolloutProblems(this.rollout, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final error = Theme.of(context).colorScheme.error;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final problem in rollout.problems)
+          Padding(
+            padding: const EdgeInsets.only(top: 4.0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.error_outline, size: 18.0, color: error),
+                const SizedBox(width: 4.0),
+                Expanded(
+                  child: Text(
+                    problemText(l10n, rollout, problem),
+                    style: TextStyle(color: error),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
 
 /// Why the server refused something about a scheduled rollout: it says every reason, in words. Empty if it didn't.
 List<ScheduledRolloutRefusalReason> refusalReasons(Object error) {

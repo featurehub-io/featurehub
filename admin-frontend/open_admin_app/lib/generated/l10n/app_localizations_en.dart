@@ -3069,14 +3069,124 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String rolloutProblems(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count problems',
-      one: '1 problem',
-    );
-    return '$_temp0';
+  String get rolloutBack => 'Back to scheduled rollouts';
+
+  @override
+  String rolloutView(String name) {
+    return 'View $name';
+  }
+
+  @override
+  String get rolloutSortBy => 'Sort by';
+
+  @override
+  String get rolloutSortName => 'Name';
+
+  @override
+  String get rolloutSortStatus => 'Status';
+
+  @override
+  String get rolloutSortUpdated => 'Last updated';
+
+  @override
+  String get rolloutSortNext => 'Next change';
+
+  @override
+  String get rolloutSortAscending =>
+      'Sorted first to last. Choose to reverse it';
+
+  @override
+  String get rolloutSortDescending =>
+      'Sorted last to first. Choose to reverse it';
+
+  @override
+  String rolloutUpdatedAt(String at) {
+    return 'Updated: $at';
+  }
+
+  @override
+  String get rolloutNotYet => 'Not changed yet';
+
+  @override
+  String get rolloutPercentageNotYet => 'Percentage not changed yet';
+
+  @override
+  String rolloutPointIsNow(String point) {
+    return '$point (now)';
+  }
+
+  @override
+  String get rolloutGoToNow => 'Go to now';
+
+  @override
+  String get rolloutPastHelp =>
+      'This is what was scheduled for this point. What is served today is at the point marked now.';
+
+  @override
+  String get rolloutProgress => 'Progress';
+
+  @override
+  String get rolloutProgressHelp =>
+      'It moves on by itself when the next point has been applied. Press play, or drag the slider, to see the other points.';
+
+  @override
+  String get rolloutRefreshFailed =>
+      'This may be out of date: it couldn\'t be refreshed. Trying again.';
+
+  @override
+  String get rolloutSetChange => 'Set a change';
+
+  @override
+  String get rolloutClearValue =>
+      'Clear the value (null), so apps use the default in their code';
+
+  @override
+  String rolloutProblemLocked(String feature) {
+    return '$feature is locked, so its change was skipped. Unlock it, then choose Retry now.';
+  }
+
+  @override
+  String rolloutProblemTargetGone(String name, String feature) {
+    return '$name is no longer on $feature, so it isn\'t being changed.';
+  }
+
+  @override
+  String rolloutProblemFeatureArchived(String feature) {
+    return '$feature has been archived, so it can\'t be changed.';
+  }
+
+  @override
+  String get rolloutProblemNoPermission =>
+      'Whoever enabled it no longer has a permission it needs.';
+
+  @override
+  String get rolloutProblemOwnerArchived =>
+      'Its owner is no longer active, so it needs a new one.';
+
+  @override
+  String get rolloutProblemEnablerArchived =>
+      'Whoever enabled it is no longer active, so it can\'t make its changes.';
+
+  @override
+  String get rolloutProblemMissedTicks =>
+      'It missed some of its times, so it stopped to be checked.';
+
+  @override
+  String get rolloutProblemEndedWhilePaused =>
+      'Its last time went by while it was paused.';
+
+  @override
+  String get rolloutProblemStepBackIncomplete =>
+      'It couldn\'t be stepped back completely.';
+
+  @override
+  String rolloutProblemChangeFailed(String feature) {
+    return '$feature couldn\'t be changed.';
+  }
+
+  @override
+  String rolloutProblemRelockFailed(String feature) {
+    return '$feature couldn\'t be locked again.';
   }
 
   @override
@@ -3106,7 +3216,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get rolloutDefaultValue => 'Default value';
 
   @override
-  String get rolloutNoValue => 'No value';
+  String get rolloutNoValue => 'Not set (null)';
 
   @override
   String get rolloutEmptyText => '(empty)';

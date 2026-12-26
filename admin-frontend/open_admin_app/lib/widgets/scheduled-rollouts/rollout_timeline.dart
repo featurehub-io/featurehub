@@ -1,6 +1,11 @@
 import 'package:collection/collection.dart';
 import 'package:mrapi/api.dart';
 
+/// Stands for a value a point has not got to yet, when what it was before isn't known any more.
+class NotYet {
+  const NotYet();
+}
+
 /// What a strategy serves at one moment.
 class StrategyState {
   final ScheduledRolloutTargetType type;
@@ -11,16 +16,23 @@ class StrategyState {
   final int? percentage;
   final Object? value;
 
+  /// false when what it was then isn't known any more
+  final bool percentageKnown;
+
   const StrategyState(
     this.type,
     this.ref, {
     this.name,
     this.percentage,
     this.value,
+    this.percentageKnown = true,
   });
 
   bool sameAs(StrategyState? other) =>
-      other != null && other.percentage == percentage && other.value == value;
+      other != null &&
+      other.percentage == percentage &&
+      other.percentageKnown == percentageKnown &&
+      other.value == value;
 }
 
 /// What a feature serves in the environment at one moment: its default value, and its strategies in order.
@@ -95,7 +107,16 @@ class RolloutFrame {
   final FeatureStates previous;
   final List<String> problems;
 
-  const RolloutFrame(this.at, this.states, this.previous, this.problems);
+  /// whether it is how things are now
+  final bool isNow;
+
+  const RolloutFrame(
+    this.at,
+    this.states,
+    this.previous,
+    this.problems, {
+    this.isNow = false,
+  });
 
   bool valueChanged(String featureValueId) =>
       previous[featureValueId] != null &&
@@ -111,12 +132,24 @@ class RolloutFrame {
 typedef FeatureStates = Map<String, FeatureState>;
 
 /// How things are [now], and then after each point, in order. A point that leaves a feature alone shows it as the
-/// point before did.
+/// point before did. For a scheduled rollout that has started, [past] is what comes before, and [nowAt] the point it
+/// is at.
 List<RolloutFrame> framesOf(
   FeatureStates now,
-  ScheduledRolloutPreview? preview,
-) {
-  final frames = [RolloutFrame(null, now, const {}, const [])];
+  ScheduledRolloutPreview? preview, {
+  List<RolloutFrame> past = const [],
+  DateTime? nowAt,
+}) {
+  final frames = [
+    ...past,
+    RolloutFrame(
+      nowAt,
+      now,
+      past.lastOrNull?.states ?? const {},
+      const [],
+      isNow: true,
+    ),
+  ];
   if (preview == null) return frames;
 
   final after = <DateTime, Map<String, ScheduledRolloutPreviewPoint>>{};

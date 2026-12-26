@@ -177,7 +177,11 @@ class StepDialog extends StatefulWidget {
 class _StepDialogState extends State<StepDialog> {
   late bool _setsValue = widget.step.setsValue;
   late bool _setsPercentage = widget.step.setsPercentage;
-  late bool _noValue = widget.step.setsValue && widget.step.value == null;
+  // a boolean is always on or off
+  late bool _noValue =
+      widget.type != FeatureValueType.BOOLEAN &&
+      widget.step.setsValue &&
+      widget.step.value == null;
   late bool _on = widget.step.value == true;
   late bool _noOverride =
       widget.step.setsPercentage && widget.step.percentage == null;
@@ -304,12 +308,13 @@ class _StepDialogState extends State<StepDialog> {
           (v) => _setsValue = v,
         ),
         if (_setsValue) ...[
-          _check(
-            'rollout-step-no-value',
-            l10n.rolloutNoValue,
-            _noValue,
-            (v) => _noValue = v,
-          ),
+          if (widget.type != FeatureValueType.BOOLEAN)
+            _check(
+              'rollout-step-no-value',
+              l10n.rolloutClearValue,
+              _noValue,
+              (v) => _noValue = v,
+            ),
           if (!_noValue)
             if (widget.type == FeatureValueType.BOOLEAN)
               FHTestId(
