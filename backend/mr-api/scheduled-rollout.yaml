@@ -801,6 +801,115 @@ paths:
           description: "No such thing, or the caller can't see it"
         409:
           description: "It can't be done now, or it has changed since the version sent: the answer lists every reason"
+  /mr-api/scheduled-rollout/{id}/positions:
+    parameters:
+      - name: id
+        description: "The scheduled rollout"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      description: "The points it can be stepped back to"
+      tags:
+        - ScheduledRolloutService
+      security:
+        - bearerAuth: [ ]
+      operationId: getScheduledRolloutPositions
+      responses:
+        200:
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledRolloutPositions"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not allowed"
+        404:
+          description: "No such thing, or the caller can't see it"
+  /mr-api/scheduled-rollout/{id}/step-back/preview:
+    parameters:
+      - name: id
+        description: "The scheduled rollout"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      description: "What stepping back would change, what others have changed since, and which values are locked. Nothing is saved."
+      tags:
+        - ScheduledRolloutService
+      security:
+        - bearerAuth: [ ]
+      operationId: previewScheduledRolloutStepBack
+      x-java-annotations: "@io.featurehub.mr.api.ReadScope"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScheduledRolloutStepBackTo"
+      responses:
+        200:
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledRolloutStepBackPreview"
+        400:
+          description: "Bad request: the answer lists every reason"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not allowed"
+        404:
+          description: "No such thing, or the caller can't see it"
+        409:
+          description: "It can't be done now, or it has changed since the version sent: the answer lists every reason"
+  /mr-api/scheduled-rollout/{id}/step-back:
+    parameters:
+      - name: id
+        description: "The scheduled rollout"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      description: "Undoes what it changed after a point, in the caller's name and with their permissions. It can be stepped back again to where it already is, to undo what couldn't be undone in a feature that was archived then."
+      tags:
+        - ScheduledRolloutService
+      security:
+        - bearerAuth: [ ]
+      operationId: stepBackScheduledRollout
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"feature-values\")"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScheduledRolloutStepBack"
+      responses:
+        200:
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledRollout"
+        400:
+          description: "Bad request: the answer lists every reason"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not allowed"
+        404:
+          description: "No such thing, or the caller can't see it"
+        409:
+          description: "It can't be done now, or it has changed since the version sent: the answer lists every reason"
   /mr-api/scheduled-rollout/{id}/log:
     parameters:
       - name: id
@@ -1599,7 +1708,7 @@ components:
           $ref: "#/components/schemas/ScheduledRolloutTarget"
     ScheduledRolloutPositions:
       type: object
-      description: "The points it can be stepped back to, newest first. It can also be stepped back to before the first point"
+      description: "The points it can be stepped back to, newest first. It can also be stepped back to before the first point. The one it is at is among them only while something it changed after that is still to be undone, as in a feature that was archived when it was stepped back there, and has been restored since"
       required:
         - positions
       properties:
@@ -1726,7 +1835,7 @@ components:
             $ref: "#/components/schemas/ScheduledRolloutStepBackItem"
     ScheduledRolloutStepBackItem:
       type: object
-      description: "A part of a feature value that stepping back would change"
+      description: "A part of a feature value that stepping back would change, from current to to. set is what the scheduled rollout last set it to. If someone has changed it since (its result is UNDO_CONFLICT), their change is kept, and toIfOverwritten is what it becomes if overwriteConflicts has the feature value."
       required:
         - field
         - result
@@ -1753,6 +1862,8 @@ components:
         set:
           $ref: "#/components/schemas/FeatureValueData"
         to:
+          $ref: "#/components/schemas/FeatureValueData"
+        toIfOverwritten:
           $ref: "#/components/schemas/FeatureValueData"
         result:
           $ref: "#/components/schemas/ScheduledRolloutResult"

@@ -36,6 +36,7 @@ read @ReadScope NotificationService.dismissNotification
 read @ReadScope NotificationService.markNotificationRead
 read @ReadScope ScheduledRolloutService.checkScheduledRolloutOwner
 read @ReadScope ScheduledRolloutService.previewScheduledRollout
+read @ReadScope ScheduledRolloutService.previewScheduledRolloutStepBack
 read @ReadScope ScheduledRolloutService.scheduledRolloutImpact
 read GET ApplicationRolloutStrategyService.getApplicationStrategy
 read GET ApplicationRolloutStrategyService.listApplicationStrategies
@@ -86,6 +87,7 @@ read GET PortfolioService.getPortfolio
 read GET ScheduledRolloutService.getScheduledRollout
 read GET ScheduledRolloutService.getScheduledRolloutEditors
 read GET ScheduledRolloutService.getScheduledRolloutLog
+read GET ScheduledRolloutService.getScheduledRolloutPositions
 read GET ScheduledRolloutService.listScheduledRolloutProblems
 read GET ScheduledRolloutService.listScheduledRollouts
 read GET ScheduledRolloutService.listScheduledRolloutsForFeature
@@ -117,6 +119,7 @@ scope feature-values ScheduledRolloutService.pauseScheduledRollout
 scope feature-values ScheduledRolloutService.resumeScheduledRollout
 scope feature-values ScheduledRolloutService.retryScheduledRollout
 scope feature-values ScheduledRolloutService.setScheduledRolloutEditors
+scope feature-values ScheduledRolloutService.stepBackScheduledRollout
 scope feature-values ScheduledRolloutService.takeOverScheduledRolloutEnabler
 scope feature-values ScheduledRolloutService.takeScheduledRolloutOwnership
 scope feature-values ScheduledRolloutService.transferScheduledRollout

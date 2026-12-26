@@ -23,7 +23,7 @@ class ScheduledRolloutFeature : Feature {
         listOf(
           ScheduledRolloutSettings::class.java, ScheduledRolloutPermissions::class.java, ScheduledRolloutFeatureValues::class.java,
           ScheduledRolloutConfiguration::class.java, ScheduledRolloutConverter::class.java, ScheduledRolloutRelocker::class.java,
-          ScheduledRolloutNotices::class.java, ScheduledRolloutExecutor::class.java,
+          ScheduledRolloutNotices::class.java, ScheduledRolloutExecutor::class.java, ScheduledRolloutStepBacks::class.java,
           ScheduledRolloutMaintenance::class.java
         ).forEach { bindAsContract(it).`in`(Singleton::class.java) }
         bind(ScheduledRolloutConfig::class.java).to(ScheduledRolloutConfig::class.java).to(KnownSystemConfigSource::class.java)

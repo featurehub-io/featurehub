@@ -6,6 +6,7 @@ import io.featurehub.db.model.query.QDbScheduledRolloutTick
 import io.featurehub.db.services.ScheduledRollouts
 import io.featurehub.mr.model.ScheduledRolloutTickKind
 import java.time.Instant
+import java.util.UUID
 
 /** The points waiting to be run. The caller has the scheduled rollout locked. */
 internal object ScheduledRolloutTicks {
@@ -14,6 +15,10 @@ internal object ScheduledRolloutTicks {
     ScheduledRollouts.deleteTicksToCome(rollout)
     parts.pointsLeft.filter { it.isAfter(now) }.forEach { add(rollout, it, it, ScheduledRolloutTickKind.POINT) }
   }
+
+  /** whether something asked for has yet to be done, or a point is part way through being applied */
+  fun isRunning(rolloutId: UUID): Boolean = QDbScheduledRolloutTick().rollout.id.eq(rolloutId).doneAt.isNull
+    .or().firstClaimedAt.isNotNull.tickKind.ne(ScheduledRolloutTickKind.POINT).endOr().exists()
 
   fun add(rollout: DbScheduledRollout, point: Instant, fireAt: Instant, kind: ScheduledRolloutTickKind) {
     val latest = QDbScheduledRolloutTick().rollout.id.eq(rollout.id).generation.eq(rollout.generation).pointAt.eq(point)

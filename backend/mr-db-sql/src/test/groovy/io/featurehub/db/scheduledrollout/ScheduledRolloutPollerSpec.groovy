@@ -225,7 +225,7 @@ class ScheduledRolloutPollerSpec extends ScheduledRolloutSpecification {
           go.await(20, TimeUnit.SECONDS)
           return []
         }
-      }, permissions, relocker, notices, converter, clock, settings)
+      }, permissions, stepBacks, relocker, notices, converter, clock, settings)
       System.setProperty(ScheduledRolloutConfig.FLOOR_PROPERTY, "1")
       settings = new ScheduledRolloutSettings()
       settings.poolSize = 1
