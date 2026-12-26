@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
+import 'package:open_admin_app/api/router.dart';
 import 'package:open_admin_app/common/ga_id.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
+import 'package:open_admin_app/config/route_names.dart';
 import 'package:open_admin_app/widgets/common/application_drop_down.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_external_link_widget.dart';
@@ -11,22 +15,72 @@ import 'package:open_admin_app/widgets/common/link_to_applications_page.dart';
 import 'package:open_admin_app/widgets/features/edit-feature/create_update_feature_dialog_widget.dart';
 import 'package:open_admin_app/widgets/features/feature-data-table/features_data_table.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/features/features_table_view.dart';
 import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
 class FeatureStatusRoute extends StatefulWidget {
   final bool createFeature;
 
-  const FeatureStatusRoute({super.key, required this.createFeature});
+  /// what the address asks the table to be narrowed to
+  final FeaturesTableView view;
+
+  const FeatureStatusRoute(
+      {super.key,
+      required this.createFeature,
+      this.view = const FeaturesTableView()});
 
   @override
   State<StatefulWidget> createState() => _FeatureStatusState();
 }
 
 class _FeatureStatusState extends State<FeatureStatusRoute> {
+  late final PerApplicationFeaturesBloc _bloc;
+  late final StreamSubscription<CollectedFeatureTableData?> _tables;
+
+  // as this page last put it in the address, or found it there
+  late FeaturesTableView _addressed;
+
+  @override
+  void initState() {
+    super.initState();
+    _bloc = BlocProvider.of<PerApplicationFeaturesBloc>(context);
+    _addressed = widget.view;
+    _tables = _bloc.appFeatureValuesStream.listen(_tableShown);
+  }
+
+  // someone followed a link to the page they are on, such as the menu's
+  @override
+  void didUpdateWidget(FeatureStatusRoute oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.view != oldWidget.view && widget.view != _addressed) {
+      _addressed = widget.view;
+      _bloc.showView(widget.view);
+    }
+  }
+
+  // keeps the address up to date with the filters, without filling the browser's history
+  void _tableShown(CollectedFeatureTableData? table) {
+    if (table == null) return;
+    final view = table.view;
+    FeaturesTableView.shown(
+        table.applicationFeatureValues.applicationId, view);
+    if (view != _addressed) {
+      _addressed = view;
+      _bloc.mrClient.swapRoutes(RouteChange(routeNameFeatureDashboard,
+          params: view.toParams(), replace: true));
+    }
+  }
+
+  @override
+  void dispose() {
+    _tables.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final bloc = BlocProvider.of<PerApplicationFeaturesBloc>(context);
+    final bloc = _bloc;
     FHAnalytics.sendScreenView("features-dashboard");
 
     return Column(

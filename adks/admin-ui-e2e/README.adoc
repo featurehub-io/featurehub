@@ -135,7 +135,7 @@ Put an `FHTestId` around a single control, not around a group of them. It merges
 
 == What is covered, and what is not
 
-Covered: feature values of every type (boolean, string, number, JSON), retiring, locking and unlocking (by the LOCK,
+Covered: feature values of every type (boolean, string, number, JSON), the page they are edited on (its link, unsaved changes, moving between environments), the features table (pages, sorting, search, strategies, scrolling across), webhook HTTP headers, retiring, locking and unlocking (by the LOCK,
 UNLOCK and CHANGE_VALUE roles), archiving and restoring features, environments (create, rename, delete, reorder, and picking their labels), environment labels (create, change, delete, and the portfolio's production label, which can't be deleted),
 shared strategies (create, use, rename, delete), groups and group permissions, service accounts and their
 permissions, API Keys, feature groups, feature filters, Integrations, setup progress, sign-in failures and signing
@@ -169,8 +169,9 @@ Not covered here:
   API Keys page, the value editor's lock status ("Locked status Feature is unlocked and can be changed") and a
   sign-in error ("Sign in to FeatureHub Incorrect email address or password"). Match these with
   `getByRole('group', { name: ... })`, not `getByText`.
-* The value editor only shows Save (`feature-value-save`) once something has changed. Escape does not close it: use
-  its Close button.
+* The value editor is a page of its own (`/feature-values`). It only shows Save (`feature-value-save`) once something
+  has changed, and goes back to the features table once it is saved. Its Close button does so without saving.
+* Flutter only mirrors what is in a text field while the field has the focus: click it before `toHaveValue`.
 * String, number and JSON features start unlocked with no value; boolean flags start locked and off.
 * When changing a value through the MR API, set `value` as well as `valueBoolean` (or `valueString`, ...): the server
   reads `value` first, so changing only `valueBoolean` is silently ignored.

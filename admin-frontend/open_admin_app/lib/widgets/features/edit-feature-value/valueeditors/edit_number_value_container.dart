@@ -26,16 +26,21 @@ class EditNumberValueContainerState
   TextEditingController tec = TextEditingController();
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void initState() {
+    super.initState();
     final v = resolveValue(widget.strBloc.currentFeatureValue.valueNumber);
     tec.text = (v ?? '').toString();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final debouncer = Debouncer(milliseconds: 1000);
+  void dispose() {
+    widget.strBloc.setEditorValid(this, true);
+    tec.dispose();
+    super.dispose();
+  }
 
+  @override
+  Widget build(BuildContext context) {
     return SizedBox(
         height: 36,
         child: FHTestId('feature-value-number', child: TextField(
@@ -64,11 +69,14 @@ class EditNumberValueContainerState
                 validateNumber(tec.text) != null ? 'Not a valid number' : null,
           ),
           onChanged: (value) {
-            debouncer.run(() {
-              updateValue(value.trim().isEmpty
-                  ? null
-                  : double.parse(tec.text.trim()));
-            });
+            final number = double.tryParse(value.trim());
+            final valid = number != null || value.trim().isEmpty;
+            widget.strBloc.setEditorValid(this, valid);
+            if (valid) {
+              updateValue(number);
+            } else {
+              setState(() {}); // shows that it isn't a number
+            }
           },
           inputFormatters: [
             DecimalTextInputFormatter(

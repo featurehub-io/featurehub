@@ -3,8 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/theme/custom_text_style.dart';
-import 'package:open_admin_app/widgets/admin-ui-reload/close_after_save.dart';
-import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
+import 'package:open_admin_app/api/admin_ui_level.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_info_card.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/application_strategies_dropdown.dart';
@@ -15,17 +14,35 @@ import 'package:open_admin_app/widgets/features/edit-feature-value/retire_featur
 import 'package:open_admin_app/widgets/features/edit-feature-value/strategies/split_add.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/strategies/strategy_card.dart';
 import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart';
+import 'package:open_admin_app/widgets/features/features_palette.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
+/// Edits the value of a feature in an environment: the body of the page [FeatureValueRoute].
 class EditFeatureValueWidget extends StatefulWidget {
   final EditingFeatureValueBloc bloc;
 
-  const EditFeatureValueWidget({super.key, required this.bloc});
+  /// scrolls with the rest
+  final Widget? header;
+
+  /// puts back what is saved
+  final VoidCallback onDiscard;
+  final VoidCallback onSaved;
+
+  const EditFeatureValueWidget(
+      {super.key,
+      required this.bloc,
+      this.header,
+      required this.onDiscard,
+      required this.onSaved});
 
   @override
   State<EditFeatureValueWidget> createState() => _EditFeatureValueWidgetState();
 }
+
+// what is wide enough to have the locked and retired status beside the values
+const _twoColumnWidth = 900.0;
+const _sideColumnWidth = 320.0;
 
 class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
   bool sortToggle = true;
@@ -33,316 +50,283 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
   bool _isHistoryPresent = false;
   bool _saving = false;
 
+  // these keep what is being typed when the page changes between one column and two
+  final _valuesKey = GlobalKey();
+  final _statusKey = GlobalKey();
+
   Future<void> _save(AppLocalizations l10n) async {
     final bloc = widget.bloc;
-    final mrClient = bloc.perApplicationFeaturesBloc.mrClient;
+    final mrClient = bloc.mrClient;
 
     setState(() => _saving = true);
-    await closeAfterSave(
-        route: ModalRoute.of(context),
-        check: mrClient.adminUiLevelCheck,
-        save: bloc.saveFeatureValueUpdates,
-        onSaved: () => mrClient.addSnackbar(Text(l10n.featureValueUpdated(
-            bloc.feature.name.toUpperCase(),
-            bloc.environmentFeatureValue.environmentName.toUpperCase()))),
-        onError: mrClient.dialogError);
-    if (mounted) setState(() => _saving = false);
+    try {
+      await bloc.saveFeatureValueUpdates();
+    } catch (e, s) {
+      // what was changed stays on the page. If it was refused as this page is too old, a message asks for a reload
+      if (mrClient.adminUiLevelCheck.current == AdminUiReload.notNeeded) {
+        await mrClient.dialogError(e, s);
+      }
+      if (mounted) setState(() => _saving = false);
+      return;
+    }
+
+    mrClient.addSnackbar(Text(l10n.featureValueUpdated(
+        bloc.feature.name.toUpperCase(),
+        bloc.environmentFeatureValue.environmentName.toUpperCase())));
+    if (mounted) widget.onSaved();
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+
+    return StreamBuilder<FeatureValue>(
+        stream: widget.bloc.currentFv,
+        initialData: widget.bloc.currentFv.valueOrNull,
+        builder: (context, featureValueLatest) {
+          if (!featureValueLatest.hasData) return const SizedBox.shrink();
+          final canChangeValue = widget.bloc.environmentFeatureValue.roles
+              .contains(RoleType.CHANGE_VALUE);
+          final locked = featureValueLatest.data!.locked;
+          final editable = !locked && canChangeValue;
+
+          return Column(
+            children: [
+              Expanded(
+                child: LayoutBuilder(builder: (context, constraints) {
+                  final values = Column(
+                    key: _valuesKey,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (locked) _lockedBanner(l10n),
+                      _defaultValueCard(l10n),
+                      _strategiesCard(
+                          l10n, canChangeValue, editable, featureValueLatest),
+                    ],
+                  );
+                  final status = Column(
+                    key: _statusKey,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _lockedCard(l10n),
+                      _retiredCard(l10n, editable),
+                    ],
+                  );
+                  return SingleChildScrollView(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                        if (widget.header != null) widget.header!,
+                        if (constraints.maxWidth >= _twoColumnWidth)
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: values),
+                              SizedBox(width: _sideColumnWidth, child: status),
+                            ],
+                          )
+                        else ...[
+                          status,
+                          values,
+                        ],
+                        _historySection(l10n),
+                        const SizedBox(height: 24.0),
+                      ]));
+                }),
+              ),
+              _unsavedBar(l10n),
+            ],
+          );
+        });
+  }
+
+  Widget _unsavedBar(AppLocalizations l10n) {
     final roles = widget.bloc.environmentFeatureValue.roles;
     final canSave = roles.contains(RoleType.CHANGE_VALUE) ||
         roles.contains(RoleType.LOCK) ||
         roles.contains(RoleType.UNLOCK);
 
-    return StreamBuilder<List<RolloutStrategy>>(
-        stream: widget.bloc.strategies,
-        builder: (streamCtx, strategiesLatest) {
-          return Column(
-            children: [
-              StreamBuilder<bool>(
-                  stream: widget.bloc.isFeatureValueUpdatedStream,
-                  builder: (context, snapshot) {
-                    if (snapshot.hasData && snapshot.data! && canSave) {
-                      return SizedBox(
-                        height: 46.0,
-                        child: Container(
-                          color:
-                              Theme.of(context).snackBarTheme.backgroundColor,
-                          child: Row(children: [
-                            const SizedBox(
-                              width: 8.0,
-                            ),
-                            Text(l10n.unsavedChanges,
-                                style: Theme.of(context)
-                                    .snackBarTheme
-                                    .contentTextStyle),
-                            FHTestId('feature-value-cancel', child: TextButton(
-                                style: TextButton.styleFrom(
-                                  foregroundColor: Theme.of(context)
-                                      .snackBarTheme
-                                      .actionTextColor,
-                                ),
-                                onPressed: () {
-                                  Navigator.pop(context); //close the side panel
-                                },
-                                child: Text(l10n.cancel))),
-                            FHTestId('feature-value-save', child: FilledButton(
-                                onPressed: _saving ? null : () => _save(l10n),
-                                child: Text(l10n.save))),
-                          ]),
-                        ),
-                      );
-                    } else {
-                      return const SizedBox.shrink();
-                    }
-                  }),
+    return StreamBuilder<bool>(
+        stream: widget.bloc.isFeatureValueUpdatedStream,
+        builder: (context, snapshot) {
+          if (snapshot.data != true || !canSave) return const SizedBox.shrink();
+          final palette = FeaturesPalette.of(context);
+          return Container(
+            decoration: BoxDecoration(
+                color: palette.lockedBack,
+                border: Border(top: BorderSide(color: palette.border))),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(children: [
               Expanded(
-                child: SingleChildScrollView(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                      Padding(
-                        padding: const EdgeInsets.all(8.0),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              widget.bloc.feature.name,
-                              style: CustomTextStyle.bodyMediumBold(context),
-                            ),
-                            IconButton(
-                                tooltip: AppLocalizations.of(context)!.close,
-                              icon: const Icon(Icons.close, size: 20),
-                              onPressed: () => Navigator.of(context).pop(),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const FHPageDivider(),
-                      Padding(
-                        padding: const EdgeInsets.all(8.0),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.start,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              l10n.environmentLabel,
-                              style: CustomTextStyle.bodySmallLight(context),
-                            ),
-                            Text(widget
-                                .bloc.environmentFeatureValue.environmentName),
-                          ],
-                        ),
-                      ),
-                      Card(
-                        elevation: 3.0,
-                        shadowColor: Colors.transparent,
-                        child: Padding(
-                          padding: const EdgeInsets.only(
-                              top: 8.0, bottom: 16.0, left: 8.0, right: 8.0),
-                          child: Column(
-                            children: [
-                              const SizedBox(height: 16.0),
-                              Row(
-                                children: [
-                                  Text(
-                                    l10n.lockedStatus,
-                                    style:
-                                        CustomTextStyle.bodySmallLight(context),
-                                  ),
-                                  const SizedBox(
-                                    width: 4.0,
-                                  ),
-                                  FHInfoCardWidget(message: l10n.lockedStatusInfo),
-                                ],
-                              ),
-                              const SizedBox(height: 4.0),
-                              LockUnlockSwitch(
-                                environmentFeatureValue:
-                                    widget.bloc.environmentFeatureValue,
-                                fvBloc: widget.bloc,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16.0),
-                      StreamBuilder<FeatureValue>(
-                          stream: widget.bloc.currentFv,
-                          builder: (context, featureValueLatest) {
-                            if (featureValueLatest.hasData) {
-                              final canChangeValue = widget
-                                  .bloc.environmentFeatureValue.roles
-                                  .contains(RoleType.CHANGE_VALUE);
-                              var editable = !featureValueLatest.data!.locked &&
-                                  canChangeValue;
-                              List<Widget> strategyWidgets = [];
-                              if (strategiesLatest.hasData) {
-                                strategyWidgets = strategiesLatest.data!
-                                    .map((RolloutStrategy strategy) {
-                                  return Column(
-                                    children: [
-                                      StrategyCard(
-                                          key: ValueKey(strategy),
-                                          strBloc: widget.bloc,
-                                          rolloutStrategy: strategy,
-                                          featureValueType:
-                                              widget.bloc.feature.valueType),
-                                    ],
-                                  );
-                                }).toList();
-                              }
-                              return Card(
-                                elevation: 3.0,
-                                shadowColor: Colors.transparent,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 8.0, vertical: 24.0),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(l10n.defaultValue,
-                                          style: CustomTextStyle.bodySmallLight(
-                                              context)),
-                                      StrategyCard(
-                                          strBloc: widget.bloc,
-                                          featureValueType:
-                                              widget.bloc.feature.valueType),
-                                      const SizedBox(height: 16.0),
-                                      Row(
-                                        children: [
-                                          Text(l10n.strategyVariations,
-                                              style: CustomTextStyle
-                                                  .bodySmallLight(context)),
-                                          const SizedBox(
-                                            width: 4.0,
-                                          ),
-                                          FHInfoCardWidget(
-                                              message: l10n.strategyVariationsInfo),
-                                          const SizedBox(
-                                            width: 8.0,
-                                          ),
-                                          if (editable)
-                                            AddStrategyButton(
-                                              bloc: widget.bloc,
-                                            ),
-                                        ],
-                                      ),
-                                      if (strategyWidgets.isEmpty)
-                                        Text(l10n.noStrategiesSet),
-                                      buildReorderableListView(
-                                        strategyWidgets,
-                                        featureValueLatest,
-                                        canChangeValue,
-                                        widget.bloc,
-                                        strategiesLatest: strategiesLatest,
-                                      ),
-                                      const SizedBox(height: 24.0),
-                                      Row(
-                                        children: [
-                                          Text(l10n.groupStrategyVariations,
-                                              style: CustomTextStyle
-                                                  .bodySmallLight(context)),
-                                          const SizedBox(
-                                            width: 4.0,
-                                          ),
-                                          FHInfoCardWidget(
-                                              message: l10n.groupStrategyVariationsInfo)
-                                        ],
-                                      ),
-                                      if (featureValueLatest
-                                              .data
-                                              ?.featureGroupStrategies
-                                              ?.isEmpty ==
-                                          true)
-                                        Text(l10n.noGroupStrategiesSet),
-                                      if (featureValueLatest
-                                              .data
-                                              ?.featureGroupStrategies
-                                              ?.isNotEmpty ==
-                                          true)
-                                        for (var groupStrategy
-                                            in featureValueLatest
-                                                .data!.featureGroupStrategies!)
-                                          StrategyCard(
-                                              groupRolloutStrategy:
-                                                  groupStrategy,
-                                              strBloc: widget.bloc,
-                                              featureValueType: widget
-                                                  .bloc.feature.valueType),
-                                      const SizedBox(height: 24.0),
-                                      ...applicationStrategies(l10n, canChangeValue, editable, featureValueLatest),
-                                      const SizedBox(height: 24.0),
-                                      ...portfolioStrategies(l10n, canChangeValue, editable, featureValueLatest),
-                                      const SizedBox(height: 24.0),
-                                      Row(
-                                        children: [
-                                          Text(
-                                            l10n.retiredStatus,
-                                            style:
-                                                CustomTextStyle.bodySmallLight(
-                                                    context),
-                                          ),
-                                          const SizedBox(
-                                            width: 4.0,
-                                          ),
-                                          FHInfoCardWidget(
-                                              message: l10n.retiredStatusInfo)
-                                        ],
-                                      ),
-                                      RetireFeatureValueCheckboxWidget(
-                                          environmentFeatureValue: widget
-                                              .bloc.environmentFeatureValue,
-                                          fvBloc: widget.bloc,
-                                          editable: editable,
-                                          retired: widget.bloc
-                                              .currentFeatureValue.retired),
-                                      //this is where we need to pass retired from the actual value
-                                      const SizedBox(height: 16.0),
-                                      FeatureValueUpdatedByCell(
-                                        strBloc: widget.bloc,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            } else {
-                              return const SizedBox.shrink();
-                            }
-                          }),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _isHistoryPresent
-                              ? TextButton(
-                                  onPressed: () {
-                                    widget.bloc.clearHistory();
-                                    setState(() {
-                                      _isHistoryPresent = false;
-                                    });
-                                  },
-                                  child: Text(l10n.hideHistory))
-                              : TextButton(
-                                  onPressed: () {
-                                    widget.bloc.getHistory();
-                                    setState(() {
-                                      _isHistoryPresent = true;
-                                    });
-                                  },
-                                  child: Text(l10n.showHistory)),
-                          history(l10n),
-                        ],
-                      )
-                    ])),
-              ),
-            ],
+                  child: Text(l10n.unsavedChanges,
+                      style: TextStyle(
+                          color: palette.lockedText,
+                          fontWeight: FontWeight.w600))),
+              const SizedBox(width: 8),
+              FHTestId('feature-value-cancel',
+                  child: TextButton(
+                      onPressed: _saving ? null : widget.onDiscard,
+                      child: Text(l10n.discardChanges))),
+              const SizedBox(width: 8),
+              FHTestId('feature-value-save',
+                  child: FilledButton(
+                      onPressed: _saving || !widget.bloc.isValid
+                          ? null
+                          : () => _save(l10n),
+                      child: Text(l10n.save))),
+            ]),
           );
         });
   }
+
+  Widget _card(Widget child) => Card(
+        elevation: 0,
+        color: FeaturesPalette.of(context).card,
+        shape: RoundedRectangleBorder(
+            side: BorderSide(color: FeaturesPalette.of(context).border),
+            borderRadius: BorderRadius.circular(10)),
+        child: Padding(padding: const EdgeInsets.all(16.0), child: child),
+      );
+
+  Widget _heading(String text, {String? info}) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(child: Text(text, style: _headingStyle)),
+          if (info != null) ...[
+            const SizedBox(width: 4.0),
+            FHInfoCardWidget(message: info),
+          ],
+        ],
+      );
+
+  TextStyle get _headingStyle => Theme.of(context)
+      .textTheme
+      .titleSmall!
+      .copyWith(fontWeight: FontWeight.w600);
+
+  Widget _lockedBanner(AppLocalizations l10n) {
+    final palette = FeaturesPalette.of(context);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(4, 4, 4, 4),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+          color: palette.lockedBack, borderRadius: BorderRadius.circular(10)),
+      child: Row(children: [
+        Icon(Icons.lock_outline, size: 18, color: palette.lockedText),
+        const SizedBox(width: 8),
+        Expanded(
+            child: Text(l10n.lockedValueBanner,
+                style: TextStyle(color: palette.lockedText))),
+      ]),
+    );
+  }
+
+  Widget _lockedCard(AppLocalizations l10n) => _card(Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _heading(l10n.lockedStatus, info: l10n.lockedStatusInfo),
+          const SizedBox(height: 8.0),
+          LockUnlockSwitch(
+            environmentFeatureValue: widget.bloc.environmentFeatureValue,
+            fvBloc: widget.bloc,
+          ),
+        ],
+      ));
+
+  Widget _retiredCard(AppLocalizations l10n, bool editable) => _card(Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _heading(l10n.retiredStatus, info: l10n.retiredStatusInfo),
+          RetireFeatureValueCheckboxWidget(
+              environmentFeatureValue: widget.bloc.environmentFeatureValue,
+              fvBloc: widget.bloc,
+              editable: editable,
+              retired: widget.bloc.currentFeatureValue.retired),
+          const SizedBox(height: 8.0),
+          FeatureValueUpdatedByCell(strBloc: widget.bloc),
+        ],
+      ));
+
+  Widget _defaultValueCard(AppLocalizations l10n) => _card(Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _heading(l10n.defaultValue),
+          const SizedBox(height: 8.0),
+          StrategyCard(
+              strBloc: widget.bloc,
+              featureValueType: widget.bloc.feature.valueType),
+        ],
+      ));
+
+  /// the strategies, in the order they are checked
+  Widget _strategiesCard(AppLocalizations l10n, bool canChangeValue,
+      bool editable, AsyncSnapshot<FeatureValue> featureValueLatest) {
+    final groupStrategies =
+        featureValueLatest.data!.featureGroupStrategies ?? [];
+
+    return _card(Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8.0,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            _heading(l10n.strategyVariations,
+                info: l10n.strategyVariationsInfo),
+            if (editable) AddStrategyButton(bloc: widget.bloc),
+          ],
+        ),
+        StreamBuilder<List<RolloutStrategy>>(
+            stream: widget.bloc.strategies,
+            builder: (context, strategiesLatest) {
+              final strategies = strategiesLatest.data ?? [];
+              if (strategies.isEmpty) return Text(l10n.noStrategiesSet);
+              return buildReorderableListView([
+                for (final strategy in strategies)
+                  StrategyCard(
+                      key: ValueKey(strategy.id ?? strategy.name),
+                      strBloc: widget.bloc,
+                      rolloutStrategy: strategy,
+                      featureValueType: widget.bloc.feature.valueType),
+              ], featureValueLatest, canChangeValue, widget.bloc,
+                  strategiesLatest: strategiesLatest);
+            }),
+        const SizedBox(height: 24.0),
+        ...applicationStrategies(
+            l10n, canChangeValue, editable, featureValueLatest),
+        const SizedBox(height: 24.0),
+        ...portfolioStrategies(
+            l10n, canChangeValue, editable, featureValueLatest),
+        const SizedBox(height: 24.0),
+        _heading(l10n.groupStrategyVariations,
+            info: l10n.groupStrategyVariationsInfo),
+        if (groupStrategies.isEmpty) Text(l10n.noGroupStrategiesSet),
+        for (var groupStrategy in groupStrategies)
+          StrategyCard(
+              groupRolloutStrategy: groupStrategy,
+              strBloc: widget.bloc,
+              featureValueType: widget.bloc.feature.valueType),
+      ],
+    ));
+  }
+
+  Widget _historySection(AppLocalizations l10n) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextButton(
+              onPressed: () {
+                if (_isHistoryPresent) {
+                  widget.bloc.clearHistory();
+                } else {
+                  widget.bloc.getHistory();
+                }
+                setState(() => _isHistoryPresent = !_isHistoryPresent);
+              },
+              child: Text(
+                  _isHistoryPresent ? l10n.hideHistory : l10n.showHistory)),
+          history(l10n),
+        ],
+      );
 
   StreamBuilder<FeatureHistoryItem?> history(AppLocalizations l10n) {
     return StreamBuilder<FeatureHistoryItem?>(
@@ -558,20 +542,9 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
 
   List<Widget> applicationStrategies(AppLocalizations l10n, bool canChangeValue, bool editable, AsyncSnapshot<FeatureValue> featureValueLatest) {
     return [
-      Row(
-        children: [
-          Text(
-              l10n.applicationStrategyVariations,
-              style: CustomTextStyle
-                  .bodySmallLight(context)),
-          const SizedBox(
-            width: 4.0,
-          ),
-          FHInfoCardWidget(
-              message:
-                  '${l10n.applicationStrategyVariationsInfo}\n\n${l10n.applicationStrategyOverrideInfo}')
-        ],
-      ),
+      _heading(l10n.applicationStrategyVariations,
+          info:
+                  '${l10n.applicationStrategyVariationsInfo}\n\n${l10n.applicationStrategyOverrideInfo}'),
       StreamBuilder<
           List<RolloutStrategyInstance>>(
           stream:
@@ -581,22 +554,12 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
                 snapshot.data != null &&
                 snapshot.data!.isNotEmpty) {
               final strategyWidgets = snapshot.data!
-                  .map((RolloutStrategyInstance
-              strategy) {
-                return Column(
-                  children: [
-                    StrategyCard(
-                        key: ValueKey(strategy),
-                        strBloc: widget.bloc,
-                        applicationRolloutStrategy:
-                        strategy,
-                        featureValueType: widget
-                            .bloc
-                            .feature
-                            .valueType),
-                  ],
-                );
-              }).toList();
+                  .map((strategy) => StrategyCard(
+                      key: ValueKey(strategy.strategyId),
+                      strBloc: widget.bloc,
+                      applicationRolloutStrategy: strategy,
+                      featureValueType: widget.bloc.feature.valueType))
+                  .toList();
               return buildReorderableListView(
                   strategyWidgets,
                   featureValueLatest,
@@ -654,20 +617,9 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
 
   List<Widget> portfolioStrategies(AppLocalizations l10n, bool canChangeValue, bool editable, AsyncSnapshot<FeatureValue> featureValueLatest) {
     return [
-      Row(
-        children: [
-          Text(
-              l10n.portfolioStrategyVariations,
-              style: CustomTextStyle
-                  .bodySmallLight(context)),
-          const SizedBox(
-            width: 4.0,
-          ),
-          FHInfoCardWidget(
-              message:
-                  '${l10n.portfolioStrategyVariationsInfo}\n\n${l10n.portfolioStrategyOverrideInfo}')
-        ],
-      ),
+      _heading(l10n.portfolioStrategyVariations,
+          info:
+                  '${l10n.portfolioStrategyVariationsInfo}\n\n${l10n.portfolioStrategyOverrideInfo}'),
       StreamBuilder<
           List<RolloutStrategyInstance>>(
           stream:
@@ -677,22 +629,12 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
                 snapshot.data != null &&
                 snapshot.data!.isNotEmpty) {
               final strategyWidgets = snapshot.data!
-                  .map((RolloutStrategyInstance
-              strategy) {
-                return Column(
-                  children: [
-                    StrategyCard(
-                        key: ValueKey(strategy),
-                        strBloc: widget.bloc,
-                        portfolioRolloutStrategy:
-                        strategy,
-                        featureValueType: widget
-                            .bloc
-                            .feature
-                            .valueType),
-                  ],
-                );
-              }).toList();
+                  .map((strategy) => StrategyCard(
+                      key: ValueKey(strategy.strategyId),
+                      strBloc: widget.bloc,
+                      portfolioRolloutStrategy: strategy,
+                      featureValueType: widget.bloc.feature.valueType))
+                  .toList();
               return buildReorderableListView(
                   strategyWidgets,
                   featureValueLatest,
@@ -763,7 +705,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
       children: <Widget>[
         for (Widget wid in widgets)
           ReorderableDragStartListener(
-              key: ValueKey(wid),
+              key: wid.key!,
               enabled: !featureValueLatest.data!.locked && canChangeValue,
               index: widgets.indexOf(wid),
               child: wid)

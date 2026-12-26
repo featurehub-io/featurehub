@@ -55,8 +55,10 @@ class FeatureFilterBloc implements Bloc {
         sortOrder: currentSortOrder,
         includeDetails: true,
       );
+      if (_filterResultSource.isClosed) return; // the page was left while they loaded
       _filterResultSource.add(result);
     } catch (e, s) {
+      if (_filterResultSource.isClosed) return;
       mrClient.dialogError(e, s);
     }
   }
@@ -125,8 +127,10 @@ class FeatureFilterBloc implements Bloc {
         matchType,
       );
 
+      if (_matchingResultsSource.isClosed) return;
       _matchingResultsSource.add(results);
     } catch (e, s) {
+      if (_matchingResultsSource.isClosed) return;
       mrClient.dialogError(e, s);
     }
   }

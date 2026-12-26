@@ -26,7 +26,7 @@ class EditBooleanValueDropDownWidgetState
   @override
   void initState() {
     super.initState();
-    final v = resolveValue(widget.strBloc.featureValue.valueBoolean);
+    final v = resolveValue(widget.strBloc.currentFeatureValue.valueBoolean);
     final boolValue = (v as bool?) ?? false;
     boolFeatureValue = boolValue ? 'On' : 'Off';
   }

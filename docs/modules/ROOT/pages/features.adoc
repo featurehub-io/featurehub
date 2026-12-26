@@ -49,7 +49,7 @@ image::fh_retire_feature.png[Retire Feature, 1500]
 
 Deleting a feature does not erase it permanently — it _archives_ the feature. Archived features are hidden from the Features console by default and are not delivered to the SDKs, so from your application's point of view a deleted feature behaves as if it no longer exists.
 
-To view archived features, turn on the *Show archived* checkbox next to the search box on the Features console. Archived features are shown greyed out with a red *Archived* badge that indicates when they were archived. Their values are read-only while archived.
+To view archived features, open *Filters* next to the search box on the Features console and turn on *Show archived*. Archived features are shown greyed out with a red *Archived* badge that indicates when they were archived. Their values are read-only while archived.
 
 To restore (un-delete) a feature, click the green *Restore* button on the archived feature's row and confirm. This clears the archived state and makes the feature active again across all environments, re-publishing it to the SDKs. Restoring a feature requires the same application specific permission to create, edit and delete features that deleting does.
 

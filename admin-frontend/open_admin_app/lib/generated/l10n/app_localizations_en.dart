@@ -350,9 +350,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get matchingFeatures => 'Applications using filter';
 
   @override
-  String get filterByFeatureFilters => 'Filter by feature filters';
-
-  @override
   String get createNewPortfolio => 'Create new portfolio';
 
   @override
@@ -1212,10 +1209,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get add => 'Add';
 
   @override
-  String get filterByFeatureType => 'Filter by feature type';
-
-  @override
-  String get searchFeatures => 'Search features';
+  String get searchFeatures => 'Search by name or key';
 
   @override
   String get createNewStrategy => 'Create new strategy';
@@ -1770,9 +1764,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get valueColumnLabel => 'Value';
 
   @override
-  String get selectEnvironmentsToDisplay => 'Select environments to display';
-
-  @override
   String appThingLabel(String name) {
     return 'application \'$name\'';
   }
@@ -1846,7 +1837,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get featureDeleteContent =>
-      'You need to make sure all your code is cleaned up and can deal without this feature!\n\nThe feature will be archived. You can restore it later by turning on \'Show archived\'.';
+      'You need to make sure all your code is cleaned up and can deal without this feature!\n\nThe feature will be archived. You can restore it later by turning on \'Show archived\' in Filters.';
 
   @override
   String featureDeleted(String name) {
@@ -3083,6 +3074,160 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get copyLink => 'Copy link';
+
+  @override
+  String get linkCopied => 'Link copied';
+
+  @override
+  String get discardChanges => 'Discard';
+
+  @override
+  String get leaveUnsavedTitle => 'Leave without saving?';
+
+  @override
+  String leaveUnsavedMessage(String feature, String environment) {
+    return 'Your changes to $feature in $environment have not been saved.';
+  }
+
+  @override
+  String get stayOnPage => 'Keep editing';
+
+  @override
+  String get leavePage => 'Leave';
+
+  @override
+  String get featureValueNotFound =>
+      'This feature value could not be found. The feature, application or environment may have been removed or renamed, or you may not have access to it.';
+
+  @override
+  String get backToFeatures => 'Back to features';
+
+  @override
+  String get productionBadge => 'PROD';
+
+  @override
+  String get chooseEnvironment => 'Environment';
+
+  @override
+  String get lockedValueBanner =>
+      'This value is locked, so it cannot be changed until someone unlocks it.';
+
+  @override
+  String get noAccess => 'No access';
+
+  @override
+  String get featureRetired => 'Retired';
+
+  @override
+  String get featureLocked => 'Locked';
+
+  @override
+  String strategyCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count strategies',
+      one: '1 strategy',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get strategiesLegend => 'Strategies';
+
+  @override
+  String get strategyKindCustom => 'Feature Strategy';
+
+  @override
+  String get strategyKindGroup => 'Feature group';
+
+  @override
+  String get strategyKindApplication => 'Application';
+
+  @override
+  String get strategyKindPortfolio => 'Portfolio';
+
+  @override
+  String showingFeatures(int from, int to, int total) {
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: '$total features',
+      one: '1 feature',
+    );
+    return 'Showing $from–$to of $_temp0';
+  }
+
+  @override
+  String get densityLabel => 'Row density';
+
+  @override
+  String get densityCompact => 'Compact';
+
+  @override
+  String get densityComfortable => 'Comfortable';
+
+  @override
+  String filterChipSearch(String term) {
+    return 'Search: $term';
+  }
+
+  @override
+  String filterChipType(String type) {
+    return 'Type: $type';
+  }
+
+  @override
+  String filterChipFilter(String name) {
+    return 'Feature filter: $name';
+  }
+
+  @override
+  String removeFilterNamed(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String get clearAllFilters => 'Clear all';
+
+  @override
+  String get sortFeaturesDescending => 'Sort by key, Z to A';
+
+  @override
+  String get sortFeaturesAscending => 'Sort by key, A to Z';
+
+  @override
+  String get hideAction => 'Hide';
+
+  @override
+  String get tableNameRequired => 'Enter a name';
+
+  @override
+  String get tableNameRepeated => 'This name is already used';
+
+  @override
+  String get featureValueNotSet =>
+      'This feature has no value in this environment.';
+
+  @override
+  String get defaultValuePerEnvironment => 'Default value in each environment';
+
+  @override
+  String get tooltipValue => 'Value';
+
+  @override
+  String get noFeatureFiltersYet =>
+      'No feature filters are available in this portfolio yet.';
+
+  @override
+  String get setUpFeatureFilters => 'Set up feature filters';
+
+  @override
+  String get askForFeatureFilters =>
+      'Ask a portfolio administrator to set them up.';
+
+  @override
   String get scheduledRollouts => 'Scheduled Rollouts';
 
   @override
@@ -3791,4 +3936,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String envLabelChangedElsewhere(String name) {
     return 'Environment label \'$name\' was not saved: someone else changed it meanwhile. Open it again to see their changes and make yours.';
   }
+
+  @override
+  String get filtersButton => 'Filters';
+
+  @override
+  String filtersButtonActive(int count) {
+    return 'Filters $count';
+  }
+
+  @override
+  String environmentsShownButton(int shown, int total) {
+    return 'Environments $shown of $total';
+  }
+
+  @override
+  String get filterSectionType => 'Type';
+
+  @override
+  String get filterSectionFeatureFilters => 'Feature filters';
+
+  @override
+  String get findFeatureFilter => 'Find a filter';
+
+  @override
+  String get noFeatureFilterMatches =>
+      'No feature filter has this in its name.';
+
+  @override
+  String get environmentsToShow => 'Environments to show';
+
+  @override
+  String get showAllEnvironments => 'Show all';
+
+  @override
+  String get filterChipArchived => 'Including archived';
 }

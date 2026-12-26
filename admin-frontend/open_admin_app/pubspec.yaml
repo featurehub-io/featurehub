@@ -37,24 +37,19 @@ dependencies:
   timeago: ^3.0.2
   # 2.3 and later use package:web, which the WebAssembly build needs (2.2's web plugin used dart:html)
   shared_preferences: ^2.5.0
-  # these three have no release for material_ui, so copies are kept in ../third_party (see its README.md)
+  # these two have no release for material_ui, so copies are kept in ../third_party (see its README.md)
   flutter_signin_button:
     path: ../third_party/flutter_signin_button
   advanced_datatable:
     path: ../third_party/advanced_datatable
-  side_sheet:
-    path: ../third_party/side_sheet
-  syncfusion_flutter_datagrid: ^36.1.28
   async: ^2.9.0
   collection: ^1.17.1
   intl: ^0.20.2
   meta: ^1.8.0
-  syncfusion_localizations: ^36.1.28
   font_awesome_flutter: ^11.0.0
   # Material's TextField reaches CupertinoTextField, whose clear button is a CupertinoIcons icon: without the font,
   # icon tree-shaking warns that it is missing
   cupertino_icons: ^1.0.8
-  syncfusion_flutter_core: ^36.1.28
 dev_dependencies:
   flutter_lints: ^6.0.0
   flutter_test:

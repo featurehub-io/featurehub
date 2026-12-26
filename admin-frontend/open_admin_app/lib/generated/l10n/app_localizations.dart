@@ -713,12 +713,6 @@ abstract class AppLocalizations {
   /// **'Applications using filter'**
   String get matchingFeatures;
 
-  /// Hint text for the dashboard filters filter
-  ///
-  /// In en, this message translates to:
-  /// **'Filter by feature filters'**
-  String get filterByFeatureFilters;
-
   /// Button to create a new portfolio
   ///
   /// In en, this message translates to:
@@ -2171,16 +2165,10 @@ abstract class AppLocalizations {
   /// **'Add'**
   String get add;
 
-  /// Hint text on the feature type filter dropdown in the features dashboard
-  ///
-  /// In en, this message translates to:
-  /// **'Filter by feature type'**
-  String get filterByFeatureType;
-
   /// Hint text in the features search field in the features dashboard
   ///
   /// In en, this message translates to:
-  /// **'Search features'**
+  /// **'Search by name or key'**
   String get searchFeatures;
 
   /// Button to create a new application strategy
@@ -3173,12 +3161,6 @@ abstract class AppLocalizations {
   /// **'Value'**
   String get valueColumnLabel;
 
-  /// Hint text for the environment multi-select dropdown on the features data table
-  ///
-  /// In en, this message translates to:
-  /// **'Select environments to display'**
-  String get selectEnvironmentsToDisplay;
-
   /// The 'thing' label for the delete dialog for an application
   ///
   /// In en, this message translates to:
@@ -3308,7 +3290,7 @@ abstract class AppLocalizations {
   /// Body text of the delete-feature confirmation dialog
   ///
   /// In en, this message translates to:
-  /// **'You need to make sure all your code is cleaned up and can deal without this feature!\n\nThe feature will be archived. You can restore it later by turning on \'Show archived\'.'**
+  /// **'You need to make sure all your code is cleaned up and can deal without this feature!\n\nThe feature will be archived. You can restore it later by turning on \'Show archived\' in Filters.'**
   String get featureDeleteContent;
 
   /// Snackbar after deleting a feature
@@ -5385,6 +5367,252 @@ abstract class AppLocalizations {
     String date,
   );
 
+  /// Button that copies the address of the page showing a feature value
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get copyLink;
+
+  /// Shown beside the copy link button once the link has been copied
+  ///
+  /// In en, this message translates to:
+  /// **'Link copied'**
+  String get linkCopied;
+
+  /// Button that puts a feature value back to what is saved
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get discardChanges;
+
+  /// Title of the question asked when leaving a page with unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'Leave without saving?'**
+  String get leaveUnsavedTitle;
+
+  /// Asked when leaving the feature value page with unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'Your changes to {feature} in {environment} have not been saved.'**
+  String leaveUnsavedMessage(String feature, String environment);
+
+  /// Button that stays on the page with unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get stayOnPage;
+
+  /// Button that leaves the page and loses the unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'Leave'**
+  String get leavePage;
+
+  /// Shown when the link to a feature value leads nowhere
+  ///
+  /// In en, this message translates to:
+  /// **'This feature value could not be found. The feature, application or environment may have been removed or renamed, or you may not have access to it.'**
+  String get featureValueNotFound;
+
+  /// Link from the feature value page to the features page
+  ///
+  /// In en, this message translates to:
+  /// **'Back to features'**
+  String get backToFeatures;
+
+  /// Short badge on production environments
+  ///
+  /// In en, this message translates to:
+  /// **'PROD'**
+  String get productionBadge;
+
+  /// Label of the group of buttons that choose which environment a feature value is shown for
+  ///
+  /// In en, this message translates to:
+  /// **'Environment'**
+  String get chooseEnvironment;
+
+  /// Banner on the feature value page when the value is locked
+  ///
+  /// In en, this message translates to:
+  /// **'This value is locked, so it cannot be changed until someone unlocks it.'**
+  String get lockedValueBanner;
+
+  /// Shown in the features table for an environment the person has no access to
+  ///
+  /// In en, this message translates to:
+  /// **'No access'**
+  String get noAccess;
+
+  /// Tag on a retired feature value in the features table
+  ///
+  /// In en, this message translates to:
+  /// **'Retired'**
+  String get featureRetired;
+
+  /// Tooltip of the lock on a locked feature value in the features table
+  ///
+  /// In en, this message translates to:
+  /// **'Locked'**
+  String get featureLocked;
+
+  /// Button in the features table that shows or hides the strategies of a value
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 strategy} other{{count} strategies}}'**
+  String strategyCount(int count);
+
+  /// Label of the legend explaining the letters that mark each kind of strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Strategies'**
+  String get strategiesLegend;
+
+  /// Legend: a strategy of the feature value itself
+  ///
+  /// In en, this message translates to:
+  /// **'Feature Strategy'**
+  String get strategyKindCustom;
+
+  /// Legend: a feature group strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Feature group'**
+  String get strategyKindGroup;
+
+  /// Legend: an application strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Application'**
+  String get strategyKindApplication;
+
+  /// Legend: a portfolio strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio'**
+  String get strategyKindPortfolio;
+
+  /// Which of the features the table is showing
+  ///
+  /// In en, this message translates to:
+  /// **'Showing {from}–{to} of {total, plural, =1{1 feature} other{{total} features}}'**
+  String showingFeatures(int from, int to, int total);
+
+  /// Label of the switch between compact and comfortable rows
+  ///
+  /// In en, this message translates to:
+  /// **'Row density'**
+  String get densityLabel;
+
+  /// Rows of the features table that count strategies rather than list them
+  ///
+  /// In en, this message translates to:
+  /// **'Compact'**
+  String get densityCompact;
+
+  /// Rows of the features table that list every strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Comfortable'**
+  String get densityComfortable;
+
+  /// Removable chip for the search the features table is narrowed to
+  ///
+  /// In en, this message translates to:
+  /// **'Search: {term}'**
+  String filterChipSearch(String term);
+
+  /// Removable chip for a feature type the features table is narrowed to
+  ///
+  /// In en, this message translates to:
+  /// **'Type: {type}'**
+  String filterChipType(String type);
+
+  /// Removable chip for a feature filter the features table is narrowed to
+  ///
+  /// In en, this message translates to:
+  /// **'Feature filter: {name}'**
+  String filterChipFilter(String name);
+
+  /// Button on a chip that removes that filter
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String removeFilterNamed(String name);
+
+  /// Button that removes the search and every filter from the features table
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all'**
+  String get clearAllFilters;
+
+  /// Button on the header of the feature column
+  ///
+  /// In en, this message translates to:
+  /// **'Sort by key, Z to A'**
+  String get sortFeaturesDescending;
+
+  /// Button on the header of the feature column
+  ///
+  /// In en, this message translates to:
+  /// **'Sort by key, A to Z'**
+  String get sortFeaturesAscending;
+
+  /// Action button to hide an encrypted value that is shown in the table
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get hideAction;
+
+  /// Error on an empty name in a table of names and values
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a name'**
+  String get tableNameRequired;
+
+  /// Error on a name in a table that is the same as another
+  ///
+  /// In en, this message translates to:
+  /// **'This name is already used'**
+  String get tableNameRepeated;
+
+  /// Shown when the link to a feature value is for an environment the feature has no value in
+  ///
+  /// In en, this message translates to:
+  /// **'This feature has no value in this environment.'**
+  String get featureValueNotSet;
+
+  /// Above the environments of a feature value, each of which shows its default value
+  ///
+  /// In en, this message translates to:
+  /// **'Default value in each environment'**
+  String get defaultValuePerEnvironment;
+
+  /// Label of the value a strategy serves, in its hover card
+  ///
+  /// In en, this message translates to:
+  /// **'Value'**
+  String get tooltipValue;
+
+  /// In the feature filter list of the features table, when there are none
+  ///
+  /// In en, this message translates to:
+  /// **'No feature filters are available in this portfolio yet.'**
+  String get noFeatureFiltersYet;
+
+  /// Link to the page where feature filters are created
+  ///
+  /// In en, this message translates to:
+  /// **'Set up feature filters'**
+  String get setUpFeatureFilters;
+
+  /// Shown when there are no feature filters, to someone who can not create them
+  ///
+  /// In en, this message translates to:
+  /// **'Ask a portfolio administrator to set them up.'**
+  String get askForFeatureFilters;
+
   /// Scheduled rollouts
   ///
   /// In en, this message translates to:
@@ -6560,6 +6788,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Environment label \'{name}\' was not saved: someone else changed it meanwhile. Open it again to see their changes and make yours.'**
   String envLabelChangedElsewhere(String name);
+
+  /// Button that opens what the features table can be narrowed by
+  ///
+  /// In en, this message translates to:
+  /// **'Filters'**
+  String get filtersButton;
+
+  /// Button that opens what the features table can be narrowed by, when some are chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Filters {count}'**
+  String filtersButtonActive(int count);
+
+  /// Button that opens which environments the features table shows
+  ///
+  /// In en, this message translates to:
+  /// **'Environments {shown} of {total}'**
+  String environmentsShownButton(int shown, int total);
+
+  /// Heading in the filters of the features table, above the types a feature can have
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
+  String get filterSectionType;
+
+  /// Heading in the filters of the features table, above the portfolio's feature filters
+  ///
+  /// In en, this message translates to:
+  /// **'Feature filters'**
+  String get filterSectionFeatureFilters;
+
+  /// Hint in the field that searches the list of feature filters
+  ///
+  /// In en, this message translates to:
+  /// **'Find a filter'**
+  String get findFeatureFilter;
+
+  /// Shown when searching the list of feature filters finds nothing
+  ///
+  /// In en, this message translates to:
+  /// **'No feature filter has this in its name.'**
+  String get noFeatureFilterMatches;
+
+  /// Heading above the environments the features table can show
+  ///
+  /// In en, this message translates to:
+  /// **'Environments to show'**
+  String get environmentsToShow;
+
+  /// Button that shows every environment in the features table
+  ///
+  /// In en, this message translates to:
+  /// **'Show all'**
+  String get showAllEnvironments;
+
+  /// Removable chip shown while the features table includes archived features
+  ///
+  /// In en, this message translates to:
+  /// **'Including archived'**
+  String get filterChipArchived;
 }
 
 class _AppLocalizationsDelegate

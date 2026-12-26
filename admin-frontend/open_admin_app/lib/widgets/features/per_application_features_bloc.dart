@@ -8,9 +8,9 @@ import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/api/mr_client_aware.dart';
 import 'package:open_admin_app/common/fh_shared_prefs.dart';
 import 'package:open_admin_app/fhos_logger.dart';
-import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart';
 import 'package:collection/collection.dart';
 import 'package:rxdart/rxdart.dart';
+import 'package:open_admin_app/widgets/features/features_table_view.dart';
 import 'package:open_admin_app/utils/latest_only_runner.dart';
 import 'package:open_admin_app/utils/shown_environments.dart';
 
@@ -48,8 +48,18 @@ class CollectedFeatureTableData {
   final ApplicationFeatureValues applicationFeatureValues;
   final List<Environment> availableEnvironments;
 
+  /// the page these are, counted from 0, and how many features a page has
+  final int page;
+  final int rowsPerPage;
+
+  /// what these are narrowed to
+  final FeaturesTableView view;
+
   CollectedFeatureTableData(
-      this.applicationFeatureValues, this.availableEnvironments);
+      this.applicationFeatureValues, this.availableEnvironments,
+      {this.page = 0,
+      this.rowsPerPage = 5,
+      this.view = const FeaturesTableView()});
 }
 
 ///
@@ -80,6 +90,7 @@ class PerApplicationFeaturesBloc
   List<String> selectedEnvironmentNamesByUser = [];
   List<String> selectedFeatureFilterIdsByUser = [];
   bool includeArchived = false;
+  bool sortDescending = false;
 
   final _hiddenEnvironmentSource = BehaviorSubject<HiddenEnvironments?>();
   Stream<List<Application>?> get applications => _appSearchResultSource.stream;
@@ -135,7 +146,11 @@ class PerApplicationFeaturesBloc
 
   Stream<Feature?> get featureMetadataStream => _featureMetadataStream.stream;
 
-  PerApplicationFeaturesBloc(this._mrClient) {
+  /// [view] is what the address of the page asks for. If that is nothing, the table is as it was last shown.
+  PerApplicationFeaturesBloc(this._mrClient,
+      {FeaturesTableView view = const FeaturesTableView()}) {
+    _setView(view);
+    _viewAsked = view != const FeaturesTableView();
     _appServiceApi = ApplicationServiceApi(_mrClient.apiClient);
     _featureServiceApi = FeatureServiceApi(_mrClient.apiClient);
     _userStateServiceApi = UserStateServiceApi(_mrClient.apiClient);
@@ -218,31 +233,26 @@ class PerApplicationFeaturesBloc
       _log.fine("setAppId: $appId");
       applicationId = appId;
       _applicationPicked();
+      final selection = _applicationSelection;
       _tableLoadGeneration++; // a load still running was for the filters cleared here
-      selectedFeatureFilterIdsByUser = [];
-
+      // the filters belong to the portfolio, so the ones the page was opened with are for its first application only
+      if (_applicationShown) {
+        selectedFeatureFilterIdsByUser = [];
+      }
       if (applicationId != null) {
-        currentRowsPerPage = (await prefs.getInt(_rppKey(applicationId!))) ?? 5;
-        currentPageIndex = (await prefs.getInt(_pageKey(applicationId!))) ?? 0;
+        _restoreView(applicationId!);
+        _applicationShown = true;
+        currentRowsPerPage = (await prefs.getInt(_rppKey(appId!))) ?? 5;
+        currentPageIndex = (await prefs.getInt(_pageKey(appId))) ?? 0;
+        // it wasn't one of the portfolio's, or the page was left
+        if (selection != _applicationSelection) return;
         await fetchEnvironmentsAvailableToApp();
+        if (selection != _applicationSelection) return;
         await updateHiddenEnvironments();
       }
     } finally {
       _currentAppId.resume();
     }
-  }
-
-  Future<RolloutStrategyValidationResponse> validationCheck(
-      List<RolloutStrategy> customStrategies,
-      List<RolloutStrategyInstance> sharedStrategies) async {
-    // print('validating custom strategies $customStrategies');
-
-    return _rolloutStrategyServiceApi.validate(
-        applicationId!,
-        RolloutStrategyValidationRequest(
-          customStrategies: customStrategies,
-          sharedStrategies: sharedStrategies,
-        ));
   }
 
   // every tick in the environment selector saves, so a quick run of clicks (or a double click) would send overlapping
@@ -318,8 +328,11 @@ class PerApplicationFeaturesBloc
   Future<void> addApplicationsToStream(String? pid) async {
     _currentPid.pause();
     try {
+      // the same one can be loaded again, which doesn't load its application's table again
+      if (pid != portfolioId) {
+        clearAppFeatureValuesStream();
+      }
       portfolioId = pid;
-      clearAppFeatureValuesStream();
 
       if (pid != null) {
         List<Application>? appList;
@@ -451,6 +464,7 @@ class PerApplicationFeaturesBloc
     _groupStrategiesSource.close();
     _appFeatureValues.close();
     _refreshing.close();
+    _viewReplaced.close();
   }
 
   Future<void> getApplicationFeatureValuesData(String appId, String searchTerm,
@@ -469,6 +483,8 @@ class PerApplicationFeaturesBloc
     selectedFeatureTypesByUser = featureTypes;
     selectedFeatureFilterIdsByUser = featureFilterIds ?? [];
     currentRowsPerPage = rowsPerPage;
+    _loadFailed = false;
+    final asked = view;
 
     final hiddenEnvs = _hiddenEnvironmentSource.value!;
     final sharedStrategies = _loadSharedStrategies(appId);
@@ -482,6 +498,7 @@ class PerApplicationFeaturesBloc
               featureTypes: featureTypes,
               featureFilter: featureFilterIds,
               includeArchived: includeArchived,
+              sortOrder: sortDescending ? SortOrder.DESC : null,
               environmentIds: (hiddenEnvs.environmentIds.isEmpty &&
                       (hiddenEnvs.noneSelected != true))
                   ? null
@@ -491,6 +508,10 @@ class PerApplicationFeaturesBloc
         _log.fine("a load of $appId failed after another took over", e, s);
         return;
       }
+      // the table stays as it was, so what says how it is narrowed goes back to that
+      _loadFailed = true;
+      final shown = _appFeatureValues.valueOrNull;
+      if (shown != null) _appFeatureValues.add(shown);
       rethrow;
     }
 
@@ -513,8 +534,10 @@ class PerApplicationFeaturesBloc
     _applicationStrategies = applicationStrategies;
     _portfolioStrategies = portfolioStrategies;
     // a copy, as the environments change before the table that goes with them has loaded
+    _viewAsked = false;
     _appFeatureValues.add(CollectedFeatureTableData(
-        allFeatureValues, List.of(_environments)));
+        allFeatureValues, List.of(_environments),
+        page: pageOffset, rowsPerPage: rowsPerPage, view: asked));
     // group strategy details only feed the hover cards, so load them after
     // the table is shown rather than holding it up
     unawaited(_loadGroupStrategies(appId, allFeatureValues));
@@ -681,18 +704,104 @@ class PerApplicationFeaturesBloc
         featureFilterIds: selectedFeatureFilterIdsByUser);
   }
 
-  EditingFeatureValueBloc perFeatureStateTrackingBloc(
-      Feature feature,
-      FeatureValue featureValue,
-      EnvironmentFeatureValues environmentFeatureValue) {
-    return EditingFeatureValueBloc(
-        applicationId!,
-        portfolioId!,
-        feature,
-        featureValue,
-        environmentFeatureValue,
-        this,
-        _appFeatureValues.value!.applicationFeatureValues);
+  // What the controls of the table do. Each changes one thing and keeps the rest of what was chosen. All but
+  // choosing a page change which features there are, or where they fall, so they start again at the first page.
+
+  Future<void> showPage(int page) => _loadTable(page: page);
+
+  Future<void> showRowsPerPage(int rowsPerPage) =>
+      _loadTable(rowsPerPage: rowsPerPage);
+
+  Future<void> searchFor(String term) => _loadTable(searchTerm: term);
+
+  Future<void> filterByFeatureTypes(List<FeatureValueType> types) =>
+      _loadTable(featureTypes: types);
+
+  Future<void> filterByFeatureFilters(List<String> ids) =>
+      _loadTable(featureFilterIds: ids);
+
+  Future<void> showArchived(bool archived) {
+    includeArchived = archived;
+    return _loadTable();
+  }
+
+  Future<void> sortFeatures({required bool descending}) {
+    sortDescending = descending;
+    return _loadTable();
+  }
+
+  Future<void> _loadTable(
+      {int page = 0,
+      int? rowsPerPage,
+      String? searchTerm,
+      List<FeatureValueType>? featureTypes,
+      List<String>? featureFilterIds}) async {
+    final appId = applicationId;
+    if (appId == null) {
+      return;
+    }
+    try {
+      await getApplicationFeatureValuesData(
+          appId,
+          searchTerm ?? searchFieldTerm,
+          featureTypes ?? selectedFeatureTypesByUser,
+          rowsPerPage ?? currentRowsPerPage,
+          page,
+          featureFilterIds: featureFilterIds ?? selectedFeatureFilterIdsByUser);
+    } catch (e, s) {
+      // the table still shows what it did before, which must not pass for what was asked for
+      await _mrClient.dialogError(e, s);
+    }
+  }
+
+  bool _applicationShown = false;
+
+  // whether the view is one that was asked for, by the page's address or a link, and has yet to be shown
+  bool _viewAsked = false;
+
+  /// Shows [appId] as it was last looked at. When the page opens while the portfolio is being changed, the application
+  /// left comes first, so a view that was asked for stays until there is a table.
+  void _restoreView(String appId) {
+    if (_viewAsked) return;
+    _setView(FeaturesTableView.lastOf(appId));
+    _viewReplaced.add(null);
+  }
+
+  // whether the latest load of the table failed, so that it doesn't show what was asked for
+  bool _loadFailed = false;
+
+  /// What the table is narrowed to, or about to be while it loads. After a load that failed it is what the table still
+  /// shows, though the next load asks for the rest of [view] too.
+  FeaturesTableView get shownView =>
+      (_loadFailed ? _appFeatureValues.valueOrNull?.view : null) ?? view;
+
+  /// what the table was last asked to be narrowed to
+  FeaturesTableView get view => FeaturesTableView(
+      search: searchFieldTerm,
+      types: selectedFeatureTypesByUser,
+      featureFilterIds: selectedFeatureFilterIdsByUser,
+      includeArchived: includeArchived,
+      descending: sortDescending);
+
+  void _setView(FeaturesTableView view) {
+    searchFieldTerm = view.search;
+    selectedFeatureTypesByUser = view.types;
+    selectedFeatureFilterIdsByUser = view.featureFilterIds;
+    includeArchived = view.includeArchived;
+    sortDescending = view.descending;
+  }
+
+  final _viewReplaced = PublishSubject<void>();
+
+  /// says when [showView] replaces everything the table is narrowed to, along with a search still being typed
+  Stream<void> get viewReplacedStream => _viewReplaced.stream;
+
+  /// Narrows the table to [view], all at once.
+  Future<void> showView(FeaturesTableView view) {
+    _viewAsked = true;
+    _setView(view);
+    _viewReplaced.add(null);
+    return _loadTable();
   }
 
   Future<Feature>? loadFreshFeature(String featureKey) async {
