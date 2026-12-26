@@ -5547,47 +5547,137 @@ abstract class AppLocalizations {
   /// **'Updated: {at}'**
   String rolloutUpdatedAt(String at);
 
-  /// Shown for a value at a point before the first change to it
-  ///
-  /// In en, this message translates to:
-  /// **'Not changed yet'**
-  String get rolloutNotYet;
-
-  /// Shown for a percentage at a point before the first change to it
-  ///
-  /// In en, this message translates to:
-  /// **'Percentage not changed yet'**
-  String get rolloutPercentageNotYet;
-
   /// The point a scheduled rollout is at
   ///
   /// In en, this message translates to:
   /// **'{point} (now)'**
   String rolloutPointIsNow(String point);
 
-  /// Button that moves the slider back to the point the scheduled rollout is at
+  /// Button that moves the handle back to where the scheduled rollout is
   ///
   /// In en, this message translates to:
-  /// **'Go to now'**
-  String get rolloutGoToNow;
+  /// **'Back to now'**
+  String get rolloutBackToNow;
 
-  /// Explains a point that has gone by
+  /// Help above the timeline when viewing a scheduled rollout
   ///
   /// In en, this message translates to:
-  /// **'This is what was scheduled for this point. What is served today is at the point marked now.'**
-  String get rolloutPastHelp;
+  /// **'Drag, or use the arrow keys, to see each point.'**
+  String get rolloutViewDrag;
 
-  /// Heading of the slider when viewing a scheduled rollout
+  /// When what is shown was last checked
   ///
   /// In en, this message translates to:
-  /// **'Progress'**
-  String get rolloutProgress;
+  /// **'{seconds, plural, =0{Checked with the server just now} other{Checked with the server {seconds} seconds ago}}'**
+  String rolloutChecked(int seconds);
 
-  /// Help for the slider when viewing a scheduled rollout
+  /// Marks where a scheduled rollout is on its timeline, with the time of day
   ///
   /// In en, this message translates to:
-  /// **'It moves on by itself when the next point has been applied. Press play, or drag the slider, to see the other points.'**
-  String get rolloutProgressHelp;
+  /// **'Now · {time}'**
+  String rolloutNowIs(String time);
+
+  /// Under the next point, once its time has come
+  ///
+  /// In en, this message translates to:
+  /// **'Due now'**
+  String get rolloutDueNow;
+
+  /// Under the next point
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{In 1 minute} other{In {count} minutes}}'**
+  String rolloutInMinutes(int count);
+
+  /// Under the next point, 2 hours or more away
+  ///
+  /// In en, this message translates to:
+  /// **'In {count} hours'**
+  String rolloutInHours(int count);
+
+  /// Under the next point, 2 days or more away
+  ///
+  /// In en, this message translates to:
+  /// **'In {count} days'**
+  String rolloutInDays(int count);
+
+  /// Title of the table for a point to come
+  ///
+  /// In en, this message translates to:
+  /// **'At {point}, {environment} will serve'**
+  String rolloutWillServe(String point, String environment);
+
+  /// Title of the table for a point that has been applied. It is what was scheduled, which can have been changed or skipped
+  ///
+  /// In en, this message translates to:
+  /// **'At {point}, {environment} was due to serve'**
+  String rolloutWasToServe(String point, String environment);
+
+  /// Title of the table for before the first point
+  ///
+  /// In en, this message translates to:
+  /// **'Before it started, {environment} served'**
+  String rolloutServedBefore(String environment);
+
+  /// Title of the table when nothing has been applied yet
+  ///
+  /// In en, this message translates to:
+  /// **'Now, {environment} serves'**
+  String rolloutServesNow(String environment);
+
+  /// Beside the title of the table
+  ///
+  /// In en, this message translates to:
+  /// **'What differs from now is marked'**
+  String get rolloutDiffersHelp;
+
+  /// What a screen reader says for the mark
+  ///
+  /// In en, this message translates to:
+  /// **'Different from now'**
+  String get rolloutDiffers;
+
+  /// In place of a value that could not be worked out
+  ///
+  /// In en, this message translates to:
+  /// **'Not known'**
+  String get rolloutNotKnown;
+
+  /// Something else has changed what a scheduled rollout set
+  ///
+  /// In en, this message translates to:
+  /// **'{feature}: {what} has been changed since this rollout set it to {value}.'**
+  String rolloutChangedSince(String feature, String what, String value);
+
+  /// Follows rolloutChangedSince
+  ///
+  /// In en, this message translates to:
+  /// **'No later point changes it, so it stays as it is.'**
+  String get rolloutChangedSinceStays;
+
+  /// Follows rolloutChangedSince
+  ///
+  /// In en, this message translates to:
+  /// **'{point} changes it again.'**
+  String rolloutChangedSinceAgain(String point);
+
+  /// Menu item that starts a new scheduled rollout from this one
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get rolloutCopy;
+
+  /// Beside the button that starts stepping back
+  ///
+  /// In en, this message translates to:
+  /// **'You see what would be undone, and choose, before anything changes.'**
+  String get rolloutViewStepBackHelp;
+
+  /// Beside the button that starts stepping back one that is running
+  ///
+  /// In en, this message translates to:
+  /// **'The rollout is paused first. You then see what would be undone, and choose, before anything is.'**
+  String get rolloutViewStepBackPauses;
 
   /// Shown when a scheduled rollout being viewed can't be refreshed
   ///
@@ -6270,7 +6360,7 @@ abstract class AppLocalizations {
   /// Explains Pause and step back
   ///
   /// In en, this message translates to:
-  /// **'It is paused now, so that nothing more changes while you choose what to undo. Nothing is undone until you confirm it on the next screen.'**
+  /// **'It is paused as soon as you confirm, so that nothing more changes while you choose what to undo. Nothing is undone until you confirm it on the next screen.'**
   String get rolloutPauseStepBackHelp;
 
   /// Status of a paused scheduled rollout on the step back screen
