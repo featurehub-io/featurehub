@@ -13,6 +13,9 @@ import 'package:rxdart/rxdart.dart';
 class NotificationsBloc implements Bloc {
   final ManagementRepositoryClientBloc mrClient;
   final mr.NotificationServiceApi _api;
+
+  /// finds which portfolio an application is in, for a link to a page in it
+  final Future<String?> Function(String applicationId) _portfolioOfApplication;
   final Duration pollEvery;
   Timer? _timer;
   bool _unavailable = false;
@@ -46,8 +49,11 @@ class NotificationsBloc implements Bloc {
       this.pollEvery = const Duration(minutes: 5),
       Stream<String?> Function()? portfolioIds,
       this.portfolioSwitchWait = const Duration(seconds: 5),
-      bool Function()? pageHidden})
+      bool Function()? pageHidden,
+      Future<String?> Function(String applicationId)? portfolioOfApplication})
       : _api = api ?? mr.NotificationServiceApi(mrClient.apiClient),
+        _portfolioOfApplication = portfolioOfApplication ??
+            ((id) async => (await mr.ApplicationServiceApi(mrClient.apiClient).getApplication(id)).portfolioId),
         _pageHidden = pageHidden ?? isPageHidden,
         _portfolioIds = portfolioIds ??
             (() => mrClient.streamValley.currentPortfolioIdStream) {
@@ -104,21 +110,36 @@ class NotificationsBloc implements Bloc {
   /// Before going to [link]: an admin service account's token is seen from its portfolio, which may not be the one the
   /// reader has chosen, and the page is only shown to an admin of the chosen portfolio. Completes once the switch has
   /// taken effect (it is stored first), as the page checks the reader's permissions against the chosen portfolio.
+  /// A link to an application's environment (a scheduled rollout's) switches to the application's portfolio, then
+  /// chooses the application and environment, so the page opens on them.
   Future<void> choosePortfolioOf(NotificationLink link) async {
-    final pid = link.portfolioId;
-    if (pid == null || mrClient.currentPid == pid) return;
-    final switched = Completer<void>();
-    final watching = _portfolioIds().listen((p) {
-      if (p == pid && !switched.isCompleted) switched.complete();
-    }, onError: (_) {});
-    mrClient.setCurrentPid(pid);
-    mrClient.setCurrentAid(null);
-    // a switch that never shows (the portfolio has gone) shouldn't leave the reader waiting: the page then says no.
-    // Either way it stops watching for it
-    try {
-      await switched.future.timeout(portfolioSwitchWait, onTimeout: () {});
-    } finally {
-      await watching.cancel();
+    final aid = link.applicationId;
+    // an application that can't be read (gone, or no longer the reader's) leaves the portfolio as it is: the page says so
+    var pid = link.portfolioId;
+    if (pid == null && aid != null) {
+      try {
+        pid = await _portfolioOfApplication(aid);
+      } catch (_) {}
+    }
+    if (pid != null && mrClient.currentPid != pid) {
+      final switched = Completer<void>();
+      final watching = _portfolioIds().listen((p) {
+        if (p == pid && !switched.isCompleted) switched.complete();
+      }, onError: (_) {});
+      mrClient.setCurrentPid(pid);
+      mrClient.setCurrentAid(null);
+      // a switch that never shows (the portfolio has gone) shouldn't leave the reader waiting: the page then says no.
+      // Either way it stops watching for it
+      try {
+        await switched.future.timeout(portfolioSwitchWait, onTimeout: () {});
+      } finally {
+        await watching.cancel();
+      }
+    }
+    if (aid != null) {
+      // the environment first: the page takes the remembered one once the application's environments arrive
+      if (link.environmentId != null) mrClient.setCurrentEnvId(link.environmentId);
+      mrClient.setCurrentAid(aid);
     }
   }
 

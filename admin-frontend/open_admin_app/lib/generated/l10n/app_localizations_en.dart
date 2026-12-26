@@ -3083,6 +3083,43 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String notificationRolloutStarted(String name, String environment) {
+    return 'Scheduled rollout \"$name\" in $environment has started.';
+  }
+
+  @override
+  String notificationRolloutCompleted(String name, String environment) {
+    return 'Scheduled rollout \"$name\" in $environment has finished.';
+  }
+
+  @override
+  String notificationRolloutOwnerPermissions(String name, String environment) {
+    return 'You were given scheduled rollout \"$name\" in $environment, but you don\'t have every permission it needs. Open it to see what is missing.';
+  }
+
+  @override
+  String notificationRolloutOwnerPermissionsPause(
+    String name,
+    String environment,
+  ) {
+    return 'You were given scheduled rollout \"$name\" in $environment, but you don\'t have every permission it needs, so it will pause. Open it to see what is missing.';
+  }
+
+  @override
+  String notificationRolloutProblem(
+    String name,
+    String environment,
+    String problem,
+  ) {
+    return 'Scheduled rollout \"$name\" in $environment: $problem';
+  }
+
+  @override
+  String notificationRolloutTargetGone(String feature) {
+    return 'A strategy or feature group it changes is no longer on $feature, so it isn\'t being changed.';
+  }
+
+  @override
   String get scheduledRollouts => 'Scheduled Rollouts';
 
   @override

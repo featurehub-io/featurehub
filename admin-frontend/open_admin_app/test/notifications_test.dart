@@ -30,8 +30,14 @@ class _Client implements ManagementRepositoryClientBloc {
     this.pid = pid;
   }
 
+  final apps = <String?>[];
+  final envs = <String?>[];
+
   @override
-  void setCurrentAid(String? aid) {}
+  void setCurrentAid(String? aid) => apps.add(aid);
+
+  @override
+  void setCurrentEnvId(String? eid) => envs.add(eid);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
@@ -63,6 +69,27 @@ mr.Notification _notification(String id,
         },
         whenCreated: DateTime.utc(2026, 12, 22),
         read: read);
+
+mr.Notification _rollout(String id, String code,
+        {Map<String, String> extra = const {}, String? portfolioId,
+        mr.NotificationSeverity severity = mr.NotificationSeverity.WARNING}) =>
+    mr.Notification(
+        id: id,
+        code: code,
+        severity: severity,
+        audience: mr.NotificationAudience.PERSON,
+        portfolioId: portfolioId,
+        subjectType: 'SCHEDULED_ROLLOUT',
+        subjectId: 'rollout-$id',
+        params: {
+          'scheduledRolloutName': 'Khon Kaen',
+          'environmentId': 'env-production',
+          'environmentName': 'production',
+          'applicationId': 'app-omu',
+          ...extra,
+        },
+        whenCreated: DateTime.utc(2026, 12, 26),
+        read: false);
 
 /// a portfolio switch that fails, as nothing in it does today
 class _FailingSwitchBloc extends NotificationsBloc {
@@ -203,6 +230,57 @@ void main() {
           l10n.notificationUnknown);
     });
 
+    test("a scheduled rollout's notices say what happened to which rollout, in which environment", () {
+      expect(notificationMessage(l10n, _rollout('1', 'scheduled-rollout.started', severity: mr.NotificationSeverity.INFO)),
+          'Scheduled rollout "Khon Kaen" in production has started.');
+      expect(notificationMessage(l10n, _rollout('2', 'scheduled-rollout.completed', severity: mr.NotificationSeverity.INFO)),
+          'Scheduled rollout "Khon Kaen" in production has finished.');
+      expect(notificationMessage(l10n, _rollout('3', 'scheduled-rollout.owner-permissions', extra: {'willPause': 'false'})),
+          allOf(startsWith('You were given scheduled rollout "Khon Kaen" in production'), isNot(contains('pause'))));
+      expect(notificationMessage(l10n, _rollout('4', 'scheduled-rollout.owner-permissions', extra: {'willPause': 'true'})),
+          contains('so it will pause'));
+    });
+
+    test("each of a scheduled rollout's problems is said as its page says it, naming the feature where there is one", () {
+      const feature = {'featureKey': 'kwong_pastry'};
+      final expected = {
+        'target-locked': l10n.rolloutProblemLocked('kwong_pastry'),
+        'target-orphaned': l10n.notificationRolloutTargetGone('kwong_pastry'),
+        'feature-archived': l10n.rolloutProblemFeatureArchived('kwong_pastry'),
+        'no-permission': l10n.rolloutProblemNoPermission,
+        'owner-archived': l10n.rolloutProblemOwnerArchived,
+        'enabler-archived': l10n.rolloutProblemEnablerArchived,
+        'missed-ticks': l10n.rolloutProblemMissedTicks,
+        'ended-while-paused': l10n.rolloutProblemEndedWhilePaused,
+        'step-back-incomplete': l10n.rolloutProblemStepBackIncomplete,
+        'change-failed': l10n.rolloutProblemChangeFailed('kwong_pastry'),
+        'relock-failed': l10n.rolloutProblemRelockFailed('kwong_pastry'),
+      };
+      // every problem the server can send
+      expect(expected.keys.toSet(), mr.ScheduledRolloutProblemCode.values
+          .map((c) => c.name!.toLowerCase().replaceAll('_', '-')).toSet());
+      expected.forEach((code, problem) {
+        expect(notificationMessage(l10n, _rollout(code, 'scheduled-rollout.$code', extra: feature)),
+            'Scheduled rollout "Khon Kaen" in production: $problem', reason: code);
+      });
+      expect(l10n.notificationRolloutTargetGone('kwong_pastry'), contains('kwong_pastry'));
+    });
+
+    test("a scheduled rollout's code this version doesn't know still says something", () {
+      expect(notificationMessage(l10n, _rollout('5', 'scheduled-rollout.juad')), l10n.notificationUnknown);
+    });
+
+    test("a scheduled rollout's notice opens Scheduled Rollouts on its application and environment", () {
+      final link = notificationLink(_rollout('6', 'scheduled-rollout.started'))!;
+      expect(link.route, '/scheduled-rollouts');
+      expect(link.applicationId, 'app-omu');
+      expect(link.environmentId, 'env-production');
+      expect(link.portfolioId, isNull, reason: "a person's notice doesn't say, so it is looked up");
+      expect(notificationLink(_rollout('7', 'scheduled-rollout.started', portfolioId: 'isaan'))!.portfolioId, 'isaan');
+      final noApp = _rollout('8', 'scheduled-rollout.started')..params.remove('applicationId');
+      expect(notificationLink(noApp), isNull);
+    });
+
     test("links go to the person's tokens, or the page of the admin service account whose token it is, in its portfolio", () {
       expect(notificationLink(_notification('6'))!.route, '/access-tokens');
       final sa = notificationLink(_notification('7',
@@ -293,6 +371,33 @@ void main() {
       hidden = false;
       await Future<void>.delayed(const Duration(milliseconds: 60));
       expect(api.countCalls, greaterThan(1));
+    });
+
+    test("viewing a scheduled rollout's notice chooses its application's portfolio, then the application and environment", () async {
+      final client = _Client()..pid = 'isaan';
+      final asked = <String>[];
+      final bloc = NotificationsBloc(client, api: _Api(), pollEvery: const Duration(hours: 1),
+          portfolioIds: () => Stream.value('khon-kaen'),
+          portfolioOfApplication: (id) async {
+            asked.add(id);
+            return 'khon-kaen';
+          });
+      addTearDown(bloc.dispose);
+      await bloc.choosePortfolioOf(notificationLink(_rollout('1', 'scheduled-rollout.completed'))!);
+      expect(asked, ['app-omu']);
+      expect(client.chosen, ['khon-kaen']);
+      expect(client.apps.last, 'app-omu');
+      expect(client.envs, ['env-production']);
+    });
+
+    test("a scheduled rollout's application that can't be read leaves the portfolio, and still chooses it", () async {
+      final client = _Client()..pid = 'isaan';
+      final bloc = NotificationsBloc(client, api: _Api(), pollEvery: const Duration(hours: 1),
+          portfolioOfApplication: (id) async => throw ApiException(404, 'gone'));
+      addTearDown(bloc.dispose);
+      await bloc.choosePortfolioOf(notificationLink(_rollout('1', 'scheduled-rollout.completed'))!);
+      expect(client.chosen, isEmpty);
+      expect(client.apps, ['app-omu']);
     });
 
     test("viewing a portfolio admin's notice chooses its portfolio first, if it isn't the one chosen", () {
