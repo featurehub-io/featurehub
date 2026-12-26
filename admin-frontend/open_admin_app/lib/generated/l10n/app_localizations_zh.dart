@@ -3108,4 +3108,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get envLabelsPickerIsProduction => '生产环境。';
+
+  @override
+  String get envLabelsLoadFailed => '无法读取项目组合的环境标签。';
+
+  @override
+  String envLabelChangedElsewhere(String name) {
+    return '环境标签“$name”未保存：其他人在此期间修改了它。请重新打开以查看他们的修改，然后再做您的修改。';
+  }
 }

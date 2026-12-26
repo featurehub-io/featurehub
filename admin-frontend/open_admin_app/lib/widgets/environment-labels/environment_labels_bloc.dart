@@ -10,13 +10,27 @@ import 'package:rxdart/rxdart.dart';
 class EnvironmentLabelsBloc implements Bloc {
   final ManagementRepositoryClientBloc mrClient;
 
+  /// null while the current portfolio's labels are being read, an error if they couldn't be
   final _labelsSource = BehaviorSubject<List<EnvironmentLabel>?>();
   Stream<List<EnvironmentLabel>?> get labelsStream => _labelsSource.stream;
 
+  /// the labels last read, if they have been
+  List<EnvironmentLabel>? get labels => _labelsSource.valueOrNull;
+
   StreamSubscription<String?>? _portfolioIdSubscription;
+
+  /// counts the reads, so only the latest one is shown
+  int _reads = 0;
+  bool _disposed = false;
+  String? _portfolioId;
 
   EnvironmentLabelsBloc(this.mrClient) {
     _portfolioIdSubscription = mrClient.streamValley.currentPortfolioIdStream.listen((pid) {
+      // another portfolio's labels are never shown, not even while this one's are read
+      if (pid != _portfolioId) {
+        _portfolioId = pid;
+        _labelsSource.add(null);
+      }
       if (pid != null) {
         refresh();
       }
@@ -27,16 +41,24 @@ class EnvironmentLabelsBloc implements Bloc {
 
   Future<void> refresh() async {
     final pid = mrClient.currentPid;
-    if (pid == null) return;
+    if (pid == null || _disposed) return;
+    final read = ++_reads;
+    // read again after failing: shown as being read
+    if (_labelsSource.hasError) _labelsSource.add(null);
+
+    // a read the page no longer wants (it has gone, the portfolio changed, or a later read was started)
+    bool stale() => _disposed || read != _reads || mrClient.currentPid != pid;
 
     try {
       final list = await _api.listEnvironmentLabels(pid, includeEnvironments: true);
-      // the portfolio may have changed while this was read
-      if (mrClient.currentPid == pid) {
+      if (!stale()) {
         _labelsSource.add(list.labels);
       }
     } catch (e, s) {
-      mrClient.dialogError(e, s);
+      if (!stale()) {
+        _labelsSource.addError(e, s);
+        await mrClient.dialogError(e, s);
+      }
     }
   }
 
@@ -74,6 +96,7 @@ class EnvironmentLabelsBloc implements Bloc {
 
   @override
   void dispose() {
+    _disposed = true;
     _portfolioIdSubscription?.cancel();
     _labelsSource.close();
   }

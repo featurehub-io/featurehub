@@ -5678,6 +5678,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A production environment.'**
   String get envLabelsPickerIsProduction;
+
+  /// Shown in place of the labels when reading them failed, with a Retry button
+  ///
+  /// In en, this message translates to:
+  /// **'The portfolio\'s environment labels couldn\'t be read.'**
+  String get envLabelsLoadFailed;
+
+  /// Error when a label save is refused because someone else changed the label; the editor closes
+  ///
+  /// In en, this message translates to:
+  /// **'Environment label \'{name}\' was not saved: someone else changed it meanwhile. Open it again to see their changes and make yours.'**
+  String envLabelChangedElsewhere(String name);
 }
 
 class _AppLocalizationsDelegate

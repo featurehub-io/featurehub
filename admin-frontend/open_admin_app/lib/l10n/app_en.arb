@@ -2767,5 +2767,9 @@
   "envLabelPickerProductionName": "{name} (production)",
   "@envLabelPickerProductionName": {"description": "A label that marks production environments, in the environment dialog", "placeholders": {"name": {"type": "String"}}},
   "envLabelsPickerIsProduction": "A production environment.",
-  "@envLabelsPickerIsProduction": {"description": "Summary in the environment dialog when a chosen label marks production"}
+  "@envLabelsPickerIsProduction": {"description": "Summary in the environment dialog when a chosen label marks production"},
+  "envLabelsLoadFailed": "The portfolio's environment labels couldn't be read.",
+  "@envLabelsLoadFailed": {"description": "Shown in place of the labels when reading them failed, with a Retry button"},
+  "envLabelChangedElsewhere": "Environment label '{name}' was not saved: someone else changed it meanwhile. Open it again to see their changes and make yours.",
+  "@envLabelChangedElsewhere": {"description": "Error when a label save is refused because someone else changed the label; the editor closes", "placeholders": {"name": {"type": "String"}}}
 }

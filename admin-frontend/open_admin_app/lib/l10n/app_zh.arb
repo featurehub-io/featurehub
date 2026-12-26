@@ -1007,5 +1007,7 @@
   "envLabelsPickerTitle": "标签",
   "envLabelsPickerNone": "此项目组合没有环境标签。请在“项目组合设置”的“环境标签”中创建。",
   "envLabelPickerProductionName": "{name}（生产）",
-  "envLabelsPickerIsProduction": "生产环境。"
+  "envLabelsPickerIsProduction": "生产环境。",
+  "envLabelsLoadFailed": "无法读取项目组合的环境标签。",
+  "envLabelChangedElsewhere": "环境标签“{name}”未保存：其他人在此期间修改了它。请重新打开以查看他们的修改，然后再做您的修改。"
 }
