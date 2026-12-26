@@ -30,6 +30,7 @@ import io.featurehub.mr.model.ScheduledRolloutPositions
 import io.featurehub.mr.model.ScheduledRolloutProblemCode
 import io.featurehub.mr.model.ScheduledRolloutProducedVersion
 import io.featurehub.mr.model.ScheduledRolloutRefusalCode
+import io.featurehub.mr.model.ScheduledRolloutRefusalReason
 import io.featurehub.mr.model.ScheduledRolloutResult
 import io.featurehub.mr.model.ScheduledRolloutStatus
 import io.featurehub.mr.model.ScheduledRolloutStepBack
@@ -128,7 +129,8 @@ class ScheduledRolloutStepBacks @Inject constructor(
           fun shown(value: Any?) = if (it.field == StepChange.VALUE) ScheduledRolloutSteps.typed(value, type) else value
           ScheduledRolloutStepBackItem().targetId(it.target.id).type(it.target.targetType).strategyName(it.target.strategyName)
             .field(it.field).current(shown(it.current)).set(shown(it.set))
-            .to(shown(if (it.result == ScheduledRolloutResult.UNDO_CONFLICT) it.overwritten else it.becomes)).result(it.result)
+            .to(shown(it.becomes)).result(it.result)
+            .toIfOverwritten(if (it.result == ScheduledRolloutResult.UNDO_CONFLICT) shown(it.overwritten) else null)
         } + (if (lockChanges) listOf(ScheduledRolloutStepBackItem().field("lock").current(fv.isLocked).set(fv.isLocked)
           .to(plan.lockedAfter).result(ScheduledRolloutResult.UNDONE)) else listOf()))
     })
@@ -276,6 +278,11 @@ class ScheduledRolloutStepBacks @Inject constructor(
 
     val now = clock.now()
     val cancelled = rollout.cancelledAt != null
+    val permission = permissions.inEnvironment(by, rollout.environment.id)
+    val lacking = lacking(rollout, request, cancelled, by, permission)
+    // before anything changes: one that had completed would otherwise be left half way, and stop others being enabled
+    if (lacking.isNotEmpty()) throw Refused(lacking)
+
     val stepBack = DbScheduledRolloutStepBack().apply {
       this.rollout = rollout
       who = by
@@ -300,9 +307,29 @@ class ScheduledRolloutStepBacks @Inject constructor(
     ScheduledRollouts.updateLive(rollout)
     rollout.save()
 
-    return Run(stepBack.id, rolloutId, toAt, cancelled, by, permissions.inEnvironment(by, rollout.environment.id),
+    return Run(stepBack.id, rolloutId, toAt, cancelled, by, permission,
       ScheduledRolloutParts(rollout).featureValues.map { it.featureValue.id }, (request.unlock ?: listOf()).toSet(),
       (request.overwriteConflicts ?: listOf()).toSet())
+  }
+
+  /**
+   * What someone lacks to do it. The permissions to unlock and lock are only needed for a value that is locked, or will
+   * be. One that they haven't said to unlock is left as it is, so needs neither.
+   */
+  private fun lacking(
+    rollout: DbScheduledRollout, request: ScheduledRolloutStepBack, cancelled: Boolean, by: DbPerson, permission: PersonFeaturePermission
+  ): List<ScheduledRolloutRefusalReason> {
+    val parts = ScheduledRolloutParts(rollout)
+    var unlocks = false
+    var locks = false
+    parts.featureValues.map { it.featureValue }.forEach { fv ->
+      val plan = plan(rollout, parts, fv, request.toAt?.toInstant(), cancelled, fv.id in (request.overwriteConflicts ?: listOf()))
+      if (plan.needsUnlock && fv.id !in (request.unlock ?: listOf())) return@forEach
+      if (plan.steps.isEmpty() && !plan.locksUndone) return@forEach
+      if (fv.isLocked) unlocks = true
+      if (plan.lockedAfter) locks = true
+    }
+    return permissions.lacking(by, permission, unlocks, locks)
   }
 
   /** the step back, locked, if it is still this server's to do */

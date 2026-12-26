@@ -100,11 +100,17 @@ class ScheduledRolloutPermissions @Inject constructor(
 
   /** what stops [person] being able to make every change it makes */
   fun targetProblems(rollout: DbScheduledRollout, person: DbPerson, relocks: Boolean): List<ScheduledRolloutRefusalReason> {
-    val permission = inEnvironment(person, rollout.environment.id)
+    return lacking(person, inEnvironment(person, rollout.environment.id), unlocks = true, locks = relocks)
+  }
+
+  /** what [person] would need to change values, and to unlock or lock them */
+  internal fun lacking(
+    person: DbPerson, permission: PersonFeaturePermission, unlocks: Boolean, locks: Boolean
+  ): List<ScheduledRolloutRefusalReason> {
     return listOfNotNull(
       "CHANGE_VALUE".takeUnless { permission.hasChangeValueRole() },
-      "UNLOCK".takeUnless { permission.hasUnlockRole() },
-      "LOCK".takeUnless { !relocks || permission.hasLockRole() }
+      "UNLOCK".takeUnless { !unlocks || permission.hasUnlockRole() },
+      "LOCK".takeUnless { !locks || permission.hasLockRole() }
     ).map {
       reason(ScheduledRolloutRefusalCode.NO_PERMISSION, "${person.name ?: person.email} needs the $it permission in the environment")
     }

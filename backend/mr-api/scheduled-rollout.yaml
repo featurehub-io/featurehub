@@ -1835,7 +1835,7 @@ components:
             $ref: "#/components/schemas/ScheduledRolloutStepBackItem"
     ScheduledRolloutStepBackItem:
       type: object
-      description: "A part of a feature value that stepping back would change"
+      description: "A part of a feature value that stepping back would change, from current to to. set is what the scheduled rollout last set it to. If someone has changed it since (its result is UNDO_CONFLICT), their change is kept, and toIfOverwritten is what it becomes if overwriteConflicts has the feature value."
       required:
         - field
         - result
@@ -1862,6 +1862,8 @@ components:
         set:
           $ref: "#/components/schemas/FeatureValueData"
         to:
+          $ref: "#/components/schemas/FeatureValueData"
+        toIfOverwritten:
           $ref: "#/components/schemas/FeatureValueData"
         result:
           $ref: "#/components/schemas/ScheduledRolloutResult"

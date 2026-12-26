@@ -14,6 +14,8 @@ import io.featurehub.mr.model.ScheduledRolloutProblemCode
 import io.featurehub.mr.model.ScheduledRolloutResult
 import io.featurehub.mr.model.ScheduledRolloutStatus
 
+import spock.lang.Unroll
+
 import static io.featurehub.mr.model.ScheduledRolloutTargetType.*
 
 class ScheduledRolloutStepBackSpec extends ScheduledRolloutSpecification {
@@ -151,12 +153,14 @@ class ScheduledRolloutStepBackSpec extends ScheduledRolloutSpecification {
           result == ScheduledRolloutResult.UNDO_CONFLICT
           current == 700000
           set == 600000
-          to == 300000
+          to == 700000
+          toIfOverwritten == 300000
         }
         with(items.find { it.field == "value" }) {
           result == ScheduledRolloutResult.UNDONE
           current == "b"
           to == null
+          toIfOverwritten == null
         }
       }
       preview.version == get(r).version
@@ -284,17 +288,47 @@ class ScheduledRolloutStepBackSpec extends ScheduledRolloutSpecification {
       fv(second).locked
   }
 
-  def "it is done with the permissions of whoever asks"() {
+  def "the preview of a change someone made between two points is what is then set"() {
     given:
-      def orm = person("Ormkorn", [RoleType.READ, RoleType.LOCK] as Set)
+      def r = enabled([values([(10): "a", (20): "b"])])
+      runAt(r, 10)
+      change(feature) { it.value = "fwend" }
+      runAt(r, 20)
+    when:
+      def item = api.previewStepBack(r.id, null, ling.id).featureValues[0].items[0]
+    then:
+      item.result == ScheduledRolloutResult.UNDO_CONFLICT
+      item.current == "b"
+      item.to == "fwend"
+      item.toIfOverwritten == null
+    when:
+      stepBack(r, null)
+    then:
+      fv(feature).defaultValue == "fwend"
+  }
+
+  @Unroll
+  def "someone who can't undo what it did is refused before anything changes: #roles, locked #locked, unlock asked for #unlock"() {
+    given:
+      def orm = person("Ormkorn", ([RoleType.READ] + roles) as Set)
       def r = enabled([values([(10): "a"])])
       api.setEditors(r.id, [orm.id], ling.id)
       runAt(r, 10)
-    when:
-      r = stepBack(r, null, orm)
-    then:
-      r.status == ScheduledRolloutStatus.STEP_BACK_INCOMPLETE
-      fv(feature).defaultValue == "a"
+      if (locked) change(feature) { it.locked = true }
+      def before = get(r)
+    expect:
+      refusal { stepBack(r, null, orm, unlock ? [fv(feature).id] : []) } == missing.collect { "NO_PERMISSION" }
+      fv(feature).defaultValue == (after == "a" ? "a" : null)
+    and:
+      missing.isEmpty() || (get(r).version == before.version && get(r).status == ScheduledRolloutStatus.COMPLETED)
+    where: "a value nobody has locked doesn't need the permission to unlock one, and one that is stays locked"
+      roles                                                   | locked | unlock | missing                    | after
+      [RoleType.LOCK]                                         | false  | false  | ["CHANGE_VALUE"]           | "a"
+      [RoleType.LOCK]                                         | true   | true   | ["CHANGE_VALUE", "UNLOCK"] | "a"
+      [RoleType.CHANGE_VALUE]                                 | false  | false  | []                         | null
+      [RoleType.CHANGE_VALUE]                                 | true   | true   | ["UNLOCK", "LOCK"]         | "a"
+      [RoleType.CHANGE_VALUE, RoleType.UNLOCK]                | true   | true   | ["LOCK"]                   | "a"
+      [RoleType.CHANGE_VALUE, RoleType.UNLOCK, RoleType.LOCK] | true   | true   | []                         | null
   }
 
   def "a cancelled one stays cancelled, and can be resumed without doing again what was undone"() {
