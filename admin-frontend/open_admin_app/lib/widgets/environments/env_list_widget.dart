@@ -251,21 +251,22 @@ class _EnvironmentLabelsSummary extends StatelessWidget {
 class _ProductionEnvironmentIndicatorWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    const bs = BorderSide(color: Colors.red);
+    final error = Theme.of(context).colorScheme.error;
+    final bs = BorderSide(color: error);
     return Tooltip(
       message: AppLocalizations.of(context)!.productionEnvironment,
       child: Container(
         width: 24.0,
         height: 24.0,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
             color: Colors.transparent,
             shape: BoxShape.circle,
             border: Border(bottom: bs, left: bs, right: bs, top: bs)),
-        child: const Center(
+        child: Center(
           child: Padding(
-              padding: EdgeInsets.only(left: 2.0),
+              padding: const EdgeInsets.only(left: 2.0),
               child: Text('P',
-                  style: TextStyle(color: Colors.red, fontSize: 16.0))),
+                  style: TextStyle(color: error, fontSize: 16.0))),
         ),
       ),
     );

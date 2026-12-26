@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/features/cell-view/strategy_tooltip.dart';
-import 'package:open_admin_app/widgets/features/feature_dashboard_constants.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 
 Widget _wrap(Widget child) => MaterialApp(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -82,7 +82,7 @@ void main() {
       value: 'served',
       name: 'Shared',
       kind: StrategyTooltipKind.portfolio,
-      accent: portfolioStrategyTextColor,
+      accent: FHColors.light.portfolioStrategy,
       details: null,
     )));
 
@@ -98,7 +98,7 @@ void main() {
       value: 'served',
       name: 'Checkout group',
       kind: StrategyTooltipKind.group,
-      accent: groupStrategyTextColor,
+      accent: FHColors.light.groupStrategy,
       details: null,
       loading: true,
     )));
@@ -114,7 +114,7 @@ void main() {
       value: 'served',
       name: 'Checkout group',
       kind: StrategyTooltipKind.group,
-      accent: groupStrategyTextColor,
+      accent: FHColors.light.groupStrategy,
       details: StrategyTooltipDetails(percentage: 500000),
     )));
 
@@ -130,7 +130,7 @@ void main() {
       value: 'served',
       name: 'Internal testers',
       kind: StrategyTooltipKind.custom,
-      accent: strategyTextColor,
+      accent: FHColors.light.rolloutStrategy,
       details: StrategyTooltipDetails(),
     )));
 

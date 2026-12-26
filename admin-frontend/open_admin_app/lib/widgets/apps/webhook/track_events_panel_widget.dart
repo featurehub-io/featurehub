@@ -9,6 +9,7 @@ import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 
 import 'webhook_env_bloc.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 
 class TrackingEventPanelListViewWidget extends StatefulWidget {
   final WebhookEnvironmentBloc bloc;
@@ -156,9 +157,9 @@ class TrackEventItemWidget extends StatelessWidget {
     if (event.eventResponses == null) {
       return Card(
           elevation: 4.0,
-          color: Colors.green,
+          color: FHColors.of(context).successContainer,
           shadowColor: Colors.transparent,
-          child: Padding(
+          child: _textIn(FHColors.of(context).onSuccessContainer, Padding(
               padding: const EdgeInsets.all(8.0),
               child: Column(
                 children: [
@@ -169,16 +170,16 @@ class TrackEventItemWidget extends StatelessWidget {
                     ],
                   ),
                 ],
-              )));
+              ))));
     }
 
     final response = event.eventResponses!.first;
     if (_isSuccess(response)) {
       return Card(
           elevation: 4.0,
-          color: Colors.green,
+          color: FHColors.of(context).successContainer,
           shadowColor: Colors.transparent,
-          child: Padding(
+          child: _textIn(FHColors.of(context).onSuccessContainer, Padding(
               padding: const EdgeInsets.all(8.0),
               child: Column(
                 children: [
@@ -190,15 +191,16 @@ class TrackEventItemWidget extends StatelessWidget {
                     ],
                   ),
                 ],
-              )));
+              ))));
     }
 
     final headers = response.headers;
     return Card(
         elevation: 4.0,
-        color: Theme.of(context).snackBarTheme.backgroundColor,
+        color: Theme.of(context).colorScheme.errorContainer,
         shadowColor: Colors.transparent,
-        child: Padding(
+        // every line of it, the headers and the message too, in the colour that goes with its background
+        child: _textIn(Theme.of(context).colorScheme.onErrorContainer, Padding(
             padding: const EdgeInsets.all(8.0),
             child: Column(
               children: [
@@ -208,8 +210,7 @@ class TrackEventItemWidget extends StatelessWidget {
                         l10n.deliveryStatusError(
                             _decodeStatus(response.status, l10n),
                             response.whenReceived.toLocal().toString()),
-                        style:
-                            Theme.of(context).snackBarTheme.contentTextStyle),
+),
                   ],
                 ),
                 if (headers != null)
@@ -232,9 +233,13 @@ class TrackEventItemWidget extends StatelessWidget {
                     ],
                   )
               ],
-            )));
+            ))));
   }
 }
+
+/// [child]'s text, selectable or not, in [colour]
+Widget _textIn(Color colour, Widget child) => DefaultTextStyle.merge(
+    style: TextStyle(color: colour), child: child);
 
 bool _isSuccess(TrackEventResponse event) {
   return (event.status >= 200 && event.status < 300);

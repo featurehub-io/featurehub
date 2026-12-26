@@ -5,19 +5,15 @@ import 'package:open_admin_app/widgets/features/cell-view/strategy_tooltip.dart'
 import 'package:open_admin_app/widgets/features/feature_value_pill.dart';
 import 'package:open_admin_app/widgets/features/features_palette.dart';
 
-/// The colour each kind of strategy has in the features table. All have a contrast over 3:1 with what they are on.
+/// The colour each kind of strategy has in the features table, from [FeaturesPalette].
 extension StrategyKindColour on StrategyTooltipKind {
   Color colour(BuildContext context) {
-    final light = Theme.of(context).brightness == Brightness.light;
+    final palette = FeaturesPalette.of(context);
     return switch (this) {
-      StrategyTooltipKind.custom =>
-        light ? const Color(0xff1e7f4f) : const Color(0xff5cc491),
-      StrategyTooltipKind.application =>
-        light ? const Color(0xff6b3fc0) : const Color(0xffb095f0),
-      StrategyTooltipKind.portfolio =>
-        light ? const Color(0xffb2441d) : const Color(0xfff0906a),
-      StrategyTooltipKind.group =>
-        light ? const Color(0xff8a5600) : const Color(0xffdda94a),
+      StrategyTooltipKind.custom => palette.customStrategy,
+      StrategyTooltipKind.application => palette.applicationStrategy,
+      StrategyTooltipKind.portfolio => palette.portfolioStrategy,
+      StrategyTooltipKind.group => palette.groupStrategy,
     };
   }
 }

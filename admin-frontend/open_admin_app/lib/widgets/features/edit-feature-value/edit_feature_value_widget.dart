@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
-import 'package:open_admin_app/theme/custom_text_style.dart';
 import 'package:open_admin_app/api/admin_ui_level.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_info_card.dart';
@@ -352,8 +351,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
                   padding: const EdgeInsets.all(8.0),
                   child: Text(l10n.showingLast20,
                       style:
-                      CustomTextStyle.bodySmallLight(
-                          context)),
+                      Theme.of(context).textTheme.bodySmall),
                 ),
                 Card(
                     child: SingleChildScrollView(

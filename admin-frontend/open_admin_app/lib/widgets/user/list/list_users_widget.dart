@@ -18,6 +18,7 @@ import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/user/list/list_users_bloc.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 
 class PersonListWidget extends StatefulWidget {
   const PersonListWidget({super.key});
@@ -39,6 +40,20 @@ class PersonListWidgetState extends State<PersonListWidget> {
     super.initState();
     bloc = BlocProvider.of<ListUsersBloc>(context);
     source = PersonDataTableSource(bloc, context);
+  }
+
+  Brightness? _brightness;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // the table keeps the rows it has made, and their colours come from the theme, so a switch between light and
+    // dark makes them again
+    final brightness = Theme.of(context).brightness;
+    if (_brightness != null && _brightness != brightness) {
+      source.setNextView();
+    }
+    _brightness = brightness;
   }
 
   @override
@@ -179,9 +194,9 @@ class PersonDataTableSource extends AdvancedDataTableSource<SearchPersonEntry> {
             DataCell(
               FHIconButton(
                 tooltip: AppLocalizations.of(context)!.activateUserTooltip,
-                icon: const Icon(
+                icon: Icon(
                   Icons.restart_alt_sharp,
-                  color: Colors.red,
+                  color: Theme.of(context).colorScheme.error,
                 ),
                 onPressed: () =>
                     bloc.mrClient.addOverlay((BuildContext context) {
@@ -224,7 +239,7 @@ class PersonDataTableSource extends AdvancedDataTableSource<SearchPersonEntry> {
                     AppLocalizations.of(context)!),
                 child: FHIconButton(
                   icon: Icon(Icons.info,
-                      color: _infoColour(personEntry, allowedLocalIdentity)),
+                      color: _infoColour(context, personEntry, allowedLocalIdentity)),
                   onPressed: () =>
                       bloc.mrClient.addOverlay((BuildContext context) {
                     return ListUserInfoDialog(bloc, personEntry);
@@ -508,10 +523,11 @@ String _infoTooltip(
   return "";
 }
 
-Color _infoColour(SearchPersonEntry entry, bool allowedLocalLogin) {
+Color _infoColour(
+    BuildContext context, SearchPersonEntry entry, bool allowedLocalLogin) {
   if (entry.registration.expired) {
-    return Colors.red;
+    return Theme.of(context).colorScheme.error;
   }
 
-  return Colors.green;
+  return FHColors.of(context).success;
 }

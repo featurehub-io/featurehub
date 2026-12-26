@@ -14,6 +14,7 @@ import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_editor.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_step_back.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_viewer.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_words.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/scheduled_rollouts_bloc.dart';
@@ -27,17 +28,17 @@ class ScheduledRolloutsRoute extends StatelessWidget {
     final bloc = BlocProvider.of<ScheduledRolloutsBloc>(context);
     final l10n = AppLocalizations.of(context)!;
     FHAnalytics.sendScreenView('scheduled-rollouts');
-    return StreamBuilder<RolloutEdit?>(
+    return StreamBuilder<RolloutOpen?>(
       stream: bloc.editing,
       builder: (context, snapshot) {
-        final edit = snapshot.data;
+        final open = snapshot.data;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 8.0),
             Row(
               children: [
-                if (edit != null)
+                if (open != null)
                   FHTestId(
                     'rollout-back',
                     child: IconButton(
@@ -48,13 +49,15 @@ class ScheduledRolloutsRoute extends StatelessWidget {
                   ),
                 Flexible(
                   child: FHHeader(
-                    title: edit == null
-                        ? l10n.scheduledRollouts
-                        : edit.viewing
-                        ? edit.draft.name
-                        : edit.draft.existing == null
-                        ? l10n.rolloutNew
-                        : l10n.rolloutEditTitle,
+                    title: switch (open) {
+                      null => l10n.scheduledRollouts,
+                      RolloutStepBack(:final rollout) => rollout.name,
+                      RolloutEdit(viewing: true, :final draft) => draft.name,
+                      RolloutEdit(:final draft) =>
+                        draft.existing == null
+                            ? l10n.rolloutNew
+                            : l10n.rolloutEditTitle,
+                    },
                   ),
                 ),
               ],
@@ -62,12 +65,24 @@ class ScheduledRolloutsRoute extends StatelessWidget {
             const SizedBox(height: 8.0),
             const FHPageDivider(),
             const SizedBox(height: 16.0),
-            if (edit == null)
-              _RolloutList(bloc: bloc)
-            else if (edit.viewing)
-              RolloutViewer(key: ObjectKey(edit), bloc: bloc, edit: edit)
-            else
-              RolloutEditor(key: ObjectKey(edit), bloc: bloc, edit: edit),
+            switch (open) {
+              null => _RolloutList(bloc: bloc),
+              RolloutStepBack() => RolloutStepBackScreen(
+                key: ObjectKey(open),
+                bloc: bloc,
+                stepBack: open,
+              ),
+              RolloutEdit(viewing: true) => RolloutViewer(
+                key: ObjectKey(open),
+                bloc: bloc,
+                edit: open,
+              ),
+              RolloutEdit() => RolloutEditor(
+                key: ObjectKey(open),
+                bloc: bloc,
+                edit: open,
+              ),
+            },
           ],
         );
       },
@@ -237,6 +252,9 @@ class _RolloutRow extends StatelessWidget {
     try {
       final latest = await bloc.readyFor(action, rollout);
       if (latest == null) return;
+      if (action == RolloutAction.stepBack && !pausesToStepBack(latest)) {
+        return await bloc.stepBack(latest);
+      }
       bloc.mrClient.addOverlay(
         (_) => RolloutActionDialog(bloc: bloc, rollout: latest, action: action),
       );
@@ -332,7 +350,12 @@ class _RolloutRow extends StatelessWidget {
                         for (final a in actions)
                           PopupMenuItem(
                             value: a,
-                            child: Text(_words(l10n, a).$1),
+                            child: Text(
+                              a == RolloutAction.stepBack &&
+                                      !pausesToStepBack(rollout)
+                                  ? l10n.rolloutStepBack
+                                  : _words(l10n, a).$1,
+                            ),
                           ),
                       ],
                     ),
@@ -354,6 +377,10 @@ class _RolloutRow extends StatelessWidget {
   RolloutAction.resume => (l10n.rolloutResume, l10n.rolloutResumeHelp),
   RolloutAction.retry => (l10n.rolloutRetry, l10n.rolloutRetryHelp),
   RolloutAction.finishNow => (l10n.rolloutFinishNow, l10n.rolloutFinishNowHelp),
+  RolloutAction.stepBack => (
+    l10n.rolloutPauseStepBack,
+    l10n.rolloutPauseStepBackHelp,
+  ),
   RolloutAction.cancel => (l10n.rolloutCancel, l10n.rolloutCancelHelp),
   RolloutAction.archive => (l10n.rolloutArchive, l10n.rolloutArchiveHelp),
   RolloutAction.unarchive => (l10n.rolloutUnarchive, l10n.rolloutUnarchiveHelp),
@@ -393,6 +420,16 @@ class _RolloutActionDialogState extends State<RolloutActionDialog> {
   bool get _steppedBack =>
       widget.rollout.pauseReason == ScheduledRolloutPauseReason.STEPPED_BACK;
 
+  /// it has been paused by now, so not being able to open it isn't a reason to ask again here
+  Future<void> _stepBack() async {
+    final bloc = widget.bloc;
+    try {
+      await bloc.stepBack(widget.rollout);
+    } catch (e, s) {
+      bloc.mrClient.dialogError(e, s);
+    }
+  }
+
   Future<void> _run() async {
     if (_running) return;
     final catchUp = _overdue;
@@ -402,7 +439,9 @@ class _RolloutActionDialogState extends State<RolloutActionDialog> {
     try {
       await widget.bloc.run(widget.action, widget.rollout, catchUp: catchUp);
       // closed meanwhile, it isn't the one that is showing
-      if (mounted) widget.bloc.mrClient.removeOverlay();
+      if (!mounted) return;
+      widget.bloc.mrClient.removeOverlay();
+      if (widget.action == RolloutAction.stepBack) _stepBack();
     } catch (e) {
       if (!mounted) return;
       final reasons = refusalReasons(e);

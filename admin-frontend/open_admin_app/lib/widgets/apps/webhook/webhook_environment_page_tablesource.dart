@@ -9,6 +9,7 @@ import 'package:open_admin_app/widgets/apps/webhook/webhook_env_bloc.dart';
 import 'package:open_admin_app/widgets/common/fh_alert_dialog.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 
 class WebhookTableSource extends AdvancedDataTableSource<WebhookSummaryItem> {
   final WebhookEnvironmentBloc bloc;
@@ -74,7 +75,7 @@ class WebhookTableSource extends AdvancedDataTableSource<WebhookSummaryItem> {
       DataCell(Builder(builder: (context) {
         final l10n = AppLocalizations.of(context)!;
         return FHIconButton(
-            icon: const Icon(Icons.info, color: Colors.green),
+            icon: Icon(Icons.info, color: FHColors.of(context).success),
             onPressed: () {
               bloc.viewItem = item.id;
               bloc.mrBloc.addOverlay((context) => StreamBuilder<WebhookDetail?>(

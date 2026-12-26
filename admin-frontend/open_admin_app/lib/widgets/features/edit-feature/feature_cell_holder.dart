@@ -13,6 +13,7 @@ import 'package:open_admin_app/widgets/features/edit-feature/unarchive_feature_w
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/features/features_palette.dart';
 import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 
 class FeatureCellHolder extends StatelessWidget {
   final Feature feature;
@@ -119,10 +120,10 @@ class FeatureCellHolder extends StatelessWidget {
                                   feature: feature,
                                 ),
                           ),
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.unarchive_outlined,
                             size: 18,
-                            color: Colors.green,
+                            color: FHColors.of(context).success,
                           ),
                           label: Text(l10n.restore),
                         ),
@@ -265,10 +266,10 @@ class FeatureCellHolder extends StatelessWidget {
                                   .format(feature.whenArchived!),
                             ),
                             child: Chip(
-                              avatar: const Icon(
+                              avatar: Icon(
                                 Icons.archive_outlined,
                                 size: 14,
-                                color: Colors.red,
+                                color: Theme.of(context).colorScheme.error,
                               ),
                               label: Text(l10n.archivedFeatureBadge),
                               labelStyle: Theme.of(context)

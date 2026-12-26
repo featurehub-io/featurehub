@@ -241,7 +241,7 @@ class _ServiceAccountDescription extends StatelessWidget {
           Text(serviceAccount.name,
               style: Theme.of(context).textTheme.titleMedium!.copyWith(
                   color: light
-                      ? Theme.of(context).primaryColor
+                      ? Theme.of(context).colorScheme.primary
                       : Theme.of(context).colorScheme.secondary)),
           Text(
             serviceAccount.description ?? '',
@@ -571,9 +571,9 @@ class _ResetApiKeyWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FHIconButton(
-      icon: const Icon(
+      icon: Icon(
         Icons.refresh,
-        color: Colors.red,
+        color: Theme.of(context).colorScheme.error,
       ),
       tooltip: isClientKey
           ? AppLocalizations.of(context)!.resetClientApiKeys
@@ -585,8 +585,6 @@ class _ResetApiKeyWidget extends StatelessWidget {
           isClientKey: isClientKey,
         );
       }),
-      // child: Text(text),
-      // style: TextButton.styleFrom(primary: Colors.red),
     );
   }
 }

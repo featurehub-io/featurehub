@@ -140,7 +140,7 @@ class _PageNumber extends StatelessWidget {
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: current ? FontWeight.w600 : null,
-                color: current ? Colors.white : null,
+                color: current ? palette.onAccent : null,
               ),
             ),
           ),

@@ -5,6 +5,7 @@ import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/widgets/feature-groups/feature_groups_bloc.dart';
 import 'feature_group_delete_dialog_widget.dart';
 import 'feature_group_update_dialog_widget.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 
 class FeatureGroupCard extends StatelessWidget {
   final FeatureGroupListGroup featureGroup;
@@ -246,12 +247,12 @@ class FeaturesCounter extends StatelessWidget {
                         style: Theme.of(context)
                             .textTheme
                             .labelMedium
-                            ?.copyWith(color: Colors.greenAccent.shade700)),
+                            ?.copyWith(color: FHColors.of(context).success)),
                     const SizedBox(
                       width: 4.0,
                     ),
                     Icon(Icons.check_circle_outline_rounded,
-                        color: Colors.greenAccent.shade700, size: 18.0),
+                        color: FHColors.of(context).success, size: 18.0),
                   ])
                 : Text(l10n.notSet),
           ],

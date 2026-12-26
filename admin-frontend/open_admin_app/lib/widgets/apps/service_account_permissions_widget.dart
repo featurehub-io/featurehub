@@ -278,7 +278,8 @@ class _ServiceAccountPermissionDetailState
                           border: TableBorder(
                               horizontalInside: BorderSide(
                                   color: Theme.of(context)
-                                      .dividerColor
+                                      .colorScheme
+                                      .outline
                                       .withAlpha(128))),
                           children: rows),
                     ),

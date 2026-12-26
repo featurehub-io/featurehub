@@ -24,7 +24,9 @@ class SignInProviderButton extends StatelessWidget {
         return SignInButton(Buttons.Microsoft, onPressed: () => func());
       case 'oauth2-keycloak':
         return SignInButtonBuilder(
-          backgroundColor: Colors.blue,
+          backgroundColor: Theme.of(context).colorScheme.primary,
+          textColor: Theme.of(context).colorScheme.onPrimary,
+          iconColor: Theme.of(context).colorScheme.onPrimary,
           onPressed: () => func(),
           text: 'Sign in with Keycloak',
           padding: const EdgeInsets.symmetric(vertical: 16),
