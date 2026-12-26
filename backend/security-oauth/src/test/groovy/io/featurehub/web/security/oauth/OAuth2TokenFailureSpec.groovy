@@ -1,5 +1,6 @@
 package io.featurehub.web.security.oauth
 
+import groovy.json.JsonOutput
 import io.featurehub.web.security.oauth.providers.OAuth2Provider
 import jakarta.ws.rs.ProcessingException
 import jakarta.ws.rs.client.Client
@@ -185,6 +186,37 @@ class OAuth2TokenFailureSpec extends Specification {
       def e = thrown(OAuth2LoginException)
       e.reason == SsoFailureReason.CONFIGURATION
       capture.text().contains("oauth2.providers.keycloak.secret")
+  }
+
+  def "a credential the provider repeats in its error isn't logged or passed on, and the rest of its text is"() {
+    given: "a provider that names what it was sent, or sends a token with its error"
+      def secret = "keep silent/secret+tofu"
+      def confidential = Mock(OAuth2Provider)
+      confidential.clientId >> "ormkorn-client"
+      confidential.clientSecret >> secret
+      confidential.secretInHeader >> true
+      confidential.providerName() >> "oauth2-generic"
+      confidential.requestTokenUrl() >> "https://idp.example.com/token"
+      request.post(_) >> answer(400, JsonOutput.toJson(body))
+    when:
+      tokenClient.requestAccess("always-wonder-code", confidential)
+    then:
+      def e = thrown(OAuth2LoginException)
+      e.detail == detail
+      capture.text().contains(logged)
+      ["keep silent", "keep+silent", "keep%20silent", "always-wonder", "char-siu-token", "always",
+       "ormkorn-client:keep silent/secret+tofu".bytes.encodeBase64().toString()].every { !capture.text().contains(it) }
+    where:
+      body                                                                                          | detail           | logged
+      [error: "invalid_client", error_description: "Invalid secret: keep silent/secret+tofu (fiona)"]   | "invalid_client" | "error `invalid_client`: Invalid secret: [redacted] (fiona)"
+      [error: "invalid_client", error_description: "Sent client_secret=keep+silent%2Fsecret%2Btofu&x"]  | "invalid_client" | "Sent client_secret=[redacted]&x"
+      [error: "invalid_client", error_description: "Sent keep%20silent%2Fsecret%2Btofu"]                | "invalid_client" | "Sent [redacted]"
+      [error: "invalid_client", error_description: "Sent Basic " +
+        "ormkorn-client:keep silent/secret+tofu".bytes.encodeBase64()]                              | "invalid_client" | "Sent Basic [redacted]"
+      [error: "invalid_grant", error_description: "Code always-wonder-code not valid"]              | "invalid_grant"  | "Code [redacted] not valid"
+      [error: "always-wonder-code"]                                                                 | null             | "error `[redacted]`"
+      [error: "invalid_scope", access_token: "char-siu-token", error_description: "char-siu-token lacks email"] | "invalid_scope" | "[redacted] lacks email"
+      [error: "invalid_grant", error_description: ("x" * 290) + "always-wonder-code"]               | "invalid_grant"  | "xxx[redacted]"
   }
 
   def "a credential in the token or callback URL isn't logged"() {

@@ -27,6 +27,30 @@ class SettingUrlSpec extends Specification {
       "https://kwong pastry/"   | "oauth2.redirectUrl is `https://kwong pastry/`, which isn't a URL: Illegal character in authority at character 14"
   }
 
+  def "a port nothing can listen on is refused"() {
+    expect:
+      SettingUrl.problem("oauth2.providers.generic.token-url", url) == message
+    where:
+      url                                               | message
+      "http://idp.example.com:999999999999/token"       | "oauth2.providers.generic.token-url is `http://idp.example.com:999999999999/token`, which must have a port from 1 to 65535"
+      "https://idp.example.com:65536"                   | "oauth2.providers.generic.token-url is `https://idp.example.com:65536`, which must have a port from 1 to 65535"
+      "http://fh_keycloak:0/token"                      | "oauth2.providers.generic.token-url is `http://fh_keycloak:0/token`, which must have a port from 1 to 65535"
+      "http://[::1]:70000/token"                        | "oauth2.providers.generic.token-url is `http://[::1]:70000/token`, which must have a port from 1 to 65535"
+      "http://ling:tofu@idp.example.com:70000/token"    | "oauth2.providers.generic.token-url must have a port from 1 to 65535"
+      "http://idp.example.com:65535/token"              | null
+      "http://idp.example.com:1/token"                  | null
+      "http://idp.example.com:0008080/token"            | null
+      "http://idp.example.com:/token"                   | null
+  }
+
+  def "an IPv6 address may name its network interface"() {
+    expect:
+      SettingUrl.problem("oauth2.providers.generic.token-url", url) == null
+    where:
+      url << ["http://[fe80::1%eth0]:8080/token", "http://[fe80::1%25eth0]:8080/token", "http://[fe80::1%2]/token",
+              "http://[fe80::1%br_isaan.10]/token"]
+  }
+
   def "a URL that may hold a credential isn't repeated"() {
     when:
       def problem = SettingUrl.problem("oauth2.providers.generic.token-url", url)
