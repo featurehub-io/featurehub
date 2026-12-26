@@ -256,14 +256,11 @@ class ServiceAccountSqlApi @Inject constructor(
     opts: Opts
   ): List<ServiceAccount> {
     val person = convertUtils.byPerson(currentPerson) ?: return listOf()
-    var application: DbApplication? = null
-    var personAdmin = false
-    if (applicationId != null) {
-      application = convertUtils.byApplication(applicationId)
-      if (application != null) {
-        personAdmin = convertUtils.isPersonApplicationAdmin(person, application)
-      }
-    }
+    val application: DbApplication? = applicationId?.let { convertUtils.byApplication(it) }
+    val personAdmin = if (application != null)
+      convertUtils.isPersonApplicationAdmin(person, application)
+    else
+      convertUtils.personIsSuperAdmin(person) || convertUtils.isPersonMemberOfPortfolioAdminGroup(portfolioId, person.id)
     var qFinder = opts(QDbServiceAccount().portfolio.id.eq(portfolioId), opts)
     if (filter != null) {
       qFinder = qFinder.name.ilike(filter)
@@ -273,21 +270,25 @@ class ServiceAccountSqlApi @Inject constructor(
       qFinder = opts(qFinder, opts)
     }
 
-    // if they are an admin they have everything, otherwise spelunk through finding relevant ACLs
-    val environmentPermissions: MutableList<DbAcl> = ArrayList()
-    if (!personAdmin
-      && application != null && (opts.contains(FillOpts.Permissions) || opts.contains(FillOpts.SdkURL))
-    ) {
-      environmentPermissions.addAll(
-        QDbAcl().roles.notEqualTo("")
-          .environment.parentApplication.eq(application)
-          .environment.whenUnpublished.isNull
-          .environment.whenArchived.isNull
-          .group.whenArchived.isNull
-          .group.groupMembers.person.eq(person)
-          .environment.fetch(QDbEnvironment.Alias.id)
-          .findList()
-      )
+    // if they are an admin they have everything (null), otherwise spelunk through finding relevant ACLs. Finding none
+    // means they have no access to any environment, so it must stay an empty list and not become null
+    val environmentPermissions: List<DbAcl>? = if (personAdmin) {
+      null
+    } else if (opts.contains(FillOpts.Permissions) || opts.contains(FillOpts.SdkURL)) {
+      val acls = QDbAcl().roles.notEqualTo("")
+        .environment.whenUnpublished.isNull
+        .environment.whenArchived.isNull
+        .group.whenArchived.isNull
+        .group.groupMembers.person.eq(person)
+        .environment.fetch(QDbEnvironment.Alias.id)
+
+      if (application != null) {
+        acls.environment.parentApplication.eq(application).findList()
+      } else {
+        acls.environment.parentApplication.portfolio.id.eq(portfolioId).findList()
+      }
+    } else {
+      listOf()
     }
     return qFinder.findList()
       .map { sa: DbServiceAccount? ->
