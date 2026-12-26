@@ -16,6 +16,9 @@ class RolloutEdit {
   final EnvironmentFeaturesResult environment;
   final bool viewing;
 
+  /// what is in its feature groups, when that had to be asked for
+  final GroupMembers groups;
+
   /// what a copy couldn't have: each a feature, and what of it if not all. Null if this isn't a copy.
   final List<(String, DraftTarget?)>? leftOut;
 
@@ -26,6 +29,7 @@ class RolloutEdit {
     this.draft,
     this.environment, {
     this.viewing = false,
+    this.groups = const {},
     this.leftOut,
     this.notEnabled,
   });
@@ -192,16 +196,20 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
   final ManagementRepositoryClientBloc mrClient;
   final ScheduledRolloutServiceApi _api;
   final EnvironmentFeatureServiceApi _features;
+  final FeatureGroupServiceApi _groups;
 
   final _rollouts = BehaviorSubject<List<ScheduledRollout>?>();
   final _editing = BehaviorSubject<RolloutEdit?>.seeded(null);
   late final StreamSubscription<List<Environment>> _environments;
   String? _environmentId;
   bool _includeArchived = false;
-  List<ScheduledRollout> _found = const [];
+
+  /// null until the current environment's have been loaded
+  List<ScheduledRollout>? _found;
   RolloutOrder _order = RolloutOrder.updated;
   bool _descending = true;
   int _loads = 0;
+  int _opens = 0;
   Timer? _moving;
   final DateTime Function() _now;
 
@@ -209,11 +217,12 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
     this.mrClient, {
     ScheduledRolloutServiceApi? api,
     EnvironmentFeatureServiceApi? features,
+    FeatureGroupServiceApi? groups,
     DateTime Function() now = DateTime.now,
   }) : _now = now,
        _api = api ?? ScheduledRolloutServiceApi(mrClient.apiClient),
-       _features =
-           features ?? EnvironmentFeatureServiceApi(mrClient.apiClient) {
+       _features = features ?? EnvironmentFeatureServiceApi(mrClient.apiClient),
+       _groups = groups ?? FeatureGroupServiceApi(mrClient.apiClient) {
     final valley = mrClient.streamValley;
     valley.includeEnvironmentsInApplicationRequest = true;
     _environments = valley.currentApplicationEnvironmentsStream.listen(
@@ -244,8 +253,16 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
 
   /// Shows what was found as it should be by now, and again when the next of them moves on.
   void _show() {
+    final found = _found;
+    if (found == null) {
+      // still loading, or it failed: only how it will be sorted has changed. The last error is kept after it is over
+      final error = _rollouts.hasValue ? null : _rollouts.errorOrNull;
+      return error == null
+          ? _rollouts.add(null)
+          : _rollouts.addError(error, _rollouts.stackTrace);
+    }
     final now = _now();
-    final shown = [for (final r in _found) asOf(r, now)];
+    final shown = [for (final r in found) asOf(r, now)];
     _rollouts.add(sortRollouts(shown, _order, descending: _descending));
     _moving?.cancel();
     final next = shown.map(movesOnAt).nonNulls.minOrNull;
@@ -261,6 +278,7 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
     if (ids.contains(_environmentId)) return;
     final remembered = mrClient.streamValley.currentEnvId;
     // it belongs to the application being left
+    _opens++;
     _editing.add(null);
     _environmentId = ids.contains(remembered)
         ? remembered
@@ -271,6 +289,7 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
   }
 
   Future<void> selectEnvironment(String id) {
+    _opens++;
     _environmentId = id;
     mrClient.setCurrentEnvId(id);
     return load();
@@ -286,6 +305,7 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
     final load = ++_loads;
     final environmentId = _environmentId;
     _moving?.cancel();
+    _found = environmentId == null ? const [] : null;
     if (environmentId == null) return _rollouts.add(const []);
     _rollouts.add(null);
     try {
@@ -303,27 +323,30 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
   }
 
   Future<void> create() => _open(
-    (_) => RolloutDraft.create(
-      _environmentId!,
-      timeZone: browser.timeZone ?? 'UTC',
+    (environmentId) async => RolloutEdit(
+      RolloutDraft.create(environmentId, timeZone: browser.timeZone ?? 'UTC'),
+      await _featuresOf(environmentId),
     ),
   );
 
-  Future<void> edit(ScheduledRollout rollout) async {
-    // the list may be old
+  // the list may be old, so each of these starts with what it is now
+
+  Future<void> edit(ScheduledRollout rollout) => _open((_) async {
     final latest = await _api.getScheduledRollout(rollout.id);
-    await _open((environment) => RolloutDraft.edit(latest, environment));
-  }
+    final environment = await _featuresOf(latest.environmentId);
+    final groups = await _groupsOf(latest, environment);
+    return RolloutEdit(
+      RolloutDraft.edit(latest, environment, groups: groups),
+      environment,
+      groups: groups,
+    );
+  });
 
   /// Starts a new draft from [rollout], whatever state it is in.
-  Future<void> copy(ScheduledRollout rollout, String name) async {
-    final environmentId = _environmentId;
+  Future<void> copy(ScheduledRollout rollout, String name) => _open((_) async {
     final latest = await _api.getScheduledRollout(rollout.id);
-    final environment = await _features.getFeaturesForEnvironment(
-      latest.environmentId,
-      includeFeatures: true,
-    );
-    if (_environmentId != environmentId || _editing.isClosed) return;
+    final environment = await _featuresOf(latest.environmentId);
+    final groups = await _groupsOf(latest, environment);
     final leftOut = <(String, DraftTarget?)>[];
     final draft = RolloutDraft.copy(
       latest,
@@ -332,9 +355,10 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
       now: _now(),
       start: nextStart(_now()),
       leftOut: leftOut,
+      groups: groups,
     );
-    _editing.add(RolloutEdit(draft, environment, leftOut: leftOut));
-  }
+    return RolloutEdit(draft, environment, leftOut: leftOut, groups: groups);
+  });
 
   /// [rollout] as the server has it, to do [action] to. The list may be behind, or have only worked out where it should
   /// be: if it can't be done any more, the list is loaded again to show why, and this is null.
@@ -348,22 +372,13 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
     return null;
   }
 
-  Future<void> view(ScheduledRollout rollout) async {
-    final environmentId = _environmentId;
-    final viewed = await latest(rollout.id);
-    if (_environmentId == environmentId && !_editing.isClosed) {
-      _editing.add(viewed);
-    }
-  }
+  Future<void> view(ScheduledRollout rollout) =>
+      _open((_) => latest(rollout.id));
 
-  /// A scheduled rollout to look at, as it is now. Null if it is still at [version].
-  Future<RolloutEdit?> latest(String id, {int? version}) async {
+  /// A scheduled rollout to look at, as it and what it covers are now.
+  Future<RolloutEdit> latest(String id) async {
     final rollout = await _api.getScheduledRollout(id);
-    if (rollout.version == version) return null;
-    final environment = await _features.getFeaturesForEnvironment(
-      rollout.environmentId,
-      includeFeatures: true,
-    );
+    final environment = await _featuresOf(rollout.environmentId);
     return RolloutEdit(
       RolloutDraft.edit(rollout, environment),
       environment,
@@ -371,20 +386,59 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
     );
   }
 
-  Future<void> _open(
-    RolloutDraft Function(EnvironmentFeaturesResult) draft,
+  Future<EnvironmentFeaturesResult> _featuresOf(String environmentId) =>
+      _features.getFeaturesForEnvironment(environmentId, includeFeatures: true);
+
+  /// The members of the environment's groups, if [rollout] changes the value of one that isn't being served: it may
+  /// have gone, or it may only have no strategy.
+  Future<GroupMembers> _groupsOf(
+    ScheduledRollout rollout,
+    EnvironmentFeaturesResult environment,
   ) async {
-    final environmentId = _environmentId!;
-    final environment = await _features.getFeaturesForEnvironment(
-      environmentId,
-      includeFeatures: true,
+    final served = {
+      for (final fv in environment.featureValues)
+        for (final s in fv.featureGroupStrategies ?? const [])
+          (fv.id, s.featureGroupId),
+    };
+    final unserved = rollout.featureValues.any(
+      (f) => f.targets.any(
+        (t) =>
+            t.type == ScheduledRolloutTargetType.FG_VALUE &&
+            !served.contains((f.featureValueId, t.strategyRef)),
+      ),
     );
-    if (_environmentId == environmentId && !_editing.isClosed) {
-      _editing.add(RolloutEdit(draft(environment), environment));
+    if (!unserved) return const {};
+    final members = <(String?, String)>{};
+    var found = 0;
+    // the server gives at most 100 at a time
+    for (var page = 0; ; page++) {
+      final groups = await _groups.listFeatureGroups(
+        rollout.applicationId,
+        environmentId: rollout.environmentId,
+        max: 100,
+        page: page,
+      );
+      for (final g in groups.featureGroups) {
+        members.addAll(g.features.map((f) => (g.id, f.key)));
+      }
+      found += groups.featureGroups.length;
+      if (groups.featureGroups.isEmpty || found >= groups.count) return members;
+    }
+  }
+
+  /// Opens what [make] makes, unless something else was opened, or this was left, while it was being made.
+  Future<void> _open(Future<RolloutEdit> Function(String) make) async {
+    final asked = ++_opens;
+    try {
+      final edit = await make(_environmentId!);
+      if (asked == _opens && !_editing.isClosed) _editing.add(edit);
+    } catch (_) {
+      if (asked == _opens) rethrow;
     }
   }
 
   void close() {
+    _opens++;
     _editing.add(null);
     load();
   }
@@ -410,20 +464,28 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
           ScheduledRolloutVersion(version: saved.version),
         );
       } catch (e) {
-        final edit = _editing.isClosed ? null : _editing.value;
-        if (edit != null && identical(edit.draft, draft)) {
+        if (_editingOf(draft) case final edit?) {
           _editing.add(
             RolloutEdit(
-              RolloutDraft.edit(saved, edit.environment),
+              RolloutDraft.edit(saved, edit.environment, groups: edit.groups),
               edit.environment,
+              groups: edit.groups,
               notEnabled: e,
             ),
           );
+          return;
         }
-        return;
       }
     }
-    if (!_editing.isClosed) close();
+    if (_editing.isClosed) return;
+    // they may have left it, and opened another
+    _editingOf(draft) == null ? load() : close();
+  }
+
+  /// what is being edited, if it is still [draft]
+  RolloutEdit? _editingOf(RolloutDraft draft) {
+    final edit = _editing.isClosed ? null : _editing.value;
+    return identical(edit?.draft, draft) ? edit : null;
   }
 
   Future<void> run(

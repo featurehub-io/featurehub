@@ -2742,7 +2742,7 @@
   "@rolloutRefreshFailed": { "description": "Shown when a scheduled rollout being viewed can't be refreshed" },
   "rolloutSetChange": "Set a change",
   "@rolloutSetChange": { "description": "Tooltip of an empty cell of the grid" },
-  "rolloutClearValue": "Clear the value (null), so apps use the default in their code",
+  "rolloutClearValue": "Clear the value (set it to null)",
   "@rolloutClearValue": { "description": "Sets a feature's value to null at a point. Not offered for a boolean" },
   "rolloutProblemLocked": "{feature} is locked, so its change was skipped. Unlock it, then choose Retry now.",
   "@rolloutProblemLocked": { "description": "A problem with a scheduled rollout", "placeholders": { "feature": { "type": "String" } } },

@@ -37,6 +37,9 @@ class DraftStep {
   );
 }
 
+/// Which features are in which feature groups: each a group's id and a feature's key.
+typedef GroupMembers = Set<(String?, String)>;
+
 /// Something a feature value has that can be changed: its default value, or one of its strategies.
 class DraftTarget {
   final String? id;
@@ -99,6 +102,7 @@ class DraftFeatureValue {
     FeatureValue fv,
     Feature feature, [
     ScheduledRolloutFeatureValue? existing,
+    GroupMembers groups = const {},
   ]) {
     final now = FeatureState.of(fv);
     DraftTarget target(
@@ -122,6 +126,14 @@ class DraftFeatureValue {
       target(ScheduledRolloutTargetType.FV_DEFAULT, null),
       for (final s in now.strategies) target(s.type, s.ref, s.name),
     ];
+    // a group without a strategy serves nothing, so it isn't among them, but its value can still be changed
+    for (final t in existing?.targets ?? const <ScheduledRolloutTarget>[]) {
+      if (t.type == ScheduledRolloutTargetType.FG_VALUE &&
+          groups.contains((t.strategyRef, feature.key)) &&
+          !targets.any((d) => d.type == t.type && d.ref == t.strategyRef)) {
+        targets.add(target(t.type, t.strategyRef, t.strategyName));
+      }
+    }
     return DraftFeatureValue(
       id: fv.id!,
       key: feature.key,
@@ -215,8 +227,9 @@ class RolloutDraft {
 
   factory RolloutDraft.edit(
     ScheduledRollout rollout,
-    EnvironmentFeaturesResult environment,
-  ) {
+    EnvironmentFeaturesResult environment, {
+    GroupMembers groups = const {},
+  }) {
     return RolloutDraft._(
       rollout.environmentId,
       rollout,
@@ -225,7 +238,7 @@ class RolloutDraft {
       rollout.timeZone,
       [
         for (final covered in rollout.featureValues)
-          _covered(covered, environment),
+          _covered(covered, environment, groups),
       ],
       {for (final p in rollout.points) p.toUtc()},
     );
@@ -240,10 +253,11 @@ class RolloutDraft {
     required DateTime now,
     required DateTime start,
     required List<(String, DraftTarget?)> leftOut,
+    GroupMembers groups = const {},
   }) {
     final features = <DraftFeatureValue>[];
     for (final covered in rollout.featureValues) {
-      final f = _covered(covered, environment);
+      final f = _covered(covered, environment, groups);
       if (f.type == null) {
         leftOut.add((f.name, null));
         continue;
@@ -278,6 +292,7 @@ class RolloutDraft {
   static DraftFeatureValue _covered(
     ScheduledRolloutFeatureValue covered,
     EnvironmentFeaturesResult environment,
+    GroupMembers groups,
   ) {
     final fv = environment.featureValues.firstWhereOrNull(
       (v) => v.id == covered.featureValueId,
@@ -287,7 +302,7 @@ class RolloutDraft {
     );
     return fv == null || feature == null
         ? DraftFeatureValue.gone(covered)
-        : DraftFeatureValue.from(fv, feature, covered);
+        : DraftFeatureValue.from(fv, feature, covered, groups);
   }
 
   List<DateTime> get points => _points.sorted((a, b) => a.compareTo(b));

@@ -7,6 +7,7 @@ import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/routes/scheduled_rollouts_route.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_draft.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_editor.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_dialogs.dart';
@@ -116,6 +117,12 @@ class _Rollouts implements ScheduledRolloutServiceApi {
 
   int created = 0;
   int updated = 0;
+
+  /// what is asked about one of these, or listed for that environment, waits
+  final slow = <String, Completer<void>>{};
+
+  /// the ones other than [rollout]
+  final others = <String, ScheduledRollout>{};
   Object? refuseToEnable;
 
   @override
@@ -135,6 +142,7 @@ class _Rollouts implements ScheduledRolloutServiceApi {
     dynamic options,
   }) async {
     updated++;
+    await slow['save']?.future;
     return rollout;
   }
 
@@ -155,6 +163,7 @@ class _Rollouts implements ScheduledRolloutServiceApi {
     dynamic options,
   }) async {
     lists++;
+    await slow[id]?.future;
     return ScheduledRolloutList(scheduledRollouts: [rollout]);
   }
 
@@ -162,7 +171,37 @@ class _Rollouts implements ScheduledRolloutServiceApi {
   Future<ScheduledRollout> getScheduledRollout(
     String id, {
     dynamic options,
-  }) async => rollout;
+  }) async {
+    await slow[id]?.future;
+    return others[id] ?? rollout;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _Groups implements FeatureGroupServiceApi {
+  final List<FeatureGroupListGroup> groups;
+  final pages = <int?>[];
+
+  _Groups(this.groups);
+
+  @override
+  Future<FeatureGroupList> listFeatureGroups(
+    String appId, {
+    dynamic options,
+    String? filter,
+    int? max,
+    int? page,
+    SortOrder? sortOrder,
+    String? environmentId,
+  }) async {
+    pages.add(page);
+    return FeatureGroupList(
+      count: groups.length,
+      featureGroups: groups.skip(page! * max!).take(max).toList(),
+    );
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
@@ -171,6 +210,10 @@ class _Rollouts implements ScheduledRolloutServiceApi {
 /// keeps the dialog it is given, to be shown on its own
 class _Overlays extends _Client {
   WidgetBuilder? shown;
+  int removed = 0;
+
+  @override
+  void removeOverlay() => removed++;
 
   @override
   void addOverlay(WidgetBuilder builder) => shown = builder;
@@ -184,19 +227,31 @@ class _Bloc implements ScheduledRolloutsBloc {
   RolloutDraft? saved;
   bool? enabled;
   Object? refuse;
+  Object? refusePreview;
+  final caughtUp = <bool>[];
+
+  /// what [latest] says, if not that it is as it was
   RolloutEdit? moved;
 
   /// The next preview waits for this.
   Completer<void>? slow;
-  final looked = <int?>[];
+  int looked = 0;
 
   @override
-  Future<RolloutEdit?> latest(String id, {int? version}) async {
-    looked.add(version);
+  Future<RolloutEdit> latest(String id) async {
+    looked++;
     if (refuse != null) throw refuse!;
-    final to = moved;
-    moved = null;
-    return to;
+    return moved ?? _viewing(1);
+  }
+
+  @override
+  Future<void> run(
+    RolloutAction action,
+    ScheduledRollout rollout, {
+    bool catchUp = false,
+  }) async {
+    caughtUp.add(catchUp);
+    await slow?.future;
   }
 
   @override
@@ -210,7 +265,7 @@ class _Bloc implements ScheduledRolloutsBloc {
     final wait = slow;
     slow = null;
     if (wait != null) await wait.future;
-    if (refuse != null) throw refuse!;
+    if ((refusePreview ?? refuse) case final e?) throw e;
     return ScheduledRolloutPreview(
       featureValues: [
         ScheduledRolloutPreviewFeatureValue(
@@ -274,7 +329,7 @@ RolloutEdit _edit() {
 }
 
 /// one that sets a value at each of three points, and has applied [applied] of them
-RolloutEdit _viewing(int applied) {
+RolloutEdit _viewing(int applied, {String? value}) {
   final feature = Feature(
     id: 'f',
     key: 'kwong_pastry',
@@ -290,7 +345,7 @@ RolloutEdit _viewing(int applied) {
         id: 'fv',
         key: 'kwong_pastry',
         locked: false,
-        value: values[applied],
+        value: value ?? values[applied],
       ),
     ],
     environments: [],
@@ -331,6 +386,19 @@ RolloutEdit _viewing(int applied) {
     viewing: true,
   );
 }
+
+FeatureGroupListGroup _group(String id, String feature) =>
+    FeatureGroupListGroup(
+      id: id,
+      order: 1,
+      name: id,
+      description: '',
+      environmentName: 'isaan',
+      environmentId: 'env',
+      version: 1,
+      hasStrategy: false,
+      features: [FeatureGroupListFeature(key: feature)],
+    );
 
 ApiException _refused(int code, String message) => ApiException(
   code,
@@ -568,7 +636,7 @@ void main() {
       bloc.moved = _viewing(2);
       await tester.pump(RolloutViewer.idle);
       await tester.pumpAndSettle();
-      expect(bloc.looked, [1]);
+      expect(bloc.looked, 1);
       expect(find.textContaining('Point 2 of 3'), findsOneWidget);
       expect(inPlayer('isaan'), findsOneWidget);
 
@@ -623,9 +691,47 @@ void main() {
       expect(find.textContaining('may be out of date'), findsNothing);
 
       await tester.pumpWidget(const SizedBox());
-      final looked = bloc.looked.length;
+      final looked = bloc.looked;
       await tester.pump(RolloutViewer.idle * 3);
-      expect(bloc.looked, hasLength(looked));
+      expect(bloc.looked, looked);
+    });
+
+    testWidgets('asks for a preview that failed again', (tester) async {
+      final bloc = _Bloc()..refusePreview = ApiException(503, 'gone');
+      await tester.pumpWidget(
+        _app(RolloutViewer(bloc: bloc, edit: _viewing(1))),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('of 1'), findsOneWidget);
+
+      bloc.refusePreview = null;
+      await tester.pump(RolloutViewer.idle);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Point 1 of 3'), findsOneWidget);
+
+      // and not once it is known
+      final asked = bloc.asked.length;
+      await tester.pump(RolloutViewer.idle);
+      await tester.pumpAndSettle();
+      expect(bloc.asked, hasLength(asked));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('shows a value that was changed by something else', (
+      tester,
+    ) async {
+      final bloc = _Bloc();
+      await tester.pumpWidget(
+        _app(RolloutViewer(bloc: bloc, edit: _viewing(1))),
+      );
+      await tester.pumpAndSettle();
+      expect(inPlayer('char-siu'), findsOneWidget);
+
+      bloc.moved = _viewing(1, value: 'abu chicken kwong');
+      await tester.pump(RolloutViewer.idle);
+      await tester.pumpAndSettle();
+      expect(inPlayer('abu chicken kwong'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
     });
 
     test('looks again as its next point comes due', () {
@@ -764,6 +870,7 @@ void main() {
         _ListClient(),
         api: api,
         features: _Features(),
+        groups: _Groups(const []),
       );
       await tester.pump();
       RolloutEdit? edit;
@@ -787,6 +894,210 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       bloc.dispose();
     });
+  });
+
+  group('what is answered late', () {
+    late _Rollouts api;
+    late ScheduledRolloutsBloc bloc;
+    final edits = <RolloutEdit?>[];
+    ScheduledRollout other() => _rollout(ScheduledRolloutStatus.DRAFT)
+      ..id = 'other'
+      ..name = 'Keep Silent';
+
+    Future<void> start(WidgetTester tester) async {
+      api = _Rollouts(_rollout(ScheduledRolloutStatus.DRAFT));
+      api.others['other'] = other();
+      bloc = ScheduledRolloutsBloc(
+        _ListClient(),
+        api: api,
+        features: _Features(),
+        groups: _Groups(const []),
+      );
+      edits.clear();
+      bloc.editing.listen(edits.add);
+      await tester.pump();
+      addTearDown(bloc.dispose);
+    }
+
+    for (final (what, open) in [
+      ('editing', (ScheduledRolloutsBloc b, ScheduledRollout r) => b.edit(r)),
+      ('copying', (b, r) => b.copy(r, 'Copy of Always Wonder')),
+      ('viewing', (b, r) => b.view(r)),
+    ]) {
+      testWidgets('$what one does not replace what was opened after it', (
+        tester,
+      ) async {
+        await start(tester);
+        final slow = api.slow['r'] = Completer();
+        final first = open(bloc, api.rollout);
+        await bloc.edit(other());
+        await tester.pump();
+        expect(edits.last!.draft.name, 'Keep Silent');
+
+        slow.complete();
+        await first;
+        await tester.pump();
+        expect(edits.last!.draft.name, 'Keep Silent');
+      });
+    }
+
+    testWidgets('one is not opened in an environment chosen since, or once '
+        'left', (tester) async {
+      await start(tester);
+      final slow = api.slow['r'] = Completer();
+      final first = bloc.edit(api.rollout);
+      bloc.selectEnvironment('uni');
+      final second = bloc.edit(api.rollout);
+      bloc.close();
+      slow.complete();
+      await Future.wait([first, second]);
+      await tester.pump();
+      expect(edits, everyElement(isNull));
+    });
+
+    testWidgets('a save leaves alone what was opened after it', (tester) async {
+      await start(tester);
+      final slow = api.slow['save'] = Completer();
+      await bloc.edit(api.rollout);
+      await tester.pump();
+      final saving = bloc.save(edits.last!.draft);
+      bloc.close();
+      await bloc.edit(other());
+      await tester.pump();
+      final lists = api.lists;
+
+      slow.complete();
+      await saving;
+      await tester.pump();
+      expect(edits.last?.draft.name, 'Keep Silent');
+      expect(api.lists, lists + 1, reason: 'the list has to have it');
+    });
+
+    testWidgets('sorting does not bring back another environment\'s', (
+      tester,
+    ) async {
+      await start(tester);
+      final shown = <int?>[];
+      bloc.rollouts.listen((r) => shown.add(r?.length), onError: (_) {});
+      await tester.pump();
+      expect(shown.last, 1);
+
+      final slow = api.slow['uni'] = Completer();
+      bloc.selectEnvironment('uni');
+      bloc.sortBy(RolloutOrder.name);
+      bloc.reverse();
+      await tester.pump();
+      expect(shown.last, isNull);
+
+      slow.complete();
+      await tester.pump();
+      expect(shown.last, 1);
+    });
+  });
+
+  group('an action', () {
+    Widget dialog(_Bloc bloc, DateTime Function() now) => _dialog(
+      RolloutActionDialog(
+        bloc: bloc,
+        rollout: _rollout(
+          ScheduledRolloutStatus.PAUSED,
+          positionAt: _at(0),
+          nextPointAt: _at(1),
+        ),
+        action: RolloutAction.resume,
+        now: now,
+      ),
+    );
+
+    testWidgets('that has come to mean catching up says so first', (
+      tester,
+    ) async {
+      final overlays = _Overlays();
+      final bloc = _Bloc(overlays);
+      var now = _at(0);
+      await tester.pumpWidget(dialog(bloc, () => now));
+      expect(find.textContaining('Points have passed'), findsNothing);
+
+      now = _at(1);
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+      expect(bloc.caughtUp, isEmpty);
+      expect(find.textContaining('Points have passed'), findsOneWidget);
+
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+      expect(bloc.caughtUp, [true]);
+      expect(overlays.removed, 1);
+    });
+
+    testWidgets('does not close a dialog opened after its own', (tester) async {
+      final overlays = _Overlays();
+      final slow = Completer<void>();
+      final bloc = _Bloc(overlays)..slow = slow;
+      await tester.pumpWidget(dialog(bloc, () => _at(0)));
+      await tester.tap(find.byType(FilledButton));
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox());
+
+      slow.complete();
+      await tester.pump();
+      expect(bloc.caughtUp, [false]);
+      expect(overlays.removed, 0);
+    });
+  });
+
+  testWidgets('a group without a strategy is still there to change', (
+    tester,
+  ) async {
+    final api = _Rollouts(_rollout(ScheduledRolloutStatus.DRAFT));
+    ScheduledRolloutTarget group(String id, String name) =>
+        ScheduledRolloutTarget(
+          id: 't-$id',
+          type: ScheduledRolloutTargetType.FG_VALUE,
+          strategyRef: id,
+          strategyName: name,
+          state: ScheduledRolloutTargetState.OK,
+          steps: [
+            ScheduledRolloutStep(
+              at: _at(0),
+              value: ScheduledRolloutValueChange(set_: 'juad'),
+            ),
+          ],
+        );
+    api.rollout.featureValues.single.targets = [
+      group('omu', 'omu&co'),
+      group('gone', 'chago'),
+    ];
+    final groups = _Groups([
+      for (var i = 0; i < 100; i++) _group('fwend-$i', 'char_siu'),
+      _group('omu', 'kwong_pastry'),
+    ]);
+    final bloc = ScheduledRolloutsBloc(
+      _ListClient(),
+      api: api,
+      features: _Features(),
+      groups: groups,
+    );
+    await tester.pump();
+    RolloutEdit? edit;
+    bloc.editing.listen((e) => edit = e);
+    await bloc.edit(api.rollout);
+    await tester.pump();
+    expect(groups.pages, [0, 1]);
+    Iterable<(String?, bool)> targets() => edit!
+        .draft
+        .featureValues
+        .single
+        .targets
+        .where((t) => t.type == ScheduledRolloutTargetType.FG_VALUE)
+        .map((t) => (t.name, t.missing));
+    expect(targets(), [('omu&co', false), ('chago', true)]);
+
+    await bloc.copy(api.rollout, 'Copy of Always Wonder');
+    await tester.pump();
+    expect(targets(), [('omu&co', false)]);
+    expect(edit!.leftOut!.map((l) => l.$2!.name), ['chago']);
+    bloc.dispose();
   });
 
   group('as time goes by', () {
@@ -831,6 +1142,7 @@ void main() {
         _ListClient(),
         api: api,
         features: _Features(),
+        groups: _Groups(const []),
         now: () => now,
       );
       Iterable<ScheduledRolloutStatus>? shown;

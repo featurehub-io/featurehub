@@ -83,12 +83,14 @@ class _RolloutViewerState extends State<RolloutViewer> {
 
   Future<void> _look() async {
     try {
-      final latest = await widget.bloc.latest(
-        _rollout.id,
-        version: _rollout.version,
-      );
+      final latest = await widget.bloc.latest(_rollout.id);
       if (!mounted) return;
-      if (latest != null) await _preview(latest);
+      // a value it covers can change without it changing
+      if (_previewError != null ||
+          latest.draft.existing!.version != _rollout.version ||
+          latest.environment != _edit.environment) {
+        await _preview(latest);
+      }
       if (mounted && _stale) setState(() => _stale = false);
     } catch (_) {
       if (mounted) setState(() => _stale = true);

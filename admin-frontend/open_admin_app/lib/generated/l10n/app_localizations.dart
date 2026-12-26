@@ -5604,7 +5604,7 @@ abstract class AppLocalizations {
   /// Sets a feature's value to null at a point. Not offered for a boolean
   ///
   /// In en, this message translates to:
-  /// **'Clear the value (null), so apps use the default in their code'**
+  /// **'Clear the value (set it to null)'**
   String get rolloutClearValue;
 
   /// A problem with a scheduled rollout

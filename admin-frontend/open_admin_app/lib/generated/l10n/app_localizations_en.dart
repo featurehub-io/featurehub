@@ -3208,8 +3208,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get rolloutSetChange => 'Set a change';
 
   @override
-  String get rolloutClearValue =>
-      'Clear the value (null), so apps use the default in their code';
+  String get rolloutClearValue => 'Clear the value (set it to null)';
 
   @override
   String rolloutProblemLocked(String feature) {

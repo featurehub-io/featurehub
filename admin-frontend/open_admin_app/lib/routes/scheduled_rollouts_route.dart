@@ -364,12 +364,14 @@ class RolloutActionDialog extends StatefulWidget {
   final ScheduledRolloutsBloc bloc;
   final ScheduledRollout rollout;
   final RolloutAction action;
+  final DateTime Function() now;
 
   const RolloutActionDialog({
     super.key,
     required this.bloc,
     required this.rollout,
     required this.action,
+    this.now = DateTime.now,
   });
 
   @override
@@ -380,9 +382,12 @@ class _RolloutActionDialogState extends State<RolloutActionDialog> {
   bool _running = false;
   List<String> _errors = const [];
 
+  /// whether what is on screen says that it will catch up
+  bool _saysOverdue = false;
+
   bool get _overdue =>
       widget.action == RolloutAction.resume &&
-      isOverdue(widget.rollout, DateTime.now());
+      isOverdue(widget.rollout, widget.now());
 
   /// its past points have been undone, so catching up would only do them all again
   bool get _steppedBack =>
@@ -390,10 +395,14 @@ class _RolloutActionDialogState extends State<RolloutActionDialog> {
 
   Future<void> _run() async {
     if (_running) return;
+    final catchUp = _overdue;
+    // a point has passed since they read what this does: it now does something else, so they have to be told first
+    if (catchUp != _saysOverdue) return setState(() {});
     setState(() => _running = true);
     try {
-      await widget.bloc.run(widget.action, widget.rollout, catchUp: _overdue);
-      widget.bloc.mrClient.removeOverlay();
+      await widget.bloc.run(widget.action, widget.rollout, catchUp: catchUp);
+      // closed meanwhile, it isn't the one that is showing
+      if (mounted) widget.bloc.mrClient.removeOverlay();
     } catch (e) {
       if (!mounted) return;
       final reasons = refusalReasons(e);
@@ -410,7 +419,8 @@ class _RolloutActionDialogState extends State<RolloutActionDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final (title, help) = _words(l10n, widget.action);
-    final blocked = _overdue && _steppedBack;
+    final overdue = _saysOverdue = _overdue;
+    final blocked = overdue && _steppedBack;
     return FHAlertDialog(
       title: Text('$title: ${widget.rollout.name}'),
       content: SizedBox(
@@ -422,7 +432,7 @@ class _RolloutActionDialogState extends State<RolloutActionDialog> {
             Text(
               blocked
                   ? l10n.rolloutResumeSteppedBack
-                  : _overdue
+                  : overdue
                   ? l10n.rolloutResumeOverdue
                   : help,
             ),

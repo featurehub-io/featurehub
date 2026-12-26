@@ -3061,7 +3061,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get rolloutSetChange => '设置更改';
 
   @override
-  String get rolloutClearValue => '清除该值 (null)，应用将使用其代码中的默认值';
+  String get rolloutClearValue => '清除该值（设为 null）';
 
   @override
   String rolloutProblemLocked(String feature) {

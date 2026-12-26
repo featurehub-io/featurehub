@@ -995,7 +995,7 @@
   "rolloutProgressHelp": "应用下一个时间点后会自动前进。按播放键或拖动滑块可查看其他时间点。",
   "rolloutRefreshFailed": "无法刷新，内容可能已过时。正在重试。",
   "rolloutSetChange": "设置更改",
-  "rolloutClearValue": "清除该值 (null)，应用将使用其代码中的默认值",
+  "rolloutClearValue": "清除该值（设为 null）",
   "rolloutProblemLocked": "{feature} 已锁定，因此跳过了更改。请先解锁，然后选择“立即重试”。",
   "rolloutProblemTargetGone": "{feature} 上已不存在 {name}，因此不会对其进行更改。",
   "rolloutProblemFeatureArchived": "{feature} 已归档，因此无法更改。",
