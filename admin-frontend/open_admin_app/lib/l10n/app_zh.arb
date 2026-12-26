@@ -643,6 +643,7 @@
   "strategyAttrConditionalNeverMatches": "此条件永远不会匹配这种类型的值，因此该规则不会生效。请选择其他条件。",
   "strategyAttrValUnsafeRegex": "FeatureHub 按 JavaScript 语法读取正则表达式，而此表达式在该语法中无效（例如不支持 (?i) 或 a++），或可能需要很长时间才能完成检查，这会拖慢所有使用该功能的应用（例如 (a+)+ 这样的重复分组，或 (a|aa)+ 这样的选择分支）。请简化它，并保持在 1000 个字符以内。",
   "strategySavedInvalid": "此策略保存时包含的规则已不再有效（见下文）。在修复这些规则之前，无法更新此策略。",
+  "strategyTurnedOff": "此策略已关闭，因此不会生效。只有在修改了检查过慢的正则表达式之后，才能通过管理 API 重新开启。",
   "strategyInvalidCantUpdate": "此策略包含一条永远无法匹配的规则（条件永远无法匹配其值类型，或使用了 IPv6 地址）。在修复该规则之前，无法更新此策略。",
   "strategyAttrMissingConditional": "请为此规则选择匹配条件",
   "strategyAttrMissingFieldName": "请输入规则名称",
@@ -957,5 +958,9 @@
   "notificationTokenExpiring": "您的访问令牌“{name}”（{hint}）将于 {date} 过期。请在此之前创建新令牌并替换它。",
   "notificationTokenExpired": "您的访问令牌“{name}”（{hint}）已于 {date} 过期。仍在使用它的请求将被拒绝。",
   "notificationServiceAccountTokenExpiring": "管理服务账号 {owner} 的令牌“{name}”（{hint}）将于 {date} 过期。请在此之前创建新令牌，将所有使用旧令牌的地方切换到新令牌，然后撤销旧令牌。",
-  "notificationServiceAccountTokenExpired": "管理服务账号 {owner} 的令牌“{name}”（{hint}）已于 {date} 过期。请创建新令牌，将所有使用旧令牌的地方切换到新令牌，然后撤销旧令牌。"
+  "notificationServiceAccountTokenExpired": "管理服务账号 {owner} 的令牌“{name}”（{hint}）已于 {date} 过期。请创建新令牌，将所有使用旧令牌的地方切换到新令牌，然后撤销旧令牌。",
+  "notificationStrategyDisabledFeatureValue": "在 FeatureHub 升级时，{application} / {environment} 中功能 {feature} 的策略“{strategy}”已被关闭：其针对 {attribute} 的规则使用的正则表达式 {pattern} 可能需要过长时间才能检查完。请修改该表达式，然后重新开启该策略。",
+  "notificationStrategyDisabledApplication": "在 FeatureHub 升级时，{application} 中的应用程序策略“{strategy}”已被关闭：其针对 {attribute} 的规则使用的正则表达式 {pattern} 可能需要过长时间才能检查完。请修改该表达式，然后重新开启该策略。",
+  "notificationStrategyDisabledPortfolio": "在 FeatureHub 升级时，{portfolio} 中的项目组合策略“{strategy}”已被关闭：其针对 {attribute} 的规则使用的正则表达式 {pattern} 可能需要过长时间才能检查完。请修改该表达式，然后重新开启该策略。",
+  "notificationStrategyDisabledFeatureGroup": "在 FeatureHub 升级时，{application} / {environment} 中功能标志组 {group} 的策略“{strategy}”已被关闭：其针对 {attribute} 的规则使用的正则表达式 {pattern} 可能需要过长时间才能检查完。请修改该表达式，然后重新开启该策略。"
 }

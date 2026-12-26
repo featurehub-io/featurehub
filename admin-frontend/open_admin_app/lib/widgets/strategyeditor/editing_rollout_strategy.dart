@@ -115,9 +115,13 @@ class EditingRolloutStrategy {
 
   bool saved;
 
+  /* kept as it was saved: the editor can't change it, but saving must not turn a disabled strategy back on */
+  bool disabled;
+
   EditingRolloutStrategy(
       {required this.id,
       required this.saved,
+      this.disabled = false,
       this.percentage,
       this.percentageAttributes,
       required this.attributes,
@@ -142,6 +146,7 @@ class EditingRolloutStrategy {
     return EditingRolloutStrategy(
         id: rs.id!,
         saved: true,
+        disabled: rs.disabled,
         percentage: rs.percentage,
         percentageAttributes: rs.percentageAttributes,
         name: rs.name,
@@ -160,6 +165,7 @@ class EditingRolloutStrategy {
         id: id,
         name: name!,
         value: value,
+        disabled: disabled,
         percentage: percentage,
         percentageAttributes: percentageAttributes,
         attributes:
@@ -176,6 +182,7 @@ class EditingRolloutStrategy {
     return EditingRolloutStrategy(
         id: id ?? this.id,
         saved: saved,
+        disabled: disabled,
         attributes:
             (attributes ?? this.attributes).map((e) => e.copy()).toList(),
         percentage: percentage ?? this.percentage,
@@ -203,6 +210,7 @@ class EditingRolloutStrategy {
     return EditingRolloutStrategy(
         id: rs.id!,
         saved: true,
+        disabled: rs.disabled,
         percentage: rs.percentage,
         percentageAttributes: rs.percentageAttributes,
         name: rs.name,
@@ -216,6 +224,7 @@ class EditingRolloutStrategy {
     return GroupRolloutStrategy(
         name: name!,
         id: id,
+        disabled: disabled,
         percentage: percentage,
         percentageAttributes: percentageAttributes,
         attributes:

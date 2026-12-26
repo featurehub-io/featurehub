@@ -31,7 +31,8 @@ class CacheSourceFeatureGroupSqlApi : CacheSourceFeatureGroupApi {
       .findList().forEach { fg ->
         fg.strategies?.let {
           val validStrategies = it.filter { s -> s.id != null }
-          if (validStrategies.isNotEmpty()) {
+          // a group applies its first strategy, and none at all while that one is disabled
+          if (validStrategies.isNotEmpty() && validStrategies.first().disabled != true) {
             val strat = validStrategies.first()
 
             fg.features.forEach { feat ->
@@ -84,11 +85,12 @@ class CacheSourceFeatureGroupSqlApi : CacheSourceFeatureGroupApi {
       )
       .orderBy().group.order.asc()
       .findList().forEach { fgFeature ->
-        fgFeature.group.strategies?.let { strat ->
-          if (strat.isNotEmpty()) {
+        // as in what is published: a group applies its first strategy, and none at all while that one is disabled
+        fgFeature.group.strategies?.firstOrNull { it.id != null }?.let { strat ->
+          if (strat.disabled != true) {
             collected.add(
               CacheSourceCollectedStrategy(
-                strat[0].name,
+                strat.name,
                 fgFeature.group.environment.id,
                 fgFeature.key.feature,
                 FeatureGroupHelper.cast(fgFeature.value, fgFeature.feature.valueType),

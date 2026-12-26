@@ -108,14 +108,14 @@ class PortfolioStrategiesSpec extends Base3Spec {
   }
 
   @Unroll
-  def "a portfolio strategy with an unsafe regular expression is refused, unless it was saved earlier"() {
+  def "a portfolio strategy with an unsafe regular expression is refused, unless it was saved earlier and is disabled"() {
     when: "it is created with one"
       portfolioRolloutStrategySqlApi.createStrategy(portfolio.id,
         new CreatePortfolioRolloutStrategy().name(ranName()).attributes([rule(['^(orm|ormkorn)+$'])]), superPerson.id.id, Opts.empty())
     then:
       def e = thrown(RolloutStrategyValidator.UnsafeRegexException)
       e.attributeIds.size() == 1 // the rule's id, which saving gives it
-    when: "one was saved before the check"
+    when: "one was saved before the check, and disabled for it at upgrade"
       def strategy = createStrategy()
       saveAttributesDirectly(strategy.id, [rule(['^(orm|ormkorn)+$'])])
     and: "it is updated with the same pattern"
@@ -292,6 +292,9 @@ class PortfolioStrategiesSpec extends Base3Spec {
   private static void saveAttributesDirectly(UUID id, List<RolloutStrategyAttribute> attributes) {
     def saved = new QDbPortfolioRolloutStrategy().id.eq(id).findOne()
     saved.strategy.attributes = attributes
+    // as the upgrade leaves a strategy with an unsafe pattern
+    saved.strategy.disabled = true
+    saved.markAsDirty()
     saved.save()
   }
 }

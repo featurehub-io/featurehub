@@ -115,6 +115,17 @@ class _StrategyEditingWidgetState extends State<StrategyEditingWidget> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
+                if (widget.bloc.rolloutStrategy.disabled)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12.0),
+                      child: Row(children: [
+                        const Icon(Icons.pause_circle_outline),
+                        const SizedBox(width: 8.0),
+                        Expanded(child: Text(l10n.strategyTurnedOff)),
+                      ]),
+                    ),
+                  ),
                 if (savedStrategyInvalid)
                   Card(
                     color: Theme.of(context).colorScheme.errorContainer,

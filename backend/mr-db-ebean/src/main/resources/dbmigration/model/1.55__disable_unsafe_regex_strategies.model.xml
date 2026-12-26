@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<migration xmlns="http://ebean-orm.github.io/xml/ns/dbmigration">
+    <!-- no change to the model: 1.55__disable_unsafe_regex_strategies.sql only queues the after-migration job that disables strategies with a regular expression too slow to check -->
+    <changeSet type="apply"/>
+</migration>

@@ -165,8 +165,10 @@ class RolloutStrategyValidationUtils : RolloutStrategyValidator {
           }
 
           // every SDK runs a regular expression against each user's attributes, so one that can take exponential
-          // time is refused. A rule saved before this check, with the same values, is left alone, as above.
-          if (unsafeRegex(attr, if (saved?.conditional == attr.conditional) values(saved) else setOf())) {
+          // time is refused. A rule saved before this check, with the same values, is left alone, as above, but a
+          // slow pattern only in a strategy that stays disabled (see keptPatterns)
+          if (unsafeRegex(attr,
+              if (saved?.conditional == attr.conditional) keptPatterns(values(saved), rs.disabled) else setOf())) {
             failures.add(
               RolloutStrategyViolation().violation(RolloutStrategyViolationType.ATTR_VAL_UNSAFE_REGEX).id(attr.id), rs
             )
@@ -281,17 +283,40 @@ class RolloutStrategyValidationUtils : RolloutStrategyValidator {
         attr.values?.any { v -> v != null && v.toString() !in saved && RegexSafety.check(v.toString()) != null } == true
 
     /**
-     * The ids of an application or portfolio strategy's rules that have a pattern [RegexSafety] refuses. A rule keeps
-     * the patterns it was saved with ([saved], found by the rule's id, with the same type and conditional), so a
-     * strategy saved before the check can still be updated; a pattern copied into another rule is checked.
+     * Whether [attr] is a regular expression rule with a pattern that could be slow to run ([RegexSafety.costly]): the
+     * rules an upgrade disables. One that is only not JavaScript is left alone, as it never matches.
      */
     @JvmStatic
-    fun unsafeRegexRules(attributes: List<RolloutStrategyAttribute>?, saved: List<RolloutStrategyAttribute>?): List<String> {
+    fun slowRegex(attr: RolloutStrategyAttribute): Boolean =
+      attr.conditional == RolloutStrategyAttributeConditional.REGEX &&
+        !conditionalNeverMatches(attr.type, attr.conditional) &&
+        attr.values?.any { v -> v != null && RegexSafety.costly(RegexSafety.check(v.toString())) } == true
+
+    /**
+     * Which of the patterns a rule was saved with ([saved]) it may keep although the check refuses them: all of them while
+     * its strategy is [disabled], and otherwise only those that aren't JavaScript, which never match. A slow one is run
+     * by every SDK, so it is kept only while the strategy is off.
+     */
+    @JvmStatic
+    fun keptPatterns(saved: Set<String>, disabled: Boolean?): Set<String> =
+      if (disabled == true) saved else saved.filterTo(mutableSetOf()) { !RegexSafety.costly(RegexSafety.check(it)) }
+
+
+    /**
+     * The ids of an application or portfolio strategy's rules that have a pattern [RegexSafety] refuses. A rule keeps
+     * the patterns it was saved with ([saved], found by the rule's id, with the same type and conditional), as
+     * [keptPatterns] says for a strategy that is [disabled] or not, so a strategy saved before the check can still be
+     * updated; a pattern copied into another rule is checked.
+     */
+    @JvmStatic
+    fun unsafeRegexRules(
+      attributes: List<RolloutStrategyAttribute>?, saved: List<RolloutStrategyAttribute>?, disabled: Boolean?
+    ): List<String> {
       val savedById = (saved ?: listOf()).filter { it.id != null }.associateBy { it.id }
       return (attributes ?: listOf()).filter { attr ->
         val before = attr.id?.let { savedById[it] }
           ?.takeIf { it.type == attr.type && it.conditional == attr.conditional }
-        unsafeRegex(attr, if (before != null) values(before) else setOf())
+        unsafeRegex(attr, if (before != null) keptPatterns(values(before), disabled) else setOf())
       }.map { it.id ?: it.fieldName ?: "" }
     }
 

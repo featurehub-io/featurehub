@@ -1,6 +1,7 @@
 package io.featurehub.db.api
 
 import io.featurehub.mr.model.Notification
+import io.featurehub.mr.model.NotificationSeverity
 import java.time.Instant
 import java.util.*
 
@@ -46,4 +47,16 @@ interface NotificationApi {
 
   /** Ends this holder's lease on a job now, so another server needn't wait for it to run out. Another's is left alone. */
   fun releaseLease(jobName: String, holder: String, now: Instant)
+
+  /**
+   * Writes a notice about [subjectId], in the caller's transaction, to the person [personId] (left out when null,
+   * archived, a service account or in none of the portfolio's groups), to the admins of the portfolio [portfolioId] and to the superadmins of the
+   * organisation [organizationId]. A recipient already sent the notice with this [keyPrefix] isn't sent it again.
+   *
+   * @return how many notices were written
+   */
+  fun notifyPersonAndAdmins(
+    organizationId: UUID, portfolioId: UUID, personId: UUID?, code: String, severity: NotificationSeverity,
+    subjectType: String, subjectId: UUID, keyPrefix: String, params: Map<String, String>
+  ): Int
 }

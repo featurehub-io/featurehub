@@ -13,6 +13,7 @@ import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_delete_thing.dart';
 import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
 import 'package:open_admin_app/widgets/portfolio_strategies/portfolio_strategy_bloc.dart';
+import 'package:open_admin_app/widgets/strategyeditor/strategy_disabled_icon.dart';
 import 'package:open_admin_app/widgets/strategyeditor/strategy_never_matches_icon.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
@@ -212,6 +213,7 @@ class PortfolioStrategyDataTableSource
         cells: [
           DataCell(Row(children: [
             Flexible(child: Text(strategy.strategy.name)),
+            StrategyDisabledIcon(disabled: strategy.strategy.disabled),
             StrategyNeverMatchesIcon(attributes: strategy.strategy.attributes),
           ])),
           DataCell(Text(

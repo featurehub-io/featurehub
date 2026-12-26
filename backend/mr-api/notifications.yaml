@@ -120,8 +120,9 @@ components:
           format: uuid
         code:
           type: string
-          description: "What happened, such as token.expiring or token.expired. The admin app turns it, with params,
-            into a message in the reader's language."
+          description: "What happened, such as token.expiring, token.expired or strategy.unsafe-regex-disabled (an
+            upgrade turned off a strategy whose rule has a regular expression too slow to check). The admin app turns
+            it, with params, into a message in the reader's language."
         severity:
           $ref: "#/components/schemas/NotificationSeverity"
         audience:
@@ -133,17 +134,23 @@ components:
           description: "The portfolio, when the audience is PORTFOLIO_ADMIN"
         subjectType:
           type: string
-          description: "What the notification is about, such as PAT"
+          description: "What the notification is about, such as PAT or STRATEGY"
         subjectId:
           type: string
           format: uuid
+          description: "The id of what it is about. For a STRATEGY: the feature value, application strategy, portfolio
+            strategy or feature group the strategy is in, as the kind param says."
         params:
           type: object
           description: "The values the message needs. For a token: tokenName, tokenHint, expiresAt, ownerId, ownerName
             and ownerType (PERSON or SERVICEACCOUNT). A token.expiring notification also has thresholdDays, how many days
             before the token expires it was due (30 or 7). A SUPERADMIN or PORTFOLIO_ADMIN notification about an admin
             service account's token also has accountPortfolioId, the portfolio the account is in, when all of its groups
-            are in that one portfolio. Values are always strings."
+            are in that one portfolio. For a strategy: kind (FEATURE_VALUE, APPLICATION_STRATEGY, PORTFOLIO_STRATEGY or
+            FEATURE_GROUP), portfolioId, portfolioName, strategyId, strategyName, pattern (the regular expression, cut
+            to 200 characters), attribute (the field its rule is on) and, but for a portfolio strategy, applicationId and
+            applicationName; for a feature value or feature group also environmentId and environmentName, a feature
+            value's featureId and featureKey, and a feature group's groupName. Values are always strings."
           additionalProperties:
             type: string
         whenCreated:

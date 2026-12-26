@@ -1988,6 +1988,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get strategySavedInvalid => '此策略保存时包含的规则已不再有效（见下文）。在修复这些规则之前，无法更新此策略。';
 
   @override
+  String get strategyTurnedOff =>
+      '此策略已关闭，因此不会生效。只有在修改了检查过慢的正则表达式之后，才能通过管理 API 重新开启。';
+
+  @override
   String get strategyInvalidCantUpdate =>
       '此策略包含一条永远无法匹配的规则（条件永远无法匹配其值类型，或使用了 IPv6 地址）。在修复该规则之前，无法更新此策略。';
 
@@ -2935,5 +2939,49 @@ class AppLocalizationsZh extends AppLocalizations {
     String date,
   ) {
     return '管理服务账号 $owner 的令牌“$name”（$hint）已于 $date 过期。请创建新令牌，将所有使用旧令牌的地方切换到新令牌，然后撤销旧令牌。';
+  }
+
+  @override
+  String notificationStrategyDisabledFeatureValue(
+    String strategy,
+    String feature,
+    String application,
+    String environment,
+    String attribute,
+    String pattern,
+  ) {
+    return '在 FeatureHub 升级时，$application / $environment 中功能 $feature 的策略“$strategy”已被关闭：其针对 $attribute 的规则使用的正则表达式 $pattern 可能需要过长时间才能检查完。请修改该表达式，然后重新开启该策略。';
+  }
+
+  @override
+  String notificationStrategyDisabledApplication(
+    String strategy,
+    String application,
+    String attribute,
+    String pattern,
+  ) {
+    return '在 FeatureHub 升级时，$application 中的应用程序策略“$strategy”已被关闭：其针对 $attribute 的规则使用的正则表达式 $pattern 可能需要过长时间才能检查完。请修改该表达式，然后重新开启该策略。';
+  }
+
+  @override
+  String notificationStrategyDisabledPortfolio(
+    String strategy,
+    String portfolio,
+    String attribute,
+    String pattern,
+  ) {
+    return '在 FeatureHub 升级时，$portfolio 中的项目组合策略“$strategy”已被关闭：其针对 $attribute 的规则使用的正则表达式 $pattern 可能需要过长时间才能检查完。请修改该表达式，然后重新开启该策略。';
+  }
+
+  @override
+  String notificationStrategyDisabledFeatureGroup(
+    String strategy,
+    String group,
+    String application,
+    String environment,
+    String attribute,
+    String pattern,
+  ) {
+    return '在 FeatureHub 升级时，$application / $environment 中功能标志组 $group 的策略“$strategy”已被关闭：其针对 $attribute 的规则使用的正则表达式 $pattern 可能需要过长时间才能检查完。请修改该表达式，然后重新开启该策略。';
   }
 }

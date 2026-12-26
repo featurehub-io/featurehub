@@ -4,7 +4,7 @@ import 'package:rxdart/rxdart.dart';
 
 /// Raised when a page loaded before an upgrade must not be used after it. See
 /// docs/machine-usage/admin-ui-reload.md, and AdminUiLevelFilter on the server.
-const adminUiLevel = 1;
+const adminUiLevel = 2;
 
 enum AdminUiReload {
   /// this page works with the server

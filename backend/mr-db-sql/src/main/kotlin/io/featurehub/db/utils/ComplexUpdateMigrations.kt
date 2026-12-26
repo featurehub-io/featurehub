@@ -10,6 +10,7 @@ import io.featurehub.db.model.query.QDbAfterMigrationJob
 import io.featurehub.db.services.EnvironmentLabelBackfill
 import io.featurehub.db.services.FeatureValueBackfill
 import io.featurehub.db.services.InternalServiceAccountApi
+import io.featurehub.db.services.UnsafeRegexStrategies
 import org.glassfish.hk2.api.ServiceLocator
 import org.glassfish.jersey.server.spi.Container
 import org.glassfish.jersey.server.spi.ContainerLifecycleListener
@@ -51,6 +52,9 @@ class ComplexUpdateMigrations : ContainerLifecycleListener {
 
     // likewise an environment marked production that the job couldn't label, or that an older server marked
     runOnEveryStart(db, "environment-production-labels", justRun) { environmentLabelBackfill(injector).backfill(false) }
+
+    // and a strategy the job couldn't disable, or that an older server turned on again
+    runOnEveryStart(db, "disable-unsafe-regex-strategies", justRun) { unsafeRegexStrategies(injector).disableAll() }
   }
 
   // made here unless a server binds its own (one that records each value's organisation, say)
@@ -60,6 +64,10 @@ class ComplexUpdateMigrations : ContainerLifecycleListener {
   private fun environmentLabelBackfill(injector: ServiceLocator): EnvironmentLabelBackfill =
     injector.getService(EnvironmentLabelBackfill::class.java)
       ?: injector.createAndInitialize(EnvironmentLabelBackfill::class.java)
+
+  // made here unless a server binds its own (one that sets each organisation for what it reads and saves, say)
+  private fun unsafeRegexStrategies(injector: ServiceLocator): UnsafeRegexStrategies =
+    injector.getService(UnsafeRegexStrategies::class.java) ?: injector.createAndInitialize(UnsafeRegexStrategies::class.java)
 
   /**
    * Runs [task] in a transaction of its own, if the job named [afterJob] is done: work that job does the first time,
@@ -148,6 +156,7 @@ class ComplexUpdateMigrations : ContainerLifecycleListener {
       }
       "backfill-feature-values" -> Runnable { featureValueBackfill(injector).backfill() }
       "environment-production-labels" -> Runnable { environmentLabelBackfill(injector).backfill() }
+      "disable-unsafe-regex-strategies" -> Runnable { unsafeRegexStrategies(injector).disableAll() }
       else -> null
     }
   }

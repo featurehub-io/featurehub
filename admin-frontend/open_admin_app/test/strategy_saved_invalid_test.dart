@@ -5,9 +5,12 @@ import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations_en.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
+import 'package:open_admin_app/widgets/features/edit-feature-value/strategies/strategy_card_widget.dart';
+import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart';
 import 'package:open_admin_app/widgets/strategyeditor/editing_rollout_strategy.dart';
 import 'package:open_admin_app/widgets/strategyeditor/individual_strategy_bloc.dart';
 import 'package:open_admin_app/widgets/strategyeditor/matchers.dart';
+import 'package:open_admin_app/widgets/strategyeditor/strategy_disabled_icon.dart';
 import 'package:open_admin_app/widgets/strategyeditor/strategy_editing_widget.dart';
 import 'package:open_admin_app/widgets/strategyeditor/strategy_editor_provider.dart';
 import 'package:open_admin_app/widgets/strategyeditor/strategy_never_matches_icon.dart';
@@ -16,6 +19,11 @@ typedef C = RolloutStrategyAttributeConditional;
 typedef T = RolloutStrategyFieldType;
 
 final l10n = AppLocalizationsEn();
+
+class _FakeFeatureValueBloc implements EditingFeatureValueBloc {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
 
 class _FakeProvider extends StrategyEditorProvider {
   final RolloutStrategyValidationResponse? response;
@@ -218,6 +226,24 @@ void main() {
       expect(find.text(l10n.strategySavedInvalid), findsNothing);
     });
 
+    testEditor('one that is turned off says so, and one that is on does not',
+        (tester) async {
+      final rule = _rule(T.NUMBER, C.GREATER, [5]);
+      await _show(
+          tester,
+          RolloutStrategy(
+              id: 'orm',
+              name: 'kwong pastry',
+              disabled: true,
+              attributes: [rule]).toEditing(),
+          _FakeProvider(_response()));
+      expect(find.text(l10n.strategyTurnedOff), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await _show(tester, _saved(rule), _FakeProvider(_response()));
+      expect(find.text(l10n.strategyTurnedOff), findsNothing);
+    });
+
     testEditor('a new strategy is not checked until it is saved',
         (tester) async {
       final provider = _FakeProvider(_response());
@@ -303,6 +329,32 @@ void main() {
       ])));
 
       expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+    });
+
+    testWidgets('mark a strategy that is turned off, and only that one',
+        (tester) async {
+      await tester
+          .pumpWidget(wrap(const StrategyDisabledIcon(disabled: true)));
+      expect(find.byTooltip(l10n.strategyTurnedOff), findsOneWidget);
+
+      for (final on in [false, null]) {
+        await tester.pumpWidget(wrap(StrategyDisabledIcon(disabled: on)));
+        expect(find.byTooltip(l10n.strategyTurnedOff), findsNothing);
+      }
+    });
+
+    testWidgets('a feature value\'s own strategy that is turned off is marked',
+        (tester) async {
+      await tester.pumpWidget(wrap(Builder(
+          builder: (context) => RolloutStrategyCardWidget(
+                editable: false,
+                strBloc: _FakeFeatureValueBloc(),
+                strategy: RolloutStrategy(
+                    id: 'orm', name: 'kwong pastry', disabled: true),
+                editableHolderWidget: const SizedBox(),
+              ))));
+
+      expect(find.byTooltip(l10n.strategyTurnedOff), findsOneWidget);
     });
 
     testWidgets('show nothing for a valid strategy', (tester) async {

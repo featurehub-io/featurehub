@@ -392,6 +392,9 @@ portfolio strategy, if:
 - it repeats a group whose alternatives can start with the same character, such as `(a|aa)+`, `(a|[ab])+` or
   `(.|x)*`. Only the first character is compared, so `(GET|POST)+` is refused too, although it is quick to check:
   write it as `(?:GET|POST)(?:,(?:GET|POST))*` or similar, with something between the repetitions;
+- it repeats a back reference that can match nothing: one to a group that is optional, in another alternative, or
+  not closed yet, as in `(a)?\1{2}` or `(?:(a)|b)\1{2}`. A back reference to a group that has always matched something
+  by then is fine, as in `^(ab)\1{2}$`;
 - it takes too long to check a few test strings made from its own characters.
 
 These checks are a safeguard, not a guarantee: they refuse the forms known to be slow, but a slow pattern can still
@@ -400,13 +403,8 @@ get past them, so keep patterns simple.
 Most patterns are unaffected: `^[a-z0-9.]+@example\.com$`, `(red|green|blue)` and `^(abc)+$` are all fine. A
 repeated group is fine when something that must be there separates the repetitions, and what is repeated inside it
 can't match that: `^\w+(\.\w+)*@example\.com$` and `^[a-z]+(-[a-z]+)*$` are accepted, because `\w` and `[a-z]` can't
-match the `.` or `-` that starts each repetition. If a pattern is refused,
-rewrite it so each part of the text can only be matched one way, for example `a+` instead of `(a+)+`. A rule saved
-before this check keeps working, and its feature can still be updated, until the pattern is changed.
-
-Where Edge evaluates features for a client (server-evaluated API keys), it runs these expressions itself, so a slow
-pattern saved before this check can slow Edge down too. Edge gives up on a match that takes too many steps, and the
-rule then doesn't match. Change any such pattern.
+match the `.` or `-` that starts each repetition. If a pattern is refused, rewrite it so each
+part of the text can only be matched one way, for example `a+` instead of `(a+)+`.
 
 Some patterns can be saved but don't mean what they would in other regular expression dialects, in the SDKs and in
 Edge alike. Avoid:
@@ -421,6 +419,33 @@ There is no way to ignore case: `(?i)` is refused when saved, so list both cases
 A few patterns can still give a different result with a server evaluated API key, where Edge runs them: Edge counts an
 emoji as one character, so `^.$` matches one, and Edge gives up on a match that takes too many steps, which then
 doesn't match.
+
+==== Strategies saved before this check
+
+When FeatureHub is upgraded to a version with this check, it turns off (disables) every strategy with a rule whose
+pattern it would now refuse as too slow: a feature value's own strategies, feature group strategies, and application
+and portfolio strategies. A pattern refused only because it isn't a JavaScript regular expression is left as it is: it
+never matches, so the strategy stays on, and it can still be updated until that pattern is changed. So is one refused
+for another reason that isn't slow: a look-behind only JavaScript can run, or a back reference to a group that isn't there. A
+disabled strategy is no longer sent to the SDKs or used by Edge, so the feature is served as if the strategy weren't
+there, and the feature's webhooks are told it changed. Each one disabled, except a feature group's second or
+later strategy (which was never served, as a group only uses its first), is shown in the notifications (the bell in the
+Admin UI) of:
+
+- the person who last changed it (for a feature value's strategy, whoever last updated the value; for an application
+  or portfolio strategy, whoever last changed it), if they are still in one of its portfolio's groups. A feature group doesn't record who made it, so nobody is named for
+  one;
+- the admins of its portfolio;
+- the superusers.
+
+FeatureHub looks for these strategies again each time it starts, so one it couldn't turn off, or that a server still
+running the older version turned on again during a rolling upgrade, is turned off then.
+
+The notice names the strategy, where it is, and the pattern that was too slow. To use the strategy again, change
+the pattern so it passes the check, then turn the strategy back on by saving it with `disabled` set to `false`
+through the Management API (the Admin UI marks a strategy that is turned off, but has no switch for this yet). While it stays disabled, its feature, feature
+group or shared strategy can still be updated with the slow pattern left as it is, but a disabled strategy can't be
+turned on again until its pattern is changed.
 
 == Percentage split rule
 

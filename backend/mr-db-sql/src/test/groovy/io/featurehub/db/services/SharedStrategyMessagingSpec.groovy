@@ -6,6 +6,10 @@ import io.featurehub.mr.model.RolloutStrategyFieldType
 import io.featurehub.mr.model.RolloutStrategyAttributeConditional
 import io.featurehub.mr.model.RolloutStrategyAttribute
 import io.featurehub.db.api.Opts
+import io.featurehub.db.api.TrackingEventApi
+import io.featurehub.messaging.model.StrategyUpdateType
+import io.featurehub.messaging.service.FeatureMessagingCloudEventPublisherImpl
+import io.featurehub.utils.ExecutorSupplier
 import io.featurehub.db.api.PersonFeaturePermission
 import io.featurehub.db.api.FeatureMessagingOperation
 import io.featurehub.db.messaging.FeatureMessagingParameter
@@ -291,9 +295,28 @@ class SharedStrategyMessagingSpec extends Base3Spec {
       changeRules(kind, strategyId)
     then: "the percentage didn't change for either, so neither message says it did"
       def byFeature = strategyUpdatesByFeature(kind)
-      byFeature[ling].type == 'updated'
+      byFeature[ling].type == 'changed'
       [byFeature[ling].old.percentage, byFeature[ling].new.percentage] == [40, 40]
       [byFeature[orm].old.percentage, byFeature[orm].new.percentage] == [20, 20]
+    where:
+      kind << ['application', 'portfolio']
+  }
+
+  def "a change to a #kind strategy, and its removal, can be sent to the integrations"() {
+    given: "what turns a change into the message an integration is sent"
+      def publisher = new FeatureMessagingCloudEventPublisherImpl(Mock(ExecutorSupplier), Mock(TrackingEventApi))
+      def key = createFeature()
+      def strategyId = createStrategy(kind, 20)
+      featureSqlApi.updateFeatureValueForEnvironment(envId, key, withStrategy(firstSave(key), kind, strategyId), all())
+      messages.clear()
+    when:
+      changeRules(kind, strategyId)
+      archive(kind, strategyId)
+      def sent = messages.collect { publisher.toFeatureMessagingUpdate(it) }
+        .collectMany { kind == 'application' ? it.applicationStrategiesUpdated : it.portfolioStrategiesUpdated }
+    then:
+      sent*.updateType == [StrategyUpdateType.CHANGED, StrategyUpdateType.DELETED]
+      sent[0].newStrategy.attributes[0].values == ['isaan']
     where:
       kind << ['application', 'portfolio']
   }

@@ -73,8 +73,10 @@ class PortfolioRolloutStrategySqlApi @Inject constructor(
   }
 
   /** every SDK runs a strategy's regular expressions, so one that could take exponential time is refused */
-  private fun refuseUnsafeRegex(attributes: List<RolloutStrategyAttribute>?, saved: List<RolloutStrategyAttribute>?) {
-    val unsafe = RolloutStrategyValidationUtils.unsafeRegexRules(attributes, saved)
+  private fun refuseUnsafeRegex(
+    attributes: List<RolloutStrategyAttribute>?, saved: List<RolloutStrategyAttribute>?, disabled: Boolean? = true
+  ) {
+    val unsafe = RolloutStrategyValidationUtils.unsafeRegexRules(attributes, saved, disabled)
     if (unsafe.isNotEmpty()) throw RolloutStrategyValidator.UnsafeRegexException(unsafe)
   }
 
@@ -151,7 +153,19 @@ class PortfolioRolloutStrategySqlApi @Inject constructor(
       }
       update.avatar?.let { strategy.strategy.avatar = it }
       update.colouring?.let { strategy.strategy.colouring = it }
-      update.disabled?.let { strategy.strategy.disabled = it }
+      update.disabled?.let {
+        if (it != strategy.strategy.disabled) {
+          strategy.strategy.disabled = it
+          // Edge leaves out a disabled strategy, so the values it is attached to are published again
+          notifyAttachedFeatures = true
+        }
+      }
+
+      // a slow pattern saved before the check is kept only while the strategy is disabled: one that is on again is
+      // checked. One that only isn't JavaScript never matches, so it is kept either way.
+      if (strategy.strategy.disabled != true) {
+        refuseUnsafeRegex(strategy.strategy.attributes, originalRolloutStrategy.attributes, false)
+      }
 
       strategy.whoChanged = p
 

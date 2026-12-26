@@ -83,7 +83,7 @@ class FeatureGroupSpec extends Base3Spec {
     group.save()
   }
 
-  def "a feature group's strategy with an unsafe regular expression is refused, unless the rule was saved with it"() {
+  def "a feature group's strategy with an unsafe regular expression is refused, unless the rule was saved with it and is disabled"() {
     given: "an environment of its own, as other tests count the groups in env1"
       def env = environmentSqlApi.create(new CreateEnvironment().description("isaan")
         .name(RandomStringUtils.secure().nextAlphabetic(10)), app1.id, superPerson)
@@ -92,12 +92,13 @@ class FeatureGroupSpec extends Base3Spec {
         .environmentId(env.id).strategies([regexStrategy("kwong", '^(ling|lingling)+$')]))
     then:
       thrown(RolloutStrategyValidator.UnsafeRegexException)
-    when: "one was saved before the check"
+    when: "one was saved before the check, and disabled for it at upgrade"
       def created = fgApi.createGroup(app1.id, superPerson, new FeatureGroupCreate()
         .name(RandomStringUtils.secure().nextAlphabetic(10)).environmentId(env.id)
         .strategies([regexStrategy("kwong", '^khon kaen$')]))
       def strategies = fgApi.getGroup(app1.id, created.id).strategies
       strategies[0].attributes[0].values = ['^(ling|lingling)+$']
+      strategies[0].disabled = true
       saveStrategiesDirectly(created.id, strategies)
     and: "it is updated with that pattern kept and a percentage added"
       strategies[0].percentage = 20
@@ -111,6 +112,13 @@ class FeatureGroupSpec extends Base3Spec {
         .strategies(updated.strategies + [regexStrategy("orm", '^(ling|lingling)+$')]))
     then:
       thrown(RolloutStrategyValidator.UnsafeRegexException)
+    when: "the strategy is turned on again with the pattern kept"
+      def on = fgApi.getGroup(app1.id, created.id)
+      on.strategies[0].disabled = false
+      fgApi.updateGroup(app1.id, superPerson, new FeatureGroupUpdate().id(created.id).version(on.version).strategies(on.strategies))
+    then:
+      thrown(RolloutStrategyValidator.UnsafeRegexException)
+      fgApi.getGroup(app1.id, created.id).strategies[0].disabled
   }
 
   def "i expect that the archive strategy got a listener attached"() {

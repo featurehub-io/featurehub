@@ -32,6 +32,49 @@ class JsRegexSpec extends Specification {
       '^\\8$'                   | '8'        || true
   }
 
+  def "whether JavaScript accepts a pattern is told apart from whether Edge can run it: #pattern"() {
+    expect:
+      JsRegex.isJavaScript(pattern) == accepted
+      (JsRegex.compile(pattern) != null) == run
+      (JsRegex.compileForTiming(pattern) != null) == accepted
+    where:
+      pattern                             || accepted | run
+      '^(?:a|\\141)+$'                    || true     | true
+      '(?<=l+i+)orm'                      || true     | false
+      '(?<!a|bc+)x'                       || true     | false
+      '(?<=a+?)b'                         || true     | false
+      '(?<=a{2,})b'                       || true     | false
+      '(?<=(\\w+))-\\1'                   || true     | false
+      '(?<=(a)\\1)b'                      || true     | false
+      '(?<=\\1(a))b'                      || true     | false
+      '(?<=(a)(b)\\1\\2)\\2\\1'            || true     | false
+      '(?<=^(a|b(c)+)$|(?=d)e)\\2'        || true     | false
+      '(?<=a|bc+)x('                      || false    | false
+      '(?<=a|bc+)+x'                      || false    | false
+      '(?<=a|bc+)x++'                     || false    | false
+      '(?i)a'                             || false    | false
+      '(?>a)'                             || false    | false
+      'a++'                               || false    | false
+      '[b-a]'                             || false    | false
+      // the newest engines only
+      '(?i:a)'                            || true     | false
+      '(?-i:a)'                           || true     | false
+      '(?i-:a)'                           || true     | false
+      '(?im-s:a)'                         || true     | false
+      '(?-:a)'                            || false    | false
+      '(?ii:a)'                           || false    | false
+      '(?i-i:a)'                          || false    | false
+      '(?x:a)'                            || false    | false
+      '(?<a>x)|(?<a>y)'                   || true     | false
+      '(?:(?<a>x)|(?<a>y))\\k<a>'         || true     | false
+      '(?:(?<a>x)|(?<a>y))|(?<a>z)'       || true     | false
+      '(?<a>x)(?<a>y)'                    || false    | false
+      '(?<a>x(?<a>y))'                    || false    | false
+      '(?:(?<a>x)|y)(?<a>z)'              || false    | false
+      '(?:(?<a>x)|(?<a>y))(?<a>z)'        || false    | false
+      '(?<a>[|]\\|)(?<a>y)'               || false    | false
+  }
+
   def "a group's name can have what JavaScript's can: #pattern on #supplied is #result"() {
     expect:
       StringConditionals.found(pattern, supplied) == result
@@ -53,6 +96,10 @@ class JsRegexSpec extends Specification {
       '(?<\\x61>x)'                   | 'x'         || false
       '(?<a>x)(?<\\u0061>y)'          | 'xy'        || false
       '(?<1a>orm)'                   | 'orm'       || false
+      // Java's identifiers allow U+2E2F VERTICAL TILDE, JavaScript's don't
+      '(?<\u2E2F>orm)'               | 'orm'       || false
+      '(?<a\u2E2F>orm)'              | 'orm'       || false
+      '(?<a\\u{2e2f}>orm)'          | 'orm'       || false
       '(?<>orm)'                     | 'orm'       || false
       '(?<a>orm)\\k<b>'              | 'ormorm'    || false
       '(?<a>orm)\\k'                 | 'ormk'      || false

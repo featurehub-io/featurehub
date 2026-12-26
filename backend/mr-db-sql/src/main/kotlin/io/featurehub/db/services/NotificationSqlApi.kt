@@ -18,6 +18,7 @@ import io.featurehub.db.model.query.QDbOrganization
 import io.featurehub.db.model.query.QDbPerson
 import io.featurehub.db.model.query.QDbPersonalAccessToken
 import io.featurehub.db.model.query.QDbPortfolio
+import io.featurehub.jersey.config.CacheJsonMapper
 import io.featurehub.metrics.MetricsCollector
 import io.featurehub.mr.model.Notification
 import io.featurehub.mr.model.NotificationAudience
@@ -53,6 +54,9 @@ open class NotificationSqlApi @Inject constructor(
     const val ACCOUNT_PORTFOLIO_ID = "accountPortfolioId"
     const val TOKEN_EXPIRING = "token.expiring"
     const val TOKEN_EXPIRED = "token.expired"
+    const val SUBJECT_STRATEGY = "STRATEGY"
+    /** a strategy was disabled as a rule of it has a regular expression too slow to check (UnsafeRegexStrategies) */
+    const val STRATEGY_UNSAFE_REGEX_DISABLED = "strategy.unsafe-regex-disabled"
 
     /**
      * a token is first warned about this many days before it expires, and again at the second threshold. A threshold
@@ -72,6 +76,37 @@ open class NotificationSqlApi @Inject constructor(
 
     /** a token.expired notification is only written for a token that expired this recently */
     val expiredWindow: Duration = Duration.ofDays(7)
+
+    /** the most bytes a notice's params may take as JSON: Oracle's column is varchar2(2000), which counts bytes */
+    const val MAX_PARAMS_BYTES = 2000
+
+    /**
+     * [params] as they are, or with the longest values cut short (ending in `…`) if they are more than there is room for:
+     * names and rules can be of any length, and a notice that can't be written would undo the change it is about. Ids
+     * are never cut, as cutting the longest values down to their length leaves plenty of room.
+     */
+    fun fitParams(params: Map<String, String>): Map<String, String> {
+      var most = MAX_PARAMS_BYTES
+      var fitted = params
+      while (jsonBytes(fitted) > MAX_PARAMS_BYTES && most - 20 >= LONGEST_ID) {
+        most -= 20
+        fitted = params.mapValues { (_, value) -> cut(value, most) }
+      }
+      return fitted
+    }
+
+    /** a UUID is 36 characters, and its quotes */
+    private const val LONGEST_ID = 38
+
+    private fun jsonBytes(value: Any): Int = CacheJsonMapper.mapper.writeValueAsBytes(value).size
+
+    private fun cut(value: String, most: Int): String {
+      if (jsonBytes(value) <= most) return value
+      // by whole characters, so that an emoji isn't cut in half
+      val ends = value.codePoints().toArray().runningFold(0) { end, c -> end + Character.charCount(c) }
+      val at = ends.binarySearch { end -> if (jsonBytes(value.substring(0, end) + "…") <= most) -1 else 1 }
+      return value.substring(0, ends[maxOf(0, -at - 2)]) + "…"
+    }
 
     /** the most ids in one IN list: Oracle allows 1000 */
     const val MAX_BATCH = 1000
@@ -124,11 +159,10 @@ open class NotificationSqlApi @Inject constructor(
    * account is in none as far as notifications go, even when it is in an admin group: the notices about it go to the
    * people who look after it, and it would otherwise read those about every other account in its portfolio
    */
-  private fun audiencesOf(personId: UUID): Audiences {
+  private fun audiencesOf(personId: UUID, orgId: UUID = conversions.organizationId()): Audiences {
     if (QDbPerson().id.eq(personId).personType.eq(PersonType.SERVICEACCOUNT).exists()) {
       return Audiences(false, emptyList())
     }
-    val orgId = conversions.organizationId()
     val superadmin = QDbGroup().whenArchived.isNull.adminGroup.isTrue.owningPortfolio.isNull
       .owningOrganization.id.eq(orgId).groupMembers.person.id.eq(personId).exists()
     val portfolios = QDbGroup().select(QDbGroup.Alias.owningPortfolio.id)
@@ -391,6 +425,48 @@ open class NotificationSqlApi @Inject constructor(
 
   private fun dedupeKey(keyPrefix: String, recipient: Recipient) = "$keyPrefix:${recipient.audience.name}:${recipient.target}"
 
+  override fun notifyPersonAndAdmins(
+    organizationId: UUID, portfolioId: UUID, personId: UUID?, code: String, severity: NotificationSeverity,
+    subjectType: String, subjectId: UUID, keyPrefix: String, params: Map<String, String>
+  ): Int {
+    val organization = QDbOrganization().id.eq(organizationId).findOne() ?: return 0
+    val portfolio = QDbPortfolio().id.eq(portfolioId).findOne() ?: return 0
+    val person = personId?.let { QDbPerson().id.eq(it).whenArchived.isNull.findOne() }
+      ?.takeIf { it.personType != PersonType.SERVICEACCOUNT }
+      // one who has left the portfolio isn't told about what is in it
+      ?.takeIf { p ->
+        QDbGroup().whenArchived.isNull.owningPortfolio.id.eq(portfolioId).groupMembers.person.id.eq(p.id).exists()
+      }
+      // a superadmin, or an admin of the portfolio, reads the admins' notice (see visibleTo), so isn't sent one as well
+      ?.takeIf { p -> audiencesOf(p.id, organizationId).let { !it.superadmin && portfolioId !in it.adminPortfolios } }
+
+    // a superadmin doesn't read a notice addressed to a portfolio's admins (see visibleTo), so is sent one of their own
+    val recipients = listOfNotNull(
+      person?.let { Recipient(NotificationAudience.PERSON, it.id, null) },
+      Recipient(NotificationAudience.PORTFOLIO_ADMIN, null, portfolio.id),
+      Recipient(NotificationAudience.SUPERADMIN, null, null),
+    )
+
+    return recipients.count { recipient ->
+      val dedupeKey = dedupeKey(keyPrefix, recipient)
+      if (QDbNotification().dedupeKey.eq(dedupeKey).exists()) return@count false
+
+      DbNotification().apply {
+        this.organization = organization
+        audience = recipient.audience.name
+        this.person = if (recipient.personId != null) person else null
+        this.portfolio = if (recipient.portfolioId != null) portfolio else null
+        this.code = code
+        this.severity = severity.name
+        this.subjectType = subjectType
+        this.subjectId = subjectId
+        this.params = fitParams(params)
+        this.dedupeKey = dedupeKey
+      }.insert()
+      true
+    }
+  }
+
   private fun write(
     token: DbPersonalAccessToken,
     recipient: Recipient,
@@ -422,7 +498,7 @@ open class NotificationSqlApi @Inject constructor(
       this.severity = severity.name
       subjectType = SUBJECT_PAT
       subjectId = token.id
-      this.params = params
+      this.params = fitParams(params)
       this.dedupeKey = dedupeKey
     }
 

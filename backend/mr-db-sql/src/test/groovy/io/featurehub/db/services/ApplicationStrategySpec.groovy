@@ -71,8 +71,8 @@ class ApplicationStrategySpec extends Base3Spec {
       e.attributeIds.size() == 1 // the rule's id, which saving gives it
   }
 
-  def "an application strategy's unsafe regular expression saved earlier is left alone, but a new one is refused"() {
-    given: "a strategy saved before the check, with an unsafe pattern"
+  def "an application strategy's unsafe regular expression saved earlier is left alone while it is disabled, but a new one is refused"() {
+    given: "a strategy saved before the check, with an unsafe pattern, and disabled for it at upgrade"
       def strat = appStrategyApi.createStrategy(app1.id, new CreateApplicationRolloutStrategy().name(ranName())
         .disabled(false).attributes([regexRule('ling', ['^khon kaen$'])]), superuser, Opts.empty())
       saveAttributesDirectly(strat.id, [regexRule('ling', ['^(a+)+$'])])
@@ -158,6 +158,9 @@ class ApplicationStrategySpec extends Base3Spec {
   private static void saveAttributesDirectly(UUID id, List<RolloutStrategyAttribute> attributes) {
     def saved = new QDbApplicationRolloutStrategy().id.eq(id).findOne()
     saved.strategy.attributes = attributes
+    // as the upgrade leaves a strategy with an unsafe pattern
+    saved.strategy.disabled = true
+    saved.markAsDirty()
     saved.save()
   }
 }

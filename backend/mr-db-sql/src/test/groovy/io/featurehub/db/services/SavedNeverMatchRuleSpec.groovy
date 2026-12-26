@@ -118,9 +118,9 @@ class SavedNeverMatchRuleSpec extends Base3Spec {
       current(key).value == true
   }
 
-  def "a regular expression saved before the safety check keeps working, but adding an unsafe one is refused"() {
-    given:
-      def key = savedWith(rule(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, ['^(ling|lingling)+$']))
+  def "a regular expression saved before the safety check is kept while its strategy is disabled, but adding an unsafe one is refused"() {
+    given: "the strategy was disabled for it at upgrade"
+      def key = savedWith(rule(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, ['^(ling|lingling)+$']).disabled(true))
     when: "the value is changed and the rule left alone"
       validating.updateFeatureValueForEnvironment(env1.id, key, current(key).value(true), all())
     then:

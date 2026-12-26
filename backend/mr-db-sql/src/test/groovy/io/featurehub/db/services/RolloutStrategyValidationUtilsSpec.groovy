@@ -375,8 +375,13 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   // what JavaScript doesn't have
                   '(?i)^admin$', '(?-x)^ling$', '(?s).', '(?P<ling>orm)', '(?>a+)+$', 'a++', '(a++)+$', '^[a-z]++(-[a-z]++)*$',
                   '[b-a]', 'a{2,1}', 'ling\\',
-                  // a back reference can match nothing, so it ends nothing and what follows it can start the group
-                  '(\\1(aa*)?){2,}$', '(?<ling>\\1a+)*$', '(\\1-?(?:a{2}|.{2}a*.)){2,}$', '^(a)(?:\\1)+$', '^(?<ling>a)(\\k<ling>a*)+$',
+                  // a back reference can match nothing (inside its own group, before it, or to a group that is
+                  // optional or in another alternative), so it ends nothing and what follows it can start the group
+                  '(\\1(aa*)?){2,}$', '(?<ling>\\1a+)*$', '(\\1-?(?:a{2}|.{2}a*.)){2,}$', '^(?<ling>a)(\\k<ling>a*)+$',
+                  '^(a)?\\1{2}$', '^(?:(a)|b)\\1{2}$', '^\\1{2}(a)$', '^(a)*\\1{2}$', '^((a)|b)+\\2{2}$', '^(a|)\\1{2}$',
+                  '^(?<ling>a)?\\k<ling>{2}$', '^(a)?(b\\1{2})$',
+                  // a look-behind is matched from right to left, so its reference comes before its group
+                  '(?<=(a)\\1{2})x',
                   // a look-behind that Edge can't run, or gets wrong: an unlimited repeat with a | or another
                   // count that varies
                   '(?<=l+i+)orm', '(?<=a|bc+)x', '(?<!a|bc+)x', '(?<=@[a-z]+|#)\\.com', '(?<=z(?:a|bc+))x',
@@ -407,7 +412,10 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   '^user-{id}$', 'a{,2000}', 'a{๒๐๐๐}', '^[^]ling$', '[]', '^(?<first_name>orm)-\\k<first_name>$', '\\-ling\\_orm',
                   '^([\\]a]|b)+$', '^(\\u0061|b)+$', '^(\\bling|\\born)+$', '(?=orm)ormkorn', '(?<!ling )orm$', '(?<=l+)orm',
                   '(?<=@[a-z]+\\.)com$', '(?<=ling |orm )kwong', '(?<=l{1,4}i?)ng',
-                  '(?<=(\\w))-\\1']
+                  '(?<=(\\w))-\\1',
+                  // a back reference to a group that has always matched something by then matches that again
+                  '^(a)\\1{2}$', '^(ab)\\1{2}$', '^(a)(?:\\1)+$', '^(?<ling>orm)\\k<ling>{2}$', '^(ling)(?:-\\1){2}$', '^((a))\\2{2}$',
+                  '^(a)(b\\1{2})$', '^(a)+\\1{2}$', '^(?:(a)x|(b)y)(?:z\\1){2}$']
   }
 
   def "dates and date-times are checked too, as they match regular expressions as strings"() {
@@ -420,10 +428,10 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
       type << [RolloutStrategyFieldType.DATE, RolloutStrategyFieldType.DATETIME]
   }
 
-  def "an unsafe regular expression already saved in the rule is left alone, but a new one is refused"() {
-    given:
-      def saved = [kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, savedValues)]
-      def incoming = [kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, values)]
+  def "an unsafe regular expression already saved in a disabled strategy's rule is left alone, but a new one is refused"() {
+    given: "the strategy was disabled when the pattern was found to be slow, and stays disabled"
+      def saved = [kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, savedValues).disabled(true)]
+      def incoming = [kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, values).disabled(true)]
     when:
       def violations = validator.validateStrategies(FeatureValueType.BOOLEAN, incoming, [], null, saved)
         .customStrategyViolations[incoming[0]] ?: []
@@ -438,6 +446,81 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
       ['(?i)admin']    | ['(?i)admin']                 || false
       ['(?i)admin']    | ['(?i)admin', '(?i)tofu']     || true
       ['\\Q(a+)+\\E'] | ['\\Q(a+)+\\E']              || false
+  }
+
+  def "a slow pattern JavaScript accepts is turned off and not kept, although it is also refused for something else: #pattern"() {
+    given:
+      def rule = kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, [pattern]).attributes[0]
+    expect:
+      RolloutStrategyValidationUtils.slowRegex(rule)
+      RolloutStrategyValidationUtils.keptPatterns([pattern].toSet(), false).isEmpty()
+      RolloutStrategyValidationUtils.keptPatterns([pattern].toSet(), true) == [pattern].toSet()
+    where:
+      pattern << [// \\141 is an a, as there is no group 141
+                  '^(?:a|\\141)+$', '^(\\141+)+$', '^(a+)+\\8$', '(x)^(?:a|\\141)+$', '^(?:\\x01|\\18?)+$',
+                  // Edge can't run the look-behind, but the SDKs can
+                  '(?<=a|bc+)(a+)+$', '(?<=l+i+)(?:orm|ormkorn)+$', '(?<=(\\w+))-\\1(x+x+)+y', '(?<=(a+)+b|c)d',
+                  // Java can't count that far
+                  '^(a+)+b{99999999999}$', 'a{99999999999}',
+                  // the newest JavaScript engines
+                  '(?i:(a+)+)$', '^(?i:a|A)+$', '^(?s:.|\\n)+$', '^(?-i:(a+)+)$', '^(?i-:(a+)+)$', '(?<ling>a)|(?<ling>(b+)+)$']
+  }
+
+  def "a pattern that never matches, or that nothing slow is found in, is left on and kept: #pattern"() {
+    given:
+      def rule = kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, [pattern]).attributes[0]
+    expect: "it is refused when saved, but not as slow"
+      RolloutStrategyValidationUtils.unsafeRegex(rule, [].toSet())
+      !RolloutStrategyValidationUtils.slowRegex(rule)
+      RolloutStrategyValidationUtils.keptPatterns([pattern].toSet(), false) == [pattern].toSet()
+    where:
+      pattern << [// JavaScript rejects these, however slow they would be
+                  '(?i)^admin$', '(?i)^(a+)+$', '^(a++)+$', '(?>a+)+$', '(a+)+(orm', '(?P<ling>a+)+$', '[b-a](a+)+$', '^(a+)+$\\',
+                  '(?<=a|bc+)(a+)+$)', '(?-:(a+)+)$', '(?ii:(a+)+)$', '(?<ling>a)(?<ling>(b+)+)$',
+                  // and accepts these, which are quick
+                  '^\\141dmin$', '\\1ling', '(a)\\10', '^\\8$', '(?<=a|bc+)x', '(?<=l+i+)orm', '(?<=(\\w+))-\\1', '(?<=a+?)b',
+                  '^(?i:ling|orm)$', '(?<ling>a)|(?<ling>b)',
+                  // JavaScript reads a look-behind from right to left, so the b ends this at once
+                  '(?<!a*a*a*a*a*a*b)x', '(?<!(?:a*a*a*a*a*a*b|ling))x']
+  }
+
+  def "a look-behind is slow if it is read from right to left, and repeated assertions are counted: #pattern"() {
+    given:
+      def rule = kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, [pattern]).attributes[0]
+    expect:
+      RolloutStrategyValidationUtils.unsafeRegex(rule, [].toSet())
+      RolloutStrategyValidationUtils.slowRegex(rule)
+    where:
+      pattern << ['(?<=ba*a*a*a*a*a*)x', '(?<=(?:ling|ba*a*a*a*a*a*))x', '(?<=(b)a*a*a*a*a*a*)x\\1',
+                  // Edge can run this one, but it is quick only from left to right
+                  '(?<=ba{0,300}a{0,300}a{0,300}a{0,300}a{0,300})x',
+                  '(?i:(?=(?=){1000}){100})a', '(?=(?=){1000}){100}a', '^(?=(?:(?=o){1000}o){100})orm$', '(?!(?!a){1000}){100}a']
+  }
+
+  def "a group's name is the one its escapes stand for, and what is written in a class or escaped opens no group: #pattern"() {
+    given:
+      def rule = kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, [pattern]).attributes[0]
+    expect:
+      !RolloutStrategyValidationUtils.unsafeRegex(rule, [].toSet())
+    where:
+      pattern << ['^(?<\\u0061>orm)\\k<a>{2}$', '^(?<a>orm)\\k<\\u{61}>{2}$', '^[(?i:](a|A)+$', '^\\(?i:(a|A)+$',
+                  '(?=orm){3}ormkorn']
+  }
+
+  def "an unsafe regular expression already saved is refused once its strategy is on: #why"() {
+    given:
+      def saved = [kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, ['^(a+)+$']).disabled(savedDisabled)]
+      def incoming = [kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, ['^(a+)+$']).disabled(incomingDisabled)]
+    when:
+      def violations = validator.validateStrategies(FeatureValueType.BOOLEAN, incoming, [], null, saved)
+        .customStrategyViolations[incoming[0]] ?: []
+    then:
+      violations*.violation.contains(RolloutStrategyViolationType.ATTR_VAL_UNSAFE_REGEX)
+    where:
+      savedDisabled | incomingDisabled || why
+      true          | false            || 'turned on again'
+      false         | false            || 'never disabled'
+      null          | null             || 'never disabled, saved without the flag'
   }
 
   def "a regular expression on a type that never matches one is only reported as never matching"() {
