@@ -1940,6 +1940,8 @@
   "@strategyConditionNeverMatches": { "description": "Suffix on a condition in the strategy rule editor that can never match the rule's value type (shown only for a rule saved with one)" },
   "strategyAttrConditionalNeverMatches": "This condition never matches this type of value, so the rule switches nothing on. Choose another condition.",
   "@strategyAttrConditionalNeverMatches": { "description": "Validation: the rule's condition can never match its value type (rollout strategy specification 2.0.0)" },
+  "strategyAttrValUnsafeRegex": "This regular expression could take too long to check, which would slow down every application using the feature (for example a repeated group like (a+)+, or alternatives like (a|aa)+). Simplify it, and keep it under 1000 characters.",
+  "@strategyAttrValUnsafeRegex": { "description": "Validation: a regular expression in a rule is invalid, too long, or could take exponential time" },
   "strategySavedInvalid": "This strategy was saved with rules that are no longer valid (shown below). It can't be updated until they are fixed.",
   "@strategySavedInvalid": { "description": "Banner in the strategy editor when a saved strategy no longer passes validation" },
   "strategyInvalidCantUpdate": "This strategy has a rule that can never match (a condition that never matches its value type, or an IPv6 address). It can't be updated until the rule is fixed.",
