@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -53,6 +54,7 @@ String _name(int i) => 'Person ${'$i'.padLeft(2, '0')}';
 /// A server with [count] people, that answers at once unless [answer] says otherwise.
 class _Users extends ListUsersBloc {
   int count;
+  int atLeast = 0; // the fewest rows it returns, if it has them, however few are asked for
   final asked = <({int? size, int? from, String? filter, SortOrder? order, SearchPersonSortBy? by})>[];
   Future<void> Function(String? filter)? answer;
 
@@ -73,7 +75,7 @@ class _Users extends ListUsersBloc {
     return SearchPersonResult(
         max: found.length,
         people: [],
-        summarisedPeople: found.skip(startAt!).take(pageSize!).toList(),
+        summarisedPeople: found.skip(startAt!).take(max(pageSize!, atLeast)).toList(),
         outstandingRegistrations: []);
   }
 }
@@ -185,6 +187,29 @@ void main() {
     await tapAnd(tester, find.byType(DropdownButton<int>));
     await tapAnd(tester, find.text('20').last);
     expect(shown(tester), people(1, 15));
+  });
+
+  testWidgets('a server that returns more rows than the page holds',
+      (tester) async {
+    await showUsers(tester, _Users(25)..atLeast = 20);
+    expect(shown(tester), people(1, 10));
+    await tapAnd(tester, find.byIcon(Icons.chevron_right));
+    expect(shown(tester), people(11, 20));
+  });
+
+  testWidgets('rows that go while a later page is shown: the last page is shown',
+      (tester) async {
+    final users = _Users(25);
+    await showUsers(tester, users);
+    await tapAnd(tester, find.byIcon(Icons.skip_next));
+    users.count = 12;
+    await tapAnd(tester, find.text('Name'));
+    expect(shown(tester), people(11, 12));
+
+    users.count = 0;
+    await tapAnd(tester, find.text('Name'));
+    expect(find.text('0–0 of 0'), findsOneWidget);
+    expect(enabled(tester, Icons.chevron_left), isFalse);
   });
 
   testWidgets('sorting asks the server for the order', (tester) async {

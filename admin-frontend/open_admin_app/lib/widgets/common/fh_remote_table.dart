@@ -81,6 +81,13 @@ abstract class RemoteTableSource<T> extends ChangeNotifier {
     }
 
     if (request != _request || !hasListeners) return;
+
+    // rows have gone since, and this page with them: show what is now the last page
+    if (page != null && _firstRowIndex > 0 && _firstRowIndex >= page.totalRows) {
+      return showPageFrom(
+          math.max(page.totalRows - 1, 0) ~/ _rowsPerPage * _rowsPerPage);
+    }
+
     _page = page ?? RemoteTablePage(0, []);
     _error = error;
     _loading = false;
@@ -157,6 +164,11 @@ class _FHRemoteTableState extends State<FHRemoteTable> {
           onRetry: () => source.showPageFrom(source.firstRowIndex));
     }
 
+    // the server can return more than the page asked for (webhooks: never fewer than 20)
+    final rows = widget.availableRowsPerPage == null
+        ? source.rows
+        : source.rows.take(source.rowsPerPage);
+
     return LayoutBuilder(
       builder: (context, constraints) => Scrollbar(
         controller: _scroller,
@@ -181,7 +193,7 @@ class _FHRemoteTableState extends State<FHRemoteTable> {
                     showCheckboxColumn: false,
                     showBottomBorder: true,
                     rows: [
-                      for (final (index, item) in source.rows.indexed)
+                      for (final (index, item) in rows.indexed)
                         source.buildRow(index, item)
                     ],
                   ),
@@ -260,7 +272,7 @@ class _Pager extends StatelessWidget {
                 ),
                 const SizedBox(width: 32.0),
                 Text(localizations.pageRowsInfoTitle(
-                    first + 1, math.min(first + size, total), total, false)),
+                    math.min(first + 1, total), math.min(first + size, total), total, false)),
                 const SizedBox(width: 32.0),
                 button(Icons.skip_previous, localizations.firstPageTooltip,
                     hasPrevious, 0),
