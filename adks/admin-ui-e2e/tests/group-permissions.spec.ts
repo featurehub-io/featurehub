@@ -19,7 +19,7 @@ test.afterAll(async () => {
 test('a group is given read and change value access to an environment', async ({ page }) => {
   await signIn(page);
   await selectPortfolio(page, seeded.portfolio.name);
-  await page.getByRole('button', { name: 'Group permissions' }).click();
+  await page.getByRole('button', { name: 'Group permissions', exact: true }).click();
   await choose(page, 'application-selector', seeded.application.name);
   await choose(page, 'group-permissions-group', group.name);
   await idle(page);
