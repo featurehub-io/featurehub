@@ -66,11 +66,11 @@ class FeatureUpdateApplicationRolesSpec extends Base3Spec {
   }
 
   FeatureValue stored() {
-    return features.getFeatureValueForEnvironment(env1.id, key, Opts.empty())
+    return features.getFeatureValueForEnvironment(env1.id, key)
   }
 
   void updateAsLing(FeatureValue fv) {
-    features.updateAllFeatureValuesByApplicationForKey(app1.id, key, [fv.environmentId(env1.id)], ling, Opts.empty())
+    features.updateAllFeatureValuesByApplicationForKey(app1.id, key, [fv.environmentId(env1.id)], ling)
   }
 
   def "with #role in another application of the portfolio, a value that is locked=#locked cannot be locked or unlocked"() {
@@ -122,7 +122,7 @@ class FeatureUpdateApplicationRolesSpec extends Base3Spec {
       valueExists(false)
       lingHas(ApplicationRoleType.FEATURE_CREATE, otherApp)
     when:
-      updateAsLing(stored().value('fiona'))
+      updateAsLing(stored().valueString('fiona'))
     then:
       stored().valueString == 'fiona'
   }
