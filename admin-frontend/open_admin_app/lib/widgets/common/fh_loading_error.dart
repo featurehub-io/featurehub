@@ -42,9 +42,9 @@ class FHLoadingError extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(
+          Icon(
             Icons.error_outline,
-            color: Colors.red,
+            color: Theme.of(context).colorScheme.error,
             size: 48,
           ),
           const SizedBox(height: 16),

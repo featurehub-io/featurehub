@@ -296,7 +296,10 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
                         height: tableHeight,
                         child: SfDataGridTheme(
                           data: SfDataGridThemeData(
-                            selectionColor: Colors.blue.withValues(alpha: 0.3),
+                            selectionColor: Theme.of(context)
+                                .colorScheme
+                                .primary
+                                .withValues(alpha: 0.3),
                             headerColor:
                                 Theme.of(context).colorScheme.primaryContainer,
                           ),

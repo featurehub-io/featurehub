@@ -37,7 +37,12 @@ class AdminUiReloadWidget extends StatelessWidget {
                   excluding: blocked,
                   child: ExcludeFocus(excluding: blocked, child: child)),
               if (blocked) ...[
-                const ModalBarrier(dismissible: false, color: Colors.black54),
+                ModalBarrier(
+                    dismissible: false,
+                    color: Theme.of(context)
+                        .colorScheme
+                        .scrim
+                        .withValues(alpha: 0.54)),
                 _message(context, state),
               ]
             ],

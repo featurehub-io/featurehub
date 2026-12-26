@@ -571,9 +571,9 @@ class _ResetApiKeyWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FHIconButton(
-      icon: const Icon(
+      icon: Icon(
         Icons.refresh,
-        color: Colors.red,
+        color: Theme.of(context).colorScheme.error,
       ),
       tooltip: isClientKey
           ? AppLocalizations.of(context)!.resetClientApiKeys
@@ -585,8 +585,6 @@ class _ResetApiKeyWidget extends StatelessWidget {
           isClientKey: isClientKey,
         );
       }),
-      // child: Text(text),
-      // style: TextButton.styleFrom(primary: Colors.red),
     );
   }
 }

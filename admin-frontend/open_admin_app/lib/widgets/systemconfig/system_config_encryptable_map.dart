@@ -444,7 +444,8 @@ class SystemConfigEncryptableMapWidgetState
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Container(
-      decoration: BoxDecoration(border: Border.all(color: Colors.blueAccent)),
+      decoration: BoxDecoration(
+          border: Border.all(color: Theme.of(context).colorScheme.primary)),
       child: Column(
         children: [
           Row(children: [

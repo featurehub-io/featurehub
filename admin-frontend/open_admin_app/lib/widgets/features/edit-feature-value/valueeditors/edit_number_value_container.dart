@@ -50,9 +50,9 @@ class EditNumberValueContainerState
                 borderSide: BorderSide(
               color: Theme.of(context).colorScheme.primary,
             )),
-            disabledBorder: const OutlineInputBorder(
+            disabledBorder: OutlineInputBorder(
                 borderSide: BorderSide(
-              color: Colors.grey,
+              color: Theme.of(context).colorScheme.outline,
             )),
             hintText: widget.groupRolloutStrategy == null
                 ? (widget.canEdit

@@ -17,6 +17,7 @@ import 'package:open_admin_app/widgets/common/fh_header.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 
 class AppsRoute extends StatefulWidget {
   final bool createApp;
@@ -308,14 +309,15 @@ class _AppTotals extends StatelessWidget {
             _NumberAndIcon(
               tooltipText: AppLocalizations.of(context)!.environments,
               text: application.environments.length.toString(),
-              icon: const Icon(Icons.list,
-                  size: 16.0, color: Colors.deepPurpleAccent),
+              icon: Icon(Icons.list,
+                  size: 16.0, color: Theme.of(context).colorScheme.primary),
             ),
           if (application.features.isNotEmpty == true)
             _NumberAndIcon(
               tooltipText: AppLocalizations.of(context)!.featureFlags,
               text: application.features.length.toString(),
-              icon: const Icon(Icons.flag, size: 16.0, color: Colors.green),
+              icon: Icon(Icons.flag,
+                  size: 16.0, color: FHColors.of(context).success),
             ),
         ],
       ),

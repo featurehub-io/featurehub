@@ -72,7 +72,6 @@ class _InternalFHScaffoldWidgetWidgetState extends StatelessWidget {
               builder: (BuildContext context, AsyncSnapshot<Widget?> snapshot) {
                 if (snapshot.hasData) {
                   final snackBar = SnackBar(
-                    backgroundColor: Colors.orange,
                     content: snapshot.data!,
                   );
                   // make async as calls another build

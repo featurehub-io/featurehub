@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 
 class FHFlatButtonAccent extends StatelessWidget {
   final Function onPressed;
@@ -15,13 +16,11 @@ class FHFlatButtonAccent extends StatelessWidget {
   Widget build(BuildContext context) {
     return TextButton(
       onPressed: () => onPressed.call(),
-      style: TextButton.styleFrom(backgroundColor: Colors.green),
+      style: TextButton.styleFrom(
+          backgroundColor: FHColors.of(context).success,
+          foregroundColor: FHColors.of(context).onSuccess),
       child: Text(
         keepCase ? title : title.toUpperCase(),
-        style: TextStyle(
-            color: Theme.of(context).brightness == Brightness.light
-                ? Colors.white
-                : Colors.black),
       ),
     );
   }

@@ -9,14 +9,14 @@ class PersonAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
             return CircleAvatar(
-              backgroundColor: const Color(0xffA6F2DE),
+              backgroundColor: Theme.of(context).colorScheme.tertiaryContainer,
               child: Text(
                   //here the name should be returned from a current user
                   person.name!.substring(0, 1),
                   style: Theme.of(context)
                       .textTheme
                       .titleMedium!
-                      .copyWith(color: Theme.of(context).primaryColor)
+                      .copyWith(color: Theme.of(context).colorScheme.onTertiaryContainer)
                       ));
           }
         }
