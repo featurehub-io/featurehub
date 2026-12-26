@@ -251,7 +251,7 @@ class InternalFeatureSqlApi @JvmOverloads @Inject constructor(
       cacheSource.publishFeatureChange(fv)
 
       publishFeatureMessageApplicationStrategyChange(
-        fv, toRolloutStrategyUpdate("updated", priorStrategiesToUpdate,
+        fv, toRolloutStrategyUpdate("changed", priorStrategiesToUpdate,
         InternalFeatureApi.asAttached(applicationStrategyBeingUpdated, strategyForFeatureValue.value, strategyForFeatureValue.percentageOverride),
         InternalFeatureApi.toRolloutStrategy(strategyForFeatureValue))
       )
@@ -270,7 +270,7 @@ class InternalFeatureSqlApi @JvmOverloads @Inject constructor(
       cacheSource.publishFeatureChange(fv)
       publishFeatureMessagePortfolioStrategyChange(
         fv, toRolloutStrategyUpdate(
-          "updated", priorStrategiesToUpdate,
+          "changed", priorStrategiesToUpdate,
           InternalFeatureApi.asAttached(portfolioStrategyBeingUpdated, portfolioStrategy.value, portfolioStrategy.percentageOverride),
           InternalFeatureApi.toRolloutStrategy(portfolioStrategy)
         )
