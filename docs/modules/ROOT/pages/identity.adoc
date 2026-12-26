@@ -229,8 +229,10 @@ publishes it.
 If the metadata isn't there, can't be used or can't be fetched, for example because a proxy in front of Keycloak doesn't
 let `/.well-known/` through or answers 503 for it, FeatureHub logs a warning saying where it looked and what was wrong, and signs people in at
 `<url>/auth/realms/<realm>/protocol/openid-connect/`, as versions that didn't read the metadata do. It looks for the
-metadata again when someone signs in (at most every 30 seconds). If signing in fails after that warning, check `url` and
-`realm` (which must be in the same case).
+metadata again when someone signs in (at most every 30 seconds), in the background so that no one waits for it, and later
+sign-ins use it once it is found. If signing in fails after that warning, check `url` and
+`realm` (which must be in the same case). Set `realm` to the realm's name as Keycloak shows it: FeatureHub encodes any
+character a URL can't hold, such as a space.
 
 If FeatureHub reaches Keycloak at another address than the one Keycloak calls itself (for example an internal
 hostname), FeatureHub logs a warning naming the issuer Keycloak gave and uses the endpoints it published, as long as each

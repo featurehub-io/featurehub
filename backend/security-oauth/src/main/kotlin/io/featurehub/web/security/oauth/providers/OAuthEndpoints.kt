@@ -16,7 +16,9 @@ import java.nio.charset.StandardCharsets
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** what an authorisation server's metadata says FeatureHub needs to know */
 data class DiscoveredEndpoints(
@@ -42,7 +44,7 @@ data class MetadataAnswer(val status: Int, val body: String?)
  * reached, or answers with a 5xx (or a 408 or 429), doesn't: the next place the metadata may be is tried, and if none
  * has it, it is fetched again when someone signs in (at most every [retryInterval]), and until then signing in fails
  * as unreachable. A provider with endpoints to use instead ([withoutMetadata]) uses those when the metadata is wrong
- * or can't be fetched, and looks for it again in the same way.
+ * or can't be fetched, and looks for it again as often, but in the background, so no one's sign-in waits for it.
  */
 abstract class OAuthEndpoints(
   /** the provider's name, such as oauth2-generic, for log messages */
@@ -52,6 +54,8 @@ abstract class OAuthEndpoints(
   private val settings: (String) -> String?,
   private val fetch: (String) -> MetadataAnswer,
   private val clock: Clock,
+  /** what fetches the metadata again while there are other endpoints to use */
+  private val background: Executor,
 ) {
   private val log = LoggerFactory.getLogger(OAuthEndpoints::class.java)
 
@@ -102,6 +106,9 @@ abstract class OAuthEndpoints(
   /** what was wrong with it, logged again only when that changes */
   private var fallbackProblem: String? = null
 
+  /** true from when a fetch in the background is asked for until it ends, so there is only one */
+  private val fetchingInBackground = AtomicBoolean(false)
+
   /** why the last fetch failed: unreachable, or (only after the server started) wrong metadata */
   @Volatile
   private var lastFailure: SsoFailureReason = SsoFailureReason.UNREACHABLE
@@ -125,10 +132,18 @@ abstract class OAuthEndpoints(
   private fun endpoints(): DiscoveredEndpoints = discoveredOrRetry() ?: throw OAuth2LoginException(lastFailure, null,
     "the authorisation server's metadata hasn't been fetched")
 
-  /** what the metadata says, fetching it again if it couldn't be before; null when it still can't, or none is used */
+  /**
+   * What the metadata says, fetching it again if it couldn't be before; null when it still can't, or none is used.
+   * With endpoints to use instead, those are returned at once and the metadata is for a later sign-in.
+   */
   private fun discoveredOrRetry(): DiscoveredEndpoints? {
     if (!discovers) return null
     discovered?.let { return it }
+
+    fallback?.let { instead ->
+      if (retryIsDue()) retryInBackground()
+      return instead
+    }
 
     if (retryIsDue()) {
       synchronized(this) {
@@ -138,6 +153,32 @@ abstract class OAuthEndpoints(
     }
 
     return discovered ?: fallback
+  }
+
+  private fun retryInBackground() {
+    if (!fetchingInBackground.compareAndSet(false, true)) return
+
+    // again, as one that ended since this was last checked may have found it, or failed to
+    if (discovered != null || !retryIsDue()) {
+      fetchingInBackground.set(false)
+      return
+    }
+
+    try {
+      background.execute {
+        try {
+          tryLoad(startup = false)
+        } catch (e: Exception) {
+          log.error("OAuth2 {}: fetching the authorisation server's metadata failed unexpectedly", providerName, e)
+        } finally {
+          fetchingInBackground.set(false)
+        }
+      }
+    } catch (e: Throwable) {
+      // no thread to be had: signing in carries on with the endpoints there are, and a later one asks again
+      fetchingInBackground.set(false)
+      log.warn("OAuth2 {}: couldn't fetch the authorisation server's metadata again", providerName, e)
+    }
   }
 
   private fun retryIsDue(): Boolean =
@@ -342,6 +383,10 @@ abstract class OAuthEndpoints(
     /** how long after a failed fetch the metadata is fetched again */
     val retryInterval: Duration = Duration.ofSeconds(30)
 
+    /** a thread for each fetch, as there is at most one every [retryInterval], and none once the metadata is found */
+    @JvmStatic
+    fun ownThread() = Executor { Thread(it, "oauth2-metadata").apply { isDaemon = true }.start() }
+
     /** a fetch over a client of its own with short timeouts */
     @JvmStatic
     fun httpFetch(): (String) -> MetadataAnswer {
@@ -373,7 +418,8 @@ class GenericOAuthEndpoints @JvmOverloads constructor(
   settings: (String) -> String?,
   fetch: (String) -> MetadataAnswer,
   clock: Clock = Clock.systemUTC(),
-) : OAuthEndpoints(GenericOAuthProvider.PROVIDER_NAME, "oauth2.providers.generic", settings, fetch, clock) {
+  background: Executor = ownThread(),
+) : OAuthEndpoints(GenericOAuthProvider.PROVIDER_NAME, "oauth2.providers.generic", settings, fetch, clock, background) {
   override val authUrl: String? = setting("auth-url")
   override val tokenUrl: String? = setting("token-url")
 
@@ -403,9 +449,12 @@ class KeycloakOAuthEndpoints @JvmOverloads constructor(
   settings: (String) -> String?,
   fetch: (String) -> MetadataAnswer,
   clock: Clock = Clock.systemUTC(),
-) : OAuthEndpoints(KeycloakProvider.PROVIDER_NAME, "oauth2.providers.keycloak", settings, fetch, clock) {
+  background: Executor = ownThread(),
+) : OAuthEndpoints(KeycloakProvider.PROVIDER_NAME, "oauth2.providers.keycloak", settings, fetch, clock, background) {
   private val url = setting("url")?.trimEnd('/')
-  private val realm = setting("realm")
+
+  /** as it goes in a URL: its name can have a character a URL can't, such as a space */
+  private val realm = setting("realm")?.let { encodeForPath(it) }
 
   override val discovers: Boolean = true
 
@@ -431,6 +480,14 @@ class KeycloakOAuthEndpoints @JvmOverloads constructor(
       null, "$prefix.url")
   }
 
+  /**
+   * [name] with only what a URL's path can't hold encoded. The rest stays as it is set, a %20 included, as someone may
+   * have encoded the name themselves when it went into the URLs unchanged.
+   */
+  private fun encodeForPath(name: String): String = notInPath.replace(name) {
+    it.value.toByteArray(StandardCharsets.UTF_8).joinToString("") { b -> "%%%02X".format(b) }
+  }
+
   /** the scheme, host and port of a URL, with the scheme's own port left out; null when it isn't one */
   private fun origin(url: String): String? = try {
     val uri = URI(url)
@@ -447,6 +504,9 @@ class KeycloakOAuthEndpoints @JvmOverloads constructor(
     "is the realm's name (in the same case), or set oauth2.providers.keycloak.issuer to the realm's issuer"
 
   companion object {
+    /** a % that isn't an escape, or anything RFC 3986 doesn't allow in a path */
+    private val notInPath = Regex("%(?![0-9A-Fa-f]{2})|[^%A-Za-z0-9\\-._~!$&'()*+,;=:@/]+")
+
     /** the endpoints from the server's own settings */
     @JvmStatic
     fun fromSettings() = KeycloakOAuthEndpoints(serverSettings(), httpFetch())

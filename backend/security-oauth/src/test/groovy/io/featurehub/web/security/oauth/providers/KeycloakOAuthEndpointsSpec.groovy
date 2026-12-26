@@ -6,11 +6,21 @@ import io.featurehub.web.security.oauth.SsoFailureReason
 import kotlin.jvm.functions.Function1
 import spock.lang.Specification
 
+import java.util.concurrent.Callable
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+
 class KeycloakOAuthEndpointsSpec extends Specification {
   Map<String, String> settings
   Map<String, MetadataAnswer> answers
   List<String> fetched
   GenericOAuthEndpointsSpec.MovingClock clock
+
+  /** the fetches left to do in the background, for a test to run when it says so */
+  List<Runnable> background
 
   def setup() {
     settings = [
@@ -20,6 +30,7 @@ class KeycloakOAuthEndpointsSpec extends Specification {
     answers = [:]
     fetched = []
     clock = new GenericOAuthEndpointsSpec.MovingClock()
+    background = []
   }
 
   private KeycloakOAuthEndpoints endpoints() {
@@ -27,7 +38,7 @@ class KeycloakOAuthEndpointsSpec extends Specification {
       { String url ->
         fetched.add(url)
         answers[url] ?: new MetadataAnswer(404, "not found")
-      } as Function1<String, MetadataAnswer>, clock)
+      } as Function1<String, MetadataAnswer>, clock, { Runnable fetch -> background.add(fetch) } as Executor)
     e.load()
     return e
   }
@@ -121,6 +132,48 @@ class KeycloakOAuthEndpointsSpec extends Specification {
                  new MetadataAnswer(200, "{}")]
   }
 
+  def "a realm with a character a URL can't hold is encoded in the metadata and sign-in URLs"() {
+    given:
+      settings["oauth2.providers.keycloak.realm"] = realm
+      def base = "https://sso.ormkorn.example.com/auth/realms/$encoded"
+    when: "Keycloak's metadata isn't there"
+      def e = endpoints()
+    then: "it was asked for at a URL, and the ones FeatureHub always used are used"
+      fetched == ["https://sso.ormkorn.example.com/realms/$encoded/.well-known/openid-configuration",
+                  "$base/.well-known/openid-configuration"]
+      fetched.every { URI.create(it) }
+      e.authorizationEndpoint() == "$base/protocol/openid-connect/auth"
+      e.tokenEndpoint() == "$base/protocol/openid-connect/token"
+      URI.create(e.authorizationEndpoint()).path == "/auth/realms/$named/protocol/openid-connect/auth"
+    where:
+      realm                | encoded                                                                  | named
+      "kwong pastry"       | "kwong%20pastry"                                                         | "kwong pastry"
+      "omu|co^fwend"       | "omu%7Cco%5Efwend"                                                       | "omu|co^fwend"
+      "{tofu}"             | "%7Btofu%7D"                                                             | "{tofu}"
+      "juad?uni#chago"     | "juad%3Funi%23chago"                                                     | "juad?uni#chago"
+      "100%tofu"           | "100%25tofu"                                                             | "100%tofu"
+      "อร"                 | "%E0%B8%AD%E0%B8%A3"                                                     | "อร"
+  }
+
+  def "a realm that is already legal in a URL is used as it is set, encoded or not"() {
+    given:
+      settings["oauth2.providers.keycloak.realm"] = realm
+    expect:
+      endpoints().tokenEndpoint() == "https://sso.ormkorn.example.com/auth/realms/$realm/protocol/openid-connect/token"
+      fetched.first() == "https://sso.ormkorn.example.com/realms/$realm/.well-known/openid-configuration"
+    where:
+      realm << ["omu", "Kohn-Kaen_1.0~a", "omu&co", "kwong%20pastry", "kwong+pastry", "ling@orm:uni"]
+  }
+
+  def "a realm whose name has a space is found by its metadata"() {
+    given:
+      settings["oauth2.providers.keycloak.realm"] = "kwong pastry"
+      answers["https://sso.ormkorn.example.com/realms/kwong%20pastry/.well-known/openid-configuration"] =
+        realm("https://sso.ormkorn.example.com/realms/kwong%20pastry")
+    expect:
+      endpoints().tokenEndpoint() == "https://sso.ormkorn.example.com/realms/kwong%20pastry/protocol/openid-connect/token"
+  }
+
   def "one whose metadata couldn't be found at first uses it once it can be"() {
     given: "a gateway that answers 404 while Keycloak starts"
       def e = endpoints()
@@ -133,6 +186,8 @@ class KeycloakOAuthEndpointsSpec extends Specification {
       fetched.size() == tries
     when:
       clock.now = clock.now.plus(OAuthEndpoints.retryInterval)
+      e.tokenEndpoint()
+      background.remove(0).run()
     then:
       e.tokenEndpoint() == "https://sso.ormkorn.example.com/realms/omu/protocol/openid-connect/token"
   }
@@ -162,8 +217,79 @@ class KeycloakOAuthEndpointsSpec extends Specification {
       answers["https://sso.ormkorn.example.com/realms/omu/.well-known/openid-configuration"] =
         realm("https://sso.ormkorn.example.com/realms/omu")
       clock.now = clock.now.plus(OAuthEndpoints.retryInterval)
+      e.tokenEndpoint()
+      background.remove(0).run()
     then:
       e.tokenEndpoint() == "https://sso.ormkorn.example.com/realms/omu/protocol/openid-connect/token"
+      background.empty
+  }
+
+  def "no sign-in waits for the metadata while there are other URLs to use, and one fetch at a time looks for it"() {
+    given: "a proxy that drops requests for the metadata"
+      def usual = "https://sso.ormkorn.example.com/auth/realms/omu/protocol/openid-connect"
+      def e = endpoints()
+      fetched.clear()
+      clock.now = clock.now.plus(OAuthEndpoints.retryInterval)
+    when: "people sign in once it is time to look again"
+      def used = [e.authorizationEndpoint(), e.tokenEndpoint(), e.authorizationEndpoint()]
+    then: "they are sent on at once, with one fetch left to the background"
+      used == ["$usual/auth", "$usual/token", "$usual/auth"]
+      e.secretInHeader() == null
+      fetched.empty
+      background.size() == 1
+    when: "it is still going when the next would be due"
+      clock.now = clock.now.plus(OAuthEndpoints.retryInterval)
+      e.tokenEndpoint()
+    then:
+      background.size() == 1
+    when: "it ends, having found nothing"
+      background.remove(0).run()
+    then: "the next waits its turn, counted from then"
+      fetched.size() == 2
+      e.tokenEndpoint() == "$usual/token"
+      background.empty
+    when:
+      clock.now = clock.now.plus(OAuthEndpoints.retryInterval)
+      e.tokenEndpoint()
+    then:
+      background.size() == 1
+  }
+
+  def "many people signing in at the same moment leave one fetch to the background"() {
+    given:
+      background = new CopyOnWriteArrayList<>()
+      def e = endpoints()
+      clock.now = clock.now.plus(OAuthEndpoints.retryInterval)
+      def people = 16
+      def together = new CyclicBarrier(people)
+      def pool = Executors.newFixedThreadPool(people)
+    when:
+      def used = pool.invokeAll((1..people).collect { { -> together.await(); e.tokenEndpoint() } as Callable<String> })*.get()
+    then:
+      used.every { it == "https://sso.ormkorn.example.com/auth/realms/omu/protocol/openid-connect/token" }
+      background.size() == 1
+    cleanup:
+      pool.shutdownNow()
+  }
+
+  def "a fetch that can't be given to the background doesn't stop anyone signing in, or the next one"() {
+    given:
+      def full = true
+      def e = new KeycloakOAuthEndpoints({ String k -> settings[k] } as Function1<String, String>,
+        { String url -> new MetadataAnswer(503, "") } as Function1<String, MetadataAnswer>, clock,
+        { Runnable fetch ->
+          if (full) throw new RejectedExecutionException("full")
+          background.add(fetch)
+        } as Executor)
+      e.load()
+      clock.now = clock.now.plus(OAuthEndpoints.retryInterval)
+    expect:
+      e.tokenEndpoint() == "https://sso.ormkorn.example.com/auth/realms/omu/protocol/openid-connect/token"
+    when:
+      full = false
+      e.tokenEndpoint()
+    then:
+      background.size() == 1
   }
 
   def "a Keycloak with its issuer set that can't be reached isn't signed in to at other URLs"() {
