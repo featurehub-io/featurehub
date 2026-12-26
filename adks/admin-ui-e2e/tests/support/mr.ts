@@ -1,4 +1,5 @@
-import { APIRequestContext, APIResponse, expect, request } from '@playwright/test';
+import { APIRequestContext, APIResponse, expect, request, test } from '@playwright/test';
+import * as path from 'path';
 
 /**
  * Seeds data straight through the MR API, so a test starts from a known state and only drives the UI for what it is
@@ -9,6 +10,29 @@ export const superuser = {
   email: process.env.FEATUREHUB_ADMIN_EMAIL ?? 'irina@i.com',
   password: process.env.FEATUREHUB_ADMIN_PASSWORD ?? 'password123',
 };
+
+/**
+ * What a seeded portfolio is named after, so someone looking through a FeatureHub these tests have run against can
+ * tell what each portfolio was for: the spec it was made by ("scheduled-rollouts.spec.ts" is "Scheduled rollouts").
+ */
+function specLabel(): string {
+  try {
+    const name = path.basename(test.info().file).replace(/\.spec\.ts$/, '').replace(/-/g, ' ');
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  } catch {
+    // not inside a test or hook
+    return 'Admin UI test';
+  }
+}
+
+/** The test, or the hook's spec, a portfolio was made for, as its description. */
+function testDescription(): string {
+  try {
+    return test.info().titlePath.join(' › ');
+  } catch {
+    return '';
+  }
+}
 
 /** A suffix that keeps names made by different tests and runs apart. */
 export function uniqueSuffix(): string {
@@ -110,10 +134,13 @@ export class MrApi {
   /**
    * A portfolio of its own with an application (which comes with a "production" environment) and a service account
    * that has no permissions yet: setup progress steps 1 to 5 are done, step 6 is not.
+   *
+   * The portfolio is named after [label], a few words saying what it is for (by default, its spec's name), and its
+   * description is the test it was made for, so the data a run leaves behind can be found by what it covers.
    */
-  async seedApplicationWithServiceAccount(): Promise<Seeded> {
+  async seedApplicationWithServiceAccount(label: string = specLabel()): Promise<Seeded> {
     const suffix = uniqueSuffix();
-    const portfolio = await this.post('/portfolio', { name: `Kwong Pastry ${suffix}`, description: 'kwong pastry' });
+    const portfolio = await this.post('/portfolio', { name: `${label} ${suffix}`, description: (testDescription() || label).slice(0, 400) });
     const application = await this.post(`/portfolio/${portfolio.id}/application`,
       { name: `Always Wonder ${suffix}`, description: 'always wonder' });
     const environments: any[] = await this.get(`/application/${application.id}/environment`);

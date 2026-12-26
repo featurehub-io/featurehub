@@ -35,7 +35,7 @@ async function openEnvironments(page: Page, seeded: Seeded) {
 }
 
 test('a label is created, and says how new features start', async ({ page }) => {
-  const seeded = await mr.seedApplicationWithServiceAccount();
+  const seeded = await mr.seedApplicationWithServiceAccount('Label created');
   await openLabels(page, seeded);
 
   // the portfolio's production label, which its production environment has
@@ -57,7 +57,7 @@ test('a label is created, and says how new features start', async ({ page }) => 
 });
 
 test('a label is changed to mark production environments, then deleted', async ({ page }) => {
-  const seeded = await mr.seedApplicationWithServiceAccount();
+  const seeded = await mr.seedApplicationWithServiceAccount('Label changed');
   const label = await mr.createEnvironmentLabel(seeded.portfolio.id, { name: 'tofu', lockDefault: false });
   await mr.setEnvironmentLabels(seeded.application.id, seeded.environment.id,
     [...(await mr.environmentLabels(seeded.portfolio.id)).map(l => l.id)]);
@@ -88,7 +88,7 @@ test('a label is changed to mark production environments, then deleted', async (
 });
 
 test("the portfolio's production label can't be deleted or stop marking production environments", async ({ page }) => {
-  const seeded = await mr.seedApplicationWithServiceAccount();
+  const seeded = await mr.seedApplicationWithServiceAccount('Production label kept');
   await mr.createEnvironmentLabel(seeded.portfolio.id, { name: 'uni' });
   await openLabels(page, seeded);
 
@@ -102,7 +102,7 @@ test("the portfolio's production label can't be deleted or stop marking producti
 });
 
 test('a new environment is created with the labels picked', async ({ page }) => {
-  const seeded = await mr.seedApplicationWithServiceAccount();
+  const seeded = await mr.seedApplicationWithServiceAccount('New env labels');
   await mr.createEnvironmentLabel(seeded.portfolio.id, { name: 'uni', retireDefault: true });
   await openEnvironments(page, seeded);
 
@@ -123,7 +123,7 @@ test('a new environment is created with the labels picked', async ({ page }) => 
 });
 
 test("an environment's labels are changed, and whether it is a production one follows them", async ({ page }) => {
-  const seeded = await mr.seedApplicationWithServiceAccount();
+  const seeded = await mr.seedApplicationWithServiceAccount('Env labels changed');
   await mr.createEnvironmentLabel(seeded.portfolio.id, { name: "fwend" });
   await openEnvironments(page, seeded);
 
@@ -144,7 +144,7 @@ test("an environment's labels are changed, and whether it is a production one fo
 });
 
 test('someone who is not a portfolio admin is refused changing labels by the server', async ({ baseURL }) => {
-  const seeded = await mr.seedApplicationWithServiceAccount();
+  const seeded = await mr.seedApplicationWithServiceAccount('Labels refused');
   const group = await mr.createGroup(seeded.portfolio.id, `Omu and Co readers ${uniqueSuffix()}`);
   await mr.setGroupRoles(seeded.portfolio.id, group.id, { environments: { [seeded.environment.id]: ['READ'] } });
   const person = await mr.createPerson(`Ling reader ${uniqueSuffix()}`, [group.id]);

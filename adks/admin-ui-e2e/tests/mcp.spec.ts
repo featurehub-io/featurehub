@@ -121,7 +121,7 @@ async function mcpStatus(baseURL: string, token: string) {
 test('a superuser lets the members of chosen groups connect AI assistants, and how much each group\'s may do',
   async ({ page }) => {
     const suffix = uniqueSuffix();
-    const bakers = await mr.createGroup(seeded.portfolio.id, `Kwong Pastry Bakers ${suffix}`);
+    const bakers = await mr.createGroup(seeded.portfolio.id, `Bakers ${suffix}`);
     await setMcpSettings({ 'mcp.access': 'NONE' });
     expect((await mr.send('PUT', '/mcp/access-groups', [])).ok()).toBeTruthy();
 
@@ -141,7 +141,7 @@ test('a superuser lets the members of chosen groups connect AI assistants, and h
     // nobody is chosen yet, so nobody may connect
     await expect(page.getByTestId('mcp-groups-save')).toBeDisabled();
     await pickFromMenu(page, page.getByTestId('mcp-group-add-choice'),
-      `${seeded.portfolio.name}: Kwong Pastry Bakers ${suffix}`);
+      `${seeded.portfolio.name}: Bakers ${suffix}`);
     await choose(page, 'mcp-group-add-scope', 'Read and change');
     await page.getByTestId('mcp-group-add').click();
     await expect(page.getByTestId(`mcp-group-scope-${bakers.id}`)).toContainText('Read and change');
