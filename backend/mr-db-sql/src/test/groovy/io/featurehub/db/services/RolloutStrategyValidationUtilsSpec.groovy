@@ -354,7 +354,10 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   // comments mode can hide what is repeated, so it is refused
                   '(?x)^(\\x41+#\n)+$', '(?x)^(\\x41+#)\n)+$', '(?ix)^ling$', '(?x:orm)',
                   // something repeated that nothing ends before the group starts again
-                  '((a|aa))+$', '(\\.?\\w+)*$', '(a+b?)+$', '(\\w+\\w)+$', '(\\w+(\\.|))+$', '(\\w+\\b)+$']
+                  '((a|aa))+$', '(\\.?\\w+)*$', '(a+b?)+$', '(\\w+\\w)+$', '(\\w+(\\.|))+$', '(\\w+\\b)+$',
+                  // something repeated a varying number of times, however few, goes on too
+                  '^([a-z0-9]{1,10}-?)+$', '(a{1,10})+$', '(@{1,10})+$', '^(\\w{1,10}\\.?)+$', '^(\\d{1,3}\\.?)+$',
+                  '(a?a)+$', '^(,?,)+$']
   }
 
   def "an ordinary regular expression is accepted: #pattern"() {
@@ -374,7 +377,9 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   '^\\w+(\\.\\w+)*@omuandco\\.example$', '^[a-z]+(-[a-z]+)*$', '([a-z0-9-]+\\.)+[a-z]{2,}',
                   '^(ling\\d+,)+$', '^\\x6b+(\\x2e\\x6b+)*$',
                   // what can't be backtracked into
-                  '(?>a+)+$', '(a++)+$', '^[a-z]++(-[a-z]++)*$']
+                  '(?>a+)+$', '(a++)+$', '^[a-z]++(-[a-z]++)*$',
+                  // counts that can vary are fine when what must follow ends them
+                  '^([a-z]{2,3}-)+$', '^(\\d{1,3}\\.){3}\\d{1,3}$', '(ab?)+$', '(?:GET|POST)(?:,(?:GET|POST))*']
   }
 
   def "dates and date-times are checked too, as they match regular expressions as strings"() {

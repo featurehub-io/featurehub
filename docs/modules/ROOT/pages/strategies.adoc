@@ -110,13 +110,16 @@ feature for a user. A regular expression that can take a very long time on some 
 down, so FeatureHub refuses one when the rule is saved, in a feature value, a feature group, or an application or
 portfolio strategy, if:
 
-- it is longer than 1000 characters, or isn't a valid regular expression;
+- it is longer than 1000 characters, or isn't a valid regular expression in Java's dialect, which FeatureHub checks
+  it with. Some patterns other SDKs accept aren't valid there: a literal `{` must be escaped (`^user-\{id}$`), and
+  Python's `(?P<name>...)` is written `(?<name>...)`;
 - it turns on comments mode (the `x` flag, as in `(?x)`);
 - it counts a repetition above 1000, such as `a{5000}`;
-- it repeats a group in which something repeated without limit can run on into the next repetition, such as
-  `(a+)+`, `(\w*)*` or `(a+b?)+`;
+- it repeats a group in which something repeated a varying number of times can run on into the next repetition,
+  such as `(a+)+`, `(\w*)*`, `(a+b?)+`, `(a{1,10})+` or `(a?a)+`;
 - it repeats a group whose alternatives can start with the same character, such as `(a|aa)+`, `(a|[ab])+` or
-  `(.|x)*`;
+  `(.|x)*`. Only the first character is compared, so `(GET|POST)+` is refused too, although it is quick to check:
+  write it as `(?:GET|POST)(?:,(?:GET|POST))*` or similar, with something between the repetitions;
 - it takes too long to check a few test strings made from its own characters.
 
 These checks are a safeguard, not a guarantee: they refuse the forms known to be slow, but a slow pattern can still
@@ -129,6 +132,9 @@ match the `.` or `-` that starts each repetition. Possessive repetitions (`[a-z]
 accepted too, but not every SDK's regular expression engine supports them. If a pattern is refused, rewrite it so each
 part of the text can only be matched one way, for example `a+` instead of `(a+)+`. A rule saved before this check keeps working, and its feature can still be updated, until the pattern is
 changed.
+
+Where Edge evaluates features for a client (server-evaluated API keys), it runs these expressions itself, so a slow
+pattern saved before this check can slow Edge down too: change any such pattern.
 
 == Percentage split rule
 

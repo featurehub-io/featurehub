@@ -2,6 +2,11 @@ package io.featurehub.db.services
 
 import io.featurehub.db.api.FeatureApi
 import io.featurehub.db.api.Opts
+import io.featurehub.mr.model.RolloutStrategyFieldType
+import io.featurehub.mr.model.RolloutStrategyAttributeConditional
+import io.featurehub.mr.model.RolloutStrategyAttribute
+import io.featurehub.mr.model.RolloutStrategy
+import io.featurehub.db.api.RolloutStrategyValidator
 import io.featurehub.db.api.PersonFeaturePermission
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.publish.CacheSourceFeatureGroupApi
@@ -125,5 +130,17 @@ class FeatureUpdateApplicationRolesSpec extends Base3Spec {
       updateAsLing(stored().value('fiona'))
     then:
       stored().valueString == 'fiona'
+  }
+
+  def "the first value of a non-boolean feature in an environment has its strategies checked, as every later one does"() {
+    when: "a string feature's first value has a regular expression that can take exponential time"
+      features.createFeatureValueForEnvironment(env1.id, key, new FeatureValue().key(key).locked(false).valueString('tofu')
+        .rolloutStrategies([new RolloutStrategy().name('khon kaen').value('juad').attributes([
+          new RolloutStrategyAttribute().id('ling').type(RolloutStrategyFieldType.STRING).fieldName('city')
+            .conditional(RolloutStrategyAttributeConditional.REGEX).values(['^(a+)+$'])])]),
+        new PersonFeaturePermission(superPerson, RoleType.values().toList().toSet()))
+    then:
+      thrown(RolloutStrategyValidator.InvalidStrategyCombination)
+      stored() == null
   }
 }
