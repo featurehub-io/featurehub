@@ -43,6 +43,7 @@ class EditApplicationStrategyBloc implements Bloc {
           name: applicationRolloutStrategy.name,
           percentage: applicationRolloutStrategy.percentage,
           percentageAttributes: applicationRolloutStrategy.percentageAttributes,
+          disabled: applicationRolloutStrategy.disabled,
           attributes: applicationRolloutStrategy.attributes);
     }
     return rolloutStrategy;
@@ -65,6 +66,8 @@ class EditApplicationStrategyBloc implements Bloc {
                 name: rs!.name,
                 percentage: rs.percentage,
                 percentageAttributes: rs.percentageAttributes,
+                // left out, it is sent as false, which turns the strategy on
+                disabled: rs.disabled,
                 attributes: rs.attributes);
         await _applicationRolloutStrategyServiceApi.updateApplicationStrategy(
             mrBloc.currentAid!, ers.id, update);

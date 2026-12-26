@@ -41,6 +41,7 @@ class EditPortfolioStrategyBloc implements Bloc {
           name: portfolioRolloutStrategy.name,
           percentage: portfolioRolloutStrategy.percentage,
           percentageAttributes: portfolioRolloutStrategy.percentageAttributes,
+          disabled: portfolioRolloutStrategy.disabled,
           attributes: portfolioRolloutStrategy.attributes);
     }
     return rolloutStrategy;
@@ -62,6 +63,8 @@ class EditPortfolioStrategyBloc implements Bloc {
             name: rs!.name,
             percentage: rs.percentage,
             percentageAttributes: rs.percentageAttributes,
+            // left out, it is sent as false, which turns the strategy on
+            disabled: rs.disabled,
             attributes: rs.attributes);
         await _portfolioRolloutStrategyServiceApi.updatePortfolioStrategy(
             mrBloc.currentPid!, ers.id, update);
