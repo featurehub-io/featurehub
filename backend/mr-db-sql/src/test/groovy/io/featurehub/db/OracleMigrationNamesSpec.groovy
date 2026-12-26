@@ -33,15 +33,38 @@ class OracleMigrationNamesSpec extends Specification {
       tooLong == []
   }
 
+  /**
+   * the columns [sql] declares, adds, changes or renames to: each name followed by one of Oracle's types, at the start
+   * of a line, after a ( or a , (several can share a line), or after an alter table's add or modify
+   */
+  static List<String> columnsIn(String sql) {
+    def type = '(?:n?varchar2?|n?char|n?clob|blob|number|timestamp|date|raw|long|integer|int|smallint|decimal|' +
+      'float|real|binary_float|binary_double|boolean|interval|xmltype|json|rowid|urowid|bfile)'
+    def column = ~/(?im)(?:^|[(,]|\b(?:add|modify)\s+(?:column\s+)?)\s*\(?\s*([a-z0-9_]+)\s+${type}\b/
+    def renamed = ~/(?i)rename\s+column\s+\w+\s+to\s+(\w+)/
+    return (sql =~ column).collect { it[1] } + (sql =~ renamed).collect { it[1] }
+  }
+
+  def "every column is found, whatever its Oracle type and however many share a line"() {
+    expect:
+      columnsIn(sql) as Set == expected as Set
+    where:
+      sql                                                                          | expected
+      "create table fh_ling (\n  code_challenge varchar2(128) not null, resource varchar2(2000)\n);" | ['code_challenge', 'resource']
+      "create table fh_orm (\n  resource nvarchar2(1000),\n  kwong nchar(1),\n  juad nclob\n);"   | ['resource', 'kwong', 'juad']
+      "create table fh_uni (\n  tofu binary_double,\n  chago binary_float not null,\n  fiona long\n);" | ['tofu', 'chago', 'fiona']
+      "alter table fh_ling add (uni number(10,2), size varchar2(10));"            | ['uni', 'size']
+      "alter table fh_ling modify fwend timestamp;"                                 | ['fwend']
+      "alter table fh_ling rename column ormkorn to omu;"                           | ['omu']
+      "alter table fh_ling add constraint ck_fh_ling_kind check ( kind in ('A','B'));" | []
+  }
+
   def "no column in the Oracle migrations is called a word Oracle reserves"() {
     given:
       def folder = new File("../mr-db-ebean/src/main/resources/dbmigration/oracle")
-      def type = '(?:varchar2?|number|clob|blob|timestamp|date|raw|char|integer|float)'
-      def column = ~/(?im)^\s*(?:alter\s+table\s+\w+\s+(?:add|modify)\s+(?:column\s+)?\(?\s*)?([a-z0-9_]+)\s+${type}\b/
-      def renamed = ~/(?i)rename\s+column\s+\w+\s+to\s+(\w+)/
     when:
       def columns = folder.listFiles().findAll { it.name.endsWith('.sql') }.collectMany { file ->
-        ((file.text =~ column).collect { it[1] } + (file.text =~ renamed).collect { it[1] }).collect { [file.name, it] }
+        columnsIn(file.text).collect { [file.name, it] }
       }
     then:
       columns.contains(['1.49__mcp.sql', 'code_challenge']) // create table, varchar2
