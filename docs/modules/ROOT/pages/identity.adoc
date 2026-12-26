@@ -86,7 +86,8 @@ matching path next to it (for a public `/sso/callback`, `/sso/login/`), or login
 === When OAuth2 is misconfigured, or signing in fails
 
 FeatureHub checks the OAuth2 settings when it starts. If `oauth2.providers` names a provider FeatureHub doesn't have,
-if a setting a listed provider needs is missing or blank, if `oauth2.redirectUrl` or a provider's URL isn't a full
+if a setting a listed provider needs is missing or blank, if `oauth2.redirectUrl`, Keycloak's `url`
+or the generic provider's `auth-url` or `token-url` isn't a full
 `http://` or `https://` URL, or if `oauth2.adminUiUrlSuccess` or `oauth2.adminUiUrlFailure` is neither one of those nor
 a path starting with `/`, it logs an error naming each setting and doesn't start. A `secret` that isn't set for Keycloak
 or the generic provider is only warned about, as a public client has none. For the generic provider, `auth-url` and
@@ -95,10 +96,10 @@ or the generic provider is only warned about, as a public client has none. For t
 only right behind a proxy that serves FeatureHub's callback at another path.
 
 When a sign-in fails, the person is sent to `oauth2.adminUiUrlFailure` with a `reason` added (and the provider's error
-code as `detail`, when it sent one), and the Admin UI tells them what kind of problem it was and whether trying again
+code as `detail`, when it sent one of up to 64 letters, digits, `_`, `.` and `-`), and the Admin UI tells them what kind of problem it was and whether trying again
 might help. The server logs what went wrong, naming the provider, and for a refused token request the token endpoint,
 the HTTP status, the provider's error and description, and the setting to check. It never logs the client secret, the
-sign-in code or the tokens.
+sign-in code or the tokens: if the provider's answer repeats one, the log has `[redacted]` in its place.
 
 [cols="1,3"]
 |===

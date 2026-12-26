@@ -15,6 +15,8 @@ import jakarta.ws.rs.core.Form
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.Response
 import org.slf4j.LoggerFactory
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.util.*
 
 class OAuth2JerseyClient @Inject constructor(protected val client: Client) : OAuth2Client {
@@ -26,7 +28,8 @@ class OAuth2JerseyClient @Inject constructor(protected val client: Client) : OAu
    * Exchanges the code the provider sent the browser back with for the person's tokens. When the provider refuses,
    * or can't be reached, this logs what went wrong and which setting is likely to be the cause, and throws an
    * [OAuth2LoginException] saying what kind of problem it was. It never logs the code, the secret, the answer's body
-   * (which can hold the tokens) or the parts of a URL that can hold a credential.
+   * (which can hold the tokens) or the parts of a URL that can hold a credential. The provider's error and description
+   * are logged without any of those they repeat.
    */
   override fun requestAccess(code: String?, provider: OAuth2Provider): AuthClientResult? {
     val form = Form()
@@ -47,9 +50,7 @@ class OAuth2JerseyClient @Inject constructor(protected val client: Client) : OAu
     val entity = Entity.entity(form, MediaType.APPLICATION_FORM_URLENCODED_TYPE)
 
     if (provider.isSecretInHeader()) {
-      val code = "${provider.clientId}:${provider.clientSecret}"
-      request = request.header("Authorization",
-        "Basic " + Base64.getEncoder().encodeToString(code.toByteArray()))
+      request = request.header("Authorization", "Basic " + basicCredentials(provider))
     }
 
     val name = provider.providerName()
@@ -104,13 +105,34 @@ class OAuth2JerseyClient @Inject constructor(protected val client: Client) : OAu
 
     val description = json?.get("error_description")?.takeIf { it.isTextual }?.asText()
     val refusal = refusal(error, status, provider)
+    val redact = redactor(code, provider, json)
     log.error("OAuth2 {}: its token endpoint {} refused to finish a sign-in (HTTP {}, error `{}`: {}). {}",
-      name, loggedUrl, status, forLog(error ?: "none"),
-      forLog(description) ?: ("no description, " + describe(response, body, json)),
+      name, loggedUrl, status, forLog(error?.let(redact) ?: "none"),
+      forLog(description?.let(redact)) ?: ("no description, " + describe(response, body, json)),
       refusal.second)
 
-    throw OAuth2LoginException(refusal.first, safeCode(error), "the token endpoint refused the code")
+    throw OAuth2LoginException(refusal.first, safeCode(error?.let(redact)), "the token endpoint refused the code")
   }
+
+  /**
+   * Takes the credentials of a sign-in out of what the provider said about it: the code and the secret it was sent, as
+   * they are or as the request encoded them, and any tokens in its answer. Its text can say anything, so may repeat them.
+   */
+  private fun redactor(code: String?, provider: OAuth2Provider, json: JsonNode?): (String) -> String {
+    val sent = listOfNotNull(code, provider.clientSecret).flatMap {
+      val encoded = URLEncoder.encode(it, StandardCharsets.UTF_8)
+      listOf(it, encoded, encoded.replace("+", "%20"))
+    } + basicCredentials(provider)
+    val tokens = listOf("access_token", "id_token", "refresh_token").mapNotNull { json?.get(it)?.asText() }
+
+    // the longest first, so one that is part of another doesn't leave the rest of it behind
+    val credentials = (sent + tokens).filter { it.isNotBlank() }.distinct().sortedByDescending { it.length }
+
+    return { text -> credentials.fold(text) { t, credential -> t.replace(credential, "[redacted]", ignoreCase = true) } }
+  }
+
+  private fun basicCredentials(provider: OAuth2Provider): String =
+    Base64.getEncoder().encodeToString("${provider.clientId}:${provider.clientSecret}".toByteArray())
 
   /** what kind of failure a token endpoint's error is, and what to check for it */
   private fun refusal(error: String?, status: Int, provider: OAuth2Provider): Pair<SsoFailureReason, String> {
