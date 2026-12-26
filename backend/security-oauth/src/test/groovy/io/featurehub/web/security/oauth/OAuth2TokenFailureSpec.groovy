@@ -219,6 +219,37 @@ class OAuth2TokenFailureSpec extends Specification {
       [error: "invalid_grant", error_description: ("x" * 290) + "always-wonder-code"]               | "invalid_grant"  | "xxx[redacted]"
   }
 
+  def "a token in a refusal isn't logged encoded either, nor is any of two credentials that overlap"() {
+    given:
+      request.post(_) >> answer(400, JsonOutput.toJson([error: "invalid_scope", (field): token, error_description: said]))
+    when:
+      tokenClient.requestAccess("always-wonder-code", provider)
+    then:
+      def e = thrown(OAuth2LoginException)
+      e.detail == "invalid_scope"
+      capture.text().contains("error `invalid_scope`: $logged). ")
+    where:
+      field           | token               | said                                             | logged
+      "access_token"  | "char+siu/token"    | "char%2Bsiu%2Ftoken lacks email"                 | "[redacted] lacks email"
+      "id_token"      | "char+siu/token"    | "char%2bsiu%2ftoken lacks email"                 | "[redacted] lacks email"
+      "refresh_token" | "char siu token"    | "char+siu+token or char%20siu%20token"           | "[redacted] or [redacted]"
+      "access_token"  | "secret-char-siu-token" | "got keep-silent-secret-char-siu-token, thanks" | "got [redacted], thanks"
+      "access_token"  | "char-siu-token-keep" | "got char-siu-token-keep-silent-secret"        | "got [redacted]"
+  }
+
+  def "a token field with no token in it takes nothing out of the provider's text"() {
+    given:
+      request.post(_) >> answer(400, """{"error":"null_token","access_token":$token,"error_description":"Invalid null value"}""")
+    when:
+      tokenClient.requestAccess("always-wonder-code", provider)
+    then:
+      def e = thrown(OAuth2LoginException)
+      e.detail == "null_token"
+      capture.text().contains("error `null_token`: Invalid null value). ")
+    where:
+      token << ["null", '""']
+  }
+
   def "a credential in the token or callback URL isn't logged"() {
     given:
       System.setProperty("oauth2.redirectUrl", "https://kwong-pastry.example.com/oauth/auth?key=tofu-key")

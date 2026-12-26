@@ -115,20 +115,36 @@ class OAuth2JerseyClient @Inject constructor(protected val client: Client) : OAu
   }
 
   /**
-   * Takes the credentials of a sign-in out of what the provider said about it: the code and the secret it was sent, as
-   * they are or as the request encoded them, and any tokens in its answer. Its text can say anything, so may repeat them.
+   * Takes the credentials of a sign-in out of what the provider said about it: the code and the secret it was sent, and
+   * any tokens in its answer, as they are or URL-encoded. Its text can say anything, so may repeat them.
    */
   private fun redactor(code: String?, provider: OAuth2Provider, json: JsonNode?): (String) -> String {
-    val sent = listOfNotNull(code, provider.clientSecret).flatMap {
+    val tokens = listOf("access_token", "id_token", "refresh_token").mapNotNull { name ->
+      json?.get(name)?.takeIf { it.isTextual }?.asText()
+    }
+    val credentials = (listOfNotNull(code, provider.clientSecret) + tokens).filter { it.isNotBlank() }.flatMap {
       val encoded = URLEncoder.encode(it, StandardCharsets.UTF_8)
       listOf(it, encoded, encoded.replace("+", "%20"))
     } + basicCredentials(provider)
-    val tokens = listOf("access_token", "id_token", "refresh_token").mapNotNull { json?.get(it)?.asText() }
 
-    // the longest first, so one that is part of another doesn't leave the rest of it behind
-    val credentials = (sent + tokens).filter { it.isNotBlank() }.distinct().sortedByDescending { it.length }
+    return { text -> redact(text, credentials.distinct()) }
+  }
 
-    return { text -> credentials.fold(text) { t, credential -> t.replace(credential, "[redacted]", ignoreCase = true) } }
+  /** [text] with each of [credentials] replaced; ones that overlap are replaced together, so no part of either is left */
+  private fun redact(text: String, credentials: List<String>): String {
+    // the case is ignored as an encoded character can be %2F or %2f
+    val found = credentials.flatMap { credential ->
+      generateSequence(text.indexOf(credential, 0, ignoreCase = true)) { text.indexOf(credential, it + 1, ignoreCase = true) }
+        .takeWhile { it >= 0 }.map { it to it + credential.length }
+    }.sortedBy { it.first }
+
+    val redacted = StringBuilder()
+    var end = 0
+    for ((from, to) in found) {
+      if (from >= end) redacted.append(text, end, from).append("[redacted]")
+      end = maxOf(end, to)
+    }
+    return redacted.append(text, end, text.length).toString()
   }
 
   private fun basicCredentials(provider: OAuth2Provider): String =
