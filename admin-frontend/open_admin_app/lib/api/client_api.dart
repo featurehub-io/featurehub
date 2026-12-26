@@ -25,6 +25,7 @@ import 'package:open_admin_app/utils/utils.dart';
 import 'package:openapi_dart_common/openapi.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:open_admin_app/api/requests_in_flight.dart';
+import 'package:open_admin_app/widgets/features/features_table_view.dart';
 
 ///
 /// This represents the state of the whole application, which starts off in 'unknown',
@@ -535,6 +536,7 @@ class ManagementRepositoryClientBloc implements Bloc {
     }
     setBearerToken(null);
     personState.logout();
+    FeaturesTableView.forget();
     menuOpened.add(false);
     currentPid = null;
     currentAid = null;

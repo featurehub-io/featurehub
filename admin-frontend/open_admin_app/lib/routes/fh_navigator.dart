@@ -21,8 +21,11 @@ class FHRoutePath {
   String get routeName => _routeName;
 
   RouteInformation make() {
-    final p =
-        params.entries.map((e) => '${e.key}=${e.value.join(',')}').join('&');
+    // encoded, as a value can be what someone typed (a search) and hold & or =
+    final p = params.entries
+        .map((e) =>
+            '${Uri.encodeQueryComponent(e.key)}=${e.value.map(Uri.encodeQueryComponent).join(',')}')
+        .join('&');
     return RouteInformation(
         uri: Uri.parse(_routeName + (p.isNotEmpty ? '?$p' : '')));
   }
@@ -116,6 +119,9 @@ class FHRouteDelegate extends RouterDelegate<FHRoutePath>
         return;
       }
 
+      // it only changes the address of the page that asked, which may have been left since
+      if (r != null && r.replace && r.route != _path.routeName) return;
+
       if (r != null) {
         if (r.route == '/') {
           _path = FHRoutePath(routeSlotMappings[_currentSlot]!.initialRoute);
@@ -125,7 +131,12 @@ class FHRouteDelegate extends RouterDelegate<FHRoutePath>
                 _path.routeName == r.route)) {
           _path = FHRoutePath(r.route, params: r.params);
 
-          notifyListeners();
+          final context = _navigatorKey.currentContext;
+          if (r.replace && context != null) {
+            Router.neglect(context, notifyListeners);
+          } else {
+            notifyListeners();
+          }
         }
       }
     });
@@ -208,6 +219,14 @@ class FHRouteDelegate extends RouterDelegate<FHRoutePath>
 
   @override
   Future<void> setNewRoutePath(FHRoutePath configuration) async {
+    // the browser's Back and Forward come here, and have changed the address already
+    final asked = configuration.make().uri;
+    if (asked != _path.make().uri &&
+        !await ManagementRepositoryClientBloc.router.mayLeave()) {
+      notifyListeners(); // puts the address of the page they stay on back
+      return;
+    }
+
     if (configuration.routeName == '/') {
       if (_currentSlot != RouteSlot.loading) {
         _path = FHRoutePath(routeSlotMappings[_currentSlot]!.initialRoute);

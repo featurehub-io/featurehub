@@ -407,15 +407,16 @@ class StreamValley {
   Future<void> getCurrentPortfolioApplications(
       {FindApplicationsFunc? findApp}) async {
     List<Application> appList;
-    if (currentPortfolioId != null) {
+    final portfolioId = currentPortfolioId;
+    if (portfolioId != null) {
       if (findApp != null) {
-        appList = await findApp(currentPortfolioId!).catchError((e, s) {
+        appList = await findApp(portfolioId).catchError((e, s) {
           mrClient.dialogError(e, s);
           return <Application>[];
         });
       } else {
         appList = await applicationServiceApi
-            .findApplications(currentPortfolioId!,
+            .findApplications(portfolioId,
                 order: SortOrder.DESC,
                 includeEnvironments: true,
                 includeFeatures: _includeEnvironmentsInApplicationRequest)
@@ -423,6 +424,11 @@ class StreamValley {
           mrClient.dialogError(e, s);
           return <Application>[];
         });
+      }
+
+      if (portfolioId != currentPortfolioId) {
+        _log.fine("ignoring the applications of $portfolioId, another portfolio has been selected since");
+        return;
       }
 
       currentPortfolioApplications = appList;
