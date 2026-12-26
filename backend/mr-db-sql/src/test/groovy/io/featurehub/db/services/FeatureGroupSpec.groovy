@@ -39,6 +39,9 @@ import org.apache.commons.lang3.RandomStringUtils
 import org.jetbrains.annotations.NotNull
 import org.jetbrains.annotations.Nullable
 
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
 class FeatureGroupSpec extends Base3Spec {
   FeatureGroupSqlApi fgApi
   ApplicationPermissions permsToEnv1
@@ -177,6 +180,43 @@ class FeatureGroupSpec extends Base3Spec {
       update(new FeatureGroupUpdate().features(values([(pastry): "uni", (topping): "chago"]).findAll { it.id != isOpen.id }))
     then:
       valueOf(pastry) == "uni"
+  }
+
+  def "a lock that is being made as a group is saved is waited for, and then holds"() {
+    given:
+      def env = dbEnvironment(environmentSqlApi.create(new CreateEnvironment().description("khon kaen")
+        .name(RandomStringUtils.secure().nextAlphabetic(10)), app1.id, superPerson).id)
+      def pastry = createFeature(FeatureValueType.STRING)
+      lock(dbSuperPerson, pastry, env, false)
+      def value = { new FeatureGroupUpdateFeature().id(pastry.id).value(it) }
+      def group = fgApi.createGroup(app1.id, superPerson, new FeatureGroupCreate().name("always wonder").environmentId(env.id)
+        .features([value("tofu")]).strategies([sally()]))
+      def locking = new CountDownLatch(1)
+      def locker = Thread.start {
+        db.beginTransaction().withCloseable { tx ->
+          lock(dbSuperPerson, pastry, env, true)
+          tx.flush()
+          locking.countDown()
+          // long enough for the group to get as far as it can without the lock's transaction ending
+          Thread.sleep(500)
+          tx.commit()
+        }
+      }
+      locking.await(10, TimeUnit.SECONDS)
+    when:
+      fgApi.updateGroup(app1.id, superPerson, new FeatureGroupUpdate().id(group.id).version(group.version).name("keep silent")
+        .features([value("uni")]))
+    then:
+      def e = thrown(FeatureGroupApi.LockedFeatures)
+      e.keys == [pastry.key]
+    and: "nothing was saved"
+      with(fgApi.getGroup(app1.id, group.id)) {
+        name == "always wonder"
+        version == group.version
+        features[0].value == "tofu"
+      }
+    cleanup:
+      locker?.join()
   }
 
   def "i expect that the archive strategy got a listener attached"() {

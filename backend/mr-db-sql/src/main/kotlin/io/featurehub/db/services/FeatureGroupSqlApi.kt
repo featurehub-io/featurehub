@@ -1,5 +1,6 @@
 package io.featurehub.db.services
 
+import io.ebean.PersistenceContextScope
 import io.ebean.annotation.Transactional
 import io.ebean.annotation.TxType
 import io.featurehub.db.api.FeatureGroupApi
@@ -545,8 +546,6 @@ class FeatureGroupSqlApi @Inject constructor(
         }
       }
 
-      refuseLocked(group.environment, updates.updatedFeatures)
-
       // we should now have just the new features
       if (newFeatures.isNotEmpty()) {
         val actualNewFeatures =
@@ -601,11 +600,15 @@ class FeatureGroupSqlApi @Inject constructor(
   /**
    * What a locked feature serves to those the group's strategy matches is as locked as the rest of its value. The group
    * itself (its strategy, name, order and which features are in it) isn't any one feature's, so it isn't.
+   *
+   * It is called in the transaction that saves the group, and holds the features' values until that ends: one being
+   * locked at the same time is waited for, and none can be locked before the group is saved.
    */
   private fun refuseLocked(environment: DbEnvironment, changed: List<DbFeatureGroupFeature>) {
     if (changed.isEmpty()) return
     val locked = QDbFeatureValue().environment.id.eq(environment.id).feature.id.`in`(changed.map { it.key.feature })
-      .locked.isTrue.feature.fetch(QDbApplicationFeature.Alias.key).findList().map { it.feature.key }.sorted()
+      .orderBy().id.asc().setPersistenceContextScope(PersistenceContextScope.QUERY).forUpdate().findList()
+      .filter { it.isLocked }.map { it.feature.key }.sorted()
     if (locked.isNotEmpty()) throw FeatureGroupApi.LockedFeatures(locked)
   }
 
@@ -679,6 +682,7 @@ class FeatureGroupSqlApi @Inject constructor(
   @Transactional
   private fun updateGroup(group: DbFeatureGroup, features: FeatureUpdates, person: DbPerson) {
     group.save()
+    refuseLocked(group.environment, features.updatedFeatures)
 
     features.deletedFeatures.forEach { it.delete() }
     features.updatedFeatures.forEach { it.update() }
