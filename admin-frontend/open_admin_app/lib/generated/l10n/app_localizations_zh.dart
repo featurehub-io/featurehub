@@ -3767,8 +3767,5 @@ class AppLocalizationsZh extends AppLocalizations {
   String get showAllEnvironments => '全部显示';
 
   @override
-  String get environmentsToShowNote => '仅影响您看到的内容，并会为您在此应用程序中记住。';
-
-  @override
   String get filterChipArchived => '包含已归档';
 }

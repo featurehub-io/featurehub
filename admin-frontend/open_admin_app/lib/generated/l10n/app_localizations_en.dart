@@ -3970,9 +3970,5 @@ class AppLocalizationsEn extends AppLocalizations {
   String get showAllEnvironments => 'Show all';
 
   @override
-  String get environmentsToShowNote =>
-      'Only changes what you see. Remembered for you in this application.';
-
-  @override
   String get filterChipArchived => 'Including archived';
 }

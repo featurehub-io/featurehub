@@ -6843,12 +6843,6 @@ abstract class AppLocalizations {
   /// **'Show all'**
   String get showAllEnvironments;
 
-  /// Under the list of environments the features table can show
-  ///
-  /// In en, this message translates to:
-  /// **'Only changes what you see. Remembered for you in this application.'**
-  String get environmentsToShowNote;
-
   /// Removable chip shown while the features table includes archived features
   ///
   /// In en, this message translates to:

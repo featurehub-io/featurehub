@@ -350,14 +350,6 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
               child: Text(l10n.showAllEnvironments),
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            l10n.environmentsToShowNote,
-            style: TextStyle(
-              fontSize: 13,
-              color: FeaturesPalette.of(context).muted,
-            ),
-          ),
         ],
       ),
     );

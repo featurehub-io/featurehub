@@ -1202,6 +1202,5 @@
   "noFeatureFilterMatches": "没有名称包含此内容的功能过滤器。",
   "environmentsToShow": "要显示的环境",
   "showAllEnvironments": "全部显示",
-  "environmentsToShowNote": "仅影响您看到的内容，并会为您在此应用程序中记住。",
   "filterChipArchived": "包含已归档"
 }

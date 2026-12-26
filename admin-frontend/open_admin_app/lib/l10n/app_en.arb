@@ -3156,8 +3156,6 @@
   "@environmentsToShow": {"description": "Heading above the environments the features table can show"},
   "showAllEnvironments": "Show all",
   "@showAllEnvironments": {"description": "Button that shows every environment in the features table"},
-  "environmentsToShowNote": "Only changes what you see. Remembered for you in this application.",
-  "@environmentsToShowNote": {"description": "Under the list of environments the features table can show"},
   "filterChipArchived": "Including archived",
   "@filterChipArchived": {"description": "Removable chip shown while the features table includes archived features"}
 }
