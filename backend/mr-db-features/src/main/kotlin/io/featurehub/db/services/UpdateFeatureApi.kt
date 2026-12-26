@@ -30,6 +30,7 @@ import io.featurehub.db.model.SharedRolloutStrategyVersion
 import io.featurehub.db.model.query.QDbApplicationFeature
 import io.featurehub.db.model.query.QDbApplicationRolloutStrategy
 import io.featurehub.db.model.query.QDbEnvironment
+import io.featurehub.db.model.query.QDbFeatureGroup
 import io.featurehub.db.model.query.QDbFeatureGroupFeature
 import io.featurehub.db.model.query.QDbFeatureValue
 import io.featurehub.db.model.query.QDbFeatureValueVersion
@@ -92,7 +93,8 @@ interface UpdateFeatureApi {
    * [groupValues] also sets what this feature serves in feature groups of the same environment. That is saved with the
    * rest as one version and sent in the one webhook, rather than each having its own as a change to the group does.
    * The other features in the groups don't change. The groups get a new version, so someone who loaded one before this
-   * can't save it and put the old value back. A caller that locks the groups does so before the feature value. The caller
+   * can't save it and put the old value back. They are locked here, but a caller that locks the feature value must have
+   * locked them before it, which is the order everything takes them in. The caller
    * must check the person may change the groups, but a locked value's group values can't be changed, as with the rest of it.
    * [featureValue]'s version says what the group values were changed from too. They aren't merged with a later change as
    * the rest is: one that differs from what is there now can only be set from the latest version.
@@ -101,7 +103,8 @@ interface UpdateFeatureApi {
    * is changed and stays locked, as if it were unlocked, changed and locked again, so the person needs both roles. It
    * makes no difference to one that isn't locked.
    *
-   * @throws OptimisticLockingException the value has been changed since the one [featureValue] was made from
+   * @throws OptimisticLockingException the value has been changed since the one [featureValue] was made from, or a group
+   * has since the caller read it
    * @throws FeatureApi.LockedException the value is locked, and this doesn't unlock it
    * @throws IllegalArgumentException a group isn't in the feature value's environment, is archived or doesn't have the
    * feature
@@ -230,6 +233,12 @@ class UpdateFeatureApiImpl@Inject constructor(
     val environmentId = existing.environment.id
     val feature = existing.feature
 
+    // locked before what they serve is changed, as saving a group does, so that neither can be waiting for the other
+    val versions = groupValues.map { it.featureGroupId }.distinct().sorted().associateWith { groupId ->
+      QDbFeatureGroup().select(QDbFeatureGroup.Alias.version).id.eq(groupId)
+        .setPersistenceContextScope(PersistenceContextScope.QUERY).forUpdate().findOne()?.version
+    }
+
     val changing = groupValues.map { update ->
       val member = QDbFeatureGroupFeature()
         .key.group.eq(update.featureGroupId)
@@ -247,6 +256,12 @@ class UpdateFeatureApiImpl@Inject constructor(
     if (!fromLatest) {
       // someone may have changed it since, and history doesn't have the value of a group with no strategy to tell by
       log.debug("feature value has a later version, its values in feature groups cannot be changed from an earlier one")
+      throw OptimisticLockingException()
+    }
+
+    if (changing.any { (member, _) -> member.group.version != versions[member.group.id] }) {
+      // the caller read it before it was locked here
+      log.debug("a feature group was changed by someone else since it was read")
       throw OptimisticLockingException()
     }
 
