@@ -79,7 +79,10 @@ class FeatureSpec extends Base2Spec {
 
     //  these ones generally assume auditing will be off
     ThreadLocalConfigurationSource.createContext(['auditing.enable': 'false'])
-    mockCacheSourceFeatureGroupApi = Mock()
+    // the feature values of an environment ask for what feature groups give them, and the real one always answers
+    mockCacheSourceFeatureGroupApi = Mock() {
+      collectStrategiesFromEnvironmentsWithFeatures(_, _) >> []
+    }
     updateFeatureApi = new UpdateFeatureApiImpl(convertUtils, cacheSource, featureMessagingPublisher)
     featureSqlApi = new FeatureSqlApi(convertUtils, rsv, mockCacheSourceFeatureGroupApi, updateFeatureApi)
     appApi = new ApplicationSqlApi( convertUtils, cacheSource, archiveStrategy, internalFeatureApi)

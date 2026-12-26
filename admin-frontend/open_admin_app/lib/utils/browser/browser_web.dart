@@ -1,3 +1,5 @@
+import 'dart:js_interop';
+
 import 'package:web/web.dart' as web;
 
 /// Sends the browser to [url], replacing the app.
@@ -51,3 +53,16 @@ void setSessionValue(String key, String value) {
     // the browser is set to refuse storage
   }
 }
+
+@JS('Intl.DateTimeFormat')
+extension type _DateTimeFormat._(JSObject _) implements JSObject {
+  external _DateTimeFormat();
+  external _ResolvedOptions resolvedOptions();
+}
+
+extension type _ResolvedOptions._(JSObject _) implements JSObject {
+  external String? get timeZone;
+}
+
+/// The browser's time zone, such as Asia/Bangkok, if there is a browser and it says.
+String? get timeZone => _DateTimeFormat().resolvedOptions().timeZone;

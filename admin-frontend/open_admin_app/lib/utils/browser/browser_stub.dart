@@ -24,3 +24,6 @@ String? sessionValue(String key) => null;
 
 /// Keeps a value for this browser tab until it is closed, if there is a browser and it lets us.
 void setSessionValue(String key, String value) {}
+
+/// The browser's time zone, such as Asia/Bangkok, if there is a browser and it says.
+String? get timeZone => null;

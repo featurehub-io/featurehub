@@ -3083,6 +3083,528 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get scheduledRollouts => 'Scheduled Rollouts';
+
+  @override
+  String get rolloutIntro =>
+      'Change feature values at set times, one step after another.';
+
+  @override
+  String get rolloutNew => 'New scheduled rollout';
+
+  @override
+  String get rolloutEditTitle => 'Edit scheduled rollout';
+
+  @override
+  String get rolloutNone =>
+      'There are no scheduled rollouts in this environment.';
+
+  @override
+  String get rolloutShowArchived => 'Show archived';
+
+  @override
+  String get rolloutStatusDraft => 'Draft';
+
+  @override
+  String get rolloutStatusScheduled => 'Scheduled';
+
+  @override
+  String get rolloutStatusRunning => 'Running';
+
+  @override
+  String get rolloutStatusPaused => 'Paused';
+
+  @override
+  String get rolloutStatusSteppingBack => 'Stepping back';
+
+  @override
+  String get rolloutStatusStepBackIncomplete => 'Step back incomplete';
+
+  @override
+  String get rolloutStatusCompleted => 'Completed';
+
+  @override
+  String get rolloutStatusCancelled => 'Cancelled';
+
+  @override
+  String get rolloutStatusArchived => 'Archived';
+
+  @override
+  String rolloutNextAt(String at) {
+    return 'Next change: $at';
+  }
+
+  @override
+  String rolloutOwnedBy(String name) {
+    return 'Owner: $name';
+  }
+
+  @override
+  String get rolloutBack => 'Back to scheduled rollouts';
+
+  @override
+  String rolloutView(String name) {
+    return 'View $name';
+  }
+
+  @override
+  String get rolloutSortBy => 'Sort by';
+
+  @override
+  String get rolloutSortName => 'Name';
+
+  @override
+  String get rolloutSortStatus => 'Status';
+
+  @override
+  String get rolloutSortUpdated => 'Last updated';
+
+  @override
+  String get rolloutSortNext => 'Next change';
+
+  @override
+  String get rolloutSortAscending =>
+      'Sorted first to last. Choose to reverse it';
+
+  @override
+  String get rolloutSortDescending =>
+      'Sorted last to first. Choose to reverse it';
+
+  @override
+  String rolloutUpdatedAt(String at) {
+    return 'Updated: $at';
+  }
+
+  @override
+  String get rolloutNotYet => 'Not changed yet';
+
+  @override
+  String get rolloutPercentageNotYet => 'Percentage not changed yet';
+
+  @override
+  String rolloutPointIsNow(String point) {
+    return '$point (now)';
+  }
+
+  @override
+  String get rolloutGoToNow => 'Go to now';
+
+  @override
+  String get rolloutPastHelp =>
+      'This is what was scheduled for this point. What is served today is at the point marked now.';
+
+  @override
+  String get rolloutProgress => 'Progress';
+
+  @override
+  String get rolloutProgressHelp =>
+      'It moves on by itself when the next point has been applied. Press play, or drag the slider, to see the other points.';
+
+  @override
+  String get rolloutRefreshFailed =>
+      'This may be out of date: it couldn\'t be refreshed. Trying again.';
+
+  @override
+  String get rolloutSetChange => 'Set a change';
+
+  @override
+  String get rolloutClearValue => 'Clear the value (set it to null)';
+
+  @override
+  String rolloutProblemLocked(String feature) {
+    return '$feature is locked, so its change was skipped. Unlock it, then choose Retry now.';
+  }
+
+  @override
+  String rolloutProblemTargetGone(String name, String feature) {
+    return '$name is no longer on $feature, so it isn\'t being changed.';
+  }
+
+  @override
+  String rolloutProblemFeatureArchived(String feature) {
+    return '$feature has been archived, so it can\'t be changed.';
+  }
+
+  @override
+  String get rolloutProblemNoPermission =>
+      'Whoever enabled it no longer has a permission it needs.';
+
+  @override
+  String get rolloutProblemOwnerArchived =>
+      'Its owner is no longer active, so it needs a new one.';
+
+  @override
+  String get rolloutProblemEnablerArchived =>
+      'Whoever enabled it is no longer active, so it can\'t make its changes.';
+
+  @override
+  String get rolloutProblemMissedTicks =>
+      'It missed some of its times, so it stopped to be checked.';
+
+  @override
+  String get rolloutProblemEndedWhilePaused =>
+      'Its last time went by while it was paused.';
+
+  @override
+  String get rolloutProblemStepBackIncomplete =>
+      'It couldn\'t be stepped back completely.';
+
+  @override
+  String rolloutProblemChangeFailed(String feature) {
+    return '$feature couldn\'t be changed.';
+  }
+
+  @override
+  String rolloutProblemRelockFailed(String feature) {
+    return '$feature couldn\'t be locked again.';
+  }
+
+  @override
+  String rolloutCopyAction(String name) {
+    return 'Copy $name';
+  }
+
+  @override
+  String rolloutCopyName(String name) {
+    return 'Copy of $name';
+  }
+
+  @override
+  String get rolloutCopyHelp =>
+      'This is a new scheduled rollout with the same changes. If the original has already started, the times have been moved so that it starts soon, as far apart as they were. Choose Move all points to start at another time.';
+
+  @override
+  String get rolloutCopyLeftOut =>
+      'These are no longer there, so they were left out:';
+
+  @override
+  String get rolloutSaveEnable => 'Save and enable';
+
+  @override
+  String get rolloutDraftHelp =>
+      'A draft does nothing until it is enabled. Once enabled, it runs at its times, and its changes are made in your name.';
+
+  @override
+  String get rolloutSavedNotEnabled =>
+      'It was saved as a draft, but it couldn\'t be enabled:';
+
+  @override
+  String rolloutNamedNotEnabled(String name) {
+    return '“$name” was saved as a draft, but it couldn\'t be enabled:';
+  }
+
+  @override
+  String get rolloutNow => 'Now';
+
+  @override
+  String rolloutPointOf(int index, int count, String at) {
+    return 'Point $index of $count: $at';
+  }
+
+  @override
+  String get rolloutPlay => 'Play';
+
+  @override
+  String get rolloutPausePlaying => 'Stop playing';
+
+  @override
+  String get rolloutPreviousPoint => 'Previous point';
+
+  @override
+  String get rolloutNextPoint => 'Next point';
+
+  @override
+  String get rolloutChangedHere => 'Changed at this point';
+
+  @override
+  String get rolloutDefaultValue => 'Default value';
+
+  @override
+  String get rolloutNoValue => 'Not set (null)';
+
+  @override
+  String get rolloutEmptyText => '(empty)';
+
+  @override
+  String get rolloutOwnPercentage => 'Strategy\'s own percentage';
+
+  @override
+  String rolloutTargetStrategy(String name) {
+    return 'Strategy $name';
+  }
+
+  @override
+  String rolloutTargetApplicationStrategy(String name) {
+    return 'Application strategy $name';
+  }
+
+  @override
+  String rolloutTargetPortfolioStrategy(String name) {
+    return 'Portfolio strategy $name';
+  }
+
+  @override
+  String rolloutTargetGroup(String name) {
+    return 'Feature group $name';
+  }
+
+  @override
+  String rolloutTargetMissing(String name) {
+    return '$name (no longer there)';
+  }
+
+  @override
+  String get rolloutName => 'Name';
+
+  @override
+  String get rolloutDescription => 'Description';
+
+  @override
+  String get rolloutAddFeature => 'Add a feature';
+
+  @override
+  String get rolloutNoMoreFeatures => 'No more features to add';
+
+  @override
+  String rolloutRemoveFeature(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String get rolloutWhatChanges => 'What changes';
+
+  @override
+  String get rolloutGridHelp =>
+      'Choose a cell to set what changes at that time. An empty cell leaves things as they are.';
+
+  @override
+  String get rolloutAddPoint => 'Add a point';
+
+  @override
+  String get rolloutMovePoint => 'Change the time';
+
+  @override
+  String rolloutRemovePoint(String at) {
+    return 'Remove $at';
+  }
+
+  @override
+  String get rolloutApplied => 'Already applied';
+
+  @override
+  String get rolloutTime => 'Date and time';
+
+  @override
+  String get rolloutTimeHelp =>
+      'In your time zone, for example 2027-01-31 09:00';
+
+  @override
+  String get rolloutTimeInvalid =>
+      'Enter a date and time like 2027-01-31 09:00';
+
+  @override
+  String get rolloutTimeTaken =>
+      'There is already a point then, or it is before a point that has been applied';
+
+  @override
+  String get rolloutSetPercentage => 'Change the percentage';
+
+  @override
+  String get rolloutRemoveOverride =>
+      'Go back to the strategy\'s own percentage';
+
+  @override
+  String get rolloutPercentage => 'Percentage (0 to 100)';
+
+  @override
+  String get rolloutNotAPercentage => 'Enter percentages from 0 to 100';
+
+  @override
+  String get rolloutSetValue => 'Change the value';
+
+  @override
+  String get rolloutValue => 'Value';
+
+  @override
+  String get rolloutNotANumber => 'Enter a number';
+
+  @override
+  String get rolloutNotJson => 'Enter valid JSON';
+
+  @override
+  String get rolloutFillRamp => 'Fill in a ramp';
+
+  @override
+  String get rolloutFill => 'Fill in';
+
+  @override
+  String get rolloutStrategy => 'Strategy';
+
+  @override
+  String get rolloutRampFrom => 'From (%)';
+
+  @override
+  String get rolloutRampTo => 'To (%)';
+
+  @override
+  String get rolloutRampCount => 'Number of points';
+
+  @override
+  String get rolloutRampGap => 'Hours between points';
+
+  @override
+  String get rolloutRampCountInvalid => 'A ramp has 1 to 100 points';
+
+  @override
+  String get rolloutRampGapInvalid =>
+      'Points have to be at least a minute apart';
+
+  @override
+  String get rolloutShift => 'Move all points';
+
+  @override
+  String get rolloutShiftHours => 'Hours later';
+
+  @override
+  String get rolloutShiftHelp =>
+      'Points already applied stay where they are. Use a negative number to move them earlier.';
+
+  @override
+  String get rolloutShiftTooFar =>
+      'That would move a point to before one that has been applied';
+
+  @override
+  String rolloutUnlock(String name) {
+    return 'Unlock $name when this starts';
+  }
+
+  @override
+  String get rolloutRelock => 'Lock it again when this ends';
+
+  @override
+  String get rolloutPreview => 'Preview';
+
+  @override
+  String get rolloutPreviewHelp =>
+      'Press play, or drag the slider, to see what each feature will serve after each point.';
+
+  @override
+  String get rolloutPreviewFailed =>
+      'The preview couldn\'t be worked out. Try again later.';
+
+  @override
+  String get rolloutSaveFailed => 'It couldn\'t be saved. Try again later.';
+
+  @override
+  String get rolloutActionFailed => 'That didn\'t work. Try again later.';
+
+  @override
+  String get rolloutNeedsName => 'Give it a name.';
+
+  @override
+  String get rolloutNeedsFeature => 'Add at least one feature.';
+
+  @override
+  String get rolloutFeatureUnchanged =>
+      'A feature has nothing to change. Set a change, or remove the feature.';
+
+  @override
+  String get rolloutPointEmpty =>
+      'A point has nothing to change. Set a change, or remove the point.';
+
+  @override
+  String get rolloutSaveDraft => 'Save as a draft';
+
+  @override
+  String get rolloutSave => 'Save';
+
+  @override
+  String get rolloutEnable => 'Enable';
+
+  @override
+  String get rolloutEnableHelp =>
+      'It will run at its times, and its changes will be made in your name.';
+
+  @override
+  String get rolloutDisable => 'Disable';
+
+  @override
+  String get rolloutDisableHelp =>
+      'It goes back to being a draft. Nothing has been changed yet.';
+
+  @override
+  String get rolloutPause => 'Pause';
+
+  @override
+  String get rolloutPauseHelp =>
+      'Nothing more is changed until it is resumed. What it has changed stays.';
+
+  @override
+  String get rolloutResume => 'Resume';
+
+  @override
+  String get rolloutResumeHelp =>
+      'It carries on at its next point, in the name of whoever enabled it.';
+
+  @override
+  String get rolloutResumeOverdue =>
+      'Points have passed while it was stopped. Resume applies all of them now, then carries on. To run them later instead, edit it and move them first.';
+
+  @override
+  String get rolloutResumeSteppedBack =>
+      'It was stepped back, so its points in the past have to be moved before it can resume. Edit it first.';
+
+  @override
+  String get rolloutRetry => 'Retry now';
+
+  @override
+  String get rolloutRetryHelp => 'Applies the changes that were skipped.';
+
+  @override
+  String get rolloutFinishNow => 'Finish now';
+
+  @override
+  String get rolloutFinishNowHelp =>
+      'Applies every remaining point at once, in the name of whoever enabled it.';
+
+  @override
+  String get rolloutCancel => 'Cancel rollout';
+
+  @override
+  String get rolloutCancelHelp =>
+      'It stops for good unless someone resumes it. What it has changed stays.';
+
+  @override
+  String get rolloutArchive => 'Archive';
+
+  @override
+  String get rolloutArchiveHelp =>
+      'It is hidden from the list unless archived ones are shown.';
+
+  @override
+  String get rolloutUnarchive => 'Unarchive';
+
+  @override
+  String get rolloutUnarchiveHelp =>
+      'It goes back to how it was, and you become its owner.';
+
+  @override
+  String rolloutEditAction(String name) {
+    return 'Edit $name';
+  }
+
+  @override
+  String rolloutActionsFor(String name) {
+    return 'Actions for $name';
+  }
+
+  @override
+  String get rolloutOn => 'On';
+
+  @override
+  String get rolloutOff => 'Off';
+
+  @override
   String get environmentLabels => 'Environment Labels';
 
   @override

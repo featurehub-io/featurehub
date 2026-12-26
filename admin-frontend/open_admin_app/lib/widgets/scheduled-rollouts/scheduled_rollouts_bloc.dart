@@ -1,0 +1,538 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:bloc_provider/bloc_provider.dart';
+import 'package:collection/collection.dart';
+import 'package:mrapi/api.dart';
+import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/api/mr_client_aware.dart';
+import 'package:open_admin_app/utils/browser/browser.dart' as browser;
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_draft.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_words.dart';
+import 'package:rxdart/rxdart.dart';
+
+/// One being edited, or only looked at, and what the environment has that it could change.
+class RolloutEdit {
+  final RolloutDraft draft;
+  final EnvironmentFeaturesResult environment;
+  final bool viewing;
+
+  /// what is in its feature groups, when that had to be asked for
+  final GroupMembers groups;
+
+  /// what a copy couldn't have: each a feature, and what of it if not all. Null if this isn't a copy.
+  final List<(String, DraftTarget?)>? leftOut;
+
+  /// why it couldn't be enabled, once it had been saved
+  final Object? notEnabled;
+
+  RolloutEdit(
+    this.draft,
+    this.environment, {
+    this.viewing = false,
+    this.groups = const {},
+    this.leftOut,
+    this.notEnabled,
+  });
+}
+
+/// the next whole hour that is at least an hour off, to start from
+DateTime nextStart(DateTime now) {
+  final soon = now.toUtc().add(const Duration(hours: 1));
+  return DateTime.utc(soon.year, soon.month, soon.day, soon.hour + 1);
+}
+
+/// What the list can be sorted by.
+enum RolloutOrder { name, status, updated, next }
+
+/// when it next changes something, or null if it isn't going to
+DateTime? nextChange(ScheduledRollout rollout) =>
+    rollout.archivedAt != null ||
+        rollout.status == ScheduledRolloutStatus.CANCELLED
+    ? null
+    : rollout.nextPointAt;
+
+/// A server looks for points that are due every so often, so it can be this long before one is applied.
+const applyingTakes = Duration(seconds: 15);
+
+/// when [rollout] will have moved on, or null if time alone doesn't move it
+DateTime? movesOnAt(ScheduledRollout rollout) =>
+    rollout.archivedAt == null &&
+        const {
+          ScheduledRolloutStatus.SCHEDULED,
+          ScheduledRolloutStatus.RUNNING,
+        }.contains(rollout.status)
+    ? rollout.nextPointAt?.add(applyingTakes)
+    : null;
+
+/// How [rollout] should be by [now], if its points have been applied when they were due. Only the server knows
+/// whether they were, so this is for showing, and never for acting on.
+ScheduledRollout asOf(ScheduledRollout rollout, DateTime now) {
+  final moves = movesOnAt(rollout);
+  if (moves == null || moves.isAfter(now)) return rollout;
+  final due = now.subtract(applyingTakes);
+  final points = rollout.points.sorted((a, b) => a.compareTo(b));
+  final next = points.firstWhereOrNull((p) => p.isAfter(due));
+  // one with something wrong doesn't complete on its own
+  final completed =
+      next == null &&
+      rollout.problems.isEmpty &&
+      !rollout.featureValues.any((f) => f.outstanding);
+  return ScheduledRollout.fromJson(jsonDecode(jsonEncode(rollout.toJson())))
+    ..status = completed
+        ? ScheduledRolloutStatus.COMPLETED
+        : ScheduledRolloutStatus.RUNNING
+    ..positionAt = points.lastWhereOrNull((p) => !p.isAfter(due))
+    ..nextPointAt = next;
+}
+
+/// what needs attention, or is happening, comes first
+int _statusOrder(ScheduledRollout rollout) => rollout.archivedAt != null
+    ? 8
+    : switch (rollout.status) {
+        ScheduledRolloutStatus.STEP_BACK_INCOMPLETE => 0,
+        ScheduledRolloutStatus.STEPPING_BACK => 1,
+        ScheduledRolloutStatus.RUNNING => 2,
+        ScheduledRolloutStatus.PAUSED => 3,
+        ScheduledRolloutStatus.SCHEDULED => 4,
+        ScheduledRolloutStatus.DRAFT => 5,
+        ScheduledRolloutStatus.COMPLETED => 6,
+        ScheduledRolloutStatus.CANCELLED => 7,
+      };
+
+/// Those that are the same are in order of name, and those with no next change are last whichever way round it is.
+List<ScheduledRollout> sortRollouts(
+  List<ScheduledRollout> rollouts,
+  RolloutOrder order, {
+  required bool descending,
+}) {
+  int byName(ScheduledRollout a, ScheduledRollout b) =>
+      compareNatural(a.name.toLowerCase(), b.name.toLowerCase());
+  return rollouts.sorted((a, b) {
+    final nextA = nextChange(a);
+    final nextB = nextChange(b);
+    if (order == RolloutOrder.next && (nextA == null || nextB == null)) {
+      return nextA == nextB
+          ? byName(a, b)
+          : nextA == null
+          ? 1
+          : -1;
+    }
+    final compared = switch (order) {
+      RolloutOrder.name => byName(a, b),
+      RolloutOrder.status => _statusOrder(a).compareTo(_statusOrder(b)),
+      RolloutOrder.updated => a.whenUpdated.compareTo(b.whenUpdated),
+      RolloutOrder.next => nextA!.compareTo(nextB!),
+    };
+    if (compared == 0) return byName(a, b);
+    return descending ? -compared : compared;
+  });
+}
+
+enum RolloutAction {
+  enable,
+  disable,
+  pause,
+  resume,
+  retry,
+  finishNow,
+  cancel,
+  archive,
+  unarchive,
+}
+
+/// What can be asked of [rollout] in the state it is in. The server decides whether this person may.
+Set<RolloutAction> actionsFor(ScheduledRollout rollout) {
+  if (!rollout.canEdit) return const {};
+  if (rollout.archivedAt != null) return const {RolloutAction.unarchive};
+  final outstanding = rollout.featureValues.any((f) => f.outstanding);
+  return switch (rollout.status) {
+    ScheduledRolloutStatus.DRAFT => const {RolloutAction.enable},
+    ScheduledRolloutStatus.SCHEDULED => {
+      RolloutAction.disable,
+      RolloutAction.cancel,
+    },
+    ScheduledRolloutStatus.RUNNING => {
+      RolloutAction.pause,
+      if (outstanding) RolloutAction.retry,
+      RolloutAction.cancel,
+    },
+    ScheduledRolloutStatus.PAUSED => {
+      RolloutAction.resume,
+      if (outstanding) RolloutAction.retry,
+      if (rollout.nextPointAt != null) RolloutAction.finishNow,
+      RolloutAction.cancel,
+    },
+    ScheduledRolloutStatus.CANCELLED => {
+      RolloutAction.resume,
+      RolloutAction.archive,
+    },
+    ScheduledRolloutStatus.COMPLETED => {RolloutAction.archive},
+    ScheduledRolloutStatus.STEP_BACK_INCOMPLETE => const {RolloutAction.cancel},
+    ScheduledRolloutStatus.STEPPING_BACK => const {},
+  };
+}
+
+/// a running one has to be paused first, and a completed or archived one is history
+bool canChange(ScheduledRollout rollout) =>
+    rollout.canEdit &&
+    rollout.archivedAt == null &&
+    const {
+      ScheduledRolloutStatus.DRAFT,
+      ScheduledRolloutStatus.SCHEDULED,
+      ScheduledRolloutStatus.PAUSED,
+      ScheduledRolloutStatus.CANCELLED,
+    }.contains(rollout.status);
+
+/// whether a point it hasn't applied has already gone by
+bool isOverdue(ScheduledRollout rollout, DateTime now) => rollout.points.any(
+  (p) =>
+      (rollout.positionAt == null || p.isAfter(rollout.positionAt!)) &&
+      !p.isAfter(now),
+);
+
+/// The scheduled rollouts of the current environment, and the one being edited.
+class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
+  @override
+  final ManagementRepositoryClientBloc mrClient;
+  final ScheduledRolloutServiceApi _api;
+  final EnvironmentFeatureServiceApi _features;
+  final FeatureGroupServiceApi _groups;
+
+  final _rollouts = BehaviorSubject<List<ScheduledRollout>?>();
+  final _editing = BehaviorSubject<RolloutEdit?>.seeded(null);
+  late final StreamSubscription<List<Environment>> _environments;
+  String? _environmentId;
+  bool _includeArchived = false;
+
+  /// null until the current environment's have been loaded
+  List<ScheduledRollout>? _found;
+
+  /// why the last load has nothing to show
+  (Object, StackTrace)? _failed;
+  RolloutOrder _order = RolloutOrder.updated;
+  bool _descending = true;
+  int _loads = 0;
+  int _opens = 0;
+  Timer? _moving;
+  final DateTime Function() _now;
+
+  ScheduledRolloutsBloc(
+    this.mrClient, {
+    ScheduledRolloutServiceApi? api,
+    EnvironmentFeatureServiceApi? features,
+    FeatureGroupServiceApi? groups,
+    DateTime Function() now = DateTime.now,
+  }) : _now = now,
+       _api = api ?? ScheduledRolloutServiceApi(mrClient.apiClient),
+       _features = features ?? EnvironmentFeatureServiceApi(mrClient.apiClient),
+       _groups = groups ?? FeatureGroupServiceApi(mrClient.apiClient) {
+    final valley = mrClient.streamValley;
+    valley.includeEnvironmentsInApplicationRequest = true;
+    _environments = valley.currentApplicationEnvironmentsStream.listen(
+      _environmentsAre,
+    );
+    valley.getCurrentApplicationEnvironments();
+  }
+
+  /// null while they are being loaded
+  Stream<List<ScheduledRollout>?> get rollouts => _rollouts.stream;
+  Stream<RolloutEdit?> get editing => _editing.stream;
+  String? get environmentId => _environmentId;
+  bool get includeArchived => _includeArchived;
+  RolloutOrder get order => _order;
+  bool get descending => _descending;
+
+  /// starts the way round that is most use: the latest update, but the nearest change
+  void sortBy(RolloutOrder order) {
+    _order = order;
+    _descending = order == RolloutOrder.updated;
+    _show();
+  }
+
+  void reverse() {
+    _descending = !_descending;
+    _show();
+  }
+
+  /// Shows what was found as it should be by now, and again when the next of them moves on.
+  void _show() {
+    final found = _found;
+    if (found == null) {
+      // still loading, or it failed: only how it will be sorted has changed
+      return switch (_failed) {
+        (final e, final s) => _rollouts.addError(e, s),
+        null => _rollouts.add(null),
+      };
+    }
+    final now = _now();
+    final shown = [for (final r in found) asOf(r, now)];
+    _rollouts.add(sortRollouts(shown, _order, descending: _descending));
+    _moving?.cancel();
+    final next = shown.map(movesOnAt).nonNulls.minOrNull;
+    if (next == null) return;
+    final wait = next.difference(now);
+    // a browser can't wait for more than 24 days
+    const longest = Duration(hours: 1);
+    _moving = Timer(wait > longest ? longest : wait, _show);
+  }
+
+  void _environmentsAre(List<Environment> environments) {
+    final ids = environments.map((e) => e.id).toSet();
+    if (ids.contains(_environmentId)) return;
+    final remembered = mrClient.streamValley.currentEnvId;
+    // it belongs to the application being left
+    _opens++;
+    _editing.add(null);
+    _environmentId = ids.contains(remembered)
+        ? remembered
+        : environments.isEmpty
+        ? null
+        : environments.first.id;
+    load();
+  }
+
+  Future<void> selectEnvironment(String id) {
+    _opens++;
+    _environmentId = id;
+    mrClient.setCurrentEnvId(id);
+    return load();
+  }
+
+  Future<void> showArchived(bool show) {
+    _includeArchived = show;
+    return load();
+  }
+
+  Future<void> load() async {
+    // a slower answer about another environment must not replace this one's
+    final load = ++_loads;
+    final environmentId = _environmentId;
+    _moving?.cancel();
+    _found = environmentId == null ? const [] : null;
+    _failed = null;
+    if (environmentId == null) return _rollouts.add(const []);
+    _rollouts.add(null);
+    try {
+      final found = await _api.listScheduledRollouts(
+        environmentId,
+        includeArchived: _includeArchived,
+      );
+      if (load == _loads && !_rollouts.isClosed) {
+        _found = found.scheduledRollouts;
+        _show();
+      }
+    } catch (e, s) {
+      if (load == _loads && !_rollouts.isClosed) {
+        _failed = (e, s);
+        _rollouts.addError(e, s);
+      }
+    }
+  }
+
+  Future<void> create() => _open(
+    (environmentId) async => RolloutEdit(
+      RolloutDraft.create(environmentId, timeZone: browser.timeZone ?? 'UTC'),
+      await _featuresOf(environmentId),
+    ),
+  );
+
+  // the list may be old, so each of these starts with what it is now
+
+  Future<void> edit(ScheduledRollout rollout) => _open((_) async {
+    final latest = await _api.getScheduledRollout(rollout.id);
+    final environment = await _featuresOf(latest.environmentId);
+    final groups = await _groupsOf(latest, environment);
+    return RolloutEdit(
+      RolloutDraft.edit(latest, environment, groups: groups),
+      environment,
+      groups: groups,
+    );
+  });
+
+  /// Starts a new draft from [rollout], whatever state it is in.
+  Future<void> copy(ScheduledRollout rollout, String name) => _open((_) async {
+    final latest = await _api.getScheduledRollout(rollout.id);
+    final environment = await _featuresOf(latest.environmentId);
+    final groups = await _groupsOf(latest, environment);
+    final leftOut = <(String, DraftTarget?)>[];
+    final draft = RolloutDraft.copy(
+      latest,
+      environment,
+      name: name,
+      now: _now(),
+      start: nextStart(_now()),
+      leftOut: leftOut,
+      groups: groups,
+    );
+    return RolloutEdit(draft, environment, leftOut: leftOut, groups: groups);
+  });
+
+  /// [rollout] as the server has it, to do [action] to. The list may be behind, or have only worked out where it should
+  /// be: if it can't be done any more, the list is loaded again to show why, and this is null.
+  Future<ScheduledRollout?> readyFor(
+    RolloutAction action,
+    ScheduledRollout rollout,
+  ) async {
+    final latest = await _api.getScheduledRollout(rollout.id);
+    if (actionsFor(latest).contains(action)) return latest;
+    if (!_rollouts.isClosed) load();
+    return null;
+  }
+
+  Future<void> view(ScheduledRollout rollout) =>
+      _open((_) => latest(rollout.id));
+
+  /// A scheduled rollout to look at, as it and what it covers are now.
+  Future<RolloutEdit> latest(String id) async {
+    final rollout = await _api.getScheduledRollout(id);
+    final environment = await _featuresOf(rollout.environmentId);
+    final groups = await _groupsOf(rollout, environment);
+    return RolloutEdit(
+      RolloutDraft.edit(rollout, environment, groups: groups),
+      environment,
+      viewing: true,
+      groups: groups,
+    );
+  }
+
+  Future<EnvironmentFeaturesResult> _featuresOf(String environmentId) =>
+      _features.getFeaturesForEnvironment(environmentId, includeFeatures: true);
+
+  /// The members of the environment's groups, if [rollout] changes the value of one that isn't being served: it may
+  /// have gone, or it may only have no strategy.
+  Future<GroupMembers> _groupsOf(
+    ScheduledRollout rollout,
+    EnvironmentFeaturesResult environment,
+  ) async {
+    final served = {
+      for (final fv in environment.featureValues)
+        for (final s in fv.featureGroupStrategies ?? const [])
+          (fv.id, s.featureGroupId),
+    };
+    final unserved = rollout.featureValues.any(
+      (f) => f.targets.any(
+        (t) =>
+            t.type == ScheduledRolloutTargetType.FG_VALUE &&
+            !served.contains((f.featureValueId, t.strategyRef)),
+      ),
+    );
+    if (!unserved) return const {};
+    final members = <(String?, String)>{};
+    var found = 0;
+    // the server gives at most 100 at a time
+    for (var page = 0; ; page++) {
+      final groups = await _groups.listFeatureGroups(
+        rollout.applicationId,
+        environmentId: rollout.environmentId,
+        max: 100,
+        page: page,
+      );
+      for (final g in groups.featureGroups) {
+        members.addAll(g.features.map((f) => (g.id, f.key)));
+      }
+      found += groups.featureGroups.length;
+      if (groups.featureGroups.isEmpty || found >= groups.count) return members;
+    }
+  }
+
+  /// Opens what [make] makes, unless something else was opened, or this was left, while it was being made.
+  Future<void> _open(Future<RolloutEdit> Function(String) make) async {
+    final asked = ++_opens;
+    try {
+      final edit = await make(_environmentId!);
+      if (asked == _opens && !_editing.isClosed) _editing.add(edit);
+    } catch (_) {
+      if (asked == _opens) rethrow;
+    }
+  }
+
+  void close() {
+    _opens++;
+    _editing.add(null);
+    load();
+  }
+
+  Future<ScheduledRolloutPreview> preview(
+    ScheduledRolloutPreviewRequest request,
+  ) => _api.previewScheduledRollout(request);
+
+  /// Saves [draft], and then enables it if asked to. If that is refused it has still been saved, so what is being
+  /// edited becomes the saved one: saving it again must not make another.
+  Future<void> save(RolloutDraft draft, {bool enable = false}) async {
+    final existing = draft.existing;
+    final saved = existing == null
+        ? await _api.createScheduledRollout(
+            draft.environmentId,
+            draft.toCreate(),
+          )
+        : await _api.updateScheduledRollout(existing.id, draft.toUpdate());
+    if (enable) {
+      try {
+        await _api.enableScheduledRollout(
+          saved.id,
+          ScheduledRolloutVersion(version: saved.version),
+        );
+      } catch (e) {
+        if (_editingOf(draft) case final edit?) {
+          _editing.add(
+            RolloutEdit(
+              RolloutDraft.edit(saved, edit.environment, groups: edit.groups),
+              edit.environment,
+              groups: edit.groups,
+              notEnabled: e,
+            ),
+          );
+          return;
+        }
+        // they have left it, so they are told wherever they are now
+        mrClient.addSnackbar(RolloutNotEnabled(name: saved.name, error: e));
+      }
+    }
+    if (_editing.isClosed) return;
+    // they may have left it, and opened another
+    _editingOf(draft) == null ? load() : close();
+  }
+
+  /// what is being edited, if it is still [draft]
+  RolloutEdit? _editingOf(RolloutDraft draft) {
+    final edit = _editing.isClosed ? null : _editing.value;
+    return identical(edit?.draft, draft) ? edit : null;
+  }
+
+  Future<void> run(
+    RolloutAction action,
+    ScheduledRollout rollout, {
+    bool catchUp = false,
+  }) async {
+    final id = rollout.id;
+    final version = ScheduledRolloutVersion(version: rollout.version);
+    try {
+      await switch (action) {
+        RolloutAction.enable => _api.enableScheduledRollout(id, version),
+        RolloutAction.disable => _api.disableScheduledRollout(id, version),
+        RolloutAction.pause => _api.pauseScheduledRollout(id),
+        RolloutAction.resume => _api.resumeScheduledRollout(
+          id,
+          ResumeScheduledRollout(version: rollout.version, catchUp: catchUp),
+        ),
+        RolloutAction.retry => _api.retryScheduledRollout(id, version),
+        RolloutAction.finishNow => _api.finishScheduledRolloutNow(id, version),
+        RolloutAction.cancel => _api.cancelScheduledRollout(id),
+        RolloutAction.archive => _api.archiveScheduledRollout(id),
+        RolloutAction.unarchive => _api.unarchiveScheduledRollout(id),
+      };
+    } finally {
+      // refused or not, it may no longer be as the list shows it
+      if (!_rollouts.isClosed) load();
+    }
+  }
+
+  @override
+  void dispose() {
+    _moving?.cancel();
+    _environments.cancel();
+    _rollouts.close();
+    _editing.close();
+  }
+}
