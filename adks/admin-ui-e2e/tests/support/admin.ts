@@ -45,7 +45,23 @@ export async function signIn(page: Page, as: { email: string; password: string }
   await typeInto(page, page.getByRole('textbox', { name: 'Email address' }), as.email);
   await typeInto(page, page.getByRole('textbox', { name: 'Password' }), as.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(signedIn(page)).toBeVisible();
+}
+
+/** The signed-in person's menu in the top bar: it is there only while someone is signed in. */
+export function signedIn(page: Page) {
+  return page.getByTestId('profile-menu');
+}
+
+/** Picks [item] from the signed-in person's menu: Sign out, Dark mode, Access tokens and so on. */
+export async function fromProfileMenu(page: Page, item: string) {
+  await signedIn(page).click();
+  await page.getByRole('menuitem', { name: item }).click();
+}
+
+/** Signs out through the person's menu. */
+export async function signOut(page: Page) {
+  await fromProfileMenu(page, 'Sign out');
 }
 
 /**
@@ -85,9 +101,24 @@ export async function pickFromMenu(page: Page, opener: Locator, option: string) 
   await item.click();
 }
 
-/** Makes [portfolio] the current one, through the portfolio selector at the top of the menu. */
+/**
+ * Makes [portfolio] the current one, through the portfolio button in the top bar: its list is searched for the name,
+ * and each row is named by its portfolio alone.
+ */
 export async function selectPortfolio(page: Page, portfolio: string) {
-  await choose(page, 'portfolio-selector', portfolio);
+  const button = page.getByTestId('portfolio-selector');
+  await button.waitFor();
+  if (!((await button.getAttribute('aria-label')) ?? (await button.textContent()) ?? '').includes(portfolio)) {
+    await button.click();
+    await typeInto(page, page.getByTestId('portfolio-switcher-search'), portfolio);
+    await page.getByRole('button', { name: portfolio, exact: true }).click();
+  }
+  await expect(button).toHaveAccessibleName(new RegExp(escapeRegExp(portfolio)));
+}
+
+/** [text] with the characters a regular expression gives a meaning to escaped. */
+export function escapeRegExp(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /** A setup progress step, whose accessible name ends with its state: complete, indexed (to do) or disabled. */
@@ -104,7 +135,7 @@ export async function idle(page: Page) {
 }
 
 /**
- * Every option the menu on the left can have, by its accessible name, apart from the portfolio selector. The
+ * Every option the menu on the left can have, by its accessible name. The
  * organisation settings (Portfolios, Users, ...) are only for superusers, who these tests do not check.
  */
 export const menuOptions = {
@@ -129,9 +160,9 @@ export const menuOptions = {
 
 export type MenuOption = keyof typeof menuOptions;
 
-/** The menu on the left: the group that holds the portfolio selector. */
+/** The menu on the left. */
 export function menu(page: Page) {
-  return page.getByRole('group').filter({ has: page.getByTestId('portfolio-selector') }).first();
+  return page.getByTestId('side-menu');
 }
 
 /** An option in the menu on the left. Its name can be followed by a label, such as "NEW". */

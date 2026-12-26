@@ -1157,7 +1157,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get filterByFeatureType => '按功能标志类型筛选';
 
   @override
-  String get searchFeatures => '搜索功能标志';
+  String get searchFeatures => '功能标志';
 
   @override
   String get createNewStrategy => '创建新策略';
@@ -1563,7 +1563,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get copyContent => '复制内容';
 
   @override
-  String get searchServiceAccounts => '搜索服务账号';
+  String get searchServiceAccounts => '服务账户';
 
   @override
   String get colName => '名称';
@@ -3600,5 +3600,150 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String envLabelChangedElsewhere(String name) {
     return '环境标签“$name”未保存：其他人在此期间修改了它。请重新打开以查看他们的修改，然后再做您的修改。';
+  }
+
+  @override
+  String get navPortfolio => '项目组合';
+
+  @override
+  String get navApplication => '应用程序';
+
+  @override
+  String get navChooseApplication => '选择应用程序';
+
+  @override
+  String navSwitchPortfolio(String name) {
+    return '切换项目组合：$name';
+  }
+
+  @override
+  String navSwitchApplication(String name) {
+    return '切换应用程序：$name';
+  }
+
+  @override
+  String get navFindPortfolio => '查找项目组合';
+
+  @override
+  String get navFindApplication => '查找应用程序';
+
+  @override
+  String navShownOf(String shown, String total) {
+    return '$shown / $total';
+  }
+
+  @override
+  String get navNoMatch => '没有匹配项';
+
+  @override
+  String get navNoApplications => '此项目组合中没有您可以看到的应用程序。';
+
+  @override
+  String get navCurrent => '当前';
+
+  @override
+  String get navManagePortfolios => '管理项目组合';
+
+  @override
+  String get navAllApplications => '所有应用程序';
+
+  @override
+  String get menuApplicationHeading => '应用程序';
+
+  @override
+  String get menuPortfolioHeading => '项目组合';
+
+  @override
+  String get menuOrganizationHeading => '组织';
+
+  @override
+  String menuVersion(String version) {
+    return 'v$version';
+  }
+
+  @override
+  String get searchButton => '搜索功能、应用程序和人员';
+
+  @override
+  String get searchShortcut => '搜索 (Ctrl+K)';
+
+  @override
+  String get searchHint => '搜索功能标志、应用程序、人员和页面';
+
+  @override
+  String get searchScopePortfolio => '此项目组合';
+
+  @override
+  String get searchScopeEverywhere => '所有项目组合';
+
+  @override
+  String get searchApplications => '应用程序';
+
+  @override
+  String get searchPeople => '人员';
+
+  @override
+  String get searchPages => '页面';
+
+  @override
+  String get searchMore => '还有更多：输入更多内容以缩小搜索范围。';
+
+  @override
+  String get searchTooShort => '至少输入 2 个字符以搜索功能标志、应用程序和人员。';
+
+  @override
+  String searchNothing(String query) {
+    return '没有找到“$query”。';
+  }
+
+  @override
+  String get searchFailed => '搜索失败，请重试。';
+
+  @override
+  String searchInPortfolio(String application, String portfolio) {
+    return '$portfolio 中的 $application';
+  }
+
+  @override
+  String get searchClose => '关闭搜索';
+
+  @override
+  String get searchKeys => '回车打开第一个结果，Esc 关闭';
+
+  @override
+  String get helpMenu => '帮助和文档';
+
+  @override
+  String userMenu(String name) {
+    return '您的账户：$name';
+  }
+
+  @override
+  String get userRoleSuperuser => '超级用户';
+
+  @override
+  String get userRolePortfolioAdmin => '项目组合管理员';
+
+  @override
+  String get userRoleMember => '成员';
+
+  @override
+  String get userLanguage => '语言';
+
+  @override
+  String get searchApplicationStrategies => '应用程序策略';
+
+  @override
+  String get searchPortfolioStrategies => '项目组合策略';
+
+  @override
+  String get searchFeatureGroups => '功能标志组';
+
+  @override
+  String get searchScheduledRollouts => '计划发布';
+
+  @override
+  String searchInEnvironment(String application, String environment) {
+    return '$application · $environment';
   }
 }

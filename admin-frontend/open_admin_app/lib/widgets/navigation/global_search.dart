@@ -1,0 +1,523 @@
+import 'package:bloc_provider/bloc_provider.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/config/route_names.dart';
+import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
+import 'package:open_admin_app/widgets/navigation/global_search_bloc.dart';
+import 'package:open_admin_app/widgets/navigation/nav_pages.dart';
+
+/// The search box in the top bar. It opens the search panel when clicked, or with Ctrl+K (Cmd+K on a Mac) from
+/// anywhere. Narrow screens get only its icon.
+class GlobalSearchBox extends StatefulWidget {
+  final ManagementRepositoryClientBloc mrClient;
+  final bool compact;
+
+  const GlobalSearchBox(
+      {super.key, required this.mrClient, this.compact = false});
+
+  @override
+  State<GlobalSearchBox> createState() => _GlobalSearchBoxState();
+}
+
+class _GlobalSearchBoxState extends State<GlobalSearchBox> {
+  bool _open = false;
+
+  @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    super.dispose();
+  }
+
+  bool _onKey(KeyEvent event) {
+    if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.keyK) {
+      return false;
+    }
+    final keys = HardwareKeyboard.instance;
+    if (!(keys.isMetaPressed || keys.isControlPressed)) return false;
+    _openPanel();
+    return true;
+  }
+
+  Future<void> _openPanel() async {
+    if (_open || !mounted) return;
+    _open = true;
+    try {
+      await showGlobalSearch(context, widget.mrClient);
+    } finally {
+      _open = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    if (widget.compact) {
+      return FHTestId('global-search-open',
+          child: IconButton(
+              tooltip: l10n.searchShortcut,
+              icon: const Icon(Icons.search),
+              onPressed: _openPanel));
+    }
+    return FHTestId('global-search-open',
+        child: Tooltip(
+          message: l10n.searchShortcut,
+          child: Semantics(
+            button: true,
+            label: l10n.searchButton,
+            excludeSemantics: true,
+            child: InkWell(
+              onTap: _openPanel,
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                width: 320,
+                height: 38,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerLow,
+                  border: Border.all(color: scheme.outlineVariant),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(children: [
+                  Icon(Icons.search, size: 18, color: scheme.onSurfaceVariant),
+                  const SizedBox(width: 8),
+                  Expanded(
+                      child: Text(l10n.searchButton,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: scheme.onSurfaceVariant))),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                        border: Border.all(color: scheme.outlineVariant),
+                        borderRadius: BorderRadius.circular(4)),
+                    child: Text(
+                        defaultTargetPlatform == TargetPlatform.macOS
+                            ? '⌘K'
+                            : 'Ctrl K',
+                        style: Theme.of(context).textTheme.labelSmall),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ));
+  }
+}
+
+/// Opens the search panel over the page.
+Future<void> showGlobalSearch(
+    BuildContext context, ManagementRepositoryClientBloc mrClient) {
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    builder: (context) => BlocProvider<GlobalSearchBloc>(
+      creator: (c, b) => GlobalSearchBloc(mrClient),
+      child: GlobalSearchPanel(mrClient: mrClient),
+    ),
+  );
+}
+
+/// What the search found, in the order Enter takes them: features, applications, people, then pages.
+class _Hit {
+  final Future<void> Function()? open;
+
+  _Hit(this.open);
+}
+
+class GlobalSearchPanel extends StatefulWidget {
+  final ManagementRepositoryClientBloc mrClient;
+
+  const GlobalSearchPanel({super.key, required this.mrClient});
+
+  @override
+  State<GlobalSearchPanel> createState() => _GlobalSearchPanelState();
+}
+
+class _GlobalSearchPanelState extends State<GlobalSearchPanel> {
+  final _field = TextEditingController();
+  List<NavPage>? _pages;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _pages ??= navPages(context, widget.mrClient);
+  }
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  Future<void> _go(Future<void> Function() open) async {
+    Navigator.of(context).pop();
+    await open();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final bloc = BlocProvider.of<GlobalSearchBloc>(context);
+    final size = MediaQuery.of(context).size;
+    final theme = Theme.of(context);
+
+    return Align(
+      alignment: Alignment.topCenter,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 56, left: 16, right: 16),
+        child: Material(
+          elevation: 8,
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+                maxWidth: 640, maxHeight: size.height * 0.75),
+            child: StreamBuilder<GlobalSearchState>(
+                stream: bloc.state,
+                initialData: bloc.current,
+                builder: (context, snapshot) {
+                  final state = snapshot.data!;
+                  final sections = _sections(context, bloc, state);
+                  final hits = sections.expand((s) => s.hits).toList();
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+                        child: Row(children: [
+                          const Icon(Icons.search),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: FHTestId('global-search-field',
+                                child: TextField(
+                                  controller: _field,
+                                  autofocus: true,
+                                  maxLength: GlobalSearchBloc.maxQuery,
+                                  decoration: InputDecoration(
+                                    hintText: l10n.searchHint,
+                                    labelText: l10n.searchButton,
+                                    border: InputBorder.none,
+                                    counterText: '',
+                                  ),
+                                  onChanged: bloc.setQuery,
+                                  onSubmitted: (_) {
+                                    final first = hits
+                                        .where((h) => h.open != null)
+                                        .firstOrNull;
+                                    if (first != null) _go(first.open!);
+                                  },
+                                )),
+                          ),
+                          if (state.loading)
+                            const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2)),
+                          IconButton(
+                              tooltip: l10n.searchClose,
+                              icon: const Icon(Icons.close),
+                              onPressed: () => Navigator.of(context).pop()),
+                        ]),
+                      ),
+                      if (widget.mrClient.currentPid != null)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Wrap(spacing: 8, children: [
+                            FHTestId('global-search-scope-portfolio',
+                                child: ChoiceChip(
+                                    label: Text(l10n.searchScopePortfolio),
+                                    selected: !state.everywhere,
+                                    onSelected: (_) =>
+                                        bloc.setEverywhere(false))),
+                            FHTestId('global-search-scope-everywhere',
+                                child: ChoiceChip(
+                                    label: Text(l10n.searchScopeEverywhere),
+                                    selected: state.everywhere,
+                                    onSelected: (_) =>
+                                        bloc.setEverywhere(true))),
+                          ]),
+                        ),
+                      const Divider(height: 16),
+                      Flexible(
+                        child: ListView(
+                          shrinkWrap: true,
+                          padding: const EdgeInsets.only(bottom: 8),
+                          children: [
+                            ..._message(context, state, sections),
+                            for (final section in sections)
+                              if (section.hits.isNotEmpty) ...section.widgets,
+                          ],
+                        ),
+                      ),
+                      Container(
+                        color: theme.colorScheme.surfaceContainerHighest,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 6),
+                        child: Text(l10n.searchKeys,
+                            style: theme.textTheme.bodySmall),
+                      ),
+                    ],
+                  );
+                }),
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _message(
+      BuildContext context, GlobalSearchState state, List<_Section> sections) {
+    final l10n = AppLocalizations.of(context)!;
+    String? text;
+    if (state.failed) {
+      text = l10n.searchFailed;
+    } else if (!state.searchable &&
+        sections.every((s) => s.hits.isEmpty)) {
+      text = l10n.searchTooShort;
+    } else if (state.searchable &&
+        state.results != null &&
+        !state.loading &&
+        sections.every((s) => s.hits.isEmpty)) {
+      text = l10n.searchNothing(state.query.trim());
+    }
+    if (text == null) return const [];
+    return [
+      FHTestId('global-search-message',
+          child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Text(text)))
+    ];
+  }
+
+  List<_Section> _sections(
+      BuildContext context, GlobalSearchBloc bloc, GlobalSearchState state) {
+    final l10n = AppLocalizations.of(context)!;
+    final results = state.searchable ? state.results : null;
+    final router = ManagementRepositoryClientBloc.router;
+    final sections = <_Section>[];
+
+    if (results != null) {
+      sections.add(_Section(context, l10n.searchFeatures, results.moreFeatures, [
+        for (final f in results.features)
+          _Row(
+            id: 'search-feature-${f.key}',
+            icon: Icons.flag_outlined,
+            title: f.key,
+            detail: f.name == f.key ? null : f.name,
+            where: l10n.searchInPortfolio(f.applicationName, f.portfolioName),
+            open: () => bloc.open(
+                portfolioId: f.portfolioId,
+                applicationId: f.applicationId,
+                route: routeNameFeatureDashboard),
+          ),
+      ]));
+      sections.add(_Section(
+          context, l10n.searchApplications, results.moreApplications, [
+        for (final a in results.applications)
+          _Row(
+            id: 'search-application-${a.name}',
+            icon: Icons.apps_outlined,
+            title: a.name,
+            detail: a.description,
+            where: a.portfolioName,
+            open: () => bloc.open(
+                portfolioId: a.portfolioId,
+                applicationId: a.id,
+                route: routeNameFeatureDashboard),
+          ),
+      ]));
+      // the other kinds: each opens what its own list opens, in its portfolio (and application). Their names can be
+      // the same in different applications and portfolios, so their rows are known by id
+      final canSeeServiceAccounts = router.canUseRoute('/service-accounts');
+      sections.add(_Section(context, l10n.searchServiceAccounts,
+          results.moreServiceAccounts, [
+        for (final i in results.serviceAccounts)
+          _Row(
+            id: 'search-service-account-${i.id}',
+            icon: Icons.build_outlined,
+            title: i.name,
+            where: i.portfolioName,
+            open: canSeeServiceAccounts
+                ? () => bloc.open(
+                    portfolioId: i.portfolioId, route: '/service-accounts')
+                : null,
+          ),
+      ]));
+      sections.add(_Section(context, l10n.searchApplicationStrategies,
+          results.moreApplicationStrategies, [
+        for (final i in results.applicationStrategies)
+          _Row(
+            id: 'search-application-strategy-${i.id}',
+            icon: Icons.call_split_outlined,
+            title: i.name,
+            where: l10n.searchInPortfolio(
+                i.applicationName, i.portfolioName),
+            open: () => bloc.open(
+                portfolioId: i.portfolioId,
+                applicationId: i.applicationId,
+                route: '/application-strategies'),
+          ),
+      ]));
+      sections.add(_Section(context, l10n.searchPortfolioStrategies,
+          results.morePortfolioStrategies, [
+        for (final i in results.portfolioStrategies)
+          _Row(
+            id: 'search-portfolio-strategy-${i.id}',
+            icon: Icons.call_split_outlined,
+            title: i.name,
+            where: i.portfolioName,
+            open: () => bloc.open(
+                portfolioId: i.portfolioId, route: '/portfolio-strategies'),
+          ),
+      ]));
+      sections.add(_Section(
+          context, l10n.searchFeatureGroups, results.moreFeatureGroups, [
+        for (final i in results.featureGroups)
+          _Row(
+            id: 'search-feature-group-${i.id}',
+            icon: Icons.auto_awesome_motion_outlined,
+            title: i.name,
+            where: l10n.searchInEnvironment(
+                i.applicationName, i.environmentName),
+            open: () => bloc.open(
+                portfolioId: i.portfolioId,
+                applicationId: i.applicationId,
+                route: '/edit-feature-group-strategy-values',
+                params: {
+                  'appid': [i.applicationId],
+                  'envid': [i.environmentId],
+                  'groupid': [i.id],
+                }),
+          ),
+      ]));
+      sections.add(_Section(context, l10n.searchScheduledRollouts,
+          results.moreScheduledRollouts, [
+        for (final i in results.scheduledRollouts)
+          _Row(
+            id: 'search-scheduled-rollout-${i.id}',
+            icon: Icons.schedule_outlined,
+            title: i.name,
+            where: l10n.searchInEnvironment(
+                i.applicationName, i.environmentName),
+            open: () => bloc.open(
+                portfolioId: i.portfolioId,
+                applicationId: i.applicationId,
+                route: '/scheduled-rollouts'),
+          ),
+      ]));
+      // only someone who may manage people can open one; others (a group member manager) just see who matched
+      final canManage = router.canUseRoute('/manage-user');
+      sections.add(_Section(context, l10n.searchPeople, results.morePeople, [
+        for (final p in results.people)
+          _Row(
+            id: 'search-person-${p.email}',
+            icon: Icons.person_outline,
+            title: p.name,
+            detail: p.email,
+            open: canManage
+                ? () async => router.navigateTo('/manage-user', params: {
+                      'id': [p.id]
+                    })
+                : null,
+          ),
+      ]));
+    }
+
+    final pages = matchingNavPages(_pages ?? const [], state.query);
+    sections.add(_Section(context, l10n.searchPages, false, [
+      for (final page in pages)
+        _Row(
+          id: 'search-page-${page.route}${page.params['tab']?.first ?? ''}',
+          icon: page.icon,
+          title: page.name,
+          where: page.section,
+          open: () async => router.navigateTo(page.route, params: page.params),
+        ),
+    ]));
+
+    return sections;
+  }
+}
+
+class _Row {
+  final String id;
+  final IconData icon;
+  final String title;
+  final String? detail;
+  final String? where;
+  final Future<void> Function()? open;
+
+  _Row(
+      {required this.id,
+      required this.icon,
+      required this.title,
+      this.detail,
+      this.where,
+      this.open});
+}
+
+class _Section {
+  final List<_Hit> hits;
+  final List<Widget> widgets;
+
+  _Section._(this.hits, this.widgets);
+
+  factory _Section(
+      BuildContext context, String heading, bool more, List<_Row> rows) {
+    final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context)!;
+    final state = context.findAncestorStateOfType<_GlobalSearchPanelState>()!;
+    return _Section._(rows.map((r) => _Hit(r.open)).toList(), [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+        child: Semantics(
+            header: true,
+            child: Text(heading.toUpperCase(),
+                style: theme.textTheme.labelSmall
+                    ?.copyWith(letterSpacing: 0.8))),
+      ),
+      for (final r in rows)
+        FHTestId(r.id,
+            child: ListTile(
+              dense: true,
+              leading: Icon(r.icon, size: 20),
+              enabled: r.open != null,
+              title: Text.rich(TextSpan(children: [
+                TextSpan(
+                    text: r.title,
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                if (r.detail != null && r.detail!.isNotEmpty)
+                  TextSpan(
+                      text: '  ${r.detail}',
+                      style: TextStyle(
+                          color: theme.colorScheme.onSurfaceVariant)),
+              ]), overflow: TextOverflow.ellipsis),
+              trailing: r.where == null
+                  ? null
+                  : ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 220),
+                      child: Text(r.where!,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall)),
+              onTap: r.open == null ? null : () => state._go(r.open!),
+            )),
+      if (more)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(56, 0, 16, 4),
+          child: Text(l10n.searchMore, style: theme.textTheme.bodySmall),
+        ),
+    ]);
+  }
+}

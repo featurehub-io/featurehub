@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { MrApi, Seeded } from './support/mr';
-import { idle, selectPortfolio, signIn } from './support/admin';
+import { idle, selectPortfolio, signedIn, signIn } from './support/admin';
 
 /**
  * A page from before an upgrade it isn't safe to use after is covered by a message asking for it to be reloaded. The
@@ -47,7 +47,7 @@ test('a page that is too old asks to be reloaded, and carries on once it is new 
   await page.getByRole('button', { name: 'API Keys' }).click();
   await expect(upgraded(page)).toBeVisible();
   // the page behind can't be used
-  await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
+  await expect(signedIn(page)).toHaveCount(0);
 
   // the server gives the same page again
   await page.getByTestId('admin-ui-reload').click();
@@ -56,7 +56,7 @@ test('a page that is too old asks to be reloaded, and carries on once it is new 
   // the upgrade has finished
   level = 1;
   await page.getByTestId('admin-ui-reload').click();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(signedIn(page)).toBeVisible();
   await expect(stillOld(page)).toHaveCount(0);
 });
 

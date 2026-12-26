@@ -2177,10 +2177,10 @@ abstract class AppLocalizations {
   /// **'Filter by feature type'**
   String get filterByFeatureType;
 
-  /// Hint text in the features search field in the features dashboard
+  /// Heading of the features found
   ///
   /// In en, this message translates to:
-  /// **'Search features'**
+  /// **'Features'**
   String get searchFeatures;
 
   /// Button to create a new application strategy
@@ -2921,10 +2921,10 @@ abstract class AppLocalizations {
   /// **'Copy Content'**
   String get copyContent;
 
-  /// Hint text for the service accounts search field
+  /// Heading of the service accounts found by the search
   ///
   /// In en, this message translates to:
-  /// **'Search Service Accounts'**
+  /// **'Service accounts'**
   String get searchServiceAccounts;
 
   /// Table column header and info-row label for name
@@ -6560,6 +6560,264 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Environment label \'{name}\' was not saved: someone else changed it meanwhile. Open it again to see their changes and make yours.'**
   String envLabelChangedElsewhere(String name);
+
+  /// The small label above the current portfolio's name in the top bar
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio'**
+  String get navPortfolio;
+
+  /// The small label above the current application's name in the top bar
+  ///
+  /// In en, this message translates to:
+  /// **'Application'**
+  String get navApplication;
+
+  /// The application button when none is chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an application'**
+  String get navChooseApplication;
+
+  /// Tooltip and accessible name of the portfolio button, with the full name
+  ///
+  /// In en, this message translates to:
+  /// **'Switch portfolio: {name}'**
+  String navSwitchPortfolio(String name);
+
+  /// Tooltip and accessible name of the application button, with the full name
+  ///
+  /// In en, this message translates to:
+  /// **'Switch application: {name}'**
+  String navSwitchApplication(String name);
+
+  /// Hint in the portfolio switcher's search field
+  ///
+  /// In en, this message translates to:
+  /// **'Find a portfolio'**
+  String get navFindPortfolio;
+
+  /// Hint in the application switcher's search field
+  ///
+  /// In en, this message translates to:
+  /// **'Find an application'**
+  String get navFindApplication;
+
+  /// How many of the portfolios or applications the switcher shows
+  ///
+  /// In en, this message translates to:
+  /// **'{shown} of {total}'**
+  String navShownOf(String shown, String total);
+
+  /// The switcher's list when the search matches nothing
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing matches'**
+  String get navNoMatch;
+
+  /// The application switcher when there are none
+  ///
+  /// In en, this message translates to:
+  /// **'This portfolio has no applications you can see.'**
+  String get navNoApplications;
+
+  /// Marks the current portfolio in the switcher
+  ///
+  /// In en, this message translates to:
+  /// **'Current'**
+  String get navCurrent;
+
+  /// Link at the foot of the portfolio switcher
+  ///
+  /// In en, this message translates to:
+  /// **'Manage portfolios'**
+  String get navManagePortfolios;
+
+  /// Link at the foot of the application switcher
+  ///
+  /// In en, this message translates to:
+  /// **'All applications'**
+  String get navAllApplications;
+
+  /// Side menu heading over the current application's pages
+  ///
+  /// In en, this message translates to:
+  /// **'Application'**
+  String get menuApplicationHeading;
+
+  /// Side menu heading over the current portfolio's pages
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio'**
+  String get menuPortfolioHeading;
+
+  /// Side menu heading over the organization's pages
+  ///
+  /// In en, this message translates to:
+  /// **'Organization'**
+  String get menuOrganizationHeading;
+
+  /// The Admin UI's version at the foot of the side menu
+  ///
+  /// In en, this message translates to:
+  /// **'v{version}'**
+  String menuVersion(String version);
+
+  /// The search box in the top bar, which opens the search
+  ///
+  /// In en, this message translates to:
+  /// **'Search features, apps, people'**
+  String get searchButton;
+
+  /// Tooltip of the search box in the top bar
+  ///
+  /// In en, this message translates to:
+  /// **'Search (Ctrl+K)'**
+  String get searchShortcut;
+
+  /// Hint in the search field
+  ///
+  /// In en, this message translates to:
+  /// **'Search features, applications, strategies, groups, rollouts, people and pages'**
+  String get searchHint;
+
+  /// Search scope: only the current portfolio
+  ///
+  /// In en, this message translates to:
+  /// **'This portfolio'**
+  String get searchScopePortfolio;
+
+  /// Search scope: every portfolio you can see
+  ///
+  /// In en, this message translates to:
+  /// **'Everywhere'**
+  String get searchScopeEverywhere;
+
+  /// Heading of the applications found
+  ///
+  /// In en, this message translates to:
+  /// **'Applications'**
+  String get searchApplications;
+
+  /// Heading of the people found
+  ///
+  /// In en, this message translates to:
+  /// **'People'**
+  String get searchPeople;
+
+  /// Heading of the Admin UI pages found
+  ///
+  /// In en, this message translates to:
+  /// **'Pages'**
+  String get searchPages;
+
+  /// Under a heading whose results were cut short
+  ///
+  /// In en, this message translates to:
+  /// **'There are more: type more to narrow the search.'**
+  String get searchMore;
+
+  /// Shown before the query is long enough
+  ///
+  /// In en, this message translates to:
+  /// **'Type at least 2 characters to search features, applications and people.'**
+  String get searchTooShort;
+
+  /// Shown when nothing at all was found
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing found for “{query}”.'**
+  String searchNothing(String query);
+
+  /// Shown when the search request failed
+  ///
+  /// In en, this message translates to:
+  /// **'The search failed. Try again.'**
+  String get searchFailed;
+
+  /// Where a feature found is
+  ///
+  /// In en, this message translates to:
+  /// **'{application} in {portfolio}'**
+  String searchInPortfolio(String application, String portfolio);
+
+  /// Tooltip of the search panel's close button
+  ///
+  /// In en, this message translates to:
+  /// **'Close search'**
+  String get searchClose;
+
+  /// Keyboard help at the foot of the search panel
+  ///
+  /// In en, this message translates to:
+  /// **'Enter opens the first result, Esc closes'**
+  String get searchKeys;
+
+  /// Tooltip of the help button in the top bar
+  ///
+  /// In en, this message translates to:
+  /// **'Help and documentation'**
+  String get helpMenu;
+
+  /// Tooltip of the person's menu in the top bar
+  ///
+  /// In en, this message translates to:
+  /// **'Your account: {name}'**
+  String userMenu(String name);
+
+  /// The signed-in person's role, under their name
+  ///
+  /// In en, this message translates to:
+  /// **'Superuser'**
+  String get userRoleSuperuser;
+
+  /// The signed-in person's role in the current portfolio, under their name
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio admin'**
+  String get userRolePortfolioAdmin;
+
+  /// The signed-in person's role when they are neither a superuser nor a portfolio admin
+  ///
+  /// In en, this message translates to:
+  /// **'Member'**
+  String get userRoleMember;
+
+  /// The language choice in the person's menu
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get userLanguage;
+
+  /// Heading of the application strategies found by the search
+  ///
+  /// In en, this message translates to:
+  /// **'Application strategies'**
+  String get searchApplicationStrategies;
+
+  /// Heading of the portfolio strategies found by the search
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio strategies'**
+  String get searchPortfolioStrategies;
+
+  /// Heading of the feature groups found by the search
+  ///
+  /// In en, this message translates to:
+  /// **'Feature groups'**
+  String get searchFeatureGroups;
+
+  /// Heading of the scheduled rollouts found by the search
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled rollouts'**
+  String get searchScheduledRollouts;
+
+  /// Where a feature group or scheduled rollout found by the search is
+  ///
+  /// In en, this message translates to:
+  /// **'{application} · {environment}'**
+  String searchInEnvironment(String application, String environment);
 }
 
 class _AppLocalizationsDelegate
