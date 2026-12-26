@@ -83,6 +83,63 @@ the browser won't let another subdomain set it.
 NOTE: If a proxy serves FeatureHub's `/oauth/auth` at a different public path, it must also serve `/oauth/login/` at the
 matching path next to it (for a public `/sso/callback`, `/sso/login/`), or logins will fail.
 
+=== When OAuth2 is misconfigured, or signing in fails
+
+FeatureHub checks the OAuth2 settings when it starts. If `oauth2.providers` names a provider FeatureHub doesn't have,
+if a setting a listed provider needs is missing or blank, if `oauth2.redirectUrl`, Keycloak's `url`
+or the generic provider's `auth-url` or `token-url` isn't a full
+`http://` or `https://` URL, or if `oauth2.adminUiUrlSuccess` or `oauth2.adminUiUrlFailure` is neither one of those nor
+a path starting with `/`, it logs an error naming each setting and doesn't start. A `secret` that isn't set for Keycloak
+or the generic provider is only warned about, as a public client has none. For the generic provider, `auth-url` and
+`token-url` aren't needed when `issuer` or `metadata-url` is set, and metadata that is wrong also stops it starting (see
+<<_finding_the_endpoints_from_the_providers_metadata>>). If `oauth2.redirectUrl` doesn't end in `/oauth/auth` it starts, with a warning, as that is
+only right behind a proxy that serves FeatureHub's callback at another path.
+
+When a sign-in fails, the person is sent to `oauth2.adminUiUrlFailure` with a `reason` added (and the provider's error
+code as `detail`, when it sent one of up to 64 letters, digits, `_`, `.` and `-`), and the Admin UI tells them what kind of problem it was and whether trying again
+might help. The server logs what went wrong, naming the provider, and for a refused token request the token endpoint,
+the HTTP status, the provider's error and description, and the setting to check. It never logs the client secret, the
+sign-in code or the tokens: if the provider's answer repeats one, the log has `[redacted]` in its place.
+
+[cols="1,3"]
+|===
+|`reason` |What it means
+
+|`configuration`
+|FeatureHub's settings don't match the provider's: for example, the provider doesn't accept the client id or secret
+(`invalid_client`), `oauth2.redirectUrl` isn't a callback URL registered for the client (`redirect_uri_mismatch`), or
+the token URL is wrong. Check the log for the setting to fix.
+
+|`code-refused`
+|The provider refused the sign-in's code (`invalid_grant`). That happens if signing in took too long or the page was
+reloaded. If every sign-in fails like this, check `oauth2.redirectUrl` is exactly the callback URL registered with the
+provider.
+
+|`unreachable`
+|FeatureHub couldn't reach the provider's token endpoint (the log says why, such as an unknown host), or the provider
+reported a problem of its own.
+
+|`no-identity`
+|The provider signed the person in, but its token has no email address (or name). Check the client may use the `email`
+and `profile` scopes (and `openid`, for an ID token), and for the generic provider check
+`oauth2.providers.generic.email-field`, `name-fields` and `use-access-token`.
+
+|`provider-refused`
+|The provider sent the person back without signing them in, such as when they cancelled (`access_denied`).
+
+|`expired`
+|The sign-in took longer than 10 minutes, or was finished in a different browser from the one it started in.
+
+|`not-set-up`
+|FeatureHub hasn't been set up yet.
+
+|`error`
+|Something unexpected went wrong: the log has the details.
+|===
+
+A person who signs in successfully but may not use FeatureHub (for example, because `auth.userMustBeCreatedFirst` is
+set and they haven't been added) is sent to `oauth2.adminUiUrlFailure` without a `reason`.
+
 
 === Google Config
 
@@ -155,7 +212,7 @@ example setups).
 [source,properties]
 ----
 oauth2.providers=oauth2-keycloak
-oauth2.providers.keycloak.secret=[insert-client-secret]
+oauth2.providers.keycloak.secret=[insert-client-secret, leave out for a public client]
 oauth2.providers.keycloak.url=[the main url for your keycloak server, e.g. http://localhost:8080]
 oauth2.providers.keycloak.realm=[your realm name]
 oauth2.providers.keycloak.id=[the name of the client you created]
@@ -163,10 +220,104 @@ oauth2.providers.keycloak.id=[the name of the client you created]
 
 This will enable Keycloak to be used as your authentication provider, so users can login using that method.
 
+FeatureHub finds the realm's sign-in and token endpoints in the metadata Keycloak publishes for it. It looks for the
+realm at `<url>/realms/<realm>` (Keycloak 17 and later) and then at `<url>/auth/realms/<realm>` (earlier versions,
+and later ones set to serve under `/auth`), so `url` is Keycloak's address without `/auth` either way. The metadata is
+fetched when FeatureHub starts, as for the <<_finding_the_endpoints_from_the_providers_metadata,generic provider>>,
+but only from under the realm (`<realm URL>/.well-known/openid-configuration`), which is the only place Keycloak
+publishes it.
+
+If the metadata isn't there, can't be used or can't be fetched, for example because a proxy in front of Keycloak doesn't
+let `/.well-known/` through or answers 503 for it, FeatureHub logs a warning saying where it looked and what was wrong, and signs people in at
+`<url>/auth/realms/<realm>/protocol/openid-connect/`, as versions that didn't read the metadata do. It looks for the
+metadata again when someone signs in (at most every 30 seconds), in the background so that no one waits for it, and later
+sign-ins use it once it is found. If signing in fails after that warning, check `url` and
+`realm` (which must be in the same case). Set `realm` to the realm's name as Keycloak shows it: FeatureHub encodes any
+character a URL can't hold, such as a space.
+
+If FeatureHub reaches Keycloak at another address than the one Keycloak calls itself (for example an internal
+hostname), FeatureHub logs a warning naming the issuer Keycloak gave and uses the endpoints it published, as long as each
+is at `url` or at that issuer's address, and isn't `http` when `url` is `https`. To have FeatureHub check the issuer
+exactly instead, set it, in place of `url` and `realm`. Then metadata that is wrong or isn't there stops FeatureHub
+starting:
+
+[source,properties]
+----
+oauth2.providers.keycloak.issuer=https://login.example.com/realms/example
+----
+
+If the metadata is published somewhere else, set `oauth2.providers.keycloak.metadata-url` to its full URL. As for the
+generic provider, `issuer` and `metadata-url` must be `https`, except on the same machine, unless you set
+`oauth2.providers.keycloak.allow-insecure-metadata=true`. An `http` address in `url` still works without it.
+
 === Generic OAuth2 Provider
 
 If you have an IdP that isn't listed above, you can still likely use it, its just a bit
 more configuration. This option requires you to provide your own icon, background colour and login text. Remember, any and all of these can be environment variables.
+
+FeatureHub needs two of the provider's URLs: where to send people to sign in (its _authorization endpoint_) and where
+to exchange the code it sends them back with (its _token endpoint_). You can let FeatureHub find them in the provider's
+published metadata, or set them yourself.
+
+==== Finding the endpoints from the provider's metadata
+
+Most providers publish their endpoints in a metadata document, as _OAuth 2.0 Authorization Server Metadata_
+(https://www.rfc-editor.org/rfc/rfc8414[RFC 8414]) or _OpenID Connect Discovery_. Give FeatureHub the provider's
+issuer and it reads the endpoints from there:
+
+[source,properties]
+----
+oauth2.providers=oauth2-generic
+oauth2.providers.generic.issuer=https://login.example.com/tenant-a
+oauth2.providers.generic.id=[required, client-id]
+oauth2.providers.generic.secret=[client secret, leave out for a public client]
+oauth2.providers.generic.icon.url=[required, full icon url, including https]
+oauth2.providers.generic.icon.background-color=[required, background colour in 0x format, e.g. 0xFFF44336 is a redish colour]
+oauth2.providers.generic.icon.text=[required,text to appear on button]
+----
+
+- `oauth2.providers.generic.issuer` - the provider's issuer, exactly as the provider gives it (it is usually shown
+next to the client's settings, and is the `iss` in the tokens it issues). It must be a full URL with no query or
+fragment. FeatureHub looks for the metadata where RFC 8414 puts it,
+`https://login.example.com/.well-known/oauth-authorization-server/tenant-a`, and then where OpenID Connect does,
+`https://login.example.com/tenant-a/.well-known/openid-configuration`, if the first doesn't have it (some providers, such
+as AWS Cognito, only publish the second). The metadata's `issuer` must be the same as this
+setting, or FeatureHub won't use it. The specifications want them to be exactly the same; FeatureHub deliberately lets
+one have a trailing `/` the other doesn't.
+- `oauth2.providers.generic.metadata-url` - (instead of `issuer`) the full URL of the metadata document, if your
+provider publishes it somewhere else. FeatureHub uses the issuer that document names.
+- `oauth2.providers.generic.allow-insecure-metadata` - (defaults to `false`) the metadata decides where FeatureHub sends
+the client secret and whose answer says who is signing in, so `issuer`, `metadata-url` and the endpoints in the metadata
+must be `https`, except on the same machine (`localhost`, `127.0.0.1` or `[::1]`). Set this to `true` to allow `http`, only if you trust the
+network between FeatureHub and the provider, such as one between containers on the same host.
+
+From the metadata FeatureHub takes:
+
+- `authorization_endpoint` and `token_endpoint`. If you also set `oauth2.providers.generic.auth-url` or `token-url`,
+those are used instead, for example when you reach the token endpoint through a proxy.
+- `token_endpoint_auth_methods_supported`, to decide how to send the client secret, unless you set
+`oauth2.providers.generic.secret-in-header`: in the `Authorization` header when the provider lists only
+`client_secret_basic`, otherwise in the form, as before.
+- `scopes_supported`: FeatureHub logs a warning if it lists them and doesn't include one it asks for.
+
+When the endpoints come from the metadata and you don't set `oauth2.providers.generic.scope`, FeatureHub asks for
+`openid profile email` rather than `profile email`, as an OpenID Connect provider only sends the ID token FeatureHub
+reads the person's email address and name from when `openid` is asked for.
+
+FeatureHub fetches the metadata when it starts:
+
+- If the metadata is wrong (it isn't JSON, is for another issuer, has no endpoints or ones that aren't `https`, or says the provider doesn't support
+the authorization code flow) FeatureHub logs what is wrong and doesn't start.
+- If one of the places the metadata may be can't be reached, or answers with a server error (or HTTP 408 or 429), FeatureHub tries the
+next. If none of them has it, FeatureHub starts anyway and logs an error. It
+fetches the metadata again when someone tries to sign in with the provider (at most every 30 seconds); until it can,
+they are sent to the sign-in failure page, which says FeatureHub couldn't reach their identity provider.
+
+The metadata is only fetched again by restarting FeatureHub, so restart it if your provider moves its endpoints.
+
+==== Setting the endpoints yourself
+
+If your provider doesn't publish metadata, set the two URLs instead of `issuer`:
 
 [source,properties]
 ----
@@ -174,13 +325,22 @@ oauth2.providers=oauth2-generic
 oauth2.providers.generic.auth-url=[full auth url, including https]
 oauth2.providers.generic.token-url=[full token url, including https]
 oauth2.providers.generic.id=[required, client-id]
-oauth2.providers.generic.secret=[required, client-id]
-oauth2.providers.generic.scope=[defaults to "profile email"]
-oauth2.providers.generic.name-fields=[optional, field to find inside JWT for the user's name, defaults to "name"]
-oauth2.providers.generic.email-field[optional, field to find inside JWT for user's email, defaults to "email"]
+oauth2.providers.generic.secret=[client secret, leave out for a public client]
 oauth2.providers.generic.icon.url=[required, full icon url, including https]
 oauth2.providers.generic.icon.background-color=[required, background colour in 0x format, e.g. 0xFFF44336 is a redish colour]
 oauth2.providers.generic.icon.text=[required,text to appear on button]
+----
+
+==== Other settings
+
+These apply however the endpoints are found:
+
+[source,properties]
+----
+oauth2.providers.generic.scope=[defaults to "profile email", or "openid profile email" when the endpoints come from the metadata]
+oauth2.providers.generic.name-fields=[optional, field to find inside JWT for the user's name, defaults to "name"]
+oauth2.providers.generic.email-field=[optional, field to find inside JWT for user's email, defaults to "email"]
+oauth2.providers.generic.use-access-token=[optional, read the email and name from the access token rather than the ID token, defaults to false]
 oauth2.providers.generic.token-form-pairs=[optional, map-format, gets added to form body of token request]
 oauth2.providers.generic.token-header-pairs=[optional, map-format, gets added to the token request]
 ----
@@ -234,13 +394,17 @@ There are three endpoints that FeatureHub provides that are of use to you:
  - `/metadata` - this is the endpoint which provides the details about the FeatureHub service to the remote site,
 it is also called the *SP Entity ID*. It provides the remote side information about the X.509 Certificate that is
 being used and confirms the Issuer of the request (your site)
- - `/auth` - this redirects to your iDP - it is a GET request and it allows you to create your own landing page, or a link on your corporate website that will end up redirecting to FeatureHub. It is not used by FeatureHub itself.
+ - `/auth` - this starts a login and redirects to your iDP. It is a GET request: FeatureHub's own login button uses it, and
+you can link to it from your own landing page or corporate website.
 
 Related to these is a further mandatory config:
 
 - `saml.google.sp.base-url` - To be able to figure out what the URL is for FeatureHub's own metadata, you need to tell the SAML config where you
 have mounted FeatureHub's SAML links. E.g. if you have mounted at a root location like `https://featurehub.somesite.com` or
 at an offset within your organisation's website because you have a partitioned site, like `https://somesite.com/engineering/tools/featurehub`.
+Don't end it with a `/`: the ACS URL and SP entity ID made from it would have a doubled slash (`//saml/`), which only
+works behind a proxy that makes it one, and FeatureHub logs a warning. If you take the `/` off a setup that is in use,
+change both URLs at your identity provider at the same time.
 
 === Configuring the Private Key and X.509 Certificate
 
@@ -307,6 +471,74 @@ post its response to any of them.
 
 A login that was started before you upgraded, or on a server that hadn't been upgraded yet during a rolling deploy, is
 refused; signing in again works.
+
+==== Signing in only the person who asked to
+
+A valid response from your provider could still be for someone else: a person with an account at your provider could
+make another person's browser post a response for _their own_ account, and anything the other person then entered
+into FeatureHub would go into the wrong account. So FeatureHub signs a response in straight away only when the browser
+it arrives in started the login itself:
+
+* from FeatureHub's login button, or by typing or opening a bookmark of the `/auth` link;
+* or from a login that person already said yes to: once someone has signed in through a provider in a browser, that
+  browser remembers it for 30 days, for that person and that provider only.
+
+Anything else, such as your provider's app dashboard the first time, or an `/auth` link opened from another site,
+asks first: "Sign in to _provider_?", as whom, with Continue and Cancel. Nobody is signed in until they press Continue,
+which must be pressed in the same browser, within five minutes.
+
+As your provider posts its response from its own site, the browser doesn't send FeatureHub's cookies with it, so
+FeatureHub posts the response again from its own page (with script; without, the person presses a button). This works
+the same over http and https. The cookies are kept to the SAML endpoints, are `HttpOnly` and `SameSite=Lax`, and over
+https are `Secure` with the `__Host-` prefix.
+
+==== When SAML is misconfigured, or signing in fails
+
+FeatureHub checks each SAML provider in `saml.idp-providers` when it starts. If a setting it needs is missing or
+blank, if `saml.<provider>.sp.base-url` isn't a full `http://` or `https://` URL, if `saml.adminUiUrlSuccess` or
+`saml.adminUiUrlFailure` is neither one of those nor a path starting with `/`, if the certificate or private key can't be read, or if the provider's metadata can't be read, isn't at
+its URL or has no single sign-on URL, it logs an error naming the setting (for every provider that has one) and doesn't
+start. A certificate or private key may keep the line breaks it has in its PEM file, without its `BEGIN` and `END` lines.
+
+If FeatureHub fetches the metadata from `saml.<provider>.idp.entity-id` and the provider can't be reached, or answers
+with a server error (or HTTP 408 or 429), FeatureHub starts anyway and logs an error, so people can still sign in another way. It tries again
+every 30 seconds. Until it has the metadata, the provider isn't shown on the sign-in page, and signing in with it fails
+with the reason `unreachable`. To avoid depending on the provider when FeatureHub starts, give it the metadata with
+`idp.metadata-file` or `idp.metadata-text`.
+
+When a sign-in fails, the person is sent to `saml.adminUiUrlFailure` with a `reason`, as for
+<<_when_oauth2_is_misconfigured_or_signing_in_fails,OAuth2>>, and the Admin UI tells them what kind of problem it was.
+When FeatureHub refuses the provider's response, the failure page is also given an error code such as `saml-24`, and
+the server log says what was wrong with the response and what to check:
+
+[cols="1,3"]
+|===
+|What the log says |What to check
+
+|The provider refused the sign-in (`provider-refused`)
+|The person usually isn't assigned to the FeatureHub application at the provider.
+
+|The signature doesn't check out, or the response isn't signed (`configuration`)
+|The provider's metadata FeatureHub has is out of date or for another application, or the provider signs only the
+assertion: it must sign the response.
+
+|It was sent for another URL, or is meant for another service (`configuration`)
+|The provider's ACS (reply) URL must be `<sp.base-url>/saml/<provider>/sso`, and its audience (SP entity ID)
+`<sp.base-url>/saml/<provider>/metadata`. Both are in the log.
+
+|The response is out of date (`expired`)
+|If every sign-in fails like this, this server's clock and the provider's disagree.
+
+|There is no NameID, or it isn't an email address (`no-identity`)
+|The provider must send the person's email address as the NameID, in the `emailAddress` format.
+
+|There's no name (`no-identity`)
+|The provider must send `displayName`, or both `givenName` and `sn` (see above). The log lists the attributes it did
+send. If `saml.misconfigured-url` is set, the person is sent there instead.
+|===
+
+A response sent to `/saml/<provider>/sso` for a provider FeatureHub doesn't have, in that case, also goes to the failure
+page (`configuration`), where before it was refused with a 401.
 
 === Appearance
 

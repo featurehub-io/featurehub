@@ -11,6 +11,9 @@ import io.featurehub.db.publish.FeatureGroupHelper
 import io.featurehub.events.DynamicCloudEventDestination
 import io.featurehub.messaging.model.FeatureMessagingOperation
 import io.featurehub.messaging.model.FeatureMessagingUpdate
+import io.featurehub.messaging.model.MessagingChangeSource
+import io.featurehub.messaging.model.MessagingChangeSourceAction
+import io.featurehub.messaging.model.MessagingChangeSourceType
 import io.featurehub.messaging.model.MessagingFeatureValueUpdate
 import io.featurehub.messaging.model.MessagingLockUpdate
 import io.featurehub.messaging.model.MessagingFeatureKeyUpdate
@@ -113,9 +116,9 @@ open class FeatureMessagingCloudEventPublisherImpl @Inject constructor(
         .featureValueId(featureValue.id!!)
         .environmentName(environment.name)
         .environmentId(environment.id)
-        .whoUpdatedId(featureValue.whoUpdated.id ?: UUID(0,0))
-        .whoUpdated(featureValue.whoUpdated.name ?: "")
-        .whenUpdated(featureValue.whenUpdated.atOffset(ZoneOffset.UTC))
+        .whoUpdatedId(featureMessagingParameter.whoUpdated?.id ?: UUID(0,0))
+        .whoUpdated(featureMessagingParameter.whoUpdated?.name ?: "")
+        .whenUpdated(featureMessagingParameter.whenUpdated!!.atOffset(ZoneOffset.UTC))
         .applicationId(parentApplication.id)
         .appName(parentApplication.name)
         .portfolioId(portfolio.id)
@@ -254,6 +257,16 @@ open class FeatureMessagingCloudEventPublisherImpl @Inject constructor(
           }
           it
         }
+        .source(featureMessagingParameter.source?.let { source ->
+          MessagingChangeSource()
+            .type(MessagingChangeSourceType.SCHEDULED_ROLLOUT)
+            .id(source.id)
+            .name(source.name)
+            .action(if (source.stepBack) MessagingChangeSourceAction.STEP_BACK else MessagingChangeSourceAction.STEP)
+            .point(source.pointAt?.atOffset(ZoneOffset.UTC))
+            .step(source.step)
+            .of(source.of)
+        })
     } catch (e: Exception) {
       log.error("Unable to convert feature messaging parameter {}",featureMessagingParameter, e)
       throw(e)

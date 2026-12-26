@@ -633,6 +633,72 @@ class AppLocalizationsEn extends AppLocalizations {
       'Please contact your administrator and ask them nicely to add your email to your organization\'s user list';
 
   @override
+  String get oauth2ProviderRefusedTitle => 'You weren\'t signed in';
+
+  @override
+  String get oauth2ProviderRefused =>
+      'Your identity provider didn\'t sign you in. If you cancelled, you can try again. If it refused you, please contact your FeatureHub administrator.';
+
+  @override
+  String get oauth2ConfigurationTitle => 'Signing in isn\'t set up correctly';
+
+  @override
+  String get oauth2Configuration =>
+      'FeatureHub\'s settings for this identity provider don\'t match the provider\'s, so no one can sign in with it yet. Please contact your FeatureHub administrator: the server\'s log says which setting to fix.';
+
+  @override
+  String get oauth2CodeRefusedTitle => 'Your sign-in couldn\'t be finished';
+
+  @override
+  String get oauth2CodeRefused =>
+      'Your identity provider refused the sign-in when FeatureHub checked it. That happens when signing in takes too long or the page is reloaded, so please try again. If it keeps happening, contact your FeatureHub administrator: the server\'s log says why.';
+
+  @override
+  String get oauth2UnreachableTitle =>
+      'FeatureHub couldn\'t reach your identity provider';
+
+  @override
+  String get oauth2Unreachable =>
+      'Please try again in a few minutes. If it keeps happening, contact your FeatureHub administrator: the server\'s log says why.';
+
+  @override
+  String get oauth2NoIdentityTitle =>
+      'Your identity provider didn\'t say who you are';
+
+  @override
+  String get oauth2NoIdentity =>
+      'It signed you in, but didn\'t give FeatureHub your email address and name. Please contact your FeatureHub administrator, who needs to let FeatureHub ask for them.';
+
+  @override
+  String get oauth2ExpiredTitle => 'Your sign-in expired';
+
+  @override
+  String get oauth2Expired =>
+      'It took too long, or was finished in a different browser from the one it started in. Please sign in again.';
+
+  @override
+  String get oauth2NotSetUpTitle => 'FeatureHub isn\'t set up yet';
+
+  @override
+  String get oauth2NotSetUp =>
+      'FeatureHub needs to be set up before anyone can sign in with an identity provider.';
+
+  @override
+  String get oauth2ErrorTitle => 'Something went wrong signing you in';
+
+  @override
+  String get oauth2Error =>
+      'Please try again. If it keeps happening, contact your FeatureHub administrator: the server\'s log says what went wrong.';
+
+  @override
+  String get oauth2SignInAgain => 'Sign in again';
+
+  @override
+  String oauth2ProviderErrorCode(String code) {
+    return 'Error code to give your administrator: $code';
+  }
+
+  @override
   String get registerUrlUnexpectedError =>
       'Unexpected error occured\n.Please contact your FeatureHub administrator.';
 

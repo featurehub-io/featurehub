@@ -1199,6 +1199,114 @@ abstract class AppLocalizations {
   /// **'Please contact your administrator and ask them nicely to add your email to your organization\'s user list'**
   String get oauth2ContactAdmin;
 
+  /// OAuth2 failure screen: heading when the identity provider didn't sign the person in
+  ///
+  /// In en, this message translates to:
+  /// **'You weren\'t signed in'**
+  String get oauth2ProviderRefusedTitle;
+
+  /// OAuth2 failure screen: the identity provider didn't sign the person in
+  ///
+  /// In en, this message translates to:
+  /// **'Your identity provider didn\'t sign you in. If you cancelled, you can try again. If it refused you, please contact your FeatureHub administrator.'**
+  String get oauth2ProviderRefused;
+
+  /// OAuth2 failure screen: heading when FeatureHub's sign-in settings are wrong
+  ///
+  /// In en, this message translates to:
+  /// **'Signing in isn\'t set up correctly'**
+  String get oauth2ConfigurationTitle;
+
+  /// OAuth2 failure screen: FeatureHub's sign-in settings are wrong
+  ///
+  /// In en, this message translates to:
+  /// **'FeatureHub\'s settings for this identity provider don\'t match the provider\'s, so no one can sign in with it yet. Please contact your FeatureHub administrator: the server\'s log says which setting to fix.'**
+  String get oauth2Configuration;
+
+  /// OAuth2 failure screen: heading when the provider refused the sign-in's code
+  ///
+  /// In en, this message translates to:
+  /// **'Your sign-in couldn\'t be finished'**
+  String get oauth2CodeRefusedTitle;
+
+  /// OAuth2 failure screen: the provider refused the sign-in's code
+  ///
+  /// In en, this message translates to:
+  /// **'Your identity provider refused the sign-in when FeatureHub checked it. That happens when signing in takes too long or the page is reloaded, so please try again. If it keeps happening, contact your FeatureHub administrator: the server\'s log says why.'**
+  String get oauth2CodeRefused;
+
+  /// OAuth2 failure screen: heading when the provider can't be reached
+  ///
+  /// In en, this message translates to:
+  /// **'FeatureHub couldn\'t reach your identity provider'**
+  String get oauth2UnreachableTitle;
+
+  /// OAuth2 failure screen: the provider can't be reached
+  ///
+  /// In en, this message translates to:
+  /// **'Please try again in a few minutes. If it keeps happening, contact your FeatureHub administrator: the server\'s log says why.'**
+  String get oauth2Unreachable;
+
+  /// OAuth2 failure screen: heading when the provider didn't give an email address
+  ///
+  /// In en, this message translates to:
+  /// **'Your identity provider didn\'t say who you are'**
+  String get oauth2NoIdentityTitle;
+
+  /// OAuth2 failure screen: the provider didn't give an email address
+  ///
+  /// In en, this message translates to:
+  /// **'It signed you in, but didn\'t give FeatureHub your email address and name. Please contact your FeatureHub administrator, who needs to let FeatureHub ask for them.'**
+  String get oauth2NoIdentity;
+
+  /// OAuth2 failure screen: heading when the sign-in expired
+  ///
+  /// In en, this message translates to:
+  /// **'Your sign-in expired'**
+  String get oauth2ExpiredTitle;
+
+  /// OAuth2 failure screen: the sign-in expired
+  ///
+  /// In en, this message translates to:
+  /// **'It took too long, or was finished in a different browser from the one it started in. Please sign in again.'**
+  String get oauth2Expired;
+
+  /// OAuth2 failure screen: heading when FeatureHub hasn't been set up
+  ///
+  /// In en, this message translates to:
+  /// **'FeatureHub isn\'t set up yet'**
+  String get oauth2NotSetUpTitle;
+
+  /// OAuth2 failure screen: FeatureHub hasn't been set up
+  ///
+  /// In en, this message translates to:
+  /// **'FeatureHub needs to be set up before anyone can sign in with an identity provider.'**
+  String get oauth2NotSetUp;
+
+  /// OAuth2 failure screen: heading for an unexpected error
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong signing you in'**
+  String get oauth2ErrorTitle;
+
+  /// OAuth2 failure screen: an unexpected error
+  ///
+  /// In en, this message translates to:
+  /// **'Please try again. If it keeps happening, contact your FeatureHub administrator: the server\'s log says what went wrong.'**
+  String get oauth2Error;
+
+  /// OAuth2 failure screen: button to start signing in again
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in again'**
+  String get oauth2SignInAgain;
+
+  /// OAuth2 and SAML failure screen: the error code (the identity provider's, or FeatureHub's for a refused SAML response)
+  ///
+  /// In en, this message translates to:
+  /// **'Error code to give your administrator: {code}'**
+  String oauth2ProviderErrorCode(String code);
+
   /// Register URL screen: unexpected server error
   ///
   /// In en, this message translates to:

@@ -24,6 +24,7 @@ import {
   PersonalAccessTokenServiceApi,
   Portfolio, PortfolioRolloutStrategyServiceApi,
   PortfolioServiceApi,
+  ScheduledRolloutServiceApi,
   ServiceAccount,
   ServiceAccountPermission,
   ServiceAccountServiceApi,
@@ -72,6 +73,7 @@ export class ApiUser {
   public readonly featureFilterApi: FeatureFilterServiceApi;
   public readonly portfolioStrategyApi: PortfolioRolloutStrategyServiceApi;
   public readonly personalAccessTokenApi: PersonalAccessTokenServiceApi;
+  public readonly scheduledRolloutApi: ScheduledRolloutServiceApi;
   public readonly apiKey: string;
   public me: Person;
 
@@ -105,6 +107,7 @@ export class ApiUser {
     this.featureFilterApi = new FeatureFilterServiceApi(this.adminApiConfig);
     this.portfolioStrategyApi = new PortfolioRolloutStrategyServiceApi(this.adminApiConfig);
     this.personalAccessTokenApi = new PersonalAccessTokenServiceApi(this.adminApiConfig);
+    this.scheduledRolloutApi = new ScheduledRolloutServiceApi(this.adminApiConfig);
 
     if (apiKey) {
       this.refreshPerson();

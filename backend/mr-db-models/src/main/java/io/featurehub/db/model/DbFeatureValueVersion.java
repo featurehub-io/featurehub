@@ -12,9 +12,11 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MapsId;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -88,6 +90,22 @@ public class DbFeatureValueVersion extends DbBaseFeatureValue {
   @Column(name = "v_type")
   @Nullable
   private FeatureValueType valueType;
+
+  /**
+   * The scheduled rollout that made this version, if one did, the point it was applying (or was stepped back to, null
+   * for before the first) and whether it was a step back. The scheduled rollout isn't linked: this is only for showing.
+   */
+  @Column(name = "rollout_id")
+  @Nullable
+  private UUID rolloutId;
+
+  @Column(name = "rollout_point_at")
+  @Nullable
+  private Instant rolloutPointAt;
+
+  @Column(name = "rollout_step_back")
+  @Nullable
+  private Boolean rolloutStepBack;
 
   @DbJson
   @Column(name = "shared_strat")
@@ -197,5 +215,29 @@ public class DbFeatureValueVersion extends DbBaseFeatureValue {
 
   public void setValueType(@Nullable FeatureValueType valueType) {
     this.valueType = valueType;
+  }
+
+  public @Nullable UUID getRolloutId() {
+    return rolloutId;
+  }
+
+  public void setRolloutId(@Nullable UUID rolloutId) {
+    this.rolloutId = rolloutId;
+  }
+
+  public @Nullable Instant getRolloutPointAt() {
+    return rolloutPointAt;
+  }
+
+  public void setRolloutPointAt(@Nullable Instant rolloutPointAt) {
+    this.rolloutPointAt = rolloutPointAt;
+  }
+
+  public @Nullable Boolean getRolloutStepBack() {
+    return rolloutStepBack;
+  }
+
+  public void setRolloutStepBack(@Nullable Boolean rolloutStepBack) {
+    this.rolloutStepBack = rolloutStepBack;
   }
 }

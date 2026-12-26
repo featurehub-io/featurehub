@@ -6,7 +6,6 @@ import io.ebean.annotation.TxType
 import io.featurehub.db.api.FeatureGroupApi
 import io.featurehub.db.api.FeatureMessagingOperation
 import io.featurehub.db.api.MultiFeatureValueUpdate
-import io.featurehub.db.api.RolloutStrategyUpdate
 import io.featurehub.db.api.RolloutStrategyValidator
 import io.featurehub.db.api.SingleFeatureValueUpdate
 import io.featurehub.db.api.SingleNullableFeatureValueUpdate
@@ -145,7 +144,7 @@ class FeatureGroupSqlApi @Inject constructor(
    * before vs after the group change, and publish it if it differs.
    */
   private fun publishFeatureGroupStrategyMessage(fv: DbFeatureValue, before: List<RolloutStrategy>, after: List<RolloutStrategy>) {
-    val diff = diffFeatureGroupStrategies(before, after)
+    val diff = FeatureGroupStrategies.diff(before, after)
 
     if (!diff.hasChanged) {
       return
@@ -172,32 +171,6 @@ class FeatureGroupSqlApi @Inject constructor(
         fv.feature.key, fv.feature.id, fv.feature.parentApplication.id, e
       )
     }
-  }
-
-  private fun diffFeatureGroupStrategies(
-    before: List<RolloutStrategy>,
-    after: List<RolloutStrategy>
-  ): MultiFeatureValueUpdate<RolloutStrategyUpdate, RolloutStrategy> {
-    val updates = mutableListOf<RolloutStrategyUpdate>()
-    val beforeById = before.associateBy { it.id }
-    val afterById = after.associateBy { it.id }
-
-    afterById.forEach { (id, newStrategy) ->
-      val oldStrategy = beforeById[id]
-      if (oldStrategy == null) {
-        updates.add(RolloutStrategyUpdate(type = "added", new = newStrategy))
-      } else if (!Objects.deepEquals(oldStrategy, newStrategy)) {
-        updates.add(RolloutStrategyUpdate(type = "changed", old = oldStrategy, new = newStrategy))
-      }
-    }
-
-    beforeById.forEach { (id, oldStrategy) ->
-      if (!afterById.containsKey(id)) {
-        updates.add(RolloutStrategyUpdate(type = "deleted", old = oldStrategy))
-      }
-    }
-
-    return MultiFeatureValueUpdate(updates.isNotEmpty(), updates, mutableListOf(), listOf())
   }
 
   @Transactional
@@ -349,6 +322,9 @@ class FeatureGroupSqlApi @Inject constructor(
       // now republish these attached features
       republishFeatureValues(group.environment, featureIds, person, beforeStrategies)
     }
+
+    // last, as the changes above are made in transactions of their own
+    ScheduledRolloutHooks.featureGroupChanged(group.id, person)
 
     return true
   }
@@ -585,6 +561,11 @@ class FeatureGroupSqlApi @Inject constructor(
           republishFeatureValues(group.environment, updates.addedFeatures.map { it.key.feature }, person, beforeStrategies)
         }
       }
+
+      if (updates.deletedFeatures.isNotEmpty()) {
+        // last, as the changes above are made in transactions of their own
+        ScheduledRolloutHooks.featureGroupChanged(group.id, person)
+      }
     }
     return toFeatureGroup(group)
   }
@@ -681,6 +662,14 @@ class FeatureGroupSqlApi @Inject constructor(
 
   @Transactional
   private fun updateGroup(group: DbFeatureGroup, features: FeatureUpdates, person: DbPerson) {
+    // someone else may have changed it, or a feature's value in it, since its version was checked
+    val current = QDbFeatureGroup().select(QDbFeatureGroup.Alias.version).id.eq(group.id)
+      .setPersistenceContextScope(PersistenceContextScope.QUERY).forUpdate().findOne()
+    if (current?.version != group.version) {
+      log.debug("Group {} was changed by someone else before it was saved", group.id)
+      throw FeatureGroupApi.OptimisticLockingException()
+    }
+
     group.save()
     refuseLocked(group.environment, features.updatedFeatures)
 

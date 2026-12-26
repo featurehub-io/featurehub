@@ -199,6 +199,32 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RolloutStrategy"
+        scheduledRollout:
+          nullable: true
+          description: "The scheduled rollout that made this version, if one did"
+          allOf:
+            - $ref: "#/components/schemas/FeatureHistoryScheduledRollout"
+    FeatureHistoryScheduledRollout:
+      type: object
+      required:
+        - id
+        - stepBack
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          nullable: true
+          description: "What it is called now"
+          type: string
+        pointAt:
+          nullable: true
+          description: "The point it was applying, or was stepped back to. Missing if it was stepped back to before the first."
+          type: string
+          format: date-time
+        stepBack:
+          type: boolean
+          description: "Whether this undid changes it had made"
     FeatureHistoryList:
       type: object
       properties:
