@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mrapi/api.dart';
+import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/common/person_state.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
 
@@ -30,6 +31,7 @@ class FakePortfolioApi implements PortfolioServiceApi {
 
 class FakeApplicationApi implements ApplicationServiceApi {
   final Map<String, Completer<Application>> requests = {};
+  List<Application> portfolioApps = [];
 
   // the applications of a portfolio, when they aren't answered straight away
   final Map<String, Completer<List<Application>>> lists = {};
@@ -42,10 +44,23 @@ class FakeApplicationApi implements ApplicationServiceApi {
     }
     if (invocation.memberName == #findApplications) {
       final portfolioId = invocation.positionalArguments.first as String;
-      return lists[portfolioId]?.future ?? Future.value(<Application>[]);
+      return lists[portfolioId]?.future ?? Future.value(portfolioApps);
     }
     return super.noSuchMethod(invocation);
   }
+}
+
+class FakeClient implements ManagementRepositoryClientBloc {
+  final errors = <Object?>[];
+
+  @override
+  Future<void> dialogError(Object? e, StackTrace? s,
+      {String? messageTitle, bool showDetails = true, String messageBody = ''}) async {
+    errors.add(e);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 Application app(String id) =>
@@ -60,6 +75,7 @@ void main() {
     applications = FakeApplicationApi();
     v.applicationServiceApi = applications;
     v.portfolioServiceApi = FakePortfolioApi(portfolios);
+    v.mrClient = FakeClient();
     return v;
   }
 
@@ -144,5 +160,47 @@ void main() {
     await pumpEventQueue();
 
     expect(valley.currentAppId, 'tofu');
+  });
+
+  group('refreshing the portfolio\'s applications', () {
+    final juad = app('juad');
+    final tofu = app('tofu');
+
+    Future<void> inOrmkorn() async {
+      valley = makeValley([
+        Portfolio(id: 'orm', name: 'Ormkorn', version: 1, applications: [juad, tofu])
+      ]);
+      applications.portfolioApps = [juad, tofu];
+      await valley.loadPortfolios();
+      await pumpEventQueue();
+      applications.requests['juad']!.complete(juad);
+      await pumpEventQueue();
+      expect(valley.currentAppId, 'juad');
+    }
+
+    test('keeps an application that is still loading, rather than picking the first one', () async {
+      await inOrmkorn();
+      // as a search result in another portfolio does: the portfolio switch clears the application, then the result's
+      // is asked for, and the portfolio's list arrives before it
+      valley.currentAppId = null;
+      valley.currentAppId = 'tofu';
+      await valley.getCurrentPortfolioApplications(findApp: (_) async => [juad, tofu]);
+      applications.requests['tofu']!.complete(tofu);
+      await pumpEventQueue();
+
+      expect(valley.currentAppId, 'tofu');
+    });
+
+    test('that fails keeps the applications and the one selected, and says so', () async {
+      await inOrmkorn();
+
+      await valley.getCurrentPortfolioApplications(
+          findApp: (_) => Future.error(StateError('offline')));
+      await pumpEventQueue();
+
+      expect(valley.currentAppId, 'juad');
+      expect(valley.currentPortfolioApplications.map((a) => a.id), ['juad', 'tofu']);
+      expect((valley.mrClient as FakeClient).errors, hasLength(1));
+    });
   });
 }

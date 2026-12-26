@@ -1300,5 +1300,7 @@
   "searchPortfolioStrategies": "项目组合策略",
   "searchFeatureGroups": "功能标志组",
   "searchScheduledRollouts": "计划发布",
-  "searchInEnvironment": "{application} · {environment}"
+  "searchInEnvironment": "{application} · {environment}",
+  "searchCannotOpenTitle": "无法打开该结果",
+  "searchCannotOpen": "无法打开它所在的项目组合：它可能已被删除，或者您已无权访问。请重新搜索，查看您现在可以打开的内容。"
 }

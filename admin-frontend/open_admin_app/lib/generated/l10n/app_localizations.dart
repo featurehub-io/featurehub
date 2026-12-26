@@ -7424,6 +7424,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{application} · {environment}'**
   String searchInEnvironment(String application, String environment);
+
+  /// Title of the error shown when a search result's portfolio can't be switched to
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t open that result'**
+  String get searchCannotOpenTitle;
+
+  /// Shown when a search result's portfolio can't be switched to
+  ///
+  /// In en, this message translates to:
+  /// **'Its portfolio can\'t be opened: it may have been deleted, or you may no longer have access to it. Search again to see what you can open now.'**
+  String get searchCannotOpen;
 }
 
 class _AppLocalizationsDelegate

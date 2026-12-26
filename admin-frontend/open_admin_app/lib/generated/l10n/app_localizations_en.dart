@@ -4360,4 +4360,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String searchInEnvironment(String application, String environment) {
     return '$application · $environment';
   }
+
+  @override
+  String get searchCannotOpenTitle => 'Can\'t open that result';
+
+  @override
+  String get searchCannotOpen =>
+      'Its portfolio can\'t be opened: it may have been deleted, or you may no longer have access to it. Search again to see what you can open now.';
 }

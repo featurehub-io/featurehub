@@ -117,12 +117,12 @@ class _GlobalSearchBoxState extends State<GlobalSearchBox> {
   }
 }
 
-/// Opens the search panel over the page.
 /// Whether the search offers a choice between the current portfolio and everywhere: only when there is a current
 /// portfolio and the person can see more than one.
 bool offerSearchScope(String? currentPortfolioId, List<Portfolio>? portfolios) =>
     currentPortfolioId != null && (portfolios?.length ?? 0) > 1;
 
+/// Opens the search panel over the page.
 Future<void> showGlobalSearch(
     BuildContext context, ManagementRepositoryClientBloc mrClient) {
   return showDialog<void>(
@@ -197,8 +197,16 @@ class _GlobalSearchPanelState extends State<GlobalSearchPanel> {
   }
 
   Future<void> _go(Future<void> Function() open) async {
+    final l10n = AppLocalizations.of(context)!;
+    final mrClient = widget.mrClient;
     Navigator.of(context).pop();
-    await open();
+    try {
+      await open();
+    } on PortfolioUnavailable {
+      mrClient.customError(
+          messageTitle: l10n.searchCannotOpenTitle,
+          messageBody: l10n.searchCannotOpen);
+    }
   }
 
   @override
@@ -458,6 +466,7 @@ class _GlobalSearchPanelState extends State<GlobalSearchPanel> {
             open: () => bloc.open(
                 portfolioId: i.portfolioId,
                 applicationId: i.applicationId,
+                environmentId: i.environmentId,
                 route: '/scheduled-rollouts'),
           ),
       ]));

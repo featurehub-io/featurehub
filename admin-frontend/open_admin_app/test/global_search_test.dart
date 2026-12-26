@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart' as mr;
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/common/person_state.dart';
+import 'package:open_admin_app/common/stream_valley.dart';
+import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/navigation/global_search.dart';
 import 'package:open_admin_app/widgets/navigation/global_search_bloc.dart';
 import 'package:open_admin_app/widgets/navigation/nav_context_bar.dart';
@@ -35,6 +37,16 @@ class _Client implements ManagementRepositoryClientBloc {
     calls.add('aid:$aid');
     this.aid = aid;
   }
+
+  @override
+  void setCurrentEnvId(String? envId) {
+    calls.add('env:$envId');
+  }
+
+  StreamValley? valley;
+
+  @override
+  StreamValley get streamValley => valley!;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
@@ -176,9 +188,11 @@ void main() {
     expect(api.asked.single.q.length, GlobalSearchBloc.maxQuery);
   });
 
+  Future<bool> known(String _) async => true;
+
   test('going to a result in another portfolio switches portfolio first, then the application', () async {
     final ids = StreamController<String?>.broadcast();
-    final done = switchTo(client, 'always-wonder', 'isaan', portfolioIds: ids.stream);
+    final done = switchTo(client, 'always-wonder', 'isaan', portfolioKnown: known, portfolioIds: ids.stream);
     await Future.delayed(Duration.zero);
     expect(client.calls, ['pid:always-wonder', 'aid:null']);
     ids.add('always-wonder');
@@ -190,6 +204,71 @@ void main() {
   test('going to a result in the current portfolio only changes the application', () async {
     await switchTo(client, 'kwong-pastry', 'char-siu');
     expect(client.calls, ['aid:char-siu']);
+  });
+
+  test('a result in a portfolio that can\'t be found, even after reloading the list, changes nothing', () async {
+    await expectLater(
+        switchTo(client, 'sethratanapong', 'isaan', portfolioKnown: (_) async => false),
+        throwsA(isA<PortfolioUnavailable>()));
+    expect(client.calls, isEmpty);
+  });
+
+  test('a portfolio switch that never takes effect stops before choosing the application', () async {
+    final ids = StreamController<String?>.broadcast();
+    await expectLater(
+        switchTo(client, 'always-wonder', 'isaan',
+            portfolioKnown: known, portfolioIds: ids.stream, wait: pause),
+        throwsA(isA<PortfolioUnavailable>()));
+    expect(client.calls, ['pid:always-wonder', 'aid:null']);
+    await ids.close();
+  });
+
+  test('a scheduled rollout opens in its own environment, once its application has loaded', () async {
+    final apps = StreamController<String?>.broadcast();
+    final done = switchTo(client, 'kwong-pastry', 'char-siu',
+        environmentId: 'khon-kaen', applicationIds: apps.stream);
+    await Future.delayed(Duration.zero);
+    // loading the application clears the environment, so it isn't set before then
+    expect(client.calls, ['aid:char-siu']);
+    apps.add('char-siu');
+    await done;
+    expect(client.calls, ['aid:char-siu', 'env:khon-kaen']);
+    await apps.close();
+  });
+
+  testWidgets('a switcher in a short window keeps its footer on screen, and its list scrolls', (tester) async {
+    tester.view.physicalSize = const Size(800, 400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final valley = StreamValley(PersonState());
+    valley.currentPortfolioApplications = [
+      for (var i = 0; i < 40; i++)
+        mr.Application(id: 'app-$i', name: 'Kwong pastry $i', version: 1, portfolioId: 'kwong-pastry')
+    ];
+    client.valley = valley;
+
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: Padding(
+          padding: const EdgeInsets.only(top: 40),
+          child: Builder(
+              builder: (anchor) => TextButton(
+                  onPressed: () => showAnchoredPanel(
+                      anchor, (_) => ApplicationSwitcher(mrClient: client, currentId: null),
+                      width: 360),
+                  child: const Text('Applications'))),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('Applications'));
+    await tester.pumpAndSettle();
+
+    final footer = find.text('All applications');
+    expect(footer.hitTestable(), findsOneWidget);
+    expect(tester.getRect(footer).bottom, lessThanOrEqualTo(400));
+    expect(tester.takeException(), isNull);
   });
 
   group('pages', () {

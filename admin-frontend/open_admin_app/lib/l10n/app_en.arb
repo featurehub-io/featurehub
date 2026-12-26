@@ -3353,5 +3353,9 @@
   "searchScheduledRollouts": "Scheduled rollouts",
   "@searchScheduledRollouts": {"description": "Heading of the scheduled rollouts found by the search"},
   "searchInEnvironment": "{application} · {environment}",
-  "@searchInEnvironment": {"description": "Where a feature group or scheduled rollout found by the search is", "placeholders": {"application": {"type": "String"}, "environment": {"type": "String"}}}
+  "@searchInEnvironment": {"description": "Where a feature group or scheduled rollout found by the search is", "placeholders": {"application": {"type": "String"}, "environment": {"type": "String"}}},
+  "searchCannotOpenTitle": "Can't open that result",
+  "@searchCannotOpenTitle": {"description": "Title of the error shown when a search result's portfolio can't be switched to"},
+  "searchCannotOpen": "Its portfolio can't be opened: it may have been deleted, or you may no longer have access to it. Search again to see what you can open now.",
+  "@searchCannotOpen": {"description": "Shown when a search result's portfolio can't be switched to"}
 }
