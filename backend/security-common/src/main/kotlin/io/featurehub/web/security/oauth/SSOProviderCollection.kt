@@ -76,20 +76,12 @@ class AuthProviders @Inject constructor(ssoProvidersCollection: IterableProvider
     override fun continuingLoginUrl(waiting: String): String? = ssoProviderCollection.continuingLoginUrl(code, waiting)
   }
 
-  private val flattenedProviderList: MutableList<AuthProviderSource> = mutableListOf()
+  private val collections: List<SSOProviderCollection> = ssoProvidersCollection.toList()
 
-  init {
-    ssoProvidersCollection.forEach { ap ->
-      ap.providers.forEach { prov ->
-        flattenedProviderList.add(InternalAuthProviderSource(prov, ap))
-      }
-    }
-
-    flattenedProviderList.sortBy { it.code }
-  }
-
+  // asked for each time, as a collection can gain a provider while the server runs: a SAML one whose metadata couldn't
+  // be fetched when it started
   override val providers: List<AuthProviderSource>
-    get() = flattenedProviderList
+    get() = collections.flatMap { ap -> ap.providers.map { InternalAuthProviderSource(it, ap) } }.sortedBy { it.code }
   override val codes: List<String>
     get() = providers.map { p -> p.code }
 
