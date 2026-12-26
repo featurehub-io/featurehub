@@ -10,12 +10,14 @@ import java.util.regex.PatternSyntaxException
  *
  * - it is longer than [MAX_LENGTH] characters;
  * - it doesn't compile;
+ * - it turns on comments mode (the `x` flag, as in `(?x)`), in which whitespace and `#...` are ignored, so what it
+ *   repeats can't be read reliably;
  * - it counts a repetition above [MAX_COUNT], such as `a{5000}` or `(?:){1000000000}`: that is work the probes below
  *   can't measure when what is repeated reads no characters;
- * - a repeated group contains something repeated without limit, such as `(a+)+` or `(\w*)*`, or alternatives that can
- *   start with the same character, such as `(a|aa)+` or `(a|[ab])+`;
+ * - a repeated group can match the same text in more than one way (see [hasNestedRepetition]), such as `(a+)+`,
+ *   `(\w*)*`, `(a|aa)+` or `(a|[ab])+`;
  * - a match attempt against a few probe strings built from the pattern's own characters takes more than
- *   [STEP_BUDGET] steps, which catches the rest of the common forms, such as `(a|aa)+$`.
+ *   [STEP_BUDGET] steps, which catches the rest of the common forms.
  *
  * This is a heuristic. It refuses the forms that are known to blow up, but it can't prove a pattern safe in every
  * engine an SDK uses, and some slow patterns get past it.
@@ -27,8 +29,10 @@ object RegexSafety {
   private const val STEP_BUDGET = 200_000L
   private const val PROBE_LENGTH = 32
   private const val MAX_PROBE_CHARACTERS = 12
+  /** stands for any character: what an alternative starts with when its first part is optional */
+  private const val ANY = "\u0000ANY"
 
-  enum class Problem { TOO_LONG, INVALID, COUNT_TOO_LARGE, NESTED_REPETITION, TOO_SLOW }
+  enum class Problem { TOO_LONG, INVALID, COMMENTS_MODE, COUNT_TOO_LARGE, NESTED_REPETITION, TOO_SLOW }
 
   /** null when the pattern is safe, otherwise why it isn't. */
   fun check(pattern: String): Problem? {
@@ -48,33 +52,50 @@ object RegexSafety {
   /**
    * Whether a repeated group (`*`, `+`, `{n,}` or a large `{n,m}`) can match the same text in more than one way, which
    * is what makes a backtracking engine take exponential time:
-   * - it contains something that is itself repeated without limit, such as `(a+)+`;
-   * - or two of its alternatives can start with the same character, such as `(a|aa)+`, `(.|x)*` or `(a|[ab])+`. An
-   *   alternative that starts with a group starts with whatever that group's alternatives start with.
+   * - two of its alternatives can start with the same character, such as `(a|aa)+`, `(.|x)*` or `(a|[ab])+`. An
+   *   alternative that starts with a group starts with whatever that group's alternatives start with;
+   * - or something repeated inside it can go on into the next repetition, such as `(a+)+`, `(\w+\w)+` or `(a+b?)+`:
+   *   nothing that must be there, and that it can't match, ends it before the group starts again.
    *
-   * Escapes and character classes are read as single tokens, so `[+*]` and `\+` aren't quantifiers.
+   * So `(\.\w+)*` and `([a-z]+\.)+` are accepted: the `.` that must be there ends what `\w+` or `[a-z]+` matches. What
+   * can't be backtracked into is accepted too: a possessive repetition (`a++`) or an atomic group (`(?>...)`).
+   *
+   * Escapes, `\Q...\E` and character classes are read as what they match, so `[+*]`, `\+` and `\Q{5000}\E` aren't
+   * quantifiers.
    */
   fun hasNestedRepetition(pattern: String): Boolean = scan(pattern) == Problem.NESTED_REPETITION
 
-  /** [Problem.COUNT_TOO_LARGE] or [Problem.NESTED_REPETITION], whichever it finds first, or null */
+  private data class Quantifier(val unbounded: Boolean, val optional: Boolean, val possessive: Boolean) {
+    companion object {
+      val ONCE = Quantifier(unbounded = false, optional = false, possessive = false)
+    }
+  }
+
+  /** a token, or a group that has been closed, with the tokens it can start with and every token in it */
+  private class Atom(val starts: Set<String>, val tokens: Set<String>, val group: Group?)
+
+  /** [Problem.COMMENTS_MODE], [Problem.COUNT_TOO_LARGE] or [Problem.NESTED_REPETITION], whichever it finds first */
   private fun scan(pattern: String): Problem? {
     val overlap = TokenOverlap(pattern)
     val groups = ArrayDeque<Group>()
-    groups.addLast(Group(overlap))
-    // what the atom just finished was, if it was a group: whether a repetition of it is ambiguous
-    var lastGroupAmbiguous = false
+    groups.addLast(Group(overlap, GroupKind.PLAIN))
     var i = 0
 
-    fun token(t: String) {
-      groups.last().first(t)
-      lastGroupAmbiguous = false
-    }
+    fun token(t: String) = groups.last().atom(Atom(setOf(t), setOf(t), null))
 
     while (i < pattern.length) {
-      when (val c = pattern[i]) {
+      when (pattern[i]) {
         '\\' -> {
-          token(pattern.substring(i, minOf(i + 2, pattern.length)))
-          i += 2
+          if (pattern.startsWith("\\Q", i)) {
+            val close = pattern.indexOf("\\E", i + 2).let { if (it < 0) pattern.length else it }
+            pattern.substring(i + 2, close).forEach { token(Pattern.quote(it.toString())) }
+            i = close + 2
+          } else {
+            val end = endOfEscape(pattern, i)
+            val escape = pattern.substring(i, end)
+            if (escape !in zeroWidth) token(escape)
+            i = end
+          }
           continue
         }
         '[' -> {
@@ -83,46 +104,47 @@ object RegexSafety {
           i = end
         }
         '(' -> {
-          groups.last().groupOpened()
-          groups.addLast(Group(overlap))
-          lastGroupAmbiguous = false
+          if (commentsMode(pattern, i + 1)) return Problem.COMMENTS_MODE
+          groups.addLast(Group(overlap, groupKind(pattern, i + 1)))
           i = skipGroupPrefix(pattern, i + 1)
           continue
         }
         '|' -> groups.last().alternative()
         ')' -> {
-          val group = if (groups.size > 1) groups.removeLast() else Group(overlap)
-          groups.last().groupClosed(group)
-          if (group.repeats) groups.last().repeats = true
-          lastGroupAmbiguous = group.repeats || group.alternativesOverlap()
+          val group = if (groups.size > 1) groups.removeLast() else Group(overlap, GroupKind.PLAIN)
+          group.close()
+          if (group.kind == GroupKind.LOOKAROUND) groups.last().zeroWidth()
+          else groups.last().atom(Atom(group.starts(), group.tokens, group))
         }
         '*', '+' -> {
-          if (lastGroupAmbiguous) return Problem.NESTED_REPETITION
-          groups.last().repeats = true
-          lastGroupAmbiguous = false
+          val possessive = i + 1 < pattern.length && pattern[i + 1] == '+'
+          if (!groups.last().quantified(Quantifier(true, pattern[i] == '*', possessive))) return Problem.NESTED_REPETITION
+          i = skipModifier(pattern, i + 1)
+          continue
+        }
+        '?' -> {
+          val possessive = i + 1 < pattern.length && pattern[i + 1] == '+'
+          groups.last().quantified(Quantifier(false, true, possessive))
           i = skipModifier(pattern, i + 1)
           continue
         }
         '{' -> {
           val end = pattern.indexOf('}', i)
           val bounds = if (end > i) pattern.substring(i + 1, end) else ""
-          val repeats = if (end > i) repetitionIsLarge(bounds) else null
-          if (repeats == null) {
-            token(c.toString())
+          val large = if (end > i) repetitionIsLarge(bounds) else null
+          if (large == null) {
+            token("{")
           } else {
             if (largestCount(bounds) > MAX_COUNT) return Problem.COUNT_TOO_LARGE
-            if (repeats && lastGroupAmbiguous) return Problem.NESTED_REPETITION
-            if (repeats) groups.last().repeats = true
-            lastGroupAmbiguous = false
+            val possessive = end + 1 < pattern.length && pattern[end + 1] == '+'
+            val optional = bounds.split(",")[0].toLongOrNull() == 0L
+            if (!groups.last().quantified(Quantifier(large, optional, possessive))) return Problem.NESTED_REPETITION
             i = skipModifier(pattern, end + 1)
             continue
           }
         }
-        '?' -> {
-          // an optional atom repeats at most once, so it doesn't change whether the atom before it is ambiguous
-        }
-        '^', '$' -> {}
-        else -> token(c.toString())
+        '^', '$' -> groups.last().zeroWidth()
+        else -> token(pattern[i].toString())
       }
       i++
     }
@@ -156,45 +178,92 @@ object RegexSafety {
     }
 
     fun overlap(a: String, b: String): Boolean {
-      if (a == b) return true
+      if (a == b || a == ANY || b == ANY) return true
       val inA = matches(a) ?: return false
       val inB = matches(b) ?: return false
       return inA.any { it in inB }
     }
   }
 
-  private class Group(private val overlap: TokenOverlap) {
-    var repeats = false
+  private enum class GroupKind { PLAIN, ATOMIC, LOOKAROUND }
+
+  /**
+   * A group while it is read. For each alternative it keeps what it starts with, and what is repeated in it that
+   * nothing has ended yet ([pending]): if that can match what the group starts with, repeating the group is ambiguous.
+   */
+  private class Group(private val overlap: TokenOverlap, val kind: GroupKind) {
     /** for each alternative, the tokens it can start with; null until something is seen in it */
-    private val firsts = mutableListOf<MutableSet<String>?>(null)
-    /** whether the current alternative starts with a group that is still open: it starts as that group does */
-    private var startsWithOpenGroup = false
+    private val firsts = mutableListOf<Set<String>?>(null)
+    /** every token in the group */
+    val tokens = mutableSetOf<String>()
+    /** what the group's alternatives end with that is repeated and not ended by anything */
+    private val trailing = mutableSetOf<String>()
+    /** what is repeated in the current alternative and not yet ended by something it can't match */
+    private var pending: Set<String>? = null
+    /** the last atom, waiting to find out whether a quantifier follows it */
+    private var last: Atom? = null
 
-    /** records [token] as how the current alternative starts, if nothing has been seen in it yet */
-    fun first(token: String) {
-      if (firsts.last() == null) firsts[firsts.size - 1] = mutableSetOf(token)
+    fun atom(atom: Atom) {
+      commit(Quantifier.ONCE)
+      last = atom
     }
 
-    fun groupOpened() {
-      if (firsts.last() == null) {
-        firsts[firsts.size - 1] = mutableSetOf()
-        startsWithOpenGroup = true
-      }
-    }
+    /** a zero width assertion: it ends the atom before it, but matches no character */
+    fun zeroWidth() = commit(Quantifier.ONCE)
 
-    fun groupClosed(group: Group) {
-      if (startsWithOpenGroup) {
-        firsts.last()!!.addAll(group.starts())
-        startsWithOpenGroup = false
-      }
-    }
-
-    /** every token an alternative of this group can start with */
-    fun starts(): Set<String> = firsts.filterNotNull().flatten().toSet()
+    /** false when repeating the atom the quantifier follows is ambiguous */
+    fun quantified(quantifier: Quantifier): Boolean = commit(quantifier)
 
     fun alternative() {
+      endAlternative()
       firsts.add(null)
-      startsWithOpenGroup = false
+    }
+
+    fun close() = endAlternative()
+
+    private fun endAlternative() {
+      commit(Quantifier.ONCE)
+      pending?.let { trailing.addAll(it) }
+      pending = null
+    }
+
+    private fun commit(quantifier: Quantifier): Boolean {
+      val atom = last ?: return true
+      last = null
+      val group = atom.group
+      val repeated = quantifier.unbounded && !quantifier.possessive
+
+      if (repeated && group != null && group.ambiguousIfRepeated()) return false
+
+      if (firsts.last() == null) firsts[firsts.size - 1] = if (quantifier.optional) setOf(ANY) else atom.starts
+      tokens.addAll(atom.tokens)
+
+      // something that must be there and that what is pending can't match ends what is pending
+      val held = pending
+      if (held != null && !quantifier.optional && atom.starts.none { s -> held.any { overlap.overlap(it, s) } }) {
+        pending = null
+      }
+
+      val goesOn: Set<String> = when {
+        quantifier.possessive || group?.kind == GroupKind.ATOMIC -> setOf()
+        quantifier.unbounded -> atom.tokens
+        group == null -> setOf()
+        group.alternativesOverlap() -> group.tokens
+        else -> group.trailing
+      }
+      if (goesOn.isNotEmpty()) pending = (pending ?: setOf()) + goesOn
+
+      return true
+    }
+
+    /** every token an alternative of this group can start with, [ANY] if one can match nothing */
+    fun starts(): Set<String> = firsts.flatMap { it ?: setOf(ANY) }.toSet()
+
+    fun ambiguousIfRepeated(): Boolean {
+      if (kind == GroupKind.ATOMIC) return false
+      if (alternativesOverlap()) return true
+      val starts = starts()
+      return trailing.any { t -> starts.any { s -> overlap.overlap(t, s) } }
     }
 
     fun alternativesOverlap(): Boolean {
@@ -205,6 +274,48 @@ object RegexSafety {
         (i + 1 until starts.size).any { j -> starts[i].any { a -> starts[j].any { b -> overlap.overlap(a, b) } } }
       }
     }
+  }
+
+  /** escapes that match a position rather than a character */
+  private val zeroWidth = setOf("\\b", "\\B", "\\A", "\\z", "\\Z", "\\G")
+
+  /** the index after the escape starting at [start]: `\p{L}`, `\x41`, `\x{1F600}`, `\u0041`, `\0101`, `\cA`, `\k<n>` */
+  private fun endOfEscape(pattern: String, start: Int): Int {
+    val i = start + 1
+    if (i >= pattern.length) return pattern.length
+    fun upTo(close: Char) = pattern.indexOf(close, i).let { if (it < 0) pattern.length else it + 1 }
+    fun digits(from: Int, most: Int, hex: Boolean): Int {
+      var j = from
+      while (j < pattern.length && j < from + most &&
+        (if (hex) pattern[j].isDigit() || pattern[j].lowercaseChar() in 'a'..'f' else pattern[j] in '0'..'7')) j++
+      return j
+    }
+    return when (pattern[i]) {
+      'p', 'P' -> if (i + 1 < pattern.length && pattern[i + 1] == '{') upTo('}') else minOf(i + 2, pattern.length)
+      'x' -> if (i + 1 < pattern.length && pattern[i + 1] == '{') upTo('}') else digits(i + 1, 2, true)
+      'u' -> digits(i + 1, 4, true)
+      '0' -> digits(i + 1, 3, false)
+      'c' -> minOf(i + 2, pattern.length)
+      'k' -> if (i + 1 < pattern.length && pattern[i + 1] == '<') upTo('>') else i + 1
+      'N' -> if (i + 1 < pattern.length && pattern[i + 1] == '{') upTo('}') else i + 1
+      else -> i + 1
+    }
+  }
+
+  /** whether the group opened just before [i] turns on comments mode, as `(?x)`, `(?ix)` or `(?x:...)` do */
+  private fun commentsMode(pattern: String, i: Int): Boolean {
+    if (i >= pattern.length || pattern[i] != '?') return false
+    var j = i + 1
+    while (j < pattern.length && (pattern[j].isLetter())) j++
+    if (j >= pattern.length || (pattern[j] != ':' && pattern[j] != ')' && pattern[j] != '-')) return false
+    return pattern.substring(i + 1, j).contains('x')
+  }
+
+  private fun groupKind(pattern: String, i: Int): GroupKind = when {
+    pattern.startsWith("?>", i) -> GroupKind.ATOMIC
+    pattern.startsWith("?=", i) || pattern.startsWith("?!", i) || pattern.startsWith("?<=", i) ||
+      pattern.startsWith("?<!", i) -> GroupKind.LOOKAROUND
+    else -> GroupKind.PLAIN
   }
 
   /** skips `?:`, `?=`, `?!`, `?<=`, `?<!`, `?>`, `?<name>` and inline flags after an opening bracket */

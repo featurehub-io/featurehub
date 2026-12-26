@@ -101,32 +101,40 @@ class PortfolioStrategiesSpec extends Base3Spec {
     featureSqlApi.updateFeatureValueForEnvironment(env1.id, key, fv, allPermissions())
   }
 
+  /** a regular expression rule; an id saving keeps is at most 4 characters */
+  static RolloutStrategyAttribute rule(List<String> patterns, String id = 'ling') {
+    new RolloutStrategyAttribute().id(id).type(RolloutStrategyFieldType.STRING).fieldName('city')
+      .conditional(RolloutStrategyAttributeConditional.REGEX).values(patterns)
+  }
+
   @Unroll
   def "a portfolio strategy with an unsafe regular expression is refused, unless it was saved earlier"() {
-    given:
-      def rule = { List<String> patterns ->
-        new RolloutStrategyAttribute().id('kwong').type(RolloutStrategyFieldType.STRING).fieldName('city')
-          .conditional(RolloutStrategyAttributeConditional.REGEX).values(patterns)
-      }
     when: "it is created with one"
       portfolioRolloutStrategySqlApi.createStrategy(portfolio.id,
-        new CreatePortfolioRolloutStrategy().name(ranName()).attributes([rule(['^(orm+)+$'])]), superPerson.id.id, Opts.empty())
+        new CreatePortfolioRolloutStrategy().name(ranName()).attributes([rule(['^(orm|ormkorn)+$'])]), superPerson.id.id, Opts.empty())
     then:
       def e = thrown(RolloutStrategyValidator.UnsafeRegexException)
       e.attributeIds.size() == 1 // the rule's id, which saving gives it
     when: "one was saved before the check"
       def strategy = createStrategy()
-      saveAttributesDirectly(strategy.id, [rule(['^(orm+)+$'])])
+      saveAttributesDirectly(strategy.id, [rule(['^(orm|ormkorn)+$'])])
     and: "it is updated with the same pattern"
       portfolioRolloutStrategySqlApi.updateStrategy(portfolio.id, strategy.id,
-        new UpdatePortfolioRolloutStrategy().attributes([rule(['^(orm+)+$'])]), superPerson.id.id, Opts.empty())
+        new UpdatePortfolioRolloutStrategy().attributes([rule(['^(orm|ormkorn)+$'])]), superPerson.id.id, Opts.empty())
     then:
       notThrown(RolloutStrategyValidator.UnsafeRegexException)
     when: "an unsafe pattern is added"
       portfolioRolloutStrategySqlApi.updateStrategy(portfolio.id, strategy.id,
-        new UpdatePortfolioRolloutStrategy().attributes([rule(['^(orm+)+$', '^foo(a|[ab])+$'])]), superPerson.id.id, Opts.empty())
+        new UpdatePortfolioRolloutStrategy().attributes([rule(['^(orm|ormkorn)+$', '^foo(a|[ab])+$'])]), superPerson.id.id, Opts.empty())
     then:
       thrown(RolloutStrategyValidator.UnsafeRegexException)
+    when: "the saved pattern is copied into a new rule, or into the same rule as another type"
+      portfolioRolloutStrategySqlApi.updateStrategy(portfolio.id, strategy.id,
+        new UpdatePortfolioRolloutStrategy().attributes([copied]), superPerson.id.id, Opts.empty())
+    then:
+      thrown(RolloutStrategyValidator.UnsafeRegexException)
+    where:
+      copied << [rule(['^(orm|ormkorn)+$'], 'orm'), rule(['^(orm|ormkorn)+$']).type(RolloutStrategyFieldType.DATE)]
   }
 
   def "full lifecycle of portfolio strategies"() {

@@ -4,6 +4,7 @@ import io.featurehub.db.api.ApplicationApi
 import io.featurehub.db.api.EnvironmentApi
 import io.featurehub.db.api.EnvironmentRoles
 import io.featurehub.db.api.FeatureGroupApi
+import io.featurehub.db.api.RolloutStrategyValidator
 import io.featurehub.mr.api.FeatureGroupServiceDelegate
 import io.featurehub.mr.auth.AuthManagerService
 import io.featurehub.mr.model.*
@@ -13,6 +14,8 @@ import jakarta.inject.Inject
 import jakarta.ws.rs.ForbiddenException
 import jakarta.ws.rs.NotFoundException
 import jakarta.ws.rs.WebApplicationException
+import jakarta.ws.rs.core.MediaType
+import jakarta.ws.rs.core.Response
 import jakarta.ws.rs.core.SecurityContext
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -56,6 +59,8 @@ class FeatureGroupResource @Inject constructor(
         .features(fg.features.map { FeatureGroupListFeature().key(it.key) })
     } catch (dne: FeatureGroupApi.DuplicateNameException) {
       throw WebApplicationException("Duplicate Name", 409)
+    } catch (e: RolloutStrategyValidator.UnsafeRegexException) {
+      throw unsafeRegex(e)
     }
   }
 
@@ -140,7 +145,12 @@ class FeatureGroupResource @Inject constructor(
       throw WebApplicationException("Environment is archived", 414)
     } catch(arGroup: FeatureGroupApi.ArchivedGroup) {
       throw WebApplicationException("Feature Group is archived", 415)
+    } catch (e: RolloutStrategyValidator.UnsafeRegexException) {
+      throw unsafeRegex(e)
     }
   }
+
+  private fun unsafeRegex(e: RolloutStrategyValidator.UnsafeRegexException) =
+    WebApplicationException(Response.status(422).type(MediaType.TEXT_PLAIN_TYPE).entity(e.message).build())
 
 }
