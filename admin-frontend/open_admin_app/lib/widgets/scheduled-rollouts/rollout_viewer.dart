@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/theme/fh_colors.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_actions.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_draft.dart';
@@ -416,7 +417,7 @@ class _RolloutViewerState extends State<RolloutViewer> {
       decoration: BoxDecoration(
         color: amber.withValues(alpha: 0.10),
         border: Border.all(color: amber.withValues(alpha: 0.5)),
-        borderRadius: BorderRadius.circular(8.0),
+        borderRadius: FHRadius.small,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -796,7 +797,7 @@ class _RolloutViewerState extends State<RolloutViewer> {
       padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 2.0),
       decoration: BoxDecoration(
         color: colours.primaryContainer,
-        borderRadius: BorderRadius.circular(4.0),
+        borderRadius: FHRadius.extraSmall,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

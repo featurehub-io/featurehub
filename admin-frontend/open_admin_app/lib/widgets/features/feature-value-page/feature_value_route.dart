@@ -9,6 +9,7 @@ import 'package:open_admin_app/common/ga_id.dart';
 import 'package:open_admin_app/config/route_names.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/routes/fh_navigator.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/utils/browser/browser.dart' as browser;
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
@@ -347,7 +348,7 @@ class _EnvironmentTab extends StatelessWidget {
               side: BorderSide(
                   color: selected ? primary : palette.border,
                   width: selected ? 2 : 1),
-              borderRadius: BorderRadius.circular(8)),
+              borderRadius: FHRadius.small),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: value == null || selected

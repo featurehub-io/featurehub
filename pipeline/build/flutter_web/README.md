@@ -35,7 +35,8 @@ sh build-frontend.sh <version>      # for example: sh build-frontend.sh 1.11.0
 
 This mounts the unpacked frontend sources at `/opt/app` and runs the repository's
 [`admin-frontend/build/build.sh`](https://github.com/featurehub-io/featurehub/blob/main/admin-frontend/build/build.sh).
-That script builds both the standard and the CanvasKit-embedded (`intranet`) versions of the Admin app. You can do
+That script builds both the standard version of the Admin app (`target/admin-ui`) and the one for networks without internet
+access (`target/admin-ui-internal`), which has CanvasKit and the fonts for other languages in it. You can do
 the same by hand:
 
 ```sh

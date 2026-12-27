@@ -6,6 +6,14 @@ echo flutter home is $FLUTTER
 #echo "1.21.0-8.0.pre.110" > $FLUTTER_ROOT/version
 #ls -la $FLUTTER
 HERE=${PWD}
+
+# The two versions of the Admin app this makes. Each goes into Docker images of its own, so neither folder may ever be
+# inside the other: that would put both versions in one image. Flutter itself always builds into build/web, so each is
+# moved here as soon as it is finished.
+NORMAL=$HERE/admin-ui
+INTERNAL=$HERE/admin-ui-internal
+rm -rf "$NORMAL" "$INTERNAL"
+
 cd ${FLUTTER}
 VERSION=`git tag`
 cd $HERE
@@ -62,59 +70,86 @@ rename_main_dart() {
   cd ../..
 }
 
-echo FLUTTER: building deploy_main
-#flutter analyze
-#if test "$?" != "0"; then
-#  echo "failed"
-#  exit 1
-#fi
-echo "building normal version"
-flutter build web --target=lib/deploy_main.dart --release
-
-rename_main_dart
-mv build build_original
-mkdir -p build/web/assets
-
-echo "building canvaskit embedded version"
-# Flutter already downloads Canvaskit, this just lets us use what it has already downloaded (the bootstrap loader
-# takes it from --no-web-resources-cdn, the engine from FLUTTER_WEB_CANVASKIT_URL)
-flutter build web --no-web-resources-cdn --dart-define=FLUTTER_WEB_CANVASKIT_URL=canvaskit/ --target=lib/deploy_main.dart  --release
-
-rename_main_dart
-
-mv build/web build_original/web/intranet
-rm -rf build
-
-#echo "building wasm+canvaskit version"
-#flutter build web --target=lib/deploy_main.dart --wasm  --release
-
-#mv build/web build_original/web/html
-#rm -rf build
-
-mv build_original build
+# For text its own fonts can't draw (Thai, Chinese, symbols, emoji...) the app gets a Google Noto font when it first needs
+# one, from fonts.gstatic.com. Where that can't be reached the text would be drawn as empty boxes, so this puts the fonts
+# in with the app, and has the app get them from there. They are the ones this version of Flutter asks for, by the same
+# names, and each is still only fetched by a browser that needs it.
+add_fallback_fonts() {
+  # each command for hundreds of fonts would swamp the build log
+  set +x
+  FONT_LIST=$FLUTTER/bin/cache/flutter_web_sdk/lib/_engine/engine/font_fallback_data.dart
+  # each is a NotoFont with a name and an address, such as 'notosansthai/v29/iJWnBXeUZi_OHPqn4wq6h....woff2'
+  WANTED=`grep -cE "NotoFont\(('|$)" $FONT_LIST`
+  echo "FLUTTER: adding the $WANTED fallback fonts"
+  grep -oE "'[a-z0-9]+/v[0-9]+/[^/']+\.woff2'" $FONT_LIST | tr -d "'" | while read -r FONT; do
+    printf 'url = "https://fonts.gstatic.com/s/%s"\noutput = "build/web/fallback-fonts/%s"\n' $FONT $FONT
+  done > build/fallback-fonts.txt
+  curl --silent --show-error --fail --fail-early --retry 5 --create-dirs --parallel --parallel-max 16 \
+    --config build/fallback-fonts.txt
+  GOT=`find build/web/fallback-fonts -name '*.woff2' -size +0 | wc -l`
+  if [ "$WANTED" -eq 0 ] || [ "$GOT" -ne "$WANTED" ]; then
+    echo "Flutter lists $WANTED fallback fonts in $FONT_LIST, but there are $GOT"
+    exit 1
+  fi
+  set -x
+  sed_in_place "s#_flutter.loader.load();#_flutter.loader.load({config: {fontFallbackBaseUrl: 'fallback-fonts/'}});#" \
+    build/web/flutter_bootstrap.js
+  grep -q fontFallbackBaseUrl build/web/flutter_bootstrap.js
+}
 
 # Precompress static assets so the server (AdminAppStaticHttpHandler) can send them with a Content-Encoding
 # rather than compressing per request. index.html is skipped as the server rewrites it in memory. Source maps
 # are skipped as they are large and rarely fetched. Brotli is optional, gzip is always produced. This runs after
 # rename_main_dart, so the variants carry the hashed names (flutter_bootstrap-*.js, main-*.js/.mjs/.wasm and the
 # main-part-*.js deferred parts) that index.html and the bootstrap refer to.
-echo FLUTTER: precompressing web assets
-HAVE_BROTLI=0
-if which brotli >/dev/null 2>&1; then
-  HAVE_BROTLI=1
-else
-  echo "brotli not found, only producing gzip assets"
-fi
-# two commands for each of the assets would swamp the build log
-set +x
-find build/web -type f -size +1k \( -name '*.js' -o -name '*.mjs' -o -name '*.wasm' -o -name '*.css' \
-  -o -name '*.json' -o -name '*.svg' -o -name '*.ttf' -o -name '*.otf' \) | while read -r f; do
-  gzip -9 -n -k -f "$f"
-  if [ "$HAVE_BROTLI" = "1" ]; then
-    brotli -q 11 -k -f "$f"
+precompress() {
+  echo FLUTTER: precompressing web assets
+  HAVE_BROTLI=0
+  if which brotli >/dev/null 2>&1; then
+    HAVE_BROTLI=1
+  else
+    echo "brotli not found, only producing gzip assets"
+  fi
+  # two commands for each of the assets would swamp the build log
+  set +x
+  find build/web -type f -size +1k \( -name '*.js' -o -name '*.mjs' -o -name '*.wasm' -o -name '*.css' \
+    -o -name '*.json' -o -name '*.svg' -o -name '*.ttf' -o -name '*.otf' \) | while read -r f; do
+    gzip -9 -n -k -f "$f"
+    if [ "$HAVE_BROTLI" = "1" ]; then
+      brotli -q 11 -k -f "$f"
+    fi
+  done
+  set -x
+}
+
+# Everything both versions need once Flutter has built one: finish it, then move it out of Flutter's folder to $1, leaving
+# nothing behind for the next build to pick up
+finish() {
+  rename_main_dart
+  precompress
+  mv build/web "$1"
+  rm -rf build
+}
+
+echo "FLUTTER: building the normal version"
+flutter build web --target=lib/deploy_main.dart --release
+finish "$NORMAL"
+
+echo "FLUTTER: building the internal version, for networks without internet access: it has CanvasKit and the fonts in it"
+# Flutter already downloads Canvaskit, this just lets us use what it has already downloaded (the bootstrap loader
+# takes it from --no-web-resources-cdn, the engine from FLUTTER_WEB_CANVASKIT_URL)
+flutter build web --no-web-resources-cdn --dart-define=FLUTTER_WEB_CANVASKIT_URL=canvaskit/ --target=lib/deploy_main.dart --release
+# before it is finished, as it changes flutter_bootstrap.js, which is then renamed
+add_fallback_fonts
+finish "$INTERNAL"
+
+# one index.html in each, or a version has ended up in the other's images
+for VERSION_DIR in "$NORMAL" "$INTERNAL"; do
+  if [ "`find "$VERSION_DIR" -name index.html`" != "$VERSION_DIR/index.html" ]; then
+    echo "$VERSION_DIR should have one version of the Admin app in it"
+    exit 1
   fi
 done
-set -x
 
-echo FLUTTER: finished building, cleaning
+echo FLUTTER: finished building
 exit 0

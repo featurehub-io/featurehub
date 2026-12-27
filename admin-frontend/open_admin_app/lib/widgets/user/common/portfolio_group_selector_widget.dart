@@ -2,8 +2,10 @@ import 'package:bloc_provider/bloc_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/user/common/portfolio_group.dart';
 import 'package:open_admin_app/widgets/user/common/select_portfolio_group_bloc.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 
 class PortfolioGroupSelector extends StatefulWidget {
@@ -29,7 +31,7 @@ class PortfolioGroupSelectorState extends State<PortfolioGroupSelector> {
           padding: const EdgeInsets.only(top: 8.0),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              if (constraints.maxWidth < 600) {
+              if (constraints.maxWidth < FHWindow.medium) {
                 return Column(children: <Widget>[
                   buildPortfolioDropDown(bloc, l10n),
                   const SizedBox(height: 16.0),
@@ -100,30 +102,21 @@ class PortfolioGroupSelectorState extends State<PortfolioGroupSelector> {
               constraints: const BoxConstraints(maxWidth: 300),
               child: InputDecorator(
                 decoration: InputDecoration(
-                  border: const OutlineInputBorder(),
                   labelText: l10n.group,
                 ),
                 child: InkWell(
                   mouseCursor: SystemMouseCursors.click,
-                  child: DropdownButton(
+                  child: FHDropdownButton(
+                    // in a box already
+                    bordered: false,
                     autofocus: true,
-                    icon: const Padding(
-                      padding: EdgeInsets.only(left: 8.0),
-                      child: Icon(
-                        Icons.keyboard_arrow_down,
-                        size: 18,
-                      ),
-                    ),
                     isExpanded: true,
-                    isDense: true,
-                    underline: Container(),
                     items: snapshot.data?.map((Group dropDownStringItem) {
                             return DropdownMenuItem<String>(
                                 value: dropDownStringItem.id,
                                 child: Text(dropDownStringItem.name));
                           }).toList(),
-                    hint: Text(l10n.selectGroup,
-                        style: Theme.of(context).textTheme.bodyLarge),
+                    hint: Text(l10n.selectGroup),
                     onChanged: (String? value) {
                       if (value != null) {
                         setState(() {
@@ -132,8 +125,7 @@ class PortfolioGroupSelectorState extends State<PortfolioGroupSelector> {
                         });
                       }
                     },
-                    value: snapshot.data != null ? selectedGroupID : null,
-                  ),
+                    value: snapshot.data != null ? selectedGroupID : null),
                 ),
               ),
             ),
@@ -154,30 +146,21 @@ class PortfolioGroupSelectorState extends State<PortfolioGroupSelector> {
                 constraints: const BoxConstraints(maxWidth: 300),
                 child: InputDecorator(
                   decoration: InputDecoration(
-                    border: const OutlineInputBorder(),
                     labelText: l10n.portfolioLabel,
                   ),
                   child: InkWell(
                     mouseCursor: SystemMouseCursors.click,
-                    child: DropdownButton<String?>(
+                    child: FHDropdownButton<String?>(
+                      // in a box already
+                      bordered: false,
                       autofocus: true,
-                      icon: const Padding(
-                        padding: EdgeInsets.only(left: 8.0),
-                        child: Icon(
-                          Icons.keyboard_arrow_down,
-                          size: 18,
-                        ),
-                      ),
                       isExpanded: true,
-                      isDense: true,
-                      underline: Container(),
                       items: snapshot.data!.map((Portfolio dropDownStringItem) {
                         return DropdownMenuItem<String>(
                             value: dropDownStringItem.id,
                             child: Text(dropDownStringItem.name));
                       }).toList(),
-                      hint: Text(l10n.selectPortfolio,
-                          style: Theme.of(context).textTheme.bodyLarge),
+                      hint: Text(l10n.selectPortfolio),
                       onChanged: (String? value) {
                         if (value != null) {
                           setState(() {
@@ -187,8 +170,7 @@ class PortfolioGroupSelectorState extends State<PortfolioGroupSelector> {
                           bloc.setCurrentPortfolioAndGroups(value);
                         }
                       },
-                      value: selectedPortfolio,
-                    ),
+                      value: selectedPortfolio),
                   ),
                 ),
               ),

@@ -243,7 +243,6 @@ class _ScimSettingsCardState extends State<ScimSettingsCard> {
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       decoration: InputDecoration(
-                          border: const OutlineInputBorder(),
                           labelText: l10n.scimSeatCap,
                           helperText: l10n.scimSeatCapHelp,
                           // the field is narrow, so its description and refusal wrap rather than being cut off, with room for
@@ -466,7 +465,6 @@ class _DirectoryGroupsCardState extends State<_DirectoryGroupsCard> {
               child: TextField(
                 controller: _filter,
                 decoration: InputDecoration(
-                    border: const OutlineInputBorder(),
                     prefixIcon: const Icon(Icons.search),
                     labelText: l10n.scimDirectoryGroupFilter),
                 onChanged: _searchSoon,

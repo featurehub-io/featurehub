@@ -90,7 +90,6 @@ class _CreateScimTokenDialogState extends State<CreateScimTokenDialog> {
                     maxLength: 100,
                     autovalidateMode: AutovalidateMode.onUserInteractionIfError,
                     decoration: InputDecoration(
-                        border: const OutlineInputBorder(),
                         labelText: l10n.tokenNameLabel,
                         helperText: l10n.scimTokenNameHelp,
                         helperMaxLines: 8,
@@ -105,7 +104,6 @@ class _CreateScimTokenDialogState extends State<CreateScimTokenDialog> {
                   child: DropdownButtonFormField<int>(
                     initialValue: _days,
                     decoration: InputDecoration(
-                        border: const OutlineInputBorder(),
                         labelText: l10n.tokenExpires),
                     items: [
                       for (final days in scimTokenLifetimes)

@@ -3,6 +3,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart';
 
 class PortfolioStrategiesDropDown extends StatefulWidget {
@@ -27,19 +28,8 @@ class _PortfolioStrategiesDropDownState
       width: 250,
       child: Padding(
         padding: const EdgeInsets.only(left: 8.0, right: 8.0),
-        child: OutlinedButton(
-            onPressed: () => {},
-            child: DropdownButton(
-              underline: const SizedBox.shrink(),
-              icon: const Padding(
-                padding: EdgeInsets.only(left: 8.0),
-                child: Icon(
-                  Icons.keyboard_arrow_down,
-                  size: 18,
-                ),
-              ),
+        child: FHDropdownButton(
               isExpanded: true,
-              isDense: true,
               items: widget.strategies.isNotEmpty
                   ? widget.strategies
                       .map((ListPortfolioRolloutStrategyItem strategy) {
@@ -52,16 +42,14 @@ class _PortfolioStrategiesDropDownState
                           ));
                     }).toList()
                   : null,
-              hint: Text(AppLocalizations.of(context)!.selectStrategyToAdd,
-                  style: Theme.of(context).textTheme.titleSmall),
+              hint: Text(AppLocalizations.of(context)!.selectStrategyToAdd),
               onChanged: (String? value) async {
                 setState(() {
                   currentValue = value;
                   widget.bloc.selectedStrategyToAdd = value;
                 });
               },
-              value: currentValue,
-            )),
+              value: currentValue),
       ),
     );
   }

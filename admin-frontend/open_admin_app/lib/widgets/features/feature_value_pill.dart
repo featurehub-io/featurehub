@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/features/features_palette.dart';
 
 /// The default value of [feature] in one environment.
@@ -69,7 +70,7 @@ class FeatureValuePill extends StatelessWidget {
       decoration: BoxDecoration(
         color: back,
         border: notSet ? Border.all(color: palette.border) : null,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: FHRadius.small,
       ),
       child: Text(
         text,

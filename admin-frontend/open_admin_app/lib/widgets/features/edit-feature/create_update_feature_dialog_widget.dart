@@ -4,6 +4,7 @@ import 'package:open_admin_app/fhos_logger.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/utils/utils.dart';
 import 'package:open_admin_app/widgets/common/fh_alert_dialog.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/common/fh_error.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
@@ -13,6 +14,7 @@ import 'package:openapi_dart_common/openapi.dart';
 import 'package:bloc_provider/bloc_provider.dart';
 
 import '../per_application_features_bloc.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 Widget createFeatureDialog(PerApplicationFeaturesBloc bloc, Feature? feature) {
   return BlocProvider<FeatureFilterBloc>.builder(creator: (c,b) => FeatureFilterBloc(bloc.mrClient),
@@ -151,6 +153,7 @@ class _CreateFeatureDialogWidgetState extends State<CreateFeatureDialogWidget> {
                       }
                       return null;
                     })),
+                const SizedBox(height: FHSpace.medium),
                 TextFormField(
                     controller: _featureKey,
                     readOnly: isReadOnly,
@@ -168,6 +171,7 @@ class _CreateFeatureDialogWidgetState extends State<CreateFeatureDialogWidget> {
                       }
                       return null;
                     })),
+                const SizedBox(height: FHSpace.medium),
                 TextFormField(
                   readOnly: isReadOnly,
                   controller: _featureDesc,
@@ -177,6 +181,7 @@ class _CreateFeatureDialogWidgetState extends State<CreateFeatureDialogWidget> {
                       hintText: l10n.featureDescriptionHint,
                       hintStyle: Theme.of(context).textTheme.bodySmall),
                 ),
+                const SizedBox(height: FHSpace.medium),
                 TextFormField(
                   readOnly: isReadOnly,
                   controller: _featureLink,
@@ -191,15 +196,7 @@ class _CreateFeatureDialogWidgetState extends State<CreateFeatureDialogWidget> {
                     padding: const EdgeInsets.only(top: 14.0),
                     child: InkWell(
                       mouseCursor: SystemMouseCursors.click,
-                      child: DropdownButton(
-                        icon: const Padding(
-                          padding: EdgeInsets.only(left: 8.0),
-                          child: Icon(
-                            Icons.keyboard_arrow_down,
-                            size: 18,
-                          ),
-                        ),
-                        isExpanded: false,
+                      child: FHDropdownButton(
                         items: FeatureValueType.values
                             .map((FeatureValueType dropDownStringItem) {
                           return DropdownMenuItem<FeatureValueType>(
@@ -208,8 +205,7 @@ class _CreateFeatureDialogWidgetState extends State<CreateFeatureDialogWidget> {
                                   _transformValuesToString(dropDownStringItem, l10n),
                                   style: Theme.of(context).textTheme.bodyMedium));
                         }).toList(),
-                        hint: Text(l10n.selectFeatureType,
-                            style: Theme.of(context).textTheme.titleSmall),
+                        hint: Text(l10n.selectFeatureType),
                         onChanged: (Object? value) {
                           if (!isReadOnly) {
                             setState(() {
@@ -218,8 +214,7 @@ class _CreateFeatureDialogWidgetState extends State<CreateFeatureDialogWidget> {
                             });
                           }
                         },
-                        value: _dropDownFeatureTypeValue,
-                      ),
+                        value: _dropDownFeatureTypeValue),
                     ),
                   ),
                 if (isError)

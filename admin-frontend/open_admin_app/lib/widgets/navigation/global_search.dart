@@ -8,6 +8,7 @@ import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/common/person_state.dart';
 import 'package:open_admin_app/config/route_names.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/navigation/global_search_bloc.dart';
 import 'package:open_admin_app/widgets/navigation/nav_pages.dart';
@@ -80,7 +81,7 @@ class _GlobalSearchBoxState extends State<GlobalSearchBox> {
             excludeSemantics: true,
             child: InkWell(
               onTap: _openPanel,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: FHRadius.small,
               child: Container(
                 width: 320,
                 height: 38,
@@ -88,7 +89,7 @@ class _GlobalSearchBoxState extends State<GlobalSearchBox> {
                 decoration: BoxDecoration(
                   color: scheme.surfaceContainerLow,
                   border: Border.all(color: scheme.outlineVariant),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: FHRadius.small,
                 ),
                 child: Row(children: [
                   Icon(Icons.search, size: 18, color: scheme.onSurfaceVariant),
@@ -102,7 +103,7 @@ class _GlobalSearchBoxState extends State<GlobalSearchBox> {
                         const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
                         border: Border.all(color: scheme.outlineVariant),
-                        borderRadius: BorderRadius.circular(4)),
+                        borderRadius: FHRadius.extraSmall),
                     child: Text(
                         defaultTargetPlatform == TargetPlatform.macOS
                             ? '⌘K'
@@ -226,7 +227,7 @@ class _GlobalSearchPanelState extends State<GlobalSearchPanel> {
         padding: const EdgeInsets.only(top: 56, left: 16, right: 16),
         child: Material(
           elevation: 8,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: FHRadius.medium,
           clipBehavior: Clip.antiAlias,
           child: ConstrainedBox(
             constraints: BoxConstraints(

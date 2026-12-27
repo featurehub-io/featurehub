@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/theme/features_palette.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 export 'package:open_admin_app/theme/features_palette.dart';
 
@@ -16,7 +17,7 @@ class ProductionBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
           color: palette.productionBadge,
-          borderRadius: BorderRadius.circular(4)),
+          borderRadius: FHRadius.extraSmall),
       child: Text(text,
           style: TextStyle(
               fontSize: 10,

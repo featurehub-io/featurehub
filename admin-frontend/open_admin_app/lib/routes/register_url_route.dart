@@ -8,6 +8,7 @@ import 'package:open_admin_app/widgets/user/register/register_url_bloc.dart';
 import 'package:openapi_dart_common/openapi.dart';
 import 'package:open_admin_app/utils/password_strength.dart';
 import 'package:open_admin_app/theme/fh_colors.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 class RegisterURLRoute extends StatefulWidget {
   final String token;
@@ -95,6 +96,7 @@ class RegisterURLState extends State<RegisterURLRoute> {
             decoration: InputDecoration(labelText: l10n.emailLabel),
             initialValue: bloc.person!.email,
           ),
+          const SizedBox(height: FHSpace.medium),
           TextFormField(
             controller: _name,
             autofocus: true,
@@ -102,6 +104,7 @@ class RegisterURLState extends State<RegisterURLRoute> {
             textInputAction: TextInputAction.next,
             validator: (v) => v?.isEmpty == false ? null : l10n.nameRequired,
           ),
+          const SizedBox(height: FHSpace.medium),
           TextFormField(
               controller: _pw1,
               obscureText: true,

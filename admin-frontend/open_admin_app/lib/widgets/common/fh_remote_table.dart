@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
 
 /// The rows the server returned, and how many it has in all.
@@ -253,20 +254,18 @@ class _Pager extends StatelessWidget {
                   constraints: const BoxConstraints(minWidth: 64.0),
                   child: Align(
                     alignment: AlignmentDirectional.centerEnd,
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<int>(
-                        items: [
-                          for (final rows in availableRowsPerPage)
-                            DropdownMenuItem(value: rows, child: Text('$rows'))
-                        ],
-                        value: size,
-                        onChanged: (rows) {
-                          if (rows != null && rows != size) {
-                            source.showRowsPerPage(rows);
-                          }
-                        },
-                        style: textStyle,
-                      ),
+                    child: FHDropdownButton<int>(
+                      bordered: false,
+                      items: [
+                        for (final rows in availableRowsPerPage)
+                          DropdownMenuItem(value: rows, child: Text('$rows'))
+                      ],
+                      value: size,
+                      onChanged: (rows) {
+                        if (rows != null && rows != size) {
+                          source.showRowsPerPage(rows);
+                        }
+                      },
                     ),
                   ),
                 ),

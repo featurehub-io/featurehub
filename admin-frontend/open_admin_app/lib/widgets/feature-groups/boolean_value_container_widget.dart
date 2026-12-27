@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/feature-groups/feature_group_bloc.dart';
 
 class EditFeatureGroupBooleanValueWidget extends StatefulWidget {
@@ -33,10 +34,7 @@ class EditFeatureGroupBooleanValueWidgetState
 
   @override
   Widget build(BuildContext context) {
-    return DropdownButton(
-      underline: const SizedBox.shrink(),
-      isDense: true,
-      isExpanded: false,
+    return FHDropdownButton(
       items:
           <String>['On', 'Off'].map<DropdownMenuItem<String>>((String value) {
         return DropdownMenuItem<String>(
@@ -58,8 +56,7 @@ class EditFeatureGroupBooleanValueWidgetState
             }
           : null,
       disabledHint:
-          Text(boolFeatureValue, style: Theme.of(context).textTheme.bodySmall),
-    );
+          Text(boolFeatureValue));
   }
 
   void _updateFeatureValue(

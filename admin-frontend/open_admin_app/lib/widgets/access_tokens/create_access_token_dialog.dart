@@ -97,7 +97,6 @@ class _CreateAccessTokenDialogState extends State<CreateAccessTokenDialog> {
                     // once it has complained, it stops as soon as there is a name
                     autovalidateMode: AutovalidateMode.onUserInteractionIfError,
                     decoration: InputDecoration(
-                        border: const OutlineInputBorder(),
                         labelText: l10n.tokenNameLabel,
                         helperText: l10n.tokenNameHelp),
                     validator: (v) => (v ?? '').trim().isEmpty
@@ -110,7 +109,6 @@ class _CreateAccessTokenDialogState extends State<CreateAccessTokenDialog> {
                   child: DropdownButtonFormField<int>(
                     initialValue: _days,
                     decoration: InputDecoration(
-                        border: const OutlineInputBorder(),
                         labelText: l10n.tokenExpires),
                     items: [
                       for (final days in tokenLifetimes)

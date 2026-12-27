@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/strategyeditor/attribute_value_chip_widget.dart';
 
 typedef MultiSelectMapEnumToDisplayName = String Function(dynamic value);
@@ -51,9 +52,6 @@ class _MultiSelectDropdownState extends State<MultiSelectDropdown> {
     return Container(
       padding: const EdgeInsets.all(4.0),
       margin: const EdgeInsets.all(8.0),
-      decoration: const BoxDecoration(
-        borderRadius: BorderRadius.all(Radius.circular(6.0)),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -84,19 +82,7 @@ class _MultiSelectDropdownState extends State<MultiSelectDropdown> {
   }
 
   Widget buildDropDown(BuildContext context) {
-    return SizedBox(
-      height: 32,
-      child: OutlinedButton(
-        onPressed: () => {},
-        child: DropdownButton<dynamic>(
-          underline: const SizedBox.shrink(),
-          icon: const Padding(
-            padding: EdgeInsets.only(left: 8.0),
-            child: Icon(
-              Icons.keyboard_arrow_down,
-              size: 18,
-            ),
-          ),
+    return FHDropdownButton<dynamic>(
           isExpanded: true,
           items: selectableValues
               .map((e) => DropdownMenuItem(
@@ -105,7 +91,7 @@ class _MultiSelectDropdownState extends State<MultiSelectDropdown> {
                       style: Theme.of(context).textTheme.bodyMedium)))
               .toList(),
           hint:
-              Text(widget.hint, style: Theme.of(context).textTheme.titleSmall),
+              Text(widget.hint),
           onChanged: (dynamic value) {
             var readOnly = false; //TODO parametrise this if needed
             if (!readOnly) {
@@ -116,9 +102,6 @@ class _MultiSelectDropdownState extends State<MultiSelectDropdown> {
               });
             }
           },
-          value: null,
-        ),
-      ),
-    );
+          value: null);
   }
 }

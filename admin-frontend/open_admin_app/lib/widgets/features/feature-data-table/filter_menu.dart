@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/features/features_palette.dart';
 
 const _gap = 6.0;
@@ -102,7 +103,7 @@ class _FilterMenuState extends State<FilterMenu> {
             padding: const EdgeInsets.symmetric(horizontal: 14),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: FHRadius.small,
             ),
             foregroundColor: widget.active
                 ? palette.valueText
@@ -133,7 +134,7 @@ class _FilterMenuState extends State<FilterMenu> {
               surfaceTintColor: Colors.transparent,
               shape: RoundedRectangleBorder(
                 side: BorderSide(color: palette.border),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: FHRadius.medium,
               ),
               clipBehavior: Clip.antiAlias,
               child: SingleChildScrollView(

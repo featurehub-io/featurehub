@@ -48,17 +48,8 @@ class EditNumberValueContainerState
           enabled: widget.canEdit && widget.unlocked,
           controller: tec,
           decoration: InputDecoration(
-            border: const OutlineInputBorder(),
             contentPadding:
                 const EdgeInsets.only(left: 4.0, top: 4.0, bottom: 8.0),
-            enabledBorder: OutlineInputBorder(
-                borderSide: BorderSide(
-              color: Theme.of(context).colorScheme.primary,
-            )),
-            disabledBorder: OutlineInputBorder(
-                borderSide: BorderSide(
-              color: Theme.of(context).colorScheme.outline,
-            )),
             hintText: widget.groupRolloutStrategy == null
                 ? (widget.canEdit
                     ? (widget.unlocked ? 'Enter number value' : 'Unlock to edit')

@@ -58,6 +58,9 @@ it will actually release, consider putting an -RC1 or -RC2 on it to ensure you d
 
 NOTE: Any build you do will *ALSO* be tagged as `:latest`.
 
+`mr`, `party-server`, `party-server-ish` and `maintenance-responder` are each built, and pushed, as two images: the normal
+one, and one with `-internal` on the end of its name, for networks without internet access.
+
 == Checking the featurehub installs
 
 To run the `featurehub-installs`, go through each one, one by one and do a `docker-compose up` and check them.

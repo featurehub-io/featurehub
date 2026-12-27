@@ -130,7 +130,6 @@ class _DirectoryGroupMappingDialogState
                   FHTestId('scim-mapping-filter',
                       child: TextField(
                         decoration: InputDecoration(
-                            border: const OutlineInputBorder(),
                             prefixIcon: const Icon(Icons.search),
                             labelText: l10n.scimMapFilter),
                         onChanged: (v) => setState(() => _filter = v),

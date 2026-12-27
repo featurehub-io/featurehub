@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 enum TagStatus { active, inactive, disabled }
 
@@ -29,7 +30,7 @@ class FHTagWidget extends StatelessWidget {
         height: 30,
         margin: const EdgeInsets.all(8.0),
         decoration: BoxDecoration(
-          borderRadius: const BorderRadius.all(Radius.circular(10.0)),
+          borderRadius: FHRadius.medium,
           color: labelColor,
         ),
         alignment: Alignment.center,

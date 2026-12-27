@@ -19,6 +19,7 @@ import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/portfolio/feature_filter_bloc.dart';
 import 'manage_service_accounts_bloc.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 class ServiceAccountsListWidget extends StatelessWidget {
   const ServiceAccountsListWidget({super.key});
@@ -402,6 +403,7 @@ class _ServiceAccountUpdateDialogWidgetState
                       }
                       return null;
                     })),
+                const SizedBox(height: FHSpace.medium),
                 TextFormField(
                     controller: _description,
                     decoration:

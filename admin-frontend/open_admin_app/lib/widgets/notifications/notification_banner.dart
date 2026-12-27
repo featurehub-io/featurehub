@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart' as mr;
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/notifications/notification_message.dart';
 import 'package:open_admin_app/widgets/notifications/notifications_bloc.dart';
@@ -93,8 +94,8 @@ class _NotificationBannerState extends State<NotificationBanner> {
           final colours = Theme.of(context).colorScheme;
           // a warning only when something on it needs attention soon: a month-ahead reminder (INFO) isn't an error
           final warning = shown.any((n) => n.severity != mr.NotificationSeverity.INFO);
-          final background = warning ? colours.errorContainer : colours.secondaryContainer;
-          final foreground = warning ? colours.onErrorContainer : colours.onSecondaryContainer;
+          final background = warning ? colours.errorContainer : colours.tertiaryContainer;
+          final foreground = warning ? colours.onErrorContainer : colours.onTertiaryContainer;
           return FHTestId('notification-banner',
               child: Container(
                 width: double.infinity,
@@ -102,7 +103,7 @@ class _NotificationBannerState extends State<NotificationBanner> {
                 padding: const EdgeInsets.all(12.0),
                 decoration: BoxDecoration(
                     color: background,
-                    borderRadius: BorderRadius.circular(6.0)),
+                    borderRadius: FHRadius.small),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
