@@ -2934,6 +2934,9 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get notificationViewFailed => '无法打开。相关内容可能已被删除，或者您不再有访问权限。';
+
+  @override
   String notificationRolloutStarted(String name, String environment) {
     return '环境 $environment 中的定时发布“$name”已开始。';
   }

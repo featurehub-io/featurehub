@@ -27,17 +27,27 @@ class _Client implements ManagementRepositoryClientBloc {
   @override
   void setCurrentPid(String? pid) {
     chosen.add(pid);
+    order.add('portfolio $pid');
     this.pid = pid;
   }
 
   final apps = <String?>[];
   final envs = <String?>[];
 
-  @override
-  void setCurrentAid(String? aid) => apps.add(aid);
+  /// everything chosen, in order
+  final order = <String>[];
 
   @override
-  void setCurrentEnvId(String? eid) => envs.add(eid);
+  void setCurrentAid(String? aid) {
+    apps.add(aid);
+    order.add('application $aid');
+  }
+
+  @override
+  void setCurrentEnvId(String? eid) {
+    envs.add(eid);
+    order.add('environment $eid');
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
@@ -97,7 +107,7 @@ class _FailingSwitchBloc extends NotificationsBloc {
       : super(api: api, portfolioIds: () => const Stream<String?>.empty());
 
   @override
-  Future<void> choosePortfolioOf(NotificationLink link) async => throw StateError('chago');
+  Future<bool> choosePortfolioOf(NotificationLink link, {bool Function()? wanted}) async => throw StateError('chago');
 }
 
 class _Api implements mr.NotificationServiceApi {
@@ -376,28 +386,90 @@ void main() {
     test("viewing a scheduled rollout's notice chooses its application's portfolio, then the application and environment", () async {
       final client = _Client()..pid = 'isaan';
       final asked = <String>[];
+      final applications = StreamController<String?>.broadcast();
+      addTearDown(applications.close);
       final bloc = NotificationsBloc(client, api: _Api(), pollEvery: const Duration(hours: 1),
           portfolioIds: () => Stream.value('khon-kaen'),
+          applicationIds: () => applications.stream,
           portfolioOfApplication: (id) async {
             asked.add(id);
             return 'khon-kaen';
           });
       addTearDown(bloc.dispose);
-      await bloc.choosePortfolioOf(notificationLink(_rollout('1', 'scheduled-rollout.completed'))!);
+      final viewing = bloc.choosePortfolioOf(notificationLink(_rollout('1', 'scheduled-rollout.completed'))!);
+      await pumpEventQueue();
       expect(asked, ['app-omu']);
-      expect(client.chosen, ['khon-kaen']);
-      expect(client.apps.last, 'app-omu');
+      // loading the application clears the environment, so it isn't chosen until the application has loaded
+      expect(client.order, ['portfolio khon-kaen', 'application null', 'application app-omu']);
+      applications.add('app-chago');
+      await pumpEventQueue();
+      expect(client.envs, isEmpty);
+      applications.add('app-omu');
+      expect(await viewing, isTrue);
       expect(client.envs, ['env-production']);
+      expect(applications.hasListener, isFalse);
     });
 
-    test("a scheduled rollout's application that can't be read leaves the portfolio, and still chooses it", () async {
+    test("a scheduled rollout's application that doesn't load is not gone to, and its environment isn't chosen", () async {
+      final client = _Client()..pid = 'khon-kaen';
+      final bloc = NotificationsBloc(client, api: _Api(), pollEvery: const Duration(hours: 1),
+          applicationIds: () => Stream.value('app-chago'),
+          portfolioSwitchWait: const Duration(milliseconds: 10),
+          portfolioOfApplication: (id) async => 'khon-kaen');
+      addTearDown(bloc.dispose);
+      expect(await bloc.choosePortfolioOf(notificationLink(_rollout('1', 'scheduled-rollout.completed'))!), isFalse);
+      expect(client.envs, isEmpty);
+    });
+
+    test("nothing more is chosen once a View is no longer wanted", () async {
+      final client = _Client()..pid = 'isaan';
+      final lookup = Completer<String?>();
+      final portfolios = StreamController<String?>.broadcast();
+      final applications = StreamController<String?>.broadcast();
+      addTearDown(portfolios.close);
+      addTearDown(applications.close);
+      final bloc = NotificationsBloc(client, api: _Api(), pollEvery: const Duration(hours: 1),
+          portfolioIds: () => portfolios.stream,
+          applicationIds: () => applications.stream,
+          portfolioOfApplication: (id) => lookup.future);
+      addTearDown(bloc.dispose);
+      var wanted = true;
+      final link = notificationLink(_rollout('1', 'scheduled-rollout.completed'))!;
+      Future<bool> view() => bloc.choosePortfolioOf(link, wanted: () => wanted);
+
+      // while the application is looked up
+      var viewing = view();
+      wanted = false;
+      lookup.complete('khon-kaen');
+      expect(await viewing, isFalse);
+      expect(client.order, isEmpty);
+
+      // while the portfolio is switched to
+      wanted = true;
+      viewing = view();
+      await pumpEventQueue();
+      wanted = false;
+      portfolios.add('khon-kaen');
+      expect(await viewing, isFalse);
+      expect(client.order, ['portfolio khon-kaen', 'application null']);
+
+      // while the application loads
+      wanted = true;
+      viewing = view();
+      await pumpEventQueue();
+      wanted = false;
+      applications.add('app-omu');
+      expect(await viewing, isFalse);
+      expect(client.envs, isEmpty);
+    });
+
+    test("a scheduled rollout's application that can't be read leaves everything as it was chosen", () async {
       final client = _Client()..pid = 'isaan';
       final bloc = NotificationsBloc(client, api: _Api(), pollEvery: const Duration(hours: 1),
           portfolioOfApplication: (id) async => throw ApiException(404, 'gone'));
       addTearDown(bloc.dispose);
-      await bloc.choosePortfolioOf(notificationLink(_rollout('1', 'scheduled-rollout.completed'))!);
-      expect(client.chosen, isEmpty);
-      expect(client.apps, ['app-omu']);
+      expect(await bloc.choosePortfolioOf(notificationLink(_rollout('1', 'scheduled-rollout.completed'))!), isFalse);
+      expect(client.order, isEmpty);
     });
 
     test("viewing a portfolio admin's notice chooses its portfolio first, if it isn't the one chosen", () {
@@ -620,6 +692,24 @@ void main() {
       for (final view in tester.widgetList<TextButton>(find.widgetWithText(TextButton, 'View'))) {
         expect(view.onPressed, isNotNull);
       }
+    });
+
+    testWidgets("a View with nothing to go to says so, and stays on the list", (tester) async {
+      final api = _Api()..all = [_rollout('1', 'scheduled-rollout.completed')];
+      final client = _Client()..pid = 'isaan';
+      final bloc = NotificationsBloc(client, api: api, pollEvery: const Duration(hours: 1),
+          portfolioOfApplication: (id) async => throw ApiException(404, 'gone'));
+      addTearDown(bloc.dispose);
+      await _pump(tester, NotificationsDialog(bloc: bloc));
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining("This can't be opened"), findsNothing);
+
+      await tester.tap(find.text('View'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining("This can't be opened"), findsOneWidget);
+      expect(client.order, isEmpty);
+      expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'View')).onPressed, isNotNull);
     });
 
     testWidgets("a list that can't be loaded says so", (tester) async {

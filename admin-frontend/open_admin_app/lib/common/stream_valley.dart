@@ -153,9 +153,11 @@ class StreamValley {
           final appId = await prefs.currentApplicationId();
           final envId = await prefs.currentEnvId();
           _currentEnvIdSource.add(envId);
+          // an application chosen since, which is still loading, is the selection
+          final selected = _requestedAppId ?? currentAppId;
           if (_currentAppSource.hasValue &&
               !portfolioUpdate.portfolio.applications
-                  .any((app) => app.id == currentAppId || app.id == appId)) {
+                  .any((app) => app.id == selected || app.id == appId)) {
             _log.fine(
                 "resetting appid and envId here as $currentAppId not in ${portfolioUpdate.portfolio.applications.map((e) => e.id)}");
             if (portfolioUpdate.portfolio.applications.isEmpty) {

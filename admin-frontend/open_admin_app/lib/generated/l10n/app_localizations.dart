@@ -5367,6 +5367,12 @@ abstract class AppLocalizations {
     String date,
   );
 
+  /// Shown in the notifications list when View has nothing to go to
+  ///
+  /// In en, this message translates to:
+  /// **'This can\'t be opened. What it is about may have been deleted, or you may no longer have access to it.'**
+  String get notificationViewFailed;
+
   /// A scheduled rollout made its first change
   ///
   /// In en, this message translates to:

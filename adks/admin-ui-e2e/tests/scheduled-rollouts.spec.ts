@@ -341,12 +341,19 @@ test('one is stepped back, keeping or overwriting what someone changed since, th
   expect(await served()).toEqual(['tofu', 50000, true]);
 });
 
-test("its owner is told it started, and View opens it on its portfolio, application and environment", async ({ page }) => {
+/**
+ * A scheduled rollout that has started, in the second environment of the second application of its portfolio, and the
+ * notice that tells its owner so.
+ */
+async function startedInSecondEnvironment() {
   const seeded = await seedFeature();
-  const elsewhere = await seedFeature();
-  const value = await mr.featureValue(seeded.environment.id, key);
+  const application = await (await mr.send('POST', `/portfolio/${seeded.portfolio.id}/application`,
+    { name: `Keep Silent ${uniqueSuffix()}`, description: 'keep silent' })).json();
+  const environment = await mr.createEnvironment(application.id, 'khon kaen');
+  await mr.createFeature(application.id, key, 'STRING');
+  const value = await mr.featureValue(environment.id, key);
   const name = `Omu started ${uniqueSuffix()}`;
-  const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
+  const created = await mr.send('POST', `/environment/${environment.id}/scheduled-rollouts`, {
     name, featureValues: [{
       featureValueId: value.id, unlock: true,
       targets: [{ type: 'FV_DEFAULT', steps: [
@@ -367,15 +374,38 @@ test("its owner is told it started, and View opens it on its portfolio, applicat
   const started = async () => ((await (await mr.send('GET', '/notifications')).json()) as any[])
     .find((n) => n.subjectId === rollout.id && n.code === 'scheduled-rollout.started');
   await expect.poll(started, { timeout: 30_000 }).toBeTruthy();
-  const notice = await started();
+  return { seeded, application, environment, name, notice: await started() };
+}
+
+async function viewNotice(page: Page, { notice, name, environment }: Awaited<ReturnType<typeof startedInSecondEnvironment>>) {
+  await page.getByTestId('notifications-bell').click();
+  await expect(page.getByTestId(`notification-${notice.id}`))
+    .toContainText(`Scheduled rollout "${name}" in ${environment.name} has started.`);
+  await page.getByTestId(`notification-view-${notice.id}`).click();
+  await expect(page.getByTestId(`notification-view-${notice.id}`)).toHaveCount(0);
+  await idle(page);
+}
+
+test('its owner is told it started, and View opens it on its portfolio, application and environment', async ({ page }) => {
+  const started = await startedInSecondEnvironment();
+  const elsewhere = await seedFeature();
 
   // looking at another portfolio, as a reader may be
   await signIn(page);
   await selectPortfolio(page, elsewhere.portfolio.name);
-  await page.getByTestId('notifications-bell').click();
-  await expect(page.getByTestId(`notification-${notice.id}`))
-    .toContainText(`Scheduled rollout "${name}" in ${seeded.environment.name} has started.`);
-  await page.getByTestId(`notification-view-${notice.id}`).click();
-  await idle(page);
-  await expect(page.getByTestId(`rollout-status-${name}`)).toContainText('Running');
+  await viewNotice(page, started);
+  await expect(page.getByTestId('application-selector')).toContainText(started.application.name);
+  await expect(page.getByTestId('environment-selector')).toContainText(started.environment.name);
+  await expect(page.getByTestId(`rollout-status-${started.name}`)).toContainText('Running');
+});
+
+test('View opens it when the page is already open on another environment of its application', async ({ page }) => {
+  const started = await startedInSecondEnvironment();
+  await openRollouts(page, { ...started.seeded, application: started.application });
+  await choose(page, 'environment-selector', 'production');
+  await expect(page.getByTestId(`rollout-status-${started.name}`)).toHaveCount(0);
+
+  await viewNotice(page, started);
+  await expect(page.getByTestId('environment-selector')).toContainText(started.environment.name);
+  await expect(page.getByTestId(`rollout-status-${started.name}`)).toContainText('Running');
 });

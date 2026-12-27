@@ -74,6 +74,9 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
   /// whether the last dismiss failed: the notification stays in the list
   bool _dismissFailed = false;
 
+  /// whether the last View had nothing to go to
+  bool _viewFailed = false;
+
   /// the notification whose View is choosing its portfolio: until it has, no View can be pressed again
   String? _opening;
 
@@ -129,6 +132,14 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
                               style: TextStyle(
                                   color: Theme.of(context).colorScheme.error)),
                         )),
+                  if (_viewFailed)
+                    FHTestId('notifications-view-failed',
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 8.0),
+                          child: Text(l10n.notificationViewFailed,
+                              style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error)),
+                        )),
                   for (final n in found)
                     NotificationTile(
                         notification: n,
@@ -138,10 +149,14 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
                           final link = notificationLink(n);
                           if (link == null) return;
                           final navigator = Navigator.of(context);
-                          setState(() => _opening = n.id);
+                          setState(() {
+                            _opening = n.id;
+                            _viewFailed = false;
+                          });
                           // the page checks permissions against the chosen portfolio, so it waits for the switch
+                          final bool chosen;
                           try {
-                            await widget.bloc.choosePortfolioOf(link);
+                            chosen = await widget.bloc.choosePortfolioOf(link, wanted: () => mounted);
                           } catch (e, s) {
                             // every View stays usable: none is left waiting for a switch that failed
                             if (mounted) setState(() => _opening = null);
@@ -150,7 +165,11 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
                             return;
                           }
                           if (!mounted) return;
-                          setState(() => _opening = null);
+                          setState(() {
+                            _opening = null;
+                            _viewFailed = !chosen;
+                          });
+                          if (!chosen) return;
                           navigator.pop();
                           ManagementRepositoryClientBloc.router
                               .navigateTo(link.route, params: link.params);
