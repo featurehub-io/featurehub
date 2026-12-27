@@ -216,6 +216,83 @@ class FeatureGroupSpec extends Base3Spec {
       valueOf(pastry) == "uni"
   }
 
+  /**
+   * waits until [there] is true of the thread, and says whether it was: false if the thread ended first, or it wasn't
+   * seen to be in time
+   */
+  static boolean reaches(Thread thread, Closure<Boolean> there) {
+    def deadline = System.currentTimeMillis() + 20000
+    while (thread.state != Thread.State.TERMINATED && System.currentTimeMillis() < deadline) {
+      if (there(thread)) return true
+      Thread.sleep(1)
+    }
+    return false
+  }
+
+  def "a value made as a group is saved is only announced once the save is committed"() {
+    given: "a group with a feature whose value in its environment is missing, and a feature to add that has none either"
+      def env = dbEnvironment(environmentSqlApi.create(new CreateEnvironment().description("khon kaen")
+        .name(RandomStringUtils.secure().nextAlphabetic(10)), app1.id, superPerson).id)
+      def pastry = createFeature(FeatureValueType.STRING)
+      def topping = createFeature(FeatureValueType.STRING)
+      def value = { Feature f, String to -> new FeatureGroupUpdateFeature().id(f.id).value(to) }
+      def group = fgApi.createGroup(app1.id, superPerson, new FeatureGroupCreate().name("always wonder").environmentId(env.id)
+        .features([value(pastry, "tofu")]).strategies([sally()]))
+      [pastry, topping].collect { StaticQueries.fv(env.id, it.id) }.findAll().each { missing ->
+        db.find(DbFeatureValueVersion).where().eq("id.id", missing.id).delete()
+        db.find(DbFeatureValue).where().idEq(missing.id).delete()
+      }
+      def announced = []
+      featureMessagingPublisher.publish(_, _) >> { FeatureMessagingParameter p, UUID org ->
+        if (p.operation == FeatureMessagingOperation.CREATE) announced.add(p.featureValue.feature.id)
+      }
+      def save = { fgApi.updateGroup(app1.id, superPerson, new FeatureGroupUpdate().id(group.id).version(group.version)
+        .features([value(pastry, "uni"), value(topping, "chago")])) }
+    when: "the save is rolled back after it has made them"
+      def before = null
+      db.beginTransaction().withCloseable { tx ->
+        save()
+        before = announced.toList()
+        tx.rollback()
+      }
+    then: "nothing says they were made, as they weren't"
+      before == []
+      announced == []
+      StaticQueries.fv(env.id, pastry.id) == null
+    when: "it is committed"
+      save()
+    then:
+      announced as Set == [pastry.id, topping.id] as Set
+      announced.size() == 2
+  }
+
+  def "a flag in a group with no value in the environment can be changed by the group, though the value made for it starts locked"() {
+    given:
+      def env = dbEnvironment(environmentSqlApi.create(new CreateEnvironment().description("isaan")
+        .name(RandomStringUtils.secure().nextAlphabetic(10)), app1.id, superPerson).id)
+      def isOpen = createFeature()
+      def value = { boolean to -> new FeatureGroupUpdateFeature().id(isOpen.id).value(to) }
+      def group = fgApi.createGroup(app1.id, superPerson, new FeatureGroupCreate().name("abu chicken kwong").environmentId(env.id)
+        .features([value(false)]).strategies([sally()]))
+      def missing = StaticQueries.fv(env.id, isOpen.id)
+      db.find(DbFeatureValueVersion).where().eq("id.id", missing.id).delete()
+      db.find(DbFeatureValue).where().idEq(missing.id).delete()
+    when: "nobody has locked it, and the group says it isn't"
+      def before = fgApi.getGroup(app1.id, group.id)
+      def saved = fgApi.updateGroup(app1.id, superPerson, new FeatureGroupUpdate().id(group.id).version(before.version)
+        .features([value(true)]))
+    then: "the group's value for it is saved, and the value made for it is locked, as a flag's starts"
+      !before.features[0].locked
+      saved.features[0].value == true
+      StaticQueries.fv(env.id, isOpen.id).locked
+    when: "the group changes it again"
+      fgApi.updateGroup(app1.id, superPerson, new FeatureGroupUpdate().id(group.id).version(saved.version)
+        .features([value(false)]))
+    then: "it now has a locked value, which the group shows"
+      saved.features[0].locked
+      thrown(FeatureGroupApi.LockedFeatures)
+  }
+
   def "a lock that is being made as a group is saved is waited for, and then holds"() {
     given:
       def env = dbEnvironment(environmentSqlApi.create(new CreateEnvironment().description("khon kaen")
@@ -249,12 +326,7 @@ class FeatureGroupSpec extends Base3Spec {
       }
       // the lock is only committed once the save is seen waiting for it, or has ended without waiting, so the save
       // can't see the lock without having waited for it, however long it takes to get there
-      def deadline = System.currentTimeMillis() + 20000
-      while (saver.state != Thread.State.TERMINATED && saver.state != Thread.State.WAITING &&
-          saver.state != Thread.State.TIMED_WAITING && System.currentTimeMillis() < deadline) {
-        Thread.sleep(5)
-      }
-      def waited = saver.state != Thread.State.TERMINATED
+      def waited = reaches(saver) { it.state == Thread.State.WAITING || it.state == Thread.State.TIMED_WAITING }
       commit.countDown()
       saver.join(30000)
     then:
@@ -313,11 +385,7 @@ class FeatureGroupSpec extends Base3Spec {
         def frames = t.stackTrace*.methodName
         frames.contains("createMissingFeatureValues") && frames.contains("saveFeatureValue")
       }
-      def deadline = System.currentTimeMillis() + 20000
-      while (saver.state != Thread.State.TERMINATED && !making(saver) && System.currentTimeMillis() < deadline) {
-        Thread.sleep(1)
-      }
-      def wasMaking = saver.state != Thread.State.TERMINATED
+      def wasMaking = reaches(saver, making)
       commit.countDown()
       saver.join(30000)
       locker.join(30000)
