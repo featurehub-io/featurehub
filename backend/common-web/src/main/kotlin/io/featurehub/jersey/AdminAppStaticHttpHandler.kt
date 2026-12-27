@@ -20,7 +20,7 @@ import java.io.File
 import java.io.IOException
 
 class AdminAppStaticHttpHandler constructor(private val offsetBaseUrl: String) :
-  StaticHttpHandler(setOf(FallbackPropertyConfig.getConfig("web.asset.location", "/var/www/html"))) {
+  StaticHttpHandler(setOf(webAssetLocation(FallbackPropertyConfig.getConfig("web.asset.location", DEFAULT_LOCATION)))) {
   private val log: Logger = LoggerFactory.getLogger(AdminAppStaticHttpHandler::class.java)
   private val indexResource: File
   private val html: String
@@ -39,6 +39,7 @@ class AdminAppStaticHttpHandler constructor(private val offsetBaseUrl: String) :
     MimeType.add("json", "application/json")
     MimeType.add("ttf", "font/ttf")
     MimeType.add("otf", "font/otf")
+    MimeType.add("woff2", "font/woff2")
 
     DeclaredConfigResolver.resolve(this)
 
@@ -131,6 +132,29 @@ class AdminAppStaticHttpHandler constructor(private val offsetBaseUrl: String) :
       } else {
         response.finish()
       }
+    }
+  }
+
+  companion object {
+    private const val DEFAULT_LOCATION = "/var/www/html"
+
+    /** Where every image had the version of the Admin UI for networks without internet access, before 1.12.0 */
+    private const val OLD_INTRANET_LOCATION = "/var/www/html/intranet"
+
+    /**
+     * That version is now in images of its own, in the normal place. An install still set to the old folder would not
+     * start, even with one of those images, so it gets the version its image does have.
+     */
+    internal fun webAssetLocation(
+      configured: String, exists: (String) -> Boolean = { File(it, "index.html").exists() }
+    ): String {
+      if (configured.trimEnd('/') != OLD_INTRANET_LOCATION || exists(configured)) return configured
+
+      LoggerFactory.getLogger(AdminAppStaticHttpHandler::class.java).warn(
+        "web.asset.location is {}, which is no longer in this image: serving the Admin UI from {}. Remove the setting. " +
+          "If people use FeatureHub without internet access, use the image whose name ends in -internal.",
+        configured, DEFAULT_LOCATION)
+      return DEFAULT_LOCATION
     }
   }
 

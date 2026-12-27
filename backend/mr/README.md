@@ -32,6 +32,12 @@ docker run -p 8085:8085 \
   featurehub/mr:latest
 ```
 
+## Networks without internet access
+
+If people's browsers can't reach the internet, use `featurehub/mr-internal`. It is the same image, but its Admin web app
+has everything it needs in it, including the fonts for other languages, rather than getting some of it from Google. See
+[Networks without internet access](https://docs.featurehub.io/featurehub/latest/installation.html#_no_internet_access).
+
 ## Ports
 
 | Port | Purpose |

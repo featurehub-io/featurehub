@@ -71,6 +71,13 @@ class AdminAppStaticHttpHandlerSpec extends Specification {
       body == js
   }
 
+  def "the fonts for other languages are sent as fonts"() {
+    given:
+      new File(webDir, "notosansthai.woff2").bytes = [1, 2, 3] as byte[]
+    expect:
+      get("/notosansthai.woff2", null).contentType.startsWith("font/woff2")
+  }
+
   def "identity is served when the client does not accept gzip"() {
     when:
       def conn = get("/main-ormkorn.js", "identity")
