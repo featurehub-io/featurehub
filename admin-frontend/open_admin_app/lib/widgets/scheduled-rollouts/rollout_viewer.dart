@@ -445,10 +445,12 @@ class _RolloutViewerState extends State<RolloutViewer> {
     };
     final set = _draft.scheduledBy(_at(_reached));
     final now = widget.now();
-    // points whose time has gone that it isn't at: it was stepped back from them, or paused before them
+    // the points it was stepped back from. One that was paused, or cancelled, before a point never reached it, so
+    // something else set a value that is as that point sets it. Cancelling one that was stepped back keeps the reason
     final passed = [
-      for (final p in _points)
-        if (!_draft.isApplied(p) && !p.isAfter(now)) p,
+      if (_rollout.pauseReason == ScheduledRolloutPauseReason.STEPPED_BACK)
+        for (final p in _points)
+          if (!_draft.isApplied(p) && !p.isAfter(now)) p,
     ];
     final said = <String>[];
     for (final f in _draft.featureValues) {

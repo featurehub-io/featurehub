@@ -1067,8 +1067,9 @@ void main() {
         'been changed since', (tester) async {
       final bloc = _Bloc();
       // stepped back to point 1 from point 2, which set isaan: a step back that kept it (it was locked, say)
-      ScheduledRolloutStatus paused(ScheduledRollout r) =>
-          r.status = ScheduledRolloutStatus.PAUSED;
+      void paused(ScheduledRollout r) => r
+        ..status = ScheduledRolloutStatus.PAUSED
+        ..pauseReason = ScheduledRolloutPauseReason.STEPPED_BACK;
       final now = _at(1).add(const Duration(minutes: 30));
       await show(
         tester,
@@ -1083,6 +1084,27 @@ void main() {
       // something else that changed it still is
       bloc.moved = _viewing(1, value: 'abu chicken kwong', also: paused);
       await look(tester);
+      expect(find.textContaining('has been changed since'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a value someone set to what a point it was paused before sets '
+        'has been changed since', (tester) async {
+      final bloc = _Bloc();
+      // paused by a person after point 1, and point 2, which sets isaan, has gone by: no step back left it
+      await show(
+        tester,
+        bloc,
+        _viewing(
+          1,
+          value: 'isaan',
+          also: (r) => r
+            ..status = ScheduledRolloutStatus.PAUSED
+            ..pauseReason = ScheduledRolloutPauseReason.USER,
+        ),
+        now: () => _at(1).add(const Duration(minutes: 30)),
+      );
+      await tester.pumpAndSettle();
       expect(find.textContaining('has been changed since'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
