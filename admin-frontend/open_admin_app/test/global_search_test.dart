@@ -271,6 +271,36 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a long switcher list opens scrolled to the current entry', (tester) async {
+    final valley = StreamValley(PersonState());
+    valley.currentPortfolioApplications = [
+      for (var i = 0; i < 200; i++)
+        mr.Application(id: 'app-$i', name: 'Ormkorn bakery $i', version: 1, portfolioId: 'kwong-pastry')
+    ];
+    client.valley = valley;
+
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: Padding(
+          padding: const EdgeInsets.only(top: 40),
+          child: Builder(
+              builder: (anchor) => TextButton(
+                  onPressed: () => showAnchoredPanel(
+                      anchor, (_) => ApplicationSwitcher(mrClient: client, currentId: 'app-180'),
+                      width: 360),
+                  child: const Text('Applications'))),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('Applications'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ormkorn bakery 180').hitTestable(), findsOneWidget);
+    expect(find.text('Ormkorn bakery 0').hitTestable(), findsNothing);
+  });
+
   group('pages', () {
     const pages = [
       NavPage(name: 'Features', section: 'Application', icon: Icons.flag, route: '/dashboard'),

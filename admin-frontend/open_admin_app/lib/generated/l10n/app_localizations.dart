@@ -809,7 +809,7 @@ abstract class AppLocalizations {
   /// **'Portfolio groups'**
   String get portfolioGroups;
 
-  /// Hint text for the group selector dropdown
+  /// Hint text in the group dropdown
   ///
   /// In en, this message translates to:
   /// **'Select group'**
@@ -845,7 +845,7 @@ abstract class AppLocalizations {
   /// **'Manage service accounts'**
   String get manageServiceAccounts;
 
-  /// External link label for service accounts documentation
+  /// Label for service accounts docs link
   ///
   /// In en, this message translates to:
   /// **'Service Accounts Documentation'**
@@ -2165,10 +2165,10 @@ abstract class AppLocalizations {
   /// **'Add'**
   String get add;
 
-  /// Heading of the features found
+  /// Hint text in the features search field in the features dashboard
   ///
   /// In en, this message translates to:
-  /// **'Features'**
+  /// **'Search by name or key'**
   String get searchFeatures;
 
   /// Button to create a new application strategy
@@ -2669,7 +2669,7 @@ abstract class AppLocalizations {
   /// **'Slack Channel Settings (per environment)'**
   String get slackChannelSettings;
 
-  /// Label for the Slack integration documentation external link
+  /// External link label for Slack integration documentation
   ///
   /// In en, this message translates to:
   /// **'Slack Integration Documentation'**
@@ -2909,10 +2909,10 @@ abstract class AppLocalizations {
   /// **'Copy Content'**
   String get copyContent;
 
-  /// Heading of the service accounts found by the search
+  /// Hint text for the service accounts search field
   ///
   /// In en, this message translates to:
-  /// **'Service accounts'**
+  /// **'Search Service Accounts'**
   String get searchServiceAccounts;
 
   /// Table column header and info-row label for name
@@ -7299,6 +7299,12 @@ abstract class AppLocalizations {
   /// **'Everywhere'**
   String get searchScopeEverywhere;
 
+  /// Heading of the features found
+  ///
+  /// In en, this message translates to:
+  /// **'Features'**
+  String get searchResultsFeatures;
+
   /// Heading of the applications found
   ///
   /// In en, this message translates to:
@@ -7394,6 +7400,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Language'**
   String get userLanguage;
+
+  /// Heading of the service accounts found by the search
+  ///
+  /// In en, this message translates to:
+  /// **'Service accounts'**
+  String get searchResultsServiceAccounts;
 
   /// Heading of the application strategies found by the search
   ///

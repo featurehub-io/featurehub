@@ -359,7 +359,7 @@ class _GlobalSearchPanelState extends State<GlobalSearchPanel> {
     final sections = <_Section>[];
 
     if (results != null) {
-      sections.add(_Section(context, l10n.searchFeatures, results.moreFeatures, [
+      sections.add(_Section(context, l10n.searchResultsFeatures, results.moreFeatures, [
         for (final f in results.features)
           _Row(
             id: 'search-feature-${f.id}',
@@ -393,7 +393,7 @@ class _GlobalSearchPanelState extends State<GlobalSearchPanel> {
       // the same in different applications and portfolios, so their rows are known by id, as the features and
       // applications are. Whether one can be opened is decided in its own portfolio, not the current one
       final person = widget.mrClient.personState;
-      sections.add(_Section(context, l10n.searchServiceAccounts,
+      sections.add(_Section(context, l10n.searchResultsServiceAccounts,
           results.moreServiceAccounts, [
         for (final i in results.serviceAccounts)
           _Row(

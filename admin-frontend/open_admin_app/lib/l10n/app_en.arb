@@ -1405,8 +1405,6 @@
   "groupPermissionsDocumentation": "Group Permissions Documentation",
   "@groupPermissionsDocumentation": { "description": "External link label for group permissions documentation" },
 
-  "selectGroup": "Select group",
-  "@selectGroup": { "description": "Hint text for the group selector dropdown" },
 
   "selectGroupToEditPermissions": "You need to select a group to edit the permissions for.",
   "@selectGroupToEditPermissions": { "description": "Placeholder text when no group is selected" },
@@ -1453,8 +1451,6 @@
   "serviceAccountInfoMessage": "We strongly recommend setting production environments with only 'Read' permission for service accounts. The 'Lock/Unlock' and 'Change value' permissions typically given to service accounts for testing purposes, e.g. changing feature values states through the SDK when running tests.",
   "@serviceAccountInfoMessage": { "description": "Info card on the Service Account Permissions tab" },
 
-  "serviceAccountsDocumentation": "Service Accounts Documentation",
-  "@serviceAccountsDocumentation": { "description": "External link label for service accounts documentation" },
 
   "selectServiceAccount": "Select service account",
   "@selectServiceAccount": { "description": "Hint text for the service account selector dropdown" },
@@ -1690,8 +1686,6 @@
   "redirectBadHostsHeader": "Redirect traffic with bad Hosts header",
   "@redirectBadHostsHeader": { "description": "Checkbox label for redirecting traffic with invalid Hosts header" },
 
-  "slackIntegrationDocumentation": "Slack Integration Documentation",
-  "@slackIntegrationDocumentation": { "description": "Label for the Slack integration documentation external link" },
 
   "enableSlack": "Enable Slack",
   "@enableSlack": { "description": "Checkbox label to enable Slack integration" },
@@ -3308,8 +3302,8 @@
   "@searchScopePortfolio": {"description": "Search scope: only the current portfolio"},
   "searchScopeEverywhere": "Everywhere",
   "@searchScopeEverywhere": {"description": "Search scope: every portfolio you can see"},
-  "searchFeatures": "Features",
-  "@searchFeatures": {"description": "Heading of the features found"},
+  "searchResultsFeatures": "Features",
+  "@searchResultsFeatures": {"description": "Heading of the features found"},
   "searchApplications": "Applications",
   "@searchApplications": {"description": "Heading of the applications found"},
   "searchPeople": "People",
@@ -3342,8 +3336,8 @@
   "@userRoleMember": {"description": "The signed-in person's role when they are neither a superuser nor a portfolio admin"},
   "userLanguage": "Language",
   "@userLanguage": {"description": "The language choice in the person's menu"},
-  "searchServiceAccounts": "Service accounts",
-  "@searchServiceAccounts": {"description": "Heading of the service accounts found by the search"},
+  "searchResultsServiceAccounts": "Service accounts",
+  "@searchResultsServiceAccounts": {"description": "Heading of the service accounts found by the search"},
   "searchApplicationStrategies": "Application strategies",
   "@searchApplicationStrategies": {"description": "Heading of the application strategies found by the search"},
   "searchPortfolioStrategies": "Portfolio strategies",

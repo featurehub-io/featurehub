@@ -1151,7 +1151,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get add => '添加';
 
   @override
-  String get searchFeatures => '功能标志';
+  String get searchFeatures => '按名称或键搜索';
 
   @override
   String get createNewStrategy => '创建新策略';
@@ -1557,7 +1557,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get copyContent => '复制内容';
 
   @override
-  String get searchServiceAccounts => '服务账户';
+  String get searchServiceAccounts => '搜索服务账号';
 
   @override
   String get colName => '名称';
@@ -4064,6 +4064,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchScopeEverywhere => '所有项目组合';
 
   @override
+  String get searchResultsFeatures => '功能标志';
+
+  @override
   String get searchApplications => '应用程序';
 
   @override
@@ -4116,6 +4119,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get userLanguage => '语言';
+
+  @override
+  String get searchResultsServiceAccounts => '服务账户';
 
   @override
   String get searchApplicationStrategies => '应用程序策略';

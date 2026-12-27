@@ -296,6 +296,18 @@ class _SwitcherList extends StatefulWidget {
 class _SwitcherListState extends State<_SwitcherList> {
   String _filter = '';
 
+  // the current entry, so a long list opens scrolled to it rather than to the top; the entries may arrive after the
+  // list first shows, so this happens the first time it is there
+  final _currentKey = GlobalKey();
+  bool _scrolledToCurrent = false;
+
+  void _scrollToCurrent(Duration _) {
+    final ctx = _currentKey.currentContext;
+    if (!mounted || ctx == null || _scrolledToCurrent) return;
+    _scrolledToCurrent = true;
+    Scrollable.ensureVisible(ctx, alignment: 0.5);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -305,6 +317,9 @@ class _SwitcherListState extends State<_SwitcherList> {
         ? widget.items
         : widget.items.where((i) => i.name.toLowerCase().contains(f)).toList();
     final current = widget.items.where((i) => i.id == widget.currentId);
+    if (!_scrolledToCurrent && f.isEmpty && current.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback(_scrollToCurrent);
+    }
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -356,11 +371,13 @@ class _SwitcherListState extends State<_SwitcherList> {
                   padding: const EdgeInsets.all(16),
                   child: Text(
                       widget.items.isEmpty ? widget.emptyText : l10n.navNoMatch))
-              : ListView(
-                  shrinkWrap: true,
+              : SingleChildScrollView(
+                  child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (final item in shown)
                       Semantics(
+                        key: item.id == widget.currentId ? _currentKey : null,
                         button: true,
                         selected: item.id == widget.currentId,
                         label: item.name,
@@ -380,7 +397,7 @@ class _SwitcherListState extends State<_SwitcherList> {
                         ),
                       ),
                   ],
-                ),
+                )),
           ),
         ),
         if (widget.footer != null) ...[
