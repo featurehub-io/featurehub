@@ -161,7 +161,10 @@ open class ConvertUtils @Inject constructor(
   }
 
   override fun limitLength(s: String?, len: Int): String? {
-    return if (s == null) null else if (s.length > len) s.substring(0, len) else s
+    if (s == null || s.length <= len) return s
+    // an emoji is two characters: one that would be cut in half is left out
+    val end = if (len > 0 && s[len - 1].isHighSurrogate() && s[len].isLowSurrogate()) len - 1 else len
+    return s.substring(0, end)
   }
 
   override fun toEnvironment(
