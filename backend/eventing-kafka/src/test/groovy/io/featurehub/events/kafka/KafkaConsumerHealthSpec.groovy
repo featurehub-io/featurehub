@@ -3,7 +3,6 @@ package io.featurehub.events.kafka
 import io.cloudevents.CloudEvent
 import org.apache.kafka.clients.consumer.ConsumerRecords
 import org.apache.kafka.clients.consumer.MockConsumer
-import org.apache.kafka.clients.consumer.OffsetResetStrategy
 import org.apache.kafka.common.KafkaException
 import spock.lang.Specification
 import spock.lang.Timeout
@@ -37,7 +36,7 @@ class KafkaConsumerHealthSpec extends Specification {
     System.setProperty("cloudevents.kafka.bootstrap.servers", "localhost:9092")
     System.setProperty("cloudevents.kafka.consumer.poll.timeout.ms", "50")
     factory = new KafkaFactoryImpl()
-    consumer = new MockConsumer<String, CloudEvent>(OffsetResetStrategy.LATEST) {
+    consumer = new MockConsumer<String, CloudEvent>("latest") {
       @Override
       ConsumerRecords<String, CloudEvent> poll(Duration timeout) {
         int n = polls.incrementAndGet()
