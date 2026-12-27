@@ -5,6 +5,7 @@ import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/utils/custom_scroll_behavior.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
+import 'package:open_admin_app/widgets/common/fh_alert_dialog.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
 import 'package:open_admin_app/widgets/common/fh_outline_button.dart';
@@ -32,7 +33,8 @@ class StrategyEditingWidget extends StatefulWidget {
   }
 }
 
-class _StrategyEditingWidgetState extends State<StrategyEditingWidget> {
+class _StrategyEditingWidgetState extends State<StrategyEditingWidget>
+    with SubmitsOnce {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _strategyName = TextEditingController();
   final TextEditingController _strategyPercentage = TextEditingController();
@@ -100,7 +102,6 @@ class _StrategyEditingWidgetState extends State<StrategyEditingWidget> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final focusNode = FocusScope.of(context);
     final ScrollController controller = ScrollController();
 
     return ScrollConfiguration(
@@ -147,9 +148,9 @@ class _StrategyEditingWidgetState extends State<StrategyEditingWidget> {
                             labelText: l10n.splitStrategyName,
                             helperText: l10n.splitStrategyNameExample),
                         readOnly: !widget.editable,
-                        textInputAction: TextInputAction.next,
                         autofocus: true,
-                        onFieldSubmitted: (_) => focusNode.nextFocus(),
+                        onEditingComplete:
+                            widget.editable ? _validationAction : null,
                         validator: ((v) {
                           if (v == null || v.isEmpty) {
                             return l10n.strategyNameRequired;
@@ -179,11 +180,11 @@ class _StrategyEditingWidgetState extends State<StrategyEditingWidget> {
                                     helperText: l10n.percentageValueHelperText),
                                 readOnly: !widget.editable,
                                 autofocus: true,
-                                onFieldSubmitted: (_) {
-                                  // do nothing, we don't want to move to the next field
-                                  // as thats "delete" and it triggers it immediately which
-                                  // deletes the percentage
-                                },
+                                // never on to the next field: that is "delete", which the same Enter would then
+                                // press, deleting the percentage
+                                onEditingComplete: widget.editable
+                                    ? _validationAction
+                                    : null,
                                 inputFormatters: [
                                   DecimalTextInputFormatter(
                                       decimalRange: 4,
@@ -280,11 +281,11 @@ class _StrategyEditingWidgetState extends State<StrategyEditingWidget> {
     );
   }
 
-  void _validationAction() async {
-    if (_formKey.currentState!.validate()) {
-      await _processUpdate();
-    }
-  }
+  Future<void> _validationAction() => submitOnce(() async {
+        if (_formKey.currentState!.validate()) {
+          await _processUpdate();
+        }
+      });
 
   /// this updates the existing strategy we were provided and checks it for validation.
   /// if it passes we pass up the chain to update the strategy and pop the context, closing

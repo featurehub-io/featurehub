@@ -153,7 +153,8 @@ class PortfolioUpdateDialogWidget extends StatefulWidget {
 }
 
 class _PortfolioUpdateDialogWidgetState
-    extends State<PortfolioUpdateDialogWidget> {
+    extends State<PortfolioUpdateDialogWidget>
+    with SubmitsOnce {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _portfolioName = TextEditingController();
   final TextEditingController _portfolioDescription = TextEditingController();
@@ -177,6 +178,7 @@ class _PortfolioUpdateDialogWidgetState
                 children: <Widget>[
                   TextFormField(
                       controller: _portfolioName,
+                      onEditingComplete: _save,
                       decoration:
                           const InputDecoration(labelText: 'Portfolio name'),
                       autofocus: true,
@@ -192,6 +194,7 @@ class _PortfolioUpdateDialogWidgetState
                   const SizedBox(height: FHSpace.medium),
                   TextFormField(
                       controller: _portfolioDescription,
+                      onEditingComplete: _save,
                       decoration: const InputDecoration(
                           labelText: 'Portfolio description'),
                       validator: ((v) {
@@ -216,31 +219,33 @@ class _PortfolioUpdateDialogWidgetState
               ),
               FHFlatButton(
                   title: widget.portfolio == null ? 'Create' : 'Update',
-                  onPressed: (() async {
-                    if (_formKey.currentState!.validate()) {
-                      try {
-                        await _callUpdatePortfolio(
-                            _portfolioName.text, _portfolioDescription.text);
-                        await widget.bloc.refreshPortfolios();
-                        // force list update
-                        widget.bloc.mrClient.removeOverlay();
-                        widget.bloc.triggerSearch('');
-                        widget.bloc.mrClient.addSnackbar(Text(
-                            "Portfolio '${_portfolioName.text}' ${widget.portfolio == null ? " created" : " updated"}!"));
-                      } catch (e, s) {
-                        if (e is ApiException && e.code == 409) {
-                          widget.bloc.mrClient.customError(
-                            messageTitle:
-                                "Portfolio '${_portfolioName.text}' already exists",
-                          );
-                        } else {
-                          await widget.bloc.mrClient.dialogError(e, s);
-                        }
-                      }
-                    }
-                  }))
+                  onPressed: _save)
             ]));
   }
+
+  Future<void> _save() => submitOnce(() async {
+        if (_formKey.currentState!.validate()) {
+          try {
+            await _callUpdatePortfolio(
+                _portfolioName.text, _portfolioDescription.text);
+            await widget.bloc.refreshPortfolios();
+            // force list update
+            widget.bloc.mrClient.removeOverlay();
+            widget.bloc.triggerSearch('');
+            widget.bloc.mrClient.addSnackbar(Text(
+                "Portfolio '${_portfolioName.text}' ${widget.portfolio == null ? " created" : " updated"}!"));
+          } catch (e, s) {
+            if (e is ApiException && e.code == 409) {
+              widget.bloc.mrClient.customError(
+                messageTitle:
+                    "Portfolio '${_portfolioName.text}' already exists",
+              );
+            } else {
+              await widget.bloc.mrClient.dialogError(e, s);
+            }
+          }
+        }
+      });
 
   Future _callUpdatePortfolio(String name, String desc) async {
     widget.portfolio == null ? widget.bloc.createPortfolio(name.trim(), desc.trim()) : widget.bloc.updatePortfolio(widget.portfolio!, name.trim(), desc.trim());

@@ -394,9 +394,23 @@ class AddMembersDialogWidget extends StatefulWidget {
   }
 }
 
-class _AddMembersDialogWidgetState extends State<AddMembersDialogWidget> {
+class _AddMembersDialogWidgetState extends State<AddMembersDialogWidget>
+    with SubmitsOnce {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final membersToAdd = <Person>[];
+
+  Future<void> _save() => submitOnce(() async {
+        final group = widget.group;
+
+        final success = await widget.bloc.addUsersToGroup(group, membersToAdd);
+        if (success) {
+          widget.bloc.mrClient.removeOverlay();
+          if (mounted) {
+            widget.bloc.mrClient.addSnackbar(Text(
+                AppLocalizations.of(context)!.groupUpdated(group.name)));
+          }
+        }
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -423,19 +437,7 @@ class _AddMembersDialogWidgetState extends State<AddMembersDialogWidget> {
           FHFlatButton(
               title: AppLocalizations.of(context)!.addToGroup,
               keepCase: true,
-              onPressed: () async {
-                final group = widget.group;
-
-                final success = await widget.bloc.addUsersToGroup(group, membersToAdd);
-                if (success) {
-                  widget.bloc.mrClient.removeOverlay();
-                  if (context.mounted) {
-                    widget.bloc.mrClient.addSnackbar(Text(
-                        AppLocalizations.of(context)!
-                            .groupUpdated(group.name)));
-                  }
-                }
-              })
+              onPressed: _save)
         ],
       ),
     );
@@ -445,6 +447,8 @@ class _AddMembersDialogWidgetState extends State<AddMembersDialogWidget> {
     return ChipsInput<Person>(
       initialValue: const [],
       // none, but we could
+      autofocus: true,
+      onSubmitted: _save,
       decoration: InputDecoration(
           labelText: AppLocalizations.of(context)!.enterMembersToAdd),
       findSuggestions: (String query) async {

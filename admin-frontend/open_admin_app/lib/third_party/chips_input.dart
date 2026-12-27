@@ -29,6 +29,8 @@ class ChipsInput<T> extends StatefulWidget {
     this.suggestionBoxWidth,
     this.showCursor = true,
     this.dropdownAbove = false,
+    this.autofocus = false,
+    this.onSubmitted,
   }) : assert(maxChips == null || initialValue.length <= maxChips);
 
   final InputDecoration decoration;
@@ -44,6 +46,11 @@ class ChipsInput<T> extends StatefulWidget {
   final double? suggestionBoxWidth;
   final bool showCursor;
   final bool dropdownAbove;
+  final bool autofocus;
+
+  /// Enter, once something has been chosen and nothing more is typed. While something is typed, Enter chooses the first
+  /// suggestion for it instead.
+  final VoidCallback? onSubmitted;
 
   @override
   ChipsInputState<T> createState() => ChipsInputState<T>();
@@ -52,6 +59,9 @@ class ChipsInput<T> extends StatefulWidget {
 class ChipsInputState<T> extends State<ChipsInput<T>> {
   final Set<T> _chips = <T>{};
   List<T> _suggestions = const [];
+
+  /// what [_suggestions] were found for
+  String _suggestionsFor = '';
   int _searchId = 0;
   final TextEditingController _controller = TextEditingController();
   final FocusNode _focusNode = FocusNode();
@@ -116,6 +126,15 @@ class ChipsInputState<T> extends State<ChipsInput<T>> {
     }
   }
 
+  void _onEnter() {
+    if (text.trim().isEmpty) {
+      if (_chips.isNotEmpty) widget.onSubmitted?.call();
+    } else if (_suggestions.isNotEmpty && _suggestionsFor == text) {
+      // not one found for what was typed before, while the search for this is on its way
+      selectSuggestion(_suggestions.first);
+    }
+  }
+
   void deleteChip(T data) {
     if (widget.enabled) {
       setState(() {
@@ -133,6 +152,7 @@ class ChipsInputState<T> extends State<ChipsInput<T>> {
     }
 
     setState(() {
+      _suggestionsFor = value;
       _suggestions = results
           .cast<T>()
           .where((suggestion) => !_chips.contains(suggestion))
@@ -208,7 +228,9 @@ class ChipsInputState<T> extends State<ChipsInput<T>> {
             showCursor: widget.showCursor,
             decoration: widget.decoration,
             style: widget.textStyle ?? theme.textTheme.titleMedium,
+            autofocus: widget.autofocus,
             onChanged: _onSearchChanged,
+            onEditingComplete: _onEnter,
           ),
         ],
       ),
