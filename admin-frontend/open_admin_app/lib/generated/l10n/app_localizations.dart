@@ -7161,6 +7161,18 @@ abstract class AppLocalizations {
   /// **'Environment label \'{name}\' was not saved: the portfolio already has a label with this name, or someone else changed it. The labels have been read again.'**
   String envLabelConflict(String name);
 
+  /// Error when a label save is refused with a conflict and the labels could not be read again to say why
+  ///
+  /// In en, this message translates to:
+  /// **'Environment label \'{name}\' was not saved: the portfolio already has a label with this name, or someone else changed it. Close it and open it again to see the labels as they now are.'**
+  String envLabelConflictNotReread(String name);
+
+  /// Error when an environment save is refused because labels chosen for it were removed meanwhile; names is a comma separated list
+  ///
+  /// In en, this message translates to:
+  /// **'The environment was not saved: someone removed labels chosen for it meanwhile ({names}). They are no longer offered, so check its labels and save again.'**
+  String envLabelsRemovedMeanwhile(String names);
+
   /// Heading for the labels in the environment dialog
   ///
   /// In en, this message translates to:
