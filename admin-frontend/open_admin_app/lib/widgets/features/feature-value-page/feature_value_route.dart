@@ -139,14 +139,30 @@ class _FeatureValueRouteState extends State<FeatureValueRoute> {
     } catch (_) {
       // the banner says what is on the page is old
     }
+    // once it is saved they leave, but if it is refused they are still here
+    while (_saving != null) {
+      if (await _saving!) return;
+    }
     // it is another value being edited by now, or this one has been saved or read again
-    if (!mounted || read != _reads || editor != _editor || editor == null) {
+    if (!mounted ||
+        _leaving ||
+        read != _reads ||
+        editor != _editor ||
+        editor == null) {
       return;
     }
-    if (_saving != null || _leaving) return;
+    final environment = page?.environment(editor.environmentId);
+    final same = environment != null &&
+        page!.value(environment) == editor.featureValue;
+    // a dialog edits what is on the page, so that has to stay while one is open
+    final editing = editor.hasUnsavedChanges ||
+        editor.isTyping ||
+        ModalRoute.of(context)?.isCurrent == false;
     setState(() {
       if (page != null) _page = page;
-      if (page == null || editor.hasUnsavedChanges) {
+      if (same) {
+        _changedByRollout = false;
+      } else if (page == null || editing) {
         _changedByRollout = true;
       } else {
         _edit();

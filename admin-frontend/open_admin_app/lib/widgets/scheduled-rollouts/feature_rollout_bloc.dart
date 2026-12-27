@@ -44,6 +44,14 @@ NextFeatureChange? nextFeatureChange(
   );
 }
 
+/// How far a scheduled rollout has got with a feature value.
+typedef _Progress = ({
+  bool live,
+  DateTime? positionAt,
+  bool outstanding,
+  DateTime? unlockedAt,
+});
+
 /// Keeps up with the live scheduled rollout that covers a feature's value in an environment. There is at most one.
 class FeatureRolloutBloc implements Bloc, RolloutActor {
   @override
@@ -59,6 +67,9 @@ class FeatureRolloutBloc implements Bloc, RolloutActor {
   final _rollout = BehaviorSubject<ScheduledRollout?>();
   Timer? _looking;
   int _looks = 0;
+
+  /// by the scheduled rollout's id, and null until it has been looked at
+  Map<String, _Progress>? _progress;
 
   FeatureRolloutBloc(
     this.mrClient, {
@@ -76,9 +87,33 @@ class FeatureRolloutBloc implements Bloc, RolloutActor {
   Stream<ScheduledRollout?> get rollout => _rollout.stream;
   ScheduledRollout? get current => _rollout.valueOrNull;
 
-  ScheduledRolloutFeatureValue? _covered(ScheduledRollout? rollout) => rollout
-      ?.featureValues
-      .firstWhereOrNull((f) => f.featureKey == featureKey);
+  Map<String, _Progress> _progressOf(List<ScheduledRollout> rollouts) => {
+    for (final r in rollouts)
+      for (final f in r.featureValues)
+        if (f.featureKey == featureKey)
+          r.id: (
+            live: isLive(r),
+            positionAt: f.positionAt,
+            outstanding: f.outstanding,
+            unlockedAt: f.unlockedAt,
+          ),
+  };
+
+  /// Whether the feature value may have been changed since [before]. One that wasn't there then can have started, and
+  /// even ended, since.
+  static bool _mayHaveChanged(
+    Map<String, _Progress>? before,
+    Map<String, _Progress> now,
+  ) {
+    bool started(_Progress p) => p.positionAt != null || p.unlockedAt != null;
+    // the value was read just before the first look, so one that has ended had done so by then
+    if (before == null) return now.values.any((p) => p.live && started(p));
+    return now.entries.any((e) {
+          final was = before[e.key];
+          return was == null ? started(e.value) : was != e.value;
+        }) ||
+        before.entries.any((e) => e.value.live && !now.containsKey(e.key));
+  }
 
   /// Reads it again. An answer that comes after a newer look was started is dropped.
   Future<void> look() async {
@@ -91,18 +126,10 @@ class FeatureRolloutBloc implements Bloc, RolloutActor {
         featureKey,
       );
       if (dropped()) return;
-      final latest = found.scheduledRollouts.firstWhereOrNull(isLive);
-      final before = _covered(current);
-      final after = _covered(latest);
-      _rollout.add(latest);
-      // one that has just ended applied its last point, or locked the feature again
-      if (before != null &&
-          (after == null ||
-              before.positionAt != after.positionAt ||
-              before.outstanding != after.outstanding ||
-              before.unlockedAt != after.unlockedAt)) {
-        onChanged();
-      }
+      final before = _progress;
+      final now = _progress = _progressOf(found.scheduledRollouts);
+      _rollout.add(found.scheduledRollouts.firstWhereOrNull(isLive));
+      if (_mayHaveChanged(before, now)) onChanged();
     } catch (e, s) {
       if (dropped()) return;
       // the page is still of use without it, so what was known stays

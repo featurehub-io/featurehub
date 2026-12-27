@@ -230,6 +230,7 @@ class ApplicationRolloutStrategyCardWidget
     return PercentageOverrideWidget(
         onPercentageOverrideChanged: (v) =>
             strBloc!.updateApplicationStrategyValue(),
+        onTyping: strBloc!.setEditorTyping,
         strategyInstance: strategyInstance,
         editable: editable);
   }
@@ -289,6 +290,7 @@ class PortfolioRolloutStrategyCardWidget extends BaseRolloutStrategyCardWidget {
     return PercentageOverrideWidget(
         onPercentageOverrideChanged: (v) =>
             strBloc!.updatePortfolioStrategyValue(),
+        onTyping: strBloc!.setEditorTyping,
         strategyInstance: strategyInstance,
         editable: editable);
   }

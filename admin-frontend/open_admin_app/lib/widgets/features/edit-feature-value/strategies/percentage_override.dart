@@ -13,7 +13,10 @@ class PercentageOverrideWidget extends StatefulWidget {
   final bool editable;
   final ValueChanged<int?>? onPercentageOverrideChanged;
 
-  PercentageOverrideWidget({super.key, required this.strategyInstance, required this.editable, this.onPercentageOverrideChanged}):
+  /// told true as something is typed, and false once that has been passed on
+  final void Function(Object editor, bool typing)? onTyping;
+
+  PercentageOverrideWidget({super.key, required this.strategyInstance, required this.editable, this.onPercentageOverrideChanged, this.onTyping}):
         originalPercentageOverride = strategyInstance.percentageOverride;
 
   @override
@@ -73,7 +76,9 @@ class _PercentageOverrideWidgetState extends State<PercentageOverrideWidget> {
                   decimalRange: 4, activatedNegativeValues: false)
             ],
             onChanged: (v) {
+              widget.onTyping?.call(this, true);
               debouncer.run(() {
+                widget.onTyping?.call(this, false);
                 widget.strategyInstance.percentageOverride =
                     percentageFromText(_strategyPercentage.text);
                 if (widget.onPercentageOverrideChanged != null &&

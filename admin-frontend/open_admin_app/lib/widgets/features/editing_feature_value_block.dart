@@ -162,6 +162,15 @@ class EditingFeatureValueBloc implements Bloc {
     }
   }
 
+  // the editors that hold something typed that hasn't been passed on yet
+  final _typingEditors = <Object>{};
+
+  /// whether something is being typed that [hasUnsavedChanges] doesn't know of yet
+  bool get isTyping => _typingEditors.isNotEmpty;
+
+  void setEditorTyping(Object editor, bool typing) =>
+      typing ? _typingEditors.add(editor) : _typingEditors.remove(editor);
+
   void featureValueHasChanged(FeatureValue updatedFeatureValue) {
     if (featureValue != updatedFeatureValue || !isValid) {
       _isFeatureValueUpdatedSource.add(true);
