@@ -21,6 +21,8 @@ import java.util.regex.PatternSyntaxException
  *   and Python read those as octal characters, so the SDKs would run a different pattern from the one checked;
  * - a repeated group can match the same text in more than one way (see [hasNestedRepetition]), such as `(a+)+`,
  *   `(\w*)*`, `(a|aa)+` or `(a|[ab])+`;
+ * - any of these is true of what JavaScript and Dart read, which take an escape they don't have as the letter itself (see
+ *   [asJavaScript]): `\Q(a+)+\E` is the text `(a+)+` to Java, but a `Q`, then `(a+)+`, then an `E` to them;
  * - a match attempt against a few probe strings built from the pattern's own characters takes more than
  *   [STEP_BUDGET] steps, which catches the rest of the common forms.
  *
@@ -49,9 +51,49 @@ object RegexSafety {
       return Problem.INVALID
     }
 
-    scan(pattern, compiled.matcher("").groupCount())?.let { return it }
+    problem(pattern, compiled)?.let { return it }
 
-    return if (probes(pattern).any { tooSlow(compiled, it) }) Problem.TOO_SLOW else null
+    val javaScript = asJavaScript(pattern)
+    if (javaScript == pattern) return null
+    val compiledJavaScript = try {
+      Pattern.compile(javaScript)
+    } catch (e: PatternSyntaxException) {
+      // it can't be checked as they read it
+      return Problem.INVALID
+    }
+    return problem(javaScript, compiledJavaScript)
+  }
+
+  private fun problem(pattern: String, compiled: Pattern): Problem? =
+    scan(pattern, compiled.matcher("").groupCount())
+      ?: if (probes(pattern).any { tooSlow(compiled, it) }) Problem.TOO_SLOW else null
+
+  /** a count, as in `{n}`, `{n,}` or `{n,m}` */
+  private val count = Regex("\\{\\d+(,\\d*)?}")
+
+  /**
+   * [pattern] as JavaScript and Dart read it, where that differs in what it repeats: an escaped letter that means
+   * something to Java and nothing to them (`\Q`, `\E`, `\h`, `\R`, `\A`, `\p` and so on) is that letter. So is the `x`
+   * of `\x{41}`, which they read as 41 of it.
+   */
+  private fun asJavaScript(pattern: String): String = buildString {
+    var i = 0
+    while (i < pattern.length) {
+      val escaped = if (pattern[i] == '\\') pattern.getOrNull(i + 1) else null
+      when {
+        escaped == null -> append(pattern[i])
+        escaped in "AEGHNPQRXZaehpz" || (escaped == 'x' && pattern.getOrNull(i + 2) == '{') -> {
+          append(escaped)
+          // `{` that isn't a count is a literal to them, but Java won't compile it
+          if (pattern.getOrNull(i + 2) == '{' && !count.matchesAt(pattern, i + 2)) {
+            append("\\{")
+            i++
+          }
+        }
+        else -> append(pattern[i]).append(escaped)
+      }
+      i += if (escaped == null) 1 else 2
+    }
   }
 
   /**
