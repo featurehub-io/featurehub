@@ -6,6 +6,14 @@ echo flutter home is $FLUTTER
 #echo "1.21.0-8.0.pre.110" > $FLUTTER_ROOT/version
 #ls -la $FLUTTER
 HERE=${PWD}
+
+# The two versions of the Admin app this makes. Each goes into Docker images of its own, so neither folder may ever be
+# inside the other: that would put both versions in one image. Flutter itself always builds into build/web, so each is
+# moved here as soon as it is finished.
+NORMAL=$HERE/admin-ui
+INTERNAL=$HERE/admin-ui-internal
+rm -rf "$NORMAL" "$INTERNAL"
+
 cd ${FLUTTER}
 VERSION=`git tag`
 cd $HERE
@@ -89,62 +97,59 @@ add_fallback_fonts() {
   grep -q fontFallbackBaseUrl build/web/flutter_bootstrap.js
 }
 
-echo FLUTTER: building deploy_main
-#flutter analyze
-#if test "$?" != "0"; then
-#  echo "failed"
-#  exit 1
-#fi
-echo "building normal version"
-flutter build web --target=lib/deploy_main.dart --release
-
-rename_main_dart
-mv build build_original
-mkdir -p build/web/assets
-
-echo "building internal version, for networks without internet access: it has CanvasKit and the fonts in it"
-# Flutter already downloads Canvaskit, this just lets us use what it has already downloaded (the bootstrap loader
-# takes it from --no-web-resources-cdn, the engine from FLUTTER_WEB_CANVASKIT_URL)
-flutter build web --no-web-resources-cdn --dart-define=FLUTTER_WEB_CANVASKIT_URL=canvaskit/ --target=lib/deploy_main.dart  --release
-
-# before the renaming, as it changes flutter_bootstrap.js
-add_fallback_fonts
-rename_main_dart
-
-# beside the normal version, not in it: each goes into images of its own
-mv build/web build_original/web-internal
-rm -rf build
-
-#echo "building wasm+canvaskit version"
-#flutter build web --target=lib/deploy_main.dart --wasm  --release
-
-#mv build/web build_original/web/html
-#rm -rf build
-
-mv build_original build
-
 # Precompress static assets so the server (AdminAppStaticHttpHandler) can send them with a Content-Encoding
 # rather than compressing per request. index.html is skipped as the server rewrites it in memory. Source maps
 # are skipped as they are large and rarely fetched. Brotli is optional, gzip is always produced. This runs after
 # rename_main_dart, so the variants carry the hashed names (flutter_bootstrap-*.js, main-*.js/.mjs/.wasm and the
 # main-part-*.js deferred parts) that index.html and the bootstrap refer to.
-echo FLUTTER: precompressing web assets
-HAVE_BROTLI=0
-if which brotli >/dev/null 2>&1; then
-  HAVE_BROTLI=1
-else
-  echo "brotli not found, only producing gzip assets"
-fi
-# two commands for each of the assets would swamp the build log
-set +x
-find build/web build/web-internal -type f -size +1k \( -name '*.js' -o -name '*.mjs' -o -name '*.wasm' -o -name '*.css' \
-  -o -name '*.json' -o -name '*.svg' -o -name '*.ttf' -o -name '*.otf' \) | while read -r f; do
-  gzip -9 -n -k -f "$f"
-  if [ "$HAVE_BROTLI" = "1" ]; then
-    brotli -q 11 -k -f "$f"
+precompress() {
+  echo FLUTTER: precompressing web assets
+  HAVE_BROTLI=0
+  if which brotli >/dev/null 2>&1; then
+    HAVE_BROTLI=1
+  else
+    echo "brotli not found, only producing gzip assets"
+  fi
+  # two commands for each of the assets would swamp the build log
+  set +x
+  find build/web -type f -size +1k \( -name '*.js' -o -name '*.mjs' -o -name '*.wasm' -o -name '*.css' \
+    -o -name '*.json' -o -name '*.svg' -o -name '*.ttf' -o -name '*.otf' \) | while read -r f; do
+    gzip -9 -n -k -f "$f"
+    if [ "$HAVE_BROTLI" = "1" ]; then
+      brotli -q 11 -k -f "$f"
+    fi
+  done
+  set -x
+}
+
+# Everything both versions need once Flutter has built one: finish it, then move it out of Flutter's folder to $1, leaving
+# nothing behind for the next build to pick up
+finish() {
+  rename_main_dart
+  precompress
+  mv build/web "$1"
+  rm -rf build
+}
+
+echo "FLUTTER: building the normal version"
+flutter build web --target=lib/deploy_main.dart --release
+finish "$NORMAL"
+
+echo "FLUTTER: building the internal version, for networks without internet access: it has CanvasKit and the fonts in it"
+# Flutter already downloads Canvaskit, this just lets us use what it has already downloaded (the bootstrap loader
+# takes it from --no-web-resources-cdn, the engine from FLUTTER_WEB_CANVASKIT_URL)
+flutter build web --no-web-resources-cdn --dart-define=FLUTTER_WEB_CANVASKIT_URL=canvaskit/ --target=lib/deploy_main.dart --release
+# before it is finished, as it changes flutter_bootstrap.js, which is then renamed
+add_fallback_fonts
+finish "$INTERNAL"
+
+# one index.html in each, or a version has ended up in the other's images
+for VERSION_DIR in "$NORMAL" "$INTERNAL"; do
+  if [ "`find "$VERSION_DIR" -name index.html`" != "$VERSION_DIR/index.html" ]; then
+    echo "$VERSION_DIR should have one version of the Admin app in it"
+    exit 1
   fi
 done
-set -x
 
-echo FLUTTER: finished building, cleaning
+echo FLUTTER: finished building
 exit 0
