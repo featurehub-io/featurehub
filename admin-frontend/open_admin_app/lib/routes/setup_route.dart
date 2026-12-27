@@ -17,16 +17,13 @@ class SetupWrapperWidget extends StatelessWidget {
     return FHScaffoldWidget(
       bodyMainAxisAlignment: MainAxisAlignment.center,
       body: Center(
-          child: MediaQuery.of(context).size.width >= FHWindow.medium
-              ? SizedBox(
-            width: 500,
-            child: BlocProvider<SetupBloc>(
-                      creator: (context, bag) => SetupBloc(client),
-                child: const SetupPageWidget()),
-          )
-              : BlocProvider<SetupBloc>(
+          // only the width changes with the window's: wrapping the page in something else would start it again, losing
+          // what has been typed
+          child: SizedBox(
+              width: MediaQuery.of(context).size.width >= FHWindow.medium ? 500 : null,
+              child: BlocProvider<SetupBloc>(
                   creator: (context, bag) => SetupBloc(client),
-              child: const SetupPageWidget())),
+                  child: const SetupPageWidget()))),
     );
   }
 }

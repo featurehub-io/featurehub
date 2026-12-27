@@ -19,12 +19,17 @@ class NavContextBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(mainAxisSize: MainAxisSize.min, children: [
       Flexible(child: PortfolioButton(mrClient: mrClient, compact: compact)),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2),
-        child: Text('/',
-            style: TextStyle(
-                color: Theme.of(context).colorScheme.outline, fontSize: 18)),
-      ),
+      // only between the two: with no portfolio chosen there is no application button after it
+      StreamBuilder<String?>(
+          stream: mrClient.streamValley.currentPortfolioIdStream,
+          builder: (context, pid) => pid.data == null
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Text('/',
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.outline, fontSize: 18)),
+                )),
       Flexible(child: ApplicationButton(mrClient: mrClient, compact: compact)),
     ]);
   }
