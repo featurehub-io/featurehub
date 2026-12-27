@@ -226,7 +226,11 @@ class CopyOutcomes extends StatelessWidget {
     final review = outcome.review;
     final name = review.environment.name;
     final (icon, colour, title) = outcome.failed
-        ? (Icons.error_outline, theme.colorScheme.error, l10n.copyFailed)
+        ? (
+            Icons.error_outline,
+            theme.colorScheme.error,
+            outcome.uncertain ? l10n.copyUncertain : l10n.copyFailed,
+          )
         : outcome.nothing
         ? (
             Icons.remove_circle_outline,

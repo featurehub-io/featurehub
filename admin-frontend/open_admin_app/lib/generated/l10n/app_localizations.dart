@@ -8584,6 +8584,12 @@ abstract class AppLocalizations {
   /// **'Same as everyone else gets, so nothing changes.'**
   String get copyNoteSame;
 
+  /// Under a value that is the same as everyone else gets, when a strategy that gives something else is checked after it
+  ///
+  /// In en, this message translates to:
+  /// **'Checked before {strategy}, so anyone who matches both gets {value} instead.'**
+  String copyNoteCheckedBefore(String strategy, String value);
+
   /// Under a value at 0% whose strategy has rules
   ///
   /// In en, this message translates to:
@@ -8781,6 +8787,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Nothing was copied'**
   String get copyFailed;
+
+  /// When the server's answer about an environment never came
+  ///
+  /// In en, this message translates to:
+  /// **'This may have been copied'**
+  String get copyUncertain;
+
+  /// Why it isn't known whether an environment was copied to
+  ///
+  /// In en, this message translates to:
+  /// **'The server didn\'t say whether it was copied. Review it again to see what is there now.'**
+  String get copyUncertainWhy;
 
   /// About an environment, once it is done
   ///

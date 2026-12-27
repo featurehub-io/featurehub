@@ -9,9 +9,12 @@ import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/api/identity_providers.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
+import 'package:open_admin_app/config/route_handlers.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/routes/copy_strategies_route.dart';
+import 'package:open_admin_app/routes/not_found_route.dart';
 import 'package:open_admin_app/theme/theme_data.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/copy-strategies/copy_strategies_bloc.dart';
 import 'package:openapi_dart_common/openapi.dart';
@@ -59,6 +62,11 @@ class _Valley implements StreamValley {
 }
 
 class _Providers implements ServerCapabilities {
+  final _Client client;
+  _Providers(this.client);
+
+  @override
+  bool get copyStrategiesSupported => client.canCopy;
   @override
   bool get scheduledRolloutsSupported => true;
   @override
@@ -67,10 +75,11 @@ class _Providers implements ServerCapabilities {
 
 class _Client implements ManagementRepositoryClientBloc {
   final valley = _Valley();
+  bool canCopy = true;
   @override
   StreamValley get streamValley => valley;
   @override
-  ServerCapabilities get identityProviders => _Providers();
+  ServerCapabilities get identityProviders => _Providers(this);
   @override
   String? get currentPid => 'pid';
   @override
@@ -96,6 +105,16 @@ class _Server
   /// how many more features there are, each with a strategy in isaan
   int more = 0;
   final copies = <(String, CopyStrategies)>[];
+
+  /// how many shared strategies it gives at a time, with others before those the features have
+  int? sharedAtATime;
+
+  List<T> _pageOf<T>(List<T> all, int? page) {
+    final size = sharedAtATime;
+    return size == null
+        ? all
+        : all.skip((page ?? 0) * size).take(size).toList();
+  }
 
   /// what each environment answers, if it isn't that it has been copied to
   final refuses = <String, Object>{};
@@ -135,6 +154,22 @@ class _Server
   }) async {
     loads++;
     if (loadFails case final e?) throw e;
+    if (id == 'omu') {
+      return ApplicationFeatureValues(
+        applicationId: id,
+        features: features,
+        environments: [
+          for (final name in ['omu', 'chago'])
+            EnvironmentFeatureValues(
+              environmentId: 'e-$name',
+              environmentName: name,
+              roles: everything.toList(),
+              features: plain(),
+            ),
+        ],
+        maxFeatures: features.length,
+      );
+    }
     EnvironmentFeatureValues values(String name, List<FeatureValue> values) =>
         EnvironmentFeatureValues(
           environmentId: 'e-$name',
@@ -193,7 +228,7 @@ class _Server
           environmentId: g.environmentId,
           environmentName: g.environmentName,
           version: g.version,
-          hasStrategy: true,
+          hasStrategy: g.strategies?.isNotEmpty == true,
           features: [
             for (final f in g.features) FeatureGroupListFeature(key: f.key),
           ],
@@ -220,10 +255,14 @@ class _Server
     bool? includeWhoChanged,
     bool? includeUsage,
   }) async => ApplicationRolloutStrategyList(
-    max: 1,
-    page: 0,
+    max: sharedAtATime == null ? 1 : 2,
+    page: page ?? 0,
     items: [
-      for (final s in applicationStrategies.values)
+      for (final s in _pageOf([
+        if (sharedAtATime != null)
+          ApplicationRolloutStrategy(id: 'a-abu', name: 'abu'),
+        ...applicationStrategies.values,
+      ], page))
         ListApplicationRolloutStrategyItem.fromJson({
           'strategy': s.toJson(),
           'whenUpdated': '2027-01-01T00:00:00Z',
@@ -245,10 +284,14 @@ class _Server
     bool? includeWhoChanged,
     bool? includeUsage,
   }) async => PortfolioRolloutStrategyList(
-    max: 1,
-    page: 0,
+    max: sharedAtATime == null ? 1 : 2,
+    page: page ?? 0,
     items: [
-      for (final s in portfolioStrategies.values)
+      for (final s in _pageOf([
+        if (sharedAtATime != null)
+          PortfolioRolloutStrategy(id: 'p-abu', name: 'abu'),
+        ...portfolioStrategies.values,
+      ], page))
         ListPortfolioRolloutStrategyItem.fromJson({
           'strategy': s.toJson(),
           'whenUpdated': '2027-01-01T00:00:00Z',
@@ -479,7 +522,7 @@ void main() {
     await tapId(tester, 'copy-next');
     await tapId(tester, 'copy-next');
     await tapId(tester, 'copy-next');
-    expect(find.textContaining('Something went wrong'), findsOneWidget);
+    expect(find.textContaining('Review it again to see'), findsOneWidget);
   });
 
   testWidgets('it can be copied only once, and not changed meanwhile', (
@@ -580,6 +623,165 @@ void main() {
     await tapId(tester, 'copy-next');
     await tapId(tester, 'copy-next');
     expect(server.copies.single.$2.groups.single.featureGroupId, 'g');
+  });
+
+  testWidgets(
+    'a change is warned of when a strategy checked later gives something else',
+    (tester) async {
+      server.production = [
+        fv('kwong_pastry', false, groups: {'keep silent': 'true'}),
+      ];
+      await open(tester);
+      await choose(tester);
+      await tapId(tester, 'copy-next');
+      expect(
+        find.text(
+          'Checked before keep silent, so anyone who matches both gets OFF instead.',
+        ),
+        findsWidgets,
+      );
+      expect(
+        find.text('Same as everyone else gets, so nothing changes.'),
+        findsNothing,
+      );
+      await tapId(tester, 'copy-next');
+      expect(find.text('People will see a change'), findsOneWidget);
+    },
+  );
+
+  testWidgets('every page of the shared strategies is loaded', (tester) async {
+    server.sharedAtATime = 1;
+    await open(tester);
+    await choose(tester);
+    await tapId(tester, 'copy-next');
+    await tapId(tester, 'copy-next');
+    await tapId(tester, 'copy-next');
+    final sent = server.copies.single.$2.features.single.strategies;
+    // it isn't left with the 40% the shared strategy has
+    expect(sent.firstWhere((s) => s.strategyId == 'p-orm').percentage, 0);
+  });
+
+  testWidgets('an answer that never came is not said to be nothing copied', (
+    tester,
+  ) async {
+    server.refuses['e-kohn kaen'] = Exception('the connection was lost');
+    server.refuses['e-production'] = ApiException(403, 'no');
+    await open(tester);
+    await choose(tester, targets: ['kohn kaen', 'production']);
+    await tapId(tester, 'copy-next');
+    await tapId(tester, 'copy-next');
+    await tapId(tester, 'copy-next');
+    expect(find.text('This may have been copied'), findsOneWidget);
+    // the server did answer about this one
+    expect(find.text('Nothing was copied'), findsOneWidget);
+  });
+
+  testWidgets('one that may have been copied is not added again unasked', (
+    tester,
+  ) async {
+    final there = own('x', 'ling', false, rules: [country('china')]);
+    server.production = [
+      fv('kwong_pastry', false, strategies: [there]),
+    ];
+    server.refuses['e-production'] = ApiException(504, 'too slow');
+    await open(tester);
+    await choose(tester);
+    await tapId(tester, 'copy-next');
+    await tapId(tester, 'copy-add-kwong_pastry-ling-production');
+    await tapId(tester, 'copy-next');
+    await tapId(tester, 'copy-next');
+
+    // it was, although nobody heard
+    server.production = [
+      fv(
+        'kwong_pastry',
+        false,
+        version: 8,
+        strategies: [
+          there,
+          own('y', 'ling (from isaan)', false, rules: [country('thailand')]),
+        ],
+      ),
+    ];
+    server.refuses.clear();
+    await tapId(tester, 'copy-try-again');
+    expect(enabled(tester, 'copy-next'), false);
+    expect(find.textContaining('called ling'), findsNothing);
+    await tapId(tester, 'copy-back');
+    expect(find.textContaining('called ling'), findsOneWidget);
+  });
+
+  testWidgets('another application chosen while copying loses no results', (
+    tester,
+  ) async {
+    server.slow = Completer();
+    await open(tester);
+    await choose(tester);
+    await tapId(tester, 'copy-next');
+    await tapId(tester, 'copy-next');
+    await tapId(tester, 'copy-next');
+    final dynamic applications = tester.widget(
+      find.descendant(
+        of: _id('application-selector'),
+        matching: find.byWidgetPredicate((w) => w is FHDropdownButton),
+      ),
+    );
+    expect(applications.onChanged, null);
+    client.valley.environments.add([
+      Environment(id: 'e-omu', name: 'omu', applicationId: 'omu', version: 1),
+    ]);
+    await tester.pumpAndSettle();
+    expect(server.loads, 1);
+    server.slow!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Copied, and nobody sees a change'), findsOneWidget);
+    // it would be of the other application's features
+    expect(find.text('Create scheduled rollout'), findsNothing);
+    await tapId(tester, 'copy-another');
+    expect(server.loads, 2);
+    final dynamic from = tester.widget(
+      find.descendant(
+        of: _id('copy-from'),
+        matching: find.byWidgetPredicate((w) => w is FHDropdownButton),
+      ),
+    );
+    expect(from.value, 'e-omu');
+  });
+
+  testWidgets('a group that is there without a strategy has its name too', (
+    tester,
+  ) async {
+    server.groups = [
+      featureGroup('g', 'isaan', 'always wonder', {'kwong_pastry': true}),
+      featureGroup('o', 'production', 'always wonder', {'tofu': 'soft'})
+        ..strategies = [],
+      // from the last time
+      featureGroup('c', 'production', 'always wonder (from isaan)', {
+        'tofu': 'soft',
+      }),
+    ];
+    await open(tester);
+    await choose(tester);
+    await tapId(tester, 'copy-group-create-always wonder');
+    await tapId(tester, 'copy-next');
+    expect(
+      find.text('production has another feature group called always wonder.'),
+      findsOneWidget,
+    );
+    await tapId(tester, 'copy-add-always wonder-production');
+    await tapId(tester, 'copy-next');
+    await tapId(tester, 'copy-next');
+    expect(
+      server.copies.single.$2.groups.single.name,
+      'always wonder (from isaan) 2',
+    );
+  });
+
+  test('the page is not found on a server that cannot copy', () {
+    Widget page() => RouteCreator().copyStrategies(client);
+    expect(page(), isNot(isA<SizedBox>()));
+    client.canCopy = false;
+    expect((page() as SizedBox).child, isA<NotFoundRoute>());
   });
 
   testWidgets('what is typed is said to be wrong, and stops the copy', (

@@ -120,7 +120,7 @@ Name ids for what the control is in FeatureHub's terms, not where it sits, so th
   `copy-back`, `copy-next` (which copies, on the last step); choosing: `copy-search`, which drops down
   `copy-add-all`, `copy-search-close`, `copy-feature-{feature key}` and `copy-group-found-{group name}` (each adds what
   was found, or removes it again); under it `copy-clear`, `copy-remove-{feature key}`,
-  `copy-group-{add|complete|create|leave}-{group name}`,
+  `copy-group-{complete|create|leave}-{group name}`,
   `copy-group-{group name}-in-{environment name}`; setting values: `copy-fill-{environment name}`,
   `copy-unlock-all-{environment name}`, `copy-unlock-{feature or group name}-{environment name}`, and
   `copy-{on|off|value|percentage|skip|keep|add}-{feature key}-{strategy name}-{environment name}`; then

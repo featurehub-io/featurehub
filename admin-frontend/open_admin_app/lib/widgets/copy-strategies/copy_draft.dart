@@ -80,6 +80,9 @@ class CopyData {
   /// those with a strategy, in every environment
   final List<FeatureGroup> groups;
 
+  /// the names of every group in each environment, by its id, whether or not they have a strategy
+  final Map<String, Set<String>> groupNames;
+
   /// each feature filter's name, and the ids of the features of this application that have it
   final List<(String, Set<String>)> filters;
 
@@ -92,6 +95,7 @@ class CopyData {
     this.applicationStrategies = const {},
     this.portfolioStrategies = const {},
     this.groups = const [],
+    this.groupNames = const {},
     this.filters = const [],
   });
 
@@ -102,6 +106,7 @@ class CopyData {
     applicationStrategies: applicationStrategies,
     portfolioStrategies: portfolioStrategies,
     groups: groups,
+    groupNames: groupNames,
     filters: filters,
   );
 
@@ -171,6 +176,34 @@ class CopyData {
     attributes: attributes ?? const [],
     rulesKnown: name != null,
   );
+
+  /// What someone in [environment] could be getting now from a strategy that is checked after a new one of [kind], and
+  /// its name. A new one goes after the others of its kind. Who a group's strategy is for isn't known here, so it is
+  /// taken to be for someone.
+  List<(String, Object?)> checkedAfter(
+    StrategyTooltipKind kind,
+    Feature feature,
+    CopyEnvironment environment,
+  ) {
+    // a new group is the last of them
+    if (kind == StrategyTooltipKind.group) return const [];
+    return [
+      for (final s in strategies(feature, environment))
+        if (s.kind.index > kind.index && (s.targeted || s.percentage != 0))
+          (s.name, s.value),
+      for (final g
+          in environment.values[feature.key]?.featureGroupStrategies ??
+              const <ThinGroupRolloutStrategy>[])
+        (g.name, _typed(feature.valueType, g.value)),
+    ];
+  }
+
+  /// a group's value, which is given as text whatever the type
+  static Object? _typed(FeatureValueType type, Object? value) => switch (type) {
+    FeatureValueType.BOOLEAN => '$value' == 'true',
+    FeatureValueType.NUMBER => value is String ? num.tryParse(value) : value,
+    _ => value,
+  };
 
   /// what [group] gives one of its features
   SourceStrategy groupStrategy(FeatureGroup group, String featureId) {
@@ -269,6 +302,10 @@ class CopyCell {
   final Object? everyoneElse;
   final bool retired;
 
+  /// A strategy there that gives something else, and is checked after this one is added: anyone both are for would
+  /// get this one's value instead. Null if there is none.
+  final String? checkedBefore;
+
   const CopyCell({
     required this.key,
     required this.source,
@@ -283,6 +320,7 @@ class CopyCell {
     required this.percentageText,
     required this.everyoneElse,
     required this.retired,
+    required this.checkedBefore,
   });
 
   bool get copied => leftOut == null;
@@ -305,7 +343,8 @@ class CopyCell {
       copied &&
       problem == null &&
       !retired &&
-      (existing != null || (!nobody && !sameAsEveryoneElse));
+      (existing != null ||
+          (!nobody && (!sameAsEveryoneElse || checkedBefore != null)));
 }
 
 bool sameValue(FeatureValueType type, Object? a, Object? b) => switch (type) {
@@ -341,15 +380,15 @@ bool sameRules(
         [for (final v in r.values) editableText(v)]..sort(),
       ]),
   };
-  const same = SetEquality<String>();
-  return same.equals(rules(a), rules(b)) &&
-      same.equals(percentageA.toSet(), percentageB.toSet());
+  return const SetEquality<String>().equals(rules(a), rules(b)) &&
+      // what someone has for each is joined in this order to place them in the percentage, so it does matter
+      const ListEquality<String>().equals(percentageA, percentageB);
 }
 
 /// What to do with one of the source environment's groups.
 class GroupInTarget {
-  /// one of the same name that is there
-  final FeatureGroup? sameName;
+  /// whether there is one of the same name
+  final bool sameName;
 
   /// whether that one has the same rules and features
   final bool alike;
@@ -540,6 +579,11 @@ class CopyDraft {
       .where((g) => missingFrom(g).isEmpty && createsGroup(g) == true)
       .toList();
 
+  Set<String> _groupNamesIn(CopyEnvironment target) => {
+    ...?data.groupNames[target.id],
+    for (final g in data.groupsIn(target.id)) g.name,
+  };
+
   GroupInTarget groupIn(FeatureGroup group, CopyEnvironment target) {
     final sameNamed = data
         .groupsIn(target.id)
@@ -563,11 +607,13 @@ class CopyDraft {
 
     final same = sameNamed.firstWhereOrNull(alike) ?? sameNamed.firstOrNull;
     final isAlike = same != null && alike(same);
+    // one without a strategy isn't among those above, but still has its name
+    final taken = same != null || _groupNamesIn(target).contains(group.name);
     final members = membersOf(group);
     final answer =
         answerTo(target.id, group.id) ?? (isAlike ? ClashAnswer.keep : null);
     return GroupInTarget(
-      same,
+      taken,
       isAlike,
       missingFrom(group).isNotEmpty
           ? LeftOut.groupIncomplete
@@ -575,9 +621,9 @@ class CopyDraft {
           ? LeftOut.groupLeft
           : members.any((f) => target.values[f.key] == null)
           ? LeftOut.noValue
-          : same != null && answer == null
+          : taken && answer == null
           ? LeftOut.clash
-          : same != null && answer == ClashAnswer.keep
+          : taken && answer == ClashAnswer.keep
           ? LeftOut.kept
           : members.any((f) => isLocked(f, target))
           ? LeftOut.groupLocked
@@ -610,6 +656,11 @@ class CopyDraft {
 
   void answer(String environmentId, String strategyId, ClashAnswer answer) =>
       _answers[(environmentId, strategyId)] = answer;
+
+  /// Asks again about the names that are used in an environment. What was added there under another name could be there
+  /// by now, and would be added once more.
+  void askAgain(String environmentId) =>
+      _answers.removeWhere((key, _) => key.$1 == environmentId);
 
   /// The target's own strategy each of the source's is the same as, if there is one, and whether there is another of
   /// the same name that isn't the same. No two are the same as one.
@@ -897,6 +948,10 @@ class CopyDraft {
       percentageText: edit.percentage ?? _percentText(startPercentage),
       everyoneElse: everyoneElse,
       retired: target.values[feature.key]?.retired == true,
+      checkedBefore: data
+          .checkedAfter(strategy.kind, feature, target)
+          .firstWhereOrNull((s) => !sameValue(type, s.$2, value))
+          ?.$1,
     );
   }
 
@@ -1066,7 +1121,14 @@ class CopyDraft {
       );
     }
     if (features.isEmpty) return null;
-    final names = data.groupsIn(target.id).map((g) => g.name);
+    final names = _groupNamesIn(target);
+    String? newName(FeatureGroup group) {
+      if (!groupIn(group, target).sameName) return null;
+      final name = _newName(group.name, names);
+      names.add(name);
+      return name;
+    }
+
     return CopyStrategies(
       fromEnvironmentId: from.id,
       features: features,
@@ -1075,9 +1137,7 @@ class CopyDraft {
           CopyStrategiesGroup(
             featureGroupId: g.id,
             version: g.version,
-            name: groupIn(g, target).sameName == null
-                ? null
-                : _newName(g.name, names),
+            name: newName(g),
             features: [
               for (final f in membersOf(g))
                 CopyStrategiesGroupFeature(

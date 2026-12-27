@@ -448,6 +448,100 @@ void main() {
     ]);
   });
 
+  group('what people get from a strategy checked later', () {
+    CopyReview review(FeatureValue there, {String key = 'kwong_pastry'}) {
+      final draft = _draft(copyData(production: [there]), chosen: [key]);
+      return draft.review(draft.env('production'));
+    }
+
+    test('changes, if a new one for the same people gives them another', () {
+      // ling is for thailand and starts with what everyone gets, but is checked before the group
+      expect(
+        review(fv('kwong_pastry', false, groups: {'keep silent': 'true'}))
+            .featuresChanged,
+        1,
+      );
+      expect(
+        review(fv('kwong_pastry', false, portfolio: [link('p-chago', true)]))
+            .featuresChanged,
+        1,
+      );
+    });
+
+    test('does not change if it gives what the new one does', () {
+      expect(
+        review(fv('kwong_pastry', false, groups: {'keep silent': 'false'}))
+            .featuresChanged,
+        0,
+      );
+      expect(
+        review(
+          fv('char_siu', 1, groups: {'keep silent': '1.0'}),
+          key: 'char_siu',
+        ).featuresChanged,
+        0,
+      );
+    });
+
+    test('does not change if the new one is for nobody yet', () {
+      expect(
+        review(
+          fv('tofu', 'soft', groups: {'keep silent': 'firm'}),
+          key: 'tofu',
+        ).featuresChanged,
+        0,
+      );
+    });
+
+    test('is not mixed up with one that is checked first', () {
+      // a new one of its own goes after those it has
+      expect(
+        review(
+          fv(
+            'kwong_pastry',
+            false,
+            strategies: [
+              own('fiona', 'fiona', true, rules: [country('china')]),
+            ],
+          ),
+        ).copied.single.$2.first.changesWhatPeopleSee,
+        false,
+      );
+    });
+  });
+
+  test('percentages split by the same attributes in another order are not the same', () {
+    // the values are joined in order to place someone, so it is other people who get it
+    RolloutStrategy split(List<String> by) =>
+        own('fwend', 'fwend', true, percentage: 200000)
+          ..percentageAttributes = by;
+    CopyDraft draft(List<String> there) => _draft(
+      copyData(
+        isaan: [
+          fv(
+            'uni',
+            false,
+            strategies: [
+              split(['country', 'plan']),
+            ],
+          ),
+        ],
+        production: [
+          fv('uni', false, strategies: [split(there)]),
+        ],
+      ),
+      chosen: ['uni'],
+    );
+    expect(
+      draft(['country', 'plan']).at('uni', 'fwend').leftOut,
+      LeftOut.unchanged,
+    );
+    expect(
+      draft(['plan', 'country']).at('uni', 'fwend').leftOut,
+      LeftOut.clash,
+    );
+  });
+
   test('nobody sees a change to a feature that is retired', () {
     final draft = _draft(
       copyData(production: [fv('tofu', 'soft', retired: true)]),

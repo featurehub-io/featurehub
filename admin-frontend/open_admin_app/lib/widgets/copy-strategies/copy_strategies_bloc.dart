@@ -39,6 +39,14 @@ class CopyOutcome {
 
   bool get failed => copied == null && (reasons.isNotEmpty || error != null);
 
+  /// Whether it could have been copied to all the same: only an answer that refuses it says that nothing was.
+  bool get uncertain =>
+      failed &&
+      switch (error) {
+        ApiException(:final code) => code < 400 || code >= 500,
+        _ => true,
+      };
+
   /// everything chosen was left out of it
   bool get nothing => copied == null && !failed;
 }
@@ -109,6 +117,8 @@ class CopyStrategiesBloc implements Bloc, ManagementRepositoryAwareBloc {
       // the same ones can be sent again, which mustn't lose what has been chosen
       if (_loads > 0 && _same(environments, _environments)) return;
       _environments = environments;
+      // what is being copied carries on, and how it went is still to be shown
+      if (_page.valueOrNull?.copying == true) return;
       load();
     });
     valley.getCurrentApplicationEnvironments();
@@ -129,6 +139,11 @@ class CopyStrategiesBloc implements Bloc, ManagementRepositoryAwareBloc {
   }
 
   Stream<CopyPage?> get page => _page.stream;
+
+  /// Whether another application has been chosen since what is shown was loaded, which waits while copying.
+  bool get applicationChanged =>
+      _draft != null &&
+      _environments.firstOrNull?.applicationId != _draft!.data.applicationId;
 
   CopyDraft? get _draft => _page.valueOrNull?.draft;
 
@@ -198,26 +213,32 @@ class CopyStrategiesBloc implements Bloc, ManagementRepositoryAwareBloc {
       _features.findAllFeatureAndFeatureValuesForEnvironmentsByApplication(
         applicationId,
       ),
-      _applicationStrategies.listApplicationStrategies(
-        applicationId,
-        includeArchived: true,
-        max: 1000,
-      ),
+      _everyPage((page) async {
+        final list = await _applicationStrategies.listApplicationStrategies(
+          applicationId,
+          includeArchived: true,
+          max: 1000,
+          page: page,
+        );
+        return (list.items.map((i) => i.strategy).toList(), list.max);
+      }),
       portfolioId == null
-          ? Future.value(
-              PortfolioRolloutStrategyList(max: 0, page: 0, items: []),
-            )
-          : _portfolioStrategies.listPortfolioStrategies(
-              portfolioId,
-              includeArchived: true,
-              max: 1000,
-            ),
+          ? Future.value(const <PortfolioRolloutStrategy>[])
+          : _everyPage((page) async {
+              final list = await _portfolioStrategies.listPortfolioStrategies(
+                portfolioId,
+                includeArchived: true,
+                max: 1000,
+                page: page,
+              );
+              return (list.items.map((i) => i.strategy).toList(), list.max);
+            }),
       _listGroups(applicationId),
       _loadFilters(portfolioId, applicationId),
     ]);
     final values = values_ as ApplicationFeatureValues;
-    final application = application_ as ApplicationRolloutStrategyList;
-    final portfolio = portfolio_ as PortfolioRolloutStrategyList;
+    final application = application_ as List<ApplicationRolloutStrategy>;
+    final portfolio = portfolio_ as List<PortfolioRolloutStrategy>;
     final listed = listed_ as List<FeatureGroupListGroup>;
     final filters = filters_ as List<(String, Set<String>)>;
     _listed = listed;
@@ -238,32 +259,40 @@ class CopyStrategiesBloc implements Bloc, ManagementRepositoryAwareBloc {
       features: values.features
           .where((f) => f.id != null && f.whenArchived == null)
           .sortedBy((f) => f.name.toLowerCase()),
-      applicationStrategies: {
-        for (final i in application.items) i.strategy.id: i.strategy,
-      },
-      portfolioStrategies: {
-        for (final i in portfolio.items) i.strategy.id: i.strategy,
-      },
+      applicationStrategies: {for (final s in application) s.id: s},
+      portfolioStrategies: {for (final s in portfolio) s.id: s},
       groups: const [],
+      groupNames: {
+        for (final MapEntry(:key, :value)
+            in listed.groupListsBy((g) => g.environmentId).entries)
+          key: {for (final g in value) g.name},
+      },
       filters: filters,
     );
   }
 
-  Future<List<FeatureGroupListGroup>> _listGroups(String applicationId) async {
-    final found = <FeatureGroupListGroup>[];
-    // the server gives at most 100 at a time
+  /// All there are of something that is given a page at a time, with how many there are in all.
+  static Future<List<T>> _everyPage<T>(
+    Future<(List<T>, int)> Function(int page) load,
+  ) async {
+    final found = <T>[];
     for (var page = 0; ; page++) {
-      final groups = await _groups.listFeatureGroups(
-        applicationId,
-        max: 100,
-        page: page,
-      );
-      found.addAll(groups.featureGroups);
-      if (groups.featureGroups.isEmpty || found.length >= groups.count) {
-        return found;
-      }
+      final (items, total) = await load(page);
+      found.addAll(items);
+      if (items.isEmpty || found.length >= total) return found;
     }
   }
+
+  Future<List<FeatureGroupListGroup>> _listGroups(String applicationId) =>
+      _everyPage((page) async {
+        // the server gives at most 100 at a time
+        final groups = await _groups.listFeatureGroups(
+          applicationId,
+          max: 100,
+          page: page,
+        );
+        return (groups.featureGroups, groups.count);
+      });
 
   /// Filters only narrow what is shown, so it goes on without them if they can't be loaded.
   Future<List<(String, Set<String>)>> _loadFilters(
@@ -272,19 +301,15 @@ class CopyStrategiesBloc implements Bloc, ManagementRepositoryAwareBloc {
   ) async {
     if (portfolioId == null) return const [];
     try {
-      final found = <SearchFeatureFilterItem>[];
-      for (var page = 0; ; page++) {
+      final found = await _everyPage((page) async {
         final result = await _filters.findFeatureFilters(
           portfolioId,
           max: 100,
           page: page,
           includeDetails: true,
         );
-        found.addAll(result.filters);
-        if (result.filters.isEmpty || found.length >= result.pagination.total) {
-          break;
-        }
-      }
+        return (result.filters, result.pagination.total);
+      });
       return [
         for (final f in found)
           if ({
@@ -431,10 +456,14 @@ class CopyStrategiesBloc implements Bloc, ManagementRepositoryAwareBloc {
         if (o.failed) o.review.environment.id,
     };
     if (now == null || failed.isEmpty) return Future.value();
+    if (applicationChanged) return load();
     return _load((data) {
       now.draft
         ..reloaded(data)
         ..onlyTo(failed);
+      for (final o in now.outcomes!) {
+        if (o.uncertain) now.draft.askAgain(o.review.environment.id);
+      }
       return CopyPage(
         now.draft,
         step: now.draft.canGoOn ? CopyStep.review : CopyStep.choose,
@@ -444,6 +473,7 @@ class CopyStrategiesBloc implements Bloc, ManagementRepositoryAwareBloc {
 
   /// Starts another with the same environments.
   Future<void> another() {
+    if (applicationChanged) return load();
     final last = _draft;
     return _load((data) => CopyPage(_newDraft(data, like: last)));
   }
