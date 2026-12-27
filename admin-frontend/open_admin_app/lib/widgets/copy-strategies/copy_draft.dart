@@ -53,6 +53,9 @@ class SourceStrategy {
   /// null when what the shared strategy or group matches couldn't be loaded
   final bool rulesKnown;
 
+  /// whether it is turned off, there or everywhere, so nobody gets anything from it
+  final bool off;
+
   const SourceStrategy({
     required this.kind,
     required this.id,
@@ -63,6 +66,7 @@ class SourceStrategy {
     this.attributes = const [],
     this.percentageAttributes = const [],
     this.rulesKnown = true,
+    this.off = false,
   });
 
   /// whether it has rules about who it is for, as well as any percentage
@@ -146,6 +150,7 @@ class CopyData {
             s?.name,
             s?.percentage,
             s?.attributes,
+            off: i.disabled == true || s?.disabled == true,
           ),
       for (final i
           in fv.portfolioStrategyInstances ?? const <RolloutStrategyInstance>[])
@@ -156,6 +161,7 @@ class CopyData {
             s?.name,
             s?.percentage,
             s?.attributes,
+            off: i.disabled == true || s?.disabled == true,
           ),
     ];
   }
@@ -165,8 +171,9 @@ class CopyData {
     RolloutStrategyInstance instance,
     String? name,
     int? percentage,
-    List<RolloutStrategyAttribute>? attributes,
-  ) => SourceStrategy(
+    List<RolloutStrategyAttribute>? attributes, {
+    required bool off,
+  }) => SourceStrategy(
     kind: kind,
     id: instance.strategyId,
     name: name ?? instance.name ?? '',
@@ -175,6 +182,7 @@ class CopyData {
     percentageOverridden: instance.percentageOverride != null,
     attributes: attributes ?? const [],
     rulesKnown: name != null,
+    off: off,
   );
 
   /// What someone in [environment] could be getting now from a strategy that is checked after a new one of [kind], and
@@ -189,7 +197,9 @@ class CopyData {
     if (kind == StrategyTooltipKind.group) return const [];
     return [
       for (final s in strategies(feature, environment))
-        if (s.kind.index > kind.index && (s.targeted || s.percentage != 0))
+        if (s.kind.index > kind.index &&
+            !s.off &&
+            (s.targeted || s.percentage != 0))
           (s.name, s.value),
       for (final g
           in environment.values[feature.key]?.featureGroupStrategies ??

@@ -493,6 +493,44 @@ void main() {
       );
     });
 
+    test('does not change if the one checked later is turned off', () {
+      CopyReview withOrm({bool offThere = false, bool offEverywhere = false}) {
+        final data = copyData(
+          production: [
+            fv(
+              'kwong_pastry',
+              false,
+              portfolio: [link('p-orm', true)..disabled = offThere],
+            ),
+          ],
+        );
+        final draft = _draft(
+          CopyData(
+            applicationId: data.applicationId,
+            environments: data.environments,
+            features: data.features,
+            applicationStrategies: data.applicationStrategies,
+            portfolioStrategies: {
+              'p-orm': PortfolioRolloutStrategy(
+                id: 'p-orm',
+                name: 'orm',
+                disabled: offEverywhere,
+                attributes: [country('china')],
+              ),
+            },
+          ),
+          chosen: ['kwong_pastry'],
+        );
+        return draft.review(draft.env('production'));
+      }
+
+      String? checkedBefore(CopyReview r) =>
+          r.copied.single.$2.first.checkedBefore;
+      expect(checkedBefore(withOrm()), 'orm');
+      expect(checkedBefore(withOrm(offThere: true)), null);
+      expect(checkedBefore(withOrm(offEverywhere: true)), null);
+    });
+
     test('is not mixed up with one that is checked first', () {
       // a new one of its own goes after those it has
       expect(
