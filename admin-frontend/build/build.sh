@@ -62,6 +62,33 @@ rename_main_dart() {
   cd ../..
 }
 
+# For text its own fonts can't draw (Thai, Chinese, symbols, emoji...) the app gets a Google Noto font when it first needs
+# one, from fonts.gstatic.com. Where that can't be reached the text would be drawn as empty boxes, so this puts the fonts
+# in with the app, and has the app get them from there. They are the ones this version of Flutter asks for, by the same
+# names, and each is still only fetched by a browser that needs it.
+add_fallback_fonts() {
+  # each command for hundreds of fonts would swamp the build log
+  set +x
+  FONT_LIST=$FLUTTER/bin/cache/flutter_web_sdk/lib/_engine/engine/font_fallback_data.dart
+  # each is a NotoFont with a name and an address, such as 'notosansthai/v29/iJWnBXeUZi_OHPqn4wq6h....woff2'
+  WANTED=`grep -cE "NotoFont\(('|$)" $FONT_LIST`
+  echo "FLUTTER: adding the $WANTED fallback fonts"
+  grep -oE "'[a-z0-9]+/v[0-9]+/[^/']+\.woff2'" $FONT_LIST | tr -d "'" | while read -r FONT; do
+    printf 'url = "https://fonts.gstatic.com/s/%s"\noutput = "build/web/fallback-fonts/%s"\n' $FONT $FONT
+  done > build/fallback-fonts.txt
+  curl --silent --show-error --fail --fail-early --retry 5 --create-dirs --parallel --parallel-max 16 \
+    --config build/fallback-fonts.txt
+  GOT=`find build/web/fallback-fonts -name '*.woff2' -size +0 | wc -l`
+  if [ "$WANTED" -eq 0 ] || [ "$GOT" -ne "$WANTED" ]; then
+    echo "Flutter lists $WANTED fallback fonts in $FONT_LIST, but there are $GOT"
+    exit 1
+  fi
+  set -x
+  sed_in_place "s#_flutter.loader.load();#_flutter.loader.load({config: {fontFallbackBaseUrl: 'fallback-fonts/'}});#" \
+    build/web/flutter_bootstrap.js
+  grep -q fontFallbackBaseUrl build/web/flutter_bootstrap.js
+}
+
 echo FLUTTER: building deploy_main
 #flutter analyze
 #if test "$?" != "0"; then
@@ -80,6 +107,8 @@ echo "building canvaskit embedded version"
 # takes it from --no-web-resources-cdn, the engine from FLUTTER_WEB_CANVASKIT_URL)
 flutter build web --no-web-resources-cdn --dart-define=FLUTTER_WEB_CANVASKIT_URL=canvaskit/ --target=lib/deploy_main.dart  --release
 
+# before the renaming, as it changes flutter_bootstrap.js
+add_fallback_fonts
 rename_main_dart
 
 mv build/web build_original/web/intranet
