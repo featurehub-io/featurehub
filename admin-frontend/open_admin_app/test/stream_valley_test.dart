@@ -102,6 +102,27 @@ void main() {
     await sub.cancel();
   });
 
+  test('an application chosen as soon as its portfolio is switched to is not replaced by the first one', () async {
+    valley = makeValley([
+      Portfolio(id: 'isaan', name: 'Isaan', version: 1, applications: [app('juad')]),
+      Portfolio(id: 'orm', name: 'Ormkorn', version: 1, applications: [app('tofu'), app('uni')]),
+    ]);
+    await valley.loadPortfolios();
+    await pumpEventQueue();
+    applications.portfolioApps = [app('tofu'), app('uni')];
+
+    final switched = valley.currentPortfolioIdStream.firstWhere((p) => p == 'orm');
+    valley.currentPortfolioId = 'orm';
+    await switched;
+    valley.currentAppId = 'uni';
+    await pumpEventQueue();
+    applications.requests['tofu']?.complete(app('tofu'));
+    applications.requests['uni']!.complete(app('uni'));
+    await pumpEventQueue();
+
+    expect(valley.currentAppId, 'uni');
+  });
+
   test('a slow response for an application switched away from does not replace the one switched to',
       () async {
     valley = makeValley([]);
