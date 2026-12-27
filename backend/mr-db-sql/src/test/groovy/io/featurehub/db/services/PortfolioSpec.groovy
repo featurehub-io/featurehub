@@ -42,6 +42,13 @@ class PortfolioSpec extends BaseSpec {
       portfolioApi.findPortfolios(created.name, SortOrder.ASC, Opts.empty(), superuser).size() == 1
   }
 
+  def "a description longer than its column is cut to fit when a portfolio is created"() {
+    when: "it isn't checked by the API, as when setup uses the portfolio's name as its description"
+      def created = portfolioApi.createPortfolio(new CreatePortfolio().name("kwong pastry").description("k" * 300), Opts.empty(), superuser)
+    then:
+      portfolioApi.getPortfolio(created.id, Opts.empty(), superuser).description == "k" * 255
+  }
+
   def "a normal person cannot see the portfolio group created by the admin"() {
     when: "superuser creates a group"
       Portfolio created = portfolioApi.createPortfolio(new CreatePortfolio().name("normal-port-check"), Opts.empty(), superuser)
