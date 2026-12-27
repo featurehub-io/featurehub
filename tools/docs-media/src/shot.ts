@@ -56,6 +56,6 @@ export async function takeShot(ui: Ui, name: string, crop: Crop = {}) {
 function looksTheSame(before: Buffer, after: Buffer): boolean {
   const [a, b] = [PNG.sync.read(before), PNG.sync.read(after)];
   if (a.width !== b.width || a.height !== b.height) return false;
-  // a blinking text cursor or a clock that moved on is a few hundred pixels of a picture of a million or more
-  return pixelmatch(a.data, b.data, undefined, a.width, a.height, { threshold: 0.1 }) < a.width * a.height * 0.0004;
+  // only as much as a blinking text cursor: a short word that changed is less than a thousand
+  return pixelmatch(a.data, b.data, undefined, a.width, a.height, { threshold: 0.1 }) <= 400;
 }

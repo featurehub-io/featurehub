@@ -28,6 +28,8 @@ export default defineConfig({
     deviceScaleFactor: mode === 'video' ? 4 / 3 : 2,
     locale: 'en-GB',
     timezoneId: 'UTC',
+    // a control that isn't there is reported soon, not when the whole scenario has run out of time
+    actionTimeout: 20_000,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
