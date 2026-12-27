@@ -206,6 +206,10 @@ class _GlobalSearchPanelState extends State<GlobalSearchPanel> {
       mrClient.customError(
           messageTitle: l10n.searchCannotOpenTitle,
           messageBody: l10n.searchCannotOpen);
+    } on ApplicationUnavailable {
+      mrClient.customError(
+          messageTitle: l10n.searchCannotOpenTitle,
+          messageBody: l10n.searchCannotOpenApplication);
     }
   }
 

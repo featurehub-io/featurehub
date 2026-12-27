@@ -26,8 +26,10 @@ class AdminAppStaticHttpHandler constructor(private val offsetBaseUrl: String) :
   private val html: String
   @ConfigKey("cache-control.web.index")
   var indexCacheControlHeader: String? = "no-store, max-age=0"
+  // the Admin UI's files keep their names from one build to the next, so the browser has to ask whether its copy is
+  // still current; the Last-Modified and ETag sent with each file make that a 304 when it is
   @ConfigKey("cache-control.web.other")
-  var restCacheControlHeader: String? = "max-age=864000"
+  var restCacheControlHeader: String? = "no-cache"
 
   init {
     MimeType.add("wasm", "application/wasm")
@@ -163,6 +165,32 @@ class AdminAppStaticHttpHandler constructor(private val offsetBaseUrl: String) :
     }
   }
 
+  /**
+   * Sends Last-Modified and an ETag for [resource] and, when the browser's copy is still the current one, answers 304
+   * with no body. The ETag is weak as it names the file, whichever compressed copy of it is sent.
+   */
+  private fun notModified(request: Request, response: Response, resource: File): Boolean {
+    // HTTP dates are to the second
+    val lastModified = resource.lastModified() / 1000 * 1000
+    val etag = "W/\"${resource.length()}-${lastModified}\""
+    response.setHeader(Header.ETag, etag)
+    response.addDateHeader(Header.LastModified, lastModified)
+
+    val ifNoneMatch = request.getHeader(Header.IfNoneMatch)
+    val current = if (ifNoneMatch != null) {
+      ifNoneMatch.split(',').map { it.trim() }.any { it == "*" || it.removePrefix("W/") == etag.removePrefix("W/") }
+    } else {
+      val since = try { request.getDateHeader(Header.IfModifiedSince) } catch (e: IllegalArgumentException) { -1L }
+      since >= 0 && lastModified <= since
+    }
+
+    if (current) {
+      response.setStatus(HttpStatus.NOT_MODIFIED_304)
+    }
+
+    return current
+  }
+
   // ------------------------------------------------------- Protected Methods
   @Throws(java.lang.Exception::class)
   fun internal_handle(uri: String, request: Request, response: Response): Boolean {
@@ -228,9 +256,16 @@ class AdminAppStaticHttpHandler constructor(private val offsetBaseUrl: String) :
     // content type must come from the original file name, sendFile won't override it once set
     pickupContentType(response, resource!!.path)
 
-    if (PrecompressedAssets.hasVariants(resource)) {
+    val hasVariants = PrecompressedAssets.hasVariants(resource)
+    if (hasVariants) {
       response.addHeader(Header.Vary, "Accept-Encoding")
+    }
 
+    if (notModified(request, response, resource)) {
+      return true
+    }
+
+    if (hasVariants) {
       val variant = if (response.response.isContentTypeSet)
         PrecompressedAssets.select(resource, request.getHeader(Header.AcceptEncoding))
           // the copy is another file, so it is checked for leading outside the folder as the original was

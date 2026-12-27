@@ -102,6 +102,27 @@ void main() {
     await sub.cancel();
   });
 
+  test('an application chosen as soon as its portfolio is switched to is not replaced by the first one', () async {
+    valley = makeValley([
+      Portfolio(id: 'isaan', name: 'Isaan', version: 1, applications: [app('juad')]),
+      Portfolio(id: 'orm', name: 'Ormkorn', version: 1, applications: [app('tofu'), app('uni')]),
+    ]);
+    await valley.loadPortfolios();
+    await pumpEventQueue();
+    applications.portfolioApps = [app('tofu'), app('uni')];
+
+    final switched = valley.currentPortfolioIdStream.firstWhere((p) => p == 'orm');
+    valley.currentPortfolioId = 'orm';
+    await switched;
+    valley.currentAppId = 'uni';
+    await pumpEventQueue();
+    applications.requests['tofu']?.complete(app('tofu'));
+    applications.requests['uni']!.complete(app('uni'));
+    await pumpEventQueue();
+
+    expect(valley.currentAppId, 'uni');
+  });
+
   test('a slow response for an application switched away from does not replace the one switched to',
       () async {
     valley = makeValley([]);
@@ -189,6 +210,26 @@ void main() {
       await pumpEventQueue();
 
       expect(valley.currentAppId, 'tofu');
+    });
+
+    test('lists the environments of the application shown, not of one still loading that then fails', () async {
+      final juadWithEnvs = Application(id: 'juad', name: 'app-juad', version: 1, portfolioId: 'p',
+          environments: [Environment(id: 'khon-kaen', name: 'Khon Kaen', applicationId: 'juad', version: 1)]);
+      final tofuWithEnvs = Application(id: 'tofu', name: 'app-tofu', version: 1, portfolioId: 'p',
+          environments: [Environment(id: 'isaan', name: 'Isaan', applicationId: 'tofu', version: 1)]);
+      await inOrmkorn();
+      final listed = <List<String?>>[];
+      final sub = valley.currentApplicationEnvironmentsStream.listen((envs) => listed.add(envs.map((e) => e.id).toList()));
+
+      valley.currentAppId = 'tofu';
+      await valley.getCurrentPortfolioApplications(findApp: (_) async => [juadWithEnvs, tofuWithEnvs]);
+      applications.requests['tofu']!.completeError(StateError('offline'));
+      await pumpEventQueue();
+
+      expect(valley.currentAppId, 'juad');
+      expect(listed.last, ['khon-kaen']);
+      expect(listed, isNot(contains(['isaan'])));
+      await sub.cancel();
     });
 
     test('that fails keeps the applications and the one selected, and says so', () async {

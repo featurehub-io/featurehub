@@ -17,6 +17,8 @@ export 'package:open_admin_app/theme/fh_colors.dart';
 ///   section's title, `titleSmall` a heading within a page or menu, `bodyMedium` ordinary text, `bodySmall`
 ///   secondary text (already in `onSurfaceVariant`), and `labelLarge`/`labelMedium`/`labelSmall` for buttons, chips
 ///   and tags.
+///   The title and label styles are medium weight (500) and the others regular (400): the app has Roboto in those and
+///   in bold (700), which is for emphasis within text. Take the weight from the style where one fits.
 ///
 /// test/theme_usage_test.dart fails on a page with a fixed colour (`Colors.orange`, `Color(0x...)`) or one of
 /// ThemeData's older colour names (`primaryColor`, `dividerColor`...), apart from the few it lists with a reason.
