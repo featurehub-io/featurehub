@@ -1209,7 +1209,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get add => 'Add';
 
   @override
-  String get searchFeatures => 'Features';
+  String get searchFeatures => 'Search by name or key';
 
   @override
   String get createNewStrategy => 'Create new strategy';
@@ -1625,7 +1625,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get copyContent => 'Copy Content';
 
   @override
-  String get searchServiceAccounts => 'Service accounts';
+  String get searchServiceAccounts => 'Search Service Accounts';
 
   @override
   String get colName => 'Name';
@@ -4290,6 +4290,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchScopeEverywhere => 'Everywhere';
 
   @override
+  String get searchResultsFeatures => 'Features';
+
+  @override
   String get searchApplications => 'Applications';
 
   @override
@@ -4343,6 +4346,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get userLanguage => 'Language';
+
+  @override
+  String get searchResultsServiceAccounts => 'Service accounts';
 
   @override
   String get searchApplicationStrategies => 'Application strategies';
