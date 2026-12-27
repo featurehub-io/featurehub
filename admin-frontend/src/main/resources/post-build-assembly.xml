@@ -7,7 +7,7 @@
 
   <fileSets>
     <fileSet>
-      <directory>target/open_admin_app/build/web</directory>
+      <directory>target/admin-ui</directory>
       <outputDirectory>/</outputDirectory>
     </fileSet>
   </fileSets>
