@@ -448,6 +448,14 @@ class RolloutDraft {
     };
   }
 
+  /// whether the server has locked again what it was to lock at the end
+  bool get _ended =>
+      existing?.archivedAt != null ||
+      const {
+        ScheduledRolloutStatus.COMPLETED,
+        ScheduledRolloutStatus.CANCELLED,
+      }.contains(existing?.status);
+
   /// Whether [f] is locked at a point, or before the first if [at] is null. It is unlocked at the start, and can be
   /// locked at the end. Null if that isn't known: nothing says whether it was locked before it was unlocked.
   bool? lockedAt(DraftFeatureValue f, DateTime? at) {
@@ -455,10 +463,10 @@ class RolloutDraft {
       (v) => v.featureValueId == f.id,
     );
     final started = existing?.positionAt != null;
-    // once it has been locked at the end, nothing says that it was unlocked
+    // once it has been locked at the end, nothing says that it was unlocked, and someone can have unlocked it since
     final unlocked =
         covered?.unlockedAt != null ||
-        (started && f.unlock && f.relockAtEnd && f.locked);
+        (started && f.unlock && f.relockAtEnd && (f.locked || _ended));
     if (at == null) return started && unlocked ? null : f.locked;
     if (!f.unlock || (started && !unlocked)) return f.locked;
     if (at == points.last && f.relockAtEnd) return true;

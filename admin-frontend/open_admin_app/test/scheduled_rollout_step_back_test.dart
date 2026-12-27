@@ -139,8 +139,9 @@ class _Api implements ScheduledRolloutServiceApi {
     String id, {
     dynamic options,
   }) async {
+    final read = rollout;
     await slowRead?.future;
-    return rollout;
+    return read;
   }
 
   @override
@@ -450,6 +451,34 @@ void main() {
     expect(find.byType(RolloutViewer), findsOneWidget);
     expect(find.text('Paused'), findsOneWidget);
     expect(api.did, isEmpty);
+    expect(api.asked, isEmpty);
+  });
+
+  testWidgets('nothing can be asked of it while stopping is waited for', (
+    tester,
+  ) async {
+    await open(tester, to: 2);
+    expect(canConfirm(tester), isTrue);
+    api.slowRead = Completer();
+    await tester.tap(find.text('Stop stepping back'));
+    await tester.pump();
+    expect(canConfirm(tester), isFalse);
+    expect(
+      tester.widget<RolloutTrack>(find.byType(RolloutTrack)).onChanged,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.widgetWithText(OutlinedButton, 'Stop stepping back'),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    api.slowRead!.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(RolloutViewer), findsOneWidget);
     expect(api.asked, isEmpty);
   });
 
@@ -1004,6 +1033,25 @@ void main() {
       await tap(tester, button('Step back to Point 1 · 1 change'));
       expect(api.asked.single.toAt, _at(0));
       expect(find.byType(RolloutViewer), findsOneWidget);
+    });
+
+    testWidgets('it does not go back when an older look is answered last', (
+      tester,
+    ) async {
+      await view(tester, ScheduledRolloutStatus.RUNNING);
+      // the timer's look reads it running, and is slow to answer
+      final slow = api.slowRead = Completer();
+      await tester.pump(RolloutViewer.idle);
+      api.slowRead = null;
+
+      await tap(tester, find.text('Pause'));
+      await tap(tester, button('Pause'));
+      expect(api.did, ['pause']);
+      expect(find.text('Paused'), findsOneWidget);
+
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Paused'), findsOneWidget);
     });
 
     testWidgets('to before it started, too', (tester) async {

@@ -941,6 +941,113 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    /// at point 1 of 3, with a strategy that is to [set] to 20% serving tofu there, and is as [now] now
+    RolloutEdit strategy(
+      StrategyState now, {
+      required Map<DateTime, DraftStep> steps,
+    }) {
+      final edit = _viewing(1);
+      final was = edit.draft.featureValues.single;
+      edit.draft.featureValues[0] = DraftFeatureValue(
+        id: was.id,
+        key: was.key,
+        name: was.name,
+        type: was.type,
+        locked: false,
+        now: FeatureState('char-siu', [now]),
+        targets: [...was.targets, DraftTarget(now.type, now.ref, name: 'ling', steps: steps)],
+      );
+      return edit;
+    }
+
+    testWidgets('says a later point changes again only what that point sets', (
+      tester,
+    ) async {
+      const twenty = DraftStep(
+        setsValue: true,
+        value: 'juad',
+        setsPercentage: true,
+        percentage: 200000,
+      );
+      const inline = ScheduledRolloutTargetType.FV_INLINE;
+      String said() => tester
+          .widget<Text>(find.textContaining('has been changed since'))
+          .data!;
+
+      // only the value is something else's, and point 2 sets only the percentage
+      await show(
+        tester,
+        _Bloc(),
+        strategy(
+          const StrategyState(inline, 'ling', name: 'ling', percentage: 200000, value: 'tofu'),
+          steps: {
+            _at(0): twenty,
+            _at(1): const DraftStep(setsPercentage: true, percentage: 400000),
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(said(), contains('set it to juad. No later point changes it'));
+      await tester.pumpWidget(const SizedBox());
+
+      // point 3 does set the value
+      await show(
+        tester,
+        _Bloc(),
+        strategy(
+          const StrategyState(inline, 'ling', name: 'ling', percentage: 200000, value: 'tofu'),
+          steps: {
+            _at(0): twenty,
+            _at(1): const DraftStep(setsPercentage: true, percentage: 400000),
+            _at(2): const DraftStep(setsValue: true, value: 'uni'),
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(said(), endsWith('set it to juad. Point 3 changes it again.'));
+      await tester.pumpWidget(const SizedBox());
+
+      // both are something else's, and each is changed again at its own point
+      await show(
+        tester,
+        _Bloc(),
+        strategy(
+          const StrategyState(inline, 'ling', name: 'ling', percentage: 500000, value: 'tofu'),
+          steps: {
+            _at(0): twenty,
+            _at(1): const DraftStep(setsPercentage: true, percentage: 400000),
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('has been changed since'), findsNWidgets(2));
+      expect(
+        find.textContaining('set it to 20%. Point 2 changes it again.'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('set it to juad. No later point changes it'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('two values shown in the same words are still different', (
+      tester,
+    ) async {
+      // point 1 set an empty text, and it has been set since to the words that shows as
+      final bloc = _Bloc();
+      final edit = _viewing(1, value: '(empty)');
+      final steps = edit.draft.featureValues.single.targets.first.steps;
+      steps[_at(0)] = const DraftStep(setsValue: true, value: '');
+      await show(tester, bloc, edit);
+      await tester.pumpAndSettle();
+      expect(row(tester, 'Default value'), ['(empty)', '(empty)']);
+      expect(marks, findsOneWidget);
+      expect(find.textContaining('has been changed since'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('a value a step back left as a later point set it has not '
         'been changed since', (tester) async {
       final bloc = _Bloc();

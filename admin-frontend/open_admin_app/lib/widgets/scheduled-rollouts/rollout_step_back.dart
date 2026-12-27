@@ -331,7 +331,11 @@ class _RolloutStepBackScreenState extends State<RolloutStepBackScreen> {
           child: OutlinedButton(
             onPressed: _running
                 ? null
-                : () => widget.bloc.stopSteppingBack(_rollout),
+                : () {
+                    // nothing more can be asked of it while what it is now is read
+                    setState(() => _running = true);
+                    widget.bloc.stopSteppingBack(_rollout);
+                  },
             child: Text(l10n.rolloutStopSteppingBack),
           ),
         ),
