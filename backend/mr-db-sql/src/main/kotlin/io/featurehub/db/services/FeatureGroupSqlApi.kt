@@ -684,7 +684,13 @@ class FeatureGroupSqlApi @Inject constructor(
     }
 
     group.save()
+    // a feature already in the group may have no value in this environment (one from before every feature had one), so
+    // nothing to hold: its value is made here, in this transaction, so one made locked at the same time either waits
+    // for this one or is refused as already there. It is only published once the group is known to be saved
+    val made = internalFeatureApi.createMissingFeatureValues(
+      applicationFeatures(group.environment, features.updatedFeatures), group.environment, person)
     refuseLocked(group.environment, features.updatedFeatures)
+    made.forEach { publishFeatureValueCreatedMessage(it) }
 
     features.deletedFeatures.forEach { it.delete() }
     features.updatedFeatures.forEach { it.update() }
@@ -692,14 +698,20 @@ class FeatureGroupSqlApi @Inject constructor(
       features.addedFeatures.forEach { it.save() }
 
       log.trace("update added features ")
-      val parentApp =
-        QDbApplication().select(QDbApplication.Alias.id).environments.id.eq(group.environment.id).findOne()
-      val feats = features.addedFeatures.mapNotNull {
-        QDbApplicationFeature().select(QDbApplicationFeature.Alias.id).id.eq(it.key.feature).parentApplication.eq(
-          parentApp
-        ).findOne()
-      }
-      ensureFeatureValuesExist(feats, group.environment, person)
+      ensureFeatureValuesExist(applicationFeatures(group.environment, features.addedFeatures), group.environment, person)
+    }
+  }
+
+  /** the features of [groupFeatures], as features of the application [environment] is in */
+  private fun applicationFeatures(
+    environment: DbEnvironment, groupFeatures: List<DbFeatureGroupFeature>
+  ): List<DbApplicationFeature> {
+    if (groupFeatures.isEmpty()) return listOf()
+    val parentApp = QDbApplication().select(QDbApplication.Alias.id).environments.id.eq(environment.id).findOne()
+    return groupFeatures.mapNotNull {
+      QDbApplicationFeature().select(QDbApplicationFeature.Alias.id).id.eq(it.key.feature).parentApplication.eq(
+        parentApp
+      ).findOne()
     }
   }
 }

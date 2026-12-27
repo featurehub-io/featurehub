@@ -21,6 +21,14 @@ In order to add a feature into a feature group, you first need to have a feature
 
 image::fg-add-feature.png[Create Feature Group, 1500]
 
+=== Locked features in a Feature Group
+
+The value a feature group gives a feature is part of that feature's value, so while the feature is locked in the group's
+environment the value the group gives it can't be changed. Everything else about the group can be: its name, its
+strategy, its place in the order, and which features are in it. A locked feature can therefore still be taken out of a
+group and added back with another value, so a lock doesn't fix what a group serves. To stop that, don't give people
+permission to change feature groups in that environment.
+
 == Adding Rollout Strategy to a Feature Group
 Select "Add rollout strategy" option from the Feature Group overlay and create the desired conditions for the strategy. Once you save the rollout strategy, the feature values assigned to the features in the group will be applied and start serving via your FeatureHub SDK.
 
