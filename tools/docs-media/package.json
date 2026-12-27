@@ -1,0 +1,22 @@
+{
+  "name": "docs-media",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Records the screenshots and narrated videos of the FeatureHub documentation from a running party server",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "coverage": "node src/coverage.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "^24.0.0",
+    "@types/pngjs": "^6.0.5",
+    "pixelmatch": "^7.2.0",
+    "pngjs": "^7.0.0",
+    "typescript": "^5.9.0"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

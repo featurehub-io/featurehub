@@ -11,7 +11,7 @@ You can create features of the following types:
 * `STRING` string values
 * `JSON`  JSON values (typically used for remote configuration, or to override internal values of an application, etc.)
 
-image::fh_create_feature.png[Create Feature, 1500]
+image::fh_create_feature-light.png[Create Feature, 700]
 
 
 == Feature key
@@ -25,6 +25,8 @@ When you add a feature flag, this will also automatically create a "default" fea
 
 As well as having a "default" value, a feature can have a value assigned to a "strategy" in each environment. This is for example, when you want to add a strategy with a split targeting rule, e.g. target a segment of users with `device=mobile` rule. You could set the "default" value on a feature as "OFF" and "strategy" value as "ON".
 
+image::feature-value-types-light.png[String, number and JSON values on the Features console, 1500]
+
 == Feature description
 This field can hold a feature description, max 300 characters. The field is optional.
 
@@ -36,14 +38,14 @@ This field can hold a link for example to your task management system, e.g. Jira
 The intention of this field is to store additional information that you may need to provide about your feature, for example when you want to access this information from your CI/CD pipeline. This could be JSON string, simple string, property entries or other types of data. It is stored as a string and has no data limit (stored as CLOB).
 Metadata field can be accessible once feature is created from the Edit menu. The field is optional.
 
-image::fh-metadata-edit.png[Feature Metadata, 600]
+image::fh-metadata-edit-light.png[Feature Metadata, 600]
 
 
 == Deleting and retiring a feature
 
 When feature flag is not needed any longer in your application, and you are ready to remove it, you can first "retire" this feature in a single environment to test how your application behaves. This means that the feature won't be visible by the SDKs, imitating the "deleted" state. You can always "un-retire" a feature if you change your mind as this operation is reversible. Once you retire feature values across all the environments and test that your application behaves as expected, you can delete your entire feature. Deleting a feature removes it from all environments so it is no longer delivered to the SDKs. Rather than being permanently erased, a deleted feature is _archived_, so you can restore it later if you change your mind (see <<Restoring an archived (deleted) feature>> below). To retire a feature you will need the `RETIRE` permission in that environment (`CHANGE_VALUE` includes it), and the feature must not be locked there. To delete a feature, you require an application specific permission to create, edit and delete features.
 
-image::fh_retire_feature.png[Retire Feature, 1500]
+image::fh_retire_feature-light.png[Retire Feature, 1500]
 
 === Restoring an archived (deleted) feature
 
@@ -53,7 +55,7 @@ To view archived features, open *Filters* next to the search box on the Features
 
 To restore (un-delete) a feature, click the green *Restore* button on the archived feature's row and confirm. This clears the archived state and makes the feature active again across all environments, re-publishing it to the SDKs. Restoring a feature requires the same application specific permission to create, edit and delete features that deleting does.
 
-image::fh_restore_feature.png[Restore Feature, 1500]
+image::fh_restore_feature-light.png[Restore Feature, 1500]
 
 NOTE: You cannot restore a feature if another feature with the same key already exists in the application (for example, if the key was reused after the original was deleted). Rename or archive the conflicting feature first, then restore.
 
@@ -64,7 +66,7 @@ Typically, developers keep features locked until they are finished and ready to 
 
 There is one exception. A group that can create features in the application, so has the application role `FEATURE_CREATE` (or `FEATURE_EDIT`, which older versions used), can both lock and unlock values in every environment of that application without either permission, when it updates an environment's values through the Management API. The Admin UI only lets its members use the lock where they have `LOCK` or `UNLOCK`. `FEATURE_EDIT_AND_DELETE` on its own, which can't create features, doesn't allow it.
 
-image::fh_lock_feature.png[Lock Feature, 1500]
+image::fh_lock_feature-light.png[Lock Feature, 1500]
 
 
 == Who can update features and feature values
@@ -74,3 +76,7 @@ NOTE: See link:users#_group_permissions[Groups Permissions] for details on the v
 == Feature auditing
 
 `Last updated` status is available on each feature and displays "When" updated and by "Who".
+
+To see the last 20 changes of a value in an environment, open it and choose *Show history*.
+
+image::feature-history-light.png[The history of a feature value, 1500]

@@ -1,0 +1,100 @@
+/*
+ * The dark theme. The site's own theme (featurehub-io/docs-ui) has its colours built into its stylesheet, so this gives
+ * new ones to everything there that has a colour. js/theme.js puts class "dark" on the page.
+ */
+html.dark {
+  color-scheme: dark;
+  --dark-page: #14171c;
+  --dark-panel: #1c2027;
+  --dark-raised: #262b34;
+  --dark-line: #363c47;
+  --dark-text: #d7dbe2;
+  --dark-strong: #f3f5f8;
+  --dark-muted: #a3abb8;
+  --dark-link: #82b1ff;
+}
+
+html.dark body { background: var(--dark-page); color: var(--dark-text); }
+html.dark body * { scrollbar-color: #4a5160 transparent; }
+html.dark body ::-webkit-scrollbar-thumb { background-color: #4a5160; }
+
+/* the menu on the left, the bar above the page, and the contents on the right */
+html.dark .nav { background: var(--dark-panel); box-shadow: .5px 0 3px #000; }
+html.dark .nav-menu h3.title { color: var(--dark-strong); }
+html.dark .nav-panel-explore { background: var(--dark-panel); }
+html.dark .nav-panel-explore .context { color: var(--dark-muted); box-shadow: 0 -1px 0 var(--dark-line); }
+html.dark .nav-panel-explore .components { background: var(--dark-raised); box-shadow: inset 0 1px 5px #000; }
+html.dark .nav-panel-explore .component .version a { border-color: var(--dark-line); }
+html.dark .toolbar { color: var(--dark-muted); background-color: var(--dark-panel); box-shadow: 0 1px 0 var(--dark-line); }
+html.dark .nav-item-toggle, html.dark .nav-toggle, html.dark .home-link,
+html.dark .page-versions .version-menu-toggle { filter: invert(1); }
+/* the version is written on its inverted button, so its colour is inverted too: this comes out light */
+html.dark .page-versions .version-menu-toggle { color: #333; }
+html.dark .page-versions .version-menu { background: var(--dark-raised); }
+html.dark .page-versions .version.is-missing { color: #7d8594; }
+html.dark .toc-menu { color: var(--dark-muted); }
+html.dark .toc .toc-menu h3 { color: var(--dark-strong); }
+html.dark .toc .toc-menu a { border-left-color: var(--dark-line); }
+html.dark .toc .toc-menu a:hover { color: var(--dark-link); }
+html.dark .toc .toc-menu a.is-active { border-left-color: var(--dark-link); color: var(--dark-strong); }
+html.dark .sidebar.toc .toc-menu a:focus { background: var(--dark-panel); }
+
+/* the page */
+html.dark .doc { color: var(--dark-text); }
+html.dark .doc h1, html.dark .doc h2, html.dark .doc h3, html.dark .doc h4, html.dark .doc h5, html.dark .doc h6 { color: var(--dark-strong); }
+html.dark .doc h1.sect0 { background: var(--dark-panel); }
+html.dark .doc h2:not(.discrete) { border-bottom-color: var(--dark-line); }
+html.dark .doc a { color: var(--dark-link); }
+html.dark .doc a:hover { color: #adcbff; }
+html.dark .doc a.unresolved { color: #ff8a80; }
+html.dark .doc .colist > table code, html.dark .doc p code, html.dark .doc thead code { color: var(--dark-strong); background: var(--dark-raised); }
+html.dark .doc table.tableblock, html.dark .doc table.tableblock > * > tr > * { border-color: var(--dark-line); }
+html.dark .doc table.stripes-all > tbody > tr, html.dark .doc table.stripes-even > tbody > tr:nth-of-type(2n),
+html.dark .doc table.stripes-hover > tbody > tr:hover, html.dark .doc table.stripes-odd > tbody > tr:nth-of-type(odd) { background: var(--dark-panel); }
+html.dark .doc table.tableblock > tfoot { background: var(--dark-panel); }
+html.dark .doc .admonitionblock td.content { background: var(--dark-panel); }
+html.dark #preamble .abstract blockquote { background: var(--dark-panel); border-left-color: var(--dark-line); color: var(--dark-text); }
+html.dark .doc .quoteblock, html.dark .doc .verseblock { background: var(--dark-panel); border-left-color: var(--dark-muted); color: var(--dark-muted); }
+html.dark .doc .quoteblock .attribution { color: var(--dark-muted); }
+html.dark .doc .admonitionblock .title, html.dark .doc .exampleblock .title, html.dark .doc .imageblock .title,
+html.dark .doc .listingblock .title, html.dark .doc .literalblock .title, html.dark .doc .openblock .title,
+html.dark .doc .tableblock caption, html.dark .doc details.result > summary { color: var(--dark-muted); }
+html.dark .doc .exampleblock > .content, html.dark .doc details.result > .content { background: var(--dark-page); border-color: var(--dark-line); }
+html.dark .doc .sidebarblock { background: var(--dark-raised); }
+html.dark .doc .listingblock pre:not(.highlight), html.dark .doc .literalblock pre, html.dark .doc pre.highlight code { background: var(--dark-panel); box-shadow: inset 0 0 1.75px #000; }
+html.dark .doc hr { border-color: var(--dark-line); }
+html.dark .doc kbd { background: var(--dark-raised); border-color: var(--dark-line); box-shadow: 0 1px 0 #000; }
+html.dark nav.pagination { border-top-color: var(--dark-line); }
+html.dark nav.pagination span::before, html.dark nav.pagination a::before, html.dark nav.pagination a::after { color: var(--dark-muted); }
+/* diagrams and logos are drawn for a white page */
+html.dark .doc img[src$=".svg"], html.dark .doc img[src$="fh_primary_navy.png"] { background: #fff; border-radius: 4px; padding: 8px; box-sizing: border-box; }
+
+/* the top of the site, its search and the bottom */
+html.dark #search-input { color: var(--dark-text); background: var(--dark-raised); border-color: var(--dark-line); }
+html.dark #search-input:disabled { background-color: var(--dark-panel); }
+html.dark #search-input::placeholder { color: var(--dark-muted); }
+html.dark .search-result-dataset { background: var(--dark-panel); border-color: var(--dark-line); }
+html.dark .search-result-document-title { color: var(--dark-strong); border-right-color: var(--dark-line); }
+html.dark .search-result-document-hit { color: var(--dark-muted); }
+html.dark .search-result-highlight { color: var(--dark-link); }
+html.dark footer.footer { background-color: var(--dark-panel); color: var(--dark-muted); border-top-color: var(--dark-line); }
+html.dark .footer a { color: var(--dark-text); }
+
+/* code */
+html.dark .hljs-comment, html.dark .hljs-quote, html.dark .hljs-meta { color: #8b94a3; }
+html.dark .hljs-keyword, html.dark .hljs-selector-tag, html.dark .hljs-subst { color: #ff9e80; }
+html.dark .hljs-doctag, html.dark .hljs-string { color: #a5d6a7; }
+html.dark .hljs-section, html.dark .hljs-selector-id, html.dark .hljs-title { color: #82b1ff; }
+html.dark .hljs-class .hljs-title, html.dark .hljs-type { color: #b39ddb; }
+html.dark .hljs-link, html.dark .hljs-regexp { color: #80cbc4; }
+html.dark .hljs-attr, html.dark .hljs-attribute, html.dark .hljs-name, html.dark .hljs-tag { color: #90caf9; }
+html.dark .hljs-literal, html.dark .hljs-number, html.dark .hljs-variable, html.dark .hljs-template-variable { color: #ffcc80; }
+html.dark .hljs-bullet, html.dark .hljs-symbol { color: #f48fb1; }
+html.dark .hljs-built_in, html.dark .hljs-builtin-name { color: #81d4fa; }
+html.dark .hljs-deletion { background: #4e2226; }
+html.dark .hljs-addition { background: #1f3d2a; }
+
+/* the button that changes the theme, in the bar at the top, which is dark in both themes */
+.theme-toggle { background: none; border: 0; color: #fff; cursor: pointer; font: inherit; padding: .5rem .75rem; }
+.theme-toggle:hover { background: #000; }
+@media print { .theme-toggle { display: none; } }
