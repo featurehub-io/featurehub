@@ -169,13 +169,10 @@ test('a superuser lets the members of chosen groups connect AI assistants, and h
     await pickFromMenu(page, page.getByTestId('mcp-group-add'), `${seeded.portfolio.name}: Bakers ${suffix}`);
     await expect(page.getByTestId(`mcp-group-scope-${bakers.id}`)).toContainText('Read only');
     await choose(page, `mcp-group-scope-${bakers.id}`, 'Read and change');
-    await scrollTo(page, page.getByTestId('mcp-production-writes'));
-    await choose(page, 'mcp-production-writes', 'Ask the person each time');
 
     // one button saves the settings and the groups
     await press(page, 'mcp-settings-save');
     await expect.poll(() => mcpSetting('mcp.access')).toBe('GROUPS');
-    expect(await mcpSetting('mcp.production-writes')).toBe('CONFIRM');
 
     await expect.poll(async () => (await (await mr.send('GET', '/mcp/access-groups')).json())
       .map((g: { groupId: string; maxScope: string }) => `${g.groupId} ${g.maxScope}`)).toEqual([`${bakers.id} full`]);

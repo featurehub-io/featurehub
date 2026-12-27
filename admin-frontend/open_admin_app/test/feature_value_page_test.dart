@@ -25,6 +25,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 // are used, with only the server faked.
 
 const _app = 'app-pastry';
+
+/// the policy that the environment prod has
+final _charSiu = EnvironmentPolicy(
+    id: 'policy-char-siu',
+    name: 'char-siu',
+    colour: EnvironmentPolicyColour.RED,
+    lockDefault: true,
+    retireDefault: false,
+    aiChanges: false,
+    deleteWarning: true,
+    legacyProduction: true,
+    originalProduction: true,
+    version: 1);
 const _portfolio = 'portfolio-kwong';
 
 final l10n = AppLocalizationsEn();
@@ -134,8 +147,7 @@ class _Server extends ApiClient {
                   name: 'the-$env',
                   applicationId: _app,
                   version: 1,
-                  // ignore: deprecated_member_use
-                  production: env == 'prod')
+                  policy: env == 'prod' ? _charSiu : null)
               .toJson()
       ];
     } else if (options.method == 'GET' && path.endsWith('/application/$_app')) {
@@ -272,7 +284,7 @@ void main() {
     await open(tester);
     expect(find.text('Name of tofu'), findsOneWidget);
     expect(field(tester), 'tofu-prod');
-    expect(find.text(l10n.productionBadge), findsOneWidget);
+    expect(find.byTooltip(l10n.envPolicyNamed('char-siu')), findsOneWidget);
     expect(client.errors, isEmpty);
   });
 

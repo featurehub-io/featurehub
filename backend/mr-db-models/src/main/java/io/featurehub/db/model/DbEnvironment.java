@@ -8,14 +8,11 @@ import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.JoinTable;
-import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import org.jetbrains.annotations.Nullable;
@@ -82,15 +79,15 @@ public class DbEnvironment extends DbVersionedBase {
   private LocalDateTime whenArchived;
 
   /**
-   * The portfolio's labels this environment carries. productionEnvironment is kept in step with them: it is set exactly
-   * when one of them is shown as production in the API.
+   * The one of the portfolio's policies this environment has, if any. productionEnvironment is kept in step with it: it
+   * is set exactly when the policy is shown as production in the API.
    */
-  @ManyToMany
-  @JoinTable(
-      name = "fh_env_label_link",
-      joinColumns = @JoinColumn(name = "fk_environment_id"),
-      inverseJoinColumns = @JoinColumn(name = "fk_label_id"))
-  private Set<DbEnvironmentLabel> labels = new HashSet<>();
+  @ManyToOne(optional = true)
+  @JoinColumn(name = "fk_env_policy_id")
+  @Column(name = "fk_env_policy_id")
+  @DbForeignKey(onDelete = ConstraintMode.SET_NULL)
+  @Nullable
+  private DbEnvironmentPolicy policy;
 
   /**
    * Indicates this environment is removed from the publishing list for some reason, usually because
@@ -111,12 +108,13 @@ public class DbEnvironment extends DbVersionedBase {
   @Column(name = "w_env_inf")
   private Map<String, String> webhookEnvironmentInfo;
 
-  public Set<DbEnvironmentLabel> getLabels() {
-    return labels;
+  @Nullable
+  public DbEnvironmentPolicy getPolicy() {
+    return policy;
   }
 
-  public void setLabels(Set<DbEnvironmentLabel> labels) {
-    this.labels = labels;
+  public void setPolicy(@Nullable DbEnvironmentPolicy policy) {
+    this.policy = policy;
   }
 
   public Instant getWhenUnpublished() {

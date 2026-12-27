@@ -46,16 +46,18 @@ export interface Seeded {
   serviceAccount: { id: string; name: string };
 }
 
-/** An environment label, as the MR API gives it. */
-export interface EnvironmentLabel {
+/** An environment policy, as the MR API gives it. */
+export interface EnvironmentPolicy {
   id: string;
   name: string;
   description?: string | null;
-  lockDefault?: boolean | null;
-  retireDefault?: boolean | null;
-  shownAsProduction: boolean;
-  builtInProduction: boolean;
-  mcpWrites?: 'ALLOW' | 'CONFIRM' | 'DENY' | null;
+  colour: string;
+  lockDefault: boolean;
+  retireDefault: boolean;
+  aiChanges: boolean;
+  deleteWarning: boolean;
+  legacyProduction: boolean;
+  originalProduction: boolean;
   version: number;
   environments?: Array<{ id: string; name: string; applicationId: string; applicationName: string }> | null;
 }
@@ -179,39 +181,36 @@ export class MrApi {
     return { id: environment.id, name: environment.name };
   }
 
-  /** The environments of [applicationId], in the order the Admin UI shows them, each with its labels. */
-  async environments(applicationId: string): Promise<Array<{ id: string; name: string; labels?: EnvironmentLabel[] }>> {
+  /** The environments of [applicationId], in the order the Admin UI shows them, each with its policy. */
+  async environments(applicationId: string): Promise<Array<{ id: string; name: string; policy?: EnvironmentPolicy | null }>> {
     return this.get(`/application/${applicationId}/environment`);
   }
 
-  /** The names of the labels environment [name] of [applicationId] has, in order. */
-  async environmentLabelNames(applicationId: string, name: string): Promise<string[]> {
+  /** The name of the policy environment [name] of [applicationId] has, or undefined. */
+  async environmentPolicyName(applicationId: string, name: string): Promise<string | undefined> {
     const environment = (await this.environments(applicationId)).find(e => e.name === name);
     expect(environment, `environment ${name}`).toBeDefined();
-    return (environment!.labels ?? []).map(l => l.name).sort();
+    return environment!.policy?.name;
   }
 
-  /** The environment labels of [portfolioId], each with the environments that have it. */
-  async environmentLabels(portfolioId: string): Promise<EnvironmentLabel[]> {
-    return (await this.get(`/portfolio/${portfolioId}/environment-label?includeEnvironments=true`)).labels;
+  /** The policy of [portfolioId] named [name], or undefined, with the environments that have it. */
+  async environmentPolicy(portfolioId: string, name: string): Promise<EnvironmentPolicy | undefined> {
+    const policies: EnvironmentPolicy[] =
+      (await this.get(`/portfolio/${portfolioId}/environment-policy?includeEnvironments=true`)).policies;
+    return policies.find(p => p.name === name);
   }
 
-  /** The label of [portfolioId] named [name], or undefined. */
-  async environmentLabel(portfolioId: string, name: string): Promise<EnvironmentLabel | undefined> {
-    return (await this.environmentLabels(portfolioId)).find(l => l.name === name);
+  /** A new environment policy in [portfolioId]. */
+  async createEnvironmentPolicy(portfolioId: string, policy: Partial<EnvironmentPolicy> & { name: string }): Promise<EnvironmentPolicy> {
+    return this.post(`/portfolio/${portfolioId}/environment-policy`, policy);
   }
 
-  /** A new environment label in [portfolioId]. */
-  async createEnvironmentLabel(portfolioId: string, label: Partial<EnvironmentLabel> & { name: string }): Promise<EnvironmentLabel> {
-    return this.post(`/portfolio/${portfolioId}/environment-label`, label);
-  }
-
-  /** Gives environment [environmentId] of [applicationId] exactly the labels [labelIds]. */
-  async setEnvironmentLabels(applicationId: string, environmentId: string, labelIds: string[]) {
+  /** Gives environment [environmentId] of [applicationId] the policy [policyId]. */
+  async setEnvironmentPolicy(applicationId: string, environmentId: string, policyId: string) {
     const environment = (await this.environments(applicationId)).find(e => e.id === environmentId) as any;
     const response = await this.api.put(`/mr-api/application/${applicationId}/environment`,
-      { data: { id: environmentId, version: environment.version, labels: labelIds } });
-    expect(response.ok(), `PUT environment labels: ${response.status()} ${await response.text()}`).toBeTruthy();
+      { data: { id: environmentId, version: environment.version, policyId } });
+    expect(response.ok(), `PUT environment policy: ${response.status()} ${await response.text()}`).toBeTruthy();
   }
 
   async featureValue(environmentId: string, key: string): Promise<any> {
@@ -256,8 +255,8 @@ export class MrApi {
   /**
    * Changes a feature's value in an environment as the superuser: [changes] go over what it has now, version included,
    * e.g. { locked: false } to unlock it so others can change it. Every feature has a value in every environment from
-   * the start, made as the environment's labels say: in the seeded "production" environment the built-in production
-   * label makes it locked, and the server refuses (409) a change to a locked value, so to change one there give
+   * the start, made as the environment's policy says: in the seeded "production" environment the production policy
+   * makes it locked, and the server refuses (409) a change to a locked value, so to change one there give
    * { locked: false } as well.
    */
   async setFeatureValue(environmentId: string, key: string, changes: object) {

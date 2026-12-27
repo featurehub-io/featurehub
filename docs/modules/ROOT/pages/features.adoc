@@ -21,7 +21,7 @@ It *must be unique* for your application. For example, a valid key: "FEATURE_LAN
 
 == Feature value
 
-When you add a feature flag, this will also automatically create a "default" feature value in each environment. The default feature value will be set to `*off*` for `boolean` type and to `*not set*` for `string`, `number` and `json`. By default, boolean feature value will be locked. Essentially feature value is always associated with an application and an environment for that application.
+When you add a feature flag, this will also automatically create a "default" feature value in each environment. The default feature value will be set to `*off*` for `boolean` type and to `*not set*` for `string`, `number` and `json`. Whether a value starts locked or retired is up to the environment's policy (see xref:environments.adoc#_environment_policies[Environment policies]); in an environment with no policy it starts unlocked. Essentially feature value is always associated with an application and an environment for that application.
 
 As well as having a "default" value, a feature can have a value assigned to a "strategy" in each environment. This is for example, when you want to add a strategy with a split targeting rule, e.g. target a segment of users with `device=mobile` rule. You could set the "default" value on a feature as "OFF" and "strategy" value as "ON".
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
+import 'package:open_admin_app/widgets/environment-policies/environment_policy_widgets.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/api/router.dart';
 import 'package:open_admin_app/common/ga_id.dart';
@@ -363,17 +364,14 @@ class _EnvironmentTab extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  PolicyMark(page.policies[environment.environmentId]),
+                  const SizedBox(width: 8),
                   Flexible(
                       child: Text(environment.environmentName,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                               fontWeight: FontWeight.w600,
                               color: value == null ? palette.muted : null))),
-                  if (page.productionEnvironmentIds
-                      .contains(environment.environmentId)) ...[
-                    const SizedBox(width: 6),
-                    ProductionBadge(l10n.productionBadge),
-                  ],
                   const SizedBox(width: 8),
                   if (value == null && page.hasAccess(environment)) ...[
                     Flexible(

@@ -2429,18 +2429,6 @@ abstract class AppLocalizations {
   /// **'Environment order updated!'**
   String get envOrderUpdated;
 
-  /// Tooltip on the production environment badge
-  ///
-  /// In en, this message translates to:
-  /// **'Production environment'**
-  String get productionEnvironment;
-
-  /// Warning when deleting a production environment
-  ///
-  /// In en, this message translates to:
-  /// **'The environment \'{name}\' is your production environment, are you sure you wish to remove it?'**
-  String deleteProductionEnvWarning(String name);
-
   /// Snackbar after deleting an environment
   ///
   /// In en, this message translates to:
@@ -2452,18 +2440,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t delete environment {name}'**
   String envDeleteError(String name);
-
-  /// Button label and dialog title for creating a new environment
-  ///
-  /// In en, this message translates to:
-  /// **'Create new environment'**
-  String get createNewEnvironment;
-
-  /// Dialog title for editing an environment
-  ///
-  /// In en, this message translates to:
-  /// **'Edit environment'**
-  String get editEnvironment;
 
   /// Label for the environment name field
   ///
@@ -2500,12 +2476,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Environment with name {name} already exists'**
   String envAlreadyExists(String name);
-
-  /// Info card on the Environments tab
-  ///
-  /// In en, this message translates to:
-  /// **'Environments can be ordered by dragging the cards below, showing the deployment promotion order to production (top to bottom). This order will be reflected on the \'Features\' dashboard. It helps your teams see their feature status per environment in the correct order.'**
-  String get environmentsInfoMessage;
 
   /// External link label for environments documentation
   ///
@@ -4826,7 +4796,7 @@ abstract class AppLocalizations {
   /// Explains what AI assistants can do
   ///
   /// In en, this message translates to:
-  /// **'The most any assistant may do. People still need permission themselves. Changes also apply to assistants already connected.'**
+  /// **'The most any assistant may do. People still need permission themselves, and each environment\'s policy says whether assistants can make changes in it. Changes also apply to assistants already connected.'**
   String get mcpWhatTheyCanDoHelp;
 
   /// What every connected AI assistant can do: read
@@ -5098,36 +5068,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Each line must be an app link\'s scheme alone, such as cursor: not http or https'**
   String get mcpTrustedAppSchemesInvalid;
-
-  /// Setting
-  ///
-  /// In en, this message translates to:
-  /// **'Changes in production environments'**
-  String get mcpProductionWrites;
-
-  /// Help under the setting for changes in production environments
-  ///
-  /// In en, this message translates to:
-  /// **'Creating a feature still sets its default value in production environments.'**
-  String get mcpProductionWritesHelp;
-
-  /// A choice for production changes
-  ///
-  /// In en, this message translates to:
-  /// **'Never allowed'**
-  String get mcpProductionDeny;
-
-  /// A choice for production changes
-  ///
-  /// In en, this message translates to:
-  /// **'Ask the person each time'**
-  String get mcpProductionConfirm;
-
-  /// A choice for production changes
-  ///
-  /// In en, this message translates to:
-  /// **'Allowed'**
-  String get mcpProductionAllow;
 
   /// A skill: setting the value a strategy serves
   ///
@@ -5691,12 +5631,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Back to features'**
   String get backToFeatures;
-
-  /// Short badge on production environments
-  ///
-  /// In en, this message translates to:
-  /// **'PROD'**
-  String get productionBadge;
 
   /// Label of the group of buttons that choose which environment a feature value is shown for
   ///
@@ -7192,323 +7126,545 @@ abstract class AppLocalizations {
   /// **'“{name}” was stepped back, but it couldn\'t be cancelled:'**
   String rolloutSteppedBackNotCancelled(String name);
 
-  /// Menu option and page title for a portfolio's environment labels
+  /// Menu option and page title for a portfolio's environment policies
   ///
   /// In en, this message translates to:
-  /// **'Environment Labels'**
-  String get environmentLabels;
+  /// **'Environment policies'**
+  String get environmentPolicies;
 
-  /// Help on the environment labels page
+  /// Under the title of the environment policies page
   ///
   /// In en, this message translates to:
-  /// **'A label says how a new feature\'s value starts in the environments that have it, and whether they are production environments. Give labels to environments on the Environments page. Changing a label changes no value that already exists.'**
-  String get environmentLabelsInfo;
+  /// **'A policy sets how new features start in an environment, whether AI assistants can make changes in it, and the colour it has across FeatureHub. Each environment has one policy, or none.'**
+  String get envPoliciesInfo;
 
-  /// Button and dialog title for a new environment label
+  /// Shown in place of the policies when reading them failed, with a Retry button
   ///
   /// In en, this message translates to:
-  /// **'Create environment label'**
-  String get createEnvironmentLabel;
+  /// **'The portfolio\'s environment policies couldn\'t be read.'**
+  String get envPoliciesLoadFailed;
 
-  /// Dialog title when editing an environment label
+  /// Shown where an environment has no policy, and as the choice that gives it none
   ///
   /// In en, this message translates to:
-  /// **'Edit environment label'**
-  String get editEnvironmentLabel;
+  /// **'No policy'**
+  String get envPolicyNone;
 
-  /// Shown when a portfolio has no environment labels
+  /// Tooltip of the mark in the colour of an environment's policy
   ///
   /// In en, this message translates to:
-  /// **'This portfolio has no environment labels yet.'**
-  String get noEnvironmentLabels;
+  /// **'Policy: {name}'**
+  String envPolicyNamed(String name);
 
-  /// Field for an environment label's name
+  /// Button that opens the editor for a new policy, and its heading
   ///
   /// In en, this message translates to:
-  /// **'Label name'**
-  String get envLabelName;
+  /// **'New policy'**
+  String get envPolicyNew;
 
-  /// Validation for an environment label's name
+  /// Heading of the policy editor
   ///
   /// In en, this message translates to:
-  /// **'Label name is required'**
-  String get envLabelNameRequired;
+  /// **'Edit policy'**
+  String get envPolicyEdit;
 
-  /// Field for an environment label's description
+  /// Read out for the Edit button of a policy
   ///
   /// In en, this message translates to:
-  /// **'Description (optional)'**
-  String get envLabelDescription;
+  /// **'Edit policy {name}'**
+  String envPolicyEditNamed(String name);
 
-  /// Dropdown: whether a new feature's value starts locked
+  /// Field
   ///
   /// In en, this message translates to:
-  /// **'A new feature\'s value starts'**
-  String get envLabelLockDefault;
+  /// **'Policy name'**
+  String get envPolicyName;
 
-  /// Lock choice
+  /// Hint in the policy name field
   ///
   /// In en, this message translates to:
-  /// **'Locked'**
-  String get envLabelLocked;
+  /// **'For example, customer demo'**
+  String get envPolicyNameHint;
 
-  /// Lock choice
+  /// Error under the policy editor
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a policy name.'**
+  String get envPolicyNameRequired;
+
+  /// Error under the policy editor
+  ///
+  /// In en, this message translates to:
+  /// **'This portfolio already has a policy called {name}.'**
+  String envPolicyNameTaken(String name);
+
+  /// Heading above the policies an environment can be given
+  ///
+  /// In en, this message translates to:
+  /// **'Policy'**
+  String get envPolicyPicker;
+
+  /// In the policy editor
+  ///
+  /// In en, this message translates to:
+  /// **'This is the portfolio\'s original production policy. You can rename it, but not delete it.'**
+  String get envPolicyOriginalHelp;
+
+  /// Beside the name of the policy that can't be deleted
+  ///
+  /// In en, this message translates to:
+  /// **'Original production policy'**
+  String get envPolicyOriginal;
+
+  /// Heading above the applications whose environments have a policy
+  ///
+  /// In en, this message translates to:
+  /// **'Application'**
+  String get envPolicyApplication;
+
+  /// Shown for a policy no environment has
+  ///
+  /// In en, this message translates to:
+  /// **'Not used by any environment yet.'**
+  String get envPolicyUnused;
+
+  /// In the policy editor
+  ///
+  /// In en, this message translates to:
+  /// **'Used by {count, plural, =1{1 environment in this portfolio. Your changes apply to it.} other{{count} environments in this portfolio. Your changes apply to all of them.}}'**
+  String envPolicyImpact(int count);
+
+  /// Heading above the colours a policy can have, with the chosen one
+  ///
+  /// In en, this message translates to:
+  /// **'Colour: {colour}'**
+  String envPolicyColourHeading(String colour);
+
+  /// Tooltip of a colour another policy has
+  ///
+  /// In en, this message translates to:
+  /// **'{colour}, used by {name}'**
+  String envPolicyColourUsedBy(String colour, String name);
+
+  /// A policy's colour
+  ///
+  /// In en, this message translates to:
+  /// **'Slate'**
+  String get envPolicyColourSlate;
+
+  /// A policy's colour
+  ///
+  /// In en, this message translates to:
+  /// **'Red'**
+  String get envPolicyColourRed;
+
+  /// A policy's colour
+  ///
+  /// In en, this message translates to:
+  /// **'Orange'**
+  String get envPolicyColourOrange;
+
+  /// A policy's colour
+  ///
+  /// In en, this message translates to:
+  /// **'Amber'**
+  String get envPolicyColourAmber;
+
+  /// A policy's colour
+  ///
+  /// In en, this message translates to:
+  /// **'Green'**
+  String get envPolicyColourGreen;
+
+  /// A policy's colour
+  ///
+  /// In en, this message translates to:
+  /// **'Teal'**
+  String get envPolicyColourTeal;
+
+  /// A policy's colour
+  ///
+  /// In en, this message translates to:
+  /// **'Blue'**
+  String get envPolicyColourBlue;
+
+  /// A policy's colour
+  ///
+  /// In en, this message translates to:
+  /// **'Violet'**
+  String get envPolicyColourViolet;
+
+  /// A policy's colour
+  ///
+  /// In en, this message translates to:
+  /// **'Pink'**
+  String get envPolicyColourPink;
+
+  /// A policy's colour
+  ///
+  /// In en, this message translates to:
+  /// **'Brown'**
+  String get envPolicyColourBrown;
+
+  /// Heading above the choice of Unlocked or Locked
+  ///
+  /// In en, this message translates to:
+  /// **'New features start'**
+  String get envPolicyLockTitle;
+
+  /// Under the choice of Unlocked or Locked
+  ///
+  /// In en, this message translates to:
+  /// **'Applies when a feature is created. Existing feature values don\'t change.'**
+  String get envPolicyLockHelp;
+
+  /// A choice: a new feature starts unlocked
   ///
   /// In en, this message translates to:
   /// **'Unlocked'**
-  String get envLabelUnlocked;
+  String get envPolicyUnlocked;
 
-  /// Lock choice: the label says nothing about locking
+  /// A choice: a new feature starts locked
   ///
   /// In en, this message translates to:
-  /// **'This label doesn\'t say'**
-  String get envLabelLockUnsaid;
+  /// **'Locked'**
+  String get envPolicyLocked;
 
-  /// Dropdown: whether a new feature's value starts retired
+  /// Heading above the choice of Available or Retired
   ///
   /// In en, this message translates to:
-  /// **'A new feature\'s value starts retired'**
-  String get envLabelRetireDefault;
+  /// **'New features are'**
+  String get envPolicyRetireTitle;
 
-  /// Retire choice
+  /// Under the choice of Available or Retired
+  ///
+  /// In en, this message translates to:
+  /// **'Available features are sent to your SDKs. Retired ones aren\'t, until someone un-retires them.'**
+  String get envPolicyRetireHelp;
+
+  /// A choice: a new feature starts available, so it is sent to SDKs. The opposite of Retired
+  ///
+  /// In en, this message translates to:
+  /// **'Available'**
+  String get envPolicyAvailable;
+
+  /// A choice: a new feature starts retired
   ///
   /// In en, this message translates to:
   /// **'Retired'**
-  String get envLabelRetired;
+  String get envPolicyRetired;
 
-  /// Retire choice
-  ///
-  /// In en, this message translates to:
-  /// **'Not retired'**
-  String get envLabelNotRetired;
-
-  /// Retire choice: the label says nothing about retiring
-  ///
-  /// In en, this message translates to:
-  /// **'This label doesn\'t say'**
-  String get envLabelRetireUnsaid;
-
-  /// Help under the new-value choices
-  ///
-  /// In en, this message translates to:
-  /// **'Where an environment\'s labels disagree, locked and retired win. Where none says, a flag starts locked, other features unlocked, and nothing starts retired.'**
-  String get envLabelDefaultsHelp;
-
-  /// Checkbox on an environment label
-  ///
-  /// In en, this message translates to:
-  /// **'Environments with this label are production environments'**
-  String get envLabelShownAsProduction;
-
-  /// Shown for the portfolio's built-in production label
-  ///
-  /// In en, this message translates to:
-  /// **'This is the portfolio\'s production label: it always marks production environments, and can\'t be deleted.'**
-  String get envLabelBuiltInProduction;
-
-  /// Dropdown: what AI assistants may change in environments with this label
-  ///
-  /// In en, this message translates to:
-  /// **'What AI assistants (MCP) may change'**
-  String get envLabelMcpWrites;
-
-  /// Help under the AI assistants choice
-  ///
-  /// In en, this message translates to:
-  /// **'Stored with the label for now: AI assistants don\'t use it yet.'**
-  String get envLabelMcpWritesHelp;
-
-  /// MCP choice
-  ///
-  /// In en, this message translates to:
-  /// **'Allow changes'**
-  String get envLabelMcpAllow;
-
-  /// MCP choice
-  ///
-  /// In en, this message translates to:
-  /// **'Each change must be confirmed'**
-  String get envLabelMcpConfirm;
-
-  /// MCP choice
-  ///
-  /// In en, this message translates to:
-  /// **'No changes'**
-  String get envLabelMcpDeny;
-
-  /// MCP choice: the label says nothing
-  ///
-  /// In en, this message translates to:
-  /// **'This label doesn\'t say'**
-  String get envLabelMcpUnsaid;
-
-  /// Column: what a label says of new features
-  ///
-  /// In en, this message translates to:
-  /// **'New features'**
-  String get envLabelColumnNewFeatures;
-
-  /// Column: whether a label marks production environments
-  ///
-  /// In en, this message translates to:
-  /// **'Production'**
-  String get envLabelColumnProduction;
-
-  /// Column: what AI assistants may change
+  /// Heading above the choice of Can make changes or Can't make changes
   ///
   /// In en, this message translates to:
   /// **'AI assistants'**
-  String get envLabelColumnMcp;
+  String get envPolicyAiTitle;
 
-  /// A label marks production environments
+  /// Under the choice of Can make changes or Can't make changes
   ///
   /// In en, this message translates to:
-  /// **'Production'**
-  String get envLabelProductionYes;
+  /// **'Assistants can always read what the person using them can. Takes effect straight away.'**
+  String get envPolicyAiHelp;
 
-  /// A label does not mark production environments
+  /// A choice: AI assistants can make changes in the environments
   ///
   /// In en, this message translates to:
-  /// **'-'**
-  String get envLabelProductionNo;
+  /// **'Can make changes'**
+  String get envPolicyAiYes;
 
-  /// Part of a sentence: new features start locked
+  /// A choice: AI assistants can't make changes in the environments
   ///
   /// In en, this message translates to:
-  /// **'locked'**
-  String get envLabelPartLocked;
+  /// **'Can\'t make changes'**
+  String get envPolicyAiNo;
 
-  /// Part of a sentence: new features start unlocked
+  /// Checkbox
   ///
   /// In en, this message translates to:
-  /// **'unlocked'**
-  String get envLabelPartUnlocked;
+  /// **'Show delete warning'**
+  String get envPolicyDeleteWarning;
 
-  /// Part of a sentence: when no label says
+  /// Under the Show delete warning checkbox
   ///
   /// In en, this message translates to:
-  /// **'locked if they are flags, otherwise unlocked'**
-  String get envLabelPartLockedIfFlag;
+  /// **'Deleting one of these environments shows the stronger warning.'**
+  String get envPolicyDeleteWarningHelp;
 
-  /// Part of a sentence: new features start retired
+  /// Checkbox
   ///
   /// In en, this message translates to:
-  /// **'retired'**
-  String get envLabelPartRetired;
+  /// **'Legacy production'**
+  String get envPolicyLegacyProduction;
 
-  /// Part of a sentence: new features start not retired
+  /// Under the Legacy production checkbox
   ///
   /// In en, this message translates to:
-  /// **'not retired'**
-  String get envLabelPartNotRetired;
+  /// **'The API reports these environments as production. Turn it off once nothing you run relies on that.'**
+  String get envPolicyLegacyProductionHelp;
 
-  /// Separator between the parts of a sentence
+  /// What a policy means for a new feature
   ///
   /// In en, this message translates to:
-  /// **', '**
-  String get envLabelPartSeparator;
+  /// **'Starts locked'**
+  String get envPolicyFactLocked;
 
-  /// What labels say of new features
+  /// What a policy means for a new feature
   ///
   /// In en, this message translates to:
-  /// **'New features start {parts}'**
-  String envLabelNewFeaturesStart(String parts);
+  /// **'Starts unlocked'**
+  String get envPolicyFactUnlocked;
 
-  /// A label that says nothing of new features
+  /// What a policy means for a new feature
   ///
   /// In en, this message translates to:
-  /// **'Says nothing about new features'**
-  String get envLabelSaysNothing;
+  /// **'Starts retired'**
+  String get envPolicyFactRetired;
 
-  /// An environment with a label, and its application
+  /// What a policy means for a new feature
   ///
   /// In en, this message translates to:
-  /// **'{environment} ({application})'**
-  String envLabelEnvironmentInApp(String environment, String application);
+  /// **'Available to SDKs'**
+  String get envPolicyFactAvailable;
 
-  /// The thing being deleted, in the delete confirmation
+  /// What a policy means for an environment
   ///
   /// In en, this message translates to:
-  /// **'environment label \'{name}\''**
-  String envLabelThing(String name);
+  /// **'AI can make changes'**
+  String get envPolicyFactAi;
 
-  /// Delete confirmation for a label some environments have
+  /// What a policy means for an environment
   ///
   /// In en, this message translates to:
-  /// **'It is taken off {count, plural, =1{the environment that has it} other{the {count} environments that have it}}. This cannot be undone.'**
-  String envLabelDeleteContent(int count);
+  /// **'AI can\'t make changes'**
+  String get envPolicyFactNoAi;
 
-  /// Snackbar
+  /// What a policy means for an environment
   ///
   /// In en, this message translates to:
-  /// **'Environment label \'{name}\' created'**
-  String envLabelCreated(String name);
+  /// **'No delete warning'**
+  String get envPolicyFactNoDeleteWarning;
 
-  /// Snackbar
+  /// What a policy means for an environment
   ///
   /// In en, this message translates to:
-  /// **'Environment label \'{name}\' updated'**
-  String envLabelUpdated(String name);
+  /// **'Legacy production'**
+  String get envPolicyFactLegacyProduction;
 
-  /// Snackbar
+  /// Button
   ///
   /// In en, this message translates to:
-  /// **'Environment label \'{name}\' deleted'**
-  String envLabelDeleted(String name);
+  /// **'Save policy'**
+  String get envPolicySave;
 
-  /// Error when a label save is refused with a conflict
+  /// Button
   ///
   /// In en, this message translates to:
-  /// **'Environment label \'{name}\' was not saved: the portfolio already has a label with this name, or someone else changed it. The labels have been read again.'**
-  String envLabelConflict(String name);
+  /// **'Create policy'**
+  String get envPolicyCreate;
 
-  /// Error when a label save is refused with a conflict and the labels could not be read again to say why
+  /// Button: creates the policy and chooses it for the environment being edited
   ///
   /// In en, this message translates to:
-  /// **'Environment label \'{name}\' was not saved: the portfolio already has a label with this name, or someone else changed it. Close it and open it again to see the labels as they now are.'**
-  String envLabelConflictNotReread(String name);
+  /// **'Create and use policy'**
+  String get envPolicyCreateAndUse;
 
-  /// Error when an environment save is refused because labels chosen for it were removed meanwhile; names is a comma separated list
+  /// Button that closes the policy editor within an environment's panel
   ///
   /// In en, this message translates to:
-  /// **'The environment was not saved: someone removed labels chosen for it meanwhile ({names}). They are no longer offered, so check its labels and save again.'**
-  String envLabelsRemovedMeanwhile(String names);
+  /// **'Back to policies'**
+  String get envPolicyBack;
 
-  /// Heading for the labels in the environment dialog
+  /// Notice
   ///
   /// In en, this message translates to:
-  /// **'Labels'**
-  String get envLabelsPickerTitle;
+  /// **'Policy {name} created'**
+  String envPolicyCreated(String name);
 
-  /// Shown in the environment dialog when the portfolio has no labels
+  /// Notice
   ///
   /// In en, this message translates to:
-  /// **'This portfolio has no environment labels. Create them in Portfolio Settings, Environment Labels.'**
-  String get envLabelsPickerNone;
+  /// **'Policy {name} updated'**
+  String envPolicyUpdated(String name);
 
-  /// A label that marks production environments, in the environment dialog
+  /// Notice
   ///
   /// In en, this message translates to:
-  /// **'{name} (production)'**
-  String envLabelPickerProductionName(String name);
+  /// **'Policy {name} deleted'**
+  String envPolicyDeleted(String name);
 
-  /// Summary in the environment dialog when a chosen label marks production
+  /// Button
   ///
   /// In en, this message translates to:
-  /// **'A production environment.'**
-  String get envLabelsPickerIsProduction;
+  /// **'Delete policy'**
+  String get envPolicyDelete;
 
-  /// Shown in place of the labels when reading them failed, with a Retry button
+  /// Heading of the confirmation in the policy editor
   ///
   /// In en, this message translates to:
-  /// **'The portfolio\'s environment labels couldn\'t be read.'**
-  String get envLabelsLoadFailed;
+  /// **'Delete the policy {name}?'**
+  String envPolicyDeleteTitle(String name);
 
-  /// Error when a label save is refused because someone else changed the label; the editor closes
+  /// Label of the choice of another policy for the environments that have the one being deleted
   ///
   /// In en, this message translates to:
-  /// **'Environment label \'{name}\' was not saved: someone else changed it meanwhile. Open it again to see their changes and make yours.'**
-  String envLabelChangedElsewhere(String name);
+  /// **'Move its {count, plural, =1{1 environment} other{{count} environments}} to'**
+  String envPolicyDeleteMove(int count);
+
+  /// Error
+  ///
+  /// In en, this message translates to:
+  /// **'The policy {name} wasn\'t deleted: someone else changed it, or the policy chosen in its place. Check them and try again.'**
+  String envPolicyDeleteConflict(String name);
+
+  /// Button that closes the confirmation of a delete
+  ///
+  /// In en, this message translates to:
+  /// **'Keep it'**
+  String get envPolicyKeep;
+
+  /// Error under the policy editor
+  ///
+  /// In en, this message translates to:
+  /// **'The policy {name} wasn\'t saved: someone else changed or deleted it. Close it and open it again to see it as it is now.'**
+  String envPolicyChangedElsewhere(String name);
+
+  /// Error under the policy editor
+  ///
+  /// In en, this message translates to:
+  /// **'The policy {name} wasn\'t saved: the portfolio already has a policy with this name, or someone else changed it.'**
+  String envPolicyConflict(String name);
+
+  /// Error when something else is opened while a policy has unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'Finish or cancel the policy first.'**
+  String get envPolicyFinishFirst;
+
+  /// Hint in the list of policies for an environment that has none
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a policy'**
+  String get envPolicyChoose;
+
+  /// Shown in the No policy group when it is empty
+  ///
+  /// In en, this message translates to:
+  /// **'Every environment has a policy.'**
+  String get envPolicyAllSet;
+
+  /// Notice
+  ///
+  /// In en, this message translates to:
+  /// **'{environment} now has the policy {policy}'**
+  String envPolicyAssigned(String environment, String policy);
+
+  /// Error in an environment's panel
+  ///
+  /// In en, this message translates to:
+  /// **'The environment wasn\'t saved: someone deleted the policy {name}. Choose another and save again.'**
+  String envPolicyRemovedMeanwhile(String name);
+
+  /// Above the list of environments
+  ///
+  /// In en, this message translates to:
+  /// **'In promotion order, first to last. Drag to reorder.'**
+  String get envOrderHelp;
+
+  /// Above the list of environments, for someone who can't change them
+  ///
+  /// In en, this message translates to:
+  /// **'In promotion order, first to last.'**
+  String get envOrderHelpReadOnly;
+
+  /// Button that opens the panel for a new environment, and its heading
+  ///
+  /// In en, this message translates to:
+  /// **'New environment'**
+  String get envNew;
+
+  /// Hint in the environment name field
+  ///
+  /// In en, this message translates to:
+  /// **'For example, Staging'**
+  String get envNameHint;
+
+  /// Heading of the panel when no environment is open
+  ///
+  /// In en, this message translates to:
+  /// **'Pick an environment to edit'**
+  String get envPanelIdleTitle;
+
+  /// In the panel when no environment is open
+  ///
+  /// In en, this message translates to:
+  /// **'Its name and policy open here, so you can work down the list without leaving the page.'**
+  String get envPanelIdle;
+
+  /// In place of the list of environments
+  ///
+  /// In en, this message translates to:
+  /// **'This application has no environments yet.'**
+  String get envNone;
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Create environment'**
+  String get envCreateButton;
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Save environment'**
+  String get envSaveButton;
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Delete environment'**
+  String get envDeleteButton;
+
+  /// Heading of the confirmation in the environment's panel
+  ///
+  /// In en, this message translates to:
+  /// **'Delete the environment {name}?'**
+  String envDeleteTitle(String name);
+
+  /// In the confirmation, for an environment whose policy asks for the stronger warning
+  ///
+  /// In en, this message translates to:
+  /// **'Applications using its API keys will stop getting features. This can\'t be undone.'**
+  String get envDeleteStrong;
+
+  /// In the confirmation of deleting an environment
+  ///
+  /// In en, this message translates to:
+  /// **'This can\'t be undone.'**
+  String get envDeleteOrdinary;
+
+  /// Error when another environment is opened while one has unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'Save or cancel your changes to {name} first.'**
+  String envSaveFirst(String name);
+
+  /// Error when another environment is opened while a new one with no name has unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'Save or cancel the new environment first.'**
+  String get envSaveFirstUnnamed;
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Move {name} up'**
+  String envMoveUp(String name);
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Move {name} down'**
+  String envMoveDown(String name);
 
   /// Button that opens what the features table can be narrowed by
   ///

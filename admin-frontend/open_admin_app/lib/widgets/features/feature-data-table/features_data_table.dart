@@ -5,6 +5,7 @@ import 'package:bloc_provider/bloc_provider.dart';
 import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
+import 'package:open_admin_app/widgets/environment-policies/environment_policy_widgets.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/common/fh_shared_prefs.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
@@ -332,10 +333,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
             FilterOption(
               label: environment.name,
               selected: selected.contains(environment.name),
-              // ignore: deprecated_member_use
-              trailing: environment.production == true
-                  ? ProductionBadge(l10n.productionBadge)
-                  : null,
+              trailing: PolicyMark(environment.policy),
               onChanged: (ticked) => show(
                 ticked
                     ? {...selected, environment.name}
@@ -516,11 +514,9 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
     final environments = table.applicationFeatureValues.environments
         .where((e) => _selectedEnvironmentList.contains(e.environmentName))
         .toList();
-    final production = table.availableEnvironments
-        // ignore: deprecated_member_use
-        .where((e) => e.production == true)
-        .map((e) => e.id)
-        .toSet();
+    final policies = {
+      for (final e in table.availableEnvironments) e.id: e.policy,
+    };
 
     return LayoutBuilder(
       builder: (context, constraints) => PinnedTable(
@@ -560,17 +556,11 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
             ),
           ),
           for (final environment in environments)
-            production.contains(environment.environmentId)
-                ? _headerCell(
-                    environment.environmentName,
-                    colour: palette.productionHeader,
-                    textColour: palette.productionText,
-                    trailing: ProductionBadge(l10n.productionBadge),
-                  )
-                : _headerCell(
-                    environment.environmentName,
-                    colour: palette.header,
-                  ),
+            _environmentHeader(
+              environment.environmentName,
+              policies[environment.environmentId],
+              palette,
+            ),
         ],
         rows: [
           for (final feature in features)
@@ -584,9 +574,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
               ),
               for (final environment in environments)
                 ColoredBox(
-                  color: production.contains(environment.environmentId)
-                      ? palette.production
-                      : palette.card,
+                  color: palette.card,
                   child: ValueCellHolder(
                     key: ValueKey(
                       '${feature.id ?? feature.key}/${environment.environmentId}',
@@ -600,6 +588,41 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
                 ),
             ],
         ],
+      ),
+    );
+  }
+
+  /// An environment's name in the colour of its policy, whose name follows it.
+  Widget _environmentHeader(
+    String name,
+    EnvironmentPolicy? policy,
+    FeaturesPalette palette,
+  ) {
+    final colours = policyColoursOf(context, policy);
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(
+            color: colours?.strong ?? palette.border,
+            width: colours == null ? 1 : 4,
+          ),
+        ),
+      ),
+      child: _headerCell(
+        name,
+        colour: colours?.container ?? palette.header,
+        textColour: colours?.onContainer,
+        trailing: policy == null
+            ? null
+            : Flexible(
+                child: Text(
+                  policy.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: colours!.onContainer),
+                ),
+              ),
       ),
     );
   }

@@ -66,16 +66,17 @@ public class DbPortfolio extends DbVersionedBase {
   private List<DbPortfolioRolloutStrategy> sharedRolloutStrategies;
 
   /**
-   * The portfolio's built-in production label, which an environment created or updated as a production one gets. It
-   * is found by this, not its name, so it can be renamed. Null until the portfolio first needs one, and never
-   * after that, as it can't be removed.
+   * The portfolio's original production policy, which an environment created or updated as a production one gets. It is
+   * found by this, not its name, so it can be renamed, and it can't be removed. It is made with the portfolio, or by the
+   * upgrade, along with the dev and test ones: null only for a portfolio an older server made since, or that the upgrade
+   * couldn't do, until its policies are first needed or the server next starts.
    */
   @ManyToOne(optional = true)
-  @JoinColumn(name = "fk_prod_label_id")
-  @Column(name = "fk_prod_label_id")
+  @JoinColumn(name = "fk_prod_policy_id")
+  @Column(name = "fk_prod_policy_id")
   @DbForeignKey(onDelete = ConstraintMode.SET_NULL)
   @Nullable
-  private DbEnvironmentLabel productionLabel;
+  private DbEnvironmentPolicy productionPolicy;
 
   @Column
   private String name;
@@ -151,12 +152,12 @@ public class DbPortfolio extends DbVersionedBase {
   }
 
   @Nullable
-  public DbEnvironmentLabel getProductionLabel() {
-    return productionLabel;
+  public DbEnvironmentPolicy getProductionPolicy() {
+    return productionPolicy;
   }
 
-  public void setProductionLabel(@Nullable DbEnvironmentLabel productionLabel) {
-    this.productionLabel = productionLabel;
+  public void setProductionPolicy(@Nullable DbEnvironmentPolicy productionPolicy) {
+    this.productionPolicy = productionPolicy;
   }
 
   public List<DbFeatureFilter> getFeatureFilters() {

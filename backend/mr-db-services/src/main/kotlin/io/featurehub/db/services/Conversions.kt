@@ -92,14 +92,14 @@ interface Conversions {
   fun toFeatureFilter(db: io.featurehub.db.model.DbFeatureFilter): io.featurehub.mr.model.FeatureFilter
 
   /**
-   * @param productionLabelId the label's portfolio's production label, so the label says whether it is it
-   * @param includeEnvironments with the label's non-archived environments
+   * @param productionPolicyId the policy's portfolio's original production policy, so the policy says whether it is it
+   * @param includeEnvironments with the policy's non-archived environments
    */
-  fun toEnvironmentLabel(
-    label: io.featurehub.db.model.DbEnvironmentLabel,
-    productionLabelId: UUID?,
+  fun toEnvironmentPolicy(
+    policy: io.featurehub.db.model.DbEnvironmentPolicy,
+    productionPolicyId: UUID?,
     includeEnvironments: Boolean = false
-  ): io.featurehub.mr.model.EnvironmentLabel
+  ): io.featurehub.mr.model.EnvironmentPolicy
 
   fun splitServiceAccountPermissions(permissions: String?): List<RoleType>? {
     // same now, were different historically

@@ -56,14 +56,6 @@ enum class McpAccessMode { NONE, EVERYONE, GROUPS }
 enum class McpClientPolicy { ANY, ALLOWLIST }
 
 /**
- * what MCP may change in a production environment (System Config `mcp.production-writes`). It covers changing a value;
- * creating a feature isn't covered, although a new boolean feature starts false and locked in every environment.
- * The check uses the environment as it was read at the start of the call, so an environment marked production while a
- * change is being saved isn't caught: an accepted gap, as permissions by environment label will replace this.
- */
-enum class McpProductionWrites { ALLOW, CONFIRM, DENY }
-
-/**
  * A group of MCP tools an organisation can switch off: each is on unless the organisation turns it off (System Config
  * `mcp.skills.<key>`). Every tool that changes something belongs to one. A tool in no skill is always offered, as far
  * as the session's scope allows: the tools that only read are in none.
@@ -106,7 +98,6 @@ data class McpPolicy @JvmOverloads constructor(
   val clientPolicy: McpClientPolicy,
   /** https client metadata URLs, and https redirect hosts (no scheme) */
   val allowedClients: Set<String>,
-  val productionWrites: McpProductionWrites,
   /**
    * With the allowlist, whether assistants on the person's own computer that receive access at a loopback address or
    * localhost (such as desktop and editor assistants) may also connect. Which program they are can't be verified, so
@@ -146,7 +137,7 @@ data class McpPolicy @JvmOverloads constructor(
 
     /** what an organisation that has set nothing gets: nobody may connect */
     val DEFAULT = McpPolicy(McpAccessMode.NONE, DEFAULT_MAX_SESSION_TTL, DEFAULT_ACCESS_TOKEN_TTL,
-      McpClientPolicy.ANY, setOf(), McpProductionWrites.DENY)
+      McpClientPolicy.ANY, setOf())
   }
 }
 

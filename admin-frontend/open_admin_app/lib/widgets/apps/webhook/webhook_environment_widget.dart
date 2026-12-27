@@ -2,6 +2,7 @@ import 'package:bloc_provider/bloc_provider.dart';
 import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
+import 'package:open_admin_app/widgets/environment-policies/environment_policy_widgets.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/apps/webhook/slack_panel_widget.dart';
 import 'package:open_admin_app/widgets/apps/webhook/webhook_env_bloc.dart';
@@ -158,10 +159,10 @@ class _WebhookEnvironmentState extends State<WebhookEnvironment> {
           items: bloc.environments.map((Environment environment) {
             return DropdownMenuItem<String>(
                 value: environment.id,
-                child: Text(
-                  environment.name,
+                child: EnvironmentName(
+                  name: environment.name,
+                  policy: environment.policy,
                   style: Theme.of(context).textTheme.bodyMedium,
-                  overflow: TextOverflow.ellipsis,
                 ));
           }).toList(),
           onChanged: (String? value) {

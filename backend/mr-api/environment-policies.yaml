@@ -1,0 +1,443 @@
+openapi: 3.0.1
+info:
+  title: ManagementResourceApi
+  description: "Environment policies: a portfolio's policies for its environments. An environment has one or none, and it says how a new feature starts there, and whether AI assistants have access."
+paths:
+  /mr-api/portfolio/{id}/environment-policy:
+    parameters:
+      - name: id
+        description: "The portfolio the policies belong to"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      description: "Lists the portfolio's environment policies: every portfolio starts with dev, test and production. Anyone with access to an application in the portfolio may list them."
+      tags:
+        - EnvironmentPolicyService
+      security:
+        - bearerAuth: [ ]
+      operationId: listEnvironmentPolicies
+      parameters:
+        - name: includeEnvironments
+          description: "Include the environments that have each policy. Only portfolio admins and superusers may."
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        200:
+          description: "The portfolio's policies, by name"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentPolicyList"
+        401:
+          description: "Not signed in"
+        403:
+          description: "No access to the portfolio, or includeEnvironments asked for by someone who isn't a portfolio admin"
+        404:
+          description: "No such portfolio"
+    post:
+      description: "Creates a policy. A setting that isn't sent is as a dev policy has it. Only portfolio admins and superusers may."
+      tags:
+        - EnvironmentPolicyService
+      security:
+        - bearerAuth: [ ]
+      operationId: createEnvironmentPolicy
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"portfolios-applications\")"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEnvironmentPolicy"
+      responses:
+        201:
+          description: "The new policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentPolicy"
+        400:
+          description: "Bad request"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not a portfolio admin"
+        404:
+          description: "No such portfolio"
+        409:
+          description: "The portfolio already has a policy with this name"
+  /mr-api/portfolio/{id}/environment-policy/{policyId}:
+    parameters:
+      - name: id
+        description: "The portfolio the policy belongs to"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: policyId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags:
+        - EnvironmentPolicyService
+      security:
+        - bearerAuth: [ ]
+      operationId: getEnvironmentPolicy
+      parameters:
+        - name: includeEnvironments
+          description: "Include the environments that have the policy. Only portfolio admins and superusers may."
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        200:
+          description: "The policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentPolicy"
+        401:
+          description: "Not signed in"
+        403:
+          description: "No access to the portfolio, or includeEnvironments asked for by someone who isn't a portfolio admin"
+        404:
+          description: "No such policy in this portfolio"
+    put:
+      description: "Changes a policy. A setting that isn't sent stays as it is. It changes no feature value that exists: whether new features start locked or retired applies only to values made after the change. The other settings take effect at once. Only portfolio admins and superusers may."
+      tags:
+        - EnvironmentPolicyService
+      security:
+        - bearerAuth: [ ]
+      operationId: updateEnvironmentPolicy
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"portfolios-applications\")"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateEnvironmentPolicy"
+      responses:
+        200:
+          description: "The changed policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentPolicy"
+        400:
+          description: "Bad request"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not a portfolio admin"
+        404:
+          description: "No such policy in this portfolio"
+        409:
+          description: "The policy has changed since this version, or the portfolio already has a policy with this name"
+    delete:
+      description: "Removes a policy. The environments that have it are given the replacement, or have no policy if there is none. Its history stays. The portfolio's original production policy (originalProduction) can't be removed. Only portfolio admins and superusers may."
+      tags:
+        - EnvironmentPolicyService
+      security:
+        - bearerAuth: [ ]
+      operationId: deleteEnvironmentPolicy
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"portfolios-applications\")"
+      parameters:
+        - name: version
+          description: "The policy's current version"
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: replacementId
+          description: "The policy to give the environments that have this one. Without it, they have no policy."
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        204:
+          description: "Removed"
+        400:
+          description: "This is the portfolio's original production policy, which can't be removed, or the replacement isn't another of the portfolio's policies"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not a portfolio admin"
+        404:
+          description: "No such policy in this portfolio"
+        409:
+          description: "The policy has changed since this version"
+  /mr-api/portfolio/{id}/environment-policy/{policyId}/history:
+    parameters:
+      - name: id
+        description: "The portfolio the policy belongs to"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: policyId
+        description: "The policy, which may have been removed"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      description: "Every change to the policy, newest first, with who made it and when. A removed policy's history is kept. Portfolio admins and superusers only."
+      tags:
+        - EnvironmentPolicyService
+      security:
+        - bearerAuth: [ ]
+      operationId: getEnvironmentPolicyHistory
+      parameters:
+        - name: max
+          description: "The most changes to return (default 20, at most 100)"
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: page
+          description: "The page of changes, from 0"
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        200:
+          description: "The policy's changes"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentPolicyHistoryResult"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not a portfolio admin"
+        404:
+          description: "No such portfolio"
+components:
+  schemas:
+    CreateEnvironmentPolicy:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: "Unique within the portfolio"
+        description:
+          type: string
+          nullable: true
+          maxLength: 300
+          description: "When changing a policy, an empty one removes the description"
+        colour:
+          $ref: "#/components/schemas/EnvironmentPolicyColour"
+        lockDefault:
+          type: boolean
+          nullable: true
+          description: "Whether a new feature's value starts locked in an environment with this policy. A new policy's is false if it isn't sent."
+        retireDefault:
+          type: boolean
+          nullable: true
+          description: "Whether a new feature's value starts retired in an environment with this policy. A new policy's is false if it isn't sent."
+        aiChanges:
+          type: boolean
+          nullable: true
+          description: "Whether AI assistants (MCP) can make changes in an environment with this policy, where the person using them can. They can read whatever that person can either way. A new policy's is true if it isn't sent."
+        deleteWarning:
+          type: boolean
+          nullable: true
+          description: "Whether deleting an environment with this policy shows the red warning. A new policy's is true if it isn't sent."
+        legacyProduction:
+          type: boolean
+          nullable: true
+          description: "Whether an environment with this policy is shown as a production environment (its deprecated `production` field is true). A new policy's is false if it isn't sent."
+    UpdateEnvironmentPolicy:
+      allOf:
+        - $ref: "#/components/schemas/CreateEnvironmentPolicy"
+        - type: object
+          required:
+            - version
+          properties:
+            version:
+              type: integer
+              format: int64
+    EnvironmentPolicyColour:
+      type: string
+      nullable: true
+      description: "A policy's colour. It is a name, not a value, so each theme can draw it readably. A new policy is given the first that the portfolio isn't using if none is sent."
+      enum:
+        - SLATE
+        - RED
+        - ORANGE
+        - AMBER
+        - GREEN
+        - TEAL
+        - BLUE
+        - VIOLET
+        - PINK
+        - BROWN
+    EnvironmentPolicy:
+      type: object
+      required:
+        - id
+        - name
+        - version
+        - colour
+        - lockDefault
+        - retireDefault
+        - aiChanges
+        - deleteWarning
+        - legacyProduction
+        - originalProduction
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        colour:
+          $ref: "#/components/schemas/EnvironmentPolicyColour"
+        lockDefault:
+          type: boolean
+          description: "New values start locked"
+        retireDefault:
+          type: boolean
+          description: "New values start retired"
+        aiChanges:
+          type: boolean
+          description: "AI assistants (MCP) can make changes in an environment with this policy, where the person using them can. They can read either way."
+        deleteWarning:
+          type: boolean
+          description: "Deleting an environment with this policy shows the red warning"
+        legacyProduction:
+          type: boolean
+          description: "An environment with this policy is shown as a production environment"
+        originalProduction:
+          type: boolean
+          description: "This is the portfolio's original production policy, which an environment created or set as a production one gets. It can be renamed and changed, but not removed."
+        version:
+          type: integer
+          format: int64
+        whenUpdated:
+          type: string
+          format: date-time
+          nullable: true
+        # who last changed the policy. Only given to portfolio admins and superusers, when policies are listed, read or
+        # changed: it is left out for others, and of the policy of an Environment
+        whoUpdated:
+          $ref: "#/components/schemas/OptionalAnemicPerson"
+        environments:
+          description: "The environments with this policy, when asked for"
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/EnvironmentPolicyUse"
+    EnvironmentPolicyUse:
+      type: object
+      required:
+        - id
+        - name
+        - applicationId
+        - applicationName
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        applicationId:
+          type: string
+          format: uuid
+        applicationName:
+          type: string
+    EnvironmentPolicyList:
+      type: object
+      required:
+        - policies
+      properties:
+        policies:
+          type: array
+          items:
+            $ref: "#/components/schemas/EnvironmentPolicy"
+    EnvironmentPolicyChangeType:
+      type: string
+      enum:
+        - CREATED
+        - UPDATED
+        - DELETED
+    EnvironmentPolicyHistoryItem:
+      type: object
+      description: "A policy as it was after one change"
+      required:
+        - policyId
+        - version
+        - changeType
+        - name
+        - colour
+        - lockDefault
+        - retireDefault
+        - aiChanges
+        - deleteWarning
+        - legacyProduction
+        - whenChanged
+      properties:
+        policyId:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          format: int64
+        changeType:
+          $ref: "#/components/schemas/EnvironmentPolicyChangeType"
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        colour:
+          $ref: "#/components/schemas/EnvironmentPolicyColour"
+        lockDefault:
+          type: boolean
+        retireDefault:
+          type: boolean
+        aiChanges:
+          type: boolean
+        deleteWarning:
+          type: boolean
+        legacyProduction:
+          type: boolean
+        whenChanged:
+          type: string
+          format: date-time
+        whoChanged:
+          $ref: "#/components/schemas/OptionalAnemicPerson"
+    EnvironmentPolicyHistoryResult:
+      type: object
+      required:
+        - pagination
+        - items
+      properties:
+        pagination:
+          $ref: "#/components/schemas/PaginationResult"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/EnvironmentPolicyHistoryItem"

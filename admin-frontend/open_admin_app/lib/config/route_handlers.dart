@@ -24,7 +24,7 @@ import 'package:open_admin_app/routes/edit_application_strategy_route.dart';
 import 'package:open_admin_app/routes/edit_user_route.dart';
 import 'package:open_admin_app/routes/feature_group_settings_route.dart';
 import 'package:open_admin_app/routes/feature_groups_route.dart';
-import 'package:open_admin_app/routes/environment_labels_route.dart';
+import 'package:open_admin_app/routes/environment_policies_route.dart';
 import 'package:open_admin_app/routes/feature_filters_route.dart';
 import 'package:open_admin_app/routes/features_overview_route.dart';
 import 'package:open_admin_app/routes/home_route.dart';
@@ -58,7 +58,7 @@ import 'package:open_admin_app/widgets/features/features_table_view.dart';
 import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
 import 'package:open_admin_app/widgets/group/group_bloc.dart';
 import 'package:open_admin_app/widgets/portfolio/feature_filter_bloc.dart';
-import 'package:open_admin_app/widgets/environment-labels/environment_labels_bloc.dart';
+import 'package:open_admin_app/widgets/environment-policies/environment_policies_bloc.dart';
 import 'package:open_admin_app/widgets/portfolio/portfolio_bloc.dart';
 import 'package:open_admin_app/widgets/service-accounts/service_accounts_env_bloc.dart';
 import 'package:open_admin_app/widgets/simple_widget.dart';
@@ -137,11 +137,11 @@ class RouteCreator {
         child: const FeatureFiltersRoute());
   }
 
-  Widget environmentLabels(ManagementRepositoryClientBloc mrBloc,
+  Widget environmentPolicies(ManagementRepositoryClientBloc mrBloc,
       {Map<String, List<String>> params = const {}}) {
-    return BlocProvider<EnvironmentLabelsBloc>(
-        creator: (context, bag) => EnvironmentLabelsBloc(mrBloc),
-        child: const EnvironmentLabelsRoute());
+    return BlocProvider<EnvironmentPoliciesBloc>(
+        creator: (context, bag) => EnvironmentPoliciesBloc(mrBloc, readEnvironmentsWithoutPolicy: true),
+        child: const EnvironmentPoliciesRoute());
   }
 
   Widget users(ManagementRepositoryClientBloc mrBloc,

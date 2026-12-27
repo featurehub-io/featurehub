@@ -1,6 +1,6 @@
 package io.featurehub.mr.resources
 
-import io.featurehub.db.api.EnvironmentLabelApi
+import io.featurehub.db.api.EnvironmentPolicyApi
 import io.featurehub.db.api.ApplicationApi
 import io.featurehub.db.api.EnvironmentApi
 import io.featurehub.db.api.FillOpts
@@ -57,8 +57,8 @@ class EnvironmentResource @Inject constructor(
         throw WebApplicationException(Response.Status.CONFLICT)
       } catch (e: EnvironmentApi.InvalidEnvironmentChangeException) {
         throw BadRequestException()
-      } catch (e: EnvironmentLabelApi.LabelNotInPortfolioException) {
-        throw BadRequestException("Every label must be one of the environment's portfolio's labels")
+      } catch (e: EnvironmentPolicyApi.PolicyNotInPortfolioException) {
+        throw BadRequestException("The policy must be one of the environment's portfolio's policies")
       }
     }
     throw ForbiddenException()
@@ -155,8 +155,8 @@ class EnvironmentResource @Inject constructor(
         throw WebApplicationException(Response.Status.CONFLICT)
       } catch (e: EnvironmentApi.InvalidEnvironmentChangeException) {
         throw BadRequestException()
-      } catch (e: EnvironmentLabelApi.LabelNotInPortfolioException) {
-        throw BadRequestException("Every label must be one of the environment's portfolio's labels")
+      } catch (e: EnvironmentPolicyApi.PolicyNotInPortfolioException) {
+        throw BadRequestException("The policy must be one of the environment's portfolio's policies")
       }
 
       return update
@@ -183,8 +183,8 @@ class EnvironmentResource @Inject constructor(
         throw WebApplicationException(Response.Status.CONFLICT)
       } catch (e: EnvironmentApi.InvalidEnvironmentChangeException) {
         throw BadRequestException()
-      } catch (e: EnvironmentLabelApi.LabelNotInPortfolioException) {
-        throw BadRequestException("Every label must be one of the environment's portfolio's labels")
+      } catch (e: EnvironmentPolicyApi.PolicyNotInPortfolioException) {
+        throw BadRequestException("The policy must be one of the environment's portfolio's policies")
       }
     }
     throw ForbiddenException()

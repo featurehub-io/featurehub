@@ -81,7 +81,8 @@ class FeatureValuesInEveryEnvironmentSpec extends Base2Spec {
     db.save(app)
     db.currentTransaction().commitAndContinue()
 
-    productionId = environmentSqlApi.create(new CreateEnvironment().description("isaan").name("production"), app.id, superPerson).id
+    productionId = environmentSqlApi.create(new CreateEnvironment().description("isaan").name("production")
+      .production(true), app.id, superPerson).id
     devId = environmentSqlApi.create(new CreateEnvironment().description("khon kaen").name("dev"), app.id, superPerson).id
 
     def ormPerson = new DbPerson.Builder().email(ranName() + "-orm@kornaphat.example").name("Orm Kornaphat").build()
@@ -128,18 +129,20 @@ class FeatureValuesInEveryEnvironmentSpec extends Base2Spec {
       2 * featureMessagingPublisher.publish(_, _) >> { FeatureMessagingParameter p, UUID org -> published.add(p) }
       [productionId, devId].every { envId ->
         def fv = value(envId, key)
+        def locked = envId == productionId
         fv.defaultValue == defaultValue && fv.locked == locked && !fv.retired &&
           history(fv)*.locked == [locked] && history(fv)[0].whoUpdated.id == superPerson.id.id
       }
       published*.featureValue*.environment*.id.sort() == [productionId, devId].sort()
-      published.every { it.operation == FeatureMessagingOperation.CREATE && it.lockUpdate.updated == locked &&
+      published.every { it.operation == FeatureMessagingOperation.CREATE &&
+        it.lockUpdate.updated == (it.featureValue.environment.id == productionId) &&
         it.defaultValueUpdate.updated == defaultValue }
     where:
-      type                     | defaultValue | locked
-      FeatureValueType.BOOLEAN | 'false'      | true
-      FeatureValueType.STRING  | null         | false
-      FeatureValueType.NUMBER  | null         | false
-      FeatureValueType.JSON    | null         | false
+      type                     | defaultValue
+      FeatureValueType.BOOLEAN | 'false'
+      FeatureValueType.STRING  | null
+      FeatureValueType.NUMBER  | null
+      FeatureValueType.JSON    | null
   }
 
   def "a new feature has no value in an archived environment"() {
@@ -155,7 +158,7 @@ class FeatureValuesInEveryEnvironmentSpec extends Base2Spec {
       value(productionId, key) != null
   }
 
-  def "someone who can't lock in an environment still creates a feature locked there, as the environment says it starts"() {
+  def "someone who can't lock in an environment still creates a feature locked there, as its policy says it starts"() {
     given: "orm has no roles in either environment"
       def key = key("JUAD")
     when:
@@ -163,7 +166,7 @@ class FeatureValuesInEveryEnvironmentSpec extends Base2Spec {
     then:
       [productionId, devId].every { envId ->
         def fv = value(envId, key)
-        fv.locked && fv.whoUpdated.id == orm.id.id
+        fv.locked == (envId == productionId) && fv.whoUpdated.id == orm.id.id
       }
   }
 
@@ -179,8 +182,7 @@ class FeatureValuesInEveryEnvironmentSpec extends Base2Spec {
       0 * featureMessagingPublisher.publish(_, _)
       keys.every { type, key ->
         def fv = value(stagingId, key)
-        def bool = type == 'BOOLEAN'
-        fv.defaultValue == (bool ? 'false' : null) && fv.locked == bool && history(fv).size() == 1
+        fv.defaultValue == (type == 'BOOLEAN' ? 'false' : null) && !fv.locked && history(fv).size() == 1
       }
   }
 
@@ -367,7 +369,7 @@ class FeatureValuesInEveryEnvironmentSpec extends Base2Spec {
   }
 
   def "what a refused save across environments stored is still published, whether made for it or changed by it"() {
-    given: "a boolean feature with a value in dev, unlocked, but none in production"
+    given: "a boolean feature with a value in dev, but none in production, whose policy locks new values"
       def key = key("LINGORM")
       createFeature(key, FeatureValueType.BOOLEAN)
       def missing = value(productionId, key)
@@ -376,9 +378,9 @@ class FeatureValuesInEveryEnvironmentSpec extends Base2Spec {
       db.currentTransaction().commitAndContinue()
       def sent = new ConcurrentLinkedQueue<PublishFeatureValue>()
       def features = featureSqlApi(publisherSendingTo(sent, new ConcurrentLinkedQueue<>()))
-    when: "dev is unlocked and production is turned on, which is refused as its value is made locked"
+    when: "dev and production are turned on, which is refused as its value is made locked"
       features.updateAllFeatureValuesByApplicationForKey(app.id, key, [
-        convertUtils.toFeatureValue(value(devId, key)).environmentId(devId).locked(false),
+        convertUtils.toFeatureValue(value(devId, key)).environmentId(devId).value(true).valueBoolean(true),
         new FeatureValue().key(key).environmentId(productionId).valueBoolean(true).locked(true)
       ], superPerson, Opts.empty())
     then:
@@ -387,9 +389,9 @@ class FeatureValuesInEveryEnvironmentSpec extends Base2Spec {
       waitForPublishing()
     then: "both are stored, and Edge is sent both as they are stored"
       with(value(productionId, key)) { defaultValue == "false" && locked }
-      !value(devId, key).locked
+      value(devId, key).defaultValue == "true"
       sent.collectEntries { [it.environmentId, [it.feature.value.version, it.feature.value.locked, it.feature.value.value]] } ==
-        [(productionId): [1L, true, false], (devId): [2L, false, false]]
+        [(productionId): [1L, true, false], (devId): [2L, false, true]]
       sent.size() == 2
   }
 
@@ -496,18 +498,18 @@ class FeatureValuesInEveryEnvironmentSpec extends Base2Spec {
       endTestTransaction()
       def features = featureSqlApi()
       ["kwong pastry", null].each { text ->
-        features.createFeatureValueForEnvironment(productionId, key,
-          convertUtils.toFeatureValue(value(productionId, key)).value(text).valueString(text),
+        features.createFeatureValueForEnvironment(devId, key,
+          convertUtils.toFeatureValue(value(devId, key)).value(text).valueString(text),
           new PersonFeaturePermission(superPerson, RoleType.values().toList() as Set))
       }
-      assert history(value(productionId, key))*.defaultValue == [null, "kwong pastry", null]
+      assert history(value(devId, key))*.defaultValue == [null, "kwong pastry", null]
     when:
-      featureSqlApi().createFeatureValueForEnvironment(productionId, key,
+      featureSqlApi().createFeatureValueForEnvironment(devId, key,
         new FeatureValue().key(key).locked(false).valueString("tofu"),
         new PersonFeaturePermission(superPerson, RoleType.values().toList() as Set))
     then:
       thrown(OptimisticLockingException)
-      value(productionId, key).defaultValue == null
+      value(devId, key).defaultValue == null
   }
 
   def "on the start that runs the backfill job it runs once, and once again on the next"() {
@@ -579,9 +581,9 @@ class FeatureValuesInEveryEnvironmentSpec extends Base2Spec {
       def key = key("KEEP_SILENT")
       featureWithNoValues(key, FeatureValueType.STRING)
       db.currentTransaction().commitAndContinue()
-    when: "values are saved for both environments at once, as the Admin UI does"
+    when: "values are saved, unlocked in production where they start locked, for both environments at once, as the Admin UI does"
       featureSqlApi().updateAllFeatureValuesByApplicationForKey(app.id, key, [
-        new FeatureValue().key(key).environmentId(productionId).valueString("kwong pastry"),
+        new FeatureValue().key(key).environmentId(productionId).valueString("kwong pastry").locked(false),
         new FeatureValue().key(key).environmentId(devId).valueString("abu chicken").locked(true)
       ], superPerson, Opts.empty())
     then: "each has what was sent, with an entry for the value being made and one for the change"
@@ -600,7 +602,7 @@ class FeatureValuesInEveryEnvironmentSpec extends Base2Spec {
       def key = key("OMU")
       createFeature(key, FeatureValueType.STRING)
       db.currentTransaction().commitAndContinue()
-      def stale = value(productionId, key)
+      def stale = value(devId, key)
       def change = convertUtils.toFeatureValue(stale).valueString("isaan")
     and: "it is saved by someone else after this request read it"
       db.sqlUpdate("update fh_env_feature_strategy set version = version + 1 where id = :id")

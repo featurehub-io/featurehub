@@ -55,11 +55,6 @@ which app opens a link, and some links are opened by a web browser, which passes
 schemes of apps you trust. The approval page shows the link and says FeatureHub can't confirm which app opens it. With
 `ANY`, assistants using any app link may connect, whatever this is set to.
 
-|`mcp.production-writes`
-|What an assistant may change in an environment marked as production: `DENY` (the default), `CONFIRM` or `ALLOW`.
-Assistants can't be asked to confirm yet, so `CONFIRM` refuses too. Creating a feature isn't covered: a new feature
-gets its starting value in every environment, production ones included.
-
 |`mcp.skills.feature-values`, `mcp.skills.strategy-values`, `mcp.skills.retire-features`, `mcp.skills.create-features`,
 `mcp.skills.feature-details`
 |Which kinds of change assistants may make (see <<Skills>>). Each is `true` (the default) or `false`.
@@ -124,9 +119,22 @@ used after it had been replaced, which can mean it was copied, so FeatureHub end
 with its strategies; read a feature's history; and tell you what you are allowed to do.
 
 |Read and change
-|Also set or retire a feature's value in an environment, set the value a strategy serves (see <<Skills>>), create a
+|Also, where the environment's policy allows (see <<Environments>>), set or retire a feature's value in an environment, set the value a strategy serves (see <<Skills>>), create a
 feature, and rename or describe one.
 |===
+
+=== Environments
+
+Each environment's policy says whether AI assistants can make changes there. Where it says they can't, an assistant
+can't set a feature's value or the value a strategy serves, or retire a feature or bring it back, whatever the person who
+connected it may do in FeatureHub. It can still read whatever that person can. A portfolio's `production` policy starts
+with this off, and its `dev` and `test` policies with it on. In an environment with no policy, only the person's own
+permissions decide.
+
+Portfolio admins and superusers change this in the policy, on the portfolio's *Environment policies* page. It applies from
+an assistant's next call, including to assistants already connected.
+
+Creating a feature isn't covered: a new feature gets its starting value in every environment, whatever its policy.
 
 === Skills
 
@@ -153,8 +161,8 @@ stay as they are.
 strategies the value already has: its own, and the application and portfolio strategies linked to it, not those a
 feature group applies. Nothing else changes: not which strategies there are or their order, their rules or
 percentage, a shared strategy itself or its percentage for this value, nor the value's default, lock or retired
-flag. The person needs permission to change values in that environment, a locked value can't be changed, and the
-production setting applies as it does to any other change.
+flag. The person needs permission to change values in that environment, a locked value can't be changed, and
+the environment's policy must let AI assistants make changes (see <<Environments>>).
 
 |Retire features and bring them back
 |`mcp.skills.retire-features`
@@ -163,8 +171,8 @@ whose value is locked can't be retired.
 
 |Create features
 |`mcp.skills.create-features`
-|Create a feature in an application (the `create_feature` tool). It gets its starting value in every environment. The
-production setting doesn't cover this, so switch this skill off if assistants must never add anything to production.
+|Create a feature in an application (the `create_feature` tool). It gets its starting value in every environment,
+including those AI assistants can't make changes in, so switch this skill off if assistants must never add anything to production.
 
 |Edit feature names and descriptions
 |`mcp.skills.feature-details`

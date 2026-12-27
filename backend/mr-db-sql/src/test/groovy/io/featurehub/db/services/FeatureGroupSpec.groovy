@@ -22,7 +22,7 @@ import io.featurehub.mr.events.common.CacheSource
 import io.featurehub.mr.model.Application
 import io.featurehub.mr.model.ApplicationPermissions
 import io.featurehub.mr.model.CreateEnvironment
-import io.featurehub.mr.model.CreateEnvironmentLabel
+import io.featurehub.mr.model.CreateEnvironmentPolicy
 import io.featurehub.mr.model.CreateFeature
 import io.featurehub.mr.model.EnvironmentPermission
 import io.featurehub.mr.model.Feature
@@ -268,7 +268,7 @@ class FeatureGroupSpec extends Base3Spec {
 
   def "a flag in a group with no value in the environment can be changed by the group, though the value made for it starts locked"() {
     given:
-      def env = dbEnvironment(environmentSqlApi.create(new CreateEnvironment().description("isaan")
+      def env = dbEnvironment(environmentSqlApi.create(new CreateEnvironment().description("isaan").production(true)
         .name(RandomStringUtils.secure().nextAlphabetic(10)), app1.id, superPerson).id)
       def isOpen = createFeature()
       def value = { boolean to -> new FeatureGroupUpdateFeature().id(isOpen.id).value(to) }
@@ -281,7 +281,7 @@ class FeatureGroupSpec extends Base3Spec {
       def before = fgApi.getGroup(app1.id, group.id)
       def saved = fgApi.updateGroup(app1.id, superPerson, new FeatureGroupUpdate().id(group.id).version(before.version)
         .features([value(true)]))
-    then: "the group's value for it is saved, and the value made for it is locked, as a flag's starts"
+    then: "the group's value for it is saved, and the value made for it is locked, as its production policy says"
       !before.features[0].locked
       saved.features[0].value == true
       StaticQueries.fv(env.id, isOpen.id).locked
@@ -425,7 +425,7 @@ class FeatureGroupSpec extends Base3Spec {
       ))
     then:
       created.version == 1
-      created.features[0].locked
+      !created.features[0].locked
       created.features[0].key == feature.key
       !created.features[0].value
     when:
@@ -474,7 +474,7 @@ class FeatureGroupSpec extends Base3Spec {
       featureValues.size() == 2
       with(featureValues.find({it.key == feature.key})) {
 //        it.value == false
-        it.locked == true
+        it.locked == false
         it.id == feature.id
       }
       with(featureValues.find({it.key == feature2.key})) {
@@ -712,7 +712,7 @@ class FeatureGroupSpec extends Base3Spec {
   }
 
   def "a group's strategy reaching a feature is sent as a strategy change only, not as a change to its lock or value"() {
-    given: "a boolean feature, whose value starts false and locked"
+    given: "a boolean feature, whose value starts false"
       def feature = createFeature()
       List<FeatureMessagingParameter> sent = []
     when: "a group with a strategy is made with it"
@@ -728,8 +728,8 @@ class FeatureGroupSpec extends Base3Spec {
   }
 
   def "a value missing from older data that a group without strategies makes is published to Edge"() {
-    given: "an environment of its own, and a boolean feature whose value there is missing, as data from before every feature had one can be"
-      def env = environmentSqlApi.create(new CreateEnvironment().description("isaan")
+    given: "a production environment of its own, and a boolean feature whose value there is missing, as data from before every feature had one can be"
+      def env = environmentSqlApi.create(new CreateEnvironment().description("isaan").production(true)
         .name(RandomStringUtils.secure().nextAlphabetic(10)), app1.id, superPerson)
       def feature = createFeature()
       def made = StaticQueries.fv(env.id, feature.id)
@@ -796,12 +796,12 @@ class FeatureGroupSpec extends Base3Spec {
       getGroup2.features.size() == 0
   }
 
-  def "a value a feature group makes where its environment's label says new values start retired is sent as created retired"() {
-    given: "an environment whose label says new values start retired, and a string feature whose value there is missing"
-      def label = new EnvironmentLabelSqlApi(convertUtils).create(portfolio.id, new CreateEnvironmentLabel()
+  def "a value a feature group makes where its environment's policy says new values start retired is sent as created retired"() {
+    given: "an environment whose policy says new values start retired, and a string feature whose value there is missing"
+      def policy = new EnvironmentPolicySqlApi(convertUtils).create(portfolio.id, new CreateEnvironmentPolicy()
         .name("retired " + RandomStringUtils.secure().nextAlphabetic(6)).retireDefault(true), superPerson)
       def env = environmentSqlApi.create(new CreateEnvironment().description("isaan")
-        .name(RandomStringUtils.secure().nextAlphabetic(10)).labels([label.id]), app1.id, superPerson)
+        .name(RandomStringUtils.secure().nextAlphabetic(10)).policyId(policy.id), app1.id, superPerson)
       def featureKey = RandomStringUtils.secure().nextAlphabetic(10)
       def feature = applicationSqlApi.createApplicationLevelFeature(app1.id, new CreateFeature().name(featureKey)
         .description(featureKey).key(featureKey).valueType(FeatureValueType.STRING), superPerson, Opts.empty())

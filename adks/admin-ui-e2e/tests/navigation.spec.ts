@@ -178,8 +178,8 @@ test('a superuser finds features in every portfolio, people and pages, and a res
     await typeInto(page, page.getByTestId('global-search-field'), orm.name);
     await expect(page.getByTestId(`search-person-${orm.id}`)).toBeVisible();
 
-    await typeInto(page, page.getByTestId('global-search-field'), 'Environment labels');
-    await expect(page.getByTestId('search-page-/environment-labels')).toBeVisible();
+    await typeInto(page, page.getByTestId('global-search-field'), 'Environment policies');
+    await expect(page.getByTestId('search-page-/environment-policies')).toBeVisible();
 
     // Enter opens the first result: here the studio's feature, in the studio's portfolio
     await typeInto(page, page.getByTestId('global-search-field'), `always_silent_${suffix}`);

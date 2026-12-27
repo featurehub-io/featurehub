@@ -2,591 +2,567 @@ import 'package:bloc_provider/bloc_provider.dart';
 import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
+import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/apps/manage_app_bloc.dart';
-import 'package:open_admin_app/widgets/common/fh_alert_dialog.dart';
-import 'package:open_admin_app/widgets/common/fh_delete_thing.dart';
 import 'package:open_admin_app/widgets/common/fh_external_link_widget.dart';
-import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
-import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
-import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
-import 'package:open_admin_app/widgets/common/fh_info_card.dart';
-import 'package:open_admin_app/generated/l10n/app_localizations.dart';
-import 'package:openapi_dart_common/openapi.dart';
-import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
-import 'package:open_admin_app/widgets/environment-labels/environment_label_meaning.dart';
+import 'package:open_admin_app/widgets/environment-policies/environment_policies_bloc.dart';
+import 'package:open_admin_app/widgets/environment-policies/environment_policy_editor.dart';
+import 'package:open_admin_app/widgets/environment-policies/environment_policy_widgets.dart';
+import 'package:open_admin_app/widgets/environment-policies/side_panel.dart';
+import 'package:openapi_dart_common/openapi.dart';
 
+/// [environments] in the order they are promoted in, first to last.
+List<Environment> inPromotionOrder(List<Environment> environments) {
+  final after = groupBy(environments, (Environment e) => e.priorEnvironmentId);
+  final ids = environments.map((e) => e.id).toSet();
+  final ordered = <Environment>[];
+  final seen = <String>{};
+  void add(Environment env) {
+    if (!seen.add(env.id)) return;
+    ordered.add(env);
+    (after[env.id] ?? []).forEach(add);
+  }
+
+  environments.where((e) => !ids.contains(e.priorEnvironmentId)).forEach(add);
+  // any left follow each other round in a circle: they are still shown
+  environments.forEach(add);
+  return ordered;
+}
+
+/// The application's environments in promotion order, with a panel beside them that creates, changes and deletes one,
+/// and the policy it has.
 class EnvListWidget extends StatefulWidget {
   const EnvListWidget({super.key});
 
   @override
-  EnvListState createState() => EnvListState();
+  State<EnvListWidget> createState() => _EnvListState();
 }
 
-class EnvListState extends State<EnvListWidget> {
-  List<Environment>? _environments;
+class _EnvListState extends State<EnvListWidget> {
+  late final ManageAppBloc bloc;
 
-  @override
-  Widget build(BuildContext context) {
-    final bloc = BlocProvider.of<ManageAppBloc>(context);
+  /// only for those who can change environments: nobody else may read which environments have each policy
+  EnvironmentPoliciesBloc? _policies;
+  bool _admin = false;
 
-    return StreamBuilder<List<Environment>>(
-        stream: bloc.environmentsStream,
-        builder: (context, snapshot) {
-          if (!snapshot.hasData || snapshot.data == null) {
-            return Container();
-          }
-          //_environments = snapshot.data!.reversed.toList();
-          _environments = _sortEnvironments(snapshot.data!);
+  final _panel = GlobalKey();
+  GlobalKey<EnvironmentPolicyEditorState> _policyEditor = GlobalKey();
+  final _name = TextEditingController();
 
-          return SizedBox(
-            //height:(snapshot.data!.length*50).toDouble(),
-            height: 500.0,
-            child: ReorderableListView(
-                onReorderItem: (int oldIndex, int newIndex) {
-                  _reorderEnvironments(oldIndex, newIndex, bloc,
-              AppLocalizations.of(context)!);
-                },
-                buildDefaultDragHandles: false,
-                children: <Widget>[
-                  for (Environment env in _environments!)
-                    _EnvWidget(
-                        env: env,
-                        bloc: bloc,
-                        key: Key(env.id),
-                        index: _environments!.indexOf(env))
-                ]),
-          );
-        });
-  }
+  /// the environment in the panel as it was opened or last saved, null when it is a new one
+  Environment? _env;
+  bool _open = false;
 
-  List<Environment> _sortEnvironments(List<Environment> originalList,
-      {String parentId = '', List<Environment>? passedSortedList}) {
-    final sortedList = passedSortedList ?? <Environment>[];
-    for (var env in originalList) {
-      if (env.priorEnvironmentId == null && parentId == '') {
-        sortedList.insert(0, env);
-        _sortEnvironments(originalList,
-            parentId: env.id, passedSortedList: sortedList);
-      } else if (env.priorEnvironmentId == parentId) {
-        sortedList.add(env);
-        _sortEnvironments(originalList,
-            parentId: env.id, passedSortedList: sortedList);
-      }
-    }
-    return sortedList;
-  }
+  /// the policy chosen in the panel, null for none
+  String? _policyId;
 
-  void _reorderEnvironments(
-      int oldIndex, int newIndex, ManageAppBloc bloc, AppLocalizations l10n) async {
-    final environments = _environments!;
+  /// whether the policy editor is open in the panel, and the policy it has, null for a new one
+  bool _editingPolicy = false;
+  EnvironmentPolicy? _policy;
 
-    setState(() {
-      // onReorderItem gives newIndex as the item's place once it has been taken out of the list
-      final item = environments[oldIndex];
-      environments.remove(item);
-      environments.insert(newIndex, item);
-
-      // shuffle the previousIds and save the polar bears
-      if (newIndex > 0) {
-        environments[newIndex].priorEnvironmentId =
-            environments[newIndex - 1].id;
-      }
-      if (newIndex < environments.length - 1) {
-        environments[newIndex + 1].priorEnvironmentId = item.id;
-      }
-      if (oldIndex < environments.length - 1 && oldIndex > 0) {
-        environments[oldIndex].priorEnvironmentId =
-            environments[oldIndex - 1].id;
-      }
-      if (newIndex < oldIndex && oldIndex < environments.length - 1) {
-        environments[oldIndex + 1].priorEnvironmentId =
-            environments[oldIndex].id;
-      }
-    });
-    environments[0].priorEnvironmentId =
-        null; // first environment should never have a parent
-    await bloc.updateEnvs(bloc.applicationId!, environments);
-    bloc.mrClient.addSnackbar(Text(l10n.envOrderUpdated));
-  }
-
-  List<Environment> swapPreviousIds(String? oldPid, String? newPid) {
-    final updatedEnvs = <Environment>[];
-    for (var env in _environments!) {
-      if (env.priorEnvironmentId == oldPid) {
-        env.priorEnvironmentId = newPid;
-        updatedEnvs.add(env);
-      }
-    }
-    return updatedEnvs;
-  }
-}
-
-class _EnvWidget extends StatelessWidget {
-  final Environment env;
-  final ManageAppBloc bloc;
-  final int index;
-
-  const _EnvWidget({
-    super.key,
-    required this.env,
-    required this.bloc,
-    required this.index,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return ReorderableDragStartListener(
-      index: index,
-      child: Card(
-        child: InkWell(
-          mouseCursor: SystemMouseCursors.grab,
-          child: Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: <Widget>[
-                // the name and labels take what the buttons leave, and wrap in it
-                Flexible(
-                  child: Row(
-                    children: [
-                      Container(
-                          padding: const EdgeInsets.only(right: 30),
-                          child: const Icon(
-                            Icons.drag_handle,
-                            size: 24.0,
-                          )),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: <Widget>[
-                                Flexible(child: FHSelectableText(env.name)),
-                                Padding(
-                                    padding: const EdgeInsets.only(left: 8.0),
-                                    child: isProductionEnvironment(env)
-                                        ? _ProductionEnvironmentIndicatorWidget()
-                                        : Container()),
-                              ],
-                            ),
-                            _EnvironmentLabelsSummary(env: env),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                bloc.mrClient.isPortfolioOrSuperAdmin(bloc.portfolio?.id)
-                    ? _adminFunctions(context)
-                    : Container()
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _adminFunctions(BuildContext context) {
-    return Row(children: [
-      FHIconButton(
-          tooltip: AppLocalizations.of(context)!.editNamed(env.name),
-          icon: const Icon(Icons.edit),
-          onPressed: () => bloc.mrClient.addOverlay((BuildContext context) =>
-              EnvUpdateDialogWidget(bloc: bloc, env: env))),
-      FHIconButton(
-          tooltip: AppLocalizations.of(context)!.deleteNamed(env.name),
-          icon: const Icon(Icons.delete),
-          onPressed: () => bloc.mrClient.addOverlay((BuildContext context) {
-                return EnvDeleteDialogWidget(
-                  env: env,
-                  bloc: bloc,
-                );
-              })),
-    ]);
-  }
-}
-
-/// The environment's labels, and what they mean for a new feature's value there.
-class _EnvironmentLabelsSummary extends StatelessWidget {
-  final Environment env;
-
-  const _EnvironmentLabelsSummary({required this.env});
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final labels = env.labels ?? [];
-    return Padding(
-      padding: const EdgeInsets.only(top: 4.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (labels.isNotEmpty)
-            Wrap(
-              spacing: 4.0,
-              runSpacing: 4.0,
-              children: [
-                // only shown, so not a Chip, which screen readers are told is a control
-                for (final label in labels)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 2.0),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-                      borderRadius: FHRadius.small,
-                    ),
-                    child: Text(label.name, style: Theme.of(context).textTheme.labelMedium),
-                  ),
-              ],
-            ),
-          Text(describeEnvironmentLabels(labels, l10n),
-              style: Theme.of(context).textTheme.bodySmall),
-        ],
-      ),
-    );
-  }
-}
-
-class _ProductionEnvironmentIndicatorWidget extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final error = Theme.of(context).colorScheme.error;
-    final bs = BorderSide(color: error);
-    return Tooltip(
-      message: AppLocalizations.of(context)!.productionEnvironment,
-      child: Container(
-        width: 24.0,
-        height: 24.0,
-        decoration: BoxDecoration(
-            color: Colors.transparent,
-            shape: BoxShape.circle,
-            border: Border(bottom: bs, left: bs, right: bs, top: bs)),
-        child: Center(
-          child: Padding(
-              padding: const EdgeInsets.only(left: 2.0),
-              child: Text('P',
-                  style: TextStyle(color: error, fontSize: 16.0))),
-        ),
-      ),
-    );
-  }
-}
-
-class EnvDeleteDialogWidget extends StatelessWidget {
-  final Environment env;
-  final ManageAppBloc bloc;
-
-  const EnvDeleteDialogWidget({super.key, required this.bloc, required this.env});
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final production = isProductionEnvironment(env);
-    // is there only one environment or are we the last one in the chain (no other has us as a prior environment)
-    return FHDeleteThingWarningWidget(
-      bloc: bloc.mrClient,
-      extraWarning: production,
-      wholeWarning: production
-          ? l10n.deleteProductionEnvWarning(env.name)
-          : null,
-      thing: production ? null : "environment '${env.name}'",
-      deleteSelected: () async {
-        final success = await bloc.deleteEnv(env.id);
-        if (success) {
-          bloc.mrClient.addSnackbar(Text(l10n.envDeleted(env.name)));
-        } else {
-          bloc.mrClient.customError(
-              messageTitle: l10n.envDeleteError(env.name));
-        }
-        return success;
-      },
-    );
-  }
-}
-
-class EnvUpdateDialogWidget extends StatefulWidget {
-  final Environment? env;
-  final ManageAppBloc bloc;
-
-  const EnvUpdateDialogWidget({
-    super.key,
-    required this.bloc,
-    this.env,
-  });
-
-  @override
-  State<StatefulWidget> createState() {
-    return _EnvUpdateDialogWidgetState();
-  }
-}
-
-class _EnvUpdateDialogWidgetState extends State<EnvUpdateDialogWidget> {
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-  final TextEditingController _envName = TextEditingController();
-  bool isUpdate = false;
-
-  /// the ids of the labels the environment is to have
-  final Set<String> _labelIds = {};
-
-  /// the portfolio's labels, once read
-  List<EnvironmentLabel>? _portfolioLabels;
-
-  /// whether reading them failed: nothing is saved until they are read
-  bool _labelsFailed = false;
-
-  /// whether the labels picked have been changed here
-  bool _labelsChanged = false;
-  bool _saving = false;
+  bool _confirming = false;
+  bool _busy = false;
+  String? _error;
+  String? _applicationId;
 
   @override
   void initState() {
     super.initState();
-    if (widget.env != null) {
-      _envName.text = widget.env!.name;
-      isUpdate = true;
-      _labelIds.addAll((widget.env!.labels ?? []).map((l) => l.id));
-    }
-    _loadLabels();
+    bloc = BlocProvider.of<ManageAppBloc>(context);
+    _admin = bloc.mrClient.isPortfolioOrSuperAdmin(bloc.portfolio?.id);
+    if (_admin) _policies = EnvironmentPoliciesBloc(bloc.mrClient);
+    _applicationId = bloc.applicationId;
+    bloc.newEnvironmentWanted.addListener(_newWanted);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _newWanted());
   }
 
-  Future<void> _loadLabels() async {
-    if (_labelsFailed) setState(() => _labelsFailed = false);
-    try {
-      final labels = await widget.bloc.portfolioEnvironmentLabels();
-      if (!mounted) return;
+  @override
+  void dispose() {
+    bloc.newEnvironmentWanted.removeListener(_newWanted);
+    _policies?.dispose();
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _newWanted() {
+    if (!mounted || !_admin || !bloc.newEnvironmentWanted.value) return;
+    bloc.newEnvironmentWanted.value = false;
+    _go(null);
+  }
+
+  bool get _dirty =>
+      _open &&
+      ((_editingPolicy && _policyEditor.currentState?.dirty == true) ||
+          _name.text != (_env?.name ?? '') ||
+          _policyId != _env?.policy?.id);
+
+  void _reset() {
+    _open = false;
+    _env = null;
+    _policyId = null;
+    _name.clear();
+    _editingPolicy = false;
+    _policy = null;
+    _confirming = false;
+    _error = null;
+  }
+
+  /// Opens [env], or a new environment when it is null, unless what is open has changes that would be lost.
+  void _go(Environment? env) {
+    final l10n = AppLocalizations.of(context)!;
+    if (!_open || _env?.id != env?.id) {
       setState(() {
-        _portfolioLabels = labels;
-        // the portfolio's labels were read after the environment, so one it has that they lack was removed meanwhile,
-        // and saving it would be refused
-        final readIds = labels.map((l) => l.id).toSet();
-        _labelIds.retainWhere(readIds.contains);
-        // an older server marked it as production and it hasn't been given the production label yet: it is shown, and
-        // saved, with it, so it stays a production one
-        final env = widget.env;
-        final production = labels.firstWhereOrNull((l) => l.builtInProduction);
-        if (!_labelsChanged && env != null && production != null && isProductionWithoutLabel(env)) {
-          _labelIds.add(production.id);
+        if (_dirty) {
+          _error = _editingPolicy
+              ? l10n.envPolicyFinishFirst
+              : _name.text.trim().isEmpty
+                  ? l10n.envSaveFirstUnnamed
+                  : l10n.envSaveFirst(_name.text.trim());
+          return;
         }
-      });
-    } catch (e, s) {
-      if (mounted) setState(() => _labelsFailed = true);
-      await widget.bloc.mrClient.dialogError(e, s);
-    }
-  }
-
-  List<EnvironmentLabel> get _choices => _portfolioLabels ?? [];
-
-  /// A save is refused when a label chosen for it was removed after the labels were read: they are read again, so the
-  /// removed ones are no longer offered or chosen. Returns the chosen labels that were removed, none if the labels
-  /// couldn't be read again (the refusal is then shown as it is).
-  Future<List<EnvironmentLabel>> _dropRemovedLabels() async {
-    final List<EnvironmentLabel> labels;
-    try {
-      labels = await widget.bloc.portfolioEnvironmentLabels();
-    } catch (_) {
-      return const [];
-    }
-    final readIds = labels.map((l) => l.id).toSet();
-    final removed = _choices.where((l) => _labelIds.contains(l.id) && !readIds.contains(l.id)).toList();
-    if (mounted) {
-      setState(() {
-        _portfolioLabels = labels;
-        _labelIds.retainWhere(readIds.contains);
+        _reset();
+        _open = true;
+        _env = env;
+        _name.text = env?.name ?? '';
+        _policyId = env?.policy?.id;
       });
     }
-    return removed;
+    showPanel(_panel);
   }
 
-  Widget _labelPicker(AppLocalizations l10n) {
-    if (_labelsFailed) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 16.0),
-        child: Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8.0,
-          children: [
-            Text(l10n.envLabelsLoadFailed),
-            FHTestId('environment-labels-retry',
-                child: TextButton(onPressed: _loadLabels, child: Text(l10n.retry))),
-          ],
-        ),
-      );
-    }
+  /// The policy as it was last read, which can be newer than the one the environment was read with.
+  EnvironmentPolicy? _policyOf(Environment env) =>
+      _policies?.policies?.firstWhereOrNull((p) => p.id == env.policy?.id) ?? env.policy;
 
-    if (_portfolioLabels == null) {
-      return const Padding(
-        padding: EdgeInsets.all(8.0),
-        child: LinearProgressIndicator(),
-      );
-    }
-
-    final choices = _choices;
-    final chosen = choices.where((l) => _labelIds.contains(l.id)).toList();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 16.0, bottom: 4.0),
-          child: Text(l10n.envLabelsPickerTitle, style: Theme.of(context).textTheme.titleSmall),
-        ),
-        if (choices.isEmpty)
-          Text(l10n.envLabelsPickerNone, style: Theme.of(context).textTheme.bodySmall),
-        for (final label in choices)
-          FHTestId('environment-label-choice-${label.name}',
-              child: CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: Text(label.shownAsProduction
-                    ? l10n.envLabelPickerProductionName(label.name)
-                    : label.name),
-                subtitle: Text(describeLabel(label, l10n)),
-                value: _labelIds.contains(label.id),
-                onChanged: (val) => setState(() {
-                  _labelsChanged = true;
-                  if (val == true) {
-                    _labelIds.add(label.id);
-                  } else {
-                    _labelIds.remove(label.id);
-                  }
-                }),
-              )),
-        if (choices.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 8.0),
-            child: Text(
-                chosen.any((l) => l.shownAsProduction)
-                    ? '${l10n.envLabelsPickerIsProduction} ${describeEnvironmentLabels(chosen, l10n)}'
-                    : describeEnvironmentLabels(chosen, l10n),
-                style: Theme.of(context).textTheme.bodySmall),
-          ),
-      ],
-    );
-  }
-
-  Future<void> _save(AppLocalizations l10n) async {
-    if (!_formKey.currentState!.validate() || _saving || _portfolioLabels == null) return;
-    final env = widget.env;
-    // an environment an older server marked as production, with no production label to give it and its labels left as
-    // they were, is saved without labels, so it stays a production one
-    final List<String>? labelIds = env != null && !_labelsChanged && isProductionWithoutLabel(env) &&
-            !_choices.any((l) => l.builtInProduction)
-        ? null
-        : _choices.where((l) => _labelIds.contains(l.id)).map((l) => l.id).toList();
-
-    setState(() => _saving = true);
-    try {
-      if (isUpdate) {
-        await widget.bloc.updateEnv(widget.env!, name: _envName.text, labelIds: labelIds);
-        // only this dialog: it may have been closed, and another opened, while it saved
-        if (mounted) widget.bloc.mrClient.removeOverlay();
-        widget.bloc.mrClient.addSnackbar(Text(l10n.envUpdated(_envName.text)));
-      } else {
-        await widget.bloc.createEnv(_envName.text, labelIds ?? []);
-        // only this dialog: it may have been closed, and another opened, while it saved
-        if (mounted) widget.bloc.mrClient.removeOverlay();
-        widget.bloc.mrClient.addSnackbar(Text(l10n.envCreated(_envName.text)));
+  Future<void> _move(List<Environment> environments, int from, int to, AppLocalizations l10n) async {
+    if (from == to || to < 0 || to >= environments.length || _busy) return;
+    final ordered = List.of(environments);
+    ordered.insert(to, ordered.removeAt(from));
+    setState(() {
+      _busy = true;
+      for (final (i, env) in ordered.indexed) {
+        env.priorEnvironmentId = i == 0 ? null : ordered[i - 1].id;
       }
-    } catch (e, s) {
-      final List<EnvironmentLabel> removed =
-          e is ApiException && e.code == 400 ? await _dropRemovedLabels() : const [];
-      if (e is ApiException && e.code == 409 && !isUpdate) {
-        widget.bloc.mrClient.customError(messageTitle: l10n.envAlreadyExists(_envName.text));
-      } else if (removed.isNotEmpty) {
-        widget.bloc.mrClient
-            .customError(messageTitle: l10n.envLabelsRemovedMeanwhile(removed.map((l) => l.name).join(', ')));
+    });
+    final saved = await bloc.updateEnvs(bloc.applicationId!, ordered);
+    if (mounted) setState(() => _busy = false);
+    if (saved) bloc.mrClient.addSnackbar(Text(l10n.envOrderUpdated));
+  }
+
+  Future<void> _save(List<Environment> environments, AppLocalizations l10n) async {
+    if (_busy) return;
+    final name = _name.text.trim();
+    final env = environments.firstWhereOrNull((e) => e.id == _env?.id);
+    String? error;
+    if (name.length < 2) {
+      error = name.isEmpty ? l10n.envNameRequired : l10n.envNameTooShort;
+    } else if (environments.any((e) => e.id != env?.id && e.name.toLowerCase() == name.toLowerCase())) {
+      error = l10n.envAlreadyExists(name);
+    }
+    setState(() {
+      _error = error;
+      _busy = error == null;
+    });
+    if (error != null) return;
+
+    try {
+      if (env == null) {
+        await bloc.createEnv(name, _policyId);
+        bloc.mrClient.addSnackbar(Text(l10n.envCreated(name)));
       } else {
-        await widget.bloc.mrClient.dialogError(e, s);
+        await bloc.updateEnv(env, name: name, policyId: _policyId);
+        bloc.mrClient.addSnackbar(Text(l10n.envUpdated(name)));
+      }
+      // how many environments each policy has
+      await _policies?.refresh();
+      if (mounted) setState(_reset);
+    } catch (e, s) {
+      final chosen = _policies?.policies?.firstWhereOrNull((p) => p.id == _policyId);
+      if (e is ApiException && e.code == 409 && env == null) {
+        if (mounted) setState(() => _error = l10n.envAlreadyExists(name));
+      } else if (e is ApiException &&
+          (e.code == 400 || e.code == 404) &&
+          chosen != null &&
+          await _policies!.refresh() &&
+          !_policies!.policies!.any((p) => p.id == chosen.id)) {
+        if (mounted) {
+          setState(() {
+            _policyId = null;
+            _error = l10n.envPolicyRemovedMeanwhile(chosen.name);
+          });
+        }
+      } else {
+        await bloc.mrClient.dialogError(e, s);
       }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _delete(Environment env, AppLocalizations l10n) async {
+    setState(() => _busy = true);
+    try {
+      if (await bloc.deleteEnv(env.id)) {
+        bloc.mrClient.addSnackbar(Text(l10n.envDeleted(env.name)));
+        await _policies?.refresh();
+        if (mounted) setState(_reset);
+      } else {
+        bloc.mrClient.customError(messageTitle: l10n.envDeleteError(env.name));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Form(
-      key: _formKey,
-      child: FHAlertDialog(
-        title: Text(
-            widget.env == null ? l10n.createNewEnvironment : l10n.editEnvironment),
-        content: SizedBox(
-          width: 500,
+    return StreamBuilder<List<Environment>>(
+      stream: bloc.environmentsStream,
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) return const SizedBox.shrink();
+        final environments = inPromotionOrder(snapshot.data!);
+        // another application was picked, or someone else deleted the one that was open
+        if (_applicationId != bloc.applicationId ||
+            (_env != null && !_busy && !environments.any((e) => e.id == _env!.id))) {
+          _applicationId = bloc.applicationId;
+          _reset();
+        }
+        if (!_admin) return _list(environments, l10n);
+
+        return StreamBuilder<List<EnvironmentPolicy>?>(
+          stream: _policies!.policiesStream,
+          builder: (context, policies) => ListAndPanel(
+            list: _list(environments, l10n),
+            panel: SidePanel(key: _panel, child: _panelContents(environments, policies, l10n)),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _list(List<Environment> environments, AppLocalizations l10n) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12.0,
+      children: [
+        Row(
+          spacing: FHSpace.small,
+          children: [
+            if (_admin)
+              FHTestId(
+                'environment-create',
+                child: FilledButton.icon(
+                    icon: const Icon(Icons.add), label: Text(l10n.envNew), onPressed: () => _go(null)),
+              ),
+            // the link can't shrink, so a phone, where it doesn't fit, goes without it
+            if (MediaQuery.sizeOf(context).width >= FHWindow.medium)
+              Flexible(
+                child: FHExternalLinkWidget(
+                  tooltipMessage: l10n.viewDocumentation,
+                  link: "https://docs.featurehub.io/featurehub/latest/environments.html",
+                  icon: const Icon(Icons.arrow_outward_outlined),
+                  label: l10n.environmentsDocumentation,
+                ),
+              ),
+          ],
+        ),
+        Text(_admin ? l10n.envOrderHelp : l10n.envOrderHelpReadOnly,
+            style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+        if (environments.isEmpty) Text(l10n.envNone),
+        ReorderableListView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          buildDefaultDragHandles: false,
+          itemCount: environments.length,
+          onReorderItem: (from, to) => _move(environments, from, to, l10n),
+          itemBuilder: (context, i) => Padding(
+            key: ValueKey(environments[i].id),
+            padding: const EdgeInsets.only(bottom: 10.0),
+            child: _row(environments, i, l10n),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _row(List<Environment> environments, int i, AppLocalizations l10n) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final env = environments[i];
+    final policy = _policyOf(env);
+    final colours = policyColoursOf(context, policy);
+    final selected = _open && _env?.id == env.id;
+
+    final contents = Row(
+      spacing: 14.0,
+      children: [
+        Container(
+          width: 36.0,
+          height: 36.0,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: colours?.container,
+            border: Border.all(color: colours?.strong ?? scheme.outline, width: 2.0),
+            borderRadius: FHRadius.small,
+          ),
+          child: Text('${i + 1}',
+              style: theme.textTheme.titleSmall?.copyWith(color: colours?.onContainer ?? scheme.onSurfaceVariant)),
+        ),
+        Expanded(
           child: Column(
-            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              TextFormField(
-                  controller: _envName,
-                  autofocus: true,
-                  decoration:
-                      InputDecoration(labelText: l10n.environmentName),
-                  validator: ((v) {
-                    if (v == null || v.isEmpty) {
-                      return l10n.envNameRequired;
-                    }
-                    if (v.length < 2) {
-                      return l10n.envNameTooShort;
-                    }
-                    return null;
-                  })),
-              _labelPicker(l10n),
+            spacing: 6.0,
+            children: [
+              Wrap(
+                spacing: 10.0,
+                runSpacing: 6.0,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [Text(env.name, style: theme.textTheme.titleMedium), PolicyChip.of(context, policy)],
+              ),
+              PolicyFacts(policy),
             ],
           ),
         ),
-        actions: <Widget>[
-          FHFlatButtonTransparent(
-            title: l10n.cancel,
-            keepCase: true,
-            onPressed: () {
-              widget.bloc.mrClient.removeOverlay();
+      ],
+    );
+
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: selected ? scheme.primary : scheme.outlineVariant, width: selected ? 2.0 : 1.0),
+        borderRadius: FHRadius.medium,
+      ),
+      child: !_admin
+          ? Padding(padding: const EdgeInsets.all(14.0), child: contents)
+          : Row(
+              children: [
+                ReorderableDragStartListener(
+                  index: i,
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.grab,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(8.0, 20.0, 4.0, 20.0),
+                      child: Icon(Icons.drag_indicator, size: 20.0, color: scheme.onSurfaceVariant),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: FHTestId(
+                    'environment-open-${env.name}',
+                    child: Semantics(
+                      button: true,
+                      selected: selected,
+                      child: InkWell(
+                        onTap: () => _go(env),
+                        child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 14.0), child: contents),
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: l10n.envMoveUp(env.name),
+                  icon: const Icon(Icons.keyboard_arrow_up),
+                  onPressed: i == 0 || _busy ? null : () => _move(environments, i, i - 1, l10n),
+                ),
+                IconButton(
+                  tooltip: l10n.envMoveDown(env.name),
+                  icon: const Icon(Icons.keyboard_arrow_down),
+                  onPressed:
+                      i == environments.length - 1 || _busy ? null : () => _move(environments, i, i + 1, l10n),
+                ),
+              ],
+            ),
+    );
+  }
+
+  Widget _panelContents(
+      List<Environment> environments, AsyncSnapshot<List<EnvironmentPolicy>?> policies, AppLocalizations l10n) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    if (!_open) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 6.0,
+        children: [
+          Text(l10n.envPanelIdleTitle, style: theme.textTheme.titleMedium),
+          Text(l10n.envPanelIdle,
+              style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+        ],
+      );
+    }
+
+    final env = _env;
+    final strong = env != null && _policyOf(env)?.deleteWarning == true;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 18.0,
+      children: [
+        Text(env?.name ?? l10n.envNew, style: theme.textTheme.titleLarge),
+        FHTestId(
+          'environment-name',
+          child: TextField(
+            key: ValueKey(env?.id),
+            controller: _name,
+            autofocus: true,
+            decoration: InputDecoration(labelText: l10n.environmentName, hintText: l10n.envNameHint),
+            onChanged: (_) => setState(() => _error = null),
+            onSubmitted: (_) {
+              if (!_editingPolicy && _dirty) _save(environments, l10n);
             },
           ),
-          FHFlatButton(
-              title: isUpdate ? l10n.update : l10n.create,
-              onPressed: () => _save(l10n))
+        ),
+        if (policies.hasError)
+          PoliciesFailed(onRetry: () => _policies!.refresh())
+        else if (!policies.hasData)
+          const LinearProgressIndicator()
+        else if (_editingPolicy)
+          _editPolicy(l10n)
+        else
+          _pickPolicy(policies.data!, l10n),
+        if (_error != null) PolicyError(_error!),
+        if (env != null && _confirming)
+          DeleteConfirmation(
+            title: l10n.envDeleteTitle(env.name),
+            strong: strong,
+            deleteLabel: l10n.envDeleteButton,
+            onDelete: _busy ? null : () => _delete(env, l10n),
+            onKeep: () => setState(() => _confirming = false),
+            child: Text(strong ? l10n.envDeleteStrong : l10n.envDeleteOrdinary),
+          ),
+        if (!_editingPolicy) ...[
+          const Divider(height: 1.0),
+          Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: FHSpace.small,
+                  runSpacing: FHSpace.small,
+                  children: [
+                    FHTestId(
+                      'environment-save',
+                      child: FilledButton(
+                        onPressed: _busy || !_dirty || !policies.hasData ? null : () => _save(environments, l10n),
+                        child: Text(env == null ? l10n.envCreateButton : l10n.envSaveButton),
+                      ),
+                    ),
+                    TextButton(onPressed: _busy ? null : () => setState(_reset), child: Text(l10n.cancel)),
+                  ],
+                ),
+              ),
+              if (env != null)
+                FHTestId(
+                  'environment-delete',
+                  child: TextButton(
+                    style: TextButton.styleFrom(foregroundColor: scheme.error),
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() {
+                              _confirming = true;
+                              _error = null;
+                            }),
+                    child: Text(l10n.delete),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _editPolicy(AppLocalizations l10n) => Container(
+        padding: const EdgeInsets.all(FHSpace.medium),
+        decoration: BoxDecoration(
+            border: Border.all(color: Theme.of(context).colorScheme.outline), borderRadius: FHRadius.medium),
+        child: EnvironmentPolicyEditor(
+          key: _policyEditor,
+          bloc: _policies!,
+          policy: _policy,
+          saveLabel: _policy == null ? l10n.envPolicyCreateAndUse : l10n.envPolicySave,
+          cancelLabel: l10n.envPolicyBack,
+          onCancel: () => setState(() {
+            _editingPolicy = false;
+            _error = null;
+          }),
+          onSaved: (saved) => setState(() {
+            if (_policy == null) _policyId = saved.id;
+            _editingPolicy = false;
+            _error = null;
+          }),
+        ),
+      );
+
+  void _openPolicy(EnvironmentPolicy? policy) => setState(() {
+        _policyEditor = GlobalKey();
+        _editingPolicy = true;
+        _policy = policy;
+        _confirming = false;
+        _error = null;
+      });
+
+  Widget _pickPolicy(List<EnvironmentPolicy> policies, AppLocalizations l10n) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return RadioGroup<String?>(
+      groupValue: _policyId,
+      onChanged: (id) => setState(() {
+        _policyId = id;
+        _error = null;
+      }),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: FHSpace.small,
+        children: [
+          Text(l10n.envPolicyPicker, style: theme.textTheme.titleSmall),
+          for (final policy in [...policies, null])
+            Material(
+              color: _policyId == policy?.id ? scheme.surfaceContainerHighest : Colors.transparent,
+              shape: RoundedRectangleBorder(
+                side: BorderSide(color: _policyId == policy?.id ? scheme.primary : scheme.outlineVariant),
+                borderRadius: FHRadius.small,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: FHTestId(
+                      'environment-policy-choice-${policy?.name ?? ''}',
+                      child: RadioListTile<String?>(
+                        value: policy?.id,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 8.0),
+                        title: Align(alignment: Alignment.centerLeft, child: PolicyChip.of(context, policy)),
+                        subtitle: Padding(padding: const EdgeInsets.only(top: 6.0), child: PolicyFacts(policy)),
+                      ),
+                    ),
+                  ),
+                  if (policy != null)
+                    FHTestId(
+                      'environment-policy-edit-${policy.name}',
+                      child: TextButton(
+                        onPressed: () => _openPolicy(policy),
+                        child: Text(l10n.edit, semanticsLabel: l10n.envPolicyEditNamed(policy.name)),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FHTestId(
+              'environment-policy-create',
+              child: TextButton.icon(
+                  icon: const Icon(Icons.add), label: Text(l10n.envPolicyNew), onPressed: () => _openPolicy(null)),
+            ),
+          ),
         ],
       ),
     );
   }
-}
-
-Widget addEnvWidget(BuildContext context, ManageAppBloc bloc) {
-  final l10n = AppLocalizations.of(context)!;
-  return Column(children: <Widget>[
-    Row(
-      mainAxisAlignment: MainAxisAlignment.start,
-      children: <Widget>[
-        if (bloc.mrClient.isPortfolioOrSuperAdmin(bloc.portfolio?.id))
-          Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: FilledButton.icon(
-              icon: const Icon(Icons.add),
-              label: Text(l10n.createNewEnvironment),
-              onPressed: () => bloc.mrClient.addOverlay((BuildContext context) {
-                return EnvUpdateDialogWidget(
-                  bloc: bloc,
-                );
-              }),
-            ),
-          ),
-        FHInfoCardWidget(
-          message: l10n.environmentsInfoMessage,
-        ),
-        const SizedBox(
-          width: 32,
-        ),
-        FHExternalLinkWidget(
-          tooltipMessage: l10n.viewDocumentation,
-          link:
-              "https://docs.featurehub.io/featurehub/latest/environments.html",
-          icon: const Icon(Icons.arrow_outward_outlined),
-          label: l10n.environmentsDocumentation,
-        ),
-      ],
-    )
-  ]);
 }

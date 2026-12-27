@@ -188,10 +188,10 @@ class Routes {
         routeSlots: [RouteSlot.portfolio],
         handler: handleRouteChangeRequest(routeCreator.featureFilters),
         permissionType: PermissionType.portfolioadminFeatureCreator);
-    // portfolio admins and superusers only, as only they may change the labels or see which environments have them
-    router.define('/environment-labels',
+    // portfolio admins and superusers only, as only they may change the policies or see which environments have each
+    router.define('/environment-policies',
         routeSlots: [RouteSlot.portfolio],
-        handler: handleRouteChangeRequest(routeCreator.environmentLabels),
+        handler: handleRouteChangeRequest(routeCreator.environmentPolicies),
         permissionType: PermissionType.portfolioadmin);
     router.define('/manage-user',
         routeSlots: [RouteSlot.portfolio],

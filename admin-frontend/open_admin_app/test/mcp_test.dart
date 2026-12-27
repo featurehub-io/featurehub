@@ -207,7 +207,6 @@ List<SystemConfig> _configs([Map<String, Object?> changed = const {}]) => [
         'mcp.allowed-clients': <String>[],
         'mcp.allow-local-assistants': false,
         'mcp.trusted-app-schemes': <String>[],
-        'mcp.production-writes': 'DENY',
         for (final group in mcpWriteSkills)
           for (final skill in group.skills) skill.key: true,
         ...changed,
@@ -987,37 +986,13 @@ void main() {
       expect(_canSave(tester), isTrue, reason: 'still to be saved');
     });
 
-    testWidgets('the production setting says creating a feature still sets its default value there, and fits at double text size',
+    testWidgets("environment policies decide where assistants can make changes, so there is no setting for it here",
         (tester) async {
-      const help = 'Creating a feature still sets its default value in production environments.';
-      final configs = [
-        SystemConfig(key: 'mcp.access', encrypted: false, version: 1, value: 'EVERYONE'),
-        for (final c in _configs())
-          if (c.key != 'mcp.access' && c.key != 'mcp.production-writes') c,
-        SystemConfig(key: 'mcp.production-writes', encrypted: false, version: 1, value: 'DENY'),
-      ];
-      Widget page() => BlocProvider<SystemConfigBloc>(
-          creator: (_, _) => _ConfigBloc(_ConfigApi(configs), client),
-          child: McpSystemConfigWidget(groupsController: () => McpAccessGroupsController(api, _PortfolioApi())));
+      await _pumpSettings(tester, client, api, _ConfigApi(_configs()));
 
-      await _pump(tester, client, page());
-      expect(find.text(help), findsOneWidget);
-
-      // a phone's width, with text at twice its size: the line wraps rather than overflowing
-      tester.view.physicalSize = const Size(400, 1600);
-      await tester.pumpWidget(BlocProvider<ManagementRepositoryClientBloc>(
-          creator: (_, _) => client,
-          child: MaterialApp(
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2.0)), child: child!),
-            home: Scaffold(body: SingleChildScrollView(child: page())),
-          )));
-      await tester.pumpAndSettle();
-      expect(find.text(help), findsOneWidget);
-      expect(tester.takeException(), isNull);
-      expect(tester.getSize(find.text(help)).width, lessThanOrEqualTo(400));
+      expect(find.textContaining("each environment's policy says whether assistants can make changes in it"),
+          findsOneWidget);
+      expect(_testId('mcp-production-writes'), findsNothing);
     });
 
     testWidgets("the groups aren't loaded until members of chosen groups is first chosen", (tester) async {

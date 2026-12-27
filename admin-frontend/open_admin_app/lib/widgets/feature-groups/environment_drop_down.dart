@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
+import 'package:open_admin_app/widgets/environment-policies/environment_policy_widgets.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/feature-groups/feature_groups_bloc.dart';
@@ -103,10 +104,10 @@ class _EnvironmentDropDownState extends State<EnvironmentDropDown> {
                     items: environments.map((Environment environment) {
                       return DropdownMenuItem<String>(
                           value: environment.id,
-                          child: Text(
-                            environment.name,
+                          child: EnvironmentName(
+                            name: environment.name,
+                            policy: environment.policy,
                             style: Theme.of(context).textTheme.bodyMedium,
-                            overflow: TextOverflow.ellipsis,
                           ));
                     }).toList(),
                     onChanged: (String? value) {

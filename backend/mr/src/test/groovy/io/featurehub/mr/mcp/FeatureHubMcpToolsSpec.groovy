@@ -1,7 +1,13 @@
 package io.featurehub.mr.mcp
 
 import com.fasterxml.jackson.databind.JsonNode
-import io.featurehub.db.api.McpProductionWrites
+import io.featurehub.mr.model.EnvironmentPolicy
+import io.featurehub.mr.model.EnvironmentPermission
+import io.featurehub.mr.model.ApplicationPermissions
+import io.featurehub.mr.model.FeatureEnvironment
+import io.featurehub.mr.model.FeatureHistoryItem
+import io.featurehub.mr.model.FeatureHistoryList
+import io.featurehub.mr.model.FeatureHistoryValue
 import io.featurehub.db.api.McpScopes
 import io.featurehub.jersey.config.CacheJsonMapper
 import io.featurehub.mr.api.ApplicationServiceDelegate
@@ -27,8 +33,8 @@ import jakarta.ws.rs.core.SecurityContext
 import spock.lang.Specification
 
 /**
- * The write tools never undo someone else's change, never touch a lock, and respect the organisation's production
- * setting. A feature marked secret gets no special handling.
+ * The write tools never undo someone else's change, never touch a lock, and respect whether the environment's
+ * policy lets AI assistants make changes. A feature marked secret gets no special handling.
  */
 class FeatureHubMcpToolsSpec extends Specification {
   PortfolioServiceDelegate portfolios = Mock()
@@ -46,10 +52,10 @@ class FeatureHubMcpToolsSpec extends Specification {
     tools = new FeatureHubMcpTools(portfolios, applications, environments, features, values, history)
   }
 
-  McpToolResult call(String tool, Object args, McpProductionWrites writes = McpProductionWrites.DENY, String scope = McpScopes.FULL) {
+  McpToolResult call(String tool, Object args, String scope = McpScopes.FULL) {
     // a JsonNode as it is (the mapper leaves out a null), anything else converted
     JsonNode node = args instanceof JsonNode ? args : CacheJsonMapper.mapper.valueToTree(args)
-    def context = McpTestSupport.context(scope, writes, security)
+    def context = McpTestSupport.context(scope, security)
     try {
       return tools.registry.find(tool).call(context, node)
     } catch (McpInvalidArgument e) {
@@ -59,8 +65,14 @@ class FeatureHubMcpToolsSpec extends Specification {
     }
   }
 
-  Environment env(boolean production = false) {
-    return new Environment().id(envId).applicationId(appId).name(production ? 'production' : 'uni').production(production)
+  Environment env() {
+    return new Environment().id(envId).applicationId(appId).name('uni').production(false)
+  }
+
+  /** an environment AI assistants can't make changes in, as the production policy starts */
+  Environment closed(UUID id = envId, String name = 'production') {
+    return new Environment().id(id).applicationId(appId).name(name).production(true)
+      .policy(new EnvironmentPolicy().name('production').aiChanges(false).legacyProduction(true))
   }
 
   Feature feature(FeatureValueType type = FeatureValueType.BOOLEAN, boolean secret = false) {
@@ -115,34 +127,84 @@ class FeatureHubMcpToolsSpec extends Specification {
       result.outcome == McpOutcome.DENIED
   }
 
-  def "production is refused unless the organisation allows it, and asking to confirm counts as refusing"() {
+  def "whether an assistant can make changes in an environment is its policy's choice, and it can always read: #why"() {
     given:
-      environments.getEnvironment(envId, _, security) >> env(true)
+      environments.getEnvironment(envId, _, security) >> env().production(production)
+        .policy(has ? new EnvironmentPolicy().name('kwong').aiChanges(aiChanges).legacyProduction(legacy) : null)
       features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
       values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7)
     when:
-      def result = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, value: true],
-        writes)
+      def read = call('get_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER'], McpScopes.READ)
+      def written = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, value: true])
     then:
       (allowed ? 1 : 0) * values.updateFeatureForEnvironment(*_) >> value(8).valueBoolean(true)
-      result.isError == !allowed
+      written.outcome == (allowed ? McpOutcome.OK : McpOutcome.DENIED)
+      read.outcome == McpOutcome.OK
+      read.structured.value.value == false
+      read.structured.environment.aiChanges == allowed
     where:
-      writes                        || allowed
-      McpProductionWrites.DENY      || false
-      McpProductionWrites.CONFIRM   || false
-      McpProductionWrites.ALLOW     || true
+      why                                                  | has   | aiChanges | legacy | production || allowed
+      "no policy"                                          | false | null      | null   | false      || true
+      "a policy that allows it"                            | true  | true      | false  | false      || true
+      "a policy that doesn't"                              | true  | false     | false  | false      || false
+      "a production one that allows it"                    | true  | true      | true   | true       || true
+      "a production one that doesn't"                      | true  | false     | true   | true       || false
+      "marked production, still waiting for its policy"    | false | null      | null   | true       || false
+      "marked production, with a policy that isn't one"    | true  | true      | false  | true       || false
   }
 
-  def "retiring in production counts as a production write"() {
+  def "#tool is refused, and changes nothing, where the environment's policy doesn't let AI assistants make changes"() {
     given:
-      environments.getEnvironment(envId, _, security) >> env(true)
+      environments.getEnvironment(envId, _, security) >> closed()
       features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
-      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7)
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> strategised(7)
     when:
-      def result = call('retire_feature', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, retired: true])
+      def result = call(tool, [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7] + args)
     then:
       0 * values.updateFeatureForEnvironment(*_)
+      0 * values.createFeatureForEnvironment(*_)
       result.outcome == McpOutcome.DENIED
+      result.structured.error.contains('production')
+      result.structured.error.contains('policy')
+    where:
+      tool                 | args
+      'set_feature_value'  | [value: true]
+      'retire_feature'     | [retired: true]
+      'retire_feature'     | [retired: false]
+      'set_strategy_value' | [strategy: 'isaan', value: false]
+  }
+
+  def "a policy that doesn't let AI assistants make changes doesn't stop them reading a feature everywhere, or its history"() {
+    given:
+      environments.findEnvironments(appId, _, security) >> [closed()]
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING)
+      features.getAllFeatureValuesByApplicationForKey(appId, 'ALWAYS_WONDER', _, security) >> [
+        new FeatureEnvironment().environment(closed()).featureValue(value(7).valueString('keep silent'))]
+      history.listFeatureHistory(appId, _, security) >> new FeatureHistoryList().items([
+        new FeatureHistoryItem().envId(envId).history([new FeatureHistoryValue().version(2).value('chago')])])
+    when:
+      def everywhere = call('get_feature', [applicationId: appId.toString(), key: 'ALWAYS_WONDER'], McpScopes.READ)
+      def past = call('get_feature_history', [applicationId: appId.toString(), key: 'ALWAYS_WONDER'], McpScopes.READ)
+    then:
+      everywhere.structured.environments[0].value.value == 'keep silent'
+      !everywhere.structured.environments[0].environment.aiChanges
+      past.structured.items[0].changes[0].value == 'chago'
+  }
+
+  def "every environment is listed, with whether AI assistants can make changes there, and so are the person's permissions"() {
+    given:
+      def closedId = UUID.randomUUID()
+      environments.findEnvironments(appId, _, security) >> [env(), closed(closedId)]
+      applications.applicationPermissions(appId, security) >> new ApplicationPermissions().applicationRoles([])
+        .environments([new EnvironmentPermission().id(envId).name('uni').roles([]),
+                       new EnvironmentPermission().id(closedId).name('production').roles([])])
+    when:
+      def listed = call('list_environments', [applicationId: appId.toString()], McpScopes.READ)
+      def mine = call('get_my_permissions', [applicationId: appId.toString()], McpScopes.READ)
+    then:
+      listed.structured.items.collectEntries { [it.name, it.aiChanges] } == [uni: true, production: false]
+      mine.structured.environments.collectEntries { [it.name, it.aiChanges] } == [uni: true, production: false]
+      mine.structured.connection == [scope: McpScopes.READ]
   }
 
   def "a value set for the first time uses version 0 and creates it"() {
@@ -256,7 +318,7 @@ class FeatureHubMcpToolsSpec extends Specification {
         new io.featurehub.mr.model.FeatureEnvironment().environment(env()).featureValue(value(7))
       ]
     when:
-      def result = call('get_feature', [applicationId: appId.toString(), key: 'ALWAYS_WONDER'], McpProductionWrites.DENY, McpScopes.READ)
+      def result = call('get_feature', [applicationId: appId.toString(), key: 'ALWAYS_WONDER'], McpScopes.READ)
     then:
       result.structured.environments[0].environment.name == 'uni'
       !result.structured.environments[0].environment.containsKey('description')
@@ -370,7 +432,7 @@ class FeatureHubMcpToolsSpec extends Specification {
         .rolloutStrategyInstances([new io.featurehub.mr.model.RolloutStrategyInstance().name('juad').value('tofu')])
         .portfolioStrategyInstances([new io.featurehub.mr.model.RolloutStrategyInstance().name('fwend').value('uni').disabled(true)])
     when:
-      def result = call('get_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER'], McpProductionWrites.DENY, McpScopes.READ)
+      def result = call('get_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER'], McpScopes.READ)
       def shared = result.structured.value.sharedStrategies
     then:
       shared*.name == ['juad', 'fwend']
@@ -385,7 +447,7 @@ class FeatureHubMcpToolsSpec extends Specification {
       features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING, true)
       values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7).valueString('kornaphat')
     when:
-      def result = call('get_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER'], McpProductionWrites.DENY, McpScopes.READ)
+      def result = call('get_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER'], McpScopes.READ)
     then:
       result.structured.value.value == 'kornaphat'
       tools.registry.find('get_feature_value').description.contains('marked secret is returned like any other')
@@ -406,10 +468,10 @@ class FeatureHubMcpToolsSpec extends Specification {
       result.structured.error.contains('`value`')
   }
 
-  def "create_feature says a creator sets starting values everywhere, so the production setting doesn't cover it"() {
+  def "create_feature says a creator sets starting values everywhere, even where a policy stops AI assistants making changes"() {
     expect:
       tools.registry.find('create_feature').description.contains("including ones they have no access to")
-      tools.registry.find('create_feature').description.contains("isn't covered by the organisation's production setting")
+      tools.registry.find('create_feature').description.contains("whose policy doesn't let AI assistants make changes")
   }
 
   def "an environment's description is returned, so it is asked for"() {
@@ -417,7 +479,7 @@ class FeatureHubMcpToolsSpec extends Specification {
       environments.findEnvironments(appId, { it.includeDetails == true }, security) >>
         [env().description('where the isaan team tries things')]
     when:
-      def result = call('list_environments', [applicationId: appId.toString()], McpProductionWrites.DENY, McpScopes.READ)
+      def result = call('list_environments', [applicationId: appId.toString()], McpScopes.READ)
     then:
       result.structured.items[0].description == 'where the isaan team tries things'
   }
@@ -429,12 +491,12 @@ class FeatureHubMcpToolsSpec extends Specification {
       features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
       values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7)
     when:
-      def result = call('get_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER'], McpProductionWrites.DENY, McpScopes.READ)
+      def result = call('get_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER'], McpScopes.READ)
     then:
       result.structured.environment.description == 'where the isaan team tries things'
   }
 
-  def "a new boolean feature says it starts false and locked everywhere, and a new feature of another type that it has no value"() {
+  def "a new boolean feature says it starts false, one of another type that it has no value, and both that a policy can lock them"() {
     given:
       features.createFeaturesForApplication(appId, _, _, security) >> { args ->
         [new Feature().id(UUID.randomUUID()).key(args[1].key).name(args[1].name).valueType(args[1].valueType).version(1)] }
@@ -442,8 +504,8 @@ class FeatureHubMcpToolsSpec extends Specification {
       def flag = call('create_feature', [applicationId: appId.toString(), key: 'CHAR_SIU', name: 'Char siu', type: 'BOOLEAN'])
       def text = call('create_feature', [applicationId: appId.toString(), key: 'TOFU', name: 'Tofu', type: 'STRING'])
     then:
-      flag.structured.note.contains('false and locked in every environment')
-      flag.structured.note.contains('unlock')
+      flag.structured.note.contains('false in every environment')
+      [flag, text].every { it.structured.note.contains('policy starts new values locked') && it.structured.note.contains('unlock') }
       text.structured.note.contains('no value in any environment')
       tools.registry.find('create_feature').description.contains('boolean')
       tools.registry.find('create_feature').description.contains('locked')
@@ -531,8 +593,8 @@ class FeatureHubMcpToolsSpec extends Specification {
       .portfolioStrategyInstances([new RolloutStrategyInstance().strategyId(fwendId).name('fwend').value(false).disabled(true)])
   }
 
-  McpToolResult setStrategy(Map args, McpProductionWrites writes = McpProductionWrites.DENY) {
-    return call('set_strategy_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER'] + args, writes)
+  McpToolResult setStrategy(Map args) {
+    return call('set_strategy_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER'] + args)
   }
 
   /** what the update asked to change: nothing but [changed] may differ from what was read */
@@ -691,23 +753,6 @@ class FeatureHubMcpToolsSpec extends Specification {
       result.structured.current.version == 8
   }
 
-  def "a strategy value in production follows the organisation's production setting"() {
-    given:
-      environments.getEnvironment(envId, _, security) >> env(true)
-      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
-      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> strategised(7)
-    when:
-      def result = setStrategy([version: 7, strategy: 'isaan', value: false], writes)
-    then:
-      (allowed ? 1 : 0) * values.updateFeatureForEnvironment(*_) >> strategised(8).tap { rolloutStrategies[1].value = false }
-      result.outcome == (allowed ? McpOutcome.OK : McpOutcome.DENIED)
-    where:
-      writes                        | allowed
-      McpProductionWrites.DENY      | false
-      McpProductionWrites.CONFIRM   | false
-      McpProductionWrites.ALLOW     | true
-  }
-
   def "a strategy value someone else's change beat while it was saved is a conflict, not a success"() {
     given:
       environments.getEnvironment(envId, _, security) >> env()
@@ -750,7 +795,7 @@ class FeatureHubMcpToolsSpec extends Specification {
       features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
       values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> strategised(7)
     when:
-      def result = call('get_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER'], McpProductionWrites.DENY, McpScopes.READ)
+      def result = call('get_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER'], McpScopes.READ)
     then:
       result.structured.value.strategies*.id == ['kk01', 'is02']
       result.structured.value.sharedStrategies*.id == [juadId, fwendId]
