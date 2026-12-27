@@ -9,9 +9,16 @@ class ServerCapabilities {
   List<String> _identityProviders = <String>['local'];
   Map<String, IdentityProviderInfo> identityInfo = {};
   Map<String, String> _capabilities = {};
+  bool _capabilitiesLoaded = false;
 
   set identityProviders(List<String> val) => _identityProviders = val;
-  set capabilities(Map<String, String> val) => _capabilities = val;
+  set capabilities(Map<String, String> val) {
+    _capabilities = val;
+    _capabilitiesLoaded = true;
+  }
+
+  /// Whether the server has said what it can do. Until it has, everything it might not support looks unsupported.
+  bool get capabilitiesLoaded => _capabilitiesLoaded;
 
   bool get hasLocal => _identityProviders.contains('local');
   bool get has3rdParty =>
