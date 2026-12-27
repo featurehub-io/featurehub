@@ -117,5 +117,5 @@ test('Integrations shows the webhooks sent from an environment', async ({ page }
   await expect(page.getByRole('button', { name: 'Webhook: Feature updates' })).toBeVisible();
   // nothing has been sent from a new environment
   await expect(page.getByRole('columnheader', { name: 'HTTP Code' })).toBeVisible();
-  await expect(page.getByText('1–0 of 0')).toBeVisible();
+  await expect(page.getByText('0–0 of 0')).toBeVisible();
 });

@@ -1,8 +1,11 @@
 import 'dart:math' as math;
 
+import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
+
+final _log = Logger('remote-table');
 
 /// The rows the server returned, and how many it has in all.
 class RemoteTablePage<T> {
@@ -77,7 +80,9 @@ abstract class RemoteTableSource<T> extends ChangeNotifier {
     Object? error;
     try {
       page = await fetchPage();
-    } catch (e) {
+    } catch (e, s) {
+      // in the message too: the app prints that and the stack trace, not the error
+      _log.severe('Failed to load the rows of a table: $e', e, s);
       error = e;
     }
 

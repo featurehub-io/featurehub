@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
@@ -282,12 +283,17 @@ void main() {
     expect(shown(tester), people(25, 25));
   });
 
-  testWidgets('a failure is shown, and can be tried again', (tester) async {
+  testWidgets('a failure is shown and logged, and can be tried again', (tester) async {
     final users = _Users(25);
     await showUsers(tester, users);
     users.answer = (_) async => throw ApiException(500, 'broken');
+    final logged = <LogRecord>[];
+    final logs = Logger.root.onRecord.listen(logged.add);
+    addTearDown(logs.cancel);
     await tapAnd(tester, find.byIcon(Icons.chevron_right));
     expect(find.byType(DataTable), findsNothing);
+    expect(logged.single.message, contains('broken'));
+    expect(logged.single.stackTrace, isNotNull);
 
     users.answer = null;
     await tapAnd(tester, find.text('Retry'));
