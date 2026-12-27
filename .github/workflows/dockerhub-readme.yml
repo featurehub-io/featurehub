@@ -22,12 +22,21 @@ jobs:
           - readme: backend/party-server/README.md
             repository: featurehub/party-server
             short: "FeatureHub all-in-one: Admin app, MR, Dacha2 cache and streaming + REST Edge"
+          - readme: backend/party-server/README.md
+            repository: featurehub/party-server-internal
+            short: "FeatureHub all-in-one, for networks without internet access"
           - readme: backend/party-server-ish/README.md
             repository: featurehub/party-server-ish
             short: "FeatureHub all-in-one, REST only: Admin app, MR and Edge-REST (no NATS/Dacha)"
+          - readme: backend/party-server-ish/README.md
+            repository: featurehub/party-server-ish-internal
+            short: "FeatureHub all-in-one, REST only, for networks without internet access"
           - readme: backend/mr/README.md
             repository: featurehub/mr
             short: "FeatureHub Management Repository: Admin app and admin API"
+          - readme: backend/mr/README.md
+            repository: featurehub/mr-internal
+            short: "FeatureHub Management Repository, for networks without internet access"
           - readme: backend/dacha2/README.md
             repository: featurehub/dacha2
             short: "FeatureHub Dacha2: lazy, CloudEvents-based feature cache for Edge"
@@ -43,6 +52,9 @@ jobs:
           - readme: backend/maintenance-responder/README.md
             repository: featurehub/maintenance-responder
             short: "FeatureHub Maintenance Responder: holds the Admin app in maintenance mode"
+          - readme: backend/maintenance-responder/README.md
+            repository: featurehub/maintenance-responder-internal
+            short: "FeatureHub Maintenance Responder, for networks without internet access"
           - readme: pipeline/build/flutter_web/README.md
             repository: featurehub/flutter_web
             short: "Flutter SDK build image for the FeatureHub Admin web app (build use only)"

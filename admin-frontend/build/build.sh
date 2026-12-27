@@ -102,7 +102,7 @@ rename_main_dart
 mv build build_original
 mkdir -p build/web/assets
 
-echo "building canvaskit embedded version"
+echo "building internal version, for networks without internet access: it has CanvasKit and the fonts in it"
 # Flutter already downloads Canvaskit, this just lets us use what it has already downloaded (the bootstrap loader
 # takes it from --no-web-resources-cdn, the engine from FLUTTER_WEB_CANVASKIT_URL)
 flutter build web --no-web-resources-cdn --dart-define=FLUTTER_WEB_CANVASKIT_URL=canvaskit/ --target=lib/deploy_main.dart  --release
@@ -111,7 +111,8 @@ flutter build web --no-web-resources-cdn --dart-define=FLUTTER_WEB_CANVASKIT_URL
 add_fallback_fonts
 rename_main_dart
 
-mv build/web build_original/web/intranet
+# beside the normal version, not in it: each goes into images of its own
+mv build/web build_original/web-internal
 rm -rf build
 
 #echo "building wasm+canvaskit version"
@@ -136,7 +137,7 @@ else
 fi
 # two commands for each of the assets would swamp the build log
 set +x
-find build/web -type f -size +1k \( -name '*.js' -o -name '*.mjs' -o -name '*.wasm' -o -name '*.css' \
+find build/web build/web-internal -type f -size +1k \( -name '*.js' -o -name '*.mjs' -o -name '*.wasm' -o -name '*.css' \
   -o -name '*.json' -o -name '*.svg' -o -name '*.ttf' -o -name '*.otf' \) | while read -r f; do
   gzip -9 -n -k -f "$f"
   if [ "$HAVE_BROTLI" = "1" ]; then

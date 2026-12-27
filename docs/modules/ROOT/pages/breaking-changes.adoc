@@ -2,6 +2,24 @@
 
 === 1.12.0
 
+==== Networks without internet access use their own images
+
+The images no longer have a second version of the Admin web app in `/var/www/html/intranet`. It is now in images of its
+own, whose names end in `-internal`.
+
+*If you set `web.asset.location=/var/www/html/intranet`* (or `global.intranet` in the Helm chart), change to the
+xref:installation.adoc#_no_internet_access[`-internal` image] when you upgrade, and remove the setting:
+
+- `featurehub/mr` becomes `featurehub/mr-internal`, and `party-server`, `party-server-ish` and `maintenance-responder`
+  change in the same way. The version tags are the same.
+- With the Helm chart, set `managementRepository.image.repository` to `featurehub/mr-internal` and
+  `maintenance.responder.image.repository` to `featurehub/maintenance-responder-internal`.
+
+If the setting is left in place, the server still starts, serves the version its image has, and logs a warning. With a
+normal image, that version needs the internet: in a browser without it, the Admin web app does not load.
+
+Everyone else can upgrade without changing anything.
+
 ==== A brief outage for Admin Service Account tokens while upgrading
 
 An Admin Service Account's token is now a xref:personal-access-tokens.adoc[personal access token], held to the same

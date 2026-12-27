@@ -32,6 +32,12 @@ For a Postgres example, see `docker-compose-options/party-server-ish-postgres` i
 [featurehub-install](https://github.com/featurehub-io/featurehub-install). For a worked example, see
 [Deploying on Google Cloud Run](https://docs.featurehub.io/featurehub/latest/installation.html#_deploying_featurehub_on_google_cloud_run_party_server_ish_example).
 
+## Networks without internet access
+
+If people's browsers can't reach the internet, use `featurehub/party-server-ish-internal`. It is the same image, but its Admin web app
+has everything it needs in it, including the fonts for other languages, rather than getting some of it from Google. See
+[Networks without internet access](https://docs.featurehub.io/featurehub/latest/installation.html#_no_internet_access).
+
 ## Ports
 
 | Port | Purpose |

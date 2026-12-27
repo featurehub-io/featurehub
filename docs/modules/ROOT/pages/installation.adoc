@@ -177,6 +177,29 @@ your connectivity across those replicas. See the documentation below on Database
 
 `docker compose up`
 
+[#_no_internet_access]
+== Networks without internet access
+
+A browser using the Admin web app normally gets part of it from Google the first time it is needed: the engine that draws
+the pages, and the fonts for languages such as Thai, Chinese, Japanese and Korean, and for symbols and emoji. If the people
+who use FeatureHub can't reach the internet from their browsers, use the image with `-internal` on the end of its name. Its
+Admin web app has all of these in it. It is the same in every other way, takes the same configuration and has the same
+version tags.
+
+|===
+| Normal image | For networks without internet access
+
+| `featurehub/party-server` | `featurehub/party-server-internal`
+| `featurehub/party-server-ish` | `featurehub/party-server-ish-internal`
+| `featurehub/mr` | `featurehub/mr-internal`
+| `featurehub/maintenance-responder` | `featurehub/maintenance-responder-internal`
+|===
+
+Edge and Dacha don't serve the Admin web app, so there is one image of each.
+
+These images are available from 1.12.0. Before that, every image had both versions of the Admin web app, and
+`web.asset.location=/var/www/html/intranet` chose this one.
+
 == Cloud Deployments
 
 === Deploying FeatureHub on Google Cloud Run (party-server-ish example)

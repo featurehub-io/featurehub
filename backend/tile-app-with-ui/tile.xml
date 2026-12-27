@@ -16,6 +16,8 @@
     <app.user>65534:65534</app.user>
     <app.monitor.port>8701</app.monitor.port>
     <app.imagename>${project.artifactId}</app.imagename>
+    <!-- set to true to build only the normal image. Needed with -Djib.to.image, which names both images the same -->
+    <app.internal-image.skip>false</app.internal-image.skip>
     <docker.goal>dockerBuild</docker.goal>
     <docker.project.prefix>featurehub</docker.project.prefix>
     <!-- the heap as a percentage of the container's memory limit: where it starts (InitialRAMPercentage) and the most
@@ -90,6 +92,15 @@
                       <type>zip</type>
                       <outputDirectory>${project.basedir}/target/admin-ui</outputDirectory>
                     </artifactItem>
+                    <!-- the version for networks without internet access, for the -internal image -->
+                    <artifactItem>
+                      <groupId>io.featurehub.admin_ui</groupId>
+                      <artifactId>admin-frontend</artifactId>
+                      <version>1.1-SNAPSHOT</version>
+                      <classifier>internal</classifier>
+                      <type>zip</type>
+                      <outputDirectory>${project.basedir}/target/admin-ui-internal</outputDirectory>
+                    </artifactItem>
                   </artifactItems>
                   <overWriteReleases>true</overWriteReleases>
                   <overWriteSnapshots>true</overWriteSnapshots>
@@ -136,6 +147,37 @@
                 <goals>
                   <goal>${docker.goal}</goal>
                 </goals>
+              </execution>
+              <!-- the same image with the version of the Admin UI for networks without internet access, which brings
+                   everything it needs. Its extra directories are those below but for the first, and replace them -->
+              <execution>
+                <id>internal</id>
+                <phase>package</phase>
+                <goals>
+                  <goal>${docker.goal}</goal>
+                </goals>
+                <configuration>
+                  <skip>${app.internal-image.skip}</skip>
+                  <to>
+                    <image>${docker.project.prefix}/${project.artifactId}-internal:${build.version}</image>
+                  </to>
+                  <extraDirectories>
+                    <paths combine.self="override">
+                      <path>
+                        <from>${project.basedir}/target/admin-ui-internal</from>
+                        <into>/var/www/html</into>
+                      </path>
+                      <path>
+                        <from>${project.basedir}/src/main/resources/deploy-defaults</from>
+                        <into>/etc/common-config</into>
+                      </path>
+                      <path>
+                        <from>${project.build.directory}/jib-root</from>
+                        <into>/</into>
+                      </path>
+                    </paths>
+                  </extraDirectories>
+                </configuration>
               </execution>
             </executions>
             <configuration>
@@ -292,6 +334,15 @@
                       <type>zip</type>
                       <outputDirectory>${project.basedir}/target/admin-ui</outputDirectory>
                     </artifactItem>
+                    <!-- the version for networks without internet access, for the -internal image -->
+                    <artifactItem>
+                      <groupId>io.featurehub.admin_ui</groupId>
+                      <artifactId>admin-frontend</artifactId>
+                      <version>1.1-SNAPSHOT</version>
+                      <classifier>internal</classifier>
+                      <type>zip</type>
+                      <outputDirectory>${project.basedir}/target/admin-ui-internal</outputDirectory>
+                    </artifactItem>
                   </artifactItems>
                   <overWriteReleases>true</overWriteReleases>
                   <overWriteSnapshots>true</overWriteSnapshots>
@@ -338,6 +389,37 @@
                 <goals>
                   <goal>build</goal>
                 </goals>
+              </execution>
+              <!-- the same image with the version of the Admin UI for networks without internet access, which brings
+                   everything it needs. Its extra directories are those below but for the first, and replace them -->
+              <execution>
+                <id>internal</id>
+                <phase>package</phase>
+                <goals>
+                  <goal>build</goal>
+                </goals>
+                <configuration>
+                  <skip>${app.internal-image.skip}</skip>
+                  <to>
+                    <image>${docker.project.prefix}/${project.artifactId}-internal:${build.version}</image>
+                  </to>
+                  <extraDirectories>
+                    <paths combine.self="override">
+                      <path>
+                        <from>${project.basedir}/target/admin-ui-internal</from>
+                        <into>/var/www/html</into>
+                      </path>
+                      <path>
+                        <from>${project.basedir}/src/main/resources/deploy-defaults</from>
+                        <into>/etc/common-config</into>
+                      </path>
+                      <path>
+                        <from>${project.build.directory}/jib-root</from>
+                        <into>/</into>
+                      </path>
+                    </paths>
+                  </extraDirectories>
+                </configuration>
               </execution>
             </executions>
             <configuration>
