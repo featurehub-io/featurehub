@@ -129,8 +129,20 @@ class PortfolioUnavailable implements Exception {
   String toString() => 'PortfolioUnavailable($portfolioId)';
 }
 
+/// A search result's application didn't load within the wait, so its environment can't be chosen: the page would
+/// otherwise open on the environment of whichever application is shown.
+class ApplicationUnavailable implements Exception {
+  final String applicationId;
+
+  ApplicationUnavailable(this.applicationId);
+
+  @override
+  String toString() => 'ApplicationUnavailable($applicationId)';
+}
+
 /// Switches to [portfolioId], then to [applicationId] in it, then to [environmentId]. Throws [PortfolioUnavailable]
-/// before changing anything else if the portfolio isn't confirmed as switched to within [wait].
+/// before changing anything else if the portfolio isn't confirmed as switched to within [wait], and
+/// [ApplicationUnavailable], without choosing the environment, if the application isn't shown within [wait].
 ///
 /// [portfolioKnown], [portfolioIds] and [applicationIds] stand in for the stream valley in tests.
 Future<void> switchTo(ManagementRepositoryClientBloc mrClient,
@@ -156,12 +168,13 @@ Future<void> switchTo(ManagementRepositoryClientBloc mrClient,
   if (environmentId != null) {
     if (applicationId != null) {
       // loading a newly selected application clears the current environment, so it is set once that has happened
-      await (applicationIds ??
+      final loaded = await (applicationIds ??
               mrClient.streamValley.currentAppStream
                   .map((a) => a.isNull() ? null : a.application.id))
           .firstWhere((a) => a == applicationId)
           .then((_) => true, onError: (_) => false)
           .timeout(wait, onTimeout: () => false);
+      if (!loaded) throw ApplicationUnavailable(applicationId);
     }
     mrClient.setCurrentEnvId(environmentId);
   }

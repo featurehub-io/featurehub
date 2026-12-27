@@ -191,6 +191,26 @@ void main() {
       expect(valley.currentAppId, 'tofu');
     });
 
+    test('lists the environments of the application shown, not of one still loading that then fails', () async {
+      final juadWithEnvs = Application(id: 'juad', name: 'app-juad', version: 1, portfolioId: 'p',
+          environments: [Environment(id: 'khon-kaen', name: 'Khon Kaen', applicationId: 'juad', version: 1)]);
+      final tofuWithEnvs = Application(id: 'tofu', name: 'app-tofu', version: 1, portfolioId: 'p',
+          environments: [Environment(id: 'isaan', name: 'Isaan', applicationId: 'tofu', version: 1)]);
+      await inOrmkorn();
+      final listed = <List<String?>>[];
+      final sub = valley.currentApplicationEnvironmentsStream.listen((envs) => listed.add(envs.map((e) => e.id).toList()));
+
+      valley.currentAppId = 'tofu';
+      await valley.getCurrentPortfolioApplications(findApp: (_) async => [juadWithEnvs, tofuWithEnvs]);
+      applications.requests['tofu']!.completeError(StateError('offline'));
+      await pumpEventQueue();
+
+      expect(valley.currentAppId, 'juad');
+      expect(listed.last, ['khon-kaen']);
+      expect(listed, isNot(contains(['isaan'])));
+      await sub.cancel();
+    });
+
     test('that fails keeps the applications and the one selected, and says so', () async {
       await inOrmkorn();
 

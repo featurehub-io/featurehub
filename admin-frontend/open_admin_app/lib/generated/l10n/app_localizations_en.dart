@@ -4454,4 +4454,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get searchCannotOpen =>
       'Its portfolio can\'t be opened: it may have been deleted, or you may no longer have access to it. Search again to see what you can open now.';
+
+  @override
+  String get searchCannotOpenApplication =>
+      'Its application didn\'t open: it may have been deleted, or it is slow to load. Try the result again, or search again to see what you can open now.';
 }
