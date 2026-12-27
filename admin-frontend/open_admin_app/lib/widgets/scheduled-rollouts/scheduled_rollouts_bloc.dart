@@ -238,10 +238,14 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
   final _rollouts = BehaviorSubject<List<ScheduledRollout>?>();
   final _editing = BehaviorSubject<RolloutOpen?>.seeded(null);
   late final StreamSubscription<List<Environment>> _environments;
+  late final StreamSubscription<String?> _environmentChosen;
   String? _environmentId;
 
   /// what each environment is called, by id
   Map<String, String> _names = const {};
+
+  /// the current application's environments, as last told
+  Set<String> _environmentIds = const {};
   bool _includeArchived = false;
 
   /// null until the current environment's have been loaded
@@ -270,6 +274,9 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
     valley.includeEnvironmentsInApplicationRequest = true;
     _environments = valley.currentApplicationEnvironmentsStream.listen(
       _environmentsAre,
+    );
+    _environmentChosen = valley.currentEnvIdStream.listen(
+      _environmentChosenElsewhere,
     );
     valley.getCurrentApplicationEnvironments();
   }
@@ -319,6 +326,7 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
   void _environmentsAre(List<Environment> environments) {
     _names = {for (final e in environments) e.id: e.name};
     final ids = environments.map((e) => e.id).toSet();
+    _environmentIds = ids;
     if (ids.contains(_environmentId)) return;
     final remembered = mrClient.streamValley.currentEnvId;
     // it belongs to the application being left
@@ -329,6 +337,18 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
         : environments.isEmpty
         ? null
         : environments.first.id;
+    load();
+  }
+
+  /// The current environment was chosen somewhere else while this is shown, such as by opening a scheduled rollout
+  /// found by the search: show that one's.
+  void _environmentChosenElsewhere(String? id) {
+    if (id == null || id == _environmentId || !_environmentIds.contains(id)) {
+      return;
+    }
+    _opens++;
+    _editing.add(null);
+    _environmentId = id;
     load();
   }
 
@@ -655,6 +675,7 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
   void dispose() {
     _moving?.cancel();
     _environments.cancel();
+    _environmentChosen.cancel();
     _rollouts.close();
     _editing.close();
   }

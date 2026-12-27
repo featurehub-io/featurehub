@@ -339,9 +339,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get matchingFeatures => '使用过滤器的应用程序';
 
   @override
-  String get filterByFeatureFilters => '按功能过滤器筛选';
-
-  @override
   String get createNewPortfolio => '创建新项目组合';
 
   @override
@@ -1154,10 +1151,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get add => '添加';
 
   @override
-  String get filterByFeatureType => '按功能标志类型筛选';
-
-  @override
-  String get searchFeatures => '搜索功能标志';
+  String get searchFeatures => '按名称或键搜索';
 
   @override
   String get createNewStrategy => '创建新策略';
@@ -1697,9 +1691,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get valueColumnLabel => '值';
 
   @override
-  String get selectEnvironmentsToDisplay => '选择要显示的环境';
-
-  @override
   String appThingLabel(String name) {
     return '应用程序「$name」';
   }
@@ -1772,7 +1763,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get featureDeleteContent =>
-      '您需要确保所有相关代码已清理，且能够在没有此功能标志的情况下正常运行！\n\n此功能标志将被归档。您之后可以通过开启「显示已归档」来恢复它。';
+      '您需要确保所有相关代码已清理，且能够在没有此功能标志的情况下正常运行！\n\n此功能标志将被归档。您之后可以通过在「筛选」中开启「显示已归档」来恢复它。';
 
   @override
   String featureDeleted(String name) {
@@ -2943,6 +2934,148 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get copyLink => '复制链接';
+
+  @override
+  String get linkCopied => '链接已复制';
+
+  @override
+  String get discardChanges => '放弃更改';
+
+  @override
+  String get leaveUnsavedTitle => '不保存就离开？';
+
+  @override
+  String leaveUnsavedMessage(String feature, String environment) {
+    return '您对 $environment 中 $feature 的更改尚未保存。';
+  }
+
+  @override
+  String get stayOnPage => '继续编辑';
+
+  @override
+  String get leavePage => '离开';
+
+  @override
+  String get featureValueNotFound => '找不到该特性值。特性、应用或环境可能已被删除或重命名，或者您没有访问权限。';
+
+  @override
+  String get backToFeatures => '返回特性列表';
+
+  @override
+  String get productionBadge => '生产';
+
+  @override
+  String get chooseEnvironment => '环境';
+
+  @override
+  String get lockedValueBanner => '此值已锁定，解锁后才能更改。';
+
+  @override
+  String get noAccess => '无访问权限';
+
+  @override
+  String get featureRetired => '已停用';
+
+  @override
+  String get featureLocked => '已锁定';
+
+  @override
+  String strategyCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个策略',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get strategiesLegend => '策略';
+
+  @override
+  String get strategyKindCustom => '功能策略';
+
+  @override
+  String get strategyKindGroup => '特性组';
+
+  @override
+  String get strategyKindApplication => '应用';
+
+  @override
+  String get strategyKindPortfolio => '产品组合';
+
+  @override
+  String showingFeatures(int from, int to, int total) {
+    return '显示第 $from–$to 个，共 $total 个特性';
+  }
+
+  @override
+  String get densityLabel => '行密度';
+
+  @override
+  String get densityCompact => '紧凑';
+
+  @override
+  String get densityComfortable => '宽松';
+
+  @override
+  String filterChipSearch(String term) {
+    return '搜索：$term';
+  }
+
+  @override
+  String filterChipType(String type) {
+    return '类型：$type';
+  }
+
+  @override
+  String filterChipFilter(String name) {
+    return '特性筛选器：$name';
+  }
+
+  @override
+  String removeFilterNamed(String name) {
+    return '移除 $name';
+  }
+
+  @override
+  String get clearAllFilters => '全部清除';
+
+  @override
+  String get sortFeaturesDescending => '按键 Z 到 A 排序';
+
+  @override
+  String get sortFeaturesAscending => '按键 A 到 Z 排序';
+
+  @override
+  String get hideAction => '隐藏';
+
+  @override
+  String get tableNameRequired => '请输入名称';
+
+  @override
+  String get tableNameRepeated => '该名称已被使用';
+
+  @override
+  String get featureValueNotSet => '该特性在此环境中没有值。';
+
+  @override
+  String get defaultValuePerEnvironment => '各环境中的默认值';
+
+  @override
+  String get tooltipValue => '值';
+
+  @override
+  String get noFeatureFiltersYet => '此产品组合中还没有可用的功能过滤器。';
+
+  @override
+  String get setUpFeatureFilters => '设置功能过滤器';
+
+  @override
+  String get askForFeatureFilters => '请联系产品组合管理员进行设置。';
+
+  @override
   String get scheduledRollouts => '定时发布';
 
   @override
@@ -3929,4 +4062,196 @@ class AppLocalizationsZh extends AppLocalizations {
   String envLabelChangedElsewhere(String name) {
     return '环境标签“$name”未保存：其他人在此期间修改了它。请重新打开以查看他们的修改，然后再做您的修改。';
   }
+
+  @override
+  String get filtersButton => '筛选';
+
+  @override
+  String filtersButtonActive(int count) {
+    return '筛选 $count';
+  }
+
+  @override
+  String environmentsShownButton(int shown, int total) {
+    return '环境 $shown/$total';
+  }
+
+  @override
+  String get filterSectionType => '类型';
+
+  @override
+  String get filterSectionFeatureFilters => '功能过滤器';
+
+  @override
+  String get findFeatureFilter => '查找过滤器';
+
+  @override
+  String get noFeatureFilterMatches => '没有名称包含此内容的功能过滤器。';
+
+  @override
+  String get environmentsToShow => '要显示的环境';
+
+  @override
+  String get showAllEnvironments => '全部显示';
+
+  @override
+  String get filterChipArchived => '包含已归档';
+
+  @override
+  String get navPortfolio => '项目组合';
+
+  @override
+  String get navApplication => '应用程序';
+
+  @override
+  String get navChooseApplication => '选择应用程序';
+
+  @override
+  String navSwitchPortfolio(String name) {
+    return '切换项目组合：$name';
+  }
+
+  @override
+  String navSwitchApplication(String name) {
+    return '切换应用程序：$name';
+  }
+
+  @override
+  String get navFindPortfolio => '查找项目组合';
+
+  @override
+  String get navFindApplication => '查找应用程序';
+
+  @override
+  String navShownOf(String shown, String total) {
+    return '$shown / $total';
+  }
+
+  @override
+  String get navNoMatch => '没有匹配项';
+
+  @override
+  String get navNoApplications => '此项目组合中没有您可以看到的应用程序。';
+
+  @override
+  String get navCurrent => '当前';
+
+  @override
+  String get navManagePortfolios => '管理项目组合';
+
+  @override
+  String get navAllApplications => '所有应用程序';
+
+  @override
+  String get menuApplicationHeading => '应用程序';
+
+  @override
+  String get menuPortfolioHeading => '项目组合';
+
+  @override
+  String get menuOrganizationHeading => '组织';
+
+  @override
+  String menuVersion(String version) {
+    return 'v$version';
+  }
+
+  @override
+  String get searchButton => '搜索功能、应用程序和人员';
+
+  @override
+  String get searchShortcut => '搜索 (Ctrl+K)';
+
+  @override
+  String get searchHint => '搜索功能标志、应用程序、人员和页面';
+
+  @override
+  String get searchScopePortfolio => '此项目组合';
+
+  @override
+  String get searchScopeEverywhere => '所有项目组合';
+
+  @override
+  String get searchResultsFeatures => '功能标志';
+
+  @override
+  String get searchApplications => '应用程序';
+
+  @override
+  String get searchPeople => '人员';
+
+  @override
+  String get searchPages => '页面';
+
+  @override
+  String get searchMore => '还有更多：输入更多内容以缩小搜索范围。';
+
+  @override
+  String get searchTooShort => '至少输入 2 个字符以搜索功能标志、应用程序和人员。';
+
+  @override
+  String searchNothing(String query) {
+    return '没有找到“$query”。';
+  }
+
+  @override
+  String get searchFailed => '搜索失败，请重试。';
+
+  @override
+  String searchInPortfolio(String application, String portfolio) {
+    return '$portfolio 中的 $application';
+  }
+
+  @override
+  String get searchClose => '关闭搜索';
+
+  @override
+  String get searchKeys => '回车打开第一个结果，Esc 关闭';
+
+  @override
+  String get helpMenu => '帮助和文档';
+
+  @override
+  String userMenu(String name) {
+    return '您的账户：$name';
+  }
+
+  @override
+  String get userRoleSuperuser => '超级用户';
+
+  @override
+  String get userRolePortfolioAdmin => '项目组合管理员';
+
+  @override
+  String get userRoleMember => '成员';
+
+  @override
+  String get userLanguage => '语言';
+
+  @override
+  String get searchResultsServiceAccounts => '服务账户';
+
+  @override
+  String get searchApplicationStrategies => '应用程序策略';
+
+  @override
+  String get searchPortfolioStrategies => '项目组合策略';
+
+  @override
+  String get searchFeatureGroups => '功能标志组';
+
+  @override
+  String get searchScheduledRollouts => '计划发布';
+
+  @override
+  String searchInEnvironment(String application, String environment) {
+    return '$application · $environment';
+  }
+
+  @override
+  String get searchCannotOpenTitle => '无法打开该结果';
+
+  @override
+  String get searchCannotOpen =>
+      '无法打开它所在的项目组合：它可能已被删除，或者您已无权访问。请重新搜索，查看您现在可以打开的内容。';
 }

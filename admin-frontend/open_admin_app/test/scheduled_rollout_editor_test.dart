@@ -69,19 +69,25 @@ class _Client implements ManagementRepositoryClientBloc {
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
+Environment _environment(String id, String name) => Environment(
+  id: id,
+  name: name,
+  description: '',
+  version: 1,
+  applicationId: 'app',
+  production: false,
+);
+
 class _Valley implements StreamValley {
+  List<Environment> environments = [_environment('env', 'isaan')];
+  final chosen = StreamController<String?>.broadcast();
+
   @override
   Stream<List<Environment>> get currentApplicationEnvironmentsStream =>
-      Stream.value([
-        Environment(
-          id: 'env',
-          name: 'isaan',
-          description: '',
-          version: 1,
-          applicationId: 'app',
-          production: false,
-        ),
-      ]);
+      Stream.value(environments);
+
+  @override
+  Stream<String?> get currentEnvIdStream => chosen.stream;
 
   @override
   Future<List<Environment>> getCurrentApplicationEnvironments() async => [];
@@ -99,6 +105,15 @@ class _ListClient extends _Client {
 
   @override
   StreamValley get streamValley => _valley;
+}
+
+class _ValleyClient extends _Client {
+  final _Valley valley;
+
+  _ValleyClient(this.valley);
+
+  @override
+  StreamValley get streamValley => valley;
 }
 
 class _Features implements EnvironmentFeatureServiceApi {
@@ -1433,6 +1448,33 @@ void main() {
         expect(edits.last!.draft.name, 'Keep Silent');
       });
     }
+
+    testWidgets('an environment chosen elsewhere while they are shown, such '
+        'as by a rollout opened from the search, shows that one\'s', (
+      tester,
+    ) async {
+      final valley = _Valley()
+        ..environments = [_environment('env', 'isaan'), _environment('uni', 'khon kaen')];
+      final mrClient = _ValleyClient(valley);
+      final shown = ScheduledRolloutsBloc(
+        mrClient,
+        api: _Rollouts(_rollout(ScheduledRolloutStatus.DRAFT)),
+        features: _Features(),
+        groups: _Groups(const []),
+      );
+      addTearDown(shown.dispose);
+      await tester.pump();
+      expect(shown.environmentId, 'env');
+
+      valley.chosen.add('uni');
+      await tester.pump();
+      expect(shown.environmentId, 'uni');
+
+      // one that isn't the application's is left alone
+      valley.chosen.add('chago');
+      await tester.pump();
+      expect(shown.environmentId, 'uni');
+    });
 
     testWidgets('one is not opened in an environment chosen since, or once '
         'left', (tester) async {

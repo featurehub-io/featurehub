@@ -404,32 +404,57 @@ class StreamValley {
     }
   }
 
+  // the portfolio the application list was last loaded for
+  String? _applicationsPortfolioId;
+
   Future<void> getCurrentPortfolioApplications(
       {FindApplicationsFunc? findApp}) async {
-    List<Application> appList;
-    if (currentPortfolioId != null) {
+    final portfolioId = currentPortfolioId;
+    if (portfolioId != null) {
+      List<Application>? appList;
       if (findApp != null) {
-        appList = await findApp(currentPortfolioId!).catchError((e, s) {
+        appList = await findApp(portfolioId)
+            .then<List<Application>?>((apps) => apps)
+            .catchError((e, s) {
           mrClient.dialogError(e, s);
-          return <Application>[];
+          return null;
         });
       } else {
         appList = await applicationServiceApi
-            .findApplications(currentPortfolioId!,
+            .findApplications(portfolioId,
                 order: SortOrder.DESC,
                 includeEnvironments: true,
                 includeFeatures: _includeEnvironmentsInApplicationRequest)
+            .then<List<Application>?>((apps) => apps)
             .catchError((e, s) {
           mrClient.dialogError(e, s);
-          return <Application>[];
+          return null;
         });
+      }
+
+      if (portfolioId != currentPortfolioId) {
+        _log.fine("ignoring the applications of $portfolioId, another portfolio has been selected since");
+        return;
+      }
+
+      if (appList == null) {
+        // a failed refresh says nothing about which applications there are, so the list and selection stay as they
+        // were; but another portfolio's list must not stand in for this one's
+        if (_applicationsPortfolioId == portfolioId) return;
+        appList = <Application>[];
+      } else {
+        _applicationsPortfolioId = portfolioId;
       }
 
       currentPortfolioApplications = appList;
 
+      // an application being loaded (one just chosen, such as a search result) is the selection, even though it
+      // isn't shown yet
+      final selected = _requestedAppId ?? currentAppId;
+
       // we refreshed the apps, is the current app id in the list anymore? if not
       // we may have changed portfolios or deleted the app
-      if (!appList.map((a) => a.id).contains(currentAppId)) {
+      if (!appList.map((a) => a.id).contains(selected)) {
         if (appList.isNotEmpty) {
           currentAppId = appList[0].id;
         } else {
@@ -437,8 +462,9 @@ class StreamValley {
         }
       }
 
-      if (currentAppId != null) {
-        final app = appList.firstWhereOrNull((app) => app.id == currentAppId);
+      final shownId = _requestedAppId ?? currentAppId;
+      if (shownId != null) {
+        final app = appList.firstWhereOrNull((app) => app.id == shownId);
         if (app != null) {
           currentApplicationEnvironments = app.environments;
         } else {
@@ -446,6 +472,7 @@ class StreamValley {
         }
       }
     } else {
+      _applicationsPortfolioId = null;
       currentPortfolioApplications = [];
     }
   }

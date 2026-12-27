@@ -37,6 +37,10 @@ class _Valley implements StreamValley {
   @override
   Stream<String?> get currentAppIdStream => Stream.value('app');
 
+  /// no other page chooses an environment while these run
+  @override
+  Stream<String?> get currentEnvIdStream => const Stream.empty();
+
   @override
   Stream<List<Application>> get currentPortfolioApplicationsStream =>
       Stream.value([]);
