@@ -193,12 +193,24 @@ class UserPasswordUpdateDialogWidget extends StatefulWidget {
 }
 
 class _UserPasswordUpdateDialogWidgetState
-    extends State<UserPasswordUpdateDialogWidget> {
+    extends State<UserPasswordUpdateDialogWidget>
+    with SubmitsOnce {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _password = TextEditingController();
   final TextEditingController _passwordConfirm = TextEditingController();
 
   _UserPasswordUpdateDialogWidgetState();
+
+  Future<void> _save() => submitOnce(() async {
+        if (_formKey.currentState!.validate()) {
+          try {
+            await widget.bloc.resetUserPassword(_password.text);
+            widget.bloc.mrClient.removeOverlay();
+          } catch (e, s) {
+            await widget.bloc.mrClient.dialogError(e, s);
+          }
+        }
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -218,6 +230,8 @@ class _UserPasswordUpdateDialogWidgetState
               ),
               TextFormField(
                   controller: _password,
+                  autofocus: true,
+                  onEditingComplete: _save,
                   decoration: InputDecoration(
                     labelText: l10n.newPasswordLabel,
                   ),
@@ -230,6 +244,7 @@ class _UserPasswordUpdateDialogWidgetState
               const SizedBox(height: FHSpace.medium),
               TextFormField(
                   controller: _passwordConfirm,
+                  onEditingComplete: _save,
                   decoration: InputDecoration(
                     labelText: l10n.confirmNewPasswordLabel,
                   ),
@@ -255,16 +270,7 @@ class _UserPasswordUpdateDialogWidgetState
           ),
           FHFlatButton(
               title: l10n.save,
-              onPressed: (() async {
-                if (_formKey.currentState!.validate()) {
-                  try {
-                    await widget.bloc.resetUserPassword(_password.text);
-                    widget.bloc.mrClient.removeOverlay();
-                  } catch (e, s) {
-                    await widget.bloc.mrClient.dialogError(e, s);
-                  }
-                }
-              }))
+              onPressed: _save)
         ],
       ),
     );

@@ -129,6 +129,9 @@ class _DirectoryGroupMappingDialogState
                   const SizedBox(height: 8.0),
                   FHTestId('scim-mapping-filter',
                       child: TextField(
+                        autofocus: true,
+                        // it only narrows the list, so Enter doesn't save the mappings
+                        onEditingComplete: () {},
                         decoration: InputDecoration(
                             prefixIcon: const Icon(Icons.search),
                             labelText: l10n.scimMapFilter),

@@ -102,7 +102,7 @@ class _CreateAccessTokenDialogState extends State<CreateAccessTokenDialog> {
                     validator: (v) => (v ?? '').trim().isEmpty
                         ? l10n.tokenNameRequired
                         : null,
-                    onFieldSubmitted: (_) => _create(),
+                    onEditingComplete: _create,
                   )),
               const SizedBox(height: 16.0),
               FHTestId('access-token-lifetime',

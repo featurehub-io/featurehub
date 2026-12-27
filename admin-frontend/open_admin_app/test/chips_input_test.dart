@@ -7,6 +7,7 @@ import 'package:open_admin_app/third_party/chips_input.dart';
 void main() {
   const people = ['lingling kwong', 'orm kornaphat', 'fiona'];
   late List<List<String>> changes;
+  late int submitted;
 
   Widget chipsInput() {
     return MaterialApp(
@@ -18,6 +19,7 @@ void main() {
             findSuggestions: (query) =>
                 query.isEmpty ? const <String>[] : people.where((p) => p.contains(query)).toList(),
             onChanged: (chosen) => changes.add(chosen),
+            onSubmitted: () => submitted++,
             chipBuilder: (context, state, person) => InputChip(
               key: ObjectKey(person),
               label: Text('chip $person'),
@@ -34,7 +36,10 @@ void main() {
     );
   }
 
-  setUp(() => changes = []);
+  setUp(() {
+    changes = [];
+    submitted = 0;
+  });
 
   testWidgets('the search is a text field named by its label', (tester) async {
     final handle = tester.ensureSemantics();
@@ -94,5 +99,32 @@ void main() {
 
     expect(find.text('chip fiona'), findsNothing);
     expect(changes.last, isEmpty);
+  });
+
+  testWidgets('Enter chooses the first suggestion, then submits once nothing more is typed', (tester) async {
+    await tester.pumpWidget(chipsInput());
+    Future<void> enter() async {
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.showKeyboard(find.byType(TextField));
+    await enter();
+    expect(submitted, 0, reason: 'nobody has been chosen');
+
+    await tester.enterText(find.byType(TextField), 'chago');
+    await tester.pumpAndSettle();
+    await enter();
+    expect(changes, isEmpty, reason: 'nobody is called that');
+    expect(submitted, 0, reason: 'what was typed is not thrown away');
+
+    await tester.enterText(find.byType(TextField), 'orm');
+    await tester.pumpAndSettle();
+    await enter();
+    expect(changes.last, ['orm kornaphat']);
+    expect(submitted, 0);
+
+    await enter();
+    expect(submitted, 1);
   });
 }

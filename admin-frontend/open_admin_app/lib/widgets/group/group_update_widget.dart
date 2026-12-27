@@ -23,7 +23,8 @@ class GroupUpdateDialogWidget extends StatefulWidget {
   }
 }
 
-class _GroupUpdateDialogWidgetState extends State<GroupUpdateDialogWidget> {
+class _GroupUpdateDialogWidgetState extends State<GroupUpdateDialogWidget>
+    with SubmitsOnce {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _groupName = TextEditingController();
   PortfolioGroupRoleType? _portfolioRole;
@@ -65,6 +66,7 @@ class _GroupUpdateDialogWidgetState extends State<GroupUpdateDialogWidget> {
               TextFormField(
                   autofocus: true,
                   controller: _groupName,
+                  onEditingComplete: () => _handleSubmitted(l10n),
                   decoration: InputDecoration(labelText: l10n.groupNameLabel),
                   validator: ((v) {
                     if (v == null || v.isEmpty) {
@@ -124,9 +126,9 @@ class _GroupUpdateDialogWidgetState extends State<GroupUpdateDialogWidget> {
     );
   }
 
-  void _handleSubmitted(AppLocalizations l10n) {
+  Future<void> _handleSubmitted(AppLocalizations l10n) => submitOnce(() async {
     if (_formKey.currentState!.validate()) {
-      _callUpdateGroup(_groupName.text).then((onValue) {
+      await _callUpdateGroup(_groupName.text).then((onValue) {
         // force list update
         widget.bloc.mrClient.removeOverlay();
         widget.bloc.mrClient.addSnackbar(Text(
@@ -143,7 +145,7 @@ class _GroupUpdateDialogWidgetState extends State<GroupUpdateDialogWidget> {
         }
       });
     }
-  }
+  });
 
   Future<void> _callUpdateGroup(String name) {
     final groupName = name.trim();

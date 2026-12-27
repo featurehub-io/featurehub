@@ -118,6 +118,7 @@ class _PointDialogState extends State<PointDialog> {
           child: _TimeField(
             controller: _at,
             error: _error,
+            autofocus: true,
             onSubmitted: _confirm,
           ),
         ),
@@ -129,23 +130,29 @@ class _PointDialogState extends State<PointDialog> {
 class _TimeField extends StatelessWidget {
   final TextEditingController controller;
   final String? error;
-  final VoidCallback? onSubmitted;
+  final bool autofocus;
+  final VoidCallback onSubmitted;
 
-  const _TimeField({required this.controller, this.error, this.onSubmitted});
+  const _TimeField({
+    required this.controller,
+    this.error,
+    this.autofocus = false,
+    required this.onSubmitted,
+  });
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return TextField(
       controller: controller,
-      autofocus: onSubmitted != null,
+      autofocus: autofocus,
       decoration: InputDecoration(
         labelText: l10n.rolloutTime,
         helperText: l10n.rolloutTimeHelp,
         errorText: error,
         errorMaxLines: 3,
       ),
-      onSubmitted: (_) => onSubmitted?.call(),
+      onEditingComplete: onSubmitted,
     );
   }
 }
@@ -297,6 +304,7 @@ class _StepDialogState extends State<StepDialog> {
                 'rollout-step-percentage',
                 child: TextField(
                   controller: _percent,
+                  onEditingComplete: _confirm,
                   decoration: InputDecoration(
                     labelText: l10n.rolloutPercentage,
                     errorText: _percentError,
@@ -336,6 +344,8 @@ class _StepDialogState extends State<StepDialog> {
                 child: TextField(
                   controller: _text,
                   maxLines: widget.type == FeatureValueType.NUMBER ? 1 : 5,
+                  // text and JSON can be of several lines, where Enter starts a new one
+                  onEditingComplete: _confirm,
                   minLines: 1,
                   decoration: InputDecoration(
                     labelText: l10n.rolloutValue,
@@ -425,6 +435,7 @@ class _RampDialogState extends State<RampDialog> {
           id,
           child: TextField(
             controller: controller,
+            onEditingComplete: _confirm,
             decoration: InputDecoration(labelText: label),
           ),
         ),
@@ -470,7 +481,7 @@ class _RampDialogState extends State<RampDialog> {
           ],
         ),
         const SizedBox(height: 16.0),
-        FHTestId('rollout-ramp-start', child: _TimeField(controller: _start)),
+        FHTestId('rollout-ramp-start', child: _TimeField(controller: _start, onSubmitted: _confirm)),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(top: 8.0),
@@ -546,7 +557,7 @@ class _ShiftDialogState extends State<ShiftDialog> {
               errorText: _error,
               errorMaxLines: 3,
             ),
-            onSubmitted: (_) => _confirm(),
+            onEditingComplete: _confirm,
           ),
         ),
       ],
