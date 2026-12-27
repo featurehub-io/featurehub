@@ -1,0 +1,213 @@
+import { expect, Locator, Page } from '@playwright/test';
+import { mode } from './settings';
+import { firstPortfolio } from './world';
+
+/**
+ * Uses the Admin UI as a person would. It is Flutter, drawn onto a canvas: it is opened with ?accessibility=on so its
+ * controls are in the page, found by role and name or by test id. adks/admin-ui-e2e/README.adoc explains this, and which
+ * way of finding a control to prefer. In a video, clicks and typing take the time a viewer needs to follow them.
+ */
+export class Ui {
+  private fontsLoading = 0;
+
+  constructor(readonly page: Page) {
+    // text in other languages is drawn as empty boxes until its font has arrived
+    const font = (url: string) => /fonts\.gstatic\.com|fallback-fonts/.test(url);
+    page.on('request', (r) => { if (font(r.url())) this.fontsLoading++; });
+    page.on('requestfinished', (r) => { if (font(r.url())) this.fontsLoading--; });
+    page.on('requestfailed', (r) => { if (font(r.url())) this.fontsLoading--; });
+  }
+
+  button(name: string | RegExp): Locator {
+    return this.page.getByRole('button', { name, exact: typeof name === 'string' });
+  }
+
+  field(name: string | RegExp): Locator {
+    return this.page.getByRole('textbox', { name });
+  }
+
+  id(testId: string): Locator {
+    return this.page.getByTestId(testId);
+  }
+
+  dialog(text?: string): Locator {
+    const dialogs = this.page.getByRole('alertdialog').or(this.page.getByRole('dialog'));
+    return text ? dialogs.filter({ hasText: text }) : dialogs;
+  }
+
+  async click(what: Locator) {
+    await what.click();
+    await this.beat();
+  }
+
+  /** Replaces what is in a field. Flutter reads what is typed into whatever has the focus, so it is really typed. */
+  async type(field: Locator, text: string) {
+    await field.click();
+    await this.page.waitForTimeout(150);
+    await this.page.keyboard.press('ControlOrMeta+A');
+    await this.page.keyboard.type(text, { delay: mode === 'video' ? 25 : 0 });
+    await this.beat();
+  }
+
+  /** Clicks [opener] and picks [option] from the menu it opens, scrolling a long one: only rows that are drawn are there. */
+  async pick(opener: Locator, option: string) {
+    await opener.first().click();
+    const item = this.page.getByRole('menuitem', { name: option, exact: true }).or(this.button(option)).last();
+    const menu = this.page.getByRole('menu').or(this.page.getByRole('menuitem').first()).first();
+    await menu.waitFor();
+    await this.beat();
+    const box = (await menu.boundingBox())!;
+    for (let scrolls = 0; scrolls < 50 && !(await item.isVisible()); scrolls++) {
+      await this.page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 100));
+      await this.page.mouse.wheel(0, 300);
+      await this.page.waitForTimeout(100);
+    }
+    await item.click();
+    await this.beat();
+  }
+
+  /** Closes an open menu. An Escape pressed the moment it opens, before it has the focus, does nothing. */
+  async closeMenu() {
+    await expect(async () => {
+      await this.page.keyboard.press('Escape');
+      await expect(this.page.getByRole('menuitem')).toHaveCount(0, { timeout: 1000 });
+    }).toPass({ timeout: 10_000 });
+  }
+
+  /** Has [option] chosen in a dropdown, opening it only if something else is. */
+  async choose(dropdown: Locator, option: string) {
+    if (!((await dropdown.textContent()) ?? '').includes(option)) await this.pick(dropdown, option);
+    await expect(dropdown).toContainText(option);
+  }
+
+  /** Drags a row of a list to where [onto] is, by the handle just left of it, which can't be found by name. */
+  async drag(row: Locator, onto: Locator) {
+    let before = '';
+    await expect.poll(async () => { // the page may still be scrolling
+      const now = JSON.stringify(await row.boundingBox());
+      const same = now === before;
+      before = now;
+      return same;
+    }, { intervals: [200] }).toBe(true);
+    const [from, to] = [(await row.boundingBox())!, (await onto.boundingBox())!];
+    const x = from.x - 14;
+    const start = from.y + from.height / 2;
+    // a little past it, so the list moves it into that place
+    const end = start + (to.y < from.y ? to.y - from.y - 6 : to.y + to.height - from.y - from.height + 6);
+    // a recording shows every move for a while, so it has a few long ones
+    const steps = mode === 'video' ? 4 : 40;
+    await this.page.mouse.move(x, start);
+    await this.page.mouse.down();
+    for (let step = 1; step <= steps; step++) {
+      await this.page.mouse.move(x, start + (end - start) * step / steps, { steps: mode === 'video' ? 15 : 1 });
+      await this.page.waitForTimeout(20); // the list moves out of the way as it is dragged
+    }
+    await this.page.waitForTimeout(400);
+    await this.page.mouse.up();
+    await this.beat();
+  }
+
+  /** Scrolls the page until [what] is in the window. */
+  async scrollTo(what: Locator) {
+    const window = this.page.viewportSize()!;
+    await this.page.mouse.move(window.width / 2, window.height / 2);
+    let before = NaN;
+    let still = 0;
+    for (let scrolls = 0; scrolls < 60; scrolls++) {
+      const box = await what.first().boundingBox();
+      if (box && box.y >= 0 && box.y + box.height <= window.height) return;
+      still = box && box.y === before ? still + 1 : 0;
+      if (still === 4) break; // the end of the page
+      before = box?.y ?? NaN;
+      await this.page.mouse.wheel(0, box && box.y < 0 ? -120 : 120);
+      await this.page.waitForTimeout(80);
+    }
+    await expect(what.first()).toBeInViewport();
+  }
+
+  /** A moment to see what a click did. */
+  private async beat() {
+    if (mode === 'video') await this.page.waitForTimeout(450);
+  }
+
+  /** Waits until everything asked for has arrived and been drawn. */
+  async settled() {
+    await expect(this.page.locator('html')).toHaveAttribute('data-fh-busy', 'false');
+    await expect.poll(() => this.fontsLoading, { message: 'fonts are still loading' }).toBeLessThanOrEqual(0);
+    if (mode === 'video') return; // comparing pictures takes time a viewer would have to wait
+    let before = '';
+    await expect.poll(async () => {
+      const now = (await this.page.screenshot({ type: 'jpeg', quality: 30, scale: 'css' })).toString('base64');
+      const same = now === before;
+      before = now;
+      return same;
+    }, { message: 'the page keeps changing', intervals: [150], timeout: 8_000 }).toBe(true);
+  }
+
+  // ---- the pages scenarios start from
+
+  async signIn(person: { email: string; password: string }) {
+    await this.page.goto('/?accessibility=on');
+    await this.field('Email address').waitFor({ timeout: 45_000 });
+    await this.type(this.field('Email address'), person.email);
+    await this.type(this.field('Password'), person.password);
+    await this.click(this.button('Sign in'));
+    await expect(this.id('profile-menu')).toBeVisible();
+  }
+
+  /** The menu on the left. */
+  menu(option: string): Locator {
+    return this.id('side-menu').getByRole('button', { name: new RegExp(`^${escaped(option)}( NEW)?$`) });
+  }
+
+  /** Makes [portfolio] the current one, with the button in the bar at the top. */
+  async openPortfolio(portfolio: string) {
+    const button = this.id('portfolio-selector');
+    const current = new RegExp(`(^|\\s)${escaped(portfolio)}$`);
+    await button.waitFor();
+    if (!current.test((await button.getAttribute('aria-label') ?? await button.textContent() ?? '').trim())) {
+      await this.click(button);
+      await this.type(this.id('portfolio-switcher-search'), portfolio);
+      await this.click(this.button(portfolio));
+    }
+    await expect(button).toHaveAccessibleName(current);
+  }
+
+  async openFeatures(application: string, portfolio = firstPortfolio) {
+    await this.openPortfolio(portfolio);
+    await this.click(this.menu('Features'));
+    await this.choose(this.id('application-selector'), application);
+    await this.settled();
+  }
+
+  /** A feature's row in the features table, by its name. */
+  feature(name: string): Locator {
+    return this.page.getByRole('group', { name: new RegExp(`^${escaped(name)} `) });
+  }
+
+  /** A feature's value in an environment, in the features table. */
+  value(key: string, environment: string): Locator {
+    return this.id(`feature-value-${key}-${environment}`);
+  }
+
+  async openValue(key: string, environment: string) {
+    await this.click(this.value(key, environment));
+    await expect(this.id('feature-value-editor')).toBeVisible();
+  }
+
+  async saveValue() {
+    await this.click(this.id('feature-value-save'));
+    await expect(this.id('feature-value-editor')).toHaveCount(0);
+    await this.settled();
+  }
+
+  /** Picks [item] from the "Show more" menu of the feature called [name]. */
+  async featureMenu(name: string, item: string) {
+    await this.click(this.feature(name).getByRole('button', { name: 'Show more' }));
+    await this.click(this.page.getByRole('menuitem', { name: item }));
+  }
+}
+
+export function escaped(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}

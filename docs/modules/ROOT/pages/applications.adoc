@@ -9,12 +9,12 @@ You are required to provide an application name and a description when creating 
 
 Once you create an application, the environment called "Production" will be automatically created by default. You can rename this at any time and add more environments. 
 
-You can switch between applications using the drop-down on the Applications page. 
+You can switch between applications with the application selector in the bar at the top of any page.
 
 The application tiles display total number of environments and features within an application. 
 
 
-image::fh_apps_page.png[Apppplications, 1500]
+image::fh_apps_page-light.png[Applications, 1500]
 
 == Deleting an application
 If you decide to delete an application, all features and environments associated with the application will be deleted. You are required to have "Portfolio Admin" or "Organization Super Admin" permission.

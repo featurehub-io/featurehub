@@ -5,7 +5,7 @@ Typically, portfolios are named to match areas of your business where groups of 
 There is no limit to the number of portfolios you can have.
 Portfolios can only be created and edited with "Super Admin" permission.
 
-image::fh_portfolios.png[Portfolios,1500]
+image::fh_portfolios-light.png[Portfolios,1500]
 
 Each portfolio says how many applications and groups it has. Select either to switch to that portfolio and open its
 applications or groups. With more than ten portfolios there is a field to find one.

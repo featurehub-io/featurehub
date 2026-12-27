@@ -48,6 +48,8 @@ A new portfolio starts with three policies, and you can change all of them:
 |Legacy `production` field is true |No |No |Yes |No
 |===
 
+image::fh_environment_policies-light.png[Environment policies and the environments that have them, 1500]
+
 Whoever creates a feature gets these starting values, even if they can't lock, unlock or retire it themselves. Changing
 a policy, or which one an environment has, doesn't lock, unlock or retire any feature value that already exists: that
 applies to values made after the change. The rest takes effect straight away.
@@ -68,11 +70,11 @@ Environments ordering allows you to drag and drop environments according to the 
 
 *Application settings*
 
-image::fh_env_order.png[Apppplications, 1000]
+image::fh_env_order-light.png[Environments in the order they are deployed, 1500]
 
 *Ordered environments on the Features console*
 
-image::fh_features_dashboard.png[Apppplications, 1500]
+image::fh_features_dashboard-light.png[Ordered environments on the Features console, 1500]
 
 == Deleting an environment
 

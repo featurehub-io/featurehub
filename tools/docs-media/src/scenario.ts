@@ -1,0 +1,78 @@
+import { test } from '@playwright/test';
+import { mode } from './settings';
+import { Crop, takeShot } from './shot';
+import { Ui } from './ui';
+import { World } from './world';
+import type { Clip } from './speech';
+
+export interface Stage<Line extends string> {
+  ui: Ui;
+  world: World;
+  /**
+   * Says a line of the narration while [action] is done. The next line starts when both have finished, so what is
+   * said always has the time it needs.
+   */
+  say(line: Line, action?: () => Promise<unknown>): Promise<void>;
+  /** Takes a screenshot for the documentation. In a video it does nothing. */
+  shot(name: string, crop?: Crop): Promise<void>;
+}
+
+export interface Scenario<Line extends string> {
+  /** The video's folder and file name: its area, and a number that puts it in order from simple to complex. */
+  id: string;
+  title: string;
+  /** What is said, in the order it is said, by the name [Stage.say] is given. */
+  narration: Record<Line, string>;
+  /** It shows a FeatureHub that nobody has set up: playwright.config.ts has to play it before all others. */
+  fromEmpty?: boolean;
+  /** Makes what the scenario needs, before the recording starts. */
+  prepare?: (world: World, ui: Ui) => Promise<void>;
+  play(stage: Stage<Line>): Promise<void>;
+}
+
+export function scenario<Line extends string>(it: Scenario<Line>) {
+  test(`${it.id}: ${it.title}`, async ({ page, baseURL }) => {
+    const spoken = mode === 'video' ? (await import('./speech')).speak(it.narration) : new Map<string, Clip[]>();
+    // the Admin UI keeps its theme here
+    await page.addInitScript((dark) => localStorage.setItem('flutter.isDark', String(dark)), mode === 'dark');
+    const world = new World(baseURL!);
+    const ui = new Ui(page);
+    const unsaid = new Set<string>(Object.keys(it.narration));
+    const recorder = mode === 'video' ? new (await import('./recorder')).Recorder(page) : undefined;
+
+    try {
+      if (it.fromEmpty && await world.isSetUp()) throw new Error('this needs an empty FeatureHub: use bin/run.sh');
+      await it.prepare?.(world, ui);
+      if (recorder) {
+        await ui.settled();
+        await page.screencast.showActions({
+          cursor: 'pointer', duration: 700,
+          style: { title: 'display: none', point: 'width: 28px; height: 28px; border-radius: 50%; background: rgba(33, 126, 231, .35)' },
+        });
+        await recorder.start();
+        await page.screencast.showChapter(it.title, { duration: 2200 });
+        await page.waitForTimeout(400);
+      }
+      await it.play({
+        ui, world,
+        say: async (line, action) => {
+          if (!unsaid.delete(line)) throw new Error(`"${line}" is said twice, or is not in the narration`);
+          const until = recorder?.say(spoken.get(line)!) ?? 0;
+          await action?.();
+          if (recorder) await page.waitForTimeout(Math.max(0, until - recorder.now()) * 1000 + 500);
+        },
+        shot: async (name, crop) => {
+          if (mode !== 'video') await takeShot(ui, name, crop);
+        },
+      });
+      if (unsaid.size > 0) throw new Error(`never said: ${[...unsaid].join(', ')}`);
+      if (recorder) {
+        await page.waitForTimeout(1000);
+        console.log(`    ${await recorder.save(it.id)}`);
+      }
+    } finally {
+      recorder?.dispose();
+      await world.dispose();
+    }
+  });
+}
