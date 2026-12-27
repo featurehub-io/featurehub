@@ -23,6 +23,8 @@ import java.util.regex.PatternSyntaxException
  *   `(\w*)*`, `(a|aa)+` or `(a|[ab])+`;
  * - any of these is true of what JavaScript and Dart read, which take an escape they don't have as the letter itself (see
  *   [asJavaScript]): `\Q(a+)+\E` is the text `(a+)+` to Java, but a `Q`, then `(a+)+`, then an `E` to them;
+ * - Java and JavaScript don't agree where a character class ends or what it holds (see [classesDiffer]), such as
+ *   `[^](a+)+]`: one class to Java, but any character, then `(a+)+`, then a `]` to them;
  * - a match attempt against a few probe strings built from the pattern's own characters takes more than
  *   [STEP_BUDGET] steps, which catches the rest of the common forms.
  *
@@ -51,6 +53,8 @@ object RegexSafety {
       return Problem.INVALID
     }
 
+    if (classesDiffer(pattern)) return Problem.INVALID
+
     problem(pattern, compiled)?.let { return it }
 
     val javaScript = asJavaScript(pattern)
@@ -67,6 +71,37 @@ object RegexSafety {
   private fun problem(pattern: String, compiled: Pattern): Problem? =
     scan(pattern, compiled.matcher("").groupCount())
       ?: if (probes(pattern).any { tooSlow(compiled, it) }) Problem.TOO_SLOW else null
+
+  /**
+   * Whether [pattern] has a character class that JavaScript and Dart read differently from Java, so what follows it, or
+   * what it matches, isn't what was checked. They end a class at the first `]` that isn't escaped: `[]` is no character
+   * and `[^]` any, where Java takes that `]` as a character of the class. They have no classes inside classes and no
+   * `&&`. And `\c` is a control character to them only before a letter, where Java takes whatever is next, even a `]`.
+   */
+  private fun classesDiffer(pattern: String): Boolean {
+    var inClass = false
+    var i = 0
+    while (i < pattern.length) {
+      when {
+        pattern[i] == '\\' -> {
+          if (pattern.getOrNull(i + 1) == 'c' && pattern.getOrNull(i + 2)?.let { it in 'a'..'z' || it in 'A'..'Z' } != true) {
+            return true
+          }
+          i++
+        }
+        inClass -> when {
+          pattern[i] == ']' -> inClass = false
+          pattern[i] == '[' || pattern.startsWith("&&", i) -> return true
+        }
+        pattern[i] == '[' -> {
+          if (pattern.startsWith("[]", i) || pattern.startsWith("[^]", i)) return true
+          inClass = true
+        }
+      }
+      i++
+    }
+    return false
+  }
 
   /** a count, as in `{n}`, `{n,}` or `{n,m}` */
   private val count = Regex("\\{\\d+(,\\d*)?}")

@@ -122,7 +122,9 @@ portfolio strategy, if:
   write it as `(?:GET|POST)(?:,(?:GET|POST))*` or similar, with something between the repetitions;
 - it takes too long to check a few test strings made from its own characters;
 - any of these is true of it as the JavaScript and Dart SDKs read it. They don't have some of Java's escapes, such as
-  `\Q...\E`, and read them as the letters themselves, so `\Q(a+)+\E` is refused.
+  `\Q...\E`, and read them as the letters themselves, so `\Q(a+)+\E` is refused;
+- it has a character class that Java and those SDKs read differently: an empty one (`[]` or `[^]`), one inside another,
+  such as `[a[b]]` (write a `[` in a class as `\[`), or one with `&&`.
 
 These checks are a safeguard, not a guarantee: they refuse the forms known to be slow, but a slow pattern can still
 get past them, so keep patterns simple.
