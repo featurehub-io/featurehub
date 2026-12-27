@@ -60,16 +60,17 @@ schemes of apps you trust. The approval page shows the link and says FeatureHub 
 Assistants can't be asked to confirm yet, so `CONFIRM` refuses too. Creating a feature isn't covered: a new feature
 gets its starting value in every environment, production ones included.
 
-|`mcp.skills.strategy-values`
-|Whether assistants may set the value a strategy serves (see <<Skills>>). `true` (the default) or `false`.
+|`mcp.skills.feature-values`, `mcp.skills.strategy-values`, `mcp.skills.retire-features`, `mcp.skills.create-features`,
+`mcp.skills.feature-details`
+|Which kinds of change assistants may make (see <<Skills>>). Each is `true` (the default) or `false`.
 |===
 
 === Choosing the groups that may connect
 
-With *Who may connect an AI assistant* set to *Members of chosen groups* (`GROUPS`), the same section lists the groups
-whose members may connect. Add a group from any portfolio, and choose the most its members' assistants may do:
-*Read only* or *Read and change*. Someone in several of these groups gets the most any of them gives, and never more
-than their own permissions. Click *Save groups* to keep the list: nobody can connect while it is empty.
+With *Who may connect* set to *Members of chosen groups* (`GROUPS`), the groups whose members may connect are listed
+below it. Add a group from any portfolio, and choose the most its members' assistants may do: *Read only* (what a group
+is added with) or *Read and change*. Someone in several of these groups gets the most any of them gives, and never more
+than their own permissions. Click *Save* to keep the list with the other settings: nobody can connect while it is empty.
 
 Taking someone out of a group, removing a group, or lowering what it gives takes effect on their assistant's next
 call.
@@ -129,16 +130,24 @@ feature, and rename or describe one.
 
 === Skills
 
-Some of what an assistant can do with *Read and change* is grouped into skills. Each skill is on unless a superuser
-switches it off in System Configuration, under *AI assistants (MCP)*, *Skills*. When a skill is off, assistants aren't
-offered its tools, and an assistant that calls one anyway is refused. Switching a skill off or on applies to
-assistants already connected as well as new ones.
+Everything an assistant can change with *Read and change* belongs to a skill. Each skill is on unless a superuser
+unticks it in System Configuration, under *AI assistants (MCP)*, *What assistants can do*; *Make changes* there turns
+them all on or off. When a skill is off, assistants aren't offered its tools, and an assistant that calls one anyway is
+refused. Switching a skill off or on applies to assistants already connected as well as new ones.
+
+Looking things up isn't a skill: every assistant that may connect can do it. With every skill off, assistants can only
+look things up.
 
 [cols="1,1,3"]
 |===
 |Skill |Setting |It lets an assistant
 
-|Strategy values
+|Set feature values
+|`mcp.skills.feature-values`
+|Set a feature's value in one environment (the `set_feature_value` tool). Its strategies, and whether it is retired,
+stay as they are.
+
+|Set the value a strategy serves
 |`mcp.skills.strategy-values`
 |Set the value a strategy serves for a feature in one environment (the `set_strategy_value` tool). Only for
 strategies the value already has: its own, and the application and portfolio strategies linked to it, not those a
@@ -146,6 +155,20 @@ feature group applies. Nothing else changes: not which strategies there are or t
 percentage, a shared strategy itself or its percentage for this value, nor the value's default, lock or retired
 flag. The person needs permission to change values in that environment, a locked value can't be changed, and the
 production setting applies as it does to any other change.
+
+|Retire features and bring them back
+|`mcp.skills.retire-features`
+|Retire a feature in one environment, or bring it back (the `retire_feature` tool). Its value stays as it is. A feature
+whose value is locked can't be retired.
+
+|Create features
+|`mcp.skills.create-features`
+|Create a feature in an application (the `create_feature` tool). It gets its starting value in every environment. The
+production setting doesn't cover this, so switch this skill off if assistants must never add anything to production.
+
+|Edit feature names and descriptions
+|`mcp.skills.feature-details`
+|Change a feature's name or description (the `update_feature_details` tool), but not its key or type.
 |===
 
 A feature marked secret gets no special handling: with *Read only* an assistant can read its value, as it can any

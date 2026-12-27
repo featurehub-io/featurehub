@@ -65,17 +65,30 @@ enum class McpProductionWrites { ALLOW, CONFIRM, DENY }
 
 /**
  * A group of MCP tools an organisation can switch off: each is on unless the organisation turns it off (System Config
- * `mcp.skills.<key>`). A tool in no skill is always offered, as far as the session's scope allows.
+ * `mcp.skills.<key>`). Every tool that changes something belongs to one. A tool in no skill is always offered, as far
+ * as the session's scope allows: the tools that only read are in none.
  */
 enum class McpSkill(
   /** the part of its System Config key after `mcp.skills.`, and how the admin app names it */
   val key: String,
 ) {
+  /** Setting a feature's own value in an environment: turning it on or off, or changing what it is */
+  FEATURE_VALUES("feature-values"),
+
   /**
    * Setting the value a strategy serves, for strategies already attached to a feature value: its own, and the
    * application or portfolio strategies linked to it. Nothing else about the strategy or the value changes.
    */
-  STRATEGY_VALUES("strategy-values");
+  STRATEGY_VALUES("strategy-values"),
+
+  /** Retiring a feature in an environment, and bringing it back. Its value doesn't change */
+  RETIRE_FEATURES("retire-features"),
+
+  /** Creating a feature in an application, which gives it its starting value in every environment */
+  CREATE_FEATURES("create-features"),
+
+  /** Changing a feature's name and description, but not its key or type */
+  FEATURE_DETAILS("feature-details");
 
   companion object {
     fun ofKey(key: String): McpSkill? = entries.firstOrNull { it.key == key }

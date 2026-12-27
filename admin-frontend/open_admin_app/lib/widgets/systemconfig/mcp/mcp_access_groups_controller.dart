@@ -24,7 +24,14 @@ class McpAccessGroupsController extends ChangeNotifier {
   /// every group that could be chosen, sorted by its label
   List<McpGroupChoice> groups = [];
   bool loaded = false;
-  bool changed = false;
+
+  /// the groups the server has, by group id, to compare the edited ones with and to go back to
+  final Map<String, McpAccessGroup> _saved = {};
+
+  /// whether the groups differ from those the server has
+  bool get changed =>
+      chosen.length != _saved.length ||
+      chosen.values.any((g) => _saved[g.groupId]?.maxScope != g.maxScope);
   Object? error;
 
   /// the organisation's superusers group, which belongs to no portfolio, so isn't found through the portfolios
@@ -72,8 +79,8 @@ class McpAccessGroupsController extends ChangeNotifier {
       }
       groups = choices.values.toList()
         ..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
+      _keep();
       loaded = true;
-      changed = false;
       error = null;
     } catch (e) {
       error = e;
@@ -94,22 +101,39 @@ class McpAccessGroupsController extends ChangeNotifier {
         groupName: group.groupName,
         portfolioName: group.portfolioName,
         maxScope: scope);
-    _changed();
+    notifyListeners();
   }
 
   void setScope(String groupId, McpScope scope) {
     final group = chosen[groupId];
     if (group == null || group.maxScope == scope) return;
     group.maxScope = scope;
-    _changed();
+    notifyListeners();
   }
 
   void remove(String groupId) {
-    if (chosen.remove(groupId) != null) _changed();
+    if (chosen.remove(groupId) != null) notifyListeners();
   }
 
-  void _changed() {
-    changed = true;
+  McpAccessGroup _copy(McpAccessGroup group) => McpAccessGroup(
+      groupId: group.groupId,
+      groupName: group.groupName,
+      portfolioId: group.portfolioId,
+      portfolioName: group.portfolioName,
+      maxScope: group.maxScope);
+
+  /// remembers the groups as they are now as the ones the server has
+  void _keep() {
+    _saved
+      ..clear()
+      ..addEntries(chosen.values.map((g) => MapEntry(g.groupId, _copy(g))));
+  }
+
+  /// goes back to the groups the server has
+  void discard() {
+    chosen
+      ..clear()
+      ..addEntries(_saved.values.map((g) => MapEntry(g.groupId, _copy(g))));
     notifyListeners();
   }
 
@@ -122,7 +146,7 @@ class McpAccessGroupsController extends ChangeNotifier {
     chosen
       ..clear()
       ..addEntries(saved.map((g) => MapEntry(g.groupId, g)));
-    changed = false;
+    _keep();
     notifyListeners();
   }
 }

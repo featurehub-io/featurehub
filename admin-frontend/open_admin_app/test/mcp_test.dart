@@ -11,7 +11,8 @@ import 'package:open_admin_app/routes/ai_assistants_route.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/mcp/mcp_connections_bloc.dart';
 import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_access_groups_controller.dart';
-import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_access_groups_widget.dart';
+import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_duration.dart';
+import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_skills.dart';
 import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_system_config_widget.dart';
 import 'package:open_admin_app/widgets/systemconfig/systemconfig_bloc.dart';
 import 'package:openapi_dart_common/openapi.dart';
@@ -193,6 +194,55 @@ Future<void> _pumpConnections(
                 McpConnectionsBloc(client, everyone: everyone, api: api),
             child: const AiAssistantsRoute()));
 
+SystemConfig _config(String key, Object? value, {int version = 1}) =>
+    SystemConfig(key: key, encrypted: false, version: version, value: value);
+
+/// every MCP setting, as the server sends them, with those in [changed] different
+List<SystemConfig> _configs([Map<String, Object?> changed = const {}]) => [
+      for (final e in {
+        'mcp.access': 'EVERYONE',
+        'mcp.session.max-ttl': 'P1D',
+        'mcp.access-token.ttl': 'PT30M',
+        'mcp.client-policy': 'ANY',
+        'mcp.allowed-clients': <String>[],
+        'mcp.allow-local-assistants': false,
+        'mcp.trusted-app-schemes': <String>[],
+        'mcp.production-writes': 'DENY',
+        for (final group in mcpWriteSkills)
+          for (final skill in group.skills) skill.key: true,
+        ...changed,
+      }.entries)
+        _config(e.key, e.value)
+    ];
+
+Future<void> _pumpSettings(WidgetTester tester, _Client client, _McpApi api, _ConfigApi configApi,
+        {void Function()? onGroupsMade}) =>
+    _pump(
+        tester,
+        client,
+        BlocProvider<SystemConfigBloc>(
+            creator: (_, _) => _ConfigBloc(configApi, client),
+            child: McpSystemConfigWidget(groupsController: () {
+              onGroupsMade?.call();
+              return McpAccessGroupsController(api, _PortfolioApi());
+            })));
+
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+final _save = find.widgetWithText(FilledButton, 'Save');
+
+bool _canSave(WidgetTester tester) => tester.widget<FilledButton>(_save).onPressed != null;
+
+/// the settings the last save sent
+Map<String, Object?> _sent(_ConfigApi api) => {for (final c in api.saved.last.configs) c.key: c.value};
+
+bool? _ticked(WidgetTester tester, String id) =>
+    tester.widget<CheckboxListTile>(find.descendant(of: _testId(id), matching: find.byType(CheckboxListTile))).value;
+
 Finder _testId(String id) => find.byWidgetPredicate((w) => w is FHTestId && w.id == id);
 
 class _ConfigApi implements SystemConfigServiceApi {
@@ -200,6 +250,8 @@ class _ConfigApi implements SystemConfigServiceApi {
 
   /// what each save sent
   final saved = <UpdatedSystemConfigs>[];
+
+  Object? failSave;
 
   _ConfigApi(this.configs);
 
@@ -210,6 +262,7 @@ class _ConfigApi implements SystemConfigServiceApi {
   @override
   Future<SystemConfigs> createOrUpdateSystemConfigs(UpdatedSystemConfigs updatedSystemConfigs,
       {options}) async {
+    if (failSave != null) throw failSave!;
     saved.add(updatedSystemConfigs);
     return SystemConfigs(configs: configs);
   }
@@ -388,12 +441,41 @@ void main() {
   });
 
   group('settings', () {
-    test('durations the server accepts', () {
-      for (final ok in ['P1D', 'PT8H', 'PT30M', 'P1DT12H', 'p30d', ' PT5M ', 'PT300S', 'PT90S', 'PT1.5S', 'P1DT1H1M1S']) {
-        expect(mcpDurationValid(ok), isTrue, reason: ok);
+    test('a stored duration is shown in the largest unit that gives a whole number', () {
+      for (final (stored, amount, unit) in [
+        ('P1D', '1', McpDurationUnit.days),
+        ('PT24H', '1', McpDurationUnit.days),
+        ('PT8H', '8', McpDurationUnit.hours),
+        ('P1DT12H', '36', McpDurationUnit.hours),
+        ('PT30M', '30', McpDurationUnit.minutes),
+        ('PT300S', '5', McpDurationUnit.minutes),
+        ('p1dt1h1m', '1501', McpDurationUnit.minutes),
+        ('PT5M10.5S', '5', McpDurationUnit.minutes),
+      ]) {
+        final shown = McpDurationInput.of(stored);
+        expect((shown.amount, shown.unit), (amount, unit), reason: stored);
+        expect(shown.value(stored), same(stored), reason: 'unchanged, so there is nothing to save');
       }
-      for (final bad in ['', 'P', 'PT', 'P1DT', '1D', 'P1W', 'PT1.5H', 'PT1.S', 'PT5S1M', 'tofu', null]) {
-        expect(mcpDurationValid(bad), isFalse, reason: '$bad');
+      for (final bad in ['', 'P', 'PT', 'P1DT', '1D', 'P1W', 'tofu', null]) {
+        expect(mcpDurationSeconds(bad), isNull, reason: '$bad');
+        expect(McpDurationInput.of(bad).amount, '');
+      }
+    });
+
+    test('a length of time is saved as the server reads it, and only within what it accepts', () {
+      expect(const McpDurationInput('7', McpDurationUnit.days).value('P1D'), 'P7D');
+      expect(const McpDurationInput(' 8 ', McpDurationUnit.hours).value('P1D'), 'PT8H');
+      expect(const McpDurationInput('45', McpDurationUnit.minutes).value('PT30M'), 'PT45M');
+      expect(const McpDurationInput('24', McpDurationUnit.hours).value('P1D'), 'P1D', reason: 'the same length');
+
+      bool ok(String amount, McpDurationUnit unit) =>
+          McpDurationInput(amount, unit).within(const Duration(minutes: 5), const Duration(days: 30));
+      expect(ok('5', McpDurationUnit.minutes), isTrue);
+      expect(ok('30', McpDurationUnit.days), isTrue);
+      expect(ok('4', McpDurationUnit.minutes), isFalse);
+      expect(ok('31', McpDurationUnit.days), isFalse);
+      for (final bad in ['', '0', '-1', '1.5', 'ling']) {
+        expect(ok(bad, McpDurationUnit.days), isFalse, reason: bad);
       }
     });
 
@@ -467,7 +549,7 @@ void main() {
               creator: (_, _) => _ConfigBloc(configApi, client),
               child: McpSystemConfigWidget(groupsController: () => McpAccessGroupsController(api, _PortfolioApi()))));
 
-      final field = find.descendant(of: _testId('mcp-trusted-app-schemes'), matching: find.byType(TextFormField));
+      final field = find.descendant(of: _testId('mcp-trusted-app-schemes'), matching: find.byType(TextField));
       expect(field, findsOneWidget);
       expect(tester.widget<EditableText>(find.descendant(of: field, matching: find.byType(EditableText))).controller.text,
           'cursor');
@@ -477,12 +559,13 @@ void main() {
 
       // a scheme that can't be an app's link is refused, and nothing is saved
       await tester.enterText(field, 'cursor\nhttps');
-      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
       await tester.pumpAndSettle();
+      expect(_canSave(tester), isFalse);
       expect(find.text("Each line must be an app link's scheme alone, such as cursor: not http or https"), findsOneWidget);
       expect(configApi.saved, isEmpty);
 
       await tester.enterText(field, 'Cursor:\nvscode://');
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Save'));
       await tester.pumpAndSettle();
       expect(configApi.saved, hasLength(1));
@@ -493,60 +576,173 @@ void main() {
           reason: 'nothing else changed');
     });
 
-    testWidgets('each skill has a switch, on unless switched off, and switching it off saves false', (tester) async {
-      final configs = [
-        SystemConfig(key: 'mcp.access', encrypted: false, version: 1, value: 'EVERYONE'),
-        SystemConfig(key: 'mcp.skills.strategy-values', encrypted: false, version: 2, value: true),
-      ];
-      final configApi = _ConfigApi(configs);
-      await _pump(
-          tester,
-          client,
-          BlocProvider<SystemConfigBloc>(
-              creator: (_, _) => _ConfigBloc(configApi, client),
-              child: McpSystemConfigWidget(groupsController: () => McpAccessGroupsController(api, _PortfolioApi()))));
+    testWidgets('every kind of change has a checkbox, and unticking one saves only that', (tester) async {
+      final configApi = _ConfigApi(_configs());
+      await _pumpSettings(tester, client, api, configApi);
 
-      expect(find.text('Skills'), findsOneWidget);
-      expect(find.textContaining('already connected'), findsOneWidget);
-      final skill = find.descendant(of: _testId('mcp-skills-strategy-values'), matching: find.byType(SwitchListTile));
-      expect(skill, findsOneWidget);
-      expect(find.text('Set the value a strategy serves'), findsOneWidget);
-      expect(find.textContaining('application and portfolio strategies linked to it'), findsOneWidget);
-      expect(tester.widget<SwitchListTile>(skill).value, isTrue);
+      for (final title in ['Set feature values', 'Set the value a strategy serves', 'Retire features and bring them back',
+        'Create features', 'Edit feature names and descriptions']) {
+        expect(find.text(title), findsOneWidget);
+      }
+      expect(find.text('All on'), findsOneWidget);
+      expect(find.textContaining('already connected'), findsWidgets);
+      expect(_canSave(tester), isFalse, reason: 'nothing has changed');
+      expect(find.text('No unsaved changes'), findsOneWidget);
 
-      await tester.ensureVisible(skill);
-      await tester.tap(skill);
-      await tester.pump();
-      expect(tester.widget<SwitchListTile>(skill).value, isFalse);
-      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Save'));
-      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
-      await tester.pumpAndSettle();
-      final sent = configApi.saved.single.configs.singleWhere((c) => c.key == 'mcp.skills.strategy-values');
-      expect(sent.value, isFalse);
-      expect(sent.version, 2);
-      expect(configApi.saved.single.configs.map((c) => c.key), ['mcp.skills.strategy-values'],
-          reason: 'nothing else changed');
+      await _tap(tester, _testId('mcp-skills-create-features'));
+      expect(_ticked(tester, 'mcp-skills-create-features'), isFalse);
+      expect(_ticked(tester, 'mcp-skills-all-changes'), isNull, reason: 'some are on');
+      expect(find.text('4 of 5 on'), findsOneWidget);
+      expect(find.text('You have unsaved changes'), findsOneWidget);
+
+      await _tap(tester, _save);
+      expect(_sent(configApi), {'mcp.skills.create-features': false});
+      expect(_ticked(tester, 'mcp-skills-create-features'), isFalse);
+      expect(_canSave(tester), isFalse);
+    });
+
+    testWidgets('making changes ticks every kind of change, then unticks them all and says nothing can be changed',
+        (tester) async {
+      final configApi = _ConfigApi(_configs({'mcp.skills.retire-features': false}));
+      await _pumpSettings(tester, client, api, configApi);
+      const nothing = "Assistants can't change anything, even with read and change access.";
+
+      await _tap(tester, _testId('mcp-skills-all-changes'));
+      expect(find.text('All on'), findsOneWidget);
+      expect(find.text(nothing), findsNothing);
+
+      await _tap(tester, _testId('mcp-skills-all-changes'));
+      expect(find.text('All off'), findsOneWidget);
+      expect(find.text(nothing), findsOneWidget);
+      expect(find.text('Always on'), findsOneWidget, reason: 'looking things up stays on');
+
+      await _tap(tester, _save);
+      expect(_sent(configApi), {
+        for (final key in ['feature-values', 'strategy-values', 'create-features', 'feature-details'])
+          'mcp.skills.$key': false,
+      }, reason: 'one that was off already is not sent');
     });
 
     testWidgets('a skill that has never been stored is shown on, as the server takes it to be', (tester) async {
-      final field = SystemConfig(key: 'mcp.skills.strategy-values', version: 0, encrypted: false, value: null);
+      await _pumpSettings(tester, client, api, _ConfigApi(_configs({'mcp.skills.strategy-values': null})));
+      expect(_ticked(tester, 'mcp-skills-strategy-values'), isTrue);
+      expect(find.text('All on'), findsOneWidget);
+      expect(_canSave(tester), isFalse);
+    });
+
+    testWidgets('a skill that only reads has a checkbox under looking things up, and is not one of the changes',
+        (tester) async {
+      final settings = {
+        'mcp.skills.tofu': _config('mcp.skills.tofu', true),
+        'mcp.skills.feature-values': _config('mcp.skills.feature-values', true),
+      };
       await tester.pumpWidget(MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(body: McpSkillSwitch(field: field)),
+        home: Scaffold(
+            body: SingleChildScrollView(
+                child: StatefulBuilder(
+                    builder: (context, setState) => McpSkillsEditor(
+                        settings: settings,
+                        onChanged: () => setState(() {}),
+                        readSkills: [McpSkillInfo('mcp.skills.tofu', (_) => 'See the tofu', (_) => 'Silken or firm')])))),
       ));
-      expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isTrue);
+      await _tap(tester, find.text('See the tofu'));
+      expect(settings['mcp.skills.tofu']!.value, isFalse);
+      expect(find.text('All on'), findsOneWidget);
     });
 
-    testWidgets('without the skill settings, as from a server that has none, no skills are shown', (tester) async {
-      await _pump(
-          tester,
-          client,
-          BlocProvider<SystemConfigBloc>(
-              creator: (_, _) => _ConfigBloc(
-                  _ConfigApi([SystemConfig(key: 'mcp.access', encrypted: false, version: 1, value: 'NONE')]), client),
-              child: McpSystemConfigWidget(groupsController: () => McpAccessGroupsController(api, _PortfolioApi()))));
-      expect(find.text('Skills'), findsNothing);
+    testWidgets('without the skill settings, as from a server that has none, no changes are listed', (tester) async {
+      await _pumpSettings(tester, client, api, _ConfigApi([_config('mcp.access', 'EVERYONE')]));
+      expect(find.text('Look things up'), findsOneWidget);
+      expect(find.text('Make changes'), findsNothing);
+    });
+
+    testWidgets('while nobody may connect only that choice is shown, and what was chosen before is kept', (tester) async {
+      final configApi = _ConfigApi(_configs({'mcp.access': 'NONE', 'mcp.skills.create-features': false}));
+      await _pumpSettings(tester, client, api, configApi);
+
+      expect(find.textContaining("AI assistants can't connect"), findsOneWidget);
+      for (final hidden in ['What assistants can do', 'Which assistants', 'Signing in again']) {
+        expect(find.text(hidden), findsNothing);
+      }
+
+      await _tap(tester, find.text('Everyone'));
+      for (final shown in ['What assistants can do', 'Which assistants', 'Signing in again']) {
+        expect(find.text(shown), findsOneWidget);
+      }
+      expect(_ticked(tester, 'mcp-skills-create-features'), isFalse);
+
+      await _tap(tester, _save);
+      expect(_sent(configApi), {'mcp.access': 'EVERYONE'});
+    });
+
+    testWidgets('how long a connection lasts is a number and a unit, and one out of range is refused', (tester) async {
+      final configApi = _ConfigApi(_configs());
+      await _pumpSettings(tester, client, api, configApi);
+      final amount = find.descendant(of: _testId('mcp-session-max-ttl'), matching: find.byType(TextField));
+
+      await tester.enterText(amount, '31');
+      await tester.pumpAndSettle();
+      expect(find.text('Enter from 5 minutes to 30 days'), findsOneWidget);
+      expect(_canSave(tester), isFalse);
+
+      await tester.enterText(amount, '8');
+      await tester.pumpAndSettle();
+      await _tap(tester, _testId('mcp-session-max-ttl-unit'));
+      await tester.tap(find.text('hours').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Enter from 5 minutes to 30 days'), findsNothing);
+      await _tap(tester, _save);
+      expect(_sent(configApi), {'mcp.session.max-ttl': 'PT8H'});
+    });
+
+    testWidgets("a length out of range doesn't stop nobody being allowed to connect, once it is hidden, nor is it sent",
+        (tester) async {
+      final configApi = _ConfigApi(_configs());
+      await _pumpSettings(tester, client, api, configApi);
+      await tester.enterText(find.descendant(of: _testId('mcp-session-max-ttl'), matching: find.byType(TextField)), '99');
+      await tester.pumpAndSettle();
+      expect(_canSave(tester), isFalse);
+
+      await _tap(tester, find.text('Nobody'));
+      expect(_canSave(tester), isTrue);
+      await _tap(tester, _save);
+      expect(_sent(configApi), {'mcp.access': 'NONE'});
+    });
+
+    testWidgets('discarding puts back every setting and the groups', (tester) async {
+      final configApi = _ConfigApi(_configs({'mcp.access': 'GROUPS', 'mcp.client-policy': 'ALLOWLIST'}));
+      await _pumpSettings(tester, client, api, configApi);
+      await _tap(tester, _testId('mcp-skills-feature-values'));
+      await tester.enterText(
+          find.descendant(of: _testId('mcp-allowed-clients'), matching: find.byType(TextField)), 'kwongpastry.example');
+      await tester.enterText(find.descendant(of: _testId('mcp-session-max-ttl'), matching: find.byType(TextField)), '7');
+      await _tap(tester, find.text('Add a group'));
+      await _tap(tester, find.text('Khon Kaen: Uni').last);
+      expect(find.text('Khon Kaen: Uni'), findsOneWidget);
+
+      await _tap(tester, _testId('mcp-settings-discard'));
+      expect(find.text('No unsaved changes'), findsOneWidget);
+      expect(_ticked(tester, 'mcp-skills-feature-values'), isTrue);
+      expect(find.text('kwongpastry.example'), findsNothing);
+      expect(find.text('7'), findsNothing);
+      expect(find.text('No groups are chosen, so nobody can connect.'), findsOneWidget);
+      expect(configApi.saved, isEmpty);
+      expect(api.replaces, 0);
+    });
+
+    testWidgets('a failed save keeps what was changed, to try again', (tester) async {
+      final configApi = _ConfigApi(_configs())..failSave = ApiException(500, 'chago');
+      await _pumpSettings(tester, client, api, configApi);
+      await _tap(tester, _testId('mcp-skills-create-features'));
+      await _tap(tester, _save);
+      expect(_ticked(tester, 'mcp-skills-create-features'), isFalse);
+      expect(_canSave(tester), isTrue);
+
+      configApi.failSave = null;
+      await _tap(tester, _save);
+      expect(_sent(configApi), {'mcp.skills.create-features': false});
     });
 
     testWidgets('trusted app links are only shown with the allowlist, as any assistant may connect without it', (tester) async {
@@ -563,7 +759,7 @@ void main() {
       expect(_testId('mcp-trusted-app-schemes'), findsNothing);
     });
 
-    testWidgets('assistants on people\'s own computers are allowed with a switch, which says why they can\'t be listed',
+    testWidgets('assistants on people\'s own computers are allowed with a checkbox, which says why they can\'t be listed',
         (tester) async {
       final field = SystemConfig(key: 'mcp.allow-local-assistants', version: 1, encrypted: false, value: false);
       await tester.pumpWidget(MaterialApp(
@@ -574,14 +770,14 @@ void main() {
 
       expect(find.textContaining('localhost or a loopback address, such as Claude Code'), findsOneWidget);
       expect(find.textContaining('Cursor'), findsNothing, reason: 'its app links are trusted by scheme instead');
-      expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isFalse);
+      expect(tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value, isFalse);
 
-      await tester.tap(find.byType(SwitchListTile));
+      await tester.tap(find.byType(CheckboxListTile));
       await tester.pump();
       expect(field.value, isTrue);
-      expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isTrue);
+      expect(tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value, isTrue);
 
-      await tester.tap(find.byType(SwitchListTile));
+      await tester.tap(find.byType(CheckboxListTile));
       await tester.pump();
       expect(field.value, isFalse);
     });
@@ -696,78 +892,78 @@ void main() {
       expect(controller.error, isA<ApiException>());
     });
 
-    testWidgets('a group is added from the list and saved', (tester) async {
-      await _pump(tester, client,
-          McpAccessGroupsWidget(controller: controller));
+    testWidgets('a group is added with read only access as soon as it is chosen, and saved with the settings',
+        (tester) async {
+      final configApi = _ConfigApi(_configs({'mcp.access': 'GROUPS'}));
+      await _pumpSettings(tester, client, api, configApi);
+      expect(find.text('No groups are chosen, so nobody can connect.'), findsOneWidget);
+      expect(_canSave(tester), isFalse, reason: 'nothing to save yet');
 
-      expect(find.text('No groups are chosen, so nobody can connect.'),
-          findsOneWidget);
-      final save = find.widgetWithText(FilledButton, 'Save groups');
-      expect(tester.widget<FilledButton>(save).onPressed, isNull,
-          reason: 'nothing to save yet');
-
-      await tester.tap(find.text('Choose a group'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Khon Kaen: Uni').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Add'));
-      await tester.pumpAndSettle();
-
+      await _tap(tester, find.text('Add a group'));
+      await _tap(tester, find.text('Khon Kaen: Uni').last);
       expect(find.text('Khon Kaen: Uni'), findsOneWidget);
-      await tester.tap(save);
-      await tester.pumpAndSettle();
-
-      expect(api.replaced!.map((u) => '${u.groupId}=${u.maxScope}'),
-          ['g-uni=McpScope.read']);
       final ids = tester.widgetList<FHTestId>(find.byType(FHTestId)).map((t) => t.id).toList();
       expect(ids, containsAll(['mcp-group-scope-g-uni', 'mcp-group-remove-g-uni']),
           reason: "a group's ids are by its id, as two portfolios can have groups of the same name");
+
+      await _tap(tester, _testId('mcp-skills-create-features'));
+      await _tap(tester, _save);
+      expect(api.replaced!.map((u) => '${u.groupId}=${u.maxScope}'), ['g-uni=McpScope.read']);
+      expect(_sent(configApi), {'mcp.skills.create-features': false});
+      expect(_canSave(tester), isFalse);
+    });
+
+    testWidgets('only the groups are sent when only they have changed', (tester) async {
+      final configApi = _ConfigApi(_configs({'mcp.access': 'GROUPS'}));
+      await _pumpSettings(tester, client, api, configApi);
+      await _tap(tester, find.text('Add a group'));
+      await _tap(tester, find.text('Khon Kaen: Uni').last);
+      await _tap(tester, _save);
+      expect(api.replaces, 1);
+      expect(configApi.saved, isEmpty);
+    });
+
+    test('adding a group and removing it again is not a change, and discarding goes back to what was saved', () async {
+      api.groups = [
+        McpAccessGroup(groupId: 'g-uni', groupName: 'Uni', portfolioName: 'Khon Kaen', maxScope: McpScope.read)
+      ];
+      await controller.load();
+      controller.add(controller.choice('g-tofu')!, McpScope.read);
+      expect(controller.changed, isTrue);
+      controller.remove('g-tofu');
+      expect(controller.changed, isFalse);
+
+      controller.setScope('g-uni', McpScope.full);
+      expect(controller.changed, isTrue);
+      controller.discard();
+      expect(controller.changed, isFalse);
+      expect(controller.chosen['g-uni']!.maxScope, McpScope.read);
     });
 
     testWidgets("groups added but not saved stay while who may connect is switched away from groups and back",
         (tester) async {
       var made = 0;
-      final configs = [
-        SystemConfig(key: 'mcp.access', encrypted: false, version: 1, value: 'GROUPS'),
-      ];
-      await _pump(
-          tester,
-          client,
-          BlocProvider<SystemConfigBloc>(
-              creator: (_, _) => _ConfigBloc(_ConfigApi(configs), client),
-              child: McpSystemConfigWidget(groupsController: () {
-                made++;
-                return McpAccessGroupsController(api, _PortfolioApi());
-              })));
-      await tester.tap(find.text('Choose a group'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Khon Kaen: Uni').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Add'));
-      await tester.pumpAndSettle();
-      expect(find.text('Khon Kaen: Uni'), findsOneWidget);
+      await _pumpSettings(tester, client, api, _ConfigApi(_configs({'mcp.access': 'GROUPS'})),
+          onGroupsMade: () => made++);
+      await _tap(tester, find.text('Add a group'));
+      await _tap(tester, find.text('Khon Kaen: Uni').last);
 
-      Future<void> access(String from, String to) async {
-        await tester.tap(find.text(from).last);
-        await tester.pumpAndSettle();
-        await tester.tap(find.text(to).last);
-        await tester.pumpAndSettle();
-      }
-
-      await access('Members of chosen groups', 'Everyone');
-      await access('Everyone', 'Members of chosen groups');
+      await _tap(tester, find.text('Everyone'));
+      expect(find.text('Khon Kaen: Uni'), findsNothing);
+      await _tap(tester, find.text('Members of chosen groups'));
 
       expect(made, 1, reason: 'the same groups, not ones loaded again from the server');
       expect(find.text('Khon Kaen: Uni'), findsOneWidget);
-      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save groups')).onPressed, isNotNull,
-          reason: 'still to be saved');
+      expect(_canSave(tester), isTrue, reason: 'still to be saved');
     });
 
     testWidgets('the production setting says creating a feature still sets its default value there, and fits at double text size',
         (tester) async {
       const help = 'Creating a feature still sets its default value in production environments.';
       final configs = [
-        SystemConfig(key: 'mcp.access', encrypted: false, version: 1, value: 'NONE'),
+        SystemConfig(key: 'mcp.access', encrypted: false, version: 1, value: 'EVERYONE'),
+        for (final c in _configs())
+          if (c.key != 'mcp.access' && c.key != 'mcp.production-writes') c,
         SystemConfig(key: 'mcp.production-writes', encrypted: false, version: 1, value: 'DENY'),
       ];
       Widget page() => BlocProvider<SystemConfigBloc>(
@@ -796,49 +992,40 @@ void main() {
 
     testWidgets("the groups aren't loaded until members of chosen groups is first chosen", (tester) async {
       var made = 0;
-      final configs = [
-        SystemConfig(key: 'mcp.access', encrypted: false, version: 1, value: 'NONE'),
-      ];
-      await _pump(
-          tester,
-          client,
-          BlocProvider<SystemConfigBloc>(
-              creator: (_, _) => _ConfigBloc(_ConfigApi(configs), client),
-              child: McpSystemConfigWidget(groupsController: () {
-                made++;
-                return McpAccessGroupsController(api, _PortfolioApi());
-              })));
+      await _pumpSettings(tester, client, api, _ConfigApi(_configs({'mcp.access': 'NONE'})), onGroupsMade: () => made++);
       expect(made, 0);
-      expect(find.text('Choose a group'), findsNothing);
+      expect(find.text('Add a group'), findsNothing);
 
-      await tester.tap(find.text('Nobody').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Members of chosen groups').last);
-      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Members of chosen groups'));
       expect(made, 1);
-      expect(find.text('Choose a group'), findsOneWidget);
+      expect(find.text('Add a group'), findsOneWidget);
     });
 
-    testWidgets("saving can't be pressed again while it saves, and a failure says so", (tester) async {
-      await _pump(tester, client, McpAccessGroupsWidget(controller: controller));
-      await tester.tap(find.text('Choose a group'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Khon Kaen: Uni').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Add'));
-      await tester.pumpAndSettle();
+    testWidgets("saving can't be pressed again while it saves, and groups that can't be saved stop the settings too",
+        (tester) async {
+      final configApi = _ConfigApi(_configs({'mcp.access': 'EVERYONE'}));
+      await _pumpSettings(tester, client, api, configApi);
+      await _tap(tester, find.text('Members of chosen groups'));
+      await _tap(tester, find.text('Add a group'));
+      await _tap(tester, find.text('Khon Kaen: Uni').last);
 
       api.holdReplace = Completer<void>();
-      final save = find.widgetWithText(FilledButton, 'Save groups');
-      await tester.tap(save);
+      await tester.ensureVisible(_save);
+      await tester.tap(_save);
       await tester.pump();
-      expect(tester.widget<FilledButton>(save).onPressed, isNull, reason: 'it is saving');
+      expect(_canSave(tester), isFalse, reason: 'it is saving');
       api.failReplace = ApiException(500, 'chago');
       api.holdReplace!.complete();
       await tester.pumpAndSettle();
       expect(api.replaces, 1);
       expect(find.text("The groups couldn't be saved. Try again."), findsOneWidget);
-      expect(tester.widget<FilledButton>(save).onPressed, isNotNull, reason: 'it can be tried again');
+      expect(configApi.saved, isEmpty, reason: 'nothing else is saved either');
+      expect(_canSave(tester), isTrue, reason: 'it can be tried again');
+
+      api.failReplace = null;
+      await _tap(tester, _save);
+      expect(find.text("The groups couldn't be saved. Try again."), findsNothing);
+      expect(_sent(configApi), {'mcp.access': 'GROUPS'});
     });
   });
 }

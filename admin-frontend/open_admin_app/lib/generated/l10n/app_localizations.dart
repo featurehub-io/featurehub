@@ -4730,7 +4730,7 @@ abstract class AppLocalizations {
   /// System configuration section subtitle
   ///
   /// In en, this message translates to:
-  /// **'Who may connect AI assistants, which ones, and what they may change'**
+  /// **'Who may connect AI assistants, which ones, and what they may do'**
   String get mcpConfigurationSubtitle;
 
   /// Setting
@@ -4760,20 +4760,14 @@ abstract class AppLocalizations {
   /// Setting: an ISO-8601 duration
   ///
   /// In en, this message translates to:
-  /// **'How long a connection lasts before signing in again (such as P1D or PT8H)'**
+  /// **'People sign in again after'**
   String get mcpSessionLength;
 
   /// Setting: an ISO-8601 duration
   ///
   /// In en, this message translates to:
-  /// **'How long each access token lasts (PT5M to PT24H)'**
+  /// **'Each access token lasts'**
   String get mcpAccessTokenLength;
-
-  /// Validation
-  ///
-  /// In en, this message translates to:
-  /// **'Enter a duration such as P1D, PT8H or PT30M'**
-  String get mcpDurationInvalid;
 
   /// Setting
   ///
@@ -4792,6 +4786,276 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Only those listed'**
   String get mcpClientsAllowlist;
+
+  /// Heading of the section on who may connect an AI assistant
+  ///
+  /// In en, this message translates to:
+  /// **'Who may connect'**
+  String get mcpWhoMayConnectTitle;
+
+  /// Explains whose access an AI assistant has
+  ///
+  /// In en, this message translates to:
+  /// **'An assistant acts as the person who connects it, and never with more access than they have.'**
+  String get mcpWhoMayConnectHelp;
+
+  /// Shown while nobody may connect an AI assistant
+  ///
+  /// In en, this message translates to:
+  /// **'AI assistants can\'t connect. Choose who may connect to set what assistants can do. Any choices you made before are kept.'**
+  String get mcpAccessNoneHelp;
+
+  /// Shown while everyone may connect an AI assistant
+  ///
+  /// In en, this message translates to:
+  /// **'Anyone who can sign in to FeatureHub may connect an assistant.'**
+  String get mcpAccessEveryoneHelp;
+
+  /// Hint of the list that adds a group whose members may connect
+  ///
+  /// In en, this message translates to:
+  /// **'Add a group'**
+  String get mcpAddAGroup;
+
+  /// Heading of the section on what AI assistants can do
+  ///
+  /// In en, this message translates to:
+  /// **'What assistants can do'**
+  String get mcpWhatTheyCanDo;
+
+  /// Explains what AI assistants can do
+  ///
+  /// In en, this message translates to:
+  /// **'The most any assistant may do. People still need permission themselves. Changes also apply to assistants already connected.'**
+  String get mcpWhatTheyCanDoHelp;
+
+  /// What every connected AI assistant can do: read
+  ///
+  /// In en, this message translates to:
+  /// **'Look things up'**
+  String get mcpLookThingsUp;
+
+  /// Help under looking things up
+  ///
+  /// In en, this message translates to:
+  /// **'Every assistant can do this, and only sees what the person can see in FeatureHub.'**
+  String get mcpLookThingsUpHelp;
+
+  /// Beside something AI assistants can always do
+  ///
+  /// In en, this message translates to:
+  /// **'Always on'**
+  String get mcpAlwaysOn;
+
+  /// Opens the list of what AI assistants can read
+  ///
+  /// In en, this message translates to:
+  /// **'What this includes'**
+  String get mcpLookThingsUpIncludes;
+
+  /// One of the things AI assistants can read
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolios, applications, environments and features'**
+  String get mcpReadsStructure;
+
+  /// One of the things AI assistants can read
+  ///
+  /// In en, this message translates to:
+  /// **'A feature\'s value and strategies in each environment'**
+  String get mcpReadsValues;
+
+  /// One of the things AI assistants can read
+  ///
+  /// In en, this message translates to:
+  /// **'Who changed a feature\'s value, and when'**
+  String get mcpReadsHistory;
+
+  /// One of the things AI assistants can read
+  ///
+  /// In en, this message translates to:
+  /// **'What the person may do in an application'**
+  String get mcpReadsPermissions;
+
+  /// Turns every kind of change AI assistants can make on or off
+  ///
+  /// In en, this message translates to:
+  /// **'Make changes'**
+  String get mcpMakeChanges;
+
+  /// Help under making changes
+  ///
+  /// In en, this message translates to:
+  /// **'Only for people whose assistant has read and change access.'**
+  String get mcpMakeChangesHelp;
+
+  /// Every kind of change is on
+  ///
+  /// In en, this message translates to:
+  /// **'All on'**
+  String get mcpAllOn;
+
+  /// No kind of change is on
+  ///
+  /// In en, this message translates to:
+  /// **'All off'**
+  String get mcpAllOff;
+
+  /// How many kinds of change are on
+  ///
+  /// In en, this message translates to:
+  /// **'{on} of {total} on'**
+  String mcpSomeOn(int on, int total);
+
+  /// Shown when every kind of change is off
+  ///
+  /// In en, this message translates to:
+  /// **'Assistants can\'t change anything, even with read and change access.'**
+  String get mcpNoChanges;
+
+  /// Heading for skills that change a feature in one environment
+  ///
+  /// In en, this message translates to:
+  /// **'In one environment'**
+  String get mcpSkillsInEnvironment;
+
+  /// Heading for skills that change a feature everywhere in its application
+  ///
+  /// In en, this message translates to:
+  /// **'Across an application'**
+  String get mcpSkillsInApplication;
+
+  /// A skill: setting a feature's value
+  ///
+  /// In en, this message translates to:
+  /// **'Set feature values'**
+  String get mcpSkillFeatureValues;
+
+  /// Help under the feature values skill
+  ///
+  /// In en, this message translates to:
+  /// **'Turn a feature on or off, or change its value. Locked values can\'t be changed.'**
+  String get mcpSkillFeatureValuesHelp;
+
+  /// A skill: retiring a feature
+  ///
+  /// In en, this message translates to:
+  /// **'Retire features and bring them back'**
+  String get mcpSkillRetireFeatures;
+
+  /// Help under the retire features skill
+  ///
+  /// In en, this message translates to:
+  /// **'Only in the chosen environment. The feature\'s value stays as it is.'**
+  String get mcpSkillRetireFeaturesHelp;
+
+  /// A skill: creating a feature
+  ///
+  /// In en, this message translates to:
+  /// **'Create features'**
+  String get mcpSkillCreateFeatures;
+
+  /// Help under the create features skill
+  ///
+  /// In en, this message translates to:
+  /// **'A new feature gets its starting value in every environment, production included.'**
+  String get mcpSkillCreateFeaturesHelp;
+
+  /// A skill: changing a feature's name or description
+  ///
+  /// In en, this message translates to:
+  /// **'Edit feature names and descriptions'**
+  String get mcpSkillFeatureDetails;
+
+  /// Help under the feature details skill
+  ///
+  /// In en, this message translates to:
+  /// **'Keys and types can\'t be changed.'**
+  String get mcpSkillFeatureDetailsHelp;
+
+  /// Heading of the section on which AI assistants may connect
+  ///
+  /// In en, this message translates to:
+  /// **'Which assistants'**
+  String get mcpWhichAssistantsTitle;
+
+  /// Explains which AI assistants may connect
+  ///
+  /// In en, this message translates to:
+  /// **'Allow any assistant, or only ones you trust.'**
+  String get mcpWhichAssistantsHelp;
+
+  /// Heading of the section on how long connections last
+  ///
+  /// In en, this message translates to:
+  /// **'Signing in again'**
+  String get mcpSigningIn;
+
+  /// Explains how long connections last
+  ///
+  /// In en, this message translates to:
+  /// **'A shorter time also applies to assistants already connected.'**
+  String get mcpSigningInHelp;
+
+  /// The length of time a connection lasts can't be saved
+  ///
+  /// In en, this message translates to:
+  /// **'Enter from 5 minutes to 30 days'**
+  String get mcpSessionLengthInvalid;
+
+  /// Opens settings few people need
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced'**
+  String get mcpAdvanced;
+
+  /// The length of time an access token lasts can't be saved
+  ///
+  /// In en, this message translates to:
+  /// **'Enter from 5 minutes to 24 hours'**
+  String get mcpAccessTokenLengthInvalid;
+
+  /// Help under how long an access token lasts
+  ///
+  /// In en, this message translates to:
+  /// **'Assistants renew it by themselves.'**
+  String get mcpAccessTokenHelp;
+
+  /// A unit of time
+  ///
+  /// In en, this message translates to:
+  /// **'minutes'**
+  String get mcpMinutes;
+
+  /// A unit of time
+  ///
+  /// In en, this message translates to:
+  /// **'hours'**
+  String get mcpHours;
+
+  /// A unit of time
+  ///
+  /// In en, this message translates to:
+  /// **'days'**
+  String get mcpDays;
+
+  /// Undoes changes that haven't been saved
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get mcpDiscard;
+
+  /// Beside the save button
+  ///
+  /// In en, this message translates to:
+  /// **'You have unsaved changes'**
+  String get mcpUnsavedChanges;
+
+  /// Beside the save button
+  ///
+  /// In en, this message translates to:
+  /// **'No unsaved changes'**
+  String get mcpNoUnsavedChanges;
 
   /// Setting
   ///
@@ -4865,18 +5129,6 @@ abstract class AppLocalizations {
   /// **'Allowed'**
   String get mcpProductionAllow;
 
-  /// Heading for the MCP skills an organisation can switch off
-  ///
-  /// In en, this message translates to:
-  /// **'Skills'**
-  String get mcpSkills;
-
-  /// Explains the skills
-  ///
-  /// In en, this message translates to:
-  /// **'What AI assistants may do with read and change access, beyond setting a feature\'s value. Switching a skill off also applies to assistants already connected.'**
-  String get mcpSkillsHelp;
-
   /// A skill: setting the value a strategy serves
   ///
   /// In en, this message translates to:
@@ -4886,14 +5138,8 @@ abstract class AppLocalizations {
   /// Help under the strategy values skill
   ///
   /// In en, this message translates to:
-  /// **'For strategies a feature already has in an environment: its own, and the application and portfolio strategies linked to it. Nothing else changes: not the strategies themselves, their order, or the feature\'s default value, lock or retired flag.'**
+  /// **'Only for strategies the feature already has, and the application and portfolio strategies linked to it. Their rules, order and percentages stay as they are.'**
   String get mcpSkillStrategyValuesHelp;
-
-  /// Heading
-  ///
-  /// In en, this message translates to:
-  /// **'Groups that may connect'**
-  String get mcpAccessGroupsTitle;
 
   /// Explains the access groups
   ///
@@ -4907,35 +5153,11 @@ abstract class AppLocalizations {
   /// **'No groups are chosen, so nobody can connect.'**
   String get mcpNoAccessGroups;
 
-  /// Hint of the group dropdown
-  ///
-  /// In en, this message translates to:
-  /// **'Choose a group'**
-  String get mcpChooseGroup;
-
-  /// Button
-  ///
-  /// In en, this message translates to:
-  /// **'Add'**
-  String get mcpAddGroup;
-
   /// Tooltip
   ///
   /// In en, this message translates to:
   /// **'Remove'**
   String get mcpRemoveGroup;
-
-  /// Button
-  ///
-  /// In en, this message translates to:
-  /// **'Save groups'**
-  String get mcpSaveGroups;
-
-  /// Under the MCP settings Save button, when groups are chosen
-  ///
-  /// In en, this message translates to:
-  /// **'The groups below are saved with their own button, apart from the settings above.'**
-  String get mcpGroupsSavedApart;
 
   /// Under Save groups, when saving failed
   ///
