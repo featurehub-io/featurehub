@@ -58,6 +58,7 @@ class ApplicationStrategyListState extends State<ApplicationStrategyList> {
                       padding: const EdgeInsets.symmetric(
                           vertical: 16.0, horizontal: 8.0),
                       child: Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
                         spacing: 16.0,
                         runSpacing: 16.0,
                         children: [

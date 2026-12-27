@@ -140,7 +140,6 @@ class _TimeField extends StatelessWidget {
       controller: controller,
       autofocus: onSubmitted != null,
       decoration: InputDecoration(
-        border: const OutlineInputBorder(),
         labelText: l10n.rolloutTime,
         helperText: l10n.rolloutTimeHelp,
         errorText: error,
@@ -299,7 +298,6 @@ class _StepDialogState extends State<StepDialog> {
                 child: TextField(
                   controller: _percent,
                   decoration: InputDecoration(
-                    border: const OutlineInputBorder(),
                     labelText: l10n.rolloutPercentage,
                     errorText: _percentError,
                   ),
@@ -340,7 +338,6 @@ class _StepDialogState extends State<StepDialog> {
                   maxLines: widget.type == FeatureValueType.NUMBER ? 1 : 5,
                   minLines: 1,
                   decoration: InputDecoration(
-                    border: const OutlineInputBorder(),
                     labelText: l10n.rolloutValue,
                     errorText: _valueError,
                   ),
@@ -428,10 +425,7 @@ class _RampDialogState extends State<RampDialog> {
           id,
           child: TextField(
             controller: controller,
-            decoration: InputDecoration(
-              border: const OutlineInputBorder(),
-              labelText: label,
-            ),
+            decoration: InputDecoration(labelText: label),
           ),
         ),
       );
@@ -451,10 +445,7 @@ class _RampDialogState extends State<RampDialog> {
           child: DropdownButtonFormField<DraftTarget>(
             isExpanded: true,
             initialValue: _target,
-            decoration: InputDecoration(
-              border: const OutlineInputBorder(),
-              labelText: l10n.rolloutStrategy,
-            ),
+            decoration: InputDecoration(labelText: l10n.rolloutStrategy),
             items: [
               for (final t in widget.targets.entries)
                 DropdownMenuItem(value: t.key, child: Text(t.value)),
@@ -549,7 +540,6 @@ class _ShiftDialogState extends State<ShiftDialog> {
             controller: _hours,
             autofocus: true,
             decoration: InputDecoration(
-              border: const OutlineInputBorder(),
               labelText: l10n.rolloutShiftHours,
               helperText: l10n.rolloutShiftHelp,
               helperMaxLines: 3,

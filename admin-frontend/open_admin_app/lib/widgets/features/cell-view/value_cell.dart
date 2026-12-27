@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/features/cell-view/strategy_summary.dart';
 import 'package:open_admin_app/widgets/features/cell-view/strategy_tooltip.dart';
@@ -197,7 +198,7 @@ class _DefaultValue extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: FHRadius.small,
       child: Semantics(
         label: [
           if (fv.retired) l10n.featureRetired,
@@ -373,7 +374,7 @@ class RetiredIndicator extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(
         color: palette.retiredBack,
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: FHRadius.extraSmall,
       ),
       child: Text(
         AppLocalizations.of(context)!.featureRetired,

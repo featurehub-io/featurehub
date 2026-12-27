@@ -6,6 +6,7 @@ import 'package:open_admin_app/common/ga_id.dart';
 import 'package:open_admin_app/third_party/chips_input.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_alert_dialog.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/common/fh_external_link_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
@@ -326,15 +327,7 @@ class ManageGroupRouteState extends State<ManageGroupRoute> {
                 mouseCursor: SystemMouseCursors.click,
                 child: Container(
                   constraints: const BoxConstraints(maxWidth: 300),
-                  child: FHTestId('group-selector', child: DropdownButton(
-                    icon: const Padding(
-                      padding: EdgeInsets.only(left: 8.0),
-                      child: Icon(
-                        Icons.keyboard_arrow_down,
-                        size: 18,
-                      ),
-                    ),
-                    isDense: true,
+                  child: FHTestId('group-selector', child: FHDropdownButton(
                     isExpanded: true,
                     items: groups.map((Group group) {
                       return DropdownMenuItem<String>(
@@ -344,8 +337,7 @@ class ManageGroupRouteState extends State<ManageGroupRoute> {
                               overflow: TextOverflow.ellipsis));
                     }).toList(),
                     hint: Text(
-                      l10n.selectGroup,
-                      style: Theme.of(context).textTheme.titleSmall,
+                      l10n.selectGroup
                     ),
                     onChanged: (value) {
                       setState(() {
@@ -353,8 +345,7 @@ class ManageGroupRouteState extends State<ManageGroupRoute> {
                         bloc.groupId = value?.toString();
                       });
                     },
-                    value: bloc.groupId,
-                  )),
+                    value: bloc.groupId)),
                 ),
               ),
             ],

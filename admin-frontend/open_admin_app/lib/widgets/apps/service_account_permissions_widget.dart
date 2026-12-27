@@ -4,6 +4,7 @@ import 'package:logging/logging.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/common/fh_external_link_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
@@ -129,16 +130,8 @@ class ServiceAccountPermissionState
           builder: (context, snapshot) {
             return FHTestId('sa-permissions-service-account', child: InkWell(
               mouseCursor: SystemMouseCursors.click,
-              child: DropdownButton(
-                icon: const Padding(
-                  padding: EdgeInsets.only(left: 8.0),
-                  child: Icon(
-                    Icons.keyboard_arrow_down,
-                    size: 18,
-                  ),
-                ),
+              child: FHDropdownButton(
                 isExpanded: true,
-                isDense: true,
                 items: serviceAccounts.map((ServiceAccount serviceAccount) {
                   return DropdownMenuItem<String>(
                       value: serviceAccount.id,
@@ -159,8 +152,7 @@ class ServiceAccountPermissionState
                     });
                   }
                 },
-                value: snapshot.data,
-              ),
+                value: snapshot.data),
             ));
           }),
     );
@@ -279,7 +271,7 @@ class _ServiceAccountPermissionDetailState
                               horizontalInside: BorderSide(
                                   color: Theme.of(context)
                                       .colorScheme
-                                      .outline
+                                      .outlineVariant
                                       .withAlpha(128))),
                           children: rows),
                     ),

@@ -8,6 +8,7 @@ import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:openapi_dart_common/openapi.dart';
 
 import 'apps_bloc.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 class AppUpdateDialogWidget extends StatefulWidget {
   final Application? application;
@@ -75,6 +76,7 @@ class _AppUpdateDialogWidgetState extends State<AppUpdateDialogWidget> {
                         }
                         return null;
                       })),
+                  const SizedBox(height: FHSpace.medium),
                   TextFormField(
                       controller: _appDescription,
                       textInputAction: TextInputAction.done,

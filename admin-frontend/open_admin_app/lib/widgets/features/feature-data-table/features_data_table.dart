@@ -8,6 +8,7 @@ import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/common/fh_shared_prefs.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/utils/utils.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
@@ -177,7 +178,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
       color: palette.card,
       shape: RoundedRectangleBorder(
         side: BorderSide(color: palette.border),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: FHRadius.medium,
       ),
       clipBehavior: Clip.antiAlias,
       child: child,
@@ -407,7 +408,6 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
                   },
                 ),
         ),
-        border: const OutlineInputBorder(),
       ),
       onChanged: (_) {
         _typing = true;
@@ -524,7 +524,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
 
     return LayoutBuilder(
       builder: (context, constraints) => PinnedTable(
-        pinnedWidth: constraints.maxWidth < 800
+        pinnedWidth: constraints.maxWidth < FHWindow.expanded
             ? featureNameCellWidth
             : featureNameCellWideWidth,
         columnWidth: featureValueCellWidth,
@@ -804,7 +804,6 @@ class _FeatureFilterOptionsState extends State<_FeatureFilterOptions> {
               decoration: InputDecoration(
                 isDense: true,
                 hintText: l10n.findFeatureFilter,
-                border: const OutlineInputBorder(),
               ),
               onChanged: (text) => setState(() => _find = text),
             ),

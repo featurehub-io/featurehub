@@ -1,16 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/theme/fh_colors.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 export 'package:open_admin_app/theme/fh_colors.dart';
+export 'package:open_admin_app/theme/fh_sizes.dart';
 
 /// The Admin UI's theme. Both brightnesses are built by [buildTheme] from a [ColorScheme] and the [FHColors]
 /// extension, so they differ only in their colours.
 ///
 /// Pages take their colours from the theme, never from fixed values:
 /// - `Theme.of(context).colorScheme` for Material's roles: `primary` for actions and links, `error` for errors and
-///   deletes, `onSurface` for text, `onSurfaceVariant` for secondary text and icons, `outline` and `outlineVariant`
-///   for borders, `tertiaryContainer` for something selected, `scrim` behind something modal, and the
-///   `surfaceContainer...` levels for backgrounds;
+///   deletes, `onSurface` for text, `onSurfaceVariant` for secondary text and icons, `outline` for the border of
+///   something to use (a field), `outlineVariant` for dividers and the borders of things that aren't,
+///   `secondaryContainer` for something selected, `primaryContainer` for what stands out most, `tertiaryContainer`
+///   for information set apart from the page, `scrim` behind something modal, and the `surfaceContainer...` levels
+///   for backgrounds. Material's own components use them in the same way, so they need no colours of their own;
 /// - `FHColors.of(context)` for what Material has no role for: success, warning, and the feature and strategy
 ///   colours;
 /// - `Theme.of(context).textTheme` for text: `headlineSmall` a page's title, `titleMedium` a card's or dialog
@@ -20,8 +24,13 @@ export 'package:open_admin_app/theme/fh_colors.dart';
 ///   The title and label styles are medium weight (500) and the others regular (400): the app has Roboto in those and
 ///   in bold (700), which is for emphasis within text. Take the weight from the style where one fits.
 ///
-/// test/theme_usage_test.dart fails on a page with a fixed colour (`Colors.orange`, `Color(0x...)`) or one of
-/// ThemeData's older colour names (`primaryColor`, `dividerColor`...), apart from the few it lists with a reason.
+/// Their corners, gaps and window widths come from [FHRadius], [FHSpace] and [FHWindow] (fh_sizes.dart). A text field
+/// has its border from the theme, so its decoration doesn't give one, and a dropdown is an `FHDropdownButton`, which
+/// looks like a field.
+///
+/// test/theme_usage_test.dart fails on a page with a fixed colour (`Colors.orange`, `Color(0x...)`), one of
+/// ThemeData's older colour names (`primaryColor`, `dividerColor`...), or a corner, field border, dropdown or window
+/// width of its own, apart from the few it lists with a reason.
 final ThemeData myTheme = buildTheme(flexSchemeLight, FHColors.light);
 
 final ThemeData darkTheme = buildTheme(flexSchemeDark, FHColors.dark);
@@ -51,53 +60,54 @@ ThemeData buildTheme(ColorScheme scheme, FHColors colors) {
     ),
     navigationRailTheme: NavigationRailThemeData(
       backgroundColor: scheme.surfaceContainer,
-      indicatorColor: scheme.tertiaryContainer,
-      selectedIconTheme: IconThemeData(color: scheme.onTertiaryContainer),
+      indicatorColor: scheme.secondaryContainer,
+      selectedIconTheme: IconThemeData(color: scheme.onSecondaryContainer),
       unselectedIconTheme: IconThemeData(color: scheme.onSurfaceVariant),
       selectedLabelTextStyle: text.labelMedium?.copyWith(color: scheme.onSurface),
       unselectedLabelTextStyle: text.labelMedium,
     ),
-    // something selected is in tertiaryContainer everywhere
+    // something selected is in secondaryContainer everywhere, as in Material's own components
     listTileTheme: ListTileThemeData(
-      selectedTileColor: scheme.tertiaryContainer,
-      selectedColor: scheme.onTertiaryContainer,
+      selectedTileColor: scheme.secondaryContainer,
+      selectedColor: scheme.onSecondaryContainer,
     ),
     cardTheme: CardThemeData(
       elevation: 2,
       surfaceTintColor: Colors.transparent,
       shadowColor: scheme.shadow.withValues(alpha: 0.3),
     ),
-    dialogTheme: const DialogThemeData(surfaceTintColor: Colors.transparent),
+    // in the light a dialog is as bright as the page, which the scrim has darkened behind it
+    dialogTheme: DialogThemeData(
+      backgroundColor: scheme.brightness == Brightness.light ? scheme.surface : scheme.surfaceContainerHigh,
+      surfaceTintColor: Colors.transparent,
+    ),
     dataTableTheme: DataTableThemeData(
       headingTextStyle: text.titleSmall?.copyWith(fontWeight: FontWeight.w800),
     ),
-    snackBarTheme: SnackBarThemeData(
-      backgroundColor: colors.warning,
-      contentTextStyle: text.bodyMedium?.copyWith(color: colors.onWarning),
-      actionTextColor: colors.onWarning,
-    ),
-    dividerTheme: DividerThemeData(color: scheme.outline, thickness: 1.0),
-    inputDecorationTheme: const InputDecorationTheme(filled: false),
+    dividerTheme: DividerThemeData(color: scheme.outlineVariant, thickness: 1.0),
+    // its colours, for each state a field can be in, are Material's: outline, primary when focused, error
+    inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder(borderRadius: FHRadius.extraSmall)),
   );
 }
 
-// The colour schemes. The surfaceContainer levels are the backgrounds, from the page (surface) up:
-// surfaceContainerLow for cards, surfaceContainer for the top bar and menu, surfaceContainerHigh for dialogs.
+// The colour schemes. The surfaceContainer levels are the backgrounds, each a step further from the page (surface):
+// surfaceContainerLow for cards, surfaceContainer for the top bar, side menu and menus, surfaceContainerHigh for
+// dialogs in the dark and surfaceContainerHighest for tags and headings within a card.
 // primary is FeatureHub's blue at the shade where white on it, and it on the page and the menu, meet WCAG AA (4.5:1)
 const ColorScheme flexSchemeLight = ColorScheme(
   brightness: Brightness.light,
   primary: Color(0xff3553FE),
   onPrimary: Color(0xffffffff),
-  primaryContainer: Color(0xffe9ecef),
-  onPrimaryContainer: Color(0xff2c3e50),
-  secondary: Color(0xff039be5),
+  primaryContainer: Color(0xffDDE3FF),
+  onPrimaryContainer: Color(0xff14237A),
+  secondary: Color(0xff4C5A92),
   onSecondary: Color(0xffffffff),
-  secondaryContainer: Color(0xff92deff),
-  onSecondaryContainer: Color(0xff0d1214),
+  secondaryContainer: Color(0xffD1D7FF),
+  onSecondaryContainer: Color(0xff2c3e50),
   tertiary: Color(0xff0277bd),
   onTertiary: Color(0xffffffff),
-  tertiaryContainer: Color(0xffD1D7FF),
-  onTertiaryContainer: Color(0xff2c3e50),
+  tertiaryContainer: Color(0xff92deff),
+  onTertiaryContainer: Color(0xff0d1214),
   error: Color(0xffba1a1a),
   onError: Color(0xffffffff),
   errorContainer: Color(0xffffdad6),
@@ -106,12 +116,12 @@ const ColorScheme flexSchemeLight = ColorScheme(
   onSurface: Color(0xff212529),
   onSurfaceVariant: Color(0xff495057),
   surfaceContainerLowest: Color(0xffffffff),
-  surfaceContainerLow: Color(0xffe9ecef),
+  surfaceContainerLow: Color(0xffeff1f4),
   surfaceContainer: Color(0xffe9ecef),
-  surfaceContainerHigh: Color(0xfff8f9fa),
+  surfaceContainerHigh: Color(0xffe6eaed),
   surfaceContainerHighest: Color(0xffdee2e6),
-  outline: Color(0xffadb5bd),
-  outlineVariant: Color(0xffdee2e6),
+  outline: Color(0xff717a83),
+  outlineVariant: Color(0xffc3cad1),
   shadow: Color(0xff000000),
   scrim: Color(0xff000000),
   inverseSurface: Color(0xff111112),
@@ -125,18 +135,18 @@ const ColorScheme flexSchemeDark = ColorScheme(
   // a lighter tone of the same blue, with dark text on it, as Material 3 does in the dark, so both meet WCAG AA
   primary: Color(0xff8C9EFF),
   onPrimary: Color(0xff1A1A1A),
-  primaryContainer: Color(0xff2C2F3A),
-  onPrimaryContainer: Color(0xffE0E0E0),
+  primaryContainer: Color(0xff2A3566),
+  onPrimaryContainer: Color(0xffDDE3FF),
   secondary: Color(0xffB0B0B0),
   onSecondary: Color(0xff1A1A1A),
-  secondaryContainer: Color(0xff2C2F3A),
+  secondaryContainer: Color(0xff38455B),
   onSecondaryContainer: Color(0xffE0E0E0),
   tertiary: Color(0xff909090),
   onTertiary: Color(0xff1A1A1A),
-  tertiaryContainer: Color(0xff38455B),
+  tertiaryContainer: Color(0xff2C2F3A),
   onTertiaryContainer: Color(0xffE0E0E0),
   error: Color(0xffEF5350),
-  onError: Color(0xffFFFFFF),
+  onError: Color(0xff1A1A1A),
   errorContainer: Color(0xff5C1A1A),
   onErrorContainer: Color(0xffFFB4AB),
   surface: Color(0xff0A0A0A),
@@ -145,10 +155,10 @@ const ColorScheme flexSchemeDark = ColorScheme(
   surfaceContainerLowest: Color(0xff000000),
   surfaceContainerLow: Color(0xff181D26),
   surfaceContainer: Color(0xff1D222C),
-  surfaceContainerHigh: Color(0xff1D222C),
-  surfaceContainerHighest: Color(0xff252525),
-  outline: Color(0xff404040),
-  outlineVariant: Color(0xff2C2C2C),
+  surfaceContainerHigh: Color(0xff232934),
+  surfaceContainerHighest: Color(0xff2B323F),
+  outline: Color(0xff757f90),
+  outlineVariant: Color(0xff3b4351),
   shadow: Color(0xff000000),
   scrim: Color(0xff000000),
   inverseSurface: Color(0xffE0E0E0),

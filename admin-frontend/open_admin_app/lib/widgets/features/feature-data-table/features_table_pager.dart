@@ -1,6 +1,8 @@
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/features/features_palette.dart';
 
 /// Moves between the pages of the features table, and chooses how many rows a page has.
@@ -55,11 +57,9 @@ class FeaturesTablePager extends StatelessWidget {
               style: TextStyle(fontSize: 13, color: palette.muted),
             ),
             const SizedBox(width: 8),
-            DropdownButton<int>(
+            FHDropdownButton<int>(
+              bordered: false,
               value: rowsPerPage,
-              isDense: true,
-              underline: const SizedBox.shrink(),
-              style: Theme.of(context).textTheme.bodyMedium,
               items: [
                 // one remembered from when others were offered still shows
                 for (final rows in {
@@ -127,9 +127,9 @@ class _PageNumber extends StatelessWidget {
       selected: current,
       child: Material(
         color: current ? palette.accent : Colors.transparent,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: FHRadius.small,
         child: InkWell(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: FHRadius.small,
           onTap: current ? null : onTap,
           child: Container(
             constraints: const BoxConstraints(minWidth: 34, minHeight: 34),

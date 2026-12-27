@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/features/cell-view/strategy_tooltip.dart';
 import 'package:open_admin_app/widgets/features/feature_value_pill.dart';
 import 'package:open_admin_app/widgets/features/features_palette.dart';
@@ -30,7 +31,7 @@ class StrategyKindBar extends StatelessWidget {
     height: 13,
     decoration: BoxDecoration(
       color: kind.colour(context),
-      borderRadius: BorderRadius.circular(2),
+      borderRadius: FHRadius.extraSmall,
     ),
   );
 }
@@ -105,7 +106,7 @@ class _StrategyRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = FeaturesPalette.of(context);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(4),
+      borderRadius: FHRadius.extraSmall,
       child: Container(
         padding: const EdgeInsets.fromLTRB(8, 5, 8, 5),
         decoration: BoxDecoration(

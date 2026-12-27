@@ -52,7 +52,6 @@ class SiteSystemConfigState extends State<SiteSystemConfigWidget>
                           child: SystemConfigTextField(
                             field: url,
                             decoration: InputDecoration(
-                              border: const OutlineInputBorder(),
                               hintText:
                                   'https://featurehub.yourorganisation.ai',
                               labelText: l10n.siteUrlLabel,

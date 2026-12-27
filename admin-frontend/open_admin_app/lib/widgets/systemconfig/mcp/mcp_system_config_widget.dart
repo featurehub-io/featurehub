@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/fhos_logger.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_access_groups_controller.dart';
@@ -279,7 +281,7 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
   Widget _section(String title, String help, List<Widget> children) {
     final text = Theme.of(context).textTheme;
     final about = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(title, style: mcpBold(text.titleMedium)),
+      Text(title, style: text.titleMedium),
       const SizedBox(height: 4.0),
       Text(help, style: text.bodySmall),
     ]);
@@ -315,7 +317,7 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
                   child: InkWell(
                     // the radio button itself takes the focus
                     canRequestFocus: false,
-                    borderRadius: BorderRadius.circular(8.0),
+                    borderRadius: FHRadius.small,
                     onTap: () => setState(() => field.value = e.key),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       Radio<String>(value: e.key),
@@ -344,7 +346,6 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
             // takes the field's width, so a long choice at a large text size is shortened rather than overflowing
             isExpanded: true,
             decoration: InputDecoration(
-                border: const OutlineInputBorder(),
                 labelText: l10n.mcpProductionWrites,
                 helperText: l10n.mcpProductionWritesHelp,
                 // wraps at large text sizes rather than being cut off
@@ -376,7 +377,6 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
                         controller: _amounts[key],
                         keyboardType: TextInputType.number,
                         decoration: const InputDecoration(
-                            border: OutlineInputBorder(),
                             isDense: true,
                             // as tall as the dropdown beside it
                             contentPadding: EdgeInsets.symmetric(horizontal: 12.0, vertical: 16.0)),
@@ -384,8 +384,7 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
                       )))),
           const SizedBox(width: 8.0),
           FHTestId('$id-unit',
-              child: McpOutlinedDropdown(
-                  child: DropdownButton<McpDurationUnit>(
+              child: FHDropdownButton<McpDurationUnit>(
                 value: _units[key],
                 items: [
                   for (final unit in units)
@@ -397,8 +396,7 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
                           McpDurationUnit.days => l10n.mcpDays,
                         }))
                 ],
-                onChanged: (unit) => setState(() => _units[key] = unit ?? _units[key]!),
-              ))),
+                onChanged: (unit) => setState(() => _units[key] = unit ?? _units[key]!))),
         ]),
       ]),
       if (_problem(key))
@@ -418,7 +416,6 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
               minLines: 2,
               maxLines: 6,
               decoration: InputDecoration(
-                  border: const OutlineInputBorder(),
                   labelText: label,
                   helperText: help,
                   // wraps at large text sizes rather than being cut off

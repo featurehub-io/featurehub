@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
 import 'package:open_admin_app/widgets/common/fh_json_editor.dart';
@@ -56,9 +57,7 @@ class EditJsonValueContainerState
           width: 1.0,
           color: Theme.of(context).colorScheme.primary,
         ),
-        borderRadius: const BorderRadius.all(
-          Radius.circular(6.0), //         <--- border radius here
-        ),
+        borderRadius: FHRadius.small,
       );
     }
 
@@ -69,7 +68,7 @@ class EditJsonValueContainerState
         canRequestFocus: false,
         mouseCursor: SystemMouseCursors.click,
         customBorder: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(6.0)),
+          borderRadius: FHRadius.small,
         ),
         onTap: () => _viewJsonEditor(
             context, !widget.feature.locked&& widget.editable),

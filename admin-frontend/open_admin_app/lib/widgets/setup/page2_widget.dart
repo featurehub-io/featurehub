@@ -3,6 +3,7 @@ import 'package:open_admin_app/widgets/common/fh_card.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
 import 'package:open_admin_app/widgets/setup/setup_bloc.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 class SetupPage2Widget extends StatefulWidget {
   final SetupBloc bloc;
@@ -74,6 +75,7 @@ class _SetupPage2State extends State<SetupPage2Widget> {
                   ? "Please enter your organization's name"
                   : null,
             ),
+            const SizedBox(height: FHSpace.medium),
             TextFormField(
               controller: _portfolio,
 //              onFieldSubmitted: (_) => _handleSubmitted(),

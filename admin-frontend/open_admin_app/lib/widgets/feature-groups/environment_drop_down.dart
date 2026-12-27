@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/feature-groups/feature_groups_bloc.dart';
 
 class EnvironmentDropDown extends StatefulWidget {
@@ -93,20 +94,11 @@ class _EnvironmentDropDownState extends State<EnvironmentDropDown> {
                 constraints: const BoxConstraints(maxWidth: 300),
                 child: InkWell(
                   mouseCursor: SystemMouseCursors.click,
-                  child: DropdownButton<String>(
-                    underline: const SizedBox.shrink(),
+                  child: FHDropdownButton<String>(
                     hint: Text(
                       l10n.selectEnvironment,
                       textAlign: TextAlign.end,
                     ),
-                    icon: const Padding(
-                      padding: EdgeInsets.only(left: 8.0),
-                      child: Icon(
-                        Icons.keyboard_arrow_down,
-                        size: 18,
-                      ),
-                    ),
-                    isDense: true,
                     isExpanded: true,
                     items: environments.map((Environment environment) {
                       return DropdownMenuItem<String>(
@@ -128,8 +120,7 @@ class _EnvironmentDropDownState extends State<EnvironmentDropDown> {
                             widget.bloc.currentEnvId, widget.bloc.appId);
                       }
                     },
-                    value: _selectedEnvId,
-                  ),
+                    value: _selectedEnvId),
                 ),
               );
             }),

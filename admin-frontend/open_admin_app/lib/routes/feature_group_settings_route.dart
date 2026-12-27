@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_accent.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
@@ -360,10 +361,10 @@ class _FeaturesSettings extends StatelessWidget {
                           elevation: 0,
                           shape: RoundedRectangleBorder(
                             side: BorderSide(
-                              color: Theme.of(context).colorScheme.outline,
+                              color: Theme.of(context).colorScheme.outlineVariant,
                             ),
                             borderRadius:
-                                const BorderRadius.all(Radius.circular(12)),
+                                FHRadius.medium,
                           ),
                           child: Padding(
                             padding: const EdgeInsets.all(8.0),

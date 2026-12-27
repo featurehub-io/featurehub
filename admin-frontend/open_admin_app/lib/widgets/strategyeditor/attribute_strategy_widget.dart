@@ -3,6 +3,7 @@ import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/strategyeditor/editing_rollout_strategy.dart';
 import 'package:open_admin_app/widgets/strategyeditor/individual_strategy_bloc.dart';
 import 'package:open_admin_app/widgets/strategyeditor/strategy_utils.dart';
@@ -39,8 +40,8 @@ class AttributeStrategyWidget extends StatelessWidget {
                     margin: const EdgeInsets.all(8.0),
                     decoration: BoxDecoration(
                       borderRadius:
-                          const BorderRadius.all(Radius.circular(6.0)),
-                      color: Theme.of(context).colorScheme.secondaryContainer,
+                          FHRadius.small,
+                      color: Theme.of(context).colorScheme.tertiaryContainer,
                     ),
                     child: Text(l10n.andOperator,
                         style: Theme.of(context).textTheme.labelSmall)),

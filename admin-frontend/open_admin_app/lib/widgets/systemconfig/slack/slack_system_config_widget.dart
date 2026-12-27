@@ -174,7 +174,6 @@ class SlackSystemConfigState extends State<SlackSystemConfigWidget>
                                 .result
                             : null,
                         decoration: InputDecoration(
-                          border: const OutlineInputBorder(),
                           hintText:
                               'e.g. xoxb-1182138673840-5153275439522-sYLjc5KVxFaLrr2wY9fh8jd',
                           labelText: l10n.slackBotTokenLabel,
@@ -194,7 +193,6 @@ class SlackSystemConfigState extends State<SlackSystemConfigWidget>
                     SystemConfigTextField(
                       field: defaultChannel,
                       decoration: InputDecoration(
-                        border: const OutlineInputBorder(),
                         hintText: 'e.g. C0150T7AF25',
                         labelText: l10n.defaultSlackChannelIdLabel,
                       ),
@@ -251,7 +249,6 @@ class SlackSystemConfigState extends State<SlackSystemConfigWidget>
         SystemConfigTextField(
           field: settings['slack.delivery.url']!,
           decoration: InputDecoration(
-            border: const OutlineInputBorder(),
             hintText: 'e.g. http://slack-service.cluster.local',
             labelText: l10n.externalSlackDeliveryUrlLabel(deliveryUrlHelp),
           ),

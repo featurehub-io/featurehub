@@ -12,13 +12,13 @@ class CircleIconButton extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final button = ClipOval(
       child: Material(
-        color: scheme.tertiaryContainer,
+        color: scheme.secondaryContainer,
         child: InkWell(
           mouseCursor: SystemMouseCursors.click,
           splashColor: scheme.primary.withAlpha(60),
           onTap: onTap,
           child: IconTheme.merge(
-              data: IconThemeData(color: scheme.onTertiaryContainer),
+              data: IconThemeData(color: scheme.onSecondaryContainer),
               child: SizedBox(width: 32, height: 32, child: icon)),
         ),
       ),

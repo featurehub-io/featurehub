@@ -6,6 +6,7 @@ import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/config/route_names.dart';
 import 'package:open_admin_app/utils/custom_scroll_behavior.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/common/fh_underline_button.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/stepper/custom_stepper.dart';
@@ -320,31 +321,21 @@ class StepperState extends State<FHSetupProgressStepper> {
       List<Application> applications, StepperBloc bloc, AppLocalizations l10n) {
     return InkWell(
       mouseCursor: SystemMouseCursors.click,
-      child: DropdownButton(
-        icon: const Padding(
-          padding: EdgeInsets.only(left: 8.0),
-          child: Icon(
-            Icons.keyboard_arrow_down,
-            size: 18,
-          ),
-        ),
+      child: FHDropdownButton(
         isExpanded: true,
-        style: Theme.of(context).textTheme.bodyLarge,
         items: applications.map((Application application) {
           return DropdownMenuItem<String>(
               value: application.id,
               child: Text(application.name,
                   style: Theme.of(context).textTheme.bodyMedium));
         }).toList(),
-        hint: Text(l10n.selectApplication,
-            style: Theme.of(context).textTheme.titleSmall),
+        hint: Text(l10n.selectApplication),
         onChanged: (String? value) {
           setState(() {
             bloc.mrClient.setCurrentAid(value);
           });
         },
-        value: bloc.applicationId,
-      ),
+        value: bloc.applicationId),
     );
   }
 }

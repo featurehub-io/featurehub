@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_dialogs.dart';
@@ -216,10 +217,7 @@ class _RolloutEditorState extends State<RolloutEditor> {
                 child: TextField(
                   controller: _name,
                   maxLength: 120,
-                  decoration: InputDecoration(
-                    border: const OutlineInputBorder(),
-                    labelText: l10n.rolloutName,
-                  ),
+                  decoration: InputDecoration(labelText: l10n.rolloutName),
                   onChanged: (v) => setState(() => _draft.name = v),
                 ),
               ),
@@ -232,7 +230,6 @@ class _RolloutEditorState extends State<RolloutEditor> {
                   minLines: 1,
                   maxLines: 4,
                   decoration: InputDecoration(
-                    border: const OutlineInputBorder(),
                     labelText: l10n.rolloutDescription,
                   ),
                   onChanged: (v) => _draft.description = v,
@@ -251,7 +248,7 @@ class _RolloutEditorState extends State<RolloutEditor> {
               width: 280,
               child: FHTestId(
                 'rollout-add-feature',
-                child: DropdownButton<FeatureValue>(
+                child: FHDropdownButton<FeatureValue>(
                   // a fresh one each time, showing its hint again
                   key: ValueKey(covered.length),
                   isExpanded: true,

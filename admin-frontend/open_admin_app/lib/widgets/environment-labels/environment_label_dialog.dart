@@ -77,7 +77,6 @@ class _EnvironmentLabelDialogState extends State<EnvironmentLabelDialog> {
           initialValue: value,
           isExpanded: true,
           decoration: InputDecoration(
-            border: const OutlineInputBorder(),
             labelText: label,
             helperText: help,
             helperMaxLines: 4,
