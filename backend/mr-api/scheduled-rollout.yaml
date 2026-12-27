@@ -1337,7 +1337,7 @@ components:
           $ref: "#/components/schemas/ScheduledRolloutStatus"
         pauseReason:
           nullable: true
-          description: "Why it is paused"
+          description: "Why it is paused. A cancelled one has only STEPPED_BACK, if it was stepped back before it was cancelled"
           allOf:
             - $ref: "#/components/schemas/ScheduledRolloutPauseReason"
         pausedAt:

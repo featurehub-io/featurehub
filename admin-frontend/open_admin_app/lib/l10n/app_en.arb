@@ -2711,6 +2711,8 @@
   "@notificationServiceAccountTokenExpired": {"description": "An admin service account's token has expired", "placeholders": {"owner": {"type": "String"}, "name": {"type": "String"}, "hint": {"type": "String"}, "date": {"type": "String"}}},
   "notificationViewFailed": "This can't be opened. What it is about may have been deleted, or you may no longer have access to it.",
   "@notificationViewFailed": {"description": "Shown in the notifications list when View has nothing to go to"},
+  "notificationViewTryAgain": "This couldn't be opened just now. Try again.",
+  "@notificationViewTryAgain": {"description": "Shown in the notifications list when what View goes to couldn't be loaded, such as when the server didn't answer"},
   "notificationRolloutStarted": "Scheduled rollout \"{name}\" in {environment} has started.",
   "@notificationRolloutStarted": {"description": "A scheduled rollout made its first change", "placeholders": {"name": {"type": "String"}, "environment": {"type": "String"}}},
   "notificationRolloutCompleted": "Scheduled rollout \"{name}\" in {environment} has finished.",

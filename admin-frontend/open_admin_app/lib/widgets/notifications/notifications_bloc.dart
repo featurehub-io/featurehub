@@ -9,6 +9,21 @@ import 'package:open_admin_app/widgets/notifications/notification_message.dart';
 import 'package:openapi_dart_common/openapi.dart';
 import 'package:rxdart/rxdart.dart';
 
+/// What came of switching to what a notification is about
+enum NotificationSwitch {
+  /// everything it is about is chosen, so its page can be gone to
+  chosen,
+
+  /// it has gone, or is no longer the reader's
+  gone,
+
+  /// it couldn't be read, or didn't load, this time: it may if tried again
+  failed,
+
+  /// the reader no longer wants it
+  dropped,
+}
+
 /// The signed-in person's notifications: the unread count for the bell, kept fresh by polling, and the list.
 class NotificationsBloc implements Bloc {
   final ManagementRepositoryClientBloc mrClient;
@@ -38,8 +53,13 @@ class NotificationsBloc implements Bloc {
   /// the id of the application shown, as it changes: one just chosen only shows here once it has loaded
   final Stream<String?> Function() _applicationIds;
 
-  /// how long [choosePortfolioOf] waits for a portfolio, and then for an application, to be switched to
+  /// how long [choosePortfolioOf] waits for a portfolio to be switched to, where that is all there is to choose
   final Duration portfolioSwitchWait;
+
+  /// How long it waits for an application's portfolio, and then for the application. The server has just said that both
+  /// are there, and giving up doesn't stop them loading, so a slow one is waited for: otherwise it would change what is
+  /// chosen after the reader had been told that it couldn't be opened.
+  final Duration applicationSwitchWait;
 
   static final _dismissed = StreamController<void>.broadcast();
 
@@ -53,6 +73,7 @@ class NotificationsBloc implements Bloc {
       Stream<String?> Function()? portfolioIds,
       Stream<String?> Function()? applicationIds,
       this.portfolioSwitchWait = const Duration(seconds: 5),
+      this.applicationSwitchWait = const Duration(seconds: 30),
       bool Function()? pageHidden,
       Future<String?> Function(String applicationId)? portfolioOfApplication})
       : _api = api ?? mr.NotificationServiceApi(mrClient.apiClient),
@@ -120,50 +141,54 @@ class NotificationsBloc implements Bloc {
   /// A link to an application's environment (a scheduled rollout's) switches to the application's portfolio, then to the
   /// application, and then chooses the environment, so the page opens on them.
   ///
-  /// False if there is nothing to go to: the application can't be read (it has gone, or is no longer the reader's), or
-  /// couldn't be switched to. One that can't be read leaves everything as it was chosen.
+  /// An application that can't be read leaves everything as it was chosen.
   ///
   /// [wanted] is asked after each wait: once it is false (the reader closed the list, and may have chosen something else)
   /// nothing more is changed.
-  Future<bool> choosePortfolioOf(NotificationLink link, {bool Function()? wanted}) async {
+  Future<NotificationSwitch> choosePortfolioOf(NotificationLink link, {bool Function()? wanted}) async {
     bool abandoned() => wanted?.call() == false;
     final aid = link.applicationId;
     var pid = link.portfolioId;
     if (aid != null) {
       try {
         pid = await _portfolioOfApplication(aid) ?? pid;
+      } on ApiException catch (e) {
+        return e.code == 403 || e.code == 404 ? NotificationSwitch.gone : NotificationSwitch.failed;
       } catch (_) {
-        return false;
+        return NotificationSwitch.failed;
       }
-      if (abandoned()) return false;
+      if (abandoned()) return NotificationSwitch.dropped;
     }
     if (pid != null && mrClient.currentPid != pid) {
-      final switched = _shows(_portfolioIds(), pid);
+      final switched = _shows(_portfolioIds(), pid, aid == null ? portfolioSwitchWait : applicationSwitchWait);
       mrClient.setCurrentPid(pid);
       mrClient.setCurrentAid(null);
       // a switch that never shows (the portfolio has gone) shouldn't leave the reader waiting: a page of the portfolio
       // then says no
       final shown = await switched;
-      if (abandoned() || (aid != null && !shown)) return false;
+      if (abandoned()) return NotificationSwitch.dropped;
+      if (aid != null && !shown) return NotificationSwitch.failed;
     }
     if (aid != null) {
-      final loaded = _shows(_applicationIds(), aid);
+      final loaded = _shows(_applicationIds(), aid, applicationSwitchWait);
       mrClient.setCurrentAid(aid);
-      if (!await loaded || abandoned()) return false;
+      final shown = await loaded;
+      if (abandoned()) return NotificationSwitch.dropped;
+      if (!shown) return NotificationSwitch.failed;
       // loading an application clears the environment, so it is only chosen once that has happened
       if (link.environmentId != null) mrClient.setCurrentEnvId(link.environmentId);
     }
-    return true;
+    return NotificationSwitch.chosen;
   }
 
-  /// whether [ids] gives [id] within [portfolioSwitchWait]. Either way it is no longer listened to after
-  Future<bool> _shows(Stream<String?> ids, String id) async {
+  /// whether [ids] gives [id] within [wait]. Either way it is no longer listened to after
+  Future<bool> _shows(Stream<String?> ids, String id, Duration wait) async {
     final shown = Completer<bool>();
     final watching = ids.listen((i) {
       if (i == id && !shown.isCompleted) shown.complete(true);
     }, onError: (_) {});
     try {
-      return await shown.future.timeout(portfolioSwitchWait, onTimeout: () => false);
+      return await shown.future.timeout(wait, onTimeout: () => false);
     } finally {
       await watching.cancel();
     }

@@ -3166,6 +3166,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This can\'t be opened. What it is about may have been deleted, or you may no longer have access to it.';
 
   @override
+  String get notificationViewTryAgain =>
+      'This couldn\'t be opened just now. Try again.';
+
+  @override
   String notificationRolloutStarted(String name, String environment) {
     return 'Scheduled rollout \"$name\" in $environment has started.';
   }

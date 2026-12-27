@@ -107,7 +107,7 @@ class _FailingSwitchBloc extends NotificationsBloc {
       : super(api: api, portfolioIds: () => const Stream<String?>.empty());
 
   @override
-  Future<bool> choosePortfolioOf(NotificationLink link, {bool Function()? wanted}) async => throw StateError('chago');
+  Future<NotificationSwitch> choosePortfolioOf(NotificationLink link, {bool Function()? wanted}) async => throw StateError('chago');
 }
 
 class _Api implements mr.NotificationServiceApi {
@@ -405,7 +405,7 @@ void main() {
       await pumpEventQueue();
       expect(client.envs, isEmpty);
       applications.add('app-omu');
-      expect(await viewing, isTrue);
+      expect(await viewing, NotificationSwitch.chosen);
       expect(client.envs, ['env-production']);
       expect(applications.hasListener, isFalse);
     });
@@ -414,11 +414,39 @@ void main() {
       final client = _Client()..pid = 'khon-kaen';
       final bloc = NotificationsBloc(client, api: _Api(), pollEvery: const Duration(hours: 1),
           applicationIds: () => Stream.value('app-chago'),
-          portfolioSwitchWait: const Duration(milliseconds: 10),
+          applicationSwitchWait: const Duration(milliseconds: 10),
           portfolioOfApplication: (id) async => 'khon-kaen');
       addTearDown(bloc.dispose);
-      expect(await bloc.choosePortfolioOf(notificationLink(_rollout('1', 'scheduled-rollout.completed'))!), isFalse);
+      expect(await bloc.choosePortfolioOf(notificationLink(_rollout('1', 'scheduled-rollout.completed'))!),
+          NotificationSwitch.failed);
       expect(client.envs, isEmpty);
+    });
+
+    test("a scheduled rollout's portfolio and application that are slow to load are waited for", () async {
+      final client = _Client()..pid = 'isaan';
+      final portfolios = StreamController<String?>.broadcast();
+      final applications = StreamController<String?>.broadcast();
+      addTearDown(portfolios.close);
+      addTearDown(applications.close);
+      final bloc = NotificationsBloc(client, api: _Api(), pollEvery: const Duration(hours: 1),
+          portfolioIds: () => portfolios.stream,
+          applicationIds: () => applications.stream,
+          // slower than this, which is only how long a link with no application waits
+          portfolioSwitchWait: const Duration(milliseconds: 5),
+          portfolioOfApplication: (id) async => 'khon-kaen');
+      addTearDown(bloc.dispose);
+      expect(bloc.applicationSwitchWait, const Duration(seconds: 30));
+      NotificationSwitch? came;
+      final viewing = bloc.choosePortfolioOf(notificationLink(_rollout('1', 'scheduled-rollout.completed'))!)
+          .then((s) => came = s);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(came, isNull, reason: 'the portfolio is still loading');
+      portfolios.add('khon-kaen');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(came, isNull, reason: 'the application is still loading');
+      applications.add('app-omu');
+      expect(await viewing, NotificationSwitch.chosen);
+      expect(client.envs, ['env-production']);
     });
 
     test("nothing more is chosen once a View is no longer wanted", () async {
@@ -435,13 +463,13 @@ void main() {
       addTearDown(bloc.dispose);
       var wanted = true;
       final link = notificationLink(_rollout('1', 'scheduled-rollout.completed'))!;
-      Future<bool> view() => bloc.choosePortfolioOf(link, wanted: () => wanted);
+      Future<NotificationSwitch> view() => bloc.choosePortfolioOf(link, wanted: () => wanted);
 
       // while the application is looked up
       var viewing = view();
       wanted = false;
       lookup.complete('khon-kaen');
-      expect(await viewing, isFalse);
+      expect(await viewing, NotificationSwitch.dropped);
       expect(client.order, isEmpty);
 
       // while the portfolio is switched to
@@ -450,7 +478,7 @@ void main() {
       await pumpEventQueue();
       wanted = false;
       portfolios.add('khon-kaen');
-      expect(await viewing, isFalse);
+      expect(await viewing, NotificationSwitch.dropped);
       expect(client.order, ['portfolio khon-kaen', 'application null']);
 
       // while the application loads
@@ -459,17 +487,28 @@ void main() {
       await pumpEventQueue();
       wanted = false;
       applications.add('app-omu');
-      expect(await viewing, isFalse);
+      expect(await viewing, NotificationSwitch.dropped);
       expect(client.envs, isEmpty);
     });
 
-    test("a scheduled rollout's application that can't be read leaves everything as it was chosen", () async {
+    test("a scheduled rollout's application that can't be read leaves everything as it was chosen, and says if it has gone", () async {
       final client = _Client()..pid = 'isaan';
+      late Object failure;
       final bloc = NotificationsBloc(client, api: _Api(), pollEvery: const Duration(hours: 1),
-          portfolioOfApplication: (id) async => throw ApiException(404, 'gone'));
+          portfolioOfApplication: (id) async => throw failure);
       addTearDown(bloc.dispose);
-      expect(await bloc.choosePortfolioOf(notificationLink(_rollout('1', 'scheduled-rollout.completed'))!), isFalse);
-      expect(client.order, isEmpty);
+      for (final (e, came) in [
+        (ApiException(404, 'gone'), NotificationSwitch.gone),
+        (ApiException(403, 'no longer yours'), NotificationSwitch.gone),
+        (ApiException(500, 'chago'), NotificationSwitch.failed),
+        (ApiException(401, 'signed out'), NotificationSwitch.failed),
+        (StateError('no network'), NotificationSwitch.failed),
+      ]) {
+        failure = e;
+        expect(await bloc.choosePortfolioOf(notificationLink(_rollout('1', 'scheduled-rollout.completed'))!), came,
+            reason: '$e');
+        expect(client.order, isEmpty);
+      }
     });
 
     test("viewing a portfolio admin's notice chooses its portfolio first, if it isn't the one chosen", () {
@@ -695,10 +734,11 @@ void main() {
     });
 
     testWidgets("a View with nothing to go to says so, and stays on the list", (tester) async {
+      Object failure = ApiException(404, 'gone');
       final api = _Api()..all = [_rollout('1', 'scheduled-rollout.completed')];
       final client = _Client()..pid = 'isaan';
       final bloc = NotificationsBloc(client, api: api, pollEvery: const Duration(hours: 1),
-          portfolioOfApplication: (id) async => throw ApiException(404, 'gone'));
+          portfolioOfApplication: (id) async => throw failure);
       addTearDown(bloc.dispose);
       await _pump(tester, NotificationsDialog(bloc: bloc));
       await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
@@ -708,6 +748,13 @@ void main() {
       await tester.tap(find.text('View'));
       await tester.pumpAndSettle();
       expect(find.textContaining("This can't be opened"), findsOneWidget);
+
+      // one the server failed to look up may still be there
+      failure = ApiException(500, 'chago');
+      await tester.tap(find.text('View'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining("This can't be opened"), findsNothing);
+      expect(find.text("This couldn't be opened just now. Try again."), findsOneWidget);
       expect(client.order, isEmpty);
       expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'View')).onPressed, isNotNull);
     });

@@ -398,9 +398,28 @@ class ScheduledRolloutStepBackSpec extends ScheduledRolloutSpecification {
       r = stepBack(r, 10)
     then:
       r.status == ScheduledRolloutStatus.CANCELLED
+      r.pauseReason == ScheduledRolloutPauseReason.STEPPED_BACK
       r.positionAt == at(10)
       fv(feature).defaultValue == "a"
       refusal { resume(r, true) } == ["POINT_IN_PAST"]
+  }
+
+  def "one that is #first and then cancelled says it was stepped back only if it was"() {
+    given:
+      def r = enabled([values([(10): "a", (20): "b", (30): "c"])])
+      runAt(r, 10)
+      runAt(r, 20)
+      api.pause(r.id, ling.id)
+      if (first == "stepped back") stepBack(r, 10)
+    when:
+      api.cancel(r.id, ling.id)
+    then:
+      get(r).status == ScheduledRolloutStatus.CANCELLED
+      get(r).pauseReason == reason
+    where:
+      first          | reason
+      "stepped back" | ScheduledRolloutPauseReason.STEPPED_BACK
+      "paused"       | null
   }
 
   def "a completed one can be stepped back while another covers its feature value, but not resumed"() {
