@@ -95,7 +95,8 @@ class SystemConfigPanel extends StatelessWidget {
                   subtitle: Text(l10n.mcpConfigurationSubtitle,
                       style: Theme.of(context).textTheme.titleSmall),
                   controlAffinity: ListTileControlAffinity.leading,
-                  children: const [Card(child: McpSystemConfigWidget())],
+                  // its sections are cards of their own
+                  children: const [McpSystemConfigWidget()],
                 ),
               if (config.any((cfg) => cfg.key == 'refresh.cache'))
                   ExpansionTile(

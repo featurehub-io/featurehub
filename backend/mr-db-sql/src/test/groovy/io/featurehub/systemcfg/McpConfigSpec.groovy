@@ -55,6 +55,13 @@ class McpConfigSpec extends Specification {
       ['mcp.skills.strategy-values': 'not json']  || false
   }
 
+  def "each skill is switched off by itself, leaving the others on"() {
+    expect:
+      McpConfig.policyFrom([(McpConfig.skillKey(skill)): 'false']).disabledSkills == [skill] as Set
+    where:
+      skill << McpSkill.values().toList()
+  }
+
   def "a tool in no skill is always allowed, even with every skill switched off"() {
     expect:
       McpConfig.policyFrom(['mcp.skills.strategy-values': 'false']).allowsSkill(null)
@@ -66,7 +73,8 @@ class McpConfigSpec extends Specification {
         def known = config.knownConfig.find { it.key == McpConfig.skillKey(skill) }
         known != null && known.defaultValue == true && known.description.length() > 0
       }
-      McpConfig.skillKey(McpSkill.STRATEGY_VALUES) == 'mcp.skills.strategy-values'
+      McpSkill.values().collect { McpConfig.skillKey(it) } == ['mcp.skills.feature-values', 'mcp.skills.strategy-values',
+        'mcp.skills.retire-features', 'mcp.skills.create-features', 'mcp.skills.feature-details']
   }
 
   def "with the allowlist, assistants on the person's own computer connect only when local assistants are allowed"() {
