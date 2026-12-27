@@ -76,6 +76,18 @@ class _StreamValley implements StreamValley {
   Stream<String?> get currentPortfolioIdStream => portfolioId.stream;
 
   @override
+  Stream<ReleasedPortfolio> get currentPortfolioStream => const Stream.empty();
+
+  @override
+  Stream<String?> get currentAppIdStream => Stream.value('app-uni');
+
+  @override
+  Stream<List<Group>> get currentPortfolioGroupsStream => const Stream.empty();
+
+  @override
+  Future<void> refreshWebhookTypes() async {}
+
+  @override
   Future<List<Environment>> getCurrentApplicationEnvironments() async => [];
 
   @override
@@ -88,6 +100,9 @@ class _PolicyApi implements EnvironmentPolicyServiceApi {
   final updated = <UpdateEnvironmentPolicy>[];
   final deleted = <String>[];
   final includeEnvironments = <bool?>[];
+
+  /// told of each policy that is updated
+  void Function(EnvironmentPolicy was, UpdateEnvironmentPolicy update)? onUpdated;
 
   /// when set, reads and updates wait for it
   Completer<void>? hold;
@@ -126,7 +141,9 @@ class _PolicyApi implements EnvironmentPolicyServiceApi {
     updateFails = null;
     if (fails != null) throw fails;
     final old = policies.firstWhere((p) => p.id == policyId);
-    final now = old.copyWith(name: update.name, version: old.version + 1);
+    final now = old.copyWith(
+        name: update.name, legacyProduction: update.legacyProduction, version: old.version + 1);
+    onUpdated?.call(old, update);
     policies = [for (final p in policies) p.id == policyId ? now : p];
     return now;
   }
@@ -147,20 +164,81 @@ class _PolicyApi implements EnvironmentPolicyServiceApi {
 class _ApplicationApi implements ApplicationServiceApi {
   List<Application> applications = [];
 
+  /// the server the application's environments are read from
+  _EnvironmentServer? server;
+
   @override
-  dynamic noSuchMethod(Invocation invocation) => invocation.memberName == #findApplications
-      ? Future.value(applications)
-      : super.noSuchMethod(invocation);
+  dynamic noSuchMethod(Invocation invocation) => switch (invocation.memberName) {
+        #findApplications => Future.value(applications),
+        #getApplication => Future.value(Application(
+            id: 'app-uni', name: 'Uni', description: '', version: 1, environments: server!.read())),
+        _ => super.noSuchMethod(invocation),
+      };
+}
+
+/// The application's environments as the server has them. It refuses a change sent with an older version than the
+/// environment has, and gives each one that is changed a new version.
+class _EnvironmentServer {
+  List<Environment> environments;
+
+  _EnvironmentServer(this.environments);
+
+  /// as a client gets them: a client changing its own doesn't change these
+  List<Environment> read() => [for (final e in environments) e.copyWith()];
+
+  Environment operator [](String name) => environments.firstWhere((e) => e.name == name);
+
+  /// Someone changes the environment [name], or a change to its policy does.
+  void change(String name, {String? to, EnvironmentPolicy? policy}) {
+    final env = this[name];
+    env.name = to ?? env.name;
+    env.policy = policy ?? env.policy;
+    env.version++;
+  }
+
+  Environment update(UpdateEnvironmentV2 sent, List<EnvironmentPolicy> policies) {
+    final env = environments.firstWhere((e) => e.id == sent.id);
+    if (sent.version != env.version) throw ApiException(422, 'changed since');
+    if (sent.name != null && environments.any((e) => e.id != env.id && e.name == sent.name)) {
+      throw ApiException(409, 'the name is taken');
+    }
+    env.name = sent.name ?? env.name;
+    if (sent.policyId != null) {
+      env.policy = policies.firstWhere((p) => p.id == sent.policyId);
+    } else if (sent.removePolicy == true) {
+      env.policy = null;
+    }
+    env.version++;
+    return env;
+  }
+
+  List<Environment> order(List<Environment> sent) {
+    if (sent.any((e) => e.version != environments.firstWhere((o) => o.id == e.id).version)) {
+      throw ApiException(400, 'changed since');
+    }
+    for (final e in sent) {
+      environments.firstWhere((o) => o.id == e.id)
+        ..priorEnvironmentId = e.priorEnvironmentId
+        ..version += 1;
+    }
+    return read();
+  }
 }
 
 class _EnvironmentApi implements EnvironmentServiceApi {
   final sent = <UpdateEnvironmentV2>[];
+  _EnvironmentServer? server;
+  List<EnvironmentPolicy> Function()? policies;
 
   @override
   dynamic noSuchMethod(Invocation invocation) {
     if (invocation.memberName == #updateEnvironmentOnApplication) {
-      sent.add(invocation.positionalArguments[1] as UpdateEnvironmentV2);
-      return Future.value(_env('sent'));
+      final update = invocation.positionalArguments[1] as UpdateEnvironmentV2;
+      sent.add(update);
+      return Future.sync(() => server?.update(update, policies!()) ?? _env('sent'));
+    }
+    if (invocation.memberName == #environmentOrdering) {
+      return Future.sync(() => server!.order(invocation.positionalArguments[1] as List<Environment>));
     }
     return super.noSuchMethod(invocation);
   }
@@ -170,6 +248,10 @@ class _Client implements ManagementRepositoryClientBloc {
   final snackbars = <Widget?>[];
   final errors = <Object?>[];
   bool admin = true;
+
+  /// the groups and service accounts of the application aren't read
+  @override
+  bool get userIsCurrentPortfolioAdmin => false;
 
   @override
   final _StreamValley streamValley = _StreamValley();
@@ -250,10 +332,13 @@ class _ManageAppBloc implements ManageAppBloc {
   }
 
   @override
-  Future<void> updateEnv(Environment env, {required String name, required String? policyId}) async {
+  Future<void> updateEnv(Environment env, {String? name, bool changePolicy = false, String? policyId}) async {
     _refuse();
-    updated.add('$name: $policyId');
+    updated.add('${name ?? 'same name'}: ${changePolicy ? policyId : 'same policy'}');
   }
+
+  @override
+  Future<void> refreshEnvironments() async {}
 
   @override
   Future<bool> updateEnvs(String appId, List<Environment> envs) async {
@@ -729,17 +814,17 @@ void main() {
 
       await _type(tester, 'environment-name', 'lingling kwong');
       await _tap(tester, _id('environment-save'));
-      expect(bloc.updated, ['lingling kwong: policy-isaan']);
+      expect(bloc.updated, ['lingling kwong: same policy']);
 
       await _tap(tester, _id('environment-open-lingling'));
       await _tap(tester, _id('environment-policy-choice-tofu'));
       await _tap(tester, _id('environment-save'));
-      expect(bloc.updated.last, 'lingling: policy-tofu');
+      expect(bloc.updated.last, 'same name: policy-tofu');
 
       await _tap(tester, _id('environment-open-lingling'));
       await _tap(tester, _id('environment-policy-choice-'));
       await _tap(tester, _id('environment-save'));
-      expect(bloc.updated.last, 'lingling: null');
+      expect(bloc.updated.last, 'same name: null');
     });
 
     testWidgets('an environment needs a name of two letters that no other has, whatever its case', (tester) async {
@@ -778,7 +863,7 @@ void main() {
 
       expect(chosen(tester), 'policy-char-siu');
       await _tap(tester, _id('environment-save'));
-      expect(bloc.updated, ['lingling: policy-char-siu']);
+      expect(bloc.updated, ['same name: policy-char-siu']);
     });
 
     testWidgets('a policy deleted meanwhile is dropped when the save is refused, and it says so', (tester) async {
@@ -891,6 +976,118 @@ void main() {
       }
       await _tap(tester, _id('environment-open-$long'));
       expect(tester.getTopLeft(_id('environment-name')).dy, greaterThan(tester.getBottomLeft(row(long)).dy));
+    });
+  });
+
+  group('the Environments page, when its environments have changed since it read them', () {
+    late _EnvironmentServer server;
+    late ManageAppBloc bloc;
+
+    setUp(() {
+      api.policies = [_production(), _isaan(), _tofu()];
+      server = _EnvironmentServer([
+        _env('isaan'),
+        _env('lingling', policy: _isaan(), after: 'isaan'),
+        _env('ormkorn', policy: _production(), after: 'lingling'),
+      ]);
+      // turning legacy production on or off saves each environment that has the policy
+      api.onUpdated = (was, update) {
+        if (update.legacyProduction == was.legacyProduction) return;
+        for (final env in server.environments.where((e) => e.policy?.id == was.id)) {
+          server.change(env.name);
+        }
+      };
+      client.applicationServiceApi.server = server;
+      client.environmentServiceApi
+        ..server = server
+        ..policies = () => api.policies;
+      bloc = ManageAppBloc(client);
+    });
+
+    Future<void> pumpPage(WidgetTester tester) => _pump(tester, client,
+        BlocProvider<ManageAppBloc>(creator: (_, _) => bloc, child: const SingleChildScrollView(child: EnvListWidget())));
+
+    String? chosen(WidgetTester tester) => tester.widget<RadioGroup<String?>>(find.byType(RadioGroup<String?>)).groupValue;
+
+    Future<void> turnOffLegacyProduction(WidgetTester tester) async {
+      await _tap(tester, _id('environment-open-ormkorn'));
+      await _tap(tester, _id('environment-policy-edit-production'));
+      await _tap(tester, _id('environment-policy-legacy-production'));
+      await _tap(tester, _id('environment-policy-save'));
+      expect(api.updated.single.legacyProduction, isFalse);
+    }
+
+    testWidgets("an environment is saved after its policy's legacy production is changed beside it", (tester) async {
+      await pumpPage(tester);
+      await turnOffLegacyProduction(tester);
+      await _type(tester, 'environment-name', 'orm');
+      await _tap(tester, _id('environment-save'));
+
+      expect(client.environmentServiceApi.sent.single.version, 3);
+      expect(server['orm'].policy?.id, 'policy-production');
+    });
+
+    testWidgets("environments are moved after a policy's legacy production is changed beside them", (tester) async {
+      await pumpPage(tester);
+      await turnOffLegacyProduction(tester);
+      await _tap(tester, find.byTooltip('Move ormkorn up'));
+      expect(server['ormkorn'].priorEnvironmentId, 'env-isaan');
+    });
+
+    testWidgets('a rename refused as someone changed the environment says so, and the next try keeps their policy',
+        (tester) async {
+      await pumpPage(tester);
+      await _tap(tester, _id('environment-open-lingling'));
+      await _type(tester, 'environment-name', 'lingling kwong');
+      server.change('lingling', policy: _tofu());
+      await _tap(tester, _id('environment-save'));
+
+      expect(find.textContaining("The environment lingling wasn't saved: someone else changed it"), findsOneWidget);
+      expect(_typed(tester, 'environment-name'), 'lingling kwong');
+      expect(chosen(tester), 'policy-tofu');
+
+      await _tap(tester, _id('environment-save'));
+      expect(server['lingling kwong'].policy?.id, 'policy-tofu');
+    });
+
+    testWidgets('another policy refused as someone renamed the environment is given on the next try, and their name kept',
+        (tester) async {
+      await pumpPage(tester);
+      await _tap(tester, _id('environment-open-lingling'));
+      await _tap(tester, _id('environment-policy-choice-tofu'));
+      server.change('lingling', to: 'lingling kwong');
+      await _tap(tester, _id('environment-save'));
+
+      expect(_typed(tester, 'environment-name'), 'lingling kwong');
+      expect(chosen(tester), 'policy-tofu');
+      await _tap(tester, _id('environment-save'));
+      expect(server['lingling kwong'].policy?.id, 'policy-tofu');
+    });
+
+    testWidgets('a name someone else has just used says it is taken', (tester) async {
+      await pumpPage(tester);
+      await _tap(tester, _id('environment-open-lingling'));
+      await _type(tester, 'environment-name', 'fiona');
+      server.change('isaan', to: 'fiona');
+      await _tap(tester, _id('environment-save'));
+
+      expect(find.text('Environment with name fiona already exists'), findsOneWidget);
+      expect(_typed(tester, 'environment-name'), 'fiona');
+    });
+
+    testWidgets('an order refused as an environment has changed is shown as it still is, and the next try is saved',
+        (tester) async {
+      await pumpPage(tester);
+      server.change('isaan');
+      await _tap(tester, find.byTooltip('Move ormkorn up'));
+      expect(client.errors.single, isA<ApiException>());
+      client.errors.clear();
+      double top(String name) => tester.getTopLeft(_id('environment-open-$name')).dy;
+      expect(top('lingling'), lessThan(top('ormkorn')));
+
+      await _tap(tester, find.byTooltip('Move ormkorn up'));
+      expect(server['ormkorn'].priorEnvironmentId, 'env-isaan');
+      expect(top('ormkorn'), lessThan(top('lingling')));
     });
   });
 }

@@ -101,10 +101,11 @@ class EnvironmentPolicySqlApi @Inject constructor(private val conversions: Conve
     return conversions.toEnvironmentPolicy(dbPolicy, production.id)
   }
 
-  /** the first, once each has been used */
+  /** slate, the plainest, only once each of the others has been used: the Admin UI starts a new policy the same way */
   private fun firstUnusedColour(portfolioId: UUID): DbEnvironmentPolicy.Colour {
     val used = QDbEnvironmentPolicy().portfolio.id.eq(portfolioId).findList().map { it.colour }.toSet()
-    return DbEnvironmentPolicy.Colour.entries.firstOrNull { it !in used } ?: DbEnvironmentPolicy.Colour.entries.first()
+    return DbEnvironmentPolicy.Colour.entries.firstOrNull { it != DbEnvironmentPolicy.Colour.SLATE && it !in used }
+      ?: DbEnvironmentPolicy.Colour.SLATE
   }
 
   /** A setting that isn't sent stays as it is: for a new policy, as [DbEnvironmentPolicy] starts it */

@@ -385,19 +385,28 @@ class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
       return true;
     } catch (e, s) {
       _mrClient.dialogError(e, s);
+      // refused, as it is when an environment has changed since it was read: the next try needs them as they are now
+      if (e is ApiException && e.code == 400) await _refreshApplication();
       return false;
     }
   }
+
+  /// Reads the application's environments again: something other than this bloc has changed them, or may have.
+  Future<void> refreshEnvironments() => _refreshApplication();
 
   /// Asks the Environments tab to open its panel for a new environment. It is asked again until it has, as the tab may
   /// not be shown yet.
   final newEnvironmentWanted = ValueNotifier<bool>(false);
 
-  /// Gives [env] the name [name] and the policy [policyId], none when that is null. Errors are left to the caller,
-  /// which shows them.
-  Future<void> updateEnv(Environment env, {required String name, required String? policyId}) async {
+  /// Gives [env] the name [name], unless that is null, and when [changePolicy] is set the policy [policyId], none when
+  /// that is null. What isn't changed isn't sent, so it stays as it is. Errors are left to the caller, which shows them.
+  Future<void> updateEnv(Environment env, {String? name, bool changePolicy = false, String? policyId}) async {
     final update = UpdateEnvironmentV2(
-        version: env.version, id: env.id, name: name, policyId: policyId, removePolicy: policyId == null);
+        version: env.version,
+        id: env.id,
+        name: name,
+        policyId: changePolicy ? policyId : null,
+        removePolicy: changePolicy && policyId == null ? true : null);
     await _environmentServiceApi.updateEnvironmentOnApplication(applicationId!, update);
     await _refreshApplication();
   }

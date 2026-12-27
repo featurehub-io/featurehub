@@ -34,23 +34,20 @@ object EnvironmentPolicies {
 
   /**
    * Makes the three policies every portfolio starts with (dev, test and production), and records the production one as
-   * the portfolio's original. The caller has either just inserted the portfolio, or holds its lock and has found it has
+   * the portfolio's original. They have no description: it would go on saying how a policy starts once that is changed.
+   * The caller has either just inserted the portfolio, or holds its lock and has found it has
    * no original production policy. Nobody can have made a policy in it before this: see
    * [EnvironmentPolicySqlApi.create].
    */
   fun makeFirstPolicies(portfolio: DbPortfolio, who: DbPerson?): DbEnvironmentPolicy {
-    make(DbEnvironmentPolicy(portfolio, DEV_POLICY_NAME, DbEnvironmentPolicy.Colour.TEAL, who).apply {
-      description = "New features start unlocked."
-    }, who)
+    make(DbEnvironmentPolicy(portfolio, DEV_POLICY_NAME, DbEnvironmentPolicy.Colour.TEAL, who), who)
 
     make(DbEnvironmentPolicy(portfolio, TEST_POLICY_NAME, DbEnvironmentPolicy.Colour.AMBER, who).apply {
-      description = "New features start locked."
       isLockDefault = true
     }, who)
 
     val production = make(
       DbEnvironmentPolicy(portfolio, PRODUCTION_POLICY_NAME, DbEnvironmentPolicy.Colour.RED, who).apply {
-        description = "New features start locked, and AI assistants can't make changes."
         isLockDefault = true
         isAiChanges = false
         isLegacyProduction = true

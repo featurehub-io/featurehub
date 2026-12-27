@@ -4506,6 +4506,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String envChangedElsewhere(String name) {
+    return 'The environment $name wasn\'t saved: someone else changed it. Check it and save again.';
+  }
+
+  @override
   String get envOrderHelp =>
       'In promotion order, first to last. Drag to reorder.';
 

@@ -185,6 +185,8 @@ class EnvironmentPoliciesSpec extends Base2Spec {
       policies.every { policyApi.history(created.id, it.id, null, null).items*.changeType == [EnvironmentPolicyChangeType.CREATED] }
       policies.every { it.whoUpdated.id == superPerson.id.id }
       created.version == dbPortfolio(created.id).version
+    and: "nothing that would go on saying how one started, once that is changed"
+      policies.every { it.description == null }
   }
 
   def "a portfolio with no policies, as an older server makes one, gets its first three before anything is done with them: #how"() {
@@ -238,8 +240,8 @@ class EnvironmentPoliciesSpec extends Base2Spec {
   def "a new policy has the dev policy's settings and the first colour not in use, where none is sent"() {
     when:
       def made = (1..9).collect { policy("fwend " + it) }
-    then: "teal, amber and red are the first three policies'"
-      made*.colour*.name() == ["SLATE", "ORANGE", "GREEN", "BLUE", "VIOLET", "PINK", "BROWN", "SLATE", "SLATE"]
+    then: "teal, amber and red are the first three policies', and slate is left until last"
+      made*.colour*.name() == ["ORANGE", "GREEN", "BLUE", "VIOLET", "PINK", "BROWN", "SLATE", "SLATE", "SLATE"]
       made.every { !it.lockDefault && !it.retireDefault && it.aiChanges && it.deleteWarning && !it.legacyProduction }
   }
 

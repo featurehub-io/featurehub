@@ -1,7 +1,7 @@
 openapi: 3.0.1
 info:
   title: ManagementResourceApi
-  description: "Environment policies: a portfolio's policies for its environments. An environment has one or none, and it says how a new feature starts there, and whether AI assistants have access."
+  description: "Environment policies: a portfolio's policies for its environments. An environment has one or none, and it says how a new feature starts there, and whether AI assistants can make changes in it."
 paths:
   /mr-api/portfolio/{id}/environment-policy:
     parameters:
@@ -279,7 +279,7 @@ components:
     EnvironmentPolicyColour:
       type: string
       nullable: true
-      description: "A policy's colour. It is a name, not a value, so each theme can draw it readably. A new policy is given the first that the portfolio isn't using if none is sent."
+      description: "A policy's colour. It is a name, not a value, so each theme can draw it readably. If none is sent, a new policy is given the first after SLATE that the portfolio isn't using, or SLATE if they all are."
       enum:
         - SLATE
         - RED

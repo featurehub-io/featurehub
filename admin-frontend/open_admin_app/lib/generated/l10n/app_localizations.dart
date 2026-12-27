@@ -7564,6 +7564,12 @@ abstract class AppLocalizations {
   /// **'The environment wasn\'t saved: someone deleted the policy {name}. Choose another and save again.'**
   String envPolicyRemovedMeanwhile(String name);
 
+  /// Error in an environment's panel, which now shows it as it is
+  ///
+  /// In en, this message translates to:
+  /// **'The environment {name} wasn\'t saved: someone else changed it. Check it and save again.'**
+  String envChangedElsewhere(String name);
+
   /// Above the list of environments
   ///
   /// In en, this message translates to:
