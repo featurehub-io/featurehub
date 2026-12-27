@@ -8,6 +8,7 @@ import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_access_groups_controller.dart';
 import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_access_groups_widget.dart';
+import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_controls.dart';
 import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_duration.dart';
 import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_skills.dart';
 import 'package:open_admin_app/widgets/systemconfig/system_config_mixin.dart';
@@ -278,7 +279,7 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
   Widget _section(String title, String help, List<Widget> children) {
     final text = Theme.of(context).textTheme;
     final about = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(title, style: text.titleMedium),
+      Text(title, style: mcpBold(text.titleMedium)),
       const SizedBox(height: 4.0),
       Text(help, style: text.bodySmall),
     ]);
@@ -364,32 +365,41 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Wrap(spacing: 12.0, runSpacing: 8.0, crossAxisAlignment: WrapCrossAlignment.center, children: [
         Text(label),
-        SizedBox(
-            width: 96.0,
-            child: FHTestId(id,
-                child: Semantics(
-                    label: label,
-                    child: TextField(
-                      controller: _amounts[key],
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
-                      onChanged: (_) => _update(),
-                    )))),
-        FHTestId('$id-unit',
-            child: DropdownButton<McpDurationUnit>(
-              value: _units[key],
-              items: [
-                for (final unit in units)
-                  DropdownMenuItem(
-                      value: unit,
-                      child: Text(switch (unit) {
-                        McpDurationUnit.minutes => l10n.mcpMinutes,
-                        McpDurationUnit.hours => l10n.mcpHours,
-                        McpDurationUnit.days => l10n.mcpDays,
-                      }))
-              ],
-              onChanged: (unit) => setState(() => _units[key] = unit ?? _units[key]!),
-            )),
+        // the number and its unit stay together where it is narrow
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          SizedBox(
+              width: 80.0,
+              child: FHTestId(id,
+                  child: Semantics(
+                      label: label,
+                      child: TextField(
+                        controller: _amounts[key],
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                            // as tall as the dropdown beside it
+                            contentPadding: EdgeInsets.symmetric(horizontal: 12.0, vertical: 16.0)),
+                        onChanged: (_) => _update(),
+                      )))),
+          const SizedBox(width: 8.0),
+          FHTestId('$id-unit',
+              child: McpOutlinedDropdown(
+                  child: DropdownButton<McpDurationUnit>(
+                value: _units[key],
+                items: [
+                  for (final unit in units)
+                    DropdownMenuItem(
+                        value: unit,
+                        child: Text(switch (unit) {
+                          McpDurationUnit.minutes => l10n.mcpMinutes,
+                          McpDurationUnit.hours => l10n.mcpHours,
+                          McpDurationUnit.days => l10n.mcpDays,
+                        }))
+                ],
+                onChanged: (unit) => setState(() => _units[key] = unit ?? _units[key]!),
+              ))),
+        ]),
       ]),
       if (_problem(key))
         Padding(
@@ -460,16 +470,12 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
 
   Widget _signingIn(AppLocalizations l10n) => _section(l10n.mcpSigningIn, l10n.mcpSigningInHelp, [
         _duration(_sessionKey, l10n.mcpSessionLength, l10n.mcpSessionLengthInvalid, McpDurationUnit.values, l10n),
+        const SizedBox(height: 8.0),
         if (settings[_tokenKey] != null)
-          ExpansionTile(
-            shape: const Border(),
-            collapsedShape: const Border(),
-            tilePadding: EdgeInsets.zero,
+          McpDisclosure(
+            title: l10n.mcpAdvanced,
             // open when what is wrong is inside it
             initiallyExpanded: _problem(_tokenKey),
-            title: Text(l10n.mcpAdvanced, style: Theme.of(context).textTheme.bodyMedium),
-            expandedCrossAxisAlignment: CrossAxisAlignment.start,
-            childrenPadding: const EdgeInsets.only(top: 8.0, bottom: 8.0),
             children: [
               _duration(_tokenKey, l10n.mcpAccessTokenLength, l10n.mcpAccessTokenLengthInvalid,
                   McpDurationUnit.values, l10n),

@@ -720,7 +720,7 @@ void main() {
       await tester.enterText(find.descendant(of: _testId('mcp-session-max-ttl'), matching: find.byType(TextField)), '7');
       await _tap(tester, find.text('Add a group'));
       await _tap(tester, find.text('Khon Kaen: Uni').last);
-      expect(find.text('Khon Kaen: Uni'), findsOneWidget);
+      expect(_testId('mcp-group-scope-g-uni'), findsOneWidget);
 
       await _tap(tester, _testId('mcp-settings-discard'));
       expect(find.text('No unsaved changes'), findsOneWidget);
@@ -730,6 +730,34 @@ void main() {
       expect(find.text('No groups are chosen, so nobody can connect.'), findsOneWidget);
       expect(configApi.saved, isEmpty);
       expect(api.replaces, 0);
+    });
+
+    testWidgets('headings are bold, as the medium weight is not one of the fonts the app has', (tester) async {
+      await _pumpSettings(tester, client, api, _ConfigApi(_configs({})));
+      for (final heading in [
+        'Who may connect', 'What assistants can do', 'Which assistants', 'Signing in again', // the sections
+        'Look things up', 'Always on', 'What this includes', 'Make changes', 'All on',
+        'In one environment', 'Across an application', 'Advanced',
+      ]) {
+        expect(tester.widget<Text>(find.text(heading)).style?.fontWeight, FontWeight.bold, reason: heading);
+      }
+      expect(tester.widget<Text>(find.text('Create features')).style?.fontWeight, isNot(FontWeight.bold));
+    });
+
+    testWidgets('Advanced looks like something to open, with its arrow in front, and opens', (tester) async {
+      await _pumpSettings(tester, client, api, _ConfigApi(_configs({})));
+      final title = find.text('Advanced');
+      final arrow = find.descendant(
+          of: find.ancestor(of: title, matching: find.byType(ExpansionTile)), matching: find.byIcon(Icons.expand_more));
+      final primary = Theme.of(tester.element(title)).colorScheme.primary;
+      expect(tester.widget<Text>(title).style?.color, primary);
+      expect(IconTheme.of(tester.element(arrow)).color, primary);
+      expect(tester.getRect(arrow).right, lessThanOrEqualTo(tester.getRect(title).left));
+      expect(tester.getRect(title).left - tester.getRect(arrow).right, lessThan(12.0), reason: 'beside its title');
+
+      expect(find.text('Each access token lasts'), findsNothing);
+      await _tap(tester, title);
+      expect(find.text('Each access token lasts'), findsOneWidget);
     });
 
     testWidgets('a failed save keeps what was changed, to try again', (tester) async {
@@ -901,7 +929,9 @@ void main() {
 
       await _tap(tester, find.text('Add a group'));
       await _tap(tester, find.text('Khon Kaen: Uni').last);
-      expect(find.text('Khon Kaen: Uni'), findsOneWidget);
+      expect(_testId('mcp-group-scope-g-uni'), findsOneWidget);
+      expect(find.text('Uni'), findsOneWidget);
+      expect(find.text('Khon Kaen'), findsOneWidget, reason: "the group's portfolio is under its name");
       final ids = tester.widgetList<FHTestId>(find.byType(FHTestId)).map((t) => t.id).toList();
       expect(ids, containsAll(['mcp-group-scope-g-uni', 'mcp-group-remove-g-uni']),
           reason: "a group's ids are by its id, as two portfolios can have groups of the same name");
@@ -949,11 +979,11 @@ void main() {
       await _tap(tester, find.text('Khon Kaen: Uni').last);
 
       await _tap(tester, find.text('Everyone'));
-      expect(find.text('Khon Kaen: Uni'), findsNothing);
+      expect(_testId('mcp-group-scope-g-uni'), findsNothing);
       await _tap(tester, find.text('Members of chosen groups'));
 
       expect(made, 1, reason: 'the same groups, not ones loaded again from the server');
-      expect(find.text('Khon Kaen: Uni'), findsOneWidget);
+      expect(_testId('mcp-group-scope-g-uni'), findsOneWidget);
       expect(_canSave(tester), isTrue, reason: 'still to be saved');
     });
 
