@@ -232,25 +232,30 @@ class FeatureGroupSqlApi @Inject constructor(
    * ensureFeatureValueExists/ensureFeatureValuesExist make the value a feature starts with in an environment, as it
    * would have had, for a feature that joined a feature group and had no value in this environment. That's never gone
    * through the normal feature-value create/update path, so it never fired a "created" webhook - fix that here.
+   *
+   * It is only sent once the value is committed: the save it is made in can still be refused after this.
    */
   private fun publishFeatureValueCreatedMessage(fv: DbFeatureValue) {
-    try {
-      featureMessagePublisher.publish(
-        FeatureMessagingParameter(
-          fv, SingleFeatureValueUpdate(hasChanged = fv.isLocked, updated = fv.isLocked, previous = false),
-          SingleNullableFeatureValueUpdate(fv.defaultValue != null, fv.defaultValue, null),
-          // a label can say the value starts retired
-          SingleFeatureValueUpdate(hasChanged = fv.retired, updated = fv.retired, previous = false),
-          MultiFeatureValueUpdate(), MultiFeatureValueUpdate(), MultiFeatureValueUpdate(),
-          SingleNullableFeatureValueUpdate(true, fv.version, null),
-          operation = FeatureMessagingOperation.CREATE
-        ), conversions.organizationId()
-      )
-    } catch (e: Exception) {
-      log.error(
-        "failed to publish feature-value-created messaging update for feature {} (id {} in app {})",
-        fv.feature.key, fv.feature.id, fv.feature.parentApplication.id, e
-      )
+    val created = FeatureMessagingParameter(
+      fv, SingleFeatureValueUpdate(hasChanged = fv.isLocked, updated = fv.isLocked, previous = false),
+      SingleNullableFeatureValueUpdate(fv.defaultValue != null, fv.defaultValue, null),
+      // a label can say the value starts retired
+      SingleFeatureValueUpdate(hasChanged = fv.retired, updated = fv.retired, previous = false),
+      MultiFeatureValueUpdate(), MultiFeatureValueUpdate(), MultiFeatureValueUpdate(),
+      SingleNullableFeatureValueUpdate(true, fv.version, null),
+      operation = FeatureMessagingOperation.CREATE
+    )
+    val organizationId = conversions.organizationId()
+
+    AfterCommit.run {
+      try {
+        featureMessagePublisher.publish(created, organizationId)
+      } catch (e: Exception) {
+        log.error(
+          "failed to publish feature-value-created messaging update for feature {} (id {} in app {})",
+          fv.feature.key, fv.feature.id, fv.feature.parentApplication.id, e
+        )
+      }
     }
   }
 
@@ -603,12 +608,17 @@ class FeatureGroupSqlApi @Inject constructor(
    *
    * It is called in the transaction that saves the group, and holds the features' values until that ends: one being
    * locked at the same time is waited for, and none can be locked before the group is saved.
+   *
+   * The values the save itself has [made] are left out: one can start locked (a boolean does), but nobody locked it, and
+   * the group showed the feature as not locked.
    */
-  private fun refuseLocked(environment: DbEnvironment, changed: List<DbFeatureGroupFeature>) {
+  private fun refuseLocked(
+    environment: DbEnvironment, changed: List<DbFeatureGroupFeature>, made: List<DbFeatureValue>
+  ) {
     if (changed.isEmpty()) return
     val locked = QDbFeatureValue().environment.id.eq(environment.id).feature.id.`in`(changed.map { it.key.feature })
       .orderBy().id.asc().setPersistenceContextScope(PersistenceContextScope.QUERY).forUpdate().findList()
-      .filter { it.isLocked }.map { it.feature.key }.sorted()
+      .filter { value -> value.isLocked && made.none { it.id == value.id } }.map { it.feature.key }.sorted()
     if (locked.isNotEmpty()) throw FeatureGroupApi.LockedFeatures(locked)
   }
 
@@ -692,10 +702,10 @@ class FeatureGroupSqlApi @Inject constructor(
     group.save()
     // a feature already in the group may have no value in this environment (one from before every feature had one), so
     // nothing to hold: its value is made here, in this transaction, so one made locked at the same time either waits
-    // for this one or is refused as already there. It is only published once the group is known to be saved
+    // for this one or is refused as already there. It is only published once that is committed
     val made = internalFeatureApi.createMissingFeatureValues(
       applicationFeatures(group.environment, features.updatedFeatures), group.environment, person)
-    refuseLocked(group.environment, features.updatedFeatures)
+    refuseLocked(group.environment, features.updatedFeatures, made)
     made.forEach { publishFeatureValueCreatedMessage(it) }
 
     features.deletedFeatures.forEach { it.delete() }
