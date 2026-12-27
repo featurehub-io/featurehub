@@ -82,8 +82,9 @@ export async function chooseIn(page: Page, dropdown: Locator, option: string) {
 
 /**
  * Clicks [opener] and picks [option] from the menu it opens. Flutter only mirrors the rows it has drawn, so a long menu
- * is scrolled with the mouse wheel until the option is there. Unlike [chooseIn] it does not check the opener afterwards:
- * use it for a picker whose button is named by its hint, which changes once something is picked.
+ * is scrolled with the mouse wheel until the option is there, nearly its own height at a time: a list with hundreds of
+ * rows is reached well within a test's time, and no row is skipped. Unlike [chooseIn] it does not check the opener
+ * afterwards: use it for a picker whose button is named by its hint, which changes once something is picked.
  */
 export async function pickFromMenu(page: Page, opener: Locator, option: string) {
   await opener.first().click(); // a Flutter dropdown is a button inside a button of the same name
@@ -93,9 +94,10 @@ export async function pickFromMenu(page: Page, opener: Locator, option: string) 
   const menu = page.getByRole('menu').or(page.getByRole('menuitem').first()).first();
   await menu.waitFor();
   const box = (await menu.boundingBox())!;
-  for (let scrolls = 0; scrolls < 50 && !(await item.isVisible()); scrolls++) {
+  const step = Math.max(300, box.height - 100);
+  for (let scrolls = 0; scrolls < 100 && !(await item.isVisible()); scrolls++) {
     await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 100));
-    await page.mouse.wheel(0, 300);
+    await page.mouse.wheel(0, step);
     await page.waitForTimeout(100);
   }
   await item.click();
