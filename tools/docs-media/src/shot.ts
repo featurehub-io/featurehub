@@ -26,7 +26,7 @@ export async function takeShot(ui: Ui, name: string, crop: Crop = {}) {
   const window = page.viewportSize()!;
   await page.mouse.move(window.width - 2, window.height - 2); // so nothing is drawn as pointed at
   // the message that something was saved covers the bottom of the window for a few seconds
-  await expect(page.getByText(/ (created|updated|deleted|restored)!$/)).toHaveCount(0);
+  await expect(page.getByText(/ (created|updated|deleted|restored)!$| was successfully updated$/)).toHaveCount(0);
   await ui.settled();
 
   let clip = { x: 0, y: 0, width: window.width, height: crop.bottom ?? window.height };
@@ -41,9 +41,11 @@ export async function takeShot(ui: Ui, name: string, crop: Crop = {}) {
     clip = { x: left, y: top, width: right - left, height: bottom - top };
   }
   if (crop.pageOnly) {
-    const menu = (await ui.id('side-menu').boundingBox())!;
-    const left = Math.max(clip.x, menu.x + menu.width);
-    const top = Math.max(clip.y, menu.y);
+    // while something is open in front of the page, the menu can't be found, but it is always this big
+    const menu = ui.id('side-menu');
+    const { x, y, width } = await menu.count() ? (await menu.boundingBox())! : { x: 0, y: 56, width: 260 };
+    const left = Math.max(clip.x, x + width);
+    const top = Math.max(clip.y, y);
     clip = { x: left, y: top, width: clip.x + clip.width - left, height: clip.y + clip.height - top };
   }
 

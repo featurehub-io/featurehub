@@ -79,6 +79,15 @@ export class Ui {
     await this.beat();
   }
 
+  /** Types [option] into a field that searches, and picks it from what it finds. */
+  async search(field: Locator, option: string) {
+    // it can have picks in it already, so nothing in it is replaced
+    await field.click();
+    await this.page.waitForTimeout(150);
+    await this.page.keyboard.type(option, { delay: mode === 'video' ? 25 : 0 });
+    await this.click(this.page.getByRole('menuitem', { name: option }).or(this.button(new RegExp(escaped(option)))).last());
+  }
+
   /** Closes an open menu. An Escape pressed the moment it opens, before it has the focus, does nothing. */
   async closeMenu() {
     await expect(async () => {
@@ -141,6 +150,11 @@ export class Ui {
     await expect(what.first()).toBeInViewport();
   }
 
+  /** Whether this is the Admin UI, and not one of the pages an AI assistant is connected with. */
+  private isAdminUi(): boolean {
+    return !/\/mcp\/oauth\/|\/callback\?/.test(this.page.url());
+  }
+
   /** A moment to see what a click did. */
   private async beat() {
     if (mode === 'video') await this.page.waitForTimeout(450);
@@ -148,6 +162,7 @@ export class Ui {
 
   /** Waits until everything asked for has arrived and been drawn. */
   async settled() {
+    if (!this.isAdminUi()) return this.page.waitForLoadState();
     await expect(this.page.locator('html')).toHaveAttribute('data-fh-busy', 'false');
     await expect.poll(() => this.fontsLoading, { message: 'fonts are still loading' }).toBeLessThanOrEqual(0);
     if (mode === 'video') return; // comparing pictures takes time a viewer would have to wait
@@ -162,6 +177,12 @@ export class Ui {
 
   // ---- the pages scenarios start from
 
+  /** Opens the Admin UI, signed in as whoever was before. */
+  async open() {
+    await this.page.goto('/?accessibility=on');
+    await expect(this.id('profile-menu')).toBeVisible({ timeout: 45_000 });
+  }
+
   async signIn(person: { email: string; password: string }) {
     await this.page.goto('/?accessibility=on');
     await this.field('Email address').waitFor({ timeout: 45_000 });
@@ -169,6 +190,17 @@ export class Ui {
     await this.type(this.field('Password'), person.password);
     await this.click(this.button('Sign in'));
     await expect(this.id('profile-menu')).toBeVisible();
+  }
+
+  async signOut() {
+    await this.profile('Sign out');
+    await expect(this.field('Email address')).toBeVisible();
+  }
+
+  /** Picks [item] from the menu under the picture of who is signed in. */
+  async profile(item: string) {
+    await this.click(this.id('profile-menu'));
+    await this.click(this.page.getByRole('menuitem', { name: item }));
   }
 
   /** The menu on the left. */
@@ -193,6 +225,17 @@ export class Ui {
     await this.openPortfolio(portfolio);
     await this.click(this.menu('Features'));
     await this.choose(this.id('application-selector'), application);
+    await this.settled();
+  }
+
+  /** Opens the feature groups in production. The page can start with another of the application's environments. */
+  async openFeatureGroups() {
+    await this.click(this.menu('Feature Groups'));
+    const [production, development] = [this.button('Policy: production production'), this.button('No policy development')];
+    await expect(production.or(development)).toBeVisible();
+    await this.settled();
+    if (await development.isVisible()) await this.pick(development, 'Policy: production production');
+    await expect(production).toBeVisible();
     await this.settled();
   }
 

@@ -1,5 +1,5 @@
 import { test } from '@playwright/test';
-import { mode } from './settings';
+import { mode, server } from './settings';
 import { Crop, takeShot } from './shot';
 import { Ui } from './ui';
 import { World } from './world';
@@ -31,11 +31,17 @@ export interface Scenario<Line extends string> {
 }
 
 export function scenario<Line extends string>(it: Scenario<Line>) {
-  test(`${it.id}: ${it.title}`, async ({ page, baseURL }) => {
+  test(`${it.id}: ${it.title}`, async ({ page }) => {
     const spoken = mode === 'video' ? (await import('./speech')).speak(it.narration) : new Map<string, Clip[]>();
     // the Admin UI keeps its theme here
     await page.addInitScript((dark) => localStorage.setItem('flutter.isDark', String(dark)), mode === 'dark');
-    const world = new World(baseURL!);
+    // a browser has no clipboard for a page that isn't https, which the copy buttons need
+    await page.addInitScript(() => {
+      let copied = '';
+      const clipboard = { writeText: async (text: string) => { copied = text; }, readText: async () => copied };
+      if (!navigator.clipboard) Object.defineProperty(navigator, 'clipboard', { value: clipboard });
+    });
+    const world = new World(server);
     const ui = new Ui(page);
     const unsaid = new Set<string>(Object.keys(it.narration));
     const recorder = mode === 'video' ? new (await import('./recorder')).Recorder(page) : undefined;

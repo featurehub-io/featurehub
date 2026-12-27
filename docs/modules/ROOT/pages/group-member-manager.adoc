@@ -16,4 +16,4 @@ any attempt to add a user who is in a normal group to a Group Member Manager gro
 
 Create them using a normal Create Group, but then set the Portfolio Role to "Group Member Manager"
 
-image::group-member-manager.png[Group member manager, 1500]
+image::group-member-manager-light.png[A group with the portfolio role Group Member Manager, 600]

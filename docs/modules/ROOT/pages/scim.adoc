@@ -19,6 +19,8 @@ System Config is turned on). It has:
 * the directory groups your identity provider has pushed, with a *Map* button to choose the FeatureHub groups each
   one gives its members.
 
+image::scim-settings-light.png[The User provisioning page, 1500]
+
 Everything on the page can also be done with the Management API, as the sections below describe.
 
 == Turning SCIM on
@@ -146,7 +148,11 @@ application). FeatureHub calls these *directory groups*. A directory group gives
 it to one or more FeatureHub groups, and then everyone in the directory group is in those groups, for as long as they
 are in the directory group.
 
-To map one, press *Map* beside it on the User provisioning page and tick the FeatureHub groups. With the Management
+To map one, press *Map* beside it on the User provisioning page and tick the FeatureHub groups:
+
+image::scim-map-group-light.png[Mapping a directory group to a FeatureHub group, 500]
+
+With the Management
 API, find it with `GET /mr-api/scim/directory-groups` (which shows how many members each has, and its mappings), then set
 the FeatureHub groups it maps to with `PUT /mr-api/scim/directory-groups/{id}/mappings`, giving the group ids and the
 `mappingsVersion` the list shows (as `version`). If another superuser has changed its mappings since, the change is
