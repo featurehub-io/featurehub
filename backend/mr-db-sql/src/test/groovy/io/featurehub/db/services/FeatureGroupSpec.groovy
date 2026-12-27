@@ -321,9 +321,9 @@ class FeatureGroupSpec extends Base3Spec {
       commit.countDown()
       saver.join(30000)
       locker.join(30000)
-    then: "the save is refused, having tried to make the value, and the group still serves what it did"
+    then: "the save is refused as made against what someone else has since changed, and the group still serves what it did"
       wasMaking
-      refused != null
+      refused instanceof FeatureGroupApi.OptimisticLockingException
       with(fgApi.getGroup(app1.id, group.id)) {
         name == "always wonder"
         version == group.version
