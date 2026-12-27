@@ -143,7 +143,8 @@ class EnvironmentPoliciesBloc implements Bloc {
     await _environmentsChanged();
   }
 
-  /// Environments are read with their policy, so other pages need them again as well.
+  /// Environments are read with their policy, so other pages need them again as well. The Environments page has a list of
+  /// its own, which it reads again itself.
   Future<void> _environmentsChanged() async {
     unawaited(mrClient.streamValley.getCurrentApplicationEnvironments());
     await refresh();

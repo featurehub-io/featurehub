@@ -1318,6 +1318,7 @@
   "envPolicyAllSet": "每个环境都有策略。",
   "envPolicyAssigned": "{environment} 现在使用策略 {policy}",
   "envPolicyRemovedMeanwhile": "环境未保存：其他人删除了策略 {name}。请选择其他策略后再次保存。",
+  "envChangedElsewhere": "环境 {name} 未保存：其他人更改了它。请检查后再次保存。",
   "envOrderHelp": "按发布顺序排列，从先到后。拖动可重新排序。",
   "envOrderHelpReadOnly": "按发布顺序排列，从先到后。",
   "envNew": "新建环境",

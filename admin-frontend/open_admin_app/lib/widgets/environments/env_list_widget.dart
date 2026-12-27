@@ -51,7 +51,7 @@ class _EnvListState extends State<EnvListWidget> {
   GlobalKey<EnvironmentPolicyEditorState> _policyEditor = GlobalKey();
   final _name = TextEditingController();
 
-  /// the environment in the panel as it was opened or last saved, null when it is a new one
+  /// the environment in the panel as it was last read, null when it is a new one
   Environment? _env;
   bool _open = false;
 
@@ -132,6 +132,15 @@ class _EnvListState extends State<EnvListWidget> {
     showPanel(_panel);
   }
 
+  /// The environment in the panel has been read again, as [now]: what hasn't been changed in the panel shows as it is now,
+  /// so saving never puts back what someone else has changed.
+  void _readAgain(Environment now) {
+    final was = _env!;
+    _env = now;
+    if (_name.text == was.name) _name.text = now.name;
+    if (_policyId == was.policy?.id) _policyId = now.policy?.id;
+  }
+
   /// The policy as it was last read, which can be newer than the one the environment was read with.
   EnvironmentPolicy? _policyOf(Environment env) =>
       _policies?.policies?.firstWhereOrNull((p) => p.id == env.policy?.id) ?? env.policy;
@@ -172,7 +181,10 @@ class _EnvListState extends State<EnvListWidget> {
         await bloc.createEnv(name, _policyId);
         bloc.mrClient.addSnackbar(Text(l10n.envCreated(name)));
       } else {
-        await bloc.updateEnv(env, name: name, policyId: _policyId);
+        await bloc.updateEnv(env,
+            name: name == env.name ? null : name,
+            changePolicy: _policyId != env.policy?.id,
+            policyId: _policyId);
         bloc.mrClient.addSnackbar(Text(l10n.envUpdated(name)));
       }
       // how many environments each policy has
@@ -182,6 +194,13 @@ class _EnvListState extends State<EnvListWidget> {
       final chosen = _policies?.policies?.firstWhereOrNull((p) => p.id == _policyId);
       if (e is ApiException && e.code == 409 && env == null) {
         if (mounted) setState(() => _error = l10n.envAlreadyExists(name));
+      } else if (e is ApiException && (e.code == 409 || e.code == 422)) {
+        // the name is taken, or the environment has changed since it was read: either way the next try needs them as
+        // they are now
+        await bloc.refreshEnvironments();
+        if (mounted) {
+          setState(() => _error = e.code == 409 ? l10n.envAlreadyExists(name) : l10n.envChangedElsewhere(env!.name));
+        }
       } else if (e is ApiException &&
           (e.code == 400 || e.code == 404) &&
           chosen != null &&
@@ -230,6 +249,8 @@ class _EnvListState extends State<EnvListWidget> {
           _applicationId = bloc.applicationId;
           _reset();
         }
+        final read = _env == null ? null : environments.firstWhereOrNull((e) => e.id == _env!.id);
+        if (read != null && !identical(read, _env)) _readAgain(read);
         if (!_admin) return _list(environments, l10n);
 
         return StreamBuilder<List<EnvironmentPolicy>?>(
@@ -491,13 +512,26 @@ class _EnvListState extends State<EnvListWidget> {
             _editingPolicy = false;
             _error = null;
           }),
-          onSaved: (saved) => setState(() {
-            if (_policy == null) _policyId = saved.id;
-            _editingPolicy = false;
-            _error = null;
-          }),
+          onSaved: _policySaved,
         ),
       );
+
+  Future<void> _policySaved(EnvironmentPolicy saved) async {
+    final changed = _policy != null;
+    setState(() {
+      if (!changed) _policyId = saved.id;
+      _editingPolicy = false;
+      _error = null;
+      _busy = changed;
+    });
+    if (!changed) return;
+    // changing whether a policy is a production one changes the environments that have it, and so their versions
+    try {
+      await bloc.refreshEnvironments();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   void _openPolicy(EnvironmentPolicy? policy) => setState(() {
         _policyEditor = GlobalKey();

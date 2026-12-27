@@ -4260,6 +4260,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String envChangedElsewhere(String name) {
+    return '环境 $name 未保存：其他人更改了它。请检查后再次保存。';
+  }
+
+  @override
   String get envOrderHelp => '按发布顺序排列，从先到后。拖动可重新排序。';
 
   @override

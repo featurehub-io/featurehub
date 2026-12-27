@@ -3385,6 +3385,8 @@
   "@envPolicyAssigned": {"description": "Notice", "placeholders": {"environment": {"type": "String"}, "policy": {"type": "String"}}},
   "envPolicyRemovedMeanwhile": "The environment wasn't saved: someone deleted the policy {name}. Choose another and save again.",
   "@envPolicyRemovedMeanwhile": {"description": "Error in an environment's panel", "placeholders": {"name": {"type": "String"}}},
+  "envChangedElsewhere": "The environment {name} wasn't saved: someone else changed it. Check it and save again.",
+  "@envChangedElsewhere": {"description": "Error in an environment's panel, which now shows it as it is", "placeholders": {"name": {"type": "String"}}},
   "envOrderHelp": "In promotion order, first to last. Drag to reorder.",
   "@envOrderHelp": {"description": "Above the list of environments"},
   "envOrderHelpReadOnly": "In promotion order, first to last.",

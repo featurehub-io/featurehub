@@ -117,7 +117,7 @@ class EnvironmentName extends StatelessWidget {
 }
 
 /// What [policy], or having none, means for an environment: how a new feature starts there, whether AI assistants can
-/// access it, and anything else out of the ordinary.
+/// make changes in it, and anything else out of the ordinary.
 class PolicyFacts extends StatelessWidget {
   final EnvironmentPolicy? policy;
 
