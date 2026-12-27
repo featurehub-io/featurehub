@@ -39,9 +39,11 @@ class EnvironmentLabelsBloc implements Bloc {
 
   EnvironmentLabelServiceApi get _api => mrClient.environmentLabelServiceApi;
 
-  Future<void> refresh() async {
+  /// Reads the current portfolio's labels again. Returns whether this read's labels were published: false when it
+  /// failed, or a later read, the portfolio changing or the page going overtook it, so [labels] may be older.
+  Future<bool> refresh() async {
     final pid = mrClient.currentPid;
-    if (pid == null || _disposed) return;
+    if (pid == null || _disposed) return false;
     final read = ++_reads;
     // read again after failing: shown as being read
     if (_labelsSource.hasError) _labelsSource.add(null);
@@ -53,6 +55,7 @@ class EnvironmentLabelsBloc implements Bloc {
       final list = await _api.listEnvironmentLabels(pid, includeEnvironments: true);
       if (!stale()) {
         _labelsSource.add(list.labels);
+        return true;
       }
     } catch (e, s) {
       if (!stale()) {
@@ -60,6 +63,7 @@ class EnvironmentLabelsBloc implements Bloc {
         await mrClient.dialogError(e, s);
       }
     }
+    return false;
   }
 
   /// Creates a label in the current portfolio. Errors are left to the caller, which shows them.

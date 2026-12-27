@@ -339,9 +339,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get matchingFeatures => '使用过滤器的应用程序';
 
   @override
-  String get filterByFeatureFilters => '按功能过滤器筛选';
-
-  @override
   String get createNewPortfolio => '创建新项目组合';
 
   @override
@@ -1154,10 +1151,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get add => '添加';
 
   @override
-  String get filterByFeatureType => '按功能标志类型筛选';
-
-  @override
-  String get searchFeatures => '搜索功能标志';
+  String get searchFeatures => '按名称或键搜索';
 
   @override
   String get createNewStrategy => '创建新策略';
@@ -1697,9 +1691,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get valueColumnLabel => '值';
 
   @override
-  String get selectEnvironmentsToDisplay => '选择要显示的环境';
-
-  @override
   String appThingLabel(String name) {
     return '应用程序「$name」';
   }
@@ -1772,7 +1763,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get featureDeleteContent =>
-      '您需要确保所有相关代码已清理，且能够在没有此功能标志的情况下正常运行！\n\n此功能标志将被归档。您之后可以通过开启「显示已归档」来恢复它。';
+      '您需要确保所有相关代码已清理，且能够在没有此功能标志的情况下正常运行！\n\n此功能标志将被归档。您之后可以通过在「筛选」中开启「显示已归档」来恢复它。';
 
   @override
   String featureDeleted(String name) {
@@ -2567,7 +2558,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpConfigurationTitle => 'AI 助手 (MCP)';
 
   @override
-  String get mcpConfigurationSubtitle => '谁可以连接 AI 助手、可以连接哪些助手以及它们可以修改什么';
+  String get mcpConfigurationSubtitle => '谁可以连接 AI 助手、哪些助手可以连接，以及它们可以做什么';
 
   @override
   String get mcpWhoMayConnect => '谁可以连接 AI 助手';
@@ -2582,13 +2573,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpAccessGroups => '所选群组的成员';
 
   @override
-  String get mcpSessionLength => '连接在需要重新登录前的持续时间（例如 P1D 或 PT8H）';
+  String get mcpSessionLength => '人员需要重新登录的间隔';
 
   @override
-  String get mcpAccessTokenLength => '每个访问令牌的有效期（PT5M 至 PT24H）';
-
-  @override
-  String get mcpDurationInvalid => '请输入时长，例如 P1D、PT8H 或 PT30M';
+  String get mcpAccessTokenLength => '每个访问令牌的有效时间';
 
   @override
   String get mcpWhichAssistants => '哪些 AI 助手可以连接';
@@ -2598,6 +2586,143 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mcpClientsAllowlist => '仅限所列助手';
+
+  @override
+  String get mcpWhoMayConnectTitle => '谁可以连接';
+
+  @override
+  String get mcpWhoMayConnectHelp => '助手以连接它的人员的身份操作，权限绝不超过其本人。';
+
+  @override
+  String get mcpAccessNoneHelp => 'AI 助手无法连接。选择谁可以连接后，即可设置助手可以做什么。你之前所做的选择会保留。';
+
+  @override
+  String get mcpAccessEveryoneHelp => '任何可以登录 FeatureHub 的人员都可以连接助手。';
+
+  @override
+  String get mcpAddAGroup => '添加群组';
+
+  @override
+  String get mcpWhatTheyCanDo => '助手可以做什么';
+
+  @override
+  String get mcpWhatTheyCanDoHelp => '任何助手最多可以做的事。人员本身仍需要相应权限。修改也会影响已连接的助手。';
+
+  @override
+  String get mcpLookThingsUp => '查询信息';
+
+  @override
+  String get mcpLookThingsUpHelp => '每个助手都可以查询，但只能看到该人员在 FeatureHub 中可以看到的内容。';
+
+  @override
+  String get mcpAlwaysOn => '始终开启';
+
+  @override
+  String get mcpLookThingsUpIncludes => '包括哪些内容';
+
+  @override
+  String get mcpReadsStructure => '组合、应用、环境和功能';
+
+  @override
+  String get mcpReadsValues => '功能在每个环境中的值和策略';
+
+  @override
+  String get mcpReadsHistory => '谁在何时修改了功能的值';
+
+  @override
+  String get mcpReadsPermissions => '该人员在应用中可以做什么';
+
+  @override
+  String get mcpMakeChanges => '进行修改';
+
+  @override
+  String get mcpMakeChangesHelp => '仅适用于助手拥有读写权限的人员。';
+
+  @override
+  String get mcpAllOn => '全部开启';
+
+  @override
+  String get mcpAllOff => '全部关闭';
+
+  @override
+  String mcpSomeOn(int on, int total) {
+    return '已开启 $on/$total';
+  }
+
+  @override
+  String get mcpNoChanges => '助手不能进行任何修改，即使拥有读写权限也不行。';
+
+  @override
+  String get mcpSkillsInEnvironment => '在单个环境中';
+
+  @override
+  String get mcpSkillsInApplication => '在整个应用中';
+
+  @override
+  String get mcpSkillFeatureValues => '设置功能值';
+
+  @override
+  String get mcpSkillFeatureValuesHelp => '开启或关闭功能，或修改其值。已锁定的值不能修改。';
+
+  @override
+  String get mcpSkillRetireFeatures => '停用和恢复功能';
+
+  @override
+  String get mcpSkillRetireFeaturesHelp => '仅在所选环境中。功能的值保持不变。';
+
+  @override
+  String get mcpSkillCreateFeatures => '创建功能';
+
+  @override
+  String get mcpSkillCreateFeaturesHelp => '新功能会在每个环境中获得其初始值，包括生产环境。';
+
+  @override
+  String get mcpSkillFeatureDetails => '编辑功能名称和描述';
+
+  @override
+  String get mcpSkillFeatureDetailsHelp => '键和类型不能修改。';
+
+  @override
+  String get mcpWhichAssistantsTitle => '哪些助手';
+
+  @override
+  String get mcpWhichAssistantsHelp => '允许任何助手，或仅允许你信任的助手。';
+
+  @override
+  String get mcpSigningIn => '重新登录';
+
+  @override
+  String get mcpSigningInHelp => '缩短时间也会影响已连接的助手。';
+
+  @override
+  String get mcpSessionLengthInvalid => '请输入 5 分钟到 30 天之间的时间';
+
+  @override
+  String get mcpAdvanced => '高级';
+
+  @override
+  String get mcpAccessTokenLengthInvalid => '请输入 5 分钟到 24 小时之间的时间';
+
+  @override
+  String get mcpAccessTokenHelp => '助手会自行更新令牌。';
+
+  @override
+  String get mcpMinutes => '分钟';
+
+  @override
+  String get mcpHours => '小时';
+
+  @override
+  String get mcpDays => '天';
+
+  @override
+  String get mcpDiscard => '放弃';
+
+  @override
+  String get mcpUnsavedChanges => '你有未保存的修改';
+
+  @override
+  String get mcpNoUnsavedChanges => '没有未保存的修改';
 
   @override
   String get mcpAllowedClients => '允许的助手';
@@ -2640,20 +2765,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpProductionAllow => '允许';
 
   @override
-  String get mcpSkills => '技能';
-
-  @override
-  String get mcpSkillsHelp => '除设置功能值外，AI 助手在拥有读写权限时还可以做的事。关闭某项技能也会影响已连接的助手。';
-
-  @override
   String get mcpSkillStrategyValues => '设置策略提供的值';
 
   @override
   String get mcpSkillStrategyValuesHelp =>
-      '仅适用于功能在某个环境中已有的策略：它自己的策略，以及与之关联的应用和组合策略。其他内容都不会改变：策略本身、它们的顺序，以及功能的默认值、锁定或停用状态都不变。';
-
-  @override
-  String get mcpAccessGroupsTitle => '可以连接的群组';
+      '仅适用于功能已有的策略，以及与之关联的应用和组合策略。它们的规则、顺序和百分比保持不变。';
 
   @override
   String get mcpAccessGroupsDescription =>
@@ -2663,19 +2779,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpNoAccessGroups => '未选择任何群组，因此没有人可以连接。';
 
   @override
-  String get mcpChooseGroup => '选择群组';
-
-  @override
-  String get mcpAddGroup => '添加';
-
-  @override
   String get mcpRemoveGroup => '移除';
-
-  @override
-  String get mcpSaveGroups => '保存群组';
-
-  @override
-  String get mcpGroupsSavedApart => '下面的群组使用它们自己的按钮保存，与上面的设置分开。';
 
   @override
   String get mcpAccessGroupsSaveFailed => '无法保存这些群组。请重试。';
@@ -2943,6 +3047,188 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get notificationViewFailed => '无法打开。相关内容可能已被删除，或者您不再有访问权限。';
+
+  @override
+  String notificationRolloutStarted(String name, String environment) {
+    return '环境 $environment 中的定时发布“$name”已开始。';
+  }
+
+  @override
+  String notificationRolloutCompleted(String name, String environment) {
+    return '环境 $environment 中的定时发布“$name”已完成。';
+  }
+
+  @override
+  String notificationRolloutOwnerPermissions(String name, String environment) {
+    return '你被指定为环境 $environment 中定时发布“$name”的负责人，但你缺少它所需的部分权限。请打开它查看缺少哪些权限。';
+  }
+
+  @override
+  String notificationRolloutOwnerPermissionsPause(
+    String name,
+    String environment,
+  ) {
+    return '你被指定为环境 $environment 中定时发布“$name”的负责人，但你缺少它所需的部分权限，因此它将暂停。请打开它查看缺少哪些权限。';
+  }
+
+  @override
+  String notificationRolloutProblem(
+    String name,
+    String environment,
+    String problem,
+  ) {
+    return '环境 $environment 中的定时发布“$name”：$problem';
+  }
+
+  @override
+  String notificationRolloutTargetGone(String feature) {
+    return '它更改的某个策略或功能组已不在 $feature 上，因此不会再更改它。';
+  }
+
+  @override
+  String get copyLink => '复制链接';
+
+  @override
+  String get linkCopied => '链接已复制';
+
+  @override
+  String get discardChanges => '放弃更改';
+
+  @override
+  String get leaveUnsavedTitle => '不保存就离开？';
+
+  @override
+  String leaveUnsavedMessage(String feature, String environment) {
+    return '您对 $environment 中 $feature 的更改尚未保存。';
+  }
+
+  @override
+  String get stayOnPage => '继续编辑';
+
+  @override
+  String get leavePage => '离开';
+
+  @override
+  String get featureValueNotFound => '找不到该特性值。特性、应用或环境可能已被删除或重命名，或者您没有访问权限。';
+
+  @override
+  String get backToFeatures => '返回特性列表';
+
+  @override
+  String get productionBadge => '生产';
+
+  @override
+  String get chooseEnvironment => '环境';
+
+  @override
+  String get lockedValueBanner => '此值已锁定，解锁后才能更改。';
+
+  @override
+  String get noAccess => '无访问权限';
+
+  @override
+  String get featureRetired => '已停用';
+
+  @override
+  String get featureLocked => '已锁定';
+
+  @override
+  String strategyCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个策略',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get strategiesLegend => '策略';
+
+  @override
+  String get strategyKindCustom => '功能策略';
+
+  @override
+  String get strategyKindGroup => '特性组';
+
+  @override
+  String get strategyKindApplication => '应用';
+
+  @override
+  String get strategyKindPortfolio => '产品组合';
+
+  @override
+  String showingFeatures(int from, int to, int total) {
+    return '显示第 $from–$to 个，共 $total 个特性';
+  }
+
+  @override
+  String get densityLabel => '行密度';
+
+  @override
+  String get densityCompact => '紧凑';
+
+  @override
+  String get densityComfortable => '宽松';
+
+  @override
+  String filterChipSearch(String term) {
+    return '搜索：$term';
+  }
+
+  @override
+  String filterChipType(String type) {
+    return '类型：$type';
+  }
+
+  @override
+  String filterChipFilter(String name) {
+    return '特性筛选器：$name';
+  }
+
+  @override
+  String removeFilterNamed(String name) {
+    return '移除 $name';
+  }
+
+  @override
+  String get clearAllFilters => '全部清除';
+
+  @override
+  String get sortFeaturesDescending => '按键 Z 到 A 排序';
+
+  @override
+  String get sortFeaturesAscending => '按键 A 到 Z 排序';
+
+  @override
+  String get hideAction => '隐藏';
+
+  @override
+  String get tableNameRequired => '请输入名称';
+
+  @override
+  String get tableNameRepeated => '该名称已被使用';
+
+  @override
+  String get featureValueNotSet => '该特性在此环境中没有值。';
+
+  @override
+  String get defaultValuePerEnvironment => '各环境中的默认值';
+
+  @override
+  String get tooltipValue => '值';
+
+  @override
+  String get noFeatureFiltersYet => '此产品组合中还没有可用的功能过滤器。';
+
+  @override
+  String get setUpFeatureFilters => '设置功能过滤器';
+
+  @override
+  String get askForFeatureFilters => '请联系产品组合管理员进行设置。';
+
+  @override
   String get scheduledRollouts => '定时发布';
 
   @override
@@ -3032,27 +3318,130 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get rolloutNotYet => '尚未更改';
-
-  @override
-  String get rolloutPercentageNotYet => '百分比尚未更改';
-
-  @override
   String rolloutPointIsNow(String point) {
     return '$point（现在）';
   }
 
   @override
-  String get rolloutGoToNow => '回到现在';
+  String get rolloutBackToNow => '回到现在';
 
   @override
-  String get rolloutPastHelp => '这是为此时间点安排的内容。当前实际提供的内容位于标记为“现在”的时间点。';
+  String get rolloutViewDrag => '拖动或使用方向键查看每个时间点。';
 
   @override
-  String get rolloutProgress => '进度';
+  String rolloutChecked(int seconds) {
+    String _temp0 = intl.Intl.pluralLogic(
+      seconds,
+      locale: localeName,
+      other: '$seconds 秒前与服务器核对',
+      zero: '刚刚与服务器核对',
+    );
+    return '$_temp0';
+  }
 
   @override
-  String get rolloutProgressHelp => '应用下一个时间点后会自动前进。按播放键或拖动滑块可查看其他时间点。';
+  String rolloutCheckedMinutes(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes 分钟前与服务器核对',
+      one: '1 分钟前与服务器核对',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutCheckedHours(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours 小时前与服务器核对',
+      one: '1 小时前与服务器核对',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutNowIs(String time) {
+    return '现在 · $time';
+  }
+
+  @override
+  String get rolloutDueNow => '即将应用';
+
+  @override
+  String rolloutInMinutes(int count) {
+    return '$count 分钟后';
+  }
+
+  @override
+  String rolloutInHours(int count) {
+    return '$count 小时后';
+  }
+
+  @override
+  String rolloutInDays(int count) {
+    return '$count 天后';
+  }
+
+  @override
+  String rolloutWillServe(String point, String environment) {
+    return '在$point，$environment 将提供';
+  }
+
+  @override
+  String rolloutWasToServe(String point, String environment) {
+    return '在$point，$environment 按计划应提供';
+  }
+
+  @override
+  String rolloutServedBefore(String environment) {
+    return '开始之前，$environment 提供';
+  }
+
+  @override
+  String rolloutServesNow(String environment) {
+    return '现在，$environment 提供';
+  }
+
+  @override
+  String get rolloutDiffersHelp => '与现在不同的内容已标出';
+
+  @override
+  String get rolloutDiffers => '与现在不同';
+
+  @override
+  String get rolloutNotKnown => '未知';
+
+  @override
+  String rolloutChangedSince(String feature, String what, String value) {
+    return '$feature：此发布将$what设为 $value 后，它又被更改了。';
+  }
+
+  @override
+  String get rolloutChangedSinceStays => '之后没有时间点会更改它，因此它保持现状。';
+
+  @override
+  String rolloutChangedSinceAgain(String point) {
+    return '$point会再次更改它。';
+  }
+
+  @override
+  String rolloutChangedSinceAgainIfResumed(String point) {
+    return '如果恢复此发布，$point会再次更改它。';
+  }
+
+  @override
+  String get rolloutChangedSinceStopped => '此发布不会再更改它，因此它保持现状。';
+
+  @override
+  String get rolloutCopy => '复制';
+
+  @override
+  String get rolloutViewStepBackHelp => '在进行任何更改之前，您可以查看将撤销的内容并作出选择。';
+
+  @override
+  String get rolloutViewStepBackPauses => '发布会先暂停。然后您可以查看将撤销的内容并作出选择，之后才会撤销。';
 
   @override
   String get rolloutRefreshFailed => '无法刷新，内容可能已过时。正在重试。';
@@ -3435,7 +3824,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get rolloutPauseStepBackHelp =>
-      '它将立即暂停，这样在您选择要撤销的内容时不会再有更改。在下一个页面确认之前，不会撤销任何内容。';
+      '确认后它将立即暂停，这样在您选择要撤销的内容时不会再有更改。在下一个页面确认之前，不会撤销任何内容。';
 
   @override
   String get rolloutPausedToStepBack => '已暂停以进行回退';
@@ -3465,6 +3854,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get rolloutStepBackToHere => '回退到此处';
+
+  @override
+  String rolloutViewCannotStepBackTo(String point) {
+    return '无法回退到$point。请选择另一个点，或开始之前。';
+  }
 
   @override
   String rolloutStepBackHandle(String stop) {
@@ -3801,6 +4195,16 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String envLabelConflictNotReread(String name) {
+    return '环境标签“$name”未保存：项目组合中已有同名标签，或其他人修改了它。请关闭后重新打开，查看标签现在的情况。';
+  }
+
+  @override
+  String envLabelsRemovedMeanwhile(String names) {
+    return '环境未保存：其他人在此期间删除了为其选择的标签（$names）。这些标签已不再提供，请检查其标签后再次保存。';
+  }
+
+  @override
   String get envLabelsPickerTitle => '标签';
 
   @override
@@ -3821,4 +4225,200 @@ class AppLocalizationsZh extends AppLocalizations {
   String envLabelChangedElsewhere(String name) {
     return '环境标签“$name”未保存：其他人在此期间修改了它。请重新打开以查看他们的修改，然后再做您的修改。';
   }
+
+  @override
+  String get filtersButton => '筛选';
+
+  @override
+  String filtersButtonActive(int count) {
+    return '筛选 $count';
+  }
+
+  @override
+  String environmentsShownButton(int shown, int total) {
+    return '环境 $shown/$total';
+  }
+
+  @override
+  String get filterSectionType => '类型';
+
+  @override
+  String get filterSectionFeatureFilters => '功能过滤器';
+
+  @override
+  String get findFeatureFilter => '查找过滤器';
+
+  @override
+  String get noFeatureFilterMatches => '没有名称包含此内容的功能过滤器。';
+
+  @override
+  String get environmentsToShow => '要显示的环境';
+
+  @override
+  String get showAllEnvironments => '全部显示';
+
+  @override
+  String get filterChipArchived => '包含已归档';
+
+  @override
+  String get navPortfolio => '项目组合';
+
+  @override
+  String get navApplication => '应用程序';
+
+  @override
+  String get navChooseApplication => '选择应用程序';
+
+  @override
+  String navSwitchPortfolio(String name) {
+    return '切换项目组合：$name';
+  }
+
+  @override
+  String navSwitchApplication(String name) {
+    return '切换应用程序：$name';
+  }
+
+  @override
+  String get navFindPortfolio => '查找项目组合';
+
+  @override
+  String get navFindApplication => '查找应用程序';
+
+  @override
+  String navShownOf(String shown, String total) {
+    return '$shown / $total';
+  }
+
+  @override
+  String get navNoMatch => '没有匹配项';
+
+  @override
+  String get navNoApplications => '此项目组合中没有您可以看到的应用程序。';
+
+  @override
+  String get navCurrent => '当前';
+
+  @override
+  String get navManagePortfolios => '管理项目组合';
+
+  @override
+  String get navAllApplications => '所有应用程序';
+
+  @override
+  String get menuApplicationHeading => '应用程序';
+
+  @override
+  String get menuPortfolioHeading => '项目组合';
+
+  @override
+  String get menuOrganizationHeading => '组织';
+
+  @override
+  String menuVersion(String version) {
+    return 'v$version';
+  }
+
+  @override
+  String get searchButton => '搜索功能、应用程序和人员';
+
+  @override
+  String get searchShortcut => '搜索 (Ctrl+K)';
+
+  @override
+  String get searchHint => '搜索功能标志、应用程序、人员和页面';
+
+  @override
+  String get searchScopePortfolio => '此项目组合';
+
+  @override
+  String get searchScopeEverywhere => '所有项目组合';
+
+  @override
+  String get searchResultsFeatures => '功能标志';
+
+  @override
+  String get searchApplications => '应用程序';
+
+  @override
+  String get searchPeople => '人员';
+
+  @override
+  String get searchPages => '页面';
+
+  @override
+  String get searchMore => '还有更多：输入更多内容以缩小搜索范围。';
+
+  @override
+  String get searchTooShort => '至少输入 2 个字符以搜索功能标志、应用程序和人员。';
+
+  @override
+  String searchNothing(String query) {
+    return '没有找到“$query”。';
+  }
+
+  @override
+  String get searchFailed => '搜索失败，请重试。';
+
+  @override
+  String searchInPortfolio(String application, String portfolio) {
+    return '$portfolio 中的 $application';
+  }
+
+  @override
+  String get searchClose => '关闭搜索';
+
+  @override
+  String get searchKeys => '回车打开第一个结果，Esc 关闭';
+
+  @override
+  String get helpMenu => '帮助和文档';
+
+  @override
+  String userMenu(String name) {
+    return '您的账户：$name';
+  }
+
+  @override
+  String get userRoleSuperuser => '超级用户';
+
+  @override
+  String get userRolePortfolioAdmin => '项目组合管理员';
+
+  @override
+  String get userRoleMember => '成员';
+
+  @override
+  String get userLanguage => '语言';
+
+  @override
+  String get searchResultsServiceAccounts => '服务账户';
+
+  @override
+  String get searchApplicationStrategies => '应用程序策略';
+
+  @override
+  String get searchPortfolioStrategies => '项目组合策略';
+
+  @override
+  String get searchFeatureGroups => '功能标志组';
+
+  @override
+  String get searchScheduledRollouts => '计划发布';
+
+  @override
+  String searchInEnvironment(String application, String environment) {
+    return '$application · $environment';
+  }
+
+  @override
+  String get searchCannotOpenTitle => '无法打开该结果';
+
+  @override
+  String get searchCannotOpen =>
+      '无法打开它所在的项目组合：它可能已被删除，或者您已无权访问。请重新搜索，查看您现在可以打开的内容。';
+
+  @override
+  String get searchCannotOpenApplication =>
+      '它所在的应用未能打开：它可能已被删除，或加载较慢。请再次打开该结果，或重新搜索，查看您现在可以打开的内容。';
 }

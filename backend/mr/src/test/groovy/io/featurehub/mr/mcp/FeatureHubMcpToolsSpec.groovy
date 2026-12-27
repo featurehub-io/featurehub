@@ -139,7 +139,7 @@ class FeatureHubMcpToolsSpec extends Specification {
       features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
       values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7)
     when:
-      def result = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, retired: true])
+      def result = call('retire_feature', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, retired: true])
     then:
       0 * values.updateFeatureForEnvironment(*_)
       result.outcome == McpOutcome.DENIED
@@ -262,10 +262,10 @@ class FeatureHubMcpToolsSpec extends Specification {
       !result.structured.environments[0].environment.containsKey('description')
   }
 
-  def "set_feature_value says a retirement alone is saved even if the value changed while it was saved, keeping that value"() {
+  def "retire_feature says it is saved even if the value changed while it was saved, keeping that value"() {
     expect:
-      tools.registry.find('set_feature_value').description.contains('only retires a feature still succeeds')
-      tools.registry.find('set_feature_value').description.contains('their value is kept')
+      tools.registry.find('retire_feature').description.contains('this still succeeds')
+      tools.registry.find('retire_feature').description.contains('their value is kept')
   }
 
   def "a value someone else changed between the check and the save, so ours wasn't applied, is a conflict and not a success"() {
@@ -288,7 +288,7 @@ class FeatureHubMcpToolsSpec extends Specification {
       features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING)
       values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7).valueString('ling')
     when: "the model asks only to retire it"
-      def result = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, retired: true])
+      def result = call('retire_feature', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, retired: true])
     then: "the save asks for the retirement, from the version and value that were read"
       1 * values.updateFeatureForEnvironment(envId, 'ALWAYS_WONDER', { FeatureValue fv ->
         fv.retired == true && fv.version == 7 && fv.valueString == 'ling'
@@ -298,21 +298,68 @@ class FeatureHubMcpToolsSpec extends Specification {
       result.structured.value.value == 'orm'
   }
 
-  def "a value that lost to someone else's change while the retirement was saved says the retirement was saved"() {
-    given: "it is 'ling' at version 7 when read, and someone changes it to 'orm' before the save"
+  def "retiring that someone else's change beat while it was saved is a conflict, not a success"() {
+    given: "it is brought back, or retired, by someone else before the save"
       environments.getEnvironment(envId, _, security) >> env()
-      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING)
-      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7).valueString('ling')
-      values.updateFeatureForEnvironment(envId, 'ALWAYS_WONDER', _, security) >> value(8).valueString('orm').retired(true)
-    when: "the model asks for 'ling' and to retire it"
-      def result = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, value: 'ling',
-                                              retired: true])
-    then: "it is a conflict, which doesn't claim nothing changed: the retirement was saved and the value wasn't"
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7).retired(retired)
+      values.updateFeatureForEnvironment(envId, 'ALWAYS_WONDER', _, security) >> value(8).retired(!retired)
+    when:
+      def result = call('retire_feature', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, retired: retired])
+    then:
       result.outcome == McpOutcome.CONFLICT
-      result.structured.error.contains('retired')
-      result.structured.error.contains('was saved')
-      result.structured.current.value == 'orm'
-      result.structured.current.retired == true
+      result.structured.current.retired == !retired
+    where:
+      retired << [true, false]
+  }
+
+  def "a retired feature is brought back, and its value and strategies are sent as they were read"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7).retired(true)
+    when:
+      def result = call('retire_feature', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, retired: false])
+    then:
+      1 * values.updateFeatureForEnvironment(envId, 'ALWAYS_WONDER', { FeatureValue fv ->
+        fv.retired == false && fv.valueBoolean == false && fv.rolloutStrategies*.name == ['khon kaen']
+      }, security) >> value(8).retired(false)
+      result.outcome == McpOutcome.OK
+  }
+
+  def "a feature whose value is locked, or was read at an older version, can't be retired"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7, locked)
+    when:
+      def result = call('retire_feature', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: version, retired: true])
+    then:
+      0 * values.updateFeatureForEnvironment(*_)
+      result.outcome == outcome
+    where:
+      locked | version || outcome
+      true   | 7       || McpOutcome.DENIED
+      false  | 6       || McpOutcome.CONFLICT
+  }
+
+  def "setting a value can't retire a feature, nor retiring one set its value, as an organisation can switch each off"() {
+    given:
+      environments.getEnvironment(envId, _, security) >> env()
+      features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
+      values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7)
+    when:
+      def result = call(tool, [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7] + args)
+    then:
+      0 * values.updateFeatureForEnvironment(*_)
+      result.outcome == McpOutcome.INVALID
+      result.structured.error.contains(says)
+    where:
+      tool                | args                         || says
+      'set_feature_value' | [value: true, retired: true] || "doesn't take `retired`"
+      'set_feature_value' | [:]                          || '`value` is required'
+      'retire_feature'    | [value: true, retired: true] || "doesn't take `value`"
+      'retire_feature'    | [:]                          || '`retired` is required'
   }
 
   def "a value's application and portfolio shared strategies are returned"() {
@@ -351,12 +398,12 @@ class FeatureHubMcpToolsSpec extends Specification {
       values.getFeatureForEnvironment(envId, 'ALWAYS_WONDER', security) >> value(7)
     when:
       def result = call('set_feature_value', [environmentId: envId.toString(), key: 'ALWAYS_WONDER', version: 7, value: true,
-                                              retire: true])
+                                              vlaue: false])
     then:
       0 * values.updateFeatureForEnvironment(*_)
       result.outcome == McpOutcome.INVALID
-      result.structured.error.contains('`retire`')
-      result.structured.error.contains('`retired`')
+      result.structured.error.contains('`vlaue`')
+      result.structured.error.contains('`value`')
   }
 
   def "create_feature says a creator sets starting values everywhere, so the production setting doesn't cover it"() {
@@ -444,7 +491,7 @@ class FeatureHubMcpToolsSpec extends Specification {
   def "every tool that changes something needs full, and the catalogue has no delete"() {
     expect:
       tools.registry.tools.findAll { !it.readOnly }*.name.sort() ==
-        ['create_feature', 'set_feature_value', 'set_strategy_value', 'update_feature_details']
+        ['create_feature', 'retire_feature', 'set_feature_value', 'set_strategy_value', 'update_feature_details']
       tools.registry.tools.every { it.readOnly == (it.scope == McpScopes.READ) }
       tools.registry.tools.every { !it.name.contains('delete') }
   }
@@ -686,10 +733,15 @@ class FeatureHubMcpToolsSpec extends Specification {
       result.outcome == McpOutcome.INVALID
   }
 
-  def "set_strategy_value belongs to the skill an organisation can switch off, and the other tools to none"() {
+  def "every tool that changes something belongs to a skill of its own an organisation can switch off, and reading to none"() {
     expect:
-      tools.registry.find('set_strategy_value').skill == McpSkill.STRATEGY_VALUES
-      tools.registry.tools.findAll { it.name != 'set_strategy_value' }.every { it.skill == null }
+      tools.registry.tools.findAll { !it.readOnly }.collectEntries { [it.name, it.skill] } == [
+        set_feature_value: McpSkill.FEATURE_VALUES, set_strategy_value: McpSkill.STRATEGY_VALUES,
+        retire_feature: McpSkill.RETIRE_FEATURES, create_feature: McpSkill.CREATE_FEATURES,
+        update_feature_details: McpSkill.FEATURE_DETAILS]
+      tools.registry.tools.findAll { it.readOnly }.every { it.skill == null }
+    and: "no skill is left without a tool"
+      tools.registry.tools*.skill.findAll { it != null } as Set == McpSkill.values() as Set
   }
 
   def "strategies are returned with their ids, so one can be chosen by id"() {

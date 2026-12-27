@@ -30,7 +30,7 @@ class FeatureValueStrategyProvider extends StrategyEditorProvider {
     ];
 
     // now go and do an evaluation
-    return fvStrategyBloc.perApplicationFeaturesBloc.validationCheck(
+    return fvStrategyBloc.validationCheck(
         customStrategies,
         fvStrategyBloc.featureValue.rolloutStrategyInstances ?? []);
   }

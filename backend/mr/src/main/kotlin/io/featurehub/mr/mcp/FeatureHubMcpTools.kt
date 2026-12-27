@@ -47,9 +47,11 @@ import java.util.UUID
  * at the start of the call: an environment marked production while a change is being saved isn't caught. This is
  * accepted, as permissions by environment label will replace it.
  *
- * A tool may belong to a skill ([McpSkill]) that the organisation can switch off: the dispatcher then neither lists it
- * nor runs it. set_strategy_value is one: it changes only the value one attached strategy serves, by sending the value
- * as it was read with only that changed, so the admin API's merge changes nothing else.
+ * Every tool that changes something belongs to a skill ([McpSkill]) that the organisation can switch off: the dispatcher
+ * then neither lists it nor runs it. So each does one kind of thing: set_feature_value doesn't retire a feature, and
+ * retire_feature doesn't change its value. Tools that only read belong to none. set_strategy_value changes only the
+ * value one attached strategy serves, by sending the value as it was read with only that changed, so the admin API's
+ * merge changes nothing else.
  */
 class FeatureHubMcpTools @Inject constructor(
   private val portfolios: PortfolioServiceDelegate,
@@ -385,76 +387,93 @@ class FeatureHubMcpTools @Inject constructor(
     }
   }
 
+  /**
+   * Changes one thing about a feature's value in an environment, with [change], from the version the model read. [lost]
+   * says whether what was saved isn't what was asked for. Only what was asked for is checked: something else about the
+   * value that someone changed in the meantime is kept, and isn't a conflict.
+   */
+  private fun changeValue(context: McpRequestContext, args: McpArguments, change: (FeatureValueType, FeatureValue) -> Unit,
+                          lost: (FeatureValue, FeatureValue, FeatureValueType) -> Boolean): McpToolResult {
+    val envId = args.uuid("environmentId")
+    val key = args.string("key")
+    val version = args.long("version")
+
+    val env = environment(context, envId)
+    val feature = feature(context, env.applicationId, key)
+    val current = currentValue(context, envId, key)
+
+    val currentVersion = current?.version ?: 0L
+    if (currentVersion != version) {
+      return McpToolResult.error("this value has changed since version $version: read it again and check with " +
+        "the person before changing it", McpOutcome.CONFLICT,
+        mapOf("current" to current?.let { featureValueOut(it, feature) }))
+    }
+
+    if (current?.locked == true) {
+      return McpToolResult.error("this value is locked in ${env.name}: someone must unlock it in FeatureHub first",
+        McpOutcome.DENIED)
+    }
+
+    productionRefusal(context, env)?.let { return McpToolResult.error(it, McpOutcome.DENIED) }
+
+    // a copy of what was read, with only what the model asked for changed: the MR then changes only that, and
+    // refuses if someone else changed it in the meantime
+    val update = if (current == null) FeatureValue().key(key).environmentId(envId).locked(false)
+      else mapper.convertValue(current, FeatureValue::class.java)
+    change(feature.valueType!!, update)
+
+    val saved = if (current == null) values.createFeatureForEnvironment(envId, key, update, context.securityContext)
+      else values.updateFeatureForEnvironment(envId, key, update, context.securityContext)
+
+    // the save merges from the version we read, so a change someone made since can win over ours without an error,
+    // most simply when we ask for the value as it was: then what was saved isn't what was asked for
+    if (lost(saved, update, feature.valueType!!)) {
+      return McpToolResult.error("this value was changed by someone else while it was being saved, so it is not " +
+        "what you asked for. Nothing you asked for was saved. Read it again and check with the person before changing it",
+        McpOutcome.CONFLICT, mapOf("current" to featureValueOut(saved, feature)))
+    }
+
+    return McpToolResult.ok(mapOf("environment" to environmentOut(env), "value" to featureValueOut(saved, feature)))
+  }
+
   private val setFeatureValue = object : Tool("set_feature_value", "Set a feature's value",
-    "Change a feature's value (or retire it) in one environment. Pass the version get_feature_value returned: if the " +
-      "value has changed since, nothing is changed and the current state is returned, so read it, check with the " +
-      "person, and try again. The version is checked just before saving: a call that only retires a feature still " +
-      "succeeds if someone changes the value in between, and their value is kept. Strategies are left as they are. " +
-      "Locked values can't be changed, and production environments may be refused.",
+    "Change a feature's value in one environment. Pass the version get_feature_value returned: if the value has " +
+      "changed since, nothing is changed and the current state is returned, so read it, check with the person, and " +
+      "try again. Strategies are left as they are, and so is whether the feature is retired. Locked values can't be " +
+      "changed, and production environments may be refused.",
     McpScopes.FULL, readOnly = false,
     schema(mapOf(
       "environmentId" to id("the environment"),
       "key" to featureKey,
       "version" to integer("the version you read; 0 when no value has been set yet", 0, Int.MAX_VALUE),
       "value" to mapOf("description" to "the new value: true/false, a number, a string or JSON, as the feature's type"),
-      "retired" to mapOf("type" to "boolean", "description" to "retire the feature in this environment, or bring it back"),
-    ), listOf("environmentId", "key", "version"))) {
+    ), listOf("environmentId", "key", "version", "value")),
+    skill = McpSkill.FEATURE_VALUES) {
     override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
-      val envId = args.uuid("environmentId")
-      val key = args.string("key")
-      val version = args.long("version")
-      val retired = args.optionalBoolean("retired")
-      if (!args.has("value") && retired == null) {
-        throw McpInvalidArgument("give a `value`, `retired`, or both")
-      }
+      val raw = args.raw("value") ?: throw McpInvalidArgument("`value` is required")
+      return changeValue(context, args, { type, update -> parseValue(type, raw, update) },
+        { saved, update, type -> !sameValue(saved, update, type) })
+    }
+  }
 
-      val env = environment(context, envId)
-      val feature = feature(context, env.applicationId, key)
-      val current = currentValue(context, envId, key)
-
-      val currentVersion = current?.version ?: 0L
-      if (currentVersion != version) {
-        return McpToolResult.error("this value has changed since version $version: read it again and check with " +
-          "the person before changing it", McpOutcome.CONFLICT,
-          mapOf("current" to current?.let { featureValueOut(it, feature) }))
-      }
-
-      if (current?.locked == true) {
-        return McpToolResult.error("this value is locked in ${env.name}: someone must unlock it in FeatureHub first",
-          McpOutcome.DENIED)
-      }
-
-      productionRefusal(context, env)?.let { return McpToolResult.error(it, McpOutcome.DENIED) }
-
-      // a copy of what was read, with only what the model asked for changed: the MR then changes only those, and
-      // refuses if someone else changed them in the meantime
-      val update = if (current == null) FeatureValue().key(key).environmentId(envId).locked(false)
-        else mapper.convertValue(current, FeatureValue::class.java)
-      args.raw("value")?.let { parseValue(feature.valueType!!, it, update) }
-      retired?.let { update.retired = it }
-
-      val saved = if (current == null) values.createFeatureForEnvironment(envId, key, update, context.securityContext)
-        else values.updateFeatureForEnvironment(envId, key, update, context.securityContext)
-
-      // the save merges from the version we read, so a change someone made since can win over ours without an error,
-      // most simply when we ask for the value as it was: then what was saved isn't what was asked for. Only what was
-      // asked for is checked: a retirement alone doesn't touch the value, so someone else changing it doesn't matter
-      val valueLost = args.has("value") && !sameValue(saved, update, feature.valueType!!)
-      val retiredLost = retired != null && (saved.retired == true) != retired
-      if (valueLost || retiredLost) {
-        // the merge applies each part on its own, so one part can be saved while the other isn't: say which
-        val kept = when {
-          valueLost && retired != null && !retiredLost ->
-            " Your change to whether it is retired was saved (retired is now ${saved.retired == true}); the value wasn't."
-          retiredLost && args.has("value") && !valueLost -> " Your value was saved; whether it is retired wasn't."
-          else -> " Nothing you asked for was saved."
-        }
-        return McpToolResult.error("this value was changed by someone else while it was being saved, so it is not " +
-          "what you asked for.$kept Read it again and check with the person before changing it", McpOutcome.CONFLICT,
-          mapOf("current" to featureValueOut(saved, feature)))
-      }
-
-      return McpToolResult.ok(mapOf("environment" to environmentOut(env), "value" to featureValueOut(saved, feature)))
+  private val retireFeature = object : Tool("retire_feature", "Retire a feature or bring it back",
+    "Retire a feature in one environment, or bring it back. Its value and strategies are left as they are. Pass the " +
+      "version get_feature_value returned: if the value has changed since, nothing is changed and the current state " +
+      "is returned. The version is checked just before saving: if someone changes the value in between, this still " +
+      "succeeds and their value is kept. A feature whose value is locked can't be retired, and production " +
+      "environments may be refused.",
+    McpScopes.FULL, readOnly = false,
+    schema(mapOf(
+      "environmentId" to id("the environment"),
+      "key" to featureKey,
+      "version" to integer("the version you read; 0 when no value has been set yet", 0, Int.MAX_VALUE),
+      "retired" to mapOf("type" to "boolean", "description" to "true to retire the feature, false to bring it back"),
+    ), listOf("environmentId", "key", "version", "retired")),
+    skill = McpSkill.RETIRE_FEATURES) {
+    override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
+      val retired = args.optionalBoolean("retired") ?: throw McpInvalidArgument("`retired` is required")
+      return changeValue(context, args, { _, update -> update.retired = retired },
+        { saved, _, _ -> (saved.retired == true) != retired })
     }
   }
 
@@ -580,7 +599,8 @@ class FeatureHubMcpTools @Inject constructor(
       "name" to text("a readable name"),
       "type" to mapOf("type" to "string", "enum" to FeatureValueType.entries.map { it.toString() }),
       "description" to text("what it is for"),
-    ), listOf("applicationId", "key", "name", "type"))) {
+    ), listOf("applicationId", "key", "name", "type")),
+    skill = McpSkill.CREATE_FEATURES) {
     override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
       val type = FeatureValueType.entries.firstOrNull { it.toString() == args.string("type") }
         ?: throw McpInvalidArgument("`type` must be one of ${FeatureValueType.entries.joinToString(", ")}")
@@ -615,7 +635,8 @@ class FeatureHubMcpTools @Inject constructor(
       "version" to integer("the feature's version you read", 0, Int.MAX_VALUE),
       "name" to text("the new name"),
       "description" to text("the new description"),
-    ), listOf("applicationId", "key", "version"))) {
+    ), listOf("applicationId", "key", "version")),
+    skill = McpSkill.FEATURE_DETAILS) {
     override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
       val appId = args.uuid("applicationId")
       val key = args.string("key")
@@ -654,6 +675,6 @@ class FeatureHubMcpTools @Inject constructor(
 
   val registry = McpToolRegistry(listOf(
     listPortfolios, listApplications, listEnvironments, myPermissions, listFeatures, getFeature, getFeatureValue,
-    featureHistory, setFeatureValue, setStrategyValue, createFeature, updateFeatureDetails,
+    featureHistory, setFeatureValue, setStrategyValue, retireFeature, createFeature, updateFeatureDetails,
   ))
 }

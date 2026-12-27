@@ -45,7 +45,23 @@ export async function signIn(page: Page, as: { email: string; password: string }
   await typeInto(page, page.getByRole('textbox', { name: 'Email address' }), as.email);
   await typeInto(page, page.getByRole('textbox', { name: 'Password' }), as.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(signedIn(page)).toBeVisible();
+}
+
+/** The signed-in person's menu in the top bar: it is there only while someone is signed in. */
+export function signedIn(page: Page) {
+  return page.getByTestId('profile-menu');
+}
+
+/** Picks [item] from the signed-in person's menu: Sign out, Dark mode, Access tokens and so on. */
+export async function fromProfileMenu(page: Page, item: string) {
+  await signedIn(page).click();
+  await page.getByRole('menuitem', { name: item }).click();
+}
+
+/** Signs out through the person's menu. */
+export async function signOut(page: Page) {
+  await fromProfileMenu(page, 'Sign out');
 }
 
 /**
@@ -85,9 +101,27 @@ export async function pickFromMenu(page: Page, opener: Locator, option: string) 
   await item.click();
 }
 
-/** Makes [portfolio] the current one, through the portfolio selector at the top of the menu. */
+/**
+ * Makes [portfolio] the current one, through the portfolio button in the top bar: its list is searched for the name,
+ * and each row is named by its portfolio alone.
+ */
 export async function selectPortfolio(page: Page, portfolio: string) {
-  await choose(page, 'portfolio-selector', portfolio);
+  const button = page.getByTestId('portfolio-selector');
+  await button.waitFor();
+  // the button is named by its caption and then the portfolio, so the name has to end with all of it: "Shop 1" must
+  // not pass for "Shop 12"
+  const current = new RegExp(`(^|\\s)${escapeRegExp(portfolio)}$`);
+  if (!current.test(((await button.getAttribute('aria-label')) ?? (await button.textContent()) ?? '').trim())) {
+    await button.click();
+    await typeInto(page, page.getByTestId('portfolio-switcher-search'), portfolio);
+    await page.getByRole('button', { name: portfolio, exact: true }).click();
+  }
+  await expect(button).toHaveAccessibleName(current);
+}
+
+/** [text] with the characters a regular expression gives a meaning to escaped. */
+export function escapeRegExp(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /** A setup progress step, whose accessible name ends with its state: complete, indexed (to do) or disabled. */
@@ -104,7 +138,7 @@ export async function idle(page: Page) {
 }
 
 /**
- * Every option the menu on the left can have, by its accessible name, apart from the portfolio selector. The
+ * Every option the menu on the left can have, by its accessible name. The
  * organisation settings (Portfolios, Users, ...) are only for superusers, who these tests do not check.
  */
 export const menuOptions = {
@@ -129,9 +163,9 @@ export const menuOptions = {
 
 export type MenuOption = keyof typeof menuOptions;
 
-/** The menu on the left: the group that holds the portfolio selector. */
+/** The menu on the left. */
 export function menu(page: Page) {
-  return page.getByRole('group').filter({ has: page.getByTestId('portfolio-selector') }).first();
+  return page.getByTestId('side-menu');
 }
 
 /** An option in the menu on the left. Its name can be followed by a label, such as "NEW". */
@@ -158,6 +192,12 @@ export async function openFeatures(page: Page, application: string) {
   await idle(page);
 }
 
+/** Opens the Filters menu above the features table. Escape closes it. */
+export async function openFilters(page: Page) {
+  await page.getByRole('button', { name: /^Filters( \d+)?$/ }).click();
+  await page.getByRole('checkbox', { name: 'Show archived' }).waitFor();
+}
+
 /**
  * Opens the "Show more" menu of the feature called [name] on the features page: its items are menuitems. The row is
  * named by the feature's name, not its key ("{name} {name} {type}", the second from its tooltip). A feature made by
@@ -174,13 +214,16 @@ export async function openFeatureMenu(page: Page, name: string) {
  * button from 3.50. Escape alone doesn't always close it, as the menu may not have the keyboard focus.
  */
 export async function closeMenu(page: Page) {
-  await page.keyboard.press('Escape');
   const dismiss = page.getByRole('group', { name: 'Dismiss menu' })
     .or(page.getByRole('button', { name: 'Dismiss menu' }));
-  if (await dismiss.count() > 0) {
-    await page.mouse.click(700, 880);
-  }
-  await expect(page.getByRole('menuitem')).toHaveCount(0);
+  // an Escape pressed the moment the menu opens, before it has the focus, does nothing: press it again
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    if (await dismiss.count() > 0) {
+      await page.mouse.click(700, 880);
+    }
+    await expect(page.getByRole('menuitem')).toHaveCount(0, { timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
 }
 
 /**

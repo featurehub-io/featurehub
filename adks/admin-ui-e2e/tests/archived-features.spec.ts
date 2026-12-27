@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { MrApi, Seeded, uniqueSuffix } from './support/mr';
-import { idle, openFeatureMenu, openFeatures, selectPortfolio, signIn } from './support/admin';
+import { idle, openFeatureMenu, openFeatures, openFilters, selectPortfolio, signIn } from './support/admin';
 
 /**
  * Deleting a feature archives it: it leaves the features table, comes back greyed out under "Show archived", where its
@@ -24,9 +24,9 @@ function featureRow(page: Page, key: string) {
   return page.getByRole('group', { name: new RegExp(`^${key} `) });
 }
 
-/** The "Show archived" switch above the features table: a group holding its checkbox. */
+/** The "Show archived" checkbox in the Filters menu above the features table. */
 function showArchived(page: Page) {
-  return page.getByRole('group', { name: 'Show archived' });
+  return page.getByRole('checkbox', { name: 'Show archived' });
 }
 
 test('a deleted feature is archived, shown under Show archived, and restored', async ({ page }) => {
@@ -38,7 +38,9 @@ test('a deleted feature is archived, shown under Show archived, and restored', a
   await signIn(page);
   await selectPortfolio(page, seeded.portfolio.name);
   await openFeatures(page, seeded.application.name);
-  await expect(showArchived(page).getByRole('checkbox')).not.toBeChecked();
+  await openFilters(page);
+  await expect(showArchived(page)).not.toBeChecked();
+  await page.keyboard.press('Escape');
 
   await openFeatureMenu(page, key);
   await page.getByRole('menuitem', { name: 'Delete' }).click();
@@ -53,9 +55,12 @@ test('a deleted feature is archived, shown under Show archived, and restored', a
   await expect(featureRow(page, other)).toBeVisible();
   await expect.poll(() => mr.featureKeys(seeded.application.id)).not.toContain(key);
 
+  await openFilters(page);
   await showArchived(page).click();
   await idle(page);
-  await expect(showArchived(page).getByRole('checkbox')).toBeChecked();
+  await expect(showArchived(page)).toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Remove Including archived' })).toBeVisible();
   const archived = featureRow(page, key);
   await expect(archived.getByRole('checkbox', { name: 'Archived' })).toBeVisible();
   // an archived feature has Restore instead of its "Show more" menu, and its values cannot be opened

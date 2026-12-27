@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'crypto';
 import { createServer } from 'http';
 import { AddressInfo } from 'net';
 import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
-import { choose, idle, pickFromMenu, signIn } from './support/admin';
+import { choose, idle, pickFromMenu, scrollTo, signIn } from './support/admin';
 
 /**
  * Connecting AI assistants through MCP: a superuser chooses who may connect and how much their assistants may do, a
@@ -40,6 +40,23 @@ async function mcpSetting(key: string) {
   return stored.configs.find((c: { key: string }) => c.key === key)?.value;
 }
 
+/** Opens the AI assistants' settings in System Configuration, as a superuser. */
+async function openMcpSettings(page: Page) {
+  await signIn(page);
+  await siteMenuOption(page, 'System Config').click();
+  await idle(page);
+  // a section is named by its subtitle; click by its chevron, as its title is selectable text that keeps the click
+  await page.getByRole('group', { name: 'Who may connect AI assistants, which ones, and what they may do' })
+    .click({ position: { x: 30, y: 32 } });
+  await idle(page);
+}
+
+/** Scrolls to the control called [testId] and clicks it. */
+async function press(page: Page, testId: string) {
+  await scrollTo(page, page.getByTestId(testId));
+  await page.getByTestId(testId).click();
+}
+
 /** The site settings in the menu on the left, below the portfolio's. */
 function siteMenuOption(page: Page, name: string) {
   return page.getByRole('group').getByRole('button', { name, exact: true });
@@ -60,7 +77,8 @@ async function connectAssistant(page: Page, baseURL: string, person: Person, cli
   // the assistant listens on the loopback address for the browser to come back with the code
   let returned: URL | undefined;
   const listener = createServer((req, res) => {
-    returned = new URL(req.url!, 'http://127.0.0.1');
+    // the browser asks for a favicon too, which has no code
+    if (req.url!.startsWith('/callback')) returned = new URL(req.url!, 'http://127.0.0.1');
     res.writeHead(200, { 'Content-Type': 'text/html' });
     res.end(`<h1>${clientName} is connected</h1><p>You can close this window.</p>`);
   });
@@ -118,6 +136,22 @@ async function mcpStatus(baseURL: string, token: string) {
   return status;
 }
 
+/** The names of the tools the MCP endpoint offers to [token]. */
+async function mcpTools(baseURL: string, token: string): Promise<string[]> {
+  const assistant = await request.newContext({
+    baseURL, extraHTTPHeaders: {
+      Authorization: `Bearer ${token}`, Accept: 'application/json, text/event-stream',
+      'MCP-Protocol-Version': '2025-11-25',
+    },
+  });
+  const listed = await (await assistant.post('/mcp', { data: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })).json();
+  await assistant.dispose();
+  return listed.result.tools.map((t: { name: string }) => t.name);
+}
+
+const skills = ['feature-values', 'strategy-values', 'retire-features', 'create-features', 'feature-details'];
+const allSkills = (on: boolean) => Object.fromEntries(skills.map((s) => [`mcp.skills.${s}`, on]));
+
 test('a superuser lets the members of chosen groups connect AI assistants, and how much each group\'s may do',
   async ({ page }) => {
     const suffix = uniqueSuffix();
@@ -125,31 +159,51 @@ test('a superuser lets the members of chosen groups connect AI assistants, and h
     await setMcpSettings({ 'mcp.access': 'NONE' });
     expect((await mr.send('PUT', '/mcp/access-groups', [])).ok()).toBeTruthy();
 
-    await signIn(page);
-    await siteMenuOption(page, 'System Config').click();
-    await idle(page);
-    // a section is named by its subtitle; click by its chevron, as its title is selectable text that keeps the click
-    await page.getByRole('group', { name: 'Who may connect AI assistants, which ones, and what they may change' })
-      .click({ position: { x: 30, y: 32 } });
+    await openMcpSettings(page);
+    // while nobody may connect, there is nothing else to set
+    await expect(page.getByTestId('mcp-access-NONE')).toBeVisible();
+    await expect(page.getByTestId('mcp-skills-all-changes')).toHaveCount(0);
 
-    await choose(page, 'mcp-access', 'Members of chosen groups');
+    await press(page, 'mcp-access-GROUPS');
+    await expect(page.getByText('No groups are chosen, so nobody can connect.')).toBeVisible();
+    await pickFromMenu(page, page.getByTestId('mcp-group-add'), `${seeded.portfolio.name}: Bakers ${suffix}`);
+    await expect(page.getByTestId(`mcp-group-scope-${bakers.id}`)).toContainText('Read only');
+    await choose(page, `mcp-group-scope-${bakers.id}`, 'Read and change');
+    await scrollTo(page, page.getByTestId('mcp-production-writes'));
     await choose(page, 'mcp-production-writes', 'Ask the person each time');
-    await page.getByTestId('mcp-settings-save').click();
+
+    // one button saves the settings and the groups
+    await press(page, 'mcp-settings-save');
     await expect.poll(() => mcpSetting('mcp.access')).toBe('GROUPS');
     expect(await mcpSetting('mcp.production-writes')).toBe('CONFIRM');
 
-    // nobody is chosen yet, so nobody may connect
-    await expect(page.getByTestId('mcp-groups-save')).toBeDisabled();
-    await pickFromMenu(page, page.getByTestId('mcp-group-add-choice'),
-      `${seeded.portfolio.name}: Bakers ${suffix}`);
-    await choose(page, 'mcp-group-add-scope', 'Read and change');
-    await page.getByTestId('mcp-group-add').click();
-    await expect(page.getByTestId(`mcp-group-scope-${bakers.id}`)).toContainText('Read and change');
-    await page.getByTestId('mcp-groups-save').click();
-    await expect(page.getByText('Groups that may connect AI assistants saved').first()).toBeVisible();
-
     await expect.poll(async () => (await (await mr.send('GET', '/mcp/access-groups')).json())
       .map((g: { groupId: string; maxScope: string }) => `${g.groupId} ${g.maxScope}`)).toEqual([`${bakers.id} full`]);
+  });
+
+test('a superuser chooses which changes assistants can make, which reaches one already connected',
+  async ({ page, baseURL }) => {
+    await setMcpSettings({ 'mcp.access': 'EVERYONE', ...allSkills(true) });
+    const person = await portfolioAdmin(`Kwong ${uniqueSuffix()}`);
+    const token = await connectAssistant(page, baseURL!, person, `Fiona Desktop ${uniqueSuffix()}`, 'Read and change');
+    expect(await mcpTools(baseURL!, token)).toEqual(expect.arrayContaining(['create_feature', 'retire_feature']));
+
+    await openMcpSettings(page);
+    await press(page, 'mcp-skills-create-features');
+    await expect(page.getByTestId('mcp-skills-create-features')).not.toBeChecked();
+    await press(page, 'mcp-settings-save');
+    await expect.poll(() => mcpSetting('mcp.skills.create-features')).toBe(false);
+    await expect.poll(() => mcpTools(baseURL!, token)).not.toContain('create_feature');
+    expect(await mcpTools(baseURL!, token)).toContain('retire_feature');
+
+    // some are on: the first press turns the rest on, and the second turns them all off
+    await press(page, 'mcp-skills-all-changes');
+    await expect(page.getByTestId('mcp-skills-create-features')).toBeChecked();
+    await press(page, 'mcp-skills-all-changes');
+    await press(page, 'mcp-settings-save');
+    await expect.poll(async () => (await mcpTools(baseURL!, token)).filter((t) => !/^(get|list)_/.test(t))).toEqual([]);
+    expect(await mcpTools(baseURL!, token)).toContain('get_feature_value');
+    await setMcpSettings(allSkills(true));
   });
 
 test('a person connects an AI assistant, sees it with the access they gave it, and disconnects it',

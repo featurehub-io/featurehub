@@ -12,6 +12,7 @@ import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/routes/scheduled_rollouts_route.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_step_back.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_track.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_viewer.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_words.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/scheduled_rollouts_bloc.dart';
 import 'package:openapi_dart_common/openapi.dart';
@@ -35,6 +36,10 @@ class _Valley implements StreamValley {
 
   @override
   Stream<String?> get currentAppIdStream => Stream.value('app');
+
+  /// no other page chooses an environment while these run
+  @override
+  Stream<String?> get currentEnvIdStream => const Stream.empty();
 
   @override
   Stream<List<Application>> get currentPortfolioApplicationsStream =>
@@ -76,6 +81,29 @@ class _Client implements ManagementRepositoryClientBloc {
 
 class _Features implements EnvironmentFeatureServiceApi {
   @override
+  Future<EnvironmentFeaturesResult> getFeaturesForEnvironment(
+    String id, {
+    String? filter,
+    bool? includeFeatures,
+    dynamic options,
+  }) async => EnvironmentFeaturesResult(
+    features: [
+      Feature(
+        id: 'f',
+        key: 'kwong_pastry',
+        name: 'Kwong Pastry',
+        valueType: FeatureValueType.STRING,
+        version: 1,
+      ),
+    ],
+    featureValues: [
+      FeatureValue(id: 'fv', key: 'kwong_pastry', locked: false, value: 'juad'),
+    ],
+    environments: [],
+    applications: [],
+  );
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
@@ -93,6 +121,7 @@ class _Api implements ScheduledRolloutServiceApi {
   Object? refuseStepBack;
   Object? refuseCancel;
   Completer<void>? slowStepBack;
+  Completer<void>? slowRead;
 
   /// a preview of going back to one of these waits
   final slowPreviews = <DateTime?, Completer<void>>{};
@@ -113,7 +142,11 @@ class _Api implements ScheduledRolloutServiceApi {
   Future<ScheduledRollout> getScheduledRollout(
     String id, {
     dynamic options,
-  }) async => rollout;
+  }) async {
+    final read = rollout;
+    await slowRead?.future;
+    return read;
+  }
 
   @override
   Future<ScheduledRolloutPositions> getScheduledRolloutPositions(
@@ -171,7 +204,7 @@ class _Api implements ScheduledRolloutServiceApi {
     dynamic options,
   }) async {
     did.add('pause');
-    return rollout = _rollout(ScheduledRolloutStatus.PAUSED);
+    return rollout = _rollout(ScheduledRolloutStatus.PAUSED, version: 8);
   }
 
   @override
@@ -419,7 +452,37 @@ void main() {
     expect(find.textContaining('it stays paused.'), findsOneWidget);
     await tap(tester, find.text('Stop stepping back'));
     expect(find.byType(RolloutStepBackScreen), findsNothing);
+    expect(find.byType(RolloutViewer), findsOneWidget);
+    expect(find.text('Paused'), findsOneWidget);
     expect(api.did, isEmpty);
+    expect(api.asked, isEmpty);
+  });
+
+  testWidgets('nothing can be asked of it while stopping is waited for', (
+    tester,
+  ) async {
+    await open(tester, to: 2);
+    expect(canConfirm(tester), isTrue);
+    api.slowRead = Completer();
+    await tester.tap(find.text('Stop stepping back'));
+    await tester.pump();
+    expect(canConfirm(tester), isFalse);
+    expect(
+      tester.widget<RolloutTrack>(find.byType(RolloutTrack)).onChanged,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.widgetWithText(OutlinedButton, 'Stop stepping back'),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    api.slowRead!.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(RolloutViewer), findsOneWidget);
     expect(api.asked, isEmpty);
   });
 
@@ -766,6 +829,30 @@ void main() {
       expect(find.textContaining('Step back incomplete'), findsOneWidget);
     });
 
+    testWidgets('it is not offered when something archived would be left', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        given: (api) => api.changes = [
+          _changes(
+            items: [
+              _item(
+                ScheduledRolloutResult.SKIPPED_FEATURE_ARCHIVED,
+                current: 'juad',
+                set: 'juad',
+                to: 'tofu',
+              ),
+            ],
+          ),
+        ],
+        to: 0,
+      );
+      expect(andCancel, findsNothing);
+      await tap(tester, confirm);
+      expect(api.did, ['step back']);
+    });
+
     testWidgets('it says so if it was stepped back but not cancelled', (
       tester,
     ) async {
@@ -852,6 +939,28 @@ void main() {
     expect(canConfirm(tester), isTrue);
   });
 
+  testWidgets('the handle stays put while it is being read again', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      given: (api) => api.refusePreview = _refused('uni is busy'),
+      to: 1,
+    );
+    final slow = api.slowRead = Completer();
+    await tester.tap(find.text('Check again'));
+    await tester.pump();
+    expect(
+      tester.widget<RolloutTrack>(find.byType(RolloutTrack)).onChanged,
+      isNull,
+    );
+    api.refusePreview = null;
+    slow.complete();
+    await tester.pumpAndSettle();
+    expect(handle(tester), 1);
+    expect(canConfirm(tester), isTrue);
+  });
+
   testWidgets('a slow answer about another point is dropped', (tester) async {
     await open(tester);
     final slow = api.slowPreviews[_at(1)] = Completer();
@@ -900,6 +1009,118 @@ void main() {
     expect(client.overlay.value, isNull);
     expect(find.text('Paused for stepping back'), findsOneWidget);
     expect(handle(tester), 3);
+  });
+
+  group('from looking at it', () {
+    Future<void> view(
+      WidgetTester tester,
+      ScheduledRolloutStatus status,
+    ) async {
+      await page(tester, status);
+      await tap(tester, find.byTooltip('View Always Wonder'));
+    }
+
+    testWidgets('it is stepped back to the point they are at', (tester) async {
+      await view(tester, ScheduledRolloutStatus.RUNNING);
+      expect(find.text('Step back to here'), findsNothing);
+      await tester.tapAt(at(tester, 1));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('is paused first'), findsOneWidget);
+
+      await tap(tester, button('Step back to here'));
+      expect(api.did, isEmpty);
+      await tap(tester, button('Pause and step back'));
+      expect(api.did, ['pause']);
+      expect(handle(tester), 1);
+      expect(api.previewed, [_at(0)]);
+
+      await tap(tester, button('Step back to Point 1 · 1 change'));
+      expect(api.asked.single.toAt, _at(0));
+      expect(find.byType(RolloutViewer), findsOneWidget);
+    });
+
+    testWidgets('it does not go back when an older look is answered last', (
+      tester,
+    ) async {
+      await view(tester, ScheduledRolloutStatus.RUNNING);
+      // the timer's look reads it running, and is slow to answer
+      final slow = api.slowRead = Completer();
+      await tester.pump(RolloutViewer.idle);
+      api.slowRead = null;
+
+      await tap(tester, find.text('Pause'));
+      await tap(tester, button('Pause'));
+      expect(api.did, ['pause']);
+      expect(find.text('Paused'), findsOneWidget);
+
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Paused'), findsOneWidget);
+    });
+
+    testWidgets('to before it started, too', (tester) async {
+      await view(tester, ScheduledRolloutStatus.PAUSED);
+      await tester.tapAt(at(tester, 0));
+      await tester.pumpAndSettle();
+      await tap(tester, button('Step back to here'));
+      expect(handle(tester), 0);
+      expect(api.previewed, [null]);
+    });
+
+    for (final status in [
+      ScheduledRolloutStatus.PAUSED,
+      ScheduledRolloutStatus.RUNNING,
+    ]) {
+      testWidgets('but not to a point it can not go back to, and says so, '
+          'when $status', (tester) async {
+        await view(tester, status);
+        api.positions = [_at(1)];
+        await tester.tapAt(at(tester, 1));
+        await tester.pumpAndSettle();
+        await tap(tester, button('Step back to here'));
+        expect(
+          find.text(
+            "It can't be stepped back to Point 1. Choose another point, or "
+            'before it started.',
+          ),
+          findsOneWidget,
+        );
+        // nothing is paused or opened for it
+        expect(client.overlay.value, isNull);
+        expect(api.did, isEmpty);
+        expect(find.byType(RolloutStepBackScreen), findsNothing);
+        expect(api.previewed, isEmpty);
+
+        // and not about another point
+        await tester.tapAt(at(tester, 0));
+        await tester.pumpAndSettle();
+        expect(find.textContaining("It can't be stepped back"), findsNothing);
+      });
+    }
+
+    testWidgets('unless they may only look', (tester) async {
+      await page(tester, ScheduledRolloutStatus.PAUSED);
+      api.rollout.canEdit = false;
+      await tap(tester, find.byTooltip('View Always Wonder'));
+      await tester.tapAt(at(tester, 1));
+      await tester.pumpAndSettle();
+      expect(find.byType(FilledButton), findsNothing);
+      expect(find.byType(OutlinedButton), findsOneWidget);
+      await tap(tester, find.byTooltip('Actions for Always Wonder'));
+      expect(find.byType(PopupMenuItem<VoidCallback>), findsOneWidget);
+      expect(find.text('Copy'), findsOneWidget);
+    });
+
+    testWidgets('it can be paused, and shows that it is', (tester) async {
+      await view(tester, ScheduledRolloutStatus.RUNNING);
+      expect(find.text('Edit'), findsNothing);
+      await tap(tester, find.text('Pause'));
+      await tap(tester, button('Pause'));
+      expect(api.did, ['pause']);
+      expect(find.text('Paused'), findsOneWidget);
+      expect(find.text('Resume'), findsOneWidget);
+      expect(find.text('Edit'), findsOneWidget);
+    });
   });
 
   testWidgets('with more points than there is room for, the ones that matter '

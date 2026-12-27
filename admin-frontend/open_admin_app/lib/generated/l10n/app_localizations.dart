@@ -713,12 +713,6 @@ abstract class AppLocalizations {
   /// **'Applications using filter'**
   String get matchingFeatures;
 
-  /// Hint text for the dashboard filters filter
-  ///
-  /// In en, this message translates to:
-  /// **'Filter by feature filters'**
-  String get filterByFeatureFilters;
-
   /// Button to create a new portfolio
   ///
   /// In en, this message translates to:
@@ -815,7 +809,7 @@ abstract class AppLocalizations {
   /// **'Portfolio groups'**
   String get portfolioGroups;
 
-  /// Hint text for the group selector dropdown
+  /// Hint text in the group dropdown
   ///
   /// In en, this message translates to:
   /// **'Select group'**
@@ -851,7 +845,7 @@ abstract class AppLocalizations {
   /// **'Manage service accounts'**
   String get manageServiceAccounts;
 
-  /// External link label for service accounts documentation
+  /// Label for service accounts docs link
   ///
   /// In en, this message translates to:
   /// **'Service Accounts Documentation'**
@@ -2171,16 +2165,10 @@ abstract class AppLocalizations {
   /// **'Add'**
   String get add;
 
-  /// Hint text on the feature type filter dropdown in the features dashboard
-  ///
-  /// In en, this message translates to:
-  /// **'Filter by feature type'**
-  String get filterByFeatureType;
-
   /// Hint text in the features search field in the features dashboard
   ///
   /// In en, this message translates to:
-  /// **'Search features'**
+  /// **'Search by name or key'**
   String get searchFeatures;
 
   /// Button to create a new application strategy
@@ -2681,7 +2669,7 @@ abstract class AppLocalizations {
   /// **'Slack Channel Settings (per environment)'**
   String get slackChannelSettings;
 
-  /// Label for the Slack integration documentation external link
+  /// External link label for Slack integration documentation
   ///
   /// In en, this message translates to:
   /// **'Slack Integration Documentation'**
@@ -3173,12 +3161,6 @@ abstract class AppLocalizations {
   /// **'Value'**
   String get valueColumnLabel;
 
-  /// Hint text for the environment multi-select dropdown on the features data table
-  ///
-  /// In en, this message translates to:
-  /// **'Select environments to display'**
-  String get selectEnvironmentsToDisplay;
-
   /// The 'thing' label for the delete dialog for an application
   ///
   /// In en, this message translates to:
@@ -3308,7 +3290,7 @@ abstract class AppLocalizations {
   /// Body text of the delete-feature confirmation dialog
   ///
   /// In en, this message translates to:
-  /// **'You need to make sure all your code is cleaned up and can deal without this feature!\n\nThe feature will be archived. You can restore it later by turning on \'Show archived\'.'**
+  /// **'You need to make sure all your code is cleaned up and can deal without this feature!\n\nThe feature will be archived. You can restore it later by turning on \'Show archived\' in Filters.'**
   String get featureDeleteContent;
 
   /// Snackbar after deleting a feature
@@ -4748,7 +4730,7 @@ abstract class AppLocalizations {
   /// System configuration section subtitle
   ///
   /// In en, this message translates to:
-  /// **'Who may connect AI assistants, which ones, and what they may change'**
+  /// **'Who may connect AI assistants, which ones, and what they may do'**
   String get mcpConfigurationSubtitle;
 
   /// Setting
@@ -4778,20 +4760,14 @@ abstract class AppLocalizations {
   /// Setting: an ISO-8601 duration
   ///
   /// In en, this message translates to:
-  /// **'How long a connection lasts before signing in again (such as P1D or PT8H)'**
+  /// **'People sign in again after'**
   String get mcpSessionLength;
 
   /// Setting: an ISO-8601 duration
   ///
   /// In en, this message translates to:
-  /// **'How long each access token lasts (PT5M to PT24H)'**
+  /// **'Each access token lasts'**
   String get mcpAccessTokenLength;
-
-  /// Validation
-  ///
-  /// In en, this message translates to:
-  /// **'Enter a duration such as P1D, PT8H or PT30M'**
-  String get mcpDurationInvalid;
 
   /// Setting
   ///
@@ -4810,6 +4786,276 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Only those listed'**
   String get mcpClientsAllowlist;
+
+  /// Heading of the section on who may connect an AI assistant
+  ///
+  /// In en, this message translates to:
+  /// **'Who may connect'**
+  String get mcpWhoMayConnectTitle;
+
+  /// Explains whose access an AI assistant has
+  ///
+  /// In en, this message translates to:
+  /// **'An assistant acts as the person who connects it, and never with more access than they have.'**
+  String get mcpWhoMayConnectHelp;
+
+  /// Shown while nobody may connect an AI assistant
+  ///
+  /// In en, this message translates to:
+  /// **'AI assistants can\'t connect. Choose who may connect to set what assistants can do. Any choices you made before are kept.'**
+  String get mcpAccessNoneHelp;
+
+  /// Shown while everyone may connect an AI assistant
+  ///
+  /// In en, this message translates to:
+  /// **'Anyone who can sign in to FeatureHub may connect an assistant.'**
+  String get mcpAccessEveryoneHelp;
+
+  /// Hint of the list that adds a group whose members may connect
+  ///
+  /// In en, this message translates to:
+  /// **'Add a group'**
+  String get mcpAddAGroup;
+
+  /// Heading of the section on what AI assistants can do
+  ///
+  /// In en, this message translates to:
+  /// **'What assistants can do'**
+  String get mcpWhatTheyCanDo;
+
+  /// Explains what AI assistants can do
+  ///
+  /// In en, this message translates to:
+  /// **'The most any assistant may do. People still need permission themselves. Changes also apply to assistants already connected.'**
+  String get mcpWhatTheyCanDoHelp;
+
+  /// What every connected AI assistant can do: read
+  ///
+  /// In en, this message translates to:
+  /// **'Look things up'**
+  String get mcpLookThingsUp;
+
+  /// Help under looking things up
+  ///
+  /// In en, this message translates to:
+  /// **'Every assistant can do this, and only sees what the person can see in FeatureHub.'**
+  String get mcpLookThingsUpHelp;
+
+  /// Beside something AI assistants can always do
+  ///
+  /// In en, this message translates to:
+  /// **'Always on'**
+  String get mcpAlwaysOn;
+
+  /// Opens the list of what AI assistants can read
+  ///
+  /// In en, this message translates to:
+  /// **'What this includes'**
+  String get mcpLookThingsUpIncludes;
+
+  /// One of the things AI assistants can read
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolios, applications, environments and features'**
+  String get mcpReadsStructure;
+
+  /// One of the things AI assistants can read
+  ///
+  /// In en, this message translates to:
+  /// **'A feature\'s value and strategies in each environment'**
+  String get mcpReadsValues;
+
+  /// One of the things AI assistants can read
+  ///
+  /// In en, this message translates to:
+  /// **'Who changed a feature\'s value, and when'**
+  String get mcpReadsHistory;
+
+  /// One of the things AI assistants can read
+  ///
+  /// In en, this message translates to:
+  /// **'What the person may do in an application'**
+  String get mcpReadsPermissions;
+
+  /// Turns every kind of change AI assistants can make on or off
+  ///
+  /// In en, this message translates to:
+  /// **'Make changes'**
+  String get mcpMakeChanges;
+
+  /// Help under making changes
+  ///
+  /// In en, this message translates to:
+  /// **'Only for people whose assistant has read and change access.'**
+  String get mcpMakeChangesHelp;
+
+  /// Every kind of change is on
+  ///
+  /// In en, this message translates to:
+  /// **'All on'**
+  String get mcpAllOn;
+
+  /// No kind of change is on
+  ///
+  /// In en, this message translates to:
+  /// **'All off'**
+  String get mcpAllOff;
+
+  /// How many kinds of change are on
+  ///
+  /// In en, this message translates to:
+  /// **'{on} of {total} on'**
+  String mcpSomeOn(int on, int total);
+
+  /// Shown when every kind of change is off
+  ///
+  /// In en, this message translates to:
+  /// **'Assistants can\'t change anything, even with read and change access.'**
+  String get mcpNoChanges;
+
+  /// Heading for skills that change a feature in one environment
+  ///
+  /// In en, this message translates to:
+  /// **'In one environment'**
+  String get mcpSkillsInEnvironment;
+
+  /// Heading for skills that change a feature everywhere in its application
+  ///
+  /// In en, this message translates to:
+  /// **'Across an application'**
+  String get mcpSkillsInApplication;
+
+  /// A skill: setting a feature's value
+  ///
+  /// In en, this message translates to:
+  /// **'Set feature values'**
+  String get mcpSkillFeatureValues;
+
+  /// Help under the feature values skill
+  ///
+  /// In en, this message translates to:
+  /// **'Turn a feature on or off, or change its value. Locked values can\'t be changed.'**
+  String get mcpSkillFeatureValuesHelp;
+
+  /// A skill: retiring a feature
+  ///
+  /// In en, this message translates to:
+  /// **'Retire features and bring them back'**
+  String get mcpSkillRetireFeatures;
+
+  /// Help under the retire features skill
+  ///
+  /// In en, this message translates to:
+  /// **'Only in the chosen environment. The feature\'s value stays as it is.'**
+  String get mcpSkillRetireFeaturesHelp;
+
+  /// A skill: creating a feature
+  ///
+  /// In en, this message translates to:
+  /// **'Create features'**
+  String get mcpSkillCreateFeatures;
+
+  /// Help under the create features skill
+  ///
+  /// In en, this message translates to:
+  /// **'A new feature gets its starting value in every environment, production included.'**
+  String get mcpSkillCreateFeaturesHelp;
+
+  /// A skill: changing a feature's name or description
+  ///
+  /// In en, this message translates to:
+  /// **'Edit feature names and descriptions'**
+  String get mcpSkillFeatureDetails;
+
+  /// Help under the feature details skill
+  ///
+  /// In en, this message translates to:
+  /// **'Keys and types can\'t be changed.'**
+  String get mcpSkillFeatureDetailsHelp;
+
+  /// Heading of the section on which AI assistants may connect
+  ///
+  /// In en, this message translates to:
+  /// **'Which assistants'**
+  String get mcpWhichAssistantsTitle;
+
+  /// Explains which AI assistants may connect
+  ///
+  /// In en, this message translates to:
+  /// **'Allow any assistant, or only ones you trust.'**
+  String get mcpWhichAssistantsHelp;
+
+  /// Heading of the section on how long connections last
+  ///
+  /// In en, this message translates to:
+  /// **'Signing in again'**
+  String get mcpSigningIn;
+
+  /// Explains how long connections last
+  ///
+  /// In en, this message translates to:
+  /// **'A shorter time also applies to assistants already connected.'**
+  String get mcpSigningInHelp;
+
+  /// The length of time a connection lasts can't be saved
+  ///
+  /// In en, this message translates to:
+  /// **'Enter from 5 minutes to 30 days'**
+  String get mcpSessionLengthInvalid;
+
+  /// Opens settings few people need
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced'**
+  String get mcpAdvanced;
+
+  /// The length of time an access token lasts can't be saved
+  ///
+  /// In en, this message translates to:
+  /// **'Enter from 5 minutes to 24 hours'**
+  String get mcpAccessTokenLengthInvalid;
+
+  /// Help under how long an access token lasts
+  ///
+  /// In en, this message translates to:
+  /// **'Assistants renew it by themselves.'**
+  String get mcpAccessTokenHelp;
+
+  /// A unit of time
+  ///
+  /// In en, this message translates to:
+  /// **'minutes'**
+  String get mcpMinutes;
+
+  /// A unit of time
+  ///
+  /// In en, this message translates to:
+  /// **'hours'**
+  String get mcpHours;
+
+  /// A unit of time
+  ///
+  /// In en, this message translates to:
+  /// **'days'**
+  String get mcpDays;
+
+  /// Undoes changes that haven't been saved
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get mcpDiscard;
+
+  /// Beside the save button
+  ///
+  /// In en, this message translates to:
+  /// **'You have unsaved changes'**
+  String get mcpUnsavedChanges;
+
+  /// Beside the save button
+  ///
+  /// In en, this message translates to:
+  /// **'No unsaved changes'**
+  String get mcpNoUnsavedChanges;
 
   /// Setting
   ///
@@ -4883,18 +5129,6 @@ abstract class AppLocalizations {
   /// **'Allowed'**
   String get mcpProductionAllow;
 
-  /// Heading for the MCP skills an organisation can switch off
-  ///
-  /// In en, this message translates to:
-  /// **'Skills'**
-  String get mcpSkills;
-
-  /// Explains the skills
-  ///
-  /// In en, this message translates to:
-  /// **'What AI assistants may do with read and change access, beyond setting a feature\'s value. Switching a skill off also applies to assistants already connected.'**
-  String get mcpSkillsHelp;
-
   /// A skill: setting the value a strategy serves
   ///
   /// In en, this message translates to:
@@ -4904,14 +5138,8 @@ abstract class AppLocalizations {
   /// Help under the strategy values skill
   ///
   /// In en, this message translates to:
-  /// **'For strategies a feature already has in an environment: its own, and the application and portfolio strategies linked to it. Nothing else changes: not the strategies themselves, their order, or the feature\'s default value, lock or retired flag.'**
+  /// **'Only for strategies the feature already has, and the application and portfolio strategies linked to it. Their rules, order and percentages stay as they are.'**
   String get mcpSkillStrategyValuesHelp;
-
-  /// Heading
-  ///
-  /// In en, this message translates to:
-  /// **'Groups that may connect'**
-  String get mcpAccessGroupsTitle;
 
   /// Explains the access groups
   ///
@@ -4925,35 +5153,11 @@ abstract class AppLocalizations {
   /// **'No groups are chosen, so nobody can connect.'**
   String get mcpNoAccessGroups;
 
-  /// Hint of the group dropdown
-  ///
-  /// In en, this message translates to:
-  /// **'Choose a group'**
-  String get mcpChooseGroup;
-
-  /// Button
-  ///
-  /// In en, this message translates to:
-  /// **'Add'**
-  String get mcpAddGroup;
-
   /// Tooltip
   ///
   /// In en, this message translates to:
   /// **'Remove'**
   String get mcpRemoveGroup;
-
-  /// Button
-  ///
-  /// In en, this message translates to:
-  /// **'Save groups'**
-  String get mcpSaveGroups;
-
-  /// Under the MCP settings Save button, when groups are chosen
-  ///
-  /// In en, this message translates to:
-  /// **'The groups below are saved with their own button, apart from the settings above.'**
-  String get mcpGroupsSavedApart;
 
   /// Under Save groups, when saving failed
   ///
@@ -5385,6 +5589,301 @@ abstract class AppLocalizations {
     String date,
   );
 
+  /// Shown in the notifications list when View has nothing to go to
+  ///
+  /// In en, this message translates to:
+  /// **'This can\'t be opened. What it is about may have been deleted, or you may no longer have access to it.'**
+  String get notificationViewFailed;
+
+  /// A scheduled rollout made its first change
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled rollout \"{name}\" in {environment} has started.'**
+  String notificationRolloutStarted(String name, String environment);
+
+  /// A scheduled rollout made its last change
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled rollout \"{name}\" in {environment} has finished.'**
+  String notificationRolloutCompleted(String name, String environment);
+
+  /// The person given a scheduled rollout lacks a permission it needs
+  ///
+  /// In en, this message translates to:
+  /// **'You were given scheduled rollout \"{name}\" in {environment}, but you don\'t have every permission it needs. Open it to see what is missing.'**
+  String notificationRolloutOwnerPermissions(String name, String environment);
+
+  /// The person given a scheduled rollout lacks a permission it needs, and it will pause
+  ///
+  /// In en, this message translates to:
+  /// **'You were given scheduled rollout \"{name}\" in {environment}, but you don\'t have every permission it needs, so it will pause. Open it to see what is missing.'**
+  String notificationRolloutOwnerPermissionsPause(
+    String name,
+    String environment,
+  );
+
+  /// A problem with a scheduled rollout: problem is one of the rollout problem messages
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled rollout \"{name}\" in {environment}: {problem}'**
+  String notificationRolloutProblem(
+    String name,
+    String environment,
+    String problem,
+  );
+
+  /// A problem with a scheduled rollout, said without the strategy's name
+  ///
+  /// In en, this message translates to:
+  /// **'A strategy or feature group it changes is no longer on {feature}, so it isn\'t being changed.'**
+  String notificationRolloutTargetGone(String feature);
+
+  /// Button that copies the address of the page showing a feature value
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get copyLink;
+
+  /// Shown beside the copy link button once the link has been copied
+  ///
+  /// In en, this message translates to:
+  /// **'Link copied'**
+  String get linkCopied;
+
+  /// Button that puts a feature value back to what is saved
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get discardChanges;
+
+  /// Title of the question asked when leaving a page with unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'Leave without saving?'**
+  String get leaveUnsavedTitle;
+
+  /// Asked when leaving the feature value page with unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'Your changes to {feature} in {environment} have not been saved.'**
+  String leaveUnsavedMessage(String feature, String environment);
+
+  /// Button that stays on the page with unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get stayOnPage;
+
+  /// Button that leaves the page and loses the unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'Leave'**
+  String get leavePage;
+
+  /// Shown when the link to a feature value leads nowhere
+  ///
+  /// In en, this message translates to:
+  /// **'This feature value could not be found. The feature, application or environment may have been removed or renamed, or you may not have access to it.'**
+  String get featureValueNotFound;
+
+  /// Link from the feature value page to the features page
+  ///
+  /// In en, this message translates to:
+  /// **'Back to features'**
+  String get backToFeatures;
+
+  /// Short badge on production environments
+  ///
+  /// In en, this message translates to:
+  /// **'PROD'**
+  String get productionBadge;
+
+  /// Label of the group of buttons that choose which environment a feature value is shown for
+  ///
+  /// In en, this message translates to:
+  /// **'Environment'**
+  String get chooseEnvironment;
+
+  /// Banner on the feature value page when the value is locked
+  ///
+  /// In en, this message translates to:
+  /// **'This value is locked, so it cannot be changed until someone unlocks it.'**
+  String get lockedValueBanner;
+
+  /// Shown in the features table for an environment the person has no access to
+  ///
+  /// In en, this message translates to:
+  /// **'No access'**
+  String get noAccess;
+
+  /// Tag on a retired feature value in the features table
+  ///
+  /// In en, this message translates to:
+  /// **'Retired'**
+  String get featureRetired;
+
+  /// Tooltip of the lock on a locked feature value in the features table
+  ///
+  /// In en, this message translates to:
+  /// **'Locked'**
+  String get featureLocked;
+
+  /// Button in the features table that shows or hides the strategies of a value
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 strategy} other{{count} strategies}}'**
+  String strategyCount(int count);
+
+  /// Label of the legend explaining the letters that mark each kind of strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Strategies'**
+  String get strategiesLegend;
+
+  /// Legend: a strategy of the feature value itself
+  ///
+  /// In en, this message translates to:
+  /// **'Feature Strategy'**
+  String get strategyKindCustom;
+
+  /// Legend: a feature group strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Feature group'**
+  String get strategyKindGroup;
+
+  /// Legend: an application strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Application'**
+  String get strategyKindApplication;
+
+  /// Legend: a portfolio strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio'**
+  String get strategyKindPortfolio;
+
+  /// Which of the features the table is showing
+  ///
+  /// In en, this message translates to:
+  /// **'Showing {from}–{to} of {total, plural, =1{1 feature} other{{total} features}}'**
+  String showingFeatures(int from, int to, int total);
+
+  /// Label of the switch between compact and comfortable rows
+  ///
+  /// In en, this message translates to:
+  /// **'Row density'**
+  String get densityLabel;
+
+  /// Rows of the features table that count strategies rather than list them
+  ///
+  /// In en, this message translates to:
+  /// **'Compact'**
+  String get densityCompact;
+
+  /// Rows of the features table that list every strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Comfortable'**
+  String get densityComfortable;
+
+  /// Removable chip for the search the features table is narrowed to
+  ///
+  /// In en, this message translates to:
+  /// **'Search: {term}'**
+  String filterChipSearch(String term);
+
+  /// Removable chip for a feature type the features table is narrowed to
+  ///
+  /// In en, this message translates to:
+  /// **'Type: {type}'**
+  String filterChipType(String type);
+
+  /// Removable chip for a feature filter the features table is narrowed to
+  ///
+  /// In en, this message translates to:
+  /// **'Feature filter: {name}'**
+  String filterChipFilter(String name);
+
+  /// Button on a chip that removes that filter
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String removeFilterNamed(String name);
+
+  /// Button that removes the search and every filter from the features table
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all'**
+  String get clearAllFilters;
+
+  /// Button on the header of the feature column
+  ///
+  /// In en, this message translates to:
+  /// **'Sort by key, Z to A'**
+  String get sortFeaturesDescending;
+
+  /// Button on the header of the feature column
+  ///
+  /// In en, this message translates to:
+  /// **'Sort by key, A to Z'**
+  String get sortFeaturesAscending;
+
+  /// Action button to hide an encrypted value that is shown in the table
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get hideAction;
+
+  /// Error on an empty name in a table of names and values
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a name'**
+  String get tableNameRequired;
+
+  /// Error on a name in a table that is the same as another
+  ///
+  /// In en, this message translates to:
+  /// **'This name is already used'**
+  String get tableNameRepeated;
+
+  /// Shown when the link to a feature value is for an environment the feature has no value in
+  ///
+  /// In en, this message translates to:
+  /// **'This feature has no value in this environment.'**
+  String get featureValueNotSet;
+
+  /// Above the environments of a feature value, each of which shows its default value
+  ///
+  /// In en, this message translates to:
+  /// **'Default value in each environment'**
+  String get defaultValuePerEnvironment;
+
+  /// Label of the value a strategy serves, in its hover card
+  ///
+  /// In en, this message translates to:
+  /// **'Value'**
+  String get tooltipValue;
+
+  /// In the feature filter list of the features table, when there are none
+  ///
+  /// In en, this message translates to:
+  /// **'No feature filters are available in this portfolio yet.'**
+  String get noFeatureFiltersYet;
+
+  /// Link to the page where feature filters are created
+  ///
+  /// In en, this message translates to:
+  /// **'Set up feature filters'**
+  String get setUpFeatureFilters;
+
+  /// Shown when there are no feature filters, to someone who can not create them
+  ///
+  /// In en, this message translates to:
+  /// **'Ask a portfolio administrator to set them up.'**
+  String get askForFeatureFilters;
+
   /// Scheduled rollouts
   ///
   /// In en, this message translates to:
@@ -5547,47 +6046,161 @@ abstract class AppLocalizations {
   /// **'Updated: {at}'**
   String rolloutUpdatedAt(String at);
 
-  /// Shown for a value at a point before the first change to it
-  ///
-  /// In en, this message translates to:
-  /// **'Not changed yet'**
-  String get rolloutNotYet;
-
-  /// Shown for a percentage at a point before the first change to it
-  ///
-  /// In en, this message translates to:
-  /// **'Percentage not changed yet'**
-  String get rolloutPercentageNotYet;
-
   /// The point a scheduled rollout is at
   ///
   /// In en, this message translates to:
   /// **'{point} (now)'**
   String rolloutPointIsNow(String point);
 
-  /// Button that moves the slider back to the point the scheduled rollout is at
+  /// Button that moves the handle back to where the scheduled rollout is
   ///
   /// In en, this message translates to:
-  /// **'Go to now'**
-  String get rolloutGoToNow;
+  /// **'Back to now'**
+  String get rolloutBackToNow;
 
-  /// Explains a point that has gone by
+  /// Help above the timeline when viewing a scheduled rollout
   ///
   /// In en, this message translates to:
-  /// **'This is what was scheduled for this point. What is served today is at the point marked now.'**
-  String get rolloutPastHelp;
+  /// **'Drag, or use the arrow keys, to see each point.'**
+  String get rolloutViewDrag;
 
-  /// Heading of the slider when viewing a scheduled rollout
+  /// When what is shown was last checked
   ///
   /// In en, this message translates to:
-  /// **'Progress'**
-  String get rolloutProgress;
+  /// **'{seconds, plural, =0{Checked with the server just now} other{Checked with the server {seconds} seconds ago}}'**
+  String rolloutChecked(int seconds);
 
-  /// Help for the slider when viewing a scheduled rollout
+  /// How long ago the rollout was read from the server, from a minute up to an hour
   ///
   /// In en, this message translates to:
-  /// **'It moves on by itself when the next point has been applied. Press play, or drag the slider, to see the other points.'**
-  String get rolloutProgressHelp;
+  /// **'{minutes, plural, =1{Checked with the server a minute ago} other{Checked with the server {minutes} minutes ago}}'**
+  String rolloutCheckedMinutes(int minutes);
+
+  /// How long ago the rollout was read from the server, from an hour
+  ///
+  /// In en, this message translates to:
+  /// **'{hours, plural, =1{Checked with the server an hour ago} other{Checked with the server {hours} hours ago}}'**
+  String rolloutCheckedHours(int hours);
+
+  /// Marks where a scheduled rollout is on its timeline, with the time of day
+  ///
+  /// In en, this message translates to:
+  /// **'Now · {time}'**
+  String rolloutNowIs(String time);
+
+  /// Under the next point, once its time has come
+  ///
+  /// In en, this message translates to:
+  /// **'Due now'**
+  String get rolloutDueNow;
+
+  /// Under the next point
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{In 1 minute} other{In {count} minutes}}'**
+  String rolloutInMinutes(int count);
+
+  /// Under the next point, 2 hours or more away
+  ///
+  /// In en, this message translates to:
+  /// **'In {count} hours'**
+  String rolloutInHours(int count);
+
+  /// Under the next point, 2 days or more away
+  ///
+  /// In en, this message translates to:
+  /// **'In {count} days'**
+  String rolloutInDays(int count);
+
+  /// Title of the table for a point to come
+  ///
+  /// In en, this message translates to:
+  /// **'At {point}, {environment} will serve'**
+  String rolloutWillServe(String point, String environment);
+
+  /// Title of the table for a point that has been applied. It is what was scheduled, which can have been changed or skipped
+  ///
+  /// In en, this message translates to:
+  /// **'At {point}, {environment} was due to serve'**
+  String rolloutWasToServe(String point, String environment);
+
+  /// Title of the table for before the first point
+  ///
+  /// In en, this message translates to:
+  /// **'Before it started, {environment} served'**
+  String rolloutServedBefore(String environment);
+
+  /// Title of the table when nothing has been applied yet
+  ///
+  /// In en, this message translates to:
+  /// **'Now, {environment} serves'**
+  String rolloutServesNow(String environment);
+
+  /// Beside the title of the table
+  ///
+  /// In en, this message translates to:
+  /// **'What differs from now is marked'**
+  String get rolloutDiffersHelp;
+
+  /// What a screen reader says for the mark
+  ///
+  /// In en, this message translates to:
+  /// **'Different from now'**
+  String get rolloutDiffers;
+
+  /// In place of a value that could not be worked out
+  ///
+  /// In en, this message translates to:
+  /// **'Not known'**
+  String get rolloutNotKnown;
+
+  /// Something else has changed what a scheduled rollout set
+  ///
+  /// In en, this message translates to:
+  /// **'{feature}: {what} has been changed since this rollout set it to {value}.'**
+  String rolloutChangedSince(String feature, String what, String value);
+
+  /// Follows rolloutChangedSince
+  ///
+  /// In en, this message translates to:
+  /// **'No later point changes it, so it stays as it is.'**
+  String get rolloutChangedSinceStays;
+
+  /// Follows rolloutChangedSince
+  ///
+  /// In en, this message translates to:
+  /// **'{point} changes it again.'**
+  String rolloutChangedSinceAgain(String point);
+
+  /// Follows rolloutChangedSince, for a paused or cancelled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'{point} would change it again if the rollout is resumed.'**
+  String rolloutChangedSinceAgainIfResumed(String point);
+
+  /// Follows rolloutChangedSince, for a rollout that has stopped for good, such as an archived one
+  ///
+  /// In en, this message translates to:
+  /// **'The rollout won\'t change it again, so it stays as it is.'**
+  String get rolloutChangedSinceStopped;
+
+  /// Menu item that starts a new scheduled rollout from this one
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get rolloutCopy;
+
+  /// Beside the button that starts stepping back
+  ///
+  /// In en, this message translates to:
+  /// **'You see what would be undone, and choose, before anything changes.'**
+  String get rolloutViewStepBackHelp;
+
+  /// Beside the button that starts stepping back one that is running
+  ///
+  /// In en, this message translates to:
+  /// **'The rollout is paused first. You then see what would be undone, and choose, before anything is.'**
+  String get rolloutViewStepBackPauses;
 
   /// Shown when a scheduled rollout being viewed can't be refreshed
   ///
@@ -6270,7 +6883,7 @@ abstract class AppLocalizations {
   /// Explains Pause and step back
   ///
   /// In en, this message translates to:
-  /// **'It is paused now, so that nothing more changes while you choose what to undo. Nothing is undone until you confirm it on the next screen.'**
+  /// **'It is paused as soon as you confirm, so that nothing more changes while you choose what to undo. Nothing is undone until you confirm it on the next screen.'**
   String get rolloutPauseStepBackHelp;
 
   /// Status of a paused scheduled rollout on the step back screen
@@ -6326,6 +6939,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Step back to here'**
   String get rolloutStepBackToHere;
+
+  /// Shown when the point being looked at is not one the rollout can be stepped back to
+  ///
+  /// In en, this message translates to:
+  /// **'It can\'t be stepped back to {point}. Choose another point, or before it started.'**
+  String rolloutViewCannotStepBackTo(String point);
 
   /// What a screen reader says of the handle of the step back timeline
   ///
@@ -6843,6 +7462,18 @@ abstract class AppLocalizations {
   /// **'Environment label \'{name}\' was not saved: the portfolio already has a label with this name, or someone else changed it. The labels have been read again.'**
   String envLabelConflict(String name);
 
+  /// Error when a label save is refused with a conflict and the labels could not be read again to say why
+  ///
+  /// In en, this message translates to:
+  /// **'Environment label \'{name}\' was not saved: the portfolio already has a label with this name, or someone else changed it. Close it and open it again to see the labels as they now are.'**
+  String envLabelConflictNotReread(String name);
+
+  /// Error when an environment save is refused because labels chosen for it were removed meanwhile; names is a comma separated list
+  ///
+  /// In en, this message translates to:
+  /// **'The environment was not saved: someone removed labels chosen for it meanwhile ({names}). They are no longer offered, so check its labels and save again.'**
+  String envLabelsRemovedMeanwhile(String names);
+
   /// Heading for the labels in the environment dialog
   ///
   /// In en, this message translates to:
@@ -6878,6 +7509,354 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Environment label \'{name}\' was not saved: someone else changed it meanwhile. Open it again to see their changes and make yours.'**
   String envLabelChangedElsewhere(String name);
+
+  /// Button that opens what the features table can be narrowed by
+  ///
+  /// In en, this message translates to:
+  /// **'Filters'**
+  String get filtersButton;
+
+  /// Button that opens what the features table can be narrowed by, when some are chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Filters {count}'**
+  String filtersButtonActive(int count);
+
+  /// Button that opens which environments the features table shows
+  ///
+  /// In en, this message translates to:
+  /// **'Environments {shown} of {total}'**
+  String environmentsShownButton(int shown, int total);
+
+  /// Heading in the filters of the features table, above the types a feature can have
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
+  String get filterSectionType;
+
+  /// Heading in the filters of the features table, above the portfolio's feature filters
+  ///
+  /// In en, this message translates to:
+  /// **'Feature filters'**
+  String get filterSectionFeatureFilters;
+
+  /// Hint in the field that searches the list of feature filters
+  ///
+  /// In en, this message translates to:
+  /// **'Find a filter'**
+  String get findFeatureFilter;
+
+  /// Shown when searching the list of feature filters finds nothing
+  ///
+  /// In en, this message translates to:
+  /// **'No feature filter has this in its name.'**
+  String get noFeatureFilterMatches;
+
+  /// Heading above the environments the features table can show
+  ///
+  /// In en, this message translates to:
+  /// **'Environments to show'**
+  String get environmentsToShow;
+
+  /// Button that shows every environment in the features table
+  ///
+  /// In en, this message translates to:
+  /// **'Show all'**
+  String get showAllEnvironments;
+
+  /// Removable chip shown while the features table includes archived features
+  ///
+  /// In en, this message translates to:
+  /// **'Including archived'**
+  String get filterChipArchived;
+
+  /// The small label above the current portfolio's name in the top bar
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio'**
+  String get navPortfolio;
+
+  /// The small label above the current application's name in the top bar
+  ///
+  /// In en, this message translates to:
+  /// **'Application'**
+  String get navApplication;
+
+  /// The application button when none is chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an application'**
+  String get navChooseApplication;
+
+  /// Tooltip and accessible name of the portfolio button, with the full name
+  ///
+  /// In en, this message translates to:
+  /// **'Switch portfolio: {name}'**
+  String navSwitchPortfolio(String name);
+
+  /// Tooltip and accessible name of the application button, with the full name
+  ///
+  /// In en, this message translates to:
+  /// **'Switch application: {name}'**
+  String navSwitchApplication(String name);
+
+  /// Hint in the portfolio switcher's search field
+  ///
+  /// In en, this message translates to:
+  /// **'Find a portfolio'**
+  String get navFindPortfolio;
+
+  /// Hint in the application switcher's search field
+  ///
+  /// In en, this message translates to:
+  /// **'Find an application'**
+  String get navFindApplication;
+
+  /// How many of the portfolios or applications the switcher shows
+  ///
+  /// In en, this message translates to:
+  /// **'{shown} of {total}'**
+  String navShownOf(String shown, String total);
+
+  /// The switcher's list when the search matches nothing
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing matches'**
+  String get navNoMatch;
+
+  /// The application switcher when there are none
+  ///
+  /// In en, this message translates to:
+  /// **'This portfolio has no applications you can see.'**
+  String get navNoApplications;
+
+  /// Marks the current portfolio in the switcher
+  ///
+  /// In en, this message translates to:
+  /// **'Current'**
+  String get navCurrent;
+
+  /// Link at the foot of the portfolio switcher
+  ///
+  /// In en, this message translates to:
+  /// **'Manage portfolios'**
+  String get navManagePortfolios;
+
+  /// Link at the foot of the application switcher
+  ///
+  /// In en, this message translates to:
+  /// **'All applications'**
+  String get navAllApplications;
+
+  /// Side menu heading over the current application's pages
+  ///
+  /// In en, this message translates to:
+  /// **'Application'**
+  String get menuApplicationHeading;
+
+  /// Side menu heading over the current portfolio's pages
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio'**
+  String get menuPortfolioHeading;
+
+  /// Side menu heading over the organization's pages
+  ///
+  /// In en, this message translates to:
+  /// **'Organization'**
+  String get menuOrganizationHeading;
+
+  /// The Admin UI's version at the foot of the side menu
+  ///
+  /// In en, this message translates to:
+  /// **'v{version}'**
+  String menuVersion(String version);
+
+  /// The search box in the top bar, which opens the search
+  ///
+  /// In en, this message translates to:
+  /// **'Search features, apps, people'**
+  String get searchButton;
+
+  /// Tooltip of the search box in the top bar
+  ///
+  /// In en, this message translates to:
+  /// **'Search (Ctrl+K)'**
+  String get searchShortcut;
+
+  /// Hint in the search field
+  ///
+  /// In en, this message translates to:
+  /// **'Search features, applications, strategies, groups, rollouts, people and pages'**
+  String get searchHint;
+
+  /// Search scope: only the current portfolio
+  ///
+  /// In en, this message translates to:
+  /// **'This portfolio'**
+  String get searchScopePortfolio;
+
+  /// Search scope: every portfolio you can see
+  ///
+  /// In en, this message translates to:
+  /// **'Everywhere'**
+  String get searchScopeEverywhere;
+
+  /// Heading of the features found
+  ///
+  /// In en, this message translates to:
+  /// **'Features'**
+  String get searchResultsFeatures;
+
+  /// Heading of the applications found
+  ///
+  /// In en, this message translates to:
+  /// **'Applications'**
+  String get searchApplications;
+
+  /// Heading of the people found
+  ///
+  /// In en, this message translates to:
+  /// **'People'**
+  String get searchPeople;
+
+  /// Heading of the Admin UI pages found
+  ///
+  /// In en, this message translates to:
+  /// **'Pages'**
+  String get searchPages;
+
+  /// Under a heading whose results were cut short
+  ///
+  /// In en, this message translates to:
+  /// **'There are more: type more to narrow the search.'**
+  String get searchMore;
+
+  /// Shown before the query is long enough
+  ///
+  /// In en, this message translates to:
+  /// **'Type at least 2 characters to search features, applications and people.'**
+  String get searchTooShort;
+
+  /// Shown when nothing at all was found
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing found for “{query}”.'**
+  String searchNothing(String query);
+
+  /// Shown when the search request failed
+  ///
+  /// In en, this message translates to:
+  /// **'The search failed. Try again.'**
+  String get searchFailed;
+
+  /// Where a feature found is
+  ///
+  /// In en, this message translates to:
+  /// **'{application} in {portfolio}'**
+  String searchInPortfolio(String application, String portfolio);
+
+  /// Tooltip of the search panel's close button
+  ///
+  /// In en, this message translates to:
+  /// **'Close search'**
+  String get searchClose;
+
+  /// Keyboard help at the foot of the search panel
+  ///
+  /// In en, this message translates to:
+  /// **'Enter opens the first result, Esc closes'**
+  String get searchKeys;
+
+  /// Tooltip of the help button in the top bar
+  ///
+  /// In en, this message translates to:
+  /// **'Help and documentation'**
+  String get helpMenu;
+
+  /// Tooltip of the person's menu in the top bar
+  ///
+  /// In en, this message translates to:
+  /// **'Your account: {name}'**
+  String userMenu(String name);
+
+  /// The signed-in person's role, under their name
+  ///
+  /// In en, this message translates to:
+  /// **'Superuser'**
+  String get userRoleSuperuser;
+
+  /// The signed-in person's role in the current portfolio, under their name
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio admin'**
+  String get userRolePortfolioAdmin;
+
+  /// The signed-in person's role when they are neither a superuser nor a portfolio admin
+  ///
+  /// In en, this message translates to:
+  /// **'Member'**
+  String get userRoleMember;
+
+  /// The language choice in the person's menu
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get userLanguage;
+
+  /// Heading of the service accounts found by the search
+  ///
+  /// In en, this message translates to:
+  /// **'Service accounts'**
+  String get searchResultsServiceAccounts;
+
+  /// Heading of the application strategies found by the search
+  ///
+  /// In en, this message translates to:
+  /// **'Application strategies'**
+  String get searchApplicationStrategies;
+
+  /// Heading of the portfolio strategies found by the search
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio strategies'**
+  String get searchPortfolioStrategies;
+
+  /// Heading of the feature groups found by the search
+  ///
+  /// In en, this message translates to:
+  /// **'Feature groups'**
+  String get searchFeatureGroups;
+
+  /// Heading of the scheduled rollouts found by the search
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled rollouts'**
+  String get searchScheduledRollouts;
+
+  /// Where a feature group or scheduled rollout found by the search is
+  ///
+  /// In en, this message translates to:
+  /// **'{application} · {environment}'**
+  String searchInEnvironment(String application, String environment);
+
+  /// Title of the error shown when a search result's portfolio can't be switched to
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t open that result'**
+  String get searchCannotOpenTitle;
+
+  /// Shown when a search result's portfolio can't be switched to
+  ///
+  /// In en, this message translates to:
+  /// **'Its portfolio can\'t be opened: it may have been deleted, or you may no longer have access to it. Search again to see what you can open now.'**
+  String get searchCannotOpen;
+
+  /// Shown when a search result's application doesn't load in time, so its environment can't be chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Its application didn\'t open: it may have been deleted, or it is slow to load. Try the result again, or search again to see what you can open now.'**
+  String get searchCannotOpenApplication;
 }
 
 class _AppLocalizationsDelegate

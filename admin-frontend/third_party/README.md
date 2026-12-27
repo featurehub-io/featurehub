@@ -7,7 +7,6 @@ commit adding the folder holds it unchanged, so `git log -p` on the folder shows
 
 | Folder | Upstream |
 |---|---|
-| `side_sheet` | github.com/israelhudson/side_sheet |
 | `flutter_signin_button` | github.com/abdulhaq-e/Flutter-Sign-in-Button, branch `feat/font_awesome_upgrade` |
 
 Keep each package's `LICENSE` with it.

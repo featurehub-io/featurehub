@@ -90,11 +90,23 @@ class McpConfig @Inject constructor(
 
     /** what each skill lets an AI assistant do, for System Config's list of settings */
     private fun skillDescription(skill: McpSkill): String = when (skill) {
+      McpSkill.FEATURE_VALUES ->
+        "Whether AI assistants may set a feature's value in an environment (their tool is set_feature_value). " +
+          "Locked values can't be changed. On unless switched off."
       McpSkill.STRATEGY_VALUES ->
         "Whether AI assistants may set the value a strategy serves on a feature value (its tool is " +
           "set_strategy_value). Only strategies already attached to the value: its own, and the application and " +
           "portfolio strategies linked to it. Nothing else changes: not which strategies there are, their order, " +
           "rules or percentage, nor the value's default, lock or retired flag. On unless switched off."
+      McpSkill.RETIRE_FEATURES ->
+        "Whether AI assistants may retire a feature in an environment, or bring it back (their tool is " +
+          "retire_feature). On unless switched off."
+      McpSkill.CREATE_FEATURES ->
+        "Whether AI assistants may create features (their tool is create_feature). A new feature gets its starting " +
+          "value in every environment, production included. On unless switched off."
+      McpSkill.FEATURE_DETAILS ->
+        "Whether AI assistants may change a feature's name and description (their tool is update_feature_details), " +
+          "but not its key or type. On unless switched off."
     }
 
     private val stringListRef = object : TypeReference<List<String>>() {}

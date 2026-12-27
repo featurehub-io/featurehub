@@ -20,14 +20,23 @@ class RolloutStepBack extends RolloutOpen {
   final List<ScheduledRolloutPosition> positions;
   final String environment;
 
-  RolloutStepBack(this.rollout, this.positions, this.environment);
+  /// where to put the handle, if not at now
+  final StepBackTo? to;
+
+  RolloutStepBack(this.rollout, this.positions, this.environment, {this.to});
 }
+
+/// A point to step back to. Null is before it started.
+typedef StepBackTo = ({DateTime? at});
 
 /// One being edited, or only looked at, and what the environment has that it could change.
 class RolloutEdit extends RolloutOpen {
   final RolloutDraft draft;
   final EnvironmentFeaturesResult environment;
   final bool viewing;
+
+  /// what the environment is called
+  final String environmentName;
 
   /// what is in its feature groups, when that had to be asked for
   final GroupMembers groups;
@@ -42,6 +51,7 @@ class RolloutEdit extends RolloutOpen {
     this.draft,
     this.environment, {
     this.viewing = false,
+    this.environmentName = '',
     this.groups = const {},
     this.leftOut,
     this.notEnabled,
@@ -228,10 +238,14 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
   final _rollouts = BehaviorSubject<List<ScheduledRollout>?>();
   final _editing = BehaviorSubject<RolloutOpen?>.seeded(null);
   late final StreamSubscription<List<Environment>> _environments;
+  late final StreamSubscription<String?> _environmentChosen;
   String? _environmentId;
 
   /// what each environment is called, by id
   Map<String, String> _names = const {};
+
+  /// the current application's environments, as last told
+  Set<String> _environmentIds = const {};
   bool _includeArchived = false;
 
   /// null until the current environment's have been loaded
@@ -260,6 +274,9 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
     valley.includeEnvironmentsInApplicationRequest = true;
     _environments = valley.currentApplicationEnvironmentsStream.listen(
       _environmentsAre,
+    );
+    _environmentChosen = valley.currentEnvIdStream.listen(
+      _environmentChosenElsewhere,
     );
     valley.getCurrentApplicationEnvironments();
   }
@@ -309,6 +326,7 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
   void _environmentsAre(List<Environment> environments) {
     _names = {for (final e in environments) e.id: e.name};
     final ids = environments.map((e) => e.id).toSet();
+    _environmentIds = ids;
     if (ids.contains(_environmentId)) return;
     final remembered = mrClient.streamValley.currentEnvId;
     // it belongs to the application being left
@@ -319,6 +337,18 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
         : environments.isEmpty
         ? null
         : environments.first.id;
+    load();
+  }
+
+  /// The current environment was chosen somewhere else while this is shown, such as by opening a scheduled rollout
+  /// found by the search: show that one's.
+  void _environmentChosenElsewhere(String? id) {
+    if (id == null || id == _environmentId || !_environmentIds.contains(id)) {
+      return;
+    }
+    _opens++;
+    _editing.add(null);
+    _environmentId = id;
     load();
   }
 
@@ -422,6 +452,7 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
       RolloutDraft.edit(rollout, environment, groups: groups),
       environment,
       viewing: true,
+      environmentName: _names[rollout.environmentId] ?? '',
       groups: groups,
     );
   }
@@ -535,19 +566,36 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
     return edit is RolloutEdit && identical(edit.draft, draft) ? edit : null;
   }
 
-  Future<void> stepBack(ScheduledRollout rollout) =>
-      _open((_) => stepBackOf(rollout.id));
+  Future<void> stepBack(ScheduledRollout rollout, {StepBackTo? to}) =>
+      _open((_) => stepBackOf(rollout.id, to: to));
+
+  /// Goes back to only looking at [rollout], or to the list if it can't be read.
+  Future<void> stopSteppingBack(ScheduledRollout rollout) async {
+    try {
+      await view(rollout);
+    } catch (e, s) {
+      close();
+      mrClient.dialogError(e, s);
+    }
+  }
 
   /// A scheduled rollout to step back, and where to, as they are now.
-  Future<RolloutStepBack> stepBackOf(String id) async {
+  Future<RolloutStepBack> stepBackOf(String id, {StepBackTo? to}) async {
     final rollout = await _api.getScheduledRollout(id);
     final found = await _api.getScheduledRolloutPositions(id);
     return RolloutStepBack(
       rollout,
       found.positions,
       _names[rollout.environmentId] ?? '',
+      to: to,
     );
   }
+
+  /// The points [id] can be stepped back to now. It can always be stepped back to before it started.
+  Future<Set<DateTime>> stepBackPositions(String id) async => {
+    for (final p in (await _api.getScheduledRolloutPositions(id)).positions)
+      p.at.toUtc(),
+  };
 
   Future<ScheduledRolloutStepBackPreview> previewStepBack(
     String id,
@@ -590,7 +638,7 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
       );
     }
     if (_editing.isClosed) return;
-    isOpen() ? close() : load();
+    isOpen() ? await stopSteppingBack(open.rollout) : load();
   }
 
   Future<void> run(
@@ -627,6 +675,7 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
   void dispose() {
     _moving?.cancel();
     _environments.cancel();
+    _environmentChosen.cancel();
     _rollouts.close();
     _editing.close();
   }
