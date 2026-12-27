@@ -98,4 +98,12 @@ void main() {
     ));
     expect(found, same(FHColors.dark));
   });
+
+  test('a theme\'s own FHColors are used, and a theme without them gets those for its brightness', () {
+    final own = FHColors.light.copyWith(warning: const Color(0xff9a4507));
+    expect(FHColors.ofTheme(ThemeData(extensions: [own])), same(own));
+    expect(FHColors.ofTheme(myTheme), same(myTheme.extension<FHColors>()));
+    expect(FHColors.ofTheme(ThemeData(brightness: Brightness.light)), same(FHColors.light));
+    expect(FHColors.ofTheme(ThemeData(brightness: Brightness.dark)), same(FHColors.dark));
+  });
 }

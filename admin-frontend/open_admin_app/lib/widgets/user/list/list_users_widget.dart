@@ -42,18 +42,30 @@ class PersonListWidgetState extends State<PersonListWidget> {
     source = PersonDataTableSource(bloc, context);
   }
 
-  Brightness? _brightness;
+  ColorScheme? _colours;
+  Timer? _themeSettled;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // the table keeps the rows it has made, and their colours come from the theme, so a switch between light and
-    // dark makes them again
-    final brightness = Theme.of(context).brightness;
-    if (_brightness != null && _brightness != brightness) {
-      source.setNextView();
+    // the table keeps the rows it has made, and their colours come from the theme, so a change of theme makes them
+    // again. The app animates a change of theme, calling this on every frame of it, so the rows are made again once it
+    // has settled rather than with colours from partway through. Only the rows are made again: the page stays, and
+    // the people shown aren't loaded again.
+    final colours = Theme.of(context).colorScheme;
+    if (_colours != null && _colours != colours) {
+      _themeSettled?.cancel();
+      _themeSettled = Timer(kThemeAnimationDuration, () {
+        if (mounted) source.rowsChanged();
+      });
     }
-    _brightness = brightness;
+    _colours = colours;
+  }
+
+  @override
+  void dispose() {
+    _themeSettled?.cancel();
+    super.dispose();
   }
 
   @override
@@ -139,6 +151,9 @@ class PersonDataTableSource extends AdvancedDataTableSource<SearchPersonEntry> {
 
   @override
   int get selectedRowCount => 0;
+
+  /// makes the rows shown again from what has been loaded, as they are, without loading them or changing page
+  void rowsChanged() => notifyListeners();
 
   void filterServerSide(String filterQuery) {
     lastSearchTerm = filterQuery.toLowerCase().trim();

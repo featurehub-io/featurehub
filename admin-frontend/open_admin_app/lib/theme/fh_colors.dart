@@ -84,10 +84,13 @@ class FHColors extends ThemeExtension<FHColors> {
     portfolioStrategy: Color(0xffFF7043),
   );
 
-  /// The theme's colours, or the light ones when the theme has none (a test that builds its own [ThemeData]).
-  static FHColors of(BuildContext context) =>
-      Theme.of(context).extension<FHColors>() ??
-      (Theme.of(context).brightness == Brightness.dark ? dark : light);
+  /// The theme's colours, or those for its brightness when the theme has none (a test that builds its own
+  /// [ThemeData]).
+  static FHColors of(BuildContext context) => ofTheme(Theme.of(context));
+
+  /// As [of], for code that has the [ThemeData] but no [BuildContext] to hand.
+  static FHColors ofTheme(ThemeData theme) =>
+      theme.extension<FHColors>() ?? (theme.brightness == Brightness.dark ? dark : light);
 
   @override
   FHColors copyWith({

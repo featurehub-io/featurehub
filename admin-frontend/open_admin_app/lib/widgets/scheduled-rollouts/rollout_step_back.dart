@@ -472,12 +472,7 @@ class _RolloutStepBackScreenState extends State<RolloutStepBackScreen> {
       key: ValueKey((f.featureValueId, _part(item))),
       decoration: BoxDecoration(
         color: conflict
-            ? (theme.extension<FHColors>() ??
-                      (theme.brightness == Brightness.dark
-                          ? FHColors.dark
-                          : FHColors.light))
-                  .warning
-                  .withValues(alpha: 0.10)
+            ? FHColors.ofTheme(theme).warning.withValues(alpha: 0.10)
             : null,
       ),
       children: [
