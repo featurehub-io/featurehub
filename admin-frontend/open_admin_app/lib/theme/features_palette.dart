@@ -9,9 +9,6 @@ class FeaturesPalette {
   final Color header;
   final Color hover;
   final Color production;
-  final Color productionHeader;
-  final Color productionText;
-  final Color productionBadge;
   final Color onBack;
   final Color onText;
   final Color offBack;
@@ -41,9 +38,6 @@ class FeaturesPalette {
     required this.header,
     required this.hover,
     required this.production,
-    required this.productionHeader,
-    required this.productionText,
-    required this.productionBadge,
     required this.onBack,
     required this.onText,
     required this.offBack,
@@ -69,9 +63,6 @@ class FeaturesPalette {
     header: Color(0xfff7f8fa),
     hover: Color(0xfff5f7ff),
     production: Color(0xfffffcf7),
-    productionHeader: Color(0xfffff3e3),
-    productionText: Color(0xff6b3300),
-    productionBadge: Color(0xffffd9a8),
     onBack: Color(0xffd9f2e3),
     onText: Color(0xff11522f),
     offBack: Color(0xffeceef2),
@@ -97,9 +88,6 @@ class FeaturesPalette {
     header: Color(0xff1f2530),
     hover: Color(0xff202735),
     production: Color(0xff211d19),
-    productionHeader: Color(0xff33281a),
-    productionText: Color(0xffffd9a8),
-    productionBadge: Color(0xff6b3d0c),
     onBack: Color(0xff12402a),
     onText: Color(0xffa5e8c2),
     offBack: Color(0xff2f3643),

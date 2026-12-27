@@ -77,10 +77,11 @@ class FeatureUpdatesPublishingSpec extends Base2Spec {
 
     db.currentTransaction().commit()
 
-    env = environmentSqlApi.getEnvironment(app.id, "dev")
+    env = environmentSqlApi.getEnvironment(app.id, "keep silent")
 
     if (env == null) {
-      env = environmentSqlApi.create(new CreateEnvironment().name("dev").description("dev"), app.id, superPerson)
+      env = environmentSqlApi.create(new CreateEnvironment().name("keep silent").description("a production one, so new values start locked")
+        .production(true), app.id, superPerson)
     }
     envIdApp1 = env.id
 

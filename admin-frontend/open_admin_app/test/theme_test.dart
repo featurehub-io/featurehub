@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mrapi/api.dart';
 import 'package:open_admin_app/theme/theme_data.dart';
 import 'package:open_admin_app/widgets/common/fh_tag.dart';
 
@@ -55,6 +56,21 @@ void main() {
         };
         for (final MapEntry(key: what, value: (fg, bg)) in pairs.entries) {
           expect(_contrast(fg, bg), greaterThanOrEqualTo(4.5), reason: what);
+        }
+      });
+
+      test('every environment policy colour can be read (4.5:1), and its mark told from what it is on (3:1)', () {
+        for (final colour in EnvironmentPolicyColour.values) {
+          final policy = colors.policies[colour];
+          expect(policy, isNotNull, reason: '$colour');
+          expect(_contrast(policy!.onContainer, policy.container), greaterThanOrEqualTo(4.5), reason: '$colour');
+          for (final (what, behind) in [
+            ('the page', scheme.surface),
+            ('a card', scheme.surfaceContainerLow),
+            ('a menu', scheme.surfaceContainer),
+          ]) {
+            expect(_contrast(policy.strong, behind), greaterThanOrEqualTo(3.0), reason: '$colour on $what');
+          }
         }
       });
 

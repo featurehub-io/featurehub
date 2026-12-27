@@ -1,6 +1,6 @@
 package io.featurehub.mr.resources
 
-import io.featurehub.db.api.EnvironmentLabelApi
+import io.featurehub.db.api.EnvironmentPolicyApi
 import io.featurehub.db.api.EnvironmentApi
 import io.featurehub.db.api.EnvironmentApi.DuplicateEnvironmentException
 import io.featurehub.db.api.EnvironmentApi.InvalidEnvironmentChangeException
@@ -49,8 +49,8 @@ class Environment2Resource @Inject constructor(
         throw WebApplicationException(jakarta.ws.rs.core.Response.Status.CONFLICT)
       } catch (e: InvalidEnvironmentChangeException) {
         throw BadRequestException()
-      } catch (e: EnvironmentLabelApi.LabelNotInPortfolioException) {
-        throw BadRequestException("Every label must be one of the environment's portfolio's labels")
+      } catch (e: EnvironmentPolicyApi.PolicyNotInPortfolioException) {
+        throw BadRequestException("The policy must be one of the environment's portfolio's policies")
       }
     }
 

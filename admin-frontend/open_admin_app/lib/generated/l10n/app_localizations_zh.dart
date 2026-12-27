@@ -1293,14 +1293,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get envOrderUpdated => '环境顺序已更新！';
 
   @override
-  String get productionEnvironment => '生产环境';
-
-  @override
-  String deleteProductionEnvWarning(String name) {
-    return '环境「$name」是您的生产环境，确定要删除吗？';
-  }
-
-  @override
   String envDeleted(String name) {
     return '环境「$name」已删除！';
   }
@@ -1309,12 +1301,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String envDeleteError(String name) {
     return '无法删除环境 $name';
   }
-
-  @override
-  String get createNewEnvironment => '创建新环境';
-
-  @override
-  String get editEnvironment => '编辑环境';
 
   @override
   String get environmentName => '环境名称';
@@ -1339,10 +1325,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String envAlreadyExists(String name) {
     return '名为 $name 的环境已存在';
   }
-
-  @override
-  String get environmentsInfoMessage =>
-      '可通过拖动下方卡片对环境排序，顺序代表从上到下的部署推广流程（直至生产）。此顺序将在「功能标志」仪表板中体现，帮助团队按正确顺序查看各环境的功能状态。';
 
   @override
   String get environmentsDocumentation => '环境文档';
@@ -2606,7 +2588,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpWhatTheyCanDo => '助手可以做什么';
 
   @override
-  String get mcpWhatTheyCanDoHelp => '任何助手最多可以做的事。人员本身仍需要相应权限。修改也会影响已连接的助手。';
+  String get mcpWhatTheyCanDoHelp =>
+      '任何助手最多可以做的事。人员本身仍需要相应权限，每个环境的策略决定助手能否在其中进行修改。修改也会影响已连接的助手。';
 
   @override
   String get mcpLookThingsUp => '查询信息';
@@ -2748,21 +2731,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get mcpTrustedAppSchemesInvalid =>
       '每行只能是应用链接的协议名，例如 cursor，不能是 http 或 https';
-
-  @override
-  String get mcpProductionWrites => '在生产环境中的修改';
-
-  @override
-  String get mcpProductionWritesHelp => '创建功能时仍会在生产环境中设置其默认值。';
-
-  @override
-  String get mcpProductionDeny => '从不允许';
-
-  @override
-  String get mcpProductionConfirm => '每次询问本人';
-
-  @override
-  String get mcpProductionAllow => '允许';
 
   @override
   String get mcpSkillStrategyValues => '设置策略提供的值';
@@ -3114,9 +3082,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get backToFeatures => '返回特性列表';
-
-  @override
-  String get productionBadge => '生产';
 
   @override
   String get chooseEnvironment => '环境';
@@ -4042,188 +4007,320 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get environmentLabels => '环境标签';
+  String get environmentPolicies => '环境策略';
 
   @override
-  String get environmentLabelsInfo =>
-      '标签决定新功能的值在带有该标签的环境中如何开始，以及这些环境是否为生产环境。在“环境”页面为环境添加标签。修改标签不会改变已有的值。';
+  String get envPoliciesInfo =>
+      '策略决定新功能在环境中如何开始、AI 助手能否在该环境中进行修改，以及它在 FeatureHub 中显示的颜色。每个环境有一个策略，或没有策略。';
 
   @override
-  String get createEnvironmentLabel => '创建环境标签';
+  String get envPoliciesLoadFailed => '无法读取项目组合的环境策略。';
 
   @override
-  String get editEnvironmentLabel => '编辑环境标签';
+  String get envPolicyNone => '无策略';
 
   @override
-  String get noEnvironmentLabels => '此项目组合还没有环境标签。';
-
-  @override
-  String get envLabelName => '标签名称';
-
-  @override
-  String get envLabelNameRequired => '标签名称为必填项';
-
-  @override
-  String get envLabelDescription => '描述（可选）';
-
-  @override
-  String get envLabelLockDefault => '新功能的值开始时';
-
-  @override
-  String get envLabelLocked => '已锁定';
-
-  @override
-  String get envLabelUnlocked => '未锁定';
-
-  @override
-  String get envLabelLockUnsaid => '此标签未指定';
-
-  @override
-  String get envLabelRetireDefault => '新功能的值开始时是否已停用';
-
-  @override
-  String get envLabelRetired => '已停用';
-
-  @override
-  String get envLabelNotRetired => '未停用';
-
-  @override
-  String get envLabelRetireUnsaid => '此标签未指定';
-
-  @override
-  String get envLabelDefaultsHelp =>
-      '当环境的标签不一致时，锁定和停用优先。若都未指定，开关类功能开始时锁定，其他功能未锁定，且都不停用。';
-
-  @override
-  String get envLabelShownAsProduction => '带有此标签的环境是生产环境';
-
-  @override
-  String get envLabelBuiltInProduction => '这是项目组合的生产标签：它始终标记生产环境，且不能删除。';
-
-  @override
-  String get envLabelMcpWrites => 'AI 助手（MCP）可以修改的内容';
-
-  @override
-  String get envLabelMcpWritesHelp => '目前仅随标签保存：AI 助手尚未使用它。';
-
-  @override
-  String get envLabelMcpAllow => '允许修改';
-
-  @override
-  String get envLabelMcpConfirm => '每次修改都需确认';
-
-  @override
-  String get envLabelMcpDeny => '不允许修改';
-
-  @override
-  String get envLabelMcpUnsaid => '此标签未指定';
-
-  @override
-  String get envLabelColumnNewFeatures => '新功能';
-
-  @override
-  String get envLabelColumnProduction => '生产';
-
-  @override
-  String get envLabelColumnMcp => 'AI 助手';
-
-  @override
-  String get envLabelProductionYes => '生产';
-
-  @override
-  String get envLabelProductionNo => '-';
-
-  @override
-  String get envLabelPartLocked => '已锁定';
-
-  @override
-  String get envLabelPartUnlocked => '未锁定';
-
-  @override
-  String get envLabelPartLockedIfFlag => '开关类锁定，其他未锁定';
-
-  @override
-  String get envLabelPartRetired => '已停用';
-
-  @override
-  String get envLabelPartNotRetired => '未停用';
-
-  @override
-  String get envLabelPartSeparator => '，';
-
-  @override
-  String envLabelNewFeaturesStart(String parts) {
-    return '新功能开始时$parts';
+  String envPolicyNamed(String name) {
+    return '策略：$name';
   }
 
   @override
-  String get envLabelSaysNothing => '未指定新功能如何开始';
+  String get envPolicyNew => '新建策略';
 
   @override
-  String envLabelEnvironmentInApp(String environment, String application) {
-    return '$environment（$application）';
+  String get envPolicyEdit => '编辑策略';
+
+  @override
+  String envPolicyEditNamed(String name) {
+    return '编辑策略 $name';
   }
 
   @override
-  String envLabelThing(String name) {
-    return '环境标签“$name”';
+  String get envPolicyName => '策略名称';
+
+  @override
+  String get envPolicyNameHint => '例如：客户演示';
+
+  @override
+  String get envPolicyNameRequired => '请输入策略名称。';
+
+  @override
+  String envPolicyNameTaken(String name) {
+    return '此项目组合已有名为“$name”的策略。';
   }
 
   @override
-  String envLabelDeleteContent(int count) {
-    return '它将从带有它的 $count 个环境中移除。此操作无法撤销。';
+  String get envPolicyPicker => '策略';
+
+  @override
+  String get envPolicyOriginalHelp => '这是项目组合最初的生产策略。您可以重命名它，但不能删除它。';
+
+  @override
+  String get envPolicyOriginal => '最初的生产策略';
+
+  @override
+  String get envPolicyApplication => '应用';
+
+  @override
+  String get envPolicyUnused => '尚未用于任何环境。';
+
+  @override
+  String envPolicyImpact(int count) {
+    return '此项目组合中有 $count 个环境使用它。您的更改将应用于所有这些环境。';
   }
 
   @override
-  String envLabelCreated(String name) {
-    return '环境标签“$name”已创建';
+  String envPolicyColourHeading(String colour) {
+    return '颜色：$colour';
   }
 
   @override
-  String envLabelUpdated(String name) {
-    return '环境标签“$name”已更新';
+  String envPolicyColourUsedBy(String colour, String name) {
+    return '$colour，已用于 $name';
   }
 
   @override
-  String envLabelDeleted(String name) {
-    return '环境标签“$name”已删除';
+  String get envPolicyColourSlate => '石板灰';
+
+  @override
+  String get envPolicyColourRed => '红色';
+
+  @override
+  String get envPolicyColourOrange => '橙色';
+
+  @override
+  String get envPolicyColourAmber => '琥珀色';
+
+  @override
+  String get envPolicyColourGreen => '绿色';
+
+  @override
+  String get envPolicyColourTeal => '青色';
+
+  @override
+  String get envPolicyColourBlue => '蓝色';
+
+  @override
+  String get envPolicyColourViolet => '紫色';
+
+  @override
+  String get envPolicyColourPink => '粉色';
+
+  @override
+  String get envPolicyColourBrown => '棕色';
+
+  @override
+  String get envPolicyLockTitle => '新功能开始时';
+
+  @override
+  String get envPolicyLockHelp => '在创建功能时生效。已有的功能值不会改变。';
+
+  @override
+  String get envPolicyUnlocked => '未锁定';
+
+  @override
+  String get envPolicyLocked => '已锁定';
+
+  @override
+  String get envPolicyRetireTitle => '新功能的状态';
+
+  @override
+  String get envPolicyRetireHelp => '可用的功能会发送到您的 SDK。已停用的功能在有人取消停用之前不会发送。';
+
+  @override
+  String get envPolicyAvailable => '可用';
+
+  @override
+  String get envPolicyRetired => '已停用';
+
+  @override
+  String get envPolicyAiTitle => 'AI 助手';
+
+  @override
+  String get envPolicyAiHelp => '助手始终可以读取其使用者能看到的内容。立即生效。';
+
+  @override
+  String get envPolicyAiYes => '可以修改';
+
+  @override
+  String get envPolicyAiNo => '不能修改';
+
+  @override
+  String get envPolicyDeleteWarning => '显示删除警告';
+
+  @override
+  String get envPolicyDeleteWarningHelp => '删除这些环境时会显示更强的警告。';
+
+  @override
+  String get envPolicyLegacyProduction => '旧版生产标记';
+
+  @override
+  String get envPolicyLegacyProductionHelp =>
+      'API 会将这些环境报告为生产环境。当您运行的程序都不再依赖它时，可将其关闭。';
+
+  @override
+  String get envPolicyFactLocked => '开始时锁定';
+
+  @override
+  String get envPolicyFactUnlocked => '开始时未锁定';
+
+  @override
+  String get envPolicyFactRetired => '开始时停用';
+
+  @override
+  String get envPolicyFactAvailable => '对 SDK 可用';
+
+  @override
+  String get envPolicyFactAi => 'AI 可以修改';
+
+  @override
+  String get envPolicyFactNoAi => 'AI 不能修改';
+
+  @override
+  String get envPolicyFactNoDeleteWarning => '无删除警告';
+
+  @override
+  String get envPolicyFactLegacyProduction => '旧版生产标记';
+
+  @override
+  String get envPolicySave => '保存策略';
+
+  @override
+  String get envPolicyCreate => '创建策略';
+
+  @override
+  String get envPolicyCreateAndUse => '创建并使用策略';
+
+  @override
+  String get envPolicyBack => '返回策略列表';
+
+  @override
+  String envPolicyCreated(String name) {
+    return '策略 $name 已创建';
   }
 
   @override
-  String envLabelConflict(String name) {
-    return '环境标签“$name”未保存：项目组合中已有同名标签，或其他人修改了它。已重新读取标签。';
+  String envPolicyUpdated(String name) {
+    return '策略 $name 已更新';
   }
 
   @override
-  String envLabelConflictNotReread(String name) {
-    return '环境标签“$name”未保存：项目组合中已有同名标签，或其他人修改了它。请关闭后重新打开，查看标签现在的情况。';
+  String envPolicyDeleted(String name) {
+    return '策略 $name 已删除';
   }
 
   @override
-  String envLabelsRemovedMeanwhile(String names) {
-    return '环境未保存：其他人在此期间删除了为其选择的标签（$names）。这些标签已不再提供，请检查其标签后再次保存。';
+  String get envPolicyDelete => '删除策略';
+
+  @override
+  String envPolicyDeleteTitle(String name) {
+    return '删除策略 $name？';
   }
 
   @override
-  String get envLabelsPickerTitle => '标签';
-
-  @override
-  String get envLabelsPickerNone => '此项目组合没有环境标签。请在“项目组合设置”的“环境标签”中创建。';
-
-  @override
-  String envLabelPickerProductionName(String name) {
-    return '$name（生产）';
+  String envPolicyDeleteMove(int count) {
+    return '将使用它的 $count 个环境改为';
   }
 
   @override
-  String get envLabelsPickerIsProduction => '生产环境。';
+  String envPolicyDeleteConflict(String name) {
+    return '策略 $name 未删除：其他人修改了它或所选的替代策略。请检查后重试。';
+  }
 
   @override
-  String get envLabelsLoadFailed => '无法读取项目组合的环境标签。';
+  String get envPolicyKeep => '保留';
 
   @override
-  String envLabelChangedElsewhere(String name) {
-    return '环境标签“$name”未保存：其他人在此期间修改了它。请重新打开以查看他们的修改，然后再做您的修改。';
+  String envPolicyChangedElsewhere(String name) {
+    return '策略 $name 未保存：其他人修改或删除了它。请关闭后重新打开，查看其当前状态。';
+  }
+
+  @override
+  String envPolicyConflict(String name) {
+    return '策略 $name 未保存：项目组合中已有同名策略，或其他人修改了它。';
+  }
+
+  @override
+  String get envPolicyFinishFirst => '请先完成或取消策略编辑。';
+
+  @override
+  String get envPolicyChoose => '选择策略';
+
+  @override
+  String get envPolicyAllSet => '每个环境都有策略。';
+
+  @override
+  String envPolicyAssigned(String environment, String policy) {
+    return '$environment 现在使用策略 $policy';
+  }
+
+  @override
+  String envPolicyRemovedMeanwhile(String name) {
+    return '环境未保存：其他人删除了策略 $name。请选择其他策略后再次保存。';
+  }
+
+  @override
+  String envChangedElsewhere(String name) {
+    return '环境 $name 未保存：其他人更改了它。请检查后再次保存。';
+  }
+
+  @override
+  String get envOrderHelp => '按发布顺序排列，从先到后。拖动可重新排序。';
+
+  @override
+  String get envOrderHelpReadOnly => '按发布顺序排列，从先到后。';
+
+  @override
+  String get envNew => '新建环境';
+
+  @override
+  String get envNameHint => '例如：预发布';
+
+  @override
+  String get envPanelIdleTitle => '选择要编辑的环境';
+
+  @override
+  String get envPanelIdle => '其名称和策略会在此处打开，您无需离开页面即可逐一处理。';
+
+  @override
+  String get envNone => '此应用还没有环境。';
+
+  @override
+  String get envCreateButton => '创建环境';
+
+  @override
+  String get envSaveButton => '保存环境';
+
+  @override
+  String get envDeleteButton => '删除环境';
+
+  @override
+  String envDeleteTitle(String name) {
+    return '删除环境 $name？';
+  }
+
+  @override
+  String get envDeleteStrong => '使用其 API 密钥的应用将不再获取功能。此操作无法撤销。';
+
+  @override
+  String get envDeleteOrdinary => '此操作无法撤销。';
+
+  @override
+  String envSaveFirst(String name) {
+    return '请先保存或取消对 $name 的更改。';
+  }
+
+  @override
+  String get envSaveFirstUnnamed => '请先保存或取消新环境。';
+
+  @override
+  String envMoveUp(String name) {
+    return '上移 $name';
+  }
+
+  @override
+  String envMoveDown(String name) {
+    return '下移 $name';
   }
 
   @override

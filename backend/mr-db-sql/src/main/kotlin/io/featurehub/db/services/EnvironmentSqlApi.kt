@@ -125,7 +125,7 @@ class EnvironmentSqlApi @Inject constructor(
       QDbEnvironment().parentApplication.id.eq(application).id.eq(env.id).whenArchived.isNull.findOne() ?: return null
 
     // the save checks the version it reads here, so only this catches a change made since the client read it: one
-    // that, say, sends the labels it saw would otherwise take off a label someone has given it since
+    // that, say, sends the policy it saw would otherwise put back one someone has changed since
     if (environment.version != env.version) {
       throw OptimisticLockingException()
     }
@@ -144,7 +144,7 @@ class EnvironmentSqlApi @Inject constructor(
       environment.description = env.description
     }
 
-    val labelChange = applyLabels(environment, env.labels, env.production, updatedBy)
+    val policyChange = applyPolicy(environment, env.policyId, env.removePolicy, env.production, updatedBy)
 
     if (env.environmentInfo != null) {
       environment.userEnvironmentInfo =
@@ -155,7 +155,7 @@ class EnvironmentSqlApi @Inject constructor(
       updateWebhookEnvironmentInfo(webhookEnvironmentInfo, environment)
     }
 
-    update(environment, labelChange)
+    update(environment, policyChange)
 
     return convertUtils.toEnvironment(environment, opts)
   }
@@ -175,9 +175,9 @@ class EnvironmentSqlApi @Inject constructor(
     dupeEnvironmentNameCheck(env.name, environment)
     circularPriorEnvironmentCheck(env.priorEnvironmentId, environment)
     environment.description = env.description
-    // clients of this (deprecated) update send back the environment they read, labels and all, so its labels are
-    // ignored: production works as it always has. The other updates set labels.
-    update(environment, applyLabels(environment, null, env.production, updatedBy))
+    // clients of this (deprecated) update send back the environment they read, policy and all, so its policy is
+    // ignored: production works as it always has. The other updates set the policy.
+    update(environment, applyPolicy(environment, null, false, env.production, updatedBy))
 
     return convertUtils.toEnvironment(environment, opts)
   }
@@ -208,7 +208,7 @@ class EnvironmentSqlApi @Inject constructor(
       environment.description = env.description
     }
 
-    val labelChange = applyLabels(environment, env.labels, env.production, updatedBy)
+    val policyChange = applyPolicy(environment, env.policyId, env.removePolicy, env.production, updatedBy)
 
     if (env.environmentInfo != null) {
       environment.userEnvironmentInfo =
@@ -219,34 +219,35 @@ class EnvironmentSqlApi @Inject constructor(
       updateWebhookEnvironmentInfo(webhookEnvironmentInfo, environment)
     }
 
-    update(environment, labelChange)
+    update(environment, policyChange)
 
     return convertUtils.toEnvironment(environment, opts)
   }
 
   /**
-   * Labels, when sent, are the environment's exactly, and `production` is then ignored. Otherwise `production` true
-   * gives it the portfolio's production label, and false takes off every label shown as production.
+   * A policy sent is the environment's, and the rest is then ignored. Otherwise `removePolicy` takes off the one it has,
+   * and `production` is ignored. Otherwise `production` true gives it the portfolio's original production policy unless
+   * its policy already makes it a production one, and false takes off a policy that does.
    *
    * @return which of them was sent, for saving the environment
    */
-  @Throws(EnvironmentLabelApi.LabelNotInPortfolioException::class)
-  private fun applyLabels(
-    environment: DbEnvironment, labelIds: List<UUID>?, production: Boolean?, updatedBy: Person?
-  ): EnvironmentLabels.Change {
+  @Throws(EnvironmentPolicyApi.PolicyNotInPortfolioException::class)
+  private fun applyPolicy(
+    environment: DbEnvironment, policyId: UUID?, removePolicy: Boolean?, production: Boolean?, updatedBy: Person?
+  ): EnvironmentPolicies.Change {
     val portfolio = environment.parentApplication.portfolio
 
-    if (labelIds != null) {
-      EnvironmentLabels.setLabels(environment, portfolio, labelIds)
-      return EnvironmentLabels.Change.LABELS
+    if (policyId != null || removePolicy == true) {
+      EnvironmentPolicies.setPolicy(environment, portfolio, policyId)
+      return EnvironmentPolicies.Change.POLICY
     }
 
     if (production != null) {
-      EnvironmentLabels.setProduction(environment, portfolio, production, convertUtils.byPerson(updatedBy))
-      return if (production) EnvironmentLabels.Change.PRODUCTION else EnvironmentLabels.Change.NOT_PRODUCTION
+      EnvironmentPolicies.setProduction(environment, portfolio, production, convertUtils.byPerson(updatedBy))
+      return if (production) EnvironmentPolicies.Change.PRODUCTION else EnvironmentPolicies.Change.NOT_PRODUCTION
     }
 
-    return EnvironmentLabels.Change.NONE
+    return EnvironmentPolicies.Change.NONE
   }
 
   private fun updateWebhookEnvironmentInfo(webhookEnvironmentInfo: Map<String,String>, environment: DbEnvironment) {
@@ -421,23 +422,23 @@ class EnvironmentSqlApi @Inject constructor(
       .parentApplication(application)
       .build()
 
-    // its labels first, as they decide how its features' values start
-    val labelChange = if (env.labels != null) {
-      EnvironmentLabels.setLabels(newEnv, application.portfolio, env.labels!!)
-      EnvironmentLabels.Change.LABELS
+    // its policy first, as that decides how its features' values start
+    val policyChange = if (env.policyId != null) {
+      EnvironmentPolicies.setPolicy(newEnv, application.portfolio, env.policyId)
+      EnvironmentPolicies.Change.POLICY
     } else if (env.production == true) {
-      EnvironmentLabels.setProduction(newEnv, application.portfolio, true, dbPerson)
-      EnvironmentLabels.Change.PRODUCTION
+      EnvironmentPolicies.setProduction(newEnv, application.portfolio, true, dbPerson)
+      EnvironmentPolicies.Change.PRODUCTION
     } else {
-      EnvironmentLabels.Change.NONE
+      EnvironmentPolicies.Change.NONE
     }
 
-    saveNewEnvironment(newEnv, labelChange)
+    saveNewEnvironment(newEnv, policyChange)
     var created = newEnv
     try {
       createFeatureValuesForThisEnvironment(newEnv, dbPerson)
     } finally {
-      // it may have been changed since it was saved (given a label, say), which this one doesn't have all of
+      // it may have been changed since it was saved (given a policy, say), which this one doesn't have all of
       created = asStored(newEnv)
       // once, with all of its values: a message for each feature would be thousands in a large application. It is
       // saved whether or not they could be made, so it is published either way
@@ -459,8 +460,8 @@ class EnvironmentSqlApi @Inject constructor(
     createdEnvironment: DbEnvironment,
     whoCreated: DbPerson
   ): List<DbFeatureValue> {
-    // the environment was committed, and its labels let go, before this: a label changed since is seen here
-    EnvironmentLabels.lockForNewValues(createdEnvironment)
+    // the environment was committed, and its policy let go, before this: a change to it since is seen here
+    EnvironmentPolicies.lockForNewValues(createdEnvironment)
 
     return internalFeatureApi.createMissingFeatureValues(
       QDbApplicationFeature().whenArchived.isNull.parentApplication.eq(createdEnvironment.parentApplication).findList(),
@@ -473,22 +474,22 @@ class EnvironmentSqlApi @Inject constructor(
 
   // committed before its values are made, so a feature created meanwhile sees it, and is given a value in it
   @Transactional(type = TxType.REQUIRES_NEW)
-  @Throws(EnvironmentLabelApi.LabelNotInPortfolioException::class)
-  private fun saveNewEnvironment(env: DbEnvironment, labelChange: EnvironmentLabels.Change) {
-    EnvironmentLabels.lockLabels(env, labelChange)
+  @Throws(EnvironmentPolicyApi.PolicyNotInPortfolioException::class)
+  private fun saveNewEnvironment(env: DbEnvironment, policyChange: EnvironmentPolicies.Change) {
+    EnvironmentPolicies.lockPolicy(env, policyChange)
     env.save()
   }
 
   @Transactional(type = TxType.REQUIRES_NEW)
-  @Throws(OptimisticLockingException::class, EnvironmentLabelApi.LabelNotInPortfolioException::class)
-  private fun update(env: DbEnvironment, labelChange: EnvironmentLabels.Change): DbEnvironment {
-    // in this transaction, so a label changed at the same time and this save take turns
-    EnvironmentLabels.lockLabels(env, labelChange)
+  @Throws(OptimisticLockingException::class, EnvironmentPolicyApi.PolicyNotInPortfolioException::class)
+  private fun update(env: DbEnvironment, policyChange: EnvironmentPolicies.Change): DbEnvironment {
+    // in this transaction, so a policy changed at the same time and this save take turns
+    EnvironmentPolicies.lockPolicy(env, policyChange)
     env.markAsDirty()
     try {
       env.save()
     } catch (e: OptimisticLockException) {
-      // saved since it was read, by someone else or by a change to one of its labels
+      // saved since it was read, by someone else or by a change to its policy
       log.debug("environment {} was changed by someone else before it was saved", env.id, e)
       throw OptimisticLockingException()
     }

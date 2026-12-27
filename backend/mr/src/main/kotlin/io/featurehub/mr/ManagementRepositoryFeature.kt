@@ -15,7 +15,7 @@ import io.featurehub.lifecycle.WebBaggageSource
 import io.featurehub.messaging.InternalDeliveryFeature
 import io.featurehub.mr.api.*
 import io.featurehub.web.security.saml.SamlRequestStore
-import io.featurehub.mr.resources.EnvironmentLabelResource
+import io.featurehub.mr.resources.EnvironmentPolicyResource
 import io.featurehub.mr.resources.FeatureFilterResource
 import io.featurehub.mr.auth.*
 import io.featurehub.mr.events.EventingFeature
@@ -74,7 +74,7 @@ class ManagementRepositoryFeature : Feature {
       PortfolioRolloutStrategyServiceDelegator::class.java,
       FeatureGroupServiceDelegator::class.java,
       FeatureFilterServiceDelegator::class.java,
-      EnvironmentLabelServiceDelegator::class.java,
+      EnvironmentPolicyServiceDelegator::class.java,
       PersonalAccessTokenServiceDelegator::class.java,
       ScimServiceDelegator::class.java,
       ScimResource::class.java,
@@ -163,7 +163,7 @@ class ManagementRepositoryFeature : Feature {
         bind(FeatureFilterResource::class.java).to(FeatureFilterServiceDelegate::class.java).`in`(
           Singleton::class.java
         )
-        bind(EnvironmentLabelResource::class.java).to(EnvironmentLabelServiceDelegate::class.java).`in`(
+        bind(EnvironmentPolicyResource::class.java).to(EnvironmentPolicyServiceDelegate::class.java).`in`(
           Singleton::class.java
         )
         bind(PortfolioFeaturePermissionUtils::class.java).to(PortfolioFeaturePermissionUtils::class.java).`in`(

@@ -1352,14 +1352,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get envOrderUpdated => 'Environment order updated!';
 
   @override
-  String get productionEnvironment => 'Production environment';
-
-  @override
-  String deleteProductionEnvWarning(String name) {
-    return 'The environment \'$name\' is your production environment, are you sure you wish to remove it?';
-  }
-
-  @override
   String envDeleted(String name) {
     return 'Environment \'$name\' deleted!';
   }
@@ -1368,12 +1360,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String envDeleteError(String name) {
     return 'Couldn\'t delete environment $name';
   }
-
-  @override
-  String get createNewEnvironment => 'Create new environment';
-
-  @override
-  String get editEnvironment => 'Edit environment';
 
   @override
   String get environmentName => 'Environment name';
@@ -1399,10 +1385,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String envAlreadyExists(String name) {
     return 'Environment with name $name already exists';
   }
-
-  @override
-  String get environmentsInfoMessage =>
-      'Environments can be ordered by dragging the cards below, showing the deployment promotion order to production (top to bottom). This order will be reflected on the \'Features\' dashboard. It helps your teams see their feature status per environment in the correct order.';
 
   @override
   String get environmentsDocumentation => 'Environments Documentation';
@@ -2720,7 +2702,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mcpWhatTheyCanDoHelp =>
-      'The most any assistant may do. People still need permission themselves. Changes also apply to assistants already connected.';
+      'The most any assistant may do. People still need permission themselves, and each environment\'s policy says whether assistants can make changes in it. Changes also apply to assistants already connected.';
 
   @override
   String get mcpLookThingsUp => 'Look things up';
@@ -2873,22 +2855,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get mcpTrustedAppSchemesInvalid =>
       'Each line must be an app link\'s scheme alone, such as cursor: not http or https';
-
-  @override
-  String get mcpProductionWrites => 'Changes in production environments';
-
-  @override
-  String get mcpProductionWritesHelp =>
-      'Creating a feature still sets its default value in production environments.';
-
-  @override
-  String get mcpProductionDeny => 'Never allowed';
-
-  @override
-  String get mcpProductionConfirm => 'Ask the person each time';
-
-  @override
-  String get mcpProductionAllow => 'Allowed';
 
   @override
   String get mcpSkillStrategyValues => 'Set the value a strategy serves';
@@ -3265,9 +3231,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backToFeatures => 'Back to features';
-
-  @override
-  String get productionBadge => 'PROD';
 
   @override
   String get chooseEnvironment => 'Environment';
@@ -4271,201 +4234,342 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get environmentLabels => 'Environment Labels';
+  String get environmentPolicies => 'Environment policies';
 
   @override
-  String get environmentLabelsInfo =>
-      'A label says how a new feature\'s value starts in the environments that have it, and whether they are production environments. Give labels to environments on the Environments page. Changing a label changes no value that already exists.';
+  String get envPoliciesInfo =>
+      'A policy sets how new features start in an environment, whether AI assistants can make changes in it, and the colour it has across FeatureHub. Each environment has one policy, or none.';
 
   @override
-  String get createEnvironmentLabel => 'Create environment label';
+  String get envPoliciesLoadFailed =>
+      'The portfolio\'s environment policies couldn\'t be read.';
 
   @override
-  String get editEnvironmentLabel => 'Edit environment label';
+  String get envPolicyNone => 'No policy';
 
   @override
-  String get noEnvironmentLabels =>
-      'This portfolio has no environment labels yet.';
-
-  @override
-  String get envLabelName => 'Label name';
-
-  @override
-  String get envLabelNameRequired => 'Label name is required';
-
-  @override
-  String get envLabelDescription => 'Description (optional)';
-
-  @override
-  String get envLabelLockDefault => 'A new feature\'s value starts';
-
-  @override
-  String get envLabelLocked => 'Locked';
-
-  @override
-  String get envLabelUnlocked => 'Unlocked';
-
-  @override
-  String get envLabelLockUnsaid => 'This label doesn\'t say';
-
-  @override
-  String get envLabelRetireDefault => 'A new feature\'s value starts retired';
-
-  @override
-  String get envLabelRetired => 'Retired';
-
-  @override
-  String get envLabelNotRetired => 'Not retired';
-
-  @override
-  String get envLabelRetireUnsaid => 'This label doesn\'t say';
-
-  @override
-  String get envLabelDefaultsHelp =>
-      'Where an environment\'s labels disagree, locked and retired win. Where none says, a flag starts locked, other features unlocked, and nothing starts retired.';
-
-  @override
-  String get envLabelShownAsProduction =>
-      'Environments with this label are production environments';
-
-  @override
-  String get envLabelBuiltInProduction =>
-      'This is the portfolio\'s production label: it always marks production environments, and can\'t be deleted.';
-
-  @override
-  String get envLabelMcpWrites => 'What AI assistants (MCP) may change';
-
-  @override
-  String get envLabelMcpWritesHelp =>
-      'Stored with the label for now: AI assistants don\'t use it yet.';
-
-  @override
-  String get envLabelMcpAllow => 'Allow changes';
-
-  @override
-  String get envLabelMcpConfirm => 'Each change must be confirmed';
-
-  @override
-  String get envLabelMcpDeny => 'No changes';
-
-  @override
-  String get envLabelMcpUnsaid => 'This label doesn\'t say';
-
-  @override
-  String get envLabelColumnNewFeatures => 'New features';
-
-  @override
-  String get envLabelColumnProduction => 'Production';
-
-  @override
-  String get envLabelColumnMcp => 'AI assistants';
-
-  @override
-  String get envLabelProductionYes => 'Production';
-
-  @override
-  String get envLabelProductionNo => '-';
-
-  @override
-  String get envLabelPartLocked => 'locked';
-
-  @override
-  String get envLabelPartUnlocked => 'unlocked';
-
-  @override
-  String get envLabelPartLockedIfFlag =>
-      'locked if they are flags, otherwise unlocked';
-
-  @override
-  String get envLabelPartRetired => 'retired';
-
-  @override
-  String get envLabelPartNotRetired => 'not retired';
-
-  @override
-  String get envLabelPartSeparator => ', ';
-
-  @override
-  String envLabelNewFeaturesStart(String parts) {
-    return 'New features start $parts';
+  String envPolicyNamed(String name) {
+    return 'Policy: $name';
   }
 
   @override
-  String get envLabelSaysNothing => 'Says nothing about new features';
+  String get envPolicyNew => 'New policy';
 
   @override
-  String envLabelEnvironmentInApp(String environment, String application) {
-    return '$environment ($application)';
+  String get envPolicyEdit => 'Edit policy';
+
+  @override
+  String envPolicyEditNamed(String name) {
+    return 'Edit policy $name';
   }
 
   @override
-  String envLabelThing(String name) {
-    return 'environment label \'$name\'';
+  String get envPolicyName => 'Policy name';
+
+  @override
+  String get envPolicyNameHint => 'For example, customer demo';
+
+  @override
+  String get envPolicyNameRequired => 'Enter a policy name.';
+
+  @override
+  String envPolicyNameTaken(String name) {
+    return 'This portfolio already has a policy called $name.';
   }
 
   @override
-  String envLabelDeleteContent(int count) {
+  String get envPolicyPicker => 'Policy';
+
+  @override
+  String get envPolicyOriginalHelp =>
+      'This is the portfolio\'s original production policy. You can rename it, but not delete it.';
+
+  @override
+  String get envPolicyOriginal => 'Original production policy';
+
+  @override
+  String get envPolicyApplication => 'Application';
+
+  @override
+  String get envPolicyUnused => 'Not used by any environment yet.';
+
+  @override
+  String envPolicyImpact(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'the $count environments that have it',
-      one: 'the environment that has it',
+      other:
+          '$count environments in this portfolio. Your changes apply to all of them.',
+      one: '1 environment in this portfolio. Your changes apply to it.',
     );
-    return 'It is taken off $_temp0. This cannot be undone.';
+    return 'Used by $_temp0';
   }
 
   @override
-  String envLabelCreated(String name) {
-    return 'Environment label \'$name\' created';
+  String envPolicyColourHeading(String colour) {
+    return 'Colour: $colour';
   }
 
   @override
-  String envLabelUpdated(String name) {
-    return 'Environment label \'$name\' updated';
+  String envPolicyColourUsedBy(String colour, String name) {
+    return '$colour, used by $name';
   }
 
   @override
-  String envLabelDeleted(String name) {
-    return 'Environment label \'$name\' deleted';
+  String get envPolicyColourSlate => 'Slate';
+
+  @override
+  String get envPolicyColourRed => 'Red';
+
+  @override
+  String get envPolicyColourOrange => 'Orange';
+
+  @override
+  String get envPolicyColourAmber => 'Amber';
+
+  @override
+  String get envPolicyColourGreen => 'Green';
+
+  @override
+  String get envPolicyColourTeal => 'Teal';
+
+  @override
+  String get envPolicyColourBlue => 'Blue';
+
+  @override
+  String get envPolicyColourViolet => 'Violet';
+
+  @override
+  String get envPolicyColourPink => 'Pink';
+
+  @override
+  String get envPolicyColourBrown => 'Brown';
+
+  @override
+  String get envPolicyLockTitle => 'New features start';
+
+  @override
+  String get envPolicyLockHelp =>
+      'Applies when a feature is created. Existing feature values don\'t change.';
+
+  @override
+  String get envPolicyUnlocked => 'Unlocked';
+
+  @override
+  String get envPolicyLocked => 'Locked';
+
+  @override
+  String get envPolicyRetireTitle => 'New features are';
+
+  @override
+  String get envPolicyRetireHelp =>
+      'Available features are sent to your SDKs. Retired ones aren\'t, until someone un-retires them.';
+
+  @override
+  String get envPolicyAvailable => 'Available';
+
+  @override
+  String get envPolicyRetired => 'Retired';
+
+  @override
+  String get envPolicyAiTitle => 'AI assistants';
+
+  @override
+  String get envPolicyAiHelp =>
+      'Assistants can always read what the person using them can. Takes effect straight away.';
+
+  @override
+  String get envPolicyAiYes => 'Can make changes';
+
+  @override
+  String get envPolicyAiNo => 'Can\'t make changes';
+
+  @override
+  String get envPolicyDeleteWarning => 'Show delete warning';
+
+  @override
+  String get envPolicyDeleteWarningHelp =>
+      'Deleting one of these environments shows the stronger warning.';
+
+  @override
+  String get envPolicyLegacyProduction => 'Legacy production';
+
+  @override
+  String get envPolicyLegacyProductionHelp =>
+      'The API reports these environments as production. Turn it off once nothing you run relies on that.';
+
+  @override
+  String get envPolicyFactLocked => 'Starts locked';
+
+  @override
+  String get envPolicyFactUnlocked => 'Starts unlocked';
+
+  @override
+  String get envPolicyFactRetired => 'Starts retired';
+
+  @override
+  String get envPolicyFactAvailable => 'Available to SDKs';
+
+  @override
+  String get envPolicyFactAi => 'AI can make changes';
+
+  @override
+  String get envPolicyFactNoAi => 'AI can\'t make changes';
+
+  @override
+  String get envPolicyFactNoDeleteWarning => 'No delete warning';
+
+  @override
+  String get envPolicyFactLegacyProduction => 'Legacy production';
+
+  @override
+  String get envPolicySave => 'Save policy';
+
+  @override
+  String get envPolicyCreate => 'Create policy';
+
+  @override
+  String get envPolicyCreateAndUse => 'Create and use policy';
+
+  @override
+  String get envPolicyBack => 'Back to policies';
+
+  @override
+  String envPolicyCreated(String name) {
+    return 'Policy $name created';
   }
 
   @override
-  String envLabelConflict(String name) {
-    return 'Environment label \'$name\' was not saved: the portfolio already has a label with this name, or someone else changed it. The labels have been read again.';
+  String envPolicyUpdated(String name) {
+    return 'Policy $name updated';
   }
 
   @override
-  String envLabelConflictNotReread(String name) {
-    return 'Environment label \'$name\' was not saved: the portfolio already has a label with this name, or someone else changed it. Close it and open it again to see the labels as they now are.';
+  String envPolicyDeleted(String name) {
+    return 'Policy $name deleted';
   }
 
   @override
-  String envLabelsRemovedMeanwhile(String names) {
-    return 'The environment was not saved: someone removed labels chosen for it meanwhile ($names). They are no longer offered, so check its labels and save again.';
+  String get envPolicyDelete => 'Delete policy';
+
+  @override
+  String envPolicyDeleteTitle(String name) {
+    return 'Delete the policy $name?';
   }
 
   @override
-  String get envLabelsPickerTitle => 'Labels';
-
-  @override
-  String get envLabelsPickerNone =>
-      'This portfolio has no environment labels. Create them in Portfolio Settings, Environment Labels.';
-
-  @override
-  String envLabelPickerProductionName(String name) {
-    return '$name (production)';
+  String envPolicyDeleteMove(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count environments',
+      one: '1 environment',
+    );
+    return 'Move its $_temp0 to';
   }
 
   @override
-  String get envLabelsPickerIsProduction => 'A production environment.';
+  String envPolicyDeleteConflict(String name) {
+    return 'The policy $name wasn\'t deleted: someone else changed it, or the policy chosen in its place. Check them and try again.';
+  }
 
   @override
-  String get envLabelsLoadFailed =>
-      'The portfolio\'s environment labels couldn\'t be read.';
+  String get envPolicyKeep => 'Keep it';
 
   @override
-  String envLabelChangedElsewhere(String name) {
-    return 'Environment label \'$name\' was not saved: someone else changed it meanwhile. Open it again to see their changes and make yours.';
+  String envPolicyChangedElsewhere(String name) {
+    return 'The policy $name wasn\'t saved: someone else changed or deleted it. Close it and open it again to see it as it is now.';
+  }
+
+  @override
+  String envPolicyConflict(String name) {
+    return 'The policy $name wasn\'t saved: the portfolio already has a policy with this name, or someone else changed it.';
+  }
+
+  @override
+  String get envPolicyFinishFirst => 'Finish or cancel the policy first.';
+
+  @override
+  String get envPolicyChoose => 'Choose a policy';
+
+  @override
+  String get envPolicyAllSet => 'Every environment has a policy.';
+
+  @override
+  String envPolicyAssigned(String environment, String policy) {
+    return '$environment now has the policy $policy';
+  }
+
+  @override
+  String envPolicyRemovedMeanwhile(String name) {
+    return 'The environment wasn\'t saved: someone deleted the policy $name. Choose another and save again.';
+  }
+
+  @override
+  String envChangedElsewhere(String name) {
+    return 'The environment $name wasn\'t saved: someone else changed it. Check it and save again.';
+  }
+
+  @override
+  String get envOrderHelp =>
+      'In promotion order, first to last. Drag to reorder.';
+
+  @override
+  String get envOrderHelpReadOnly => 'In promotion order, first to last.';
+
+  @override
+  String get envNew => 'New environment';
+
+  @override
+  String get envNameHint => 'For example, Staging';
+
+  @override
+  String get envPanelIdleTitle => 'Pick an environment to edit';
+
+  @override
+  String get envPanelIdle =>
+      'Its name and policy open here, so you can work down the list without leaving the page.';
+
+  @override
+  String get envNone => 'This application has no environments yet.';
+
+  @override
+  String get envCreateButton => 'Create environment';
+
+  @override
+  String get envSaveButton => 'Save environment';
+
+  @override
+  String get envDeleteButton => 'Delete environment';
+
+  @override
+  String envDeleteTitle(String name) {
+    return 'Delete the environment $name?';
+  }
+
+  @override
+  String get envDeleteStrong =>
+      'Applications using its API keys will stop getting features. This can\'t be undone.';
+
+  @override
+  String get envDeleteOrdinary => 'This can\'t be undone.';
+
+  @override
+  String envSaveFirst(String name) {
+    return 'Save or cancel your changes to $name first.';
+  }
+
+  @override
+  String get envSaveFirstUnnamed => 'Save or cancel the new environment first.';
+
+  @override
+  String envMoveUp(String name) {
+    return 'Move $name up';
+  }
+
+  @override
+  String envMoveDown(String name) {
+    return 'Move $name down';
   }
 
   @override

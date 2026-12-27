@@ -329,36 +329,6 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
         ),
       );
 
-  Widget _production(SystemConfig field, AppLocalizations l10n) {
-    final options = {
-      'DENY': l10n.mcpProductionDeny,
-      'CONFIRM': l10n.mcpProductionConfirm,
-      'ALLOW': l10n.mcpProductionAllow,
-    };
-    final current = field.value?.toString();
-    return Padding(
-      padding: const EdgeInsets.only(top: 24.0),
-      child: FHTestId('mcp-production-writes',
-          child: DropdownButtonFormField<String>(
-            // a new field when its value is put back, as the initial value is only read once
-            key: ValueKey(current),
-            initialValue: options.containsKey(current) ? current : null,
-            // takes the field's width, so a long choice at a large text size is shortened rather than overflowing
-            isExpanded: true,
-            decoration: InputDecoration(
-                labelText: l10n.mcpProductionWrites,
-                helperText: l10n.mcpProductionWritesHelp,
-                // wraps at large text sizes rather than being cut off
-                helperMaxLines: 6),
-            items: [
-              for (final e in options.entries)
-                DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis))
-            ],
-            onChanged: (val) => setState(() => field.value = val),
-          )),
-    );
-  }
-
   Widget _duration(String key, String label, String invalid, List<McpDurationUnit> units, AppLocalizations l10n) {
     if (settings[key] == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
@@ -517,7 +487,6 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
     try {
       final access = settings['mcp.access'];
       final clientPolicy = settings['mcp.client-policy'];
-      final production = settings['mcp.production-writes'];
 
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -526,7 +495,6 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
           if (_canConnect) ...[
             _section(l10n.mcpWhatTheyCanDo, l10n.mcpWhatTheyCanDoHelp, [
               McpSkillsEditor(settings: settings, onChanged: _update),
-              if (production != null) _production(production, l10n),
             ]),
             if (clientPolicy != null) _whichAssistants(clientPolicy, l10n),
             if (settings[_sessionKey] != null || settings[_tokenKey] != null) _signingIn(l10n),

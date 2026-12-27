@@ -112,7 +112,8 @@ test('Integrations shows the webhooks sent from an environment', async ({ page }
   await idle(page);
 
   await expect(page.getByRole('tab', { name: 'Integrations' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('button', { name: seeded.environment.name, exact: true })).toBeVisible();
+  // named with its policy, whose colour it is shown in
+  await expect(page.getByRole('button', { name: `Policy: production ${seeded.environment.name}`, exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Webhook: Feature updates' })).toBeVisible();
   // nothing has been sent from a new environment
   await expect(page.getByRole('columnheader', { name: 'HTTP Code' })).toBeVisible();

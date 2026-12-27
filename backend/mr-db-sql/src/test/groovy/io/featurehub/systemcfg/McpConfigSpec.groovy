@@ -3,7 +3,6 @@ package io.featurehub.systemcfg
 import io.featurehub.db.api.McpAccessMode
 import io.featurehub.db.api.McpClientInfo
 import io.featurehub.db.api.McpClientPolicy
-import io.featurehub.db.api.McpProductionWrites
 import io.featurehub.db.api.McpSessionApi
 import io.featurehub.db.api.McpSkill
 import io.featurehub.mr.model.UpdatedSystemConfig
@@ -24,7 +23,7 @@ class McpConfigSpec extends Specification {
     new McpClientInfo('fhc_ling', 'Ling', identifier, redirectHost, identifier != null)
   }
 
-  def "an organisation that has set nothing lets nobody connect, and no production writes"() {
+  def "an organisation that has set nothing lets nobody connect"() {
     when:
       def policy = McpConfig.policyFrom([:])
     then:
@@ -33,7 +32,6 @@ class McpConfigSpec extends Specification {
       policy.accessTokenTtl == Duration.ofMinutes(30)
       policy.clientPolicy == McpClientPolicy.ANY
       policy.allowedClients.isEmpty()
-      policy.productionWrites == McpProductionWrites.DENY
       !policy.allowLocalAssistants
       policy.trustedAppSchemes.isEmpty()
     and: "every skill is on until it is switched off"
@@ -145,7 +143,6 @@ class McpConfigSpec extends Specification {
         'mcp.access-token.ttl': '"PT15M"',
         'mcp.client-policy': '"ALLOWLIST"',
         'mcp.allowed-clients': '["claude.ai", "https://chago.example/client.json"]',
-        'mcp.production-writes': '"CONFIRM"',
       ])
     then:
       policy.access == McpAccessMode.GROUPS
@@ -153,7 +150,6 @@ class McpConfigSpec extends Specification {
       policy.accessTokenTtl == Duration.ofMinutes(15)
       policy.clientPolicy == McpClientPolicy.ALLOWLIST
       policy.allowedClients == ['claude.ai', 'https://chago.example/client.json'] as Set
-      policy.productionWrites == McpProductionWrites.CONFIRM
       policy.allowsClient(client('claude.ai'))
       !policy.allowsClient(client('claude.ai.kwong.example'))
       !policy.allowsClient(client(null))
@@ -166,14 +162,12 @@ class McpConfigSpec extends Specification {
         'mcp.session.max-ttl': '"P90D"',
         'mcp.client-policy': '"ANYTHING"',
         'mcp.allowed-clients': '"claude.ai"',
-        'mcp.production-writes': 'not json',
       ])
     then:
       policy.access == McpAccessMode.NONE
       policy.maxSessionTtl == Duration.ofDays(30)
       policy.clientPolicy == McpClientPolicy.ALLOWLIST
       policy.allowedClients.isEmpty()
-      policy.productionWrites == McpProductionWrites.DENY
   }
 
   def "a stored JSON null can't be read, so it fails closed as well, unlike a setting that was never stored"() {
@@ -182,13 +176,11 @@ class McpConfigSpec extends Specification {
         'mcp.access': 'null',
         'mcp.client-policy': 'null',
         'mcp.allowed-clients': 'null',
-        'mcp.production-writes': 'null',
       ])
     then:
       policy.access == McpAccessMode.NONE
       policy.clientPolicy == McpClientPolicy.ALLOWLIST
       policy.allowedClients.isEmpty()
-      policy.productionWrites == McpProductionWrites.DENY
     and: "a setting that was never stored, or was cleared, still takes its default"
       McpConfig.policyFrom(['mcp.client-policy': null]).clientPolicy == McpClientPolicy.ANY
   }
@@ -211,8 +203,6 @@ class McpConfigSpec extends Specification {
       'mcp.access-token.ttl'     | 'PT5M'                                || true
       'mcp.access-token.ttl'     | 'PT25H'                               || false
       'mcp.client-policy'        | 'ALLOWLIST'                           || true
-      'mcp.production-writes'    | 'ALLOW'                               || true
-      'mcp.production-writes'    | 'YES'                                 || false
       'mcp.allowed-clients'      | ['claude.ai', 'chatgpt.com:8443']     || true
       'mcp.allowed-clients'      | ['https://kwong.example/client.json'] || true
       'mcp.allowed-clients'      | ['Claude']                            || false

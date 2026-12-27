@@ -107,7 +107,7 @@ class ManageAppRouteState extends State<ManageAppRoute> {
   void _createEnvironmentCheck() {
     if (widget.createEnvironment && bloc != null) {
       WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-        _createEnvironment(bloc!);
+        bloc!.newEnvironmentWanted.value = true;
       });
     }
   }
@@ -118,13 +118,6 @@ class ManageAppRouteState extends State<ManageAppRoute> {
     _createEnvironmentCheck();
   }
 
-  void _createEnvironment(ManageAppBloc bloc) {
-    bloc.mrClient.addOverlay((BuildContext context) {
-      return EnvUpdateDialogWidget(
-        bloc: bloc,
-      );
-    });
-  }
 }
 
 class ManageAppWidget extends StatefulWidget {
@@ -233,14 +226,9 @@ class ManageAppWidgetState extends State<ManageAppWidget>
                   child: SingleChildScrollView(
                     physics: const ClampingScrollPhysics(),
                     controller: controllerTab1,
-                    child: Column(
-                      children: <Widget>[
-                        Padding(
-                          padding: const EdgeInsets.only(top: 12.0),
-                          child: addEnvWidget(context, bloc),
-                        ),
-                        const EnvListWidget()
-                      ],
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12.0),
+                      child: EnvListWidget(),
                     ),
                   ),
                 ),

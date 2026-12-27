@@ -704,8 +704,8 @@ class FeatureSpec extends Base2Spec {
   def "if a feature is locked the custom strategies will not update"() {
     given: "i create an environment (in app2)"
       ThreadLocalConfigurationSource.createContext(['auditing.enable': 'true'])
-      def env1 = environmentSqlApi.create(new CreateEnvironment().description("x").name("rstrat-test-env2"), app2Id, superPerson)
-    and: "i have a boolean feature (which will automatically create a feature value in each environment)"
+      def env1 = environmentSqlApi.create(new CreateEnvironment().description("x").name("rstrat-test-env2").production(true), app2Id, superPerson)
+    and: "i have a boolean feature (which will automatically create a feature value in each environment, locked in this production one)"
       def key = 'FEATURE_NOT_WHEN_LOCKED'
       appApi.createApplicationFeature(app2Id, new CreateFeature().description("x").name(key).key(key).valueType(FeatureValueType.BOOLEAN), superPerson, Opts.empty())
     when: "i update the fv with the custom strategy"

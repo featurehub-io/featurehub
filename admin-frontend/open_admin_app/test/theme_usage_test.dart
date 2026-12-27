@@ -39,6 +39,10 @@ const _allowed = <String, ({Pattern what, String why})>{
   ),
   'lib/widgets/common/fh_appbar.dart': (what: 'width > 1280', why: 'what fits in the top bar, not a kind of window'),
   'lib/routes/api_keys_route.dart': (what: 'width >= 1350', why: 'what fits beside an API key, not a kind of window'),
+  'lib/routes/environment_policies_route.dart': (
+    what: 'maxWidth >= 400',
+    why: "the width a card has for an environment's name beside its picker, not the width of the window"
+  ),
   'lib/widgets/systemconfig/mcp/mcp_system_config_widget.dart': (
     what: 'maxWidth >= 720',
     why: 'the width a section has for its text beside its settings, not the width of the window'

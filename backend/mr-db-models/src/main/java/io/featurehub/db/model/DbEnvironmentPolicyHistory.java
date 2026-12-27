@@ -19,13 +19,13 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * One change to an environment label: what it was after the change, who made it and when. It isn't linked to the
- * label, so a removed label's history stays.
+ * One change to an environment policy: what it was after the change, who made it and when. It isn't linked to the
+ * policy, so a removed policy's history stays.
  */
 @Entity
-@Table(name = "fh_env_label_hist")
-@Index(name = "idx_env_label_hist_label", columnNames = {"label_id"})
-public class DbEnvironmentLabelHistory extends Model {
+@Table(name = "fh_env_policy_hist")
+@Index(name = "idx_env_policy_hist_policy", columnNames = {"policy_id"})
+public class DbEnvironmentPolicyHistory extends Model {
   public enum ChangeType {
     CREATED, UPDATED, DELETED
   }
@@ -40,12 +40,12 @@ public class DbEnvironmentLabelHistory extends Model {
   @NotNull
   private DbPortfolio portfolio;
 
-  @Column(name = "label_id", nullable = false)
+  @Column(name = "policy_id", nullable = false)
   @NotNull
-  private UUID labelId;
+  private UUID policyId;
 
-  @Column(name = "label_version", nullable = false)
-  private long labelVersion;
+  @Column(name = "policy_version", nullable = false)
+  private long policyVersion;
 
   @Enumerated(EnumType.STRING)
   @Column(name = "change_type", nullable = false, length = 10)
@@ -60,21 +60,25 @@ public class DbEnvironmentLabelHistory extends Model {
   @Nullable
   private String description;
 
-  @Column(name = "lock_default")
-  @Nullable
-  private Boolean lockDefault;
+  @Enumerated(EnumType.STRING)
+  @Column(name = "colour", length = 10, nullable = false)
+  @NotNull
+  private DbEnvironmentPolicy.Colour colour;
 
-  @Column(name = "retire_default")
-  @Nullable
-  private Boolean retireDefault;
+  @Column(name = "lock_default", nullable = false)
+  private boolean lockDefault;
+
+  @Column(name = "retire_default", nullable = false)
+  private boolean retireDefault;
+
+  @Column(name = "ai_changes", nullable = false)
+  private boolean aiChanges;
+
+  @Column(name = "delete_warning", nullable = false)
+  private boolean deleteWarning;
 
   @Column(name = "legacy_prod", nullable = false)
   private boolean legacyProduction;
-
-  @Enumerated(EnumType.STRING)
-  @Column(name = "mcp_writes", length = 7)
-  @Nullable
-  private DbEnvironmentLabel.McpWrites mcpWrites;
 
   @ManyToOne(optional = true)
   @JoinColumn(name = "fk_who_changed")
@@ -87,22 +91,24 @@ public class DbEnvironmentLabelHistory extends Model {
   @Column(name = "when_changed", nullable = false)
   private Instant whenChanged;
 
-  public DbEnvironmentLabelHistory() {
+  public DbEnvironmentPolicyHistory() {
   }
 
-  public DbEnvironmentLabelHistory(@NotNull DbEnvironmentLabel label, @NotNull ChangeType changeType,
+  public DbEnvironmentPolicyHistory(@NotNull DbEnvironmentPolicy policy, @NotNull ChangeType changeType,
                                    @Nullable DbPerson whoChanged) {
     this.id = UUID.randomUUID();
-    this.portfolio = label.getPortfolio();
-    this.labelId = label.getId();
-    this.labelVersion = label.getVersion();
+    this.portfolio = policy.getPortfolio();
+    this.policyId = policy.getId();
+    this.policyVersion = policy.getVersion();
     this.changeType = changeType;
-    this.name = label.getName();
-    this.description = label.getDescription();
-    this.lockDefault = label.getLockDefault();
-    this.retireDefault = label.getRetireDefault();
-    this.legacyProduction = label.isLegacyProduction();
-    this.mcpWrites = label.getMcpWrites();
+    this.name = policy.getName();
+    this.description = policy.getDescription();
+    this.colour = policy.getColour();
+    this.lockDefault = policy.isLockDefault();
+    this.retireDefault = policy.isRetireDefault();
+    this.aiChanges = policy.isAiChanges();
+    this.deleteWarning = policy.isDeleteWarning();
+    this.legacyProduction = policy.isLegacyProduction();
     this.whoChanged = whoChanged;
   }
 
@@ -116,12 +122,12 @@ public class DbEnvironmentLabelHistory extends Model {
   }
 
   @NotNull
-  public UUID getLabelId() {
-    return labelId;
+  public UUID getPolicyId() {
+    return policyId;
   }
 
-  public long getLabelVersion() {
-    return labelVersion;
+  public long getPolicyVersion() {
+    return policyVersion;
   }
 
   @NotNull
@@ -139,23 +145,29 @@ public class DbEnvironmentLabelHistory extends Model {
     return description;
   }
 
-  @Nullable
-  public Boolean getLockDefault() {
+  @NotNull
+  public DbEnvironmentPolicy.Colour getColour() {
+    return colour;
+  }
+
+  public boolean isLockDefault() {
     return lockDefault;
   }
 
-  @Nullable
-  public Boolean getRetireDefault() {
+  public boolean isRetireDefault() {
     return retireDefault;
+  }
+
+  public boolean isAiChanges() {
+    return aiChanges;
+  }
+
+  public boolean isDeleteWarning() {
+    return deleteWarning;
   }
 
   public boolean isLegacyProduction() {
     return legacyProduction;
-  }
-
-  @Nullable
-  public DbEnvironmentLabel.McpWrites getMcpWrites() {
-    return mcpWrites;
   }
 
   @Nullable

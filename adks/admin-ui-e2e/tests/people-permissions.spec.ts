@@ -52,7 +52,7 @@ test('a portfolio admin sees the application and portfolio settings, and can cre
   await signIn(page, person);
   await idle(page);
   await expectMenu(page, [...everyone, 'environments', 'groupPermissions', 'serviceAccountPermissions',
-    'integrations', 'groups', 'serviceAccounts', 'portfolioStrategies', 'featureFilters', 'environmentLabels']);
+    'integrations', 'groups', 'serviceAccounts', 'portfolioStrategies', 'featureFilters', 'environmentPolicies']);
 
   const name = `Fwend ${uniqueSuffix()}`;
   await menuOption(page, 'groups').click();

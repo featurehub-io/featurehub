@@ -1549,7 +1549,7 @@ paths:
         - bearerAuth: [ ]
       tags:
         - EnvironmentFeatureService
-      description: "Update a specific feature in this environment. A feature has a value in every environment as soon as it is created, so send the `version` you read. A request with no version (or 0) is taken as the first change to the value it started with only while no one has changed that value, and it is still either as a new value in this environment would start, or with no value, unlocked and not retired, as a value nobody has set is. A value its environment's labels made locked or retired, whose labels now say something else of new values, is neither, and the request is refused with a 409, as its lock or retirement could be one someone set: read the value and send its version."
+      description: "Update a specific feature in this environment. A feature has a value in every environment as soon as it is created, so send the `version` you read. A request with no version (or 0) is taken as the first change to the value it started with only while no one has changed that value, and it is still either as a new value in this environment would start, or with no value, unlocked and not retired, as a value nobody has set is. A value its environment's policy made locked or retired, where the policy now says something else of new values, is neither, and the request is refused with a 409, as its lock or retirement could be one someone set: read the value and send its version."
       operationId: updateFeatureForEnvironment
       x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"feature-values\")"
       requestBody:
@@ -1586,7 +1586,7 @@ paths:
         - bearerAuth: [ ]
       tags:
         - EnvironmentFeatureService
-      description: "Set a feature's value in this environment, as updating it does. A feature has a value in every environment as soon as it is created, so send the `version` you read. A request with no version (or 0) is taken as the first change to the value it started with only while no one has changed that value, and it is still either as a new value in this environment would start, or with no value, unlocked and not retired, as a value nobody has set is. A value its environment's labels made locked or retired, whose labels now say something else of new values, is neither, and the request is refused with a 409, as its lock or retirement could be one someone set: read the value and send its version."
+      description: "Set a feature's value in this environment, as updating it does. A feature has a value in every environment as soon as it is created, so send the `version` you read. A request with no version (or 0) is taken as the first change to the value it started with only while no one has changed that value, and it is still either as a new value in this environment would start, or with no value, unlocked and not retired, as a value nobody has set is. A value its environment's policy made locked or retired, where the policy now says something else of new values, is neither, and the request is refused with a 409, as its lock or retirement could be one someone set: read the value and send its version."
       operationId: createFeatureForEnvironment
       x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"feature-values\")"
       requestBody:
@@ -3273,15 +3273,13 @@ components:
         production:
           deprecated: true
           nullable: true
-          description: "Deprecated: give the environment `labels` instead, one of them shown as production to make it a production one. true gives it the portfolio's production label (made if the portfolio has none); false, null or missing makes it a production one only if one of its `labels` is shown as production. Ignored when `labels` is sent and isn't null: `labels: null` is taken as not sent, and this is used."
+          description: "Deprecated: give the environment a policy with `policyId` instead. true gives it the portfolio's original production policy; false, null or missing gives it none. Ignored when `policyId` is sent."
           type: boolean
-        labels:
+        policyId:
           nullable: true
-          description: "The ids of the portfolio's environment labels the environment has. When sent and not null, `production` is ignored: the environment is a production one when one of these labels is shown as production. null is taken as not sent, and `production` is used."
-          type: array
-          items:
-            type: string
-            format: uuid
+          description: "The portfolio's environment policy the environment has. When sent and not null, `production` is ignored: whether the environment is a production one comes from the policy."
+          type: string
+          format: uuid
 
     Environment:
       allOf:
@@ -3315,14 +3313,14 @@ components:
             production:
               deprecated: true
               nullable: true
-              description: "Deprecated: an environment is a production one when one of its `labels` is shown as production, so read that from its labels. On an update with this object, true gives it the portfolio's production label (made if the portfolio has none) unless it already has a label shown as production, and false takes off every label shown as production. An environment a server of an older version marked as a production one during an upgrade can read true here with no label shown as production, until a later start gives it the portfolio's production label: until then, this is whether it is a production one."
+              description: "Deprecated: this is its `policy`'s `legacyProduction`. On an update with this object, true gives it the portfolio's original production policy unless its policy already has `legacyProduction` on, and false takes off a policy that has it on. An environment a server of an older version marked as a production one during an upgrade can read true here without such a policy, until a later start gives it the original production policy."
               type: boolean
-            labels:
+            # The environment's policy, missing if it has none. Read only: set it with policyId when creating or updating an
+            # environment with CreateEnvironment, UpdateEnvironment or UpdateEnvironmentV2.
+            policy: # do not include a description or the API changes code generation
               nullable: true
-              description: "The portfolio's environment labels the environment has. Read only: set them with `labels` when creating or updating an environment with `CreateEnvironment`, `UpdateEnvironment` or `UpdateEnvironmentV2`."
-              type: array
-              items:
-                $ref: "#/components/schemas/EnvironmentLabel"
+              allOf:
+                - $ref: "#/components/schemas/EnvironmentPolicy"
             groupRoles:
               nullable: true
               type: array
@@ -3385,16 +3383,18 @@ components:
           nullable: true
         production:
           deprecated: true
-          description: "Deprecated: change the environment's `labels` instead. true gives it the portfolio's production label (made if the portfolio has none) unless it already has a label shown as production, false takes off every label shown as production, and null or missing changes neither. Ignored when `labels` is sent and isn't null: `labels: null` is taken as not sent, and this is used. If the label shown as production that it already has stops being shown as production while the update is saved, the update is refused as a conflict: read the environment again."
+          description: "Deprecated: change the environment's policy with `policyId` or `removePolicy` instead. true gives it the portfolio's original production policy unless its policy already has `legacyProduction` on, false takes off a policy that has it on, and null or missing changes neither. Ignored when `policyId` or `removePolicy` is sent. If the policy that makes it a production one stops doing so while the update is saved, the update is refused as a conflict: read the environment again."
           nullable: true
           type: boolean
-        labels:
+        policyId:
           nullable: true
-          description: "The ids of the portfolio's environment labels the environment has: it gets exactly these. null or missing changes no labels, and `production` is then used. When sent and not null, `production` is ignored."
-          type: array
-          items:
-            type: string
-            format: uuid
+          description: "The portfolio's environment policy the environment is given. null or missing keeps the one it has, unless `removePolicy` is true. When sent and not null, `removePolicy` and `production` are ignored."
+          type: string
+          format: uuid
+        removePolicy:
+          nullable: true
+          description: "true leaves the environment with no policy, and `production` is ignored. Ignored when `policyId` is sent."
+          type: boolean
         environmentInfo:
           nullable: true
           description: "Allows some settings that affect the behaviour of this environment. Currently `cacheControl` if set will be passed and set on the responses to GET requests, and `pollInterval` (whole seconds) if set is sent to SDKs in GET responses as the polling interval they should use for this environment."

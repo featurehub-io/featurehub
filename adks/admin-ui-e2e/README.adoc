@@ -95,7 +95,7 @@ Name ids for what the control is in FeatureHub's terms, not where it sits, so th
   System Config section for AI assistants `mcp-access-{NONE|EVERYONE|GROUPS}`,
   `mcp-group-add`, `mcp-group-scope-{group id}`, `mcp-group-remove-{group id}`, `mcp-groups-save-failed`,
   `mcp-skills-all-changes`, `mcp-skills-{feature-values|strategy-values|retire-features|create-features|feature-details}`,
-  `mcp-production-writes`, `mcp-client-policy-{ANY|ALLOWLIST}`, `mcp-allowed-clients`, `mcp-session-max-ttl`,
+  `mcp-client-policy-{ANY|ALLOWLIST}`, `mcp-allowed-clients`, `mcp-session-max-ttl`,
   `mcp-session-max-ttl-unit`, `mcp-access-token-ttl`, `mcp-access-token-ttl-unit`, `mcp-settings-save`,
   `mcp-settings-discard`,
   `mcp-allow-local-assistants`, `mcp-trusted-app-schemes`
@@ -107,11 +107,15 @@ Name ids for what the control is in FeatureHub's terms, not where it sits, so th
   `scim-token-reveal-close`; `scim-token-revoke-{token name}`; `scim-directory-group-filter`,
   `scim-directory-groups-refresh`, `scim-directory-group-map-{directory group name}`, and in the dialog it opens
   `scim-mapping-filter`, `scim-mapping-{portfolio name, or superusers}-{group name}`, `scim-mapping-save`
-* on the Environment Labels page: `environment-label-create`, `environment-label-edit-{label name}`,
-  `environment-label-delete-{label name}`, and in the dialog they open `environment-label-name`,
-  `environment-label-description`, `environment-label-lock-default`, `environment-label-retire-default`,
-  `environment-label-shown-as-production`, `environment-label-mcp-writes`, `environment-label-save`; in the create and
-  edit environment dialogs, `environment-label-choice-{label name}` (the checkbox for each of the portfolio's labels)
+* on the Environments page: `environment-create`, `environment-open-{name}` (a row, which opens the panel), and in the
+  panel `environment-name`, `environment-policy-choice-{policy name}` (none for "No policy"),
+  `environment-policy-edit-{policy name}`, `environment-policy-create`, `environment-save`, `environment-delete`, then
+  `confirm-delete`
+* on the Environment policies page: `environment-policy-create`, `environment-policy-edit-{policy name}`,
+  `environment-policy-assign-{application name}-{environment name}` (in the "No policy" card), and in the panel they
+  open `environment-policy-name`, `environment-policy-description`, `environment-policy-colour-{COLOUR}`,
+  `environment-policy-{locked|retired|ai|delete-warning}-{true|false}`, `environment-policy-legacy-production`,
+  `environment-policy-save`, `environment-policy-delete`, then `environment-policy-replacement`
 
 For the current list, `git grep "FHTestId("`.
 
@@ -139,7 +143,7 @@ Put an `FHTestId` around a single control, not around a group of them. It merges
 == What is covered, and what is not
 
 Covered: feature values of every type (boolean, string, number, JSON), the page they are edited on (its link, unsaved changes, moving between environments), the features table (pages, sorting, search, strategies, scrolling across), webhook HTTP headers, retiring, locking and unlocking (by the LOCK,
-UNLOCK and CHANGE_VALUE roles), archiving and restoring features, environments (create, rename, delete, reorder, and picking their labels), environment labels (create, change, delete, and the portfolio's production label, which can't be deleted),
+UNLOCK and CHANGE_VALUE roles), archiving and restoring features, environments (create, rename, delete, reorder, and picking their policy), environment policies (create, change, delete, give to an environment, and the portfolio's original production policy, which can't be deleted),
 shared strategies (create, use, rename, delete), groups and group permissions, service accounts and their
 permissions, API Keys, feature groups, feature filters, Integrations, setup progress, sign-in failures and signing
 out, personal access tokens (create, choose scopes, use, revoke, and that they can be read in dark mode), a page that is too old for the server asking to be reloaded, AI assistants (MCP: who may connect, connecting one through the server's sign-in and consent pages, and seeing and disconnecting your own and everyone's), a regular expression that could take too long to check being refused in a strategy (and an ordinary one saved), SCIM user provisioning (turning it on, a token, and mapping a pushed directory group, which its members then join), notifications about an access token that is about to expire (the bell, the list, going to the token and its banner, dismissing; run the server with `mr.notifications.interval-minutes=1`, and the first run comes within about five minutes), and what each role is offered in the UI and allowed by

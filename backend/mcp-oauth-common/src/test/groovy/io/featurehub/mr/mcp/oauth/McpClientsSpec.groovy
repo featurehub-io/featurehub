@@ -5,7 +5,6 @@ import io.featurehub.db.api.McpAuthorisationApi
 import io.featurehub.db.api.McpClientInfo
 import io.featurehub.db.api.McpClientPolicy
 import io.featurehub.db.api.McpPolicy
-import io.featurehub.db.api.McpProductionWrites
 import io.featurehub.db.api.McpSigningKey
 import io.featurehub.jersey.config.CacheJsonMapper
 import spock.lang.Specification
@@ -116,12 +115,12 @@ class McpClientsSpec extends Specification {
     given:
       def info = new McpClient('fhc_x', 'Orm', [redirect], false).info(redirect)
       def policy = new McpPolicy(McpAccessMode.EVERYONE, Duration.ofDays(1), Duration.ofMinutes(30),
-        McpClientPolicy.ALLOWLIST, ['claude.ai'] as Set, McpProductionWrites.DENY, allowLocal, trusted as Set)
+        McpClientPolicy.ALLOWLIST, ['claude.ai'] as Set, allowLocal, trusted as Set)
     expect:
       policy.allowsClient(info) == allowed
     and: "with ANY, every one of them may connect"
       new McpPolicy(McpAccessMode.EVERYONE, Duration.ofDays(1), Duration.ofMinutes(30), McpClientPolicy.ANY,
-        [] as Set, McpProductionWrites.DENY).allowsClient(info)
+        [] as Set).allowsClient(info)
     where:
       redirect                                    | allowLocal | trusted              || allowed
       // a browser's scheme, which opens a website

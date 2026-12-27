@@ -367,10 +367,10 @@ class _MenuPortfolioAdminOptionsWidget extends StatelessWidget {
           path: '/feature-filters',
           params: {}),
       FHMenuItem(
-          name: l10n.environmentLabels,
-          iconData: Icons.label_outline,
+          name: l10n.environmentPolicies,
+          iconData: Icons.policy_outlined,
           permissionType: PermissionType.portfolioadmin,
-          path: '/environment-labels',
+          path: '/environment-policies',
           displayNewLabel: true,
           params: {}),
     ]);

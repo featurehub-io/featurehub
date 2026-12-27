@@ -5,7 +5,6 @@ import io.featurehub.db.api.McpAccessMode
 import io.featurehub.db.api.McpClientInfo
 import io.featurehub.db.api.McpClientPolicy
 import io.featurehub.db.api.McpPolicy
-import io.featurehub.db.api.McpProductionWrites
 import io.featurehub.db.api.McpSessionApi
 import io.featurehub.db.api.McpSkill
 import io.featurehub.db.services.SystemConfigChange
@@ -22,11 +21,8 @@ import java.util.UUID
 
 /**
  * An organisation's settings for AI assistants connecting through MCP. Only superusers change System Config. Nobody
- * may connect until `mcp.access` is set, and MCP may not change values in production environments until
- * `mcp.production-writes` allows it. Creating a feature isn't covered: a new boolean feature starts false and locked
- * in every environment, production included, as it does through the admin API. The check uses the environment as
- * read at the start of a call, so one marked production while a change is saved isn't caught: an accepted gap, as
- * permissions by environment label will replace it.
+ * may connect until `mcp.access` is set. Whether assistants can make changes in an environment isn't a setting here:
+ * its policy says.
  */
 class McpConfig @Inject constructor(
   // none where MCP isn't served
@@ -38,7 +34,6 @@ class McpConfig @Inject constructor(
       val problem = when (change.key) {
         cfg_access -> enumProblem(cfg_access, value, McpAccessMode.entries)
         cfg_client_policy -> enumProblem(cfg_client_policy, value, McpClientPolicy.entries)
-        cfg_production_writes -> enumProblem(cfg_production_writes, value, McpProductionWrites.entries)
         cfg_max_session_ttl -> durationProblem(cfg_max_session_ttl, value, Duration.ofMinutes(5),
           McpPolicy.LONGEST_SESSION_TTL)
         cfg_access_token_ttl -> durationProblem(cfg_access_token_ttl, value, McpPolicy.SHORTEST_ACCESS_TOKEN_TTL,
@@ -77,7 +72,6 @@ class McpConfig @Inject constructor(
     const val cfg_access_token_ttl = "mcp.access-token.ttl"
     const val cfg_client_policy = "mcp.client-policy"
     const val cfg_allowed_clients = "mcp.allowed-clients"
-    const val cfg_production_writes = "mcp.production-writes"
     const val cfg_allow_local_assistants = "mcp.allow-local-assistants"
     const val cfg_trusted_app_schemes = "mcp.trusted-app-schemes"
     const val skillPrefix = "mcp.skills."
@@ -203,7 +197,7 @@ class McpConfig @Inject constructor(
 
     /**
      * The policy from the stored (JSON) values, keyed by setting. Anything that can't be read falls back to the
-     * safest value: no access, the default lifetimes, the allowlist with nothing on it, and no production writes.
+     * safest value: no access, the default lifetimes, and the allowlist with nothing on it.
      */
     @JvmStatic
     fun policyFrom(stored: Map<String, String?>): McpPolicy {
@@ -275,8 +269,6 @@ class McpConfig @Inject constructor(
           McpPolicy.LONGEST_ACCESS_TOKEN_TTL),
         clientPolicy = enum(cfg_client_policy, McpClientPolicy.entries, McpClientPolicy.ANY, McpClientPolicy.ALLOWLIST),
         allowedClients = allowed.toSet(),
-        productionWrites = enum(cfg_production_writes, McpProductionWrites.entries, McpProductionWrites.DENY,
-          McpProductionWrites.DENY),
         allowLocalAssistants = flag(cfg_allow_local_assistants),
         trustedAppSchemes = trustedSchemes.toSet(),
         disabledSkills = disabledSkills,
@@ -316,10 +308,6 @@ class McpConfig @Inject constructor(
           "browser's own schemes (such as x-safari-https or googlechromes) pass access on to a website, so only list " +
           "the schemes of apps you trust. An app's link whose scheme isn't listed can't connect.",
         false, stringListRef, true, listOf<String>()),
-      ValidSystemConfig(cfg_production_writes,
-        "What an AI assistant may change in an environment marked production: DENY (the default), CONFIRM (ask the " +
-          "person each time; assistants that can't ask are denied) or ALLOW.",
-        false, stringRef, true, McpProductionWrites.DENY.name),
     ) + McpSkill.entries.map { skill ->
       ValidSystemConfig(skillKey(skill), skillDescription(skill), false, KnownSystemConfigSource.boolRef, true, true)
     }

@@ -1,7 +1,6 @@
 package io.featurehub.mr.mcp
 
 import com.fasterxml.jackson.databind.JsonNode
-import io.featurehub.db.api.McpProductionWrites
 import io.featurehub.db.api.McpScopes
 import io.featurehub.db.api.Opts
 import io.featurehub.db.api.PersonFeaturePermission
@@ -18,6 +17,7 @@ import io.featurehub.db.services.ApplicationSqlApi
 import io.featurehub.db.services.PortfolioRolloutStrategySqlApi
 import io.featurehub.db.services.ConvertUtils
 import io.featurehub.db.services.DbArchiveStrategy
+import io.featurehub.db.services.EnvironmentPolicySqlApi
 import io.featurehub.db.services.EnvironmentSqlApi
 import io.featurehub.db.services.FeatureSqlApi
 import io.featurehub.db.services.GroupSqlApi
@@ -48,6 +48,7 @@ import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.RoleType
 import io.featurehub.mr.model.RolloutStrategy
 import io.featurehub.mr.model.RolloutStrategyInstance
+import io.featurehub.mr.model.UpdateEnvironmentPolicy
 import io.featurehub.mr.model.UpdateGroup
 import io.featurehub.mr.resources.EnvironmentFeatureResource
 import io.featurehub.mr.resources.FeatureResource
@@ -162,7 +163,7 @@ class McpToolsDatabaseSpec extends DbSpecification {
 
   McpToolResult call(String tool, Map args, String scope) {
     JsonNode node = CacheJsonMapper.mapper.valueToTree(args)
-    def context = McpTestSupport.context(scope, McpProductionWrites.ALLOW, security)
+    def context = McpTestSupport.context(scope, security)
     try {
       return tools.registry.find(tool).call(context, node)
     } catch (Exception e) {
@@ -183,6 +184,37 @@ class McpToolsDatabaseSpec extends DbSpecification {
       byName.uni.yourRoles == ['READ']
       byName.production.value == null
       byName.production.yourRoles == []
+  }
+
+  def "an assistant reads production but can't change it, though the person can, until its policy lets it"() {
+    given: "ling may change values in production, where this one has been unlocked"
+      def key = newBoolean()
+      def group = groupSqlApi.getGroup(lingsGroup.id, Opts.empty(), superPerson)
+      groupSqlApi.updateGroup(lingsGroup.id, new UpdateGroup().version(group.version).environmentRoles([
+        new EnvironmentGroupRole().environmentId(productionId).roles([RoleType.READ, RoleType.CHANGE_VALUE])]),
+        null, true, true, superuser, Opts.empty())
+      def version = featureSqlApi.updateFeatureValueForEnvironment(productionId, key,
+        featureSqlApi.getFeatureValueForEnvironment(productionId, key, Opts.empty()).locked(false), everything()).version
+      def change = { this.call('set_feature_value', [environmentId: productionId.toString(), key: key, version: version, value: true],
+        McpScopes.FULL) }
+    when:
+      def read = call('get_feature_value', [environmentId: productionId.toString(), key: key], McpScopes.READ)
+      def refused = change()
+    then:
+      read.structured.value.value == false
+      read.structured.environment.policy == 'production'
+      refused.outcome == McpOutcome.DENIED
+      refused.structured.error.contains('policy')
+      valueIn(productionId, key).defaultValue == 'false'
+    when: "the policy lets AI assistants make changes"
+      def policies = new EnvironmentPolicySqlApi(convertUtils)
+      def policy = policies.list(portfolio.id, false).find { it.originalProduction }
+      policies.update(portfolio.id, policy.id, new UpdateEnvironmentPolicy().name(policy.name).version(policy.version)
+        .aiChanges(true), superPerson)
+      def allowed = change()
+    then:
+      allowed.outcome == McpOutcome.OK
+      valueIn(productionId, key).defaultValue == 'true'
   }
 
   def "set_feature_value is refused without CHANGE_VALUE, to someone with #roles, and the value is unchanged"() {
