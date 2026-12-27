@@ -5535,6 +5535,12 @@ abstract class AppLocalizations {
   /// **'This can\'t be opened. What it is about may have been deleted, or you may no longer have access to it.'**
   String get notificationViewFailed;
 
+  /// Shown in the notifications list when what View goes to couldn't be loaded, such as when the server didn't answer
+  ///
+  /// In en, this message translates to:
+  /// **'This couldn\'t be opened just now. Try again.'**
+  String get notificationViewTryAgain;
+
   /// A scheduled rollout made its first change
   ///
   /// In en, this message translates to:
