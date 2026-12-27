@@ -9,6 +9,6 @@ class FHPageDivider extends StatelessWidget {
         decoration: BoxDecoration(
             border: Border(
                 bottom: BorderSide(
-                    color: Theme.of(context).colorScheme.outline, width: 0.5))));
+                    color: Theme.of(context).colorScheme.outlineVariant, width: 0.5))));
   }
 }

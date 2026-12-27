@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/api/admin_ui_level.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_info_card.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/application_strategies_dropdown.dart';
@@ -193,7 +194,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
         color: FeaturesPalette.of(context).card,
         shape: RoundedRectangleBorder(
             side: BorderSide(color: FeaturesPalette.of(context).border),
-            borderRadius: BorderRadius.circular(10)),
+            borderRadius: FHRadius.medium),
         child: Padding(padding: const EdgeInsets.all(16.0), child: child),
       );
 
@@ -219,7 +220,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
       margin: const EdgeInsets.fromLTRB(4, 4, 4, 4),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-          color: palette.lockedBack, borderRadius: BorderRadius.circular(10)),
+          color: palette.lockedBack, borderRadius: FHRadius.medium),
       child: Row(children: [
         Icon(Icons.lock_outline, size: 18, color: palette.lockedText),
         const SizedBox(width: 8),

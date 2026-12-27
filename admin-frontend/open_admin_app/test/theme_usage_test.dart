@@ -3,7 +3,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Pages take their colours from the theme (see the comment at the top of lib/theme/theme_data.dart), so they look
-/// alike and work in both light and dark. This fails on a colour written into a page instead.
+/// alike and work in both light and dark. Their corners, field borders, dropdowns and window widths are shared in the
+/// same way. This fails on one written into a page instead.
 
 /// A colour that isn't the theme's: a Material palette colour (other than transparent) or a hand-written value.
 final _fixedColour = RegExp(
@@ -15,6 +16,13 @@ final _oldThemeName = RegExp(r'\.(primaryColor|primaryColorLight|primaryColorDar
     r'cardColor|scaffoldBackgroundColor|hintColor|highlightColor|splashColor|unselectedWidgetColor|'
     r'secondaryHeaderColor|indicatorColor|focusColor|hoverColor|shadowColor)\b');
 
+/// A corner or a window width that isn't one of FHRadius's or FHWindow's.
+final _fixedSize = RegExp(r'\bRadius\.circular\(|\bBorderRadius\.circular\(|\b(?:width|maxWidth) *[<>]=? *\d+');
+
+/// A field's border, which the theme gives, or Material 2's dropdown, which has no theme: use FHDropdownButton, or
+/// DropdownButtonFormField in a form.
+final _ownField = RegExp(r'\bOutlineInputBorder\(|\bDropdownButton[<(]');
+
 /// Where a page may still do this, and why. Each is a file and what it may contain; one that is no longer needed
 /// fails the test too, so the list stays short.
 const _allowed = <String, ({Pattern what, String why})>{
@@ -24,13 +32,24 @@ const _allowed = <String, ({Pattern what, String why})>{
     what: 'Colors.white|Colors.black87',
     why: "black or white text, whichever reads better on the strategy's own colour"
   ),
+  'lib/widgets/common/fh_dropdown_button.dart': (what: 'DropdownButton<', why: 'the shared dropdown itself'),
+  'lib/widgets/common/fh_key_value_table.dart': (
+    what: 'OutlineInputBorder(',
+    why: "a table's cell is a field with no border until it is being typed in"
+  ),
+  'lib/widgets/common/fh_appbar.dart': (what: 'width > 1280', why: 'what fits in the top bar, not a kind of window'),
+  'lib/routes/api_keys_route.dart': (what: 'width >= 1350', why: 'what fits beside an API key, not a kind of window'),
+  'lib/widgets/systemconfig/mcp/mcp_system_config_widget.dart': (
+    what: 'maxWidth >= 720',
+    why: 'the width a section has for its text beside its settings, not the width of the window'
+  ),
 };
 
 bool _isTheme(String path) =>
     path.startsWith('lib/theme/') || path.startsWith('lib/generated/');
 
 void main() {
-  test('pages take their colours from the theme, not written into them', () {
+  test('pages take their colours and shapes from the theme, not written into them', () {
     final found = <String>[];
     final used = <String>{};
 
@@ -46,7 +65,7 @@ void main() {
       for (var i = 0; i < lines.length; i++) {
         final line = lines[i];
         if (line.trimLeft().startsWith('//')) continue;
-        for (final rule in [_fixedColour, _oldThemeName]) {
+        for (final rule in [_fixedColour, _oldThemeName, _fixedSize, _ownField]) {
           for (final match in rule.allMatches(line)) {
             final allowed = _allowed[path];
             if (allowed != null &&
@@ -62,7 +81,7 @@ void main() {
     }
 
     expect(found, isEmpty,
-        reason: 'use a colorScheme role, a text theme style or FHColors instead (lib/theme/theme_data.dart says '
+        reason: 'use a colorScheme role, a text theme style, FHColors, FHRadius, FHWindow or FHDropdownButton (lib/theme/theme_data.dart says '
             'which is for what), or, if it really has to stay, add it to _allowed with the reason');
     expect(used, _allowed.keys.toSet(),
         reason: 'an entry in _allowed no longer matches anything: take it out');
@@ -79,6 +98,15 @@ void main() {
     }
     expect(_fixedColour.hasMatch('barrierColor: Colors.transparent'), isFalse);
     expect(_fixedColour.hasMatch('FHColors.of(context).success'), isFalse);
+    for (final fixed in ['BorderRadius.circular(6)', 'Radius.circular(4.0)', 'size.width > 400', 'maxWidth<600']) {
+      expect(_fixedSize.hasMatch(fixed), isTrue, reason: fixed);
+    }
+    expect(_fixedSize.hasMatch('borderRadius: FHRadius.small'), isFalse);
+    expect(_fixedSize.hasMatch('size.width >= FHWindow.medium'), isFalse);
+    expect(_ownField.hasMatch('border: const OutlineInputBorder()'), isTrue);
+    expect(_ownField.hasMatch('child: DropdownButton<String>('), isTrue);
+    expect(_ownField.hasMatch('child: FHDropdownButton<String>('), isFalse);
+    expect(_ownField.hasMatch('child: DropdownButtonFormField<String>('), isFalse);
     expect(_oldThemeName.hasMatch('Theme.of(context).primaryColor'), isTrue);
     expect(_oldThemeName.hasMatch('Theme.of(context).colorScheme.primary'), isFalse);
   });

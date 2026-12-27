@@ -15,6 +15,7 @@ import 'package:open_admin_app/widgets/common/fh_header.dart';
 import 'package:open_admin_app/widgets/user/common/admin_checkbox.dart';
 import 'package:open_admin_app/widgets/user/common/portfolio_group_selector_widget.dart';
 import 'package:open_admin_app/widgets/user/edit/edit_user_bloc.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 class EditUserRoute extends StatelessWidget {
   const EditUserRoute({super.key});
@@ -104,7 +105,6 @@ class EditUserFormState extends State<EditUserFormWidget> {
                   onFieldSubmitted: (_) => FocusScope.of(context).nextFocus(),
                   controller: _email,
                   decoration: InputDecoration(
-                    border: const OutlineInputBorder(),
                     labelText: l10n.emailLabel,
                   ),
                   validator: (v) =>
@@ -117,7 +117,6 @@ class EditUserFormState extends State<EditUserFormWidget> {
                     onFieldSubmitted: (_) => FocusScope.of(context).nextFocus(),
                     controller: _name,
                     decoration: InputDecoration(
-                      border: const OutlineInputBorder(),
                       labelText: l10n.nameLabel,
                     ),
                     validator: (v) =>
@@ -220,7 +219,6 @@ class _UserPasswordUpdateDialogWidgetState
               TextFormField(
                   controller: _password,
                   decoration: InputDecoration(
-                    border: const OutlineInputBorder(),
                     labelText: l10n.newPasswordLabel,
                   ),
                   validator: ((v) {
@@ -229,10 +227,10 @@ class _UserPasswordUpdateDialogWidgetState
                     }
                     return null;
                   })),
+              const SizedBox(height: FHSpace.medium),
               TextFormField(
                   controller: _passwordConfirm,
                   decoration: InputDecoration(
-                    border: const OutlineInputBorder(),
                     labelText: l10n.confirmNewPasswordLabel,
                   ),
                   validator: ((v) {

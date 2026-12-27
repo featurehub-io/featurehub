@@ -13,6 +13,7 @@ import 'package:openapi_dart_common/openapi.dart';
 
 import '../common/fh_loading_indicator.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 class PortfolioListWidget extends StatelessWidget {
   const PortfolioListWidget({super.key});
@@ -188,6 +189,7 @@ class _PortfolioUpdateDialogWidgetState
                         }
                         return null;
                       })),
+                  const SizedBox(height: FHSpace.medium),
                   TextFormField(
                       controller: _portfolioDescription,
                       decoration: const InputDecoration(

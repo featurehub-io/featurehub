@@ -4,6 +4,7 @@ import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/common/fh_alert_dialog.dart';
 import 'package:open_admin_app/widgets/common/fh_delete_thing.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
 import 'package:openapi_dart_common/openapi.dart';
@@ -82,16 +83,8 @@ class _GroupUpdateDialogWidgetState extends State<GroupUpdateDialogWidget> {
                   children: [
                     Text(l10n.portfolioRoleLabel,
                         style: Theme.of(context).textTheme.bodySmall),
-                    DropdownButton<PortfolioGroupRoleType?>(
+                    FHDropdownButton<PortfolioGroupRoleType?>(
                       isExpanded: true,
-                      icon: const Padding(
-                        padding: EdgeInsets.only(left: 8.0),
-                        child: Icon(
-                          Icons.keyboard_arrow_down,
-                          size: 18,
-                        ),
-                      ),
-                      isDense: true,
                       value: _portfolioRole,
                       items: <PortfolioGroupRoleType?>[
                         null,
@@ -108,8 +101,7 @@ class _GroupUpdateDialogWidgetState extends State<GroupUpdateDialogWidget> {
                       }).toList(),
                       onChanged: (value) {
                         setState(() => _portfolioRole = value);
-                      },
-                    ),
+                      }),
                   ],
                 ),
               ),

@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/theme/fh_colors.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 /// A slider that stops at each of [count] places, and says where it is in words.
 class RolloutSlider extends StatelessWidget {
@@ -320,7 +321,7 @@ class _TrackPainter extends CustomPainter {
         y - 9.0,
         nowX,
         y + 9.0,
-        const Radius.circular(4.0),
+        FHRadius.extraSmall.topLeft,
       );
       canvas.drawRRect(undone, Paint()..color = surface);
       canvas.save();
@@ -358,7 +359,7 @@ class _TrackPainter extends CustomPainter {
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromCenter(center: Offset(nowX, y), width: 4.0, height: 36.0),
-          const Radius.circular(2.0),
+          FHRadius.full.topLeft,
         ),
         Paint()..color = amber,
       );

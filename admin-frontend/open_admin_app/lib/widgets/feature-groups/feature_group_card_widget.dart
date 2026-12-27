@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/feature-groups/feature_groups_bloc.dart';
 import 'feature_group_delete_dialog_widget.dart';
 import 'feature_group_update_dialog_widget.dart';
@@ -24,7 +25,7 @@ class FeatureGroupCard extends StatelessWidget {
       child: Card(
         child: InkWell(
           mouseCursor: SystemMouseCursors.click,
-          borderRadius: BorderRadius.circular(8.0),
+          borderRadius: FHRadius.small,
           onTap: () {
             navigateToEditFeatureGroupSettingsPage(bloc, featureGroup, context);
           },

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/common/fh_external_link_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
@@ -100,15 +101,7 @@ class __GroupsDropdownState extends State<_GroupsDropdown> {
       constraints: const BoxConstraints(maxWidth: 250),
       child: InkWell(
         mouseCursor: SystemMouseCursors.click,
-        child: FHTestId('group-permissions-group', child: DropdownButton(
-          icon: const Padding(
-            padding: EdgeInsets.only(left: 8.0),
-            child: Icon(
-              Icons.keyboard_arrow_down,
-              size: 18,
-            ),
-          ),
-          isDense: true,
+        child: FHTestId('group-permissions-group', child: FHDropdownButton(
           isExpanded: true,
           items: widget.groups.map((Group group) {
             return DropdownMenuItem<String>(
@@ -127,8 +120,7 @@ class __GroupsDropdownState extends State<_GroupsDropdown> {
               });
             }
           },
-          value: widget.bloc.selectedGroup,
-        )),
+          value: widget.bloc.selectedGroup)),
       ),
     );
   }
@@ -350,14 +342,7 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                             // SizedBox(height: 4.0),
                             Row(
                               children: <Widget>[
-                                FHTestId('group-permissions-feature-role', child: DropdownButton<_AppRole>(
-                                  icon: const Padding(
-                                    padding: EdgeInsets.only(left: 8.0),
-                                    child: Icon(
-                                      Icons.keyboard_arrow_down,
-                                      size: 18,
-                                    ),
-                                  ),
+                                FHTestId('group-permissions-feature-role', child: FHDropdownButton<_AppRole>(
                                   items: _appFeatureRoles.take(3).map((role) {
                                     return DropdownMenuItem<_AppRole>(
                                         value: role,
@@ -369,14 +354,11 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                                           overflow: TextOverflow.ellipsis,
                                         ));
                                   }).toList(),
-                                  isDense: true,
-                                  // isExpanded: true,
                                   value: appFeatureRole,
                                   onChanged: currentGroup?.admin != true
                                       ? (value) =>
                                           setState(() => appFeatureRole = value)
-                                      : null,
-                                )),
+                                      : null)),
                               ],
                             ),
                           ],
@@ -394,14 +376,7 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                             // SizedBox(height: 4.0),
                             Row(
                               children: <Widget>[
-                                FHTestId('group-permissions-strategy-role', child: DropdownButton<_AppRole>(
-                                  icon: const Padding(
-                                    padding: EdgeInsets.only(left: 8.0),
-                                    child: Icon(
-                                      Icons.keyboard_arrow_down,
-                                      size: 18,
-                                    ),
-                                  ),
+                                FHTestId('group-permissions-strategy-role', child: FHDropdownButton<_AppRole>(
                                   items: _appFeatureRoles
                                       .getRange(3, 6)
                                       .map((role) {
@@ -415,14 +390,11 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                                           overflow: TextOverflow.ellipsis,
                                         ));
                                   }).toList(),
-                                  isDense: true,
-                                  // isExpanded: true,
                                   value: appStrategyRole,
                                   onChanged: currentGroup?.admin != true
                                       ? (value) => setState(
                                           () => appStrategyRole = value)
-                                      : null,
-                                )),
+                                      : null)),
                               ],
                             ),
                           ],
@@ -445,7 +417,7 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                                 horizontalInside: BorderSide(
                                     color: Theme.of(context)
                                         .colorScheme
-                                        .outline
+                                        .outlineVariant
                                         .withAlpha(128))),
                             children: rows)),
                     FHButtonBar(children: [

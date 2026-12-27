@@ -7,6 +7,7 @@ import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/feature-groups/feature_groups_bloc.dart';
 import 'package:openapi_dart_common/openapi.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 class FeatureGroupUpdateDialogWidget extends StatefulWidget {
   final FeatureGroupListGroup? featureGroup;
@@ -75,6 +76,7 @@ class _FeatureGroupUpdateDialogWidgetState
                         }
                         return null;
                       })),
+                  const SizedBox(height: FHSpace.medium),
                   TextFormField(
                       controller: _featureGroupDescription,
                       textInputAction: TextInputAction.done,

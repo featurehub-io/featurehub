@@ -6,6 +6,7 @@ import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/api/router.dart';
 import 'package:open_admin_app/common/ga_id.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/utils/custom_scroll_behavior.dart';
 import 'package:open_admin_app/widgets/apps/group_permissions_widget.dart';
 import 'package:open_admin_app/widgets/apps/manage_app_bloc.dart';
@@ -193,7 +194,7 @@ class ManageAppWidgetState extends State<ManageAppWidget>
             child: TabBar(
               indicatorSize: TabBarIndicatorSize.label,
               controller: _controller,
-              labelStyle: MediaQuery.of(context).size.width > 400
+              labelStyle: MediaQuery.of(context).size.width >= FHWindow.medium
                   ? const TextStyle(fontSize: 14.0, fontWeight: FontWeight.bold)
                   : const TextStyle(
                       fontSize: 12.0, fontWeight: FontWeight.bold),
@@ -207,7 +208,7 @@ class ManageAppWidgetState extends State<ManageAppWidget>
                 Tab(
                   child: Container(
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(50),
+                      borderRadius: FHRadius.full,
                     ),
                     child: Align(
                       alignment: Alignment.center,

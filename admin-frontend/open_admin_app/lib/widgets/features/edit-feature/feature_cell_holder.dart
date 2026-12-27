@@ -1,3 +1,4 @@
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/utils/browser/browser.dart' as browser;
 
 import 'package:bloc_provider/bloc_provider.dart';
@@ -209,7 +210,7 @@ class FeatureCellHolder extends StatelessWidget {
                         ),
                         decoration: BoxDecoration(
                           color: palette.offBack,
-                          borderRadius: BorderRadius.circular(4),
+                          borderRadius: FHRadius.extraSmall,
                         ),
                         child: Text(
                           feature.valueType.name!,

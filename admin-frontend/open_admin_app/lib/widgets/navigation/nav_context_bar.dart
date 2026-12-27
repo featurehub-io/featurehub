@@ -3,6 +3,7 @@ import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
 /// The top bar's "where am I": the current portfolio, then the current application, each a labelled button that opens a
@@ -60,14 +61,14 @@ class NavContextButton extends StatelessWidget {
       message: tooltip,
       child: InkWell(
         onTap: onPressed,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: FHRadius.medium,
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxWidth),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: outlined
                 ? BoxDecoration(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: FHRadius.medium,
                     border: Border.all(color: theme.colorScheme.outlineVariant))
                 : null,
             child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -127,7 +128,7 @@ class NameBadge extends StatelessWidget {
         decoration: BoxDecoration(
           color: scheme.primary,
           shape: round ? BoxShape.circle : BoxShape.rectangle,
-          borderRadius: round ? null : BorderRadius.circular(6),
+          borderRadius: round ? null : FHRadius.small,
         ),
         child: Text(initials(name),
             style: TextStyle(
@@ -162,7 +163,7 @@ Future<T?> showAnchoredPanel<T>(
               maxHeight: (screen.height - top - 8).clamp(0.0, double.infinity)),
           child: Material(
             elevation: 8,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: FHRadius.medium,
             clipBehavior: Clip.antiAlias,
             child: builder(context),
           ),
@@ -335,7 +336,6 @@ class _SwitcherListState extends State<_SwitcherList> {
                   prefixIcon: const Icon(Icons.search, size: 18),
                   hintText: widget.searchHint,
                   labelText: widget.searchHint,
-                  border: const OutlineInputBorder(),
                 ),
                 onChanged: (v) => setState(() => _filter = v),
                 onSubmitted: (_) {
@@ -356,7 +356,7 @@ class _SwitcherListState extends State<_SwitcherList> {
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
                 color: theme.colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(8)),
+                borderRadius: FHRadius.small),
             child: Text(current.first.detail!,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,

@@ -108,7 +108,6 @@ class SlackPanelWidgetState extends State<SlackPanelWidget> {
                 autofocus: true,
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
-                  border: const OutlineInputBorder(),
                   hintText: l10n.slackChannelIdExample,
                   labelText: l10n.slackChannelId,
                 ),

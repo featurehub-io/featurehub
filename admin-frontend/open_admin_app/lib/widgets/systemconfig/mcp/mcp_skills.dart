@@ -69,7 +69,7 @@ class McpSkillsEditor extends StatelessWidget {
         type: MaterialType.transparency,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
-            side: BorderSide(color: Theme.of(context).colorScheme.outline), borderRadius: BorderRadius.circular(8.0)),
+            side: BorderSide(color: Theme.of(context).colorScheme.outline), borderRadius: FHRadius.small),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
       );
 
@@ -100,11 +100,11 @@ class McpSkillsEditor extends StatelessWidget {
           const SizedBox(width: 20.0),
           Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(l10n.mcpLookThingsUp, style: mcpBold(text.titleSmall)),
+            Text(l10n.mcpLookThingsUp, style: text.titleSmall),
             Text(l10n.mcpLookThingsUpHelp, style: text.bodySmall),
           ])),
           const SizedBox(width: 8.0),
-          Text(l10n.mcpAlwaysOn, style: mcpBold(text.labelMedium)?.copyWith(color: success)),
+          Text(l10n.mcpAlwaysOn, style: text.labelMedium?.copyWith(color: success)),
         ]),
       ),
       const Divider(height: 1.0),
@@ -140,10 +140,10 @@ class McpSkillsEditor extends StatelessWidget {
             controlAffinity: ListTileControlAffinity.leading,
             tristate: true,
             value: all ? true : (on == 0 ? false : null),
-            title: Text(l10n.mcpMakeChanges, style: mcpBold(text.titleSmall)),
+            title: Text(l10n.mcpMakeChanges, style: text.titleSmall),
             subtitle: Text(l10n.mcpMakeChangesHelp, style: text.bodySmall),
             secondary: Text(all ? l10n.mcpAllOn : (on == 0 ? l10n.mcpAllOff : l10n.mcpSomeOn(on, fields.length)),
-                style: mcpBold(text.labelMedium)),
+                style: text.labelMedium),
             // some or none on: all go on; all on: all go off
             onChanged: (_) {
               for (final field in fields) {
@@ -157,7 +157,7 @@ class McpSkillsEditor extends StatelessWidget {
           const Divider(height: 1.0),
           Padding(
               padding: const EdgeInsets.fromLTRB(56.0, 12.0, 16.0, 0.0),
-              child: Text(group.heading(l10n), style: mcpBold(text.labelMedium))),
+              child: Text(group.heading(l10n), style: text.labelMedium)),
           for (final skill in _known(group.skills)) _skill(context, skill, l10n, indent: 44.0),
         ],
       if (on == 0)

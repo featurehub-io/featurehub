@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/mr_client_aware.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
 class ApplicationDropDown extends StatefulWidget {
@@ -20,24 +21,13 @@ class ApplicationDropDownState extends State<ApplicationDropDown> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return OutlinedButton(
-      onPressed: () => {},
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 200),
+    return Container(
+        constraints: const BoxConstraints(maxWidth: 250),
         child: StreamBuilder<String?>(
             stream: widget.bloc.mrClient.streamValley.currentAppIdStream,
             builder: (context, snapshot) {
-              return FHTestId('application-selector', child: DropdownButtonHideUnderline(
-                child: DropdownButton(
-                  icon: const Padding(
-                    padding: EdgeInsets.only(left: 8.0),
-                    child: Icon(
-                      Icons.keyboard_arrow_down,
-                      size: 18,
-                    ),
-                  ),
+              return FHTestId('application-selector', child: FHDropdownButton(
                   isExpanded: true,
-                  isDense: true,
                   items: widget.applications.isNotEmpty
                       ? widget.applications.map((Application application) {
                           return DropdownMenuItem<String>(
@@ -49,8 +39,7 @@ class ApplicationDropDownState extends State<ApplicationDropDown> {
                               ));
                         }).toList()
                       : null,
-                  hint: Text(l10n.selectApplication,
-                      style: Theme.of(context).textTheme.titleSmall),
+                  hint: Text(l10n.selectApplication),
                   onChanged: (String? value) {
                     if (value != null) {
                       setState(() {
@@ -60,11 +49,8 @@ class ApplicationDropDownState extends State<ApplicationDropDown> {
                   },
                   value: widget.applications
                       .firstWhereOrNull((a) => a.id == snapshot.data)
-                      ?.id,
-                ),
-              ));
+                      ?.id));
             }),
-      ),
-    );
+      );
   }
 }

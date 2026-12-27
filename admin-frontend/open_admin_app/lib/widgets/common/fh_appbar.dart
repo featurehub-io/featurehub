@@ -15,6 +15,7 @@ import 'package:open_admin_app/widgets/navigation/global_search.dart';
 import 'package:open_admin_app/widgets/navigation/nav_context_bar.dart';
 import 'package:open_admin_app/widgets/stepper/stepper_container.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 class FHappBar extends StatelessWidget {
   const FHappBar({super.key});
@@ -23,7 +24,7 @@ class FHappBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final mrBloc = BlocProvider.of<ManagementRepositoryClientBloc>(context);
     final width = MediaQuery.of(context).size.width;
-    final isWide = width > 815;
+    final isWide = width >= FHWindow.expanded;
     final roomy = width > 1280;
 
     return AppBar(

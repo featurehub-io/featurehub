@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_draft.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_timeline.dart';
@@ -182,7 +183,7 @@ class _FeatureCard extends StatelessWidget {
       padding: const EdgeInsets.all(16.0),
       decoration: BoxDecoration(
         border: Border.all(color: theme.colorScheme.outlineVariant),
-        borderRadius: BorderRadius.circular(8.0),
+        borderRadius: FHRadius.small,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -241,7 +242,7 @@ class _Served extends StatelessWidget {
         color: changed
             ? colours.primaryContainer
             : colours.primaryContainer.withValues(alpha: 0),
-        borderRadius: BorderRadius.circular(4.0),
+        borderRadius: FHRadius.extraSmall,
       ),
       child: DefaultTextStyle.merge(
         style: TextStyle(

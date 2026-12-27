@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:open_admin_app/api/client_api.dart';
 
 import 'maintenance_info.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 /// Shown both as a full page (/maintenance) and as an overlay on top of the scaffold
 /// while the server reports it is in maintenance.
@@ -83,7 +84,7 @@ class _MaintenanceModeWidgetState extends State<MaintenanceModeWidget>
                   clipBehavior: Clip.antiAlias,
                   color: scheme.surface,
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(24)),
+                      borderRadius: FHRadius.extraLarge),
                   child: StreamBuilder<MaintenanceInfo?>(
                     stream: widget.mrBloc.activeMaintenanceStream,
                     builder: (context, snapshot) =>
@@ -182,7 +183,7 @@ class _MaintenanceModeWidgetState extends State<MaintenanceModeWidget>
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [scheme.primaryContainer, scheme.secondaryContainer],
+          colors: [scheme.primaryContainer, scheme.tertiaryContainer],
         ),
       ),
       child: AnimatedBuilder(
@@ -233,7 +234,7 @@ class _MaintenanceModeWidgetState extends State<MaintenanceModeWidget>
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: FHRadius.large,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

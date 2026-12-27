@@ -732,16 +732,16 @@ void main() {
       expect(api.replaces, 0);
     });
 
-    testWidgets('headings are bold, as the medium weight is not one of the fonts the app has', (tester) async {
+    testWidgets('headings stand out from the text around them', (tester) async {
       await _pumpSettings(tester, client, api, _ConfigApi(_configs({})));
       for (final heading in [
         'Who may connect', 'What assistants can do', 'Which assistants', 'Signing in again', // the sections
         'Look things up', 'Always on', 'What this includes', 'Make changes', 'All on',
         'In one environment', 'Across an application', 'Advanced',
       ]) {
-        expect(tester.widget<Text>(find.text(heading)).style?.fontWeight, FontWeight.bold, reason: heading);
+        expect(tester.widget<Text>(find.text(heading)).style?.fontWeight, FontWeight.w500, reason: heading);
       }
-      expect(tester.widget<Text>(find.text('Create features')).style?.fontWeight, isNot(FontWeight.bold));
+      expect(tester.widget<Text>(find.text('Create features')).style?.fontWeight, FontWeight.w400);
     });
 
     testWidgets('Advanced looks like something to open, with its arrow in front, and opens', (tester) async {

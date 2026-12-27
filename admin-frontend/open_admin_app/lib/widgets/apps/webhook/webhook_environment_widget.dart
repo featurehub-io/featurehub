@@ -6,6 +6,7 @@ import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/apps/webhook/slack_panel_widget.dart';
 import 'package:open_admin_app/widgets/apps/webhook/webhook_env_bloc.dart';
 import 'package:open_admin_app/widgets/apps/webhook/webhook_environment_table_widget.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 
@@ -122,19 +123,11 @@ class _WebhookEnvironmentState extends State<WebhookEnvironment> {
 
   Widget webhookDetail(
       List<WebhookTypeDetail> details, WebhookTypeDetail? selected) {
-    return DropdownButton<WebhookTypeDetail>(
+    return FHDropdownButton<WebhookTypeDetail>(
       hint: Text(
         AppLocalizations.of(context)!.selectWebhookType,
         textAlign: TextAlign.end,
       ),
-      icon: const Padding(
-        padding: EdgeInsets.only(left: 8.0),
-        child: Icon(
-          Icons.keyboard_arrow_down,
-          size: 18,
-        ),
-      ),
-      isDense: true,
       isExpanded: true,
       items: details.map((WebhookTypeDetail whType) {
         return DropdownMenuItem<WebhookTypeDetail>(
@@ -148,8 +141,7 @@ class _WebhookEnvironmentState extends State<WebhookEnvironment> {
       onChanged: (WebhookTypeDetail? value) {
         bloc.webhookType = value;
       },
-      value: selected,
-    );
+      value: selected);
   }
 
   Widget selectEnvironment(List<Environment> environments) {
@@ -157,19 +149,11 @@ class _WebhookEnvironmentState extends State<WebhookEnvironment> {
       constraints: const BoxConstraints(maxWidth: 300),
       child: InkWell(
         mouseCursor: SystemMouseCursors.click,
-        child: DropdownButton<String>(
+        child: FHDropdownButton<String>(
           hint: Text(
             AppLocalizations.of(context)!.selectEnvironment,
             textAlign: TextAlign.end,
           ),
-          icon: const Padding(
-            padding: EdgeInsets.only(left: 8.0),
-            child: Icon(
-              Icons.keyboard_arrow_down,
-              size: 18,
-            ),
-          ),
-          isDense: true,
           isExpanded: true,
           items: bloc.environments.map((Environment environment) {
             return DropdownMenuItem<String>(
@@ -187,8 +171,7 @@ class _WebhookEnvironmentState extends State<WebhookEnvironment> {
               _envId = value;
             });
           },
-          value: _envId,
-        ),
+          value: _envId),
       ),
     );
   }

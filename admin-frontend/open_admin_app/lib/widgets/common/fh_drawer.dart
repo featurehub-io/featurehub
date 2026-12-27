@@ -8,6 +8,7 @@ import 'package:open_admin_app/api/router.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/config/route_names.dart';
 import 'package:open_admin_app/theme/fh_colors.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/utils/custom_scroll_behavior.dart';
 import 'package:open_admin_app/widget_creator.dart';
 import 'package:open_admin_app/widgets/common/fh_label_container.dart';
@@ -24,7 +25,7 @@ class DrawerViewWidgetState extends State<DrawerViewWidget> {
   @override
   Widget build(BuildContext context) {
     final mrBloc = BlocProvider.of<ManagementRepositoryClientBloc>(context);
-    if (MediaQuery.of(context).size.width < 600) {
+    if (MediaQuery.of(context).size.width < FHWindow.medium) {
       mrBloc.menuOpened.add(false);
     } else {
       mrBloc.menuOpened.add(true);
@@ -513,7 +514,7 @@ class FHMenuItem extends StatelessWidget {
 
     return InkWell(
       canRequestFocus: false,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: FHRadius.small,
       onTap: () {
         if (menuOkForThisUser) {
           ManagementRepositoryClientBloc.router
@@ -538,7 +539,7 @@ class FHMenuItem extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
               decoration: BoxDecoration(
                 color: selected ? scheme.primary.withValues(alpha: 0.1) : null,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: FHRadius.small,
               ),
               child: Row(
                 children: <Widget>[

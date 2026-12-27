@@ -7,6 +7,7 @@ import 'package:open_admin_app/widgets/common/fh_card.dart';
 import 'package:open_admin_app/widgets/user/signin/signin_provider_button.dart';
 import 'package:open_admin_app/widgets/user/update/password_reset_widget.dart';
 import 'package:openapi_dart_common/openapi.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 class SigninWidget extends StatefulWidget {
   const SigninWidget(this.bloc, {super.key});
@@ -147,6 +148,7 @@ class _SigninState extends State<SigninWidget> {
                           ? AppLocalizations.of(context)!.emailRequired
                           : null,
                       decoration: InputDecoration(labelText: AppLocalizations.of(context)!.emailLabel)),
+                  const SizedBox(height: FHSpace.medium),
                   TextFormField(
                       controller: _password,
                       obscureText: true,

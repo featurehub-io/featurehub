@@ -12,6 +12,7 @@ import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
 import 'package:open_admin_app/widgets/common/fh_header.dart';
 import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
 import 'package:open_admin_app/widgets/portfolio/feature_filter_bloc.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 class FeatureFiltersRoute extends StatefulWidget {
   const FeatureFiltersRoute({super.key});
@@ -268,6 +269,7 @@ class _FeatureFilterEditDialogState extends State<FeatureFilterEditDialog> {
                     return null;
                   },
                 ),
+                const SizedBox(height: FHSpace.medium),
                 TextFormField(
                   controller: _descController,
                   decoration:

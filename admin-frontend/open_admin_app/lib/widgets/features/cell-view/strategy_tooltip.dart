@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/strategies/percentage_utils.dart';
 import 'package:open_admin_app/widgets/features/feature_value_pill.dart';
 import 'package:open_admin_app/widgets/strategyeditor/transform_strategy_conditions.dart';
@@ -156,7 +157,7 @@ class StrategyTooltipCard extends StatelessWidget {
       child: Material(
         elevation: 8,
         color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: FHRadius.small,
         clipBehavior: Clip.antiAlias,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -260,7 +261,7 @@ class _Header extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
-                  color: accent, borderRadius: BorderRadius.circular(10)),
+                  color: accent, borderRadius: FHRadius.medium),
               child: Text(kindLabel,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -306,7 +307,7 @@ class _PercentageSection extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         ClipRRect(
-          borderRadius: BorderRadius.circular(3),
+          borderRadius: FHRadius.extraSmall,
           child: LinearProgressIndicator(
             value: (percentage / _maxPercentage).clamp(0.0, 1.0),
             minHeight: 6,
@@ -447,7 +448,7 @@ class _ValueChip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.onSurface.withAlpha(18),
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: FHRadius.extraSmall,
       ),
       child: Text(text, style: style),
     );

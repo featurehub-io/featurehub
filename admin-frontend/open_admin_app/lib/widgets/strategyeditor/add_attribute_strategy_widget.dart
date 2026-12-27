@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/strategyeditor/editing_rollout_strategy.dart';
 import 'package:open_admin_app/widgets/strategyeditor/individual_strategy_bloc.dart';
 import 'package:open_admin_app/widgets/strategyeditor/matchers.dart';
@@ -158,19 +159,7 @@ class EditAttributeStrategyWidgetState
               padding: const EdgeInsets.only(left: 8.0),
               child: Container(
                 padding: const EdgeInsets.all(4.0),
-                // margin: EdgeInsets.all(8.0),
-                decoration: const BoxDecoration(
-                  borderRadius: BorderRadius.all(Radius.circular(6.0)),
-                ),
-                height: 42,
-                child: OutlinedButton(
-                  onPressed: () => {},
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<RolloutStrategyAttributeConditional>(
-                      icon: const Icon(
-                        Icons.keyboard_arrow_down,
-                        size: 18,
-                      ),
+                child: FHDropdownButton<RolloutStrategyAttributeConditional>(
                       isExpanded: true,
                       items: _conditionalItems().map(
                           (RolloutStrategyAttributeConditional
@@ -181,8 +170,7 @@ class EditAttributeStrategyWidgetState
                             child: Text(_conditionalLabel(dropDownStringItem),
                                 style: Theme.of(context).textTheme.bodyMedium));
                       }).toList(),
-                      hint: Text(AppLocalizations.of(context)!.selectCondition,
-                          style: Theme.of(context).textTheme.titleSmall),
+                      hint: Text(AppLocalizations.of(context)!.selectCondition),
                       onChanged: (RolloutStrategyAttributeConditional? value) {
                         var readOnly = false; //TODO parametrise this if needed
                         if (!readOnly && value != null) {
@@ -192,10 +180,7 @@ class EditAttributeStrategyWidgetState
                           });
                         }
                       },
-                      value: _dropDownCustomAttributeMatchingCriteria,
-                    ),
-                  ),
-                ),
+                      value: _dropDownCustomAttributeMatchingCriteria),
               ),
             ),
           ],
@@ -282,18 +267,7 @@ class EditAttributeStrategyWidgetState
     return Container(
       padding: const EdgeInsets.all(4.0),
       margin: const EdgeInsets.all(8.0),
-      decoration: const BoxDecoration(
-        borderRadius: BorderRadius.all(Radius.circular(6.0)),
-      ),
-      height: 42,
-      child: OutlinedButton(
-        onPressed: () => {},
-        child: DropdownButtonHideUnderline(
-          child: DropdownButton<RolloutStrategyFieldType>(
-            icon: const Icon(
-              Icons.keyboard_arrow_down,
-              size: 18,
-            ),
+      child: FHDropdownButton<RolloutStrategyFieldType>(
             isExpanded: true,
             items: RolloutStrategyFieldType.values
                 .map((RolloutStrategyFieldType dropDownStringItem) {
@@ -304,8 +278,7 @@ class EditAttributeStrategyWidgetState
                           dropDownStringItem),
                       style: Theme.of(context).textTheme.bodyMedium));
             }).toList(),
-            hint: Text(AppLocalizations.of(context)!.selectValueType,
-                style: Theme.of(context).textTheme.titleSmall),
+            hint: Text(AppLocalizations.of(context)!.selectValueType),
             onChanged: (RolloutStrategyFieldType? value) {
               if (value != null) {
                 setState(() {
@@ -316,10 +289,7 @@ class EditAttributeStrategyWidgetState
                 });
               }
             },
-            value: _attributeType,
-          ),
-        ),
-      ),
+            value: _attributeType),
     );
   }
 
@@ -367,22 +337,7 @@ class EditAttributeStrategyWidgetState
             child: Container(
               padding: const EdgeInsets.all(4.0),
               margin: const EdgeInsets.all(8.0),
-              decoration: const BoxDecoration(
-                borderRadius: BorderRadius.all(Radius.circular(6.0)),
-              ),
-              height: 42,
-              child: OutlinedButton(
-                onPressed: () => {},
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton(
-                    isDense: true,
-                    icon: const Padding(
-                      padding: EdgeInsets.only(left: 16.0),
-                      child: Icon(
-                        Icons.keyboard_arrow_down,
-                        size: 18,
-                      ),
-                    ),
+              child: FHDropdownButton(
                     isExpanded: true,
                     items: <String>['true', 'false']
                         .map<DropdownMenuItem<String>>((String value) {
@@ -402,11 +357,7 @@ class EditAttributeStrategyWidgetState
                         widget.attribute.values = [value];
                       });
                     },
-                    hint: Text(l10n.selectValue,
-                        style: Theme.of(context).textTheme.titleSmall),
-                  ),
-                ),
-              ),
+                    hint: Text(l10n.selectValue)),
             ));
       case RolloutStrategyFieldType.IP_ADDRESS:
         labelText = l10n.ipAddresses;
@@ -419,9 +370,6 @@ class EditAttributeStrategyWidgetState
     return Container(
       padding: const EdgeInsets.all(4.0),
       margin: const EdgeInsets.all(8.0),
-      decoration: const BoxDecoration(
-        borderRadius: BorderRadius.all(Radius.circular(6.0)),
-      ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -434,7 +382,6 @@ class EditAttributeStrategyWidgetState
                   controller: _value,
                   textInputAction: TextInputAction.next,
                   decoration: InputDecoration(
-                      border: const OutlineInputBorder(),
                       labelText: labelText,
                       helperText: helperText,
                       labelStyle: Theme.of(context).textTheme.bodyLarge!),

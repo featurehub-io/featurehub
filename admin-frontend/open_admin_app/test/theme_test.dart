@@ -40,6 +40,13 @@ void main() {
               (scheme.onErrorContainer, scheme.errorContainer),
           'onSurfaceVariant on surfaceContainerHighest (a disabled tag)':
               (scheme.onSurfaceVariant, scheme.surfaceContainerHighest),
+          'onSecondary on secondary': (scheme.onSecondary, scheme.secondary),
+          'onTertiary on tertiary': (scheme.onTertiary, scheme.tertiary),
+          'onError on error': (scheme.onError, scheme.error),
+          'onPrimaryContainer on primaryContainer': (scheme.onPrimaryContainer, scheme.primaryContainer),
+          'onSecondaryContainer on secondaryContainer': (scheme.onSecondaryContainer, scheme.secondaryContainer),
+          'links (primary) on surfaceContainerHigh': (scheme.primary, scheme.surfaceContainerHigh),
+          'error on cards': (scheme.error, scheme.surfaceContainerLow),
           'onSuccess on success': (colors.onSuccess, colors.success),
           'onSuccessContainer on successContainer': (colors.onSuccessContainer, colors.successContainer),
           'warning on surface': (colors.warning, scheme.surface),
@@ -49,6 +56,43 @@ void main() {
         for (final MapEntry(key: what, value: (fg, bg)) in pairs.entries) {
           expect(_contrast(fg, bg), greaterThanOrEqualTo(4.5), reason: what);
         }
+      });
+
+      test('the border of a field can be told from what it is on (3:1), and stands out more than a divider', () {
+        for (final (what, behind) in [
+          ('the page', scheme.surface), ('a card', scheme.surfaceContainerLow),
+          ('the top bar', scheme.surfaceContainer), ('a dialog', theme.dialogTheme.backgroundColor!),
+        ]) {
+          expect(_contrast(scheme.outline, behind), greaterThanOrEqualTo(3.0), reason: what);
+          expect(_contrast(scheme.outlineVariant, behind), lessThan(_contrast(scheme.outline, behind)), reason: what);
+          expect(_contrast(scheme.outlineVariant, behind), greaterThan(1.3), reason: 'a divider shows on $what');
+        }
+      });
+
+      test('each background level is a step further from the page than the last', () {
+        final levels = [
+          scheme.surface, scheme.surfaceContainerLow, scheme.surfaceContainer, scheme.surfaceContainerHigh,
+          scheme.surfaceContainerHighest,
+        ].map((c) => _contrast(c, scheme.surface)).toList();
+        for (var i = 1; i < levels.length; i++) {
+          expect(levels[i], greaterThan(levels[i - 1]), reason: 'level $i');
+        }
+      });
+
+      testWidgets("Material's own way of showing something selected is the app's", (tester) async {
+        await tester.pumpWidget(MaterialApp(
+            theme: theme,
+            home: Scaffold(
+                body: SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(value: 'tofu', label: Text('Tofu')),
+                      ButtonSegment(value: 'char-siu', label: Text('Char siu')),
+                    ],
+                    selected: const {'tofu'},
+                    onSelectionChanged: (_) {}))));
+        final backgrounds = tester.widgetList<Material>(
+            find.descendant(of: find.byType(SegmentedButton<String>), matching: find.byType(Material)));
+        expect(backgrounds.map((m) => m.color), contains(theme.listTileTheme.selectedTileColor));
       });
 
       for (final state in TagStatus.values) {
@@ -70,9 +114,9 @@ void main() {
         expect(theme.drawerTheme.backgroundColor, scheme.surfaceContainer);
         expect(theme.navigationRailTheme.backgroundColor, scheme.surfaceContainer);
         // something selected looks the same in a list and in the rail
-        expect(theme.listTileTheme.selectedTileColor, scheme.tertiaryContainer);
-        expect(theme.navigationRailTheme.indicatorColor, scheme.tertiaryContainer);
-        expect(theme.snackBarTheme.backgroundColor, colors.warning);
+        expect(theme.listTileTheme.selectedTileColor, scheme.secondaryContainer);
+        expect(theme.navigationRailTheme.indicatorColor, scheme.secondaryContainer);
+        expect(theme.dividerTheme.color, scheme.outlineVariant);
         // secondary text is muted by the theme, so pages don't fade it themselves
         expect(theme.textTheme.bodySmall?.color, scheme.onSurfaceVariant);
       });

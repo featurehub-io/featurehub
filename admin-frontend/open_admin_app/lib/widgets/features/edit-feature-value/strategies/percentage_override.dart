@@ -62,7 +62,6 @@ class _PercentageOverrideWidgetState extends State<PercentageOverrideWidget> {
               isDense: true,
               contentPadding:
                   EdgeInsets.symmetric(horizontal: 6.0, vertical: 8.0),
-              border: OutlineInputBorder(),
             ),
             onFieldSubmitted: (_) {
               // do nothing, we don't want to move to the next field

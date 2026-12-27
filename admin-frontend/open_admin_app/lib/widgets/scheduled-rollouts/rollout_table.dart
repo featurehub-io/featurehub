@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 class RolloutPanel extends StatelessWidget {
   final Widget child;
@@ -11,7 +12,7 @@ class RolloutPanel extends StatelessWidget {
     padding: const EdgeInsets.all(16.0),
     decoration: BoxDecoration(
       border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-      borderRadius: BorderRadius.circular(8.0),
+      borderRadius: FHRadius.small,
     ),
     child: child,
   );

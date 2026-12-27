@@ -7,6 +7,7 @@ import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/access_tokens/labelled_checkbox.dart';
 import 'package:open_admin_app/widgets/common/application_drop_down.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/common/fh_header.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
@@ -182,7 +183,7 @@ class _RolloutList extends StatelessWidget {
       const SizedBox(width: 8.0),
       FHTestId(
         'rollouts-sort',
-        child: DropdownButton<RolloutOrder>(
+        child: FHDropdownButton<RolloutOrder>(
           value: bloc.order,
           items: [
             for (final order in RolloutOrder.values)
@@ -222,7 +223,7 @@ class _RolloutList extends StatelessWidget {
       width: 220,
       child: FHTestId(
         'environment-selector',
-        child: DropdownButton<String>(
+        child: FHDropdownButton<String>(
           isExpanded: true,
           hint: Text(l10n.selectEnvironment),
           value: environments

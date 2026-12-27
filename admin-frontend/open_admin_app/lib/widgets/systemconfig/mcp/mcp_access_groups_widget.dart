@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_access_groups_controller.dart';
-import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_controls.dart';
 
 /// Chooses the groups whose members may connect AI assistants, and the most each group's members may do. What is
 /// chosen is saved by the page it is on, with its other settings.
@@ -18,15 +18,13 @@ class McpAccessGroupsWidget extends StatelessWidget {
   Widget _scope(McpAccessGroup group, AppLocalizations l10n) =>
       // by id: two portfolios can have groups of the same name
       FHTestId('mcp-group-scope-${group.groupId}',
-          child: McpOutlinedDropdown(
-              child: DropdownButton<McpScope>(
+          child: FHDropdownButton<McpScope>(
             value: group.maxScope,
             items: [
               DropdownMenuItem(value: McpScope.read, child: Text(l10n.mcpReadOnly)),
               DropdownMenuItem(value: McpScope.full, child: Text(l10n.mcpReadAndChange)),
             ],
-            onChanged: (v) => v == null ? null : controller.setScope(group.groupId, v),
-          )));
+            onChanged: (v) => v == null ? null : controller.setScope(group.groupId, v)));
 
   /// a group's name, with its portfolio under it
   Widget _name(BuildContext context, McpAccessGroup group) {
@@ -77,8 +75,7 @@ class McpAccessGroupsWidget extends StatelessWidget {
             child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 400.0),
                 child: FHTestId('mcp-group-add',
-                    child: McpOutlinedDropdown(
-                        child: DropdownButton<McpGroupChoice>(
+                    child: FHDropdownButton<McpGroupChoice>(
                       isExpanded: true,
                       hint: Text(l10n.mcpAddAGroup),
                       // a group is added, with the least access, as soon as it is chosen
@@ -87,8 +84,7 @@ class McpAccessGroupsWidget extends StatelessWidget {
                         for (final g in unchosen)
                           DropdownMenuItem(value: g, child: Text(g.label, overflow: TextOverflow.ellipsis))
                       ],
-                      onChanged: (g) => g == null ? null : controller.add(g, McpScope.read),
-                    )))),
+                      onChanged: (g) => g == null ? null : controller.add(g, McpScope.read)))),
           ),
         ],
       ],

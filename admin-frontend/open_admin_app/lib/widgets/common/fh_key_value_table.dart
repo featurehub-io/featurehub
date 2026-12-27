@@ -68,7 +68,7 @@ class FHKeyValueTable extends StatelessWidget {
               2: IntrinsicColumnWidth(),
             },
             defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-            border: TableBorder.all(color: theme.colorScheme.outline),
+            border: TableBorder.all(color: theme.colorScheme.outlineVariant),
             children: [
               TableRow(
                 decoration: BoxDecoration(
