@@ -1,6 +1,7 @@
 /// an ISO-8601 duration of days, hours, minutes and seconds, as the server reads them (Java's Duration.parse: P1D,
-/// PT8H, PT30M, P1DT12H, PT300S)
-final _iso = RegExp(r'^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)(?:[.,]\d{1,9})?S)?)?$');
+/// PT8H, PT30M, P1DT12H, PT300S). Each number may have a sign, as may the whole of it (+PT30M, PT1H-30M)
+final _iso =
+    RegExp(r'^([-+]?)P(?:([-+]?\d+)D)?(?:T(?:([-+]?\d+)H)?(?:([-+]?\d+)M)?(?:([-+]?\d+)(?:[.,]\d{0,9})?S)?)?$');
 
 /// what a length of time is given in
 enum McpDurationUnit {
@@ -17,9 +18,10 @@ enum McpDurationUnit {
 int? mcpDurationSeconds(Object? stored) {
   final text = stored?.toString().trim().toUpperCase() ?? '';
   final match = _iso.firstMatch(text);
-  if (match == null || text == 'P' || text.endsWith('T')) return null;
+  if (match == null || text.endsWith('P') || text.endsWith('T')) return null;
   int part(int group) => int.parse(match.group(group) ?? '0');
-  return part(1) * 86400 + part(2) * 3600 + part(3) * 60 + part(4);
+  final seconds = part(2) * 86400 + part(3) * 3600 + part(4) * 60 + part(5);
+  return match.group(1) == '-' ? -seconds : seconds;
 }
 
 /// A length of time as a person gives it: a number of minutes, hours or days

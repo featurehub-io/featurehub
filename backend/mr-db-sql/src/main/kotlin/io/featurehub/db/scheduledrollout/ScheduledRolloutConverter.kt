@@ -11,6 +11,7 @@ import io.featurehub.mr.model.OptionalAnemicPerson
 import io.featurehub.mr.model.ScheduledRollout
 import io.featurehub.mr.model.ScheduledRolloutFeatureValue
 import io.featurehub.mr.model.ScheduledRolloutPercentageChange
+import io.featurehub.mr.model.ScheduledRolloutPauseReason
 import io.featurehub.mr.model.ScheduledRolloutProblem
 import io.featurehub.mr.model.ScheduledRolloutStatus
 import io.featurehub.mr.model.ScheduledRolloutStep
@@ -54,7 +55,11 @@ class ScheduledRolloutConverter @Inject constructor(
       .description(rollout.description)
       .timeZone(rollout.timeZone)
       .status(rollout.status)
-      .pauseReason(rollout.pauseReason.takeIf { rollout.status != ScheduledRolloutStatus.CANCELLED })
+      // one that was stepped back and then cancelled still says so: what the step back left as it was hasn't been changed
+      // since, and it can't catch up if it is resumed
+      .pauseReason(rollout.pauseReason.takeIf {
+        rollout.status != ScheduledRolloutStatus.CANCELLED || it == ScheduledRolloutPauseReason.STEPPED_BACK
+      })
       .pausedAt(utc(rollout.pausedAt))
       .owner(person(rollout.owner))
       .createdBy(person(rollout.createdBy))

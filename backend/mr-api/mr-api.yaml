@@ -2942,7 +2942,7 @@ components:
         description:
           nullable: true
           type: string
-          maxLength: 400
+          maxLength: 255
     Portfolio:
       allOf:
         - $ref: "#/components/schemas/Audit"
@@ -2962,7 +2962,7 @@ components:
             description:
               nullable: true
               type: string
-              maxLength: 400
+              maxLength: 255
             version:
               type: integer
               format: int64

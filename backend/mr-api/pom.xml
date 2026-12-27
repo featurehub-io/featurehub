@@ -148,6 +148,7 @@
                 <file>${project.basedir}/environment-policies.yaml</file>
                 <file>${project.basedir}/scheduled-rollout.yaml</file>
                 <file>${project.basedir}/search.yaml</file>
+                <file>${project.basedir}/copy-strategies.yaml</file>
               </files>
               <finalYaml>${project.basedir}/final.yaml</finalYaml>
             </configuration>

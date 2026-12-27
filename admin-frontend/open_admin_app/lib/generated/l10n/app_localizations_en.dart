@@ -2136,7 +2136,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tooltipCustom => 'Custom';
 
   @override
-  String get tooltipFeatureStrategy => 'Feature Strategy';
+  String get tooltipFeatureStrategy => 'Inline Strategy';
 
   @override
   String get tooltipRollout => 'Rollout';
@@ -3166,6 +3166,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This can\'t be opened. What it is about may have been deleted, or you may no longer have access to it.';
 
   @override
+  String get notificationViewTryAgain =>
+      'This couldn\'t be opened just now. Try again.';
+
+  @override
   String notificationRolloutStarted(String name, String environment) {
     return 'Scheduled rollout \"$name\" in $environment has started.';
   }
@@ -3263,7 +3267,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get strategiesLegend => 'Strategies';
 
   @override
-  String get strategyKindCustom => 'Feature Strategy';
+  String get strategyKindCustom => 'Inline';
 
   @override
   String get strategyKindGroup => 'Feature group';
@@ -4771,4 +4775,708 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get searchCannotOpenApplication =>
       'Its application didn\'t open: it may have been deleted, or it is slow to load. Try the result again, or search again to see what you can open now.';
+
+  @override
+  String get copyStrategies => 'Copy strategies';
+
+  @override
+  String get copyIntro =>
+      'Copy strategies from one environment to others. Who each strategy is for is copied exactly as it is, and you choose what it gives people in each environment.';
+
+  @override
+  String copyNameOfCopy(String name, String environment) {
+    return '$name (from $environment)';
+  }
+
+  @override
+  String copyListAnd(String first, String last) {
+    return '$first and $last';
+  }
+
+  @override
+  String get copyListSeparator => ', ';
+
+  @override
+  String copyValueAt(String value, String percentage) {
+    return '$value at $percentage';
+  }
+
+  @override
+  String get copyKindGroup => 'Group';
+
+  @override
+  String get copyAboutFeatureStrategy =>
+      'Set on one feature. Each environment gets its own copy.';
+
+  @override
+  String get copyAboutApplicationStrategy =>
+      'Shared by the features of this application.';
+
+  @override
+  String get copyAboutPortfolioStrategy =>
+      'Shared by the applications of this portfolio.';
+
+  @override
+  String get copyAboutGroupStrategy =>
+      'Shared by the features in a feature group. Copied with its group.';
+
+  @override
+  String get copyFrom => 'Copy from';
+
+  @override
+  String get copyTo => 'Copy to';
+
+  @override
+  String copyViewOnly(String policy) {
+    return '$policy, view only';
+  }
+
+  @override
+  String get copyNeedsTwoEnvironments =>
+      'There is nowhere to copy to: you can see only one environment of this application.';
+
+  @override
+  String get copyStepChoose => 'Choose features';
+
+  @override
+  String get copyStepValues => 'Set values';
+
+  @override
+  String get copyStepReview => 'Review and copy';
+
+  @override
+  String copyStepNote(String step, String note) {
+    return '$step ($note)';
+  }
+
+  @override
+  String copyChosenCount(int count) {
+    return '$count chosen';
+  }
+
+  @override
+  String copyToDo(int count) {
+    return '$count to sort out';
+  }
+
+  @override
+  String get copyBack => 'Back';
+
+  @override
+  String get copyReview => 'Review';
+
+  @override
+  String copyDo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Copy to $count environments',
+      one: 'Copy to 1 environment',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyCopying => 'Copying...';
+
+  @override
+  String copyFind(String environment) {
+    return 'Add features or feature groups from $environment';
+  }
+
+  @override
+  String get copyFindHelp =>
+      'Searches names, keys, strategies and feature groups';
+
+  @override
+  String copyFeaturesFound(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count features',
+      one: '1 feature',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyNoFeatures => 'No features match.';
+
+  @override
+  String copyAddAll(int count) {
+    return 'Add all $count';
+  }
+
+  @override
+  String get copyAdd => 'Add';
+
+  @override
+  String copyAddFeature(String feature) {
+    return 'Add $feature';
+  }
+
+  @override
+  String get copyAdded => 'Added';
+
+  @override
+  String copyAddedFeature(String feature) {
+    return '$feature is added. Remove it';
+  }
+
+  @override
+  String get copyRemoveAll => 'Remove all';
+
+  @override
+  String copyNothingFrom(int count, String environment) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count more have no strategies in $environment, so there is nothing to copy.',
+      one:
+          '1 more has no strategies in $environment, so there is nothing to copy.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyCloseFound => 'Close the results';
+
+  @override
+  String copyShowMore(int count) {
+    return 'Show $count more';
+  }
+
+  @override
+  String copyGivesFeature(String feature, String value) {
+    return '$feature: $value';
+  }
+
+  @override
+  String copyGroupAddAll(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Add all $count features',
+      one: 'Add its feature',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String copyGroupAddRest(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Add the other $count',
+      one: 'Add the last one',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String copyNoStrategies(String environment) {
+    return 'There are no strategies in $environment to copy.';
+  }
+
+  @override
+  String copyShowDetails(String strategy) {
+    return 'Show details of $strategy';
+  }
+
+  @override
+  String copyHideDetails(String strategy) {
+    return 'Hide details of $strategy';
+  }
+
+  @override
+  String copyStrategyOn(String strategy, String feature) {
+    return '$strategy on $feature';
+  }
+
+  @override
+  String copyEveryoneElse(String environment, String value) {
+    return 'Everyone else in $environment gets $value';
+  }
+
+  @override
+  String copyThereAlready(String environment, String value) {
+    return 'Already in $environment: $value';
+  }
+
+  @override
+  String copyThereDifferent(String environment) {
+    return '$environment has another of the same name, with different rules';
+  }
+
+  @override
+  String copyNotThere(String environment) {
+    return 'Not in $environment yet';
+  }
+
+  @override
+  String copyLockedIn(String environment) {
+    return 'Locked in $environment';
+  }
+
+  @override
+  String copySomeLockedIn(int locked, int count, String environment) {
+    return '$locked of $count locked in $environment';
+  }
+
+  @override
+  String copyUnlockedIn(String environment) {
+    return 'Unlocked in $environment for this copy, then locked again';
+  }
+
+  @override
+  String copyChosen(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count features to copy',
+      one: '1 feature to copy',
+      zero: 'Nothing chosen yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyChosenHelp =>
+      'Search above to add the features that work together. You can come back and change them at any step.';
+
+  @override
+  String copyRemove(String feature) {
+    return 'Remove $feature';
+  }
+
+  @override
+  String copyGroupIncomplete(String features) {
+    return 'A feature group is copied whole, so its strategy is left out unless you add $features.';
+  }
+
+  @override
+  String get copyGroupAsk =>
+      'You have all of its features. Create this group in the other environments too?';
+
+  @override
+  String get copyGroupCreate => 'Create the group';
+
+  @override
+  String get copyGroupLeave => 'Leave its strategy out';
+
+  @override
+  String copyGroupIn(String environment) {
+    return 'in $environment';
+  }
+
+  @override
+  String copyGroupLockedIn(String environments) {
+    return 'Some of its features are locked in $environments. You can unlock them for this copy in Set values.';
+  }
+
+  @override
+  String get copyGroupWhole => 'Feature group, copied with all of its features';
+
+  @override
+  String get copyValuesIntro =>
+      'Set what each strategy gives people in each environment. Who each is for is copied exactly as it is.';
+
+  @override
+  String copyRefilled(String environment) {
+    return 'New strategies in $environment filled in again.';
+  }
+
+  @override
+  String get copyUndo => 'Undo';
+
+  @override
+  String get copyFillWith => 'Fill new strategies with';
+
+  @override
+  String get copyFillEveryoneGets => 'What everyone gets now, 0%';
+
+  @override
+  String get copyFillEmpty => 'Off or empty, 0%';
+
+  @override
+  String copyFillSame(String environment) {
+    return 'Same as $environment';
+  }
+
+  @override
+  String copyLockedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count features are locked, so they\'re left out.',
+      one: '1 feature is locked, so it\'s left out.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String copyLockedNoPermission(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count features are locked, and you don\'t have permission to unlock them, so they\'re left out.',
+      one: '1 feature is locked, and you don\'t have permission to unlock it, so it\'s left out.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String copyUnlockedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count are unlocked for this copy, then locked again.',
+      one: '1 is unlocked for this copy, then locked again.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String copyUnlockCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Unlock $count for this copy',
+      one: 'Unlock it for this copy',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyKeepLocked => 'Keep locked and leave out';
+
+  @override
+  String copyUnlock(String environment) {
+    return 'Unlock in $environment for this copy';
+  }
+
+  @override
+  String copyInSource(String environment, String value) {
+    return '$environment: $value';
+  }
+
+  @override
+  String copyClashStrategy(String environment, String name) {
+    return '$environment has another strategy called $name, with different rules.';
+  }
+
+  @override
+  String copyClashGroup(String environment, String name) {
+    return '$environment has another feature group called $name.';
+  }
+
+  @override
+  String copyClashGroupAlike(String environment, String name) {
+    return '$environment already has a feature group called $name, with the same rules and features.';
+  }
+
+  @override
+  String get copyClashKeep => 'Keep the one there';
+
+  @override
+  String copyClashAdd(String environment) {
+    return 'Add the one from $environment as well';
+  }
+
+  @override
+  String get copySkip => 'Leave out';
+
+  @override
+  String get copyUnskip => 'Copy it after all';
+
+  @override
+  String get copyValue => 'Value';
+
+  @override
+  String copyCellOf(String feature, String strategy, String environment) {
+    return '$feature, $strategy, $environment';
+  }
+
+  @override
+  String copyValueFor(String what) {
+    return 'Value for $what';
+  }
+
+  @override
+  String copyPercentageFor(String what) {
+    return 'Percentage for $what';
+  }
+
+  @override
+  String get copyOver100 =>
+      'The percentages of this feature\'s strategies add up to more than 100% here.';
+
+  @override
+  String copyNoteUnchanged(String environment) {
+    return 'Already in $environment. Nothing changes unless you edit it.';
+  }
+
+  @override
+  String copyNoteRetired(String environment) {
+    return 'The feature is retired in $environment, so nobody sees this.';
+  }
+
+  @override
+  String copyNoteWas(String value) {
+    return 'Already there. Changes from $value.';
+  }
+
+  @override
+  String get copyNoteNobody => 'Nobody gets this yet.';
+
+  @override
+  String get copyNoteSame => 'Same as everyone else gets, so nothing changes.';
+
+  @override
+  String copyNoteCheckedBefore(String strategy, String value) {
+    return 'Checked before $strategy, so anyone who matches both gets $value instead.';
+  }
+
+  @override
+  String copyNoteNoLimit(String value, String default_) {
+    return '0% means no limit here, so everyone who matches gets $value. To hold it back, set the value to $default_.';
+  }
+
+  @override
+  String copyNoteSomeMatching(String percentage, String value) {
+    return '$percentage of people who match get $value.';
+  }
+
+  @override
+  String copyNoteMatching(String value) {
+    return 'Everyone who matches gets $value.';
+  }
+
+  @override
+  String copyNoteSome(String percentage, String value) {
+    return '$percentage of everyone gets $value.';
+  }
+
+  @override
+  String copyNoteEveryone(String value) {
+    return 'Everyone gets $value.';
+  }
+
+  @override
+  String copyLeftLocked(String environment) {
+    return 'Locked in $environment, so it\'s left out.';
+  }
+
+  @override
+  String copyLeftClash(String environment) {
+    return '$environment has another of the same name. Choose what to do in Set values.';
+  }
+
+  @override
+  String copyLeftKept(String environment) {
+    return 'You kept the one of the same name in $environment.';
+  }
+
+  @override
+  String get copyLeftSkipped => 'You left it out.';
+
+  @override
+  String copyLeftUnchanged(String environment) {
+    return 'Already in $environment, and unchanged.';
+  }
+
+  @override
+  String copyLeftNoValue(String environment) {
+    return 'The feature has no value in $environment to add it to.';
+  }
+
+  @override
+  String get copyLeftGroupIncomplete => 'Not all of its features are chosen.';
+
+  @override
+  String get copyLeftGroupLeft => 'You left it out.';
+
+  @override
+  String copyLeftGroupLocked(String environment) {
+    return 'Not created, as some of its features are locked in $environment.';
+  }
+
+  @override
+  String copyToNobody(String value) {
+    return '$value, to nobody yet (0%)';
+  }
+
+  @override
+  String copyToAllMatching(String value) {
+    return '$value, to all who match (0% is no limit)';
+  }
+
+  @override
+  String copyEveryoneElseGets(String value) {
+    return 'Everyone else gets $value';
+  }
+
+  @override
+  String get copyNotCopied => 'Not copied';
+
+  @override
+  String get copyNothing => 'Nothing to copy';
+
+  @override
+  String get copyNothingWhy =>
+      'Everything chosen is locked, left out or already there.';
+
+  @override
+  String get copyPeopleSee => 'People will see a change';
+
+  @override
+  String copyPeopleSeeDetail(int values, int features) {
+    String _temp0 = intl.Intl.pluralLogic(
+      values,
+      locale: localeName,
+      other: '$values values are copied.',
+      one: '1 value is copied.',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      features,
+      locale: localeName,
+      other: 'What people get changes for $features features, shown in bold.',
+      one: 'What people get changes for 1 feature, shown in bold.',
+    );
+    return '$_temp0 $_temp1';
+  }
+
+  @override
+  String get copyNobodySees => 'Nobody will see a change';
+
+  @override
+  String copyNobodySeesDetail(int values) {
+    String _temp0 = intl.Intl.pluralLogic(
+      values,
+      locale: localeName,
+      other: '$values values are copied, ready for you to turn on later.',
+      one: '1 value is copied, ready for you to turn on later.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyNeedsTarget => 'Choose at least one environment to copy to.';
+
+  @override
+  String get copyNeedsFeature => 'Choose at least one feature.';
+
+  @override
+  String copyNeedsGroupChoice(String group) {
+    return 'Decide whether to create the $group group.';
+  }
+
+  @override
+  String copyNeedsAnswers(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count names are there already: choose what to do about them in Set values.',
+      one: '1 name is there already: choose what to do about it in Set values.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String copyNeedsFixing(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count values need fixing in Set values.',
+      one: '1 value needs fixing in Set values.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyNeedsSomething => 'There is nothing to copy.';
+
+  @override
+  String get copyAllOrNothing =>
+      'Each environment is copied to completely, or not at all.';
+
+  @override
+  String copyIncompleteGroups(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count feature groups are left out, as not all of their features are chosen.',
+      one:
+          '1 feature group is left out, as not all of its features are chosen.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyFailed => 'Nothing was copied';
+
+  @override
+  String get copyUncertain => 'This may have been copied';
+
+  @override
+  String get copyUncertainWhy =>
+      'The server didn\'t say whether it was copied. Review it again to see what is there now.';
+
+  @override
+  String get copyNothingWas => 'There was nothing to copy';
+
+  @override
+  String get copyDoneSeen => 'Copied, and people now see a change';
+
+  @override
+  String get copyDoneUnseen => 'Copied, and nobody sees a change';
+
+  @override
+  String copyGroupsCreated(String groups) {
+    return 'Feature groups created: $groups';
+  }
+
+  @override
+  String get copyRelocked =>
+      'Features you unlocked for the copy are locked again.';
+
+  @override
+  String get copyRolloutHint =>
+      'To raise the percentages over time, start a scheduled rollout with these features.';
+
+  @override
+  String get copyRollout => 'Create scheduled rollout';
+
+  @override
+  String get copyTryAgain => 'Review those not copied';
+
+  @override
+  String get copyAnother => 'Start another copy';
+
+  @override
+  String get copyFailedUnknown =>
+      'Something went wrong. Check that the server can be reached and that you can still change values there, then review it again.';
+
+  @override
+  String copyFailedChanged(String name) {
+    return '$name was changed by someone else.';
+  }
+
+  @override
+  String get copyFailedChangedSomething =>
+      'Someone else was changing one of the features.';
+
+  @override
+  String copyFailedLocked(String name) {
+    return '$name was locked by someone else.';
+  }
+
+  @override
+  String copyFailedMissing(String name) {
+    return '$name, or one of its strategies, is no longer there.';
+  }
 }

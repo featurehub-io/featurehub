@@ -87,6 +87,7 @@ class ManagementRepositoryFeature : Feature {
       NotificationServiceDelegator::class.java,
       SearchServiceDelegator::class.java,
       ScheduledRolloutServiceDelegator::class.java,
+      CopyStrategiesServiceDelegator::class.java,
       CorsFilter::class.java,
       CacheControlFilter::class.java,
       AdminUiLevelFilter::class.java,
@@ -152,6 +153,7 @@ class ManagementRepositoryFeature : Feature {
         bind(McpLoginContinuation::class.java).to(SsoLoginContinuation::class.java).`in`(Singleton::class.java)
           .ranked(10)
         bind(ScheduledRolloutResource::class.java).to(ScheduledRolloutServiceDelegate::class.java).`in`(Singleton::class.java)
+        bind(CopyStrategiesResource::class.java).to(CopyStrategiesServiceDelegate::class.java).`in`(Singleton::class.java)
         bind(NotificationResource::class.java).to(NotificationServiceDelegate::class.java).`in`(Singleton::class.java)
         bind(SearchResource::class.java).to(SearchServiceDelegate::class.java).`in`(Singleton::class.java)
         bind(ApplicationResource::class.java).to(ApplicationServiceDelegate::class.java).`in`(

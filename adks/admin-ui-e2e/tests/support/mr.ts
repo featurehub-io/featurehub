@@ -353,10 +353,12 @@ export class MrApi {
   }
 
   /** A feature group in an environment, giving [key] this value. */
-  async createFeatureGroup(applicationId: string, environmentId: string, name: string, key: string, value: string) {
+  async createFeatureGroup(
+    applicationId: string, environmentId: string, name: string, key: string, value: string | boolean, strategies: any[] = [],
+  ) {
     const feature = await this.feature(applicationId, key);
     await this.post(`/application/${applicationId}/feature-groups`, {
-      name, description: name, environmentId, features: [{ id: feature.id, value }], strategies: [],
+      name, description: name, environmentId, features: [{ id: feature.id, value }], strategies,
     });
   }
 

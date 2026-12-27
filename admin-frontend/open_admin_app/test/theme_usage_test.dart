@@ -16,8 +16,11 @@ final _oldThemeName = RegExp(r'\.(primaryColor|primaryColorLight|primaryColorDar
     r'cardColor|scaffoldBackgroundColor|hintColor|highlightColor|splashColor|unselectedWidgetColor|'
     r'secondaryHeaderColor|indicatorColor|focusColor|hoverColor|shadowColor)\b');
 
-/// A corner or a window width that isn't one of FHRadius's or FHWindow's.
-final _fixedSize = RegExp(r'\bRadius\.circular\(|\bBorderRadius\.circular\(|\b(?:width|maxWidth) *[<>]=? *\d+');
+/// A corner or a window width that isn't one of FHRadius's or FHWindow's. The width may come first or second, and what it
+/// is compared with may be on the next line.
+final _fixedSize = RegExp(r'\bRadius\.circular\(|\bBorderRadius\.circular\(|'
+    r'\b(?:width|maxWidth)\s*[<>]=?\s*\d+(?:\.\d+)?|'
+    r'\b\d+(?:\.\d+)?\s*[<>]=?\s*(?:[\w.()!?]*\.)?(?:width|maxWidth)\b');
 
 /// A field's border, which the theme gives, or Material 2's dropdown, which has no theme: use FHDropdownButton, or
 /// DropdownButtonFormField in a form.
@@ -49,6 +52,21 @@ const _allowed = <String, ({Pattern what, String why})>{
   ),
 };
 
+/// Whether [found] is what [what] allows: the whole of it, so that allowing a width doesn't allow a longer number too.
+/// 720.0 is 720, and it may be written over two lines.
+bool _isAllowed(Pattern what, String found) {
+  final written = found.replaceAll(RegExp(r'\s+'), ' ').replaceFirst(RegExp(r'\.0+$'), '');
+  return what == '' || (what as String).split('|').contains(written);
+}
+
+/// What [rule] finds in [source], with the line each starts on, leaving out lines that are comments.
+Iterable<({int line, String found})> _find(RegExp rule, String source) {
+  final code = source.split('\n').map((l) => l.trimLeft().startsWith('//') ? '' : l).join('\n');
+  return rule
+      .allMatches(code)
+      .map((m) => (line: '\n'.allMatches(code.substring(0, m.start)).length + 1, found: m[0]!));
+}
+
 bool _isTheme(String path) =>
     path.startsWith('lib/theme/') || path.startsWith('lib/generated/');
 
@@ -65,21 +83,15 @@ void main() {
         .where((p) => !_isTheme(p));
 
     for (final path in files) {
-      final lines = File(path).readAsLinesSync();
-      for (var i = 0; i < lines.length; i++) {
-        final line = lines[i];
-        if (line.trimLeft().startsWith('//')) continue;
-        for (final rule in [_fixedColour, _oldThemeName, _fixedSize, _ownField]) {
-          for (final match in rule.allMatches(line)) {
-            final allowed = _allowed[path];
-            if (allowed != null &&
-                (allowed.what == '' ||
-                    (allowed.what as String).split('|').any((w) => match[0]!.startsWith(w)))) {
-              used.add(path);
-              continue;
-            }
-            found.add('$path:${i + 1}: ${match[0]}');
+      final source = File(path).readAsStringSync();
+      for (final rule in [_fixedColour, _oldThemeName, _fixedSize, _ownField]) {
+        for (final match in _find(rule, source)) {
+          final allowed = _allowed[path];
+          if (allowed != null && _isAllowed(allowed.what, match.found)) {
+            used.add(path);
+            continue;
           }
+          found.add('$path:${match.line}: ${match.found}');
         }
       }
     }
@@ -102,16 +114,41 @@ void main() {
     }
     expect(_fixedColour.hasMatch('barrierColor: Colors.transparent'), isFalse);
     expect(_fixedColour.hasMatch('FHColors.of(context).success'), isFalse);
-    for (final fixed in ['BorderRadius.circular(6)', 'Radius.circular(4.0)', 'size.width > 400', 'maxWidth<600']) {
+    for (final fixed in [
+      'BorderRadius.circular(6)',
+      'Radius.circular(4.0)',
+      'size.width > 400',
+      'maxWidth<600',
+      '600 < constraints.maxWidth',
+      '400.0 >= MediaQuery.of(context).size.width',
+      'constraints.maxWidth >=\n    720',
+      'constraints.maxWidth\n    >= 720',
+    ]) {
       expect(_fixedSize.hasMatch(fixed), isTrue, reason: fixed);
     }
     expect(_fixedSize.hasMatch('borderRadius: FHRadius.small'), isFalse);
     expect(_fixedSize.hasMatch('size.width >= FHWindow.medium'), isFalse);
+    expect(_fixedSize.hasMatch('FHWindow.medium <= size.width'), isFalse);
     expect(_ownField.hasMatch('border: const OutlineInputBorder()'), isTrue);
     expect(_ownField.hasMatch('child: DropdownButton<String>('), isTrue);
     expect(_ownField.hasMatch('child: FHDropdownButton<String>('), isFalse);
     expect(_ownField.hasMatch('child: DropdownButtonFormField<String>('), isFalse);
     expect(_oldThemeName.hasMatch('Theme.of(context).primaryColor'), isTrue);
     expect(_oldThemeName.hasMatch('Theme.of(context).colorScheme.primary'), isFalse);
+  });
+
+  test('what is found over two lines is said to be on its first, and a comment is not looked at', () {
+    expect(_find(_fixedSize, 'a;\n// size.width > 400\nmaxWidth >=\n  720;\n'),
+        [(line: 3, found: 'maxWidth >=\n  720')]);
+  });
+
+  test('an exception allows only the number it names', () {
+    expect(_isAllowed('maxWidth >= 720', 'maxWidth >= 720'), isTrue);
+    expect(_isAllowed('maxWidth >= 720', 'maxWidth >= 720.0'), isTrue);
+    expect(_isAllowed('maxWidth >= 720', 'maxWidth >=\n  720'), isTrue);
+    expect(_isAllowed('maxWidth >= 720', 'maxWidth >= 7200'), isFalse);
+    expect(_isAllowed('maxWidth >= 720', 'maxWidth >= 720.5'), isFalse);
+    expect(_isAllowed('Colors.white|Colors.black87', 'Colors.black87'), isTrue);
+    expect(_isAllowed('Colors.white|Colors.black87', 'Colors.white70'), isFalse);
   });
 }

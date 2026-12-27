@@ -145,7 +145,8 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
   /// switching away and back
   McpAccessGroupsController? _groups;
 
-  /// while the settings are being saved: Save can't be pressed again
+  /// While the settings are being saved, nothing on the page can be changed: what was changed then would be sent without
+  /// being checked, or lost when the page shows what the server kept
   bool _saving = false;
 
   /// whether the groups couldn't be saved the last time
@@ -452,6 +453,14 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
           ),
       ]);
 
+  /// what is wrong with a setting that can't be saved, naming it
+  String? _reason(String key, AppLocalizations l10n) => switch (key) {
+        _sessionKey => '${l10n.mcpSessionLength}: ${l10n.mcpSessionLengthInvalid}',
+        _tokenKey => '${l10n.mcpAccessTokenLength}: ${l10n.mcpAccessTokenLengthInvalid}',
+        _schemesKey => '${l10n.mcpTrustedAppSchemes}: ${l10n.mcpTrustedAppSchemesInvalid}',
+        _ => null,
+      };
+
   Widget _saveBar(AppLocalizations l10n) {
     final dirty = _dirty;
     final theme = Theme.of(context);
@@ -463,6 +472,14 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
               child: Padding(
                 padding: const EdgeInsets.only(bottom: 8.0),
                 child: Text(l10n.mcpAccessGroupsSaveFailed, style: TextStyle(color: theme.colorScheme.error)),
+              )),
+        // said here too, as what is wrong may be further up, or inside a part that has been closed
+        if (_blocked)
+          FHTestId('mcp-settings-blocked',
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 8.0),
+                child: Text(_toSave.where(_problem).map((k) => _reason(k, l10n)).nonNulls.join('\n'),
+                    style: TextStyle(color: theme.colorScheme.error)),
               )),
         Wrap(spacing: 12.0, runSpacing: 8.0, crossAxisAlignment: WrapCrossAlignment.center, children: [
           FHTestId('mcp-settings-save',
@@ -491,14 +508,23 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (access != null) _whoMayConnect(access, l10n),
-          if (_canConnect) ...[
-            _section(l10n.mcpWhatTheyCanDo, l10n.mcpWhatTheyCanDoHelp, [
-              McpSkillsEditor(settings: settings, onChanged: _update),
-            ]),
-            if (clientPolicy != null) _whichAssistants(clientPolicy, l10n),
-            if (settings[_sessionKey] != null || settings[_tokenKey] != null) _signingIn(l10n),
-          ],
+          AbsorbPointer(
+            absorbing: _saving,
+            // nor with the keyboard, which a field being typed in would still have
+            child: ExcludeFocus(
+              excluding: _saving,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                if (access != null) _whoMayConnect(access, l10n),
+                if (_canConnect) ...[
+                  _section(l10n.mcpWhatTheyCanDo, l10n.mcpWhatTheyCanDoHelp, [
+                    McpSkillsEditor(settings: settings, onChanged: _update),
+                  ]),
+                  if (clientPolicy != null) _whichAssistants(clientPolicy, l10n),
+                  if (settings[_sessionKey] != null || settings[_tokenKey] != null) _signingIn(l10n),
+                ],
+              ]),
+            ),
+          ),
           _saveBar(l10n),
         ],
       );

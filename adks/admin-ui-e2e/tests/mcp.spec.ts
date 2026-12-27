@@ -20,6 +20,11 @@ test.beforeAll(async ({ baseURL }) => {
   seeded = await mr.seedApplicationWithServiceAccount();
 });
 
+// however a test ended: a skill left off would hide its tools from every test after it
+test.afterEach(async () => {
+  await setMcpSettings(allSkills(true));
+});
+
 test.afterAll(async () => {
   await mr?.dispose();
 });
@@ -200,7 +205,6 @@ test('a superuser chooses which changes assistants can make, which reaches one a
     await press(page, 'mcp-settings-save');
     await expect.poll(async () => (await mcpTools(baseURL!, token)).filter((t) => !/^(get|list)_/.test(t))).toEqual([]);
     expect(await mcpTools(baseURL!, token)).toContain('get_feature_value');
-    await setMcpSettings(allSkills(true));
   });
 
 test('a person connects an AI assistant, sees it with the access they gave it, and disconnects it',

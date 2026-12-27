@@ -84,6 +84,10 @@ class ServerCapabilities {
   bool get scheduledRolloutsSupported =>
       _capabilities['scheduled-rollouts'] == 'true';
 
+  /// whether the server can copy strategies from one environment to others
+  bool get copyStrategiesSupported =>
+      _capabilities['copy-strategies'] == 'true';
+
   /// whether the server has SCIM user provisioning, which a superuser sets up in the Admin UI
   bool get scimSupported => _capabilities['scim'] == 'true';
 }

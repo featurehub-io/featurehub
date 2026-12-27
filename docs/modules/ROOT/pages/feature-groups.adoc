@@ -49,6 +49,10 @@ Yes, the same feature can be added to multiple groups. It means that a feature w
 
 image::fg-view-from-dashboard.png[Feature Group values view from Console, 1500]
 
+== Can I copy a feature group to another environment?
+Yes, from *Copy strategies* in the menu, along with the other strategies of its features. See
+xref:strategies.adoc#_copying_strategies[Copying strategies between environments].
+
 == Feature Groups and User Permissions to set/update groups
 Permissions for Feature Groups are set per environment and controlled by the Feature Value level permissions.
 

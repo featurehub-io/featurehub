@@ -3,6 +3,7 @@ package io.featurehub.db.utils
 import io.featurehub.db.api.ApplicationApi
 import io.featurehub.db.api.ApplicationRolloutStrategyApi
 import io.featurehub.db.api.AuthenticationApi
+import io.featurehub.db.api.CopyStrategiesApi
 import io.featurehub.db.api.EnvironmentApi
 import io.featurehub.db.api.FeatureApi
 import io.featurehub.db.api.EnvironmentPolicyApi
@@ -33,6 +34,7 @@ import io.featurehub.db.services.ArchiveStrategy
 import io.featurehub.db.services.AuthenticationSqlApi
 import io.featurehub.db.services.Conversions
 import io.featurehub.db.services.ConvertUtils
+import io.featurehub.db.services.CopyStrategiesSqlApi
 import io.featurehub.db.services.DbArchiveStrategy
 import io.featurehub.db.services.EnvironmentSqlApi
 import io.featurehub.db.services.EnvironmentPolicySqlApi
@@ -143,6 +145,7 @@ class ApiToSqlApiBinder : Feature {
         bind(McpAuthorisationSqlApi::class.java).to(McpAuthorisationApi::class.java).`in`(Singleton::class.java)
         bind(SamlReplaySqlApi::class.java).to(SamlReplayApi::class.java).`in`(Singleton::class.java)
         bind(NotificationSqlApi::class.java).to(NotificationApi::class.java).`in`(Singleton::class.java)
+        bind(CopyStrategiesSqlApi::class.java).to(CopyStrategiesApi::class.java).`in`(Singleton::class.java)
         bind(SearchSqlApi::class.java).to(SearchApi::class.java).`in`(Singleton::class.java)
       }
     })
