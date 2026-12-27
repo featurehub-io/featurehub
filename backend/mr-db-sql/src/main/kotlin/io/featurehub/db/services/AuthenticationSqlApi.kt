@@ -169,14 +169,14 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
           // an approval page opened with the old password can't approve anything, and a code from it can't be exchanged
           // for a connection, even once the new password is chosen
           McpAuthorisationSqlApi.endSignInsOf(person.id, now)
-          // an AI assistant connected with the old password must be connected again with the new one
+          // an AI agent connected with the old password must be connected again with the new one
           val mcpSessions = QDbMcpSession().person.id.eq(person.id).whenRevoked.isNull.asUpdate()
             .set("whenRevoked", now)
             .set("whoRevoked", whoChanged.id)
             .set("revokeReason", McpEndReason.USER_DISABLED.name)
             .update()
           if (mcpSessions > 0) {
-            log.info("{} AI assistant connections of {} ended by {} resetting their password", mcpSessions, id,
+            log.info("{} AI agent connections of {} ended by {} resetting their password", mcpSessions, id,
               whoChanged.id)
           }
 

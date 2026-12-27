@@ -1,7 +1,7 @@
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:open_admin_app/routes/ai_assistants_route.dart';
+import 'package:open_admin_app/routes/ai_agents_route.dart';
 import 'package:open_admin_app/widgets/mcp/mcp_connections_bloc.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/api/router.dart';
@@ -252,24 +252,24 @@ class RouteCreator {
         child: const AccessTokensRoute());
   }
 
-  Widget aiAssistants(ManagementRepositoryClientBloc mrBloc,
+  Widget aiAgents(ManagementRepositoryClientBloc mrBloc,
       {Map<String, List<String>> params = const {}}) {
     if (!mrBloc.identityProviders.mcpSupported) {
       return SizedBox(height: 600, child: notFound(mrBloc));
     }
     return BlocProvider<McpConnectionsBloc>(
         creator: (context, bag) => McpConnectionsBloc(mrBloc),
-        child: const AiAssistantsRoute());
+        child: const AiAgentsRoute());
   }
 
-  Widget organizationAiAssistants(ManagementRepositoryClientBloc mrBloc,
+  Widget organizationAiAgents(ManagementRepositoryClientBloc mrBloc,
       {Map<String, List<String>> params = const {}}) {
     if (!mrBloc.identityProviders.mcpSupported) {
       return SizedBox(height: 600, child: notFound(mrBloc));
     }
     return BlocProvider<McpConnectionsBloc>(
         creator: (context, bag) => McpConnectionsBloc(mrBloc, everyone: true),
-        child: const AiAssistantsRoute());
+        child: const AiAgentsRoute());
   }
 
   Widget organizationAccessTokens(ManagementRepositoryClientBloc mrBloc,

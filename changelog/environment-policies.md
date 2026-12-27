@@ -4,7 +4,7 @@ type: feature
 Portfolios have environment policies, and each environment has one of its portfolio's policies or none. Portfolio admins
 and superusers manage them under Portfolio Settings, Environment policies. A policy says:
 - whether a new feature's values start locked, and whether they start retired, whatever the feature's type
-- whether AI assistants (MCP) can make changes in the environment. Where they can't, that applies whoever connected them,
+- whether AI agents (MCP) can make changes in the environment. Where they can't, that applies whoever connected them,
   superusers included, and they can still read whatever the person can
 - whether deleting it shows a strong warning
 - whether the environment is a production one in the API (`legacyProduction`)
@@ -15,7 +15,7 @@ longer starts locked everywhere: only where the environment's policy locks new v
 Whoever creates a feature gets these starting settings in every environment, even where they can't lock, unlock or retire.
 
 A new portfolio starts with three policies, which can be changed: `dev` (new values start unlocked), `test` (locked) and
-`production` (locked, no changes by AI assistants, production in the API). On upgrade, every portfolio gets the same three, and its
+`production` (locked, no changes by AI agents, production in the API). On upgrade, every portfolio gets the same three, and its
 production environments get the `production` one, so the API's `production` field stays as it was. Other environments
 have no policy until someone chooses one. The original `production` policy can be renamed and changed, but not removed.
 

@@ -16,7 +16,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * An AI assistant's connection to FeatureHub through MCP, approved by a person. Its access and refresh tokens are
+ * An AI agent's connection to FeatureHub through MCP, approved by a person. Its access and refresh tokens are
  * random and opaque (fhm_, fhmr_), and only their SHA-256 hashes are stored. A session is never deleted when it is
  * revoked, so who connected what stays on record; a clean-up job removes it later.
  */
@@ -32,7 +32,7 @@ public class DbMcpSession extends Model {
   @Id
   private UUID id;
 
-  /** the person the AI assistant acts as */
+  /** the person the AI agent acts as */
   @ManyToOne(optional = false)
   @JoinColumn(name = "fk_person")
   @Column(name = "fk_person", nullable = false)

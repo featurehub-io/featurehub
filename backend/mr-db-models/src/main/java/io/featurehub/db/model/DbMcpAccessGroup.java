@@ -18,7 +18,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * A group whose members may connect an AI assistant when mcp.access is GROUPS, and the most it may do for them. A
+ * A group whose members may connect an AI agent when mcp.access is GROUPS, and the most it may do for them. A
  * person in several gets the highest. Deleting the group deletes this; an archived group no longer counts.
  */
 @Entity

@@ -18,7 +18,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * A policy a portfolio's environments can have: an environment has one, or none. It alone says how a new feature's value
- * starts in the environment, whether AI assistants can make changes in it, whether deleting it shows the red
+ * starts in the environment, whether AI agents can make changes in it, whether deleting it shows the red
  * warning, and whether it is shown as a production environment in the API.
  */
 @Index(unique = true, name = "idx_env_policy_name", columnNames = {"fk_portfolio_id", "name"})
@@ -58,7 +58,7 @@ public class DbEnvironmentPolicy extends DbVersionedBase {
   @Column(name = "retire_default", nullable = false)
   private boolean retireDefault;
 
-  /** whether AI assistants can make changes in the environment. They can always read what the person using one can */
+  /** whether AI agents can make changes in the environment. They can always read what the person using one can */
   @Column(name = "ai_changes", nullable = false)
   private boolean aiChanges;
 

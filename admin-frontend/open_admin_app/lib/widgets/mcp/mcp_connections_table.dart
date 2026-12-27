@@ -12,7 +12,7 @@ import 'package:open_admin_app/widgets/mcp/mcp_connections_bloc.dart';
 
 final _time = DateFormat('yyyy-MM-dd HH:mm');
 
-/// AI assistant connections, with a button to disconnect each live one.
+/// AI agent connections, with a button to disconnect each live one.
 class McpConnectionsTable extends StatelessWidget {
   final List<McpSession> sessions;
   final bool showPerson;
@@ -37,7 +37,7 @@ class McpConnectionsTable extends StatelessWidget {
           dataRowMaxHeight: double.infinity,
           columns: [
             for (final title in [
-              l10n.mcpAssistant,
+              l10n.mcpAgent,
               if (showPerson) l10n.mcpPerson,
               l10n.mcpAccess,
               l10n.mcpConnected,
@@ -60,7 +60,7 @@ class McpConnectionsTable extends StatelessWidget {
     final live = mcpLive(session, now);
     return DataRow(key: ValueKey(session.id), cells: [
       DataCell(_wrapped(
-          // the name is what the assistant calls itself: only verified when the server says what it was verified as
+          // the name is what the agent calls itself: only verified when the server says what it was verified as
           '${session.clientVerified == null ? l10n.mcpNameUnverified(session.clientName) : session.clientName}'
           '\n${session.redirectVerified ? session.redirectHost : l10n.mcpUnverified}',
           220)),

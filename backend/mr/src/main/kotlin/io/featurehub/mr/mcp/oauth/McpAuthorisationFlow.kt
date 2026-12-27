@@ -34,7 +34,7 @@ import java.util.Base64
 import java.util.UUID
 
 /**
- * The steps of connecting an AI assistant that both this server's own pages and a returning SSO login take: binding a
+ * The steps of connecting an AI agent that both this server's own pages and a returning SSO login take: binding a
  * request to the browser that started it, the login page, the consent page, and sending the code (or a refusal) back
  * to the client.
  */
@@ -241,7 +241,7 @@ class McpAuthorisationFlow @Inject constructor(
     } else null
     if (ceiling == null) {
       log.info("mcp: {} may not connect {}", personId, pending.client.clientName)
-      return refuse(pending, issuer, "access_denied", "your organisation doesn't let you connect this AI assistant")
+      return refuse(pending, issuer, "access_denied", "your organisation doesn't let you connect this AI agent")
     }
 
     val token = api.newConsentToken(pending.id)
@@ -294,8 +294,8 @@ class McpLoginContinuation @Inject constructor(
       // ordinary one
       return if (flow.api.waitedOnLogin(nonce, samlRequestId)) {
         McpPages.error(403, "This request has expired",
-          "Connecting the AI assistant took too long, or you started signing in for it again. Please start connecting " +
-            "it again from the assistant.")
+          "Connecting the AI agent took too long, or you started signing in for it again. Please start connecting " +
+            "it again from the agent.")
       } else null
     }
 
@@ -307,7 +307,7 @@ class McpLoginContinuation @Inject constructor(
     }
     if (!flow.freshEnough(login.authenticatedAt)) {
       return McpPages.error(403, "Please sign in again",
-        "Your identity provider used an earlier sign-in. Connecting an AI assistant needs you to sign in now.")
+        "Your identity provider used an earlier sign-in. Connecting an AI agent needs you to sign in now.")
     }
     val person = adapter.personFor(login.email, login.name, login.userMustExist)
       ?: return McpPages.error(403, "You can't sign in", "This account can't sign in to FeatureHub.")

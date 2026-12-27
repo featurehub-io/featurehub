@@ -186,7 +186,7 @@ class McpToolsDatabaseSpec extends DbSpecification {
       byName.production.yourRoles == []
   }
 
-  def "an assistant reads production but can't change it, though the person can, until its policy lets it"() {
+  def "an agent reads production but can't change it, though the person can, until its policy lets it"() {
     given: "ling may change values in production, where this one has been unlocked"
       def key = newBoolean()
       def group = groupSqlApi.getGroup(lingsGroup.id, Opts.empty(), superPerson)
@@ -206,7 +206,7 @@ class McpToolsDatabaseSpec extends DbSpecification {
       refused.outcome == McpOutcome.DENIED
       refused.structured.error.contains('policy')
       valueIn(productionId, key).defaultValue == 'false'
-    when: "the policy lets AI assistants make changes"
+    when: "the policy lets AI agents make changes"
       def policies = new EnvironmentPolicySqlApi(convertUtils)
       def policy = policies.list(portfolio.id, false).find { it.originalProduction }
       policies.update(portfolio.id, policy.id, new UpdateEnvironmentPolicy().name(policy.name).version(policy.version)

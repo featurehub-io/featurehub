@@ -17,7 +17,7 @@ import java.util.concurrent.ThreadLocalRandom
 import java.util.concurrent.TimeUnit
 
 /**
- * Deletes AI assistant connections that ended more than `mcp.retain-days` ago: until then they stay in people's lists.
+ * Deletes AI agent connections that ended more than `mcp.retain-days` ago: until then they stay in people's lists.
  * Sign-ins that never became a connection go a day after they expire, whatever `mcp.retain-days` is: nobody sees them,
  * and starting one needs no-one to have signed in. Every MR runs it; the delete is the same whichever runs first.
  */

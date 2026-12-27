@@ -49,7 +49,7 @@ object McpScopes {
   fun isKnown(scope: String?): Boolean = scope == READ || scope == FULL
 }
 
-/** who may connect an AI assistant (System Config `mcp.access`) */
+/** who may connect an AI agent (System Config `mcp.access`) */
 enum class McpAccessMode { NONE, EVERYONE, GROUPS }
 
 /** whether any client may connect, or only those on the allowlist (System Config `mcp.client-policy`) */
@@ -99,11 +99,11 @@ data class McpPolicy @JvmOverloads constructor(
   /** https client metadata URLs, and https redirect hosts (no scheme) */
   val allowedClients: Set<String>,
   /**
-   * With the allowlist, whether assistants on the person's own computer that receive access at a loopback address or
-   * localhost (such as desktop and editor assistants) may also connect. Which program they are can't be verified, so
-   * they can't be listed by name. Not an app's link: see [trustedAppSchemes] (System Config `mcp.allow-local-assistants`)
+   * With the allowlist, whether agents on the person's own computer that receive access at a loopback address or
+   * localhost (such as desktop and editor agents) may also connect. Which program they are can't be verified, so
+   * they can't be listed by name. Not an app's link: see [trustedAppSchemes] (System Config `mcp.allow-local-clients`)
    */
-  val allowLocalAssistants: Boolean = false,
+  val allowLocalClients: Boolean = false,
   /**
    * With the allowlist, the app-link schemes (such as `cursor`, lowercase and without the colon) whose links may
    * receive access. Nothing shows which app opens a link, and a browser's (`x-safari-https:`) opens a website, so an
@@ -117,7 +117,7 @@ data class McpPolicy @JvmOverloads constructor(
 
   /**
    * Whether [client] may be used: one verified as an allowed identifier; one receiving access through an app's link
-   * whose scheme is trusted; or with local assistants allowed, one that receives access at a loopback address or
+   * whose scheme is trusted; or with local agents allowed, one that receives access at a loopback address or
    * localhost. One that was verified as nothing and receives access elsewhere (https to an IP address) may only connect
    * with [McpClientPolicy.ANY].
    */
@@ -125,7 +125,7 @@ data class McpPolicy @JvmOverloads constructor(
     clientPolicy == McpClientPolicy.ANY || when {
       client.clientIdentifier != null -> client.clientIdentifier in allowedClients
       client.appScheme != null -> client.appScheme in trustedAppSchemes
-      else -> allowLocalAssistants && client.local
+      else -> allowLocalClients && client.local
     }
 
   companion object {
@@ -159,7 +159,7 @@ data class McpClientInfo(
 ) {
   /**
    * Whether nothing was verified and the client receives access on the person's own computer: at a loopback address or
-   * localhost, as desktop and editor assistants do, rather than at an IP address that could be anywhere. Never an app's
+   * localhost, as desktop and editor agents do, rather than at an IP address that could be anywhere. Never an app's
    * link, which opens whatever app claims its scheme: that may be a browser, which passes the access on to a website.
    */
   val local: Boolean
@@ -291,7 +291,7 @@ interface McpSessionApi {
   fun forgetPolicy()
 
   /**
-   * The most an AI assistant may do for this person, given the organisation's settings and the person's groups now,
+   * The most an AI agent may do for this person, given the organisation's settings and the person's groups now,
    * or null for nothing. Someone in no group of the organisation may do nothing, whatever the settings.
    */
   fun scopeCeiling(personId: UUID, organisationId: UUID, policy: McpPolicy): String?
@@ -299,7 +299,7 @@ interface McpSessionApi {
   /**
    * A new session for an approved client, after a login. The scope is capped by [scopeCeiling].
    *
-   * @throws NoAccessException when the person may not connect an AI assistant, or not this client
+   * @throws NoAccessException when the person may not connect an AI agent, or not this client
    */
   fun create(session: NewMcpSession): IssuedMcpTokens
 

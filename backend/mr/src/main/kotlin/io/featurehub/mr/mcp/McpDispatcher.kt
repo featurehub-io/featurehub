@@ -166,7 +166,7 @@ class McpDispatcher(private val registry: McpToolRegistry, private val serverVer
     if (!context.policy.allowsSkill(tool.skill)) {
       McpMetrics.toolCall(tool.name, McpOutcome.OUT_OF_SCOPE, context.client)
       return error(id, OUT_OF_SCOPE,
-        "your organisation has switched off what ${tool.name} does for AI assistants: make the change in FeatureHub " +
+        "your organisation has switched off what ${tool.name} does for AI agents: make the change in FeatureHub " +
           "instead", mapOf("skill" to tool.skill!!.key))
     }
 

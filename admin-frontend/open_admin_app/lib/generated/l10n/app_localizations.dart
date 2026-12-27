@@ -4541,16 +4541,16 @@ abstract class AppLocalizations {
   /// **'Page {page} of {pages}'**
   String pageOf(int page, int pages);
 
-  /// Name of the page of the signed-in person's own AI assistant (MCP) connections
+  /// Name of the page of the signed-in person's own AI agent (MCP) connections
   ///
   /// In en, this message translates to:
-  /// **'AI assistants'**
+  /// **'AI agents'**
   String get mcpConnections;
 
   /// Introduction of the person's own connections page
   ///
   /// In en, this message translates to:
-  /// **'AI assistants such as Claude or ChatGPT can connect to FeatureHub through MCP and act as you, with no more access than you have. Add this address to your assistant as a connector; it asks you to sign in and approve it. These are your connections: disconnect any you no longer use.'**
+  /// **'AI agents, including assistants such as Claude and ChatGPT and coding tools such as Claude Code and Cursor, can connect to FeatureHub through MCP and act as you, with no more access than you have. Add this address to your agent as a connector; it asks you to sign in and approve it. These are your connections: disconnect any you no longer use.'**
   String get mcpConnectionsDescription;
 
   /// Before the MCP address
@@ -4559,29 +4559,29 @@ abstract class AppLocalizations {
   /// **'Address to connect to:'**
   String get mcpAddress;
 
-  /// Name of the superuser page listing everyone's live AI assistant connections
+  /// Name of the superuser page listing everyone's live AI agent connections
   ///
   /// In en, this message translates to:
-  /// **'AI assistant connections'**
+  /// **'AI agent connections'**
   String get mcpOrganizationConnections;
 
   /// Introduction of the superuser page
   ///
   /// In en, this message translates to:
-  /// **'Every AI assistant connected to FeatureHub at the moment, and whose it is. Disconnecting one ends it straight away; the person can connect again if they still may.'**
+  /// **'Every AI agent connected to FeatureHub at the moment, and whose it is. Disconnecting one ends it straight away; the person can connect again if they still may.'**
   String get mcpOrganizationConnectionsDescription;
 
   /// Shown instead of an empty table
   ///
   /// In en, this message translates to:
-  /// **'No AI assistants are connected.'**
+  /// **'No AI agents are connected.'**
   String get mcpNoConnections;
 
-  /// Column: the assistant's name and where it sends its sign-in
+  /// Column: the agent's name and where it sends its sign-in
   ///
   /// In en, this message translates to:
-  /// **'Assistant'**
-  String get mcpAssistant;
+  /// **'Agent'**
+  String get mcpAgent;
 
   /// Column: whose connection it is
   ///
@@ -4607,13 +4607,13 @@ abstract class AppLocalizations {
   /// **'Ends'**
   String get mcpEnds;
 
-  /// An assistant's name when it is only what the assistant calls itself
+  /// An agent's name when it is only what the agent calls itself
   ///
   /// In en, this message translates to:
   /// **'{name} (name not verified)'**
   String mcpNameUnverified(String name);
 
-  /// Under an assistant's name when its sign-in doesn't go back to a verified https site
+  /// Under an agent's name when its sign-in doesn't go back to a verified https site
   ///
   /// In en, this message translates to:
   /// **'(site not verified)'**
@@ -4682,7 +4682,7 @@ abstract class AppLocalizations {
   /// Confirmation text
   ///
   /// In en, this message translates to:
-  /// **'The assistant is refused from its next request, and must be connected again to be used.'**
+  /// **'The agent is refused from its next request, and must be connected again to be used.'**
   String get mcpDisconnectWarning;
 
   /// Snackbar
@@ -4694,19 +4694,19 @@ abstract class AppLocalizations {
   /// System configuration section
   ///
   /// In en, this message translates to:
-  /// **'AI assistants (MCP)'**
+  /// **'AI agents (MCP)'**
   String get mcpConfigurationTitle;
 
   /// System configuration section subtitle
   ///
   /// In en, this message translates to:
-  /// **'Who may connect AI assistants, which ones, and what they may do'**
+  /// **'Who may connect AI agents, which ones, and what they may do'**
   String get mcpConfigurationSubtitle;
 
   /// Setting
   ///
   /// In en, this message translates to:
-  /// **'Who may connect an AI assistant'**
+  /// **'Who may connect an AI agent'**
   String get mcpWhoMayConnect;
 
   /// A choice of who may connect
@@ -4742,43 +4742,43 @@ abstract class AppLocalizations {
   /// Setting
   ///
   /// In en, this message translates to:
-  /// **'Which AI assistants may connect'**
-  String get mcpWhichAssistants;
+  /// **'Which AI agents may connect'**
+  String get mcpWhichAgents;
 
-  /// A choice of which assistants
+  /// A choice of which agents
   ///
   /// In en, this message translates to:
   /// **'Any'**
   String get mcpClientsAny;
 
-  /// A choice of which assistants
+  /// A choice of which agents
   ///
   /// In en, this message translates to:
   /// **'Only those listed'**
   String get mcpClientsAllowlist;
 
-  /// Heading of the section on who may connect an AI assistant
+  /// Heading of the section on who may connect an AI agent
   ///
   /// In en, this message translates to:
   /// **'Who may connect'**
   String get mcpWhoMayConnectTitle;
 
-  /// Explains whose access an AI assistant has
+  /// Explains whose access an AI agent has
   ///
   /// In en, this message translates to:
-  /// **'An assistant acts as the person who connects it, and never with more access than they have.'**
+  /// **'An agent acts as the person who connects it, and never with more access than they have.'**
   String get mcpWhoMayConnectHelp;
 
-  /// Shown while nobody may connect an AI assistant
+  /// Shown while nobody may connect an AI agent
   ///
   /// In en, this message translates to:
-  /// **'AI assistants can\'t connect. Choose who may connect to set what assistants can do. Any choices you made before are kept.'**
+  /// **'AI agents can\'t connect. Choose who may connect to set what agents can do. Any choices you made before are kept.'**
   String get mcpAccessNoneHelp;
 
-  /// Shown while everyone may connect an AI assistant
+  /// Shown while everyone may connect an AI agent
   ///
   /// In en, this message translates to:
-  /// **'Anyone who can sign in to FeatureHub may connect an assistant.'**
+  /// **'Anyone who can sign in to FeatureHub may connect an agent.'**
   String get mcpAccessEveryoneHelp;
 
   /// Hint of the list that adds a group whose members may connect
@@ -4787,19 +4787,19 @@ abstract class AppLocalizations {
   /// **'Add a group'**
   String get mcpAddAGroup;
 
-  /// Heading of the section on what AI assistants can do
+  /// Heading of the section on what AI agents can do
   ///
   /// In en, this message translates to:
-  /// **'What assistants can do'**
+  /// **'What agents can do'**
   String get mcpWhatTheyCanDo;
 
-  /// Explains what AI assistants can do
+  /// Explains what AI agents can do
   ///
   /// In en, this message translates to:
-  /// **'The most any assistant may do. People still need permission themselves, and each environment\'s policy says whether assistants can make changes in it. Changes also apply to assistants already connected.'**
+  /// **'The most any agent may do. People still need permission themselves, and each environment\'s policy says whether agents can make changes in it. Changes also apply to agents already connected.'**
   String get mcpWhatTheyCanDoHelp;
 
-  /// What every connected AI assistant can do: read
+  /// What every connected AI agent can do: read
   ///
   /// In en, this message translates to:
   /// **'Look things up'**
@@ -4808,46 +4808,46 @@ abstract class AppLocalizations {
   /// Help under looking things up
   ///
   /// In en, this message translates to:
-  /// **'Every assistant can do this, and only sees what the person can see in FeatureHub.'**
+  /// **'Every agent can do this, and only sees what the person can see in FeatureHub.'**
   String get mcpLookThingsUpHelp;
 
-  /// Beside something AI assistants can always do
+  /// Beside something AI agents can always do
   ///
   /// In en, this message translates to:
   /// **'Always on'**
   String get mcpAlwaysOn;
 
-  /// Opens the list of what AI assistants can read
+  /// Opens the list of what AI agents can read
   ///
   /// In en, this message translates to:
   /// **'What this includes'**
   String get mcpLookThingsUpIncludes;
 
-  /// One of the things AI assistants can read
+  /// One of the things AI agents can read
   ///
   /// In en, this message translates to:
   /// **'Portfolios, applications, environments and features'**
   String get mcpReadsStructure;
 
-  /// One of the things AI assistants can read
+  /// One of the things AI agents can read
   ///
   /// In en, this message translates to:
   /// **'A feature\'s value and strategies in each environment'**
   String get mcpReadsValues;
 
-  /// One of the things AI assistants can read
+  /// One of the things AI agents can read
   ///
   /// In en, this message translates to:
   /// **'Who changed a feature\'s value, and when'**
   String get mcpReadsHistory;
 
-  /// One of the things AI assistants can read
+  /// One of the things AI agents can read
   ///
   /// In en, this message translates to:
   /// **'What the person may do in an application'**
   String get mcpReadsPermissions;
 
-  /// Turns every kind of change AI assistants can make on or off
+  /// Turns every kind of change AI agents can make on or off
   ///
   /// In en, this message translates to:
   /// **'Make changes'**
@@ -4856,7 +4856,7 @@ abstract class AppLocalizations {
   /// Help under making changes
   ///
   /// In en, this message translates to:
-  /// **'Only for people whose assistant has read and change access.'**
+  /// **'Only for people whose agent has read and change access.'**
   String get mcpMakeChangesHelp;
 
   /// Every kind of change is on
@@ -4880,7 +4880,7 @@ abstract class AppLocalizations {
   /// Shown when every kind of change is off
   ///
   /// In en, this message translates to:
-  /// **'Assistants can\'t change anything, even with read and change access.'**
+  /// **'Agents can\'t change anything, even with read and change access.'**
   String get mcpNoChanges;
 
   /// Heading for skills that change a feature in one environment
@@ -4943,17 +4943,17 @@ abstract class AppLocalizations {
   /// **'Keys and types can\'t be changed.'**
   String get mcpSkillFeatureDetailsHelp;
 
-  /// Heading of the section on which AI assistants may connect
+  /// Heading of the section on which AI agents may connect
   ///
   /// In en, this message translates to:
-  /// **'Which assistants'**
-  String get mcpWhichAssistantsTitle;
+  /// **'Which agents'**
+  String get mcpWhichAgentsTitle;
 
-  /// Explains which AI assistants may connect
+  /// Explains which AI agents may connect
   ///
   /// In en, this message translates to:
-  /// **'Allow any assistant, or only ones you trust.'**
-  String get mcpWhichAssistantsHelp;
+  /// **'Allow any agent, or only ones you trust.'**
+  String get mcpWhichAgentsHelp;
 
   /// Heading of the section on how long connections last
   ///
@@ -4964,7 +4964,7 @@ abstract class AppLocalizations {
   /// Explains how long connections last
   ///
   /// In en, this message translates to:
-  /// **'A shorter time also applies to assistants already connected.'**
+  /// **'A shorter time also applies to agents already connected.'**
   String get mcpSigningInHelp;
 
   /// The length of time a connection lasts can't be saved
@@ -4988,7 +4988,7 @@ abstract class AppLocalizations {
   /// Help under how long an access token lasts
   ///
   /// In en, this message translates to:
-  /// **'Assistants renew it by themselves.'**
+  /// **'Agents renew it by themselves.'**
   String get mcpAccessTokenHelp;
 
   /// A unit of time
@@ -5030,26 +5030,26 @@ abstract class AppLocalizations {
   /// Setting
   ///
   /// In en, this message translates to:
-  /// **'Allowed assistants'**
+  /// **'Allowed agents'**
   String get mcpAllowedClients;
 
-  /// Help under the allowed assistants
+  /// Help under the allowed agents
   ///
   /// In en, this message translates to:
-  /// **'One per line: the site an assistant signs in through (such as claude.ai), or the https address of its metadata document'**
+  /// **'One per line: the site an agent signs in through (such as claude.ai), or the https address of its metadata document'**
   String get mcpAllowedClientsHelp;
 
-  /// Setting: a switch shown with the allowed assistants
+  /// Setting: a switch shown with the allowed agents
   ///
   /// In en, this message translates to:
-  /// **'Also allow assistants on people\'s own computers'**
-  String get mcpAllowLocalAssistants;
+  /// **'Also allow agents on people\'s own computers'**
+  String get mcpAllowLocalClients;
 
   /// Help under the switch
   ///
   /// In en, this message translates to:
-  /// **'Desktop and editor assistants that receive access at localhost or a loopback address, such as Claude Code. FeatureHub can\'t confirm which program these are, so they can\'t be listed one by one. App links are trusted below.'**
-  String get mcpAllowLocalAssistantsHelp;
+  /// **'Desktop and editor agents that receive access at localhost or a loopback address, such as Claude Code. FeatureHub can\'t confirm which program these are, so they can\'t be listed one by one. App links are trusted below.'**
+  String get mcpAllowLocalClientsHelp;
 
   /// Setting: the app-link schemes (such as cursor) whose links may receive access
   ///
@@ -5084,7 +5084,7 @@ abstract class AppLocalizations {
   /// Explains the access groups
   ///
   /// In en, this message translates to:
-  /// **'Members of these groups may connect AI assistants. Someone in several gets the most access any of them gives, and never more than they have themselves.'**
+  /// **'Members of these groups may connect AI agents. Someone in several gets the most access any of them gives, and never more than they have themselves.'**
   String get mcpAccessGroupsDescription;
 
   /// Shown instead of the list
@@ -5108,7 +5108,7 @@ abstract class AppLocalizations {
   /// Snackbar
   ///
   /// In en, this message translates to:
-  /// **'Groups that may connect AI assistants saved'**
+  /// **'Groups that may connect AI agents saved'**
   String get mcpAccessGroupsSaved;
 
   /// Menu item for the SCIM page
@@ -7141,7 +7141,7 @@ abstract class AppLocalizations {
   /// Under the title of the environment policies page
   ///
   /// In en, this message translates to:
-  /// **'A policy sets how new features start in an environment, whether AI assistants can make changes in it, and the colour it has across FeatureHub. Each environment has one policy, or none.'**
+  /// **'A policy sets how new features start in an environment, whether AI agents can make changes in it, and the colour it has across FeatureHub. Each environment has one policy, or none.'**
   String get envPoliciesInfo;
 
   /// Shown in place of the policies when reading them failed, with a Retry button
@@ -7363,22 +7363,22 @@ abstract class AppLocalizations {
   /// Heading above the choice of Can make changes or Can't make changes
   ///
   /// In en, this message translates to:
-  /// **'AI assistants'**
+  /// **'AI agents'**
   String get envPolicyAiTitle;
 
   /// Under the choice of Can make changes or Can't make changes
   ///
   /// In en, this message translates to:
-  /// **'Assistants can always read what the person using them can. Takes effect straight away.'**
+  /// **'Agents can always read what the person using them can. Takes effect straight away.'**
   String get envPolicyAiHelp;
 
-  /// A choice: AI assistants can make changes in the environments
+  /// A choice: AI agents can make changes in the environments
   ///
   /// In en, this message translates to:
   /// **'Can make changes'**
   String get envPolicyAiYes;
 
-  /// A choice: AI assistants can't make changes in the environments
+  /// A choice: AI agents can't make changes in the environments
   ///
   /// In en, this message translates to:
   /// **'Can\'t make changes'**

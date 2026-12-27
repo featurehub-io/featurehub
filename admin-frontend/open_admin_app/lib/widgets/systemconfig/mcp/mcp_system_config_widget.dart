@@ -76,31 +76,31 @@ Object? mcpTrustedAppSchemesValue(Object? current, String text) {
   return wanted;
 }
 
-/// With the allowlist, whether assistants on people's own computers that receive access at localhost or a loopback
+/// With the allowlist, whether agents on people's own computers that receive access at localhost or a loopback
 /// address may also connect: which program they are can't be confirmed, so they can't be listed one by one. App links
 /// are trusted by their scheme instead
-class McpAllowLocalAssistants extends StatefulWidget {
+class McpAllowLocalClients extends StatefulWidget {
   final SystemConfig field;
 
   /// called after the setting's value has been changed
   final VoidCallback? onChanged;
 
-  const McpAllowLocalAssistants({super.key, required this.field, this.onChanged});
+  const McpAllowLocalClients({super.key, required this.field, this.onChanged});
 
   @override
-  State<McpAllowLocalAssistants> createState() => _McpAllowLocalAssistantsState();
+  State<McpAllowLocalClients> createState() => _McpAllowLocalClientsState();
 }
 
-class _McpAllowLocalAssistantsState extends State<McpAllowLocalAssistants> {
+class _McpAllowLocalClientsState extends State<McpAllowLocalClients> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return FHTestId('mcp-allow-local-assistants',
+    return FHTestId('mcp-allow-local-clients',
         child: CheckboxListTile(
           controlAffinity: ListTileControlAffinity.leading,
           contentPadding: EdgeInsets.zero,
-          title: Text(l10n.mcpAllowLocalAssistants, style: Theme.of(context).textTheme.bodyMedium),
-          subtitle: Text(l10n.mcpAllowLocalAssistantsHelp, style: Theme.of(context).textTheme.bodySmall),
+          title: Text(l10n.mcpAllowLocalClients, style: Theme.of(context).textTheme.bodyMedium),
+          subtitle: Text(l10n.mcpAllowLocalClientsHelp, style: Theme.of(context).textTheme.bodySmall),
           value: widget.field.value == true,
           onChanged: (val) {
             setState(() => widget.field.value = val == true);
@@ -115,7 +115,7 @@ const _shortest = Duration(minutes: 5);
 const _longestSession = Duration(days: 30);
 const _longestToken = Duration(hours: 24);
 
-/// Who may connect AI assistants through MCP, what the assistants may do, which ones, and for how long. While nobody
+/// Who may connect AI agents through MCP, what the agents may do, which ones, and for how long. While nobody
 /// may, only that choice is shown. Everything on it, the chosen groups included, is saved together.
 class McpSystemConfigWidget extends StatefulWidget {
   /// for tests: makes the access groups' controller
@@ -415,9 +415,9 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
               child: McpAccessGroupsWidget(controller: _groupsController())),
       ]);
 
-  Widget _whichAssistants(SystemConfig policy, AppLocalizations l10n) =>
-      _section(l10n.mcpWhichAssistantsTitle, l10n.mcpWhichAssistantsHelp, [
-        _radios('mcp-client-policy', policy, l10n.mcpWhichAssistants, {
+  Widget _whichAgents(SystemConfig policy, AppLocalizations l10n) =>
+      _section(l10n.mcpWhichAgentsTitle, l10n.mcpWhichAgentsHelp, [
+        _radios('mcp-client-policy', policy, l10n.mcpWhichAgents, {
           'ANY': l10n.mcpClientsAny,
           'ALLOWLIST': l10n.mcpClientsAllowlist,
         }),
@@ -425,10 +425,10 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
           if (settings[_allowedKey] != null)
             _lines('mcp-allowed-clients', _allowed, l10n.mcpAllowedClients, l10n.mcpAllowedClientsHelp,
                 'claude.ai\nchatgpt.com'),
-          if (settings['mcp.allow-local-assistants'] != null)
+          if (settings['mcp.allow-local-clients'] != null)
             Padding(
               padding: const EdgeInsets.only(top: 8.0),
-              child: McpAllowLocalAssistants(field: settings['mcp.allow-local-assistants']!, onChanged: _update),
+              child: McpAllowLocalClients(field: settings['mcp.allow-local-clients']!, onChanged: _update),
             ),
           if (settings[_schemesKey] != null)
             _lines('mcp-trusted-app-schemes', _schemes, l10n.mcpTrustedAppSchemes, l10n.mcpTrustedAppSchemesHelp,
@@ -519,7 +519,7 @@ class McpSystemConfigState extends State<McpSystemConfigWidget>
                   _section(l10n.mcpWhatTheyCanDo, l10n.mcpWhatTheyCanDoHelp, [
                     McpSkillsEditor(settings: settings, onChanged: _update),
                   ]),
-                  if (clientPolicy != null) _whichAssistants(clientPolicy, l10n),
+                  if (clientPolicy != null) _whichAgents(clientPolicy, l10n),
                   if (settings[_sessionKey] != null || settings[_tokenKey] != null) _signingIn(l10n),
                 ],
               ]),

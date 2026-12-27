@@ -34,7 +34,7 @@ import spock.lang.Specification
 
 /**
  * The write tools never undo someone else's change, never touch a lock, and respect whether the environment's
- * policy lets AI assistants make changes. A feature marked secret gets no special handling.
+ * policy lets AI agents make changes. A feature marked secret gets no special handling.
  */
 class FeatureHubMcpToolsSpec extends Specification {
   PortfolioServiceDelegate portfolios = Mock()
@@ -69,7 +69,7 @@ class FeatureHubMcpToolsSpec extends Specification {
     return new Environment().id(envId).applicationId(appId).name('uni').production(false)
   }
 
-  /** an environment AI assistants can't make changes in, as the production policy starts */
+  /** an environment AI agents can't make changes in, as the production policy starts */
   Environment closed(UUID id = envId, String name = 'production') {
     return new Environment().id(id).applicationId(appId).name(name).production(true)
       .policy(new EnvironmentPolicy().name('production').aiChanges(false).legacyProduction(true))
@@ -127,7 +127,7 @@ class FeatureHubMcpToolsSpec extends Specification {
       result.outcome == McpOutcome.DENIED
   }
 
-  def "whether an assistant can make changes in an environment is its policy's choice, and it can always read: #why"() {
+  def "whether an agent can make changes in an environment is its policy's choice, and it can always read: #why"() {
     given:
       environments.getEnvironment(envId, _, security) >> env().production(production)
         .policy(has ? new EnvironmentPolicy().name('kwong').aiChanges(aiChanges).legacyProduction(legacy) : null)
@@ -153,7 +153,7 @@ class FeatureHubMcpToolsSpec extends Specification {
       "marked production, with a policy that isn't one"    | true  | true      | false  | true       || false
   }
 
-  def "#tool is refused, and changes nothing, where the environment's policy doesn't let AI assistants make changes"() {
+  def "#tool is refused, and changes nothing, where the environment's policy doesn't let AI agents make changes"() {
     given:
       environments.getEnvironment(envId, _, security) >> closed()
       features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature()
@@ -174,7 +174,7 @@ class FeatureHubMcpToolsSpec extends Specification {
       'set_strategy_value' | [strategy: 'isaan', value: false]
   }
 
-  def "a policy that doesn't let AI assistants make changes doesn't stop them reading a feature everywhere, or its history"() {
+  def "a policy that doesn't let AI agents make changes doesn't stop them reading a feature everywhere, or its history"() {
     given:
       environments.findEnvironments(appId, _, security) >> [closed()]
       features.getFeatureByKey(appId, 'ALWAYS_WONDER', _, security) >> feature(FeatureValueType.STRING)
@@ -191,7 +191,7 @@ class FeatureHubMcpToolsSpec extends Specification {
       past.structured.items[0].changes[0].value == 'chago'
   }
 
-  def "every environment is listed, with whether AI assistants can make changes there, and so are the person's permissions"() {
+  def "every environment is listed, with whether AI agents can make changes there, and so are the person's permissions"() {
     given:
       def closedId = UUID.randomUUID()
       environments.findEnvironments(appId, _, security) >> [env(), closed(closedId)]
@@ -468,10 +468,10 @@ class FeatureHubMcpToolsSpec extends Specification {
       result.structured.error.contains('`value`')
   }
 
-  def "create_feature says a creator sets starting values everywhere, even where a policy stops AI assistants making changes"() {
+  def "create_feature says a creator sets starting values everywhere, even where a policy stops AI agents making changes"() {
     expect:
       tools.registry.find('create_feature').description.contains("including ones they have no access to")
-      tools.registry.find('create_feature').description.contains("whose policy doesn't let AI assistants make changes")
+      tools.registry.find('create_feature').description.contains("whose policy doesn't let AI agents make changes")
   }
 
   def "an environment's description is returned, so it is asked for"() {

@@ -28,8 +28,8 @@ A policy says:
 
 * whether a new feature's value starts *locked* or *unlocked*,
 * whether it starts *retired* or *available* to SDKs,
-* whether AI assistants (MCP) can make changes in the environment. They can read whatever the person using them can,
-whatever the policy says. See xref:ai-assistants.adoc[Connecting AI Assistants],
+* whether AI agents (MCP) can make changes in the environment. They can read whatever the person using them can,
+whatever the policy says. See xref:ai-agents.adoc[Connecting AI Agents],
 * whether deleting the environment shows a stronger warning,
 * whether the API reports the environment as a *production* one. This is for compatibility: turn *Legacy production* off
 once nothing you use reads an environment's `production` field,
@@ -43,7 +43,7 @@ A new portfolio starts with three policies, and you can change all of them:
 
 |New features start locked |No |Yes |Yes |No
 |New features start retired |No |No |No |No
-|AI assistants can make changes |Yes |Yes |No |Yes
+|AI agents can make changes |Yes |Yes |No |Yes
 |Stronger delete warning |Yes |Yes |Yes |No
 |Legacy production |No |No |Yes |No
 |===

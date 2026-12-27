@@ -80,7 +80,7 @@ class SetupResourceSpec extends Specification {
       0 * groupApi._
   }
 
-  def "AI assistants are only offered where system config is on, as that is the only way to let anyone connect"() {
+  def "AI agents are only offered where system config is on, as that is the only way to let anyone connect"() {
     expect:
       resource.capabilityInfo(true)["mcp"] == "true"
       resource.capabilityInfo(false)["mcp"] == "false"

@@ -759,7 +759,7 @@ class SamlResourceSpec extends Specification {
       signsInThroughSample(lingResponse("ONELOGIN_chago", "assertion-chago"))
       samlImplProvider.createRequest(providerConfig) >> new SamlAuthnRequest("https://idp.example/sso", "ONELOGIN_chago")
       continuation.starting("pending-chago", "saml:ONELOGIN_chago", _, _) >> true
-    when: "the login for it was started from another site (an assistant's page), which has checked the browser"
+    when: "the login for it was started from another site (an agent's page), which has checked the browser"
       browser.take(resource.authRedirect("sample", "pending-chago", browser.from("cross-site")))
       def response = post("payload")
     then:

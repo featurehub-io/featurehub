@@ -5,7 +5,7 @@ import jakarta.ws.rs.core.Response
 import java.time.Duration
 
 /**
- * The few pages a person sees while connecting an AI assistant. They are plain HTML with no script, every value is
+ * The few pages a person sees while connecting an AI agent. They are plain HTML with no script, every value is
  * escaped, and they can't be framed (so a site can't trick someone into approving by overlaying the page).
  */
 object McpPages {
@@ -51,7 +51,7 @@ color:#fff;font-size:1rem;text-decoration:none;cursor:pointer;margin:.3rem .3rem
 
   fun error(status: Int, title: String, message: String, cookies: List<NewCookie> = listOf()): Response =
     respond(status, page(title, "<h1>${escape(title)}</h1><p>${escape(message)}</p>" +
-      "<p class=\"muted\">You can close this window and try connecting again from your AI assistant.</p>"), cookies)
+      "<p class=\"muted\">You can close this window and try connecting again from your AI agent.</p>"), cookies)
 
   /**
    * A way of signing in: a link to [url], or with [provider], a form posting the request and the provider to [url] (so
@@ -83,7 +83,7 @@ color:#fff;font-size:1rem;text-decoration:none;cursor:pointer;margin:.3rem .3rem
     redirectUri: String? = null,
   ): Response {
     val body = StringBuilder()
-    body.append("<h1>Connect an AI assistant to FeatureHub</h1>")
+    body.append("<h1>Connect an AI agent to FeatureHub</h1>")
     body.append("<p>${clientLine(clientName, redirectHost, verified, redirectUri)} wants to use FeatureHub as you. " +
       "Sign in to continue; you will be asked to approve it next.</p>")
     error?.let { body.append("<p class=\"error\">${escape(it)}</p>") }
@@ -105,9 +105,9 @@ color:#fff;font-size:1rem;text-decoration:none;cursor:pointer;margin:.3rem .3rem
       }
     }
     if (!passwordLogin && providers.isEmpty()) {
-      body.append("<p class=\"error\">There is no way to sign in here that can connect an AI assistant.</p>")
+      body.append("<p class=\"error\">There is no way to sign in here that can connect an AI agent.</p>")
     }
-    return respond(200, page("Connect an AI assistant", body.toString()), cookies)
+    return respond(200, page("Connect an AI agent", body.toString()), cookies)
   }
 
   fun consent(
@@ -116,7 +116,7 @@ color:#fff;font-size:1rem;text-decoration:none;cursor:pointer;margin:.3rem .3rem
     sessionLength: Duration, cookies: List<NewCookie>, redirectUri: String? = null,
   ): Response {
     val body = StringBuilder()
-    body.append("<h1>Allow this AI assistant?</h1>")
+    body.append("<h1>Allow this AI agent?</h1>")
     body.append("<p>${clientLine(clientName, redirectHost, verified, redirectUri)} wants to use FeatureHub as " +
       "<strong>${escape(personName)}</strong>${organisation?.let { " in <strong>${escape(it)}</strong>" } ?: ""}.</p>")
     body.append("<form method=\"post\" action=\"${escape(here)}consent\">" +
@@ -125,20 +125,20 @@ color:#fff;font-size:1rem;text-decoration:none;cursor:pointer;margin:.3rem .3rem
     body.append("<div class=\"choice\"><input type=\"radio\" id=\"read\" name=\"scope\" value=\"read\"" +
       (if (!mayChooseFull || !fullRequested) " checked" else "") + "><label for=\"read\"><strong>Read only</strong>: " +
       "see portfolios, applications, environments, features and their values, including those marked secret.</label></div>")
-    // read and change only when the assistant asked for it: it is given no more than it asked for, so offering it
+    // read and change only when the agent asked for it: it is given no more than it asked for, so offering it
     // otherwise would give a read-only connection to someone who chose to allow changes
     if (mayChooseFull && fullRequested) {
       body.append("<div class=\"choice\"><input type=\"radio\" id=\"full\" name=\"scope\" value=\"full\"" +
         (if (fullRequested) " checked" else "") + "><label for=\"full\"><strong>Read and change</strong>: also " +
         "change feature values and create or rename features, wherever you could yourself.</label></div>")
     }
-    if (mayChooseFull && !fullRequested) body.append("<p class=\"muted\">This assistant only asked to read.</p>")
+    if (mayChooseFull && !fullRequested) body.append("<p class=\"muted\">This agent only asked to read.</p>")
     body.append("</div><p class=\"muted\">It can do no more than you can. It stays connected for up to " +
-      "${escape(describe(sessionLength))} unless you disconnect it sooner (in FeatureHub, under your AI assistant " +
+      "${escape(describe(sessionLength))} unless you disconnect it sooner (in FeatureHub, under your AI agent " +
       "connections).</p>")
     body.append("<button type=\"submit\" name=\"decision\" value=\"approve\">Allow</button>" +
       "<button type=\"submit\" name=\"decision\" value=\"deny\" class=\"secondary\">Deny</button></form>")
-    return respond(200, page("Allow this AI assistant?", body.toString()), cookies)
+    return respond(200, page("Allow this AI agent?", body.toString()), cookies)
   }
 
   fun describe(duration: Duration): String = when {

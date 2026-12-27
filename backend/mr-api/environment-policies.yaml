@@ -1,7 +1,7 @@
 openapi: 3.0.1
 info:
   title: ManagementResourceApi
-  description: "Environment policies: a portfolio's policies for its environments. An environment has one or none, and it says how a new feature starts there, and whether AI assistants can make changes in it."
+  description: "Environment policies: a portfolio's policies for its environments. An environment has one or none, and it says how a new feature starts there, and whether AI agents can make changes in it."
 paths:
   /mr-api/portfolio/{id}/environment-policy:
     parameters:
@@ -257,7 +257,7 @@ components:
         aiChanges:
           type: boolean
           nullable: true
-          description: "Whether AI assistants (MCP) can make changes in an environment with this policy, where the person using them can. They can read whatever that person can either way. A new policy's is true if it isn't sent."
+          description: "Whether AI agents (MCP) can make changes in an environment with this policy, where the person using them can. They can read whatever that person can either way. A new policy's is true if it isn't sent."
         deleteWarning:
           type: boolean
           nullable: true
@@ -323,7 +323,7 @@ components:
           description: "New values start retired"
         aiChanges:
           type: boolean
-          description: "AI assistants (MCP) can make changes in an environment with this policy, where the person using them can. They can read either way."
+          description: "AI agents (MCP) can make changes in an environment with this policy, where the person using them can. They can read either way."
         deleteWarning:
           type: boolean
           description: "Deleting an environment with this policy shows the red warning"

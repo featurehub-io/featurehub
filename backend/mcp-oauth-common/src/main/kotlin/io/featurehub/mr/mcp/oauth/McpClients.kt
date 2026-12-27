@@ -59,7 +59,7 @@ object McpRedirects {
 
   /**
    * Whether [redirectUri] is a good redirect to the person's own computer: http or https to a loopback address or
-   * localhost, which can't be verified as an https site can, as desktop and editor assistants use. Not an app's link:
+   * localhost, which can't be verified as an https site can, as desktop and editor agents use. Not an app's link:
    * that only says an app opens the redirect, not that the code stays with it, as a browser's own schemes
    * (`x-safari-https:`, `googlechromes:`) open a website. Nothing can tell which those are, so an app's link is only let
    * in when superusers trust its scheme. A redirect URI that isn't good isn't local, and nor is https to another IP
@@ -227,7 +227,7 @@ class McpClientRegistrations @Inject constructor(private val api: McpAuthorisati
    */
   @JvmOverloads
   fun register(name: String?, redirectUris: List<String>, audience: String? = null): McpClient {
-    val clientName = name?.trim()?.takeIf { it.isNotEmpty() } ?: "AI assistant"
+    val clientName = name?.trim()?.takeIf { it.isNotEmpty() } ?: "AI agent"
     if (clientName.length > MAX_NAME) throw IllegalArgumentException("client_name is too long")
     if (redirectUris.isEmpty()) throw IllegalArgumentException("redirect_uris is required")
     if (redirectUris.size > MAX_REDIRECTS) throw IllegalArgumentException("too many redirect_uris")

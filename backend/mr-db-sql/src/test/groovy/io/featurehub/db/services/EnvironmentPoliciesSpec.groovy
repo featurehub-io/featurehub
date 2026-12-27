@@ -201,7 +201,7 @@ class EnvironmentPoliciesSpec extends Base2Spec {
       }
       commit()
       def policies = policyApi.list(portfolio.id, false)
-    then: "the production one is the original one, and AI assistants can't make changes"
+    then: "the production one is the original one, and AI agents can't make changes"
       refused?.class == expected
       policies*.name == ["dev", "production", "test"] + extra
       with(policies.find { it.name == "production" }) { originalProduction && legacyProduction && !aiChanges && lockDefault }

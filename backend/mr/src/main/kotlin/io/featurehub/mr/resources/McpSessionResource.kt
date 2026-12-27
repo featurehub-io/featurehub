@@ -20,7 +20,7 @@ import java.time.ZoneOffset
 import java.util.UUID
 
 /**
- * People's AI assistant connections. Anyone may list and end their own; superusers may list and end any, and choose
+ * People's AI agent connections. Anyone may list and end their own; superusers may list and end any, and choose
  * the groups that may connect (from an interactive session only).
  */
 class McpSessionResource @Inject constructor(
@@ -76,7 +76,7 @@ class McpSessionResource @Inject constructor(
 
   private fun requireSuperuser(securityContext: SecurityContext) {
     if (!authManager.isOrgAdmin(authManager.from(securityContext))) {
-      throw ForbiddenException("only superusers may see or change everyone's AI assistant connections")
+      throw ForbiddenException("only superusers may see or change everyone's AI agent connections")
     }
   }
 

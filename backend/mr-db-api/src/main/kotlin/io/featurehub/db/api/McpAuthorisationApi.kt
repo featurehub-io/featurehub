@@ -3,7 +3,7 @@ package io.featurehub.db.api
 import java.time.Instant
 import java.util.UUID
 
-/** an AI assistant's request to connect, waiting while the person logs in and approves it */
+/** an AI agent's request to connect, waiting while the person logs in and approves it */
 data class NewMcpPendingRequest @JvmOverloads constructor(
   val organisationId: UUID,
   val client: McpClientInfo,
@@ -87,7 +87,7 @@ interface McpAuthorisationApi {
 
   /**
    * Whether a request waited on this login, even one that has expired or finished since, or that another login has
-   * replaced this one for, so a login started to connect an assistant is never taken for an ordinary one. It still
+   * replaced this one for, so a login started to connect an agent is never taken for an ordinary one. It still
    * counts once used.
    */
   fun waitedOnLogin(oauthNonce: String?, samlRequestId: String?): Boolean = false

@@ -3,7 +3,7 @@ import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:rxdart/rxdart.dart';
 
-/// AI assistant (MCP) connections: the signed-in person's own, or, for a superuser, every live one.
+/// AI agent (MCP) connections: the signed-in person's own, or, for a superuser, every live one.
 class McpConnectionsBloc implements Bloc {
   final ManagementRepositoryClientBloc mrClient;
 
@@ -21,7 +21,7 @@ class McpConnectionsBloc implements Bloc {
     load();
   }
 
-  /// where an assistant connects: the address the server gives, or else this server's address with /mcp
+  /// where an agent connects: the address the server gives, or else this server's address with /mcp
   String get mcpAddress {
     final given = mrClient.identityProviders.mcpAddress;
     if (given != null) return given;

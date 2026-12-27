@@ -5,7 +5,7 @@ import 'package:open_admin_app/theme/theme_data.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_controls.dart';
 
-/// One MCP skill: something AI assistants can do that an organisation can switch off
+/// One MCP skill: something AI agents can do that an organisation can switch off
 class McpSkillInfo {
   /// its System Config key, as the server names it
   final String key;
@@ -23,7 +23,7 @@ class McpSkillGroup {
   const McpSkillGroup(this.heading, this.skills);
 }
 
-/// The skills that only read, listed under "Look things up". What every assistant can read is in no skill, so there are
+/// The skills that only read, listed under "Look things up". What every agent can read is in no skill, so there are
 /// none yet: a new one goes here, and has a checkbox of its own
 final List<McpSkillInfo> mcpReadSkills = [];
 
@@ -43,7 +43,7 @@ final List<McpSkillGroup> mcpWriteSkills = [
 /// whether a skill is on: unless it is stored as false, as the server reads it
 bool mcpSkillOn(SystemConfig field) => field.value != false;
 
-/// What AI assistants may do: looking things up, which every one of them can, and each kind of change, which an
+/// What AI agents may do: looking things up, which every one of them can, and each kind of change, which an
 /// organisation can switch off by itself or all together
 class McpSkillsEditor extends StatelessWidget {
   final Map<String, SystemConfig> settings;
