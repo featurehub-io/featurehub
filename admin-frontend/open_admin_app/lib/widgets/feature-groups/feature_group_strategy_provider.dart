@@ -9,8 +9,9 @@ class GroupRolloutStrategyProvider extends StrategyEditorProvider {
   GroupRolloutStrategyProvider(this.bloc);
 
   @override
-  Future<void> updateStrategy(EditingRolloutStrategy rs) async {
+  Future<bool> updateStrategy(EditingRolloutStrategy rs) async {
     bloc.addStrategy(rs);
+    return true;
   }
 
   @override

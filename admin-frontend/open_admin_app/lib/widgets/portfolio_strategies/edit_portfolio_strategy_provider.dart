@@ -9,9 +9,7 @@ class EditPortfolioStrategyProvider extends StrategyEditorProvider {
   EditPortfolioStrategyProvider(this.bloc);
 
   @override
-  Future<void> updateStrategy(EditingRolloutStrategy rs) async {
-    await bloc.addStrategy(rs);
-  }
+  Future<bool> updateStrategy(EditingRolloutStrategy rs) => bloc.addStrategy(rs);
 
   @override
   Future<RolloutStrategyValidationResponse> validateStrategy(

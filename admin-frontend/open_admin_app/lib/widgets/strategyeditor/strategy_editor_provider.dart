@@ -17,5 +17,6 @@ abstract class StrategyEditorProvider {
   Future<RolloutStrategyValidationResponse?> validateStrategy(EditingRolloutStrategy rs);
 
   /// This tells the source of the strategy that the user has finished editing the strategy and wishes to save it.
-  Future<void> updateStrategy(EditingRolloutStrategy rs);
+  /// Answers whether it was saved. If it wasn't, the provider has told them why, and the editor stays open.
+  Future<bool> updateStrategy(EditingRolloutStrategy rs);
 }

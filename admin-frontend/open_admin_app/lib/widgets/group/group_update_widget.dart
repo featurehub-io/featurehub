@@ -127,35 +127,29 @@ class _GroupUpdateDialogWidgetState extends State<GroupUpdateDialogWidget>
   }
 
   Future<void> _handleSubmitted(AppLocalizations l10n) => submitOnce(() async {
-    if (_formKey.currentState!.validate()) {
-      await _callUpdateGroup(_groupName.text).then((onValue) {
-        // force list update
-        widget.bloc.mrClient.removeOverlay();
-        widget.bloc.mrClient.addSnackbar(Text(
-            widget.group == null
-                ? l10n.groupCreated(_groupName.text)
-                : l10n.groupUpdated(_groupName.text)));
-      }).catchError((e, s) async {
-        if (e is ApiException && e.code == 409) {
-          widget.bloc.mrClient.removeOverlay();
-          widget.bloc.mrClient.customError(
-              messageTitle: l10n.groupAlreadyExists(_groupName.text));
-        } else {
-          await widget.bloc.mrClient.dialogError(e, s);
+        if (!_formKey.currentState!.validate()) return;
+        final group = widget.group;
+        final name = _groupName.text.trim();
+        final portfolioRoles =
+            _portfolioRole == null ? <PortfolioGroupRoleType>{} : {_portfolioRole!};
+        try {
+          if (group == null) {
+            await widget.bloc.createGroup(name, portfolioRoles: portfolioRoles);
+          } else if (!await widget.bloc.updateGroupName(group, name, portfolioRoles: portfolioRoles)) {
+            return;
+          }
+          // only this dialog: it may have been closed, and another opened, while it saved
+          if (mounted) widget.bloc.mrClient.removeOverlay();
+          widget.bloc.mrClient
+              .addSnackbar(Text(group == null ? l10n.groupCreated(name) : l10n.groupUpdated(name)));
+        } catch (e, s) {
+          if (e is ApiException && e.code == 409) {
+            widget.bloc.mrClient.customError(messageTitle: l10n.groupAlreadyExists(name));
+          } else {
+            await widget.bloc.mrClient.dialogError(e, s);
+          }
         }
       });
-    }
-  });
-
-  Future<void> _callUpdateGroup(String name) {
-    final groupName = name.trim();
-    final portfolioRoles =
-        _portfolioRole == null ? <PortfolioGroupRoleType>{} : {_portfolioRole!};
-    return widget.group == null
-        ? widget.bloc.createGroup(groupName, portfolioRoles: portfolioRoles)
-        : widget.bloc.updateGroupName(widget.group!, groupName,
-            portfolioRoles: portfolioRoles);
-  }
 }
 
 class GroupDeleteDialogWidget extends StatelessWidget {

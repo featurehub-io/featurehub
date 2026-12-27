@@ -32,8 +32,9 @@ class _FakeProvider extends StrategyEditorProvider {
   }
 
   @override
-  Future<void> updateStrategy(EditingRolloutStrategy rs) async {
+  Future<bool> updateStrategy(EditingRolloutStrategy rs) async {
     updates++;
+    return true;
   }
 }
 
