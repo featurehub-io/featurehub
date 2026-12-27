@@ -377,6 +377,27 @@ class _EnvUpdateDialogWidgetState extends State<EnvUpdateDialogWidget> {
 
   List<EnvironmentLabel> get _choices => _portfolioLabels ?? [];
 
+  /// A save is refused when a label chosen for it was removed after the labels were read: they are read again, so the
+  /// removed ones are no longer offered or chosen. Returns the chosen labels that were removed, none if the labels
+  /// couldn't be read again (the refusal is then shown as it is).
+  Future<List<EnvironmentLabel>> _dropRemovedLabels() async {
+    final List<EnvironmentLabel> labels;
+    try {
+      labels = await widget.bloc.portfolioEnvironmentLabels();
+    } catch (_) {
+      return const [];
+    }
+    final readIds = labels.map((l) => l.id).toSet();
+    final removed = _choices.where((l) => _labelIds.contains(l.id) && !readIds.contains(l.id)).toList();
+    if (mounted) {
+      setState(() {
+        _portfolioLabels = labels;
+        _labelIds.retainWhere(readIds.contains);
+      });
+    }
+    return removed;
+  }
+
   Widget _labelPicker(AppLocalizations l10n) {
     if (_labelsFailed) {
       return Padding(
@@ -468,8 +489,13 @@ class _EnvUpdateDialogWidgetState extends State<EnvUpdateDialogWidget> {
         widget.bloc.mrClient.addSnackbar(Text(l10n.envCreated(_envName.text)));
       }
     } catch (e, s) {
+      final List<EnvironmentLabel> removed =
+          e is ApiException && e.code == 400 ? await _dropRemovedLabels() : const [];
       if (e is ApiException && e.code == 409 && !isUpdate) {
         widget.bloc.mrClient.customError(messageTitle: l10n.envAlreadyExists(_envName.text));
+      } else if (removed.isNotEmpty) {
+        widget.bloc.mrClient
+            .customError(messageTitle: l10n.envLabelsRemovedMeanwhile(removed.map((l) => l.name).join(', ')));
       } else {
         await widget.bloc.mrClient.dialogError(e, s);
       }

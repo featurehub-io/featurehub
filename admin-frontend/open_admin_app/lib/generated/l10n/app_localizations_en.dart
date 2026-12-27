@@ -2668,7 +2668,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mcpConfigurationSubtitle =>
-      'Who may connect AI assistants, which ones, and what they may change';
+      'Who may connect AI assistants, which ones, and what they may do';
 
   @override
   String get mcpWhoMayConnect => 'Who may connect an AI assistant';
@@ -2683,16 +2683,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mcpAccessGroups => 'Members of chosen groups';
 
   @override
-  String get mcpSessionLength =>
-      'How long a connection lasts before signing in again (such as P1D or PT8H)';
+  String get mcpSessionLength => 'People sign in again after';
 
   @override
-  String get mcpAccessTokenLength =>
-      'How long each access token lasts (PT5M to PT24H)';
-
-  @override
-  String get mcpDurationInvalid =>
-      'Enter a duration such as P1D, PT8H or PT30M';
+  String get mcpAccessTokenLength => 'Each access token lasts';
 
   @override
   String get mcpWhichAssistants => 'Which AI assistants may connect';
@@ -2702,6 +2696,157 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mcpClientsAllowlist => 'Only those listed';
+
+  @override
+  String get mcpWhoMayConnectTitle => 'Who may connect';
+
+  @override
+  String get mcpWhoMayConnectHelp =>
+      'An assistant acts as the person who connects it, and never with more access than they have.';
+
+  @override
+  String get mcpAccessNoneHelp =>
+      'AI assistants can\'t connect. Choose who may connect to set what assistants can do. Any choices you made before are kept.';
+
+  @override
+  String get mcpAccessEveryoneHelp =>
+      'Anyone who can sign in to FeatureHub may connect an assistant.';
+
+  @override
+  String get mcpAddAGroup => 'Add a group';
+
+  @override
+  String get mcpWhatTheyCanDo => 'What assistants can do';
+
+  @override
+  String get mcpWhatTheyCanDoHelp =>
+      'The most any assistant may do. People still need permission themselves. Changes also apply to assistants already connected.';
+
+  @override
+  String get mcpLookThingsUp => 'Look things up';
+
+  @override
+  String get mcpLookThingsUpHelp =>
+      'Every assistant can do this, and only sees what the person can see in FeatureHub.';
+
+  @override
+  String get mcpAlwaysOn => 'Always on';
+
+  @override
+  String get mcpLookThingsUpIncludes => 'What this includes';
+
+  @override
+  String get mcpReadsStructure =>
+      'Portfolios, applications, environments and features';
+
+  @override
+  String get mcpReadsValues =>
+      'A feature\'s value and strategies in each environment';
+
+  @override
+  String get mcpReadsHistory => 'Who changed a feature\'s value, and when';
+
+  @override
+  String get mcpReadsPermissions => 'What the person may do in an application';
+
+  @override
+  String get mcpMakeChanges => 'Make changes';
+
+  @override
+  String get mcpMakeChangesHelp =>
+      'Only for people whose assistant has read and change access.';
+
+  @override
+  String get mcpAllOn => 'All on';
+
+  @override
+  String get mcpAllOff => 'All off';
+
+  @override
+  String mcpSomeOn(int on, int total) {
+    return '$on of $total on';
+  }
+
+  @override
+  String get mcpNoChanges =>
+      'Assistants can\'t change anything, even with read and change access.';
+
+  @override
+  String get mcpSkillsInEnvironment => 'In one environment';
+
+  @override
+  String get mcpSkillsInApplication => 'Across an application';
+
+  @override
+  String get mcpSkillFeatureValues => 'Set feature values';
+
+  @override
+  String get mcpSkillFeatureValuesHelp =>
+      'Turn a feature on or off, or change its value. Locked values can\'t be changed.';
+
+  @override
+  String get mcpSkillRetireFeatures => 'Retire features and bring them back';
+
+  @override
+  String get mcpSkillRetireFeaturesHelp =>
+      'Only in the chosen environment. The feature\'s value stays as it is.';
+
+  @override
+  String get mcpSkillCreateFeatures => 'Create features';
+
+  @override
+  String get mcpSkillCreateFeaturesHelp =>
+      'A new feature gets its starting value in every environment, production included.';
+
+  @override
+  String get mcpSkillFeatureDetails => 'Edit feature names and descriptions';
+
+  @override
+  String get mcpSkillFeatureDetailsHelp => 'Keys and types can\'t be changed.';
+
+  @override
+  String get mcpWhichAssistantsTitle => 'Which assistants';
+
+  @override
+  String get mcpWhichAssistantsHelp =>
+      'Allow any assistant, or only ones you trust.';
+
+  @override
+  String get mcpSigningIn => 'Signing in again';
+
+  @override
+  String get mcpSigningInHelp =>
+      'A shorter time also applies to assistants already connected.';
+
+  @override
+  String get mcpSessionLengthInvalid => 'Enter from 5 minutes to 30 days';
+
+  @override
+  String get mcpAdvanced => 'Advanced';
+
+  @override
+  String get mcpAccessTokenLengthInvalid => 'Enter from 5 minutes to 24 hours';
+
+  @override
+  String get mcpAccessTokenHelp => 'Assistants renew it by themselves.';
+
+  @override
+  String get mcpMinutes => 'minutes';
+
+  @override
+  String get mcpHours => 'hours';
+
+  @override
+  String get mcpDays => 'days';
+
+  @override
+  String get mcpDiscard => 'Discard';
+
+  @override
+  String get mcpUnsavedChanges => 'You have unsaved changes';
+
+  @override
+  String get mcpNoUnsavedChanges => 'No unsaved changes';
 
   @override
   String get mcpAllowedClients => 'Allowed assistants';
@@ -2746,21 +2891,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mcpProductionAllow => 'Allowed';
 
   @override
-  String get mcpSkills => 'Skills';
-
-  @override
-  String get mcpSkillsHelp =>
-      'What AI assistants may do with read and change access, beyond setting a feature\'s value. Switching a skill off also applies to assistants already connected.';
-
-  @override
   String get mcpSkillStrategyValues => 'Set the value a strategy serves';
 
   @override
   String get mcpSkillStrategyValuesHelp =>
-      'For strategies a feature already has in an environment: its own, and the application and portfolio strategies linked to it. Nothing else changes: not the strategies themselves, their order, or the feature\'s default value, lock or retired flag.';
-
-  @override
-  String get mcpAccessGroupsTitle => 'Groups that may connect';
+      'Only for strategies the feature already has, and the application and portfolio strategies linked to it. Their rules, order and percentages stay as they are.';
 
   @override
   String get mcpAccessGroupsDescription =>
@@ -2771,20 +2906,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'No groups are chosen, so nobody can connect.';
 
   @override
-  String get mcpChooseGroup => 'Choose a group';
-
-  @override
-  String get mcpAddGroup => 'Add';
-
-  @override
   String get mcpRemoveGroup => 'Remove';
-
-  @override
-  String get mcpSaveGroups => 'Save groups';
-
-  @override
-  String get mcpGroupsSavedApart =>
-      'The groups below are saved with their own button, apart from the settings above.';
 
   @override
   String get mcpAccessGroupsSaveFailed =>
@@ -3362,29 +3484,110 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get rolloutNotYet => 'Not changed yet';
-
-  @override
-  String get rolloutPercentageNotYet => 'Percentage not changed yet';
-
-  @override
   String rolloutPointIsNow(String point) {
     return '$point (now)';
   }
 
   @override
-  String get rolloutGoToNow => 'Go to now';
+  String get rolloutBackToNow => 'Back to now';
 
   @override
-  String get rolloutPastHelp =>
-      'This is what was scheduled for this point. What is served today is at the point marked now.';
+  String get rolloutViewDrag =>
+      'Drag, or use the arrow keys, to see each point.';
 
   @override
-  String get rolloutProgress => 'Progress';
+  String rolloutChecked(int seconds) {
+    String _temp0 = intl.Intl.pluralLogic(
+      seconds,
+      locale: localeName,
+      other: 'Checked with the server $seconds seconds ago',
+      zero: 'Checked with the server just now',
+    );
+    return '$_temp0';
+  }
 
   @override
-  String get rolloutProgressHelp =>
-      'It moves on by itself when the next point has been applied. Press play, or drag the slider, to see the other points.';
+  String rolloutNowIs(String time) {
+    return 'Now · $time';
+  }
+
+  @override
+  String get rolloutDueNow => 'Due now';
+
+  @override
+  String rolloutInMinutes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'In $count minutes',
+      one: 'In 1 minute',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutInHours(int count) {
+    return 'In $count hours';
+  }
+
+  @override
+  String rolloutInDays(int count) {
+    return 'In $count days';
+  }
+
+  @override
+  String rolloutWillServe(String point, String environment) {
+    return 'At $point, $environment will serve';
+  }
+
+  @override
+  String rolloutWasToServe(String point, String environment) {
+    return 'At $point, $environment was due to serve';
+  }
+
+  @override
+  String rolloutServedBefore(String environment) {
+    return 'Before it started, $environment served';
+  }
+
+  @override
+  String rolloutServesNow(String environment) {
+    return 'Now, $environment serves';
+  }
+
+  @override
+  String get rolloutDiffersHelp => 'What differs from now is marked';
+
+  @override
+  String get rolloutDiffers => 'Different from now';
+
+  @override
+  String get rolloutNotKnown => 'Not known';
+
+  @override
+  String rolloutChangedSince(String feature, String what, String value) {
+    return '$feature: $what has been changed since this rollout set it to $value.';
+  }
+
+  @override
+  String get rolloutChangedSinceStays =>
+      'No later point changes it, so it stays as it is.';
+
+  @override
+  String rolloutChangedSinceAgain(String point) {
+    return '$point changes it again.';
+  }
+
+  @override
+  String get rolloutCopy => 'Copy';
+
+  @override
+  String get rolloutViewStepBackHelp =>
+      'You see what would be undone, and choose, before anything changes.';
+
+  @override
+  String get rolloutViewStepBackPauses =>
+      'The rollout is paused first. You then see what would be undone, and choose, before anything is.';
 
   @override
   String get rolloutRefreshFailed =>
@@ -3798,7 +4001,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rolloutPauseStepBackHelp =>
-      'It is paused now, so that nothing more changes while you choose what to undo. Nothing is undone until you confirm it on the next screen.';
+      'It is paused as soon as you confirm, so that nothing more changes while you choose what to undo. Nothing is undone until you confirm it on the next screen.';
 
   @override
   String get rolloutPausedToStepBack => 'Paused for stepping back';
@@ -4196,6 +4399,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String envLabelConflictNotReread(String name) {
+    return 'Environment label \'$name\' was not saved: the portfolio already has a label with this name, or someone else changed it. Close it and open it again to see the labels as they now are.';
+  }
+
+  @override
+  String envLabelsRemovedMeanwhile(String names) {
+    return 'The environment was not saved: someone removed labels chosen for it meanwhile ($names). They are no longer offered, so check its labels and save again.';
+  }
+
+  @override
   String get envLabelsPickerTitle => 'Labels';
 
   @override
@@ -4414,4 +4627,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get searchCannotOpen =>
       'Its portfolio can\'t be opened: it may have been deleted, or you may no longer have access to it. Search again to see what you can open now.';
+
+  @override
+  String get searchCannotOpenApplication =>
+      'Its application didn\'t open: it may have been deleted, or it is slow to load. Try the result again, or search again to see what you can open now.';
 }

@@ -7,6 +7,7 @@ import io.featurehub.web.security.oauth.VerifiedSsoLogin
 import jakarta.ws.rs.core.Cookie
 import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.core.MultivaluedHashMap
+import jakarta.ws.rs.core.NewCookie
 import com.onelogin.saml2.exception.ValidationError
 import jakarta.ws.rs.core.Response
 import jakarta.ws.rs.core.UriInfo
@@ -383,6 +384,21 @@ class SamlResourceSpec extends Specification {
       response.status == 200
       browser.jar.keySet().any { it.startsWith("__Host-fh-saml-login-") }
       browser.jar.keySet().every { !it.startsWith("__Host-fh-saml-confirm") }
+  }
+
+  def "a cookie the sign in sets, such as its bearer token, is still sent once the SAML cookies are added"() {
+    given:
+      signsInThroughSample(lingResponse(null, "assertion-chago"))
+      def page = post("payload")
+    when:
+      def response = post("payload", "sample", confirmToken(page))
+    then:
+      1 * listener.successfulCompletion(*_) >>
+        Response.ok().cookie(new NewCookie.Builder("bearer-token").value("kornaphat").path("/").build()).build()
+      response.status == 200
+      response.cookies["bearer-token"]?.value == "kornaphat"
+      response.cookies.keySet().any { it.startsWith("__Host-fh-saml-login-") }
+      response.cookies.keySet().any { it.startsWith("__Host-fh-saml-confirm") }
   }
 
   def "Continue from another site, a second time, or from a browser without its cookie (another one, or once it expired) is refused"() {

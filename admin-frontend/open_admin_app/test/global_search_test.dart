@@ -236,6 +236,16 @@ void main() {
     await apps.close();
   });
 
+  test('a scheduled rollout whose application never loads opens nothing, rather than another environment', () async {
+    final apps = StreamController<String?>.broadcast();
+    await expectLater(
+        switchTo(client, 'kwong-pastry', 'char-siu',
+            environmentId: 'khon-kaen', applicationIds: apps.stream, wait: const Duration(milliseconds: 20)),
+        throwsA(isA<ApplicationUnavailable>()));
+    expect(client.calls, ['aid:char-siu']);
+    await apps.close();
+  });
+
   testWidgets('a switcher in a short window keeps its footer on screen, and its list scrolls', (tester) async {
     tester.view.physicalSize = const Size(800, 400);
     tester.view.devicePixelRatio = 1;

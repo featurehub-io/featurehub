@@ -381,6 +381,8 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   // count that varies
                   '(?<=l+i+)orm', '(?<=a|bc+)x', '(?<!a|bc+)x', '(?<=@[a-z]+|#)\\.com', '(?<=z(?:a|bc+))x',
                   '(?<!a|[ab]+c)x', '(?<=[a-z]{1,3}[a-z]*)x', '(?<=^a{1,3}b*)x', '(?<=.*c?(?:ab)?)x',
+                  // or a repeated group, a lazy repeat or an open-ended count
+                  '(?<=(ab)+)x', '(?<=(?:ab)+)x', '(?<=a+?)x', '(?<=a{2,})x',
                   // a back reference to a group in a look-behind that Edge would capture differently
                   '(?<=(\\w+))-\\1', '(?<=(?<ling>l+))i\\k<ling>', '(?<=(l{1,3}))i\\1', '(?<=(li|i))n\\1', '(?<=(\\w){2})m\\1']
   }

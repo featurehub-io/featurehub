@@ -213,14 +213,20 @@ class McpClientsSpec extends Specification {
       registrations.registered(client.clientId).audience == 'kohn-kaen'
       registrations.registered(client.clientId) == client
       registrations.registered(none.clientId).audience == null
-    and: 'the same signature on a payload naming another audience is refused'
+    and: 'its own payload, decoded and encoded again unchanged, is still accepted, so only the audience differs below'
+      registrations.registered('fhc_' + withAudience(client.clientId, 'kohn-kaen')) == client
+    and: 'the same signature on its payload with only the audience changed is refused'
       registrations.registered('fhc_' + withAudience(client.clientId, 'isaan')) == null
   }
 
+  /** the client id's own payload with only its audience changed, under the original signature */
   static String withAudience(String clientId, String audience) {
-    def mac = clientId.substring(clientId.indexOf('.'))
-    def payload = Base64.urlEncoder.withoutPadding().encodeToString(CacheJsonMapper.mapper.writeValueAsBytes(
-      [n: 'Claude', r: ['https://claude.ai/api/mcp/auth_callback'], t: 1, a: audience]))
+    def dot = clientId.indexOf('.')
+    def mac = clientId.substring(dot)
+    Map<String, Object> fields = CacheJsonMapper.mapper.readValue(
+      Base64.urlDecoder.decode(clientId.substring('fhc_'.length(), dot)), LinkedHashMap)
+    fields.a = audience
+    def payload = Base64.urlEncoder.withoutPadding().encodeToString(CacheJsonMapper.mapper.writeValueAsBytes(fields))
     return payload + mac
   }
 

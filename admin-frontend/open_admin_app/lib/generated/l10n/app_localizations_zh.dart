@@ -2558,7 +2558,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpConfigurationTitle => 'AI 助手 (MCP)';
 
   @override
-  String get mcpConfigurationSubtitle => '谁可以连接 AI 助手、可以连接哪些助手以及它们可以修改什么';
+  String get mcpConfigurationSubtitle => '谁可以连接 AI 助手、哪些助手可以连接，以及它们可以做什么';
 
   @override
   String get mcpWhoMayConnect => '谁可以连接 AI 助手';
@@ -2573,13 +2573,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpAccessGroups => '所选群组的成员';
 
   @override
-  String get mcpSessionLength => '连接在需要重新登录前的持续时间（例如 P1D 或 PT8H）';
+  String get mcpSessionLength => '人员需要重新登录的间隔';
 
   @override
-  String get mcpAccessTokenLength => '每个访问令牌的有效期（PT5M 至 PT24H）';
-
-  @override
-  String get mcpDurationInvalid => '请输入时长，例如 P1D、PT8H 或 PT30M';
+  String get mcpAccessTokenLength => '每个访问令牌的有效时间';
 
   @override
   String get mcpWhichAssistants => '哪些 AI 助手可以连接';
@@ -2589,6 +2586,143 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mcpClientsAllowlist => '仅限所列助手';
+
+  @override
+  String get mcpWhoMayConnectTitle => '谁可以连接';
+
+  @override
+  String get mcpWhoMayConnectHelp => '助手以连接它的人员的身份操作，权限绝不超过其本人。';
+
+  @override
+  String get mcpAccessNoneHelp => 'AI 助手无法连接。选择谁可以连接后，即可设置助手可以做什么。你之前所做的选择会保留。';
+
+  @override
+  String get mcpAccessEveryoneHelp => '任何可以登录 FeatureHub 的人员都可以连接助手。';
+
+  @override
+  String get mcpAddAGroup => '添加群组';
+
+  @override
+  String get mcpWhatTheyCanDo => '助手可以做什么';
+
+  @override
+  String get mcpWhatTheyCanDoHelp => '任何助手最多可以做的事。人员本身仍需要相应权限。修改也会影响已连接的助手。';
+
+  @override
+  String get mcpLookThingsUp => '查询信息';
+
+  @override
+  String get mcpLookThingsUpHelp => '每个助手都可以查询，但只能看到该人员在 FeatureHub 中可以看到的内容。';
+
+  @override
+  String get mcpAlwaysOn => '始终开启';
+
+  @override
+  String get mcpLookThingsUpIncludes => '包括哪些内容';
+
+  @override
+  String get mcpReadsStructure => '组合、应用、环境和功能';
+
+  @override
+  String get mcpReadsValues => '功能在每个环境中的值和策略';
+
+  @override
+  String get mcpReadsHistory => '谁在何时修改了功能的值';
+
+  @override
+  String get mcpReadsPermissions => '该人员在应用中可以做什么';
+
+  @override
+  String get mcpMakeChanges => '进行修改';
+
+  @override
+  String get mcpMakeChangesHelp => '仅适用于助手拥有读写权限的人员。';
+
+  @override
+  String get mcpAllOn => '全部开启';
+
+  @override
+  String get mcpAllOff => '全部关闭';
+
+  @override
+  String mcpSomeOn(int on, int total) {
+    return '已开启 $on/$total';
+  }
+
+  @override
+  String get mcpNoChanges => '助手不能进行任何修改，即使拥有读写权限也不行。';
+
+  @override
+  String get mcpSkillsInEnvironment => '在单个环境中';
+
+  @override
+  String get mcpSkillsInApplication => '在整个应用中';
+
+  @override
+  String get mcpSkillFeatureValues => '设置功能值';
+
+  @override
+  String get mcpSkillFeatureValuesHelp => '开启或关闭功能，或修改其值。已锁定的值不能修改。';
+
+  @override
+  String get mcpSkillRetireFeatures => '停用和恢复功能';
+
+  @override
+  String get mcpSkillRetireFeaturesHelp => '仅在所选环境中。功能的值保持不变。';
+
+  @override
+  String get mcpSkillCreateFeatures => '创建功能';
+
+  @override
+  String get mcpSkillCreateFeaturesHelp => '新功能会在每个环境中获得其初始值，包括生产环境。';
+
+  @override
+  String get mcpSkillFeatureDetails => '编辑功能名称和描述';
+
+  @override
+  String get mcpSkillFeatureDetailsHelp => '键和类型不能修改。';
+
+  @override
+  String get mcpWhichAssistantsTitle => '哪些助手';
+
+  @override
+  String get mcpWhichAssistantsHelp => '允许任何助手，或仅允许你信任的助手。';
+
+  @override
+  String get mcpSigningIn => '重新登录';
+
+  @override
+  String get mcpSigningInHelp => '缩短时间也会影响已连接的助手。';
+
+  @override
+  String get mcpSessionLengthInvalid => '请输入 5 分钟到 30 天之间的时间';
+
+  @override
+  String get mcpAdvanced => '高级';
+
+  @override
+  String get mcpAccessTokenLengthInvalid => '请输入 5 分钟到 24 小时之间的时间';
+
+  @override
+  String get mcpAccessTokenHelp => '助手会自行更新令牌。';
+
+  @override
+  String get mcpMinutes => '分钟';
+
+  @override
+  String get mcpHours => '小时';
+
+  @override
+  String get mcpDays => '天';
+
+  @override
+  String get mcpDiscard => '放弃';
+
+  @override
+  String get mcpUnsavedChanges => '你有未保存的修改';
+
+  @override
+  String get mcpNoUnsavedChanges => '没有未保存的修改';
 
   @override
   String get mcpAllowedClients => '允许的助手';
@@ -2631,20 +2765,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpProductionAllow => '允许';
 
   @override
-  String get mcpSkills => '技能';
-
-  @override
-  String get mcpSkillsHelp => '除设置功能值外，AI 助手在拥有读写权限时还可以做的事。关闭某项技能也会影响已连接的助手。';
-
-  @override
   String get mcpSkillStrategyValues => '设置策略提供的值';
 
   @override
   String get mcpSkillStrategyValuesHelp =>
-      '仅适用于功能在某个环境中已有的策略：它自己的策略，以及与之关联的应用和组合策略。其他内容都不会改变：策略本身、它们的顺序，以及功能的默认值、锁定或停用状态都不变。';
-
-  @override
-  String get mcpAccessGroupsTitle => '可以连接的群组';
+      '仅适用于功能已有的策略，以及与之关联的应用和组合策略。它们的规则、顺序和百分比保持不变。';
 
   @override
   String get mcpAccessGroupsDescription =>
@@ -2654,19 +2779,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpNoAccessGroups => '未选择任何群组，因此没有人可以连接。';
 
   @override
-  String get mcpChooseGroup => '选择群组';
-
-  @override
-  String get mcpAddGroup => '添加';
-
-  @override
   String get mcpRemoveGroup => '移除';
-
-  @override
-  String get mcpSaveGroups => '保存群组';
-
-  @override
-  String get mcpGroupsSavedApart => '下面的群组使用它们自己的按钮保存，与上面的设置分开。';
 
   @override
   String get mcpAccessGroupsSaveFailed => '无法保存这些群组。请重试。';
@@ -3205,27 +3318,100 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get rolloutNotYet => '尚未更改';
-
-  @override
-  String get rolloutPercentageNotYet => '百分比尚未更改';
-
-  @override
   String rolloutPointIsNow(String point) {
     return '$point（现在）';
   }
 
   @override
-  String get rolloutGoToNow => '回到现在';
+  String get rolloutBackToNow => '回到现在';
 
   @override
-  String get rolloutPastHelp => '这是为此时间点安排的内容。当前实际提供的内容位于标记为“现在”的时间点。';
+  String get rolloutViewDrag => '拖动或使用方向键查看每个时间点。';
 
   @override
-  String get rolloutProgress => '进度';
+  String rolloutChecked(int seconds) {
+    String _temp0 = intl.Intl.pluralLogic(
+      seconds,
+      locale: localeName,
+      other: '$seconds 秒前与服务器核对',
+      zero: '刚刚与服务器核对',
+    );
+    return '$_temp0';
+  }
 
   @override
-  String get rolloutProgressHelp => '应用下一个时间点后会自动前进。按播放键或拖动滑块可查看其他时间点。';
+  String rolloutNowIs(String time) {
+    return '现在 · $time';
+  }
+
+  @override
+  String get rolloutDueNow => '即将应用';
+
+  @override
+  String rolloutInMinutes(int count) {
+    return '$count 分钟后';
+  }
+
+  @override
+  String rolloutInHours(int count) {
+    return '$count 小时后';
+  }
+
+  @override
+  String rolloutInDays(int count) {
+    return '$count 天后';
+  }
+
+  @override
+  String rolloutWillServe(String point, String environment) {
+    return '在$point，$environment 将提供';
+  }
+
+  @override
+  String rolloutWasToServe(String point, String environment) {
+    return '在$point，$environment 按计划应提供';
+  }
+
+  @override
+  String rolloutServedBefore(String environment) {
+    return '开始之前，$environment 提供';
+  }
+
+  @override
+  String rolloutServesNow(String environment) {
+    return '现在，$environment 提供';
+  }
+
+  @override
+  String get rolloutDiffersHelp => '与现在不同的内容已标出';
+
+  @override
+  String get rolloutDiffers => '与现在不同';
+
+  @override
+  String get rolloutNotKnown => '未知';
+
+  @override
+  String rolloutChangedSince(String feature, String what, String value) {
+    return '$feature：此发布将$what设为 $value 后，它又被更改了。';
+  }
+
+  @override
+  String get rolloutChangedSinceStays => '之后没有时间点会更改它，因此它保持现状。';
+
+  @override
+  String rolloutChangedSinceAgain(String point) {
+    return '$point会再次更改它。';
+  }
+
+  @override
+  String get rolloutCopy => '复制';
+
+  @override
+  String get rolloutViewStepBackHelp => '在进行任何更改之前，您可以查看将撤销的内容并作出选择。';
+
+  @override
+  String get rolloutViewStepBackPauses => '发布会先暂停。然后您可以查看将撤销的内容并作出选择，之后才会撤销。';
 
   @override
   String get rolloutRefreshFailed => '无法刷新，内容可能已过时。正在重试。';
@@ -3608,7 +3794,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get rolloutPauseStepBackHelp =>
-      '它将立即暂停，这样在您选择要撤销的内容时不会再有更改。在下一个页面确认之前，不会撤销任何内容。';
+      '确认后它将立即暂停，这样在您选择要撤销的内容时不会再有更改。在下一个页面确认之前，不会撤销任何内容。';
 
   @override
   String get rolloutPausedToStepBack => '已暂停以进行回退';
@@ -3974,6 +4160,16 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String envLabelConflictNotReread(String name) {
+    return '环境标签“$name”未保存：项目组合中已有同名标签，或其他人修改了它。请关闭后重新打开，查看标签现在的情况。';
+  }
+
+  @override
+  String envLabelsRemovedMeanwhile(String names) {
+    return '环境未保存：其他人在此期间删除了为其选择的标签（$names）。这些标签已不再提供，请检查其标签后再次保存。';
+  }
+
+  @override
   String get envLabelsPickerTitle => '标签';
 
   @override
@@ -4186,4 +4382,8 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get searchCannotOpen =>
       '无法打开它所在的项目组合：它可能已被删除，或者您已无权访问。请重新搜索，查看您现在可以打开的内容。';
+
+  @override
+  String get searchCannotOpenApplication =>
+      '它所在的应用未能打开：它可能已被删除，或加载较慢。请再次打开该结果，或重新搜索，查看您现在可以打开的内容。';
 }
