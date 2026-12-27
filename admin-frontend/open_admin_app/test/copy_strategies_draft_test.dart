@@ -531,6 +531,99 @@ void main() {
       expect(checkedBefore(withOrm(offEverywhere: true)), null);
     });
 
+    CopyDraft withOrm(
+      Map<String, PortfolioRolloutStrategy> strategies, {
+      List<FeatureValue>? isaan,
+      List<RolloutStrategyInstance>? there,
+    }) {
+      final data = copyData(
+        isaan: isaan,
+        production: [fv('kwong_pastry', false, portfolio: there)],
+      );
+      return _draft(
+        CopyData(
+          applicationId: data.applicationId,
+          environments: data.environments,
+          features: data.features,
+          portfolioStrategies: strategies,
+        ),
+        chosen: ['kwong_pastry'],
+      );
+    }
+
+    PortfolioRolloutStrategy orm({
+      bool off = false,
+      int? percentage,
+      List<RolloutStrategyAttribute>? rules,
+    }) => PortfolioRolloutStrategy(
+      id: 'p-orm',
+      name: 'orm',
+      disabled: off,
+      percentage: percentage,
+      attributes: rules,
+    );
+
+    test('does not change if the one checked later has no rules and no percentage', () {
+      String? checkedBefore(Map<String, PortfolioRolloutStrategy> strategies) =>
+          withOrm(strategies, there: [link('p-orm', true)..name = 'orm'])
+              .at('kwong_pastry', 'ling')
+              .checkedBefore;
+      // no percentage is 0%, which is nobody
+      expect(checkedBefore({'p-orm': orm()}), null);
+      expect(checkedBefore({'p-orm': orm(percentage: 0)}), null);
+      expect(checkedBefore({'p-orm': orm(percentage: 1)}), 'orm');
+      expect(checkedBefore({'p-orm': orm(rules: [country('china')])}), 'orm');
+      // it couldn't be loaded, so it may be for someone
+      expect(checkedBefore({}), 'orm');
+    });
+
+    test('does not change by copying a shared strategy that is turned off everywhere', () {
+      CopyCell copied({
+        required bool offEverywhere,
+        bool offInIsaan = false,
+        List<RolloutStrategyInstance>? there,
+      }) {
+        final draft = withOrm(
+          {'p-orm': orm(off: offEverywhere, rules: [country('china')])},
+          isaan: [
+            fv(
+              'kwong_pastry',
+              false,
+              portfolio: [link('p-orm', true)..disabled = offInIsaan],
+            ),
+          ],
+          there: there,
+        );
+        draft.setValue(draft.at('kwong_pastry', 'p-orm').key, true);
+        return draft.at('kwong_pastry', 'p-orm');
+      }
+
+      expect(copied(offEverywhere: false).changesWhatPeopleSee, true);
+      expect(copied(offEverywhere: true).changesWhatPeopleSee, false);
+      expect(copied(offEverywhere: true).nobody, true);
+      // a copy of one that is only off for the feature it is copied from is on
+      expect(
+        copied(offEverywhere: false, offInIsaan: true).changesWhatPeopleSee,
+        true,
+      );
+      // changing one that is already there
+      final there = [link('p-orm', false)];
+      expect(
+        copied(offEverywhere: false, there: there).changesWhatPeopleSee,
+        true,
+      );
+      expect(
+        copied(offEverywhere: true, there: there).changesWhatPeopleSee,
+        false,
+      );
+    });
+
+    test('does not change by copying one that has no rules and no percentage', () {
+      final draft = withOrm({'p-orm': orm()});
+      draft.setValue(draft.at('kwong_pastry', 'p-orm').key, true);
+      expect(draft.at('kwong_pastry', 'p-orm').changesWhatPeopleSee, false);
+    });
+
     test('is not mixed up with one that is checked first', () {
       // a new one of its own goes after those it has
       expect(
