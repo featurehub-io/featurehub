@@ -1,5 +1,6 @@
 package io.featurehub.db.services
 
+import io.ebean.DuplicateKeyException
 import io.ebean.PersistenceContextScope
 import io.ebean.annotation.Transactional
 import io.ebean.annotation.TxType
@@ -553,7 +554,12 @@ class FeatureGroupSqlApi @Inject constructor(
 
     if (nameChanged || orderChanged || strategyChanged || descChanged || updates.updatedFeatures.isNotEmpty() || updates.deletedFeatures.isNotEmpty() || updates.addedFeatures.isNotEmpty()) {
       log.trace("Updating group {} with updates {}", group, updates)
-      updateGroup(group, updates, person)
+      try {
+        updateGroup(group, updates, person)
+      } catch (_: DuplicateKeyException) {
+        // a value the save made for a feature without one was made by someone else first: they changed it first
+        throw FeatureGroupApi.OptimisticLockingException()
+      }
 
       group.refresh()
       log.trace("Group refreshed is now {}", group)
