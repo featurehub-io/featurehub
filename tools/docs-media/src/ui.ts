@@ -35,14 +35,22 @@ export class Ui {
     return text ? dialogs.filter({ hasText: text }) : dialogs;
   }
 
+  /** The strategy editor in a dialog, for a picture: from its title to [last], and as wide as its name field. */
+  strategyDialog(title: string, last: Locator): Locator[] {
+    return [this.page.getByText(title, { exact: true }).last(), this.field('Split strategy name'), last];
+  }
+
   async click(what: Locator) {
     await what.click();
     await this.beat();
   }
 
-  /** Replaces what is in a field. Flutter reads what is typed into whatever has the focus, so it is really typed. */
-  async type(field: Locator, text: string) {
-    await field.click();
+  /**
+   * Replaces what is in a field. Flutter reads what is typed into whatever has the focus, so it is really typed. [at] is
+   * where to click it, for a field whose middle is covered by something else.
+   */
+  async type(field: Locator, text: string, at?: { x: number; y: number }) {
+    await field.click({ position: at });
     await this.page.waitForTimeout(150);
     await this.page.keyboard.press('ControlOrMeta+A');
     await this.page.keyboard.type(text, { delay: mode === 'video' ? 25 : 0 });
@@ -56,11 +64,16 @@ export class Ui {
     const menu = this.page.getByRole('menu').or(this.page.getByRole('menuitem').first()).first();
     await menu.waitFor();
     await this.beat();
-    const box = (await menu.boundingBox())!;
-    for (let scrolls = 0; scrolls < 50 && !(await item.isVisible()); scrolls++) {
-      await this.page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 100));
-      await this.page.mouse.wheel(0, 300);
-      await this.page.waitForTimeout(100);
+    if (!(await item.isVisible())) {
+      const box = (await menu.boundingBox())!;
+      const at = { clientX: box.x + box.width / 2, clientY: box.y + Math.min(box.height / 2, 100) };
+      await this.page.mouse.move(at.clientX, at.clientY);
+      // from the page, as a recording stops at everything Playwright does with the mouse, which makes a long list endless
+      for (let scrolls = 0; scrolls < 80 && !(await item.isVisible()); scrolls++) {
+        await this.page.evaluate((at) => document.elementFromPoint(at.clientX, at.clientY)!.dispatchEvent(
+          new WheelEvent('wheel', { ...at, deltaY: 300, bubbles: true, cancelable: true, composed: true })), at);
+        await this.page.waitForTimeout(80);
+      }
     }
     await item.click();
     await this.beat();
@@ -80,8 +93,11 @@ export class Ui {
     await expect(dropdown).toContainText(option);
   }
 
-  /** Drags a row of a list to where [onto] is, by the handle just left of it, which can't be found by name. */
-  async drag(row: Locator, onto: Locator) {
+  /**
+   * Drags a row of a list to where [onto] is. A handle can't be found by name: [grip] is where to hold the row, from its
+   * left edge, and by default that is the handle just left of it.
+   */
+  async drag(row: Locator, onto: Locator, grip = -14) {
     let before = '';
     await expect.poll(async () => { // the page may still be scrolling
       const now = JSON.stringify(await row.boundingBox());
@@ -90,7 +106,7 @@ export class Ui {
       return same;
     }, { intervals: [200] }).toBe(true);
     const [from, to] = [(await row.boundingBox())!, (await onto.boundingBox())!];
-    const x = from.x - 14;
+    const x = from.x + grip;
     const start = from.y + from.height / 2;
     // a little past it, so the list moves it into that place
     const end = start + (to.y < from.y ? to.y - from.y - 6 : to.y + to.height - from.y - from.height + 6);
@@ -199,6 +215,33 @@ export class Ui {
     await this.click(this.id('feature-value-save'));
     await expect(this.id('feature-value-editor')).toHaveCount(0);
     await this.settled();
+  }
+
+  /** A strategy's row in the value editor: the one with its button to delete it, or to remove it if it is shared. */
+  strategy(name: string): Locator {
+    const remove = this.button(`Delete ${name}`).or(this.button(`Remove ${name}`));
+    return this.page.getByRole('group').filter({ has: remove }).last();
+  }
+
+  /** The percentage of a strategy, in its editor. The field takes up the whole row, under the button that removes it. */
+  async typePercentage(percentage: string) {
+    await this.type(this.field('Percentage value'), percentage, { x: 60, y: 30 });
+  }
+
+  /** In the features table, shows the strategies of the first [values] values that have any. */
+  async showStrategies(values = 1) {
+    const { width, height } = this.page.viewportSize()!;
+    for (let i = 0; i < values; i++) {
+      await this.click(this.button(/(^| )\d+ strateg(y|ies)$/).nth(i));
+      await this.page.mouse.move(width / 2, height - 20); // its tooltip changes its name, and covers the first strategy
+    }
+  }
+
+  /** Has the strategy give On or Off. */
+  async serve(strategy: string, value: 'On' | 'Off') {
+    const row = this.strategy(strategy);
+    await this.pick(row.getByRole('button', { name: /^(On|Off)$/ }), value);
+    await expect(row.getByRole('button', { name: value, exact: true }).first()).toBeVisible();
   }
 
   /** Picks [item] from the "Show more" menu of the feature called [name]. */

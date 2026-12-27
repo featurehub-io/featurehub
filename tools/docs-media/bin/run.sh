@@ -33,7 +33,7 @@ start() { # mode port
   local NAME="docs-media-$1-$$"
   STARTED+=("$NAME")
   docker run -d --name "$NAME" -p "127.0.0.1:$2:8085" \
-    -e "webhooks.encryption.password=docs-media-only" "$IMAGE" >/dev/null
+    -e "webhooks.encryption.password=docs-media-only" -e "mr.scheduled-rollout.test-tick-now=true" "$IMAGE" >/dev/null
 }
 
 ready() { # mode port

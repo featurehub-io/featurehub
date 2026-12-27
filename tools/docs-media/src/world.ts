@@ -26,11 +26,38 @@ export const portfolios = {
   bookings: { name: 'Buchungsplattform', description: 'Suche, Preise und Buchungen für alle Märkte' },
   operations: { name: 'Operaciones', description: 'Aeropuertos, traslados y atención en destino' },
   finance: { name: 'Finance', description: 'Payments, invoices and refunds' },
+  loyalty: { name: 'Fidélité et offres', description: 'Programme de fidélité et promotions' },
   japan: { name: '日本市場', description: '日本のお客様向けのサービス' },
   thailand: { name: 'ตลาดประเทศไทย', description: 'บริการสำหรับลูกค้าในประเทศไทย' },
 };
 
 export type ValueType = 'BOOLEAN' | 'STRING' | 'NUMBER' | 'JSON';
+
+/** A rule of a strategy, as the API has it. All the rules of a strategy have to match. */
+export interface Rule {
+  fieldName: string;
+  conditional: string;
+  type: string;
+  values: (string | number | boolean)[];
+}
+
+/** Who gets another value of a feature. */
+export interface NewStrategy {
+  name: string;
+  /** What they get. A shared strategy gets its value where it is used. */
+  value?: boolean | string | number;
+  /** Of everyone, or of those who match the rules. */
+  percentage?: number;
+  rules?: Rule[];
+}
+
+export const country = (...values: string[]): Rule => ({ fieldName: 'country', conditional: 'EQUALS', type: 'STRING', values });
+export const custom = (fieldName: string, ...values: string[]): Rule => ({ fieldName, conditional: 'EQUALS', type: 'STRING', values });
+
+const strategyBody = ({ name, value, percentage, rules = [] }: NewStrategy) => ({
+  name, value, attributes: rules,
+  ...(percentage === undefined ? {} : { percentage: percentage * 10_000 }), // it has four decimal places
+});
 
 export interface NewFeature {
   key: string;
@@ -40,6 +67,10 @@ export interface NewFeature {
   link?: string;
   /** Its value in some environments, by their name. It is unlocked in them. */
   values?: Record<string, boolean | string | number>;
+  /** Strategies set on this feature alone, in the environments that are named. */
+  strategies?: Record<string, NewStrategy[]>;
+  /** The feature filters it has, by their ids. */
+  filters?: string[];
 }
 
 export interface NewApplication {
@@ -126,11 +157,63 @@ export class World {
   }
 
   async feature(application: Application, feature: NewFeature) {
-    const { key, name, valueType = 'BOOLEAN', description, link, values = {} } = feature;
-    await this.call('POST', `/application/${application.id}/features`, { key, name, valueType, description, link });
+    const { key, name, valueType = 'BOOLEAN', description, link, values = {}, strategies = {}, filters } = feature;
+    await this.call('POST', `/application/${application.id}/features`, { key, name, valueType, description, link, featureFilter: filters });
     for (const [environment, value] of Object.entries(values)) {
       await this.setValue(application, key, valueType, environment, value);
     }
+    for (const [environment, list] of Object.entries(strategies)) {
+      const path = `/features/${application.environments[environment]}/feature/${key}`;
+      await this.call('PUT', path, { ...(await this.call('GET', path)), key, rolloutStrategies: list.map(strategyBody) });
+    }
+  }
+
+  /** A strategy the features of an application can share. */
+  async applicationStrategy(application: Application, strategy: NewStrategy) {
+    await this.call('POST', `/application/${application.id}/strategy`, strategyBody(strategy));
+  }
+
+  /** A strategy all the applications of a portfolio can share. */
+  async portfolioStrategy(portfolio: { id: string }, strategy: NewStrategy) {
+    await this.call('POST', `/portfolio/${portfolio.id}/strategy`, strategyBody(strategy));
+  }
+
+  /** A feature group in an environment, with the value it gives each of its features, by their key. */
+  async featureGroup(application: Application, environment: string, name: string, description: string,
+    values: Record<string, boolean | string | number>, strategy?: NewStrategy) {
+    const features = await Promise.all(Object.entries(values).map(async ([key, value]) =>
+      ({ id: (await this.call('GET', `/application/${application.id}/features/${key}`)).id, value })));
+    await this.call('POST', `/application/${application.id}/feature-groups`, {
+      name, description, environmentId: application.environments[environment], features,
+      strategies: strategy ? [strategyBody(strategy)] : [],
+    });
+  }
+
+  /**
+   * A scheduled rollout of an inline strategy's percentage, from [first] at a point every hour, already enabled. The
+   * points are not waited for: [nextPoint] applies them.
+   */
+  async rollout(application: Application, environment: string, key: string, name: string, percentages: number[], first: Date) {
+    const id = application.environments[environment];
+    const value = await this.call('GET', `/features/${id}/feature/${key}`);
+    const { id: strategyRef } = value.rolloutStrategies[0];
+    const steps = percentages.map((p, i) => ({
+      at: new Date(first.getTime() + i * 3_600_000).toISOString(), percentage: { set: p * 10_000 },
+    }));
+    const { id: rollout, version } = await this.call('POST', `/environment/${id}/scheduled-rollouts`,
+      { name, featureValues: [{ featureValueId: value.id, targets: [{ type: 'FV_INLINE', strategyRef, steps }] }] });
+    await this.call('POST', `/scheduled-rollout/${rollout}/enable`, { version });
+    return rollout as string;
+  }
+
+  /** Applies a scheduled rollout's next point now, which only a server started by bin/run.sh allows. */
+  async nextPoint(rollout: string) {
+    await this.call('POST', `/test/scheduled-rollout/${rollout}/tick-now`);
+  }
+
+  /** A feature filter, whose id it gives. */
+  async featureFilter(portfolio: { id: string }, name: string, description: string): Promise<string> {
+    return (await this.call('POST', `/portfolio/${portfolio.id}/feature-filter`, { name, description })).id;
   }
 
   async setValue(application: Application, key: string, valueType: ValueType, environment: string, value: boolean | string | number) {
@@ -141,6 +224,10 @@ export class World {
     if (locked.locked) await this.call('PUT', path, { ...locked, key, locked: false });
     await this.call('PUT', path, { ...(await this.call('GET', path)), key, locked: false, value, [field]: value });
     expect((await this.call('GET', path))[field], `${key} in ${environment}`).toEqual(value);
+  }
+
+  async serviceAccount(portfolio: { id: string }, name: string, description: string, filters: string[] = []) {
+    await this.call('POST', `/portfolio/${portfolio.id}/service-account`, { name, description, featureFilters: filters });
   }
 
   async dispose() {

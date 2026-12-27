@@ -68,7 +68,8 @@ Every run starts new, empty party servers on ports 18085 to 18087 and removes th
 one run to the next. It does not touch any other FeatureHub on the Mac.
 
 **Screenshots** go straight into `docs/modules/ROOT/images`. One that looks the same as before is not written, so
-`git status` shows what has really changed.
+`git status` shows what has really changed. A picture with a time in it is written every time: if that is all that is
+different, put the old one back with `git checkout`.
 
 **Videos** are never kept in the repository. They go to `$HOME/projects/fh/videos`, or `DOCS_MEDIA_VIDEOS`:
 

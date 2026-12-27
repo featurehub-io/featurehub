@@ -11,7 +11,7 @@ Once you add a strategy you can set a link:features{outfilesuffix}[feature value
 
 You can apply zero or more rollout strategies to a feature. Each rollout strategy can be assigned a different feature value. See link:strategies{outfilesuffix}[Rollout strategies evaluation order] for details on strategies ordering. 
 
-image::fh_split_targeting_2.png[Split targeting,600]
+image::fh_split_targeting_2-light.png[A strategy on a feature value,1500]
 
 
 == Targeting rules
@@ -20,7 +20,7 @@ match: the rules are joined with `AND`. For example, the user is on an iOS devic
 
 *Example of a targeting rule*
 
-image::fh_split_targeting.png[Split targeting,1500]
+image::fh_split_targeting-light.png[Split targeting,1000]
 
 Each rule is an attribute name (for example `country` or a custom name such as `payment_method`), a type, a
 condition (`equals`, `starts with`, `greater` and so on) and one or more values (a rule with no values can't be
@@ -155,14 +155,14 @@ If Preset rules do not satisfy your requirements you also have an ability to att
 
 `ip-address` - IPv4 addresses and address blocks (CIDR), e.g. `10.0.0.0/8`
 
-To create a custom rule, select "Add split targeting rules" from the Feature editing menu and select "Custom" option. Enter "custom key", for example `languages`, set the type, e.g. `string`, a matching condition, e.g. `equals` and provide matching value or a list of values, e.g. `english, spanish, french`
+To create a custom rule, choose *Add rollout strategy* when you edit a feature value, and then *+ CUSTOM*. Enter "custom key", for example `languages`, set the type, e.g. `string`, a matching condition, e.g. `equals` and provide matching value or a list of values, e.g. `english, spanish, french`
 
 With most conditions, commas separate the values you type, so you can add several at once. With the `regex` condition
 what you type is one pattern, which can have commas of its own, such as `^[a-z]{2,5}$`. To give a rule several patterns,
 type each one and select "Add" before typing the next. A rule with several patterns matches when *any* of them does.
 Spaces at the start and end of a value or pattern are removed.
 
-image::fh_split_targeting_custom.png[Split targeting custom rule,1500]
+image::fh_split_targeting_custom-light.png[Split targeting custom rule,1000]
 
 NOTE: The keys `country`, `device`, `platform`, `userkey` and `version` belong to the preset rules. If you enter one of
 them as a custom key, the rule becomes that preset rule when you leave the field or press Enter, and its type is set for
@@ -450,6 +450,8 @@ You can also use percentage rules to perform *_A-B testing_* or *_run experiment
 
 Percentage rules can be mixed with other rules, for example a strategy can have a country rule and a percentage rule, e.g. turn on the feature flag to 25% of the audience in New Zealand.
 
+image::fh_percentage_rollout-light.png[Percentage rule,1000]
+
 To raise a percentage at times you choose, see xref:scheduled-rollouts.adoc[Scheduled Rollouts].
 
 For Percentage rule to work you need to set a `Context` with `sessionId` or `userKey` when implementing feature flags through our SDKs. `userKey` can be anything that identifies your user, e.g `userId`, `email` etc..
@@ -472,13 +474,19 @@ features at once.
 strategy, feature group or feature filter. What is found drops down under the search, with what each strategy does, and
 stays open so you can add several, a whole feature group, or everything found. What you have added is listed below, where
 you can remove it.
++
+image::fh_copy_strategies_choose-light.png[Choosing features to copy the strategies of,1500]
 . *Set values.* Who each strategy is for is copied exactly. You set only its value and percentage in each environment. A
 new strategy starts with the value everyone gets there now, at 0%, so most copies change nothing until you raise it. You can start with an empty value,
 or with the same as where it is copied from, instead. A strategy with rules is for everyone who matches them, even at 0%, and is
 checked before the environment's application, portfolio and feature group strategies that come after it. If one of those gives the same people
 another value, they get the copied one straight away. The review says so.
++
+image::fh_copy_strategies_values-light.png[Setting the values of copied strategies,1500]
 . *Review and copy.* For each environment you see what is copied, what isn't and why, and whether people will see a
 change.
++
+image::fh_copy_strategies_review-light.png[Reviewing what will be copied,1500]
 
 What is copied depends on the strategy:
 
@@ -504,4 +512,4 @@ page says so where it applies.
 == Rollout strategies evaluation order
 As you can assign multiple rollout strategies to a feature, the order of the strategies becomes important. Strategies evaluated in order from first to last (in the Admin UI, as they are displayed from top to bottom), and stops when it hits a matching one. If no strategies match, then "default" feature value is served. Strategies order can be set by dragging them in the Admin UI console - feature editing panel. 
 
-image::fh_reorder_strategies.png[Split targeting,500]
+image::fh_reorder_strategies-light.png[Reordering strategies,1500]
