@@ -1,5 +1,5 @@
-import 'package:advanced_datatable/advanced_datatable_source.dart';
-import 'package:advanced_datatable/datatable.dart';
+import 'dart:async';
+
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +14,7 @@ import 'package:open_admin_app/widgets/common/application_drop_down.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_delete_thing.dart';
 import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
+import 'package:open_admin_app/widgets/common/fh_remote_table.dart';
 import 'package:open_admin_app/widgets/strategyeditor/strategy_never_matches_icon.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
@@ -25,10 +26,6 @@ class ApplicationStrategyList extends StatefulWidget {
 }
 
 class ApplicationStrategyListState extends State<ApplicationStrategyList> {
-  var sortIndex = 0;
-  var sortAsc = true;
-  var rowsPerPage = AdvancedPaginatedDataTable.defaultRowsPerPage;
-
   late ApplicationStrategyDataTableSource source;
   late ApplicationStrategyBloc bloc;
 
@@ -37,6 +34,12 @@ class ApplicationStrategyListState extends State<ApplicationStrategyList> {
     super.initState();
     bloc = BlocProvider.of<ApplicationStrategyBloc>(context);
     source = ApplicationStrategyDataTableSource(bloc, context);
+  }
+
+  @override
+  void dispose() {
+    source.dispose();
+    super.dispose();
   }
 
   @override
@@ -117,19 +120,11 @@ class ApplicationStrategyListState extends State<ApplicationStrategyList> {
                         )),
                     const SizedBox(height: 16.0),
                     SelectionArea(
-                      child: AdvancedPaginatedDataTable(
-                        showCheckboxColumn: false,
-                        addEmptyRows: false,
-                        sortAscending: sortAsc,
-                        sortColumnIndex: sortIndex,
-                        customTableFooter: (source, offset) {
-                          return const Text("");
-                        },
-                        showHorizontalScrollbarAlways: false,
+                      child: FHRemoteTable(
                         columns: [
                           DataColumn(
                               label: Text(l10n.columnStrategyName),
-                              onSort: setSort),
+                              onSort: source.sort),
                           DataColumn(
                             label: Text(l10n.columnDateCreated),
                           ),
@@ -174,55 +169,49 @@ class ApplicationStrategyListState extends State<ApplicationStrategyList> {
       ],
     );
   }
-
-  void setSort(int i, bool asc) => setState(() {
-        sortIndex = i;
-        sortAsc = asc;
-      });
 }
 
 class ApplicationStrategyDataTableSource
-    extends AdvancedDataTableSource<ListApplicationRolloutStrategyItem> {
+    extends RemoteTableSource<ListApplicationRolloutStrategyItem> {
   String lastSearchTerm = '';
   final ApplicationStrategyBloc bloc;
   final BuildContext context;
+  late final StreamSubscription<String?> _changed;
 
   ApplicationStrategyDataTableSource(this.bloc, this.context) {
-    bloc.mrClient.streamValley.currentAppIdStream.listen((value) {
-      setNextView();
+    _changed = bloc.mrClient.streamValley.currentAppIdStream.listen((value) {
+      reload();
     });
   }
 
   @override
-  bool get isRowCountApproximate => false;
-
-  @override
-  int get selectedRowCount => 0;
+  void dispose() {
+    _changed.cancel();
+    super.dispose();
+  }
 
   void filterServerSide(String filterQuery) {
     lastSearchTerm = filterQuery.toLowerCase().trim();
-    setNextView();
+    reload();
   }
 
   @override
-  Future<RemoteDataSourceDetails<ListApplicationRolloutStrategyItem>>
-      getNextPage(NextPageRequest pageRequest) async {
+  Future<RemoteTablePage<ListApplicationRolloutStrategyItem>>
+      fetchPage() async {
     final data = await bloc.getStrategiesData(
         lastSearchTerm.isNotEmpty ? lastSearchTerm : null,
-        (pageRequest.sortAscending ?? true) == true
+        sortAscending
             ? SortOrder.ASC
             : SortOrder.DESC);
     List<ListApplicationRolloutStrategyItem> rs = data.items;
-    return RemoteDataSourceDetails(
+    return RemoteTablePage(
       data.max,
       rs,
-      filteredRows: null, //the total amount of filtered rows, null by default
     );
   }
 
   @override
-  DataRow getRow(int index) {
-    final strategy = lastDetails!.rows[index];
+  DataRow buildRow(int index, ListApplicationRolloutStrategyItem strategy) {
     final l10n = AppLocalizations.of(context)!;
     return DataRow.byIndex(
         index: index,
@@ -271,7 +260,7 @@ class ApplicationStrategyDataTableSource
                     deleteSelected: () async {
                       try {
                         await bloc.deleteStrategy(strategy.strategy.id);
-                        setNextView(); // triggers reload from server with latest settings and rebuilds state
+                        reload();
                         bloc.mrClient.addSnackbar(Text(
                             l10n.appStrategyDeleted(strategy.strategy.name)));
                         return true;

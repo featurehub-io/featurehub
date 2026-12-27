@@ -37,11 +37,9 @@ dependencies:
   timeago: ^3.0.2
   # 2.3 and later use package:web, which the WebAssembly build needs (2.2's web plugin used dart:html)
   shared_preferences: ^2.5.0
-  # these two have no release for material_ui, so copies are kept in ../third_party (see its README.md)
+  # has no release for material_ui, so a copy is kept in ../third_party (see its README.md)
   flutter_signin_button:
     path: ../third_party/flutter_signin_button
-  advanced_datatable:
-    path: ../third_party/advanced_datatable
   async: ^2.9.0
   collection: ^1.17.1
   intl: ^0.20.2
