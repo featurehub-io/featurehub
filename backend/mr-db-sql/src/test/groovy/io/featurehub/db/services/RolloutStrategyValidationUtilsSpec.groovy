@@ -364,7 +364,11 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   '((a|aa))+$', '(\\.?\\w+)*$', '(a+b?)+$', '(\\w+\\w)+$', '(\\w+(\\.|))+$', '(\\w+\\b)+$',
                   // something repeated a varying number of times, however few, goes on too
                   '^([a-z0-9]{1,10}-?)+$', '(a{1,10})+$', '(@{1,10})+$', '^(\\w{1,10}\\.?)+$', '^(\\d{1,3}\\.?)+$',
-                  '(a?a)+$', '^(,?,)+$']
+                  '(a?a)+$', '^(,?,)+$',
+                  // JavaScript and Dart have no \\Q...\\E: they read a Q, then what is between them as a pattern
+                  '\\Q(a+)+\\E', '^\\Q(ling|lingling)+\\E$', '\\Q{1001}\\E',
+                  // and read other escapes that Java has and they don't as the letter itself
+                  '(\\h+h)+$', '(\\e+e)+$', '(\\R+R)+$', '\\x{1001}']
   }
 
   def "an ordinary regular expression is accepted: #pattern"() {
@@ -378,8 +382,8 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   '[+*]+', '\\(a+\\)+', 'khon (kaen)?', '^(isaan)+$', 'a{2}b{1,3}', '(?i)^orm(korn)?\\b',
                   '^(cat|dog)+$', '((chago)|(fiona))+', '(?:juad|tofu)*', '(?<name>ling)+',
                   '^(\\d|[a-z])+$', '^([a-c]|[x-z])+$', '^((?:orm)|(?:kornaphat))+$', 'a{1000}', '^\\d{1,1000}$',
-                  // quoted text is literal, so it repeats nothing
-                  '\\Q{1001}\\E', '\\Q(a+)+\\E', '(?-x)^ling$',
+                  // quoted text is fine when what is in it is safe as a pattern too, and this isn't a quote at all
+                  '^\\Qomu&co\\E$', '\\\\Q(ling)+', '(?-x)^ling$', '^\\p{L}+$', '^\\h+h$', '\\Aorm\\z', '^\\x{1F600}ling$',
                   // what must be there between the repetitions ends what is repeated inside
                   '^\\w+(\\.\\w+)*@omuandco\\.example$', '^[a-z]+(-[a-z]+)*$', '([a-z0-9-]+\\.)+[a-z]{2,}',
                   '^(ling\\d+,)+$', '^\\x6b+(\\x2e\\x6b+)*$',
