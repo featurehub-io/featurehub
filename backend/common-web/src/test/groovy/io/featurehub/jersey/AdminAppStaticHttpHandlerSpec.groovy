@@ -189,4 +189,61 @@ class AdminAppStaticHttpHandlerSpec extends Specification {
       conn.getHeaderField("Content-Encoding") == null
       conn.inputStream.text == "always wonder"
   }
+
+  def "the browser checks its copy of a file each time, as the files keep their names from one build to the next"() {
+    when:
+      def conn = get("/kwong-pastry.css", null)
+    then:
+      conn.responseCode == 200
+      conn.getHeaderField("Cache-Control") == "no-cache"
+      conn.getHeaderField("ETag") != null
+      conn.getHeaderFieldDate("Last-Modified", -1) == new File(webDir, "kwong-pastry.css").lastModified().intdiv(1000) * 1000
+  }
+
+  def "a copy the browser already has is answered with 304 and no body, by ETag or by date"() {
+    given:
+      def first = get("/main-ormkorn.js", "gzip")
+      def etag = first.getHeaderField("ETag")
+      def lastModified = first.getHeaderField("Last-Modified")
+    when:
+      def byTag = get("/main-ormkorn.js", "gzip")
+      byTag.setRequestProperty("If-None-Match", etag)
+      def byDate = get("/main-ormkorn.js", "identity")
+      byDate.setRequestProperty("If-Modified-Since", lastModified)
+    then:
+      first.responseCode == 200
+      byTag.responseCode == 304
+      byTag.getHeaderField("ETag") == etag
+      byTag.getHeaderField("Vary") == "Accept-Encoding"
+      byDate.responseCode == 304
+  }
+
+  def "a file changed by a new build is sent again"() {
+    given:
+      def file = new File(webDir, "kwong-pastry.css")
+      def first = get("/kwong-pastry.css", null)
+      def etag = first.getHeaderField("ETag")
+      def lastModified = first.getHeaderField("Last-Modified")
+      first.responseCode
+      file.text = "body { color: tofu; }"
+      file.lastModified = file.lastModified() + 5000
+    when:
+      def byTag = get("/kwong-pastry.css", null)
+      byTag.setRequestProperty("If-None-Match", etag)
+      def byDate = get("/kwong-pastry.css", null)
+      byDate.setRequestProperty("If-Modified-Since", lastModified)
+    then:
+      byTag.responseCode == 200
+      byTag.inputStream.text == "body { color: tofu; }"
+      byTag.getHeaderField("ETag") != etag
+      byDate.responseCode == 200
+  }
+
+  def "the index page is still never kept"() {
+    when:
+      def conn = get("/", null)
+    then:
+      conn.responseCode == 200
+      conn.getHeaderField("Cache-Control") == "no-store, max-age=0"
+  }
 }
