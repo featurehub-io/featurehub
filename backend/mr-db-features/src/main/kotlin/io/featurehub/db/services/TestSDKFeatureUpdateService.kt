@@ -103,7 +103,7 @@ class TestSDKFeatureUpdateServiceImpl @Inject constructor(private val updateFeat
             updateFeatureApi.updateMissingFeatureValueForEnvironment(envId, featureKey, newValue, perms, updatingValue,
               updatingLock, keepRetired = true)
           } catch (e: FeatureApi.LockedException) {
-            // as for a value that was there: a boolean starts locked, so its value can't change unless this unlocks it
+            // as for a value that was there: where it starts locked, its value can't change unless this unlocks it
             log.warn("test-sdk: feature {} is locked in environment {}, ignoring value change", featureKey, envId)
             return
           }

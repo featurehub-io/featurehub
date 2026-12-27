@@ -19,10 +19,12 @@ class FeatureValuePage {
   final Application application;
   final Feature feature;
   final List<EnvironmentFeatureValues> environments;
-  final Set<String> productionEnvironmentIds;
+
+  /// the policy of each environment that has one, by the environment's id
+  final Map<String, EnvironmentPolicy> policies;
 
   FeatureValuePage(this.application, this.feature, this.environments,
-      this.productionEnvironmentIds);
+      this.policies);
 
   EnvironmentFeatureValues? environment(String id) =>
       environments.firstWhereOrNull((e) => e.environmentId == id);
@@ -71,10 +73,9 @@ class FeatureValuePageBloc implements Bloc {
               application,
               feature,
               values.environments,
-              environments
-                  .where((e) => e.production == true)
-                  .map((e) => e.id)
-                  .toSet()));
+              {
+                for (final e in environments) e.id: ?e.policy
+              }));
       if (feature != null && _portfolioIds == null) {
         _showItsPortfolio(application);
       }

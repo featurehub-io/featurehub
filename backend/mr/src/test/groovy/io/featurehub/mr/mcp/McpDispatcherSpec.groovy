@@ -1,7 +1,6 @@
 package io.featurehub.mr.mcp
 
 import com.fasterxml.jackson.databind.JsonNode
-import io.featurehub.db.api.McpProductionWrites
 import io.featurehub.db.api.McpScopes
 import io.featurehub.db.api.McpSkill
 import io.featurehub.jersey.config.CacheJsonMapper
@@ -42,7 +41,7 @@ class McpDispatcherSpec extends Specification {
 
   JsonNode send(Map message, String scope = McpScopes.READ, Set<McpSkill> disabledSkills = [] as Set) {
     def outcome = dispatcher.dispatch(CacheJsonMapper.mapper.writeValueAsString(message),
-      McpTestSupport.context(scope, McpProductionWrites.DENY, [isSecure: { true }] as jakarta.ws.rs.core.SecurityContext,
+      McpTestSupport.context(scope, [isSecure: { true }] as jakarta.ws.rs.core.SecurityContext,
         disabledSkills))
     return outcome instanceof McpDispatcher.Outcome.Reply ? outcome.body : null
   }

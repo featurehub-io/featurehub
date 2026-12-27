@@ -3,7 +3,6 @@ package io.featurehub.mr.mcp
 import jakarta.ws.rs.WebApplicationException
 import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.JsonNode
-import io.featurehub.db.api.McpProductionWrites
 import io.featurehub.db.api.McpScopes
 import io.featurehub.db.api.McpSkill
 import io.featurehub.jersey.config.CacheJsonMapper
@@ -42,10 +41,12 @@ import java.util.UUID
  * other version is refused with the current state, so the model reads again. The version is checked just before the
  * save, which doesn't refuse a stale request itself: a call that only retires a feature succeeds even if someone changes
  * the value between the check and the save, and their value is kept. This is accepted. No tool locks or unlocks a
- * value, and a locked value can't be changed. What may be written to an environment marked production is the organisation's
- * choice (`mcp.production-writes`, DENY unless they choose otherwise). That check uses the environment as it was read
- * at the start of the call: an environment marked production while a change is being saved isn't caught. This is
- * accepted, as permissions by environment label will replace it.
+ * value, and a locked value can't be changed.
+ *
+ * Whether AI assistants can make changes in an environment is its policy's choice ([canChange]). Where they can't, every
+ * tool that changes something there refuses, whatever the person may do themselves, and any added later must too. The
+ * policy never affects reading: an assistant reads whatever the person can. It is checked with the environment as read at
+ * the start of the call: a policy changed while a call runs applies from the next one.
  *
  * Every tool that changes something belongs to a skill ([McpSkill]) that the organisation can switch off: the dispatcher
  * then neither lists it nor runs it. So each does one kind of thing: set_feature_value doesn't retire a feature, and
@@ -80,6 +81,14 @@ class FeatureHubMcpTools @Inject constructor(
       mapOf("type" to "integer", "minimum" to min, "maximum" to max, "description" to description)
 
     private val featureKey = text("the feature's key, as SDKs use it")
+
+    /**
+     * Whether AI assistants can make changes in an environment: its policy says, and they can where it has none.
+     * They can't in one marked production whose policy isn't a production one: it was marked by an older server, or the
+     * upgrade failed for its portfolio, and it is still to be given the original production policy.
+     */
+    fun canChange(e: Environment): Boolean =
+      e.policy?.aiChanges != false && (e.production != true || e.policy?.legacyProduction == true)
   }
 
   private fun portfolioOut(p: Portfolio) = mapOf("id" to p.id, "name" to p.name, "description" to p.description)
@@ -88,7 +97,7 @@ class FeatureHubMcpTools @Inject constructor(
     mapOf("id" to a.id, "name" to a.name, "description" to a.description, "portfolioId" to a.portfolioId)
 
   private fun environmentOut(e: Environment) = mapOf("id" to e.id, "name" to e.name, "description" to e.description,
-    "production" to (e.production == true))
+    "production" to (e.production == true), "policy" to e.policy?.name, "aiChanges" to canChange(e))
 
   private fun featureOut(f: Feature) = mapOf(
     "id" to f.id, "key" to f.key, "name" to f.name, "type" to f.valueType?.toString(), "description" to f.description,
@@ -146,8 +155,18 @@ class FeatureHubMcpTools @Inject constructor(
     environments.getEnvironment(id, EnvironmentServiceDelegate.GetEnvironmentHolder().apply { includeDetails = true },
       context.securityContext)
 
+  /** the application's environments, with their details, for their descriptions: only what [environmentOut] picks is returned */
+  private fun allEnvironments(context: McpRequestContext, applicationId: UUID): List<Environment> =
+    environments.findEnvironments(applicationId,
+      EnvironmentServiceDelegate.FindEnvironmentsHolder().apply { includeDetails = true }, context.securityContext)
+
   private fun feature(context: McpRequestContext, applicationId: UUID, key: String): Feature =
     features.getFeatureByKey(applicationId, key, FeatureServiceDelegate.GetFeatureByKeyHolder(), context.securityContext)
+
+  /** the refusal when this environment's policy doesn't let AI assistants make changes, or null when it does */
+  private fun changeRefusal(env: Environment): McpToolResult? = if (canChange(env)) null else
+    McpToolResult.error("AI assistants can't make changes in ${env.name}, as its environment policy doesn't let them: " +
+      "make the change in FeatureHub instead", McpOutcome.DENIED)
 
   private fun currentValue(context: McpRequestContext, environmentId: UUID, key: String): FeatureValue? = try {
     values.getFeatureForEnvironment(environmentId, key, context.securityContext)
@@ -209,30 +228,33 @@ class FeatureHubMcpTools @Inject constructor(
   }
 
   private val listEnvironments = object : Tool("list_environments", "List environments",
-    "The environments of an application, in order, and which are marked production.", McpScopes.READ, readOnly = true,
+    "The environments of an application, in order, with each one's policy. Where `aiChanges` is false, its policy " +
+      "doesn't let AI assistants make changes there, though they can read.", McpScopes.READ, readOnly = true,
     schema(mapOf("applicationId" to id("the application")), listOf("applicationId"))) {
     override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
-      val found = environments.findEnvironments(args.uuid("applicationId"),
-        EnvironmentServiceDelegate.FindEnvironmentsHolder().apply { includeDetails = true }, context.securityContext)
-      return McpToolResult.ok(mapOf("items" to found.map { environmentOut(it) }))
+      return McpToolResult.ok(mapOf("items" to
+        allEnvironments(context, args.uuid("applicationId")).map { environmentOut(it) }))
     }
   }
 
   private val myPermissions = object : Tool("get_my_permissions", "What can I do here?",
     "What you may do in an application and each of its environments, so you can say up front what isn't allowed. " +
-      "This connection may also be limited to reading, and writes to production environments may be refused.",
+      "This connection may also be limited to reading. Where an environment's `aiChanges` is false, its policy doesn't " +
+      "let AI assistants make changes there, whatever your roles.",
     McpScopes.READ, readOnly = true,
     schema(mapOf("applicationId" to id("the application")), listOf("applicationId"))) {
     override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
-      val perms = applications.applicationPermissions(args.uuid("applicationId"), context.securityContext)
+      val appId = args.uuid("applicationId")
+      val perms = applications.applicationPermissions(appId, context.securityContext)
+      val changeable = allEnvironments(context, appId).filter { canChange(it) }.map { it.id }.toSet()
       return McpToolResult.ok(mapOf(
         "applicationRoles" to (perms.applicationRoles ?: listOf()).map { it.toString() },
         "environments" to (perms.environments ?: listOf()).map {
-          mapOf("id" to it.id, "name" to it.name, "roles" to (it.roles ?: listOf()).map { role -> role.toString() })
+          mapOf("id" to it.id, "name" to it.name, "roles" to (it.roles ?: listOf()).map { role -> role.toString() },
+            "aiChanges" to (it.id in changeable))
         },
         "connection" to mapOf(
           "scope" to context.scope,
-          "productionWrites" to context.policy.productionWrites.name,
         ),
       ))
     }
@@ -322,20 +344,6 @@ class FeatureHubMcpTools @Inject constructor(
     }
   }
 
-  /** why the organisation's production setting refuses this write, or null when it doesn't */
-  private fun productionRefusal(context: McpRequestContext, env: Environment): String? {
-    if (env.production != true) return null
-    return when (context.policy.productionWrites) {
-      McpProductionWrites.ALLOW -> null
-      McpProductionWrites.CONFIRM ->
-        "${env.name} is a production environment, and your organisation asks for each change there to be " +
-          "confirmed, which this server can't ask for yet: make the change in FeatureHub instead"
-      McpProductionWrites.DENY ->
-        "${env.name} is a production environment, and your organisation doesn't let AI assistants change " +
-          "production: make the change in FeatureHub instead"
-    }
-  }
-
   /** whether `saved` holds the value `asked` for; numbers compare by value, so 1.0 is 1 */
   private fun sameValue(saved: FeatureValue, asked: FeatureValue, type: FeatureValueType): Boolean = when (type) {
     FeatureValueType.NUMBER -> saved.valueNumber == asked.valueNumber ||
@@ -399,6 +407,7 @@ class FeatureHubMcpTools @Inject constructor(
     val version = args.long("version")
 
     val env = environment(context, envId)
+    changeRefusal(env)?.let { return it }
     val feature = feature(context, env.applicationId, key)
     val current = currentValue(context, envId, key)
 
@@ -413,8 +422,6 @@ class FeatureHubMcpTools @Inject constructor(
       return McpToolResult.error("this value is locked in ${env.name}: someone must unlock it in FeatureHub first",
         McpOutcome.DENIED)
     }
-
-    productionRefusal(context, env)?.let { return McpToolResult.error(it, McpOutcome.DENIED) }
 
     // a copy of what was read, with only what the model asked for changed: the MR then changes only that, and
     // refuses if someone else changed it in the meantime
@@ -440,7 +447,7 @@ class FeatureHubMcpTools @Inject constructor(
     "Change a feature's value in one environment. Pass the version get_feature_value returned: if the value has " +
       "changed since, nothing is changed and the current state is returned, so read it, check with the person, and " +
       "try again. Strategies are left as they are, and so is whether the feature is retired. Locked values can't be " +
-      "changed, and production environments may be refused.",
+      "changed, nor can values in an environment whose policy doesn't let AI assistants make changes.",
     McpScopes.FULL, readOnly = false,
     schema(mapOf(
       "environmentId" to id("the environment"),
@@ -460,8 +467,8 @@ class FeatureHubMcpTools @Inject constructor(
     "Retire a feature in one environment, or bring it back. Its value and strategies are left as they are. Pass the " +
       "version get_feature_value returned: if the value has changed since, nothing is changed and the current state " +
       "is returned. The version is checked just before saving: if someone changes the value in between, this still " +
-      "succeeds and their value is kept. A feature whose value is locked can't be retired, and production " +
-      "environments may be refused.",
+      "succeeds and their value is kept. A feature whose value is locked can't be retired, nor " +
+      "can one in an environment whose policy doesn't let AI assistants make changes.",
     McpScopes.FULL, readOnly = false,
     schema(mapOf(
       "environmentId" to id("the environment"),
@@ -519,8 +526,8 @@ class FeatureHubMcpTools @Inject constructor(
       "strategies linked to it), chosen by id or name as get_feature_value lists them. Nothing else changes: not " +
       "which strategies there are or their order, their rules or percentage, nor the feature's default value, lock " +
       "or retired flag. Pass the version get_feature_value returned: if the value has changed since, nothing is " +
-      "changed and the current state is returned. Locked values can't be changed, and production environments may " +
-      "be refused.",
+      "changed and the current state is returned. Locked values can't be changed, nor can values in an environment " +
+      "whose policy doesn't let AI assistants make changes.",
     McpScopes.FULL, readOnly = false,
     schema(mapOf(
       "environmentId" to id("the environment"),
@@ -538,6 +545,7 @@ class FeatureHubMcpTools @Inject constructor(
       val raw = args.raw("value") ?: throw McpInvalidArgument("`value` is required")
 
       val env = environment(context, envId)
+      changeRefusal(env)?.let { return it }
       val feature = feature(context, env.applicationId, key)
       val type = feature.valueType!!
       val current = currentValue(context, envId, key)
@@ -552,8 +560,6 @@ class FeatureHubMcpTools @Inject constructor(
         return McpToolResult.error("this value is locked in ${env.name}: someone must unlock it in FeatureHub first",
           McpOutcome.DENIED)
       }
-
-      productionRefusal(context, env)?.let { return McpToolResult.error(it, McpOutcome.DENIED) }
 
       val value = strategyValue(type, raw)
 
@@ -588,11 +594,11 @@ class FeatureHubMcpTools @Inject constructor(
   }
 
   private val createFeature = object : Tool("create_feature", "Create a feature",
-    "Create a feature in an application. A boolean feature starts false and locked in every environment, production " +
-      "included, so set_feature_value can't change it until someone unlocks it in FeatureHub; a feature of any other " +
-      "type starts with no value in any environment. Anyone allowed to create features gets these starting values in " +
-      "every environment, including ones they have no access to, so creating a feature isn't covered by the " +
-      "organisation's production setting.", McpScopes.FULL, readOnly = false,
+    "Create a feature in an application. A boolean feature starts false in every environment, and a feature of any " +
+      "other type starts with no value. Each environment's policy says whether it starts locked or retired there; " +
+      "where it starts locked, set_feature_value can't change it until someone unlocks it in FeatureHub. Anyone allowed " +
+      "to create features gets these starting values in every environment, including ones they have no access to and " +
+      "ones whose policy doesn't let AI assistants make changes.", McpScopes.FULL, readOnly = false,
     schema(mapOf(
       "applicationId" to id("the application"),
       "key" to text("the key SDKs will use: letters, digits and _"),
@@ -618,9 +624,10 @@ class FeatureHubMcpTools @Inject constructor(
         throw e
       }
       val feature = created.firstOrNull { it.key == key }
-      val note = if (type == FeatureValueType.BOOLEAN)
-        "it is false and locked in every environment: someone must unlock it in FeatureHub before its value can be changed"
-        else "it has no value in any environment yet: pass version 0 to set_feature_value to set one"
+      val note = (if (type == FeatureValueType.BOOLEAN) "it is false in every environment"
+        else "it has no value in any environment yet: pass version 0 to set_feature_value to set one") +
+        ". Where an environment's policy starts new values locked, someone must unlock it in FeatureHub before its value " +
+        "can be changed"
       return McpToolResult.ok(mapOf("feature" to feature?.let { featureOut(it) }, "note" to note))
     }
   }

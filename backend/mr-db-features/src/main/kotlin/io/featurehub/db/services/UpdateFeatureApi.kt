@@ -1395,7 +1395,7 @@ class UpdateFeatureApiImpl@Inject constructor(
    * transaction of its own (see [saveAndPublish]), which can't see it until it is.
    *
    * It is published, and its "created" webhook sent, as it was made: Edge serves what is stored, and a webhook's
-   * receiver knows of it, even if the caller's change is then refused or changes nothing (a boolean is made locked). A
+   * receiver knows of it, even if the caller's change is then refused or changes nothing (its environment's policy may lock it). A
    * change that is then made publishes, and sends an "updated" webhook, of its own.
    */
   @Transactional(type = TxType.REQUIRES_NEW)

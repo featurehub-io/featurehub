@@ -2,6 +2,7 @@ import 'package:bloc_provider/bloc_provider.dart';
 import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
+import 'package:open_admin_app/widgets/environment-policies/environment_policy_widgets.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
@@ -293,7 +294,7 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                   rows.add(TableRow(children: [
                     Padding(
                       padding: const EdgeInsets.all(8.0),
-                      child: FHSelectableText(env.name),
+                      child: EnvironmentName(name: env.name, policy: env.policy),
                     ),
                     PermissionsCheckbox(
                         envName: env.name,

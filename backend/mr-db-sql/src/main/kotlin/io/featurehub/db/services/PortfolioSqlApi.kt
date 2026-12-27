@@ -103,6 +103,7 @@ class PortfolioSqlApi @Inject constructor(
     // before the insert locks whoever is making it: see ScimSwitches for the order
     ScimSwitches.lock(portfolio.organization.id)
     updatePortfolio(portfolio)
+    EnvironmentPolicies.makeFirstPolicies(portfolio, portfolio.whoCreated)
   }
 
   @Transactional

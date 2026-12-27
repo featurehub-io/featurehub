@@ -36,6 +36,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 const _portfolio = 'portfolio-kwong';
 const _app = 'app-pastry';
 
+/// the policy that the environment prod has
+final _charSiu = EnvironmentPolicy(
+    id: 'policy-char-siu',
+    name: 'char-siu',
+    colour: EnvironmentPolicyColour.RED,
+    lockDefault: true,
+    retireDefault: false,
+    aiChanges: false,
+    deleteWarning: true,
+    legacyProduction: true,
+    originalProduction: true,
+    version: 1);
+
 final l10n = AppLocalizationsEn();
 
 typedef _Query = Map<String, List<String>>;
@@ -184,8 +197,7 @@ class _Server extends ApiClient {
             id: _envId(env),
             name: env,
             applicationId: _app,
-            // ignore: deprecated_member_use
-            production: env == 'prod',
+            policy: env == 'prod' ? _charSiu : null,
             version: 1,
           ).toJson(),
       ];
@@ -1610,7 +1622,7 @@ void main() {
     expect(
       find.descendant(
         of: option('prod'),
-        matching: find.text(l10n.productionBadge),
+        matching: find.byTooltip(l10n.envPolicyNamed('char-siu')),
       ),
       findsOneWidget,
     );

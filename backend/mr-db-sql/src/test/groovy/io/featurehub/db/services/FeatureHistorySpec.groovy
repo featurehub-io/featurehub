@@ -45,7 +45,7 @@ class FeatureHistorySpec extends Base3Spec {
       result2.max == 2
       result2.items.size() == 1
       result2.items[0].history.size() == 2
-      result2.items[0].history[0].locked
+      !result2.items[0].history[0].locked
       !result2.items[0].history[0].value
       !result2.items[0].history[1].locked
       result2.items[0].history[1].value

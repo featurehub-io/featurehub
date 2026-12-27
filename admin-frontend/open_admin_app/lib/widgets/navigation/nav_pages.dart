@@ -127,10 +127,10 @@ List<NavPage> navPages(
         icon: Icons.filter_alt_outlined,
         route: '/feature-filters'),
     NavPage(
-        name: l10n.environmentLabels,
+        name: l10n.environmentPolicies,
         section: portfolio,
-        icon: Icons.label_outline,
-        route: '/environment-labels'),
+        icon: Icons.policy_outlined,
+        route: '/environment-policies'),
     NavPage(
         name: l10n.portfolios,
         section: org,

@@ -8,9 +8,9 @@ application in different environments. There are often multiple environments, fo
 You can add environments from the Environments menu (within Application Settings). The number of environments is unlimited. You will require "Portfolio Admin" or "Organization Super Admin" permission.
 
 When an application is created there is always an initial environment
-called `Production` created, with the portfolio's `production` label, which makes it a production environment. Being a production environment doesn't change the way feature values are served: it shows a "P" badge next to the environment, and an additional warning if you attempt to remove it.
+called `Production` created, with the portfolio's `production` policy (see <<Environment policies>>). A policy doesn't change the way feature values are served.
 
-When you create or edit an environment, pick the labels it has. Each one is listed with what it means for new features.
+When you create or edit an environment, pick its policy, or none. Each one is listed with what it means, and you can create or edit a policy there too.
 
 Every FeatureHub environment has a unique ID, this ID plus a Service Account ID form an API Key, which you reference in your application via the
 SDK when you query for the value of the features.
@@ -18,28 +18,49 @@ SDK when you query for the value of the features.
 The values of your features are set per environment.
 
 
-== Environment labels
+== Environment policies
 
-A portfolio has environment labels, which say how a new feature's value starts in the environments that have them,
-and whether those environments are production ones. Portfolio Admins and Organization Super Admins manage them from
-the Environment Labels menu (within Portfolio Settings), which also shows which environments have each label.
+A policy says how the environments that have it behave. Each environment has one of its portfolio's policies, or none.
+Portfolio Admins and Organization Super Admins manage them from the Environment policies menu (within Portfolio
+Settings), which also shows where each policy is used, and the environments that have none.
 
-A label can say:
+A policy says:
 
 * whether a new feature's value starts *locked* or *unlocked*,
-* whether it starts *retired* or not,
-* whether environments with it are *production* environments,
-* what AI assistants (MCP) may change in environments with it. This is stored with the label, but not used yet.
+* whether it starts *retired* or *available* to SDKs,
+* whether AI assistants (MCP) can make changes in the environment. They can read whatever the person using them can,
+whatever the policy says. See xref:ai-assistants.adoc[Connecting AI Assistants],
+* whether deleting the environment shows a stronger warning,
+* whether the API reports the environment as a *production* one. This is for compatibility: turn *Legacy production* off
+once nothing you use reads an environment's `production` field,
+* which colour the environment is shown in.
 
-A label can also leave any of these unsaid. When an environment's labels disagree, locked wins over unlocked and
-retired over not retired. When none of them says, a new flag (a boolean feature) starts locked, any other feature
-unlocked, and nothing starts retired. Whoever creates a feature gets these starting values, even if they can't lock,
-unlock or retire it themselves. Changing a label changes no feature value that already exists: it applies to values
-made after the change.
+A new portfolio starts with three policies, and you can change all of them:
 
-An environment is a production environment when one of its labels marks production environments. The portfolio's
-`production` label always does, and can't be deleted: if you don't want an environment to be a production one, take
-the label off it. Deleting any other label takes it off every environment that has it.
+[cols="2,1,1,1,1"]
+|===
+| |dev |test |production |No policy
+
+|New features start locked |No |Yes |Yes |No
+|New features start retired |No |No |No |No
+|AI assistants can make changes |Yes |Yes |No |Yes
+|Stronger delete warning |Yes |Yes |Yes |No
+|Legacy production |No |No |Yes |No
+|===
+
+Whoever creates a feature gets these starting values, even if they can't lock, unlock or retire it themselves. Changing
+a policy, or which one an environment has, doesn't lock, unlock or retire any feature value that already exists: that
+applies to values made after the change. The rest takes effect straight away.
+
+When you delete a policy, you choose which policy its environments get instead, or none. The portfolio's original
+`production` policy can be renamed and changed, but not deleted.
+
+=== Upgrading
+
+When you upgrade, every portfolio gets the three policies, and its production environments are given the `production` one.
+Your other environments have no policy until you choose one for them, so **a new flag (a boolean feature) starts unlocked
+in them, where it used to start locked**. Give an environment the `test` policy, or another that starts features locked,
+to keep the old behaviour.
 
 == Environments ordering
 

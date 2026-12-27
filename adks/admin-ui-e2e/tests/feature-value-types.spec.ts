@@ -4,7 +4,7 @@ import { idle, openFeatures, selectPortfolio, signIn, typeInto } from './support
 
 /**
  * Values of every type are set through the value editor, and a value is retired. A new feature's value in the seeded
- * "production" environment starts locked (its built-in production label says so), and locking is not what these tests
+ * "production" environment starts locked (its production policy says so), and locking is not what these tests
  * are about, so each unlocks it through the MR API first. Each test checks the table cell, whose name is its state and
  * value (e.g. "Retired default pad thai"), and the value the MR API stores.
  */

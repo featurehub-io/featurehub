@@ -8,8 +8,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,17 +17,17 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A label a portfolio's environments can carry. It says how a new feature's value starts in an environment that has it
- * (locked or not, retired or not, or neither: a label can be for information only), and whether an environment that
- * has it is shown as a production environment in the API.
+ * A policy a portfolio's environments can have: an environment has one, or none. It alone says how a new feature's value
+ * starts in the environment, whether AI assistants can access its feature values, whether deleting it shows the red
+ * warning, and whether it is shown as a production environment in the API.
  */
-@Index(unique = true, name = "idx_env_label_name", columnNames = {"fk_portfolio_id", "name"})
+@Index(unique = true, name = "idx_env_policy_name", columnNames = {"fk_portfolio_id", "name"})
 @Entity
-@Table(name = "fh_env_label")
-public class DbEnvironmentLabel extends DbVersionedBase {
-  /** what an AI assistant (MCP) may change in an environment with this label */
-  public enum McpWrites {
-    ALLOW, CONFIRM, DENY
+@Table(name = "fh_env_policy")
+public class DbEnvironmentPolicy extends DbVersionedBase {
+  /** drawn by the Admin UI in a shade that suits its theme. In the order new policies are given them */
+  public enum Colour {
+    SLATE, RED, ORANGE, AMBER, GREEN, TEAL, BLUE, VIOLET, PINK, BROWN
   }
 
   @ManyToOne(optional = false)
@@ -45,26 +45,28 @@ public class DbEnvironmentLabel extends DbVersionedBase {
   @Nullable
   private String description;
 
-  /** true: new values start locked, false: unlocked, null: this label says nothing about locking */
-  @Column(name = "lock_default")
-  @Nullable
-  private Boolean lockDefault;
-
-  /** true: new values start retired, false: not retired, null: this label says nothing about retiring */
-  @Column(name = "retire_default")
-  @Nullable
-  private Boolean retireDefault;
-
-  /**
-   * What an AI assistant (MCP) may change in an environment with this label; null: this label doesn't say. Stored only:
-   * nothing reads it yet.
-   */
   @Enumerated(EnumType.STRING)
-  @Column(name = "mcp_writes", length = 7)
-  @Nullable
-  private McpWrites mcpWrites;
+  @Column(name = "colour", length = 10, nullable = false)
+  @NotNull
+  private Colour colour;
 
-  /** an environment with a label with this set is shown as a production environment in the API */
+  /** new values start locked */
+  @Column(name = "lock_default", nullable = false)
+  private boolean lockDefault;
+
+  /** new values start retired */
+  @Column(name = "retire_default", nullable = false)
+  private boolean retireDefault;
+
+  /** whether AI assistants can see and change the environment's feature values, as the person using one can */
+  @Column(name = "ai_changes", nullable = false)
+  private boolean aiChanges;
+
+  /** whether deleting the environment shows the red warning */
+  @Column(name = "delete_warning", nullable = false)
+  private boolean deleteWarning;
+
+  /** an environment with a policy with this set is shown as a production environment in the API */
   @Column(name = "legacy_prod", nullable = false)
   private boolean legacyProduction;
 
@@ -82,15 +84,20 @@ public class DbEnvironmentLabel extends DbVersionedBase {
   @Nullable
   private DbPerson whoUpdated;
 
-  @ManyToMany(mappedBy = "labels")
+  @OneToMany(mappedBy = "policy")
   private List<DbEnvironment> environments = new ArrayList<>();
 
-  public DbEnvironmentLabel() {
+  public DbEnvironmentPolicy() {
   }
 
-  public DbEnvironmentLabel(@NotNull DbPortfolio portfolio, @NotNull String name, @Nullable DbPerson whoCreated) {
+  /** with the settings of a dev policy, which are those of any policy that isn't told otherwise */
+  public DbEnvironmentPolicy(@NotNull DbPortfolio portfolio, @NotNull String name, @NotNull Colour colour,
+                             @Nullable DbPerson whoCreated) {
     this.portfolio = portfolio;
     this.name = name;
+    this.colour = colour;
+    this.aiChanges = true;
+    this.deleteWarning = true;
     this.whoCreated = whoCreated;
     this.whoUpdated = whoCreated;
   }
@@ -122,31 +129,45 @@ public class DbEnvironmentLabel extends DbVersionedBase {
     this.description = description;
   }
 
-  @Nullable
-  public Boolean getLockDefault() {
+  @NotNull
+  public Colour getColour() {
+    return colour;
+  }
+
+  public void setColour(@NotNull Colour colour) {
+    this.colour = colour;
+  }
+
+  public boolean isLockDefault() {
     return lockDefault;
   }
 
-  public void setLockDefault(@Nullable Boolean lockDefault) {
+  public void setLockDefault(boolean lockDefault) {
     this.lockDefault = lockDefault;
   }
 
-  @Nullable
-  public Boolean getRetireDefault() {
+  public boolean isRetireDefault() {
     return retireDefault;
   }
 
-  public void setRetireDefault(@Nullable Boolean retireDefault) {
+  public void setRetireDefault(boolean retireDefault) {
     this.retireDefault = retireDefault;
   }
 
-  @Nullable
-  public McpWrites getMcpWrites() {
-    return mcpWrites;
+  public boolean isAiChanges() {
+    return aiChanges;
   }
 
-  public void setMcpWrites(@Nullable McpWrites mcpWrites) {
-    this.mcpWrites = mcpWrites;
+  public void setAiChanges(boolean aiChanges) {
+    this.aiChanges = aiChanges;
+  }
+
+  public boolean isDeleteWarning() {
+    return deleteWarning;
+  }
+
+  public void setDeleteWarning(boolean deleteWarning) {
+    this.deleteWarning = deleteWarning;
   }
 
   public boolean isLegacyProduction() {

@@ -12,7 +12,6 @@ import io.featurehub.db.api.McpEndReason
 import io.featurehub.db.api.McpPendingRequest
 import io.featurehub.db.api.PasswordLogin
 import io.featurehub.db.api.McpPolicy
-import io.featurehub.db.api.McpProductionWrites
 import io.featurehub.db.api.McpRefreshResult
 import io.featurehub.db.api.McpScopes
 import io.featurehub.db.api.McpSessionApi
@@ -74,7 +73,7 @@ class McpAuthorisationResourceSpec extends Specification {
   static McpPolicy policy(McpAccessMode access = McpAccessMode.EVERYONE, McpClientPolicy clients = McpClientPolicy.ANY,
                           Set<String> allowed = [] as Set, boolean allowLocal = false,
                           Set<String> trustedSchemes = [] as Set) {
-    new McpPolicy(access, Duration.ofDays(1), Duration.ofMinutes(30), clients, allowed, McpProductionWrites.DENY,
+    new McpPolicy(access, Duration.ofDays(1), Duration.ofMinutes(30), clients, allowed,
       allowLocal, trustedSchemes)
   }
 
