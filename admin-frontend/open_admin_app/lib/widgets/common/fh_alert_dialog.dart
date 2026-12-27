@@ -28,7 +28,9 @@ class _FHAlertDialogState extends State<FHAlertDialog> {
   @override
   Widget build(BuildContext context) {
     return Stack(children: [
-      const ModalBarrier(dismissible: true, color: Colors.black54),
+      ModalBarrier(
+          dismissible: true,
+          color: Theme.of(context).colorScheme.scrim.withValues(alpha: 0.54)),
       KeyboardListener(
         focusNode: _alertDialog,
         onKeyEvent: (key) {

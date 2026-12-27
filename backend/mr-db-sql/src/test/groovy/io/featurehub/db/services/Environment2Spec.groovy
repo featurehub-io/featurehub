@@ -1,6 +1,7 @@
 package io.featurehub.db.services
 
 
+import io.ebean.test.LoggedSql
 import io.featurehub.db.api.EnvironmentApi
 import io.featurehub.db.api.FillOpts
 import io.featurehub.db.api.Opts
@@ -59,6 +60,33 @@ class Environment2Spec extends Base2Spec {
     if (db.currentTransaction() != null && db.currentTransaction().active) {
       db.currentTransaction().commitAndContinue()
     }
+  }
+
+  def "a member reads their portfolio's environments without a select distinct, which Oracle refuses for the infos"() {
+    given: "someone in two groups of the first portfolio, and in none of the second's"
+      def person = new DbPerson.Builder().email("ormkorn-${RandomStringUtils.randomAlphabetic(8)}@featurehub.io").name("Orm").build()
+      db.save(person)
+      def orm = convertUtils.toPerson(person)
+      ["isaan", "kohn kaen"].each {
+        def group = groupSqlApi.createGroup(portfolio1.id, new CreateGroup().name(it), superPerson)
+        groupSqlApi.addPersonsToGroup(group.id, [orm.id.id], superuser, Opts.empty())
+      }
+      def mine = envApi.create(new CreateEnvironment().name("always wonder").description("x"), app1.id, superPerson)
+      def notMine = envApi.create(new CreateEnvironment().name("keep silent").description("x"), app2.id, superPerson)
+    when:
+      LoggedSql.start()
+      def got = envApi.get(mine.id, Opts.empty(), orm)
+      def found = envApi.search(app1.id, "always", EnvironmentSortOrder.ASC, Opts.empty(), orm)
+      def notGot = envApi.get(notMine.id, Opts.empty(), orm)
+      def notFound = envApi.search(app2.id, "keep", EnvironmentSortOrder.ASC, Opts.empty(), orm)
+      def sql = LoggedSql.stop()
+    then:
+      got.id == mine.id
+      found*.id == [mine.id]
+      notGot == null
+      notFound == []
+      sql.any { it.contains("t0.m_env_inf") }
+      sql.findAll { it.contains("t0.m_env_inf") && it.split(" from ")[0].contains("distinct") } == []
   }
 
   def "i can create, find and then update an existing environment"() {

@@ -353,6 +353,19 @@ class FeatureGroupSqlApi @Inject constructor(
       .findOne()?.let { toFeatureGroup(it) }
   }
 
+  /**
+   * Leaves out the groups whose features are all archived (one with no features at all stays in). It uses subqueries, as
+   * asking for `features.feature.whenArchived.isNull` in the query itself makes it a `select distinct`, which Oracle
+   * refuses for a query that reads a CLOB (the strategies).
+   */
+  private fun QDbFeatureGroup.withoutOnlyArchivedFeatures(): QDbFeatureGroup =
+    or()
+      .features.isEmpty
+      .id.`in`(
+        QDbFeatureGroupFeature().select(QDbFeatureGroupFeature.Alias.key.group).feature.whenArchived.isNull.query()
+      )
+      .endOr()
+
   override fun listGroups(
     appId: UUID,
     maxPerPage: Int,
@@ -377,7 +390,7 @@ class FeatureGroupSqlApi @Inject constructor(
       .whenArchived.isNull
       .setMaxRows(max)
       .setFirstRow(max * pageNum)
-      .features.feature.whenArchived.isNull
+      .withoutOnlyArchivedFeatures()
       .features.fetch() // grab the features
       .features.feature.fetch() // grab the app-features
 
@@ -420,8 +433,8 @@ class FeatureGroupSqlApi @Inject constructor(
     val group = QDbFeatureGroup()
       .id.eq(update.id)
       .environment.parentApplication.id.eq(appId)
+      .withoutOnlyArchivedFeatures()
       .features.fetch()
-      .features.feature.whenArchived.isNull
       .findOne() ?: return null
 
     if (group.version != update.version) {

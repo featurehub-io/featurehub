@@ -93,6 +93,7 @@ read GET ScheduledRolloutService.listScheduledRollouts
 read GET ScheduledRolloutService.listScheduledRolloutsForFeature
 read GET ScimService.getScimConfig
 read GET ScimService.listDirectoryGroups
+read GET SearchService.search
 read GET ServiceAccountService.getApiKeysInPortfolio
 read GET ServiceAccountService.getServiceAccount
 read GET ServiceAccountService.searchServiceAccountsInPortfolio

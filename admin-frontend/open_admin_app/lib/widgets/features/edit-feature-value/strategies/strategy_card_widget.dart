@@ -2,12 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
-import 'package:open_admin_app/theme/custom_text_style.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/strategies/percentage_override.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/strategies/split_edit.dart';
 import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart';
-import 'package:open_admin_app/widgets/features/feature_dashboard_constants.dart';
 import 'package:open_admin_app/widgets/strategyeditor/strategy_never_matches_icon.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 
 abstract class BaseRolloutStrategyCardWidget extends StatelessWidget {
   final bool editable;
@@ -22,7 +21,7 @@ abstract class BaseRolloutStrategyCardWidget extends StatelessWidget {
     Object? cardColour,
   });
 
-  Color cardColor();
+  Color cardColor(BuildContext context);
 
   String? strategyName();
 
@@ -55,7 +54,7 @@ abstract class BaseRolloutStrategyCardWidget extends StatelessWidget {
                       style: Theme.of(context)
                           .textTheme
                           .bodySmall!
-                          .copyWith(color: defaultTextColor))
+                          .copyWith(color: FHColors.of(context).defaultValue))
                   : Text(strategyName()!,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -63,7 +62,7 @@ abstract class BaseRolloutStrategyCardWidget extends StatelessWidget {
           Expanded(
               flex: 1,
               child: Text(l10n.strategyServe,
-                  style: CustomTextStyle.bodySmallLight(context))),
+                  style: Theme.of(context).textTheme.bodySmall)),
           Expanded(flex: 4, child: editableHolderWidget),
           if (percentageField != null)
             Expanded(flex: 4, child: percentageField),
@@ -80,7 +79,7 @@ abstract class BaseRolloutStrategyCardWidget extends StatelessWidget {
         mouseCursor: strategyName() == null ? SystemMouseCursors.grab : null,
         child: Card(
           elevation: 0.0, // if this is not set, then colors are screwed up
-          color: cardColor(),
+          color: cardColor(context),
           child: Padding(
             padding: const EdgeInsets.only(left: 8.0, right: 2.0),
             child: numberOfRows() > 1
@@ -104,8 +103,8 @@ class NullRolloutStrategyCardWidget extends BaseRolloutStrategyCardWidget {
       : super(editable: false);
 
   @override
-  Color cardColor() {
-    return defaultTextColor.withAlpha(38);
+  Color cardColor(BuildContext context) {
+    return FHColors.of(context).defaultValue.withAlpha(38);
   }
 
   @override
@@ -130,8 +129,8 @@ class RolloutStrategyCardWidget extends BaseRolloutStrategyCardWidget {
       required super.editableHolderWidget});
 
   @override
-  Color cardColor() {
-    return strategyTextColor.withAlpha(38);
+  Color cardColor(BuildContext context) {
+    return FHColors.of(context).rolloutStrategy.withAlpha(38);
   }
 
   @override
@@ -175,8 +174,8 @@ class GroupRolloutStrategyCardWidget extends BaseRolloutStrategyCardWidget {
       required super.editableHolderWidget});
 
   @override
-  Color cardColor() {
-    return groupStrategyTextColor.withAlpha(38);
+  Color cardColor(BuildContext context) {
+    return FHColors.of(context).groupStrategy.withAlpha(38);
   }
 
   @override
@@ -189,16 +188,14 @@ class GroupRolloutStrategyCardWidget extends BaseRolloutStrategyCardWidget {
       children: [
         IconButton(
           tooltip: l10n.editStrategySettings,
-          onPressed: () {
-            Navigator.pop(context);
-            ManagementRepositoryClientBloc.router
+          onPressed: () async {
+            final left = await ManagementRepositoryClientBloc.router
                 .navigateTo('/edit-feature-group-strategy-values', params: {
               'appid': [bloc.applicationId],
               'envid': [bloc.environmentId],
               'groupid': [strategy.featureGroupId!]
             });
-            bloc.perApplicationFeaturesBloc.mrClient
-                .setCurrentEnvId(bloc.environmentId);
+            if (left) bloc.mrClient.setCurrentEnvId(bloc.environmentId);
           },
           icon: const Icon(Icons.arrow_forward, size: 18),
         ),
@@ -224,8 +221,8 @@ class ApplicationRolloutStrategyCardWidget
       required super.editableHolderWidget});
 
   @override
-  Color cardColor() {
-    return applicationStrategyTextColor.withAlpha(38);
+  Color cardColor(BuildContext context) {
+    return FHColors.of(context).applicationStrategy.withAlpha(38);
   }
 
   @override
@@ -248,7 +245,6 @@ class ApplicationRolloutStrategyCardWidget
               mouseCursor: SystemMouseCursors.click,
               icon: const Icon(Icons.edit, size: 16),
               onPressed: () {
-                Navigator.pop(context);
                 ManagementRepositoryClientBloc.router
                     .navigateTo('/edit-application-strategy', params: {
                   'id': [strategyInstance.strategyId],
@@ -284,8 +280,8 @@ class PortfolioRolloutStrategyCardWidget extends BaseRolloutStrategyCardWidget {
       required super.editableHolderWidget});
 
   @override
-  Color cardColor() {
-    return portfolioStrategyTextColor.withAlpha(38);
+  Color cardColor(BuildContext context) {
+    return FHColors.of(context).portfolioStrategy.withAlpha(38);
   }
 
   @override
@@ -308,11 +304,10 @@ class PortfolioRolloutStrategyCardWidget extends BaseRolloutStrategyCardWidget {
               mouseCursor: SystemMouseCursors.click,
               icon: const Icon(Icons.edit, size: 16),
               onPressed: () {
-                Navigator.pop(context);
                 ManagementRepositoryClientBloc.router
                     .navigateTo('/edit-portfolio-strategy', params: {
                   'id': [strategyInstance.strategyId],
-                  'portfolioId': [strBloc!.portfolioId]
+                  'pid': [strBloc!.portfolioId]
                 });
               }),
         if (editable)

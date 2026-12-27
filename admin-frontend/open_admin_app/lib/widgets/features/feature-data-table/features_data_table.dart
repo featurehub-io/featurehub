@@ -1,23 +1,35 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:bloc_provider/bloc_provider.dart';
+import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
+import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/common/fh_shared_prefs.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/utils/utils.dart';
+import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
-import 'package:open_admin_app/widgets/features/feature-data-table/custom_column_sizer.dart';
-import 'package:open_admin_app/widgets/features/feature-data-table/features_data_source.dart';
+import 'package:open_admin_app/widgets/features/cell-view/strategy_summary.dart';
+import 'package:open_admin_app/widgets/features/cell-view/strategy_tooltip.dart';
+import 'package:open_admin_app/widgets/features/cell-view/value_cell.dart';
+import 'package:open_admin_app/widgets/features/edit-feature/feature_cell_holder.dart';
+import 'package:open_admin_app/widgets/features/feature-data-table/features_table_pager.dart';
+import 'package:open_admin_app/widgets/features/feature-data-table/filter_menu.dart';
 import 'package:open_admin_app/widgets/features/feature-data-table/handle_validation_messages.dart';
+import 'package:open_admin_app/widgets/features/feature-data-table/pinned_table.dart';
 import 'package:open_admin_app/widgets/features/feature_dashboard_constants.dart';
+import 'package:open_admin_app/widgets/features/features_palette.dart';
+import 'package:open_admin_app/widgets/features/features_table_view.dart';
 import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
 import 'package:open_admin_app/widgets/portfolio/feature_filter_bloc.dart';
-import 'package:syncfusion_flutter_core/theme.dart';
-import 'package:syncfusion_flutter_datagrid/datagrid.dart';
 
-import 'package:open_admin_app/widgets/common/fh_multiselect.dart';
+const _densityKey = 'features_comfortable';
 
+/// The features of an application, with their value in each of its environments, and what narrows them down.
 class FeaturesDataTable extends StatefulWidget {
-  const FeaturesDataTable({super.key, this.title, required this.bloc});
-  final String? title;
+  const FeaturesDataTable({super.key, required this.bloc});
   final PerApplicationFeaturesBloc bloc;
 
   @override
@@ -25,409 +37,808 @@ class FeaturesDataTable extends StatefulWidget {
 }
 
 class FeaturesDataTableState extends State<FeaturesDataTable> {
-  late FeaturesDataSource _featuresDataSource;
-  List<FeatureStatusFeatures> featuresList = [];
+  PerApplicationFeaturesBloc get _bloc => widget.bloc;
 
-  int _maxFeatures = 0;
-  int _pageIndex = 0;
-  List<FeatureValueType> _selectedFeatureTypes = [];
+  CollectedFeatureTableData? _table;
+
+  // by environment id, then feature key
+  Map<String, Map<String, FeatureValue>> _values = {};
   List<String> _selectedEnvironmentList = [];
-  List<String> _selectedFeatureFilterIds = [];
-  final CustomColumnSizer _customColumnSizer = CustomColumnSizer();
-  final TextEditingController _searchTermController = TextEditingController(text: '');
+
+  // the page asked for, until it has loaded or failed to
+  int? _askedPage;
+
+  bool _comfortable = false;
+
+  final _searchDebouncer = Debouncer(milliseconds: 500);
+  bool _typing = false;
+  late final TextEditingController _searchTermController;
+  late StreamSubscription<CollectedFeatureTableData?> _featuresSubscription;
+  late StreamSubscription<void> _viewReplacedSubscription;
   late FeatureFilterBloc _filterBloc;
 
   @override
   void initState() {
     super.initState();
-    final bloc = BlocProvider.of<PerApplicationFeaturesBloc>(context);
+    _searchTermController = TextEditingController(text: _bloc.searchFieldTerm);
     _filterBloc = BlocProvider.of<FeatureFilterBloc>(context);
-
-    bloc.appFeatureValuesStream.listen((features) {
-      if (mounted && features != null) {
-        setState(() {
-          _selectedEnvironmentList = bloc.selectedEnvironmentNamesByUser;
-          var featuresList =
-              FeatureStatusFeatures(features.applicationFeatureValues);
-          _selectedFeatureTypes = bloc.selectedFeatureTypesByUser;
-          _selectedFeatureFilterIds = bloc.selectedFeatureFilterIdsByUser;
-          _featuresDataSource = FeaturesDataSource(featuresList, bloc,
-              _searchTermController.text, _selectedFeatureTypes, bloc.currentRowsPerPage);
-          _maxFeatures = features.applicationFeatureValues.maxFeatures;
-          _pageIndex = bloc.currentPageIndex - 1;
-        });
-      }
+    _featuresSubscription = _bloc.appFeatureValuesStream.listen(_show);
+    // a link to the features, or Clear all, does away with a search still being typed
+    _viewReplacedSubscription = _bloc.viewReplacedStream.listen((_) {
+      _searchDebouncer.cancel();
+      _typing = false;
+      _searchTermController.text = _bloc.searchFieldTerm;
     });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final debouncer = Debouncer(milliseconds: 500);
-    List<GridColumn> gridColumnsList = [];
-
-    return StreamBuilder<CollectedFeatureTableData?>(
-        stream: widget.bloc.appFeatureValuesStream,
-        builder: (context, snapshot) {
-          if (snapshot.hasData &&
-              snapshot.data!.availableEnvironments.isEmpty) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                const NoEnvironmentMessage(),
-                _refreshButton(l10n),
-              ],
-            );
-          } else if (snapshot.hasData) {
-            gridColumnsList = snapshot
-                .data!.applicationFeatureValues.environments
-                .map(
-                  (entry) => GridColumn(
-                    columnName: "env",
-                    label: Container(
-                        padding: const EdgeInsets.all(8.0),
-                        alignment: Alignment.center,
-                        child: Text(entry.environmentName,
-                            style:
-                                const TextStyle(fontWeight: FontWeight.bold))),
-                    visible: _selectedEnvironmentList
-                        .contains(entry.environmentName),
-                  ),
-                )
-                .toList();
-
-            var featuresList =
-                FeatureStatusFeatures(snapshot.data!.applicationFeatureValues);
-            _featuresDataSource = FeaturesDataSource(
-                featuresList,
-                widget.bloc,
-                _searchTermController.text,
-                _selectedFeatureTypes,
-                widget.bloc.currentRowsPerPage);
-            _maxFeatures = snapshot.data!.applicationFeatureValues.maxFeatures;
-
-            return Card(
-              elevation: 1,
-              color: Theme.of(context).colorScheme.surface,
-              child: Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.start,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 16.0,
-                      runSpacing: 16.0,
-                      children: [
-                        Container(
-                          constraints: const BoxConstraints(
-                              maxWidth: 400, maxHeight: 45),
-                          child: FHMultiSelect(
-                              hint: Text(AppLocalizations.of(context)!.selectEnvironmentsToDisplay,
-                                  style:
-                                      Theme.of(context).textTheme.bodyMedium),
-                              onChanged: (List<String> selectedValues) {
-                                setState(() {
-                                  _selectedEnvironmentList = selectedValues;
-                                });
-                                widget.bloc
-                                    .updateShownEnvironments(selectedValues);
-                              },
-                              icon: const Icon(
-                                Icons.visibility_sharp,
-                                size: 18,
-                              ),
-                              availableValues: snapshot
-                                  .data!.availableEnvironments
-                                  .map((e) => e.name)
-                                  .toList(),
-                              selectedValues: _selectedEnvironmentList
-                              // whenEmpty: 'Select Something',
-                              ),
-                        ),
-                        Container(
-                          constraints: const BoxConstraints(
-                            maxWidth: 300,
-                            maxHeight: 45,
-                            minWidth: 30,
-                          ),
-                          child: FHMultiSelect(
-                            icon: const Icon(
-                              Icons.filter_alt,
-                              size: 18,
-                            ),
-                            hint: Text(AppLocalizations.of(context)!.filterByFeatureType,
-                                style: Theme.of(context).textTheme.bodyMedium),
-                            onChanged: (List<String> selection) {
-                              setState(() {
-                                _selectedFeatureTypes = selection
-                                    .map((e) => convertToFeatureValueType(e))
-                                    .toList();
-                              });
-                              widget.bloc.getApplicationFeatureValuesData(
-                                  widget.bloc.applicationId!,
-                                  _searchTermController.text,
-                                  _selectedFeatureTypes,
-                                  widget.bloc.currentRowsPerPage,
-                                  _pageIndex,
-                                  featureFilterIds: _selectedFeatureFilterIds);
-                            },
-                            availableValues: FeatureValueType.values
-                                .map((e) => e.name!)
-                                .toList(),
-                            selectedValues: _selectedFeatureTypes
-                                .map((e) => e.name!)
-                                .toList(),
-                            // whenEmpty: 'Select Something',
-                          ),
-                        ),
-                        StreamBuilder<SearchFeatureFilterResult?>(
-                          stream: _filterBloc.filterResultStream,
-                          builder: (context, filterSnapshot) {
-                            if (!filterSnapshot.hasData) {
-                              return const SizedBox.shrink();
-                            }
-                            final filters = filterSnapshot.data!.filters;
-                            return Container(
-                              constraints: const BoxConstraints(
-                                maxWidth: 300,
-                                maxHeight: 45,
-                                minWidth: 30,
-                              ),
-                              child: FHMultiSelect<SearchFeatureFilterItem>(
-                                icon: const Icon(
-                                  Icons.filter_list,
-                                  size: 18,
-                                ),
-                                selectedDisplay: Text("${l10n.filterByFeatureFilters} - ${filters.where((f) => _selectedFeatureFilterIds.contains(f.id)).map((f) => f.name).join(", ")}"),
-                                hint: Text(
-                                  l10n.filterByFeatureFilters,
-                                  style: Theme.of(context).textTheme.bodyMedium,
-                                ),
-                                availableValues: filters,
-                                selectedValues: filters
-                                    .where((f) => _selectedFeatureFilterIds.contains(f.id))
-                                    .toList(),
-                                itemLabel: (f) => f.name,
-                                onChanged: (selection) {
-                                  setState(() {
-                                    _selectedFeatureFilterIds = selection.map((f) => f.id).toList();
-                                  });
-                                  widget.bloc.getApplicationFeatureValuesData(
-                                      widget.bloc.applicationId!,
-                                      _searchTermController.text,
-                                      _selectedFeatureTypes,
-                                      widget.bloc.currentRowsPerPage,
-                                      _pageIndex,
-                                      featureFilterIds: _selectedFeatureFilterIds);
-                                },
-                              ),
-                            );
-                          },
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              constraints: const BoxConstraints(
-                                  maxWidth: 300, minWidth: 150),
-                              child: TextField(
-                                minLines: 1,
-                                maxLines: 1,
-                                controller: _searchTermController,
-                                decoration: InputDecoration(
-                                  isDense: true,
-                                  hintText: AppLocalizations.of(context)!.searchFeatures,
-                                  hintStyle: Theme.of(context).textTheme.bodyMedium,
-                                    suffixIcon: _searchTermController.text.isEmpty
-                                        ? const Icon(Icons.search, size: 18) // show search if empty
-                                        : IconButton(
-                                            tooltip: AppLocalizations.of(context)!.clearSearch,
-                                      icon: Icon(Icons.clear),
-                                      onPressed: () {
-                                        _searchTermController.clear();
-                                        _bounceSearchTerm();
-                                      },
-                                    ),
-                                  border: const OutlineInputBorder(),
-                                ),
-                                onChanged: (val) {
-                                  debouncer.run(() {
-                                    _bounceSearchTerm();
-                                  });
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 8.0),
-                            InkWell(
-                              onTap: () => _setIncludeArchived(
-                                  !widget.bloc.includeArchived),
-                              borderRadius: BorderRadius.circular(4.0),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Checkbox(
-                                    value: widget.bloc.includeArchived,
-                                    visualDensity: VisualDensity.compact,
-                                    materialTapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                    onChanged: (selected) =>
-                                        _setIncludeArchived(selected ?? false),
-                                  ),
-                                  const SizedBox(width: 4.0),
-                                  Text(l10n.showArchivedFeatures,
-                                      style:
-                                          Theme.of(context).textTheme.bodyMedium),
-                                  const SizedBox(width: 8.0),
-                                ],
-                              ),
-                            ),
-                            _refreshButton(l10n),
-                          ],
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 24.0),
-                    if (featuresList.applicationFeatureValues.features.isEmpty)
-                      Text(AppLocalizations.of(context)!.noFeaturesToDisplay),
-                    if (featuresList
-                        .applicationFeatureValues.features.isNotEmpty)
-                      SizedBox(
-                        height: tableHeight,
-                        child: SfDataGridTheme(
-                          data: SfDataGridThemeData(
-                            selectionColor: Colors.blue.withValues(alpha: 0.3),
-                            headerColor:
-                                Theme.of(context).colorScheme.primaryContainer,
-                          ),
-                          child: SfDataGrid(
-                            source: _featuresDataSource,
-                            gridLinesVisibility: GridLinesVisibility.both,
-                            headerGridLinesVisibility: GridLinesVisibility.both,
-                            isScrollbarAlwaysShown: true,
-                            rowsPerPage: widget.bloc.currentRowsPerPage,
-                            defaultColumnWidth: featureValueCellWidth,
-                            columnSizer: _customColumnSizer,
-                            frozenColumnsCount: 1,
-                            horizontalScrollPhysics:
-                                const ClampingScrollPhysics(),
-                            verticalScrollPhysics:
-                                const ClampingScrollPhysics(),
-                            onQueryRowHeight: (details) {
-                              return details
-                                  .getIntrinsicRowHeight(details.rowIndex);
-                            },
-                            columns: <GridColumn>[
-                              GridColumn(
-                                // minimumWidth: featureNameCellWidth,
-                                // maximumWidth: featureNameCellWidth,
-                                columnName: 'features name',
-                                label: Container(
-                                    padding: const EdgeInsets.all(16.0),
-                                    alignment: Alignment.center,
-                                    child: Text(AppLocalizations.of(context)!.featuresColumnHeader,
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.bold))),
-                              ),
-                              ...gridColumnsList,
-                            ],
-                          ),
-                        ),
-                      ),
-                    if (_maxFeatures > 0) // only display paginator if needed
-                      SfDataPager(
-                        delegate: _featuresDataSource,
-                        pageCount:
-                            (_maxFeatures / widget.bloc.currentRowsPerPage)
-                                .ceil()
-                                .ceilToDouble(),
-                        initialPageIndex: widget.bloc.currentPageIndex,
-                        direction: Axis.horizontal,
-                        onRowsPerPageChanged: (rpp) {
-                          widget.bloc.currentRowsPerPage = rpp!;
-                          widget.bloc.getApplicationFeatureValuesData(
-                              widget.bloc.applicationId!,
-                              _searchTermController.text,
-                              _selectedFeatureTypes,
-                              widget.bloc.currentRowsPerPage,
-                              _pageIndex);
-                        },
-                        availableRowsPerPage: const [5, 10, 15, 20],
-                      )
-                  ],
-                ),
-              ),
-            );
-          } else {
-            return const Center(
-              child: CircularProgressIndicator(
-                strokeWidth: 3,
-              ),
-            );
-          }
-        });
-  }
-
-  void _setIncludeArchived(bool selected) {
-    setState(() {
-      widget.bloc.includeArchived = selected;
-    });
-    widget.bloc.getApplicationFeatureValuesData(
-        widget.bloc.applicationId!,
-        _searchTermController.text,
-        _selectedFeatureTypes,
-        widget.bloc.currentRowsPerPage,
-        _pageIndex,
-        featureFilterIds: _selectedFeatureFilterIds);
-  }
-
-  Widget _refreshButton(AppLocalizations l10n) => FHTestId('features-refresh',
-      child: StreamBuilder<bool>(
-          stream: widget.bloc.refreshingStream,
-          initialData: widget.bloc.refreshing,
-          builder: (context, snapshot) {
-            final refreshing = snapshot.data == true;
-            return IconButton(
-              tooltip: l10n.refresh,
-              onPressed: refreshing ? null : widget.bloc.refresh,
-              icon: refreshing
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.refresh, size: 18),
-            );
-          }));
-
-  void _bounceSearchTerm() {
-    setState(() {
-      widget.bloc.getApplicationFeatureValuesData(
-          widget.bloc.applicationId!,
-          _searchTermController.text,
-          _selectedFeatureTypes,
-          widget.bloc.currentRowsPerPage,
-          _pageIndex,
-          featureFilterIds: _selectedFeatureFilterIds);
+    prefs.getBool(_densityKey).then((comfortable) {
+      if (mounted && comfortable == true) setState(() => _comfortable = true);
     });
   }
 
   @override
   void dispose() {
+    _searchDebouncer.cancel();
+    _featuresSubscription.cancel();
+    _viewReplacedSubscription.cancel();
     _searchTermController.dispose();
     super.dispose();
   }
+
+  void _show(CollectedFeatureTableData? table) => setState(() {
+    _table = table;
+    _askedPage = null;
+    if (table == null) return;
+    _values = {
+      for (final environment in table.applicationFeatureValues.environments)
+        environment.environmentId: {
+          for (final value in environment.features) value.key: value,
+        },
+    };
+    _selectedEnvironmentList = _bloc.selectedEnvironmentNamesByUser;
+    // it may have been searched for by the address, or cleared
+    if (!_typing && _searchTermController.text != _bloc.searchFieldTerm) {
+      _searchTermController.text = _bloc.searchFieldTerm;
+    }
+  });
+
+  Future<void> _showPage(int page) async {
+    setState(() => _askedPage = page);
+    await _bloc.showPage(page);
+    // if it failed to load, the pager goes back to the page still shown
+    if (mounted && _askedPage == page) setState(() => _askedPage = null);
+  }
+
+  void _search() {
+    _searchDebouncer.cancel();
+    _typing = false;
+    setState(() {
+      _bloc.searchFor(_searchTermController.text);
+    });
+  }
+
+  void _setIncludeArchived(bool selected) => setState(() {
+    _bloc.showArchived(selected);
+  });
+
+  void _clearFilters() {
+    final shown = _bloc.shownView;
+    setState(() {
+      _bloc.showView(FeaturesTableView(descending: shown.descending));
+    });
+  }
+
+  void _setComfortable(bool comfortable) {
+    setState(() => _comfortable = comfortable);
+    prefs.saveBool(_densityKey, comfortable);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final table = _table;
+
+    if (table == null) return const FHLoadingIndicator();
+
+    if (table.availableEnvironments.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[const NoEnvironmentMessage(), _refreshButton(l10n)],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _panel(
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: _filters(l10n, table),
+          ),
+        ),
+        const SizedBox(height: 16),
+        _panel(
+          table.applicationFeatureValues.features.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(l10n.noFeaturesToDisplay),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [_grid(l10n, table), _footer(l10n, table)],
+                ),
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+
+  Widget _panel(Widget child) {
+    final palette = FeaturesPalette.of(context);
+    return Material(
+      color: palette.card,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: palette.border),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    );
+  }
+
+  Widget _filters(AppLocalizations l10n, CollectedFeatureTableData table) =>
+      StreamBuilder<SearchFeatureFilterResult?>(
+        stream: _filterBloc.filterResultStream,
+        builder: (context, filterSnapshot) {
+          final filters = filterSnapshot.data?.filters;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [_searchField(l10n), _filterMenu(l10n, filters)],
+                  ),
+                  Wrap(
+                    spacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      _environmentMenu(l10n, table),
+                      _refreshButton(l10n),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _summary(l10n, table, filters ?? []),
+            ],
+          );
+        },
+      );
+
+  /// which features are shown
+  Widget _filterMenu(
+    AppLocalizations l10n,
+    List<SearchFeatureFilterItem>? filters,
+  ) {
+    final view = _bloc.shownView;
+    final count =
+        view.types.length +
+        view.featureFilterIds.length +
+        (view.includeArchived ? 1 : 0);
+    return FilterMenu(
+      label: count == 0 ? l10n.filtersButton : l10n.filtersButtonActive(count),
+      icon: Icons.filter_list,
+      active: count > 0,
+      width: 380,
+      builder: (context, close) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FilterSection(
+            title: l10n.filterSectionType,
+            children: [
+              for (final pair in FeatureValueType.values.slices(2))
+                Row(
+                  children: [
+                    for (final type in pair)
+                      Expanded(
+                        child: FilterOption(
+                          label: type.name!,
+                          selected: view.types.contains(type),
+                          onChanged: (selected) => setState(() {
+                            _bloc.filterByFeatureTypes([
+                              ...view.types.where((t) => t != type),
+                              if (selected) type,
+                            ]);
+                          }),
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+          if (filters != null) ...[
+            const SizedBox(height: 16),
+            FilterSection(
+              title: l10n.filterSectionFeatureFilters,
+              children: [
+                if (filters.isEmpty)
+                  _noFeatureFilters(l10n, close)
+                else ...[
+                  _FeatureFilterOptions(
+                    filters: filters,
+                    selectedIds: view.featureFilterIds,
+                    onChanged: (ids) => setState(() {
+                      _bloc.filterByFeatureFilters(ids);
+                    }),
+                  ),
+                  if (_canSetUpFilters)
+                    _setUpFilters(l10n.manageFeatureFilters, close),
+                ],
+              ],
+            ),
+          ],
+          const SizedBox(height: 16),
+          FilterSection(
+            title: l10n.archivedFeatureBadge,
+            children: [
+              FilterOption(
+                label: l10n.showArchivedFeatures,
+                selected: view.includeArchived,
+                onChanged: _setIncludeArchived,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// which environments are shown
+  Widget _environmentMenu(
+    AppLocalizations l10n,
+    CollectedFeatureTableData table,
+  ) {
+    final environments = table.availableEnvironments;
+    void show(Set<String> names) {
+      final shown = [
+        for (final e in environments)
+          if (names.contains(e.name)) e.name,
+      ];
+      setState(() => _selectedEnvironmentList = shown);
+      _bloc.updateShownEnvironments(shown);
+    }
+
+    final selected = _selectedEnvironmentList.toSet();
+    final shown = environments.where((e) => selected.contains(e.name)).length;
+    final all = shown == environments.length;
+    return FilterMenu(
+      label: l10n.environmentsShownButton(shown, environments.length),
+      icon: Icons.visibility_outlined,
+      active: !all,
+      width: 300,
+      alignEnd: true,
+      builder: (context, close) => FilterSection(
+        title: l10n.environmentsToShow,
+        children: [
+          for (final environment in environments)
+            FilterOption(
+              label: environment.name,
+              selected: selected.contains(environment.name),
+              // ignore: deprecated_member_use
+              trailing: environment.production == true
+                  ? ProductionBadge(l10n.productionBadge)
+                  : null,
+              onChanged: (ticked) => show(
+                ticked
+                    ? {...selected, environment.name}
+                    : selected.difference({environment.name}),
+              ),
+            ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: all
+                  ? null
+                  : () => show(environments.map((e) => e.name).toSet()),
+              child: Text(l10n.showAllEnvironments),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  bool get _canSetUpFilters {
+    final portfolio = _bloc.mrClient.streamValley.currentPortfolio;
+    return portfolio.currentPortfolioOrSuperAdmin ||
+        portfolio.currentPortfolioFeatureCreator;
+  }
+
+  Widget _setUpFilters(String label, VoidCallback close) => Align(
+    alignment: Alignment.centerLeft,
+    child: TextButton(
+      onPressed: () {
+        close();
+        ManagementRepositoryClientBloc.router.navigateTo('/feature-filters');
+      },
+      child: Text(label),
+    ),
+  );
+
+  /// in place of an empty list, which looks broken
+  Widget _noFeatureFilters(AppLocalizations l10n, VoidCallback close) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(l10n.noFeatureFiltersYet),
+      const SizedBox(height: 4),
+      if (_canSetUpFilters)
+        _setUpFilters(l10n.setUpFeatureFilters, close)
+      else
+        Text(l10n.askForFeatureFilters),
+    ],
+  );
+
+  Widget _searchField(AppLocalizations l10n) => Container(
+    constraints: const BoxConstraints(maxWidth: 330, minWidth: 150),
+    child: TextField(
+      controller: _searchTermController,
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: l10n.searchFeatures,
+        hintStyle: Theme.of(context).textTheme.bodyMedium,
+        suffixIcon: ListenableBuilder(
+          listenable: _searchTermController,
+          builder: (context, _) => _searchTermController.text.isEmpty
+              ? const Icon(Icons.search, size: 18)
+              : IconButton(
+                  tooltip: l10n.clearSearch,
+                  icon: const Icon(Icons.clear, size: 18),
+                  onPressed: () {
+                    _searchTermController.clear();
+                    _search();
+                  },
+                ),
+        ),
+        border: const OutlineInputBorder(),
+      ),
+      onChanged: (_) {
+        _typing = true;
+        _searchDebouncer.run(_search);
+      },
+    ),
+  );
+
+  /// what the table is narrowed to, each of which can be taken away, and which features are showing
+  Widget _summary(
+    AppLocalizations l10n,
+    CollectedFeatureTableData table,
+    List<SearchFeatureFilterItem> filters,
+  ) {
+    final palette = FeaturesPalette.of(context);
+    final view = _bloc.shownView;
+    final total = table.applicationFeatureValues.maxFeatures;
+    final first = table.page * table.rowsPerPage + 1;
+    final chips = <(String, VoidCallback)>[
+      if (view.search.isNotEmpty)
+        (
+          l10n.filterChipSearch(view.search),
+          () {
+            _searchTermController.clear();
+            _search();
+          },
+        ),
+      for (final type in view.types)
+        (
+          l10n.filterChipType(type.name!),
+          () => setState(() {
+            _bloc.filterByFeatureTypes(
+              view.types.where((t) => t != type).toList(),
+            );
+          }),
+        ),
+      for (final id in view.featureFilterIds)
+        (
+          // one that is gone still has to be taken away
+          l10n.filterChipFilter(
+            filters.firstWhereOrNull((f) => f.id == id)?.name ?? '?',
+          ),
+          () => setState(() {
+            _bloc.filterByFeatureFilters(
+              view.featureFilterIds.where((f) => f != id).toList(),
+            );
+          }),
+        ),
+      if (view.includeArchived)
+        (l10n.filterChipArchived, () => _setIncludeArchived(false)),
+    ];
+
+    return Wrap(
+      spacing: 12,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (final (label, remove) in chips)
+          ActiveFilter(label: label, onRemoved: remove),
+        if (chips.isNotEmpty)
+          TextButton(
+            onPressed: _clearFilters,
+            child: Text(l10n.clearAllFilters),
+          ),
+        if (total > 0)
+          Text(
+            l10n.showingFeatures(
+              first,
+              min(first + table.rowsPerPage - 1, total),
+              total,
+            ),
+            style: TextStyle(fontSize: 13, color: palette.muted),
+          ),
+        Semantics(
+          container: true,
+          explicitChildNodes: true,
+          label: l10n.densityLabel,
+          child: SegmentedButton<bool>(
+            segments: [
+              ButtonSegment(value: false, label: Text(l10n.densityCompact)),
+              ButtonSegment(value: true, label: Text(l10n.densityComfortable)),
+            ],
+            selected: {_comfortable},
+            showSelectedIcon: false,
+            style: SegmentedButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              textStyle: const TextStyle(fontSize: 13),
+              side: BorderSide(color: palette.border),
+              foregroundColor: palette.muted,
+              selectedForegroundColor: palette.valueText,
+              selectedBackgroundColor: palette.valueBack,
+            ),
+            onSelectionChanged: (selection) =>
+                _setComfortable(selection.single),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _grid(AppLocalizations l10n, CollectedFeatureTableData table) {
+    final palette = FeaturesPalette.of(context);
+    final descending = _bloc.shownView.descending;
+    final features = table.applicationFeatureValues.features;
+    final environments = table.applicationFeatureValues.environments
+        .where((e) => _selectedEnvironmentList.contains(e.environmentName))
+        .toList();
+    final production = table.availableEnvironments
+        // ignore: deprecated_member_use
+        .where((e) => e.production == true)
+        .map((e) => e.id)
+        .toSet();
+
+    return LayoutBuilder(
+      builder: (context, constraints) => PinnedTable(
+        pinnedWidth: constraints.maxWidth < 800
+            ? featureNameCellWidth
+            : featureNameCellWideWidth,
+        columnWidth: featureValueCellWidth,
+        maxColumnWidth: featureValueCellMaxWidth,
+        maxHeight: tableHeight,
+        headerHeight: 48,
+        minRowHeight: 66,
+        borderColor: palette.border,
+        rowsId: (
+          table.applicationFeatureValues.applicationId,
+          table.page,
+          table.rowsPerPage,
+          table.view,
+        ),
+        header: [
+          _headerCell(
+            l10n.featuresColumnHeader,
+            colour: palette.header,
+            trailing: IconButton(
+              tooltip: descending
+                  ? l10n.sortFeaturesAscending
+                  : l10n.sortFeaturesDescending,
+              visualDensity: VisualDensity.compact,
+              icon: Icon(
+                descending
+                    ? Icons.arrow_upward
+                    : Icons.arrow_downward,
+                size: 16,
+              ),
+              onPressed: () => setState(() {
+                _bloc.sortFeatures(descending: !descending);
+              }),
+            ),
+          ),
+          for (final environment in environments)
+            production.contains(environment.environmentId)
+                ? _headerCell(
+                    environment.environmentName,
+                    colour: palette.productionHeader,
+                    textColour: palette.productionText,
+                    trailing: ProductionBadge(l10n.productionBadge),
+                  )
+                : _headerCell(
+                    environment.environmentName,
+                    colour: palette.header,
+                  ),
+        ],
+        rows: [
+          for (final feature in features)
+            [
+              ColoredBox(
+                color: palette.card,
+                child: FeatureCellHolder(
+                  key: ValueKey(feature.id ?? feature.key),
+                  feature: feature,
+                ),
+              ),
+              for (final environment in environments)
+                ColoredBox(
+                  color: production.contains(environment.environmentId)
+                      ? palette.production
+                      : palette.card,
+                  child: ValueCellHolder(
+                    key: ValueKey(
+                      '${feature.id ?? feature.key}/${environment.environmentId}',
+                    ),
+                    feature: feature,
+                    efv: environment,
+                    fv: _values[environment.environmentId]![feature.key],
+                    afv: table.applicationFeatureValues,
+                    comfortable: _comfortable,
+                  ),
+                ),
+            ],
+        ],
+      ),
+    );
+  }
+
+  Widget _headerCell(
+    String text, {
+    required Color colour,
+    Color? textColour,
+    Widget? trailing,
+  }) => Container(
+    color: colour,
+    padding: const EdgeInsets.symmetric(horizontal: 14.0),
+    child: Row(
+      children: [
+        Flexible(
+          child: Tooltip(
+            message: text,
+            excludeFromSemantics: true,
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: textColour, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ),
+        if (trailing != null) ...[const SizedBox(width: 8), trailing],
+      ],
+    ),
+  );
+
+  Widget _footer(AppLocalizations l10n, CollectedFeatureTableData table) {
+    final palette = FeaturesPalette.of(context);
+    final style = TextStyle(fontSize: 12, color: palette.muted);
+    Widget legend(Widget mark, String text) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        mark,
+        const SizedBox(width: 6),
+        Text(text, style: style),
+      ],
+    );
+
+    return Container(
+      color: palette.header,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 24,
+        runSpacing: 10,
+        children: [
+          Wrap(
+            spacing: 14,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                l10n.strategiesLegend,
+                style: style.copyWith(fontWeight: FontWeight.w600),
+              ),
+              for (final (kind, name) in [
+                (StrategyTooltipKind.custom, l10n.strategyKindCustom),
+                (StrategyTooltipKind.application, l10n.strategyKindApplication),
+                (StrategyTooltipKind.portfolio, l10n.strategyKindPortfolio),
+                (StrategyTooltipKind.group, l10n.strategyKindGroup),
+              ])
+                legend(StrategyKindBar(kind), name),
+            ],
+          ),
+          FeaturesTablePager(
+            page: _askedPage ?? table.page,
+            pageCount:
+                (table.applicationFeatureValues.maxFeatures / table.rowsPerPage)
+                    .ceil(),
+            rowsPerPage: table.rowsPerPage,
+            onPage: _showPage,
+            onRowsPerPage: _bloc.showRowsPerPage,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _refreshButton(AppLocalizations l10n) => FHTestId(
+    'features-refresh',
+    child: StreamBuilder<bool>(
+      stream: _bloc.refreshingStream,
+      initialData: _bloc.refreshing,
+      builder: (context, snapshot) {
+        final refreshing = snapshot.data == true;
+        return IconButton(
+          tooltip: l10n.refresh,
+          onPressed: refreshing ? null : _bloc.refresh,
+          icon: refreshing
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.refresh, size: 18),
+        );
+      },
+    ),
+  );
 }
 
-FeatureValueType convertToFeatureValueType(String value) {
-  switch (value) {
-    case "BOOLEAN":
-      return FeatureValueType.BOOLEAN;
-    case "STRING":
-      return FeatureValueType.STRING;
-    case "NUMBER":
-      return FeatureValueType.NUMBER;
-    case "JSON":
-      return FeatureValueType.JSON;
+FeatureValueType convertToFeatureValueType(String value) => FeatureValueType
+    .values
+    .firstWhere((t) => t.name == value, orElse: () => FeatureValueType.BOOLEAN);
+
+/// Something the table is narrowed to, with a button that takes it away.
+class ActiveFilter extends StatelessWidget {
+  final String label;
+  final VoidCallback onRemoved;
+
+  const ActiveFilter({super.key, required this.label, required this.onRemoved});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = FeaturesPalette.of(context);
+    return Material(
+      color: palette.valueBack,
+      shape: const StadiumBorder(),
+      child: Padding(
+        padding: const EdgeInsets.only(left: 12, right: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13, color: palette.valueText),
+              ),
+            ),
+            IconButton(
+              tooltip: AppLocalizations.of(context)!.removeFilterNamed(label),
+              icon: const Icon(Icons.close),
+              iconSize: 16,
+              color: palette.valueText,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              style: IconButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: onRemoved,
+            ),
+          ],
+        ),
+      ),
+    );
   }
-  return FeatureValueType.BOOLEAN;
+}
+
+// with more than this, the feature filters can be searched
+const _manyFilters = 6;
+
+/// The portfolio's feature filters, to tick.
+class _FeatureFilterOptions extends StatefulWidget {
+  final List<SearchFeatureFilterItem> filters;
+  final List<String> selectedIds;
+  final ValueChanged<List<String>> onChanged;
+
+  const _FeatureFilterOptions({
+    required this.filters,
+    required this.selectedIds,
+    required this.onChanged,
+  });
+
+  @override
+  State<_FeatureFilterOptions> createState() => _FeatureFilterOptionsState();
+}
+
+class _FeatureFilterOptionsState extends State<_FeatureFilterOptions> {
+  final _scroll = ScrollController();
+  String _find = '';
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final many = widget.filters.length > _manyFilters;
+    final find = many ? _find.trim().toLowerCase() : '';
+    final found = widget.filters
+        .where((f) => f.name.toLowerCase().contains(find))
+        .toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (many)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: TextField(
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: l10n.findFeatureFilter,
+                border: const OutlineInputBorder(),
+              ),
+              onChanged: (text) => setState(() => _find = text),
+            ),
+          ),
+        if (found.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(l10n.noFeatureFilterMatches),
+          ),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 240),
+          child: Scrollbar(
+            controller: _scroll,
+            thumbVisibility: many,
+            child: SingleChildScrollView(
+              controller: _scroll,
+              child: Column(
+                children: [
+                  for (final filter in found)
+                    FilterOption(
+                      key: ValueKey(filter.id),
+                      label: filter.name,
+                      selected: widget.selectedIds.contains(filter.id),
+                      onChanged: (selected) => widget.onChanged([
+                        ...widget.selectedIds.where((id) => id != filter.id),
+                        if (selected) filter.id,
+                      ]),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }

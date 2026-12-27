@@ -209,7 +209,7 @@ test('someone who can read no environment sees no keys, whichever way the server
 });
 
 test('someone outside the portfolio is refused its service accounts', async ({ baseURL }) => {
-  const other = await mr.seedApplicationWithServiceAccount();
+  const other = await mr.seedApplicationWithServiceAccount('API keys outsider');
   const group = await mr.createGroup(other.portfolio.id, `Fwend ${uniqueSuffix()}`);
   const person = await mr.createPerson(`Fiona outside ${uniqueSuffix()}`, [group.id]);
 

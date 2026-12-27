@@ -203,13 +203,14 @@ class _StrategyEditingWidgetState extends State<StrategyEditingWidget> {
                                   shape: const CircleBorder(),
                                   child: IconButton(
                                       tooltip: l10n.removePercentage,
-                                      icon: const Icon(
+                                      icon: Icon(
                                         Icons.delete_forever_sharp,
-                                        color: Colors.red,
+                                        color: Theme.of(context).colorScheme.error,
                                         size: 20.0,
                                       ),
-                                      hoverColor:
-                                          Theme.of(context).primaryColorLight,
+                                      hoverColor: Theme.of(context)
+                                          .colorScheme
+                                          .tertiaryContainer,
                                       splashRadius: 20,
                                       onPressed: () {
                                         setState(() {

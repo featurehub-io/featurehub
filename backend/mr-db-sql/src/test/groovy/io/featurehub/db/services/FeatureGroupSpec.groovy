@@ -1,6 +1,7 @@
 package io.featurehub.db.services
 
 import groovy.transform.CompileStatic
+import io.ebean.test.LoggedSql
 import io.featurehub.db.api.FeatureGroupApi
 import io.featurehub.db.api.FeatureMessagingOperation
 import io.featurehub.db.api.FillOpts
@@ -87,6 +88,39 @@ class FeatureGroupSpec extends Base3Spec {
     def group = new QDbFeatureGroup().id.eq(id).findOne()
     group.strategies = strategies
     group.save()
+  }
+
+  def "reading feature groups isn't a select distinct, which Oracle refuses with their strategies in it"() {
+    given: "an environment of its own, with a group that has a feature, and one that has none"
+      def env = environmentSqlApi.create(new CreateEnvironment().description("isaan")
+        .name(RandomStringUtils.secure().nextAlphabetic(10)), app1.id, superPerson)
+      def perms = new ApplicationPermissions().environments([new EnvironmentPermission().id(env.id)])
+      def feature = createFeature()
+      def withFeature = fgApi.createGroup(app1.id, superPerson, new FeatureGroupCreate().name("kwong pastry")
+        .environmentId(env.id).strategies([sally()]).features([new FeatureGroupUpdateFeature().id(feature.id).value(true)]))
+      def empty = fgApi.createGroup(app1.id, superPerson, new FeatureGroupCreate().name("tofu").environmentId(env.id)
+        .strategies([sally()]))
+      def strategies = new CacheSourceFeatureGroupSqlApi()
+    when: "they are read each way there is"
+      LoggedSql.start()
+      def one = strategies.collectStrategiesFromGroupsForEnvironmentFeatures(env.id, [feature.id])
+      def all = strategies.collectStrategiesFromGroupsForEnvironmentFeatures(env.id, [])
+      def listed = fgApi.listGroups(app1.id, 20, null, 0, SortOrder.ASC, env.id, perms)
+      def updated = fgApi.updateGroup(app1.id, superPerson,
+        new FeatureGroupUpdate().id(empty.id).version(empty.version).name("char-siu"))
+      def sql = LoggedSql.stop()
+    then:
+      one[feature.id]*.name == ["sally"]
+      all[feature.id]*.name == ["sally"]
+      listed.featureGroups*.id as Set == [withFeature.id, empty.id] as Set
+      updated.name == "char-siu"
+      sql.any { it.contains("t0.strategies") }
+      sql.findAll { it.contains("t0.strategies") && it.split(" from ")[0].contains("distinct") } == []
+    when: "the feature is archived"
+      applicationSqlApi.deleteApplicationFeature(app1.id, feature.key)
+    then: "the group with nothing else in it is left out, and the one with no features isn't"
+      fgApi.listGroups(app1.id, 20, null, 0, SortOrder.ASC, env.id, perms).featureGroups*.id == [empty.id]
+      strategies.collectStrategiesFromGroupsForEnvironmentFeatures(env.id, []) == [:]
   }
 
   def "a feature group's strategy with an unsafe regular expression is refused, unless the rule was saved with it"() {

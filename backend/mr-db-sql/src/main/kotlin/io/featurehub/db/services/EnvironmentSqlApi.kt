@@ -87,6 +87,15 @@ class EnvironmentSqlApi @Inject constructor(
     return env != null
   }
 
+  /**
+   * Only the environments of portfolios the person is in a group of. The groups are matched in a subquery, as joining to
+   * them makes the query a `select distinct`, which Oracle refuses for one that reads a CLOB (the environment's infos).
+   */
+  private fun QDbEnvironment.inPortfoliosOf(personId: UUID): QDbEnvironment =
+    parentApplication.portfolio.id.`in`(
+      QDbGroup().select(QDbGroup.Alias.owningPortfolio.id).whenArchived.isNull.groupMembers.person.id.eq(personId).query()
+    )
+
   override fun get(id: UUID, opts: Opts?, current: Person?): Environment? {
     Conversions.nonNullEnvironmentId(id)
     Conversions.nonNullPerson(current)
@@ -94,8 +103,7 @@ class EnvironmentSqlApi @Inject constructor(
     if (currentPerson != null) {
       var env = QDbEnvironment().id.eq(id)
       if (convertUtils.personIsNotSuperAdmin(currentPerson)) {
-        env = env.parentApplication.portfolio.groups.whenArchived.isNull
-          .parentApplication.portfolio.groups.groupMembers.person.id.eq(currentPerson.id)
+        env = env.inPortfoliosOf(currentPerson.id)
       }
       if (opts!!.contains(FillOpts.ServiceAccounts)) {
         env = env.serviceAccountEnvironments.fetch()
@@ -248,7 +256,7 @@ class EnvironmentSqlApi @Inject constructor(
     val updatedWebhookEnvironmentInfo = (dbWebhookEnvironmentInfo +
       webhookEncryptionService.keepUnchangedSecrets(dbWebhookEnvironmentInfo, webhookEnvironmentInfo)).toMutableMap()
     val deleted = webhookEnvironmentInfo.filter { it.key.endsWith(".deleted") }
-      .map { it.key.replace(".deleted", "") }
+      .map { it.key.removeSuffix(".deleted") } // only the last one, as a header's own name can contain it
 
     deleted.forEach { deletedKey ->
       updatedWebhookEnvironmentInfo.remove(deletedKey)
@@ -516,8 +524,7 @@ class EnvironmentSqlApi @Inject constructor(
           eq = eq.whenArchived.isNull
         }
         if (convertUtils.personIsNotSuperAdmin(currentPerson)) {
-          eq = eq.parentApplication.portfolio.groups.whenArchived.isNull
-            .parentApplication.portfolio.groups.groupMembers.person.id.eq(currentPerson.id)
+          eq = eq.inPortfoliosOf(currentPerson.id)
         }
 
         val environmentList = eq.findList().toMutableList()

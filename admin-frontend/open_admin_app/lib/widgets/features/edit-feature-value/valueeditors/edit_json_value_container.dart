@@ -33,7 +33,7 @@ class EditJsonValueContainerState
   void didChangeDependencies() {
     super.didChangeDependencies();
     final valueSource =
-        resolveValue(widget.strBloc.featureValue.valueJson);
+        resolveValue(widget.strBloc.currentFeatureValue.valueJson);
     if (valueSource != null) {
       try {
         tec.text = const JsonEncoder.withIndent('  ')
@@ -69,7 +69,6 @@ class EditJsonValueContainerState
         customBorder: const RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(6.0)),
         ),
-        hoverColor: Colors.black12,
         onTap: () => _viewJsonEditor(context, widget.canEdit),
         child: Container(
             padding: const EdgeInsets.all(4.0),

@@ -62,6 +62,8 @@ import io.featurehub.db.services.SamlReplaySqlApi
 import io.featurehub.db.api.SamlReplayApi
 import io.featurehub.db.services.NotificationSqlApi
 import io.featurehub.db.api.NotificationApi
+import io.featurehub.db.api.SearchApi
+import io.featurehub.db.services.SearchSqlApi
 import io.featurehub.db.services.PortfolioRolloutStrategySqlApi
 import io.featurehub.db.services.PortfolioSqlApi
 import io.featurehub.db.services.ServiceAccountSqlApi
@@ -141,6 +143,7 @@ class ApiToSqlApiBinder : Feature {
         bind(McpAuthorisationSqlApi::class.java).to(McpAuthorisationApi::class.java).`in`(Singleton::class.java)
         bind(SamlReplaySqlApi::class.java).to(SamlReplayApi::class.java).`in`(Singleton::class.java)
         bind(NotificationSqlApi::class.java).to(NotificationApi::class.java).`in`(Singleton::class.java)
+        bind(SearchSqlApi::class.java).to(SearchApi::class.java).`in`(Singleton::class.java)
       }
     })
 

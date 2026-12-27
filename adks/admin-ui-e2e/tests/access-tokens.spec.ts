@@ -1,6 +1,6 @@
 import { expect, Locator, Page, request, test } from '@playwright/test';
 import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
-import { choose, contrastOf, findOnPages, idle, signIn, typeInto, useClipboard } from './support/admin';
+import { choose, contrastOf, findOnPages, fromProfileMenu, idle, signedIn, signIn, typeInto, useClipboard } from './support/admin';
 
 /**
  * Personal access tokens: someone makes one for themselves, uses it against the MR API, and revokes it; the scopes they
@@ -68,9 +68,9 @@ test('the access tokens page can be reached with the keyboard alone', async ({ p
   await expect(page.getByTestId('access-token-new')).toBeVisible();
 });
 
-/** The least contrast for text, and for a button or an icon: the Admin UI's blue with white on it is 4.2 in light and dark. */
+/** The least contrast for text, buttons' labels included: WCAG AA's 4.5:1, which the Admin UI's blue now meets. */
 const forText = 4.5;
-const forButtons = 3;
+const forButtons = forText;
 
 /** Checks each of [texts] can be read, by its contrast with what is behind it. */
 async function expectReadable(page: Page, texts: Record<string, Locator>, least = forText) {
@@ -131,8 +131,11 @@ test('a portfolio admin makes a read only token that expires when they choose, u
 
     const introduction = page.getByText('Personal access tokens let a script');
     const lightIntroduction = await introduction.first().screenshot();
-    await page.getByRole('button', { name: 'Dark mode' }).click();
-    await expect(page.getByRole('button', { name: 'Light mode' })).toBeVisible();
+    await fromProfileMenu(page, 'Dark mode');
+    await signedIn(page).click();
+    await expect(page.getByRole('menuitem', { name: 'Light mode' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menuitem', { name: 'Light mode' })).toHaveCount(0);
     expect(await introduction.first().screenshot()).not.toEqual(lightIntroduction);
     await expectReadable(page, {
       'the introduction': introduction,

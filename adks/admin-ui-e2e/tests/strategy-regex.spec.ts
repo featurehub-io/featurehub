@@ -48,7 +48,7 @@ async function savedStrategy(name: string) {
 }
 
 test('a regular expression that could take too long to check is refused, and the editor says why', async ({ page }) => {
-  const name = `Kwong Pastry slow match ${uniqueSuffix()}`;
+  const name = `Slow match ${uniqueSuffix()}`;
   await signIn(page, await strategist());
   await idle(page);
 
@@ -59,7 +59,7 @@ test('a regular expression that could take too long to check is refused, and the
 });
 
 test('an ordinary regular expression is saved', async ({ page }) => {
-  const name = `Kwong Pastry staff ${uniqueSuffix()}`;
+  const name = `Staff match ${uniqueSuffix()}`;
   const pattern = '^(ling|orm)@omuandco\\.example$';
   await signIn(page, await strategist());
   await idle(page);

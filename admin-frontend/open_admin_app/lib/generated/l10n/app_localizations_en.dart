@@ -350,9 +350,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get matchingFeatures => 'Applications using filter';
 
   @override
-  String get filterByFeatureFilters => 'Filter by feature filters';
-
-  @override
   String get createNewPortfolio => 'Create new portfolio';
 
   @override
@@ -1212,10 +1209,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get add => 'Add';
 
   @override
-  String get filterByFeatureType => 'Filter by feature type';
-
-  @override
-  String get searchFeatures => 'Search features';
+  String get searchFeatures => 'Search by name or key';
 
   @override
   String get createNewStrategy => 'Create new strategy';
@@ -1770,9 +1764,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get valueColumnLabel => 'Value';
 
   @override
-  String get selectEnvironmentsToDisplay => 'Select environments to display';
-
-  @override
   String appThingLabel(String name) {
     return 'application \'$name\'';
   }
@@ -1846,7 +1837,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get featureDeleteContent =>
-      'You need to make sure all your code is cleaned up and can deal without this feature!\n\nThe feature will be archived. You can restore it later by turning on \'Show archived\'.';
+      'You need to make sure all your code is cleaned up and can deal without this feature!\n\nThe feature will be archived. You can restore it later by turning on \'Show archived\' in Filters.';
 
   @override
   String featureDeleted(String name) {
@@ -3120,6 +3111,160 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get copyLink => 'Copy link';
+
+  @override
+  String get linkCopied => 'Link copied';
+
+  @override
+  String get discardChanges => 'Discard';
+
+  @override
+  String get leaveUnsavedTitle => 'Leave without saving?';
+
+  @override
+  String leaveUnsavedMessage(String feature, String environment) {
+    return 'Your changes to $feature in $environment have not been saved.';
+  }
+
+  @override
+  String get stayOnPage => 'Keep editing';
+
+  @override
+  String get leavePage => 'Leave';
+
+  @override
+  String get featureValueNotFound =>
+      'This feature value could not be found. The feature, application or environment may have been removed or renamed, or you may not have access to it.';
+
+  @override
+  String get backToFeatures => 'Back to features';
+
+  @override
+  String get productionBadge => 'PROD';
+
+  @override
+  String get chooseEnvironment => 'Environment';
+
+  @override
+  String get lockedValueBanner =>
+      'This value is locked, so it cannot be changed until someone unlocks it.';
+
+  @override
+  String get noAccess => 'No access';
+
+  @override
+  String get featureRetired => 'Retired';
+
+  @override
+  String get featureLocked => 'Locked';
+
+  @override
+  String strategyCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count strategies',
+      one: '1 strategy',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get strategiesLegend => 'Strategies';
+
+  @override
+  String get strategyKindCustom => 'Feature Strategy';
+
+  @override
+  String get strategyKindGroup => 'Feature group';
+
+  @override
+  String get strategyKindApplication => 'Application';
+
+  @override
+  String get strategyKindPortfolio => 'Portfolio';
+
+  @override
+  String showingFeatures(int from, int to, int total) {
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: '$total features',
+      one: '1 feature',
+    );
+    return 'Showing $from–$to of $_temp0';
+  }
+
+  @override
+  String get densityLabel => 'Row density';
+
+  @override
+  String get densityCompact => 'Compact';
+
+  @override
+  String get densityComfortable => 'Comfortable';
+
+  @override
+  String filterChipSearch(String term) {
+    return 'Search: $term';
+  }
+
+  @override
+  String filterChipType(String type) {
+    return 'Type: $type';
+  }
+
+  @override
+  String filterChipFilter(String name) {
+    return 'Feature filter: $name';
+  }
+
+  @override
+  String removeFilterNamed(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String get clearAllFilters => 'Clear all';
+
+  @override
+  String get sortFeaturesDescending => 'Sort by key, Z to A';
+
+  @override
+  String get sortFeaturesAscending => 'Sort by key, A to Z';
+
+  @override
+  String get hideAction => 'Hide';
+
+  @override
+  String get tableNameRequired => 'Enter a name';
+
+  @override
+  String get tableNameRepeated => 'This name is already used';
+
+  @override
+  String get featureValueNotSet =>
+      'This feature has no value in this environment.';
+
+  @override
+  String get defaultValuePerEnvironment => 'Default value in each environment';
+
+  @override
+  String get tooltipValue => 'Value';
+
+  @override
+  String get noFeatureFiltersYet =>
+      'No feature filters are available in this portfolio yet.';
+
+  @override
+  String get setUpFeatureFilters => 'Set up feature filters';
+
+  @override
+  String get askForFeatureFilters =>
+      'Ask a portfolio administrator to set them up.';
+
+  @override
   String get scheduledRollouts => 'Scheduled Rollouts';
 
   @override
@@ -3642,6 +3787,247 @@ class AppLocalizationsEn extends AppLocalizations {
   String get rolloutOff => 'Off';
 
   @override
+  String get rolloutStepBack => 'Step back';
+
+  @override
+  String get rolloutPauseStepBack => 'Pause and step back';
+
+  @override
+  String get rolloutPauseStepBackHelp =>
+      'It is paused now, so that nothing more changes while you choose what to undo. Nothing is undone until you confirm it on the next screen.';
+
+  @override
+  String get rolloutPausedToStepBack => 'Paused for stepping back';
+
+  @override
+  String get rolloutStopSteppingBack => 'Stop stepping back';
+
+  @override
+  String get rolloutStopSteppingBackHelp =>
+      'If you stop, nothing is undone and it stays paused.';
+
+  @override
+  String get rolloutStepBackDrag =>
+      'Drag back to the point to return to, or use the arrow keys.';
+
+  @override
+  String get rolloutBeforeStart => 'Before it started';
+
+  @override
+  String rolloutPointNumber(int number) {
+    return 'Point $number';
+  }
+
+  @override
+  String get rolloutNotReached => 'Not reached';
+
+  @override
+  String get rolloutPassedOver => 'Passed over';
+
+  @override
+  String get rolloutStepBackToHere => 'Step back to here';
+
+  @override
+  String rolloutStepBackHandle(String stop) {
+    return 'Step back to $stop';
+  }
+
+  @override
+  String rolloutStepBackChanges(String point) {
+    return 'Stepping back to $point changes';
+  }
+
+  @override
+  String get rolloutStepBackStartChanges =>
+      'Stepping back to the start changes';
+
+  @override
+  String rolloutStepBackSummary(int features, int values) {
+    String _temp0 = intl.Intl.pluralLogic(
+      features,
+      locale: localeName,
+      other: '$features features',
+      one: '1 feature',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      values,
+      locale: localeName,
+      other: '$values values',
+      one: '1 value',
+    );
+    return '$_temp0 · $_temp1';
+  }
+
+  @override
+  String rolloutStepBackSince(int count) {
+    return '$count changed by someone since';
+  }
+
+  @override
+  String get rolloutColumnFeature => 'Feature';
+
+  @override
+  String get rolloutColumnWhat => 'What';
+
+  @override
+  String rolloutColumnAt(String point) {
+    return 'At $point';
+  }
+
+  @override
+  String get rolloutColumnResult => 'Result';
+
+  @override
+  String rolloutStepBackGoesBack(String value) {
+    return 'Goes back to $value';
+  }
+
+  @override
+  String get rolloutStepBackNoChange => 'No change';
+
+  @override
+  String get rolloutStepBackIsArchived => 'Archived, so it stays as it is';
+
+  @override
+  String get rolloutStepBackIsLocked => 'Not changed, as it is locked';
+
+  @override
+  String rolloutStepBackKeep(String value) {
+    return 'Keep $value';
+  }
+
+  @override
+  String rolloutStepBackPutBack(String value) {
+    return 'Go back to $value';
+  }
+
+  @override
+  String rolloutStepBackOverwriteWith(String value) {
+    return 'Overwrite with $value';
+  }
+
+  @override
+  String rolloutStepBackChoiceOf(String what, String feature) {
+    return '$what of $feature';
+  }
+
+  @override
+  String rolloutStepBackChangedAfter(String name, String at, String value) {
+    return 'Changed by $name at $at, after this rollout set $value';
+  }
+
+  @override
+  String rolloutStepBackChangedBetween(String name, String at) {
+    return 'Changed by $name at $at, between two points';
+  }
+
+  @override
+  String rolloutStepBackChangedSince(String value) {
+    return 'Changed since this rollout set $value';
+  }
+
+  @override
+  String get rolloutStepBackNeedsUnlock =>
+      'It is locked: overwriting it also needs it unlocked, below';
+
+  @override
+  String get rolloutStepBackOverwriteAll => 'Overwrite all changes';
+
+  @override
+  String get rolloutStepBackThenCancel => 'Then cancel the rollout';
+
+  @override
+  String rolloutStepBackFooterPoint(String environment, String point) {
+    return '$environment serves these values as soon as you step back. The rollout stays paused at $point until you resume it, and points that have passed have to be moved first.';
+  }
+
+  @override
+  String rolloutStepBackFooterStart(String environment) {
+    return '$environment serves these values as soon as you step back. The rollout stays paused, as it was before it started, until you resume it, and points that have passed have to be moved first.';
+  }
+
+  @override
+  String rolloutStepBackFooterCancels(String environment) {
+    return '$environment serves these values as soon as you step back. The rollout is then cancelled, unless something could not be undone.';
+  }
+
+  @override
+  String rolloutStepBackFooterCancelled(String environment) {
+    return '$environment serves these values as soon as you step back. The rollout stays cancelled.';
+  }
+
+  @override
+  String rolloutStepBackDo(String point, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count changes',
+      one: '1 change',
+      zero: 'no changes',
+    );
+    return 'Step back to $point · $_temp0';
+  }
+
+  @override
+  String rolloutStepBackDoStart(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count changes',
+      one: '1 change',
+      zero: 'no changes',
+    );
+    return 'Step back to the start · $_temp0';
+  }
+
+  @override
+  String get rolloutStepBackNothing => 'No feature value would change.';
+
+  @override
+  String get rolloutStepBackCheckFailed =>
+      'What it would change couldn\'t be worked out. Try again later.';
+
+  @override
+  String get rolloutStepBackCheckAgain => 'Check again';
+
+  @override
+  String get rolloutStepBackStrategyGone =>
+      'No longer there, so it can\'t be put back';
+
+  @override
+  String rolloutStepBackArchived(String name) {
+    return '$name is archived, so it stays as it is. If it is restored, step back again to undo it.';
+  }
+
+  @override
+  String rolloutStepBackUnlock(String name) {
+    return 'Unlock $name to step it back, and lock it again after';
+  }
+
+  @override
+  String get rolloutStepBackUnlockHelp =>
+      'If you don\'t unlock it, it isn\'t changed, and the step back is left incomplete.';
+
+  @override
+  String get rolloutStepBackLock => 'Lock';
+
+  @override
+  String get rolloutLocked => 'Locked';
+
+  @override
+  String get rolloutUnlocked => 'Unlocked';
+
+  @override
+  String rolloutNotSteppedBack(String name) {
+    return '“$name” couldn\'t be stepped back:';
+  }
+
+  @override
+  String rolloutSteppedBackNotCancelled(String name) {
+    return '“$name” was stepped back, but it couldn\'t be cancelled:';
+  }
+
+  @override
   String get environmentLabels => 'Environment Labels';
 
   @override
@@ -3828,4 +4214,200 @@ class AppLocalizationsEn extends AppLocalizations {
   String envLabelChangedElsewhere(String name) {
     return 'Environment label \'$name\' was not saved: someone else changed it meanwhile. Open it again to see their changes and make yours.';
   }
+
+  @override
+  String get filtersButton => 'Filters';
+
+  @override
+  String filtersButtonActive(int count) {
+    return 'Filters $count';
+  }
+
+  @override
+  String environmentsShownButton(int shown, int total) {
+    return 'Environments $shown of $total';
+  }
+
+  @override
+  String get filterSectionType => 'Type';
+
+  @override
+  String get filterSectionFeatureFilters => 'Feature filters';
+
+  @override
+  String get findFeatureFilter => 'Find a filter';
+
+  @override
+  String get noFeatureFilterMatches =>
+      'No feature filter has this in its name.';
+
+  @override
+  String get environmentsToShow => 'Environments to show';
+
+  @override
+  String get showAllEnvironments => 'Show all';
+
+  @override
+  String get filterChipArchived => 'Including archived';
+
+  @override
+  String get navPortfolio => 'Portfolio';
+
+  @override
+  String get navApplication => 'Application';
+
+  @override
+  String get navChooseApplication => 'Choose an application';
+
+  @override
+  String navSwitchPortfolio(String name) {
+    return 'Switch portfolio: $name';
+  }
+
+  @override
+  String navSwitchApplication(String name) {
+    return 'Switch application: $name';
+  }
+
+  @override
+  String get navFindPortfolio => 'Find a portfolio';
+
+  @override
+  String get navFindApplication => 'Find an application';
+
+  @override
+  String navShownOf(String shown, String total) {
+    return '$shown of $total';
+  }
+
+  @override
+  String get navNoMatch => 'Nothing matches';
+
+  @override
+  String get navNoApplications =>
+      'This portfolio has no applications you can see.';
+
+  @override
+  String get navCurrent => 'Current';
+
+  @override
+  String get navManagePortfolios => 'Manage portfolios';
+
+  @override
+  String get navAllApplications => 'All applications';
+
+  @override
+  String get menuApplicationHeading => 'Application';
+
+  @override
+  String get menuPortfolioHeading => 'Portfolio';
+
+  @override
+  String get menuOrganizationHeading => 'Organization';
+
+  @override
+  String menuVersion(String version) {
+    return 'v$version';
+  }
+
+  @override
+  String get searchButton => 'Search features, apps, people';
+
+  @override
+  String get searchShortcut => 'Search (Ctrl+K)';
+
+  @override
+  String get searchHint =>
+      'Search features, applications, strategies, groups, rollouts, people and pages';
+
+  @override
+  String get searchScopePortfolio => 'This portfolio';
+
+  @override
+  String get searchScopeEverywhere => 'Everywhere';
+
+  @override
+  String get searchResultsFeatures => 'Features';
+
+  @override
+  String get searchApplications => 'Applications';
+
+  @override
+  String get searchPeople => 'People';
+
+  @override
+  String get searchPages => 'Pages';
+
+  @override
+  String get searchMore => 'There are more: type more to narrow the search.';
+
+  @override
+  String get searchTooShort =>
+      'Type at least 2 characters to search features, applications and people.';
+
+  @override
+  String searchNothing(String query) {
+    return 'Nothing found for “$query”.';
+  }
+
+  @override
+  String get searchFailed => 'The search failed. Try again.';
+
+  @override
+  String searchInPortfolio(String application, String portfolio) {
+    return '$application in $portfolio';
+  }
+
+  @override
+  String get searchClose => 'Close search';
+
+  @override
+  String get searchKeys => 'Enter opens the first result, Esc closes';
+
+  @override
+  String get helpMenu => 'Help and documentation';
+
+  @override
+  String userMenu(String name) {
+    return 'Your account: $name';
+  }
+
+  @override
+  String get userRoleSuperuser => 'Superuser';
+
+  @override
+  String get userRolePortfolioAdmin => 'Portfolio admin';
+
+  @override
+  String get userRoleMember => 'Member';
+
+  @override
+  String get userLanguage => 'Language';
+
+  @override
+  String get searchResultsServiceAccounts => 'Service accounts';
+
+  @override
+  String get searchApplicationStrategies => 'Application strategies';
+
+  @override
+  String get searchPortfolioStrategies => 'Portfolio strategies';
+
+  @override
+  String get searchFeatureGroups => 'Feature groups';
+
+  @override
+  String get searchScheduledRollouts => 'Scheduled rollouts';
+
+  @override
+  String searchInEnvironment(String application, String environment) {
+    return '$application · $environment';
+  }
+
+  @override
+  String get searchCannotOpenTitle => 'Can\'t open that result';
+
+  @override
+  String get searchCannotOpen =>
+      'Its portfolio can\'t be opened: it may have been deleted, or you may no longer have access to it. Search again to see what you can open now.';
 }

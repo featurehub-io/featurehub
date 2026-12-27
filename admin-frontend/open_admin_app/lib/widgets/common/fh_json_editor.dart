@@ -95,7 +95,7 @@ class FHJsonEditorState extends State<FHJsonEditorWidget> {
                 child: Container(
                   width: 600,
                   padding: const EdgeInsets.all(10),
-                  color: Theme.of(context).scaffoldBackgroundColor,
+                  color: Theme.of(context).colorScheme.surface,
                   child: TextFormField(
                       style: const TextStyle(
                           fontFamily: 'SourceCodePro', fontSize: 14),

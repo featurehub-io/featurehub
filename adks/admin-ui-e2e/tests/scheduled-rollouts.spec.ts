@@ -20,8 +20,8 @@ test.afterAll(async () => {
 const key = 'kwong_pastry';
 
 /** An application whose feature has a strategy at 5% in production, where it is locked as new values there are. */
-async function seedFeature(): Promise<Seeded> {
-  const seeded = await mr.seedApplicationWithServiceAccount();
+async function seedFeature(label?: string): Promise<Seeded> {
+  const seeded = await mr.seedApplicationWithServiceAccount(label);
   await mr.createFeature(seeded.application.id, key, 'STRING');
   await mr.setFeatureValue(seeded.environment.id, key, {
     locked: false, value: 'tofu', valueString: 'tofu',
@@ -46,7 +46,7 @@ async function rollouts(seeded: Seeded): Promise<any[]> {
 }
 
 test('a ramp is drafted, scrubbed through, saved and enabled', async ({ page }) => {
-  const seeded = await seedFeature();
+  const seeded = await seedFeature('Rollout ramp');
   await openRollouts(page, seeded);
 
   await page.getByTestId('rollout-new').click();
@@ -84,7 +84,7 @@ test('a ramp is drafted, scrubbed through, saved and enabled', async ({ page }) 
 });
 
 test('someone who can only read sees them, and can not change them', async ({ page, baseURL }) => {
-  const seeded = await seedFeature();
+  const seeded = await seedFeature('Rollout read only');
   const value = await mr.featureValue(seeded.environment.id, key);
   const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
     name: 'Keep Silent', featureValues: [{
@@ -120,7 +120,7 @@ test('someone who can only read sees them, and can not change them', async ({ pa
 });
 
 test('someone who can only see another environment sees none of them', async ({ baseURL }) => {
-  const seeded = await seedFeature();
+  const seeded = await seedFeature('Rollout other env');
   const value = await mr.featureValue(seeded.environment.id, key);
   const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
     name: 'Chago', featureValues: [{
@@ -142,7 +142,7 @@ test('someone who can only see another environment sees none of them', async ({ 
 });
 
 test('one being looked at moves on when its next point is applied', async ({ page }) => {
-  const seeded = await seedFeature();
+  const seeded = await seedFeature('Rollout moves on');
   const value = await mr.featureValue(seeded.environment.id, key);
   const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
     name: 'Kwong hours', featureValues: [{
@@ -176,7 +176,7 @@ test('one being looked at moves on when its next point is applied', async ({ pag
 });
 
 test("a point sets an inline strategy's percentage, on its own", async ({ page }) => {
-  const seeded = await seedFeature();
+  const seeded = await seedFeature('Rollout inline percent');
   await openRollouts(page, seeded);
   await page.getByTestId('rollout-new').click();
   await typeInto(page, page.getByTestId('rollout-name'), 'Fwend share');
@@ -196,7 +196,7 @@ test("a point sets an inline strategy's percentage, on its own", async ({ page }
 });
 
 test('the list shows one starting without asking the server, until it is refreshed', async ({ page }) => {
-  const seeded = await seedFeature();
+  const seeded = await seedFeature('Rollout list refresh');
   const value = await mr.featureValue(seeded.environment.id, key);
   const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
     name: 'Char siu', featureValues: [{
@@ -240,7 +240,7 @@ test('the list shows one starting without asking the server, until it is refresh
 });
 
 test('a cancelled one is copied, and the copy is saved and enabled in one go', async ({ page }) => {
-  const seeded = await seedFeature();
+  const seeded = await seedFeature('Rollout copied');
   const value = await mr.featureValue(seeded.environment.id, key);
   const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
     name: 'Tofu', featureValues: [{
@@ -265,6 +265,80 @@ test('a cancelled one is copied, and the copy is saved and enabled in one go', a
   expect(copy.status).toBe('SCHEDULED');
   expect(copy.featureValues[0].unlock).toBe(true);
   expect(copy.featureValues[0].targets[0].steps[0].value.set).toBe('juad');
+});
+
+test('one is stepped back, keeping or overwriting what someone changed since, then to the start and cancelled', async ({ page }) => {
+  const seeded = await seedFeature();
+  const value = await mr.featureValue(seeded.environment.id, key);
+  const at = ['2099-01-04T10:00:00Z', '2099-01-05T10:00:00Z', '2099-01-06T10:00:00Z'];
+  const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
+    name: 'Khon Kaen', featureValues: [{
+      featureValueId: value.id, unlock: true,
+      targets: [
+        { type: 'FV_DEFAULT', steps: [{ at: at[0], value: { set: 'juad' } }, { at: at[1], value: { set: 'chago' } }] },
+        { type: 'FV_INLINE', strategyRef: value.rolloutStrategies[0].id,
+          steps: [250000, 500000, 750000].map((set, i) => ({ at: at[i], percentage: { set } })) },
+      ],
+    }],
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const rollout = await created.json();
+  const enabled = await mr.send('POST', `/scheduled-rollout/${rollout.id}/enable`, { version: rollout.version });
+  expect(enabled.ok(), await enabled.text()).toBeTruthy();
+  const tick = () => mr.send('POST', `/test/scheduled-rollout/${rollout.id}/tick-now`);
+  const first = await tick();
+  test.skip(first.status() === 404, 'the server does not let tests run a point early');
+  expect(first.ok()).toBeTruthy();
+  expect((await tick()).ok()).toBeTruthy();
+  await mr.setFeatureValue(seeded.environment.id, key, { value: 'tofu', valueString: 'tofu' });
+
+  const served = async () => {
+    const now = await mr.featureValue(seeded.environment.id, key);
+    return [now.valueString ?? now.value, now.rolloutStrategies[0].percentage, now.locked];
+  };
+  expect(await served()).toEqual(['tofu', 500000, false]);
+
+  await openRollouts(page, seeded);
+  const actions = page.getByRole('button', { name: 'Actions for Khon Kaen' });
+  const status = page.getByTestId('rollout-status-Khon Kaen');
+  const to = page.getByRole('slider');
+  await actions.click();
+  await page.getByRole('menuitem', { name: 'Pause and step back' }).click();
+  await page.getByTestId('rollout-action-ok').click();
+  await expect(page.getByTestId('rollout-step-back-ok')).toBeDisabled();
+
+  await expect(page.getByText('Paused for stepping back')).toBeVisible();
+
+  // from where it is now, at the second point
+  const back = async () => {
+    // just after a click it can't be focused
+    await expect(to).toBeEnabled();
+    await to.focus();
+    await expect(to).toBeFocused();
+    await idle(page);
+    await page.keyboard.press('ArrowLeft');
+  };
+  await expect(to).toHaveAttribute('aria-valuetext', /^Step back to Point 2 of 3/);
+  await back();
+  await expect(to).toHaveAttribute('aria-valuetext', /^Step back to Point 1 of 3/);
+  await expect(page.getByText('Goes back to 25%')).toBeVisible();
+  await expect(page.getByText(/after this rollout set chago/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Step back to Point 1 · 1 change' })).toBeVisible();
+  await page.getByText('Overwrite with juad').click();
+  await expect(page.getByRole('button', { name: 'Step back to Point 1 · 2 changes' })).toBeVisible();
+  await page.getByText('Keep tofu').click();
+  await page.getByRole('button', { name: 'Step back to Point 1 · 1 change' }).click();
+  await expect(status).toContainText('Paused');
+  expect(await served()).toEqual(['tofu', 250000, false]);
+
+  await actions.click();
+  await page.getByRole('menuitem', { name: 'Step back', exact: true }).click();
+  await back();
+  await expect(page.getByText('Goes back to Locked')).toBeVisible();
+  await page.getByTestId('rollout-step-back-cancel').click();
+  await page.getByTestId('rollout-step-back-ok').click();
+  await expect(status).toContainText('Cancelled');
+  expect(await served()).toEqual(['tofu', 50000, true]);
 });
 
 test("its owner is told it started, and View opens it on its portfolio, application and environment", async ({ page }) => {

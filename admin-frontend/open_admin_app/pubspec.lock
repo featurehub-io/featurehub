@@ -393,13 +393,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.4.1"
-  side_sheet:
-    dependency: "direct main"
-    description:
-      path: "../third_party/side_sheet"
-      relative: true
-    source: path
-    version: "1.0.4+1"
   sky_engine:
     dependency: transitive
     description: flutter
@@ -437,30 +430,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.2.0"
-  syncfusion_flutter_core:
-    dependency: "direct main"
-    description:
-      name: syncfusion_flutter_core
-      sha256: "880c3048a82a80d34b38970c502b8229c3b2f44286ca959b7a97f4ba83ea6cc7"
-      url: "https://pub.dev"
-    source: hosted
-    version: "36.1.28"
-  syncfusion_flutter_datagrid:
-    dependency: "direct main"
-    description:
-      name: syncfusion_flutter_datagrid
-      sha256: ee7ff8f8e050880099329eb83ac90497e928b72995b8969c14f4f306116444af
-      url: "https://pub.dev"
-    source: hosted
-    version: "36.1.28"
-  syncfusion_localizations:
-    dependency: "direct main"
-    description:
-      name: syncfusion_localizations
-      sha256: "0e33831970ca07afab9777f3c85a3e6ff488befb97290360c41145c128bd324c"
-      url: "https://pub.dev"
-    source: hosted
-    version: "36.1.28"
   term_glyph:
     dependency: transitive
     description:

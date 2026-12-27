@@ -1,16 +1,33 @@
+import 'dart:convert';
+
 import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/strategies/percentage_utils.dart';
+import 'package:open_admin_app/widgets/features/feature_value_pill.dart';
 import 'package:open_admin_app/widgets/strategyeditor/transform_strategy_conditions.dart';
 import 'package:open_admin_app/widgets/strategyeditor/transform_strategy_type_field.dart';
 
 const _maxPercentage = 1000000.0;
 const _maxValueChips = 8;
 const _cardWidth = 340.0;
+const _maxValueLines = 15;
 
-enum StrategyTooltipKind { custom, group, application, portfolio }
+/// in the order they are checked
+enum StrategyTooltipKind {
+  custom,
+  application,
+  portfolio,
+  group;
+
+  String label(AppLocalizations l10n) => switch (this) {
+        custom => l10n.tooltipFeatureStrategy,
+        application => l10n.applicationStrategyTooltip,
+        portfolio => l10n.portfolioStrategyTooltip,
+        group => l10n.groupStrategyTooltip,
+      };
+}
 
 /// The rollout details of a strategy as shown in the dashboard hover card.
 class StrategyTooltipDetails {
@@ -28,7 +45,7 @@ class StrategyTooltipDetails {
 }
 
 /// Wraps [child] so that hovering it shows a card describing the strategy:
-/// its name and kind, the percentage rollout and each targeting rule.
+/// its name and kind, the value it serves, the percentage rollout and each targeting rule.
 class StrategyTooltip extends StatelessWidget {
   final String name;
   final StrategyTooltipKind kind;
@@ -39,6 +56,10 @@ class StrategyTooltip extends StatelessWidget {
 
   /// true while a null [details] is still being fetched
   final bool loading;
+
+  /// what it serves, which the table often has no room for
+  final FeatureValueType type;
+  final dynamic value;
   final Widget child;
 
   const StrategyTooltip(
@@ -48,6 +69,8 @@ class StrategyTooltip extends StatelessWidget {
       required this.accent,
       required this.details,
       this.loading = false,
+      required this.type,
+      required this.value,
       required this.child});
 
   @override
@@ -59,7 +82,9 @@ class StrategyTooltip extends StatelessWidget {
               kind: kind,
               accent: accent,
               details: details,
-              loading: loading)),
+              loading: loading,
+              type: type,
+              value: value)),
       decoration: const BoxDecoration(),
       padding: EdgeInsets.zero,
       waitDuration: const Duration(milliseconds: 250),
@@ -74,6 +99,8 @@ class StrategyTooltipCard extends StatelessWidget {
   final Color accent;
   final StrategyTooltipDetails? details;
   final bool loading;
+  final FeatureValueType type;
+  final dynamic value;
 
   const StrategyTooltipCard(
       {super.key,
@@ -81,20 +108,9 @@ class StrategyTooltipCard extends StatelessWidget {
       required this.kind,
       required this.accent,
       required this.details,
-      this.loading = false});
-
-  String _kindLabel(AppLocalizations l10n) {
-    switch (kind) {
-      case StrategyTooltipKind.custom:
-        return l10n.tooltipFeatureStrategy;
-      case StrategyTooltipKind.group:
-        return l10n.groupStrategyTooltip;
-      case StrategyTooltipKind.application:
-        return l10n.applicationStrategyTooltip;
-      case StrategyTooltipKind.portfolio:
-        return l10n.portfolioStrategyTooltip;
-    }
-  }
+      this.loading = false,
+      required this.type,
+      required this.value});
 
   @override
   Widget build(BuildContext context) {
@@ -103,7 +119,9 @@ class StrategyTooltipCard extends StatelessWidget {
     final muted = theme.colorScheme.onSurface.withAlpha(150);
     final d = details;
 
-    final sections = <Widget>[];
+    final sections = <Widget>[
+      _ValueSection(type: type, value: value, muted: muted)
+    ];
     if (d == null) {
       sections.add(Text(
           loading ? l10n.tooltipRulesLoading : l10n.tooltipRulesUnavailable,
@@ -144,7 +162,7 @@ class StrategyTooltipCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _Header(name: name, kindLabel: _kindLabel(l10n), accent: accent),
+            _Header(name: name, kindLabel: kind.label(l10n), accent: accent),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
               child: Column(
@@ -160,6 +178,49 @@ class StrategyTooltipCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ValueSection extends StatelessWidget {
+  final FeatureValueType type;
+  final dynamic value;
+  final Color muted;
+
+  const _ValueSection(
+      {required this.type, required this.value, required this.muted});
+
+  String _text(AppLocalizations l10n) {
+    final text = value?.toString() ?? '';
+    if (type == FeatureValueType.BOOLEAN || text.isEmpty) {
+      return FeatureValuePill.textOf(l10n, type, value);
+    }
+    if (type == FeatureValueType.JSON) {
+      try {
+        return const JsonEncoder.withIndent('  ').convert(jsonDecode(text));
+      } catch (_) {
+        // shown as it is
+      }
+    }
+    return text;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l10n.tooltipValue,
+            style: theme.textTheme.labelMedium?.copyWith(color: muted)),
+        const SizedBox(height: 4),
+        Text(_text(l10n),
+            maxLines: _maxValueLines,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodyMedium
+                ?.copyWith(fontFamily: 'SourceCodePro', fontSize: 13)),
+      ],
     );
   }
 }

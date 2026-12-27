@@ -80,7 +80,7 @@ class ApplicationSqlApi @JvmOverloads @Inject constructor(
         QDbAcl().environment.parentApplication.id.eq(appId)
           .environment.whenArchived.isNull()
           .group.whenArchived.isNull()
-          .roles.isNotNull().roles.notEqualTo("").exists()
+          .roles.hasText().exists()
       )
       .environmentCount(
         QDbEnvironment().parentApplication.id.eq(appId).whenArchived.isNull().findCount()
@@ -93,7 +93,7 @@ class ApplicationSqlApi @JvmOverloads @Inject constructor(
         QDbServiceAccountEnvironment().environment.parentApplication.id.eq(appId)
           .environment.whenArchived.isNull()
           .serviceAccount.whenArchived.isNull()
-          .permissions.isNotNull().permissions.notEqualTo("").exists()
+          .permissions.hasText().exists()
       )
   }
 

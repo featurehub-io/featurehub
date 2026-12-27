@@ -7,6 +7,7 @@ import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/user/register/register_url_bloc.dart';
 import 'package:openapi_dart_common/openapi.dart';
 import 'package:open_admin_app/utils/password_strength.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 
 class RegisterURLRoute extends StatefulWidget {
   final String token;
@@ -188,11 +189,12 @@ class RegisterURLState extends State<RegisterURLRoute> {
       // zxcvbn scores 0 to 4: 4 is as strong as it gets
       state = l10n.passwordStrengthStrong;
     }
-    Color stateColor =
-        score < _passwordScoreThreshold ? Colors.red : Colors.green;
+    Color stateColor = score < _passwordScoreThreshold
+        ? Theme.of(context).colorScheme.error
+        : FHColors.of(context).success;
 
     if (score == 1) {
-      stateColor = Colors.orange;
+      stateColor = FHColors.of(context).warning;
     }
 
     final stateText = Text(state, style: TextStyle(color: stateColor));

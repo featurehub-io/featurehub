@@ -17,6 +17,7 @@ import 'package:open_admin_app/widgets/common/fh_header.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 
 class AppsRoute extends StatefulWidget {
   final bool createApp;
@@ -250,7 +251,7 @@ class _ApplicationCard extends StatelessWidget {
                                     .copyWith(
                                         color: Theme.of(context).brightness ==
                                                 Brightness.light
-                                            ? Theme.of(context).primaryColor
+                                            ? Theme.of(context).colorScheme.primary
                                             : null)),
                             const SizedBox(height: 4.0),
                             Text(application.description ?? '',
@@ -308,14 +309,15 @@ class _AppTotals extends StatelessWidget {
             _NumberAndIcon(
               tooltipText: AppLocalizations.of(context)!.environments,
               text: application.environments.length.toString(),
-              icon: const Icon(Icons.list,
-                  size: 16.0, color: Colors.deepPurpleAccent),
+              icon: Icon(Icons.list,
+                  size: 16.0, color: Theme.of(context).colorScheme.primary),
             ),
           if (application.features.isNotEmpty == true)
             _NumberAndIcon(
               tooltipText: AppLocalizations.of(context)!.featureFlags,
               text: application.features.length.toString(),
-              icon: const Icon(Icons.flag, size: 16.0, color: Colors.green),
+              icon: Icon(Icons.flag,
+                  size: 16.0, color: FHColors.of(context).success),
             ),
         ],
       ),
@@ -362,7 +364,7 @@ class _NumberContainer extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 4.0, horizontal: 16.0),
         decoration: BoxDecoration(
           borderRadius: const BorderRadius.all(Radius.circular(12.0)),
-          color: Theme.of(context).cardColor,
+          color: Theme.of(context).colorScheme.surface,
         ),
         child: child);
   }

@@ -3,228 +3,364 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
-import 'package:open_admin_app/widgets/common/fh_tag.dart';
-import 'package:open_admin_app/widgets/features/cell-view/flag_colored_on_off_label.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
+import 'package:open_admin_app/widgets/features/cell-view/strategy_summary.dart';
 import 'package:open_admin_app/widgets/features/cell-view/strategy_tooltip.dart';
 import 'package:open_admin_app/widgets/features/cell-view/value_not_set_container.dart';
-import 'package:open_admin_app/widgets/features/edit-feature-value/edit_feature_value_widget.dart';
-import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart';
-import 'package:open_admin_app/widgets/features/feature_dashboard_constants.dart';
+import 'package:open_admin_app/widgets/features/feature_value_link.dart';
+import 'package:open_admin_app/widgets/features/feature_value_pill.dart';
+import 'package:open_admin_app/widgets/features/features_palette.dart';
 import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
-import 'package:side_sheet/side_sheet.dart';
-import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
+/// A feature's value in one environment, in the features table.
 class ValueCellHolder extends StatelessWidget {
   final FeatureValue? fv;
   final EnvironmentFeatureValues efv;
   final Feature feature;
   final ApplicationFeatureValues afv;
 
-  const ValueCellHolder(
-      {super.key,
-      this.fv,
-      required this.efv,
-      required this.feature,
-      required this.afv});
+  /// lists its strategies without being asked to
+  final bool comfortable;
+
+  const ValueCellHolder({
+    super.key,
+    this.fv,
+    required this.efv,
+    required this.feature,
+    required this.afv,
+    this.comfortable = false,
+  });
 
   @override
   Widget build(BuildContext context) {
-    if (efv.roles.isNotEmpty) {
-      return _ValueContainer(feature: feature, fv: fv, efv: efv, afv: afv);
+    final value = fv;
+    if (efv.roles.isEmpty) {
+      return value?.id == null ? const _NoAccess() : const SizedBox.shrink();
     }
-    if ((fv?.id == null) && efv.roles.isEmpty) {
-      return const FHTagWidget(text: 'NO ACCESS', state: TagStatus.disabled);
-    }
-    return const SizedBox.shrink();
+    // every feature has a value in every environment: if one is still missing, the cell shows it as not set rather
+    // than offering to edit a value that doesn't exist
+    if (value == null) return const NotSetContainer();
+    return _ValueContainer(
+      feature: feature,
+      fv: value,
+      efv: efv,
+      afv: afv,
+      comfortable: comfortable,
+    );
   }
 }
 
-class _ValueContainer extends StatelessWidget {
+class _NoAccess extends StatelessWidget {
+  const _NoAccess();
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = FeaturesPalette.of(context).muted;
+    return Align(
+      alignment: Alignment.topLeft,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 16, 14, 12),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.block, size: 14, color: muted),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                AppLocalizations.of(context)!.noAccess,
+                style: TextStyle(fontSize: 12, color: muted),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ValueContainer extends StatefulWidget {
   final Feature feature;
-  final FeatureValue? fv;
+  final FeatureValue fv;
   final EnvironmentFeatureValues efv;
   final ApplicationFeatureValues afv;
+  final bool comfortable;
 
-  const _ValueContainer(
-      {required this.feature,
-      required this.fv,
-      required this.efv,
-      required this.afv});
+  const _ValueContainer({
+    required this.feature,
+    required this.fv,
+    required this.efv,
+    required this.afv,
+    required this.comfortable,
+  });
+
+  @override
+  State<_ValueContainer> createState() => _ValueContainerState();
+}
+
+class _ValueContainerState extends State<_ValueContainer> {
+  bool _expanded = false;
 
   @override
   Widget build(BuildContext context) {
     final bloc = BlocProvider.of<PerApplicationFeaturesBloc>(context);
-    if (fv != null) {
-      // Archived features are read-only; restore them before editing values.
-      final isArchived = feature.whenArchived != null;
-      return FHTestId('feature-value-${feature.key}-${efv.environmentName}', child: InkWell(
-        onTap: isArchived
-            ? null
-            : () {
-                SideSheet.right(
-                    sheetColor: Theme.of(context).canvasColor,
-                    body: BlocProvider<EditingFeatureValueBloc>.builder(
-                        creator: (c, b) =>
-                            bloc.perFeatureStateTrackingBloc(feature, fv!, efv),
-                        // a container, not an FHTestId: that would merge the whole editor into one element.
-                        // Tests wait for the editor by this id, as Flutter versions differ in labelling the sheet
-                        builder: (ctx, efvBloc) => Semantics(
-                            identifier: 'feature-value-editor',
-                            container: true,
-                            explicitChildNodes: true,
-                            child: EditFeatureValueWidget(
-                              bloc: efvBloc,
-                            ))),
-                    width: MediaQuery.of(context).size.width > 800
-                        ? MediaQuery.of(context).size.width * 0.7
-                        : MediaQuery.of(context).size.width,
-                    context: context);
-              },
+    final fv = widget.fv;
+    final feature = widget.feature;
+    // Archived features are read-only; restore them before editing values.
+    final open = feature.whenArchived != null
+        ? null
+        : () => openFeatureValue(
+            applicationId: widget.afv.applicationId,
+            key: feature.key,
+            environmentId: widget.efv.environmentId,
+          );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FHTestId(
+            'feature-value-${feature.key}-${widget.efv.environmentName}',
+            child: _DefaultValue(feature: feature, fv: fv, onTap: open),
+          ),
+          if (fv.featureGroupStrategies?.isNotEmpty == true)
+            // group details load after the table is shown, so only this part of the cell rebuilds when they arrive
+            StreamBuilder<GroupStrategyDetails>(
+              stream: bloc.groupStrategiesStream,
+              initialData: bloc.groupStrategies,
+              builder: (context, snapshot) => _strategies(
+                bloc,
+                snapshot.data ?? const GroupStrategyDetails(),
+                open,
+              ),
+            )
+          else
+            _strategies(bloc, const GroupStrategyDetails(), open),
+        ],
+      ),
+    );
+  }
+
+  Widget _strategies(
+    PerApplicationFeaturesBloc bloc,
+    GroupStrategyDetails groupDetails,
+    VoidCallback? open,
+  ) {
+    final strategies = _strategiesShown(bloc, groupDetails, widget.fv);
+    if (strategies.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!widget.comfortable)
+            StrategySummary(
+              strategies: strategies,
+              expanded: _expanded,
+              onTap: () => setState(() => _expanded = !_expanded),
+            ),
+          if (!widget.comfortable && _expanded) const SizedBox(height: 6),
+          if (widget.comfortable || _expanded)
+            // opens the value as well, though only for the mouse: the value above it is the button
+            InkWell(
+              excludeFromSemantics: true,
+              canRequestFocus: false,
+              onTap: open,
+              child: StrategyList(
+                type: widget.feature.valueType,
+                strategies: strategies,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The value itself, which opens the page that edits it unless [onTap] is null.
+class _DefaultValue extends StatelessWidget {
+  final Feature feature;
+  final FeatureValue fv;
+  final VoidCallback? onTap;
+
+  const _DefaultValue({
+    required this.feature,
+    required this.fv,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final value = defaultValueOf(feature, fv);
+    final text = FeatureValuePill.textOf(l10n, feature.valueType, value);
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Semantics(
+        label: [
+          if (fv.retired) l10n.featureRetired,
+          if (fv.locked) l10n.featureLocked,
+          l10n.strategyDefault,
+          text,
+        ].join(' '),
+        excludeSemantics: true,
         child: Padding(
-          padding: const EdgeInsets.all(8.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.start,
-            crossAxisAlignment: CrossAxisAlignment.start,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+          child: Row(
             children: [
-              Align(
-                alignment: Alignment.topRight,
+              Expanded(
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (fv!.retired && fv!.retired == true)
-                      const RetiredIndicator(),
-                    if (fv!.locked) const LockedIndicator(),
-                    if (!fv!.locked && !fv!.retired)
-                      const SizedBox(height: 14.0)
+                    Flexible(
+                      child: Tooltip(
+                        message: feature.valueType == FeatureValueType.BOOLEAN
+                            ? ''
+                            : text.length > 400
+                            ? '${text.characters.take(400)}…'
+                            : text,
+                        waitDuration: const Duration(milliseconds: 500),
+                        child: FeatureValuePill(
+                          type: feature.valueType,
+                          value: value,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const DefaultValueLabel(),
                   ],
                 ),
               ),
-              _ValueCard(feature: feature, fv: fv!),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (fv!.rolloutStrategies?.isNotEmpty == true)
-                    for (RolloutStrategy rsi in fv!.rolloutStrategies!)
-                      _ValueCard(
-                        rolloutStrategy: rsi,
-                        fv: fv!,
-                        feature: feature,
-                      ),
-                  if (fv!.featureGroupStrategies != null &&
-                      fv!.featureGroupStrategies!.isNotEmpty)
-                    // group details load after the table is shown, so only
-                    // this part of the cell rebuilds when they arrive
-                    StreamBuilder<GroupStrategyDetails>(
-                      stream: bloc.groupStrategiesStream,
-                      initialData: bloc.groupStrategies,
-                      builder: (context, snapshot) {
-                        final groupDetails =
-                            snapshot.data ?? const GroupStrategyDetails();
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            for (ThinGroupRolloutStrategy rsi
-                                in fv!.featureGroupStrategies!)
-                              _ValueCard(
-                                groupStrategy: rsi,
-                                sharedStrategyDetails:
-                                    _groupStrategyDetails(groupDetails, rsi),
-                                sharedStrategyDetailsLoading: groupDetails
-                                    .loading
-                                    .contains(rsi.featureGroupId),
-                                fv: fv!,
-                                feature: feature,
-                              ),
-                          ],
-                        );
-                      },
-                    ),
-                  if (fv?.rolloutStrategyInstances?.isNotEmpty == true)
-                    for (RolloutStrategyInstance rsi
-                        in fv!.rolloutStrategyInstances!)
-                      _ValueCard(
-                        applicationStrategy: rsi,
-                        sharedStrategyDetails:
-                            _applicationStrategyDetails(bloc, rsi),
-                        fv: fv!,
-                        feature: feature,
-                      ),
-                  if (fv?.portfolioStrategyInstances?.isNotEmpty == true)
-                    for (RolloutStrategyInstance rsi
-                        in fv!.portfolioStrategyInstances!)
-                      _ValueCard(
-                        fv: fv!,
-                        feature: feature,
-                        portfolioStrategy: rsi,
-                        sharedStrategyDetails:
-                            _portfolioStrategyDetails(bloc, rsi),
-                      )
-                ],
-              )
+              if (fv.retired) ...[
+                const SizedBox(width: 6),
+                const RetiredIndicator(),
+              ],
+              if (fv.locked) ...[
+                const SizedBox(width: 6),
+                const LockedIndicator(),
+              ],
             ],
           ),
         ),
-      ));
-    } else {
-      return const NotSetContainer();
-    }
+      ),
+    );
   }
 }
+
+/// The strategies of [fv] in the order they are checked.
+List<StrategyShown> _strategiesShown(
+  PerApplicationFeaturesBloc bloc,
+  GroupStrategyDetails groupDetails,
+  FeatureValue fv,
+) => [
+  for (final rs in fv.rolloutStrategies ?? <RolloutStrategy>[])
+    StrategyShown(
+      kind: StrategyTooltipKind.custom,
+      name: rs.name,
+      value: rs.value,
+      details: StrategyTooltipDetails(
+        percentage: rs.percentage,
+        attributes: rs.attributes,
+      ),
+    ),
+  for (final rsi in fv.rolloutStrategyInstances ?? <RolloutStrategyInstance>[])
+    StrategyShown(
+      kind: StrategyTooltipKind.application,
+      name: rsi.name ?? '',
+      value: rsi.value,
+      details: _applicationStrategyDetails(bloc, rsi),
+    ),
+  for (final rsi
+      in fv.portfolioStrategyInstances ?? <RolloutStrategyInstance>[])
+    StrategyShown(
+      kind: StrategyTooltipKind.portfolio,
+      name: rsi.name ?? '',
+      value: rsi.value,
+      details: _portfolioStrategyDetails(bloc, rsi),
+    ),
+  for (final gs in fv.featureGroupStrategies ?? <ThinGroupRolloutStrategy>[])
+    StrategyShown(
+      kind: StrategyTooltipKind.group,
+      name: gs.name,
+      value: gs.value,
+      details: _groupStrategyDetails(groupDetails, gs),
+      loading: groupDetails.loading.contains(gs.featureGroupId),
+    ),
+];
 
 /// Details of a shared strategy, with the feature value's percentage override
 /// taking precedence over the strategy's own percentage. Null if the strategy
 /// definition is not known.
-StrategyTooltipDetails? _sharedStrategyDetails(RolloutStrategyInstance rsi,
-    bool found, int? percentage, List<RolloutStrategyAttribute>? attributes) {
+StrategyTooltipDetails? _sharedStrategyDetails(
+  RolloutStrategyInstance rsi,
+  bool found,
+  int? percentage,
+  List<RolloutStrategyAttribute>? attributes,
+) {
   if (!found) {
     return null;
   }
   return StrategyTooltipDetails(
-      percentage: rsi.percentageOverride ?? percentage,
-      percentageOverridden: rsi.percentageOverride != null,
-      attributes: attributes);
+    percentage: rsi.percentageOverride ?? percentage,
+    percentageOverridden: rsi.percentageOverride != null,
+    attributes: attributes,
+  );
 }
 
 StrategyTooltipDetails? _groupStrategyDetails(
-    GroupStrategyDetails groupDetails, ThinGroupRolloutStrategy gs) {
+  GroupStrategyDetails groupDetails,
+  ThinGroupRolloutStrategy gs,
+) {
   final fgId = gs.featureGroupId;
   final strategy = fgId == null ? null : groupDetails.strategies[fgId];
   if (strategy == null) {
     return null;
   }
   return StrategyTooltipDetails(
-      percentage: strategy.percentage, attributes: strategy.attributes);
+    percentage: strategy.percentage,
+    attributes: strategy.attributes,
+  );
 }
 
 StrategyTooltipDetails? _applicationStrategyDetails(
-    PerApplicationFeaturesBloc bloc, RolloutStrategyInstance rsi) {
+  PerApplicationFeaturesBloc bloc,
+  RolloutStrategyInstance rsi,
+) {
   final strategy = bloc.applicationStrategy(rsi.strategyId);
   return _sharedStrategyDetails(
-      rsi, strategy != null, strategy?.percentage, strategy?.attributes);
+    rsi,
+    strategy != null,
+    strategy?.percentage,
+    strategy?.attributes,
+  );
 }
 
 StrategyTooltipDetails? _portfolioStrategyDetails(
-    PerApplicationFeaturesBloc bloc, RolloutStrategyInstance rsi) {
+  PerApplicationFeaturesBloc bloc,
+  RolloutStrategyInstance rsi,
+) {
   final strategy = bloc.portfolioStrategy(rsi.strategyId);
   return _sharedStrategyDetails(
-      rsi, strategy != null, strategy?.percentage, strategy?.attributes);
+    rsi,
+    strategy != null,
+    strategy?.percentage,
+    strategy?.attributes,
+  );
 }
 
 class LockedIndicator extends StatelessWidget {
-  const LockedIndicator({
-    super.key,
-  });
+  const LockedIndicator({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    var lightTheme = Theme.of(context).brightness == Brightness.light;
-    return Tooltip(
-        message: "Locked",
-        child: Icon(Icons.lock_outline,
-            size: 14.0, color: lightTheme ? Colors.black54 : Colors.white70));
-  }
+  Widget build(BuildContext context) => Tooltip(
+    message: AppLocalizations.of(context)!.featureLocked,
+    child: Icon(
+      Icons.lock_outline,
+      size: 15,
+      color: FeaturesPalette.of(context).lockedText,
+    ),
+  );
 }
 
 class RetiredIndicator extends StatelessWidget {
@@ -232,247 +368,21 @@ class RetiredIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    var lightTheme = Theme.of(context).brightness == Brightness.light;
+    final palette = FeaturesPalette.of(context);
     return Container(
-      padding: const EdgeInsets.only(right: 8.0),
-      child: Tooltip(
-        message: "Retired",
-        child: Icon(
-          Icons.do_not_disturb,
-          size: 14.0,
-          color: lightTheme ? Colors.black54 : Colors.white70,
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: palette.retiredBack,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        AppLocalizations.of(context)!.featureRetired,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: palette.retiredText,
         ),
       ),
     );
-  }
-}
-
-class _ValueCard extends StatelessWidget {
-  final FeatureValue fv;
-  final Feature feature;
-  final RolloutStrategy? rolloutStrategy;
-  final ThinGroupRolloutStrategy? groupStrategy;
-  final RolloutStrategyInstance? applicationStrategy;
-  final RolloutStrategyInstance? portfolioStrategy;
-  final StrategyTooltipDetails? sharedStrategyDetails;
-
-  /// true while [sharedStrategyDetails] is still being fetched
-  final bool sharedStrategyDetailsLoading;
-
-  const _ValueCard(
-      {required this.fv,
-      required this.feature,
-      this.rolloutStrategy,
-      this.groupStrategy,
-      this.applicationStrategy,
-      this.portfolioStrategy,
-      this.sharedStrategyDetails,
-      this.sharedStrategyDetailsLoading = false});
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    var displayValue = _findDisplayValue();
-    var lightTheme = Theme.of(context).brightness == Brightness.light;
-    return Padding(
-      padding: const EdgeInsets.only(top: strategyCardPadding),
-      child: Container(
-        height: strategyCardHeight,
-        decoration: BoxDecoration(
-          color: lightTheme ? Colors.white70 : Colors.black12,
-          borderRadius: const BorderRadius.all(Radius.circular(4.0)),
-          border: Border.all(
-            color: Colors.black12,
-            width: 0.5,
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.start,
-          mainAxisSize: MainAxisSize.max,
-          children: [
-            Flexible(
-              fit: FlexFit.tight,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: rolloutStrategy != null
-                      ? strategyTextColor.withAlpha(38)
-                      : groupStrategy != null
-                          ? groupStrategyTextColor.withAlpha(38)
-                          : applicationStrategy != null
-                              ? applicationStrategyTextColor.withAlpha(38)
-                              : portfolioStrategy != null
-                                  ? portfolioStrategyTextColor.withAlpha(38)
-                                  : defaultTextColor.withAlpha(38),
-                  borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(4.0),
-                      bottomLeft: Radius.circular(4.0)),
-                ),
-                child: rolloutStrategy != null
-                    ? StrategyTooltip(
-                        name: rolloutStrategy!.name,
-                        kind: StrategyTooltipKind.custom,
-                        accent: strategyTextColor,
-                        details: StrategyTooltipDetails(
-                            percentage: rolloutStrategy!.percentage,
-                            attributes: rolloutStrategy!.attributes),
-                        child: Padding(
-                          padding: const EdgeInsets.all(4.0),
-                          child: Text(
-                            rolloutStrategy!.name,
-                            overflow: TextOverflow.ellipsis,
-                            maxLines: 1,
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelLarge!
-                                .copyWith(
-                                    color: strategyTextColor,
-                                    // fontWeight: FontWeight.bold,
-                                    letterSpacing: 0.9),
-                          ),
-                        ),
-                      )
-                    : groupStrategy != null
-                        ? StrategyTooltip(
-                            name: groupStrategy!.name,
-                            kind: StrategyTooltipKind.group,
-                            accent: groupStrategyTextColor,
-                            details: sharedStrategyDetails,
-                            loading: sharedStrategyDetailsLoading,
-                            child: Padding(
-                              padding: const EdgeInsets.all(4.0),
-                              child: Text(
-                                groupStrategy!.name,
-                                overflow: TextOverflow.ellipsis,
-                                maxLines: 1,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .labelLarge!
-                                    .copyWith(
-                                        color: groupStrategyTextColor,
-                                        // fontWeight: FontWeight.bold,
-                                        letterSpacing: 0.9),
-                              ),
-                            ),
-                          )
-                        : applicationStrategy != null
-                            ? StrategyTooltip(
-                                name: applicationStrategy!.name ?? '',
-                                kind: StrategyTooltipKind.application,
-                                accent: applicationStrategyTextColor,
-                                details: sharedStrategyDetails,
-                                child: Padding(
-                                  padding: const EdgeInsets.all(4.0),
-                                  child: Text(
-                                    applicationStrategy!.name!,
-                                    overflow: TextOverflow.ellipsis,
-                                    maxLines: 1,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelLarge!
-                                        .copyWith(
-                                            color: applicationStrategyTextColor,
-                                            // fontWeight: FontWeight.bold,
-                                            letterSpacing: 0.9),
-                                  ),
-                                ),
-                              )
-                            : portfolioStrategy != null
-                                ? StrategyTooltip(
-                                    name: portfolioStrategy!.name ?? '',
-                                    kind: StrategyTooltipKind.portfolio,
-                                    accent: portfolioStrategyTextColor,
-                                    details: sharedStrategyDetails,
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(4.0),
-                                      child: Text(
-                                        portfolioStrategy!.name!,
-                                        overflow: TextOverflow.ellipsis,
-                                        maxLines: 1,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelLarge!
-                                            .copyWith(
-                                                color:
-                                                    portfolioStrategyTextColor,
-                                                // fontWeight: FontWeight.bold,
-                                                letterSpacing: 0.9),
-                                      ),
-                                    ),
-                                  )
-                                : Padding(
-                                    padding: const EdgeInsets.all(4.0),
-                                    child: Text('default',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelLarge!
-                                            .copyWith(color: defaultTextColor)),
-                                  ),
-              ),
-            ),
-            const SizedBox(width: 4.0),
-            feature.valueType == FeatureValueType.BOOLEAN
-                ? Flexible(
-                    fit: FlexFit.tight,
-                    child: FlagOnOffColoredIndicator(on: _findBooleanValue()),
-                  )
-                : Flexible(
-                    fit: FlexFit.tight,
-                    child: Text(
-                        displayValue.isEmpty ? l10n.notSet : displayValue,
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
-                        style: displayValue.isEmpty
-                            ? Theme.of(context).textTheme.bodyMedium
-                            : Theme.of(context)
-                                .textTheme
-                                .bodyMedium
-                                ?.copyWith(color: const Color(0xff11C8B5))),
-                  ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// boolean features are never null
-  bool _findBooleanValue() {
-    if (rolloutStrategy != null) return rolloutStrategy!.value as bool;
-    if (groupStrategy != null) return groupStrategy!.value as bool;
-    if (applicationStrategy != null) return applicationStrategy!.value as bool;
-    if (portfolioStrategy != null) return portfolioStrategy!.value as bool;
-    return fv.value;
-  }
-
-  String _findDisplayValue() {
-    if (rolloutStrategy == null &&
-        groupStrategy == null &&
-        applicationStrategy == null &&
-        portfolioStrategy == null) {
-      return _getDefaultFeatureValue();
-    } else if (rolloutStrategy != null && rolloutStrategy!.value != null) {
-      return rolloutStrategy!.value.toString();
-    } else if (groupStrategy != null && groupStrategy!.value != null) {
-      return groupStrategy!.value.toString();
-    } else if (applicationStrategy != null &&
-        applicationStrategy!.value != null) {
-      return applicationStrategy!.value.toString();
-    } else if (portfolioStrategy != null && portfolioStrategy!.value != null) {
-      return portfolioStrategy!.value.toString();
-    } else {
-      return '';
-    }
-  }
-
-  String _getDefaultFeatureValue() {
-    switch (feature.valueType) {
-      case FeatureValueType.STRING:
-        return fv.valueString ?? '';
-      case FeatureValueType.NUMBER:
-        return fv.valueNumber?.toString() ?? '';
-      case FeatureValueType.BOOLEAN:
-        return ''; // shouldn't happen
-      case FeatureValueType.JSON:
-        return fv.valueJson?.replaceAll('\n', '') ?? '';
-    }
   }
 }

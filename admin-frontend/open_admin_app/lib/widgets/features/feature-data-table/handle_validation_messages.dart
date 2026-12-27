@@ -8,9 +8,7 @@ import 'package:open_admin_app/widgets/features/per_application_features_bloc.da
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
 class NoEnvironmentMessage extends StatelessWidget {
-  const NoEnvironmentMessage({
-    super.key,
-  });
+  const NoEnvironmentMessage({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -20,28 +18,35 @@ class NoEnvironmentMessage extends StatelessWidget {
       padding: const EdgeInsets.only(left: 12.0),
       child: Row(
         children: <Widget>[
-          FHSelectableText(AppLocalizations.of(context)!.noEnvironmentsForApp,
-              style: Theme.of(context).textTheme.bodySmall),
+          FHSelectableText(
+            AppLocalizations.of(context)!.noEnvironmentsForApp,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
           StreamBuilder<ReleasedPortfolio?>(
-              stream: bloc.mrClient.streamValley.currentPortfolioStream,
-              builder: (context, snapshot) {
-                if (snapshot.hasData &&
-                    snapshot.data!.currentPortfolioOrSuperAdmin) {
-                  return Padding(
-                    padding: const EdgeInsets.only(left: 8.0),
-                    child: FHUnderlineButton(
-                        title: AppLocalizations.of(context)!
-                            .goToEnvironmentsSettings,
-                        onPressed: () => ManagementRepositoryClientBloc.router
-                                .navigateTo('/app-settings', params: {
-                              'id': [bloc.applicationId!],
-                              'tab': ['environments']
-                            })),
-                  );
-                } else {
-                  return Container();
-                }
-              })
+            stream: bloc.mrClient.streamValley.currentPortfolioStream,
+            builder: (context, snapshot) {
+              if (snapshot.hasData &&
+                  snapshot.data!.currentPortfolioOrSuperAdmin) {
+                return Padding(
+                  padding: const EdgeInsets.only(left: 8.0),
+                  child: FHUnderlineButton(
+                    title: AppLocalizations.of(context)!
+                        .goToEnvironmentsSettings,
+                    onPressed: () =>
+                        ManagementRepositoryClientBloc.router.navigateTo(
+                          '/app-settings',
+                          params: {
+                            'id': [bloc.applicationId!],
+                            'tab': ['environments'],
+                          },
+                        ),
+                  ),
+                );
+              } else {
+                return Container();
+              }
+            },
+          ),
         ],
       ),
     );
@@ -49,9 +54,7 @@ class NoEnvironmentMessage extends StatelessWidget {
 }
 
 class NoFeaturesMessage extends StatelessWidget {
-  const NoFeaturesMessage({
-    super.key,
-  });
+  const NoFeaturesMessage({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -59,8 +62,10 @@ class NoFeaturesMessage extends StatelessWidget {
       padding: const EdgeInsets.only(top: 16.0),
       child: Column(
         children: <Widget>[
-          FHSelectableText(AppLocalizations.of(context)!.noFeaturesForApp,
-              style: Theme.of(context).textTheme.bodySmall),
+          FHSelectableText(
+            AppLocalizations.of(context)!.noFeaturesForApp,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ],
       ),
     );

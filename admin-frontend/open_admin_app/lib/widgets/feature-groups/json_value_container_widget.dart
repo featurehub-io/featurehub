@@ -71,7 +71,6 @@ class EditJsonValueContainerState
         customBorder: const RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(6.0)),
         ),
-        hoverColor: Colors.black12,
         onTap: () => _viewJsonEditor(
             context, !widget.feature.locked&& widget.editable),
         child: Container(

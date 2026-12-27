@@ -60,7 +60,8 @@ async function connectAssistant(page: Page, baseURL: string, person: Person, cli
   // the assistant listens on the loopback address for the browser to come back with the code
   let returned: URL | undefined;
   const listener = createServer((req, res) => {
-    returned = new URL(req.url!, 'http://127.0.0.1');
+    // the browser asks for a favicon too, which has no code
+    if (req.url!.startsWith('/callback')) returned = new URL(req.url!, 'http://127.0.0.1');
     res.writeHead(200, { 'Content-Type': 'text/html' });
     res.end(`<h1>${clientName} is connected</h1><p>You can close this window.</p>`);
   });
@@ -121,7 +122,7 @@ async function mcpStatus(baseURL: string, token: string) {
 test('a superuser lets the members of chosen groups connect AI assistants, and how much each group\'s may do',
   async ({ page }) => {
     const suffix = uniqueSuffix();
-    const bakers = await mr.createGroup(seeded.portfolio.id, `Kwong Pastry Bakers ${suffix}`);
+    const bakers = await mr.createGroup(seeded.portfolio.id, `Bakers ${suffix}`);
     await setMcpSettings({ 'mcp.access': 'NONE' });
     expect((await mr.send('PUT', '/mcp/access-groups', [])).ok()).toBeTruthy();
 
@@ -141,7 +142,7 @@ test('a superuser lets the members of chosen groups connect AI assistants, and h
     // nobody is chosen yet, so nobody may connect
     await expect(page.getByTestId('mcp-groups-save')).toBeDisabled();
     await pickFromMenu(page, page.getByTestId('mcp-group-add-choice'),
-      `${seeded.portfolio.name}: Kwong Pastry Bakers ${suffix}`);
+      `${seeded.portfolio.name}: Bakers ${suffix}`);
     await choose(page, 'mcp-group-add-scope', 'Read and change');
     await page.getByTestId('mcp-group-add').click();
     await expect(page.getByTestId(`mcp-group-scope-${bakers.id}`)).toContainText('Read and change');
