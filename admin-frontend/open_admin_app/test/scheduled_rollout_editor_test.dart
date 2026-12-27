@@ -892,6 +892,106 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('says a later point changes it again only if it will', (
+      tester,
+    ) async {
+      final bloc = _Bloc();
+      await show(tester, bloc, _viewing(1));
+      await tester.pumpAndSettle();
+      String said() => tester
+          .widget<Text>(find.textContaining('has been changed since'))
+          .data!;
+
+      for (final status in [
+        ScheduledRolloutStatus.PAUSED,
+        ScheduledRolloutStatus.CANCELLED,
+      ]) {
+        bloc.moved = _viewing(
+          1,
+          value: 'abu chicken kwong',
+          // a new version each time, so it is shown
+          also: (r) => r
+            ..status = status
+            ..version = 3 + status.index,
+        );
+        await look(tester);
+        expect(
+          said(),
+          endsWith(
+            'Point 2 would change it again if the rollout is resumed.',
+          ),
+          reason: '$status',
+        );
+      }
+
+      bloc.moved = _viewing(
+        1,
+        value: 'abu chicken kwong',
+        // a new version, as archiving it is a change to it
+        also: (r) => r
+          ..status = ScheduledRolloutStatus.CANCELLED
+          ..archivedAt = _at(3)
+          ..version = 5,
+      );
+      await look(tester);
+      expect(
+        said(),
+        endsWith("The rollout won't change it again, so it stays as it is."),
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a value a step back left as a later point set it has not '
+        'been changed since', (tester) async {
+      final bloc = _Bloc();
+      // stepped back to point 1 from point 2, which set isaan: a step back that kept it (it was locked, say)
+      ScheduledRolloutStatus paused(ScheduledRollout r) =>
+          r.status = ScheduledRolloutStatus.PAUSED;
+      final now = _at(1).add(const Duration(minutes: 30));
+      await show(
+        tester,
+        bloc,
+        _viewing(1, value: 'isaan', also: paused),
+        now: () => now,
+      );
+      await tester.pumpAndSettle();
+      expect(row(tester, 'Default value').first, 'isaan');
+      expect(find.textContaining('has been changed since'), findsNothing);
+
+      // something else that changed it still is
+      bloc.moved = _viewing(1, value: 'abu chicken kwong', also: paused);
+      await look(tester);
+      expect(find.textContaining('has been changed since'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    test('says how long ago it was checked in seconds, then minutes, then '
+        'hours', () {
+      final l10n = lookupAppLocalizations(const Locale('en'));
+      String said(Duration ago) => checkedText(l10n, ago);
+      expect(said(const Duration(seconds: 5)), 'Checked with the server just now');
+      expect(
+        said(const Duration(seconds: 47)),
+        'Checked with the server 40 seconds ago',
+      );
+      expect(
+        said(const Duration(seconds: 90)),
+        'Checked with the server a minute ago',
+      );
+      expect(
+        said(const Duration(minutes: 59, seconds: 59)),
+        'Checked with the server 59 minutes ago',
+      );
+      expect(
+        said(const Duration(hours: 1)),
+        'Checked with the server an hour ago',
+      );
+      expect(
+        said(const Duration(hours: 3, minutes: 20)),
+        'Checked with the server 3 hours ago',
+      );
+    });
+
     testWidgets('now moves along in real time, without asking the server', (
       tester,
     ) async {

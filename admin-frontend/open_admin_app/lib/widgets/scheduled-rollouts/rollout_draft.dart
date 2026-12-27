@@ -438,6 +438,16 @@ class RolloutDraft {
     };
   }
 
+  /// What the points up to [at] were to set, whether they have been applied or not: after a step back, a point it went
+  /// past and stepped back from is no longer applied, but what it set can still be there.
+  FeatureStates plannedBy(DateTime at) {
+    final upTo = points.where((p) => !p.isAfter(at)).toList();
+    return {
+      for (final f in featureValues.where((f) => f.type != null))
+        f.id: _stateAt(f, at, upTo),
+    };
+  }
+
   /// Whether [f] is locked at a point, or before the first if [at] is null. It is unlocked at the start, and can be
   /// locked at the end. Null if that isn't known: nothing says whether it was locked before it was unlocked.
   bool? lockedAt(DraftFeatureValue f, DateTime? at) {

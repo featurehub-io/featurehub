@@ -1015,15 +1015,36 @@ void main() {
       expect(api.previewed, [null]);
     });
 
-    testWidgets('but not to a point it can not go back to', (tester) async {
-      await view(tester, ScheduledRolloutStatus.PAUSED);
-      api.positions = [_at(1)];
-      await tester.tapAt(at(tester, 1));
-      await tester.pumpAndSettle();
-      await tap(tester, button('Step back to here'));
-      expect(handle(tester), 3);
-      expect(api.previewed, isEmpty);
-    });
+    for (final status in [
+      ScheduledRolloutStatus.PAUSED,
+      ScheduledRolloutStatus.RUNNING,
+    ]) {
+      testWidgets('but not to a point it can not go back to, and says so, '
+          'when $status', (tester) async {
+        await view(tester, status);
+        api.positions = [_at(1)];
+        await tester.tapAt(at(tester, 1));
+        await tester.pumpAndSettle();
+        await tap(tester, button('Step back to here'));
+        expect(
+          find.text(
+            "It can't be stepped back to Point 1. Choose another point, or "
+            'before it started.',
+          ),
+          findsOneWidget,
+        );
+        // nothing is paused or opened for it
+        expect(client.overlay.value, isNull);
+        expect(api.did, isEmpty);
+        expect(find.byType(RolloutStepBackScreen), findsNothing);
+        expect(api.previewed, isEmpty);
+
+        // and not about another point
+        await tester.tapAt(at(tester, 0));
+        await tester.pumpAndSettle();
+        expect(find.textContaining("It can't be stepped back"), findsNothing);
+      });
+    }
 
     testWidgets('unless they may only look', (tester) async {
       await page(tester, ScheduledRolloutStatus.PAUSED);

@@ -5571,6 +5571,18 @@ abstract class AppLocalizations {
   /// **'{seconds, plural, =0{Checked with the server just now} other{Checked with the server {seconds} seconds ago}}'**
   String rolloutChecked(int seconds);
 
+  /// How long ago the rollout was read from the server, from a minute up to an hour
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes, plural, =1{Checked with the server a minute ago} other{Checked with the server {minutes} minutes ago}}'**
+  String rolloutCheckedMinutes(int minutes);
+
+  /// How long ago the rollout was read from the server, from an hour
+  ///
+  /// In en, this message translates to:
+  /// **'{hours, plural, =1{Checked with the server an hour ago} other{Checked with the server {hours} hours ago}}'**
+  String rolloutCheckedHours(int hours);
+
   /// Marks where a scheduled rollout is on its timeline, with the time of day
   ///
   /// In en, this message translates to:
@@ -5660,6 +5672,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{point} changes it again.'**
   String rolloutChangedSinceAgain(String point);
+
+  /// Follows rolloutChangedSince, for a paused or cancelled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'{point} would change it again if the rollout is resumed.'**
+  String rolloutChangedSinceAgainIfResumed(String point);
+
+  /// Follows rolloutChangedSince, for a rollout that has stopped for good, such as an archived one
+  ///
+  /// In en, this message translates to:
+  /// **'The rollout won\'t change it again, so it stays as it is.'**
+  String get rolloutChangedSinceStopped;
 
   /// Menu item that starts a new scheduled rollout from this one
   ///
@@ -6416,6 +6440,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Step back to here'**
   String get rolloutStepBackToHere;
+
+  /// Shown when the point being looked at is not one the rollout can be stepped back to
+  ///
+  /// In en, this message translates to:
+  /// **'It can\'t be stepped back to {point}. Choose another point, or before it started.'**
+  String rolloutViewCannotStepBackTo(String point);
 
   /// What a screen reader says of the handle of the step back timeline
   ///

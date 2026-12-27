@@ -53,6 +53,21 @@ const _onTime = {
 bool _movesByItself(ScheduledRollout rollout) =>
     rollout.archivedAt == null && _onTime.contains(rollout.status);
 
+/// one that has stopped where it is, and goes on from there if someone resumes it
+bool _resumable(ScheduledRollout rollout) =>
+    rollout.archivedAt == null &&
+    const {
+      ScheduledRolloutStatus.PAUSED,
+      ScheduledRolloutStatus.CANCELLED,
+    }.contains(rollout.status);
+
+/// how long ago it was last read from the server: in tens of seconds, then in minutes, then in hours
+String checkedText(AppLocalizations l10n, Duration ago) => ago.inSeconds < 60
+    ? l10n.rolloutChecked(ago.inSeconds ~/ 10 * 10)
+    : ago.inMinutes < 60
+    ? l10n.rolloutCheckedMinutes(ago.inMinutes)
+    : l10n.rolloutCheckedHours(ago.inHours);
+
 /// how long to wait before seeing whether [rollout] has moved on
 Duration untilNextLook(ScheduledRollout rollout, DateTime now) {
   final next = nextChange(rollout);
@@ -116,6 +131,9 @@ class _RolloutViewerState extends State<RolloutViewer> {
   Timer? _playing;
   String? _previewError;
   bool _stale = false;
+
+  /// a point they asked to step back to that it can't be stepped back to
+  DateTime? _unreachable;
   int _previews = 0;
 
   RolloutDraft get _draft => _edit.draft;
@@ -233,6 +251,27 @@ class _RolloutViewerState extends State<RolloutViewer> {
     stepBackTo: to,
     onTried: _look,
   );
+
+  /// Steps back to the point being looked at, once the server says it can be: otherwise one that is running would be
+  /// paused, and the step back would open at now, for nothing.
+  Future<void> _stepBackHere() async {
+    final at = _at(_index);
+    if (at != null) {
+      final Set<DateTime> positions;
+      try {
+        positions = await widget.bloc.stepBackPositions(_rollout.id);
+      } catch (e, s) {
+        widget.bloc.mrClient.dialogError(e, s);
+        return;
+      }
+      if (!mounted) return;
+      if (!positions.contains(at.toUtc())) {
+        setState(() => _unreachable = at);
+        return;
+      }
+    }
+    _start(RolloutAction.stepBack, to: (at: at));
+  }
 
   Future<void> _open(Future<void> Function() open) async {
     try {
@@ -397,6 +436,20 @@ class _RolloutViewerState extends State<RolloutViewer> {
         if (f.outstanding) f.featureValueId,
     };
     final set = _draft.scheduledBy(_at(_reached));
+    final now = widget.now();
+    // points whose time has gone that it isn't at: it was stepped back from them, or paused before them
+    final passed = [
+      for (final p in _points)
+        if (!_draft.isApplied(p) && !p.isAfter(now)) p,
+    ];
+    // what a step back left as it was (locked, archived or someone's change kept) is still as one of those set it, and
+    // that isn't something else changing it
+    bool leftByStepBack(DraftFeatureValue f, DraftTarget t, String now) =>
+        passed.any(
+          (p) =>
+              t.steps.containsKey(p) &&
+              _served(l10n, _draft.plannedBy(p)[f.id]!, t.type, t.ref) == now,
+        );
     return [
       for (final f in _draft.featureValues)
         if (f.type != null && !outstanding.contains(f.id))
@@ -405,7 +458,8 @@ class _RolloutViewerState extends State<RolloutViewer> {
                   _served(l10n, set[f.id]!, t.type, t.ref),
                   _served(l10n, f.now, t.type, t.ref),
                 )
-                case (final was?, final now?) when was != now)
+                case (final was?, final now?)
+                when was != now && !leftByStepBack(f, t, now))
               [
                 l10n.rolloutChangedSince(
                   f.key,
@@ -416,7 +470,12 @@ class _RolloutViewerState extends State<RolloutViewer> {
                   (p) => !_draft.isApplied(p) && t.steps.containsKey(p),
                 )) {
                   -1 => l10n.rolloutChangedSinceStays,
-                  final i => l10n.rolloutChangedSinceAgain(_name(l10n, i + 1)),
+                  final i when _movesByItself(_rollout) =>
+                    l10n.rolloutChangedSinceAgain(_name(l10n, i + 1)),
+                  // it only gets there if someone resumes it
+                  final i when _resumable(_rollout) =>
+                    l10n.rolloutChangedSinceAgainIfResumed(_name(l10n, i + 1)),
+                  _ => l10n.rolloutChangedSinceStopped,
                 },
               ].join(' '),
     ];
@@ -428,7 +487,7 @@ class _RolloutViewerState extends State<RolloutViewer> {
     final reached = _reached;
     final now = widget.now();
     final next = reached < points.length ? points[reached] : null;
-    final ago = now.difference(_checked).inSeconds ~/ 10 * 10;
+    final ago = now.difference(_checked);
     String says(int i) {
       final stop = i == 0
           ? l10n.rolloutBeforeStart
@@ -455,7 +514,7 @@ class _RolloutViewerState extends State<RolloutViewer> {
               ),
             ),
             Text(l10n.rolloutViewDrag, style: theme.textTheme.bodySmall),
-            Text(l10n.rolloutChecked(ago), style: theme.textTheme.bodySmall),
+            Text(checkedText(l10n, ago), style: theme.textTheme.bodySmall),
             FHTestId(
               'rollout-view-now',
               child: OutlinedButton(
@@ -714,11 +773,15 @@ class _RolloutViewerState extends State<RolloutViewer> {
         FHTestId(
           'rollout-view-step-back',
           child: FilledButton(
-            onPressed: () =>
-                _start(RolloutAction.stepBack, to: (at: _at(_index))),
+            onPressed: _stepBackHere,
             child: Text(l10n.rolloutStepBackToHere),
           ),
         ),
+        if (_unreachable != null && _unreachable == _at(_index))
+          Text(
+            l10n.rolloutViewCannotStepBackTo(_name(l10n, _index)),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
       ],
     ),
   );

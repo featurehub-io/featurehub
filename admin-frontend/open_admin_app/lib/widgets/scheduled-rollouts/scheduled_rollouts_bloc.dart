@@ -571,6 +571,12 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
     );
   }
 
+  /// The points [id] can be stepped back to now. It can always be stepped back to before it started.
+  Future<Set<DateTime>> stepBackPositions(String id) async => {
+    for (final p in (await _api.getScheduledRolloutPositions(id)).positions)
+      p.at.toUtc(),
+  };
+
   Future<ScheduledRolloutStepBackPreview> previewStepBack(
     String id,
     DateTime? toAt,
