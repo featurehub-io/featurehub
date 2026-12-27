@@ -2043,7 +2043,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tooltipCustom => '自定义';
 
   @override
-  String get tooltipFeatureStrategy => '功能策略';
+  String get tooltipFeatureStrategy => '内联策略';
 
   @override
   String get tooltipRollout => '发布比例';
@@ -3112,7 +3112,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get strategiesLegend => '策略';
 
   @override
-  String get strategyKindCustom => '功能策略';
+  String get strategyKindCustom => '内联';
 
   @override
   String get strategyKindGroup => '特性组';
@@ -4518,4 +4518,657 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get searchCannotOpenApplication =>
       '它所在的应用未能打开：它可能已被删除，或加载较慢。请再次打开该结果，或重新搜索，查看您现在可以打开的内容。';
+
+  @override
+  String get copyStrategies => '复制策略';
+
+  @override
+  String get copyIntro => '将策略从一个环境复制到其他环境。每个策略的适用对象会原样复制，您可以选择它在每个环境中提供的值。';
+
+  @override
+  String copyNameOfCopy(String name, String environment) {
+    return '$name（来自$environment）';
+  }
+
+  @override
+  String copyListAnd(String first, String last) {
+    return '$first和$last';
+  }
+
+  @override
+  String get copyListSeparator => '、';
+
+  @override
+  String copyValueAt(String value, String percentage) {
+    return '$value，$percentage';
+  }
+
+  @override
+  String get copyKindGroup => '功能组';
+
+  @override
+  String get copyAboutFeatureStrategy => '设置在单个功能上。每个环境都有自己的副本。';
+
+  @override
+  String get copyAboutApplicationStrategy => '由此应用程序的功能共享。';
+
+  @override
+  String get copyAboutPortfolioStrategy => '由此产品组合的应用程序共享。';
+
+  @override
+  String get copyAboutGroupStrategy => '由功能组中的功能共享，随功能组一起复制。';
+
+  @override
+  String get copyFrom => '复制自';
+
+  @override
+  String get copyTo => '复制到';
+
+  @override
+  String copyViewOnly(String policy) {
+    return '$policy，仅可查看';
+  }
+
+  @override
+  String get copyNeedsTwoEnvironments => '没有可复制到的环境：您只能看到此应用程序的一个环境。';
+
+  @override
+  String get copyStepChoose => '选择功能';
+
+  @override
+  String get copyStepValues => '设置值';
+
+  @override
+  String get copyStepReview => '检查并复制';
+
+  @override
+  String copyStepNote(String step, String note) {
+    return '$step（$note）';
+  }
+
+  @override
+  String copyChosenCount(int count) {
+    return '已选择 $count 个';
+  }
+
+  @override
+  String copyToDo(int count) {
+    return '$count 个待处理';
+  }
+
+  @override
+  String get copyBack => '返回';
+
+  @override
+  String get copyReview => '检查';
+
+  @override
+  String copyDo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '复制到 $count 个环境',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyCopying => '正在复制...';
+
+  @override
+  String copyFind(String environment) {
+    return '从$environment添加功能或功能组';
+  }
+
+  @override
+  String get copyFindHelp => '搜索名称、键、策略和功能组';
+
+  @override
+  String copyFeaturesFound(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个功能',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyNoFeatures => '没有匹配的功能。';
+
+  @override
+  String copyAddAll(int count) {
+    return '添加全部 $count 个';
+  }
+
+  @override
+  String get copyAdd => '添加';
+
+  @override
+  String copyAddFeature(String feature) {
+    return '添加$feature';
+  }
+
+  @override
+  String get copyAdded => '已添加';
+
+  @override
+  String copyAddedFeature(String feature) {
+    return '$feature已添加。移除';
+  }
+
+  @override
+  String get copyRemoveAll => '全部移除';
+
+  @override
+  String copyNothingFrom(int count, String environment) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '另有 $count 个功能在$environment中没有策略，因此没有可复制的内容。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyCloseFound => '关闭结果';
+
+  @override
+  String copyShowMore(int count) {
+    return '再显示 $count 个';
+  }
+
+  @override
+  String copyGivesFeature(String feature, String value) {
+    return '$feature：$value';
+  }
+
+  @override
+  String copyGroupAddAll(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '添加全部 $count 个功能',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String copyGroupAddRest(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '添加其余 $count 个',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String copyNoStrategies(String environment) {
+    return '$environment中没有可复制的策略。';
+  }
+
+  @override
+  String copyShowDetails(String strategy) {
+    return '显示$strategy的详细信息';
+  }
+
+  @override
+  String copyHideDetails(String strategy) {
+    return '隐藏$strategy的详细信息';
+  }
+
+  @override
+  String copyStrategyOn(String strategy, String feature) {
+    return '$feature的$strategy';
+  }
+
+  @override
+  String copyEveryoneElse(String environment, String value) {
+    return '$environment中的其他人得到$value';
+  }
+
+  @override
+  String copyThereAlready(String environment, String value) {
+    return '已在$environment中：$value';
+  }
+
+  @override
+  String copyThereDifferent(String environment) {
+    return '$environment中有另一个同名但规则不同的策略';
+  }
+
+  @override
+  String copyNotThere(String environment) {
+    return '尚未在$environment中';
+  }
+
+  @override
+  String copyLockedIn(String environment) {
+    return '在$environment中已锁定';
+  }
+
+  @override
+  String copySomeLockedIn(int locked, int count, String environment) {
+    return '$count 个中有 $locked 个在$environment中已锁定';
+  }
+
+  @override
+  String copyUnlockedIn(String environment) {
+    return '在$environment中为此次复制解锁，之后重新锁定';
+  }
+
+  @override
+  String copyChosen(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个要复制的功能',
+      zero: '尚未选择任何内容',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyChosenHelp => '在上方搜索并添加需要配合使用的功能。您可以在任何步骤返回并更改。';
+
+  @override
+  String copyRemove(String feature) {
+    return '移除$feature';
+  }
+
+  @override
+  String copyGroupIncomplete(String features) {
+    return '功能组只能整体复制，因此除非添加$features，否则不会复制其策略。';
+  }
+
+  @override
+  String get copyGroupAsk => '您已选择其所有功能。是否也在其他环境中创建此功能组？';
+
+  @override
+  String get copyGroupCreate => '创建功能组';
+
+  @override
+  String get copyGroupLeave => '不复制其策略';
+
+  @override
+  String copyGroupIn(String environment) {
+    return '在$environment中';
+  }
+
+  @override
+  String copyGroupLockedIn(String environments) {
+    return '其部分功能在$environments中已锁定。您可以在“设置值”中为此次复制解锁。';
+  }
+
+  @override
+  String get copyGroupWhole => '功能组，与其所有功能一起复制';
+
+  @override
+  String get copyValuesIntro => '设置每个策略在每个环境中提供的内容。适用对象会原样复制。';
+
+  @override
+  String copyRefilled(String environment) {
+    return '已重新填写$environment中的新策略。';
+  }
+
+  @override
+  String get copyUndo => '撤消';
+
+  @override
+  String get copyFillWith => '新策略的初始值';
+
+  @override
+  String get copyFillEveryoneGets => '所有人当前得到的值，0%';
+
+  @override
+  String get copyFillEmpty => '关闭或空，0%';
+
+  @override
+  String copyFillSame(String environment) {
+    return '与$environment相同';
+  }
+
+  @override
+  String copyLockedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个功能已锁定，因此不会复制。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String copyLockedNoPermission(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个功能已锁定，而您无权解锁，因此不会复制。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String copyUnlockedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个功能将为此次复制解锁，之后重新锁定。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String copyUnlockCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '为此次复制解锁 $count 个功能',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyKeepLocked => '保持锁定且不复制';
+
+  @override
+  String copyUnlock(String environment) {
+    return '在$environment中为此次复制解锁';
+  }
+
+  @override
+  String copyInSource(String environment, String value) {
+    return '$environment：$value';
+  }
+
+  @override
+  String copyClashStrategy(String environment, String name) {
+    return '$environment中有另一个名为$name但规则不同的策略。';
+  }
+
+  @override
+  String copyClashGroup(String environment, String name) {
+    return '$environment中有另一个名为$name的功能组。';
+  }
+
+  @override
+  String copyClashGroupAlike(String environment, String name) {
+    return '$environment中已有名为$name且规则和功能相同的功能组。';
+  }
+
+  @override
+  String get copyClashKeep => '保留已有的';
+
+  @override
+  String copyClashAdd(String environment) {
+    return '同时添加来自$environment的';
+  }
+
+  @override
+  String get copySkip => '不复制';
+
+  @override
+  String get copyUnskip => '还是复制';
+
+  @override
+  String get copyValue => '值';
+
+  @override
+  String copyCellOf(String feature, String strategy, String environment) {
+    return '$feature、$strategy、$environment';
+  }
+
+  @override
+  String copyValueFor(String what) {
+    return '$what的值';
+  }
+
+  @override
+  String copyPercentageFor(String what) {
+    return '$what的百分比';
+  }
+
+  @override
+  String get copyOver100 => '此功能的策略百分比在此处合计超过 100%。';
+
+  @override
+  String copyNoteUnchanged(String environment) {
+    return '已在$environment中。除非您编辑，否则不会更改。';
+  }
+
+  @override
+  String copyNoteRetired(String environment) {
+    return '此功能在$environment中已停用，因此没有人会看到。';
+  }
+
+  @override
+  String copyNoteWas(String value) {
+    return '已存在。将从$value更改。';
+  }
+
+  @override
+  String get copyNoteNobody => '目前没有人得到此值。';
+
+  @override
+  String get copyNoteSame => '与其他人得到的相同，因此没有变化。';
+
+  @override
+  String copyNoteNoLimit(String value, String default_) {
+    return '此处 0% 表示没有限制，因此所有匹配的人都会得到$value。如需暂缓，请将值设为$default_。';
+  }
+
+  @override
+  String copyNoteSomeMatching(String percentage, String value) {
+    return '匹配的人中有 $percentage 得到$value。';
+  }
+
+  @override
+  String copyNoteMatching(String value) {
+    return '所有匹配的人都得到$value。';
+  }
+
+  @override
+  String copyNoteSome(String percentage, String value) {
+    return '所有人中有 $percentage 得到$value。';
+  }
+
+  @override
+  String copyNoteEveryone(String value) {
+    return '所有人都得到$value。';
+  }
+
+  @override
+  String copyLeftLocked(String environment) {
+    return '在$environment中已锁定，因此不会复制。';
+  }
+
+  @override
+  String copyLeftClash(String environment) {
+    return '$environment中有另一个同名项。请在“设置值”中选择如何处理。';
+  }
+
+  @override
+  String copyLeftKept(String environment) {
+    return '您保留了$environment中的同名项。';
+  }
+
+  @override
+  String get copyLeftSkipped => '您选择不复制。';
+
+  @override
+  String copyLeftUnchanged(String environment) {
+    return '已在$environment中且未更改。';
+  }
+
+  @override
+  String copyLeftNoValue(String environment) {
+    return '此功能在$environment中没有可添加到的值。';
+  }
+
+  @override
+  String get copyLeftGroupIncomplete => '并非其所有功能都已选择。';
+
+  @override
+  String get copyLeftGroupLeft => '您选择不复制。';
+
+  @override
+  String copyLeftGroupLocked(String environment) {
+    return '未创建，因为其部分功能在$environment中已锁定。';
+  }
+
+  @override
+  String copyToNobody(String value) {
+    return '$value，目前没有人得到（0%）';
+  }
+
+  @override
+  String copyToAllMatching(String value) {
+    return '$value，所有匹配的人（0% 表示没有限制）';
+  }
+
+  @override
+  String copyEveryoneElseGets(String value) {
+    return '其他人得到$value';
+  }
+
+  @override
+  String get copyNotCopied => '不复制';
+
+  @override
+  String get copyNothing => '没有可复制的内容';
+
+  @override
+  String get copyNothingWhy => '所选内容均已锁定、未复制或已存在。';
+
+  @override
+  String get copyPeopleSee => '用户会看到变化';
+
+  @override
+  String copyPeopleSeeDetail(int values, int features) {
+    String _temp0 = intl.Intl.pluralLogic(
+      values,
+      locale: localeName,
+      other: '将复制 $values 个值。',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      features,
+      locale: localeName,
+      other: '$features 个功能提供的内容会变化，以粗体显示。',
+    );
+    return '$_temp0$_temp1';
+  }
+
+  @override
+  String get copyNobodySees => '没有人会看到变化';
+
+  @override
+  String copyNobodySeesDetail(int values) {
+    String _temp0 = intl.Intl.pluralLogic(
+      values,
+      locale: localeName,
+      other: '将复制 $values 个值，您可以稍后启用。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyNeedsTarget => '请至少选择一个要复制到的环境。';
+
+  @override
+  String get copyNeedsFeature => '请至少选择一个功能。';
+
+  @override
+  String copyNeedsGroupChoice(String group) {
+    return '请决定是否创建功能组$group。';
+  }
+
+  @override
+  String copyNeedsAnswers(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个名称已存在：请在“设置值”中选择如何处理。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String copyNeedsFixing(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个值需要在“设置值”中修正。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyNeedsSomething => '没有可复制的内容。';
+
+  @override
+  String get copyAllOrNothing => '每个环境要么全部复制，要么完全不复制。';
+
+  @override
+  String copyIncompleteGroups(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个功能组不会复制，因为并非其所有功能都已选择。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyFailed => '未复制任何内容';
+
+  @override
+  String get copyNothingWas => '没有可复制的内容';
+
+  @override
+  String get copyDoneSeen => '已复制，用户现在会看到变化';
+
+  @override
+  String get copyDoneUnseen => '已复制，没有人看到变化';
+
+  @override
+  String copyGroupsCreated(String groups) {
+    return '已创建功能组：$groups';
+  }
+
+  @override
+  String get copyRelocked => '您为复制解锁的功能已重新锁定。';
+
+  @override
+  String get copyRolloutHint => '如需逐步提高百分比，请使用这些功能创建定时发布。';
+
+  @override
+  String get copyRollout => '创建定时发布';
+
+  @override
+  String get copyTryAgain => '检查未复制的环境';
+
+  @override
+  String get copyAnother => '开始新的复制';
+
+  @override
+  String get copyFailedUnknown => '出现错误。请确认可以连接服务器且您仍可更改该环境中的值，然后重新检查。';
+
+  @override
+  String copyFailedChanged(String name) {
+    return '$name已被他人更改。';
+  }
+
+  @override
+  String get copyFailedChangedSomething => '其他人正在更改其中一个功能。';
+
+  @override
+  String copyFailedLocked(String name) {
+    return '$name已被他人锁定。';
+  }
+
+  @override
+  String copyFailedMissing(String name) {
+    return '$name或其某个策略已不存在。';
+  }
 }

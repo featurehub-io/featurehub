@@ -1,3 +1,4 @@
+import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/routes/ai_assistants_route.dart';
@@ -38,8 +39,10 @@ import 'package:open_admin_app/routes/not_found_route.dart';
 import 'package:open_admin_app/routes/oauth2_fail_route.dart';
 import 'package:open_admin_app/routes/register_url_route.dart';
 import 'package:open_admin_app/routes/setup_route.dart';
+import 'package:open_admin_app/routes/copy_strategies_route.dart';
 import 'package:open_admin_app/routes/scheduled_rollouts_route.dart';
 import 'package:open_admin_app/routes/signin_route.dart';
+import 'package:open_admin_app/widgets/copy-strategies/copy_strategies_bloc.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/scheduled_rollouts_bloc.dart';
 import 'package:open_admin_app/widgets/access_tokens/access_tokens_bloc.dart';
 import 'package:open_admin_app/widgets/access_tokens/organization_access_tokens_bloc.dart';
@@ -357,8 +360,20 @@ class RouteCreator {
   Widget scheduledRollouts(ManagementRepositoryClientBloc mrBloc,
       {Map<String, List<String>> params = const {}}) {
     return BlocProvider<ScheduledRolloutsBloc>(
-        creator: (context, bag) => ScheduledRolloutsBloc(mrBloc),
+        creator: (context, bag) => ScheduledRolloutsBloc(mrBloc,
+            startWith: params['feature'] ?? const []),
         child: const ScheduledRolloutsRoute());
+  }
+
+  Widget copyStrategies(ManagementRepositoryClientBloc mrBloc,
+      {Map<String, List<String>> params = const {}}) {
+    return Builder(builder: (context) {
+      final l10n = AppLocalizations.of(context)!;
+      return BlocProvider<CopyStrategiesBloc>(
+          creator: (context, bag) =>
+              CopyStrategiesBloc(mrBloc, nameOfCopy: l10n.copyNameOfCopy),
+          child: const CopyStrategiesRoute());
+    });
   }
 
   Widget applicationStrategies(ManagementRepositoryClientBloc mrBloc,

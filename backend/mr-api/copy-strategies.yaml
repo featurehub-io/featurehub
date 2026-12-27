@@ -1,0 +1,259 @@
+openapi: 3.0.1
+info:
+  title: ManagementResourceApi
+  description: Copying strategies from one environment to another
+paths:
+  /mr-api/environment/{eid}/copy-strategies:
+    parameters:
+      - name: eid
+        description: "The environment to copy to"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      description: "Copies strategies, and whole feature groups, from another environment of the same application. The rules are
+        copied as they are, and only their values and percentages are chosen. Everything sent is copied, or nothing is.
+        To copy to several environments, call this for each. The caller must be able to see the environment copied from,
+        and change values in this one."
+      tags:
+        - CopyStrategiesService
+      security:
+        - bearerAuth: [ ]
+      operationId: copyStrategies
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope({\"feature-values\", \"features\"})"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CopyStrategies"
+      responses:
+        200:
+          description: "Everything was copied"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CopiedStrategies"
+        400:
+          description: "Nothing was copied, as what was sent isn't right: the answer is a CopyStrategiesRefusal with every reason"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not allowed: it needs CHANGE_VALUE in this environment, and UNLOCK and LOCK as well to copy to a locked feature"
+        404:
+          description: "No such environment, or the caller can't see it"
+        409:
+          description: "Nothing was copied, as it can't be now (something is locked, or has changed since the versions sent): the answer is a CopyStrategiesRefusal with every reason"
+components:
+  schemas:
+    CopyStrategyType:
+      type: string
+      description: "Whether a strategy is a feature value's own, an application's or a portfolio's"
+      enum:
+        - FEATURE
+        - APPLICATION
+        - PORTFOLIO
+    CopyStrategy:
+      type: object
+      description: "A strategy to copy. One of an application or portfolio that the feature already has in the environment copied to has its value and percentage set"
+      required:
+        - type
+        - strategyId
+      properties:
+        type:
+          $ref: "#/components/schemas/CopyStrategyType"
+        strategyId:
+          type: string
+          description: "The strategy's id in the environment copied from. For FEATURE this is the id in rolloutStrategies, and otherwise the strategyId of the attached strategy"
+        targetStrategyId:
+          type: string
+          nullable: true
+          description: "For FEATURE only: the id of a strategy the feature has in the environment copied to. It is given the value and percentage, and nothing is added"
+        name:
+          type: string
+          nullable: true
+          description: "For FEATURE only: the name to give the copy. It keeps its name if this is missing"
+        value:
+          $ref: "#/components/schemas/FeatureValueData"
+        percentage:
+          type: integer
+          format: int32
+          nullable: true
+          description: "The percentage to give it, from 0 to 1000000, for four decimal places. If this is missing, a copy has the percentage it has in the environment copied from, and one that is already there keeps its own"
+    CopyStrategiesFeature:
+      type: object
+      description: "A feature, and which of its strategies to copy"
+      required:
+        - featureId
+        - fromVersion
+        - version
+      properties:
+        featureId:
+          type: string
+          format: uuid
+        fromVersion:
+          type: integer
+          format: int64
+          description: "The version of its feature value in the environment copied from that this was chosen from"
+        version:
+          type: integer
+          format: int64
+          description: "The version of its feature value in the environment copied to that this was chosen from"
+        unlock:
+          type: boolean
+          default: false
+          description: "If it is locked in the environment copied to, copy to it anyway and leave it locked. That needs the UNLOCK and LOCK permissions"
+        strategies:
+          type: array
+          default: []
+          description: "What to copy. This can be empty for a feature that is only here for its feature group"
+          items:
+            $ref: "#/components/schemas/CopyStrategy"
+    CopyStrategiesGroupFeature:
+      type: object
+      description: "What the group's strategy gives a feature"
+      required:
+        - featureId
+      properties:
+        featureId:
+          type: string
+          format: uuid
+        value:
+          $ref: "#/components/schemas/FeatureValueData"
+    CopyStrategiesGroup:
+      type: object
+      description: "A feature group to copy. It is only copied whole, so features must have all of its features"
+      required:
+        - featureGroupId
+        - version
+        - features
+      properties:
+        featureGroupId:
+          type: string
+          format: uuid
+          description: "The group in the environment copied from"
+        version:
+          type: integer
+          format: int64
+          description: "The version of the group this was chosen from"
+        name:
+          type: string
+          nullable: true
+          description: "The name to give the new group. It has the same name if this is missing"
+        features:
+          type: array
+          description: "What the new group gives each of its features"
+          items:
+            $ref: "#/components/schemas/CopyStrategiesGroupFeature"
+    CopyStrategies:
+      type: object
+      description: "What to copy to an environment"
+      required:
+        - fromEnvironmentId
+        - features
+      properties:
+        fromEnvironmentId:
+          type: string
+          format: uuid
+          description: "The environment to copy from"
+        features:
+          type: array
+          description: "The features, each once"
+          items:
+            $ref: "#/components/schemas/CopyStrategiesFeature"
+        groups:
+          type: array
+          default: []
+          description: "The feature groups, each once"
+          items:
+            $ref: "#/components/schemas/CopyStrategiesGroup"
+    CopiedStrategiesFeature:
+      type: object
+      description: "A feature value something was copied to"
+      required:
+        - featureId
+        - version
+      properties:
+        featureId:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          format: int64
+          description: "The version it has now"
+    CopiedStrategiesGroup:
+      type: object
+      description: "A feature group that was copied"
+      required:
+        - fromFeatureGroupId
+        - featureGroupId
+        - name
+      properties:
+        fromFeatureGroupId:
+          type: string
+          format: uuid
+        featureGroupId:
+          type: string
+          format: uuid
+          description: "The new group"
+        name:
+          type: string
+    CopiedStrategies:
+      type: object
+      description: "What was changed"
+      required:
+        - features
+        - groups
+      properties:
+        features:
+          type: array
+          description: "The features that changed. One that already had everything sent isn't here"
+          items:
+            $ref: "#/components/schemas/CopiedStrategiesFeature"
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/CopiedStrategiesGroup"
+    CopyStrategiesRefusalCode:
+      type: string
+      description: "Why nothing was copied"
+      enum:
+        - INVALID
+        - PERCENTAGE_OVER_100
+        - UNSAFE_REGEX
+        - GROUP_INCOMPLETE
+        - LOCKED
+        - CHANGED
+        - MISSING
+    CopyStrategiesRefusalReason:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          $ref: "#/components/schemas/CopyStrategiesRefusalCode"
+        message:
+          type: string
+        featureId:
+          type: string
+          format: uuid
+          nullable: true
+          description: "The feature it is about, if it is about one"
+        featureGroupId:
+          type: string
+          format: uuid
+          nullable: true
+          description: "The feature group it is about, if it is about one"
+    CopyStrategiesRefusal:
+      type: object
+      description: "Every reason nothing was copied"
+      required:
+        - reasons
+      properties:
+        reasons:
+          type: array
+          items:
+            $ref: "#/components/schemas/CopyStrategiesRefusalReason"

@@ -720,7 +720,7 @@ void main() {
       expect(_inCell('busy', 'prod', find.byType(StrategyKindBar)), findsNothing);
       expect(
         find.byTooltip(
-          'Feature Strategy, Application Strategy, Portfolio Strategy, Group Strategy',
+          'Inline Strategy, Application Strategy, Portfolio Strategy, Group Strategy',
         ),
         findsOneWidget,
       );
@@ -1466,7 +1466,7 @@ void main() {
     manyFeatures(2);
     await open(tester);
     expect(_inCell('flag-0', 'prod', find.byType(DefaultValueLabel)), findsOneWidget);
-    for (final text in ['Feature Strategy', 'Application', 'Portfolio', 'Feature group']) {
+    for (final text in ['Inline', 'Application', 'Portfolio', 'Feature group']) {
       expect(find.text(text), findsOneWidget);
     }
     expect(find.text(l10n.featureLocked), findsNothing);

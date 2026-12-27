@@ -134,7 +134,7 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
     def existing = stored(env1.id, feature.id)
     def fv = convertUtils.toFeatureValue(existing, Opts.empty()).value(value)
     if (and != null) and(fv)
-    return updateApi.updateFeatureValueInCallersTransaction(fv, perms, existing, groupValues, null, false)
+    return updateApi.updateFeatureValueInCallersTransaction(fv, perms, existing, groupValues, null, false, null)
   }
 
   def "nothing the update did is left, published or sent if the caller's transaction rolls back"() {
@@ -361,7 +361,7 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
       featureSqlApi.updateFeatureValueForEnvironment(env1.id, feature.key, fv.value("uni"), perms)
     when:
       db.beginTransaction().withCloseable { tx ->
-        updateApi.updateFeatureValueInCallersTransaction(stale.value("char-siu"), perms, stored(env1.id, feature.id), [], null, false)
+        updateApi.updateFeatureValueInCallersTransaction(stale.value("char-siu"), perms, stored(env1.id, feature.id), [], null, false, null)
         tx.commit()
       }
     then:
@@ -380,7 +380,7 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
     when:
       db.beginTransaction().withCloseable { tx ->
         updateApi.updateFeatureValueInCallersTransaction(stale, perms, stored(env1.id, feature.id),
-          [new FeatureGroupValueUpdate(group.id, "char-siu")], null, false)
+          [new FeatureGroupValueUpdate(group.id, "char-siu")], null, false, null)
         tx.commit()
       }
     then:
@@ -397,7 +397,7 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
     when:
       db.beginTransaction().withCloseable { tx ->
         updateApi.updateFeatureValueInCallersTransaction(stale.value("char-siu"), perms, stored(env1.id, feature.id),
-          [new FeatureGroupValueUpdate(group.id, "uni")], null, false)
+          [new FeatureGroupValueUpdate(group.id, "uni")], null, false, null)
         tx.commit()
       }
     then:
@@ -466,7 +466,7 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
         LoggedSql.start()
         try {
           updateApi.updateFeatureValueInCallersTransaction(fv, perms, existing,
-            groups.collect { new FeatureGroupValueUpdate(it.id, "char-siu") }, null, false)
+            groups.collect { new FeatureGroupValueUpdate(it.id, "char-siu") }, null, false, null)
           tx.flush()
         } finally {
           sql = LoggedSql.stop()
@@ -494,7 +494,7 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
             new FeatureGroupUpdate().id(group.id).version(groupVersion(group.id)).description("isaan"))
         }.join()
         updateApi.updateFeatureValueInCallersTransaction(convertUtils.toFeatureValue(existing, Opts.empty()), perms, existing,
-          [new FeatureGroupValueUpdate(group.id, "char-siu")], null, false)
+          [new FeatureGroupValueUpdate(group.id, "char-siu")], null, false, null)
         tx.commit()
       }
     then:
@@ -551,9 +551,9 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
       db.beginTransaction().withCloseable { tx ->
         def existing = stored(env1.id, feature.id)
         updateApi.updateFeatureValueInCallersTransaction(
-          convertUtils.toFeatureValue(existing, Opts.empty()).value("tofu"), perms, existing, [], null, false)
+          convertUtils.toFeatureValue(existing, Opts.empty()).value("tofu"), perms, existing, [], null, false, null)
         updateApi.updateFeatureValueInCallersTransaction(
-          convertUtils.toFeatureValue(existing, Opts.empty()).value("uni"), ormPerms, existing, [], null, false)
+          convertUtils.toFeatureValue(existing, Opts.empty()).value("uni"), ormPerms, existing, [], null, false, null)
         tx.commit()
       }
     then:
@@ -593,7 +593,7 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
       def fv = convertUtils.toFeatureValue(stored(env1.id, feature.id), Opts.empty()).value("tofu")
     when:
       DB.execute {
-        updateApi.updateFeatureValueInCallersTransaction(fv, perms, stored(env1.id, feature.id), [], source, false)
+        updateApi.updateFeatureValueInCallersTransaction(fv, perms, stored(env1.id, feature.id), [], source, false, null)
       }
       def latest = new FeatureHistorySqlApi().listHistory(app1.id, [env1.id], [], [], [feature.id], 2, null, true).items[0].history
     then:
@@ -620,7 +620,7 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
       try {
         DB.execute {
           updateApi.updateFeatureValueInCallersTransaction(fv, by, stored(env1.id, feature.id),
-            [new FeatureGroupValueUpdate(group.id, "char-siu")], null, true)
+            [new FeatureGroupValueUpdate(group.id, "char-siu")], null, true, null)
         }
       } catch (PersistenceException e) {
         refused = e.cause instanceof FeatureApi.NoAppropriateRole
@@ -648,7 +648,7 @@ class UpdateInCallersTransactionSpec extends Base3Spec {
       def by = new PersonFeaturePermission(superPerson, [RoleType.CHANGE_VALUE] as Set<RoleType>)
     when:
       DB.execute {
-        updateApi.updateFeatureValueInCallersTransaction(fv, by, stored(env1.id, feature.id), [], null, true)
+        updateApi.updateFeatureValueInCallersTransaction(fv, by, stored(env1.id, feature.id), [], null, true, null)
       }
     then:
       with(stored(env1.id, feature.id)) {

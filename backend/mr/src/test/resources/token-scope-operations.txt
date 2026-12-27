@@ -105,6 +105,7 @@ read GET UserStateService.getHiddenEnvironments
 read GET WebhookService.getWebhookDetails
 read GET WebhookService.getWebhookTypes
 read GET WebhookService.listWebhooks
+scope feature-values features CopyStrategiesService.copyStrategies
 scope feature-values EnvironmentFeatureService.createFeatureForEnvironment
 scope feature-values EnvironmentFeatureService.deleteFeatureForEnvironment
 scope feature-values EnvironmentFeatureService.updateAllFeaturesForEnvironment

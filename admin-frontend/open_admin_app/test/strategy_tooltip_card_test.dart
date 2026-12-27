@@ -124,7 +124,7 @@ void main() {
     expect(find.text('50.0%'), findsOneWidget);
   });
 
-  testWidgets('labels feature strategies', (tester) async {
+  testWidgets('labels inline strategies', (tester) async {
     await tester.pumpWidget(_wrap(StrategyTooltipCard(
       type: FeatureValueType.STRING,
       value: 'served',
@@ -135,7 +135,7 @@ void main() {
     )));
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Feature Strategy'), findsOneWidget);
+    expect(find.text('Inline Strategy'), findsOneWidget);
     expect(find.text('No targeting rules'), findsOneWidget);
   });
 }

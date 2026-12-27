@@ -103,6 +103,9 @@ class StrategyTooltipCard extends StatelessWidget {
   final FeatureValueType type;
   final dynamic value;
 
+  /// false when it is about the strategy itself, not what it gives one feature
+  final bool showValue;
+
   const StrategyTooltipCard(
       {super.key,
       required this.name,
@@ -111,7 +114,8 @@ class StrategyTooltipCard extends StatelessWidget {
       required this.details,
       this.loading = false,
       required this.type,
-      required this.value});
+      required this.value,
+      this.showValue = true});
 
   @override
   Widget build(BuildContext context) {
@@ -121,7 +125,7 @@ class StrategyTooltipCard extends StatelessWidget {
     final d = details;
 
     final sections = <Widget>[
-      _ValueSection(type: type, value: value, muted: muted)
+      if (showValue) _ValueSection(type: type, value: value, muted: muted)
     ];
     if (d == null) {
       sections.add(Text(

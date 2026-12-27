@@ -451,6 +451,42 @@ the greater the number of clients you have. i.e. you can roll out to 0.0001% of 
 If you only have five users, this probably won't turn a feature "on" for anyone, if you have a million it will
 be more accurate.
 
+[#_copying_strategies]
+== Copying strategies between environments
+
+Once strategies work in one environment, you can copy them to others from *Copy strategies* in the menu, for several
+features at once.
+
+. *Choose features.* Pick the environment to copy from and those to copy to, then search for features by name, key,
+strategy, feature group or feature filter. What is found drops down under the search, with what each strategy does, and
+stays open so you can add several, a whole feature group, or everything found. What you have added is listed below, where
+you can remove it.
+. *Set values.* Who each strategy is for is copied exactly. You set only its value and percentage in each environment. A
+new strategy starts with the value everyone gets there now, at 0%, so nobody notices the copy until you raise it. You can start with an empty value,
+or with the same as where it is copied from, instead.
+. *Review and copy.* For each environment you see what is copied, what isn't and why, and whether people will see a
+change.
+
+What is copied depends on the strategy:
+
+* *Inline*: a strategy set on one feature is created in the other environment, or, if the same one is there, only its value
+and percentage are set.
+* *Application* and *Portfolio*: these strategies are shared, so the strategy is added to the feature in the other environment, and
+is not itself changed.
+* *Group*: a feature group is copied only when you have chosen all of its features, and choose to create it.
+
+If the other environment has a strategy or feature group with the same name but different rules, you choose
+to keep the one there or to add yours as well, under another name. Nothing is ever replaced.
+
+A feature that is locked in the other environment is left out, unless you unlock it for the copy. That needs both the `LOCK` and
+the `UNLOCK` permission there, and it is locked again as part of the copy.
+
+Each environment is copied to completely or not at all, for example if someone else changes one of the features in the
+meantime. Copying needs the `READ` permission in the environment you copy from, and `CHANGE_VALUE` in those you copy to.
+
+NOTE: A strategy with targeting rules and a percentage of 0% has no limit: everyone who matches its rules gets its value. The
+page says so where it applies.
+
 == Rollout strategies evaluation order
 As you can assign multiple rollout strategies to a feature, the order of the strategies becomes important. Strategies evaluated in order from first to last (in the Admin UI, as they are displayed from top to bottom), and stops when it hits a matching one. If no strategies match, then "default" feature value is served. Strategies order can be set by dragging them in the Admin UI console - feature editing panel. 
 
