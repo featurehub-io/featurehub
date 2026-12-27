@@ -86,9 +86,8 @@ class PortfolioBloc implements Bloc {
   }
 
   Future updatePortfolio(Portfolio portfolio, String name, String desc) {
-    return _portfolioServiceApi.updatePortfolioOnOrganisation(portfolio
-        ..name = name
-        ..description = desc);
+    // a copy, as the one given is in the list on the page, and the server may refuse the change
+    return _portfolioServiceApi.updatePortfolioOnOrganisation(portfolio.copyWith(name: name, description: desc));
   }
 
   void savePortfolio(String portfolioName) async {
