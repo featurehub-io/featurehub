@@ -5235,6 +5235,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get copyNoteSame => 'Same as everyone else gets, so nothing changes.';
 
   @override
+  String copyNoteCheckedBefore(String strategy, String value) {
+    return 'Checked before $strategy, so anyone who matches both gets $value instead.';
+  }
+
+  @override
   String copyNoteNoLimit(String value, String default_) {
     return '0% means no limit here, so everyone who matches gets $value. To hold it back, set the value to $default_.';
   }
@@ -5413,6 +5418,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get copyFailed => 'Nothing was copied';
+
+  @override
+  String get copyUncertain => 'This may have been copied';
+
+  @override
+  String get copyUncertainWhy =>
+      'The server didn\'t say whether it was copied. Review it again to see what is there now.';
 
   @override
   String get copyNothingWas => 'There was nothing to copy';

@@ -4957,6 +4957,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get copyNoteSame => '与其他人得到的相同，因此没有变化。';
 
   @override
+  String copyNoteCheckedBefore(String strategy, String value) {
+    return '先于$strategy检查，因此同时匹配两者的人将改为得到$value。';
+  }
+
+  @override
   String copyNoteNoLimit(String value, String default_) {
     return '此处 0% 表示没有限制，因此所有匹配的人都会得到$value。如需暂缓，请将值设为$default_。';
   }
@@ -5124,6 +5129,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get copyFailed => '未复制任何内容';
+
+  @override
+  String get copyUncertain => '可能已复制';
+
+  @override
+  String get copyUncertainWhy => '服务器未说明是否已复制。请重新检查以查看当前内容。';
 
   @override
   String get copyNothingWas => '没有可复制的内容';

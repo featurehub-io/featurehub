@@ -66,7 +66,7 @@ class CopyValuesStep extends StatelessWidget {
                 if (draft.createsGroupIn(g, t.id))
                   ?_lock(context, t, draft.membersOf(g), g.name),
                 if (draft.groupIn(g, t) case final at
-                    when at.sameName != null && at.leftOut != LeftOut.groupLeft)
+                    when at.sameName && at.leftOut != LeftOut.groupLeft)
                   _Clash(
                     id: '${g.name}-${t.name}',
                     text: at.alike

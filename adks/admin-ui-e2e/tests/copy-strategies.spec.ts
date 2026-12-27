@@ -179,6 +179,26 @@ test('an environment that changed meanwhile is not copied to, until it is review
   await expect(page.getByText('silken').first()).toBeVisible();
 });
 
+test('a copy that is checked before a feature group giving something else is warned of', async ({ page }) => {
+  const seeded = await seedStrategies('Copy before a group');
+  const production = seeded.environment.name;
+  await mr.createFeatureGroup(seeded.application.id, seeded.environment.id, 'keep silent', 'kwong_pastry', true, [
+    { name: 'keep silent', attributes: thailand },
+  ]);
+  await openCopy(page, seeded);
+  await pickFromMenu(page, page.getByTestId('copy-from'), 'No policy isaan');
+  await idle(page);
+  await press(page, `copy-to-${production}`);
+  await add(page, '', 'kwong_pastry', 'tofu');
+  await press(page, 'copy-next');
+  await expect(page.getByRole('group', { name: /Checked before keep silent, so anyone who matches both gets OFF instead/ }))
+    .toBeVisible();
+  await press(page, 'copy-next');
+  await expect(page.getByTestId(`copy-review-${production}`)).toContainText('People will see a change');
+  // tofu's is for nobody yet
+  await expect(page.getByTestId(`copy-review-${production}`)).toContainText('What people get changes for 1 feature');
+});
+
 test('what is chosen is kept when the window is made narrow, and wide again', async ({ page }) => {
   const seeded = await seedStrategies('Copy narrow');
   await openCopy(page, seeded);

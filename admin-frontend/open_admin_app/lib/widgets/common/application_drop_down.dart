@@ -10,8 +10,11 @@ class ApplicationDropDown extends StatefulWidget {
   final List<Application> applications;
   final ManagementRepositoryAwareBloc bloc;
 
+  /// whether another can be chosen now
+  final bool enabled;
+
   const ApplicationDropDown(
-      {super.key, required this.applications, required this.bloc});
+      {super.key, required this.applications, required this.bloc, this.enabled = true});
 
   @override
   ApplicationDropDownState createState() => ApplicationDropDownState();
@@ -40,7 +43,7 @@ class ApplicationDropDownState extends State<ApplicationDropDown> {
                         }).toList()
                       : null,
                   hint: Text(l10n.selectApplication),
-                  onChanged: (String? value) {
+                  onChanged: !widget.enabled ? null : (String? value) {
                     if (value != null) {
                       setState(() {
                         widget.bloc.mrClient.setCurrentAid(value);

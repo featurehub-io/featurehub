@@ -50,6 +50,7 @@ FeatureValue fv(
   List<RolloutStrategy>? strategies,
   List<RolloutStrategyInstance>? application,
   List<RolloutStrategyInstance>? portfolio,
+  Map<String, Object?> groups = const {},
 }) => FeatureValue(
   id: 'fv-$key',
   key: key,
@@ -63,6 +64,11 @@ FeatureValue fv(
   rolloutStrategies: strategies ?? [],
   rolloutStrategyInstances: application ?? [],
   portfolioStrategyInstances: portfolio ?? [],
+  // the server gives these as text, whatever the feature's type
+  featureGroupStrategies: [
+    for (final g in groups.entries)
+      ThinGroupRolloutStrategy(name: g.key, value: g.value),
+  ],
 );
 
 const everything = RoleType.values;
@@ -180,6 +186,7 @@ final portfolioStrategies = {
 };
 
 CopyData copyData({
+  List<FeatureValue>? isaan,
   List<FeatureValue>? kohnKaen,
   List<FeatureValue>? production,
   List<FeatureGroup> groups = const [],
@@ -188,7 +195,7 @@ CopyData copyData({
 }) => CopyData(
   applicationId: 'app',
   environments: [
-    environment('isaan', isaanValues),
+    environment('isaan', isaan ?? isaanValues),
     environment('kohn kaen', kohnKaen ?? plain()),
     environment('production', production ?? plain(), roles: productionRoles),
   ],

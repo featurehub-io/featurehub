@@ -367,6 +367,9 @@ class RouteCreator {
 
   Widget copyStrategies(ManagementRepositoryClientBloc mrBloc,
       {Map<String, List<String>> params = const {}}) {
+    if (!mrBloc.identityProviders.copyStrategiesSupported) {
+      return SizedBox(height: 600, child: notFound(mrBloc));
+    }
     return Builder(builder: (context) {
       final l10n = AppLocalizations.of(context)!;
       return BlocProvider<CopyStrategiesBloc>(

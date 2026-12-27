@@ -131,7 +131,12 @@ String noteOn(AppLocalizations l10n, CopyCell cell, String environment) {
     );
   }
   if (cell.nobody) return l10n.copyNoteNobody;
-  if (cell.sameAsEveryoneElse) return l10n.copyNoteSame;
+  if (cell.sameAsEveryoneElse) {
+    return switch (cell.checkedBefore) {
+      final later? => l10n.copyNoteCheckedBefore(later, value),
+      null => l10n.copyNoteSame,
+    };
+  }
   if (cell.noLimit) {
     return l10n.copyNoteNoLimit(
       value,
@@ -170,6 +175,7 @@ List<String> failureWords(
   CopyOutcome outcome,
   CopyData data,
 ) {
+  if (outcome.uncertain) return [l10n.copyUncertainWhy];
   if (outcome.reasons.isEmpty) return [l10n.copyFailedUnknown];
   return {
     for (final r in outcome.reasons)

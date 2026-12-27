@@ -54,9 +54,10 @@ class CopyStrategiesRoute extends StatelessWidget {
                     outcomes: outcomes,
                     onRollout:
                         bloc
-                            .mrClient
-                            .identityProviders
-                            .scheduledRolloutsSupported
+                                .mrClient
+                                .identityProviders
+                                .scheduledRolloutsSupported &&
+                            !bloc.applicationChanged
                         ? (outcome) => _rollout(bloc, outcome)
                         : null,
                   ),
@@ -117,8 +118,11 @@ class _Editing extends StatelessWidget {
     final draft = page.draft;
     final application = StreamBuilder<List<Application>>(
       stream: bloc.mrClient.streamValley.currentPortfolioApplicationsStream,
-      builder: (context, apps) =>
-          ApplicationDropDown(applications: apps.data ?? const [], bloc: bloc),
+      builder: (context, apps) => ApplicationDropDown(
+        applications: apps.data ?? const [],
+        bloc: bloc,
+        enabled: !page.copying,
+      ),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

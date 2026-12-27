@@ -462,8 +462,10 @@ strategy, feature group or feature filter. What is found drops down under the se
 stays open so you can add several, a whole feature group, or everything found. What you have added is listed below, where
 you can remove it.
 . *Set values.* Who each strategy is for is copied exactly. You set only its value and percentage in each environment. A
-new strategy starts with the value everyone gets there now, at 0%, so nobody notices the copy until you raise it. You can start with an empty value,
-or with the same as where it is copied from, instead.
+new strategy starts with the value everyone gets there now, at 0%, so most copies change nothing until you raise it. You can start with an empty value,
+or with the same as where it is copied from, instead. A strategy with rules is for everyone who matches them, even at 0%, and is
+checked before the environment's application, portfolio and feature group strategies that come after it. If one of those gives the same people
+another value, they get the copied one straight away. The review says so.
 . *Review and copy.* For each environment you see what is copied, what isn't and why, and whether people will see a
 change.
 
