@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:mrapi/api.dart' as mr;
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations_en.dart';
 import 'package:open_admin_app/widgets/notifications/notification_banner.dart';
@@ -14,7 +15,18 @@ import 'package:open_admin_app/widgets/notifications/notification_message.dart';
 import 'package:open_admin_app/widgets/notifications/notifications_bloc.dart';
 import 'package:openapi_dart_common/openapi.dart';
 
+class _Valley implements StreamValley {
+  @override
+  Stream<String> get applicationLoadFailures => const Stream.empty();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
 class _Client implements ManagementRepositoryClientBloc {
+  @override
+  StreamValley streamValley = _Valley();
+
   @override
   final ApiClient apiClient = ApiClient(basePath: 'https://omuandco.example');
 
@@ -420,6 +432,29 @@ void main() {
       expect(await bloc.choosePortfolioOf(notificationLink(_rollout('1', 'scheduled-rollout.completed'))!),
           NotificationSwitch.failed);
       expect(client.envs, isEmpty);
+    });
+
+    test("a scheduled rollout's application that fails to load ends the View at once", () async {
+      final client = _Client()..pid = 'khon-kaen';
+      final failures = StreamController<String>.broadcast();
+      addTearDown(failures.close);
+      final bloc = NotificationsBloc(client, api: _Api(), pollEvery: const Duration(hours: 1),
+          applicationIds: () => Stream.value('app-chago'),
+          applicationFailures: () => failures.stream,
+          portfolioOfApplication: (id) async => 'khon-kaen');
+      addTearDown(bloc.dispose);
+      NotificationSwitch? came;
+      unawaited(bloc.choosePortfolioOf(notificationLink(_rollout('1', 'scheduled-rollout.completed'))!)
+          .then((s) => came = s));
+      await pumpEventQueue();
+      failures.add('app-chago');
+      await pumpEventQueue();
+      expect(came, isNull, reason: 'another application failing says nothing of this one');
+      failures.add('app-omu');
+      await pumpEventQueue();
+      expect(came, NotificationSwitch.failed);
+      expect(client.envs, isEmpty);
+      expect(failures.hasListener, isFalse);
     });
 
     test("a scheduled rollout's portfolio and application that are slow to load are waited for", () async {

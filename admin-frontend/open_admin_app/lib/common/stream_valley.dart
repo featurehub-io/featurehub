@@ -250,6 +250,7 @@ class StreamValley {
 
   void dispose() {
     _webhookTypesSource.close();
+    _applicationLoadFailures.close();
     _currentPortfolioListener.cancel();
     _personStateListener.cancel();
   }
@@ -315,6 +316,11 @@ class StreamValley {
 
   ReleasedApplication get currentApp => _currentAppSource.value;
 
+  final _applicationLoadFailures = StreamController<String>.broadcast();
+
+  /// The id of an application that was chosen and couldn't be loaded, as it fails. The one shown before stays.
+  Stream<String> get applicationLoadFailures => _applicationLoadFailures.stream;
+
   // which request for the current application is the latest: a slower response for an application switched away from
   // must not replace the one switched to
   int _currentAppRequest = 0;
@@ -347,6 +353,7 @@ class StreamValley {
             return;
           }
           _requestedAppId = null;
+          _applicationLoadFailures.add(value);
           mrClient.dialogError(e, s);
         });
       }
