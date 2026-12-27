@@ -97,7 +97,7 @@ Name ids for what the control is in FeatureHub's terms, not where it sits, so th
   `mcp-skills-all-changes`, `mcp-skills-{feature-values|strategy-values|retire-features|create-features|feature-details}`,
   `mcp-client-policy-{ANY|ALLOWLIST}`, `mcp-allowed-clients`, `mcp-session-max-ttl`,
   `mcp-session-max-ttl-unit`, `mcp-access-token-ttl`, `mcp-access-token-ttl-unit`, `mcp-settings-save`,
-  `mcp-settings-discard`,
+  `mcp-settings-blocked`, `mcp-settings-discard`,
   `mcp-allow-local-assistants`, `mcp-trusted-app-schemes`
 * `notifications-bell`, and in the list it opens `notification-{id}` (the message), `notification-view-{id}`,
   `notification-dismiss-{id}`, or `notifications-empty`; `notification-banner` on a token page

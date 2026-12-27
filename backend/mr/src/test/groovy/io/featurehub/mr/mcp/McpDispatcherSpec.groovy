@@ -65,6 +65,15 @@ class McpDispatcherSpec extends Specification {
       result.at('/capabilities/tools/listChanged').asBoolean() == false
   }
 
+  def "the instructions ask for the version whichever tool makes the change, as any of them may be switched off"() {
+    when:
+      def instructions = send([jsonrpc: '2.0', id: 'chago', method: 'initialize', params: [:]])
+        .at('/result/instructions').asText()
+    then:
+      instructions.contains('pass the version you read to the tool that changes it')
+      !instructions.contains('set_feature_value')
+  }
+
   def "notifications and responses are accepted with nothing to send"() {
     expect:
       dispatcher.dispatch('{"jsonrpc":"2.0","method":"notifications/initialized"}', McpTestSupport.context('read'))

@@ -123,8 +123,8 @@ class McpDispatcher(private val registry: McpToolRegistry, private val serverVer
       it.put("instructions",
         "FeatureHub holds feature flags and their values per environment. Find things with list_portfolios, " +
           "list_applications, list_environments and list_features. Read a value with get_feature_value before " +
-          "changing it, and pass the version you read to set_feature_value: a write based on an older version is " +
-          "refused, so re-read and ask the person again. Locked values can't be changed here, and environments " +
+          "changing it, and pass the version you read to the tool that changes it: a change based on an older version " +
+          "is refused, so re-read and ask the person again. Locked values can't be changed here, and environments " +
           "marked production may be off limits.")
     }
   }
