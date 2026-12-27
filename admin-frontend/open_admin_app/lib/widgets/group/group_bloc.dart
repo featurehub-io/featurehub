@@ -102,11 +102,10 @@ class GroupBloc implements Bloc {
     }
   }
 
+  /// Whether it was saved. If not, they have been told why.
   Future<bool> updateGroupName(Group groupToUpdate, String name,
       {Set<PortfolioGroupRoleType>? portfolioRoles}) async {
     try {
-      groupToUpdate.name = name;
-
       final newGroup = await _groupServiceApi.updateGroupOnPortfolioV2(
           mrClient.currentPortfolio!.id,
           UpdateGroup(

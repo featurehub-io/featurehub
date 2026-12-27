@@ -384,14 +384,16 @@ class _ServiceAccountUpdateDialogWidgetState
               await widget.bloc.updateServiceAccount(
                   widget.serviceAccount!, _name.text, _description.text,
                   featureFilterIds: filterIds);
-              widget.bloc.mrClient.removeOverlay();
+              // only this dialog: it may have been closed, and another opened, while it saved
+              if (mounted) widget.bloc.mrClient.removeOverlay();
               widget.bloc.mrClient
                   .addSnackbar(Text(l10n.saUpdated(_name.text)));
             } else {
               await widget.bloc.createServiceAccount(
                   _name.text, _description.text,
                   featureFilterIds: filterIds);
-              widget.bloc.mrClient.removeOverlay();
+              // only this dialog: it may have been closed, and another opened, while it saved
+              if (mounted) widget.bloc.mrClient.removeOverlay();
               widget.bloc.mrClient
                   .addSnackbar(Text(l10n.saCreated(_name.text)));
             }

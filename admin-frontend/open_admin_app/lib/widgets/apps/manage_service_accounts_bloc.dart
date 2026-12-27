@@ -80,13 +80,9 @@ class ManageServiceAccountsBloc implements Bloc {
     serviceAccount.name = updatedServiceAccountName;
     serviceAccount.description = updatedDescription;
     serviceAccount.featureFilters = featureFilterIds;
-    return _serviceAccountServiceApi
-        .updateServiceAccountOnPortfolio(portfolioId!, serviceAccount)
-        .then((onSuccess) {
-      addServiceAccountsToStream(portfolioId);
-    }).catchError((e, s) {
-      mrClient.dialogError(e, s);
-    });
+    await _serviceAccountServiceApi.updateServiceAccountOnPortfolio(portfolioId!, serviceAccount);
+    // let this happen async
+    addServiceAccountsToStream(portfolioId);
   }
 
   Future<void> createServiceAccount(
