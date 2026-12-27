@@ -361,7 +361,8 @@ class RouteCreator {
       {Map<String, List<String>> params = const {}}) {
     return BlocProvider<ScheduledRolloutsBloc>(
         creator: (context, bag) => ScheduledRolloutsBloc(mrBloc,
-            startWith: params['feature'] ?? const []),
+            startWith: params['feature'] ?? const [],
+            open: rolloutAsked(params)),
         child: const ScheduledRolloutsRoute());
   }
 

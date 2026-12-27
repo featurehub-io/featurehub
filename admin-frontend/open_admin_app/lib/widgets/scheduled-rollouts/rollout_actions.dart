@@ -10,7 +10,7 @@ import 'package:open_admin_app/widgets/scheduled-rollouts/scheduled_rollouts_blo
 /// Starts [action] on [rollout], if it can still be done: most of them say what they do first. [onTried] is called
 /// when it may have changed.
 Future<void> startRolloutAction(
-  ScheduledRolloutsBloc bloc,
+  RolloutActor bloc,
   ScheduledRollout rollout,
   RolloutAction action, {
   StepBackTo? stepBackTo,
@@ -66,7 +66,7 @@ String actionText(
 
 /// Says what an action does before doing it, and every reason the server gives for refusing it.
 class RolloutActionDialog extends StatefulWidget {
-  final ScheduledRolloutsBloc bloc;
+  final RolloutActor bloc;
   final ScheduledRollout rollout;
   final RolloutAction action;
 

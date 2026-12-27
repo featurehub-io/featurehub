@@ -8883,6 +8883,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name}, or one of its strategies, is no longer there.'**
   String copyFailedMissing(String name);
+
+  /// What a scheduled rollout sets at a point: what is a strategy or the default value
+  ///
+  /// In en, this message translates to:
+  /// **'{what} to {value}'**
+  String rolloutChangeTo(String what, String value);
+
+  /// Title of the banner on a feature value's page
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled rollout \"{name}\" changes this value'**
+  String featureRolloutTitle(String name);
+
+  /// Who a scheduled rollout makes its changes as
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled by {name}'**
+  String featureRolloutEnabledBy(String name);
+
+  /// What a scheduled rollout does next to the feature value on the page
+  ///
+  /// In en, this message translates to:
+  /// **'Next change, {at}: {changes}'**
+  String featureRolloutNext(String at, String changes);
+
+  /// What a stopped scheduled rollout does next to the feature value on the page
+  ///
+  /// In en, this message translates to:
+  /// **'Its next change, once it is resumed, is the one for {at}: {changes}'**
+  String featureRolloutNextStopped(String at, String changes);
+
+  /// Shown when a scheduled rollout has no more changes for the feature value on the page
+  ///
+  /// In en, this message translates to:
+  /// **'It has nothing left to change here.'**
+  String get featureRolloutNothingLeft;
+
+  /// Warning on the banner on a feature value's page
+  ///
+  /// In en, this message translates to:
+  /// **'If you change what it sets, its next change replaces yours.'**
+  String get featureRolloutOverwrites;
+
+  /// Shown beside a Reload button, when the page has changes that aren't saved
+  ///
+  /// In en, this message translates to:
+  /// **'A scheduled rollout has changed this value since you opened it. Reloading shows it as it is now, without any changes you haven\'t saved.'**
+  String get featureRolloutChangedSince;
+
+  /// Button that shows the feature value as a scheduled rollout left it
+  ///
+  /// In en, this message translates to:
+  /// **'Reload the value'**
+  String get featureRolloutReload;
+
+  /// Button that opens the scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'View scheduled rollout'**
+  String get featureRolloutOpen;
+
+  /// Badge on a cell of the features table: when a scheduled rollout next changes it
+  ///
+  /// In en, this message translates to:
+  /// **'Changes {at}'**
+  String featureRolloutBadgeNext(String at);
+
+  /// Badge on a cell of the features table, when there is no more to say
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled rollout'**
+  String get featureRolloutBadge;
+
+  /// Badge on a cell of the features table: something is wrong with its scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Rollout needs attention'**
+  String get featureRolloutBadgeProblem;
+
+  /// Badge on a cell of the features table
+  ///
+  /// In en, this message translates to:
+  /// **'Rollout paused'**
+  String get featureRolloutBadgePaused;
 }
 
 class _AppLocalizationsDelegate
