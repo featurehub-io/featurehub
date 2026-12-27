@@ -45,6 +45,23 @@ test('a rounded border\'s corners are not taken for faint text', async ({ page }
       Features</div>`)).toBeGreaterThan(10);
 });
 
+/** A highlighted button that fills the box it is measured in, with what it is drawn on showing at its corners. */
+async function measureButton(page: import('@playwright/test').Page, colour: string, radius = 16) {
+  await page.setContent(`<body style="margin: 0; background: #232934">
+    <div id="control" style="width: 560px; height: 32px; box-sizing: border-box; padding: 5px 38px; background: #2b3244;
+      border-radius: ${radius}px; color: ${colour}; ${font}">Copy access token to clipboard</div></body>`);
+  return contrastOf(page, page.locator('#control'));
+}
+
+test('what shows at the corners of a rounded button is not taken for faint text', async ({ page }) => {
+  expect(await measureButton(page, '#ffffff')).toBeGreaterThan(10);
+  expect(await measureButton(page, '#ffffff', 12)).toBeGreaterThan(10);
+});
+
+test('faint text in a rounded button is faint', async ({ page }) => {
+  expect(await measureButton(page, '#464e63')).toBeLessThan(2);
+});
+
 test('a faint word beside a clear one on the same line is faint', async ({ page }) => {
   expect(await measure(page, `
     <div style="color: #ffffff"><span style="color: #3a3a48">chago</span> laptop</div>`)).toBeLessThan(2);

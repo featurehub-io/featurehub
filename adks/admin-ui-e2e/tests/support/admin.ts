@@ -236,8 +236,9 @@ export async function closeMenu(page: Page) {
  * A control holds more than one piece of text (a field's label, value and help, a tile's title and description) and
  * decorations (borders, a checkbox), so each piece is measured on its own and the weakest is returned: a faint piece
  * can't pass on the strength of another. A piece is a word: a line of text (rows with something on them) split at its
- * spaces. Borders and rules (long straight runs, and the corners joined onto them), lines under 5 pixels high and
- * slivers at the box's left or right edge (a filled button's corners) aren't text, and are left out.
+ * spaces. Borders and rules (long straight runs, and the corners joined onto them), what shows at the box's corners
+ * around a rounded button, lines under 5 pixels high and slivers at the box's left or right edge aren't text, and are
+ * left out.
  *
  * It is an error if that leaves no text, rather than a measurement of nothing. Where the text may not be drawn yet, wait
  * with expect(...).toPass: expect.poll gives up when its function throws.
@@ -294,6 +295,22 @@ export async function contrastOf(page: Page, text: Locator): Promise<number> {
           border[y * width + x] = 1;
           joined.push(y * width + x);
         }
+      }
+    }
+    // a rounded button that fills the box leaves what it is drawn on showing at the box's corners: that isn't text
+    // either, so leave out what is joined onto a corner and stands out no more than it does
+    for (const corner of [0, width - 1, (height - 1) * width, height * width - 1]) {
+      const most = ratio(lum[corner]) + 0.01;
+      const outside = [corner];
+      while (outside.length > 0) {
+        const at = outside.pop()!;
+        const x = at % width; const y = Math.floor(at / width);
+        if (border[at] || !marked(x, y) || ratio(lum[at]) > most) continue;
+        border[at] = 1;
+        if (x > 0) outside.push(at - 1);
+        if (x < width - 1) outside.push(at + 1);
+        if (y > 0) outside.push(at - width);
+        if (y < height - 1) outside.push(at + width);
       }
     }
     const used = (x: number, y: number) => !border[y * width + x] && marked(x, y);
