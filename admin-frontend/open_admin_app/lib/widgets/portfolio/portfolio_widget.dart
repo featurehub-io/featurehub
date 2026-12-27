@@ -146,6 +146,9 @@ class PortfolioUpdateDialogWidget extends StatefulWidget {
   const PortfolioUpdateDialogWidget(
       {super.key, required this.bloc, this.portfolio});
 
+  /// what the server can store
+  static const maxDescription = 255;
+
   @override
   State<StatefulWidget> createState() {
     return _PortfolioUpdateDialogWidgetState();
@@ -205,6 +208,7 @@ class _PortfolioUpdateDialogWidgetState
                   TextFormField(
                       controller: _portfolioDescription,
                       onEditingComplete: _save,
+                      maxLength: PortfolioUpdateDialogWidget.maxDescription,
                       decoration: const InputDecoration(
                           labelText: 'Portfolio description'),
                       validator: ((v) {
@@ -213,6 +217,11 @@ class _PortfolioUpdateDialogWidgetState
                         }
                         if (v.length < 4) {
                           return 'Portfolio description needs to be at least 4 characters long';
+                        }
+                        // the field counts an emoji as one character, and the server as two
+                        if (v.trim().length >
+                            PortfolioUpdateDialogWidget.maxDescription) {
+                          return "Portfolio description can't be longer than ${PortfolioUpdateDialogWidget.maxDescription} characters";
                         }
                         return null;
                       })),
