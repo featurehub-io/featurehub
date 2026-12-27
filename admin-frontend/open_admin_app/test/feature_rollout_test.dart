@@ -496,6 +496,41 @@ void main() {
       expect(changed, 0);
     });
 
+    for (final status in [
+      ScheduledRolloutStatus.RUNNING,
+      ScheduledRolloutStatus.COMPLETED,
+    ]) {
+      testWidgets('one that starts between two looks, and is then $status, '
+          'says it has changed the value', (tester) async {
+        await show(tester);
+        api.rollouts = [_rollout(status, position: 1)];
+        await tester.pump(RolloutViewer.idle);
+        await tester.pumpAndSettle();
+        expect(changed, 1);
+
+        await tester.pump(RolloutViewer.idle);
+        await tester.pumpAndSettle();
+        expect((api.asked, changed), (3, 1));
+      });
+    }
+
+    testWidgets('one already under way may have changed it since it was read', (
+      tester,
+    ) async {
+      await show(tester, _rollout(ScheduledRolloutStatus.RUNNING, position: 1));
+      expect(changed, 1);
+    });
+
+    testWidgets('one that ended before it was opened has not', (tester) async {
+      await show(
+        tester,
+        _rollout(ScheduledRolloutStatus.COMPLETED, position: 2),
+      );
+      await tester.pump(RolloutViewer.idle);
+      await tester.pumpAndSettle();
+      expect((api.asked, changed), (2, 0));
+    });
+
     testWidgets('stays when looking again fails, and keeps trying', (
       tester,
     ) async {

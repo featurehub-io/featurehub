@@ -17,6 +17,8 @@ import 'package:open_admin_app/generated/l10n/app_localizations_en.dart';
 import 'package:open_admin_app/routes/fh_navigator.dart';
 import 'package:open_admin_app/widgets/features/cell-view/strategy_summary.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/edit_feature_value_widget.dart';
+import 'package:open_admin_app/widgets/features/edit-feature-value/strategies/percentage_override.dart';
+import 'package:open_admin_app/widgets/features/edit-feature-value/valueeditors/json_viewer_field.dart';
 import 'package:open_admin_app/widgets/features/features_table_view.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_viewer.dart';
 import 'package:openapi_dart_common/openapi.dart';
@@ -45,7 +47,9 @@ const _portfolio = 'portfolio-kwong';
 final l10n = AppLocalizationsEn();
 
 FeatureValue _value(String key, String env, String? value,
-        {bool locked = false, bool group = false}) =>
+        {bool locked = false,
+        bool group = false,
+        bool applicationStrategy = false}) =>
     FeatureValue(
       id: 'fv-$key-$env',
       key: key,
@@ -62,7 +66,11 @@ FeatureValue _value(String key, String env, String? value,
           ThinGroupRolloutStrategy(
               featureGroupId: 'g1', name: 'regulars', value: 'x')
       ],
-      rolloutStrategyInstances: [],
+      rolloutStrategyInstances: [
+        if (applicationStrategy)
+          RolloutStrategyInstance(
+              strategyId: 's-isaan', name: 'isaan', value: 'isaan')
+      ],
       portfolioStrategyInstances: [],
     );
 
@@ -72,6 +80,9 @@ class _Server extends ApiClient {
 
   /// whether its values have a feature group's strategy
   var groups = false;
+
+  /// whether its values have an application strategy
+  var applicationStrategies = false;
   var locked = <String>{};
   var noAccess = <String>{};
   var refuses = false;
@@ -100,6 +111,9 @@ class _Server extends ApiClient {
   /// whether reading the feature again fails
   var readFails = false;
 
+  /// what reading the feature again waits for
+  Completer<void>? readHeld;
+
   @override
   Future<ApiResponse> invokeAPI(
       String path,
@@ -119,6 +133,7 @@ class _Server extends ApiClient {
       }
       json = rollouts['prod']!.toJson();
     } else if (path.endsWith('/all-feature-environment')) {
+      await readHeld?.future;
       if (readFails) throw ApiException(500, 'try later');
       expect(queryParams.any((q) => q.name == 'filter' && q.value.endsWith('ofu')),
           isTrue);
@@ -149,7 +164,8 @@ class _Server extends ApiClient {
                       if (!missing.contains(env))
                         _value('tofu', env, values[env],
                             locked: locked.contains(env),
-                            group: groups),
+                            group: groups,
+                            applicationStrategy: applicationStrategies),
                     ],
               roles: noAccess.contains(env)
                   ? []
@@ -790,6 +806,97 @@ void main() {
       expect(field(tester), 'fried');
       expect(find.text(l10n.featureRolloutChangedSince), findsNothing);
       expect(client.errors, isEmpty);
+    });
+
+    testWidgets('shows the value set by one that starts while it is open',
+        (tester) async {
+      server.rollouts = {};
+      await open(tester);
+      await settle(tester);
+      await applied(tester);
+      expect(banner(), findsOneWidget);
+      expect(field(tester), 'fried');
+    });
+
+    testWidgets('says nothing when the value is as it was read',
+        (tester) async {
+      await open(tester);
+      await settle(tester);
+      await type(tester, 'steamed');
+      server.rollouts['prod'] = rollout(position: first);
+      await tester.pump(RolloutViewer.idle);
+      await settle(tester);
+      expect(find.textContaining('braised'), findsOneWidget);
+      expect(field(tester), 'steamed');
+      expect(find.text(l10n.featureRolloutChangedSince), findsNothing);
+    });
+
+    testWidgets('says it has changed while a save that is then refused was sent',
+        (tester) async {
+      await open(tester);
+      await settle(tester);
+      await type(tester, 'steamed');
+      final held = Completer<void>();
+      server
+        ..saveHeld = held.future
+        ..refuses = true;
+      await tap(tester, find.text(l10n.save));
+      await applied(tester);
+      expect(find.text(l10n.featureRolloutChangedSince), findsNothing);
+
+      held.complete();
+      await settle(tester);
+      expect(client.errors, hasLength(1));
+      expect(field(tester), 'steamed');
+      expect(find.text(l10n.featureRolloutChangedSince), findsOneWidget);
+    });
+
+    testWidgets('keeps what is typed in a dialog that is still open',
+        (tester) async {
+      server.type = FeatureValueType.JSON;
+      await open(tester);
+      await settle(tester);
+      await tap(tester, find.byType(JsonViewerField));
+      await tester.enterText(
+          find.descendant(
+              of: find.byType(AlertDialog), matching: find.byType(EditableText)),
+          '{"tofu": "steamed"}');
+      await applied(tester);
+      await tap(tester, find.text(l10n.setValue));
+
+      expect(find.text(l10n.featureRolloutChangedSince), findsOneWidget);
+      await tap(tester, find.text(l10n.save));
+      // ignore: deprecated_member_use
+      expect(server.saved.single.valueJson, '{"tofu":"steamed"}');
+    });
+
+    testWidgets('keeps a percentage that is still being typed', (tester) async {
+      server.applicationStrategies = true;
+      await open(tester);
+      await settle(tester);
+      server.values['prod'] = 'fried';
+      server.rollouts['prod'] = rollout(position: first);
+      // it is read again just after the last key, before what was typed is passed on
+      server.readHeld = Completer<void>();
+      await tester.pump(RolloutViewer.idle);
+      await tester.runAsync(pumpEventQueue);
+      await tester.enterText(
+          find.descendant(
+              of: find.byType(PercentageOverrideWidget),
+              matching: find.byType(EditableText)),
+          '25');
+      server.readHeld!.complete();
+      await tester.runAsync(pumpEventQueue);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+
+      expect(find.text(l10n.featureRolloutChangedSince), findsOneWidget);
+      await tap(tester, find.text(l10n.save));
+      expect(
+          server.saved.single.rolloutStrategyInstances!.single
+              .percentageOverride,
+          250000);
     });
 
     testWidgets('says it has changed when it can not be read, even as it ends',
