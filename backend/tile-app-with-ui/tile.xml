@@ -118,6 +118,21 @@
             <artifactId>maven-antrun-plugin</artifactId>
             <version>3.1.0</version>
             <executions>
+              <!-- what an earlier build unpacked, which this one may no longer have, would otherwise go into the images
+                   when the build doesn't start with clean. In the phase before the one that unpacks them -->
+              <execution>
+                <id>empty-admin-ui-directories</id>
+                <phase>validate</phase>
+                <goals>
+                  <goal>run</goal>
+                </goals>
+                <configuration>
+                  <target>
+                    <delete dir="${project.basedir}/target/admin-ui"/>
+                    <delete dir="${project.basedir}/target/admin-ui-internal"/>
+                  </target>
+                </configuration>
+              </execution>
               <execution>
                 <id>jib-root-directories</id>
                 <phase>prepare-package</phase>
@@ -360,6 +375,21 @@
             <artifactId>maven-antrun-plugin</artifactId>
             <version>3.1.0</version>
             <executions>
+              <!-- what an earlier build unpacked, which this one may no longer have, would otherwise go into the images
+                   when the build doesn't start with clean. In the phase before the one that unpacks them -->
+              <execution>
+                <id>empty-admin-ui-directories</id>
+                <phase>validate</phase>
+                <goals>
+                  <goal>run</goal>
+                </goals>
+                <configuration>
+                  <target>
+                    <delete dir="${project.basedir}/target/admin-ui"/>
+                    <delete dir="${project.basedir}/target/admin-ui-internal"/>
+                  </target>
+                </configuration>
+              </execution>
               <execution>
                 <id>jib-root-directories</id>
                 <phase>prepare-package</phase>
