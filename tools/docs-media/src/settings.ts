@@ -10,6 +10,11 @@ export type Mode = 'video' | 'light' | 'dark';
 export const mode = (process.env.DOCS_MEDIA_MODE ?? 'light') as Mode;
 if (!['video', 'light', 'dark'].includes(mode)) throw new Error(`DOCS_MEDIA_MODE is "${mode}": use video, light or dark`);
 
+/** Where the party server really is. */
+export const server = process.env.FEATUREHUB_ADMIN_URL ?? 'http://localhost:18085';
+/** What the browser calls it, so the addresses on the pages look like a company's own, and never change. */
+export const address = 'http://featurehub.example.com';
+
 const home = os.homedir();
 export const root = path.resolve(__dirname, '..');
 export const repository = path.resolve(root, '../..');

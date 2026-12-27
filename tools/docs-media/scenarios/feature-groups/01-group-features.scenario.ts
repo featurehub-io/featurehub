@@ -32,8 +32,7 @@ scenario({
   play: async ({ ui, say, shot }) => {
     await say('why');
     await say('create', async () => {
-      await ui.click(ui.menu('Feature Groups'));
-      await expect(ui.button('Policy: production production')).toBeVisible();
+      await ui.openFeatureGroups();
       await ui.click(ui.button('Create feature group'));
     });
     await say('name', async () => {

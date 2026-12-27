@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test';
-import { mode } from './src/settings';
+import { address, mode, server } from './src/settings';
 
 /**
  * Not a test suite: each "test" is a scenario that shows how to do something. bin/run.sh runs them, against an empty
@@ -21,7 +21,10 @@ export default defineConfig({
     { name: 'set up', testIgnore: '**/*first-run.scenario.ts' },
   ],
   use: {
-    baseURL: process.env.FEATUREHUB_ADMIN_URL ?? 'http://localhost:18085',
+    baseURL: address,
+    launchOptions: {
+      args: [`--host-resolver-rules=MAP ${new URL(address).host} ${new URL(server).host.replace('localhost', '127.0.0.1')}`],
+    },
     testIdAttribute: 'flt-semantics-identifier',
     viewport: { width: 1440, height: 810 },
     // screenshots are twice as sharp as the page; a video is 1920x1080

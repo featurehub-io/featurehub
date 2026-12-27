@@ -60,6 +60,7 @@ scenario({
     await say('preview', async () => {
       await ui.click(ui.id('rollout-play'));
       await expect(ui.page.getByRole('slider')).toHaveAttribute('aria-valuetext', /^Point 4 of 4/);
+      await ui.scrollTo(ui.id('rollout-save-enable'));
     });
     await shot('fh_rollout_edit', { pageOnly: true });
     await say('enable', async () => {

@@ -27,6 +27,8 @@ complex, and each scenario shows one thing somebody wants to do.
   first. It has to leave behind what `World` makes when that scenario isn't played.
 - `shot('name', crop)` takes `name-light.png` and `name-dark.png`. Use them as `image::name-light.png[...]` in a page, and
   delete the old picture. Crop to what the text is about: `around` some controls, or `pageOnly`.
+- The browser calls the server `http://featurehub.example.com`, so links on a page look like a company's. A picture of an API key
+  or a link with a token in it is new in every run: if nothing else in it changed, `git checkout` it.
 - Find controls as `adks/admin-ui-e2e/README.adoc` says: by test id, else by role and name, never by position. If a control
   can't be found that way, give it an `FHTestId` in the Admin UI.
 - If a page gets shorter while it is scrolled, as when a panel closes, Flutter can leave its accessibility tree where it

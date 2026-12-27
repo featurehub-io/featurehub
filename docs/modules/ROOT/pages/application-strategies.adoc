@@ -36,5 +36,5 @@ to create, edit and delete application strategy
 
 NOTE: See link:users#_group_permissions[Groups Permissions] for details on the various permission states a feature can have.
 
-image::app-strategy-perms.png[App Strategy Permissions, 800]
+image::app-strategy-perms-light.png[Application strategy permissions, 1500]
 

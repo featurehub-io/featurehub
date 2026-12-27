@@ -26,8 +26,7 @@ scenario({
       { [key]: 1000, SHARED_ITINERARIES: true }, { name: 'Enterprise customers', rules: [custom('plan', 'enterprise')] });
     await ui.signIn(people.administrator);
     await ui.openFeatures(application.name);
-    await ui.click(ui.menu('Feature Groups'));
-    await ui.settled();
+    await ui.openFeatureGroups();
   },
   play: async ({ ui, say, shot }) => {
     await say('why');
@@ -48,7 +47,7 @@ scenario({
       await ui.click(arrow);
     });
     await say('change', async () => {
-      await ui.type(ui.page.getByRole('textbox').first(), '100');
+      await ui.type(ui.page.getByRole('textbox').filter({ visible: true }).first(), '100');
       await ui.click(ui.button('Apply all changes'));
       await ui.settled();
     });

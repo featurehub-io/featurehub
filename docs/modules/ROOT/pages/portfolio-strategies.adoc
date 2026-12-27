@@ -29,11 +29,11 @@ First evaluate against any "standard" rollout strategies assigned (you can set t
 
 
 == Portfolio Strategies User Permissions
-User group permissions for Portfolio Strategies are set per group.
+They are given with the portfolio role of a user group, which you choose when you create or edit the group:
 
-* `Create` permission allows to create portfolio strategy
-* `Create / Edit / Delete` permission allows to create, edit and delete portfolio strategy
+* `Portfolio Strategy Editor` can create and edit portfolio strategies
+* `Portfolio Strategy Editor & Deleter` can also delete them
 
 NOTE: See link:users#_group_permissions[Groups Permissions] for details on the various permission states a feature can have.
 
-image::portfolio-strategy-perms.png[Portfolio Strategy Permissions, 800]
+image::portfolio-strategy-perms-light.png[Portfolio strategy roles of a group, 800]

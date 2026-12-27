@@ -7,7 +7,7 @@ FeatureHub provides granular user permissions which can be assigned per applicat
 == Users
 Users can be added to an organization by members with "Super Admin" permission. On the *Users* page, select *Add people* and enter their email addresses: one, or a list you paste. You can choose groups for them at the same time, or later. User can also be assigned a "Super Admin" role. Only "Super Admins" can deactivate users. Users with the "Portfolio Admin" role can assign users to their portfolio's groups or remove them from those groups. They can also edit a user's details or reset their password, but only for users who belong to no groups outside the portfolios they administer (see <<portfolio-admin-people>>).
 
-image::fh_add_user.png[Adding people, 600]
+image::fh-add-user-light.png[Adding people and putting them in a group, 900]
 
 A user with "Super Admin" role cannot delete themselves from an organization. This is done for security reasons.
 
@@ -27,7 +27,11 @@ If you are using default identity option with the self-hosted FeatureHub instanc
 
 If they lose the link, pick them on the *Users* page and select *Copy link*. A link works for 7 days. After that, select *Renew and copy link* to make a new one.
 
-image::fh_add_user_link.png[Registration links, 600]
+image::fh-add-user-link-light.png[The registration link of a new user, 900]
+
+This is what they see when they open the link:
+
+image::fh-register-light.png[Completing the registration, 900]
 
 === Deactivating a user
 If you would like to cancel user access to your FeatureHub app, pick the user on the *Users* page and select *Deactivate*. Note, a user will be removed from all the groups once deactivated. If you decide to provide access to the same user again (with previously used email address), show the deactivated users, pick the user and select *Activate*. They will be able to log in with their previous credentials, or you can use reset password option to set a temporary password.
@@ -36,7 +40,7 @@ If you would like to cancel user access to your FeatureHub app, pick the user on
 
 If a user forgets their password, a "Super Admin" can reset it to a temporary password. A "Portfolio Admin" can also do this, but only for users who belong to no groups outside the portfolios they administer (see <<portfolio-admin-people>>). Share the temporary password with the user. They will be able to reset it to a permanent password next time they attempt to login.
 
-image::fh_reset_password.png[Registration link, 600]
+image::fh-reset-password-light.png[Resetting a password to a temporary one, 600]
 
 NOTE: FeatureHub doesn't send emails to recover passwords or any registration or login related emails. We recommend having at least 2 users with super admin permissions, in case one of them forget their password.
 
@@ -65,6 +69,8 @@ Once you create a group, you can add users in your organization to it.
 
 The *Groups* page lists the portfolio's groups, with how many members each has. Pick the group, then type part of a name or an email address. The page shows the members that match,
 and the people you can add. Adding or removing someone happens at once, and you can undo it from the message that appears.
+
+image::fh-group-members-light.png[The members of a group, 1500]
 
 You can also add Admin Service Accounts to the user groups for programmatic control via link:admin-development-kit{outfilesuffix}[Admin SDK API]
 
@@ -120,7 +126,7 @@ safety net when deploying incomplete code into production.
 * `CHANGE_VALUE` Both `SET_VALUE` and `RETIRE`. The Admin UI shows it as those two, and saves it when both are chosen. It is what
 groups had before the two were split, and they keep it.
 
-image::fh-group-permissions.png[Group permissions, 1500]
+image::fh-group-permissions-light.png[What a group may do in each environment, 1500]
 
 ==== Application Strategies permissions
 

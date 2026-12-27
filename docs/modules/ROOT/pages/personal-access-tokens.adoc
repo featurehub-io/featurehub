@@ -14,6 +14,8 @@ Tokens are for the Management API. SDKs use the API keys of a xref:service-accou
 . Choose its scopes, and click *Create*.
 . Copy the token. This is the only time it is shown.
 
+image::access-token-create-light.png[Creating an access token, 600]
+
 You need to be in at least one group to create a token, and each of your active tokens needs its own name.
 
 == Scopes
