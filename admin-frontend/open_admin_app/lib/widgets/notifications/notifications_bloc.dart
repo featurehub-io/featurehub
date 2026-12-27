@@ -53,6 +53,9 @@ class NotificationsBloc implements Bloc {
   /// the id of the application shown, as it changes: one just chosen only shows here once it has loaded
   final Stream<String?> Function() _applicationIds;
 
+  /// the id of an application that couldn't be loaded, as it fails
+  final Stream<String> Function() _applicationFailures;
+
   /// how long [choosePortfolioOf] waits for a portfolio to be switched to, where that is all there is to choose
   final Duration portfolioSwitchWait;
 
@@ -72,6 +75,7 @@ class NotificationsBloc implements Bloc {
       this.pollEvery = const Duration(minutes: 5),
       Stream<String?> Function()? portfolioIds,
       Stream<String?> Function()? applicationIds,
+      Stream<String> Function()? applicationFailures,
       this.portfolioSwitchWait = const Duration(seconds: 5),
       this.applicationSwitchWait = const Duration(seconds: 30),
       bool Function()? pageHidden,
@@ -82,6 +86,8 @@ class NotificationsBloc implements Bloc {
         _pageHidden = pageHidden ?? isPageHidden,
         _portfolioIds = portfolioIds ??
             (() => mrClient.streamValley.currentPortfolioIdStream),
+        _applicationFailures = applicationFailures ??
+            (() => mrClient.streamValley.applicationLoadFailures),
         _applicationIds = applicationIds ??
             (() => mrClient.streamValley.currentAppStream
                 .map((a) => a.isNull() ? null : a.application.id)) {
@@ -170,7 +176,7 @@ class NotificationsBloc implements Bloc {
       if (aid != null && !shown) return NotificationSwitch.failed;
     }
     if (aid != null) {
-      final loaded = _shows(_applicationIds(), aid, applicationSwitchWait);
+      final loaded = _shows(_applicationIds(), aid, applicationSwitchWait, failures: _applicationFailures());
       mrClient.setCurrentAid(aid);
       final shown = await loaded;
       if (abandoned()) return NotificationSwitch.dropped;
@@ -181,16 +187,20 @@ class NotificationsBloc implements Bloc {
     return NotificationSwitch.chosen;
   }
 
-  /// whether [ids] gives [id] within [wait]. Either way it is no longer listened to after
-  Future<bool> _shows(Stream<String?> ids, String id, Duration wait) async {
+  /// Whether [ids] gives [id] within [wait], and before [failures] does. Either way they are no longer listened to after
+  Future<bool> _shows(Stream<String?> ids, String id, Duration wait, {Stream<String>? failures}) async {
     final shown = Completer<bool>();
     final watching = ids.listen((i) {
       if (i == id && !shown.isCompleted) shown.complete(true);
     }, onError: (_) {});
+    final failing = failures?.listen((i) {
+      if (i == id && !shown.isCompleted) shown.complete(false);
+    });
     try {
       return await shown.future.timeout(wait, onTimeout: () => false);
     } finally {
       await watching.cancel();
+      await failing?.cancel();
     }
   }
 

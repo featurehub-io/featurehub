@@ -74,7 +74,7 @@ class _NotificationsDialogState extends State<NotificationsDialog> {
   /// whether the last dismiss failed: the notification stays in the list
   bool _dismissFailed = false;
 
-  /// whether the last View had nothing to go to
+  /// why the last View couldn't go anywhere, if it couldn't
   NotificationSwitch? _viewFailed;
 
   /// the notification whose View is choosing its portfolio: until it has, no View can be pressed again
