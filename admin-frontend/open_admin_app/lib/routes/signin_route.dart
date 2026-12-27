@@ -16,12 +16,11 @@ class SigninWrapperWidget extends StatelessWidget {
     return FHScaffoldWidget(
       bodyMainAxisAlignment: MainAxisAlignment.center,
       body: Center(
-          child: MediaQuery.of(context).size.width >= FHWindow.medium
-              ? SizedBox(
-                  width: 500,
-                  child: widgetCreator.createSigninWidget(client),
-                )
-              : widgetCreator.createSigninWidget(client)),
+          // only the width changes with the window's: wrapping the page in something else would start it again, losing
+          // what has been typed
+          child: SizedBox(
+              width: MediaQuery.of(context).size.width >= FHWindow.medium ? 500 : null,
+              child: widgetCreator.createSigninWidget(client))),
     );
   }
 }
