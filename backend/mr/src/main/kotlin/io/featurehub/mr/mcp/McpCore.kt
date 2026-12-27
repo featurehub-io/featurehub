@@ -131,7 +131,7 @@ object McpMetrics {
 
   /**
    * A label for a client, from what was verified about it: a metadata URL or https redirect host on a known
-   * assistant's domain. A client whose redirect could be received by any local program is `unverified`, whatever its
+   * agent's domain. A client whose redirect could be received by any local program is `unverified`, whatever its
    * metadata says, as is one nothing was verified about.
    */
   fun clientFamily(client: McpClientInfo): String {

@@ -6,7 +6,7 @@ import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
 import { choose, idle, pickFromMenu, scrollTo, signIn } from './support/admin';
 
 /**
- * Connecting AI assistants through MCP: a superuser chooses who may connect and how much their assistants may do, a
+ * Connecting AI agents through MCP: a superuser chooses who may connect and how much their agents may do, a
  * person connects one through the server's own sign-in and consent pages and then sees and disconnects it in the Admin
  * UI, and a superuser sees everyone's connections. Someone who isn't a superuser has neither the settings nor everyone's
  * connections, and the server refuses them too.
@@ -45,13 +45,13 @@ async function mcpSetting(key: string) {
   return stored.configs.find((c: { key: string }) => c.key === key)?.value;
 }
 
-/** Opens the AI assistants' settings in System Configuration, as a superuser. */
+/** Opens the AI agents' settings in System Configuration, as a superuser. */
 async function openMcpSettings(page: Page) {
   await signIn(page);
   await siteMenuOption(page, 'System Config').click();
   await idle(page);
   // a section is named by its subtitle; click by its chevron, as its title is selectable text that keeps the click
-  await page.getByRole('group', { name: 'Who may connect AI assistants, which ones, and what they may do' })
+  await page.getByRole('group', { name: 'Who may connect AI agents, which ones, and what they may do' })
     .click({ position: { x: 30, y: 32 } });
   await idle(page);
 }
@@ -73,13 +73,13 @@ async function portfolioAdmin(name: string): Promise<Person> {
 }
 
 /**
- * Connects an AI assistant called [clientName] as [person], the way an assistant does: it registers, then sends the
+ * Connects an AI agent called [clientName] as [person], the way an agent does: it registers, then sends the
  * person's browser to the server's sign-in and consent pages, and swaps the code it gets back for tokens. The browser
  * part is done in [page], so it is in the recording.
  */
-async function connectAssistant(page: Page, baseURL: string, person: Person, clientName: string,
+async function connectAgent(page: Page, baseURL: string, person: Person, clientName: string,
   access: 'Read only' | 'Read and change') {
-  // the assistant listens on the loopback address for the browser to come back with the code
+  // the agent listens on the loopback address for the browser to come back with the code
   let returned: URL | undefined;
   const listener = createServer((req, res) => {
     // the browser asks for a favicon too, which has no code
@@ -105,13 +105,13 @@ async function connectAssistant(page: Page, baseURL: string, person: Person, cli
   });
 
   await page.goto(`/mcp/oauth/authorize?${authorize}`);
-  await expect(page.getByRole('heading', { name: 'Connect an AI assistant to FeatureHub' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Connect an AI agent to FeatureHub' })).toBeVisible();
   await expect(page.getByText(clientName)).toBeVisible();
   await page.getByLabel('Email').fill(person.email);
   await page.getByLabel('Password').fill(person.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
 
-  await expect(page.getByRole('heading', { name: 'Allow this AI assistant?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Allow this AI agent?' })).toBeVisible();
   await page.getByLabel(access).check();
   await page.getByRole('button', { name: 'Allow' }).click();
   await expect(page.getByRole('heading', { name: `${clientName} is connected` })).toBeVisible();
@@ -130,34 +130,34 @@ async function connectAssistant(page: Page, baseURL: string, person: Person, cli
 
 /** Whether the MCP endpoint still answers to [token]. */
 async function mcpStatus(baseURL: string, token: string) {
-  const assistant: APIRequestContext = await request.newContext({
+  const agent: APIRequestContext = await request.newContext({
     baseURL, extraHTTPHeaders: {
       Authorization: `Bearer ${token}`, Accept: 'application/json, text/event-stream',
       'MCP-Protocol-Version': '2025-11-25',
     },
   });
-  const status = (await assistant.post('/mcp', { data: { jsonrpc: '2.0', id: 1, method: 'ping' } })).status();
-  await assistant.dispose();
+  const status = (await agent.post('/mcp', { data: { jsonrpc: '2.0', id: 1, method: 'ping' } })).status();
+  await agent.dispose();
   return status;
 }
 
 /** The names of the tools the MCP endpoint offers to [token]. */
 async function mcpTools(baseURL: string, token: string): Promise<string[]> {
-  const assistant = await request.newContext({
+  const agent = await request.newContext({
     baseURL, extraHTTPHeaders: {
       Authorization: `Bearer ${token}`, Accept: 'application/json, text/event-stream',
       'MCP-Protocol-Version': '2025-11-25',
     },
   });
-  const listed = await (await assistant.post('/mcp', { data: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })).json();
-  await assistant.dispose();
+  const listed = await (await agent.post('/mcp', { data: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })).json();
+  await agent.dispose();
   return listed.result.tools.map((t: { name: string }) => t.name);
 }
 
 const skills = ['feature-values', 'strategy-values', 'retire-features', 'create-features', 'feature-details'];
 const allSkills = (on: boolean) => Object.fromEntries(skills.map((s) => [`mcp.skills.${s}`, on]));
 
-test('a superuser lets the members of chosen groups connect AI assistants, and how much each group\'s may do',
+test('a superuser lets the members of chosen groups connect AI agents, and how much each group\'s may do',
   async ({ page }) => {
     const suffix = uniqueSuffix();
     const bakers = await mr.createGroup(seeded.portfolio.id, `Bakers ${suffix}`);
@@ -183,11 +183,11 @@ test('a superuser lets the members of chosen groups connect AI assistants, and h
       .map((g: { groupId: string; maxScope: string }) => `${g.groupId} ${g.maxScope}`)).toEqual([`${bakers.id} full`]);
   });
 
-test('a superuser chooses which changes assistants can make, which reaches one already connected',
+test('a superuser chooses which changes agents can make, which reaches one already connected',
   async ({ page, baseURL }) => {
     await setMcpSettings({ 'mcp.access': 'EVERYONE', ...allSkills(true) });
     const person = await portfolioAdmin(`Kwong ${uniqueSuffix()}`);
-    const token = await connectAssistant(page, baseURL!, person, `Fiona Desktop ${uniqueSuffix()}`, 'Read and change');
+    const token = await connectAgent(page, baseURL!, person, `Fiona Desktop ${uniqueSuffix()}`, 'Read and change');
     expect(await mcpTools(baseURL!, token)).toEqual(expect.arrayContaining(['create_feature', 'retire_feature']));
 
     await openMcpSettings(page);
@@ -207,44 +207,44 @@ test('a superuser chooses which changes assistants can make, which reaches one a
     expect(await mcpTools(baseURL!, token)).toContain('get_feature_value');
   });
 
-test('a person connects an AI assistant, sees it with the access they gave it, and disconnects it',
+test('a person connects an AI agent, sees it with the access they gave it, and disconnects it',
   async ({ page, baseURL }) => {
     await setMcpSettings({ 'mcp.access': 'EVERYONE' });
     const person = await portfolioAdmin(`Orm Kornaphat ${uniqueSuffix()}`);
-    const assistant = `Chago CLI ${uniqueSuffix()}`;
-    const token = await connectAssistant(page, baseURL!, person, assistant, 'Read only');
+    const agent = `Chago CLI ${uniqueSuffix()}`;
+    const token = await connectAgent(page, baseURL!, person, agent, 'Read only');
     expect(await mcpStatus(baseURL!, token)).toBe(200);
 
     await signIn(page, person);
     await page.getByTestId('profile-menu').click();
-    await page.getByRole('menuitem', { name: 'AI assistants' }).click();
+    await page.getByRole('menuitem', { name: 'AI agents' }).click();
     await idle(page);
     await expect(page.getByTestId('mcp-address')).toBeVisible();
-    const row = page.getByRole('row').filter({ hasText: assistant });
+    const row = page.getByRole('row').filter({ hasText: agent });
     await expect(row).toContainText('Read only');
 
-    await row.getByRole('button', { name: `Disconnect ${assistant}?` }).click();
+    await row.getByRole('button', { name: `Disconnect ${agent}?` }).click();
     await page.getByTestId('mcp-disconnect-confirm').click();
     await expect(page.getByText('Disconnected', { exact: true }).first()).toBeVisible();
     await expect(row).toContainText(/Ended .*: disconnected/);
-    // the assistant is refused from its next request
+    // the agent is refused from its next request
     await expect.poll(() => mcpStatus(baseURL!, token)).toBe(401);
   });
 
-test('a superuser sees everyone\'s AI assistants, whose each is, and can disconnect one', async ({ page, baseURL }) => {
+test('a superuser sees everyone\'s AI agents, whose each is, and can disconnect one', async ({ page, baseURL }) => {
   await setMcpSettings({ 'mcp.access': 'EVERYONE' });
   const person = await portfolioAdmin(`Lingling Kwong ${uniqueSuffix()}`);
-  const assistant = `Juad Desktop ${uniqueSuffix()}`;
-  const token = await connectAssistant(page, baseURL!, person, assistant, 'Read and change');
+  const agent = `Juad Desktop ${uniqueSuffix()}`;
+  const token = await connectAgent(page, baseURL!, person, agent, 'Read and change');
 
   await signIn(page);
-  await siteMenuOption(page, 'AI assistant connections').click();
+  await siteMenuOption(page, 'AI agent connections').click();
   await idle(page);
-  const row = page.getByRole('row').filter({ hasText: assistant });
+  const row = page.getByRole('row').filter({ hasText: agent });
   await expect(row).toContainText(person.name);
   await expect(row).toContainText('Read and change');
 
-  await row.getByRole('button', { name: `Disconnect ${assistant}?` }).click();
+  await row.getByRole('button', { name: `Disconnect ${agent}?` }).click();
   await page.getByTestId('mcp-disconnect-confirm').click();
   await expect(page.getByText('Disconnected', { exact: true }).first()).toBeVisible();
   await expect.poll(() => mcpStatus(baseURL!, token)).toBe(401);
@@ -257,7 +257,7 @@ test('someone who is not a superuser has no MCP settings or everyone\'s connecti
     // the menu has loaded (a portfolio admin has no site settings in it)
     await expect(siteMenuOption(page, 'Groups')).toBeVisible();
     await expect(siteMenuOption(page, 'System Config')).toHaveCount(0);
-    await expect(siteMenuOption(page, 'AI assistant connections')).toHaveCount(0);
+    await expect(siteMenuOption(page, 'AI agent connections')).toHaveCount(0);
 
     const asThem = await MrApi.connectAs(baseURL!, person);
     expect((await asThem.send('GET', '/mcp/sessions/all')).status()).toBe(403);

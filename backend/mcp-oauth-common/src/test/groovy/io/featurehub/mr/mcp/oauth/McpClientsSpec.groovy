@@ -111,7 +111,7 @@ class McpClientsSpec extends Specification {
       'https://claude.ai/cb'                      || null             | 'claude.ai'
   }
 
-  def "with the allowlist, an app's link connects only when superusers trust its scheme; allowing local assistants is only for this computer"() {
+  def "with the allowlist, an app's link connects only when superusers trust its scheme; allowing local agents is only for this computer"() {
     given:
       def info = new McpClient('fhc_x', 'Orm', [redirect], false).info(redirect)
       def policy = new McpPolicy(McpAccessMode.EVERYONE, Duration.ofDays(1), Duration.ofMinutes(30),
@@ -137,7 +137,7 @@ class McpClientsSpec extends Specification {
       'cursor://10.0.0.5/cb'                      | false      | ['cursor']           || true
       'vscode:/callback'                          | false      | ['vscode']           || true
       'vscode:/callback'                          | true       | ['cursor']           || false
-      // this computer: only with local assistants allowed, whatever schemes are trusted
+      // this computer: only with local agents allowed, whatever schemes are trusted
       'http://127.0.0.1:4000/cb'                  | true       | []                   || true
       'https://kwong.localhost/cb'                | true       | []                   || true
       'http://127.0.0.1:4000/cb'                  | false      | ['cursor']           || false
@@ -269,8 +269,8 @@ class McpClientsSpec extends Specification {
       'Claude'    | (1..10).collect { 'https://claude.ai/' + ('y' * 400) }
   }
 
-  def "with no name a client is just an AI assistant"() {
+  def "with no name a client is just an AI agent"() {
     expect:
-      registrations.register(null, ['https://claude.ai/cb']).name == 'AI assistant'
+      registrations.register(null, ['https://claude.ai/cb']).name == 'AI agent'
   }
 }

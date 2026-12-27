@@ -1835,7 +1835,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get setupNextStepsMessage =>
-      '下一步是创建您的第一个应用程序并添加一些功能标志。默认情况下，系统会创建第一个名为「Production」的环境。您可以点击应用栏右侧的「火箭」图标，通过「快速设置」助手查看您的进度。';
+      '下一步是创建您的第一个应用程序并添加一些功能标志。默认情况下，系统会创建第一个名为「Production」的环境。您可以点击应用栏右侧的「火箭」图标，通过「快速设置」智能体查看您的进度。';
 
   @override
   String get stepperTitle => '应用程序设置进度';
@@ -2454,27 +2454,27 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get mcpConnections => 'AI 助手';
+  String get mcpConnections => 'AI 智能体';
 
   @override
   String get mcpConnectionsDescription =>
-      'Claude 或 ChatGPT 等 AI 助手可以通过 MCP 连接到 FeatureHub 并以您的身份操作，权限不会超过您本人。在助手中将此地址添加为连接器，它会请您登录并批准。以下是您的连接：不再使用的请断开。';
+      'AI 智能体（包括 Claude 和 ChatGPT 等助手，以及 Claude Code 和 Cursor 等编程工具）可以通过 MCP 连接到 FeatureHub 并以您的身份操作，权限不会超过您本人。在智能体中将此地址添加为连接器，它会请您登录并批准。以下是您的连接：不再使用的请断开。';
 
   @override
   String get mcpAddress => '连接地址：';
 
   @override
-  String get mcpOrganizationConnections => 'AI 助手连接';
+  String get mcpOrganizationConnections => 'AI 智能体连接';
 
   @override
   String get mcpOrganizationConnectionsDescription =>
-      '当前连接到 FeatureHub 的所有 AI 助手及其所属人员。断开后立即结束；如该人员仍有权限，可以重新连接。';
+      '当前连接到 FeatureHub 的所有 AI 智能体及其所属人员。断开后立即结束；如该人员仍有权限，可以重新连接。';
 
   @override
-  String get mcpNoConnections => '没有已连接的 AI 助手。';
+  String get mcpNoConnections => '没有已连接的 AI 智能体。';
 
   @override
-  String get mcpAssistant => '助手';
+  String get mcpAgent => '智能体';
 
   @override
   String get mcpPerson => '人员';
@@ -2531,19 +2531,19 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get mcpDisconnectWarning => '助手的下一次请求将被拒绝，必须重新连接才能使用。';
+  String get mcpDisconnectWarning => '智能体的下一次请求将被拒绝，必须重新连接才能使用。';
 
   @override
   String get mcpDisconnected => '已断开';
 
   @override
-  String get mcpConfigurationTitle => 'AI 助手 (MCP)';
+  String get mcpConfigurationTitle => 'AI 智能体 (MCP)';
 
   @override
-  String get mcpConfigurationSubtitle => '谁可以连接 AI 助手、哪些助手可以连接，以及它们可以做什么';
+  String get mcpConfigurationSubtitle => '谁可以连接 AI 智能体、哪些智能体可以连接，以及它们可以做什么';
 
   @override
-  String get mcpWhoMayConnect => '谁可以连接 AI 助手';
+  String get mcpWhoMayConnect => '谁可以连接 AI 智能体';
 
   @override
   String get mcpAccessNone => '任何人都不可以';
@@ -2561,41 +2561,42 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpAccessTokenLength => '每个访问令牌的有效时间';
 
   @override
-  String get mcpWhichAssistants => '哪些 AI 助手可以连接';
+  String get mcpWhichAgents => '哪些 AI 智能体可以连接';
 
   @override
-  String get mcpClientsAny => '任何助手';
+  String get mcpClientsAny => '任何智能体';
 
   @override
-  String get mcpClientsAllowlist => '仅限所列助手';
+  String get mcpClientsAllowlist => '仅限所列智能体';
 
   @override
   String get mcpWhoMayConnectTitle => '谁可以连接';
 
   @override
-  String get mcpWhoMayConnectHelp => '助手以连接它的人员的身份操作，权限绝不超过其本人。';
+  String get mcpWhoMayConnectHelp => '智能体以连接它的人员的身份操作，权限绝不超过其本人。';
 
   @override
-  String get mcpAccessNoneHelp => 'AI 助手无法连接。选择谁可以连接后，即可设置助手可以做什么。你之前所做的选择会保留。';
+  String get mcpAccessNoneHelp =>
+      'AI 智能体无法连接。选择谁可以连接后，即可设置智能体可以做什么。你之前所做的选择会保留。';
 
   @override
-  String get mcpAccessEveryoneHelp => '任何可以登录 FeatureHub 的人员都可以连接助手。';
+  String get mcpAccessEveryoneHelp => '任何可以登录 FeatureHub 的人员都可以连接智能体。';
 
   @override
   String get mcpAddAGroup => '添加群组';
 
   @override
-  String get mcpWhatTheyCanDo => '助手可以做什么';
+  String get mcpWhatTheyCanDo => '智能体可以做什么';
 
   @override
   String get mcpWhatTheyCanDoHelp =>
-      '任何助手最多可以做的事。人员本身仍需要相应权限，每个环境的策略决定助手能否在其中进行修改。修改也会影响已连接的助手。';
+      '任何智能体最多可以做的事。人员本身仍需要相应权限，每个环境的策略决定智能体能否在其中进行修改。修改也会影响已连接的智能体。';
 
   @override
   String get mcpLookThingsUp => '查询信息';
 
   @override
-  String get mcpLookThingsUpHelp => '每个助手都可以查询，但只能看到该人员在 FeatureHub 中可以看到的内容。';
+  String get mcpLookThingsUpHelp => '每个智能体都可以查询，但只能看到该人员在 FeatureHub 中可以看到的内容。';
 
   @override
   String get mcpAlwaysOn => '始终开启';
@@ -2619,7 +2620,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpMakeChanges => '进行修改';
 
   @override
-  String get mcpMakeChangesHelp => '仅适用于助手拥有读写权限的人员。';
+  String get mcpMakeChangesHelp => '仅适用于智能体拥有读写权限的人员。';
 
   @override
   String get mcpAllOn => '全部开启';
@@ -2633,7 +2634,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get mcpNoChanges => '助手不能进行任何修改，即使拥有读写权限也不行。';
+  String get mcpNoChanges => '智能体不能进行任何修改，即使拥有读写权限也不行。';
 
   @override
   String get mcpSkillsInEnvironment => '在单个环境中';
@@ -2666,16 +2667,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpSkillFeatureDetailsHelp => '键和类型不能修改。';
 
   @override
-  String get mcpWhichAssistantsTitle => '哪些助手';
+  String get mcpWhichAgentsTitle => '哪些智能体';
 
   @override
-  String get mcpWhichAssistantsHelp => '允许任何助手，或仅允许你信任的助手。';
+  String get mcpWhichAgentsHelp => '允许任何智能体，或仅允许你信任的智能体。';
 
   @override
   String get mcpSigningIn => '重新登录';
 
   @override
-  String get mcpSigningInHelp => '缩短时间也会影响已连接的助手。';
+  String get mcpSigningInHelp => '缩短时间也会影响已连接的智能体。';
 
   @override
   String get mcpSessionLengthInvalid => '请输入 5 分钟到 30 天之间的时间';
@@ -2687,7 +2688,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpAccessTokenLengthInvalid => '请输入 5 分钟到 24 小时之间的时间';
 
   @override
-  String get mcpAccessTokenHelp => '助手会自行更新令牌。';
+  String get mcpAccessTokenHelp => '智能体会自行更新令牌。';
 
   @override
   String get mcpMinutes => '分钟';
@@ -2708,18 +2709,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpNoUnsavedChanges => '没有未保存的修改';
 
   @override
-  String get mcpAllowedClients => '允许的助手';
+  String get mcpAllowedClients => '允许的智能体';
 
   @override
   String get mcpAllowedClientsHelp =>
-      '每行一个：助手登录所用的站点（例如 claude.ai），或其元数据文档的 https 地址';
+      '每行一个：智能体登录所用的站点（例如 claude.ai），或其元数据文档的 https 地址';
 
   @override
-  String get mcpAllowLocalAssistants => '同时允许用户本机上的助手';
+  String get mcpAllowLocalClients => '同时允许用户本机上的智能体';
 
   @override
-  String get mcpAllowLocalAssistantsHelp =>
-      '在 localhost 或回环地址接收访问权限的桌面和编辑器助手，例如 Claude Code。FeatureHub 无法确认它们是哪个程序，因此无法逐一列出。应用链接在下方单独信任。';
+  String get mcpAllowLocalClientsHelp =>
+      '在 localhost 或回环地址接收访问权限的桌面和编辑器智能体，例如 Claude Code。FeatureHub 无法确认它们是哪个程序，因此无法逐一列出。应用链接在下方单独信任。';
 
   @override
   String get mcpTrustedAppSchemes => '受信任的应用链接';
@@ -2741,7 +2742,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mcpAccessGroupsDescription =>
-      '这些群组的成员可以连接 AI 助手。属于多个群组的人员获得其中最高的权限，但绝不超过其本人的权限。';
+      '这些群组的成员可以连接 AI 智能体。属于多个群组的人员获得其中最高的权限，但绝不超过其本人的权限。';
 
   @override
   String get mcpNoAccessGroups => '未选择任何群组，因此没有人可以连接。';
@@ -2753,7 +2754,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpAccessGroupsSaveFailed => '无法保存这些群组。请重试。';
 
   @override
-  String get mcpAccessGroupsSaved => '可以连接 AI 助手的群组已保存';
+  String get mcpAccessGroupsSaved => '可以连接 AI 智能体的群组已保存';
 
   @override
   String get scimMenu => '用户配置';
@@ -4014,7 +4015,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get envPoliciesInfo =>
-      '策略决定新功能在环境中如何开始、AI 助手能否在该环境中进行修改，以及它在 FeatureHub 中显示的颜色。每个环境有一个策略，或没有策略。';
+      '策略决定新功能在环境中如何开始、AI 智能体能否在该环境中进行修改，以及它在 FeatureHub 中显示的颜色。每个环境有一个策略，或没有策略。';
 
   @override
   String get envPoliciesLoadFailed => '无法读取项目组合的环境策略。';
@@ -4137,10 +4138,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get envPolicyRetired => '已停用';
 
   @override
-  String get envPolicyAiTitle => 'AI 助手';
+  String get envPolicyAiTitle => 'AI 智能体';
 
   @override
-  String get envPolicyAiHelp => '助手始终可以读取其使用者能看到的内容。立即生效。';
+  String get envPolicyAiHelp => '智能体始终可以读取其使用者能看到的内容。立即生效。';
 
   @override
   String get envPolicyAiYes => '可以修改';

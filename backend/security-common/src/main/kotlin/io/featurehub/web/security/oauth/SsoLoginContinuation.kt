@@ -19,7 +19,7 @@ data class VerifiedSsoLogin @JvmOverloads constructor(
 )
 
 /**
- * Something waiting on a login, such as an AI assistant being connected: the login was started for it, and once the
+ * Something waiting on a login, such as an AI agent being connected: the login was started for it, and once the
  * provider has confirmed who signed in, it carries on there instead of signing in to the admin app.
  *
  * A login is identified by a key the login resource creates: `oauth:<state nonce>` (already matched to the browser's

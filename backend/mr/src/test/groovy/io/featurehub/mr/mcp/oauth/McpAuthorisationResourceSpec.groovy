@@ -39,7 +39,7 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * Connecting an AI assistant: nothing goes back to a client until its redirect is known good, PKCE is required, the
+ * Connecting an AI agent: nothing goes back to a client until its redirect is known good, PKCE is required, the
  * browser that started a request is the only one that can finish it, approval is checked again when it is given, and
  * a code is used once.
  */
@@ -234,7 +234,7 @@ class McpAuthorisationResourceSpec extends Specification {
       right.entity.toString().contains('consent-omu')
   }
 
-  def "someone whose password was reset can't sign in with it to connect an assistant, and nothing is kept"() {
+  def "someone whose password was reset can't sign in with it to connect an agent, and nothing is kept"() {
     given: "the temporary password is right, but whoever reset it knows it too"
       authenticationApi.loginWithFingerprint('orm@kwong.example', 'tofu') >>
         new PasswordLogin(new Person().id(new PersonId().id(ling)).passwordRequiresReset(true), 'fingerprint')
@@ -364,7 +364,7 @@ class McpAuthorisationResourceSpec extends Specification {
       [:]                                        | policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST) || 403
   }
 
-  def "with AI assistants turned off, nothing is fetched for a client id, whoever asks"() {
+  def "with AI agents turned off, nothing is fetched for a client id, whoever asks"() {
     given:
       sessions.policy(org) >> policy(McpAccessMode.NONE)
       def fetched = 0
@@ -389,8 +389,8 @@ class McpAuthorisationResourceSpec extends Specification {
       response.status == 200
   }
 
-  def "with the allowlist, an assistant on the person's own computer connects only when local assistants are allowed"() {
-    given: "a desktop assistant: its code goes to a loopback address, so which program it is can't be verified"
+  def "with the allowlist, an agent on the person's own computer connects only when local agents are allowed"() {
+    given: "a desktop agent: its code goes to a loopback address, so which program it is can't be verified"
       def desktop = registrations.register('Kwong desktop', ['http://127.0.0.1:33418/callback'])
       sessions.policy(org) >> policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST, ['claude.ai'] as Set, allowLocal)
     when:
@@ -404,8 +404,8 @@ class McpAuthorisationResourceSpec extends Specification {
       true       || 200
   }
 
-  def "with the allowlist, an assistant receiving access through an app's link connects only when its scheme is trusted"() {
-    given: "allowing local assistants is only for this computer: an app's link may be a browser's, which opens a website"
+  def "with the allowlist, an agent receiving access through an app's link connects only when its scheme is trusted"() {
+    given: "allowing local agents is only for this computer: an app's link may be a browser's, which opens a website"
       def app = registrations.register('Orm', [redirect])
       sessions.policy(org) >> policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST, ['claude.ai'] as Set, true,
         trusted as Set)
@@ -427,7 +427,7 @@ class McpAuthorisationResourceSpec extends Specification {
       'vscode:/callback'                            | ['cursor', 'vscode'] || 200
   }
 
-  def "a trusted scheme lets its app's link in without local assistants being allowed, and doesn't let in this computer"() {
+  def "a trusted scheme lets its app's link in without local agents being allowed, and doesn't let in this computer"() {
     given:
       def app = registrations.register('Orm', [redirect])
       sessions.policy(org) >> policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST, ['claude.ai'] as Set, false,
@@ -450,13 +450,13 @@ class McpAuthorisationResourceSpec extends Specification {
         null, ling, 'local', Instant.now(), Instant.now().plusSeconds(600))
     when:
       def page = flow.consentPage('', waiting, ling, null)
-    then: "the assistant is told it was refused, with no code, and no consent page is shown"
+    then: "the agent is told it was refused, with no code, and no consent page is shown"
       query(page).error == 'access_denied'
       !query(page).containsKey('code')
       0 * api.newConsentToken(_)
   }
 
-  def "allowing local assistants doesn't let in an assistant whose https redirect is to an IP address elsewhere"() {
+  def "allowing local agents doesn't let in an agent whose https redirect is to an IP address elsewhere"() {
     given: "nothing about it can be verified, but its code goes to a server, not the person's computer"
       def remote = registrations.register('Orm', ['https://93.184.216.34/callback'])
       sessions.policy(org) >> policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST, ['claude.ai'] as Set, true)
@@ -467,7 +467,7 @@ class McpAuthorisationResourceSpec extends Specification {
       response.location == null
   }
 
-  def "the sign-in page says where an unverified assistant receives access, and only one on this computer is called so"() {
+  def "the sign-in page says where an unverified agent receives access, and only one on this computer is called so"() {
     given:
       def unverified = registrations.register('Orm', [redirect])
       sessions.policy(org) >> policy()
@@ -482,7 +482,7 @@ class McpAuthorisationResourceSpec extends Specification {
       'https://93.184.216.34/callback'     || '93.184.216.34' | false
   }
 
-  def "an assistant that receives access through an app's link is never said to be on this computer: a browser's link goes to a website"() {
+  def "an agent that receives access through an app's link is never said to be on this computer: a browser's link goes to a website"() {
     given:
       def app = registrations.register('Orm', [redirect])
       sessions.policy(org) >> policy()
@@ -505,14 +505,14 @@ class McpAuthorisationResourceSpec extends Specification {
       'vscode:/callback'                            || 'vscode:'
   }
 
-  def "allowing local assistants doesn't let an https assistant that isn't on the allowlist connect"() {
+  def "allowing local agents doesn't let an https agent that isn't on the allowlist connect"() {
     given:
       sessions.policy(org) >> policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST, ['chatgpt.com'] as Set, true)
     expect:
       authorize().status == 403
   }
 
-  def "with the allowlist, a metadata document is only fetched for a local assistant or app link that is allowed"() {
+  def "with the allowlist, a metadata document is only fetched for a local agent or app link that is allowed"() {
     given:
       sessions.policy(org) >> policy(McpAccessMode.EVERYONE, McpClientPolicy.ALLOWLIST, ['claude.ai'] as Set, allowLocal,
         trusted as Set)
@@ -644,7 +644,7 @@ class McpAuthorisationResourceSpec extends Specification {
       right.entity.toString().contains('including those marked secret')
   }
 
-  def "an assistant that only asked to read isn't offered changes, as it would only be given reading"() {
+  def "an agent that only asked to read isn't offered changes, as it would only be given reading"() {
     given:
       api.pending(requestId) >> pendingRequest(null, McpScopes.READ)
       sessions.policy(org) >> policy()
@@ -892,7 +892,7 @@ class McpAuthorisationResourceSpec extends Specification {
   def "someone who may no longer connect gets no session"() {
     given:
       api.redeem(_) >> new McpCodeRedemption.Redeemed(grant())
-      sessions.create(_) >> { throw new McpSessionApi.NoAccessException("your organisation doesn't allow this assistant") }
+      sessions.create(_) >> { throw new McpSessionApi.NoAccessException("your organisation doesn't allow this agent") }
     expect:
       tokenJson(exchange()).error == 'invalid_grant'
   }

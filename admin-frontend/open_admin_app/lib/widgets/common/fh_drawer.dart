@@ -313,7 +313,7 @@ class _SiteAdminOptionsWidget extends StatelessWidget {
                   name: l10n.mcpOrganizationConnections,
                   permissionType: PermissionType.superadmin,
                   iconData: Icons.smart_toy_outlined,
-                  path: '/organization-ai-assistants',
+                  path: '/organization-ai-agents',
                   params: {}),
             if (client.identityProviders.scimSupported)
               FHMenuItem(

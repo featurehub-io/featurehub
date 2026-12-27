@@ -1,13 +1,17 @@
-= Connecting AI Assistants (MCP)
+= Connecting AI Agents (MCP)
 
-An AI assistant that supports the Model Context Protocol (MCP), such as Claude, ChatGPT, Cursor or VS Code, can
-connect to FeatureHub and work with your features for you: look up where a feature is on, explain its strategies,
-or turn it on in a test environment. It acts as you, so it can never do more than you can, and every change it makes
-is recorded under your name.
+AI agents, including assistants such as Claude and ChatGPT and coding tools such as Claude Code, Cursor and VS Code,
+can connect to FeatureHub through the Model Context Protocol (MCP) and work with your features for you: look up where
+a feature is on, explain its strategies, or turn it on in a test environment. An agent acts as you, so it can never do
+more than you can, and every change it makes is recorded under your name.
+
+NOTE: A person has to connect each agent, by signing in with a browser, and sign in again when the connection ends
+(after a day by default, and at most 30 days). An agent can't connect on its own, such as from a build server with
+nobody to sign in, and a personal access token can't be used to connect one.
 
 == Turning it on
 
-Nobody can connect an AI assistant until a superuser allows it, in *System Configuration*, under *AI assistants
+Nobody can connect an AI agent until a superuser allows it, in *System Configuration*, under *AI agents
 (MCP)*. The settings there are:
 
 [cols="1,3"]
@@ -19,55 +23,55 @@ Nobody can connect an AI assistant until a superuser allows it, in *System Confi
 Someone in no group can never connect.
 
 |`mcp.session.max-ttl`
-|How long an assistant stays connected before the person must sign in again, such as `P1D` (the default) or `PT8H`.
+|How long an agent stays connected before the person must sign in again, such as `P1D` (the default) or `PT8H`.
 At most `P30D`. Lowering it shortens connections already made.
 
 |`mcp.access-token.ttl`
-|How long each access token lasts before the assistant refreshes it, from `PT5M` to `PT24H` (default `PT30M`).
+|How long each access token lasts before the agent refreshes it, from `PT5M` to `PT24H` (default `PT30M`).
 
 |`mcp.client-policy`
-|`ANY` assistant may connect, or only those on the `ALLOWLIST`.
+|`ANY` agent may connect, or only those on the `ALLOWLIST`.
 
 |`mcp.allowed-clients`
-|With `ALLOWLIST`, which assistants. An assistant that registers with FeatureHub is listed by the host it receives
-access at (for example `claude.ai` or `chatgpt.com`). An assistant that uses an https URL as its client id (a client
+|With `ALLOWLIST`, which agents. An agent that registers with FeatureHub is listed by the host it receives
+access at (for example `claude.ai` or `chatgpt.com`). An agent that uses an https URL as its client id (a client
 metadata document) is listed by that exact URL, such as `https://example.com/oauth/client.json`: listing its host
-isn't enough. Names aren't accepted, as an assistant can call itself anything. Only assistants that receive access at
-an https site can be listed: see `mcp.allow-local-assistants` and `mcp.trusted-app-schemes` for desktop and editor
-assistants.
+isn't enough. Names aren't accepted, as an agent can call itself anything. Only agents that receive access at
+an https site can be listed: see `mcp.allow-local-clients` and `mcp.trusted-app-schemes` for desktop and editor
+agents.
 
-|`mcp.allow-local-assistants`
-|With `ALLOWLIST`, whether desktop and editor assistants that receive access at `localhost` or a loopback address (such
+|`mcp.allow-local-clients`
+|With `ALLOWLIST`, whether desktop and editor agents that receive access at `localhost` or a loopback address (such
 as `http://127.0.0.1`), such as Claude Code, may also connect: `false` (the default) or `true`. Any program on that
 computer could be listening there, so FeatureHub can't confirm which program they are and they can't be listed one by
-one. With `true`, every assistant that receives access in this way may connect, and the approval page says it is an
-app on this computer and that FeatureHub can't confirm which. It doesn't cover assistants that receive access through
-an app's own links (such as `cursor://`): see `mcp.trusted-app-schemes`. An assistant that receives access over https
+one. With `true`, every agent that receives access in this way may connect, and the approval page says it is an
+app on this computer and that FeatureHub can't confirm which. It doesn't cover agents that receive access through
+an app's own links (such as `cursor://`): see `mcp.trusted-app-schemes`. An agent that receives access over https
 at an IP address isn't covered either, as that address could be anywhere: it can only connect with `ANY`. With `ANY`,
 they may connect whatever this is set to.
 
 |`mcp.trusted-app-schemes`
 |With `ALLOWLIST`, the app links that may receive access, listed by their scheme alone (at most 64 characters), in
-lowercase and without the colon: for example `cursor` lets in assistants that receive access at a `cursor://` link.
-Empty by default, so no assistant that receives access through an app's link can connect. FeatureHub can't confirm
+lowercase and without the colon: for example `cursor` lets in agents that receive access at a `cursor://` link.
+Empty by default, so no agent that receives access through an app's link can connect. FeatureHub can't confirm
 which app opens a link, and some links are opened by a web browser, which passes access on to a website (such as
 `x-safari-https`, `googlechromes` or `intent`): never list those, nor a scheme you don't recognise. List only the
 schemes of apps you trust. The approval page shows the link and says FeatureHub can't confirm which app opens it. With
-`ANY`, assistants using any app link may connect, whatever this is set to.
+`ANY`, agents using any app link may connect, whatever this is set to.
 
 |`mcp.skills.feature-values`, `mcp.skills.strategy-values`, `mcp.skills.retire-features`, `mcp.skills.create-features`,
 `mcp.skills.feature-details`
-|Which kinds of change assistants may make (see <<Skills>>). Each is `true` (the default) or `false`.
+|Which kinds of change agents may make (see <<Skills>>). Each is `true` (the default) or `false`.
 |===
 
 === Choosing the groups that may connect
 
 With *Who may connect* set to *Members of chosen groups* (`GROUPS`), the groups whose members may connect are listed
-below it. Add a group from any portfolio, and choose the most its members' assistants may do: *Read only* (what a group
+below it. Add a group from any portfolio, and choose the most its members' agents may do: *Read only* (what a group
 is added with) or *Read and change*. Someone in several of these groups gets the most any of them gives, and never more
 than their own permissions. Click *Save* to keep the list with the other settings: nobody can connect while it is empty.
 
-Taking someone out of a group, removing a group, or lowering what it gives takes effect on their assistant's next
+Taking someone out of a group, removing a group, or lowering what it gives takes effect on their agent's next
 call.
 
 These settings can also be changed with the Management Repository API, using a superuser's bearer token (such as a
@@ -75,40 +79,40 @@ personal access token): `GET /mr-api/system-api?filters=mcp.` and `POST /mr-api/
 `GET /mr-api/mcp/access-groups`, but only changed (`PUT`) with the token of your own sign-in: a personal access token is
 refused.
 
-== Connecting an assistant
+== Connecting an agent
 
-Give your assistant FeatureHub's MCP address: your FeatureHub address followed by `/mcp`, for example
-`https://flags.example.com/mcp`. The assistant then opens your browser:
+Give your agent FeatureHub's MCP address: your FeatureHub address followed by `/mcp`, for example
+`https://flags.example.com/mcp`. The agent then opens your browser:
 
 . Sign in. You always sign in again, even if you are already signed in to FeatureHub, with your password or your
   identity provider. FeatureHub asks the identity provider to check who you are again, and refuses a sign-in it says
   is older than a few minutes. A provider that doesn't say when you signed in, such as GitHub, may use the session
   you already have with it without asking you again.
-. FeatureHub shows which assistant is asking, and where it will receive access. An assistant running on your own
+. FeatureHub shows which agent is asking, and where it will receive access. An agent running on your own
   computer (a desktop app or editor) can't be confirmed, and the page says so. For one that receives access through
   an app's link, the page shows the link: FeatureHub can't confirm which app opens it, and it could pass access on to
   a website, so only approve a link you expected.
 . Choose *Read only*, or *Read and change* if you are allowed to, and click *Allow*.
 
-The assistant then stays connected for up to `mcp.session.max-ttl`, refreshing its access as it goes. Each call
+The agent then stays connected for up to `mcp.session.max-ttl`, refreshing its access as it goes. Each call
 checks again that you may still use FeatureHub, are still allowed to connect, and what your permissions are now, so
-taking someone out of a group or disabling them stops their assistant at once.
+taking someone out of a group or disabling them stops their agent at once.
 
 == Seeing and ending connections
 
-Choose *AI assistants* in the menu under your picture to see the assistants connected as you: which assistant, where
+Choose *AI agents* in the menu under your picture to see the agents connected as you: which agent, where
 it receives access, what it may do, when it connected, when you must sign in again and when it was last used. The page
-also shows the MCP address to give an assistant. Click the disconnect button on a connection you no longer use: the
-assistant is refused from its next call, and must be connected again.
+also shows the MCP address to give an agent. Click the disconnect button on a connection you no longer use: the
+agent is refused from its next call, and must be connected again.
 
-Superusers can see every connection in the organization, and whose it is, under *AI assistant connections* in the
+Superusers can see every connection in the organization, and whose it is, under *AI agent connections* in the
 menu, and disconnect any of them.
 
 A connection that ended says why: disconnected, expired, no longer allowed (the settings or groups changed),
-the person was deactivated, or its token was reused. A reused token means an old copy of the assistant's access was
+the person was deactivated, or its token was reused. A reused token means an old copy of the agent's access was
 used after it had been replaced, which can mean it was copied, so FeatureHub ends the connection to be safe.
 
-== What an assistant can do
+== What an agent can do
 
 [cols="1,3"]
 |===
@@ -125,30 +129,30 @@ feature, and rename or describe one.
 
 === Environments
 
-Each environment's policy says whether AI assistants can make changes there. Where it says they can't, an assistant
+Each environment's policy says whether AI agents can make changes there. Where it says they can't, an agent
 can't set a feature's value or the value a strategy serves, or retire a feature or bring it back, whatever the person who
 connected it may do in FeatureHub. It can still read whatever that person can. A portfolio's `production` policy starts
 with this off, and its `dev` and `test` policies with it on. In an environment with no policy, only the person's own
 permissions decide.
 
 Portfolio admins and superusers change this in the policy, on the portfolio's *Environment policies* page. It applies from
-an assistant's next call, including to assistants already connected.
+an agent's next call, including to agents already connected.
 
 Creating a feature isn't covered: a new feature gets its starting value in every environment, whatever its policy.
 
 === Skills
 
-Everything an assistant can change with *Read and change* belongs to a skill. Each skill is on unless a superuser
-unticks it in System Configuration, under *AI assistants (MCP)*, *What assistants can do*; *Make changes* there turns
-them all on or off. When a skill is off, assistants aren't offered its tools, and an assistant that calls one anyway is
-refused. Switching a skill off or on applies to assistants already connected as well as new ones.
+Everything an agent can change with *Read and change* belongs to a skill. Each skill is on unless a superuser
+unticks it in System Configuration, under *AI agents (MCP)*, *What agents can do*; *Make changes* there turns
+them all on or off. When a skill is off, agents aren't offered its tools, and an agent that calls one anyway is
+refused. Switching a skill off or on applies to agents already connected as well as new ones.
 
-Looking things up isn't a skill: every assistant that may connect can do it. With every skill off, assistants can only
+Looking things up isn't a skill: every agent that may connect can do it. With every skill off, agents can only
 look things up.
 
 [cols="1,1,3"]
 |===
-|Skill |Setting |It lets an assistant
+|Skill |Setting |It lets an agent
 
 |Set feature values
 |`mcp.skills.feature-values`
@@ -162,7 +166,7 @@ strategies the value already has: its own, and the application and portfolio str
 feature group applies. Nothing else changes: not which strategies there are or their order, their rules or
 percentage, a shared strategy itself or its percentage for this value, nor the value's default, lock or retired
 flag. The person needs permission to change values in that environment, a locked value can't be changed, and
-the environment's policy must let AI assistants make changes (see <<Environments>>).
+the environment's policy must let AI agents make changes (see <<Environments>>).
 
 |Retire features and bring them back
 |`mcp.skills.retire-features`
@@ -172,17 +176,17 @@ whose value is locked can't be retired.
 |Create features
 |`mcp.skills.create-features`
 |Create a feature in an application (the `create_feature` tool). It gets its starting value in every environment,
-including those AI assistants can't make changes in, so switch this skill off if assistants must never add anything to production.
+including those AI agents can't make changes in, so switch this skill off if agents must never add anything to production.
 
 |Edit feature names and descriptions
 |`mcp.skills.feature-details`
 |Change a feature's name or description (the `update_feature_details` tool), but not its key or type.
 |===
 
-A feature marked secret gets no special handling: with *Read only* an assistant can read its value, as it can any
+A feature marked secret gets no special handling: with *Read only* an agent can read its value, as it can any
 other feature's, and with *Read and change* it can change it.
 
-Whatever it is allowed, an assistant can't:
+Whatever it is allowed, an agent can't:
 
 * see any feature's metadata;
 * delete anything, or lock or unlock a value (and it can't change a locked one);
@@ -192,18 +196,18 @@ Whatever it is allowed, an assistant can't:
 
 == Running FeatureHub behind a proxy
 
-Assistants check that the addresses FeatureHub gives them match the one they connected to. Behind a proxy or load
+Agents check that the addresses FeatureHub gives them match the one they connected to. Behind a proxy or load
 balancer, make sure it passes `X-Forwarded-Proto` and `X-Forwarded-Host` (or the original `Host`), and that your
 FeatureHub address uses https: signing in with SAML only works over https.
 
 If you set `jersey.prefixes` yourself, include `/mcp`, `/mcp/*` and `/.well-known/*`.
 
-If FeatureHub is served under a path (`featurehub.url-path`, such as `/fh/`), assistants look for its sign-in details
+If FeatureHub is served under a path (`featurehub.url-path`, such as `/fh/`), agents look for its sign-in details
 at the root of the site, with the path after the well-known part:
 `/.well-known/oauth-authorization-server/fh/mcp/oauth`. Make sure your proxy sends `/.well-known/` at the root to
 FeatureHub as well as everything under `/fh/`.
 
-Assistants that describe themselves with a client metadata document (an https URL as their client id) have it
+Agents that describe themselves with a client metadata document (an https URL as their client id) have it
 fetched by FeatureHub, from public addresses only. Set `mcp.client-id-metadata.enabled=false` to refuse them; they
 can still register instead.
 

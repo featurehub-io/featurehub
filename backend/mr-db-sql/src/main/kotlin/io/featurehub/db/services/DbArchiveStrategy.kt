@@ -148,7 +148,7 @@ class DbArchiveStrategy @Inject constructor(private val cacheSource: CacheSource
       .set("whenRevoked", now)
       .update()
 
-    // an approval page they had open, or a code from one, can't make a new AI assistant connection
+    // an approval page they had open, or a code from one, can't make a new AI agent connection
     McpAuthorisationSqlApi.endSignInsOf(person.id, now)
     // and the connections they have end the same way
     QDbMcpSession().person.id.eq(person.id).whenRevoked.isNull.asUpdate()

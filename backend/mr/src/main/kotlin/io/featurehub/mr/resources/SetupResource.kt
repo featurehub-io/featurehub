@@ -103,7 +103,7 @@ class SetupResource @Inject constructor(
       java.util.Map.entry("system.config", flag(systemConfigEnabled)),
       // the Admin UI only offers personal access tokens where the server has them
       java.util.Map.entry("personal-access-tokens", "true"),
-      // and AI assistant (MCP) connections
+      // and AI agent (MCP) connections
       java.util.Map.entry("mcp", flag(systemConfigEnabled)),
       // and only shows its notification bell where the server keeps notifications
       java.util.Map.entry("notifications", "true"),

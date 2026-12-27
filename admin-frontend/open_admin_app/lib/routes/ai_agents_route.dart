@@ -11,16 +11,16 @@ import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/mcp/mcp_connections_bloc.dart';
 import 'package:open_admin_app/widgets/mcp/mcp_connections_table.dart';
 
-/// AI assistant (MCP) connections: the signed-in person's own, or every live one for a superuser.
-class AiAssistantsRoute extends StatelessWidget {
-  const AiAssistantsRoute({super.key});
+/// AI agent (MCP) connections: the signed-in person's own, or every live one for a superuser.
+class AiAgentsRoute extends StatelessWidget {
+  const AiAgentsRoute({super.key});
 
   @override
   Widget build(BuildContext context) {
     final bloc = BlocProvider.of<McpConnectionsBloc>(context);
     final l10n = AppLocalizations.of(context)!;
     FHAnalytics.sendScreenView(
-        bloc.everyone ? 'organization-ai-assistants' : 'ai-assistants');
+        bloc.everyone ? 'organization-ai-agents' : 'ai-agents');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

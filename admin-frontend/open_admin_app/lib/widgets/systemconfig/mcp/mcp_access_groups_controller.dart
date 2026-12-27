@@ -13,7 +13,7 @@ class McpGroupChoice {
       portfolioName == null ? groupName : '$portfolioName: $groupName';
 }
 
-/// The groups whose members may connect AI assistants, as edited before they are saved.
+/// The groups whose members may connect AI agents, as edited before they are saved.
 class McpAccessGroupsController extends ChangeNotifier {
   final McpSessionServiceApi mcpApi;
   final PortfolioServiceApi portfolioApi;

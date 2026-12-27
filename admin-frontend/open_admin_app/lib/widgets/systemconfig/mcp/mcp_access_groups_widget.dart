@@ -8,7 +8,7 @@ import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_access_groups_controller.dart';
 
-/// Chooses the groups whose members may connect AI assistants, and the most each group's members may do. What is
+/// Chooses the groups whose members may connect AI agents, and the most each group's members may do. What is
 /// chosen is saved by the page it is on, with its other settings.
 class McpAccessGroupsWidget extends StatelessWidget {
   final McpAccessGroupsController controller;

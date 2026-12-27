@@ -26,7 +26,7 @@ public class DbMcpAuthCode extends Model {
   @Column(name = "code_hash", length = 64)
   private String codeHash;
 
-  /** the person the AI assistant acts as */
+  /** the person the AI agent acts as */
   @ManyToOne(optional = false)
   @JoinColumn(name = "fk_person")
   @Column(name = "fk_person", nullable = false)

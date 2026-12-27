@@ -4,7 +4,7 @@ type: feature
 The Admin UI has a new top bar and menu. The top bar shows the current portfolio and application as buttons that open
 a searchable list, so long names can always be read in full. It also has a search box (Ctrl+K, or ⌘K on a Mac), a "?"
 menu with the documentation and GitHub links, the notification bell, and a menu for your own account (your role,
-access tokens, AI assistants, language, light or dark mode, and signing out). The side menu is grouped into the
+access tokens, AI agents, language, light or dark mode, and signing out). The side menu is grouped into the
 current application, the portfolio and the organization, with the version at the foot.
 
 The search finds features, applications, people, service accounts, application and portfolio strategies, feature

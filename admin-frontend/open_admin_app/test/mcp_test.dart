@@ -7,7 +7,7 @@ import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/api/identity_providers.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
-import 'package:open_admin_app/routes/ai_assistants_route.dart';
+import 'package:open_admin_app/routes/ai_agents_route.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/mcp/mcp_connections_bloc.dart';
 import 'package:open_admin_app/widgets/systemconfig/mcp/mcp_access_groups_controller.dart';
@@ -192,7 +192,7 @@ Future<void> _pumpConnections(
         BlocProvider<McpConnectionsBloc>(
             creator: (_, _) =>
                 McpConnectionsBloc(client, everyone: everyone, api: api),
-            child: const AiAssistantsRoute()));
+            child: const AiAgentsRoute()));
 
 SystemConfig _config(String key, Object? value, {int version = 1}) =>
     SystemConfig(key: key, encrypted: false, version: version, value: value);
@@ -205,7 +205,7 @@ List<SystemConfig> _configs([Map<String, Object?> changed = const {}]) => [
         'mcp.access-token.ttl': 'PT30M',
         'mcp.client-policy': 'ANY',
         'mcp.allowed-clients': <String>[],
-        'mcp.allow-local-assistants': false,
+        'mcp.allow-local-clients': false,
         'mcp.trusted-app-schemes': <String>[],
         for (final group in mcpWriteSkills)
           for (final skill in group.skills) skill.key: true,
@@ -300,7 +300,7 @@ void main() {
       await _pumpConnections(tester, client, api);
 
       expect(api.calls, ['own']);
-      expect(find.text('AI assistants'), findsOneWidget);
+      expect(find.text('AI agents'), findsOneWidget);
       expect(find.text('https://omuandco.example/mcp'), findsOneWidget);
       expect(find.textContaining('Chago'), findsOneWidget);
       expect(find.text('Read only'), findsOneWidget);
@@ -327,15 +327,15 @@ void main() {
       await _pumpConnections(tester, client, api, everyone: true);
 
       expect(api.calls, ['all']);
-      expect(find.text('AI assistant connections'), findsOneWidget);
+      expect(find.text('AI agent connections'), findsOneWidget);
       expect(find.text('Person'), findsOneWidget);
       expect(find.text('Read and change'), findsOneWidget);
       expect(find.textContaining('Lingling Kwong'), findsNWidgets(2));
-      // the address is for connecting your own assistant
+      // the address is for connecting your own agent
       expect(find.text('https://omuandco.example/mcp'), findsNothing);
     });
 
-    testWidgets('an assistant whose sign-in site is not verified says so',
+    testWidgets('an agent whose sign-in site is not verified says so',
         (tester) async {
       api.own = [_session('s9', 'Ormkorn', verified: false)];
       await _pumpConnections(tester, client, api);
@@ -343,7 +343,7 @@ void main() {
       expect(find.text('Ormkorn (name not verified)\n(site not verified)'), findsOneWidget);
     });
 
-    testWidgets('an assistant whose name was not verified says so, even with a verified site',
+    testWidgets('an agent whose name was not verified says so, even with a verified site',
         (tester) async {
       api.own = [
         _session('s10', 'Claude', verified: true)..clientVerified = null
@@ -415,13 +415,13 @@ void main() {
       api.own = [];
       await _pumpConnections(tester, client, api);
 
-      expect(find.text('No AI assistants are connected.'), findsOneWidget);
+      expect(find.text('No AI agents are connected.'), findsOneWidget);
     });
   });
 
   test('a connection is read as the server sends it, with empty fields left out',
       () {
-    // the server leaves out fields that are null, such as what an unverified assistant was verified as
+    // the server leaves out fields that are null, such as what an unverified agent was verified as
     final session = McpSession.fromJson({
       'id': 's5',
       'personId': 'p-orm',
@@ -483,7 +483,7 @@ void main() {
       }
     });
 
-    test('allowed assistants are one per line, so a metadata URL may have a comma in it', () {
+    test('allowed agents are one per line, so a metadata URL may have a comma in it', () {
       expect(mcpAllowedClients('claude.ai\n\n  chatgpt.com \nhttps://kwongpastry.example/client.json?a=1,2\n'),
           ['claude.ai', 'chatgpt.com', 'https://kwongpastry.example/client.json?a=1,2']);
       expect(mcpAllowedClients('  \n'), isEmpty);
@@ -494,7 +494,7 @@ void main() {
           ['claude.ai', 'chatgpt.com', 'https://kwongpastry.example/Client.json']);
     });
 
-    test('allowed assistants that are unchanged keep their value, so saving them sends nothing', () {
+    test('allowed agents that are unchanged keep their value, so saving them sends nothing', () {
       final current = ['claude.ai', 'chatgpt.com'];
       expect(identical(mcpAllowedClientsValue(current, 'claude.ai\nchatgpt.com\n'), current), isTrue);
       expect(mcpAllowedClientsValue(current, 'claude.ai'), ['claude.ai']);
@@ -542,7 +542,7 @@ void main() {
       final configs = [
         SystemConfig(key: 'mcp.client-policy', encrypted: false, version: 1, value: 'ALLOWLIST'),
         SystemConfig(key: 'mcp.allowed-clients', encrypted: false, version: 1, value: ['claude.ai']),
-        SystemConfig(key: 'mcp.allow-local-assistants', encrypted: false, version: 1, value: true),
+        SystemConfig(key: 'mcp.allow-local-clients', encrypted: false, version: 1, value: true),
         SystemConfig(key: 'mcp.trusted-app-schemes', encrypted: false, version: 3, value: ['cursor']),
       ];
       final configApi = _ConfigApi(configs);
@@ -609,7 +609,7 @@ void main() {
         (tester) async {
       final configApi = _ConfigApi(_configs({'mcp.skills.retire-features': false}));
       await _pumpSettings(tester, client, api, configApi);
-      const nothing = "Assistants can't change anything, even with read and change access.";
+      const nothing = "Agents can't change anything, even with read and change access.";
 
       await _tap(tester, _testId('mcp-skills-all-changes'));
       expect(find.text('All on'), findsOneWidget);
@@ -666,13 +666,13 @@ void main() {
       final configApi = _ConfigApi(_configs({'mcp.access': 'NONE', 'mcp.skills.create-features': false}));
       await _pumpSettings(tester, client, api, configApi);
 
-      expect(find.textContaining("AI assistants can't connect"), findsOneWidget);
-      for (final hidden in ['What assistants can do', 'Which assistants', 'Signing in again']) {
+      expect(find.textContaining("AI agents can't connect"), findsOneWidget);
+      for (final hidden in ['What agents can do', 'Which agents', 'Signing in again']) {
         expect(find.text(hidden), findsNothing);
       }
 
       await _tap(tester, find.text('Everyone'));
-      for (final shown in ['What assistants can do', 'Which assistants', 'Signing in again']) {
+      for (final shown in ['What agents can do', 'Which agents', 'Signing in again']) {
         expect(find.text(shown), findsOneWidget);
       }
       expect(_ticked(tester, 'mcp-skills-create-features'), isFalse);
@@ -739,7 +739,7 @@ void main() {
     testWidgets('headings stand out from the text around them', (tester) async {
       await _pumpSettings(tester, client, api, _ConfigApi(_configs({})));
       for (final heading in [
-        'Who may connect', 'What assistants can do', 'Which assistants', 'Signing in again', // the sections
+        'Who may connect', 'What agents can do', 'Which agents', 'Signing in again', // the sections
         'Look things up', 'Always on', 'What this includes', 'Make changes', 'All on',
         'In one environment', 'Across an application', 'Advanced',
       ]) {
@@ -794,7 +794,7 @@ void main() {
       expect(_sent(configApi), {'mcp.skills.create-features': false});
     });
 
-    testWidgets('trusted app links are only shown with the allowlist, as any assistant may connect without it', (tester) async {
+    testWidgets('trusted app links are only shown with the allowlist, as any agent may connect without it', (tester) async {
       final configs = [
         SystemConfig(key: 'mcp.client-policy', encrypted: false, version: 1, value: 'ANY'),
         SystemConfig(key: 'mcp.trusted-app-schemes', encrypted: false, version: 1, value: ['cursor']),
@@ -808,13 +808,13 @@ void main() {
       expect(_testId('mcp-trusted-app-schemes'), findsNothing);
     });
 
-    testWidgets('assistants on people\'s own computers are allowed with a checkbox, which says why they can\'t be listed',
+    testWidgets('agents on people\'s own computers are allowed with a checkbox, which says why they can\'t be listed',
         (tester) async {
-      final field = SystemConfig(key: 'mcp.allow-local-assistants', version: 1, encrypted: false, value: false);
+      final field = SystemConfig(key: 'mcp.allow-local-clients', version: 1, encrypted: false, value: false);
       await tester.pumpWidget(MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(body: McpAllowLocalAssistants(field: field)),
+        home: Scaffold(body: McpAllowLocalClients(field: field)),
       ));
 
       expect(find.textContaining('localhost or a loopback address, such as Claude Code'), findsOneWidget);
@@ -1008,11 +1008,11 @@ void main() {
       expect(_canSave(tester), isTrue, reason: 'still to be saved');
     });
 
-    testWidgets("environment policies decide where assistants can make changes, so there is no setting for it here",
+    testWidgets("environment policies decide where agents can make changes, so there is no setting for it here",
         (tester) async {
       await _pumpSettings(tester, client, api, _ConfigApi(_configs()));
 
-      expect(find.textContaining("each environment's policy says whether assistants can make changes in it"),
+      expect(find.textContaining("each environment's policy says whether agents can make changes in it"),
           findsOneWidget);
       expect(_testId('mcp-production-writes'), findsNothing);
     });

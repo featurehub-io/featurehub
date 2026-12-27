@@ -20,8 +20,8 @@ import java.time.format.DateTimeParseException
 import java.util.UUID
 
 /**
- * An organisation's settings for AI assistants connecting through MCP. Only superusers change System Config. Nobody
- * may connect until `mcp.access` is set. Whether assistants can make changes in an environment isn't a setting here:
+ * An organisation's settings for AI agents connecting through MCP. Only superusers change System Config. Nobody
+ * may connect until `mcp.access` is set. Whether agents can make changes in an environment isn't a setting here:
  * its policy says.
  */
 class McpConfig @Inject constructor(
@@ -39,8 +39,8 @@ class McpConfig @Inject constructor(
         cfg_access_token_ttl -> durationProblem(cfg_access_token_ttl, value, McpPolicy.SHORTEST_ACCESS_TOKEN_TTL,
           McpPolicy.LONGEST_ACCESS_TOKEN_TTL)
         cfg_allowed_clients -> allowedClientsProblem(value)
-        cfg_allow_local_assistants -> if (value == null || value is Boolean) null
-          else "$cfg_allow_local_assistants must be true or false"
+        cfg_allow_local_clients -> if (value == null || value is Boolean) null
+          else "$cfg_allow_local_clients must be true or false"
         cfg_trusted_app_schemes -> trustedAppSchemesProblem(value)
         else -> if (change.key in skillKeys && value != null && value !is Boolean) "${change.key} must be true or false"
           else null
@@ -72,7 +72,7 @@ class McpConfig @Inject constructor(
     const val cfg_access_token_ttl = "mcp.access-token.ttl"
     const val cfg_client_policy = "mcp.client-policy"
     const val cfg_allowed_clients = "mcp.allowed-clients"
-    const val cfg_allow_local_assistants = "mcp.allow-local-assistants"
+    const val cfg_allow_local_clients = "mcp.allow-local-clients"
     const val cfg_trusted_app_schemes = "mcp.trusted-app-schemes"
     const val skillPrefix = "mcp.skills."
 
@@ -82,24 +82,24 @@ class McpConfig @Inject constructor(
 
     private val skillKeys = McpSkill.entries.map { skillKey(it) }.toSet()
 
-    /** what each skill lets an AI assistant do, for System Config's list of settings */
+    /** what each skill lets an AI agent do, for System Config's list of settings */
     private fun skillDescription(skill: McpSkill): String = when (skill) {
       McpSkill.FEATURE_VALUES ->
-        "Whether AI assistants may set a feature's value in an environment (their tool is set_feature_value). " +
+        "Whether AI agents may set a feature's value in an environment (their tool is set_feature_value). " +
           "Locked values can't be changed. On unless switched off."
       McpSkill.STRATEGY_VALUES ->
-        "Whether AI assistants may set the value a strategy serves on a feature value (its tool is " +
+        "Whether AI agents may set the value a strategy serves on a feature value (its tool is " +
           "set_strategy_value). Only strategies already attached to the value: its own, and the application and " +
           "portfolio strategies linked to it. Nothing else changes: not which strategies there are, their order, " +
           "rules or percentage, nor the value's default, lock or retired flag. On unless switched off."
       McpSkill.RETIRE_FEATURES ->
-        "Whether AI assistants may retire a feature in an environment, or bring it back (their tool is " +
+        "Whether AI agents may retire a feature in an environment, or bring it back (their tool is " +
           "retire_feature). On unless switched off."
       McpSkill.CREATE_FEATURES ->
-        "Whether AI assistants may create features (their tool is create_feature). A new feature gets its starting " +
+        "Whether AI agents may create features (their tool is create_feature). A new feature gets its starting " +
           "value in every environment, production included. On unless switched off."
       McpSkill.FEATURE_DETAILS ->
-        "Whether AI assistants may change a feature's name and description (their tool is update_feature_details), " +
+        "Whether AI agents may change a feature's name and description (their tool is update_feature_details), " +
           "but not its key or type. On unless switched off."
     }
 
@@ -269,7 +269,7 @@ class McpConfig @Inject constructor(
           McpPolicy.LONGEST_ACCESS_TOKEN_TTL),
         clientPolicy = enum(cfg_client_policy, McpClientPolicy.entries, McpClientPolicy.ANY, McpClientPolicy.ALLOWLIST),
         allowedClients = allowed.toSet(),
-        allowLocalAssistants = flag(cfg_allow_local_assistants),
+        allowLocalClients = flag(cfg_allow_local_clients),
         trustedAppSchemes = trustedSchemes.toSet(),
         disabledSkills = disabledSkills,
       )
@@ -279,26 +279,26 @@ class McpConfig @Inject constructor(
 
     val config = listOf(
       ValidSystemConfig(cfg_access,
-        "Who may connect an AI assistant (such as Claude or ChatGPT) to FeatureHub through MCP: NONE, EVERYONE, or " +
+        "Who may connect an AI agent (such as Claude or ChatGPT) to FeatureHub through MCP: NONE, EVERYONE, or " +
           "GROUPS (members of the groups chosen in the MCP access settings). Someone in no group can never connect.",
         false, stringRef, true, McpAccessMode.NONE.name),
       ValidSystemConfig(cfg_max_session_ttl,
-        "How long an AI assistant stays connected before the person must log in again, as an ISO-8601 duration. " +
+        "How long an AI agent stays connected before the person must log in again, as an ISO-8601 duration. " +
           "At most P30D. Lowering it shortens connections already made.",
         false, stringRef, true, "P1D"),
       ValidSystemConfig(cfg_access_token_ttl,
-        "How long each MCP access token lasts before the assistant refreshes it, from PT5M to PT24H.",
+        "How long each MCP access token lasts before the agent refreshes it, from PT5M to PT24H.",
         false, stringRef, true, "PT30M"),
       ValidSystemConfig(cfg_client_policy,
-        "ANY: any AI assistant may be connected. ALLOWLIST: only those in mcp.allowed-clients.",
+        "ANY: any AI agent may be connected. ALLOWLIST: only those in mcp.allowed-clients.",
         false, stringRef, true, McpClientPolicy.ANY.name),
       ValidSystemConfig(cfg_allowed_clients,
-        "With mcp.client-policy ALLOWLIST, the assistants that may connect: the https URL of a client's metadata " +
+        "With mcp.client-policy ALLOWLIST, the agents that may connect: the https URL of a client's metadata " +
           "document, or an https redirect host such as claude.ai. Client names aren't accepted, as anyone can choose one.",
         false, stringListRef, true, listOf<String>()),
-      ValidSystemConfig(cfg_allow_local_assistants,
-        "With mcp.client-policy ALLOWLIST, whether assistants running on the person's own computer that receive access " +
-          "at localhost or a loopback address (such as desktop and editor assistants) may also connect. FeatureHub " +
+      ValidSystemConfig(cfg_allow_local_clients,
+        "With mcp.client-policy ALLOWLIST, whether agents running on the person's own computer that receive access " +
+          "at localhost or a loopback address (such as desktop and editor agents) may also connect. FeatureHub " +
           "can't verify which program these are, so they can't be put on the allowlist one by one. It doesn't cover " +
           "app links: see mcp.trusted-app-schemes.",
         false, KnownSystemConfigSource.boolRef, true, false),

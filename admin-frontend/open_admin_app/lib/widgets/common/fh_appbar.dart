@@ -172,8 +172,8 @@ class _ProfileMenu extends StatelessWidget {
                             child: Text(l10n.accessTokens))),
                   if (mcp)
                     PopupMenuItem(
-                        value: '/ai-assistants',
-                        child: FHTestId('profile-menu-ai-assistants',
+                        value: '/ai-agents',
+                        child: FHTestId('profile-menu-ai-agents',
                             child: Text(l10n.mcpConnections))),
                   const PopupMenuDivider(),
                   for (final language in _Languages.languages.entries)

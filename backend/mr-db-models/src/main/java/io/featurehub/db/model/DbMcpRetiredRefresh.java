@@ -12,7 +12,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * A refresh token an AI assistant connection has already used: a copy of it used again means the token was taken, so
+ * A refresh token an AI agent connection has already used: a copy of it used again means the token was taken, so
  * the connection ends. Kept for as long as the connection is.
  */
 @Entity

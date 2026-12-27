@@ -37,7 +37,7 @@ import java.time.Duration
 import java.util.Base64
 
 /**
- * The OAuth 2.1 authorisation server AI assistants connect through (the MCP authorization spec): public clients only,
+ * The OAuth 2.1 authorisation server AI agents connect through (the MCP authorization spec): public clients only,
  * PKCE with S256 always, codes single use, and the person always sees and approves what they are connecting.
  * Clients register (RFC 7591, nothing stored) or are identified by a client ID metadata document.
  */
@@ -87,30 +87,30 @@ class McpAuthorisationResource @Inject constructor(
     val policy = sessions.policy(organisationId)
 
     // until the client and its redirect URI are known good, nothing is sent back to it: the person sees why
-    if (clientId.isNullOrBlank()) return McpPages.error(400, "This assistant didn't say who it is", "client_id is missing.")
+    if (clientId.isNullOrBlank()) return McpPages.error(400, "This agent didn't say who it is", "client_id is missing.")
     // before anything is fetched for the client: with MCP turned off, nothing is looked up or fetched for anyone
     if (policy.access == McpAccessMode.NONE) {
-      return McpPages.error(403, "AI assistants can't connect", "This FeatureHub doesn't allow AI assistants to connect.")
+      return McpPages.error(403, "AI agents can't connect", "This FeatureHub doesn't allow AI agents to connect.")
     }
-    // an assistant receiving access on the person's own computer or through an app's link can't be verified, so its
-    // metadata document doesn't matter to whether it may connect: only whether local assistants are allowed, or its
+    // an agent receiving access on the person's own computer or through an app's link can't be verified, so its
+    // metadata document doesn't matter to whether it may connect: only whether local agents are allowed, or its
     // link's scheme is trusted, does (decided from a redirect URI that is good, so any string that isn't https can't
     // stand in for one)
     val unverified = McpRedirects.unverifiedClient(clientId, redirectUri)
     if (documents.isMetadataUrl(clientId) && policy.clientPolicy == McpClientPolicy.ALLOWLIST &&
       clientId !in policy.allowedClients && !(unverified != null && policy.allowsClient(unverified))) {
       // checked before fetching anything for it
-      return McpPages.error(403, "This assistant isn't allowed", "Your organisation only allows certain AI assistants.")
+      return McpPages.error(403, "This agent isn't allowed", "Your organisation only allows certain AI agents.")
     }
     val client = try {
       findClient(clientId)
     } catch (e: McpClientUnavailable) {
-      return McpPages.error(503, "Please try again shortly", "FeatureHub couldn't check this AI assistant just now.")
-    } ?: return McpPages.error(400, "FeatureHub doesn't know this assistant",
+      return McpPages.error(503, "Please try again shortly", "FeatureHub couldn't check this AI agent just now.")
+    } ?: return McpPages.error(400, "FeatureHub doesn't know this agent",
       "Its client id isn't one FeatureHub registered or can look up. Try connecting it again.")
 
     if (redirectUri.isNullOrBlank() || !McpRedirects.allowed(client.redirectUris, redirectUri)) {
-      return McpPages.error(400, "This request can't be used", "The assistant's redirect URI isn't one it registered.")
+      return McpPages.error(400, "This request can't be used", "The agent's redirect URI isn't one it registered.")
     }
 
     val info = client.info(redirectUri)
@@ -123,17 +123,17 @@ class McpAuthorisationResource @Inject constructor(
       return McpPages.error(400, "This request can't be used", "Its state is too long.")
     }
     if (responseType != "code") {
-      return McpPages.error(400, "This request can't be used", "The assistant must ask for an authorization code.")
+      return McpPages.error(400, "This request can't be used", "The agent must ask for an authorization code.")
     }
     if (codeChallengeMethod != "S256" || codeChallenge == null || !challengePattern.matches(codeChallenge)) {
-      return McpPages.error(400, "This request can't be used", "The assistant must use PKCE with S256.")
+      return McpPages.error(400, "This request can't be used", "The agent must use PKCE with S256.")
     }
     if (resource != null && !sameResource(resource, McpUrls.resource(base))) {
       return McpPages.error(400, "This request can't be used",
         "It asks for a resource that isn't this server's (${McpUrls.resource(base)}).")
     }
     if (!policy.allowsClient(info)) {
-      return McpPages.error(403, "This assistant isn't allowed", "Your organisation only allows certain AI assistants.")
+      return McpPages.error(403, "This agent isn't allowed", "Your organisation only allows certain AI agents.")
     }
 
     // nothing is kept until someone signs in for it: the request goes out signed in the page, and comes back with the
@@ -193,10 +193,10 @@ class McpAuthorisationResource @Inject constructor(
     val person = signedIn?.person
     // the request is still only in the page: a wrong password keeps nothing
     if (person == null) return flow.loginPage("", request!!, ticketed, "That email and password didn't match.")
-    // a temporary password, which whoever reset it knows, never connects an assistant: they choose their own first
+    // a temporary password, which whoever reset it knows, never connects an agent: they choose their own first
     if (person.passwordRequiresReset == true) {
       return McpPages.error(403, "Choose a new password first",
-        "Your password was reset. Sign in to FeatureHub and choose a new password, then connect your AI assistant again.")
+        "Your password was reset. Sign in to FeatureHub and choose a new password, then connect your AI agent again.")
     }
 
     val pending = flow.keep(ticketed) ?: return expired()
@@ -209,7 +209,7 @@ class McpAuthorisationResource @Inject constructor(
     if (!authenticationApi.passwordUnchanged(person.id!!.id, signedIn.fingerprint)) {
       flow.api.finish(pending.id)
       return McpPages.error(403, "Your password has changed",
-        "It was changed while you were signing in. Please start connecting your AI assistant again.")
+        "It was changed while you were signing in. Please start connecting your AI agent again.")
     }
     return response
   }
@@ -250,7 +250,7 @@ class McpAuthorisationResource @Inject constructor(
     val ceiling = if (policy.allowsClient(pending.client)) {
       sessions.scopeCeiling(personId, pending.organisationId, policy)
     } else null
-    ceiling ?: return declined("your organisation doesn't let you connect this AI assistant")
+    ceiling ?: return declined("your organisation doesn't let you connect this AI agent")
 
     val granted = McpScopes.min(McpScopes.min(McpScopes.parse(scope), pending.scope), ceiling)
     val code = consentToken?.let { flow.api.approve(pending.id, personId, it, granted) }
@@ -336,7 +336,7 @@ class McpAuthorisationResource @Inject constructor(
       sessions.create(NewMcpSession(grant.personId, grant.organisationId, grant.client, grant.scope,
         grant.loginProvider, grant.whenAuthenticated))
     } catch (e: McpSessionApi.NoAccessException) {
-      return oauthError("invalid_grant", e.message ?: "this person may not connect an AI assistant")
+      return oauthError("invalid_grant", e.message ?: "this person may not connect an AI agent")
     }
     if (!flow.api.codeGotSession(code, tokens.sessionId)) {
       // the code was used again while this exchange was in progress (neither use keeps what it got), or its person's

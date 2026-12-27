@@ -44,7 +44,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 
 /**
- * AI assistant connections: who may connect, what each call checks, and refreshing them.
+ * AI agent connections: who may connect, what each call checks, and refreshing them.
  */
 class McpSessionSpec extends Base2Spec {
   McpSessionSqlApi api
@@ -508,7 +508,7 @@ class McpSessionSpec extends Base2Spec {
   }
 
   def "a code being exchanged as its person's password is reset, or they are archived, gets no session that lasts"() {
-    given: "Ling and Orm have each approved an assistant, and it has just used its code"
+    given: "Ling and Orm have each approved an agent, and it has just used its code"
       def authorisation = new McpAuthorisationSqlApi()
       def exchanging = { DbPerson who ->
         def client = new McpClientInfo('https://claude.ai/oauth/mcp-client', 'Claude', 'claude.ai', 'claude.ai', true)

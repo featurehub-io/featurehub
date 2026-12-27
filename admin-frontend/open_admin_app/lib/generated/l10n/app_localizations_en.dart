@@ -2562,27 +2562,27 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get mcpConnections => 'AI assistants';
+  String get mcpConnections => 'AI agents';
 
   @override
   String get mcpConnectionsDescription =>
-      'AI assistants such as Claude or ChatGPT can connect to FeatureHub through MCP and act as you, with no more access than you have. Add this address to your assistant as a connector; it asks you to sign in and approve it. These are your connections: disconnect any you no longer use.';
+      'AI agents, including assistants such as Claude and ChatGPT and coding tools such as Claude Code and Cursor, can connect to FeatureHub through MCP and act as you, with no more access than you have. Add this address to your agent as a connector; it asks you to sign in and approve it. These are your connections: disconnect any you no longer use.';
 
   @override
   String get mcpAddress => 'Address to connect to:';
 
   @override
-  String get mcpOrganizationConnections => 'AI assistant connections';
+  String get mcpOrganizationConnections => 'AI agent connections';
 
   @override
   String get mcpOrganizationConnectionsDescription =>
-      'Every AI assistant connected to FeatureHub at the moment, and whose it is. Disconnecting one ends it straight away; the person can connect again if they still may.';
+      'Every AI agent connected to FeatureHub at the moment, and whose it is. Disconnecting one ends it straight away; the person can connect again if they still may.';
 
   @override
-  String get mcpNoConnections => 'No AI assistants are connected.';
+  String get mcpNoConnections => 'No AI agents are connected.';
 
   @override
-  String get mcpAssistant => 'Assistant';
+  String get mcpAgent => 'Agent';
 
   @override
   String get mcpPerson => 'Person';
@@ -2640,20 +2640,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mcpDisconnectWarning =>
-      'The assistant is refused from its next request, and must be connected again to be used.';
+      'The agent is refused from its next request, and must be connected again to be used.';
 
   @override
   String get mcpDisconnected => 'Disconnected';
 
   @override
-  String get mcpConfigurationTitle => 'AI assistants (MCP)';
+  String get mcpConfigurationTitle => 'AI agents (MCP)';
 
   @override
   String get mcpConfigurationSubtitle =>
-      'Who may connect AI assistants, which ones, and what they may do';
+      'Who may connect AI agents, which ones, and what they may do';
 
   @override
-  String get mcpWhoMayConnect => 'Who may connect an AI assistant';
+  String get mcpWhoMayConnect => 'Who may connect an AI agent';
 
   @override
   String get mcpAccessNone => 'Nobody';
@@ -2671,7 +2671,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mcpAccessTokenLength => 'Each access token lasts';
 
   @override
-  String get mcpWhichAssistants => 'Which AI assistants may connect';
+  String get mcpWhichAgents => 'Which AI agents may connect';
 
   @override
   String get mcpClientsAny => 'Any';
@@ -2684,32 +2684,32 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mcpWhoMayConnectHelp =>
-      'An assistant acts as the person who connects it, and never with more access than they have.';
+      'An agent acts as the person who connects it, and never with more access than they have.';
 
   @override
   String get mcpAccessNoneHelp =>
-      'AI assistants can\'t connect. Choose who may connect to set what assistants can do. Any choices you made before are kept.';
+      'AI agents can\'t connect. Choose who may connect to set what agents can do. Any choices you made before are kept.';
 
   @override
   String get mcpAccessEveryoneHelp =>
-      'Anyone who can sign in to FeatureHub may connect an assistant.';
+      'Anyone who can sign in to FeatureHub may connect an agent.';
 
   @override
   String get mcpAddAGroup => 'Add a group';
 
   @override
-  String get mcpWhatTheyCanDo => 'What assistants can do';
+  String get mcpWhatTheyCanDo => 'What agents can do';
 
   @override
   String get mcpWhatTheyCanDoHelp =>
-      'The most any assistant may do. People still need permission themselves, and each environment\'s policy says whether assistants can make changes in it. Changes also apply to assistants already connected.';
+      'The most any agent may do. People still need permission themselves, and each environment\'s policy says whether agents can make changes in it. Changes also apply to agents already connected.';
 
   @override
   String get mcpLookThingsUp => 'Look things up';
 
   @override
   String get mcpLookThingsUpHelp =>
-      'Every assistant can do this, and only sees what the person can see in FeatureHub.';
+      'Every agent can do this, and only sees what the person can see in FeatureHub.';
 
   @override
   String get mcpAlwaysOn => 'Always on';
@@ -2736,7 +2736,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mcpMakeChangesHelp =>
-      'Only for people whose assistant has read and change access.';
+      'Only for people whose agent has read and change access.';
 
   @override
   String get mcpAllOn => 'All on';
@@ -2751,7 +2751,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mcpNoChanges =>
-      'Assistants can\'t change anything, even with read and change access.';
+      'Agents can\'t change anything, even with read and change access.';
 
   @override
   String get mcpSkillsInEnvironment => 'In one environment';
@@ -2787,18 +2787,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mcpSkillFeatureDetailsHelp => 'Keys and types can\'t be changed.';
 
   @override
-  String get mcpWhichAssistantsTitle => 'Which assistants';
+  String get mcpWhichAgentsTitle => 'Which agents';
 
   @override
-  String get mcpWhichAssistantsHelp =>
-      'Allow any assistant, or only ones you trust.';
+  String get mcpWhichAgentsHelp => 'Allow any agent, or only ones you trust.';
 
   @override
   String get mcpSigningIn => 'Signing in again';
 
   @override
   String get mcpSigningInHelp =>
-      'A shorter time also applies to assistants already connected.';
+      'A shorter time also applies to agents already connected.';
 
   @override
   String get mcpSessionLengthInvalid => 'Enter from 5 minutes to 30 days';
@@ -2810,7 +2809,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mcpAccessTokenLengthInvalid => 'Enter from 5 minutes to 24 hours';
 
   @override
-  String get mcpAccessTokenHelp => 'Assistants renew it by themselves.';
+  String get mcpAccessTokenHelp => 'Agents renew it by themselves.';
 
   @override
   String get mcpMinutes => 'minutes';
@@ -2831,19 +2830,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mcpNoUnsavedChanges => 'No unsaved changes';
 
   @override
-  String get mcpAllowedClients => 'Allowed assistants';
+  String get mcpAllowedClients => 'Allowed agents';
 
   @override
   String get mcpAllowedClientsHelp =>
-      'One per line: the site an assistant signs in through (such as claude.ai), or the https address of its metadata document';
+      'One per line: the site an agent signs in through (such as claude.ai), or the https address of its metadata document';
 
   @override
-  String get mcpAllowLocalAssistants =>
-      'Also allow assistants on people\'s own computers';
+  String get mcpAllowLocalClients =>
+      'Also allow agents on people\'s own computers';
 
   @override
-  String get mcpAllowLocalAssistantsHelp =>
-      'Desktop and editor assistants that receive access at localhost or a loopback address, such as Claude Code. FeatureHub can\'t confirm which program these are, so they can\'t be listed one by one. App links are trusted below.';
+  String get mcpAllowLocalClientsHelp =>
+      'Desktop and editor agents that receive access at localhost or a loopback address, such as Claude Code. FeatureHub can\'t confirm which program these are, so they can\'t be listed one by one. App links are trusted below.';
 
   @override
   String get mcpTrustedAppSchemes => 'Trusted app links';
@@ -2865,7 +2864,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mcpAccessGroupsDescription =>
-      'Members of these groups may connect AI assistants. Someone in several gets the most access any of them gives, and never more than they have themselves.';
+      'Members of these groups may connect AI agents. Someone in several gets the most access any of them gives, and never more than they have themselves.';
 
   @override
   String get mcpNoAccessGroups =>
@@ -2879,8 +2878,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'The groups couldn\'t be saved. Try again.';
 
   @override
-  String get mcpAccessGroupsSaved =>
-      'Groups that may connect AI assistants saved';
+  String get mcpAccessGroupsSaved => 'Groups that may connect AI agents saved';
 
   @override
   String get scimMenu => 'User provisioning';
@@ -4242,7 +4240,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get envPoliciesInfo =>
-      'A policy sets how new features start in an environment, whether AI assistants can make changes in it, and the colour it has across FeatureHub. Each environment has one policy, or none.';
+      'A policy sets how new features start in an environment, whether AI agents can make changes in it, and the colour it has across FeatureHub. Each environment has one policy, or none.';
 
   @override
   String get envPoliciesLoadFailed =>
@@ -4376,11 +4374,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get envPolicyRetired => 'Retired';
 
   @override
-  String get envPolicyAiTitle => 'AI assistants';
+  String get envPolicyAiTitle => 'AI agents';
 
   @override
   String get envPolicyAiHelp =>
-      'Assistants can always read what the person using them can. Takes effect straight away.';
+      'Agents can always read what the person using them can. Takes effect straight away.';
 
   @override
   String get envPolicyAiYes => 'Can make changes';

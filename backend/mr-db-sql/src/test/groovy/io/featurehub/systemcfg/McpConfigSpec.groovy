@@ -32,7 +32,7 @@ class McpConfigSpec extends Specification {
       policy.accessTokenTtl == Duration.ofMinutes(30)
       policy.clientPolicy == McpClientPolicy.ANY
       policy.allowedClients.isEmpty()
-      !policy.allowLocalAssistants
+      !policy.allowLocalClients
       policy.trustedAppSchemes.isEmpty()
     and: "every skill is on until it is switched off"
       policy.disabledSkills.isEmpty()
@@ -75,25 +75,25 @@ class McpConfigSpec extends Specification {
         'mcp.skills.retire-features', 'mcp.skills.create-features', 'mcp.skills.feature-details']
   }
 
-  def "with the allowlist, assistants on the person's own computer connect only when local assistants are allowed"() {
-    given: "a null identifier: the assistant receives access at a loopback or app address, so nothing is verified"
+  def "with the allowlist, agents on the person's own computer connect only when local agents are allowed"() {
+    given: "a null identifier: the agent receives access at a loopback or app address, so nothing is verified"
       def stored = ['mcp.client-policy': '"ALLOWLIST"', 'mcp.allowed-clients': '["claude.ai"]']
     expect:
       !McpConfig.policyFrom(stored).allowsClient(client(null))
-      McpConfig.policyFrom(stored + ['mcp.allow-local-assistants': 'true']).allowsClient(client(null))
-    and: "it doesn't let in an https assistant that isn't listed"
-      !McpConfig.policyFrom(stored + ['mcp.allow-local-assistants': 'true']).allowsClient(client('chatgpt.com'))
-      McpConfig.policyFrom(stored + ['mcp.allow-local-assistants': 'true']).allowsClient(client('claude.ai'))
+      McpConfig.policyFrom(stored + ['mcp.allow-local-clients': 'true']).allowsClient(client(null))
+    and: "it doesn't let in an https agent that isn't listed"
+      !McpConfig.policyFrom(stored + ['mcp.allow-local-clients': 'true']).allowsClient(client('chatgpt.com'))
+      McpConfig.policyFrom(stored + ['mcp.allow-local-clients': 'true']).allowsClient(client('claude.ai'))
     and: "anything but a stored true is off"
-      !McpConfig.policyFrom(stored + ['mcp.allow-local-assistants': value]).allowLocalAssistants
+      !McpConfig.policyFrom(stored + ['mcp.allow-local-clients': value]).allowLocalClients
     where:
       value << ['false', '"true"', 'not json', 'null']
   }
 
-  def "local assistants are only those receiving access on the person's own computer, not an https IP address elsewhere"() {
+  def "local agents are only those receiving access on the person's own computer, not an https IP address elsewhere"() {
     given:
       def policy = McpConfig.policyFrom(['mcp.client-policy': '"ALLOWLIST"', 'mcp.allowed-clients': '["claude.ai"]',
-                                         'mcp.allow-local-assistants': 'true'])
+                                         'mcp.allow-local-clients': 'true'])
     expect: "nothing is verified for any of these"
       policy.allowsClient(client(null, redirectHost)) == allowed
     and: "with ANY, all of them may connect"
@@ -114,10 +114,10 @@ class McpConfigSpec extends Specification {
       '10.0.0.5'                || false
   }
 
-  def "with the allowlist, an app's link connects only when its scheme is trusted, whether or not local assistants are"() {
+  def "with the allowlist, an app's link connects only when its scheme is trusted, whether or not local agents are"() {
     given:
       def stored = ['mcp.client-policy': '"ALLOWLIST"', 'mcp.allowed-clients': '["claude.ai"]',
-                    'mcp.allow-local-assistants': 'true']
+                    'mcp.allow-local-clients': 'true']
     expect:
       McpConfig.policyFrom(stored + ['mcp.trusted-app-schemes': trusted]).allowsClient(client(null, redirectHost)) == allowed
     where:
@@ -191,9 +191,9 @@ class McpConfigSpec extends Specification {
     where:
       key                        | value                                 || ok
       'mcp.access'               | 'GROUPS'                              || true
-      'mcp.allow-local-assistants' | true                                || true
-      'mcp.allow-local-assistants' | false                               || true
-      'mcp.allow-local-assistants' | 'true'                              || false
+      'mcp.allow-local-clients' | true                                || true
+      'mcp.allow-local-clients' | false                               || true
+      'mcp.allow-local-clients' | 'true'                              || false
       'mcp.access'               | 'groups'                              || false
       'mcp.access'               | true                                  || false
       'mcp.session.max-ttl'      | 'P30D'                                || true

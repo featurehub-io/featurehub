@@ -55,7 +55,7 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * Every check reads the organisation's settings from a short cache (forgotten on this server when they change, and
  * at most [policyCacheSeconds] old on any other), and the person's groups from the database, so taking someone out
- * of a group stops their assistant on its next call.
+ * of a group stops their agent on its next call.
  */
 open class McpSessionSqlApi @Inject constructor(
   private val conversions: Conversions,
@@ -124,7 +124,7 @@ open class McpSessionSqlApi @Inject constructor(
   }
 
   override fun scopeCeiling(personId: UUID, organisationId: UUID, policy: McpPolicy): String? {
-    // someone in no group can see and do nothing in FeatureHub, so their assistant can't either
+    // someone in no group can see and do nothing in FeatureHub, so their agent can't either
     val inAnyGroup = QDbGroupMember()
       .person.id.eq(personId)
       .group.owningOrganization.id.eq(organisationId)
@@ -199,16 +199,16 @@ open class McpSessionSqlApi @Inject constructor(
     }
 
     if (owner.isPasswordRequiresReset) {
-      return Allowed.No(McpEndReason.USER_DISABLED, "your password must be reset before an assistant can connect")
+      return Allowed.No(McpEndReason.USER_DISABLED, "your password must be reset before an agent can connect")
     }
 
     if (!policy.allowsClient(client(session))) {
-      return Allowed.No(McpEndReason.POLICY_DENIED, "this organisation no longer allows this assistant")
+      return Allowed.No(McpEndReason.POLICY_DENIED, "this organisation no longer allows this agent")
     }
 
     val ceiling = scopeCeiling(owner.id, session.organization.id, policy)
       ?: return Allowed.No(McpEndReason.POLICY_DENIED,
-        "your organisation hasn't enabled AI assistant access for you")
+        "your organisation hasn't enabled AI agent access for you")
 
     return Allowed.Yes(McpScopes.min(McpScopes.parse(session.scopes), ceiling))
   }
@@ -230,11 +230,11 @@ open class McpSessionSqlApi @Inject constructor(
   override fun create(session: NewMcpSession): IssuedMcpTokens {
     val policy = policy(session.organisationId)
     if (!policy.allowsClient(session.client)) {
-      throw McpSessionApi.NoAccessException("your organisation doesn't allow this assistant")
+      throw McpSessionApi.NoAccessException("your organisation doesn't allow this agent")
     }
 
     val ceiling = scopeCeiling(session.personId, session.organisationId, policy)
-      ?: throw McpSessionApi.NoAccessException("your organisation hasn't enabled AI assistant access for you")
+      ?: throw McpSessionApi.NoAccessException("your organisation hasn't enabled AI agent access for you")
 
     val scope = McpScopes.min(McpScopes.parse(session.scope), ceiling)
     val accessToken = AccessTokenFormat.generate(AccessTokenKind.MCP)
@@ -282,7 +282,7 @@ open class McpSessionSqlApi @Inject constructor(
     val person = QDbPerson().id.eq(personId).whenArchived.isNull.personType.eq(PersonType.PERSON).forUpdate().findOne()
       ?: throw McpSessionApi.NoAccessException("this person can no longer use FeatureHub")
     if (person.isPasswordRequiresReset) {
-      throw McpSessionApi.NoAccessException("this person must choose a new password before connecting an AI assistant")
+      throw McpSessionApi.NoAccessException("this person must choose a new password before connecting an AI agent")
     }
 
     // the time once both locks are held, as waiting for either may have taken a while

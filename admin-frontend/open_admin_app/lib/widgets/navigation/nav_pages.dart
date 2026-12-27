@@ -173,13 +173,13 @@ List<NavPage> navPages(
           name: l10n.mcpOrganizationConnections,
           section: org,
           icon: Icons.smart_toy_outlined,
-          route: '/organization-ai-assistants',
+          route: '/organization-ai-agents',
           inMenu: orgMenu),
       NavPage(
           name: l10n.mcpConnections,
           section: client.person.name ?? '',
           icon: Icons.smart_toy_outlined,
-          route: '/ai-assistants'),
+          route: '/ai-agents'),
     ],
     if (caps.scimSupported)
       NavPage(

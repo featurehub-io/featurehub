@@ -28,7 +28,7 @@ import java.math.BigDecimal
 import java.util.UUID
 
 /**
- * The tools an AI assistant may use: an explicit list, task shaped, with trimmed output. Each one acts through the
+ * The tools an AI agent may use: an explicit list, task shaped, with trimmed output. Each one acts through the
  * admin API's own resources with the caller's security context, so it can do exactly what the person could do in the
  * admin app, and is recorded as them.
  *
@@ -43,9 +43,9 @@ import java.util.UUID
  * the value between the check and the save, and their value is kept. This is accepted. No tool locks or unlocks a
  * value, and a locked value can't be changed.
  *
- * Whether AI assistants can make changes in an environment is its policy's choice ([canChange]). Where they can't, every
+ * Whether AI agents can make changes in an environment is its policy's choice ([canChange]). Where they can't, every
  * tool that changes something there refuses, whatever the person may do themselves, and any added later must too. The
- * policy never affects reading: an assistant reads whatever the person can. It is checked with the environment as read at
+ * policy never affects reading: an agent reads whatever the person can. It is checked with the environment as read at
  * the start of the call: a policy changed while a call runs applies from the next one.
  *
  * Every tool that changes something belongs to a skill ([McpSkill]) that the organisation can switch off: the dispatcher
@@ -83,7 +83,7 @@ class FeatureHubMcpTools @Inject constructor(
     private val featureKey = text("the feature's key, as SDKs use it")
 
     /**
-     * Whether AI assistants can make changes in an environment: its policy says, and they can where it has none.
+     * Whether AI agents can make changes in an environment: its policy says, and they can where it has none.
      * They can't in one marked production whose policy isn't a production one: it was marked by an older server, or the
      * upgrade failed for its portfolio, and it is still to be given the original production policy.
      */
@@ -163,9 +163,9 @@ class FeatureHubMcpTools @Inject constructor(
   private fun feature(context: McpRequestContext, applicationId: UUID, key: String): Feature =
     features.getFeatureByKey(applicationId, key, FeatureServiceDelegate.GetFeatureByKeyHolder(), context.securityContext)
 
-  /** the refusal when this environment's policy doesn't let AI assistants make changes, or null when it does */
+  /** the refusal when this environment's policy doesn't let AI agents make changes, or null when it does */
   private fun changeRefusal(env: Environment): McpToolResult? = if (canChange(env)) null else
-    McpToolResult.error("AI assistants can't make changes in ${env.name}, as its environment policy doesn't let them: " +
+    McpToolResult.error("AI agents can't make changes in ${env.name}, as its environment policy doesn't let them: " +
       "make the change in FeatureHub instead", McpOutcome.DENIED)
 
   private fun currentValue(context: McpRequestContext, environmentId: UUID, key: String): FeatureValue? = try {
@@ -229,7 +229,7 @@ class FeatureHubMcpTools @Inject constructor(
 
   private val listEnvironments = object : Tool("list_environments", "List environments",
     "The environments of an application, in order, with each one's policy. Where `aiChanges` is false, its policy " +
-      "doesn't let AI assistants make changes there, though they can read.", McpScopes.READ, readOnly = true,
+      "doesn't let AI agents make changes there, though they can read.", McpScopes.READ, readOnly = true,
     schema(mapOf("applicationId" to id("the application")), listOf("applicationId"))) {
     override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
       return McpToolResult.ok(mapOf("items" to
@@ -240,7 +240,7 @@ class FeatureHubMcpTools @Inject constructor(
   private val myPermissions = object : Tool("get_my_permissions", "What can I do here?",
     "What you may do in an application and each of its environments, so you can say up front what isn't allowed. " +
       "This connection may also be limited to reading. Where an environment's `aiChanges` is false, its policy doesn't " +
-      "let AI assistants make changes there, whatever your roles.",
+      "let AI agents make changes there, whatever your roles.",
     McpScopes.READ, readOnly = true,
     schema(mapOf("applicationId" to id("the application")), listOf("applicationId"))) {
     override fun run(context: McpRequestContext, args: McpArguments): McpToolResult {
@@ -447,7 +447,7 @@ class FeatureHubMcpTools @Inject constructor(
     "Change a feature's value in one environment. Pass the version get_feature_value returned: if the value has " +
       "changed since, nothing is changed and the current state is returned, so read it, check with the person, and " +
       "try again. Strategies are left as they are, and so is whether the feature is retired. Locked values can't be " +
-      "changed, nor can values in an environment whose policy doesn't let AI assistants make changes.",
+      "changed, nor can values in an environment whose policy doesn't let AI agents make changes.",
     McpScopes.FULL, readOnly = false,
     schema(mapOf(
       "environmentId" to id("the environment"),
@@ -468,7 +468,7 @@ class FeatureHubMcpTools @Inject constructor(
       "version get_feature_value returned: if the value has changed since, nothing is changed and the current state " +
       "is returned. The version is checked just before saving: if someone changes the value in between, this still " +
       "succeeds and their value is kept. A feature whose value is locked can't be retired, nor " +
-      "can one in an environment whose policy doesn't let AI assistants make changes.",
+      "can one in an environment whose policy doesn't let AI agents make changes.",
     McpScopes.FULL, readOnly = false,
     schema(mapOf(
       "environmentId" to id("the environment"),
@@ -527,7 +527,7 @@ class FeatureHubMcpTools @Inject constructor(
       "which strategies there are or their order, their rules or percentage, nor the feature's default value, lock " +
       "or retired flag. Pass the version get_feature_value returned: if the value has changed since, nothing is " +
       "changed and the current state is returned. Locked values can't be changed, nor can values in an environment " +
-      "whose policy doesn't let AI assistants make changes.",
+      "whose policy doesn't let AI agents make changes.",
     McpScopes.FULL, readOnly = false,
     schema(mapOf(
       "environmentId" to id("the environment"),
@@ -598,7 +598,7 @@ class FeatureHubMcpTools @Inject constructor(
       "other type starts with no value. Each environment's policy says whether it starts locked or retired there; " +
       "where it starts locked, set_feature_value can't change it until someone unlocks it in FeatureHub. Anyone allowed " +
       "to create features gets these starting values in every environment, including ones they have no access to and " +
-      "ones whose policy doesn't let AI assistants make changes.", McpScopes.FULL, readOnly = false,
+      "ones whose policy doesn't let AI agents make changes.", McpScopes.FULL, readOnly = false,
     schema(mapOf(
       "applicationId" to id("the application"),
       "key" to text("the key SDKs will use: letters, digits and _"),
