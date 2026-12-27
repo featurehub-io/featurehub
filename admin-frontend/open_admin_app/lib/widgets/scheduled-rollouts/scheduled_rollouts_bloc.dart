@@ -227,8 +227,103 @@ bool isOverdue(ScheduledRollout rollout, DateTime now) => rollout.points.any(
       !p.isAfter(now),
 );
 
+/// Whether [rollout] can still change what it covers: at most one that can covers any feature value. A cancelled one
+/// that is stepped back stays cancelled.
+bool isLive(ScheduledRollout rollout) =>
+    rollout.archivedAt == null &&
+    rollout.cancelledAt == null &&
+    !const {
+      ScheduledRolloutStatus.DRAFT,
+      ScheduledRolloutStatus.COMPLETED,
+      ScheduledRolloutStatus.CANCELLED,
+    }.contains(rollout.status);
+
+/// What [startRolloutAction] needs to do something to a scheduled rollout, from whichever page shows it.
+abstract interface class RolloutActor {
+  ManagementRepositoryClientBloc get mrClient;
+
+  /// [rollout] as the server has it, or null if [action] can't be done to it any more.
+  Future<ScheduledRollout?> readyFor(
+    RolloutAction action,
+    ScheduledRollout rollout,
+  );
+
+  Future<void> run(
+    RolloutAction action,
+    ScheduledRollout rollout, {
+    bool catchUp = false,
+  });
+
+  /// Opens the screen that steps it back.
+  Future<void> stepBack(ScheduledRollout rollout, {StepBackTo? to});
+}
+
+/// Asks the server to do [action] to [rollout].
+Future<void> runRolloutAction(
+  ScheduledRolloutServiceApi api,
+  RolloutAction action,
+  ScheduledRollout rollout, {
+  bool catchUp = false,
+}) async {
+  final id = rollout.id;
+  final version = ScheduledRolloutVersion(version: rollout.version);
+  await switch (action) {
+    RolloutAction.enable => api.enableScheduledRollout(id, version),
+    RolloutAction.disable => api.disableScheduledRollout(id, version),
+    RolloutAction.pause => api.pauseScheduledRollout(id),
+    RolloutAction.resume => api.resumeScheduledRollout(
+      id,
+      ResumeScheduledRollout(version: rollout.version, catchUp: catchUp),
+    ),
+    RolloutAction.retry => api.retryScheduledRollout(id, version),
+    RolloutAction.finishNow => api.finishScheduledRolloutNow(id, version),
+    // the rest is done from its own screen
+    RolloutAction.stepBack => api.pauseScheduledRollout(id),
+    RolloutAction.cancel => api.cancelScheduledRollout(id),
+    RolloutAction.archive => api.archiveScheduledRollout(id),
+    RolloutAction.unarchive => api.unarchiveScheduledRollout(id),
+  };
+}
+
+/// How to open a scheduled rollout from another page.
+enum RolloutOpenAs { view, edit, stepBack }
+
+/// The one that the page's address asks for, which is in [environmentId].
+typedef RolloutAsked = ({String id, String environmentId, RolloutOpenAs as});
+
+const routeScheduledRollouts = '/scheduled-rollouts';
+
+/// Goes to the Scheduled Rollouts page with [rollout] open.
+Future<bool> openScheduledRollout(
+  ScheduledRollout rollout, {
+  RolloutOpenAs as = RolloutOpenAs.view,
+}) => ManagementRepositoryClientBloc.router.navigateTo(
+  routeScheduledRollouts,
+  params: {
+    'envid': [rollout.environmentId],
+    'id': [rollout.id],
+    if (as != RolloutOpenAs.view) 'as': [as.name],
+  },
+);
+
+/// What the address of the Scheduled Rollouts page asks to have open, if anything.
+RolloutAsked? rolloutAsked(Map<String, List<String>> params) {
+  final id = params['id']?.firstOrNull;
+  final environmentId = params['envid']?.firstOrNull;
+  if (id == null || environmentId == null) return null;
+  final as = params['as']?.firstOrNull;
+  return (
+    id: id,
+    environmentId: environmentId,
+    as:
+        RolloutOpenAs.values.firstWhereOrNull((v) => v.name == as) ??
+        RolloutOpenAs.view,
+  );
+}
+
 /// The scheduled rollouts of the current environment, and the one being edited.
-class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
+class ScheduledRolloutsBloc
+    implements Bloc, ManagementRepositoryAwareBloc, RolloutActor {
   @override
   final ManagementRepositoryClientBloc mrClient;
   final ScheduledRolloutServiceApi _api;
@@ -263,20 +358,27 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
   /// the ids of the features to start a new one with as soon as there is an environment, and then none
   List<String> _startWith;
 
+  /// what to open once its environment is there, and then null
+  RolloutAsked? _asked;
+
   ScheduledRolloutsBloc(
     this.mrClient, {
     List<String> startWith = const [],
+    RolloutAsked? open,
     ScheduledRolloutServiceApi? api,
     EnvironmentFeatureServiceApi? features,
     FeatureGroupServiceApi? groups,
     DateTime Function() now = DateTime.now,
   }) : _now = now,
        _startWith = startWith,
+       _asked = open,
        _api = api ?? ScheduledRolloutServiceApi(mrClient.apiClient),
        _features = features ?? EnvironmentFeatureServiceApi(mrClient.apiClient),
        _groups = groups ?? FeatureGroupServiceApi(mrClient.apiClient) {
     final valley = mrClient.streamValley;
     valley.includeEnvironmentsInApplicationRequest = true;
+    // before listening, or the one last chosen would be told to this, and shown instead
+    if (open != null) mrClient.setCurrentEnvId(open.environmentId);
     _environments = valley.currentApplicationEnvironmentsStream.listen(
       _environmentsAre,
     );
@@ -332,6 +434,14 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
     _names = {for (final e in environments) e.id: e.name};
     final ids = environments.map((e) => e.id).toSet();
     _environmentIds = ids;
+    // the environments of the application being left can come first
+    final asked = ids.contains(_asked?.environmentId) ? _asked : null;
+    if (asked != null) {
+      _asked = null;
+      selectEnvironment(asked.environmentId);
+      _openAsked(asked);
+      return;
+    }
     if (ids.contains(_environmentId)) return;
     final remembered = mrClient.streamValley.currentEnvId;
     // it belongs to the application being left
@@ -369,6 +479,25 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
     _environmentId = id;
     mrClient.setCurrentEnvId(id);
     return load();
+  }
+
+  /// Opens it as it was asked for, or only to look at if that can't be done to it now.
+  Future<void> _openAsked(RolloutAsked asked) async {
+    try {
+      await _open((_) async {
+        final rollout = await _api.getScheduledRollout(asked.id);
+        return switch (asked.as) {
+          RolloutOpenAs.edit when canChange(rollout) => _editOf(rollout.id),
+          RolloutOpenAs.stepBack
+              when actionsFor(rollout).contains(RolloutAction.stepBack) &&
+                  !pausesToStepBack(rollout) =>
+            stepBackOf(rollout.id),
+          _ => latest(rollout.id),
+        };
+      });
+    } catch (e, s) {
+      mrClient.dialogError(e, s);
+    }
   }
 
   Future<void> showArchived(bool show) {
@@ -426,8 +555,11 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
 
   // the list may be old, so each of these starts with what it is now
 
-  Future<void> edit(ScheduledRollout rollout) => _open((_) async {
-    final latest = await _api.getScheduledRollout(rollout.id);
+  Future<void> edit(ScheduledRollout rollout) =>
+      _open((_) => _editOf(rollout.id));
+
+  Future<RolloutEdit> _editOf(String id) async {
+    final latest = await _api.getScheduledRollout(id);
     final environment = await _featuresOf(latest.environmentId);
     final groups = await _groupsOf(latest, environment);
     return RolloutEdit(
@@ -435,7 +567,7 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
       environment,
       groups: groups,
     );
-  });
+  }
 
   /// Starts a new draft from [rollout], whatever state it is in.
   Future<void> copy(ScheduledRollout rollout, String name) => _open((_) async {
@@ -457,6 +589,7 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
 
   /// [rollout] as the server has it, to do [action] to. The list may be behind, or have only worked out where it should
   /// be: if it can't be done any more, the list is loaded again to show why, and this is null.
+  @override
   Future<ScheduledRollout?> readyFor(
     RolloutAction action,
     ScheduledRollout rollout,
@@ -593,6 +726,7 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
     return edit is RolloutEdit && identical(edit.draft, draft) ? edit : null;
   }
 
+  @override
   Future<void> stepBack(ScheduledRollout rollout, {StepBackTo? to}) =>
       _open((_) => stepBackOf(rollout.id, to: to));
 
@@ -668,30 +802,14 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
     isOpen() ? await stopSteppingBack(open.rollout) : load();
   }
 
+  @override
   Future<void> run(
     RolloutAction action,
     ScheduledRollout rollout, {
     bool catchUp = false,
   }) async {
-    final id = rollout.id;
-    final version = ScheduledRolloutVersion(version: rollout.version);
     try {
-      await switch (action) {
-        RolloutAction.enable => _api.enableScheduledRollout(id, version),
-        RolloutAction.disable => _api.disableScheduledRollout(id, version),
-        RolloutAction.pause => _api.pauseScheduledRollout(id),
-        RolloutAction.resume => _api.resumeScheduledRollout(
-          id,
-          ResumeScheduledRollout(version: rollout.version, catchUp: catchUp),
-        ),
-        RolloutAction.retry => _api.retryScheduledRollout(id, version),
-        RolloutAction.finishNow => _api.finishScheduledRolloutNow(id, version),
-        // the rest is done from its own screen
-        RolloutAction.stepBack => _api.pauseScheduledRollout(id),
-        RolloutAction.cancel => _api.cancelScheduledRollout(id),
-        RolloutAction.archive => _api.archiveScheduledRollout(id),
-        RolloutAction.unarchive => _api.unarchiveScheduledRollout(id),
-      };
+      await runRolloutAction(_api, action, rollout, catchUp: catchUp);
     } finally {
       // refused or not, it may no longer be as the list shows it
       if (!_rollouts.isClosed) load();

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/api/identity_providers.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/features/feature-data-table/features_data_table.dart';
@@ -164,6 +165,10 @@ class _Client implements ManagementRepositoryClientBloc {
   final _StreamValley streamValley = _StreamValley();
 
   _Client(this.apiClient);
+
+  @override
+  late final ServerCapabilities identityProviders =
+      ServerCapabilities(this, apiClient);
 
   @override
   Future<void> dialogError(Object? e, StackTrace? s,

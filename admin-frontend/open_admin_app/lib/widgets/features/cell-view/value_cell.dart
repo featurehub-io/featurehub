@@ -12,6 +12,7 @@ import 'package:open_admin_app/widgets/features/feature_value_link.dart';
 import 'package:open_admin_app/widgets/features/feature_value_pill.dart';
 import 'package:open_admin_app/widgets/features/features_palette.dart';
 import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/feature_rollout_badge.dart';
 
 /// A feature's value in one environment, in the features table.
 class ValueCellHolder extends StatelessWidget {
@@ -124,6 +125,24 @@ class _ValueContainerState extends State<_ValueContainer> {
             'feature-value-${feature.key}-${widget.efv.environmentName}',
             child: _DefaultValue(feature: feature, fv: fv, onTap: open),
           ),
+          if (fv.id case final id?)
+            // loaded after the table is shown, as the groups' details are
+            StreamBuilder<Map<String, ScheduledRollout>>(
+              stream: bloc.rolloutsStream,
+              initialData: bloc.rollouts,
+              builder: (context, snapshot) {
+                final rollout = snapshot.data?[id];
+                return rollout == null
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.fromLTRB(6, 4, 6, 0),
+                        child: FeatureRolloutBadge(
+                          rollout: rollout,
+                          featureValueId: id,
+                        ),
+                      );
+              },
+            ),
           if (fv.featureGroupStrategies?.isNotEmpty == true)
             // group details load after the table is shown, so only this part of the cell rebuilds when they arrive
             StreamBuilder<GroupStrategyDetails>(

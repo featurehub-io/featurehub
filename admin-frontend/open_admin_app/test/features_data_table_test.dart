@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/api/identity_providers.dart';
 import 'package:open_admin_app/api/router.dart';
 import 'package:open_admin_app/common/fh_shared_prefs.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
@@ -25,6 +26,8 @@ import 'package:open_admin_app/widgets/features/feature-data-table/pinned_table.
 import 'package:open_admin_app/widgets/features/features_table_view.dart';
 import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
 import 'package:open_admin_app/widgets/portfolio/feature_filter_bloc.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/feature_rollout_badge.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_words.dart';
 import 'package:openapi_dart_common/openapi.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -121,6 +124,16 @@ class _Server extends ApiClient {
   /// what the feature filters wait for before they load
   Future<void>? filtersHeld;
 
+  /// the scheduled rollouts of each environment, by name
+  var rollouts = <String, List<ScheduledRollout>>{};
+
+  /// the environments whose scheduled rollouts don't load
+  var rolloutsFail = <String>{};
+
+  /// what the scheduled rollouts wait for before they load
+  Future<void>? rolloutsHeld;
+  final rolloutsAsked = <String>[];
+
   /// the queries the table has been loaded with
   final loads = <_Query>[];
   final savedEnvironments = <HiddenEnvironments>[];
@@ -181,6 +194,13 @@ class _Server extends ApiClient {
         throw ApiException(500, 'try later');
       }
       json = _applicationFeatures(path, query);
+    } else if (path.endsWith('/scheduled-rollouts')) {
+      final env = path.split('/')[3].substring('id-'.length);
+      rolloutsAsked.add(env);
+      final found = rollouts[env] ?? [];
+      await rolloutsHeld;
+      if (rolloutsFail.contains(env)) throw ApiException(500, 'try later');
+      json = ScheduledRolloutList(scheduledRollouts: found).toJson();
     } else if (path.endsWith('/hidden-environments')) {
       if (options.method == 'GET') {
         json = HiddenEnvironments(environmentIds: shownIds).toJson();
@@ -264,6 +284,10 @@ class _Client implements ManagementRepositoryClientBloc {
   final _StreamValley streamValley = _StreamValley();
 
   _Client(this.apiClient);
+
+  @override
+  late final ServerCapabilities identityProviders =
+      ServerCapabilities(this, apiClient);
 
   @override
   String? get currentPid => _portfolio;
@@ -1917,6 +1941,143 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(theLoad()['filter'] ?? [''], ['']);
+    });
+  });
+
+  group('a value a scheduled rollout changes', () {
+    final at = DateTime.utc(2027, 1, 5, 3);
+
+    ScheduledRollout rollout(
+      String env, {
+      ScheduledRolloutStatus status = ScheduledRolloutStatus.RUNNING,
+      List<ScheduledRolloutProblem> problems = const [],
+    }) => ScheduledRollout(
+      id: 'r-$env-$status',
+      version: 1,
+      environmentId: _envId(env),
+      applicationId: _app,
+      name: 'Always Wonder',
+      timeZone: 'Asia/Bangkok',
+      status: status,
+      points: [at],
+      nextPointAt: at,
+      problems: problems,
+      canEdit: true,
+      whenCreated: at,
+      whenUpdated: at,
+      featureValues: [
+        ScheduledRolloutFeatureValue(
+          featureValueId: 'fv-tofu-$env',
+          featureId: 'id-tofu',
+          featureKey: 'tofu',
+          outstanding: false,
+          unlock: false,
+          relockAtEnd: false,
+          targets: [
+            ScheduledRolloutTarget(
+              id: 't',
+              type: ScheduledRolloutTargetType.FV_DEFAULT,
+              state: ScheduledRolloutTargetState.OK,
+              steps: [
+                ScheduledRolloutStep(
+                  at: at,
+                  value: ScheduledRolloutValueChange(set_: 'fried'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+
+    final badge = find.byType(FeatureRolloutBadge);
+
+    setUp(() {
+      client.identityProviders.capabilities = {'scheduled-rollouts': 'true'};
+      server.features = [
+        _feature('tofu', FeatureValueType.STRING),
+        _feature('juad', FeatureValueType.STRING),
+      ];
+    });
+
+    testWidgets('says when, in its own cell only', (tester) async {
+      server.rollouts = {
+        'prod': [
+          rollout('prod', status: ScheduledRolloutStatus.COMPLETED),
+          rollout('prod'),
+        ],
+        'dev': [rollout('dev', status: ScheduledRolloutStatus.DRAFT)],
+      };
+      await open(tester);
+      await tester.runAsync(pumpEventQueue);
+      await tester.pumpAndSettle();
+
+      expect(badge, findsOneWidget);
+      expect(
+        _inCell(
+          'tofu',
+          'prod',
+          find.text(l10n.featureRolloutBadgeNext(pointText(at))),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byTooltip(RegExp('Always Wonder.*\n.*fried')), findsOneWidget);
+    });
+
+    testWidgets('is not asked for where they have no access', (tester) async {
+      server.noAccess = {'prod'};
+      await open(tester);
+      expect(server.rolloutsAsked, ['dev']);
+    });
+
+    testWidgets('is not asked for when the server has none', (tester) async {
+      client.identityProviders.capabilities = {};
+      await open(tester);
+      expect(server.rolloutsAsked, isEmpty);
+    });
+
+    testWidgets('shows even when those of another environment do not load', (
+      tester,
+    ) async {
+      server.rollouts = {
+        'prod': [rollout('prod')],
+      };
+      server.rolloutsFail = {'dev'};
+      await open(tester);
+      await tester.runAsync(pumpEventQueue);
+      await tester.pumpAndSettle();
+      expect(badge, findsOneWidget);
+    });
+
+    testWidgets('keeps up when the table is loaded again, and ignores what is '
+        'answered late', (tester) async {
+      server.rollouts = {
+        'prod': [rollout('prod')],
+      };
+      final slow = Completer<void>();
+      server.rolloutsHeld = slow.future;
+      await open(tester);
+      expect(badge, findsNothing, reason: 'the table does not wait for it');
+
+      server.rolloutsHeld = null;
+      server.rollouts = {};
+      final bloc = tester
+          .widget<FeaturesDataTable>(find.byType(FeaturesDataTable))
+          .bloc;
+      await tester.runAsync(bloc.refresh);
+      Future<void> settle() async {
+        for (var i = 0; i < 5; i++) {
+          await tester.runAsync(pumpEventQueue);
+          await tester.pumpAndSettle();
+        }
+      }
+
+      // the newer load is done before the older one is answered
+      await settle();
+      slow.complete();
+      await settle();
+      expect(server.rolloutsAsked, hasLength(4));
+      expect(badge, findsNothing);
     });
   });
 }

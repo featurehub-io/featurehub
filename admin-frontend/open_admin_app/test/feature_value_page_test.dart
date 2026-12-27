@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/admin_ui_level.dart';
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/api/identity_providers.dart';
 import 'package:open_admin_app/api/router.dart';
 import 'package:open_admin_app/common/fh_shared_prefs.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
@@ -17,6 +18,7 @@ import 'package:open_admin_app/routes/fh_navigator.dart';
 import 'package:open_admin_app/widgets/features/cell-view/strategy_summary.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/edit_feature_value_widget.dart';
 import 'package:open_admin_app/widgets/features/features_table_view.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_viewer.dart';
 import 'package:openapi_dart_common/openapi.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -88,6 +90,16 @@ class _Server extends ApiClient {
   int? applicationError;
   final saved = <FeatureValue>[];
 
+  /// the scheduled rollout that covers it, by environment
+  var rollouts = <String, ScheduledRollout>{};
+  final rolloutsAsked = <String>[];
+
+  /// what was done to a scheduled rollout
+  final rolloutActions = <String>[];
+
+  /// whether reading the feature again fails
+  var readFails = false;
+
   @override
   Future<ApiResponse> invokeAPI(
       String path,
@@ -96,7 +108,18 @@ class _Server extends ApiClient {
       List<String> authNames,
       Options options) async {
     final Object json;
-    if (path.endsWith('/all-feature-environment')) {
+    if (path.endsWith('/feature/tofu/scheduled-rollouts')) {
+      final env = path.split('/')[3];
+      rolloutsAsked.add(env);
+      json = ScheduledRolloutList(scheduledRollouts: [?rollouts[env]]).toJson();
+    } else if (path.contains('/scheduled-rollout/')) {
+      if (options.method != 'GET') {
+        rolloutActions.add(path.split('/').last);
+        rollouts['prod']!.status = ScheduledRolloutStatus.PAUSED;
+      }
+      json = rollouts['prod']!.toJson();
+    } else if (path.endsWith('/all-feature-environment')) {
+      if (readFails) throw ApiException(500, 'try later');
       expect(queryParams.any((q) => q.name == 'filter' && q.value.endsWith('ofu')),
           isTrue);
       final page = int.parse(
@@ -195,6 +218,10 @@ class _Client implements ManagementRepositoryClientBloc {
   final adminUiLevelCheck = AdminUiLevelCheck();
 
   _Client(this.apiClient);
+
+  @override
+  late final ServerCapabilities identityProviders =
+      ServerCapabilities(this, apiClient);
 
   @override
   void swapRoutes(RouteChange route) => routes.add(route);
@@ -642,6 +669,158 @@ void main() {
     await tap(tester, find.byTooltip(l10n.clickToUnlock));
     expect(find.text(l10n.lockedValueBanner), findsNothing);
     expect(tester.widget<TextField>(find.byType(TextField)).enabled, isTrue);
+  });
+
+  group('with a scheduled rollout', () {
+    final (first, second) = (
+      DateTime.utc(2027, 1, 5, 3),
+      DateTime.utc(2027, 1, 6, 3),
+    );
+    Finder banner() => find.bySemanticsIdentifier('feature-rollout-banner');
+
+    ScheduledRollout rollout({DateTime? position}) => ScheduledRollout(
+          id: 'r',
+          version: 1,
+          environmentId: 'prod',
+          applicationId: _app,
+          name: 'Always Wonder',
+          timeZone: 'Asia/Bangkok',
+          status: ScheduledRolloutStatus.RUNNING,
+          points: [first, second],
+          positionAt: position,
+          nextPointAt: position == null ? first : second,
+          problems: [],
+          canEdit: true,
+          whenCreated: first,
+          whenUpdated: first,
+          featureValues: [
+            ScheduledRolloutFeatureValue(
+              featureValueId: 'fv-tofu-prod',
+              featureId: 'id-tofu',
+              featureKey: 'tofu',
+              positionAt: position,
+              outstanding: false,
+              unlock: false,
+              relockAtEnd: false,
+              targets: [
+                ScheduledRolloutTarget(
+                  id: 't',
+                  type: ScheduledRolloutTargetType.FV_DEFAULT,
+                  state: ScheduledRolloutTargetState.OK,
+                  steps: [
+                    for (final (at, to) in [(first, 'fried'), (second, 'braised')])
+                      ScheduledRolloutStep(
+                          at: at, value: ScheduledRolloutValueChange(set_: to)),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        );
+
+    setUp(() {
+      client.identityProviders.capabilities = {'scheduled-rollouts': 'true'};
+      server.rollouts = {'prod': rollout()};
+    });
+
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 3; i++) {
+        await tester.runAsync(pumpEventQueue);
+        await tester.pumpAndSettle();
+      }
+    }
+
+    /// it does its first change, and the page looks again
+    Future<void> applied(WidgetTester tester) async {
+      server.values['prod'] = 'fried';
+      server.rollouts['prod'] = rollout(position: first);
+      await tester.pump(RolloutViewer.idle);
+      await settle(tester);
+    }
+
+    testWidgets('says what it does next, and only in the environment it is in',
+        (tester) async {
+      await open(tester);
+      await settle(tester);
+      expect(banner(), findsOneWidget);
+      expect(find.text(l10n.featureRolloutTitle('Always Wonder')), findsOneWidget);
+      expect(find.textContaining('fried'), findsOneWidget);
+      expect(find.textContaining('braised'), findsNothing);
+
+      await tap(tester, find.text('the-dev'));
+      params = client.routes.single.params;
+      await show(tester);
+      await settle(tester);
+      expect(field(tester), 'tofu-dev');
+      expect(server.rolloutsAsked, ['prod', 'dev']);
+      expect(banner(), findsNothing);
+      expect(client.errors, isEmpty);
+    });
+
+    testWidgets('is not asked for when the server has none', (tester) async {
+      client.identityProviders.capabilities = {};
+      await open(tester);
+      await settle(tester);
+      expect(server.rolloutsAsked, isEmpty);
+      expect(banner(), findsNothing);
+    });
+
+    testWidgets('shows the value it sets, when nothing here is unsaved',
+        (tester) async {
+      await open(tester);
+      await settle(tester);
+      expect(field(tester), 'tofu-prod');
+      await applied(tester);
+      expect(field(tester), 'fried');
+      expect(find.text(l10n.featureRolloutChangedSince), findsNothing);
+      expect(find.textContaining('braised'), findsOneWidget);
+    });
+
+    testWidgets('keeps what is unsaved, says it has changed, and reloads it',
+        (tester) async {
+      await open(tester);
+      await settle(tester);
+      await type(tester, 'steamed');
+      await applied(tester);
+      expect(field(tester), 'steamed');
+      expect(find.text(l10n.featureRolloutChangedSince), findsOneWidget);
+
+      await tap(tester, find.text(l10n.featureRolloutReload));
+      await settle(tester);
+      expect(field(tester), 'fried');
+      expect(find.text(l10n.featureRolloutChangedSince), findsNothing);
+      expect(client.errors, isEmpty);
+    });
+
+    testWidgets('says it has changed when it can not be read, even as it ends',
+        (tester) async {
+      await open(tester);
+      await settle(tester);
+      server.readFails = true;
+      server.rollouts = {};
+      await tester.pump(RolloutViewer.idle);
+      await settle(tester);
+      expect(banner(), findsNothing);
+      expect(field(tester), 'tofu-prod');
+      expect(find.text(l10n.featureRolloutChangedSince), findsOneWidget);
+
+      server.readFails = false;
+      server.values['prod'] = 'braised';
+      await tap(tester, find.text(l10n.featureRolloutReload));
+      await settle(tester);
+      expect(field(tester), 'braised');
+    });
+
+    testWidgets('can be opened from here', (tester) async {
+      await open(tester);
+      await settle(tester);
+      await tap(tester, find.text(l10n.featureRolloutOpen));
+      expect(client.routes.single.route, '/scheduled-rollouts');
+      expect(client.routes.single.params, {
+        'envid': ['prod'],
+        'id': ['r'],
+      });
+    });
   });
 
   for (final size in const [Size(1400, 900), Size(700, 900), Size(400, 800)]) {

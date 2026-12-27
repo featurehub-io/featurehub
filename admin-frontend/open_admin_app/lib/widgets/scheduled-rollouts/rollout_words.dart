@@ -173,11 +173,21 @@ String problemText(
       : '$text $detail';
 }
 
-/// Everything wrong with a scheduled rollout, in words.
+/// what is wrong with all of [rollout], or with what it does to one of the feature values it covers
+List<ScheduledRolloutProblem> problemsFor(
+  ScheduledRollout rollout,
+  String? featureValueId,
+) => [
+  for (final p in rollout.problems)
+    if (p.featureValueId == null || p.featureValueId == featureValueId) p,
+];
+
+/// Everything wrong with a scheduled rollout, in words, or only [problems].
 class RolloutProblems extends StatelessWidget {
   final ScheduledRollout rollout;
+  final List<ScheduledRolloutProblem>? problems;
 
-  const RolloutProblems(this.rollout, {super.key});
+  const RolloutProblems(this.rollout, {super.key, this.problems});
 
   @override
   Widget build(BuildContext context) {
@@ -186,7 +196,7 @@ class RolloutProblems extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final problem in rollout.problems)
+        for (final problem in problems ?? rollout.problems)
           Padding(
             padding: const EdgeInsets.only(top: 4.0),
             child: Row(

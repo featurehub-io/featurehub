@@ -21,6 +21,8 @@ import 'package:open_admin_app/widgets/features/feature-value-page/feature_value
 import 'package:open_admin_app/widgets/features/feature_value_link.dart';
 import 'package:open_admin_app/widgets/features/feature_value_pill.dart';
 import 'package:open_admin_app/widgets/features/features_palette.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/feature_rollout_banner.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/feature_rollout_bloc.dart';
 
 /// The page that edits the value of a feature in one environment, opened by its address: see [openFeatureValue].
 class FeatureValueRoute extends StatefulWidget {
@@ -44,6 +46,12 @@ class _FeatureValueRouteState extends State<FeatureValueRoute> {
   EnvironmentFeatureValues? _environment;
   EditingFeatureValueBloc? _editor;
   int _editorCreated = 0;
+
+  // the scheduled rollout that changes the value being edited, if one does
+  FeatureRolloutBloc? _rollout;
+  // it has changed the value, and the page still shows the old one as they have changes that aren't saved
+  bool _changedByRollout = false;
+  int _reads = 0;
 
   bool _asking = false;
   bool _leaving = false;
@@ -76,6 +84,7 @@ class _FeatureValueRouteState extends State<FeatureValueRoute> {
   void dispose() {
     if (_router.leaveCheck == _mayLeave) _router.leaveCheck = null;
     _pages.cancel();
+    _rollout?.dispose();
     _editor?.dispose();
     super.dispose();
   }
@@ -96,9 +105,67 @@ class _FeatureValueRouteState extends State<FeatureValueRoute> {
     _editor =
         value == null ? null : widget.bloc.editor(page!, environment!, value);
     _editorCreated++;
+    _changedByRollout = false;
+    _followRollout(value == null ? null : environment!.environmentId);
     // what is on the page still listens to it until it has been built again
     if (previous != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
+    }
+  }
+
+  void _followRollout(String? environmentId) {
+    if (_rollout?.environmentId == environmentId) return;
+    final previous = _rollout;
+    _rollout = environmentId == null ||
+            !widget.bloc.mrClient.identityProviders.scheduledRolloutsSupported
+        ? null
+        : FeatureRolloutBloc(widget.bloc.mrClient,
+            environmentId: environmentId,
+            featureKey: widget.bloc.featureKey,
+            onChanged: _rolloutChangedIt);
+    if (previous != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
+    }
+  }
+
+  /// Shows the value as the scheduled rollout left it, unless that would lose what they have changed: then the banner
+  /// says so, and offers to reload it.
+  Future<void> _rolloutChangedIt() async {
+    final read = ++_reads;
+    final editor = _editor;
+    FeatureValuePage? page;
+    try {
+      page = await widget.bloc.read();
+    } catch (_) {
+      // the banner says what is on the page is old
+    }
+    // it is another value being edited by now, or this one has been saved or read again
+    if (!mounted || read != _reads || editor != _editor || editor == null) {
+      return;
+    }
+    if (_saving != null || _leaving) return;
+    setState(() {
+      if (page != null) _page = page;
+      if (page == null || editor.hasUnsavedChanges) {
+        _changedByRollout = true;
+      } else {
+        _edit();
+      }
+    });
+  }
+
+  /// what is saved can have been changed by a scheduled rollout since it was read
+  void _discard() {
+    if (_changedByRollout) {
+      final old = _editor;
+      setState(() {
+        _loaded = false;
+        _editor = null;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
+      unawaited(widget.bloc.load());
+    } else {
+      setState(_edit);
     }
   }
 
@@ -189,8 +256,14 @@ class _FeatureValueRouteState extends State<FeatureValueRoute> {
               key: ValueKey(_editorCreated),
               bloc: editor,
               header: _FeatureValueHeader(
-                  bloc: widget.bloc, page: _page!, selected: _environment!),
-              onDiscard: () => setState(_edit),
+                  bloc: widget.bloc,
+                  page: _page!,
+                  selected: _environment!,
+                  rollout: _rollout,
+                  valueId: _page!.value(_environment!)?.id,
+                  changedByRollout: _changedByRollout,
+                  onReload: _discard),
+              onDiscard: _discard,
               onSaving: _savingStarted,
               onSaved: _saved,
             )));
@@ -231,9 +304,19 @@ class _FeatureValueHeader extends StatelessWidget {
   final FeatureValuePageBloc bloc;
   final FeatureValuePage page;
   final EnvironmentFeatureValues selected;
+  final FeatureRolloutBloc? rollout;
+  final String? valueId;
+  final bool changedByRollout;
+  final VoidCallback onReload;
 
   const _FeatureValueHeader(
-      {required this.bloc, required this.page, required this.selected});
+      {required this.bloc,
+      required this.page,
+      required this.selected,
+      required this.rollout,
+      required this.valueId,
+      required this.changedByRollout,
+      required this.onReload});
 
   @override
   Widget build(BuildContext context) {
@@ -317,6 +400,13 @@ class _FeatureValueHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
+        if (rollout != null && valueId != null)
+          FeatureRolloutBanner(
+              key: ObjectKey(rollout),
+              bloc: rollout!,
+              featureValueId: valueId!,
+              changedSince: changedByRollout,
+              onReload: onReload),
       ],
     );
   }
