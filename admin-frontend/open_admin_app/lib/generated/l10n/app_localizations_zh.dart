@@ -4219,4 +4219,8 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get searchCannotOpen =>
       '无法打开它所在的项目组合：它可能已被删除，或者您已无权访问。请重新搜索，查看您现在可以打开的内容。';
+
+  @override
+  String get searchCannotOpenApplication =>
+      '它所在的应用未能打开：它可能已被删除，或加载较慢。请再次打开该结果，或重新搜索，查看您现在可以打开的内容。';
 }

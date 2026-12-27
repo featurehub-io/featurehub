@@ -462,7 +462,9 @@ class StreamValley {
         }
       }
 
-      final shownId = _requestedAppId ?? currentAppId;
+      // the environments are those of the application shown: one still loading lists its own once it has loaded, and
+      // if it fails to, the one shown stays with its own environments
+      final shownId = currentAppId;
       if (shownId != null) {
         final app = appList.firstWhereOrNull((app) => app.id == shownId);
         if (app != null) {

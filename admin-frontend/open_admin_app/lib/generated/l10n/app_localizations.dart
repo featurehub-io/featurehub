@@ -7538,6 +7538,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Its portfolio can\'t be opened: it may have been deleted, or you may no longer have access to it. Search again to see what you can open now.'**
   String get searchCannotOpen;
+
+  /// Shown when a search result's application doesn't load in time, so its environment can't be chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Its application didn\'t open: it may have been deleted, or it is slow to load. Try the result again, or search again to see what you can open now.'**
+  String get searchCannotOpenApplication;
 }
 
 class _AppLocalizationsDelegate
