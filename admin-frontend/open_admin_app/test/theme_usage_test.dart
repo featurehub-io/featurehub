@@ -17,10 +17,10 @@ final _oldThemeName = RegExp(r'\.(primaryColor|primaryColorLight|primaryColorDar
     r'secondaryHeaderColor|indicatorColor|focusColor|hoverColor|shadowColor)\b');
 
 /// A corner or a window width that isn't one of FHRadius's or FHWindow's. The width may come first or second, and what it
-/// is compared with may be on the next line.
+/// is compared with, or where it comes from, may be on the next line.
 final _fixedSize = RegExp(r'\bRadius\.circular\(|\bBorderRadius\.circular\(|'
-    r'\b(?:width|maxWidth)\s*[<>]=?\s*\d+(?:\.\d+)?|'
-    r'\b\d+(?:\.\d+)?\s*[<>]=?\s*(?:[\w.()!?]*\.)?(?:width|maxWidth)\b');
+    r'\b(?:width|maxWidth)\s*[<>]=?\s*\d+(?:\.\d+)?(?:[eE]\+?\d+)?|'
+    r'\b\d+(?:\.\d+)?(?:[eE]\+?\d+)?\s*[<>]=?\s*(?:(?:[\w!?]|\(\s*|,?\s*\)|\s*\.\s*)*\s*\.\s*)?(?:width|maxWidth)\b');
 
 /// A field's border, which the theme gives, or Material 2's dropdown, which has no theme: use FHDropdownButton, or
 /// DropdownButtonFormField in a form.
@@ -55,7 +55,9 @@ const _allowed = <String, ({Pattern what, String why})>{
 /// Whether [found] is what [what] allows: the whole of it, so that allowing a width doesn't allow a longer number too.
 /// 720.0 is 720, and it may be written over two lines.
 bool _isAllowed(Pattern what, String found) {
-  final written = found.replaceAll(RegExp(r'\s+'), ' ').replaceFirst(RegExp(r'\.0+$'), '');
+  final written = found
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .replaceAllMapped(RegExp(r'(\d)\.0+\b'), (m) => m[1]!);
   return what == '' || (what as String).split('|').contains(written);
 }
 
@@ -123,12 +125,17 @@ void main() {
       '400.0 >= MediaQuery.of(context).size.width',
       'constraints.maxWidth >=\n    720',
       'constraints.maxWidth\n    >= 720',
+      'constraints.maxWidth >= 720e3',
+      '720e3 > constraints.maxWidth',
+      '600 < MediaQuery.of(\n    context).size.width',
+      '600 < MediaQuery.of(\n  context,\n)\n    .size\n    .width',
     ]) {
       expect(_fixedSize.hasMatch(fixed), isTrue, reason: fixed);
     }
     expect(_fixedSize.hasMatch('borderRadius: FHRadius.small'), isFalse);
     expect(_fixedSize.hasMatch('size.width >= FHWindow.medium'), isFalse);
     expect(_fixedSize.hasMatch('FHWindow.medium <= size.width'), isFalse);
+    expect(_fixedSize.hasMatch('if (0 < tofu) return size.width;'), isFalse);
     expect(_ownField.hasMatch('border: const OutlineInputBorder()'), isTrue);
     expect(_ownField.hasMatch('child: DropdownButton<String>('), isTrue);
     expect(_ownField.hasMatch('child: FHDropdownButton<String>('), isFalse);
@@ -148,6 +155,13 @@ void main() {
     expect(_isAllowed('maxWidth >= 720', 'maxWidth >=\n  720'), isTrue);
     expect(_isAllowed('maxWidth >= 720', 'maxWidth >= 7200'), isFalse);
     expect(_isAllowed('maxWidth >= 720', 'maxWidth >= 720.5'), isFalse);
+    expect(_isAllowed('maxWidth >= 720', 'maxWidth >= 720.05'), isFalse);
+    expect(_isAllowed('720 <= box.maxWidth', '720.0 <= box.maxWidth'), isTrue);
+    expect(_isAllowed('720 <= box.maxWidth', '720.5 <= box.maxWidth'), isFalse);
+    for (final large in ['720e3', '720.0e3']) {
+      expect(_find(_fixedSize, 'maxWidth >= $large').where((m) => _isAllowed('maxWidth >= 720', m.found)), isEmpty,
+          reason: large);
+    }
     expect(_isAllowed('Colors.white|Colors.black87', 'Colors.black87'), isTrue);
     expect(_isAllowed('Colors.white|Colors.black87', 'Colors.white70'), isFalse);
   });
