@@ -450,12 +450,17 @@ void main() {
         ('PT300S', '5', McpDurationUnit.minutes),
         ('p1dt1h1m', '1501', McpDurationUnit.minutes),
         ('PT5M10.5S', '5', McpDurationUnit.minutes),
+        // signs, which the server also reads
+        ('+PT30M', '30', McpDurationUnit.minutes),
+        ('PT1H-30M', '30', McpDurationUnit.minutes),
+        ('-PT-30M', '30', McpDurationUnit.minutes),
+        ('P+1DT-12H', '12', McpDurationUnit.hours),
       ]) {
         final shown = McpDurationInput.of(stored);
         expect((shown.amount, shown.unit), (amount, unit), reason: stored);
         expect(shown.value(stored), same(stored), reason: 'unchanged, so there is nothing to save');
       }
-      for (final bad in ['', 'P', 'PT', 'P1DT', '1D', 'P1W', 'tofu', null]) {
+      for (final bad in ['', 'P', 'PT', 'P1DT', '1D', 'P1W', 'PT+M', '--PT1M', '+P', 'tofu', null]) {
         expect(mcpDurationSeconds(bad), isNull, reason: '$bad');
         expect(McpDurationInput.of(bad).amount, '');
       }
@@ -759,6 +764,23 @@ void main() {
       expect(find.text('Each access token lasts'), findsOneWidget);
     });
 
+    testWidgets("why Save is off is said beside it, when what is wrong is inside Advanced and that has been closed",
+        (tester) async {
+      await _pumpSettings(tester, client, api, _ConfigApi(_configs()));
+      expect(_testId('mcp-settings-blocked'), findsNothing);
+      await _tap(tester, find.text('Advanced'));
+      await tester.enterText(find.descendant(of: _testId('mcp-access-token-ttl'), matching: find.byType(TextField)), '2');
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Advanced'));
+      expect(_testId('mcp-access-token-ttl'), findsNothing, reason: 'it is closed');
+      expect(_canSave(tester), isFalse);
+      expect(find.descendant(of: _testId('mcp-settings-blocked'),
+          matching: find.textContaining('Each access token lasts')), findsOneWidget);
+
+      await _tap(tester, _testId('mcp-settings-discard'));
+      expect(_testId('mcp-settings-blocked'), findsNothing);
+    });
+
     testWidgets('a failed save keeps what was changed, to try again', (tester) async {
       final configApi = _ConfigApi(_configs())..failSave = ApiException(500, 'chago');
       await _pumpSettings(tester, client, api, configApi);
@@ -1004,6 +1026,33 @@ void main() {
       await _tap(tester, find.text('Members of chosen groups'));
       expect(made, 1);
       expect(find.text('Add a group'), findsOneWidget);
+    });
+
+    testWidgets("nothing can be changed while it saves, so nothing is sent unchecked or lost", (tester) async {
+      final configApi = _ConfigApi(_configs({'mcp.access': 'GROUPS'}));
+      await _pumpSettings(tester, client, api, configApi);
+      await _tap(tester, find.text('Add a group'));
+      await _tap(tester, find.text('Khon Kaen: Uni').last);
+      final amount = find.descendant(of: _testId('mcp-session-max-ttl'), matching: find.byType(TextField));
+      await tester.enterText(amount, '7');
+      await tester.pumpAndSettle();
+
+      api.holdReplace = Completer<void>();
+      await tester.ensureVisible(_save);
+      await tester.tap(_save);
+      await tester.pump();
+      // still being typed in, with a length that is too long
+      tester.testTextInput.updateEditingValue(const TextEditingValue(text: '99'));
+      await tester.tap(_testId('mcp-skills-create-features'), warnIfMissed: false);
+      await tester.pump();
+      expect(tester.widget<TextField>(amount).controller!.text, '7');
+      expect(_ticked(tester, 'mcp-skills-create-features'), isTrue);
+
+      api.holdReplace!.complete();
+      await tester.pumpAndSettle();
+      expect(_sent(configApi), {'mcp.session.max-ttl': 'P7D'});
+      await _tap(tester, _testId('mcp-skills-create-features'));
+      expect(_ticked(tester, 'mcp-skills-create-features'), isFalse, reason: 'it can be changed again');
     });
 
     testWidgets("saving can't be pressed again while it saves, and groups that can't be saved stop the settings too",
