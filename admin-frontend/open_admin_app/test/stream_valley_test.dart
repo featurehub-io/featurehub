@@ -137,6 +137,25 @@ void main() {
     expect(valley.currentAppId, 'char-siu');
   });
 
+  test('an application that fails to load is told of, unless another has been chosen since', () async {
+    valley = makeValley([]);
+    final failed = <String>[];
+    final sub = valley.applicationLoadFailures.listen(failed.add);
+
+    valley.currentAppId = 'tofu';
+    valley.currentAppId = 'char-siu';
+    applications.requests['tofu']!.completeError(StateError('kwong'));
+    await pumpEventQueue();
+    expect(failed, isEmpty);
+
+    applications.requests['char-siu']!.completeError(StateError('kwong'));
+    await pumpEventQueue();
+    expect(failed, ['char-siu']);
+    expect((valley.mrClient as FakeClient).errors, hasLength(1));
+    expect(valley.currentAppId, isNull);
+    await sub.cancel();
+  });
+
   test('a slow list of the last portfolio\'s applications does not take the new one\'s application away', () async {
     final ling = Portfolio(id: 'ling', name: 'Ling', version: 1, applications: [app('tofu')]);
     final orm = Portfolio(id: 'orm', name: 'Ormkorn', version: 1, applications: [app('juad')]);

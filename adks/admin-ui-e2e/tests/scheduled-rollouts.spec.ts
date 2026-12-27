@@ -229,6 +229,10 @@ test('the list shows one starting without asking the server, until it is refresh
   const enabled = await mr.send('POST', `/scheduled-rollout/${rollout.id}/enable`, { version: rollout.version });
   expect(enabled.ok(), await enabled.text()).toBeTruthy();
 
+  // the features table asks for them too, so the page is there before what it is told is changed
+  await openRollouts(page, seeded);
+  const status = page.getByTestId('rollout-status-Char siu');
+  await expect(status).toContainText('Scheduled');
   // the first list says its first point is a few seconds away, rather than having the test wait for a real one
   let lists = 0;
   await page.route('**/scheduled-rollouts*', async (route) => {
@@ -244,9 +248,8 @@ test('the list shows one starting without asking the server, until it is refresh
     }
     await route.fulfill({ response, json: body });
   });
-  await openRollouts(page, seeded);
-  const status = page.getByTestId('rollout-status-Char siu');
-  await expect(status).toContainText('Scheduled');
+  await page.getByTestId('rollouts-refresh').click();
+  await expect.poll(() => lists).toBe(1);
   const before = lists;
   await expect(status).toContainText('Running', { timeout: 40_000 });
   expect(lists).toBe(before);
@@ -420,4 +423,64 @@ test('View opens it when the page is already open on another environment of its 
   await viewNotice(page, started);
   await expect(page.getByTestId('environment-selector')).toContainText(started.environment.name);
   await expect(page.getByTestId(`rollout-status-${started.name}`)).toContainText('Running');
+});
+
+/** A feature with a scheduled rollout whose points are far off, looked at in the features table. */
+async function bannerSeeded(page: Page, label: string) {
+  const seeded = await seedFeature(label);
+  const value = await mr.featureValue(seeded.environment.id, key);
+  const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
+    name: 'Always Wonder hours', featureValues: [{
+      featureValueId: value.id, unlock: true,
+      targets: [{ type: 'FV_DEFAULT', steps: [
+        { at: '2099-01-04T10:00:00Z', value: { set: 'juad' } },
+        { at: '2099-01-05T10:00:00Z', value: { set: 'chago' } },
+      ] }],
+    }],
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const rollout = await created.json();
+  const enabled = await mr.send('POST', `/scheduled-rollout/${rollout.id}/enable`, { version: rollout.version });
+  expect(enabled.ok(), await enabled.text()).toBeTruthy();
+
+  await signIn(page);
+  await selectPortfolio(page, seeded.portfolio.name);
+  await page.getByRole('button', { name: 'Features', exact: true }).click();
+  await choose(page, 'application-selector', seeded.application.name);
+  return { seeded, rollout };
+}
+
+test("the features table and the feature's page say it is changing the value", async ({ page }) => {
+  const { seeded } = await bannerSeeded(page, 'Rollout banner');
+  await expect(page.getByTestId('feature-rollout-badge')).toContainText('Changes 2099');
+
+  await page.getByTestId(`feature-value-${key}-${seeded.environment.name}`).click();
+  await expect(page.getByTestId('feature-rollout-banner')).toBeVisible();
+  await expect(page.getByTestId('feature-rollout-status')).toContainText('Scheduled');
+  await expect(page.getByTestId('feature-rollout-next')).toContainText('juad');
+
+  await page.getByTestId('feature-rollout-open').click();
+  await expect(page.getByTestId('rollout-view-status')).toBeVisible();
+  await expect(page.getByText('Always Wonder hours').first()).toBeVisible();
+});
+
+test("the feature's page keeps up as its points run, and pauses it", async ({ page }) => {
+  test.setTimeout(150_000);
+  const { seeded, rollout } = await bannerSeeded(page, 'Rollout banner runs');
+  await page.getByTestId(`feature-value-${key}-${seeded.environment.name}`).click();
+  await expect(page.getByTestId('feature-rollout-next')).toContainText('juad');
+
+  // runs the next point now, where the server lets tests do that (mr.scheduled-rollout.test-tick-now=true)
+  const ticked = await mr.send('POST', `/test/scheduled-rollout/${rollout.id}/tick-now`);
+  test.skip(ticked.status() === 404, 'the server does not let tests run a point early');
+  expect(ticked.ok()).toBeTruthy();
+  await expect(page.getByTestId('feature-rollout-next')).toContainText('chago', { timeout: 75_000 });
+  const field = page.getByTestId('feature-value-string').first();
+  await field.click();
+  await expect(field.locator('input')).toHaveValue('juad');
+
+  await page.getByTestId('feature-rollout-pause').click();
+  await page.getByTestId('rollout-action-ok').click();
+  await expect(page.getByTestId('feature-rollout-status')).toContainText('Paused');
+  expect((await rollouts(seeded))[0].status).toBe('PAUSED');
 });

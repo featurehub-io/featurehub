@@ -691,8 +691,10 @@ class ManagementRepositoryClientBloc implements Bloc {
     _maintenanceProbeInFlightSource.add(true);
 
     try {
-      if (getBearerCookie() == null) {
-        // not logged in, so there is no identity to check. Check the setup endpoint instead.
+      if (getBearerCookie() == null || !identityProviders.capabilitiesLoaded) {
+        // Not logged in, so there is no identity to check, or maintenance had started before the page was opened, so
+        // starting up is still to be done: the saved session isn't in use yet, and nothing the server supports is
+        // known. Check the setup endpoint instead.
         await setupApi.isInstalled();
         _exitMaintenanceMode();
         await isInitialized();

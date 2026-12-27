@@ -57,27 +57,33 @@ class FeatureValuePageBloc implements Bloc {
     load();
   }
 
-  Future<void> load() async {
+  /// What is saved now, or null when there is no such feature, or none they may see.
+  Future<FeatureValuePage?> read() async {
     final api = mrClient.apiClient;
+    final (application, (feature, values), environments) = await (
+      ApplicationServiceApi(api).getApplication(applicationId),
+      _findFeature(FeatureServiceApi(api)),
+      EnvironmentServiceApi(api).findEnvironments(applicationId),
+    ).wait;
+    return feature == null
+        ? null
+        : FeatureValuePage(
+            application,
+            feature,
+            values.environments,
+            {
+              for (final e in environments) e.id: ?e.policy
+            });
+  }
+
+  Future<void> load() async {
     try {
-      final (application, (feature, values), environments) = await (
-        ApplicationServiceApi(api).getApplication(applicationId),
-        _findFeature(FeatureServiceApi(api)),
-        EnvironmentServiceApi(api).findEnvironments(applicationId),
-      ).wait;
+      final page = await read();
       if (_disposed) return;
 
-      _page.add(feature == null
-          ? null
-          : FeatureValuePage(
-              application,
-              feature,
-              values.environments,
-              {
-                for (final e in environments) e.id: ?e.policy
-              }));
-      if (feature != null && _portfolioIds == null) {
-        _showItsPortfolio(application);
+      _page.add(page);
+      if (page != null && _portfolioIds == null) {
+        _showItsPortfolio(page.application);
       }
     } catch (e, s) {
       if (_disposed) return;

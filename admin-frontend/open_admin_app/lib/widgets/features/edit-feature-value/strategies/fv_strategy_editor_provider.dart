@@ -9,8 +9,9 @@ class FeatureValueStrategyProvider extends StrategyEditorProvider {
   FeatureValueStrategyProvider(this.fvStrategyBloc);
 
   @override
-  Future<void> updateStrategy(EditingRolloutStrategy rs) async {
+  Future<bool> updateStrategy(EditingRolloutStrategy rs) async {
     fvStrategyBloc.addStrategy(rs);
+    return true;
   }
 
   @override

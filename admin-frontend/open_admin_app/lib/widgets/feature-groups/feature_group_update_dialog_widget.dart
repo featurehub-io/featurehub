@@ -63,8 +63,8 @@ class _FeatureGroupUpdateDialogWidgetState
                 children: <Widget>[
                   TextFormField(
                       controller: _featureGroupName,
+                      onEditingComplete: () => _handleValidation(l10n),
                       autofocus: true,
-                      textInputAction: TextInputAction.next,
                       decoration: InputDecoration(
                           labelText: l10n.featureGroupNameLabel),
                       validator: ((v) {
@@ -79,7 +79,7 @@ class _FeatureGroupUpdateDialogWidgetState
                   const SizedBox(height: FHSpace.medium),
                   TextFormField(
                       controller: _featureGroupDescription,
-                      textInputAction: TextInputAction.done,
+                      onEditingComplete: () => _handleValidation(l10n),
                       decoration: InputDecoration(
                           labelText: l10n.featureGroupDescriptionLabel),
                       validator: ((v) {
@@ -112,6 +112,8 @@ class _FeatureGroupUpdateDialogWidgetState
   }
 
   void _handleValidation(AppLocalizations l10n) async {
+    // the form goes once it is saving
+    if (_busy) return;
     if (_formKey.currentState!.validate()) {
       try {
         setState(() {

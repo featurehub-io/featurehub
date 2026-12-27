@@ -5185,4 +5185,59 @@ class AppLocalizationsZh extends AppLocalizations {
   String copyFailedMissing(String name) {
     return '$name或其某个策略已不存在。';
   }
+
+  @override
+  String rolloutChangeTo(String what, String value) {
+    return '$what 改为 $value';
+  }
+
+  @override
+  String featureRolloutTitle(String name) {
+    return '定时发布“$name”会更改此值';
+  }
+
+  @override
+  String featureRolloutEnabledBy(String name) {
+    return '启用者：$name';
+  }
+
+  @override
+  String featureRolloutNext(String at, String changes) {
+    return '下次更改（$at）：$changes';
+  }
+
+  @override
+  String featureRolloutNextStopped(String at, String changes) {
+    return '恢复后的下次更改（原定 $at）：$changes';
+  }
+
+  @override
+  String get featureRolloutNothingLeft => '它在此处没有更多更改。';
+
+  @override
+  String get featureRolloutOverwrites => '如果您更改它所设置的内容，它的下次更改将替换您的更改。';
+
+  @override
+  String get featureRolloutChangedSince =>
+      '自您打开此页面以来，定时发布已更改此值。重新加载可查看当前值，未保存的更改将丢失。';
+
+  @override
+  String get featureRolloutReload => '重新加载此值';
+
+  @override
+  String get featureRolloutOpen => '查看定时发布';
+
+  @override
+  String featureRolloutBadgeNext(String at) {
+    return '$at 更改';
+  }
+
+  @override
+  String get featureRolloutBadge => '定时发布';
+
+  @override
+  String get featureRolloutBadgeProblem => '发布需要处理';
+
+  @override
+  String get featureRolloutBadgePaused => '发布已暂停';
 }

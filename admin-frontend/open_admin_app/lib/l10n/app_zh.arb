@@ -1537,5 +1537,19 @@
   "copyFailedChanged": "{name}已被他人更改。",
   "copyFailedChangedSomething": "其他人正在更改其中一个功能。",
   "copyFailedLocked": "{name}已被他人锁定。",
-  "copyFailedMissing": "{name}或其某个策略已不存在。"
+  "copyFailedMissing": "{name}或其某个策略已不存在。",
+  "rolloutChangeTo": "{what} 改为 {value}",
+  "featureRolloutTitle": "定时发布“{name}”会更改此值",
+  "featureRolloutEnabledBy": "启用者：{name}",
+  "featureRolloutNext": "下次更改（{at}）：{changes}",
+  "featureRolloutNextStopped": "恢复后的下次更改（原定 {at}）：{changes}",
+  "featureRolloutNothingLeft": "它在此处没有更多更改。",
+  "featureRolloutOverwrites": "如果您更改它所设置的内容，它的下次更改将替换您的更改。",
+  "featureRolloutChangedSince": "自您打开此页面以来，定时发布已更改此值。重新加载可查看当前值，未保存的更改将丢失。",
+  "featureRolloutReload": "重新加载此值",
+  "featureRolloutOpen": "查看定时发布",
+  "featureRolloutBadgeNext": "{at} 更改",
+  "featureRolloutBadge": "定时发布",
+  "featureRolloutBadgeProblem": "发布需要处理",
+  "featureRolloutBadgePaused": "发布已暂停"
 }

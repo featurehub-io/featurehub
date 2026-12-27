@@ -5479,4 +5479,60 @@ class AppLocalizationsEn extends AppLocalizations {
   String copyFailedMissing(String name) {
     return '$name, or one of its strategies, is no longer there.';
   }
+
+  @override
+  String rolloutChangeTo(String what, String value) {
+    return '$what to $value';
+  }
+
+  @override
+  String featureRolloutTitle(String name) {
+    return 'Scheduled rollout \"$name\" changes this value';
+  }
+
+  @override
+  String featureRolloutEnabledBy(String name) {
+    return 'Enabled by $name';
+  }
+
+  @override
+  String featureRolloutNext(String at, String changes) {
+    return 'Next change, $at: $changes';
+  }
+
+  @override
+  String featureRolloutNextStopped(String at, String changes) {
+    return 'Its next change, once it is resumed, is the one for $at: $changes';
+  }
+
+  @override
+  String get featureRolloutNothingLeft => 'It has nothing left to change here.';
+
+  @override
+  String get featureRolloutOverwrites =>
+      'If you change what it sets, its next change replaces yours.';
+
+  @override
+  String get featureRolloutChangedSince =>
+      'A scheduled rollout has changed this value since you opened it. Reloading shows it as it is now, without any changes you haven\'t saved.';
+
+  @override
+  String get featureRolloutReload => 'Reload the value';
+
+  @override
+  String get featureRolloutOpen => 'View scheduled rollout';
+
+  @override
+  String featureRolloutBadgeNext(String at) {
+    return 'Changes $at';
+  }
+
+  @override
+  String get featureRolloutBadge => 'Scheduled rollout';
+
+  @override
+  String get featureRolloutBadgeProblem => 'Rollout needs attention';
+
+  @override
+  String get featureRolloutBadgePaused => 'Rollout paused';
 }

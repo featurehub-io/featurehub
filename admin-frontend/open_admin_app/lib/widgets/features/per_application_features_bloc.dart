@@ -12,6 +12,7 @@ import 'package:open_admin_app/fhos_logger.dart';
 import 'package:collection/collection.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:open_admin_app/widgets/features/features_table_view.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/scheduled_rollouts_bloc.dart';
 import 'package:open_admin_app/utils/latest_only_runner.dart';
 import 'package:open_admin_app/utils/shown_environments.dart';
 
@@ -128,6 +129,17 @@ class PerApplicationFeaturesBloc
       _groupStrategiesSource.stream;
 
   GroupStrategyDetails get groupStrategies => _groupStrategiesSource.value;
+
+  // the live scheduled rollout that covers each feature value on the page, by the feature value's id. Loaded after the
+  // table is shown, as what is in the groups is.
+  final _rolloutsSource =
+      BehaviorSubject<Map<String, ScheduledRollout>>.seeded(const {});
+  int _rolloutsLoadGeneration = 0;
+
+  Stream<Map<String, ScheduledRollout>> get rolloutsStream =>
+      _rolloutsSource.stream;
+
+  Map<String, ScheduledRollout> get rollouts => _rolloutsSource.value;
 
   final _appFeatureValues = BehaviorSubject<CollectedFeatureTableData?>();
 
@@ -477,6 +489,7 @@ class PerApplicationFeaturesBloc
     _appSearchResultSource.close();
     _featureMetadataStream.close();
     _groupStrategiesSource.close();
+    _rolloutsSource.close();
     _appFeatureValues.close();
     _refreshing.close();
     _viewReplaced.close();
@@ -561,6 +574,7 @@ class PerApplicationFeaturesBloc
     // group strategy details only feed the hover cards, so load them after
     // the table is shown rather than holding it up
     unawaited(_loadGroupStrategies(appId, allFeatureValues));
+    unawaited(_loadRollouts(allFeatureValues));
     totalFeatures = allFeatureValues.maxFeatures;
     prefs.saveInt(_rppKey(appId), rowsPerPage);
     prefs.saveInt(_pageKey(appId), pageOffset);
@@ -643,6 +657,39 @@ class PerApplicationFeaturesBloc
     if (generation == _groupStrategiesLoadGeneration &&
         !_groupStrategiesSource.isClosed) {
       _groupStrategiesSource.add(GroupStrategyDetails(strategies: loaded));
+    }
+  }
+
+  /// Loads the live scheduled rollouts of the environments shown. An environment whose rollouts don't load keeps those
+  /// it had, and the results of a load superseded by a later one are discarded.
+  Future<void> _loadRollouts(ApplicationFeatureValues featureValues) async {
+    final generation = ++_rolloutsLoadGeneration;
+    if (!_mrClient.identityProviders.scheduledRolloutsSupported) return;
+    final api = ScheduledRolloutServiceApi(_mrClient.apiClient);
+    final previous = _rolloutsSource.value;
+    final loaded = <String, ScheduledRollout>{};
+    await Future.wait([
+      for (final environment in featureValues.environments)
+        if (environment.roles.isNotEmpty && environment.features.isNotEmpty)
+          api.listScheduledRollouts(environment.environmentId).then((list) {
+            for (final rollout in list.scheduledRollouts.where(isLive)) {
+              for (final covered in rollout.featureValues) {
+                loaded[covered.featureValueId] = rollout;
+              }
+            }
+          }).catchError((e) {
+            _log.fine(
+                "unable to load scheduled rollouts of ${environment.environmentId}",
+                e);
+            previous.forEach((id, rollout) {
+              if (rollout.environmentId == environment.environmentId) {
+                loaded[id] = rollout;
+              }
+            });
+          }),
+    ]);
+    if (generation == _rolloutsLoadGeneration && !_rolloutsSource.isClosed) {
+      _rolloutsSource.add(loaded);
     }
   }
 

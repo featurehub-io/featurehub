@@ -56,6 +56,10 @@ class SourceStrategy {
   /// whether it is turned off, there or everywhere, so nobody gets anything from it
   final bool off;
 
+  /// Whether it is a shared strategy that is turned off itself, so nobody gets anything from it in any environment. A
+  /// copy of one that is only turned off for its feature is on.
+  final bool offEverywhere;
+
   const SourceStrategy({
     required this.kind,
     required this.id,
@@ -67,10 +71,16 @@ class SourceStrategy {
     this.percentageAttributes = const [],
     this.rulesKnown = true,
     this.off = false,
+    this.offEverywhere = false,
   });
 
   /// whether it has rules about who it is for, as well as any percentage
   bool get targeted => attributes.isNotEmpty;
+
+  /// Whether [percentage] of those it is for is nobody. None at all is 0%, unless it isn't known what it has. 0% is no
+  /// limit where there are rules.
+  bool nobodyAt(int? percentage) =>
+      !targeted && (percentage == null ? rulesKnown : percentage == 0);
 }
 
 /// Everything about an application that copying needs, as it was when it was loaded.
@@ -151,6 +161,7 @@ class CopyData {
             s?.percentage,
             s?.attributes,
             off: i.disabled == true || s?.disabled == true,
+            offEverywhere: s?.disabled == true,
           ),
       for (final i
           in fv.portfolioStrategyInstances ?? const <RolloutStrategyInstance>[])
@@ -162,6 +173,7 @@ class CopyData {
             s?.percentage,
             s?.attributes,
             off: i.disabled == true || s?.disabled == true,
+            offEverywhere: s?.disabled == true,
           ),
     ];
   }
@@ -173,6 +185,7 @@ class CopyData {
     int? percentage,
     List<RolloutStrategyAttribute>? attributes, {
     required bool off,
+    required bool offEverywhere,
   }) => SourceStrategy(
     kind: kind,
     id: instance.strategyId,
@@ -183,6 +196,7 @@ class CopyData {
     attributes: attributes ?? const [],
     rulesKnown: name != null,
     off: off,
+    offEverywhere: offEverywhere,
   );
 
   /// What someone in [environment] could be getting now from a strategy that is checked after a new one of [kind], and
@@ -199,7 +213,7 @@ class CopyData {
       for (final s in strategies(feature, environment))
         if (s.kind.index > kind.index &&
             !s.off &&
-            (s.targeted || s.percentage != 0))
+            !s.nobodyAt(s.percentage))
           (s.name, s.value),
       for (final g
           in environment.values[feature.key]?.featureGroupStrategies ??
@@ -340,8 +354,9 @@ class CopyCell {
 
   bool get _none => (percentage ?? source.percentage) == 0;
 
-  /// 0% of everyone is nobody
-  bool get nobody => _none && !source.targeted;
+  /// 0% of everyone is nobody, and so is anyone where the strategy is turned off
+  bool get nobody =>
+      source.offEverywhere || source.nobodyAt(percentage ?? source.percentage);
 
   /// but where there are rules, 0% is no limit on those who match them
   bool get noLimit => _none && source.targeted;
@@ -353,6 +368,7 @@ class CopyCell {
       copied &&
       problem == null &&
       !retired &&
+      !source.offEverywhere &&
       (existing != null ||
           (!nobody && (!sameAsEveryoneElse || checkedBefore != null)));
 }

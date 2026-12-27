@@ -63,8 +63,8 @@ class _AppUpdateDialogWidgetState extends State<AppUpdateDialogWidget> {
                 children: <Widget>[
                   TextFormField(
                       controller: _appName,
+                      onEditingComplete: () => _handleValidation(l10n),
                       autofocus: true,
-                      textInputAction: TextInputAction.next,
                       decoration:
                       InputDecoration(labelText: l10n.appNameLabel),
                       validator: ((v) {
@@ -79,7 +79,7 @@ class _AppUpdateDialogWidgetState extends State<AppUpdateDialogWidget> {
                   const SizedBox(height: FHSpace.medium),
                   TextFormField(
                       controller: _appDescription,
-                      textInputAction: TextInputAction.done,
+                      onEditingComplete: () => _handleValidation(l10n),
                       decoration: InputDecoration(
                           labelText: l10n.appDescriptionLabel),
                       validator: ((v) {
@@ -112,6 +112,8 @@ class _AppUpdateDialogWidgetState extends State<AppUpdateDialogWidget> {
   }
 
   void _handleValidation(AppLocalizations l10n) async {
+    // the form goes once it is saving
+    if (_busy) return;
     if (_formKey.currentState!.validate()) {
       try {
         setState(() {

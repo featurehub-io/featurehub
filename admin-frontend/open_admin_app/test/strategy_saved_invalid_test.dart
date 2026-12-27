@@ -32,8 +32,9 @@ class _FakeProvider extends StrategyEditorProvider {
   }
 
   @override
-  Future<void> updateStrategy(EditingRolloutStrategy rs) async {
+  Future<bool> updateStrategy(EditingRolloutStrategy rs) async {
     updates++;
+    return true;
   }
 }
 
@@ -312,5 +313,17 @@ void main() {
 
       expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
     });
+  });
+
+  testEditor('Enter in the name saves the strategy and closes the editor', (tester) async {
+    final provider = _FakeProvider(_response());
+    await _open(tester, _savedValid('orm'), provider);
+
+    await tester.showKeyboard(find.byType(TextFormField).first);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    expect(provider.updates, 1);
+    expect(find.byType(StrategyEditingWidget), findsNothing);
   });
 }

@@ -59,7 +59,8 @@ class CreateFeatureDialogWidget extends StatefulWidget {
   }
 }
 
-class _CreateFeatureDialogWidgetState extends State<CreateFeatureDialogWidget> {
+class _CreateFeatureDialogWidgetState extends State<CreateFeatureDialogWidget>
+    with SubmitsOnce {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _featureName = TextEditingController();
   final TextEditingController _featureKey = TextEditingController();
@@ -111,6 +112,55 @@ class _CreateFeatureDialogWidgetState extends State<CreateFeatureDialogWidget> {
     );
   }
 
+  Future<void> _save(AppLocalizations l10n) => submitOnce(() async {
+        if (_formKey.currentState!.validate()) {
+          try {
+            final filterIds = _selectedFilters.map((f) => f.id).toList();
+            if (isUpdate) {
+              await widget.bloc.updateFeature(
+                  widget.feature!,
+                  _featureName.text,
+                  _featureKey.text,
+                  _featureAlias.text,
+                  _featureLink.text,
+                  _featureDesc.text,
+                  featureFilterIds: filterIds);
+              widget.bloc.mrClient.removeOverlay();
+              await widget.bloc
+                  .updateApplicationFeatureValuesStream();
+              widget.bloc.mrClient.addSnackbar(
+                  Text(l10n.featureUpdated(_featureName.text)));
+            } else {
+              if (_dropDownFeatureTypeValue != null) {
+                await widget.bloc.createFeature(
+                    _featureName.text,
+                    _featureKey.text,
+                    _dropDownFeatureTypeValue!,
+                    _featureAlias.text,
+                    _featureLink.text,
+                    _featureDesc.text,
+                    featureFilterIds: filterIds);
+                widget.bloc.mrClient.removeOverlay();
+                widget.bloc.updateApplicationFeatureValuesStream();
+                widget.bloc.mrClient.addSnackbar(
+                    Text(l10n.featureCreated(_featureName.text)));
+              } else {
+                setState(() {
+                  isError = true;
+                });
+              }
+            }
+          } catch (e, s) {
+            if (e is ApiException && e.code == 409) {
+              widget.bloc.mrClient.customError(
+                  messageTitle: l10n.featureKeyAlreadyExists(_featureKey.text));
+            } else {
+              await widget.bloc.mrClient.dialogError(e, s);
+            }
+          }
+        }
+      });
+
   @override
   Widget build(BuildContext context) {
     var isReadOnly = false;
@@ -125,6 +175,7 @@ class _CreateFeatureDialogWidgetState extends State<CreateFeatureDialogWidget> {
     }
 
     final l10n = AppLocalizations.of(context)!;
+    final submit = isReadOnly ? null : () => _save(l10n);
     return Form(
       key: _formKey,
       child: FHAlertDialog(
@@ -143,7 +194,7 @@ class _CreateFeatureDialogWidgetState extends State<CreateFeatureDialogWidget> {
                     decoration: InputDecoration(labelText: l10n.featureNameLabel),
                     readOnly: isReadOnly,
                     autofocus: true,
-                    onFieldSubmitted: (_) => FocusScope.of(context).nextFocus(),
+                    onEditingComplete: submit,
                     validator: ((v) {
                       if (v == null || v.isEmpty) {
                         return l10n.featureNameRequired;
@@ -161,7 +212,7 @@ class _CreateFeatureDialogWidgetState extends State<CreateFeatureDialogWidget> {
                         labelText: l10n.featureKeyLabel,
                         hintText: l10n.featureKeyHint,
                         hintStyle: Theme.of(context).textTheme.bodySmall),
-                    onFieldSubmitted: (_) => FocusScope.of(context).nextFocus(),
+                    onEditingComplete: submit,
                     validator: ((v) {
                       if (v == null || v.isEmpty) {
                         return l10n.featureKeyRequired;
@@ -175,7 +226,7 @@ class _CreateFeatureDialogWidgetState extends State<CreateFeatureDialogWidget> {
                 TextFormField(
                   readOnly: isReadOnly,
                   controller: _featureDesc,
-                  onFieldSubmitted: (_) => FocusScope.of(context).nextFocus(),
+                  onEditingComplete: submit,
                   decoration: InputDecoration(
                       labelText: l10n.featureDescriptionLabel,
                       hintText: l10n.featureDescriptionHint,
@@ -185,7 +236,7 @@ class _CreateFeatureDialogWidgetState extends State<CreateFeatureDialogWidget> {
                 TextFormField(
                   readOnly: isReadOnly,
                   controller: _featureLink,
-                  onFieldSubmitted: (_) => FocusScope.of(context).nextFocus(),
+                  onEditingComplete: submit,
                   decoration: InputDecoration(
                       labelText: l10n.featureLinkLabel,
                       hintText: l10n.featureLinkHint,
@@ -246,54 +297,7 @@ class _CreateFeatureDialogWidgetState extends State<CreateFeatureDialogWidget> {
             FHFlatButton(
                 title: isUpdate ? l10n.update : l10n.create,
                 keepCase: true,
-                onPressed: (() async {
-                  if (_formKey.currentState!.validate()) {
-                    try {
-                      final filterIds = _selectedFilters.map((f) => f.id).toList();
-                      if (isUpdate) {
-                        await widget.bloc.updateFeature(
-                            widget.feature!,
-                            _featureName.text,
-                            _featureKey.text,
-                            _featureAlias.text,
-                            _featureLink.text,
-                            _featureDesc.text,
-                            featureFilterIds: filterIds);
-                        widget.bloc.mrClient.removeOverlay();
-                        await widget.bloc
-                            .updateApplicationFeatureValuesStream();
-                        widget.bloc.mrClient.addSnackbar(
-                            Text(l10n.featureUpdated(_featureName.text)));
-                      } else {
-                        if (_dropDownFeatureTypeValue != null) {
-                          await widget.bloc.createFeature(
-                              _featureName.text,
-                              _featureKey.text,
-                              _dropDownFeatureTypeValue!,
-                              _featureAlias.text,
-                              _featureLink.text,
-                              _featureDesc.text,
-                              featureFilterIds: filterIds);
-                          widget.bloc.mrClient.removeOverlay();
-                          widget.bloc.updateApplicationFeatureValuesStream();
-                          widget.bloc.mrClient.addSnackbar(
-                              Text(l10n.featureCreated(_featureName.text)));
-                        } else {
-                          setState(() {
-                            isError = true;
-                          });
-                        }
-                      }
-                    } catch (e, s) {
-                      if (e is ApiException && e.code == 409) {
-                        widget.bloc.mrClient.customError(
-                            messageTitle: l10n.featureKeyAlreadyExists(_featureKey.text));
-                      } else {
-                        await widget.bloc.mrClient.dialogError(e, s);
-                      }
-                    }
-                  }
-                }))
+                onPressed: () => _save(l10n))
         ],
       ),
     );
