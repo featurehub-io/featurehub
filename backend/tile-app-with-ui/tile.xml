@@ -16,8 +16,11 @@
     <app.user>65534:65534</app.user>
     <app.monitor.port>8701</app.monitor.port>
     <app.imagename>${project.artifactId}</app.imagename>
-    <!-- set to true to build only the normal image. Needed with -Djib.to.image, which names both images the same -->
-    <app.internal-image.skip>false</app.internal-image.skip>
+    <!-- Jib's own switch, given its usual value here so that the one below can follow it -->
+    <jib.skip>false</jib.skip>
+    <!-- set to true to build only the normal image. Needed with -Djib.to.image, which names both images the same.
+         -Djib.skip=true skips both -->
+    <app.internal-image.skip>${jib.skip}</app.internal-image.skip>
     <docker.goal>dockerBuild</docker.goal>
     <docker.project.prefix>featurehub</docker.project.prefix>
     <!-- the heap as a percentage of the container's memory limit: where it starts (InitialRAMPercentage) and the most
