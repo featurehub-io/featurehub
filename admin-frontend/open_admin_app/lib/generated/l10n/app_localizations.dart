@@ -3794,7 +3794,7 @@ abstract class AppLocalizations {
   /// Badge in the strategy hover card for a strategy defined on the feature value itself
   ///
   /// In en, this message translates to:
-  /// **'Feature Strategy'**
+  /// **'Inline Strategy'**
   String get tooltipFeatureStrategy;
 
   /// Label for the percentage rollout section in the strategy hover card
@@ -5677,7 +5677,7 @@ abstract class AppLocalizations {
   /// Legend: a strategy of the feature value itself
   ///
   /// In en, this message translates to:
-  /// **'Feature Strategy'**
+  /// **'Inline'**
   String get strategyKindCustom;
 
   /// Legend: a feature group strategy
@@ -8019,6 +8019,846 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Its application didn\'t open: it may have been deleted, or it is slow to load. Try the result again, or search again to see what you can open now.'**
   String get searchCannotOpenApplication;
+
+  /// Title of the page that copies strategies between environments, and its menu item
+  ///
+  /// In en, this message translates to:
+  /// **'Copy strategies'**
+  String get copyStrategies;
+
+  /// Under the page's title
+  ///
+  /// In en, this message translates to:
+  /// **'Copy strategies from one environment to others. Who each strategy is for is copied exactly as it is, and you choose what it gives people in each environment.'**
+  String get copyIntro;
+
+  /// What a copy is called when there is another of the same name
+  ///
+  /// In en, this message translates to:
+  /// **'{name} (from {environment})'**
+  String copyNameOfCopy(String name, String environment);
+
+  /// The end of a list: first is all but the last, already joined
+  ///
+  /// In en, this message translates to:
+  /// **'{first} and {last}'**
+  String copyListAnd(String first, String last);
+
+  /// Between the items of a list, but not the last two
+  ///
+  /// In en, this message translates to:
+  /// **', '**
+  String get copyListSeparator;
+
+  /// A value and the percentage who get it
+  ///
+  /// In en, this message translates to:
+  /// **'{value} at {percentage}'**
+  String copyValueAt(String value, String percentage);
+
+  /// Label on a feature group's strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Group'**
+  String get copyKindGroup;
+
+  /// What an inline strategy is
+  ///
+  /// In en, this message translates to:
+  /// **'Set on one feature. Each environment gets its own copy.'**
+  String get copyAboutFeatureStrategy;
+
+  /// What an application strategy is
+  ///
+  /// In en, this message translates to:
+  /// **'Shared by the features of this application.'**
+  String get copyAboutApplicationStrategy;
+
+  /// What a portfolio strategy is
+  ///
+  /// In en, this message translates to:
+  /// **'Shared by the applications of this portfolio.'**
+  String get copyAboutPortfolioStrategy;
+
+  /// What a group strategy is
+  ///
+  /// In en, this message translates to:
+  /// **'Shared by the features in a feature group. Copied with its group.'**
+  String get copyAboutGroupStrategy;
+
+  /// Label of the environment to copy from
+  ///
+  /// In en, this message translates to:
+  /// **'Copy from'**
+  String get copyFrom;
+
+  /// Label of the environments to copy to
+  ///
+  /// In en, this message translates to:
+  /// **'Copy to'**
+  String get copyTo;
+
+  /// Under an environment whose values this person can't change: policy is its policy
+  ///
+  /// In en, this message translates to:
+  /// **'{policy}, view only'**
+  String copyViewOnly(String policy);
+
+  /// Shown instead of the steps
+  ///
+  /// In en, this message translates to:
+  /// **'There is nowhere to copy to: you can see only one environment of this application.'**
+  String get copyNeedsTwoEnvironments;
+
+  /// The first step
+  ///
+  /// In en, this message translates to:
+  /// **'Choose features'**
+  String get copyStepChoose;
+
+  /// The second step, and the button that goes to it
+  ///
+  /// In en, this message translates to:
+  /// **'Set values'**
+  String get copyStepValues;
+
+  /// The last step
+  ///
+  /// In en, this message translates to:
+  /// **'Review and copy'**
+  String get copyStepReview;
+
+  /// A step with how it is going
+  ///
+  /// In en, this message translates to:
+  /// **'{step} ({note})'**
+  String copyStepNote(String step, String note);
+
+  /// How many features are chosen, in a step's name
+  ///
+  /// In en, this message translates to:
+  /// **'{count} chosen'**
+  String copyChosenCount(int count);
+
+  /// How many things need fixing or an answer, in a step's name
+  ///
+  /// In en, this message translates to:
+  /// **'{count} to sort out'**
+  String copyToDo(int count);
+
+  /// Goes to the step before
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get copyBack;
+
+  /// Goes to the last step
+  ///
+  /// In en, this message translates to:
+  /// **'Review'**
+  String get copyReview;
+
+  /// The button that copies
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Copy to 1 environment} other{Copy to {count} environments}}'**
+  String copyDo(int count);
+
+  /// The button that copies, while it does
+  ///
+  /// In en, this message translates to:
+  /// **'Copying...'**
+  String get copyCopying;
+
+  /// Label of the search
+  ///
+  /// In en, this message translates to:
+  /// **'Add features or feature groups from {environment}'**
+  String copyFind(String environment);
+
+  /// Under the search
+  ///
+  /// In en, this message translates to:
+  /// **'Searches names, keys, strategies and feature groups'**
+  String get copyFindHelp;
+
+  /// Heading of the features found
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 feature} other{{count} features}}'**
+  String copyFeaturesFound(int count);
+
+  /// When the search finds nothing
+  ///
+  /// In en, this message translates to:
+  /// **'No features match.'**
+  String get copyNoFeatures;
+
+  /// Adds every feature found that isn't added yet
+  ///
+  /// In en, this message translates to:
+  /// **'Add all {count}'**
+  String copyAddAll(int count);
+
+  /// Adds a feature found
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get copyAdd;
+
+  /// The button that adds a feature, for screen readers
+  ///
+  /// In en, this message translates to:
+  /// **'Add {feature}'**
+  String copyAddFeature(String feature);
+
+  /// On a feature found that is added: pressing it removes it again
+  ///
+  /// In en, this message translates to:
+  /// **'Added'**
+  String get copyAdded;
+
+  /// The button that removes a feature found, for screen readers
+  ///
+  /// In en, this message translates to:
+  /// **'{feature} is added. Remove it'**
+  String copyAddedFeature(String feature);
+
+  /// Removes everything chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Remove all'**
+  String get copyRemoveAll;
+
+  /// About features that match the search but can't be added
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 more has no strategies in {environment}, so there is nothing to copy.} other{{count} more have no strategies in {environment}, so there is nothing to copy.}}'**
+  String copyNothingFrom(int count, String environment);
+
+  /// Tooltip: closes what the search found
+  ///
+  /// In en, this message translates to:
+  /// **'Close the results'**
+  String get copyCloseFound;
+
+  /// Shows more of the features found: count is how many aren't shown
+  ///
+  /// In en, this message translates to:
+  /// **'Show {count} more'**
+  String copyShowMore(int count);
+
+  /// What a group's strategy gives a feature
+  ///
+  /// In en, this message translates to:
+  /// **'{feature}: {value}'**
+  String copyGivesFeature(String feature, String value);
+
+  /// Chooses every feature of a group
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Add its feature} other{Add all {count} features}}'**
+  String copyGroupAddAll(int count);
+
+  /// Chooses the features of a group that aren't chosen yet
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Add the last one} other{Add the other {count}}}'**
+  String copyGroupAddRest(int count);
+
+  /// When nothing can be chosen
+  ///
+  /// In en, this message translates to:
+  /// **'There are no strategies in {environment} to copy.'**
+  String copyNoStrategies(String environment);
+
+  /// Tooltip of a strategy's info button
+  ///
+  /// In en, this message translates to:
+  /// **'Show details of {strategy}'**
+  String copyShowDetails(String strategy);
+
+  /// Tooltip of a strategy's info button when it is open
+  ///
+  /// In en, this message translates to:
+  /// **'Hide details of {strategy}'**
+  String copyHideDetails(String strategy);
+
+  /// A strategy and its feature
+  ///
+  /// In en, this message translates to:
+  /// **'{strategy} on {feature}'**
+  String copyStrategyOn(String strategy, String feature);
+
+  /// What no strategy gives
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone else in {environment} gets {value}'**
+  String copyEveryoneElse(String environment, String value);
+
+  /// A strategy an environment has, and what it gives there
+  ///
+  /// In en, this message translates to:
+  /// **'Already in {environment}: {value}'**
+  String copyThereAlready(String environment, String value);
+
+  /// A strategy whose name is used
+  ///
+  /// In en, this message translates to:
+  /// **'{environment} has another of the same name, with different rules'**
+  String copyThereDifferent(String environment);
+
+  /// A strategy an environment doesn't have
+  ///
+  /// In en, this message translates to:
+  /// **'Not in {environment} yet'**
+  String copyNotThere(String environment);
+
+  /// Beside a lock
+  ///
+  /// In en, this message translates to:
+  /// **'Locked in {environment}'**
+  String copyLockedIn(String environment);
+
+  /// Beside a lock, about a group's features
+  ///
+  /// In en, this message translates to:
+  /// **'{locked} of {count} locked in {environment}'**
+  String copySomeLockedIn(int locked, int count, String environment);
+
+  /// Beside an open lock
+  ///
+  /// In en, this message translates to:
+  /// **'Unlocked in {environment} for this copy, then locked again'**
+  String copyUnlockedIn(String environment);
+
+  /// Heading of what is chosen
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Nothing chosen yet} =1{1 feature to copy} other{{count} features to copy}}'**
+  String copyChosen(int count);
+
+  /// When nothing is chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Search above to add the features that work together. You can come back and change them at any step.'**
+  String get copyChosenHelp;
+
+  /// Tooltip: takes a feature out of what is chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {feature}'**
+  String copyRemove(String feature);
+
+  /// About a group with only some of its features chosen
+  ///
+  /// In en, this message translates to:
+  /// **'A feature group is copied whole, so its strategy is left out unless you add {features}.'**
+  String copyGroupIncomplete(String features);
+
+  /// Asks whether to create a group
+  ///
+  /// In en, this message translates to:
+  /// **'You have all of its features. Create this group in the other environments too?'**
+  String get copyGroupAsk;
+
+  /// Answers whether to create a group
+  ///
+  /// In en, this message translates to:
+  /// **'Create the group'**
+  String get copyGroupCreate;
+
+  /// Answers whether to create a group
+  ///
+  /// In en, this message translates to:
+  /// **'Leave its strategy out'**
+  String get copyGroupLeave;
+
+  /// Ticks an environment to create a group in
+  ///
+  /// In en, this message translates to:
+  /// **'in {environment}'**
+  String copyGroupIn(String environment);
+
+  /// About a group being created
+  ///
+  /// In en, this message translates to:
+  /// **'Some of its features are locked in {environments}. You can unlock them for this copy in Set values.'**
+  String copyGroupLockedIn(String environments);
+
+  /// Under a group's name in Set values
+  ///
+  /// In en, this message translates to:
+  /// **'Feature group, copied with all of its features'**
+  String get copyGroupWhole;
+
+  /// At the top of Set values
+  ///
+  /// In en, this message translates to:
+  /// **'Set what each strategy gives people in each environment. Who each is for is copied exactly as it is.'**
+  String get copyValuesIntro;
+
+  /// After Fill new strategies with is changed
+  ///
+  /// In en, this message translates to:
+  /// **'New strategies in {environment} filled in again.'**
+  String copyRefilled(String environment);
+
+  /// Undoes the last fill, or an unlock
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get copyUndo;
+
+  /// Label of the choice of what new strategies start with
+  ///
+  /// In en, this message translates to:
+  /// **'Fill new strategies with'**
+  String get copyFillWith;
+
+  /// A new strategy starts with the default value
+  ///
+  /// In en, this message translates to:
+  /// **'What everyone gets now, 0%'**
+  String get copyFillEveryoneGets;
+
+  /// A new strategy starts with no value
+  ///
+  /// In en, this message translates to:
+  /// **'Off or empty, 0%'**
+  String get copyFillEmpty;
+
+  /// A new strategy starts with what it gives where it is copied from
+  ///
+  /// In en, this message translates to:
+  /// **'Same as {environment}'**
+  String copyFillSame(String environment);
+
+  /// About an environment
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 feature is locked, so it\'s left out.} other{{count} features are locked, so they\'re left out.}}'**
+  String copyLockedCount(int count);
+
+  /// About an environment
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 feature is locked, and you don\'t have permission to unlock it, so it\'s left out.} other{{count} features are locked, and you don\'t have permission to unlock them, so they\'re left out.}}'**
+  String copyLockedNoPermission(int count);
+
+  /// About an environment
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 is unlocked for this copy, then locked again.} other{{count} are unlocked for this copy, then locked again.}}'**
+  String copyUnlockedCount(int count);
+
+  /// Unlocks an environment's locked features
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Unlock it for this copy} other{Unlock {count} for this copy}}'**
+  String copyUnlockCount(int count);
+
+  /// Undoes unlocking an environment's features
+  ///
+  /// In en, this message translates to:
+  /// **'Keep locked and leave out'**
+  String get copyKeepLocked;
+
+  /// Unlocks a feature, or a group's features
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock in {environment} for this copy'**
+  String copyUnlock(String environment);
+
+  /// What a strategy gives in the environment copied from
+  ///
+  /// In en, this message translates to:
+  /// **'{environment}: {value}'**
+  String copyInSource(String environment, String value);
+
+  /// Asks what to do about a name that is used
+  ///
+  /// In en, this message translates to:
+  /// **'{environment} has another strategy called {name}, with different rules.'**
+  String copyClashStrategy(String environment, String name);
+
+  /// Asks what to do about a name that is used
+  ///
+  /// In en, this message translates to:
+  /// **'{environment} has another feature group called {name}.'**
+  String copyClashGroup(String environment, String name);
+
+  /// About a group that is there already
+  ///
+  /// In en, this message translates to:
+  /// **'{environment} already has a feature group called {name}, with the same rules and features.'**
+  String copyClashGroupAlike(String environment, String name);
+
+  /// Answers what to do about a name that is used
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the one there'**
+  String get copyClashKeep;
+
+  /// Answers what to do about a name that is used
+  ///
+  /// In en, this message translates to:
+  /// **'Add the one from {environment} as well'**
+  String copyClashAdd(String environment);
+
+  /// Leaves a strategy out of one environment
+  ///
+  /// In en, this message translates to:
+  /// **'Leave out'**
+  String get copySkip;
+
+  /// Undoes leaving a strategy out
+  ///
+  /// In en, this message translates to:
+  /// **'Copy it after all'**
+  String get copyUnskip;
+
+  /// Label of a value
+  ///
+  /// In en, this message translates to:
+  /// **'Value'**
+  String get copyValue;
+
+  /// What a field is about, for screen readers
+  ///
+  /// In en, this message translates to:
+  /// **'{feature}, {strategy}, {environment}'**
+  String copyCellOf(String feature, String strategy, String environment);
+
+  /// A field's name, for screen readers
+  ///
+  /// In en, this message translates to:
+  /// **'Value for {what}'**
+  String copyValueFor(String what);
+
+  /// A field's name, for screen readers
+  ///
+  /// In en, this message translates to:
+  /// **'Percentage for {what}'**
+  String copyPercentageFor(String what);
+
+  /// A problem with a percentage
+  ///
+  /// In en, this message translates to:
+  /// **'The percentages of this feature\'s strategies add up to more than 100% here.'**
+  String get copyOver100;
+
+  /// Under a value
+  ///
+  /// In en, this message translates to:
+  /// **'Already in {environment}. Nothing changes unless you edit it.'**
+  String copyNoteUnchanged(String environment);
+
+  /// Under a value
+  ///
+  /// In en, this message translates to:
+  /// **'The feature is retired in {environment}, so nobody sees this.'**
+  String copyNoteRetired(String environment);
+
+  /// Under a value
+  ///
+  /// In en, this message translates to:
+  /// **'Already there. Changes from {value}.'**
+  String copyNoteWas(String value);
+
+  /// Under a value at 0%
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody gets this yet.'**
+  String get copyNoteNobody;
+
+  /// Under a value
+  ///
+  /// In en, this message translates to:
+  /// **'Same as everyone else gets, so nothing changes.'**
+  String get copyNoteSame;
+
+  /// Under a value at 0% whose strategy has rules
+  ///
+  /// In en, this message translates to:
+  /// **'0% means no limit here, so everyone who matches gets {value}. To hold it back, set the value to {default_}.'**
+  String copyNoteNoLimit(String value, String default_);
+
+  /// Under a value
+  ///
+  /// In en, this message translates to:
+  /// **'{percentage} of people who match get {value}.'**
+  String copyNoteSomeMatching(String percentage, String value);
+
+  /// Under a value
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone who matches gets {value}.'**
+  String copyNoteMatching(String value);
+
+  /// Under a value
+  ///
+  /// In en, this message translates to:
+  /// **'{percentage} of everyone gets {value}.'**
+  String copyNoteSome(String percentage, String value);
+
+  /// Under a value
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone gets {value}.'**
+  String copyNoteEveryone(String value);
+
+  /// Why something isn't copied
+  ///
+  /// In en, this message translates to:
+  /// **'Locked in {environment}, so it\'s left out.'**
+  String copyLeftLocked(String environment);
+
+  /// Why something isn't copied
+  ///
+  /// In en, this message translates to:
+  /// **'{environment} has another of the same name. Choose what to do in Set values.'**
+  String copyLeftClash(String environment);
+
+  /// Why something isn't copied
+  ///
+  /// In en, this message translates to:
+  /// **'You kept the one of the same name in {environment}.'**
+  String copyLeftKept(String environment);
+
+  /// Why something isn't copied
+  ///
+  /// In en, this message translates to:
+  /// **'You left it out.'**
+  String get copyLeftSkipped;
+
+  /// Why something isn't copied
+  ///
+  /// In en, this message translates to:
+  /// **'Already in {environment}, and unchanged.'**
+  String copyLeftUnchanged(String environment);
+
+  /// Why something isn't copied
+  ///
+  /// In en, this message translates to:
+  /// **'The feature has no value in {environment} to add it to.'**
+  String copyLeftNoValue(String environment);
+
+  /// Why a group isn't copied
+  ///
+  /// In en, this message translates to:
+  /// **'Not all of its features are chosen.'**
+  String get copyLeftGroupIncomplete;
+
+  /// Why a group isn't copied
+  ///
+  /// In en, this message translates to:
+  /// **'You left it out.'**
+  String get copyLeftGroupLeft;
+
+  /// Why a group isn't copied
+  ///
+  /// In en, this message translates to:
+  /// **'Not created, as some of its features are locked in {environment}.'**
+  String copyLeftGroupLocked(String environment);
+
+  /// In the review
+  ///
+  /// In en, this message translates to:
+  /// **'{value}, to nobody yet (0%)'**
+  String copyToNobody(String value);
+
+  /// In the review
+  ///
+  /// In en, this message translates to:
+  /// **'{value}, to all who match (0% is no limit)'**
+  String copyToAllMatching(String value);
+
+  /// In the review
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone else gets {value}'**
+  String copyEveryoneElseGets(String value);
+
+  /// Heading in the review
+  ///
+  /// In en, this message translates to:
+  /// **'Not copied'**
+  String get copyNotCopied;
+
+  /// In the review of an environment
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to copy'**
+  String get copyNothing;
+
+  /// In the review of an environment
+  ///
+  /// In en, this message translates to:
+  /// **'Everything chosen is locked, left out or already there.'**
+  String get copyNothingWhy;
+
+  /// In the review of an environment
+  ///
+  /// In en, this message translates to:
+  /// **'People will see a change'**
+  String get copyPeopleSee;
+
+  /// In the review of an environment
+  ///
+  /// In en, this message translates to:
+  /// **'{values, plural, =1{1 value is copied.} other{{values} values are copied.}} {features, plural, =1{What people get changes for 1 feature, shown in bold.} other{What people get changes for {features} features, shown in bold.}}'**
+  String copyPeopleSeeDetail(int values, int features);
+
+  /// In the review of an environment
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody will see a change'**
+  String get copyNobodySees;
+
+  /// In the review of an environment
+  ///
+  /// In en, this message translates to:
+  /// **'{values, plural, =1{1 value is copied, ready for you to turn on later.} other{{values} values are copied, ready for you to turn on later.}}'**
+  String copyNobodySeesDetail(int values);
+
+  /// What is in the way of going on
+  ///
+  /// In en, this message translates to:
+  /// **'Choose at least one environment to copy to.'**
+  String get copyNeedsTarget;
+
+  /// What is in the way of going on
+  ///
+  /// In en, this message translates to:
+  /// **'Choose at least one feature.'**
+  String get copyNeedsFeature;
+
+  /// What is in the way of going on
+  ///
+  /// In en, this message translates to:
+  /// **'Decide whether to create the {group} group.'**
+  String copyNeedsGroupChoice(String group);
+
+  /// What is in the way of copying
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 name is there already: choose what to do about it in Set values.} other{{count} names are there already: choose what to do about them in Set values.}}'**
+  String copyNeedsAnswers(int count);
+
+  /// What is in the way of copying
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 value needs fixing in Set values.} other{{count} values need fixing in Set values.}}'**
+  String copyNeedsFixing(int count);
+
+  /// What is in the way of copying
+  ///
+  /// In en, this message translates to:
+  /// **'There is nothing to copy.'**
+  String get copyNeedsSomething;
+
+  /// Beside the button that copies
+  ///
+  /// In en, this message translates to:
+  /// **'Each environment is copied to completely, or not at all.'**
+  String get copyAllOrNothing;
+
+  /// Worth knowing before going on
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 feature group is left out, as not all of its features are chosen.} other{{count} feature groups are left out, as not all of their features are chosen.}}'**
+  String copyIncompleteGroups(int count);
+
+  /// When an environment wasn't copied to
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was copied'**
+  String get copyFailed;
+
+  /// About an environment, once it is done
+  ///
+  /// In en, this message translates to:
+  /// **'There was nothing to copy'**
+  String get copyNothingWas;
+
+  /// About an environment, once it is done
+  ///
+  /// In en, this message translates to:
+  /// **'Copied, and people now see a change'**
+  String get copyDoneSeen;
+
+  /// About an environment, once it is done
+  ///
+  /// In en, this message translates to:
+  /// **'Copied, and nobody sees a change'**
+  String get copyDoneUnseen;
+
+  /// About an environment, once it is done
+  ///
+  /// In en, this message translates to:
+  /// **'Feature groups created: {groups}'**
+  String copyGroupsCreated(String groups);
+
+  /// About an environment, once it is done
+  ///
+  /// In en, this message translates to:
+  /// **'Features you unlocked for the copy are locked again.'**
+  String get copyRelocked;
+
+  /// About an environment, once it is done
+  ///
+  /// In en, this message translates to:
+  /// **'To raise the percentages over time, start a scheduled rollout with these features.'**
+  String get copyRolloutHint;
+
+  /// Starts a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Create scheduled rollout'**
+  String get copyRollout;
+
+  /// Goes back with only the environments that failed
+  ///
+  /// In en, this message translates to:
+  /// **'Review those not copied'**
+  String get copyTryAgain;
+
+  /// Starts again with the same environments
+  ///
+  /// In en, this message translates to:
+  /// **'Start another copy'**
+  String get copyAnother;
+
+  /// Why an environment wasn't copied to
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong. Check that the server can be reached and that you can still change values there, then review it again.'**
+  String get copyFailedUnknown;
+
+  /// Why an environment wasn't copied to
+  ///
+  /// In en, this message translates to:
+  /// **'{name} was changed by someone else.'**
+  String copyFailedChanged(String name);
+
+  /// Why an environment wasn't copied to
+  ///
+  /// In en, this message translates to:
+  /// **'Someone else was changing one of the features.'**
+  String get copyFailedChangedSomething;
+
+  /// Why an environment wasn't copied to
+  ///
+  /// In en, this message translates to:
+  /// **'{name} was locked by someone else.'**
+  String copyFailedLocked(String name);
+
+  /// Why an environment wasn't copied to
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, or one of its strategies, is no longer there.'**
+  String copyFailedMissing(String name);
 }
 
 class _AppLocalizationsDelegate

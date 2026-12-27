@@ -103,6 +103,9 @@ interface UpdateFeatureApi {
    * is changed and stays locked, as if it were unlocked, changed and locked again, so the person needs both roles. It
    * makes no difference to one that isn't locked.
    *
+   * [groupStrategyChanges] is for a caller that has itself changed the strategies the feature gets from its groups, in
+   * this transaction: what changed in them. It gives the value a new version, and is sent in its webhook.
+   *
    * @throws OptimisticLockingException the value has been changed since the one [featureValue] was made from, or a group
    * has since the caller read it
    * @throws FeatureApi.LockedException the value is locked, and this doesn't unlock it
@@ -117,6 +120,7 @@ interface UpdateFeatureApi {
     groupValues: List<FeatureGroupValueUpdate> = listOf(),
     source: FeatureValueChangeSource? = null,
     throughLock: Boolean = false,
+    groupStrategyChanges: MultiFeatureValueUpdate<RolloutStrategyUpdate, RolloutStrategy>? = null,
   ): FeatureValue?
 
   fun rationaliseStrategyIdsAndAttributeIds(strategies: List<RolloutStrategy>): Boolean
@@ -157,6 +161,7 @@ class UpdateFeatureApiImpl@Inject constructor(
     groupValues: List<FeatureGroupValueUpdate>,
     source: FeatureValueChangeSource?,
     throughLock: Boolean,
+    groupStrategyChanges: MultiFeatureValueUpdate<RolloutStrategyUpdate, RolloutStrategy>?,
   ): FeatureValue? {
     if (throughLock && existing.isLocked && !(person.hasUnlockRole() && person.hasLockRole())) {
       log.debug("changing a locked value and leaving it locked needs both the unlock and lock roles")
@@ -164,12 +169,13 @@ class UpdateFeatureApiImpl@Inject constructor(
     }
 
     return update(featureValue, person, existing, changingDefaultValue = true, updatingLock = true,
-      JoinedUpdate(groupValues, source, throughLock))
+      JoinedUpdate(groupValues, source, throughLock, groupStrategyChanges?.takeIf { it.hasChanged }))
   }
 
   /** what is particular to an update that is part of the caller's transaction */
   private class JoinedUpdate(
-    val groupValues: List<FeatureGroupValueUpdate>, val source: FeatureValueChangeSource?, val throughLock: Boolean
+    val groupValues: List<FeatureGroupValueUpdate>, val source: FeatureValueChangeSource?, val throughLock: Boolean,
+    val groupStrategyChanges: MultiFeatureValueUpdate<RolloutStrategyUpdate, RolloutStrategy>?
   )
 
   /**
@@ -203,7 +209,7 @@ class UpdateFeatureApiImpl@Inject constructor(
       updateFeatureValue(featureValue, person, existing, existing.feature.valueType, dbPerson,
         changingDefaultValue, updatingLock, joined?.throughLock == true)
       val groupUpdates = updateGroupValues(existing, joined?.groupValues, wasLocked && existing.isLocked && joined?.throughLock != true,
-        fromLatest)
+        fromLatest) ?: joined?.groupStrategyChanges
 
       if (joined == null) saveAndPublish(existing) else saveAndPublishInCurrentTransaction(existing, joined.source)
       publishFirstRecord(existing, featureValue, groupUpdates ?: MultiFeatureValueUpdate(), joined)
@@ -344,6 +350,7 @@ class UpdateFeatureApiImpl@Inject constructor(
     }
 
     val groupUpdates = updateGroupValues(existing, joined?.groupValues, existing.isLocked && !lockChanged, fromLatest)
+      ?: joined?.groupStrategyChanges
 
     val featureValueChanged = lockUpdate.hasChanged || defaultValueUpdate.hasChanged || strategyUpdates.hasChanged || retiredUpdate.hasChanged || applicationStrategyUpdates.hasChanged || portfolioStrategyUpdates.hasChanged
 

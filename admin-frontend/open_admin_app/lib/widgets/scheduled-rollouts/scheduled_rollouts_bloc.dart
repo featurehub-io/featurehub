@@ -260,13 +260,18 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
   Timer? _moving;
   final DateTime Function() _now;
 
+  /// the ids of the features to start a new one with as soon as there is an environment, and then none
+  List<String> _startWith;
+
   ScheduledRolloutsBloc(
     this.mrClient, {
+    List<String> startWith = const [],
     ScheduledRolloutServiceApi? api,
     EnvironmentFeatureServiceApi? features,
     FeatureGroupServiceApi? groups,
     DateTime Function() now = DateTime.now,
   }) : _now = now,
+       _startWith = startWith,
        _api = api ?? ScheduledRolloutServiceApi(mrClient.apiClient),
        _features = features ?? EnvironmentFeatureServiceApi(mrClient.apiClient),
        _groups = groups ?? FeatureGroupServiceApi(mrClient.apiClient) {
@@ -338,6 +343,13 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
         ? null
         : environments.first.id;
     load();
+    final features = _startWith;
+    if (features.isNotEmpty && _environmentId != null) {
+      _startWith = const [];
+      create(features: features).catchError(
+        (Object e, StackTrace s) => mrClient.dialogError(e, s),
+      );
+    }
   }
 
   /// The current environment was chosen somewhere else while this is shown, such as by opening a scheduled rollout
@@ -390,12 +402,27 @@ class ScheduledRolloutsBloc implements Bloc, ManagementRepositoryAwareBloc {
     }
   }
 
-  Future<void> create() => _open(
-    (environmentId) async => RolloutEdit(
-      RolloutDraft.create(environmentId, timeZone: browser.timeZone ?? 'UTC'),
-      await _featuresOf(environmentId),
-    ),
-  );
+  /// Starts a new one, that covers the features with the ids in [features].
+  Future<void> create({List<String> features = const []}) =>
+      _open((environmentId) async {
+        final environment = await _featuresOf(environmentId);
+        final draft = RolloutDraft.create(
+          environmentId,
+          timeZone: browser.timeZone ?? 'UTC',
+        );
+        for (final id in features) {
+          final feature = environment.features.firstWhereOrNull(
+            (f) => f.id == id,
+          );
+          final fv = environment.featureValues.firstWhereOrNull(
+            (v) => v.key == feature?.key && v.id != null,
+          );
+          if (feature != null && fv != null) {
+            draft.featureValues.add(DraftFeatureValue.from(fv, feature));
+          }
+        }
+        return RolloutEdit(draft, environment);
+      });
 
   // the list may be old, so each of these starts with what it is now
 

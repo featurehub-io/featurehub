@@ -56,6 +56,12 @@ List<NavPage> navPages(
           section: app,
           icon: Icons.schedule_outlined,
           route: '/scheduled-rollouts'),
+    if (caps.copyStrategiesSupported)
+      NavPage(
+          name: l10n.copyStrategies,
+          section: app,
+          icon: Icons.copy_all_outlined,
+          route: '/copy-strategies'),
     NavPage(
         name: l10n.applicationStrategies,
         section: app,

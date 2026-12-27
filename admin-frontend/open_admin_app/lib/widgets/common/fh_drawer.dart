@@ -457,6 +457,14 @@ class _MenuFeaturesOptionsWidget extends StatelessWidget {
             path: '/scheduled-rollouts',
             params: {},
           ),
+        if (mrBloc.identityProviders.copyStrategiesSupported)
+          FHMenuItem(
+            name: l10n.copyStrategies,
+            iconData: Icons.copy_all_outlined,
+            path: '/copy-strategies',
+            params: {},
+            displayNewLabel: true,
+          ),
         FHMenuItem(
           name: l10n.applicationStrategies,
           iconData: Icons.call_split_outlined,
