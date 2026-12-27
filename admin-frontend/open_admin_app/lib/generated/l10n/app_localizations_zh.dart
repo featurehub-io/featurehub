@@ -3340,6 +3340,28 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String rolloutCheckedMinutes(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes 分钟前与服务器核对',
+      one: '1 分钟前与服务器核对',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutCheckedHours(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours 小时前与服务器核对',
+      one: '1 小时前与服务器核对',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String rolloutNowIs(String time) {
     return '现在 · $time';
   }
@@ -3403,6 +3425,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String rolloutChangedSinceAgain(String point) {
     return '$point会再次更改它。';
   }
+
+  @override
+  String rolloutChangedSinceAgainIfResumed(String point) {
+    return '如果恢复此发布，$point会再次更改它。';
+  }
+
+  @override
+  String get rolloutChangedSinceStopped => '此发布不会再更改它，因此它保持现状。';
 
   @override
   String get rolloutCopy => '复制';
@@ -3824,6 +3854,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get rolloutStepBackToHere => '回退到此处';
+
+  @override
+  String rolloutViewCannotStepBackTo(String point) {
+    return '无法回退到$point。请选择另一个点，或开始之前。';
+  }
 
   @override
   String rolloutStepBackHandle(String stop) {

@@ -464,12 +464,14 @@ void main() {
       required bool locked,
       DateTime? unlockedAt,
       bool relock = true,
+      ScheduledRolloutStatus? status,
     }) {
       final rollout = _existing(positionAt: positionAt);
       rollout.featureValues.single
         ..unlock = true
         ..relockAtEnd = relock
         ..unlockedAt = unlockedAt;
+      if (status != null) rollout.status = status;
       final draft = RolloutDraft.edit(
         rollout,
         EnvironmentFeaturesResult(
@@ -501,6 +503,15 @@ void main() {
       ...middle(false),
       true,
     ]);
+    // it was locked at the end, which leaves nothing saying it was unlocked, and someone has unlocked it since
+    expect(
+      locks(
+        positionAt: _existing().points.last,
+        locked: false,
+        status: ScheduledRolloutStatus.COMPLETED,
+      ),
+      [null, false, ...middle(false), true],
+    );
     // someone has locked it again
     expect(locks(positionAt: _at(0), locked: true, unlockedAt: _at(0)), [
       null,

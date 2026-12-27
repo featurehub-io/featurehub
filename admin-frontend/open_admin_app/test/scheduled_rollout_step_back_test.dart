@@ -143,8 +143,9 @@ class _Api implements ScheduledRolloutServiceApi {
     String id, {
     dynamic options,
   }) async {
+    final read = rollout;
     await slowRead?.future;
-    return rollout;
+    return read;
   }
 
   @override
@@ -454,6 +455,34 @@ void main() {
     expect(find.byType(RolloutViewer), findsOneWidget);
     expect(find.text('Paused'), findsOneWidget);
     expect(api.did, isEmpty);
+    expect(api.asked, isEmpty);
+  });
+
+  testWidgets('nothing can be asked of it while stopping is waited for', (
+    tester,
+  ) async {
+    await open(tester, to: 2);
+    expect(canConfirm(tester), isTrue);
+    api.slowRead = Completer();
+    await tester.tap(find.text('Stop stepping back'));
+    await tester.pump();
+    expect(canConfirm(tester), isFalse);
+    expect(
+      tester.widget<RolloutTrack>(find.byType(RolloutTrack)).onChanged,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.widgetWithText(OutlinedButton, 'Stop stepping back'),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    api.slowRead!.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(RolloutViewer), findsOneWidget);
     expect(api.asked, isEmpty);
   });
 
@@ -1010,6 +1039,25 @@ void main() {
       expect(find.byType(RolloutViewer), findsOneWidget);
     });
 
+    testWidgets('it does not go back when an older look is answered last', (
+      tester,
+    ) async {
+      await view(tester, ScheduledRolloutStatus.RUNNING);
+      // the timer's look reads it running, and is slow to answer
+      final slow = api.slowRead = Completer();
+      await tester.pump(RolloutViewer.idle);
+      api.slowRead = null;
+
+      await tap(tester, find.text('Pause'));
+      await tap(tester, button('Pause'));
+      expect(api.did, ['pause']);
+      expect(find.text('Paused'), findsOneWidget);
+
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Paused'), findsOneWidget);
+    });
+
     testWidgets('to before it started, too', (tester) async {
       await view(tester, ScheduledRolloutStatus.PAUSED);
       await tester.tapAt(at(tester, 0));
@@ -1019,15 +1067,36 @@ void main() {
       expect(api.previewed, [null]);
     });
 
-    testWidgets('but not to a point it can not go back to', (tester) async {
-      await view(tester, ScheduledRolloutStatus.PAUSED);
-      api.positions = [_at(1)];
-      await tester.tapAt(at(tester, 1));
-      await tester.pumpAndSettle();
-      await tap(tester, button('Step back to here'));
-      expect(handle(tester), 3);
-      expect(api.previewed, isEmpty);
-    });
+    for (final status in [
+      ScheduledRolloutStatus.PAUSED,
+      ScheduledRolloutStatus.RUNNING,
+    ]) {
+      testWidgets('but not to a point it can not go back to, and says so, '
+          'when $status', (tester) async {
+        await view(tester, status);
+        api.positions = [_at(1)];
+        await tester.tapAt(at(tester, 1));
+        await tester.pumpAndSettle();
+        await tap(tester, button('Step back to here'));
+        expect(
+          find.text(
+            "It can't be stepped back to Point 1. Choose another point, or "
+            'before it started.',
+          ),
+          findsOneWidget,
+        );
+        // nothing is paused or opened for it
+        expect(client.overlay.value, isNull);
+        expect(api.did, isEmpty);
+        expect(find.byType(RolloutStepBackScreen), findsNothing);
+        expect(api.previewed, isEmpty);
+
+        // and not about another point
+        await tester.tapAt(at(tester, 0));
+        await tester.pumpAndSettle();
+        expect(find.textContaining("It can't be stepped back"), findsNothing);
+      });
+    }
 
     testWidgets('unless they may only look', (tester) async {
       await page(tester, ScheduledRolloutStatus.PAUSED);

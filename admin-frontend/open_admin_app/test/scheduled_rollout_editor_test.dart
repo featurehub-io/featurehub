@@ -907,6 +907,235 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('says a later point changes it again only if it will', (
+      tester,
+    ) async {
+      final bloc = _Bloc();
+      await show(tester, bloc, _viewing(1));
+      await tester.pumpAndSettle();
+      String said() => tester
+          .widget<Text>(find.textContaining('has been changed since'))
+          .data!;
+
+      for (final status in [
+        ScheduledRolloutStatus.PAUSED,
+        ScheduledRolloutStatus.CANCELLED,
+      ]) {
+        bloc.moved = _viewing(
+          1,
+          value: 'abu chicken kwong',
+          // a new version each time, so it is shown
+          also: (r) => r
+            ..status = status
+            ..version = 3 + status.index,
+        );
+        await look(tester);
+        expect(
+          said(),
+          endsWith(
+            'Point 2 would change it again if the rollout is resumed.',
+          ),
+          reason: '$status',
+        );
+      }
+
+      bloc.moved = _viewing(
+        1,
+        value: 'abu chicken kwong',
+        // a new version, as archiving it is a change to it
+        also: (r) => r
+          ..status = ScheduledRolloutStatus.CANCELLED
+          ..archivedAt = _at(3)
+          ..version = 5,
+      );
+      await look(tester);
+      expect(
+        said(),
+        endsWith("The rollout won't change it again, so it stays as it is."),
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    /// at point 1 of 3, with a strategy that is to [set] to 20% serving tofu there, and is as [now] now
+    RolloutEdit strategy(
+      StrategyState now, {
+      required Map<DateTime, DraftStep> steps,
+    }) {
+      final edit = _viewing(1);
+      final was = edit.draft.featureValues.single;
+      edit.draft.featureValues[0] = DraftFeatureValue(
+        id: was.id,
+        key: was.key,
+        name: was.name,
+        type: was.type,
+        locked: false,
+        now: FeatureState('char-siu', [now]),
+        targets: [...was.targets, DraftTarget(now.type, now.ref, name: 'ling', steps: steps)],
+      );
+      return edit;
+    }
+
+    testWidgets('says a later point changes again only what that point sets', (
+      tester,
+    ) async {
+      const twenty = DraftStep(
+        setsValue: true,
+        value: 'juad',
+        setsPercentage: true,
+        percentage: 200000,
+      );
+      const inline = ScheduledRolloutTargetType.FV_INLINE;
+      String said() => tester
+          .widget<Text>(find.textContaining('has been changed since'))
+          .data!;
+
+      // only the value is something else's, and point 2 sets only the percentage
+      await show(
+        tester,
+        _Bloc(),
+        strategy(
+          const StrategyState(inline, 'ling', name: 'ling', percentage: 200000, value: 'tofu'),
+          steps: {
+            _at(0): twenty,
+            _at(1): const DraftStep(setsPercentage: true, percentage: 400000),
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(said(), contains('set it to juad. No later point changes it'));
+      await tester.pumpWidget(const SizedBox());
+
+      // point 3 does set the value
+      await show(
+        tester,
+        _Bloc(),
+        strategy(
+          const StrategyState(inline, 'ling', name: 'ling', percentage: 200000, value: 'tofu'),
+          steps: {
+            _at(0): twenty,
+            _at(1): const DraftStep(setsPercentage: true, percentage: 400000),
+            _at(2): const DraftStep(setsValue: true, value: 'uni'),
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(said(), endsWith('set it to juad. Point 3 changes it again.'));
+      await tester.pumpWidget(const SizedBox());
+
+      // both are something else's, and each is changed again at its own point
+      await show(
+        tester,
+        _Bloc(),
+        strategy(
+          const StrategyState(inline, 'ling', name: 'ling', percentage: 500000, value: 'tofu'),
+          steps: {
+            _at(0): twenty,
+            _at(1): const DraftStep(setsPercentage: true, percentage: 400000),
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('has been changed since'), findsNWidgets(2));
+      expect(
+        find.textContaining('set it to 20%. Point 2 changes it again.'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('set it to juad. No later point changes it'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('two values shown in the same words are still different', (
+      tester,
+    ) async {
+      // point 1 set an empty text, and it has been set since to the words that shows as
+      final bloc = _Bloc();
+      final edit = _viewing(1, value: '(empty)');
+      final steps = edit.draft.featureValues.single.targets.first.steps;
+      steps[_at(0)] = const DraftStep(setsValue: true, value: '');
+      await show(tester, bloc, edit);
+      await tester.pumpAndSettle();
+      expect(row(tester, 'Default value'), ['(empty)', '(empty)']);
+      expect(marks, findsOneWidget);
+      expect(find.textContaining('has been changed since'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a value a step back left as a later point set it has not '
+        'been changed since', (tester) async {
+      final bloc = _Bloc();
+      // stepped back to point 1 from point 2, which set isaan: a step back that kept it (it was locked, say)
+      void paused(ScheduledRollout r) => r
+        ..status = ScheduledRolloutStatus.PAUSED
+        ..pauseReason = ScheduledRolloutPauseReason.STEPPED_BACK;
+      final now = _at(1).add(const Duration(minutes: 30));
+      await show(
+        tester,
+        bloc,
+        _viewing(1, value: 'isaan', also: paused),
+        now: () => now,
+      );
+      await tester.pumpAndSettle();
+      expect(row(tester, 'Default value').first, 'isaan');
+      expect(find.textContaining('has been changed since'), findsNothing);
+
+      // something else that changed it still is
+      bloc.moved = _viewing(1, value: 'abu chicken kwong', also: paused);
+      await look(tester);
+      expect(find.textContaining('has been changed since'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a value someone set to what a point it was paused before sets '
+        'has been changed since', (tester) async {
+      final bloc = _Bloc();
+      // paused by a person after point 1, and point 2, which sets isaan, has gone by: no step back left it
+      await show(
+        tester,
+        bloc,
+        _viewing(
+          1,
+          value: 'isaan',
+          also: (r) => r
+            ..status = ScheduledRolloutStatus.PAUSED
+            ..pauseReason = ScheduledRolloutPauseReason.USER,
+        ),
+        now: () => _at(1).add(const Duration(minutes: 30)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('has been changed since'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    test('says how long ago it was checked in seconds, then minutes, then '
+        'hours', () {
+      final l10n = lookupAppLocalizations(const Locale('en'));
+      String said(Duration ago) => checkedText(l10n, ago);
+      expect(said(const Duration(seconds: 5)), 'Checked with the server just now');
+      expect(
+        said(const Duration(seconds: 47)),
+        'Checked with the server 40 seconds ago',
+      );
+      expect(
+        said(const Duration(seconds: 90)),
+        'Checked with the server a minute ago',
+      );
+      expect(
+        said(const Duration(minutes: 59, seconds: 59)),
+        'Checked with the server 59 minutes ago',
+      );
+      expect(
+        said(const Duration(hours: 1)),
+        'Checked with the server an hour ago',
+      );
+      expect(
+        said(const Duration(hours: 3, minutes: 20)),
+        'Checked with the server 3 hours ago',
+      );
+    });
+
     testWidgets('now moves along in real time, without asking the server', (
       tester,
     ) async {

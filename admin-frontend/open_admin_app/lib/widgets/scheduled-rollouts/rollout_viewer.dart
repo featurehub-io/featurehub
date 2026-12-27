@@ -53,6 +53,21 @@ const _onTime = {
 bool _movesByItself(ScheduledRollout rollout) =>
     rollout.archivedAt == null && _onTime.contains(rollout.status);
 
+/// one that has stopped where it is, and goes on from there if someone resumes it
+bool _resumable(ScheduledRollout rollout) =>
+    rollout.archivedAt == null &&
+    const {
+      ScheduledRolloutStatus.PAUSED,
+      ScheduledRolloutStatus.CANCELLED,
+    }.contains(rollout.status);
+
+/// how long ago it was last read from the server: in tens of seconds, then in minutes, then in hours
+String checkedText(AppLocalizations l10n, Duration ago) => ago.inSeconds < 60
+    ? l10n.rolloutChecked(ago.inSeconds ~/ 10 * 10)
+    : ago.inMinutes < 60
+    ? l10n.rolloutCheckedMinutes(ago.inMinutes)
+    : l10n.rolloutCheckedHours(ago.inHours);
+
 /// how long to wait before seeing whether [rollout] has moved on
 Duration untilNextLook(ScheduledRollout rollout, DateTime now) {
   final next = nextChange(rollout);
@@ -100,7 +115,11 @@ typedef _Row = ({
   String now,
   String? then,
   bool known,
+  bool differs,
 });
+
+/// What a strategy, or a feature's default, serves, to compare: two different values can be shown in the same words.
+typedef _Serves = ({Object? value, Object? percentage});
 
 class _RolloutViewerState extends State<RolloutViewer> {
   late RolloutEdit _edit = widget.edit;
@@ -116,7 +135,11 @@ class _RolloutViewerState extends State<RolloutViewer> {
   Timer? _playing;
   String? _previewError;
   bool _stale = false;
+
+  /// a point they asked to step back to that it can't be stepped back to
+  DateTime? _unreachable;
   int _previews = 0;
+  int _looks = 0;
 
   RolloutDraft get _draft => _edit.draft;
   ScheduledRollout get _rollout => _draft.existing!;
@@ -148,10 +171,13 @@ class _RolloutViewerState extends State<RolloutViewer> {
     _looking = Timer(untilNextLook(_rollout, widget.now()), _look);
   }
 
+  /// An answer that comes after a newer look was started is dropped: it can be from before what that one saw.
   Future<void> _look() async {
+    final asked = ++_looks;
+    bool dropped() => !mounted || asked != _looks;
     try {
       final latest = await widget.bloc.latest(_rollout.id);
-      if (!mounted) return;
+      if (dropped()) return;
       // a value it covers can change without it changing
       if (_previewError != null ||
           latest.draft.existing!.version != _rollout.version ||
@@ -159,16 +185,16 @@ class _RolloutViewerState extends State<RolloutViewer> {
           !setEquals(latest.groups, _edit.groups)) {
         await _preview(latest);
       }
-      if (mounted) {
-        setState(() {
-          _stale = false;
-          _checked = widget.now();
-        });
-      }
+      if (dropped()) return;
+      setState(() {
+        _stale = false;
+        _checked = widget.now();
+      });
     } catch (_) {
-      if (mounted) setState(() => _stale = true);
+      if (dropped()) return;
+      setState(() => _stale = true);
     }
-    if (mounted) _lookLater();
+    _lookLater();
   }
 
   /// Shows [edit] once what is still to come is known, so that it doesn't go and come back.
@@ -233,6 +259,27 @@ class _RolloutViewerState extends State<RolloutViewer> {
     stepBackTo: to,
     onTried: _look,
   );
+
+  /// Steps back to the point being looked at, once the server says it can be: otherwise one that is running would be
+  /// paused, and the step back would open at now, for nothing.
+  Future<void> _stepBackHere() async {
+    final at = _at(_index);
+    if (at != null) {
+      final Set<DateTime> positions;
+      try {
+        positions = await widget.bloc.stepBackPositions(_rollout.id);
+      } catch (e, s) {
+        widget.bloc.mrClient.dialogError(e, s);
+        return;
+      }
+      if (!mounted) return;
+      if (!positions.contains(at.toUtc())) {
+        setState(() => _unreachable = at);
+        return;
+      }
+    }
+    _start(RolloutAction.stepBack, to: (at: at));
+  }
 
   Future<void> _open(Future<void> Function() open) async {
     try {
@@ -397,29 +444,77 @@ class _RolloutViewerState extends State<RolloutViewer> {
         if (f.outstanding) f.featureValueId,
     };
     final set = _draft.scheduledBy(_at(_reached));
-    return [
-      for (final f in _draft.featureValues)
-        if (f.type != null && !outstanding.contains(f.id))
-          for (final t in f.targets)
-            if ((
-                  _served(l10n, set[f.id]!, t.type, t.ref),
-                  _served(l10n, f.now, t.type, t.ref),
-                )
-                case (final was?, final now?) when was != now)
-              [
-                l10n.rolloutChangedSince(
-                  f.key,
-                  targetWords(l10n, t.type, t.name),
-                  was,
-                ),
-                switch (_points.indexWhere(
-                  (p) => !_draft.isApplied(p) && t.steps.containsKey(p),
-                )) {
-                  -1 => l10n.rolloutChangedSinceStays,
-                  final i => l10n.rolloutChangedSinceAgain(_name(l10n, i + 1)),
-                },
-              ].join(' '),
+    final now = widget.now();
+    // the points it was stepped back from. One that was paused, or cancelled, before a point never reached it, so
+    // something else set a value that is as that point sets it. Cancelling one that was stepped back keeps the reason
+    final passed = [
+      if (_rollout.pauseReason == ScheduledRolloutPauseReason.STEPPED_BACK)
+        for (final p in _points)
+          if (!_draft.isApplied(p) && !p.isAfter(now)) p,
     ];
+    final said = <String>[];
+    for (final f in _draft.featureValues) {
+      if (f.type == null || outstanding.contains(f.id)) continue;
+      for (final t in f.targets) {
+        final was = _serves(set[f.id]!, t.type, t.ref);
+        final is_ = _serves(f.now, t.type, t.ref);
+        if (was == null || is_ == null) continue;
+        // a point changes only what it says of the value and the percentage, so each is looked at by itself, and what
+        // is changed again at the same point is said together
+        final again = <int, List<String>>{};
+        void look(
+          Object? Function(_Serves) of,
+          bool Function(DraftStep) sets,
+          String Function(Object?) words,
+        ) {
+          if (of(was) == of(is_)) return;
+          // what a step back left as it was (locked, archived or someone's change kept) is still as one of those set
+          // it, and that isn't something else changing it
+          final left = passed.any(
+            (p) =>
+                (t.steps[p] != null && sets(t.steps[p]!)) &&
+                of(_serves(_draft.plannedBy(p)[f.id]!, t.type, t.ref)!) ==
+                    of(is_),
+          );
+          if (left) return;
+          final next = _points.indexWhere(
+            (p) =>
+                !_draft.isApplied(p) &&
+                t.steps[p] != null &&
+                sets(t.steps[p]!),
+          );
+          again.putIfAbsent(next, () => []).add(words(of(was)));
+        }
+
+        look(
+          (s) => s.percentage,
+          (s) => s.setsPercentage,
+          (p) => _percentage(l10n, t.type, p) ?? l10n.rolloutNoValue,
+        );
+        look((s) => s.value, (s) => s.setsValue, (v) => valueText(l10n, v));
+        again.forEach(
+          (next, was) => said.add(
+            [
+              l10n.rolloutChangedSince(
+                f.key,
+                targetWords(l10n, t.type, t.name),
+                was.join(' · '),
+              ),
+              switch (next) {
+                -1 => l10n.rolloutChangedSinceStays,
+                final i when _movesByItself(_rollout) =>
+                  l10n.rolloutChangedSinceAgain(_name(l10n, i + 1)),
+                // it only gets there if someone resumes it
+                final i when _resumable(_rollout) =>
+                  l10n.rolloutChangedSinceAgainIfResumed(_name(l10n, i + 1)),
+                _ => l10n.rolloutChangedSinceStopped,
+              },
+            ].join(' '),
+          ),
+        );
+      }
+    }
+    return said;
   }
 
   Widget _timeline(AppLocalizations l10n, ThemeData theme) {
@@ -428,7 +523,7 @@ class _RolloutViewerState extends State<RolloutViewer> {
     final reached = _reached;
     final now = widget.now();
     final next = reached < points.length ? points[reached] : null;
-    final ago = now.difference(_checked).inSeconds ~/ 10 * 10;
+    final ago = now.difference(_checked);
     String says(int i) {
       final stop = i == 0
           ? l10n.rolloutBeforeStart
@@ -455,7 +550,7 @@ class _RolloutViewerState extends State<RolloutViewer> {
               ),
             ),
             Text(l10n.rolloutViewDrag, style: theme.textTheme.bodySmall),
-            Text(l10n.rolloutChecked(ago), style: theme.textTheme.bodySmall),
+            Text(checkedText(l10n, ago), style: theme.textTheme.bodySmall),
             FHTestId(
               'rollout-view-now',
               child: OutlinedButton(
@@ -519,6 +614,39 @@ class _RolloutViewerState extends State<RolloutViewer> {
     return _frames?.lastWhere((f) => f.at == null || !f.at!.isAfter(at)).states;
   }
 
+  /// what [_served] puts into words
+  _Serves? _serves(
+    FeatureState state,
+    ScheduledRolloutTargetType type,
+    String? ref,
+  ) {
+    if (type == ScheduledRolloutTargetType.FV_DEFAULT) {
+      return (value: state.value, percentage: null);
+    }
+    final s = state.strategy(type, ref ?? '');
+    return s == null
+        ? null
+        : (
+            value: s.value,
+            percentage: s.percentageKnown ? s.percentage : const NotKnown(),
+          );
+  }
+
+  /// [percentage] in words, or null if there is none to say
+  String? _percentage(
+    AppLocalizations l10n,
+    ScheduledRolloutTargetType type,
+    Object? percentage,
+  ) => switch (percentage) {
+    NotKnown() => l10n.rolloutNotKnown,
+    final int p => percentText(p),
+    _
+        when type == ScheduledRolloutTargetType.FV_APP_LINK ||
+            type == ScheduledRolloutTargetType.FV_PORTFOLIO_LINK =>
+      l10n.rolloutOwnPercentage,
+    _ => null,
+  };
+
   /// What one of a feature's strategies serves in [state], and to how many, or else its default value. Null if it has
   /// no such strategy.
   String? _served(
@@ -527,21 +655,10 @@ class _RolloutViewerState extends State<RolloutViewer> {
     ScheduledRolloutTargetType type,
     String? ref,
   ) {
-    if (type == ScheduledRolloutTargetType.FV_DEFAULT) {
-      return valueText(l10n, state.value);
-    }
-    final s = state.strategy(type, ref ?? '');
+    final s = _serves(state, type, ref);
     if (s == null) return null;
-    final linked =
-        type == ScheduledRolloutTargetType.FV_APP_LINK ||
-        type == ScheduledRolloutTargetType.FV_PORTFOLIO_LINK;
     return {
-      if (!s.percentageKnown)
-        l10n.rolloutNotKnown
-      else if (s.percentage case final p?)
-        percentText(p)
-      else if (linked)
-        l10n.rolloutOwnPercentage,
+      ?_percentage(l10n, type, s.percentage),
       valueText(l10n, s.value),
     }.join(' · ');
   }
@@ -579,6 +696,11 @@ class _RolloutViewerState extends State<RolloutViewer> {
                 final state => _served(l10n, state, type, ref) ?? '',
               },
               known: _isKnown(then?[f.id], type, ref),
+              differs: switch (then?[f.id]) {
+                null => false,
+                final state =>
+                  _serves(state, type, ref) != _serves(f.now, type, ref),
+              },
             ),
           (
             feature: f.key,
@@ -591,6 +713,7 @@ class _RolloutViewerState extends State<RolloutViewer> {
                     final locked => lock(locked),
                   },
             known: _draft.lockedAt(f, at) != null,
+            differs: _draft.lockedAt(f, at) != f.locked,
           ),
         ],
     ];
@@ -667,7 +790,7 @@ class _RolloutViewerState extends State<RolloutViewer> {
     if (then == null) {
       return Text(_previewError == null ? '…' : l10n.rolloutNotKnown);
     }
-    if (then == row.now || !row.known) return Text(then);
+    if (!row.differs || !row.known) return Text(then);
     final colours = theme.colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 2.0),
@@ -714,11 +837,15 @@ class _RolloutViewerState extends State<RolloutViewer> {
         FHTestId(
           'rollout-view-step-back',
           child: FilledButton(
-            onPressed: () =>
-                _start(RolloutAction.stepBack, to: (at: _at(_index))),
+            onPressed: _stepBackHere,
             child: Text(l10n.rolloutStepBackToHere),
           ),
         ),
+        if (_unreachable != null && _unreachable == _at(_index))
+          Text(
+            l10n.rolloutViewCannotStepBackTo(_name(l10n, _index)),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
       ],
     ),
   );

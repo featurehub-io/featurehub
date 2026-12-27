@@ -3507,6 +3507,28 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String rolloutCheckedMinutes(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: 'Checked with the server $minutes minutes ago',
+      one: 'Checked with the server a minute ago',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutCheckedHours(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: 'Checked with the server $hours hours ago',
+      one: 'Checked with the server an hour ago',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String rolloutNowIs(String time) {
     return 'Now · $time';
   }
@@ -3577,6 +3599,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String rolloutChangedSinceAgain(String point) {
     return '$point changes it again.';
   }
+
+  @override
+  String rolloutChangedSinceAgainIfResumed(String point) {
+    return '$point would change it again if the rollout is resumed.';
+  }
+
+  @override
+  String get rolloutChangedSinceStopped =>
+      'The rollout won\'t change it again, so it stays as it is.';
 
   @override
   String get rolloutCopy => 'Copy';
@@ -4033,6 +4064,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rolloutStepBackToHere => 'Step back to here';
+
+  @override
+  String rolloutViewCannotStepBackTo(String point) {
+    return 'It can\'t be stepped back to $point. Choose another point, or before it started.';
+  }
 
   @override
   String rolloutStepBackHandle(String stop) {
