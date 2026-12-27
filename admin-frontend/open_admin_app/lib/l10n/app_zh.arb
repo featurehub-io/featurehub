@@ -1252,6 +1252,8 @@
   "envLabelUpdated": "环境标签“{name}”已更新",
   "envLabelDeleted": "环境标签“{name}”已删除",
   "envLabelConflict": "环境标签“{name}”未保存：项目组合中已有同名标签，或其他人修改了它。已重新读取标签。",
+  "envLabelConflictNotReread": "环境标签“{name}”未保存：项目组合中已有同名标签，或其他人修改了它。请关闭后重新打开，查看标签现在的情况。",
+  "envLabelsRemovedMeanwhile": "环境未保存：其他人在此期间删除了为其选择的标签（{names}）。这些标签已不再提供，请检查其标签后再次保存。",
   "envLabelsPickerTitle": "标签",
   "envLabelsPickerNone": "此项目组合没有环境标签。请在“项目组合设置”的“环境标签”中创建。",
   "envLabelPickerProductionName": "{name}（生产）",

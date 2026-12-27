@@ -4236,6 +4236,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String envLabelConflictNotReread(String name) {
+    return 'Environment label \'$name\' was not saved: the portfolio already has a label with this name, or someone else changed it. Close it and open it again to see the labels as they now are.';
+  }
+
+  @override
+  String envLabelsRemovedMeanwhile(String names) {
+    return 'The environment was not saved: someone removed labels chosen for it meanwhile ($names). They are no longer offered, so check its labels and save again.';
+  }
+
+  @override
   String get envLabelsPickerTitle => 'Labels';
 
   @override

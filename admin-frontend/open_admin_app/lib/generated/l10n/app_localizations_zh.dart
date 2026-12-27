@@ -4007,6 +4007,16 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String envLabelConflictNotReread(String name) {
+    return '环境标签“$name”未保存：项目组合中已有同名标签，或其他人修改了它。请关闭后重新打开，查看标签现在的情况。';
+  }
+
+  @override
+  String envLabelsRemovedMeanwhile(String names) {
+    return '环境未保存：其他人在此期间删除了为其选择的标签（$names）。这些标签已不再提供，请检查其标签后再次保存。';
+  }
+
+  @override
   String get envLabelsPickerTitle => '标签';
 
   @override

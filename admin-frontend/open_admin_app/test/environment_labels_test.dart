@@ -177,6 +177,17 @@ class _ManageAppBloc implements ManageAppBloc {
   /// when set, the next read of the portfolio's labels fails with it
   Object? labelsReadFails;
 
+  /// when set, the next create or update is refused with it
+  Object? saveFails;
+
+  void _refuse() {
+    final fails = saveFails;
+    if (fails != null) {
+      saveFails = null;
+      throw fails;
+    }
+  }
+
   final environments = StreamController<List<Environment>>.broadcast();
   final createdWith = <List<String>>[];
   final updatedWith = <List<String>?>[];
@@ -200,11 +211,16 @@ class _ManageAppBloc implements ManageAppBloc {
   }
 
   @override
-  Future<void> createEnv(String name, List<String> labelIds) async => createdWith.add(labelIds);
+  Future<void> createEnv(String name, List<String> labelIds) async {
+    _refuse();
+    createdWith.add(labelIds);
+  }
 
   @override
-  Future<void> updateEnv(Environment env, {String? name, String? desc, List<String>? labelIds}) async =>
-      updatedWith.add(labelIds);
+  Future<void> updateEnv(Environment env, {String? name, String? desc, List<String>? labelIds}) async {
+    _refuse();
+    updatedWith.add(labelIds);
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
@@ -479,6 +495,27 @@ void main() {
       client.errors.clear();
     });
 
+    testWidgets("a conflict whose labels can't be read again doesn't guess which it was, and keeps the editor open",
+        (tester) async {
+      await pumpPage(tester);
+      final api = client.environmentLabelServiceApi;
+
+      await tester.tap(find.byTooltip('Edit isaan'));
+      await tester.pumpAndSettle();
+      // someone else changes it, and then the labels can't be read
+      api.labels = [_production(), _isaan().copyWith(version: 2)];
+      api.updateFails = ApiException(409, 'conflict');
+      api.readFails = ApiException(500, 'kwong pastry is closed');
+      await tester.tap(find.text('Update'));
+      await tester.pumpAndSettle();
+
+      expect(client.overlay.value, isNotNull);
+      expect(client.errors, hasLength(2));
+      expect(client.errors.first, isA<ApiException>());
+      expect(client.errors.last, contains('or someone else changed it. Close it and open it again'));
+      client.errors.clear();
+    });
+
     testWidgets("changing portfolio shows none of the old one's labels, and Retry if the new one's can't be read",
         (tester) async {
       await pumpPage(tester);
@@ -519,7 +556,7 @@ void main() {
       expect(find.text('tofu'), findsOneWidget);
     });
 
-    test('a read that finishes after a later one is not shown', () async {
+    test('a read that finishes after a later one is not shown, and says it was not', () async {
       final api = client.environmentLabelServiceApi;
       final hold = Completer<void>();
       api.hold = hold;
@@ -527,12 +564,12 @@ void main() {
       api.hold = null;
 
       api.labels = [_production()];
-      await bloc.refresh();
+      expect(await bloc.refresh(), isTrue);
       expect((await bloc.labelsStream.first)!.map((l) => l.name), ['production']);
 
       // the first read saw isaan, which has been deleted since
       hold.complete();
-      await first;
+      expect(await first, isFalse);
       expect((await bloc.labelsStream.first)!.map((l) => l.name), ['production']);
     });
 
@@ -683,6 +720,27 @@ void main() {
       await _pump(tester, client, EnvUpdateDialogWidget(bloc: bloc, env: _env('ormkorn', labels: [_isaan(), gone])));
 
       expect(find.text('juad'), findsNothing);
+      await tester.tap(find.text('Update'));
+      await tester.pumpAndSettle();
+      expect(bloc.updatedWith.single, ['label-isaan']);
+    });
+
+    testWidgets('a label removed after the dialog read them is dropped when the save is refused, and it says so',
+        (tester) async {
+      await _pump(tester, client, EnvUpdateDialogWidget(bloc: bloc, env: _env('ormkorn', labels: [_isaan(), _tofu()])));
+      expect(find.text('tofu (production)'), findsOneWidget);
+
+      // someone removes tofu, so the server refuses an environment with it
+      final api = client.environmentLabelServiceApi;
+      api.labels = api.labels.where((l) => l.id != 'label-tofu').toList();
+      bloc.saveFails = ApiException(400, "Every label must be one of the environment's portfolio's labels");
+      await tester.tap(find.text('Update'));
+      await tester.pumpAndSettle();
+
+      expect(client.errors.single, contains('removed labels chosen for it meanwhile (tofu)'));
+      client.errors.clear();
+      expect(find.text('tofu (production)'), findsNothing);
+
       await tester.tap(find.text('Update'));
       await tester.pumpAndSettle();
       expect(bloc.updatedWith.single, ['label-isaan']);

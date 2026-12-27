@@ -121,10 +121,13 @@ class _EnvironmentLabelDialogState extends State<EnvironmentLabelDialog> {
     } catch (e, s) {
       if (e is ApiException && e.code == 409) {
         // the name is taken, or someone else changed the label: show it as it now is
-        await widget.bloc.refresh();
+        final reread = await widget.bloc.refresh();
         final label = widget.label;
         final now = label == null ? null : widget.bloc.labels?.firstWhereOrNull((l) => l.id == label.id);
-        if (label != null && now?.version != label.version) {
+        if (!reread) {
+          // the labels couldn't be read again, or another read overtook this one, so they can't say which it was
+          mrClient.customError(messageTitle: l10n.envLabelConflictNotReread(changes.name));
+        } else if (label != null && now?.version != label.version) {
           // someone else changed (or removed) it: saving again from here would be refused again, so it is opened again
           // from what they saved
           if (mounted) mrClient.removeOverlay();
