@@ -299,11 +299,29 @@ abstract class AppLocalizations {
   /// **'API Keys'**
   String get apiKeys;
 
-  /// Confirmation dialog title when deleting something
+  /// Title of the dialog that asks before something is deleted, such as: Delete application 'Shop'?
   ///
   /// In en, this message translates to:
-  /// **'Are you sure you want to delete the {thing}?'**
+  /// **'Delete {thing}?'**
   String deleteConfirmTitle(String thing);
+
+  /// The 'thing' label for the delete dialog for an application strategy
+  ///
+  /// In en, this message translates to:
+  /// **'application strategy \'{name}\''**
+  String applicationStrategyThingLabel(String name);
+
+  /// The 'thing' label for the delete dialog for a portfolio strategy
+  ///
+  /// In en, this message translates to:
+  /// **'portfolio strategy \'{name}\''**
+  String portfolioStrategyThingLabel(String name);
+
+  /// The 'thing' label for the delete dialog for a feature group
+  ///
+  /// In en, this message translates to:
+  /// **'feature group \'{name}\''**
+  String featureGroupThingLabel(String name);
 
   /// Warning content in delete confirmation dialog
   ///
@@ -2222,7 +2240,7 @@ abstract class AppLocalizations {
   /// Body of the delete application strategy confirmation dialog
   ///
   /// In en, this message translates to:
-  /// **'This application strategy will be deleted and unassigned from all the flags. \n\nThis cannot be undone!'**
+  /// **'It will be removed from every feature that uses it. This can\'t be undone.'**
   String get appStrategyDeleteContent;
 
   /// Snackbar after deleting an application strategy
@@ -2234,7 +2252,7 @@ abstract class AppLocalizations {
   /// Body of the delete portfolio strategy confirmation dialog
   ///
   /// In en, this message translates to:
-  /// **'This portfolio strategy will be deleted and unassigned from all the flags. \n\nThis cannot be undone!'**
+  /// **'It will be removed from every feature that uses it. This can\'t be undone.'**
   String get portfolioStrategyDeleteContent;
 
   /// Snackbar after deleting a portfolio strategy
@@ -3338,7 +3356,7 @@ abstract class AppLocalizations {
   /// Body text of the delete-feature-group confirmation dialog
   ///
   /// In en, this message translates to:
-  /// **'This action will delete a feature group and a strategy associated with it.\n\nThe features will not be deleted and remain present in your system.\n\nThis cannot be undone!'**
+  /// **'Its strategy is deleted with it. Its features are kept. This can\'t be undone.'**
   String get featureGroupDeleteContent;
 
   /// Snackbar after deleting a feature group
@@ -7621,6 +7639,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'“{name}” was stepped back, but it couldn\'t be cancelled:'**
   String rolloutSteppedBackNotCancelled(String name);
+
+  /// Title of the question asked before a save that takes something away from scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Saving affects 1 scheduled rollout} other{Saving affects {count} scheduled rollouts}}'**
+  String rolloutImpactTitle(int count);
+
+  /// The scheduled rollouts, and what each would no longer change, follow
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{It changes something you are removing. After you save, it will skip that and carry on with the rest.} other{They change something you are removing. After you save, they will skip those changes and carry on with the rest.}}'**
+  String rolloutImpactHelp(int count);
+
+  /// What a scheduled rollout would no longer change, under its name, such as: checkout: Strategy beta
+  ///
+  /// In en, this message translates to:
+  /// **'{feature}: {what}'**
+  String rolloutImpactTarget(String feature, String what);
+
+  /// Title when the server couldn't say whether a scheduled rollout is affected
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t check scheduled rollouts'**
+  String get rolloutImpactUnknownTitle;
+
+  /// The server couldn't say whether a scheduled rollout is affected by a save
+  ///
+  /// In en, this message translates to:
+  /// **'A scheduled rollout may change something you are removing. If one does, it will skip that after you save.'**
+  String get rolloutImpactUnknown;
+
+  /// Button that saves a change that takes something away from a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Save anyway'**
+  String get rolloutImpactSave;
+
+  /// Button that goes back to the changes without saving them
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get rolloutImpactKeepEditing;
+
+  /// Title of a warning before something that scheduled rollouts change is deleted. They follow
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{This affects 1 scheduled rollout} other{This affects {count} scheduled rollouts}}'**
+  String rolloutImpactDeleteTitle(int count);
+
+  /// What happens to scheduled rollouts when a shared strategy is deleted
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{It will skip the changes that use this strategy and carry on with the rest.} other{They will skip the changes that use this strategy and carry on with the rest.}}'**
+  String rolloutImpactDeleteStrategy(int count);
+
+  /// What happens to scheduled rollouts when a feature group is deleted
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{It will skip the changes that use this feature group and carry on with the rest.} other{They will skip the changes that use this feature group and carry on with the rest.}}'**
+  String rolloutImpactDeleteGroup(int count);
+
+  /// The server couldn't say whether a scheduled rollout uses the strategy being deleted
+  ///
+  /// In en, this message translates to:
+  /// **'If one uses this strategy, it will skip those changes.'**
+  String get rolloutImpactDeleteStrategyUnknown;
+
+  /// The server couldn't say whether a scheduled rollout uses the feature group being deleted
+  ///
+  /// In en, this message translates to:
+  /// **'If one uses this feature group, it will skip those changes.'**
+  String get rolloutImpactDeleteGroupUnknown;
 
   /// Menu option and page title for a portfolio's environment policies
   ///

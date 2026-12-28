@@ -135,6 +135,7 @@ class ScheduledRolloutSqlApi @Inject constructor(
           losing(it.targetType, it.strategyRef, it.featureValue.id, it.featureValue.feature.id)
       }.map {
         ScheduledRolloutImpactTarget().scheduledRolloutId(rollout.id).scheduledRolloutName(rollout.name)
+          .environmentName(rollout.environment.name).applicationName(rollout.environment.parentApplication.name)
           .featureValueId(it.featureValue.id).featureKey(it.featureValue.feature.key).target(converter.toApi(it, parts))
       }
     })

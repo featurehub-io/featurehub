@@ -747,8 +747,9 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
       setRoles(ling, ALL_ROLES)
       def theirs = enabled([covering(feature, target(FV_APP_LINK, shared, toPercentage(10, 5)))])
       def request = new ScheduledRolloutImpactRequest().applicationStrategyId(shared)
-    expect:
-      api.impact(env.id, request, ling.id).targets*.scheduledRolloutId as Set == [mine.id, theirs.id] as Set
+    expect: "each says where it is, as they can have the same name"
+      api.impact(env.id, request, ling.id).targets.collect { [it.scheduledRolloutId, it.environmentName, it.applicationName] } as Set ==
+        [[mine.id, env.name, app1.name], [theirs.id, env1.name, app1.name]] as Set
     when:
       setRoles(ling, [] as Set)
     then:

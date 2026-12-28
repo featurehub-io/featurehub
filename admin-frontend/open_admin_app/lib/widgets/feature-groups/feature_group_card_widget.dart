@@ -4,6 +4,7 @@ import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/feature-groups/feature_groups_bloc.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_impact.dart';
 import 'feature_group_delete_dialog_widget.dart';
 import 'feature_group_update_dialog_widget.dart';
 import 'package:open_admin_app/theme/fh_colors.dart';
@@ -126,7 +127,7 @@ class _PopUpGroupAdminMenu extends StatelessWidget {
         Icons.more_vert,
         size: 22.0,
       ),
-      onSelected: (value) {
+      onSelected: (value) async {
         if (value == 'edit') {
           bloc.mrClient.addOverlay(
               (BuildContext context) => FeatureGroupUpdateDialogWidget(
@@ -135,14 +136,19 @@ class _PopUpGroupAdminMenu extends StatelessWidget {
                   ));
         }
         if (value == 'delete') {
+          final impact = await RolloutImpactChecker(bloc.mrClient.apiClient)
+              .deletingGroup(featureGroup.environmentId, featureGroup.id);
+          // they have gone to another page meanwhile
+          if (!context.mounted) return;
           bloc.mrClient.addOverlay((BuildContext context) {
             return FeatureGroupDeleteDialogWidget(
               bloc: bloc,
               featureGroup: featureGroup,
+              impact: impact,
             );
           });
         }
-        if (value == 'manage') {
+        if (value == 'manage' && context.mounted) {
           navigateToEditFeatureGroupSettingsPage(bloc, featureGroup, context);
         }
       },

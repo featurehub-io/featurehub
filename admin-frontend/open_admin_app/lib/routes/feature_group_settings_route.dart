@@ -20,6 +20,7 @@ import 'package:open_admin_app/widgets/strategyeditor/editing_rollout_strategy.d
 import 'package:open_admin_app/widgets/strategyeditor/individual_strategy_bloc.dart';
 import 'package:open_admin_app/widgets/strategyeditor/strategy_editing_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_impact.dart';
 import 'package:openapi_dart_common/openapi.dart';
 
 class FeatureGroupSettingsRoute extends StatefulWidget {
@@ -154,6 +155,13 @@ class _FeatureGroupSettingsRouteState extends State<FeatureGroupSettingsRoute> {
                                               title: l10n.applyAllChanges,
                                               keepCase: true,
                                               onPressed: () async {
+                                                if (!await confirmRolloutImpact(
+                                                    bloc.featureGroupsBloc
+                                                        .mrClient,
+                                                    await bloc
+                                                        .rolloutImpact())) {
+                                                  return;
+                                                }
                                                 try {
                                                   await bloc
                                                       .saveFeatureGroupUpdates();

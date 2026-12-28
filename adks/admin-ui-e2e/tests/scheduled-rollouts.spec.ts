@@ -328,6 +328,73 @@ test("a point sets an inline strategy's percentage, on its own", async ({ page }
   expect(draft.featureValues[0].targets.map((t: any) => t.steps.map((s: any) => s.percentage.set))).toEqual([[350000]]);
 });
 
+test('removing a strategy that one changes is warned of, and can be thought better of', async ({ page }) => {
+  const seeded = await seedFeature('Rollout impact');
+  const value = await mr.featureValue(seeded.environment.id, key);
+  const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
+    name: 'Isaan ramp', featureValues: [{
+      featureValueId: value.id, unlock: true,
+      targets: [{ type: 'FV_INLINE', strategyRef: value.rolloutStrategies[0].id,
+        steps: [{ at: '2099-01-04T10:00:00Z', percentage: { set: 250000 } }] }],
+    }],
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const rollout = await created.json();
+  const enabled = await mr.send('POST', `/scheduled-rollout/${rollout.id}/enable`, { version: rollout.version });
+  expect(enabled.ok(), await enabled.text()).toBeTruthy();
+  await mr.unlockFeatureValue(seeded.environment.id, key);
+  const strategies = async () => (await mr.featureValue(seeded.environment.id, key)).rolloutStrategies ?? [];
+
+  await signIn(page);
+  await selectPortfolio(page, seeded.portfolio.name);
+  await page.getByRole('button', { name: 'Features', exact: true }).click();
+  await choose(page, 'application-selector', seeded.application.name);
+  await page.getByTestId(`feature-value-${key}-${seeded.environment.name}`).click();
+  await page.getByRole('button', { name: 'Delete isaan' }).click();
+  const save = page.getByRole('button', { name: 'Save', exact: true });
+  await save.click();
+  await expect(said(page, `${key}: Strategy isaan`)).toBeVisible();
+  await expect(said(page, 'Saving affects 1 scheduled rollout')).toBeVisible();
+  await page.getByRole('button', { name: 'Keep editing', exact: true }).click();
+  await expect(page.getByTestId('rollout-impact-save')).toHaveCount(0);
+  expect(await strategies()).toHaveLength(1);
+
+  await save.click();
+  await page.getByTestId('rollout-impact-save').click();
+  await expect.poll(async () => (await strategies()).length).toBe(0);
+});
+
+test('deleting a shared strategy that one changes is warned of', async ({ page }) => {
+  const seeded = await seedFeature('Rollout impact shared');
+  const strategy = await mr.createApplicationStrategy(seeded.application.id, 'uni', 'thailand');
+  await mr.setFeatureValue(seeded.environment.id, key, {
+    locked: false, rolloutStrategyInstances: [{ strategyId: strategy.id, value: 'chago' }],
+  });
+  const value = await mr.featureValue(seeded.environment.id, key);
+  const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
+    name: 'Uni hours', featureValues: [{
+      featureValueId: value.id, unlock: true,
+      targets: [{ type: 'FV_APP_LINK', strategyRef: strategy.id,
+        steps: [{ at: '2099-01-04T10:00:00Z', value: { set: 'juad' } }] }],
+    }],
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const rollout = await created.json();
+  const enabled = await mr.send('POST', `/scheduled-rollout/${rollout.id}/enable`, { version: rollout.version });
+  expect(enabled.ok(), await enabled.text()).toBeTruthy();
+
+  await signIn(page);
+  await selectPortfolio(page, seeded.portfolio.name);
+  await page.getByRole('button', { name: 'Application Strategies', exact: true }).click();
+  await choose(page, 'application-selector', seeded.application.name);
+  await page.getByRole('button', { name: 'Delete uni' }).click();
+  await expect(said(page, "Delete application strategy 'uni'?")).toBeVisible();
+  await expect(said(page, 'This affects 1 scheduled rollout')).toBeVisible();
+  await expect(said(page, 'Uni hours')).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect(await mr.applicationStrategies(seeded.application.id)).toHaveLength(1);
+});
+
 test('the list shows one starting without asking the server, until it is refreshed', async ({ page }) => {
   const seeded = await seedFeature('Rollout list refresh');
   const value = await mr.featureValue(seeded.environment.id, key);

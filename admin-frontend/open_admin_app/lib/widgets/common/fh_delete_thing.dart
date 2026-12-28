@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/api/client_api.dart';
-import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 
 import 'fh_alert_dialog.dart';
 import 'fh_flat_button_transparent.dart';
@@ -17,6 +16,9 @@ class FHDeleteThingWarningWidget extends StatelessWidget {
   final String? wholeWarning;
   final bool extraWarning;
   final String? content;
+
+  /// what else to say, under the rest
+  final Widget? warning;
   final bool isResetThing;
   final bool removeOverlay;
 
@@ -27,69 +29,59 @@ class FHDeleteThingWarningWidget extends StatelessWidget {
       this.wholeWarning,
       this.extraWarning = false,
       required this.bloc,
-      this.content, this.isResetThing = false,
+      this.content, this.warning, this.isResetThing = false,
         this.removeOverlay = true})
       : assert(thing != null || wholeWarning != null);
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
     return FHAlertDialog(
       title: Row(
+        spacing: 12.0,
         children: <Widget>[
-          _WarningWidget(
-            extra: extraWarning,
+          Icon(Icons.warning, size: extraWarning ? 48.0 : 28.0, color: scheme.error),
+          Expanded(
+            child: Text(wholeWarning ?? l10n.deleteConfirmTitle(thing ?? ''),
+                style: TextStyle(color: extraWarning ? scheme.error : null)),
           ),
-          Text(wholeWarning ?? AppLocalizations.of(context)!.deleteConfirmTitle(thing ?? ''),
-              style: TextStyle(color: extraWarning ? Theme.of(context).colorScheme.error : null)),
         ],
       ),
-      content: Row(
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: Text(content ?? AppLocalizations.of(context)!.cannotBeUndone),
-          ),
-        ],
+      content: SizedBox(
+        width: 480,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12.0,
+          children: [
+            Text(content ?? l10n.cannotBeUndone),
+            ?warning,
+          ],
+        ),
       ),
       actions: <Widget>[
         // usually buttons at the bottom of the dialog
         FHFlatButtonTransparent(
-          title: AppLocalizations.of(context)!.cancel,
+          title: l10n.cancel,
           keepCase: true,
           onPressed: () {
             bloc.removeOverlay();
           },
         ),
-        FHFlatButton(
-            title: isResetThing ? AppLocalizations.of(context)!.reset : AppLocalizations.of(context)!.delete,
+        FilledButton(
+            // red is for what takes something away for good
+            style: isResetThing
+                ? null
+                : FilledButton.styleFrom(backgroundColor: scheme.error, foregroundColor: scheme.onError),
             onPressed: () async {
               // only this dialog: it may have been closed, and another opened, while it deleted
               if (await deleteSelected() && removeOverlay && context.mounted) {
                 bloc.removeOverlay();
               }
-            })
+            },
+            child: Text(isResetThing ? l10n.reset : l10n.delete))
       ],
-    );
-  }
-}
-
-class _WarningWidget extends StatelessWidget {
-  final bool extra;
-
-  const _WarningWidget({this.extra = false});
-
-  @override
-  Widget build(BuildContext context) {
-    final size = extra ? 50.0 : 40.0;
-    final iconSize = extra ? 48.0 : 36.0;
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Icon(
-        Icons.warning,
-        size: iconSize,
-        color: Theme.of(context).colorScheme.error,
-      ),
     );
   }
 }

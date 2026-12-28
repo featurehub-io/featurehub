@@ -4,6 +4,7 @@ import 'package:bloc_provider/bloc_provider.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/fhos_logger.dart';
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_impact.dart';
 import 'package:open_admin_app/widgets/strategyeditor/editing_rollout_strategy.dart';
 import 'package:rxdart/rxdart.dart';
 
@@ -262,6 +263,24 @@ class EditingFeatureValueBloc implements Bloc {
     _isFeatureValueUpdatedSource.close();
     _strategySource.close();
     _featureHistoryListSource.close();
+  }
+
+  /// What saving would take away from scheduled rollouts, by removing strategies they change.
+  Future<RolloutImpact> rolloutImpact() {
+    Set<(ScheduledRolloutTargetType, String?)> strategies(FeatureValue fv) => {
+          for (final s in fv.rolloutStrategies ?? <RolloutStrategy>[])
+            (ScheduledRolloutTargetType.FV_INLINE, s.id),
+          for (final s
+              in fv.rolloutStrategyInstances ?? <RolloutStrategyInstance>[])
+            (ScheduledRolloutTargetType.FV_APP_LINK, s.strategyId),
+          for (final s
+              in fv.portfolioStrategyInstances ?? <RolloutStrategyInstance>[])
+            (ScheduledRolloutTargetType.FV_PORTFOLIO_LINK, s.strategyId),
+        };
+    return RolloutImpactChecker(mrClient.apiClient).savingFeatureValue(
+        environmentId,
+        currentFeatureValue,
+        strategies(featureValue).difference(strategies(currentFeatureValue)));
   }
 
   Future<void> saveFeatureValueUpdates() async {

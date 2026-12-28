@@ -16,6 +16,7 @@ import 'package:open_admin_app/widgets/common/fh_remote_table.dart';
 import 'package:open_admin_app/widgets/portfolio_strategies/portfolio_strategy_bloc.dart';
 import 'package:open_admin_app/widgets/strategyeditor/strategy_never_matches_icon.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_impact.dart';
 
 class PortfolioStrategyList extends StatefulWidget {
   const PortfolioStrategyList({super.key});
@@ -245,28 +246,37 @@ class PortfolioStrategyDataTableSource
                     FHIconButton(
                         tooltip: AppLocalizations.of(context)!.deleteNamed(strategy.strategy.name),
                       icon: const Icon(Icons.delete),
-                      onPressed: () =>
-                          bloc.mrClient.addOverlay((BuildContext context) {
-                        return FHDeleteThingWarningWidget(
-                          thing:
-                              "Portfolio strategy '${strategy.strategy.name}'",
-                          content: l10n.portfolioStrategyDeleteContent,
-                          bloc: bloc.mrClient,
-                          deleteSelected: () async {
-                            try {
-                              await bloc.deleteStrategy(strategy.strategy.id);
-                              reload();
-                              bloc.mrClient.addSnackbar(Text(
-                                  l10n.portfolioStrategyDeleted(
-                                      strategy.strategy.name)));
-                              return true;
-                            } catch (e, s) {
-                              await bloc.mrClient.dialogError(e, s);
-                              return false;
-                            }
-                          },
-                        );
-                      }),
+                      onPressed: () async {
+                        final impact =
+                            await RolloutImpactChecker(bloc.mrClient.apiClient)
+                                .deletingPortfolioStrategy(bloc.portfolioId!, strategy.strategy.id);
+                        // they have gone to another page meanwhile
+                        if (!context.mounted) return;
+                        bloc.mrClient.addOverlay((BuildContext context) {
+                          return FHDeleteThingWarningWidget(
+                            thing:
+                                l10n.portfolioStrategyThingLabel(strategy.strategy.name),
+                            content: l10n.portfolioStrategyDeleteContent,
+                            bloc: bloc.mrClient,
+                            warning: impact.needsWarning
+                                ? RolloutImpactNotice(impact, of: RolloutImpactOf.portfolioStrategy)
+                                : null,
+                            deleteSelected: () async {
+                              try {
+                                await bloc.deleteStrategy(strategy.strategy.id);
+                                reload();
+                                bloc.mrClient.addSnackbar(Text(
+                                    l10n.portfolioStrategyDeleted(
+                                        strategy.strategy.name)));
+                                return true;
+                              } catch (e, s) {
+                                await bloc.mrClient.dialogError(e, s);
+                                return false;
+                              }
+                            },
+                          );
+                        });
+                      },
                     ),
                   ]);
                 }),
