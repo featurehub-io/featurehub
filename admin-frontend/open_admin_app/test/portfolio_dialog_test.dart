@@ -53,4 +53,20 @@ void main() {
     expect(bloc.created, isEmpty);
     expect(find.text("Portfolio description can't be longer than 255 characters"), findsOneWidget);
   });
+
+  testWidgets('the count under it is the one the limit uses, and shows when it is over', (tester) async {
+    Color? colour(String count) => tester.widget<Text>(find.text(count)).style?.color;
+
+    await create(tester, '🧁' * 200);
+    final colours = Theme.of(tester.element(find.byType(PortfolioUpdateDialogWidget))).colorScheme;
+    expect(colour('400/255'), colours.error);
+
+    // counted again as it is changed
+    await tester.enterText(find.byType(TextFormField).last, '${'🧁' * 127}k');
+    await tester.pump();
+    expect(colour('255/255'), colours.onSurfaceVariant);
+    await tester.tap(find.text('Create'));
+    await tester.pump();
+    expect(bloc.created, [('kwong pastry', '${'🧁' * 127}k')]);
+  });
 }

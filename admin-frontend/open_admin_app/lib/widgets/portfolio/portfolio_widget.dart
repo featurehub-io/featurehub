@@ -209,6 +209,7 @@ class _PortfolioUpdateDialogWidgetState
                       controller: _portfolioDescription,
                       onEditingComplete: _save,
                       maxLength: PortfolioUpdateDialogWidget.maxDescription,
+                      buildCounter: _descriptionCount,
                       decoration: const InputDecoration(
                           labelText: 'Portfolio description'),
                       validator: ((v) {
@@ -218,7 +219,7 @@ class _PortfolioUpdateDialogWidgetState
                         if (v.length < 4) {
                           return 'Portfolio description needs to be at least 4 characters long';
                         }
-                        // the field counts an emoji as one character, and the server as two
+                        // maxLength counts an emoji as one character, and the server as two
                         if (v.trim().length >
                             PortfolioUpdateDialogWidget.maxDescription) {
                           return "Portfolio description can't be longer than ${PortfolioUpdateDialogWidget.maxDescription} characters";
@@ -240,6 +241,21 @@ class _PortfolioUpdateDialogWidgetState
                   title: widget.portfolio == null ? 'Create' : 'Update',
                   onPressed: _save)
             ]));
+  }
+
+  /// How much of the description's limit is used, counted as the server does. The field's own count takes an emoji as
+  /// one character, so it could look short enough when it isn't.
+  Widget _descriptionCount(BuildContext context,
+      {required int currentLength, required int? maxLength, required bool isFocused}) {
+    final length = _portfolioDescription.text.length;
+    final left = maxLength! - length;
+    final theme = Theme.of(context);
+    return Text('$length/$maxLength',
+        semanticsLabel: left < 0
+            ? null
+            : MaterialLocalizations.of(context).remainingTextFieldCharacterCount(left),
+        style: theme.textTheme.bodySmall?.copyWith(
+            color: left < 0 ? theme.colorScheme.error : theme.colorScheme.onSurfaceVariant));
   }
 
   Future<void> _save() => submitOnce(() async {
