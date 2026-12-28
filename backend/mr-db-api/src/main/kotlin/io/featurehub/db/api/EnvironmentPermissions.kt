@@ -25,6 +25,14 @@ object EnvironmentPermissions {
       (canRetire(held) || !canRetire(needed))
 
   /**
+   * The [given] roles as they are stored. Nobody can have another role without being able to read, so READ goes with any
+   * of them, whether or not it was sent. Someone given no roles has no access, and stays that way.
+   */
+  @JvmStatic
+  fun withRead(given: Collection<RoleType>): Set<RoleType> =
+    if (given.isEmpty()) setOf() else setOf(RoleType.READ) + given
+
+  /**
    * A service account's [stored] roles as Dacha and Edge are given them: only what they act on. Setting a value is
    * always CHANGE_VALUE to them, and they have no use for retiring, so one of an older release never sees a role it
    * doesn't know. An account with any role can read, and they take one with none as having no access, so it still has
@@ -32,9 +40,7 @@ object EnvironmentPermissions {
    */
   @JvmStatic
   fun forEdge(stored: Collection<RoleType>): List<RoleType> {
-    if (stored.isEmpty()) return listOf()
-
-    val sent = (listOf(RoleType.READ) + (stored - valueRoles)).distinct()
+    val sent = (withRead(stored) - valueRoles).toList()
     return if (canSetValue(stored)) sent + RoleType.CHANGE_VALUE else sent
   }
 

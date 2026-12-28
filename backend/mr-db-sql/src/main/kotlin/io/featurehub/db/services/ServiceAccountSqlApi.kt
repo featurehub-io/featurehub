@@ -4,6 +4,7 @@ import io.ebean.DuplicateKeyException
 import io.ebean.annotation.Transactional
 import io.ebean.annotation.TxType
 import io.featurehub.dacha.model.PublishAction
+import io.featurehub.db.api.EnvironmentPermissions
 import io.featurehub.db.api.FillOpts
 import io.featurehub.db.api.OptimisticLockingException
 import io.featurehub.db.api.Opts
@@ -213,12 +214,6 @@ class ServiceAccountSqlApi @Inject constructor(
         }
       }
     }
-
-    private fun convertPermissionsToString(permissions: List<RoleType>): String {
-      return permissions.toSet().joinToString(",") { rt ->
-        rt.value
-      }
-    }
   }
 
   private fun updateFilterOnServiceAccount(serviceAccount: ServiceAccount, sa: DbServiceAccount, portfolioId: UUID): Boolean {
@@ -240,12 +235,6 @@ class ServiceAccountSqlApi @Inject constructor(
       }}
 
     return filterUpdated
-  }
-
-  private fun convertPermissionsToString(permissions: List<RoleType>): String {
-    return permissions.toSet().joinToString(",") { rt ->
-      rt.value
-    }
   }
 
   override fun search(
@@ -493,6 +482,9 @@ class ServiceAccountSqlApi @Inject constructor(
 
   companion object {
     private val log = LoggerFactory.getLogger(ServiceAccountSqlApi::class.java)
+
+    private fun convertPermissionsToString(permissions: List<RoleType>): String =
+      EnvironmentPermissions.withRead(permissions).joinToString(",") { it.value }
   }
 
   /**

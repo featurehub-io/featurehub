@@ -6,6 +6,7 @@ import io.featurehub.db.api.Opts
 import io.featurehub.db.api.PersonFeaturePermission
 import io.featurehub.db.messaging.FeatureMessagingParameter
 import io.featurehub.db.messaging.FeatureMessagingPublisher
+import io.featurehub.db.model.DbAcl
 import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.DbFeatureValueVersion
 import io.featurehub.db.model.DbPerson
@@ -28,6 +29,7 @@ import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.RoleType
 import io.featurehub.mr.model.RolloutStrategy
 import io.featurehub.mr.model.RolloutStrategyInstance
+import io.featurehub.mr.model.ServiceAccount
 import io.featurehub.mr.model.ServiceAccountPermission
 import io.featurehub.mr.model.UpdateGroup
 
@@ -324,9 +326,63 @@ class RetirePermissionSpec extends Base3Spec {
       roles << [SET, RETIRE, BOTH]
   }
 
-  def account(List<RoleType> roles) {
+  static final NO_READ = [SET, RETIRE, BOTH, CHANGE, [RoleType.LOCK], [RoleType.EXTENDED_DATA]]
+
+  def "a service account given #roles without READ is stored with it, when it is created and when it is updated"() {
+    given:
+      def created = account(roles)
+      def updated = account([RoleType.UNLOCK])
+      def added = account([])
+      def give = { ServiceAccount sa ->
+        serviceAccounts().update(sa.id, superPerson, new ServiceAccount().id(sa.id).version(sa.version).name(sa.name)
+          .permissions([new ServiceAccountPermission().environmentId(env1.id).permissions(roles)]), app1.id, Opts.empty(), portfolio.id)
+      }
+    when:
+      give(updated)
+      db.find(DbServiceAccountEnvironment).where().eq("serviceAccount.id", added.id).delete()
+      give(added)
+    then:
+      [created, updated, added].collect { storedFor(it) } == [([RoleType.READ] + roles)*.value.toSet()] * 3
+    where:
+      roles << NO_READ
+  }
+
+  def "a service account given no roles is not given READ"() {
+    expect:
+      storedFor(account([])) == [] as Set
+  }
+
+  def "a group given #roles without READ is stored with it, when they are added and when they are updated"() {
+    given:
+      def group = groupSqlApi.createGroup(portfolio.id, new CreateGroup().name(ranName()), superPerson)
+      def give = { List<RoleType> given ->
+        groupSqlApi.updateGroup(group.id, new UpdateGroup().version(groupSqlApi.getGroup(group.id, Opts.empty(), superPerson).version)
+          .environmentRoles([new EnvironmentGroupRole().environmentId(env1.id).roles(given)]), app1.id, false, true, superuser, Opts.empty())
+        def acl = db.find(DbAcl).where().eq("group.id", group.id).eq("environment.id", env1.id).findOne()
+        return acl == null ? null : acl.roles.split(',').toList().toSet()
+      }
+      def expected = ([RoleType.READ] + roles)*.name().toSet()
+    expect:
+      give(roles) == expected
+      give([RoleType.UNLOCK]) == ['READ', 'UNLOCK'] as Set
+      give(roles) == expected
+      give([]) == null
+    where:
+      roles << NO_READ
+  }
+
+  Set<String> storedFor(ServiceAccount sa) {
+    return db.find(DbServiceAccountEnvironment).where().eq("serviceAccount.id", sa.id).findOne().permissions
+      .split(',').findAll { it }.toSet()
+  }
+
+  ServiceAccountSqlApi serviceAccounts() {
     return new ServiceAccountSqlApi(convertUtils, Mock(CacheSource), archiveStrategy,
-      new PersonSqlApi(db, convertUtils, archiveStrategy, Mock(InternalGroupSqlApi))).create(portfolio.id, superPerson, new CreateServiceAccount().name(ranName()).description("orm")
+      new PersonSqlApi(db, convertUtils, archiveStrategy, Mock(InternalGroupSqlApi)))
+  }
+
+  def account(List<RoleType> roles) {
+    return serviceAccounts().create(portfolio.id, superPerson, new CreateServiceAccount().name(ranName()).description("orm")
       .permissions([new ServiceAccountPermission().environmentId(env1.id).permissions(roles)]), Opts.empty())
   }
 

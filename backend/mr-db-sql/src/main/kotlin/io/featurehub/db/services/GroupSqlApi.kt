@@ -8,7 +8,6 @@ import io.featurehub.db.api.*
 import io.featurehub.db.model.*
 import io.featurehub.db.model.query.*
 import io.featurehub.mr.model.*
-import io.featurehub.mr.model.RoleType
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import org.slf4j.LoggerFactory
@@ -974,7 +973,7 @@ open class GroupSqlApi @Inject constructor(
   }
 
   private fun resetEnvironmentAcl(acl: DbAcl, egr: EnvironmentGroupRole?) {
-    val newRoles = egr!!.roles.map { obj: RoleType -> obj.name }.sorted().joinToString(",")
+    val newRoles = EnvironmentPermissions.withRead(egr!!.roles).map { it.name }.sorted().joinToString(",")
     if (acl.roles == null || newRoles != acl.roles) {
       acl.roles = newRoles
     }
