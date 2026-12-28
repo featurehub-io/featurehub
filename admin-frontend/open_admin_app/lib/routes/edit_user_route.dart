@@ -228,6 +228,7 @@ class _UserPasswordUpdateDialogWidgetState
                 l10n.resetPasswordInstructions,
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
+              const SizedBox(height: FHSpace.medium),
               TextFormField(
                   controller: _password,
                   autofocus: true,
