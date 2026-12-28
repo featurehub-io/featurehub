@@ -1,10 +1,14 @@
 package io.featurehub.db.scheduledrollout
 
+import groovy.transform.CompileStatic
 import io.featurehub.db.api.FeatureGroupApi
 import io.featurehub.db.api.OptimisticLockingException
 import io.featurehub.db.api.Opts
 import io.featurehub.db.model.DbFeatureValue
+import io.featurehub.db.model.DbNotificationRead
 import io.featurehub.db.model.DbPerson
+import io.featurehub.db.model.query.QDbNotification
+import io.featurehub.db.model.query.QDbNotificationRead
 import io.featurehub.mr.model.CreateGroup
 import io.featurehub.mr.model.Feature
 import io.featurehub.db.services.NotificationSqlApi
@@ -22,6 +26,9 @@ import io.featurehub.mr.model.ScheduledRolloutResult
 import io.featurehub.mr.model.ScheduledRolloutStatus
 import io.featurehub.mr.model.ScheduledRolloutTargetState
 import spock.lang.Unroll
+
+import java.time.Duration
+import java.time.Instant
 
 import static io.featurehub.mr.model.ScheduledRolloutTargetType.*
 
@@ -1197,6 +1204,103 @@ class ScheduledRolloutRunSpec extends ScheduledRolloutSpecification {
       what                        | superadmin
       "a superuser"               | true
       "an admin of its portfolio" | false
+  }
+
+  /** deletes what is resolved, as the job does once it was resolved long enough ago */
+  void deleteResolved() { notificationApi.deleteResolvedBefore(Instant.now().plus(Duration.ofDays(3650)), 1000) }
+
+  @CompileStatic
+  static List<DbNotificationRead> readsOf(DbPerson person, ScheduledRollout r) {
+    return new QDbNotificationRead().id.personId.eq(person.id).notification.subjectId.eq(r.id).findList()
+  }
+
+  @CompileStatic
+  static void resolveNow(List<UUID> ids) {
+    new QDbNotification().id.in(ids).asUpdate().set("whenResolved", Instant.now()).update()
+  }
+
+  /** orm is told as its editor, did something to that, and is then an admin and no longer an editor: theirs is resolved */
+  ScheduledRollout resolvedForEditors(DbPerson orm, boolean superadmin, Closure did) {
+    def fwend = person("Fwend")
+    def r = enabled([values([(10): "tofu", (20): "uni", (30): "fiona", (40): "chago"])])
+    api.setEditors(r.id, [orm.id, fwend.id], ling.id)
+    runAt(r, 10)
+    change(feature) { it.locked = true }
+    runAt(r, 20)
+    did(r)
+    makeAdmin(orm, superadmin)
+    api.setEditors(r.id, [fwend.id], ling.id)
+    runAt(r, 21)
+    return r
+  }
+
+  @Unroll
+  def "what someone #did is still so for #what once their own notification is deleted, while the problem is there"() {
+    given:
+      def orm = person("Ormkorn")
+      def r = resolvedForEditors(orm, superadmin) {
+        def own = shown(it, orm)[0].id
+        dismissed ? notificationApi.dismiss(orm.id, own) : notificationApi.markRead(orm.id, own)
+      }
+      makeAdmin(ling, superadmin)
+    expect: "their own is resolved, and the admins' is not"
+      notifications(r).find { it.person?.id == orm.id }.whenResolved != null
+      shown(r, orm)*.audience == (dismissed ? [] : [adminAudience(superadmin)])
+    when: "their own is deleted, and the job runs again"
+      2.times { deleteResolved() }
+    then:
+      !notifications(r).any { it.person?.id == orm.id }
+      shown(r, orm)*.read == (dismissed ? [] : [true])
+      counted(orm)
+    and: "it is as it was for everyone else"
+      shown(r, ling)*.read == [false]
+      readsOf(ling, r).isEmpty()
+      counted(ling)
+    when: "the problem is gone, and so in time are its notifications"
+      change(feature) { it.locked = false }
+      runAt(r, 30)
+      deleteResolved()
+    then: "nothing is kept of what they did"
+      readsOf(orm, r).isEmpty()
+    when: "it comes back"
+      change(feature) { it.locked = true }
+      runAt(r, 40)
+    then: "it is new to them"
+      shown(r, orm)*.read == [false]
+      counted(orm)
+    where:
+      what                        | superadmin | did         | dismissed
+      "a superuser"               | true       | "dismissed" | true
+      "a superuser"               | true       | "read"      | false
+      "an admin of its portfolio" | false      | "dismissed" | true
+      "an admin of its portfolio" | false      | "read"      | false
+  }
+
+  def "someone who did something to both keeps it all, and it moves on when the one it is kept with goes"() {
+    given: "orm read their own, and dismissed the admins'"
+      def orm = person("Ormkorn")
+      def r = resolvedForEditors(orm, true) { notificationApi.markRead(orm.id, shown(it, orm)[0].id) }
+      notificationApi.dismiss(orm.id, shown(r, orm)[0].id)
+    when:
+      deleteResolved()
+    then:
+      readsOf(orm, r).size() >= 1
+      readsOf(orm, r).any { it.whenRead && it.whenDismissed }
+      shown(r, orm).isEmpty()
+    when: "each that it is kept with is resolved and deleted in turn, while another is open"
+      def keptWith = readsOf(orm, r)*.id*.notificationId
+      resolveNow(keptWith)
+      deleteResolved()
+    then: "it is with another"
+      readsOf(orm, r).size() == 1
+      !keptWith.contains(readsOf(orm, r)[0].id.notificationId)
+      readsOf(orm, r)[0].whenDismissed != null
+    when: "they are told as another kind of admin"
+      noLongerAdmin(orm, true)
+      makeAdmin(orm, false)
+    then:
+      shown(r, orm).isEmpty()
+      counted(orm)
   }
 
   def "a problem that is cleared and comes back is told again, and moves with its owner"() {
