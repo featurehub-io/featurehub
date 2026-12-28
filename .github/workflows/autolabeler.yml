@@ -2,15 +2,20 @@ name: Auto Label
 
 # Labels pull requests from their branch name and title (the autolabeler rules in .github/release-drafter.yml), so the
 # release notes can sort them into categories.
+#
+# auto_label is a required check, so it has to report in the merge queue too. There is nothing to label there, so it is
+# skipped, which counts as passing.
 on:
   pull_request:
     types: [opened, reopened, synchronize, edited]
+  merge_group:
 
 permissions:
   contents: read
 
 jobs:
   auto_label:
+    if: github.event_name == 'pull_request'
     permissions:
       pull-requests: write
     runs-on: ubuntu-latest

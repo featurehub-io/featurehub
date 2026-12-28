@@ -1,19 +1,22 @@
 name: changelog
 
 # Every pull request must add a changelog entry (see changelog/README.md), whatever it changes, so this has no paths
-# filter.
+# filter. It is a required check, so it has to report in the merge queue too, where each pull request has already been
+# checked: there it is skipped, which counts as passing.
 on:
   pull_request:
+  merge_group:
 
 permissions:
   contents: read
 
 concurrency:
-  group: changelog-${{ github.event.pull_request.number }}
+  group: changelog-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   changelog:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
