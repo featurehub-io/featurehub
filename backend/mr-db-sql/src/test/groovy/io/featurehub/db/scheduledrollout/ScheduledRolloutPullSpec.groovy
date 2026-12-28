@@ -646,7 +646,7 @@ class ScheduledRolloutPullSpec extends ScheduledRolloutSpecification {
       def r = draft([values([(10): "a"])])
       def c = copy(r, 100)
       update(r, [values([(10): "b"])])
-      def pull = new PullScheduledRollout().version(get(c).version + 1).upstreamRevision(stored(r).configRevision)
+      def pull = new PullScheduledRollout().version(look(c).version).upstreamRevision(stored(r).configRevision)
       def looks = 0
       def unlinksSecondTime = [organizationId: {
         if (++looks == 2) api.unlink(c.id, ling.id)

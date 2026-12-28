@@ -429,13 +429,17 @@ class ScheduledRolloutSqlApi @Inject constructor(
     return pulls.preview(ScheduledRolloutParts(rollout), ScheduledRolloutParts(original))
   }
 
+  /** to the caller it has changed, as it was linked when they looked at it */
+  private fun Change.requireLinked(id: UUID) {
+    if (rollout.upstream?.id != id) refuse(ScheduledRolloutRefusalCode.VERSION, "It isn't linked to the original any more")
+    check()
+  }
+
   /** the original, which is locked, if it is as the caller last saw it */
   private fun Change.requireOriginal(id: UUID, revision: Long): DbScheduledRollout {
+    requireLinked(id)
     val original = ScheduledRollouts.lock(id)!!
-    if (rollout.upstream?.id != id) {
-      // to the caller it has changed, as it was linked when they looked at it
-      refuse(ScheduledRolloutRefusalCode.VERSION, "It isn't linked to the original any more")
-    } else if (original.configRevision != revision) {
+    if (original.configRevision != revision) {
       refuse(ScheduledRolloutRefusalCode.VERSION, "What the original does has changed since revision $revision")
     }
     check()
@@ -447,6 +451,8 @@ class ScheduledRolloutSqlApi @Inject constructor(
     val from = original(copy, by) ?: return null
     val adding = pulls.featureValues(ScheduledRolloutParts(copy), ScheduledRolloutParts(from))
     return change(id, by, lockFeatureValues = true, adding = adding, lockFirst = from.id) {
+      // unlinking it changes its version too, which says less
+      requireLinked(from.id)
       requireVersion(pull.version)
       if (pull.pause == true && rollout.status == ScheduledRolloutStatus.RUNNING) {
         // with the pull, so that nothing can change it in between, and it isn't left paused if it is refused

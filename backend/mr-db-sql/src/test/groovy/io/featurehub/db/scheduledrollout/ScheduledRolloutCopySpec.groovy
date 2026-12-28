@@ -294,6 +294,26 @@ class ScheduledRolloutCopySpec extends ScheduledRolloutSpecification {
       of(preview(r), FG_VALUE).candidates*.sameRules == [false]
   }
 
+  def "a feature group that publishes nothing can be chosen, but isn't for the same people as another"() {
+    given:
+      def here = groupIn(env1.id, "Always Wonder " + ranName())
+      def group = groupIn(isaan.id, "uni " + ranName())
+      [here, group].each { setStrategies(it, []) }
+      def r = draft([covering(feature, target(FG_VALUE, here, toValue(10, "a")))])
+    when:
+      def t = of(preview(r), FG_VALUE)
+    then: "it is the only one there, and may be given a strategy before it is due"
+      t.leftOut == null
+      t.candidates*.strategyRef == [group.toString()]
+      t.candidates*.sameRules == [false]
+      t.candidates[0].rules == []
+    when:
+      def c = copy(r, [new ScheduledRolloutMatch().targetId(t.targetId).strategyRef(group.toString())])
+    then:
+      of(c, FG_VALUE).strategyRef == group.toString()
+      api.previewPull(c.id, ling.id).featureValues[0].targets*.leftOut == [null]
+  }
+
   def "listing copies asks once whether each original's environment can be seen"() {
     given:
       def r = draft([values([(10): "a"])])
