@@ -400,34 +400,25 @@ class _WebhookConfigurationState extends State<WebhookConfiguration>
     setState(() => _setup());
   }
 
+  /// only what is edited here, as the environment has the settings of other integrations too
   Map<String, String> _collectPayload() {
-    final envInfo = <String, String>{}
-      ..addAll(widget.environment.webhookEnvironmentInfo ?? {});
-    envInfo['${widget.type.envPrefix}.enabled'] = enabled.toString();
-    envInfo['${widget.type.envPrefix}.endpoint'] = _url.text;
-
-    // remove all the existing header entries for this prefix from the webhookEnvInfo
-    envInfo.removeWhere(
-        (key, v) => key.startsWith('${widget.type.envPrefix}.headers'));
-
-    envInfo.addAll(_headers.toSave());
-
-    envInfo['${widget.type.envPrefix}.encrypt'] = [
-      ..._encryptFields,
-      ..._headers.encryptedNames.map((name) => 'headers.$name')
-    ]
-        .map((item) => '${widget.type.envPrefix}.$item')
-        .join(",");
-
-    return envInfo;
+    final prefix = widget.type.envPrefix;
+    return {
+      '$prefix.enabled': enabled.toString(),
+      '$prefix.endpoint': _url.text,
+      ..._headers.toSave(),
+      '$prefix.encrypt': [
+        ..._encryptFields,
+        ..._headers.encryptedNames.map((name) => 'headers.$name')
+      ].map((item) => '$prefix.$item').join(","),
+    };
   }
 
   Future<void> _save() async {
     if (_formKey.currentState!.validate()) {
-      // make sure the map is modifiable
-
-      widget.environment.webhookEnvironmentInfo = _collectPayload();
-      widget.bloc.updateEnvironment(widget.environment).then((_) {
+      widget.bloc
+          .updateWebhookSettings(widget.environment, _collectPayload())
+          .then((_) {
         widget.bloc.mrBloc.addSnackbar(Text(
             "Environment '${widget.environment.name}' updated with webhook details!"));
       }).catchError((e, s) async {

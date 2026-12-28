@@ -83,23 +83,19 @@ class WebhookEnvironmentBloc extends Bloc {
   Future<WebhookDetail> webhookDetails(String id) =>
       mrBloc.webhookServiceApi.getWebhookDetails(current!.id, id);
 
-  Future<void> updateEnvironmentWithWebhookData(Environment env, Map<String,String> updatedData, String prefix) async {
-    final envData = await mrBloc.environmentServiceApi.getEnvironment(env.id, includeDetails: true);
-
-    final envWebEnvData = (envData.webhookEnvironmentInfo ?? {})
-      ..removeWhere((key, value) => key.startsWith(prefix))
-      ..addAll(updatedData);
-
-    // the version just read, which the webhook data above comes from: the page's may be older, and is then refused
-    final newEnvData = await mrBloc.environmentServiceApi.updateEnvironmentOnApplication(appId,
-        UpdateEnvironmentV2(version: envData.version, id: env.id, webhookEnvironmentInfo: envWebEnvData), includeDetails: true);
-
-    _environmentSource.add(_currentSource.fromEnv(newEnvData));
+  /// Saves [settings] over what [env] has now, whatever version the page read.
+  ///
+  /// The server adds what it is sent to what it has stored, for this and for [updateWebhookSettings]. So [settings] has
+  /// only what the panel saving them edits: anything else would put back what the page read of another integration.
+  Future<void> updateLatestWebhookSettings(Environment env, Map<String, String> settings) async {
+    final latest = await mrBloc.environmentServiceApi.getEnvironment(env.id, includeDetails: true);
+    await updateWebhookSettings(latest, settings);
   }
 
-  Future<void> updateEnvironment(Environment env) async {
+  /// As [updateLatestWebhookSettings], but refused if the environment has changed since [env] was read.
+  Future<void> updateWebhookSettings(Environment env, Map<String, String> settings) async {
     final envData = await mrBloc.environmentServiceApi.updateEnvironmentOnApplication(appId,
-        UpdateEnvironmentV2(version: env.version, id: env.id, webhookEnvironmentInfo: env.webhookEnvironmentInfo), includeDetails: true);
+        UpdateEnvironmentV2(version: env.version, id: env.id, webhookEnvironmentInfo: settings), includeDetails: true);
 
     _environmentSource.add(_currentSource.fromEnv(envData));
   }
