@@ -220,7 +220,7 @@ class _DefaultValue extends StatelessWidget {
       borderRadius: FHRadius.small,
       child: Semantics(
         label: [
-          if (fv.retired) l10n.featureRetired,
+          if (fv.retired == true) l10n.featureRetired,
           if (fv.locked) l10n.featureLocked,
           l10n.strategyDefault,
           text,
@@ -252,7 +252,7 @@ class _DefaultValue extends StatelessWidget {
                   ],
                 ),
               ),
-              if (fv.retired) ...[
+              if (fv.retired == true) ...[
                 const SizedBox(width: 6),
                 const RetiredIndicator(),
               ],

@@ -1,5 +1,6 @@
 package io.featurehub.db.services
 
+import io.featurehub.db.api.EnvironmentPermissions
 import io.featurehub.db.api.PersonFeaturePermission
 import io.featurehub.db.api.RolloutStrategyValidator
 import io.featurehub.db.listener.FeatureUpdateBySDKApi
@@ -68,7 +69,7 @@ class TestSDKFeatureUpdateServiceImpl @Inject constructor(private val updateFeat
     // Edge should have refused these already. Without this, an update the roles don't allow would still save (and
     // publish) a value with no history, or fail with an error
     val missingRole = when {
-      updatingValue && !roles.contains(RoleType.CHANGE_VALUE) -> RoleType.CHANGE_VALUE
+      updatingValue && !EnvironmentPermissions.canSetValue(roles) -> RoleType.SET_VALUE
       updatingLock && newValue.locked == true && !roles.contains(RoleType.LOCK) -> RoleType.LOCK
       unlocking && !roles.contains(RoleType.UNLOCK) -> RoleType.UNLOCK
       else -> null

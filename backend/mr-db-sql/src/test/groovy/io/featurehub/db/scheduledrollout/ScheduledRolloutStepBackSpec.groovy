@@ -380,9 +380,11 @@ class ScheduledRolloutStepBackSpec extends ScheduledRolloutSpecification {
       missing.isEmpty() || (get(r).version == before.version && get(r).status == ScheduledRolloutStatus.COMPLETED)
     where: "a value nobody has locked doesn't need the permission to unlock one, and one that is stays locked"
       roles                                                   | locked | unlock | missing                    | after
-      [RoleType.LOCK]                                         | false  | false  | ["CHANGE_VALUE"]           | "a"
-      [RoleType.LOCK]                                         | true   | true   | ["CHANGE_VALUE", "UNLOCK"] | "a"
+      [RoleType.LOCK]                                         | false  | false  | ["SET_VALUE"]              | "a"
+      [RoleType.LOCK]                                         | true   | true   | ["SET_VALUE", "UNLOCK"]    | "a"
       [RoleType.CHANGE_VALUE]                                 | false  | false  | []                         | null
+      [RoleType.SET_VALUE]                                    | false  | false  | []                         | null
+      [RoleType.RETIRE]                                       | false  | false  | ["SET_VALUE"]              | "a"
       [RoleType.CHANGE_VALUE]                                 | true   | true   | ["UNLOCK", "LOCK"]         | "a"
       [RoleType.CHANGE_VALUE, RoleType.UNLOCK]                | true   | true   | ["LOCK"]                   | "a"
       [RoleType.CHANGE_VALUE, RoleType.UNLOCK, RoleType.LOCK] | true   | true   | []                         | null

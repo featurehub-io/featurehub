@@ -79,6 +79,9 @@ export interface SharedStrategy {
   };
 }
 
+/** What a group or a service account can be given in an environment. CHANGE_VALUE is both SET_VALUE and RETIRE. */
+export type EnvironmentRole = 'READ' | 'LOCK' | 'UNLOCK' | 'CHANGE_VALUE' | 'SET_VALUE' | 'RETIRE';
+
 export class MrApi {
   private constructor(private readonly api: APIRequestContext, private readonly baseURL: string) {}
 
@@ -296,7 +299,7 @@ export class MrApi {
     portfolio?: Array<'GROUP_MEMBER_MANAGER' | 'PORTFOLIO_STRATEGY_EDIT' | 'PORTFOLIO_STRATEGY_EDIT_AND_DELETE'>,
     applicationId?: string,
     application?: Array<'FEATURE_CREATE' | 'FEATURE_EDIT' | 'FEATURE_EDIT_AND_DELETE' | 'APP_STRATEGY_CREATE' | 'APP_STRATEGY_EDIT' | 'APP_STRATEGY_EDIT_AND_DELETE'>,
-    environments?: Record<string, Array<'READ' | 'LOCK' | 'UNLOCK' | 'CHANGE_VALUE'>>,
+    environments?: Record<string, EnvironmentRole[]>,
   }) {
     const group = await this.get(`/group/${groupId}`);
     const response = await this.api.put(
@@ -338,7 +341,7 @@ export class MrApi {
 
   /** Gives [serviceAccountId] exactly [permissions] in [environmentId]. */
   async setServiceAccountPermissions(portfolioId: string, serviceAccountId: string, environmentId: string,
-                                     permissions: Array<'READ' | 'LOCK' | 'UNLOCK' | 'CHANGE_VALUE'>) {
+                                     permissions: EnvironmentRole[]) {
     const serviceAccount = await this.get(`/service-account/${serviceAccountId}?includePermissions=true`);
     const response = await this.api.put(`/mr-api/portfolio/${portfolioId}/service-account`, {
       data: { ...serviceAccount, permissions: [{ environmentId, permissions }] },

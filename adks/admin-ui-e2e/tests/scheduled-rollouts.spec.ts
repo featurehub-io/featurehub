@@ -183,7 +183,7 @@ test('its owner gives it to someone, who then chooses its editors', async ({ pag
   await page.getByRole('menuitem', { name: 'Transfer ownership' }).click();
   await page.getByRole('button', { name: fiona.name }).click();
   await expect(said(page, `${fiona.name} is missing 2 permissions in ${seeded.environment.name}`)).toBeVisible();
-  await expect(said(page, 'Change value / Retire')).toBeVisible();
+  await expect(said(page, 'Set value')).toBeVisible();
   await page.getByRole('button', { name: 'Choose someone else' }).click();
   await typeInto(page, page.getByTestId('rollout-person-search'), orm.name);
   await page.getByRole('button', { name: orm.name }).click();

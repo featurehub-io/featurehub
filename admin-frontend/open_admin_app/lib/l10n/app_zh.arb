@@ -462,7 +462,8 @@
   "permRead": "读取",
   "permLock": "锁定",
   "permUnlock": "解锁",
-  "permChangeValue": "修改值 / 停用",
+  "permSetValue": "设置值",
+  "permRetire": "停用",
   "permReadExtendedData": "读取扩展功能数据",
 
   "noServiceAccountsInPortfolio": "「{name}」组合中没有服务账号。",
@@ -725,7 +726,7 @@
   "showAvailablePortfolioStrategies": "显示可用的项目组合策略",
   "addPortfolioStrategy": "添加策略",
   "retiredStatus": "退役状态",
-  "retiredStatusInfo": "当功能标志在您的应用程序中不再需要并准备删除时，您可以先在指定环境中将此功能「退役」，以测试应用程序的行为。这意味着 SDK 将看不到该功能，模拟「已删除」状态。如果改变主意，您可以取消勾选来「取消退役」，此操作是可逆的。在所有环境中退役功能值并确认应用程序行为符合预期后，即可删除整个功能。",
+  "retiredStatusInfo": "当功能标志在您的应用程序中不再需要并准备删除时，您可以先在指定环境中将此功能「退役」，以测试应用程序的行为。这意味着 SDK 将看不到该功能，模拟「已删除」状态。如果改变主意，您可以取消勾选来「取消退役」，此操作是可逆的。两者都需要该环境中的「停用」权限。在所有环境中退役功能值并确认应用程序行为符合预期后，即可删除整个功能。",
   "hideHistory": "隐藏历史记录",
   "showHistory": "显示历史记录",
   "showingLast20": "显示最近 20 条",

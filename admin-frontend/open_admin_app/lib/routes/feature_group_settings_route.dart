@@ -20,6 +20,7 @@ import 'package:open_admin_app/widgets/strategyeditor/editing_rollout_strategy.d
 import 'package:open_admin_app/widgets/strategyeditor/individual_strategy_bloc.dart';
 import 'package:open_admin_app/widgets/strategyeditor/strategy_editing_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
+import 'package:open_admin_app/utils/environment_permissions.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_impact.dart';
 import 'package:openapi_dart_common/openapi.dart';
 
@@ -132,8 +133,7 @@ class _FeatureGroupSettingsRouteState extends State<FeatureGroupSettingsRoute> {
                             stream: bloc.featureGroupsBloc.envRoleTypeStream,
                             builder: (context, snapshot) {
                               if (snapshot.hasData &&
-                                  snapshot.data!
-                                      .contains(RoleType.CHANGE_VALUE)) {
+                                  snapshot.data!.canSetValue) {
                                 return StreamBuilder<bool>(
                                     stream: bloc.isGroupUpdatedStream,
                                     builder: (context, snapshot) {
@@ -246,8 +246,7 @@ class _StrategySettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    bool editable = bloc.featureGroupsBloc.envRoleTypeStream.value
-        .contains(RoleType.CHANGE_VALUE);
+    bool editable = bloc.featureGroupsBloc.envRoleTypeStream.value.canSetValue;
     return StreamBuilder<GroupRolloutStrategy?>(
         stream: bloc.strategyStream,
         builder: (context, snapshot) {
@@ -322,8 +321,7 @@ class _FeaturesSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    var editable = bloc.featureGroupsBloc.envRoleTypeStream.value
-        .contains(RoleType.CHANGE_VALUE);
+    var editable = bloc.featureGroupsBloc.envRoleTypeStream.value.canSetValue;
     return Column(
       mainAxisSize: MainAxisSize.max,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -442,8 +440,7 @@ class FeatureValueContainer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final editable = bloc.featureGroupsBloc.envRoleTypeStream.value
-        .contains(RoleType.CHANGE_VALUE);
+    final editable = bloc.featureGroupsBloc.envRoleTypeStream.value.canSetValue;
     switch (feature.type) {
       case FeatureValueType.STRING:
         return EditFeatureGroupStringValueContainer(

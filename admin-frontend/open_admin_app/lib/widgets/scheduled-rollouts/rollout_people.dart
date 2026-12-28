@@ -35,7 +35,7 @@ List<String> _reasons(
 /// what [problem] says someone lacks, as the group permissions screen has it
 String _lacks(AppLocalizations l10n, ScheduledRolloutRefusalReason problem) =>
     switch (problem.permission) {
-      RoleType.CHANGE_VALUE => l10n.permChangeValue,
+      RoleType.SET_VALUE || RoleType.CHANGE_VALUE => l10n.permSetValue,
       RoleType.UNLOCK => l10n.permUnlock,
       RoleType.LOCK => l10n.permLock,
       RoleType.READ => l10n.permRead,

@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
+import { EnvironmentRole, MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
 import { idle, openFeatures, signIn } from './support/admin';
 
 /**
@@ -23,7 +23,7 @@ test.afterAll(async () => {
 });
 
 /** A new person in a new group of the seeded portfolio with [roles] in the seeded environment. */
-async function personWith(who: string, roles: Array<'READ' | 'LOCK' | 'UNLOCK' | 'CHANGE_VALUE'>): Promise<Person> {
+async function personWith(who: string, roles: EnvironmentRole[]): Promise<Person> {
   const group = await mr.createGroup(seeded.portfolio.id, `Omu and Co ${who} ${uniqueSuffix()}`);
   await mr.setGroupRoles(seeded.portfolio.id, group.id, { environments: { [seeded.environment.id]: roles } });
   return mr.createPerson(`Ling ${who} ${uniqueSuffix()}`, [group.id]);
@@ -105,4 +105,31 @@ test('someone who can only change values is offered neither lock nor unlock', as
   await expect(page.getByTestId('feature-value-editor')).toBeVisible();
   await expect(lockStatus(page)).toHaveAccessibleName(/Feature is unlocked and can be changed/);
   await expect(page.getByRole('button', { name: 'Click to lock' })).toHaveCount(0);
+});
+
+test('someone who can only retire values retires a flag, but cannot change its value', async ({ page }) => {
+  const key = await newFlag('khanom_buang');
+  await mr.unlockFeatureValue(seeded.environment.id, key);
+  const person = await personWith('retirer', ['READ', 'RETIRE']);
+
+  await openValueAs(page, person, key);
+  // the choices of the value do not open
+  await page.getByTestId('feature-value-boolean').click();
+  await expect(page.getByRole('menuitem', { name: 'On', exact: true })).toHaveCount(0);
+  await page.getByTestId('feature-value-retired').click();
+  await save(page);
+
+  await expect.poll(async () => (await mr.featureValue(seeded.environment.id, key)).retired).toBe(true);
+  expect((await mr.featureValue(seeded.environment.id, key)).valueBoolean).toBe(false);
+});
+
+test('someone who can only set values cannot retire a flag', async ({ page }) => {
+  const key = await newFlag('khanom_thuai');
+  await mr.unlockFeatureValue(seeded.environment.id, key);
+  const person = await personWith('setter', ['READ', 'SET_VALUE']);
+
+  await openValueAs(page, person, key);
+  await page.getByTestId('feature-value-retired').click();
+  // nothing was changed, so there is nothing to save
+  await expect(page.getByTestId('feature-value-save')).toHaveCount(0);
 });

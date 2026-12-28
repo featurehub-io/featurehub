@@ -12,7 +12,7 @@ the old page would lose or damage something, the server can make it reload. Noth
   but not use it.
 - A panel that closes when it is saved should do so with `closeAfterSave`. It stays open if the save is refused because
   the page is too old, so what was typed isn't lost.
-- The page sends its level with every request, as baggage: `x-fh-admin-ui=1`. The server refuses anything but a read
+- The page sends its level with every request, as baggage: `x-fh-admin-ui=2`. The server refuses anything but a read
   from a page that is too old, with a 412, in case it is saved before the page has noticed.
 - If the page is still too old after reloading, the message says so. This happens part way through a rolling upgrade, or
   when the Admin UI is hosted separately and hasn't been upgraded.

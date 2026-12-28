@@ -78,6 +78,9 @@ class _Server extends ApiClient {
   var values = <String, String?>{'dev': 'tofu-dev', 'prod': 'tofu-prod'};
   var canLock = false;
 
+  /// what allows changing its values
+  var change = [RoleType.CHANGE_VALUE];
+
   /// whether its values have a feature group's strategy
   var groups = false;
 
@@ -171,7 +174,7 @@ class _Server extends ApiClient {
                   ? []
                   : [
                       RoleType.READ,
-                      RoleType.CHANGE_VALUE,
+                      ...change,
                       RoleType.UNLOCK,
                       if (canLock) RoleType.LOCK,
                     ],
@@ -685,6 +688,51 @@ void main() {
     await tap(tester, find.byTooltip(l10n.clickToUnlock));
     expect(find.text(l10n.lockedValueBanner), findsNothing);
     expect(tester.widget<TextField>(find.byType(TextField)).enabled, isTrue);
+  });
+
+  group('someone who may only', () {
+    Finder retired() => find.descendant(
+        of: find.bySemanticsIdentifier('feature-value-retired'),
+        matching: find.byType(Checkbox));
+    bool isRetired(WidgetTester tester) =>
+        tester.widget<Checkbox>(retired()).value!;
+
+    testWidgets('set values can type one, but not retire it', (tester) async {
+      server.change = [RoleType.SET_VALUE];
+      await open(tester);
+      await tap(tester, retired());
+      expect(isRetired(tester), isFalse);
+      expect(find.text(l10n.save), findsNothing);
+
+      await type(tester, 'fried');
+      await tap(tester, find.text(l10n.save));
+      expect(server.saved.single.value, 'fried');
+      expect(server.saved.single.retired, isFalse);
+    });
+
+    testWidgets('retire can save that, but not type a value', (tester) async {
+      server.change = [RoleType.RETIRE];
+      await open(tester);
+      expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+
+      await tap(tester, retired());
+      expect(isRetired(tester), isTrue);
+      await tap(tester, find.text(l10n.save));
+      expect(server.saved.single.value, 'tofu-prod');
+      expect(server.saved.single.retired, isTrue);
+    });
+
+    testWidgets('retire has to unlock a locked value first', (tester) async {
+      server.change = [RoleType.RETIRE];
+      server.locked = {'prod'};
+      await open(tester);
+      await tap(tester, retired());
+      expect(isRetired(tester), isFalse);
+
+      await tap(tester, find.byTooltip(l10n.clickToUnlock));
+      await tap(tester, retired());
+      expect(isRetired(tester), isTrue);
+    });
   });
 
   group('with a scheduled rollout', () {

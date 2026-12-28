@@ -345,6 +345,21 @@ void main() {
     });
   });
 
+  for (final (role, copies) in [
+    (RoleType.CHANGE_VALUE, true),
+    (RoleType.SET_VALUE, true),
+    (RoleType.RETIRE, false),
+  ]) {
+    test('$role in an environment allows copying to it: $copies', () {
+      final draft = _draft(
+        copyData(
+            production: plain(), productionRoles: [RoleType.READ, role]),
+        chosen: ['tofu'],
+      );
+      expect(draft.env('production').canChange, copies);
+    });
+  }
+
   group('feature groups', () {
     CopyDraft draftOf(CopyData data) =>
         _draft(data, chosen: ['kwong_pastry', 'uni']);

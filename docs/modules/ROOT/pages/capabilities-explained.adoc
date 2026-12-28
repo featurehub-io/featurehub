@@ -148,7 +148,7 @@ request can hold on until the update has occurred and then present you with an u
 
 Test Client / Feature Updater is designed to allow tests to change the values of features in their environments while they are running. The updates are made via  `PUT`  to `/features?apiKey=`.
 
-This will require a service account with LOCK/UNLOCK and CHANGE_VALUE to allow tests to modify values. READ is implicit if CHANGE_VALUE is set.
+This will require a service account with LOCK/UNLOCK and SET_VALUE to allow tests to modify values (CHANGE_VALUE includes SET_VALUE). READ is implicit if either is set.
 
 Changes are checked against the latest version of the feature in the cache.
 Changes that match the current state are simply ignored (and a 200 response given).

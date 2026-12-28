@@ -232,7 +232,7 @@ class McpToolsDatabaseSpec extends DbSpecification {
       result.outcome == McpOutcome.DENIED
       valueIn(uniId, key).defaultValue == 'false'
     where: "READ is refused for having no role that writes, and LOCK for not being allowed to change the value"
-      roles << [[RoleType.READ], [RoleType.READ, RoleType.LOCK]]
+      roles << [[RoleType.READ], [RoleType.READ, RoleType.LOCK], [RoleType.READ, RoleType.RETIRE]]
   }
 
   def "someone who may create features creates one with its starting value in every environment, production included"() {
@@ -324,6 +324,45 @@ class McpToolsDatabaseSpec extends DbSpecification {
       servedBy(key) == ['false', 'false', 'false']
       featureSqlApi.getFeatureValueForEnvironment(uniId, key, Opts.empty()).version == read.version
     where:
-      roles << [[RoleType.READ], [RoleType.READ, RoleType.LOCK], [RoleType.READ, RoleType.LOCK, RoleType.UNLOCK]]
+      roles << [[RoleType.READ], [RoleType.READ, RoleType.LOCK], [RoleType.READ, RoleType.LOCK, RoleType.UNLOCK],
+                [RoleType.READ, RoleType.RETIRE]]
+  }
+
+  def "with only #role, setting a #type value is #sets, a strategy's value #setsStrategy, and retiring and bringing back #retires"() {
+    given: "a value and a strategy of its own, unlocked in uni"
+      lingMay([RoleType.READ, role])
+      def key = "KEEP_SILENT_" + ranName()
+      appApi.createApplicationFeature(appId, new CreateFeature().key(key).name(key).valueType(type), superPerson, Opts.empty())
+      featureSqlApi.updateFeatureValueForEnvironment(uniId, key,
+        featureSqlApi.getFeatureValueForEnvironment(uniId, key, Opts.empty()).locked(false).value(first)
+          .rolloutStrategies([new RolloutStrategy().name('khon kaen').percentage(200000).value(first)]), everything())
+      def use = { String tool, Map args ->
+        def version = featureSqlApi.getFeatureValueForEnvironment(uniId, key, Opts.empty()).version
+        this.call(tool, [environmentId: uniId.toString(), key: key, version: version] + args, McpScopes.FULL).outcome
+      }
+    expect:
+      use('set_feature_value', [value: second]) == sets
+      use('set_strategy_value', [strategy: 'khon kaen', value: second]) == setsStrategy
+      use('retire_feature', [retired: true]) == retires
+      valueIn(uniId, key).retired == (retires == McpOutcome.OK)
+    when: "it is retired by someone who can"
+      featureSqlApi.updateFeatureValueForEnvironment(uniId, key,
+        featureSqlApi.getFeatureValueForEnvironment(uniId, key, Opts.empty()).retired(true), everything())
+    then:
+      use('retire_feature', [retired: false]) == retires
+      valueIn(uniId, key).retired == (retires != McpOutcome.OK)
+    where:
+      [allowed, values] << [
+        [[RoleType.SET_VALUE, McpOutcome.OK, McpOutcome.DENIED], [RoleType.RETIRE, McpOutcome.DENIED, McpOutcome.OK]],
+        [[FeatureValueType.BOOLEAN, false, true], [FeatureValueType.STRING, 'tofu', 'char-siu'],
+         [FeatureValueType.NUMBER, 5, 6], [FeatureValueType.JSON, '{"uni":1}', '{"uni":2}']]
+      ].combinations()
+      role = allowed[0]
+      sets = allowed[1]
+      setsStrategy = allowed[1]
+      retires = allowed[2]
+      type = values[0]
+      first = values[1]
+      second = values[2]
   }
 }

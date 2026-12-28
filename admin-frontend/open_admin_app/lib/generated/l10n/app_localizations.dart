@@ -2687,11 +2687,17 @@ abstract class AppLocalizations {
   /// **'Unlock'**
   String get permUnlock;
 
-  /// Table column header for Change value / Retire permission
+  /// Table column header for the permission to set feature values and strategies, but not retire them
   ///
   /// In en, this message translates to:
-  /// **'Change value / Retire'**
-  String get permChangeValue;
+  /// **'Set value'**
+  String get permSetValue;
+
+  /// Table column header for the permission to retire feature values and bring them back, but not set them
+  ///
+  /// In en, this message translates to:
+  /// **'Retire'**
+  String get permRetire;
 
   /// Table column header for extended data read permission
   ///
@@ -4166,7 +4172,7 @@ abstract class AppLocalizations {
   /// Info tooltip explaining the retired feature status
   ///
   /// In en, this message translates to:
-  /// **'When feature flag is not needed any longer in your application, and ready to be removed, you can first \'retire\' this feature in a given environment to test how your application behaves. This means that the feature won\'t be visible by the SDKs, imitating the \'deleted\' state. You can uncheck the box to \'un-retire\' a feature if you change your mind as this operation is reversible. Once you retire feature values across all the environments and test that your application behaves as expected, you can delete your entire feature.'**
+  /// **'When feature flag is not needed any longer in your application, and ready to be removed, you can first \'retire\' this feature in a given environment to test how your application behaves. This means that the feature won\'t be visible by the SDKs, imitating the \'deleted\' state. You can uncheck the box to \'un-retire\' a feature if you change your mind as this operation is reversible. Both need the \'Retire\' permission in the environment. Once you retire feature values across all the environments and test that your application behaves as expected, you can delete your entire feature.'**
   String get retiredStatusInfo;
 
   /// Button to collapse the feature value change history

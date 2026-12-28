@@ -15,6 +15,7 @@ import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/common/fh_underline_button.dart';
 
 import 'manage_app_bloc.dart';
+import 'package:open_admin_app/utils/environment_permissions.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
 final _log = Logger('ServiceAccountPermissionsWidget');
@@ -241,7 +242,13 @@ class _ServiceAccountPermissionDetailState
                         newServiceAccountPermission:
                             newServiceAccountPermission,
                         envId: env.id,
-                        permissionType: RoleType.CHANGE_VALUE),
+                        permissionType: RoleType.SET_VALUE),
+                    PermissionsCheckbox(
+                        envName: env.name,
+                        newServiceAccountPermission:
+                            newServiceAccountPermission,
+                        envId: env.id,
+                        permissionType: RoleType.RETIRE),
                     if (widget.bloc.mrClient.identityProviders
                         .featurePropertyExtendedDataEnabled)
                       PermissionsCheckbox(
@@ -343,7 +350,11 @@ class _ServiceAccountPermissionDetailState
       Center(
           child: Padding(
               padding: const EdgeInsets.all(12.0),
-              child: Text(l10n.permChangeValue, style: headerStyle))),
+              child: Text(l10n.permSetValue, style: headerStyle))),
+      Center(
+          child: Padding(
+              padding: const EdgeInsets.all(12.0),
+              child: Text(l10n.permRetire, style: headerStyle))),
       if (widget
           .bloc.mrClient.identityProviders.featurePropertyExtendedDataEnabled)
         Center(
@@ -395,16 +406,11 @@ class _PermissionsCheckboxState extends State<PermissionsCheckbox> {
       padding: const EdgeInsets.all(8.0),
       child: FHTestId('sa-permission-${widget.envName}-${widget.permissionType.name}', child: Checkbox(
         value: widget.newServiceAccountPermission[widget.envId]!.permissions
-            .contains(widget.permissionType),
+            .allows(widget.permissionType),
         onChanged: (bool? value) {
           setState(() {
-            if (value == true) {
-              widget.newServiceAccountPermission[widget.envId]!.permissions
-                  .add(widget.permissionType);
-            } else {
-              widget.newServiceAccountPermission[widget.envId]!.permissions
-                  .remove(widget.permissionType);
-            }
+            widget.newServiceAccountPermission[widget.envId]!.permissions
+                .setAllowed(widget.permissionType, value == true);
           });
         },
       )),

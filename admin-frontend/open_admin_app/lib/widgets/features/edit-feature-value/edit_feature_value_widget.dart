@@ -19,6 +19,7 @@ import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart
 import 'package:open_admin_app/widgets/features/features_palette.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
+import 'package:open_admin_app/utils/environment_permissions.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_impact.dart';
 
 /// Edits the value of a feature in an environment: the body of the page [FeatureValueRoute].
@@ -102,8 +103,8 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
         initialData: widget.bloc.currentFv.valueOrNull,
         builder: (context, featureValueLatest) {
           if (!featureValueLatest.hasData) return const SizedBox.shrink();
-          final canChangeValue = widget.bloc.environmentFeatureValue.roles
-              .contains(RoleType.CHANGE_VALUE);
+          final roles = widget.bloc.environmentFeatureValue.roles;
+          final canChangeValue = roles.canSetValue;
           final locked = featureValueLatest.data!.locked;
           final editable = !locked && canChangeValue;
 
@@ -126,7 +127,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _lockedCard(l10n),
-                      _retiredCard(l10n, editable),
+                      _retiredCard(l10n, !locked && roles.canRetire),
                     ],
                   );
                   return SingleChildScrollView(
@@ -159,7 +160,8 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
 
   Widget _unsavedBar(AppLocalizations l10n) {
     final roles = widget.bloc.environmentFeatureValue.roles;
-    final canSave = roles.contains(RoleType.CHANGE_VALUE) ||
+    final canSave = roles.canSetValue ||
+        roles.canRetire ||
         roles.contains(RoleType.LOCK) ||
         roles.contains(RoleType.UNLOCK);
 
@@ -258,7 +260,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
               environmentFeatureValue: widget.bloc.environmentFeatureValue,
               fvBloc: widget.bloc,
               editable: editable,
-              retired: widget.bloc.currentFeatureValue.retired),
+              retired: widget.bloc.currentFeatureValue.retired == true),
           const SizedBox(height: 8.0),
           FeatureValueUpdatedByCell(strBloc: widget.bloc),
         ],

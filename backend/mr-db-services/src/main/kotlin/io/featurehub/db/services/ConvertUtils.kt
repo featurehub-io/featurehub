@@ -1,6 +1,7 @@
 package io.featurehub.db.services
 
 import io.featurehub.db.FilterOptType
+import io.featurehub.db.api.EnvironmentPermissions
 import io.featurehub.db.api.FillOpts
 import io.featurehub.db.api.Opts
 import io.featurehub.db.model.DbAcl
@@ -275,8 +276,8 @@ open class ConvertUtils @Inject constructor(
     }
     if (opt.contains(FillOpts.SdkURL)) {
       // if they don't have to have role perms (i.e. we don't care) or the roles that a person has is a super-set of
-      // the roles of the service account
-      if (!mustHaveRolePerms || rolePerms != null && rolePerms.containsAll(sap.permissions)) {
+      // the roles of the service account, by what they allow
+      if (!mustHaveRolePerms || rolePerms != null && EnvironmentPermissions.covers(rolePerms, sap.permissions)) {
         sap.sdkUrlClientEval(
           String.format(
             "%s/%s",
@@ -730,6 +731,7 @@ open class ConvertUtils @Inject constructor(
         .key(stripArchived(feature.key, feature.whenArchived))
         .version(0L)
         .locked(false)
+        .retired(false)
     } else featureValue(feature, value, opts!!)
   }
 

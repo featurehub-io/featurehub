@@ -139,7 +139,7 @@ class ScheduledRolloutPermissions @Inject constructor(
     person: DbPerson, permission: PersonFeaturePermission, unlocks: Boolean, locks: Boolean
   ): List<ScheduledRolloutRefusalReason> {
     return listOfNotNull(
-      RoleType.CHANGE_VALUE.takeUnless { permission.hasChangeValueRole() },
+      RoleType.SET_VALUE.takeUnless { permission.hasChangeValueRole() },
       RoleType.UNLOCK.takeUnless { !unlocks || permission.hasUnlockRole() },
       RoleType.LOCK.takeUnless { !locks || permission.hasLockRole() }
     ).map {

@@ -452,7 +452,7 @@ void main() {
         willPause: false,
         enablerProblems: [],
         ownerProblems: [
-          _reason('Orm needs CHANGE_VALUE', permission: RoleType.CHANGE_VALUE),
+          _reason('Orm needs SET_VALUE', permission: RoleType.SET_VALUE),
           _reason('Orm needs UNLOCK', permission: RoleType.UNLOCK),
           // a server that doesn't say which has only its own words
           _reason('Orm needs more char-siu'),
@@ -462,13 +462,13 @@ void main() {
       await tap(tester, find.text('Orm'));
       expect(find.text('Orm is missing 3 permissions in isaan'), findsOneWidget);
       for (final p in [
-        'Change value / Retire',
+        'Set value',
         'Unlock',
         'Orm needs more char-siu',
       ]) {
         expect(find.text('• $p'), findsOneWidget);
       }
-      expect(find.textContaining('CHANGE_VALUE'), findsNothing);
+      expect(find.textContaining('SET_VALUE'), findsNothing);
       expect(find.textContaining('Until Orm has them'), findsOneWidget);
       expect(find.textContaining('will pause'), findsNothing);
       await tap(tester, button(transfer));

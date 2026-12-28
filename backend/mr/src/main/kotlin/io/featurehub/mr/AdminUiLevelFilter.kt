@@ -58,7 +58,7 @@ class AdminUiLevelFilter(private val minimumLevel: Int) : ContainerRequestFilter
 
   companion object {
     /** The lowest `adminUiLevel` (admin-frontend/open_admin_app/lib/api/admin_ui_level.dart) this server works with. */
-    const val MINIMUM_LEVEL = 1
+    const val MINIMUM_LEVEL = 2
 
     // CorsFilter exposes this one to an Admin UI on another origin
     const val MINIMUM_LEVEL_HEADER = "X-FH-Admin-UI-Minimum"

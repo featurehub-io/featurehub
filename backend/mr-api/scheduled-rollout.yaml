@@ -227,7 +227,7 @@ paths:
         404:
           description: "No such thing, or the caller can't see it"
     put:
-      description: "Replaces what a scheduled rollout does. A draft can change completely. Otherwise it has to be scheduled, paused or cancelled, and only the points not yet applied can change. Its owner, its editors and the portfolio's admins may. The changes are made in the name of whoever enabled it, so unless it is a draft the caller also needs the permissions in the environment to make them: CHANGE_VALUE and UNLOCK, and LOCK if it locks anything again."
+      description: "Replaces what a scheduled rollout does. A draft can change completely. Otherwise it has to be scheduled, paused or cancelled, and only the points not yet applied can change. Its owner, its editors and the portfolio's admins may. The changes are made in the name of whoever enabled it, so unless it is a draft the caller also needs the permissions in the environment to make them: SET_VALUE (or CHANGE_VALUE) and UNLOCK, and LOCK if it locks anything again."
       tags:
         - ScheduledRolloutService
       security:

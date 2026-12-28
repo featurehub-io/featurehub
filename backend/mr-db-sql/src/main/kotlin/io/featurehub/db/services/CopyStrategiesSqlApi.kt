@@ -73,7 +73,7 @@ class CopyStrategiesSqlApi @Inject constructor(
     val permission = PersonFeaturePermission.Builder().person(caller).roles(roles.environmentRoles)
       .appRoles(roles.applicationRoles).build()
     if (!permission.hasChangeValueRole()) {
-      throw CopyStrategiesApi.NotAllowed("Changing values in ${to.name} needs the CHANGE_VALUE permission")
+      throw CopyStrategiesApi.NotAllowed("Changing values in ${to.name} needs the SET_VALUE permission")
     }
 
     return try {

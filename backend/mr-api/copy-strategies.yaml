@@ -41,7 +41,7 @@ paths:
         401:
           description: "Not signed in"
         403:
-          description: "Not allowed: it needs CHANGE_VALUE in this environment, and UNLOCK and LOCK as well to copy to a locked feature"
+          description: "Not allowed: it needs SET_VALUE or CHANGE_VALUE in this environment, and UNLOCK and LOCK as well to copy to a locked feature"
         404:
           description: "No such environment, or the caller can't see it"
         409:

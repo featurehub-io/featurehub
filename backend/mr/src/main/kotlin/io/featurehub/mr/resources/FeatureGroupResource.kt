@@ -2,6 +2,7 @@ package io.featurehub.mr.resources
 
 import io.featurehub.db.api.ApplicationApi
 import io.featurehub.db.api.EnvironmentApi
+import io.featurehub.db.api.EnvironmentPermissions
 import io.featurehub.db.api.EnvironmentRoles
 import io.featurehub.db.api.FeatureGroupApi
 import io.featurehub.db.api.RolloutStrategyValidator
@@ -69,7 +70,7 @@ class FeatureGroupResource @Inject constructor(
 
     log.debug("permissions are {}", perms)
 
-    if (perms == null || !perms.environmentRoles.contains(RoleType.CHANGE_VALUE)) {
+    if (perms == null || !EnvironmentPermissions.canSetValue(perms.environmentRoles)) {
       throw ForbiddenException()
     }
 

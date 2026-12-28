@@ -12,6 +12,7 @@ import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/routes/manage_group_route.dart';
 import 'package:open_admin_app/widgets/apps/group_permissions_widget.dart';
 import 'package:open_admin_app/widgets/apps/manage_app_bloc.dart';
+import 'package:open_admin_app/widgets/apps/service_account_permissions_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/group/group_bloc.dart';
 import 'package:openapi_dart_common/openapi.dart';
@@ -21,10 +22,21 @@ const _pastry = 'app-kwong-pastry';
 const _isaan = 'env-isaan';
 const _fwend = 'g-fwend';
 
-/// The server, with one group. It keeps the group's roles as they are sent, and answers with what it kept.
+/// The server, with one group and one service account. It keeps their roles as they are sent, and answers with what it
+/// kept.
 class _Server extends ApiClient {
   Group group = Group(id: _fwend, name: 'Fwend', version: 1, portfolioId: 'p-omu');
   bool refuse = false;
+
+  ServiceAccount account = ServiceAccount(id: 'sa-chago', name: 'Chago', version: 1, permissions: []);
+
+  set groupRoles(List<RoleType> roles) =>
+      group.environmentRoles = [EnvironmentGroupRole(environmentId: _isaan, groupId: _fwend, roles: roles)];
+  List<RoleType> get groupRoles => group.environmentRoles.single.roles;
+
+  set accountRoles(List<RoleType> roles) =>
+      account.permissions = [ServiceAccountPermission(environmentId: _isaan, permissions: roles)];
+  List<RoleType> get accountRoles => account.permissions.single.permissions;
 
   Set<ApplicationRoleType> get appRoles => {for (final r in group.applicationRoles) ...r.roles};
   Set<RoleType> get environmentRoles => {for (final r in group.environmentRoles) ...r.roles};
@@ -36,6 +48,15 @@ class _Server extends ApiClient {
     if (path.contains('/application/')) {
       json = Application(id: _pastry, name: 'kwong pastry', description: 'char-siu', portfolioId: 'p-omu', version: 1,
           environments: [Environment(id: _isaan, name: 'isaan', applicationId: _pastry, version: 1)]);
+    } else if (path.endsWith('/portfolio/p-omu/service-account')) {
+      if (options.method == 'PUT') {
+        account = ServiceAccount.fromJson(jsonDecode(jsonEncode(body)));
+        json = account;
+      } else {
+        json = [account];
+      }
+    } else if (path.contains('/service-account/')) {
+      json = account;
     } else if (path.endsWith('/v2/group')) {
       if (refuse) return ApiResponse(403, {}, Stream.value(utf8.encode('{}')));
       final sent = UpdateGroup.fromJson(jsonDecode(jsonEncode(body)));
@@ -69,6 +90,8 @@ class _Valley implements StreamValley {
       currentPortfolioStrategyEditDelete: true));
   @override
   Future<void> refreshWebhookTypes() async {}
+  @override
+  Future<void> getEnvironmentServiceAccountPermissions() async {}
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
@@ -222,6 +245,84 @@ void main() {
       expect(client.apiClient.environmentRoles, {RoleType.READ});
     });
   });
+
+  // the group's and the service account's pages show the same two permissions for the three roles
+  for (final (who, prefix, page) in [
+    ('a group', 'group', const GroupPermissionsWidget() as Widget),
+    ('a service account', 'sa', const ServiceAccountPermissionsWidget()),
+  ]) {
+    group('setting values and retiring, for $who', () {
+      final set = '$prefix-permission-isaan-SET_VALUE';
+      final retire = '$prefix-permission-isaan-RETIRE';
+
+      List<RoleType> saved() => who == 'a group' ? client.apiClient.groupRoles : client.apiClient.accountRoles;
+
+      Future<void> show(WidgetTester tester, List<RoleType> held) async {
+        client.apiClient.groupRoles = [...held];
+        client.apiClient.accountRoles = [...held];
+        client.streamValley.groups.add([client.apiClient.group]);
+        final bloc = ManageAppBloc(client);
+        // the service accounts' page needs to have the portfolio
+        await tester.runAsync(pumpEventQueue);
+        await _show(
+            tester,
+            BlocProvider<ManagementRepositoryClientBloc>.fromBloc(
+                bloc: client, child: BlocProvider<ManageAppBloc>(creator: (_, _) => bloc, child: page)));
+      }
+
+      bool ticked(WidgetTester tester, String id) =>
+          tester.widget<Checkbox>(find.descendant(of: _id(id), matching: find.byType(Checkbox))).value!;
+
+      testWidgets('are two columns, and the role for both is not a third', (tester) async {
+        await show(tester, [RoleType.READ]);
+        expect(find.text('Set value'), findsOneWidget);
+        expect(find.text('Retire'), findsOneWidget);
+        expect(_id('$prefix-permission-isaan-CHANGE_VALUE'), findsNothing);
+      });
+
+      for (final (held, canSet, canRetire) in [
+        ([RoleType.READ], false, false),
+        ([RoleType.READ, RoleType.CHANGE_VALUE], true, true),
+        ([RoleType.READ, RoleType.SET_VALUE], true, false),
+        ([RoleType.READ, RoleType.RETIRE], false, true),
+        // only a script can have saved this
+        ([RoleType.READ, RoleType.SET_VALUE, RoleType.RETIRE], true, true),
+      ]) {
+        testWidgets('$held shows them as $canSet and $canRetire', (tester) async {
+          await show(tester, held);
+          expect(ticked(tester, set), canSet);
+          expect(ticked(tester, retire), canRetire);
+        });
+      }
+
+      for (final (held, press, expected) in [
+        ([RoleType.READ], [set], [RoleType.READ, RoleType.SET_VALUE]),
+        ([RoleType.READ], [retire], [RoleType.READ, RoleType.RETIRE]),
+        ([RoleType.READ], [set, retire], [RoleType.READ, RoleType.CHANGE_VALUE]),
+        ([RoleType.READ, RoleType.CHANGE_VALUE], [retire], [RoleType.READ, RoleType.SET_VALUE]),
+        ([RoleType.READ, RoleType.CHANGE_VALUE], [set], [RoleType.READ, RoleType.RETIRE]),
+        ([RoleType.READ, RoleType.CHANGE_VALUE], [set, retire], [RoleType.READ]),
+        ([RoleType.READ, RoleType.RETIRE], [set], [RoleType.READ, RoleType.CHANGE_VALUE]),
+        // what isn't touched is saved as it was
+        ([RoleType.READ, RoleType.CHANGE_VALUE], <String>[], [RoleType.READ, RoleType.CHANGE_VALUE]),
+      ]) {
+        testWidgets('$held is saved as $expected after pressing ${press.map((p) => p.split('-').last)}',
+            (tester) async {
+          await show(tester, held);
+          for (final id in press) {
+            final before = ticked(tester, id);
+            await tester.tap(_id(id));
+            await tester.pumpAndSettle();
+            expect(ticked(tester, id), !before);
+          }
+          await tester.tap(_id('$prefix-permissions-update'));
+          await tester.pumpAndSettle();
+          expect(client.said, hasLength(1));
+          expect(saved(), expected);
+        });
+      }
+    });
+  }
 
   testWidgets('members are sorted by the email shown, with those who show none first', (tester) async {
     client.apiClient.group.simpleMembers = [
