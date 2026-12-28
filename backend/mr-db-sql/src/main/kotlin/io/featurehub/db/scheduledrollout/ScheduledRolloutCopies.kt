@@ -80,7 +80,9 @@ class ScheduledRolloutCopies @Inject constructor(
       val ids = QDbFeatureGroupFeature().key.feature.eq(fv.feature.id).group.environment.id.eq(fv.environment.id)
         .group.whenArchived.isNull.findList().map { it.key.group }
       if (ids.isEmpty()) listOf() else QDbFeatureGroup().id.`in`(ids).findList().map { group ->
-        Choice(group.id.toString(), group.name, group.strategies?.map { it.attributes ?: listOf() } ?: listOf())
+        // it can store more, but only the first with an id is published
+        val published = group.strategies?.firstOrNull { it.id != null }
+        Choice(group.id.toString(), group.name, listOfNotNull(published?.let { it.attributes ?: listOf() }))
       }
     }
     else -> listOf()
@@ -179,7 +181,7 @@ class ScheduledRolloutCopies @Inject constructor(
           "${target.source.featureValue.feature.key}: say what ${target.source.strategyName} is in ${to.name}, or leave it out", target.fv.id))
       }
       // whether it is there is checked with the rest
-      answer?.strategyRef?.let { Pair(target.target, it) }
+      answer?.strategyRef?.let { Pair(target.target, ScheduledRolloutConfiguration.ref(target.source.targetType, it)) }
     }
   }
 

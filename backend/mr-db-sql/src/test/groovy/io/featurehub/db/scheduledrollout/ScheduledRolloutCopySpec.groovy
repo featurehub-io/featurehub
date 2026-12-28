@@ -1,6 +1,7 @@
 package io.featurehub.db.scheduledrollout
 
 import groovy.transform.CompileStatic
+import io.ebean.test.LoggedSql
 import io.featurehub.db.api.Opts
 import io.featurehub.db.api.ScheduledRolloutApi
 import io.featurehub.db.model.DbFeatureValue
@@ -8,6 +9,7 @@ import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbScheduledRolloutStep
 import io.featurehub.db.model.DbScheduledRolloutTarget
 import io.featurehub.db.model.DbScheduledRolloutUpstreamHistory
+import io.featurehub.db.model.query.QDbFeatureGroup
 import io.featurehub.db.model.query.QDbFeatureValue
 import io.featurehub.db.model.query.QDbScheduledRolloutOwnerHistory
 import io.featurehub.db.model.query.QDbScheduledRolloutStep
@@ -250,6 +252,72 @@ class ScheduledRolloutCopySpec extends ScheduledRolloutSpecification {
       t.candidates*.strategyRef == [group]
       t.candidates*.sameRules == [true]
       of(copy(r, [match(t, group)]), FG_VALUE).strategyRef == group
+  }
+
+  def "a feature group sent in upper case is linked too"() {
+    given:
+      def here = groupIn(env1.id, "Always Wonder " + ranName())
+      def r = draft([covering(feature, target(FG_VALUE, here, toValue(10, "a")))])
+      def group = groupIn(isaan.id, "uni " + ranName())
+    when:
+      def c = copy(r, [match(of(preview(r), FG_VALUE), group.toUpperCase())])
+    then:
+      of(c, FG_VALUE).strategyRef == group
+      targets(c)*.upstreamTarget*.id == targets(r)*.id
+  }
+
+  /** gives a feature group these strategies, whether or not they are ones that are published */
+  @CompileStatic
+  static void setStrategies(String groupId, List<GroupRolloutStrategy> strategies) {
+    def group = new QDbFeatureGroup().id.eq(UUID.fromString(groupId)).findOne()
+    group.strategies = strategies
+    group.save()
+  }
+
+  def "a feature group is for whoever the strategy that is published is"() {
+    given:
+      def here = groupIn(env1.id, "Always Wonder " + ranName())
+      def group = groupIn(isaan.id, "uni " + ranName())
+      def strategy = { String id, String forCountry -> new GroupRolloutStrategy().id(id).name(forCountry).percentage(200000).attributes([country(forCountry)]) }
+      setStrategies(here, [strategy(null, "laos"), strategy("orm1", "thailand")])
+      setStrategies(group, [strategy("ling", "thailand"), strategy("uni1", "vietnam")])
+      def r = draft([covering(feature, target(FG_VALUE, here, toValue(10, "a")))])
+    when:
+      def t = of(preview(r), FG_VALUE)
+    then:
+      t.candidates*.sameRules == [true]
+      t.candidates[0].rules*.attributes*.values == [[["thailand"]]]
+      t.rules*.attributes*.values == [[["thailand"]]]
+    when: "what isn't published is the same, but what is differs"
+      setStrategies(group, [strategy("ling", "vietnam"), strategy("uni1", "thailand")])
+    then:
+      of(preview(r), FG_VALUE).candidates*.sameRules == [false]
+  }
+
+  def "listing copies asks once whether each original's environment can be seen"() {
+    given:
+      def r = draft([values([(10): "a"])])
+      def access = {
+        LoggedSql.start()
+        def listed = api.list(isaan.id, false, ling.id)
+        [listed*.upstream*.id, LoggedSql.stop().count { it.contains("fh_acl") }]
+      }
+      copy(r)
+      def (one, forOne) = access()
+      api.unlink(api.list(isaan.id, false, ling.id)[0].id, ling.id)
+      def forUnlinked = access()[1]
+    when:
+      3.times { copy(r) }
+      def (four, forFour) = access()
+    then: "whether they can edit each of the three more is asked, and nothing more about the original's environment"
+      one == [r.id]
+      four.findAll() == [r.id] * 3
+      forFour == forOne + 3
+      forOne > forUnlinked
+    and: "someone who can't see that is still told nothing of it"
+      def orm = person("Ormkorn", [] as Set)
+      setRoles(orm, ALL_ROLES, isaan.id)
+      api.list(isaan.id, false, orm.id)*.upstream.findAll()*.id == [null] * 3
   }
 
   def "nothing that needs a match is matched or left out without the caller saying so"() {

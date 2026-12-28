@@ -145,18 +145,6 @@ class ScheduledRolloutConfiguration @Inject constructor(
     if (count > most) reasons.add(ScheduledRolloutRefusalCode.LIMIT, "A scheduled rollout can have up to $most $what, and this has $count")
   }
 
-  /** as it is stored, and compared with: an id can be sent in upper case */
-  private fun ref(type: ScheduledRolloutTargetType, sent: String?): String? = when (type) {
-    ScheduledRolloutTargetType.FV_DEFAULT -> null
-    ScheduledRolloutTargetType.FV_INLINE -> sent
-    ScheduledRolloutTargetType.FV_APP_LINK, ScheduledRolloutTargetType.FV_PORTFOLIO_LINK, ScheduledRolloutTargetType.FG_VALUE ->
-      try {
-        sent?.let { UUID.fromString(it).toString() }
-      } catch (e: IllegalArgumentException) {
-        sent // it isn't there, which is said below
-      }
-  }
-
   private fun target(
     requested: ScheduledRolloutTargetConfig, fv: DbFeatureValue, existing: ScheduledRolloutParts?, now: Instant, reasons: Reasons
   ): CheckedTarget {
@@ -477,5 +465,17 @@ class ScheduledRolloutConfiguration @Inject constructor(
   companion object {
     /** how far off a point has to be when it is saved, so there is time for every server to see it */
     val NOTICE: Duration = Duration.ofMinutes(1)
+
+    /** as it is stored, and compared with: an id can be sent in upper case */
+    internal fun ref(type: ScheduledRolloutTargetType, sent: String?): String? = when (type) {
+      ScheduledRolloutTargetType.FV_DEFAULT -> null
+      ScheduledRolloutTargetType.FV_INLINE -> sent
+      ScheduledRolloutTargetType.FV_APP_LINK, ScheduledRolloutTargetType.FV_PORTFOLIO_LINK, ScheduledRolloutTargetType.FG_VALUE ->
+        try {
+          sent?.let { UUID.fromString(it).toString() }
+        } catch (e: IllegalArgumentException) {
+          sent // it isn't there, which is said when it is checked
+        }
+    }
   }
 }

@@ -104,13 +104,11 @@ class ScheduledRolloutSqlApi @Inject constructor(
   }
 
   private fun listed(query: QDbScheduledRollout, includeArchived: Boolean, by: UUID): List<ScheduledRollout> =
-    (if (includeArchived) query else query.archivedAt.isNull).orderBy().whenCreated.desc().findList()
-      .map { converter.toApi(it, by) }
+    converter.toApi((if (includeArchived) query else query.archivedAt.isNull).orderBy().whenCreated.desc().findList(), by)
 
   override fun listProblems(by: UUID): List<ScheduledRollout> =
-    QDbScheduledRollout().organizationId.eq(conversions.organizationId()).problems.isNotNull.archivedAt.isNull
-      .orderBy().whenCreated.desc().findList()
-      .filter { permissions.canEdit(it, by) }.map { converter.toApi(it, by) }
+    converter.toApi(QDbScheduledRollout().organizationId.eq(conversions.organizationId()).problems.isNotNull.archivedAt.isNull
+      .orderBy().whenCreated.desc().findList().filter { permissions.canEdit(it, by) }, by)
 
   override fun preview(request: ScheduledRolloutPreviewRequest, by: UUID): ScheduledRolloutPreview? {
     val environment = environment(request.environmentId, by) ?: return null
@@ -434,7 +432,10 @@ class ScheduledRolloutSqlApi @Inject constructor(
   /** the original, which is locked, if it is as the caller last saw it */
   private fun Change.requireOriginal(id: UUID, revision: Long): DbScheduledRollout {
     val original = ScheduledRollouts.lock(id)!!
-    if (rollout.upstream?.id != id || original.configRevision != revision) {
+    if (rollout.upstream?.id != id) {
+      // to the caller it has changed, as it was linked when they looked at it
+      refuse(ScheduledRolloutRefusalCode.VERSION, "It isn't linked to the original any more")
+    } else if (original.configRevision != revision) {
       refuse(ScheduledRolloutRefusalCode.VERSION, "What the original does has changed since revision $revision")
     }
     check()

@@ -875,8 +875,6 @@ paths:
           description: "Not allowed"
         404:
           description: "No such thing, or the caller can't see it"
-        409:
-          description: "It can't be done now, or it has changed since the revision sent: the answer lists every reason"
   /mr-api/scheduled-rollout/{id}/copy:
     parameters:
       - name: id
