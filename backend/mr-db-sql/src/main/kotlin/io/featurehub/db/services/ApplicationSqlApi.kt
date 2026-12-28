@@ -16,7 +16,6 @@ import io.featurehub.db.api.SingleNullableFeatureValueUpdate
 import io.featurehub.db.messaging.FeatureMessagingParameter
 import io.featurehub.db.messaging.FeatureMessagingPublisher
 import io.featurehub.db.model.*
-//import io.featurehub.db.model.RoleType
 import io.featurehub.db.model.query.*
 import io.featurehub.db.model.query.QDbFeatureFilter
 import io.featurehub.mr.events.common.CacheSource

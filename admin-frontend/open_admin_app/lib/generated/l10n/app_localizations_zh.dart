@@ -1464,7 +1464,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get permUnlock => '解锁';
 
   @override
-  String get permChangeValue => '修改值 / 停用';
+  String get permSetValue => '设置值';
+
+  @override
+  String get permRetire => '停用';
 
   @override
   String get permReadExtendedData => '读取扩展功能数据';
@@ -2268,7 +2271,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get retiredStatusInfo =>
-      '当功能标志在您的应用程序中不再需要并准备删除时，您可以先在指定环境中将此功能「退役」，以测试应用程序的行为。这意味着 SDK 将看不到该功能，模拟「已删除」状态。如果改变主意，您可以取消勾选来「取消退役」，此操作是可逆的。在所有环境中退役功能值并确认应用程序行为符合预期后，即可删除整个功能。';
+      '当功能标志在您的应用程序中不再需要并准备删除时，您可以先在指定环境中将此功能「退役」，以测试应用程序的行为。这意味着 SDK 将看不到该功能，模拟「已删除」状态。如果改变主意，您可以取消勾选来「取消退役」，此操作是可逆的。两者都需要该环境中的「停用」权限。在所有环境中退役功能值并确认应用程序行为符合预期后，即可删除整个功能。';
 
   @override
   String get hideHistory => '隐藏历史记录';

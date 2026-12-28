@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/widgets/features/cell-view/strategy_tooltip.dart';
 import 'package:open_admin_app/widgets/features/feature_value_pill.dart';
+import 'package:open_admin_app/utils/environment_permissions.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_dialogs.dart';
 
 /// 100%, as percentages are stored
@@ -28,7 +29,7 @@ class CopyEnvironment {
   }) : roles = roles.toSet(),
        values = {for (final v in values) v.key: v};
 
-  bool get canChange => roles.contains(RoleType.CHANGE_VALUE);
+  bool get canChange => roles.canSetValue;
 
   /// copying to a locked feature leaves it locked, so it needs both
   bool get canUnlock =>

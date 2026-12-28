@@ -353,6 +353,7 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
       "editor" | [RoleType.READ]                                         | "SCHEDULED" | ["NO_PERMISSION", "NO_PERMISSION"]
       "editor" | [RoleType.READ, RoleType.CHANGE_VALUE]                  | "PAUSED"    | ["NO_PERMISSION"]
       "editor" | [RoleType.READ, RoleType.CHANGE_VALUE, RoleType.UNLOCK] | "PAUSED"    | []
+      "editor" | [RoleType.READ, RoleType.SET_VALUE, RoleType.UNLOCK]    | "PAUSED"    | []
   }
 
   def "someone who couldn't make its changes themselves can't have it make them: #action, #who"() {
@@ -800,8 +801,8 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
       check = api.checkOwner(r.id, orm.id, ling.id)
     then:
       check.willPause
-      check.enablerProblems*.message == ["Lingling Kwong needs the CHANGE_VALUE permission in the environment"]
-      check.enablerProblems*.permission == [RoleType.CHANGE_VALUE]
+      check.enablerProblems*.message == ["Lingling Kwong needs the SET_VALUE permission in the environment"]
+      check.enablerProblems*.permission == [RoleType.SET_VALUE]
       check.ownerProblems.isEmpty()
   }
 

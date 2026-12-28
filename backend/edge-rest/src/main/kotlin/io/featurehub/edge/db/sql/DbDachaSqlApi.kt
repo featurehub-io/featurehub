@@ -9,6 +9,7 @@ import io.featurehub.dacha.model.CacheRolloutStrategy
 import io.featurehub.dacha.model.CacheRolloutStrategyAttribute
 import io.featurehub.dacha.model.DachaKeyDetailsResponse
 import io.featurehub.dacha.model.DachaPermissionResponse
+import io.featurehub.db.api.EnvironmentPermissions
 import io.featurehub.db.model.DbApplicationFeature
 import io.featurehub.db.model.DbEnvironment
 import io.featurehub.db.model.DbFeatureValue
@@ -255,7 +256,7 @@ class DbDachaSqlApi(private val cacheSourceFeatureGroup: CacheSourceFeatureGroup
           .feature(cacheFeature)
           .value(featureValue)
       )
-      .roles(conversions.splitEnvironmentRoles(serviceAccount.permissions))
+      .roles(EnvironmentPermissions.forEdge(conversions.splitEnvironmentRoles(serviceAccount.permissions)))
       .serviceKeyId(serviceAccount.serviceAccount.id)
       .applicationId(feature.parentApplication.id)
       .portfolioId(serviceAccount.environment.parentApplication.portfolio.id)

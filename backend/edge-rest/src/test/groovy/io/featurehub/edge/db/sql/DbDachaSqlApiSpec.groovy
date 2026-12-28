@@ -126,6 +126,20 @@ class DbDachaSqlApiSpec extends DbSpecification {
       perms.organizationId == org.id
   }
 
+  def "Edge is told '#stored' as #sent, as it doesn't know the roles for half of CHANGE_VALUE"() {
+    given:
+      grant(stored)
+    expect:
+      api.getApiKeyPermissions(env.id, serverKey, 'kwong_pastry').roles == sent
+    where:
+      stored                  || sent
+      'READ,SET_VALUE'        || [RoleType.READ, RoleType.CHANGE_VALUE]
+      'RETIRE'                || [RoleType.READ]
+      'READ,SET_VALUE,RETIRE' || [RoleType.READ, RoleType.CHANGE_VALUE]
+      'READ,LOCK,UNLOCK'      || [RoleType.READ, RoleType.LOCK, RoleType.UNLOCK]
+      ''                      || []
+  }
+
   /** Oracle refuses a select distinct of a CLOB: a feature's metadata, or a value and its strategies */
   static List<String> distinctClobs(List<String> sql) {
     return sql.findAll {

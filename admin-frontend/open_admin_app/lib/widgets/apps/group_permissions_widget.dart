@@ -16,6 +16,7 @@ import 'package:open_admin_app/widgets/common/fh_underline_button.dart';
 
 import 'manage_app_bloc.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
+import 'package:open_admin_app/utils/environment_permissions.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
 class GroupPermissionsWidget extends StatelessWidget {
@@ -315,7 +316,12 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                         envName: env.name,
                         envId: env.id,
                         newEnvironmentRoles: newEnvironmentRoles,
-                        roleType: RoleType.CHANGE_VALUE),
+                        roleType: RoleType.SET_VALUE),
+                    PermissionsCheckbox(
+                        envName: env.name,
+                        envId: env.id,
+                        newEnvironmentRoles: newEnvironmentRoles,
+                        roleType: RoleType.RETIRE),
                     if (widget.bloc.mrClient.identityProviders
                         .featurePropertyExtendedDataEnabled)
                       PermissionsCheckbox(
@@ -518,7 +524,11 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
       Center(
           child: Padding(
               padding: const EdgeInsets.all(12.0),
-              child: Text(l10n.permChangeValue, style: headerStyle))),
+              child: Text(l10n.permSetValue, style: headerStyle))),
+      Center(
+          child: Padding(
+              padding: const EdgeInsets.all(12.0),
+              child: Text(l10n.permRetire, style: headerStyle))),
       if (widget
           .bloc.mrClient.identityProviders.featurePropertyExtendedDataEnabled)
         Center(
@@ -634,16 +644,11 @@ class _PermissionsCheckboxState extends State<PermissionsCheckbox> {
       child: FHTestId('group-permission-${widget.envName}-${widget.roleType.name}', child: Checkbox(
         value: widget.newEnvironmentRoles.containsKey(widget.envId) &&
             widget.newEnvironmentRoles[widget.envId]!.roles
-                .contains(widget.roleType),
+                .allows(widget.roleType),
         onChanged: (value) {
           setState(() {
-            if (value == true) {
-              widget.newEnvironmentRoles[widget.envId]!.roles
-                  .add(widget.roleType);
-            } else {
-              widget.newEnvironmentRoles[widget.envId]!.roles
-                  .remove(widget.roleType);
-            }
+            widget.newEnvironmentRoles[widget.envId]!.roles
+                .setAllowed(widget.roleType, value == true);
           });
         },
       )),

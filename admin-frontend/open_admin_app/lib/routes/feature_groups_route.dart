@@ -14,6 +14,7 @@ import 'package:open_admin_app/widgets/feature-groups/feature_groups_bloc.dart';
 import 'package:open_admin_app/widgets/feature-groups/feature_group_card_widget.dart';
 import 'package:open_admin_app/widgets/feature-groups/feature_group_update_dialog_widget.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/utils/environment_permissions.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
 class FeatureGroupsRoute extends StatefulWidget {
@@ -60,8 +61,7 @@ class FeatureGroupsRouteState extends State<FeatureGroupsRoute> {
             StreamBuilder<List<RoleType>>(
                 stream: bloc.envRoleTypeStream,
                 builder: (context, snapshot) {
-                  if (snapshot.data != null &&
-                      (snapshot.data!.contains(RoleType.CHANGE_VALUE))) {
+                  if (snapshot.data?.canSetValue == true) {
                     return FilledButton.icon(
                       icon: const Icon(Icons.add),
                       label: Text(l10n.createFeatureGroup),

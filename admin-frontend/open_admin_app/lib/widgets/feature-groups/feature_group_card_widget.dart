@@ -7,6 +7,7 @@ import 'package:open_admin_app/widgets/feature-groups/feature_groups_bloc.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_impact.dart';
 import 'feature_group_delete_dialog_widget.dart';
 import 'feature_group_update_dialog_widget.dart';
+import 'package:open_admin_app/utils/environment_permissions.dart';
 import 'package:open_admin_app/theme/fh_colors.dart';
 
 class FeatureGroupCard extends StatelessWidget {
@@ -62,10 +63,7 @@ class FeatureGroupCard extends StatelessWidget {
                       StreamBuilder<List<RoleType>>(
                           stream: bloc.envRoleTypeStream,
                           builder: (context, snapshot) {
-                            if (snapshot.data != null &&
-                                (snapshot.data!
-                                        .contains(RoleType.CHANGE_VALUE) ==
-                                    true)) {
+                            if (snapshot.data?.canSetValue == true) {
                               return _PopUpGroupAdminMenu(
                                 bloc: bloc,
                                 featureGroup: featureGroup,

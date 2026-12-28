@@ -80,7 +80,7 @@ Name ids for what the control is in FeatureHub's terms, not where it sits, so th
 * `setup-step-{application|group|service-account|environment|group-permission|service-account-permission|feature}`
 * `portfolio-selector`, `current-application-selector` (both in the top bar: use `selectPortfolio` and
   `selectApplication`), `group-selector` (on the Groups page)
-* `sa-permissions-service-account`, `sa-permission-{environment name}-{READ|LOCK|UNLOCK|CHANGE_VALUE|EXTENDED_DATA}`,
+* `sa-permissions-service-account`, `sa-permission-{environment name}-{READ|LOCK|UNLOCK|SET_VALUE|RETIRE|EXTENDED_DATA}`,
   `sa-permissions-update`, `sa-permissions-cancel`
 * `group-permissions-group`, `group-permission-{environment name}-{role}`, `group-permissions-feature-role`,
   `group-permissions-strategy-role`, `group-permissions-update`, `group-permissions-cancel`
@@ -154,7 +154,7 @@ Put an `FHTestId` around a single control, not around a group of them. It merges
 == What is covered, and what is not
 
 Covered: feature values of every type (boolean, string, number, JSON), the page they are edited on (its link, unsaved changes, moving between environments), the features table (pages, sorting, search, strategies, scrolling across), webhook HTTP headers, retiring, locking and unlocking (by the LOCK,
-UNLOCK and CHANGE_VALUE roles), archiving and restoring features, environments (create, rename, delete, reorder, and picking their policy), environment policies (create, change, delete, give to an environment, and the portfolio's original production policy, which can't be deleted),
+UNLOCK, CHANGE_VALUE, SET_VALUE and RETIRE roles), archiving and restoring features, environments (create, rename, delete, reorder, and picking their policy), environment policies (create, change, delete, give to an environment, and the portfolio's original production policy, which can't be deleted),
 shared strategies (create, use, rename, delete), copying strategies between environments, groups and group permissions, service accounts and their
 permissions, API Keys, feature groups, feature filters, Integrations, setup progress, sign-in failures and signing
 out, personal access tokens (create, choose scopes, use, revoke, and that they can be read in dark mode), a page that is too old for the server asking to be reloaded, AI agents (MCP: who may connect, connecting one through the server's sign-in and consent pages, and seeing and disconnecting your own and everyone's), a regular expression that could take too long to check being refused in a strategy (and an ordinary one saved), SCIM user provisioning (turning it on, a token, and mapping a pushed directory group, which its members then join), notifications about an access token that is about to expire (the bell, the list, going to the token and its banner, dismissing; run the server with `mr.notifications.interval-minutes=1`, and the first run comes within about five minutes), and what each role is offered in the UI and allowed by

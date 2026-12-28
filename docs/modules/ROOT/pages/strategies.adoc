@@ -484,7 +484,8 @@ A feature that is locked in the other environment is left out, unless you unlock
 the `UNLOCK` permission there, and it is locked again as part of the copy.
 
 Each environment is copied to completely or not at all, for example if someone else changes one of the features in the
-meantime. Copying needs the `READ` permission in the environment you copy from, and `CHANGE_VALUE` in those you copy to.
+meantime. Copying needs the `READ` permission in the environment you copy from, and `SET_VALUE` (which
+`CHANGE_VALUE` includes) in those you copy to.
 
 NOTE: A strategy with targeting rules and a percentage of 0% has no limit: everyone who matches its rules gets its value. The
 page says so where it applies.

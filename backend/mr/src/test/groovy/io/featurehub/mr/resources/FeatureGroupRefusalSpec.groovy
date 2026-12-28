@@ -12,6 +12,7 @@ import io.featurehub.mr.model.FeatureGroupUpdate
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.RoleType
 import io.featurehub.mr.utils.ApplicationUtils
+import jakarta.ws.rs.ForbiddenException
 import jakarta.ws.rs.WebApplicationException
 import jakarta.ws.rs.core.SecurityContext
 import spock.lang.Specification
@@ -32,6 +33,30 @@ class FeatureGroupRefusalSpec extends Specification {
     authManager.from(ctx) >> ling
     environmentApi.personRoles(ling, envId) >>
       new EnvironmentRoles.Builder().environmentRoles([RoleType.CHANGE_VALUE] as Set).applicationRoles([] as Set).build()
+  }
+
+  def "a feature group can #outcome by someone with only #role"() {
+    given:
+      def groupId = UUID.randomUUID()
+      def environment = UUID.randomUUID()
+      environmentApi.personRoles(ling, environment) >>
+        new EnvironmentRoles.Builder().environmentRoles([RoleType.READ, role] as Set).applicationRoles([] as Set).build()
+      featureGroupApi.getGroup(appId, groupId) >> new FeatureGroup().id(groupId).environmentId(environment)
+      featureGroupApi.deleteGroup(appId, ling, groupId) >> true
+    when:
+      def refused = false
+      try {
+        resource.deleteFeatureGroup(appId, groupId, ctx)
+      } catch (ForbiddenException ignored) {
+        refused = true
+      }
+    then:
+      refused == (outcome == 'not be changed')
+    where:
+      role                  || outcome
+      RoleType.CHANGE_VALUE || 'be changed'
+      RoleType.SET_VALUE    || 'be changed'
+      RoleType.RETIRE       || 'not be changed'
   }
 
   def "a feature group refused for an unsafe regular expression is a 422 that names the rule, when created"() {

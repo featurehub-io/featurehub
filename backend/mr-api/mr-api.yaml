@@ -2804,10 +2804,9 @@ components:
           type: string
           x-removed-version: "1.12"
         retired:
-          nullable: false
-          default: false
+          nullable: true
           type: boolean
-          description: "if false or null, this feature will visible on edge. if true, it will not be passed to the client"
+          description: "Whether the feature is retired in this environment: if true, SDKs don't get it. A response always has it. Leaving it out of an update (or sending null) keeps it as it is."
         portfolioStrategyInstances:
           type: array
           nullable: true

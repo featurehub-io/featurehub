@@ -30,11 +30,17 @@ public class PersonFeaturePermission {
   }
 
   public boolean hasWriteRole() {
-    return roles.contains(RoleType.CHANGE_VALUE) || roles.contains(RoleType.UNLOCK) || roles.contains(RoleType.LOCK) || hasCreateFeatureRole() || hasEditFeatureRole();
+    return hasChangeValueRole() || hasRetireRole() || roles.contains(RoleType.UNLOCK) || roles.contains(RoleType.LOCK) || hasCreateFeatureRole() || hasEditFeatureRole();
   }
 
+  /** can set values and strategies. Retiring is {@link #hasRetireRole()} */
   public boolean hasChangeValueRole() {
-    return roles.contains(RoleType.CHANGE_VALUE);
+    return EnvironmentPermissions.canSetValue(roles);
+  }
+
+  /** can retire a value, and bring it back */
+  public boolean hasRetireRole() {
+    return EnvironmentPermissions.canRetire(roles);
   }
 
   public boolean hasCreateApplicationStrategyRole() {

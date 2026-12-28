@@ -1478,8 +1478,11 @@
   "permUnlock": "Unlock",
   "@permUnlock": { "description": "Table column header for Unlock permission" },
 
-  "permChangeValue": "Change value / Retire",
-  "@permChangeValue": { "description": "Table column header for Change value / Retire permission" },
+  "permSetValue": "Set value",
+  "@permSetValue": { "description": "Table column header for the permission to set feature values and strategies, but not retire them" },
+
+  "permRetire": "Retire",
+  "@permRetire": { "description": "Table column header for the permission to retire feature values and bring them back, but not set them" },
 
   "permReadExtendedData": "Read Extended Feature Data",
   "@permReadExtendedData": { "description": "Table column header for extended data read permission" },
@@ -2244,7 +2247,7 @@
   "retiredStatus": "Retired status",
   "@retiredStatus": { "description": "Section label for the retire feature value checkbox" },
 
-  "retiredStatusInfo": "When feature flag is not needed any longer in your application, and ready to be removed, you can first 'retire' this feature in a given environment to test how your application behaves. This means that the feature won't be visible by the SDKs, imitating the 'deleted' state. You can uncheck the box to 'un-retire' a feature if you change your mind as this operation is reversible. Once you retire feature values across all the environments and test that your application behaves as expected, you can delete your entire feature.",
+  "retiredStatusInfo": "When feature flag is not needed any longer in your application, and ready to be removed, you can first 'retire' this feature in a given environment to test how your application behaves. This means that the feature won't be visible by the SDKs, imitating the 'deleted' state. You can uncheck the box to 'un-retire' a feature if you change your mind as this operation is reversible. Both need the 'Retire' permission in the environment. Once you retire feature values across all the environments and test that your application behaves as expected, you can delete your entire feature.",
   "@retiredStatusInfo": { "description": "Info tooltip explaining the retired feature status" },
 
   "hideHistory": "Hide history",

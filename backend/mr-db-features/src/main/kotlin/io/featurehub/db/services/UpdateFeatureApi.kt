@@ -206,13 +206,14 @@ class UpdateFeatureApiImpl@Inject constructor(
     if (historical == null) {
       log.trace("historical is null, updating old way")
       val wasLocked = existing.isLocked
+      val wasRetired = existing.retired
       updateFeatureValue(featureValue, person, existing, existing.feature.valueType, dbPerson,
         changingDefaultValue, updatingLock, joined?.throughLock == true)
       val groupUpdates = updateGroupValues(existing, joined?.groupValues, wasLocked && existing.isLocked && joined?.throughLock != true,
         fromLatest) ?: joined?.groupStrategyChanges
 
       if (joined == null) saveAndPublish(existing) else saveAndPublishInCurrentTransaction(existing, joined.source)
-      publishFirstRecord(existing, featureValue, groupUpdates ?: MultiFeatureValueUpdate(), joined)
+      publishFirstRecord(existing, featureValue, wasRetired, groupUpdates ?: MultiFeatureValueUpdate(), joined)
     } else {
       // saving is done inside here as it detects it
       updateSelectively(featureValue, person, existing, dbPerson, historical, changingDefaultValue, updatingLock,
@@ -385,13 +386,16 @@ class UpdateFeatureApiImpl@Inject constructor(
     val retiredFeatureValueUpdate = SingleFeatureValueUpdate(updated = false, previous = false)
     val existingRetired = existing.retired // it can be null, which is also false
 
+    // leaving it out keeps it as it is
+    val updated = featureValue.retired ?: return retiredFeatureValueUpdate
+
     // is it different from what it is now? if not, exit
-    if (featureValue.retired == existingRetired) {
+    if (updated == existingRetired) {
       return retiredFeatureValueUpdate
     }
 
     // did they actually change it? if not, exit
-    if (featureValue.retired == historical.isRetired) {
+    if (updated == historical.isRetired) {
       return retiredFeatureValueUpdate
     }
 
@@ -401,14 +405,13 @@ class UpdateFeatureApiImpl@Inject constructor(
         throw FeatureApi.LockedException() // not really? its just locked so you can't change it
       }
 
-      if (!person.hasChangeValueRole()) {
+      if (!person.hasRetireRole()) {
         log.debug("trying to change retired and no permission")
         throw FeatureApi.NoAppropriateRole()
       }
 
-      existing.retired = convertUtils.safeConvert(featureValue.retired)
+      existing.retired = updated
 
-      val updated = featureValue.retired
       updateSingleFeatureValueUpdate(retiredFeatureValueUpdate, updated, historical.isRetired)
 
       return retiredFeatureValueUpdate
@@ -1189,9 +1192,10 @@ class UpdateFeatureApiImpl@Inject constructor(
    * The update for a value with no history to compare against (one saved before history was kept). The admin UI
    * sends the whole value and changes both, so for it this is the original logic. The test SDK changes only the value
    * or only the lock, and sends nothing else: so the value changes only when [changingDefaultValue], the lock only
-   * when [updatingLock], and strategies only when they are sent. Retired is sent as it is stored, unless it is being
-   * changed: as with a value that has history, changing it on a locked value (one not unlocked in the same update)
-   * is refused. So is changing its value or strategies, or changing any of them without the role for it.
+   * when [updatingLock], and strategies only when they are sent. Retired stays as it is when it isn't sent, and is
+   * otherwise sent as it is stored, unless it is being changed: as with a value that has history, changing it on a
+   * locked value (one not unlocked in the same update) is refused. So is changing its value or strategies, or changing
+   * any of them without the role for it.
    */
   @Throws(FeatureApi.NoAppropriateRole::class, FeatureApi.LockedException::class)
   private fun updateFeatureValue(
@@ -1211,9 +1215,10 @@ class UpdateFeatureApiImpl@Inject constructor(
     val canChangeValue = changingDefaultValue && person.hasChangeValueRole() &&
       (!dbFeatureValue.isLocked || unlocking)
 
-    val retired = convertUtils.safeConvert(featureValue.retired)
-    if (retired != dbFeatureValue.retired ||
-      (changingDefaultValue && valueOrStrategiesDiffer(featureValue, dbFeatureValue, valueType))) {
+    val retired = featureValue.retired ?: dbFeatureValue.retired
+    val changingRetired = retired != dbFeatureValue.retired
+    val changingValue = changingDefaultValue && valueOrStrategiesDiffer(featureValue, dbFeatureValue, valueType)
+    if (changingRetired || changingValue) {
       // trying to unlock it without the role for that is refused as such, as it is for a value that has history
       if (dbFeatureValue.isLocked && updatingLock && java.lang.Boolean.FALSE == featureValue.locked && !unlocking) {
         log.debug("trying to unlock a feature value and no permission")
@@ -1223,8 +1228,12 @@ class UpdateFeatureApiImpl@Inject constructor(
         log.debug("feature value is locked, its value, strategies and retired flag cannot be changed")
         throw FeatureApi.LockedException()
       }
-      if (!person.hasChangeValueRole()) {
-        log.debug("trying to change value, strategies or retired and no permission")
+      if (changingValue && !person.hasChangeValueRole()) {
+        log.debug("trying to change value or strategies and no permission")
+        throw FeatureApi.NoAppropriateRole()
+      }
+      if (changingRetired && !person.hasRetireRole()) {
+        log.debug("trying to change retired and no permission")
         throw FeatureApi.NoAppropriateRole()
       }
     }
@@ -1583,7 +1592,7 @@ class UpdateFeatureApiImpl@Inject constructor(
    * brand new message
    */
   private fun publishFirstRecord(
-    existing: DbFeatureValue, featureValue: FeatureValue,
+    existing: DbFeatureValue, featureValue: FeatureValue, wasRetired: Boolean,
     groupUpdates: MultiFeatureValueUpdate<RolloutStrategyUpdate, RolloutStrategy>, joined: JoinedUpdate?
   ) {
     val lockUpdate =
@@ -1618,7 +1627,7 @@ class UpdateFeatureApiImpl@Inject constructor(
       portfolioStrategyUpdates.updated.add(RolloutStrategyUpdate(type = "added", new = InternalFeatureApi.toRolloutStrategy(rsi)))
     }
     val retiredUpdate =
-      SingleFeatureValueUpdate(hasChanged = featureValue.retired, updated = featureValue.retired, previous = false)
+      SingleFeatureValueUpdate(hasChanged = existing.retired != wasRetired, updated = existing.retired, previous = wasRetired)
     publishChangesForMessaging(
       existing, lockUpdate, defaultValueUpdate, retiredUpdate, strategyUpdates,
       applicationStrategyUpdates, portfolioStrategyUpdates,

@@ -493,6 +493,9 @@ class CopyStrategiesSpec extends Base3Spec {
     where:
       inEnv1          | inProduction                                              | locked || outcome
       [RoleType.READ] | [RoleType.CHANGE_VALUE]                                   | false  || "copied"
+      [RoleType.READ] | [RoleType.SET_VALUE]                                      | false  || "copied"
+      [RoleType.READ] | [RoleType.RETIRE]                                         | false  || "not allowed"
+      [RoleType.READ] | [RoleType.SET_VALUE, RoleType.UNLOCK, RoleType.LOCK]      | true   || "copied"
       [RoleType.READ] | [RoleType.READ, RoleType.LOCK, RoleType.UNLOCK]           | false  || "not allowed"
       []              | [RoleType.CHANGE_VALUE]                                   | false  || "not found"
       [RoleType.READ] | []                                                        | false  || "not found"

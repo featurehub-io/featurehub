@@ -343,6 +343,24 @@ class FeatureAuditingSpec extends Base2Spec {
       value.retired
   }
 
+  def "a test sdk value change from a service account with only #role is #outcome"() {
+    given:
+      def feature = featureWithValue("TSDK-" + role, true)
+      def sa = serviceAccount("chago", [role])
+    when:
+      testSdkApi.updateFeatureFromTestSdk(sa.apiKeyServerSide, env.id, feature.key, true, false, { type ->
+        new FeatureValue().locked(false).retired(true).value("lingling")
+      })
+      def value = valueOf(feature.key)
+    then: "and whatever it can do, it never retires"
+      value.value == (outcome == "saved" ? "lingling" : "kwong")
+      !value.retired
+    where:
+      role               || outcome
+      RoleType.SET_VALUE || "saved"
+      RoleType.RETIRE    || "ignored"
+  }
+
   def "a test sdk update that loses a race with another change is tried again"() {
     given: "an update api that reports a concurrent change the first time"
       def feature = featureWithValue("TSDK-RETRY", true)

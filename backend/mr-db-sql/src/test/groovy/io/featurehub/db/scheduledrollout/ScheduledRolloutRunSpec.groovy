@@ -594,7 +594,8 @@ class ScheduledRolloutRunSpec extends ScheduledRolloutSpecification {
       fv(feature).whoUpdated.id == orm.id
     where:
       roles                                   | missing
-      [RoleType.READ, RoleType.UNLOCK]        | "CHANGE_VALUE"
+      [RoleType.READ, RoleType.UNLOCK]        | "SET_VALUE"
+      [RoleType.RETIRE, RoleType.UNLOCK]      | "SET_VALUE"
       [RoleType.READ, RoleType.CHANGE_VALUE]  | "UNLOCK"
   }
 
@@ -708,7 +709,7 @@ class ScheduledRolloutRunSpec extends ScheduledRolloutSpecification {
       notices.update(r.id, clock.now())
     then:
       open()*.id == first*.id
-      open()*.params*.detail == ["Fwend needs the CHANGE_VALUE permission in the environment; " +
+      open()*.params*.detail == ["Fwend needs the SET_VALUE permission in the environment; " +
         "Fwend needs the UNLOCK permission in the environment"]
     when:
       setRoles(ling, [RoleType.READ, RoleType.CHANGE_VALUE] as Set)

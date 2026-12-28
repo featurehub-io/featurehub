@@ -96,6 +96,42 @@ test('someone who can change values cannot unlock a locked value, or change it',
   expect(after.valueBoolean).toBe(false);
 });
 
+test('someone who can set values cannot retire one, and someone who can retire cannot set one', async ({ baseURL }) => {
+  const key = await newFlag('split', true);
+  const path = `/features/${seeded.environment.id}/feature/${key}`;
+  const setter = await apiAs(baseURL!, 'value setter', {
+    environments: { [seeded.environment.id]: ['READ', 'SET_VALUE'] },
+  });
+  const retirer = await apiAs(baseURL!, 'retirer', { environments: { [seeded.environment.id]: ['READ', 'RETIRE'] } });
+
+  const value = await mr.featureValue(seeded.environment.id, key);
+  await expectRefused(await setter.send('PUT', path, { ...value, retired: true }), 'retire a value');
+  await expectRefused(await retirer.send('PUT', path, { ...value, value: true, valueBoolean: true }), 'set a value');
+  const unchanged = await mr.featureValue(seeded.environment.id, key);
+  expect([unchanged.valueBoolean, unchanged.retired]).toEqual([false, false]);
+
+  expect((await setter.send('PUT', path, { ...unchanged, value: true, valueBoolean: true })).status()).toBe(200);
+  const set = await mr.featureValue(seeded.environment.id, key);
+  expect((await retirer.send('PUT', path, { ...set, retired: true })).status()).toBe(200);
+  const after = await mr.featureValue(seeded.environment.id, key);
+  expect([after.valueBoolean, after.retired]).toEqual([true, true]);
+});
+
+test('someone who is not an administrator cannot give a group access to an environment', async ({ baseURL }) => {
+  const group = await mr.createGroup(seeded.portfolio.id, `Fiona ${uniqueSuffix()}`);
+  const setter = await apiAs(baseURL!, 'not an administrator', {
+    environments: { [seeded.environment.id]: ['READ', 'SET_VALUE'] },
+  });
+  const { version } = (await (await mr.send('GET', `/group/${group.id}`)).json());
+
+  await expectRefused(await setter.send('PUT',
+    `/portfolio/${seeded.portfolio.id}/v2/group?updateEnvironmentGroupRoles=true`, {
+      id: group.id, version,
+      environmentRoles: [{ environmentId: seeded.environment.id, groupId: group.id, roles: ['READ', 'RETIRE'] }],
+    }), 'give a group a role', [403, 404]);
+  expect((await mr.groupEnvironmentRoles(group.id))[seeded.environment.id] ?? []).toEqual([]);
+});
+
 test('someone who can create and edit features cannot delete one', async ({ baseURL }) => {
   // FeatureResource.deleteFeatureForApplication checks only featureEditorCheck, which FEATURE_EDIT passes: the server
   // archives the feature. Remove this line once the server requires FEATURE_EDIT_AND_DELETE.
