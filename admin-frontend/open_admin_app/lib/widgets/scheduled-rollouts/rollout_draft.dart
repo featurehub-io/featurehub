@@ -193,7 +193,9 @@ class RolloutDraft {
   String description;
   final String? timeZone;
   final List<DraftFeatureValue> featureValues;
-  final Set<DateTime> _points;
+
+  /// when each is, and when it was before they started, if it isn't one they added
+  final Map<DateTime, DateTime?> _points;
 
   RolloutDraft._(
     this.environmentId,
@@ -223,7 +225,7 @@ class RolloutDraft {
         for (final covered in rollout.featureValues)
           _covered(covered, environment, groups),
       ],
-      {for (final p in rollout.points) p.toUtc()},
+      {for (final p in rollout.points) p.toUtc(): p.toUtc()},
     );
   }
 
@@ -243,7 +245,7 @@ class RolloutDraft {
         : DraftFeatureValue.from(fv, feature, covered, groups);
   }
 
-  List<DateTime> get points => _points.sorted((a, b) => a.compareTo(b));
+  List<DateTime> get points => _points.keys.sorted((a, b) => a.compareTo(b));
 
   /// what has been applied is history, and can't be changed
   bool isApplied(DateTime at) {
@@ -259,12 +261,14 @@ class RolloutDraft {
   /// @return whether there wasn't one then already
   bool addPoint(DateTime at) {
     final point = _minute(at);
-    return !isApplied(point) && _points.add(point);
+    if (isApplied(point) || _points.containsKey(point)) return false;
+    _points[point] = null;
+    return true;
   }
 
   bool canMoveTo(DateTime from, DateTime to) {
     final point = _minute(to);
-    return point == from || (!isApplied(point) && !_points.contains(point));
+    return point == from || (!isApplied(point) && !_points.containsKey(point));
   }
 
   void movePoint(DateTime from, DateTime to) {
@@ -282,7 +286,7 @@ class RolloutDraft {
 
   /// moves every point not yet applied by the same amount, so a ramp keeps its shape
   bool shift(Duration by) {
-    final moving = _points.where((p) => !isApplied(p)).toList();
+    final moving = _points.keys.where((p) => !isApplied(p)).toList();
     if (moving.any((p) => isApplied(p.add(by)))) return false;
     _move({for (final p in moving) p: _minute(p.add(by))});
     return true;
@@ -290,7 +294,7 @@ class RolloutDraft {
 
   void _move(Map<DateTime, DateTime> moves) {
     DateTime moved(DateTime at) => moves[at] ?? at;
-    final points = _points.map(moved).toSet();
+    final points = {for (final e in _points.entries) moved(e.key): e.value};
     _points
       ..clear()
       ..addAll(points);
@@ -315,7 +319,7 @@ class RolloutDraft {
     if (step.isEmpty) {
       target.steps.remove(at);
     } else {
-      _points.add(at);
+      _points.putIfAbsent(at, () => null);
       target.steps[at] = step;
     }
   }
@@ -355,7 +359,7 @@ class RolloutDraft {
     if (name.trim().isEmpty) DraftProblem.noName,
     if (featureValues.isEmpty) DraftProblem.noFeatures,
     if (featureValues.any((f) => !f.changes)) DraftProblem.featureUnchanged,
-    if (_points.any(
+    if (_points.keys.any(
       (p) => !isApplied(p) && !_targets.any((t) => t.steps.containsKey(p)),
     ))
       DraftProblem.pointEmpty,
@@ -519,5 +523,10 @@ class RolloutDraft {
     description: description.trim(),
     timeZone: timeZone,
     featureValues: _config((_) => true),
+    points: [
+      for (final at in points)
+        if (_points[at] case final was? when !isApplied(at))
+          ScheduledRolloutKeptPoint(at: at, was: was),
+    ],
   );
 }

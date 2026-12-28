@@ -1461,6 +1461,27 @@ components:
           description: "The feature values it covers"
           items:
             $ref: "#/components/schemas/ScheduledRolloutFeatureValueConfig"
+        points:
+          type: array
+          nullable: true
+          description: "Which of the points still to come it had already, whether or not they have been moved: any that isn't listed is new. It is how a scheduled rollout and its copies know their points apart when changes are pulled. If it is missing that is worked out from the times, which can't always tell one that is moved from one that is new"
+          items:
+            $ref: "#/components/schemas/ScheduledRolloutKeptPoint"
+    ScheduledRolloutKeptPoint:
+      type: object
+      description: "A point still to come that a scheduled rollout had before it was changed"
+      required:
+        - at
+        - was
+      properties:
+        at:
+          type: string
+          format: date-time
+          description: "When it is now"
+        was:
+          type: string
+          format: date-time
+          description: "When it was, which is the same if it hasn't been moved"
     ScheduledRolloutTarget:
       type: object
       description: "A thing it changes"

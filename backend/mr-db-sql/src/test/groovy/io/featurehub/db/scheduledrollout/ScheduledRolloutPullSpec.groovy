@@ -21,6 +21,7 @@ import io.featurehub.mr.model.RoleType
 import io.featurehub.mr.model.RolloutStrategy
 import io.featurehub.mr.model.ScheduledRollout
 import io.featurehub.mr.model.ScheduledRolloutFeatureValueConfig
+import io.featurehub.mr.model.ScheduledRolloutKeptPoint
 import io.featurehub.mr.model.ScheduledRolloutLeftOutReason
 import io.featurehub.mr.model.ScheduledRolloutMatch
 import io.featurehub.mr.model.ScheduledRolloutPauseReason
@@ -673,6 +674,156 @@ class ScheduledRolloutPullSpec extends ScheduledRolloutSpecification {
       update(r, [values([(20): "a", (30): "new", (40): "x"])])
     then:
       points(look(c)) == [[KEPT, 20, 100, 100], [REMOVED, null, 110, 110], [NEW, 30, 110, 110], [KEPT, 40, 120, 120]]
+  }
+
+  /** changes when the default is what, saying which point each was */
+  ScheduledRollout edit(ScheduledRollout r, DbFeatureValue fv, Map<Integer, Object> v, Map<Integer, Integer> was) {
+    api.update(r.id, new UpdateScheduledRollout().name(r.name).timeZone("UTC").version(get(r).version)
+      .points(was.collect { new ScheduledRolloutKeptPoint().at(at(it.key)).was(at(it.value)) })
+      .featureValues([new ScheduledRolloutFeatureValueConfig().featureValueId(fv.id)
+        .targets([byDefault(*v.collect { m, value -> toValue(m, value) })])]), ling.id)
+  }
+
+  def "a point that hasn't changed stays the same one when another is added and one goes"() {
+    given:
+      def r = draft([values([(10): "a", (20): "b"])])
+      def c = copy(r, 40)
+      edit(c, [(40): "a", (90): "b"])
+    when: "the copy is changed, by a client that doesn't say which is which"
+      edit(c, [(20): "new", (40): "a"])
+    then: "what is left can't be told apart, so it isn't linked wrongly"
+      points(look(c)) == [[REMOVED, null, 20, 20], [KEPT, 10, 40, 40], [NEW, 20, 50, 50]]
+    when: "the original is"
+      def c2 = copy(r, 100)
+      update(r, [values([(5): "new", (10): "a"])])
+    then:
+      points(look(c2)) == [[NEW, 5, 95, 95], [KEPT, 10, 100, 100], [REMOVED, null, 110, 110]]
+  }
+
+  def "points are the same ones when each is moved, though they do the same thing"() {
+    given:
+      def r = draft([values([(10): "a", (20): "a", (30): "b"])])
+      def c = copy(r, 100)
+    when:
+      update(r, [values([(20): "a", (30): "a", (40): "b"])])
+    then:
+      points(look(c)) == [[KEPT, 20, 100, 100], [KEPT, 30, 110, 110], [KEPT, 40, 120, 120]]
+  }
+
+  def "whoever changes it can say which point is which"() {
+    given:
+      def r = draft([values([(10): "a", (20): "b"])])
+      def c = copy(r, 40)
+    when: "the first goes, the second is moved to before where it was, and there is a new one"
+      edit(c, there(), [(35): "b", (60): "new"], [(35): 50])
+    then:
+      points(look(c)) == [[NEW, 10, 25, 25], [KEPT, 20, 35, 35], [REMOVED, null, 60, 60]]
+    when: "the original's change places"
+      def c2 = copy(r, 100)
+      edit(r, fv(feature), [(5): "b", (30): "a"], [(5): 20, (30): 10])
+    then:
+      points(look(c2)).collect { it.take(3) } == [[KEPT, 30, 100], [KEPT, 5, 110]]
+    when: "none of them are the ones it had"
+      def c3 = copy(r, 200)
+      edit(r, fv(feature), [(5): "b", (30): "a"], [:])
+    then:
+      points(look(c3))*.first() as Set == [NEW, REMOVED] as Set
+  }
+
+  def "what is said of the points has to be so"() {
+    given:
+      def r = draft([values([(10): "a", (20): "b"])])
+    expect:
+      refusal { edit(r, fv(feature), [(10): "a", (30): "b"], was) } == ["INVALID"]
+      does(r) == [10: "a", 20: "b"]
+    where:
+      was << [[(10): 11], [(20): 20], [(10): 10, (30): 10]]
+  }
+
+  def "one that has been applied can't be said to be another"() {
+    given:
+      def r = enable(draft([values([(10): "a", (20): "b"])]))
+      runAt(r, 10)
+      api.pause(r.id, ling.id)
+    expect:
+      refusal { edit(r, fv(feature), [(10): "a", (30): "b"], [(30): 10]) } == ["INVALID"]
+      edit(r, fv(feature), [(10): "a", (30): "b"], [(30): 20]).points == [at(10), at(30)]
+  }
+
+  def "a new point is suggested for when it can still be"() {
+    given: "a copy with points of its own before its first linked one"
+      def r = draft([values([(10): "a", (60): "b"])])
+      def c = enable(copy(r, 100))
+      edit(c, [(80): "own", (95): "own2", (100): "a", (150): "b"])
+      runAt(c, 80)
+      runAt(c, 95)
+      api.pause(c.id, ling.id)
+      // they can be run before they are due
+      clock.at = start
+      update(r, [values([(0): "x", (5): "y", (10): "a", (60): "b"])])
+    when:
+      def p = look(c)
+      def (x, y) = p.points.findAll { it.state == NEW }.collect { minutes(it.at) }
+    then: "in order, after what has been applied and before the one it comes before"
+      p.points*.state == [APPLIED, APPLIED, NEW, NEW, KEPT, KEPT]
+      x > 95
+      y > x
+      y < 100
+    when:
+      pull(c)
+    then: "and is taken"
+      does(c) == [80: "own", 95: "own2", (x): "x", (y): "y", 100: "a", 150: "b"]
+  }
+
+  def "a new point isn't suggested for a time that has gone by"() {
+    given:
+      def r = draft([values([(10): "a", (60): "c"])])
+      def c = enable(copy(r, 100))
+      runAt(c, 100)
+      api.pause(c.id, ling.id)
+      clock.at = start.plusSeconds(130 * 60 + 20)
+      update(r, [values([(10): "a", (20): "b", (60): "c"])])
+    when:
+      def p = look(c)
+      def b = minutes(p.points.find { it.state == NEW }.at)
+    then:
+      b > 131
+      b < 150
+      p.points.collect { minutes(it.spacedAt) } == [100, b, b + 40]
+    when:
+      pull(c)
+    then:
+      does(c) == [100: "a", (b): "b", 150: "c"]
+  }
+
+  def "a new point is an hour off when what is to follow it is overdue too"() {
+    given:
+      def r = draft([values([(10): "a", (60): "d"])])
+      def c = enable(copy(r, 100))
+      runAt(c, 100)
+      api.pause(c.id, ling.id)
+      clock.at = start.plusSeconds(200 * 60)
+      update(r, [values([(10): "a", (20): "b", (30): "c", (60): "d", (70): "e"])])
+    when:
+      def p = look(c)
+      def new_ = p.points.findAll { it.state == NEW }.collect { minutes(it.at) }
+    then:
+      new_.every { it > 201 }
+      new_.toSet().size() == 3
+    when: "the overdue one is given a time, as it has to be"
+      pull(c) { it.times([new ScheduledRolloutPullTime().upstreamAt(at(60)).at(at(400))]) }
+    then:
+      does(c).values() as Set == ["a", "b", "c", "d", "e"] as Set
+  }
+
+  def "a draft's new points can be whenever they are, as it isn't enabled"() {
+    given:
+      def r = draft([values([(10): "a"])])
+      def c = copy(r, 20)
+      clock.at = start.plusSeconds(500 * 60)
+      update(r, [values([(5): "z", (10): "a"])])
+    expect:
+      points(look(c)) == [[NEW, 5, 15, 15], [KEPT, 10, 20, 20]]
   }
 
   def "only those who look after it can pull, skip or unlink, and only from what they can see"() {

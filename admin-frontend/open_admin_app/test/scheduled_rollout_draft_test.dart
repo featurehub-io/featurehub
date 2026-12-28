@@ -350,6 +350,39 @@ void main() {
       expect(draft.problems, isEmpty);
     });
 
+    test('says which of the points still to come each was', () {
+      List<(DateTime, DateTime)> kept(RolloutDraft draft) => [
+        for (final p in draft.toUpdate().points!) (p.at, p.was),
+      ];
+      final draft = RolloutDraft.edit(
+        _existing(positionAt: _at(0)),
+        _environment(),
+      );
+      // the one applied isn't to come
+      expect(kept(draft), [(_at(1), _at(1)), (_at(2), _at(2))]);
+
+      // the last goes, and another is added before the one that stays
+      final isaan = draft.featureValues.single.targets.firstWhere(
+        (t) => t.ref == 'isaan',
+      );
+      draft.removePoint(_at(2));
+      draft.movePoint(_at(1), _at(6));
+      const half = DraftStep(setsPercentage: true, percentage: 500000);
+      draft.setStep(isaan, _at(1), half);
+      expect(kept(draft), [(_at(6), _at(1))]);
+
+      // however often it is moved, and with its steps changed
+      draft.shift(const Duration(hours: 1));
+      draft.setStep(isaan, _at(7), half);
+      expect(kept(draft), [(_at(7), _at(1))]);
+
+      // one put back where it was is a new one
+      draft.removePoint(_at(7));
+      draft.addPoint(_at(7));
+      draft.setStep(isaan, _at(7), half);
+      expect(kept(draft), isEmpty);
+    });
+
     test('a point can not be moved onto another', () {
       final draft = RolloutDraft.edit(_existing(), _environment());
       draft.movePoint(_at(0), _at(1));

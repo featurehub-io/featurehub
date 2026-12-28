@@ -37,6 +37,7 @@ import io.featurehub.mr.model.ScheduledRolloutImpact
 import io.featurehub.mr.model.ScheduledRolloutImpactRequest
 import io.featurehub.mr.model.ScheduledRolloutImpactTarget
 import io.featurehub.mr.model.ScheduledRolloutLinked
+import io.featurehub.mr.model.ScheduledRolloutKeptPoint
 import io.featurehub.mr.model.ScheduledRolloutLinks
 import io.featurehub.mr.model.ScheduledRolloutLog
 import io.featurehub.mr.model.ScheduledRolloutLogEntry
@@ -493,7 +494,7 @@ class ScheduledRolloutSqlApi @Inject constructor(
     return change(id, by, lockFeatureValues = true, adding = rollout.featureValues.map { it.featureValueId }) {
       requireVersion(rollout.version)
       requireStatus(*EDITABLE)
-      configure(rollout.featureValues) {
+      configure(rollout.featureValues, kept = rollout.points) {
         name = rollout.name.trim()
         description = rollout.description
         timeZone = rollout.timeZone ?: "UTC"
@@ -503,12 +504,14 @@ class ScheduledRolloutSqlApi @Inject constructor(
 
   /** has it do something else, from here on */
   private fun Change.configure(
-    config: List<ScheduledRolloutFeatureValueConfig>, links: UpstreamLinks? = null, details: DbScheduledRollout.() -> Unit = {}
+    config: List<ScheduledRolloutFeatureValueConfig>, links: UpstreamLinks? = null, kept: List<ScheduledRolloutKeptPoint>? = null,
+    details: DbScheduledRollout.() -> Unit = {}
   ) {
     val before = parts
     val checked = configuration.check(config, rollout.environment, before, now)
+    kept?.let { configuration.checkKept(it, before, checked) }
     rollout.details()
-    val relocking = configuration.save(rollout, checked, before, by, now, links)
+    val relocking = configuration.save(rollout, checked, before, by, now, links, kept)
     if (relocking) rollout.relockBy = by
     parts = ScheduledRolloutParts(rollout)
     rollout.runRevision += 1
