@@ -5407,6 +5407,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get envPolicyNone => 'No policy';
 
   @override
+  String get envPolicyNoneDefault => 'No policy (default)';
+
+  @override
   String envPolicyNamed(String name) {
     return 'Policy: $name';
   }
@@ -5650,9 +5653,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get envPolicyChoose => 'Choose a policy';
-
-  @override
-  String get envPolicyAllSet => 'Every environment has a policy.';
 
   @override
   String envPolicyAssigned(String environment, String policy) {

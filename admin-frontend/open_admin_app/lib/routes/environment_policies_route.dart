@@ -321,13 +321,11 @@ class _EnvironmentPoliciesRouteState extends State<EnvironmentPoliciesRoute> {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 12.0,
         children: [
-          Text(l10n.envPolicyNone, style: theme.textTheme.titleMedium),
+          Text(l10n.envPolicyNoneDefault, style: theme.textTheme.titleMedium),
           const PolicyFacts(null),
           if (bloc.withoutPolicy.isNotEmpty) _headings(l10n.environmentLabel, l10n),
           for (final without in bloc.withoutPolicy)
             _withoutPolicyRow(without, policies, l10n),
-          if (bloc.withoutPolicy.isEmpty)
-            Text(l10n.envPolicyAllSet, style: TextStyle(color: scheme.onSurfaceVariant)),
         ],
       ),
     );
