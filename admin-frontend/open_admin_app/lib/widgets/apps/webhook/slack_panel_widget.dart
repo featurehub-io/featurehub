@@ -134,15 +134,24 @@ class SlackPanelWidgetState extends State<SlackPanelWidget> {
   }
 
   Future<void> _updateData() async {
-    final env = widget.env.environment?.webhookEnvironmentInfo ?? {};
+    final mrBloc = widget.bloc.mrBloc;
+    final updated = AppLocalizations.of(context)!.slackSettingsUpdated;
     final prefix = widget.env.type!.envPrefix;
-    env['$prefix.enabled'] = _enabled.toString();
-    env['$prefix.token'] = _token.text;
-    env['$prefix.channel_name'] = _channelName.text;
-    env['$prefix.encrypt'] = '$prefix.token';
-    widget.bloc.mrBloc
-        .addSnackbar(Text(AppLocalizations.of(context)!.slackSettingsUpdated));
-    await widget.bloc.updateEnvironmentWithWebhookData(
-        widget.env.environment!, env, "$prefix.");
+    // a copy, as the environment only has these once they are saved
+    final env = {
+      ...?widget.env.environment?.webhookEnvironmentInfo,
+      '$prefix.enabled': _enabled.toString(),
+      '$prefix.token': _token.text,
+      '$prefix.channel_name': _channelName.text,
+      '$prefix.encrypt': '$prefix.token',
+    };
+
+    try {
+      await widget.bloc.updateEnvironmentWithWebhookData(
+          widget.env.environment!, env, "$prefix.");
+      mrBloc.addSnackbar(Text(updated));
+    } catch (e, s) {
+      await mrBloc.dialogError(e, s);
+    }
   }
 }
