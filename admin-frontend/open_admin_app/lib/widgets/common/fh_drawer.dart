@@ -540,17 +540,22 @@ class FHMenuItem extends StatelessWidget {
             final selected = snapshot.data!.route == path &&
                 equalsParams(snapshot.data!.params);
             final scheme = Theme.of(context).colorScheme;
-            // text only, as the section headings say what the pages are about: the icon is kept for those who
-            // pass one, but not drawn
             return Container(
               margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              // less on the right, so the longest names fit beside their icon
+              padding: const EdgeInsets.fromLTRB(12, 7, 8, 7),
               decoration: BoxDecoration(
                 color: selected ? scheme.primary.withValues(alpha: 0.1) : null,
                 borderRadius: FHRadius.small,
               ),
               child: Row(
                 children: <Widget>[
+                  Icon(
+                    iconData,
+                    size: iconSize ?? 18.0,
+                    color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 8),
                   Flexible(
                     child: Text(name,
                         overflow: TextOverflow.ellipsis,
