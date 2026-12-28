@@ -737,6 +737,90 @@ abstract class AppLocalizations {
   /// **'Create new portfolio'**
   String get createNewPortfolio;
 
+  /// Title of the dialog to edit a portfolio
+  ///
+  /// In en, this message translates to:
+  /// **'Edit portfolio'**
+  String get editPortfolio;
+
+  /// Label of the portfolio name field
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio name'**
+  String get portfolioNameLabel;
+
+  /// Validation message when the portfolio name is empty
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter a portfolio name'**
+  String get portfolioNameRequired;
+
+  /// Validation message when the portfolio name is too short
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio name needs to be at least 4 characters long'**
+  String get portfolioNameTooShort;
+
+  /// Label of the portfolio description field
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio description'**
+  String get portfolioDescriptionLabel;
+
+  /// Validation message when the portfolio description is empty
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter a portfolio description'**
+  String get portfolioDescriptionRequired;
+
+  /// Validation message when the portfolio description is too short
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio description needs to be at least 4 characters long'**
+  String get portfolioDescriptionTooShort;
+
+  /// Validation message when the portfolio description is too long
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio description can\'t be longer than {max} characters'**
+  String portfolioDescriptionTooLong(int max);
+
+  /// Snackbar after creating a portfolio
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio \'{name}\' created!'**
+  String portfolioCreated(String name);
+
+  /// Snackbar after changing a portfolio
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio \'{name}\' updated!'**
+  String portfolioUpdated(String name);
+
+  /// Snackbar after deleting a portfolio
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio \'{name}\' deleted!'**
+  String portfolioDeleted(String name);
+
+  /// Error when a portfolio is given a name another one has
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio \'{name}\' already exists'**
+  String portfolioAlreadyExists(String name);
+
+  /// The 'thing' label for the delete dialog for a portfolio
+  ///
+  /// In en, this message translates to:
+  /// **'portfolio \'{name}\''**
+  String portfolioThingLabel(String name);
+
+  /// Warning in the dialog to delete a portfolio
+  ///
+  /// In en, this message translates to:
+  /// **'All Groups, Features, Environments and Applications belonging to this portfolio will be deleted \n\nThis cannot be undone!'**
+  String get portfolioDeleteContent;
+
   /// Hint text in the portfolio search field
   ///
   /// In en, this message translates to:
@@ -3386,7 +3470,7 @@ abstract class AppLocalizations {
   /// Heading on setup page 1
   ///
   /// In en, this message translates to:
-  /// **'Lets get this party started!'**
+  /// **'Let\'s get this party started!'**
   String get setupWelcomeTitle;
 
   /// Subtitle on setup page 1 explaining the super admin role
@@ -3406,6 +3490,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Next'**
   String get next;
+
+  /// Heading on setup page 2
+  ///
+  /// In en, this message translates to:
+  /// **'Set organization and a portfolio'**
+  String get setupOrganizationTitle;
+
+  /// Subtitle on setup page 2, explaining what a portfolio is for
+  ///
+  /// In en, this message translates to:
+  /// **'Nice work. Next step, before we can add an application we need a \"Portfolio\" to give your applications a home.'**
+  String get setupOrganizationMessage;
+
+  /// Label of the organization name field on setup page 2
+  ///
+  /// In en, this message translates to:
+  /// **'Organization Name'**
+  String get setupOrganizationNameLabel;
+
+  /// Hint in the organization name field on setup page 2
+  ///
+  /// In en, this message translates to:
+  /// **'The name of your organization'**
+  String get setupOrganizationNameHint;
+
+  /// Validation message when the organization name is empty on setup page 2
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter your organization\'s name'**
+  String get setupOrganizationNameRequired;
+
+  /// Hint in the portfolio field on setup page 2
+  ///
+  /// In en, this message translates to:
+  /// **'The name of your first grouping of applications'**
+  String get setupPortfolioHint;
+
+  /// Validation message when the portfolio is empty on setup page 2
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter the name of your first portfolio'**
+  String get setupPortfolioRequired;
+
+  /// Button label to go back to the previous step
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get back;
+
+  /// Button label to send what has been entered
+  ///
+  /// In en, this message translates to:
+  /// **'Submit'**
+  String get submit;
+
+  /// Tooltip of the rocket button in the app bar, which shows the application setup progress
+  ///
+  /// In en, this message translates to:
+  /// **'Open quick setup'**
+  String get openQuickSetup;
 
   /// Title of the final setup confirmation dialog
   ///

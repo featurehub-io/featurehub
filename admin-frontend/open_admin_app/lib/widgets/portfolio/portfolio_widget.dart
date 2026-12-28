@@ -118,17 +118,17 @@ class PortfolioDeleteDialogWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return FHDeleteThingWarningWidget(
       bloc: bloc.mrClient,
-      content:
-          'All Groups, Features, Environments and Applications belonging to this portfolio will be deleted \n\nThis cannot be undone!',
-      thing: "portfolio '${portfolio.name}'",
+      content: l10n.portfolioDeleteContent,
+      thing: l10n.portfolioThingLabel(portfolio.name),
       deleteSelected: () async {
         try {
           await bloc.deletePortfolio(portfolio.id, true, true);
           bloc.triggerSearch('');
           bloc.mrClient
-              .addSnackbar(Text("Portfolio '${portfolio.name}' deleted!"));
+              .addSnackbar(Text(l10n.portfolioDeleted(portfolio.name)));
           return true;
         } catch (e, s) {
           await bloc.mrClient.dialogError(e, s);
@@ -178,12 +178,13 @@ class _PortfolioUpdateDialogWidgetState
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return Form(
         key: _formKey,
         child: FHAlertDialog(
             title: Text(widget.portfolio == null
-                ? 'Create new portfolio'
-                : 'Edit portfolio'),
+                ? l10n.createNewPortfolio
+                : l10n.editPortfolio),
             content: SizedBox(
               width: 500,
               child: Column(
@@ -193,14 +194,14 @@ class _PortfolioUpdateDialogWidgetState
                       controller: _portfolioName,
                       onEditingComplete: _save,
                       decoration:
-                          const InputDecoration(labelText: 'Portfolio name'),
+                          InputDecoration(labelText: l10n.portfolioNameLabel),
                       autofocus: true,
                       validator: ((v) {
                         if (v == null || v.isEmpty) {
-                          return 'Please enter a portfolio name';
+                          return l10n.portfolioNameRequired;
                         }
                         if (v.length < 4) {
-                          return 'Portfolio name needs to be at least 4 characters long';
+                          return l10n.portfolioNameTooShort;
                         }
                         return null;
                       })),
@@ -210,19 +211,20 @@ class _PortfolioUpdateDialogWidgetState
                       onEditingComplete: _save,
                       maxLength: PortfolioUpdateDialogWidget.maxDescription,
                       buildCounter: _descriptionCount,
-                      decoration: const InputDecoration(
-                          labelText: 'Portfolio description'),
+                      decoration: InputDecoration(
+                          labelText: l10n.portfolioDescriptionLabel),
                       validator: ((v) {
                         if (v == null || v.isEmpty) {
-                          return 'Please enter a portfolio description';
+                          return l10n.portfolioDescriptionRequired;
                         }
                         if (v.length < 4) {
-                          return 'Portfolio description needs to be at least 4 characters long';
+                          return l10n.portfolioDescriptionTooShort;
                         }
                         // maxLength counts an emoji as one character, and the server as two
                         if (v.trim().length >
                             PortfolioUpdateDialogWidget.maxDescription) {
-                          return "Portfolio description can't be longer than ${PortfolioUpdateDialogWidget.maxDescription} characters";
+                          return l10n.portfolioDescriptionTooLong(
+                              PortfolioUpdateDialogWidget.maxDescription);
                         }
                         return null;
                       })),
@@ -231,14 +233,14 @@ class _PortfolioUpdateDialogWidgetState
             ),
             actions: <Widget>[
               FHFlatButtonTransparent(
-                title: 'Cancel',
+                title: l10n.cancel,
                 keepCase: true,
                 onPressed: () {
                   widget.bloc.mrClient.removeOverlay();
                 },
               ),
               FHFlatButton(
-                  title: widget.portfolio == null ? 'Create' : 'Update',
+                  title: widget.portfolio == null ? l10n.create : l10n.update,
                   onPressed: _save)
             ]));
   }
@@ -260,6 +262,8 @@ class _PortfolioUpdateDialogWidgetState
 
   Future<void> _save() => submitOnce(() async {
         if (!_formKey.currentState!.validate()) return;
+        // read now, as the dialog may have been closed by the time it has saved
+        final l10n = AppLocalizations.of(context)!;
         final portfolio = widget.portfolio;
         final name = _portfolioName.text.trim();
         final description = _portfolioDescription.text.trim();
@@ -274,11 +278,12 @@ class _PortfolioUpdateDialogWidgetState
           if (mounted) widget.bloc.mrClient.removeOverlay();
           // force list update
           widget.bloc.triggerSearch('');
-          widget.bloc.mrClient.addSnackbar(
-              Text("Portfolio '$name' ${portfolio == null ? 'created' : 'updated'}!"));
+          widget.bloc.mrClient.addSnackbar(Text(portfolio == null
+              ? l10n.portfolioCreated(name)
+              : l10n.portfolioUpdated(name)));
         } catch (e, s) {
           if (e is ApiException && e.code == 409) {
-            widget.bloc.mrClient.customError(messageTitle: "Portfolio '$name' already exists");
+            widget.bloc.mrClient.customError(messageTitle: l10n.portfolioAlreadyExists(name));
           } else {
             await widget.bloc.mrClient.dialogError(e, s);
           }

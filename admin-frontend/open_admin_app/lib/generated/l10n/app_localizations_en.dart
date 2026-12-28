@@ -368,6 +368,64 @@ class AppLocalizationsEn extends AppLocalizations {
   String get createNewPortfolio => 'Create new portfolio';
 
   @override
+  String get editPortfolio => 'Edit portfolio';
+
+  @override
+  String get portfolioNameLabel => 'Portfolio name';
+
+  @override
+  String get portfolioNameRequired => 'Please enter a portfolio name';
+
+  @override
+  String get portfolioNameTooShort =>
+      'Portfolio name needs to be at least 4 characters long';
+
+  @override
+  String get portfolioDescriptionLabel => 'Portfolio description';
+
+  @override
+  String get portfolioDescriptionRequired =>
+      'Please enter a portfolio description';
+
+  @override
+  String get portfolioDescriptionTooShort =>
+      'Portfolio description needs to be at least 4 characters long';
+
+  @override
+  String portfolioDescriptionTooLong(int max) {
+    return 'Portfolio description can\'t be longer than $max characters';
+  }
+
+  @override
+  String portfolioCreated(String name) {
+    return 'Portfolio \'$name\' created!';
+  }
+
+  @override
+  String portfolioUpdated(String name) {
+    return 'Portfolio \'$name\' updated!';
+  }
+
+  @override
+  String portfolioDeleted(String name) {
+    return 'Portfolio \'$name\' deleted!';
+  }
+
+  @override
+  String portfolioAlreadyExists(String name) {
+    return 'Portfolio \'$name\' already exists';
+  }
+
+  @override
+  String portfolioThingLabel(String name) {
+    return 'portfolio \'$name\'';
+  }
+
+  @override
+  String get portfolioDeleteContent =>
+      'All Groups, Features, Environments and Applications belonging to this portfolio will be deleted \n\nThis cannot be undone!';
+
+  @override
   String get searchPortfolios => 'Search portfolios';
 
   @override
@@ -1909,7 +1967,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get selectFeatureToAdd => 'Select feature to add';
 
   @override
-  String get setupWelcomeTitle => 'Lets get this party started!';
+  String get setupWelcomeTitle => 'Let\'s get this party started!';
 
   @override
   String get setupWelcomeMessage =>
@@ -1921,6 +1979,40 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get next => 'Next';
+
+  @override
+  String get setupOrganizationTitle => 'Set organization and a portfolio';
+
+  @override
+  String get setupOrganizationMessage =>
+      'Nice work. Next step, before we can add an application we need a \"Portfolio\" to give your applications a home.';
+
+  @override
+  String get setupOrganizationNameLabel => 'Organization Name';
+
+  @override
+  String get setupOrganizationNameHint => 'The name of your organization';
+
+  @override
+  String get setupOrganizationNameRequired =>
+      'Please enter your organization\'s name';
+
+  @override
+  String get setupPortfolioHint =>
+      'The name of your first grouping of applications';
+
+  @override
+  String get setupPortfolioRequired =>
+      'Please enter the name of your first portfolio';
+
+  @override
+  String get back => 'Back';
+
+  @override
+  String get submit => 'Submit';
+
+  @override
+  String get openQuickSetup => 'Open quick setup';
 
   @override
   String get setupAllSet => 'All set!';
