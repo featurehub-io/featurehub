@@ -1539,6 +1539,8 @@
   "envPolicyDeleteWarningHelp": "删除这些环境时会显示更强的警告。",
   "envPolicyLegacyProduction": "旧版生产标记",
   "envPolicyLegacyProductionHelp": "API 会将这些环境报告为生产环境。当您运行的程序都不再依赖它时，可将其关闭。",
+  "envPolicyFeatureDefaults": "功能默认设置：",
+  "envPolicyEnvironmentSettings": "环境设置：",
   "envPolicyFactLocked": "开始时锁定",
   "envPolicyFactUnlocked": "开始时未锁定",
   "envPolicyFactRetired": "开始时停用",

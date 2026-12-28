@@ -5397,7 +5397,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get envPoliciesInfo =>
-      'A policy sets defaults for feature values in an environment and controls whether AI agents can make changes. Environment policies are optional. By default, the "No policy" settings apply when you create a new environment.';
+      'A policy sets defaults for feature values in an environment and controls whether AI agents can make changes. Environment policies are optional. By default, the \"No policy\" settings apply when you create a new environment.';
 
   @override
   String get envPoliciesLoadFailed =>
@@ -5559,6 +5559,12 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get envPolicyLegacyProductionHelp =>
       'The API reports these environments as production. Turn it off once nothing you run relies on that.';
+
+  @override
+  String get envPolicyFeatureDefaults => 'Feature defaults:';
+
+  @override
+  String get envPolicyEnvironmentSettings => 'Environment settings:';
 
   @override
   String get envPolicyFactLocked => 'Starts locked';

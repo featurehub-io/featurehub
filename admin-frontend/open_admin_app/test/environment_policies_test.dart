@@ -446,6 +446,29 @@ void main() {
       expect(on('isaan', 'Legacy production'), findsNothing);
     });
 
+    testWidgets('says which facts are defaults for features, and which are about the environment', (tester) async {
+      await pumpPage(tester);
+
+      Finder beside(String label) => find.ancestor(of: on('production', label), matching: find.byType(Wrap)).first;
+      Finder fact(String label, String text) => find.descendant(of: beside(label), matching: find.text(text));
+
+      for (final text in ['Starts locked', 'Available to SDKs']) {
+        expect(fact('Feature defaults:', text), findsOneWidget, reason: text);
+        expect(fact('Environment settings:', text), findsNothing, reason: text);
+      }
+      for (final text in ["AI can't make changes", 'Legacy production']) {
+        expect(fact('Environment settings:', text), findsOneWidget, reason: text);
+        expect(fact('Feature defaults:', text), findsNothing, reason: text);
+      }
+    });
+
+    testWidgets('with every environment on a policy, the No policy box is only its title and facts', (tester) async {
+      await pumpPage(tester);
+
+      expect(find.text('No policy (default)'), findsOneWidget);
+      expect(find.text('Every environment has a policy.'), findsNothing);
+    });
+
     testWidgets('a policy no environment has says so, with no headings', (tester) async {
       api.policies = [_tofu()];
       await pumpPage(tester);
