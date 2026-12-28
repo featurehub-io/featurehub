@@ -1,6 +1,8 @@
 # Splitting CHANGE_VALUE into setting a value and retiring it
 
-Status: plan for review, nothing is implemented. Findings below were read from the code on `main`.
+Status: plan for review, nothing is implemented. Findings below were read from the code on `main`, and checked again on
+28 December 2026, after environment policies, copy strategies, scheduled rollouts and the MCP tools were merged. It is
+planned for 1.12.0.
 
 ## Why
 
@@ -15,25 +17,31 @@ from every SDK), and someone who can retire stale flags but must not set values.
 
 - The environment permission enum is `RoleType` (`READ`, `LOCK`, `UNLOCK`, `CHANGE_VALUE`, `EXTENDED_DATA`), defined
   in `backend/mr-api/end2end-common.yaml` and generated into Java, Dart and the test SDK client. There is a second,
-  older enum in `backend/mr-db-api/src/main/java/io/featurehub/db/model/RoleType.java` (no `EXTENDED_DATA`). Only a
-  commented-out import refers to it, so it looks dead; delete it or leave it, but it does not need the new value.
+  older enum in `backend/mr-db-api/src/main/java/io/featurehub/db/model/RoleType.java` (no `EXTENDED_DATA`). It is dead:
+  only a commented-out import in `ApplicationSqlApi` refers to it. Delete it with that import.
 - Stored as comma separated strings: `fh_acl.roles` (group permissions per environment, `varchar(255)`) and
   `fh_service_account_env.permissions` (service account permissions, `varchar(200)`). Adding either new name fits easily.
 - `ConvertUtils.splitEnvironmentRoles` silently drops names it does not know, so an old server can read a new value.
 - `PersonFeaturePermission.hasChangeValueRole()` is the single check used by the write paths. Retire is gated by it in
   `UpdateFeatureApi.updateSelectivelyRetired` (history aware update) and in `updateFeatureValue` (value with no
   history, the path the test SDK uses).
-- Three callers create values through `UpdateFeatureApi.onlyCreateFeatureValueForEnvironment`: updating one value
-  (`FeatureSqlApi.createFeatureValueForEnvironment`, which updating a feature across environments also uses), updating
-  all of an environment's features (`FeatureSqlApi.updateAllFeatureValuesForEnvironment`), and the test SDK. On `main`
-  the second has no role check before a create, and none of them checks `retired` or strategies on a create. #1491
-  fixes both as a bug, ahead of this change: `retired` and strategies on a create then need `CHANGE_VALUE`.
+- Every feature has a value in every environment from when it is created. A value that is still missing (in older data) is
+  made by `UpdateFeatureApi.updateMissingFeatureValueForEnvironment` as the environment's policy says, which needs no
+  permission of the person's, and what they sent is then applied and checked as an update. So nothing sets `retired` or
+  strategies on a create any more. (`onlyCreateFeatureValueForEnvironment`, which an earlier version of this plan covered,
+  has gone.)
+- An environment's policy can make new values start locked, retired or both. It never changes a value that exists.
 - `retired` defaults to `false` in the API, so a client that leaves it out when it updates a retired value is asking to
   un-retire it.
 - Superusers and portfolio admins get `RoleType.values()` / `RoleType.entries` in `EnvironmentSqlApi.personRoles` and
   `ApplicationSqlApi`, so they pick up new roles automatically.
 - Edge test SDK `PUT` (`FeatureUpdate.kt`) never sends `retired`, and `TestSDKFeatureUpdateService` keeps the stored
   value, so it cannot retire.
+- Copying strategies to an environment (`CopyStrategiesSqlApi`) and scheduled rollouts (`ScheduledRolloutPermissions`)
+  need `CHANGE_VALUE`, through `hasChangeValueRole()`. Neither changes `retired`.
+- The MCP tools `set_feature_value`, `set_strategy_value` and `retire_feature` call the same API as the Admin UI, with the
+  person's own roles, and send the whole value as it was read with one thing changed. Retiring is already a tool and a
+  skill of its own, for both retiring and bringing back.
 - Dacha and Edge only use `EXTENDED_DATA` and the roles for the test SDK. They need the new enum values to
   deserialise, and Edge's check of `CHANGE_VALUE` for the test SDK has to accept `SET_VALUE` as well.
 - Personal access tokens are scoped (`feature-values` covers "locking, setting values, retiring"), then still checked
@@ -53,9 +61,9 @@ during and after the upgrade. An older version of this plan took retiring out of
 of every group and service account, a temporary rule while it ran, every old server stopped first, and a way to tell
 which clients knew about the new role.
 
-The Admin UI shows two columns, one for setting values and one for retiring. With both ticked it saves `CHANGE_VALUE`
-alone, with one ticked it saves that role alone, and it never saves `CHANGE_VALUE` with either of the others. The API
-accepts any combination, and a person can do whatever any of their roles allows.
+The Admin UI shows two permissions, "Set value" and "Retire", and never `CHANGE_VALUE` as a third. With both on it saves
+`CHANGE_VALUE` alone, with one on it saves that role alone, and it never saves `CHANGE_VALUE` with either of the others.
+The API accepts any combination, and a person can do whatever any of their roles allows.
 
 ## Decisions
 
@@ -63,18 +71,23 @@ accepts any combination, and a person can do whatever any of their roles allows.
 2. Names: `SET_VALUE` and `RETIRE`. `CHANGE` was considered, and is too easily confused with `CHANGE_VALUE`.
 3. Both new roles imply `READ` like the others: `ConvertUtils` already adds `READ` when any role is present.
 4. `LOCK`, `UNLOCK` and the application's `FEATURE_CREATE` don't allow retiring. `FEATURE_EDIT_AND_DELETE` (archive the
-   whole feature) stays separate.
-5. Locked values stay protected: retiring a locked value is still refused unless it is unlocked in the same update.
-   That is about a value that exists. When one is created there is no lock to respect yet, and the existing rules on what
-   lock it may start with apply to `RETIRE` as they do to `CHANGE_VALUE`: a boolean has to start locked unless the
-   person can unlock, and any other type has to start unlocked unless they can lock. So someone with `RETIRE` alone can
-   create a boolean that is off, locked and retired, and is refused one that is unlocked.
+   whole feature) stays separate. So creating a feature doesn't let someone un-retire its value where the environment's
+   policy starts values retired.
+5. Locked values stay protected: retiring a locked value is still refused unless it is unlocked in the same update. That
+   includes a missing value that the environment's policy makes locked.
 6. **Decided.** An update that leaves `retired` out keeps the current setting. Today it un-retires the value, and someone
    with `SET_VALUE` alone would have that whole update refused. So `retired` becomes nullable with no default in the API,
-   and a missing one is read as "leave it as it is". Creating a value without it still creates one that isn't retired.
-   Clients generated from the API as it is now fill in `false` themselves, so for them nothing changes until they are
-   generated again.
-7. The forced reload of old Admin UI pages (see "Compatibility") is a separate change that is released first.
+   and a missing one is read as "leave it as it is". That includes the first change to a value: if the environment's policy
+   made it start retired, it stays retired until someone who can retire sends `false`. Clients generated from the API as it
+   is now fill in `false` themselves, so for them nothing changes until they are generated again. Until then, a first
+   change they make with `SET_VALUE` alone to a value that started retired is refused, as it asks to un-retire it.
+7. **Decided.** `RETIRE` allows un-retiring as well as retiring, as the MCP `retire_feature` tool does.
+8. **Decided.** This is released in 1.12.0, the first release with the forced reload of old Admin UI pages. Waiting a
+   release would only help pages left open from 1.11 or earlier (see "Compatibility"). It wouldn't help other API clients,
+   which are never made to reload. Scheduled rollouts are also new in 1.12.0, so no released server runs them without
+   knowing the new roles.
+9. **Decided.** Where the Admin UI gives access as levels (such as View, Change and Manage), Change and Manage keep
+   `CHANGE_VALUE`, and one of the new roles without the other is a custom mix. There are no new levels.
 
 ## Backend changes
 
@@ -85,16 +98,14 @@ accepts any combination, and a person can do whatever any of their roles allows.
      accepts the new role;
    - add `hasRetireRole()`, which is `CHANGE_VALUE` or `RETIRE`;
    - `hasWriteRole()` accepts both new roles. It gates creating and updating, for one value and for all of an
-     environment's values.
-
-   The create-only conditions must accept `hasRetireRole()` too: `FeatureSqlApi.createFeatureValueForEnvironment` and,
-   from #1491, the one at the top of `onlyCreateFeatureValueForEnvironment`.
-3. `UpdateFeatureApi`, once #1491 is merged: `retired` moves to `hasRetireRole()` in `updateSelectivelyRetired`, in
-   `updateFeatureValue` (whose check then covers the value and strategies as well as `retired`, so it has to be split in
-   two), and in `onlyCreateFeatureValueForEnvironment`. Strategies of all three kinds stay on `hasChangeValueRole()`.
+     environment's values, and making a missing value.
+3. `UpdateFeatureApi`: `retired` moves to `hasRetireRole()` in `updateSelectivelyRetired` and in `updateFeatureValue`. The
+   latter has one check for the value, strategies and `retired` together, so it has to be split in two. Strategies of all
+   three kinds stay on `hasChangeValueRole()`.
 4. Review the other `hasChangeValueRole()` call sites in `UpdateFeatureApi`. Each must be confirmed not to reject a
    request that only changes retired: the Admin UI sends the whole value, so someone with `RETIRE` alone who sends an
-   unchanged value must not be refused for "changing" it.
+   unchanged value must not be refused for "changing" it. Unchanged numbers and strategies written another way are already
+   accepted from someone who can only lock or unlock, so this should only need tests.
 5. Three places look for `RoleType.CHANGE_VALUE` directly, and must accept `SET_VALUE`: `FeatureUpdate.kt` in Edge and
    `TestSDKFeatureUpdateService` (setting a value from the test SDK), and
    `FeatureGroupResource.allowedCreatePermissionsOnEnvironment` (feature groups set values). `RETIRE` gives none of them.
@@ -115,11 +126,16 @@ accepts any combination, and a person can do whatever any of their roles allows.
      default, so it has to set `false` itself.
    - `UpdateFeatureApi.updateSelectivelyRetired`: a missing one is no change, before anything is compared.
    - `UpdateFeatureApi.updateFeatureValue`: a missing one is the stored setting. `safeConvert` would make it `false`.
-   - `onlyCreateFeatureValueForEnvironment` already reads a missing one as `false`.
-   - `publishFirstRecord` builds the message for a create and for an update without history, from `featureValue.retired`
-     as it is, and always gives `false` as the previous setting. It has to compare the saved setting with the one before:
-     `false` for a create, and for an update the stored one, noted before `updateFeatureValue` changes it. Using the saved
-     setting alone would report `retiredUpdated` for every such update of a value that was already retired.
+   - `updateMissingFeatureValueForEnvironment` already keeps what the policy set when `retired` is null. Its `keepRetired`
+     parameter, for the test SDK, may then not be needed.
+   - `publishFirstRecord` builds the message for an update without history from `featureValue.retired` as it is, and always
+     gives `false` as the previous setting. It has to compare the saved setting with the stored one, noted before
+     `updateFeatureValue` changes it. Using the saved setting alone would report `retiredUpdated` for every such update of a
+     value that was already retired.
+10. Messages and API descriptions that name `CHANGE_VALUE` as what is needed have to say that `SET_VALUE` is enough:
+    `CopyStrategiesSqlApi`, `copy-strategies.yaml`, `ScheduledRolloutPermissions.lacking`, `scheduled-rollout.yaml`, and
+    Edge's refusal in `FeatureUpdate.kt`. The checks themselves follow from item 2, except Edge's (item 5).
+11. MCP: no new checks. The policy's AI setting, and the skills, apply on top of the person's roles as they do now.
 
 ## Compatibility
 
@@ -129,15 +145,18 @@ accepts any combination, and a person can do whatever any of their roles allows.
   group or service account holding only `SET_VALUE` or `RETIRE` loses it. That takes access away and never gives any, and
   only happens once someone has started using the new roles; an admin can grant it again. Release notes: don't use the
   new roles until every server has been upgraded.
-- **Old Admin UI pages** are made to reload, by raising the Admin UI level in this change (see `admin-ui-reload.md`,
-  added by #1494).
-  That can't reach pages loaded from a version before the forced reload existed, so it is released first, ideally a
-  release earlier. Skipping that release is still safe, with the limit above.
+- **Old Admin UI pages** are made to reload, by raising the Admin UI level in this change (see `admin-ui-reload.md`). That
+  can't reach a page left open from 1.11 or earlier, which doesn't have the forced reload. If it saves the permissions of a
+  group or service account that has one of the new roles, that role is lost, as above. Release notes: refresh any open
+  Admin UI pages before using the new roles.
+- **Scheduled rollouts** are applied with the current roles of whoever enabled them. A server that doesn't know `SET_VALUE`
+  would find that person lacks permission, and pause the rollout. No released server is like that (decision 8), but one
+  built from `main` before this change is.
 - **An old page used by someone who only has a new role** shows them the feature as read only until it is reloaded.
-- **Old Dacha and Edge** receive the new names in a service account's permissions. Whether they skip or reject an unknown
-  enum value depends on the generated model: verify it with a test against the previous release's before shipping, and
-  if it is rejected, the upgrade order is Dacha and Edge first. An old Edge refuses to set a value for a service account
-  that only has `SET_VALUE`.
+- **Old Dacha and Edge** receive the new names in a service account's permissions. In the 1.11.1 branch the generated
+  `RoleType.fromValue` gives null for a name it doesn't know, rather than rejecting it. Verify with a test that a list with
+  such a name is read, and passed on by Dacha, before shipping; if not, the upgrade order is Dacha and Edge first. An old
+  Edge refuses to set a value for a service account that only has `SET_VALUE`.
 - **Strict clients** that reject a value they don't know have to be updated, as responses can hold the new names. Say so
   in the release notes. An older Admin UI does load them: its generated `RoleType.listFromJson` skips names it doesn't
   know. Cover that with a Flutter test, so it stays true for the next role added.
@@ -148,15 +167,19 @@ accepts any combination, and a person can do whatever any of their roles allows.
 
 1. Regenerate the Dart API client (`app_mr_layer`). The enum gains two values, so the exhaustive `switch` in `utils.dart`
    `RoleTypeExtensions.humanReadable` fails to compile until they are added.
-2. Group permissions table (`group_permissions_widget.dart`) and service account permissions table
-   (`service_account_permissions_widget.dart`): replace the "Change value / Retire" column (`permChangeValue` in
-   `app_en.arb`) with "Set value" and "Retire", each with a description, also in `app_zh.arb`. Put turning roles into two
-   ticks and back in one helper that both tables use: `CHANGE_VALUE` ticks both, and both ticked saves `CHANGE_VALUE`
-   alone.
+2. Wherever permissions are given to groups (`group_permissions_widget.dart`) and service accounts
+   (`service_account_permissions_widget.dart`): replace "Change value / Retire" (`permChangeValue` in `app_en.arb`) with
+   "Set value" and "Retire", each with a description, also in `app_zh.arb`. Put turning roles into the two and back in one
+   helper that both use: `CHANGE_VALUE` turns both on, and both on saves `CHANGE_VALUE` alone. These screens are likely to be
+   redesigned around levels, so agree which lands first. Whichever way they are shown:
+   - a list made from `RoleType.values` must leave out `CHANGE_VALUE`, or it offers three permissions that overlap;
+   - a level is found from what the roles allow, so `SET_VALUE` with `RETIRE` is the same as `CHANGE_VALUE` (decision 9);
+   - a warning about giving more access compares what the roles allow, not their names: going from `CHANGE_VALUE` to
+     `SET_VALUE` gives less.
 3. One helper each for "can set values" (`CHANGE_VALUE` or `SET_VALUE`) and "can retire" (`CHANGE_VALUE` or `RETIRE`),
    used everywhere the app looks for `RoleType.CHANGE_VALUE` today: `edit_feature_value_widget.dart` (its Retire checkbox
    needs "can retire", its "can save" test either), `strategy_card.dart`, `feature_group_settings_route.dart`,
-   `feature_groups_route.dart` and `feature_group_card_widget.dart` (all "can set values").
+   `feature_groups_route.dart`, `feature_group_card_widget.dart` and `copy_draft.dart` (all "can set values").
 4. `FeatureValue.retired` becomes `bool?` in the Dart client (decision 6), and `value_cell.dart` no longer compiles. Read
    a null as `false`, and check `editing_feature_value_block.dart` and `edit_feature_value_widget.dart`, which also use it.
    The editor keeps sending it. The history table uses `FeatureHistoryValue`, which doesn't change.
@@ -166,42 +189,46 @@ accepts any combination, and a person can do whatever any of their roles allows.
 ## Tests
 
 - Spock, `mr-db-features`: for each of `CHANGE_VALUE`, `SET_VALUE` and `RETIRE` alone, and the two new ones together, what
-  is allowed and refused for: changing the value, each of the three kinds of strategy, retiring, un-retiring, and
-  creating a value with each of those; with and without history; and on a locked value. For creating, include `RETIRE`
-  alone with a boolean, locked (allowed) and unlocked (refused), and with a string.
+  is allowed and refused for: changing the value, each of the three kinds of strategy, retiring and un-retiring; with and
+  without history; on a locked value; and on a missing value, in environments whose policy starts values locked, retired
+  or neither.
 - Spock, `mr-db-features`: an update without `retired`, of a value that is retired and one that isn't, with and without
   history, keeps the setting, needs only `SET_VALUE`, and doesn't report `retiredUpdated`. Without history, retiring
-  and un-retiring do report it, with the right previous setting, and so does creating a retired value. A create without
-  it isn't retired. Responses always have it, also for a feature with no value yet.
+  and un-retiring do report it, with the right previous setting. A first change without it leaves a value that started
+  retired as it is. Responses always have it, also for a feature with no value yet.
 - Spock, `mr-db-sql`: the same roles through `updateAllFeatureValuesForEnvironment`, by adding rows to
-  `BulkFeatureUpdateRolesSpec` (from #1491), and through `updateAllFeatureValuesByApplicationForKey` with different roles
+  `BulkFeatureUpdateRolesSpec`, and through `updateAllFeatureValuesByApplicationForKey` with different roles
   in each environment. Also an update that leaves `retired` out (decision 6).
 - Spock: groups and service accounts save and return each new role; someone who is not an admin can't grant them; and
   feature groups can be edited with `SET_VALUE` and not with `RETIRE`.
 - Spock: who is given a service account's SDK URLs, for a person and an account with each of `CHANGE_VALUE`, `SET_VALUE`,
   `RETIRE`, and both new roles.
+- Spock: copying strategies, and enabling and running a scheduled rollout, work with `SET_VALUE` (and `UNLOCK` and `LOCK`
+  where they are needed) and not with `RETIRE`.
+- Spock, MCP tools (`McpToolsDatabaseSpec`): someone with `SET_VALUE` alone can set a value and a strategy's value but not
+  retire, and someone with `RETIRE` alone the reverse, for each type of feature.
 - Spock, Edge and `TestSDKFeatureUpdateService`: a service account with `SET_VALUE` can set a value, one with `RETIRE`
   alone can't, and neither can retire.
-- Flutter: the helper that turns roles into ticks and back, for every combination; both permission tables; and the
-  feature editor for someone with each role alone.
+- Flutter: the helper that turns roles into the two permissions and back, for every combination; giving permissions to
+  groups and service accounts; and the feature editor and Copy strategies for someone with each role alone.
 - e2e-sdk cucumber (`adks/e2e-sdk`): the existing `@retired`/service account steps in `service_accounts.ts` and
   `group.ts` pass `CHANGE_VALUE`; add scenarios for a group with `RETIRE` only and `SET_VALUE` only, and check the
   test SDK still cannot retire.
 - Playwright (`adks/admin-ui-e2e`): update `group-permissions.spec.ts`, `people-permissions.spec.ts`,
-  `server-permissions.spec.ts` and `lock-permissions.spec.ts` for the new columns. Add both roles to the two role
+  `server-permissions.spec.ts` and `lock-permissions.spec.ts` for the new permissions. Add both roles to the two role
   unions in `tests/support/mr.ts` (the environments given to `setGroupRoles`, and the service account permissions), and
   to the `sa-permission-{environment name}-{...}` ids in `README.adoc`.
 
 ## Documentation
 
-- In `docs/modules/ROOT/pages`, these say retiring needs `CHANGE_VALUE`: `service-accounts.adoc` (line 29),
-  `features.adoc` (line 44) and `users.adoc` (line 80). Change them, and add both new roles to the permission lists
-  in the first and last. `capabilities-explained.adoc` (line 151, updating from a test) and `feature-groups.adoc` (line
-  48) say that setting values needs `CHANGE_VALUE`: say that `SET_VALUE` is enough. `troubleshooting.adoc` only shows
-  example output and stays as it is. Use ordinary example data in user facing docs.
+- In `docs/modules/ROOT/pages`, these say retiring needs `CHANGE_VALUE`: `service-accounts.adoc`, `features.adoc` and
+  `users.adoc`. Change them, and add both new roles to the permission lists in the first and last.
+  `capabilities-explained.adoc` (updating from a test), `feature-groups.adoc` and `strategies.adoc` (copying strategies)
+  say that setting values needs `CHANGE_VALUE`: say that `SET_VALUE` is enough. `troubleshooting.adoc` only shows example
+  output and stays as it is. Use ordinary example data in user facing docs.
 - Release notes:
   - the two new roles, and that `CHANGE_VALUE` still allows both;
-  - don't use the new roles until every server has been upgraded;
+  - don't use the new roles until every server has been upgraded, and open Admin UI pages have been refreshed;
   - an update that leaves `retired` out no longer un-retires the value, so a script that relied on that has to send
     `false`;
   - strict clients may need updating to read the new names;
@@ -209,8 +236,9 @@ accepts any combination, and a person can do whatever any of their roles allows.
 
 ## Suggested order of work
 
-0. Merge #1491 (roles for creating values, and for updating all of an environment's features), and release the forced
-   reload.
+#1491 (roles for creating values, and for updating all of an environment's features) and #1494 (the forced reload), which
+this depended on, are merged.
+
 1. API enum, `PersonFeaturePermission`, `UpdateFeatureApi`, Edge and feature group checks, with Spock tests first.
 2. Admin frontend and Flutter tests.
 3. e2e-sdk and Playwright updates.
@@ -218,5 +246,5 @@ accepts any combination, and a person can do whatever any of their roles allows.
 
 ## Open questions
 
-- Is the old `io.featurehub.db.model.RoleType` really dead, as it appears?
-- Should a person who may only retire be able to un-retire? This plan says yes (same permission both ways).
+None. The two there were are answered above: the old `RoleType` is dead ("How it works today"), and `RETIRE` allows
+un-retiring (decision 7).
