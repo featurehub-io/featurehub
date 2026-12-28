@@ -151,6 +151,12 @@
   "featureFlags": "Feature flags",
   "@featureFlags": { "description": "Tooltip label for feature flags count" },
 
+  "environmentCount": "{count, plural, =1{1 environment} other{{count} environments}}",
+  "@environmentCount": {"description": "Read out by a screen reader for the number of environments on an application's tile", "placeholders": {"count": {"type": "int"}}},
+
+  "featureCount": "{count, plural, =1{1 feature} other{{count} features}}",
+  "@featureCount": {"description": "Read out by a screen reader for the number of features on an application's tile", "placeholders": {"count": {"type": "int"}}},
+
   "showMore": "Show more",
   "@showMore": { "description": "Tooltip for the app card popup menu" },
 

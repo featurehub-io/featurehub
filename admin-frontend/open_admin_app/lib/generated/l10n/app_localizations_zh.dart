@@ -171,6 +171,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get featureFlags => '功能标志';
 
   @override
+  String environmentCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个环境',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String featureCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个功能标志',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get showMore => '显示更多';
 
   @override

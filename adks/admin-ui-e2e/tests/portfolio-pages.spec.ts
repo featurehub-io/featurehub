@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { MrApi, Seeded, uniqueSuffix } from './support/mr';
-import { idle, menuOption, MenuOption, selectApplication, selectPortfolio, signIn, typeInto } from './support/admin';
+import { escapeRegExp, idle, menuOption, MenuOption, selectApplication, selectPortfolio, signIn, typeInto } from './support/admin';
 
 /**
  * The pages no other test opens, used as the superuser: a service account is created, the API Keys page lists one that
@@ -38,6 +38,17 @@ test('a service account is created', async ({ page }) => {
 
   await expect(page.getByRole('button', { name: `Edit ${name}` })).toBeVisible();
   await expect.poll(async () => (await mr.serviceAccounts(seeded.portfolio.id)).map(s => s.name)).toContain(name);
+});
+
+test('an application\'s tile is named by the application first, and then by what it has', async ({ page }) => {
+  await mr.createFeature(seeded.application.id, 'chago');
+  await mr.createFeature(seeded.application.id, 'fiona');
+  await open(page, 'applications');
+
+  // a new application has one environment; the button of the tile's own menu can end its name
+  await expect(page.getByRole('group', {
+    name: new RegExp(`^${escapeRegExp(seeded.application.name)} always wonder 1 environment 2 features`),
+  })).toBeVisible();
 });
 
 test('the API Keys page lists a service account once it has access to an environment', async ({ page }) => {

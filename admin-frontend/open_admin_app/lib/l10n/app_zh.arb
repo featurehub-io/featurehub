@@ -59,6 +59,8 @@
   "republishPortfolioCacheWarningTitle": "警告：高强度系统操作",
   "republishPortfolioCacheWarningContent": "您确定要重新发布整个项目组合的缓存吗？",
   "featureFlags": "功能标志",
+  "environmentCount": "{count, plural, other{{count} 个环境}}",
+  "featureCount": "{count, plural, other{{count} 个功能标志}}",
   "showMore": "显示更多",
   "republishCacheForApp": "重新发布此应用程序的缓存",
 

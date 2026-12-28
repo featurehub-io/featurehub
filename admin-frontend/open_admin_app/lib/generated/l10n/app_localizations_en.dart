@@ -175,6 +175,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get featureFlags => 'Feature flags';
 
   @override
+  String environmentCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count environments',
+      one: '1 environment',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String featureCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count features',
+      one: '1 feature',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get showMore => 'Show more';
 
   @override
