@@ -96,6 +96,7 @@ class EditAttributeStrategyWidgetState
           decoration: InputDecoration(
               labelText: l10n.customKey,
               helperText: l10n.customKeyExample,
+              helperMaxLines: 2,
               labelStyle: Theme.of(context).textTheme.bodyLarge!.copyWith(
                   fontSize: 12.0,
                   color: Theme.of(context).buttonTheme.colorScheme?.primary)),
@@ -115,13 +116,20 @@ class EditAttributeStrategyWidgetState
 
   @override
   Widget build(BuildContext context) {
+    // a custom key is typed into a field, which needs more room than the name of a well-known one
+    final nameFlex = _wellKnown == null ? 2 : 1;
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(8.0),
         child: Row(
           children: [
-            Expanded(flex: 1, child: _nameField()),
-            Expanded(flex: 7, child: _buildCondition(context)),
+            // its own element for a screen reader, as is the value: the card would otherwise give the only text field
+            // in it its whole width, over the other controls
+            Expanded(
+                flex: nameFlex,
+                child: Semantics(container: true, child: _nameField())),
+            Expanded(flex: 8 - nameFlex, child: _buildCondition(context)),
             Expanded(
               flex: 1,
               child: Row(
@@ -376,19 +384,24 @@ class EditAttributeStrategyWidgetState
         children: [
           Row(
             children: [
-              Container(
-                constraints: const BoxConstraints(maxWidth: 250),
-                child: TextFormField(
-                  controller: _value,
-                  textInputAction: TextInputAction.next,
-                  decoration: InputDecoration(
-                      labelText: labelText,
-                      helperText: helperText,
-                      labelStyle: Theme.of(context).textTheme.bodyLarge!),
-                  // readOnly: !widget.widget.editable,
-                  autofocus: true,
-                  onFieldSubmitted: (_) => FocusScope.of(context).nextFocus(),
-                  inputFormatters: inputFormatters,
+              Flexible(
+                child: Semantics(
+                  container: true,
+                  child: Container(
+                    constraints: const BoxConstraints(maxWidth: 250),
+                    child: TextFormField(
+                      controller: _value,
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                          labelText: labelText,
+                          helperText: helperText,
+                          labelStyle: Theme.of(context).textTheme.bodyLarge!),
+                      // readOnly: !widget.widget.editable,
+                      autofocus: true,
+                      onFieldSubmitted: (_) => FocusScope.of(context).nextFocus(),
+                      inputFormatters: inputFormatters,
+                    ),
+                  ),
                 ),
               ),
               Padding(

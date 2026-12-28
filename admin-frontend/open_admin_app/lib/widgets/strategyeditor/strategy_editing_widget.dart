@@ -172,29 +172,34 @@ class _StrategyEditingWidgetState extends State<StrategyEditingWidget>
                         Row(
                           children: [
                             Flexible(
-                              child: TextFormField(
-                                controller: _strategyPercentage,
-                                decoration: InputDecoration(
-                                    labelText: l10n.percentageValue,
-                                    helperText: l10n.percentageValueHelperText),
-                                readOnly: !widget.editable,
-                                autofocus: true,
-                                // never on to the next field: that is "delete", which the same Enter would then
-                                // press, deleting the percentage
-                                onEditingComplete: widget.editable
-                                    ? _validationAction
-                                    : null,
-                                inputFormatters: [
-                                  DecimalTextInputFormatter(
-                                      decimalRange: 4,
-                                      activatedNegativeValues: false)
-                                ],
-                                validator: ((v) {
-                                  if (v == null || v.isEmpty) {
-                                    return l10n.percentageValueRequired;
-                                  }
-                                  return null;
-                                }),
+                              // its own element for a screen reader: the card would otherwise give the field its
+                              // whole width, over the button that removes the percentage
+                              child: Semantics(
+                                container: true,
+                                child: TextFormField(
+                                  controller: _strategyPercentage,
+                                  decoration: InputDecoration(
+                                      labelText: l10n.percentageValue,
+                                      helperText: l10n.percentageValueHelperText),
+                                  readOnly: !widget.editable,
+                                  autofocus: true,
+                                  // never on to the next field: that is "delete", which the same Enter would then
+                                  // press, deleting the percentage
+                                  onEditingComplete: widget.editable
+                                      ? _validationAction
+                                      : null,
+                                  inputFormatters: [
+                                    DecimalTextInputFormatter(
+                                        decimalRange: 4,
+                                        activatedNegativeValues: false)
+                                  ],
+                                  validator: ((v) {
+                                    if (v == null || v.isEmpty) {
+                                      return l10n.percentageValueRequired;
+                                    }
+                                    return null;
+                                  }),
+                                ),
                               ),
                             ),
                             Flexible(
