@@ -11,6 +11,7 @@ import io.featurehub.mr.model.OptionalAnemicPerson
 import io.featurehub.mr.model.ScheduledRollout
 import io.featurehub.mr.model.ScheduledRolloutFeatureValue
 import io.featurehub.mr.model.ScheduledRolloutLink
+import io.featurehub.mr.model.ScheduledRolloutLinked
 import io.featurehub.mr.model.ScheduledRolloutPercentageChange
 import io.featurehub.mr.model.ScheduledRolloutPauseReason
 import io.featurehub.mr.model.ScheduledRolloutProblem
@@ -74,7 +75,7 @@ class ScheduledRolloutConverter @Inject constructor(
           .since(utc(problem.since)!!).detail(problem.detail)
       })
       .canEdit(permissions.canEdit(rollout, by))
-      .upstream(rollout.upstream?.let { link(it, by) })
+      .upstream(rollout.upstream?.let { link(rollout, it, by) })
       .enabledAt(utc(rollout.enabledAt))
       .completedAt(utc(rollout.completedAt))
       .cancelledAt(utc(rollout.cancelledAt))
@@ -99,11 +100,21 @@ class ScheduledRolloutConverter @Inject constructor(
       })
   }
 
-  /** says nothing about one [by] can't see */
-  private fun link(rollout: DbScheduledRollout, by: UUID): ScheduledRolloutLink =
-    if (!permissions.canView(rollout.environment, by)) ScheduledRolloutLink()
-    else ScheduledRolloutLink().id(rollout.id).name(rollout.name)
-      .environmentId(rollout.environment.id).environmentName(rollout.environment.name)
+  /** says nothing about an original [by] can't see */
+  private fun link(rollout: DbScheduledRollout, original: DbScheduledRollout, by: UUID): ScheduledRolloutLink =
+    if (!permissions.canView(original.environment, by)) ScheduledRolloutLink()
+    else ScheduledRolloutLink().id(original.id).name(original.name)
+      .environmentId(original.environment.id).environmentName(original.environment.name).changesToPull(hasChanges(rollout, original))
+
+  /** whether [original] has changed since [copy] last pulled or skipped its changes */
+  internal fun hasChanges(copy: DbScheduledRollout, original: DbScheduledRollout): Boolean =
+    original.configRevision > (copy.upstreamRevision ?: 0)
+
+  /** describes either [original] or [copy], which is the [other] one to someone who can see it */
+  internal fun linked(other: DbScheduledRollout, copy: DbScheduledRollout, original: DbScheduledRollout): ScheduledRolloutLinked =
+    ScheduledRolloutLinked().id(other.id).name(other.name).environmentId(other.environment.id).environmentName(other.environment.name)
+      .status(other.status).archived(other.archivedAt != null).owner(person(other.owner)).changesToPull(hasChanges(copy, original))
+      .revision(other.configRevision).whoUpdated(person(other.whoUpdated)).whenUpdated(conversions.toOff(other.whenUpdated))
 
   internal fun toApi(target: DbScheduledRolloutTarget, parts: ScheduledRolloutParts): ScheduledRolloutTarget {
     val type = target.featureValue.feature.valueType

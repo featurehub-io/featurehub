@@ -8,6 +8,7 @@ import io.featurehub.mr.api.SessionOnly
 import io.featurehub.mr.auth.AuthManagerService
 import io.featurehub.mr.model.CopyScheduledRollout
 import io.featurehub.mr.model.CreateScheduledRollout
+import io.featurehub.mr.model.PullScheduledRollout
 import io.featurehub.mr.model.ResumeScheduledRollout
 import io.featurehub.mr.model.ScheduledRollout
 import io.featurehub.mr.model.ScheduledRolloutCopyPreview
@@ -16,6 +17,7 @@ import io.featurehub.mr.model.ScheduledRolloutEditors
 import io.featurehub.mr.model.ScheduledRolloutImpact
 import io.featurehub.mr.model.ScheduledRolloutImpactRequest
 import io.featurehub.mr.model.ScheduledRolloutList
+import io.featurehub.mr.model.ScheduledRolloutLinks
 import io.featurehub.mr.model.ScheduledRolloutLog
 import io.featurehub.mr.model.ScheduledRolloutOwner
 import io.featurehub.mr.model.ScheduledRolloutOwnerCheck
@@ -26,10 +28,12 @@ import io.featurehub.mr.model.ScheduledRolloutPreviewRequest
 import io.featurehub.mr.model.ScheduledRolloutRefusal
 import io.featurehub.mr.model.ScheduledRolloutRefusalCode
 import io.featurehub.mr.model.ScheduledRolloutRefusalReason
+import io.featurehub.mr.model.ScheduledRolloutPullPreview
 import io.featurehub.mr.model.ScheduledRolloutStepBack
 import io.featurehub.mr.model.ScheduledRolloutStepBackPreview
 import io.featurehub.mr.model.ScheduledRolloutStepBackTo
 import io.featurehub.mr.model.ScheduledRolloutVersion
+import io.featurehub.mr.model.SkipScheduledRolloutPull
 import io.featurehub.mr.model.UpdateScheduledRollout
 import io.featurehub.mr.model.UpdateScheduledRolloutEditors
 import io.featurehub.utils.FallbackPropertyConfig
@@ -103,6 +107,21 @@ class ScheduledRolloutResource @Inject constructor(
 
   override fun copyScheduledRollout(id: UUID, copyScheduledRollout: CopyScheduledRollout, securityContext: SecurityContext) =
     asked(securityContext) { by -> api.copy(id, copyScheduledRollout, by) }
+
+  override fun getScheduledRolloutLinks(id: UUID, securityContext: SecurityContext): ScheduledRolloutLinks =
+    asked(securityContext) { by -> api.links(id, by) }
+
+  override fun previewScheduledRolloutPull(id: UUID, securityContext: SecurityContext): ScheduledRolloutPullPreview =
+    asked(securityContext) { by -> api.previewPull(id, by) }
+
+  override fun pullScheduledRollout(id: UUID, pullScheduledRollout: PullScheduledRollout, securityContext: SecurityContext) =
+    asked(securityContext) { by -> api.pull(id, pullScheduledRollout, by) }
+
+  override fun skipScheduledRolloutPull(id: UUID, skipScheduledRolloutPull: SkipScheduledRolloutPull, securityContext: SecurityContext) =
+    asked(securityContext) { by -> api.skipPull(id, skipScheduledRolloutPull.upstreamRevision, by) }
+
+  override fun unlinkScheduledRollout(id: UUID, securityContext: SecurityContext) =
+    asked(securityContext) { by -> api.unlink(id, by) }
 
   override fun previewScheduledRollout(
     scheduledRolloutPreviewRequest: ScheduledRolloutPreviewRequest, securityContext: SecurityContext

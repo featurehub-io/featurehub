@@ -873,7 +873,7 @@ class ScheduledRolloutRunSpec extends ScheduledRolloutSpecification {
       def failing = new ScheduledRolloutRelocker(permissions, featureValues, Mock(ScheduledRolloutClock) {
         now() >> { throw new IllegalStateException("the database has gone") }
       })
-      def flaky = new ScheduledRolloutSqlApi(convertUtils, permissions, configuration, converter, executor, stepBacks, failing, notices, clock, copies)
+      def flaky = new ScheduledRolloutSqlApi(convertUtils, permissions, configuration, converter, executor, stepBacks, failing, notices, clock, copies, pulls)
     when:
       r = flaky.cancel(r.id, ling.id)
     then:

@@ -2,12 +2,14 @@ package io.featurehub.db.api
 
 import io.featurehub.mr.model.CopyScheduledRollout
 import io.featurehub.mr.model.CreateScheduledRollout
+import io.featurehub.mr.model.PullScheduledRollout
 import io.featurehub.mr.model.ResumeScheduledRollout
 import io.featurehub.mr.model.ScheduledRollout
 import io.featurehub.mr.model.ScheduledRolloutCopyPreview
 import io.featurehub.mr.model.ScheduledRolloutEditors
 import io.featurehub.mr.model.ScheduledRolloutImpact
 import io.featurehub.mr.model.ScheduledRolloutImpactRequest
+import io.featurehub.mr.model.ScheduledRolloutLinks
 import io.featurehub.mr.model.ScheduledRolloutLog
 import io.featurehub.mr.model.ScheduledRolloutOwnerCheck
 import io.featurehub.mr.model.ScheduledRolloutPeople
@@ -16,6 +18,7 @@ import io.featurehub.mr.model.ScheduledRolloutPreview
 import io.featurehub.mr.model.ScheduledRolloutPreviewRequest
 import io.featurehub.mr.model.ScheduledRolloutRefusalCode
 import io.featurehub.mr.model.ScheduledRolloutRefusalReason
+import io.featurehub.mr.model.ScheduledRolloutPullPreview
 import io.featurehub.mr.model.ScheduledRolloutStepBack
 import io.featurehub.mr.model.ScheduledRolloutStepBackPreview
 import io.featurehub.mr.model.UpdateScheduledRollout
@@ -58,6 +61,21 @@ interface ScheduledRolloutApi {
 
   /** makes a draft that does the same in an environment of its application, and is linked to it */
   fun copy(id: UUID, copy: CopyScheduledRollout, by: UUID): ScheduledRollout?
+
+  /** what it was copied from, and copies of it, that [by] can see */
+  fun links(id: UUID, by: UUID): ScheduledRolloutLinks?
+
+  /** what pulling the changes from the one it was copied from would do. Null if it isn't linked to one [by] can see */
+  fun previewPull(id: UUID, by: UUID): ScheduledRolloutPullPreview?
+
+  /** makes it do what the one it was copied from does, for the points it hasn't applied */
+  fun pull(id: UUID, pull: PullScheduledRollout, by: UUID): ScheduledRollout?
+
+  /** leaves the changes until the one it was copied from, at [upstreamRevision] now, changes again */
+  fun skipPull(id: UUID, upstreamRevision: Long, by: UUID): ScheduledRollout?
+
+  /** it can't pull changes any more, whether or not [by] can see what it was copied from */
+  fun unlink(id: UUID, by: UUID): ScheduledRollout?
 
   /** Changes what it does, other than at points already applied. One that is running has to be paused first. */
   fun update(id: UUID, rollout: UpdateScheduledRollout, by: UUID): ScheduledRollout?

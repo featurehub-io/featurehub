@@ -135,25 +135,8 @@ class ScheduledRolloutCopies @Inject constructor(
   ): Copied {
     val reasons = mutableListOf<ScheduledRolloutRefusalReason>()
     val relevant = relevant(parts, to)
-    val needed = relevant.filter { it.needsMatch }.map { it.source.id }.toSet()
-    if (matches.any { it.targetId !in needed } || matches.distinctBy { it.targetId }.size != matches.size) {
-      reasons.add(reason(ScheduledRolloutRefusalCode.INVALID, "There is a match for something that doesn't need one, or two for one thing"))
-    }
-    val answers = matches.associateBy { it.targetId }
-
-    val kept = relevant.filter { it.leftOut == null }.mapNotNull { target ->
-      val ref = if (!target.needsMatch) target.strategyRef else {
-        val answer = answers[target.source.id]
-        if (answer == null) {
-          reasons.add(reason(ScheduledRolloutRefusalCode.MATCH_NEEDED,
-            "${target.source.featureValue.feature.key}: say what ${target.source.strategyName} is in ${to.name}, or leave it out", target.fv!!.id))
-          return@mapNotNull null
-        }
-        // whether it is there is checked with the rest
-        answer.strategyRef ?: return@mapNotNull null
-      }
-      Pair(target, ref)
-    }
+    val kept = matched(relevant.filter { it.leftOut == null }.map { Matchable(it, it.source, it.fv!!, it.strategyRef, it.needsMatch) },
+      to, matches, reasons)
 
     val sameEnvironment = parts.rollout.environment.id == to.id
     val first = kept.flatMap { (target, _) -> parts.stepsOf(target.source) }.minOfOrNull { it.atPoint }
@@ -171,6 +154,33 @@ class ScheduledRolloutCopies @Inject constructor(
       kept.associate { (target, ref) -> Triple(target.fv!!.id, target.source.targetType, ref) to target.source },
       parts.points.associateBy { it.plus(move) }
     ), reasons)
+  }
+
+  /** something that is [ref] in another environment, or that the caller has to say what it is there */
+  internal class Matchable<T>(
+    val target: T, val source: DbScheduledRolloutTarget, val fv: DbFeatureValue, val ref: String?, val needsMatch: Boolean
+  )
+
+  /** what is to be there, and what each is there. Those the caller leaves out aren't in it, and what is wrong is added to [reasons] */
+  internal fun <T> matched(
+    targets: List<Matchable<T>>, to: DbEnvironment, matches: List<ScheduledRolloutMatch>, reasons: MutableList<ScheduledRolloutRefusalReason>
+  ): List<Pair<T, String?>> {
+    val needed = targets.filter { it.needsMatch }.map { it.source.id }.toSet()
+    if (matches.any { it.targetId !in needed } || matches.distinctBy { it.targetId }.size != matches.size) {
+      reasons.add(reason(ScheduledRolloutRefusalCode.INVALID, "There is a match for something that doesn't need one, or two for one thing"))
+    }
+    val answers = matches.associateBy { it.targetId }
+
+    return targets.mapNotNull { target ->
+      if (!target.needsMatch) return@mapNotNull Pair(target.target, target.ref)
+      val answer = answers[target.source.id]
+      if (answer == null) {
+        reasons.add(reason(ScheduledRolloutRefusalCode.MATCH_NEEDED,
+          "${target.source.featureValue.feature.key}: say what ${target.source.strategyName} is in ${to.name}, or leave it out", target.fv.id))
+      }
+      // whether it is there is checked with the rest
+      answer?.strategyRef?.let { Pair(target.target, it) }
+    }
   }
 
   internal class Copied(

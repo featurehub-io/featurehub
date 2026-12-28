@@ -23,16 +23,21 @@ import io.featurehub.db.model.query.QDbScheduledRolloutTarget
 import io.featurehub.db.model.query.QDbScheduledRolloutTick
 import io.featurehub.db.services.Conversions
 import io.featurehub.db.services.ScheduledRollouts
+import io.featurehub.jersey.config.CacheJsonMapper
 import io.featurehub.mr.model.CopyScheduledRollout
 import io.featurehub.mr.model.CreateScheduledRollout
+import io.featurehub.mr.model.PullScheduledRollout
 import io.featurehub.mr.model.ResumeScheduledRollout
 import io.featurehub.mr.model.ScheduledRollout
 import io.featurehub.mr.model.ScheduledRolloutArchiveReason
 import io.featurehub.mr.model.ScheduledRolloutCopyPreview
 import io.featurehub.mr.model.ScheduledRolloutEditors
+import io.featurehub.mr.model.ScheduledRolloutFeatureValueConfig
 import io.featurehub.mr.model.ScheduledRolloutImpact
 import io.featurehub.mr.model.ScheduledRolloutImpactRequest
 import io.featurehub.mr.model.ScheduledRolloutImpactTarget
+import io.featurehub.mr.model.ScheduledRolloutLinked
+import io.featurehub.mr.model.ScheduledRolloutLinks
 import io.featurehub.mr.model.ScheduledRolloutLog
 import io.featurehub.mr.model.ScheduledRolloutLogEntry
 import io.featurehub.mr.model.ScheduledRolloutLogResult
@@ -43,6 +48,7 @@ import io.featurehub.mr.model.ScheduledRolloutPositions
 import io.featurehub.mr.model.ScheduledRolloutPreview
 import io.featurehub.mr.model.ScheduledRolloutPreviewRequest
 import io.featurehub.mr.model.ScheduledRolloutProblemCode
+import io.featurehub.mr.model.ScheduledRolloutPullPreview
 import io.featurehub.mr.model.ScheduledRolloutRefusalCode
 import io.featurehub.mr.model.ScheduledRolloutRefusalReason
 import io.featurehub.mr.model.ScheduledRolloutStatus
@@ -67,6 +73,7 @@ class ScheduledRolloutSqlApi @Inject constructor(
   private val notices: ScheduledRolloutNotices,
   private val clock: ScheduledRolloutClock,
   private val copies: ScheduledRolloutCopies,
+  private val pulls: ScheduledRolloutPulls,
 ) : ScheduledRolloutApi, ScheduledRolloutTickNowApi {
 
   // ---- reading
@@ -253,10 +260,11 @@ class ScheduledRolloutSqlApi @Inject constructor(
    * @param lockFeatureValues for what depends on the feature values it covers staying as they are. They are locked before
    * it is, as everything does, and anyone else who wants to cover one of them waits for this
    * @param adding feature values it may not cover yet, to lock as well if they are in its environment
+   * @param lockFirst the one it was copied from, if that has to stay as it is. An original is always locked before its copies
    */
   private fun change(
     id: UUID, by: UUID, editorsOnly: Boolean = true, lockFeatureValues: Boolean = false, adding: Collection<UUID> = listOf(),
-    work: Change.() -> Unit
+    lockFirst: UUID? = null, work: Change.() -> Unit
   ): ScheduledRollout? {
     val existing = find(id, by) ?: return null
     // before anything is locked for them, and again once it is
@@ -269,6 +277,7 @@ class ScheduledRolloutSqlApi @Inject constructor(
             QDbFeatureValue().environment.id.eq(existing.environment.id).id.`in`(adding).findIds<UUID>()
           (ids + added).distinct().sorted().mapNotNull { QDbFeatureValue().id.eq(it).forUpdate().findOne() }.associateBy { it.id }
         }
+        lockFirst?.let { ScheduledRollouts.lock(it) }
         val rollout = ScheduledRollouts.lock(id) ?: return@inTransaction false
         val caller = person(by)
         if (editorsOnly) requireEditor(rollout, by)
@@ -378,53 +387,141 @@ class ScheduledRolloutSqlApi @Inject constructor(
         configuration.save(draft, checked, null, creator, now, copied.links)
         copies.editors(original, to, by).forEach { addEditor(draft, it, creator, now) }
         recordOwner(draft, OWNER, null, creator, creator, "COPIED", now)
-        DbScheduledRolloutUpstreamHistory().apply {
-          rollout = draft
-          upstream = original
-          linkAction = "LINKED"
-          upstreamRevision = original.configRevision
-          byPerson = creator
-          whenDone = now
-        }.save()
+        recordLink(draft, original, "LINKED", creator, now)
         draft.id
       }
     } ?: return null
     return after(created, by)
   }
 
+  private fun recordLink(
+    copy: DbScheduledRollout, original: DbScheduledRollout, action: String, by: DbPerson, now: Instant, what: Map<String, Any>? = null
+  ) {
+    DbScheduledRolloutUpstreamHistory().apply {
+      rollout = copy
+      upstream = original
+      linkAction = action
+      upstreamRevision = original.configRevision
+      byPerson = by
+      whenDone = now
+      summary = what?.let { CacheJsonMapper.mapper.writeValueAsString(it) }
+    }.save()
+  }
+
+  // ---- pulling changes from what it was copied from
+
+  override fun links(id: UUID, by: UUID): ScheduledRolloutLinks? {
+    val rollout = find(id, by) ?: return null
+    return ScheduledRolloutLinks()
+      .upstream(rollout.upstream?.let { original ->
+        if (permissions.canView(original.environment, by)) converter.linked(original, rollout, original) else ScheduledRolloutLinked()
+      })
+      .copies(QDbScheduledRollout().upstream.id.eq(id).archivedAt.isNull.orderBy().whenCreated.asc().findList()
+        .filter { permissions.canView(it.environment, by) }.map { converter.linked(it, it, rollout) })
+  }
+
+  /** what [rollout] can pull changes from: [by] can see it */
+  private fun original(rollout: DbScheduledRollout, by: UUID): DbScheduledRollout? =
+    rollout.upstream?.takeIf { permissions.canView(it.environment, by) }
+
+  override fun previewPull(id: UUID, by: UUID): ScheduledRolloutPullPreview? {
+    val rollout = find(id, by) ?: return null
+    requireEditor(rollout, by)
+    val original = original(rollout, by) ?: return null
+    return pulls.preview(ScheduledRolloutParts(rollout), ScheduledRolloutParts(original))
+  }
+
+  /** the original, which is locked, if it is as the caller last saw it */
+  private fun Change.requireOriginal(id: UUID, revision: Long): DbScheduledRollout {
+    val original = ScheduledRollouts.lock(id)!!
+    if (rollout.upstream?.id != id || original.configRevision != revision) {
+      refuse(ScheduledRolloutRefusalCode.VERSION, "What the original does has changed since revision $revision")
+    }
+    check()
+    return original
+  }
+
+  override fun pull(id: UUID, pull: PullScheduledRollout, by: UUID): ScheduledRollout? {
+    val copy = find(id, by) ?: return null
+    val from = original(copy, by) ?: return null
+    val adding = pulls.featureValues(ScheduledRolloutParts(copy), ScheduledRolloutParts(from))
+    return change(id, by, lockFeatureValues = true, adding = adding, lockFirst = from.id) {
+      requireVersion(pull.version)
+      requireStatus(*EDITABLE)
+      val original = requireOriginal(from.id, pull.upstreamRevision)
+      val pulled = pulls.config(parts, ScheduledRolloutParts(original), pull)
+      reasons.addAll(pulled.reasons)
+      if (pulled.reasons.isEmpty() && pulled.config.isEmpty()) {
+        refuse(ScheduledRolloutRefusalCode.NOTHING_TO_DO, "Nothing in the original can be pulled to ${rollout.environment.name}")
+      }
+      check()
+
+      configure(pulled.config, pulled.links)
+      rollout.upstreamRevision = original.configRevision
+      recordLink(rollout, original, "PULLED", this.by, now, pulled.summary)
+    }
+  }
+
+  override fun skipPull(id: UUID, upstreamRevision: Long, by: UUID): ScheduledRollout? {
+    val from = find(id, by)?.let { original(it, by) } ?: return null
+    return change(id, by, lockFirst = from.id) {
+      if (rollout.archivedAt != null) refuse(ScheduledRolloutRefusalCode.STATUS, "It is archived")
+      val original = requireOriginal(from.id, upstreamRevision)
+      if (!converter.hasChanges(rollout, original)) refuse(ScheduledRolloutRefusalCode.NOTHING_TO_DO, "There are no changes to skip")
+      check()
+      rollout.upstreamRevision = original.configRevision
+      recordLink(rollout, original, "SKIPPED", this.by, now)
+    }
+  }
+
+  override fun unlink(id: UUID, by: UUID): ScheduledRollout? = change(id, by) {
+    if (rollout.archivedAt != null) refuse(ScheduledRolloutRefusalCode.STATUS, "It is archived")
+    val original = rollout.upstream
+    if (original == null) refuse(ScheduledRolloutRefusalCode.NOTHING_TO_DO, "It isn't linked to another scheduled rollout")
+    check()
+    rollout.upstream = null
+    rollout.upstreamRevision = null
+    recordLink(rollout, original!!, "SEVERED", this.by, now)
+  }
+
   override fun update(id: UUID, rollout: UpdateScheduledRollout, by: UUID): ScheduledRollout? {
     configuration.checkDetails(rollout.name, rollout.description, rollout.timeZone)
     return change(id, by, lockFeatureValues = true, adding = rollout.featureValues.map { it.featureValueId }) {
       requireVersion(rollout.version)
-      requireStatus(ScheduledRolloutStatus.DRAFT, ScheduledRolloutStatus.SCHEDULED, ScheduledRolloutStatus.PAUSED,
-        ScheduledRolloutStatus.CANCELLED)
-
-      val before = parts
-      val checked = configuration.check(rollout.featureValues, this.rollout.environment, before, now)
-      this.rollout.apply {
+      requireStatus(*EDITABLE)
+      configure(rollout.featureValues) {
         name = rollout.name.trim()
         description = rollout.description
         timeZone = rollout.timeZone ?: "UTC"
       }
-      val relocking = configuration.save(this.rollout, checked, before, this.by, now)
-      if (relocking) this.rollout.relockBy = this.by
-      parts = ScheduledRolloutParts(this.rollout)
-      this.rollout.runRevision += 1
+    }
+  }
 
-      if (this.rollout.status != ScheduledRolloutStatus.DRAFT) {
-        checkCaller(relocking)
-        checkCanRun()
-      }
-      if (ScheduledRollouts.isLive(this.rollout)) {
-        reasons.addAll(overlaps(id, parts.featureValues.map { it.featureValue.id }))
-        val covered = before.featureValues.map { it.featureValue.id }.toSet()
-        val relocked = before.unlocks.values.filter { it.isRelockAtEnd }.map { it.featureValue.id }.toSet()
-        // one that is paused for a lost permission can still be changed to need less
-        if (parts.featureValues.any { it.featureValue.id !in covered } ||
-          parts.unlocks.values.any { it.isRelockAtEnd && it.featureValue.id !in relocked }) checkEnabler()
-        clear(ScheduledRolloutProblemCode.ENDED_WHILE_PAUSED)
-        ScheduledRolloutTicks.rewrite(this.rollout, parts, now)
-      }
+  /** has it do something else, from here on */
+  private fun Change.configure(
+    config: List<ScheduledRolloutFeatureValueConfig>, links: UpstreamLinks? = null, details: DbScheduledRollout.() -> Unit = {}
+  ) {
+    val before = parts
+    val checked = configuration.check(config, rollout.environment, before, now)
+    rollout.details()
+    val relocking = configuration.save(rollout, checked, before, by, now, links)
+    if (relocking) rollout.relockBy = by
+    parts = ScheduledRolloutParts(rollout)
+    rollout.runRevision += 1
+
+    if (rollout.status != ScheduledRolloutStatus.DRAFT) {
+      checkCaller(relocking)
+      checkCanRun()
+    }
+    if (ScheduledRollouts.isLive(rollout)) {
+      reasons.addAll(overlaps(rollout.id, parts.featureValues.map { it.featureValue.id }))
+      val covered = before.featureValues.map { it.featureValue.id }.toSet()
+      val relocked = before.unlocks.values.filter { it.isRelockAtEnd }.map { it.featureValue.id }.toSet()
+      // one that is paused for a lost permission can still be changed to need less
+      if (parts.featureValues.any { it.featureValue.id !in covered } ||
+        parts.unlocks.values.any { it.isRelockAtEnd && it.featureValue.id !in relocked }) checkEnabler()
+      clear(ScheduledRolloutProblemCode.ENDED_WHILE_PAUSED)
+      ScheduledRolloutTicks.rewrite(rollout, parts, now)
     }
   }
 
@@ -687,5 +784,9 @@ class ScheduledRolloutSqlApi @Inject constructor(
     private const val MOST_PEOPLE = 10
     private const val OWNER = ScheduledRolloutNotices.OWNER
     private const val ENABLER = "ENABLER"
+
+    /** when what it does can be changed */
+    private val EDITABLE = arrayOf(ScheduledRolloutStatus.DRAFT, ScheduledRolloutStatus.SCHEDULED, ScheduledRolloutStatus.PAUSED,
+      ScheduledRolloutStatus.CANCELLED)
   }
 }
