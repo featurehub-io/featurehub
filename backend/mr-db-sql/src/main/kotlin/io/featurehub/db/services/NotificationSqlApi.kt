@@ -162,8 +162,22 @@ open class NotificationSqlApi @Inject constructor(
     return query.endOr()
   }
 
+  /**
+   * Leaves out what is addressed to the person themselves when the same thing is also addressed to the admins they are
+   * one of: someone who owns a scheduled rollout and administers its portfolio, say. It is worked out as they are read,
+   * so it stays right when someone becomes an admin or stops being one.
+   */
+  private fun onceEach(visible: List<DbNotification>): List<DbNotification> {
+    val toldAsAdmin = visible.filter { it.audience != NotificationAudience.PERSON.name }.mapNotNull { withoutRecipient(it) }.toSet()
+    return visible.filter { it.audience != NotificationAudience.PERSON.name || withoutRecipient(it) !in toldAsAdmin }
+  }
+
+  /** what a notification is about: its key, which ends with the audience and which of them it is for, without those */
+  private fun withoutRecipient(notification: DbNotification): String? =
+    notification.dedupeKey?.substringBeforeLast(":")?.substringBeforeLast(":")
+
   override fun list(personId: UUID): List<Notification> {
-    val notifications = visibleTo(personId).orderBy().whenCreated.desc().findList()
+    val notifications = onceEach(visibleTo(personId).orderBy().whenCreated.desc().findList())
     val reads = readState(personId, notifications.map { it.id })
 
     return notifications
@@ -172,7 +186,8 @@ open class NotificationSqlApi @Inject constructor(
   }
 
   override fun unreadCount(personId: UUID): Int {
-    val ids = visibleTo(personId).select(QDbNotification.Alias.id).findIds<UUID>()
+    val ids = onceEach(visibleTo(personId)
+      .select(QDbNotification.Alias.id, QDbNotification.Alias.audience, QDbNotification.Alias.dedupeKey).findList()).map { it.id }
     val reads = readState(personId, ids)
     return ids.count { id -> reads[id].let { it == null || (it.whenRead == null && it.whenDismissed == null) } }
   }
