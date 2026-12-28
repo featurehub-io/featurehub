@@ -48,6 +48,10 @@ const _allowed = <String, ({Pattern what, String why})>{
     what: 'maxWidth >= 400',
     why: "the width a card has for an environment's name beside its picker, not the width of the window"
   ),
+  'lib/routes/scheduled_rollouts_route.dart': (
+    what: 'maxWidth < 480',
+    why: 'the width a row has for its words beside its buttons, not the width of the window'
+  ),
   'lib/widgets/systemconfig/mcp/mcp_system_config_widget.dart': (
     what: 'maxWidth >= 720',
     why: 'the width a section has for its text beside its settings, not the width of the window'

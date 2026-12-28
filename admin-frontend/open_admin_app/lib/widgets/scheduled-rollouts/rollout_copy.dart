@@ -399,6 +399,7 @@ class _RolloutCopyScreenState extends State<RolloutCopyScreen> {
             target: t,
             from: _fromName,
             to: _toName,
+            leaveOutHelp: l10n.rolloutCopyLeaveOutHelp,
             answered: _isAnswered(t),
             answer: _matches[t.targetId],
             onAnswer: (ref) => _choose(t, ref),
@@ -512,7 +513,18 @@ class _RolloutCopyScreenState extends State<RolloutCopyScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: FHSpace.extraSmall,
             children: [
-              for (final (f, t) in leftOut) Text(_whyLeftOut(l10n, f, t)),
+              for (final (f, t) in leftOut)
+                Text(
+                  whyLeftOut(
+                    l10n,
+                    feature: f.featureName,
+                    type: t.type,
+                    name: t.strategyName,
+                    leftOut: t.leftOut,
+                    to: _toName,
+                    sameEnvironment: _sameEnvironment,
+                  ),
+                ),
             ],
           ),
         ),
@@ -590,34 +602,6 @@ class _RolloutCopyScreenState extends State<RolloutCopyScreen> {
     );
   }
 
-  String _whyLeftOut(
-    AppLocalizations l10n,
-    ScheduledRolloutCopyFeatureValue f,
-    ScheduledRolloutCopyTarget t,
-  ) {
-    final why = switch ((t.leftOut, t.type)) {
-      (null, _) => l10n.rolloutCopyLeftChosen,
-      (ScheduledRolloutLeftOutReason.FEATURE_ARCHIVED, _) =>
-        l10n.rolloutCopyLeftArchived,
-      (_, ScheduledRolloutTargetType.FV_DEFAULT) => l10n.rolloutCopyLeftNoValue(
-        _toName,
-      ),
-      (
-        _,
-        ScheduledRolloutTargetType.FV_APP_LINK ||
-            ScheduledRolloutTargetType.FV_PORTFOLIO_LINK,
-      ) =>
-        l10n.rolloutCopyLeftShared(f.featureName, _toName),
-      _ when _sameEnvironment => l10n.rolloutCopyLeftGone,
-      (_, ScheduledRolloutTargetType.FG_VALUE) => l10n.rolloutCopyLeftNoGroup(
-        f.featureName,
-        _toName,
-      ),
-      _ => l10n.rolloutCopyLeftNoStrategy(f.featureName, _toName),
-    };
-    return '${f.featureName}, ${targetWords(l10n, t.type, t.strategyName)}: $why';
-  }
-
   Widget _next(
     AppLocalizations l10n,
     ThemeData theme,
@@ -656,6 +640,7 @@ class _RolloutCopyScreenState extends State<RolloutCopyScreen> {
                 l10n.rolloutCopyEditors(listed(l10n, editors)),
             ].join(' '),
           ),
+          line(Icons.link, l10n.rolloutCopyStaysLinked(_fromName)),
           if (locked.isNotEmpty)
             line(
               Icons.lock_outline,

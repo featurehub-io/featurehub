@@ -63,6 +63,18 @@ class RolloutCopying extends RolloutOpen {
   RolloutCopying(this.source, this.toEnvironmentId);
 }
 
+/// A copy, what it was copied from, and what pulling the changes made to that since would do.
+class RolloutPulling extends RolloutOpen {
+  final ScheduledRollout rollout;
+  final ScheduledRolloutLinked original;
+  final ScheduledRolloutPullPreview preview;
+
+  RolloutPulling(this.rollout, this.original, this.preview);
+}
+
+/// It isn't as it was when someone looked at what pulling would do.
+class RolloutMoved implements Exception {}
+
 /// the next whole hour that is at least an hour off, to start from
 DateTime nextStart(DateTime now) {
   final soon = now.toUtc().add(const Duration(hours: 1));
@@ -250,6 +262,21 @@ bool canChange(ScheduledRollout rollout) =>
       ScheduledRolloutStatus.PAUSED,
       ScheduledRolloutStatus.CANCELLED,
     }.contains(rollout.status);
+
+/// whether changes can be pulled to a copy with [status], if only once it has been paused
+bool takesChanges(ScheduledRolloutStatus? status) => const {
+  ScheduledRolloutStatus.DRAFT,
+  ScheduledRolloutStatus.SCHEDULED,
+  ScheduledRolloutStatus.RUNNING,
+  ScheduledRolloutStatus.PAUSED,
+  ScheduledRolloutStatus.CANCELLED,
+}.contains(status);
+
+/// whether the one that [copy] was copied from has changes it could pull
+bool hasChangesToPull(ScheduledRollout copy) =>
+    copy.upstream?.changesToPull == true &&
+    copy.archivedAt == null &&
+    takesChanges(copy.status);
 
 /// whether a point it hasn't applied has already gone by
 bool isOverdue(ScheduledRollout rollout, DateTime now) => rollout.points.any(
@@ -634,6 +661,72 @@ class ScheduledRolloutsBloc
     // it has been made by now, so not being able to show it isn't a reason to make another
     await showOrClose(made);
   }
+
+  Future<ScheduledRolloutLinks> links(ScheduledRollout rollout) =>
+      _api.getScheduledRolloutLinks(rollout.id);
+
+  /// What pulling the changes to what [rollout] was copied from would do.
+  Future<ScheduledRolloutPullPreview> previewPull(ScheduledRollout rollout) =>
+      _api.previewScheduledRolloutPull(rollout.id);
+
+  /// Shows one that another is linked to, in its own environment.
+  Future<void> viewLinked(ScheduledRolloutLinked linked) {
+    final id = linked.id!;
+    if (linked.environmentId != _environmentId) {
+      selectEnvironment(linked.environmentId!);
+    }
+    return _open((_) => latest(id));
+  }
+
+  /// Opens what pulling changes to [rollout] would do.
+  Future<void> reviewPull(ScheduledRollout rollout) =>
+      _open((_) => pullingTo(rollout.id));
+
+  /// [id] and the changes it can pull, or only to look at if it isn't linked to one they can see any more.
+  Future<RolloutOpen> pullingTo(String id) async {
+    final original = (await _api.getScheduledRolloutLinks(id)).upstream;
+    if (original?.id == null) return latest(id);
+    // the preview says which version it is of, so it comes last
+    final rollout = await _api.getScheduledRollout(id);
+    return RolloutPulling(
+      rollout,
+      original!,
+      await _api.previewScheduledRolloutPull(id),
+    );
+  }
+
+  /// Pulls changes to [rollout], after pausing it if [pause], and shows it. It throws [RolloutMoved] if it isn't as they
+  /// were shown.
+  Future<void> pull(
+    ScheduledRollout rollout,
+    PullScheduledRollout request, {
+    bool pause = false,
+  }) async {
+    final asked = _opens;
+    if (pause) {
+      var now = await _api.getScheduledRollout(rollout.id);
+      if (now.version != request.version) throw RolloutMoved();
+      if (now.status == ScheduledRolloutStatus.RUNNING) {
+        now = await _api.pauseScheduledRollout(rollout.id);
+      }
+      // it applied a point before it could be paused
+      if (now.positionAt != rollout.positionAt) throw RolloutMoved();
+      request.version = now.version;
+    }
+    await _api.pullScheduledRollout(rollout.id, request);
+    if (_editing.isClosed) return;
+    asked == _opens ? await showOrClose(rollout) : load();
+  }
+
+  /// Leaves the changes that were made up to [revision] of what [rollout] was copied from.
+  Future<void> skipPull(ScheduledRollout rollout, int revision) =>
+      _api.skipScheduledRolloutPull(
+        rollout.id,
+        SkipScheduledRolloutPull(upstreamRevision: revision),
+      );
+
+  Future<void> unlink(ScheduledRollout rollout) =>
+      _api.unlinkScheduledRollout(rollout.id);
 
   /// Every scheduled rollout in the application's other environments, by name. An environment they can't see into has
   /// none for them.

@@ -37,6 +37,39 @@ StrategyTooltipKind? kindOfTarget(ScheduledRolloutTargetType type) =>
       ScheduledRolloutTargetType.FG_VALUE => StrategyTooltipKind.group,
     };
 
+/// Why something isn't copied, or pulled, to [to]. Without [leftOut] it is because they chose that.
+String whyLeftOut(
+  AppLocalizations l10n, {
+  required String feature,
+  required ScheduledRolloutTargetType type,
+  required String? name,
+  required ScheduledRolloutLeftOutReason? leftOut,
+  required String to,
+  required bool sameEnvironment,
+}) {
+  final why = switch ((leftOut, type)) {
+    (null, _) => l10n.rolloutCopyLeftChosen,
+    (ScheduledRolloutLeftOutReason.FEATURE_ARCHIVED, _) =>
+      l10n.rolloutCopyLeftArchived,
+    (_, ScheduledRolloutTargetType.FV_DEFAULT) => l10n.rolloutCopyLeftNoValue(
+      to,
+    ),
+    (
+      _,
+      ScheduledRolloutTargetType.FV_APP_LINK ||
+          ScheduledRolloutTargetType.FV_PORTFOLIO_LINK,
+    ) =>
+      l10n.rolloutCopyLeftShared(feature, to),
+    _ when sameEnvironment => l10n.rolloutCopyLeftGone,
+    (_, ScheduledRolloutTargetType.FG_VALUE) => l10n.rolloutCopyLeftNoGroup(
+      feature,
+      to,
+    ),
+    _ => l10n.rolloutCopyLeftNoStrategy(feature, to),
+  };
+  return '$feature, ${targetWords(l10n, type, name)}: $why';
+}
+
 /// A short label with an icon, in a colour.
 class RolloutTag extends StatelessWidget {
   final IconData icon;
@@ -228,6 +261,9 @@ class RolloutMatchCard extends StatelessWidget {
   /// what the environments are called
   final String from;
   final String to;
+
+  /// what it means to leave it out
+  final String leaveOutHelp;
   final bool answered;
 
   /// null is to leave it out, when it is [answered]
@@ -241,6 +277,7 @@ class RolloutMatchCard extends StatelessWidget {
     required this.target,
     required this.from,
     required this.to,
+    required this.leaveOutHelp,
     required this.answered,
     required this.answer,
     required this.onAnswer,
@@ -349,7 +386,7 @@ class RolloutMatchCard extends StatelessWidget {
                   id: 'rollout-match-$test-leave-out',
                   value: _leaveOut,
                   title: Text(l10n.rolloutCopyLeaveOut),
-                  subtitle: l10n.rolloutCopyLeaveOutHelp,
+                  subtitle: leaveOutHelp,
                 ),
               ],
             ),
@@ -409,7 +446,17 @@ class RolloutGrid extends StatefulWidget {
   /// what each row is about, and what is in it for each point
   final List<(Widget, List<Widget>)> rows;
 
-  const RolloutGrid({super.key, required this.points, required this.rows});
+  /// how much room there is for each of [points], and for each of [rows]
+  final double headingHeight;
+  final double rowHeight;
+
+  const RolloutGrid({
+    super.key,
+    required this.points,
+    required this.rows,
+    this.headingHeight = 72.0,
+    this.rowHeight = 72.0,
+  });
 
   @override
   State<RolloutGrid> createState() => _RolloutGridState();
@@ -435,8 +482,8 @@ class _RolloutGridState extends State<RolloutGrid> {
           constraints: BoxConstraints(minWidth: size.maxWidth),
           child: DataTable(
             dataRowMinHeight: 56.0,
-            dataRowMaxHeight: 72.0,
-            headingRowHeight: 72.0,
+            dataRowMaxHeight: widget.rowHeight,
+            headingRowHeight: widget.headingHeight,
             columns: [
               DataColumn(
                 label: Text(AppLocalizations.of(context)!.rolloutWhatChanges),

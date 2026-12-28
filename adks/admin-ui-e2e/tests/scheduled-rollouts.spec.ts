@@ -555,6 +555,98 @@ test('one is copied to another environment, once its strategies there are chosen
   await expect(page.getByTestId(`rollout-match-${key}-isaan-isaan`)).toBeVisible();
 });
 
+test('a copy pulls the changes made to its original, skips some, and is unlinked', async ({ page }) => {
+  const seeded = await seedFeature('Rollout pulled');
+  const khonKaen = await mr.createEnvironment(seeded.application.id, 'khon kaen');
+  await mr.setFeatureValue(khonKaen.id, key, {
+    locked: false, value: 'tofu', valueString: 'tofu',
+    rolloutStrategies: [
+      { name: 'isaan', percentage: 50000, value: 'char-siu', attributes: [] },
+      { name: 'uni', percentage: 50000, value: 'char-siu', attributes: [] },
+    ],
+  });
+  await mr.setFeatureValue(seeded.environment.id, key, {
+    locked: false,
+    rolloutStrategies: [
+      { name: 'isaan', percentage: 50000, value: 'char-siu', attributes: [] },
+      { name: 'uni', percentage: 50000, value: 'char-siu', attributes: [] },
+    ],
+  });
+  const send = async (method: 'POST' | 'PUT' | 'GET', path: string, body?: any) => {
+    const response = await mr.send(method, path, body);
+    expect(response.ok(), await response.text()).toBeTruthy();
+    return response.json();
+  };
+  const value = await mr.featureValue(seeded.environment.id, key);
+  const strategy = (name: string) => value.rolloutStrategies.find((s: any) => s.name === name).id;
+  const ramp = (name: string, steps: Record<string, number>) => ({
+    type: 'FV_INLINE', strategyRef: strategy(name),
+    steps: Object.entries(steps).map(([day, percent]) => ({ at: `2099-01-${day}T10:00:00Z`, percentage: { set: percent * 10000 } })),
+  });
+  const covering = (...targets: any[]) => [{ featureValueId: value.id, targets }];
+  const original = await send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
+    name: 'Always Wonder', featureValues: covering(ramp('isaan', { '04': 25, '06': 100 })),
+  });
+  const change = async (...targets: any[]) => {
+    const now = await send('GET', `/scheduled-rollout/${original.id}`);
+    await send('PUT', `/scheduled-rollout/${original.id}`, {
+      name: now.name, timeZone: now.timeZone, version: now.version, featureValues: covering(...targets),
+    });
+  };
+  const preview = await send('POST', `/scheduled-rollout/${original.id}/copy/preview`, { environmentId: khonKaen.id });
+  const asked = preview.featureValues[0].targets[0];
+  const copy = await send('POST', `/scheduled-rollout/${original.id}/copy`, {
+    environmentId: khonKaen.id, revision: preview.revision, name: 'Keep Silent', firstPointAt: '2099-02-04T10:00:00Z',
+    matches: [{ targetId: asked.targetId, strategyRef: asked.candidates.find((c: any) => c.name === 'isaan').strategyRef }],
+  });
+  await change(ramp('isaan', { '04': 15, '05': 50, '06': 100 }), ramp('uni', { '05': 40 }));
+
+  await openRollouts(page, seeded);
+  await choose(page, 'environment-selector', 'khon kaen');
+  await expect(said(page, 'Changes to pull')).toBeVisible();
+  await page.getByRole('button', { name: 'View Keep Silent' }).click();
+  await expect(said(page, `The original in ${seeded.environment.name} has changed`)).toBeVisible();
+  await expect(said(page, '1 percentage, 1 new point and 1 new strategy')).toBeVisible();
+
+  await page.getByTestId('rollout-pull-review').click();
+  await expect(page.getByTestId('rollout-pull-ok')).toBeDisabled();
+  await page.getByTestId(`rollout-match-${key}-uni-uni`).click();
+  await expect(said(page, '15%, was 25%')).toBeVisible();
+  await expect(said(page, 'New: 40%')).toBeVisible();
+  await idle(page);
+  await page.getByTestId('rollout-pull-ok').click();
+  await expect(page.getByTestId('rollout-view-status')).toContainText('Draft');
+  await expect(said(page, 'Up to date')).toBeVisible();
+
+  const steps = async () => Object.fromEntries((await send('GET', `/scheduled-rollout/${copy.id}`)).featureValues[0].targets
+    .map((t: any) => [t.strategyName, t.steps.map((s: any) => [s.at.substring(0, 10), s.percentage.set / 10000])]));
+  expect(await steps()).toEqual({
+    isaan: [['2099-02-04', 15], ['2099-02-05', 50], ['2099-02-06', 100]], uni: [['2099-02-05', 40]],
+  });
+
+  // the next change is skipped
+  await change(ramp('isaan', { '04': 5, '05': 50, '06': 100 }), ramp('uni', { '05': 40 }));
+  await page.getByTestId('rollout-back').click();
+  await expect(said(page, 'Changes to pull')).toBeVisible();
+  await page.getByRole('button', { name: 'View Keep Silent' }).click();
+  await page.getByTestId('rollout-pull-skip').click();
+  await page.getByTestId('rollout-confirm-ok').click();
+  await expect(said(page, 'Up to date')).toBeVisible();
+  await expect(page.getByTestId('rollout-pull-review')).toHaveCount(0);
+  expect((await steps()).isaan[0]).toEqual(['2099-02-04', 15]);
+
+  // the original lists it, until it is unlinked
+  await page.getByTestId(`rollout-linked-${seeded.environment.name}-Always Wonder`).click();
+  await expect(said(page, '1 copy was made from this one')).toBeVisible();
+  await page.getByTestId('rollout-linked-khon kaen-Keep Silent').click();
+  await page.getByTestId('rollout-unlink').click();
+  await page.getByTestId('rollout-confirm-ok').click();
+  await expect.poll(async () => (await send('GET', `/scheduled-rollout/${copy.id}`)).upstream).toBeFalsy();
+  await expect(page.getByTestId('rollout-confirm-ok')).toHaveCount(0);
+  await expect(page.getByTestId('rollout-view-status')).toBeVisible();
+  await expect(said(page, 'Linked rollouts')).toHaveCount(0);
+});
+
 test('one is stepped back, keeping or overwriting what someone changed since, then to the start and cancelled', async ({ page }) => {
   const seeded = await seedFeature();
   const value = await mr.featureValue(seeded.environment.id, key);

@@ -4131,6 +4131,349 @@ class AppLocalizationsZh extends AppLocalizations {
   String get rolloutCopyContinue => '继续';
 
   @override
+  String rolloutCopyStaysLinked(String environment) {
+    return '它会与 $environment 中的发布保持关联。如果后者发生更改，此发布的页面和列表会提示，由您选择是否拉取更改。';
+  }
+
+  @override
+  String get rolloutPullTag => '有更改可拉取';
+
+  @override
+  String get rolloutPullUpToDate => '已是最新';
+
+  @override
+  String rolloutPullChanged(String environment) {
+    return '$environment 中的原发布已更改';
+  }
+
+  @override
+  String rolloutPullUpdated(String name, String at) {
+    return '$name 最后更新于 $at。';
+  }
+
+  @override
+  String rolloutPullDiffers(String changes) {
+    return '差异：$changes。';
+  }
+
+  @override
+  String get rolloutPullNotYet => '除非您拉取，否则此处不会有任何更改。';
+
+  @override
+  String get rolloutPullOnlyEditors => '由可以编辑此发布的人决定是否拉取。';
+
+  @override
+  String get rolloutPullReview => '查看更改';
+
+  @override
+  String get rolloutPullSkip => '跳过此更改';
+
+  @override
+  String rolloutPullPercentages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个百分比',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutPullValues(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个值',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutPullNewPoints(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个新时间点',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutPullNewTargets(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个新策略',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutPullFewerPoints(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '移除了 $count 个时间点',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutPullFewerTargets(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '移除了 $count 个策略',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutPullOtherTimes => '时间点的时间';
+
+  @override
+  String get rolloutLinked => '关联的发布';
+
+  @override
+  String get rolloutLinkedOriginal => '复制自';
+
+  @override
+  String get rolloutLinkedOriginalHelp => '副本可以从其原发布拉取更改。';
+
+  @override
+  String get rolloutLinkedUnseen => '它复制自您无法查看的环境中的发布，因此您无法从中拉取更改。';
+
+  @override
+  String rolloutLinkedCopies(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '从此发布创建了 $count 个副本。当您更改它时，由各副本的编辑者决定是否拉取更改。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutLinkedFailed => '无法加载此发布的关联信息。';
+
+  @override
+  String get rolloutUnlink => '取消关联';
+
+  @override
+  String rolloutUnlinkTitle(String environment) {
+    return '取消与 $environment 的关联？';
+  }
+
+  @override
+  String get rolloutUnlinkTitleUnseen => '取消与原发布的关联？';
+
+  @override
+  String rolloutUnlinkHelp(String name, String environment) {
+    return '此发布会照常继续，但您将无法再从 $environment 中的 $name 拉取更改。';
+  }
+
+  @override
+  String get rolloutUnlinkHelpUnseen => '此发布会照常继续，但任何人都无法再从原发布拉取更改。';
+
+  @override
+  String get rolloutUnlinkForGood => '取消后无法重新关联，需要创建新的副本。';
+
+  @override
+  String get rolloutUnlinkKeep => '保留关联';
+
+  @override
+  String get rolloutPullSkipTitle => '跳过此更改？';
+
+  @override
+  String rolloutPullSkipHelp(String environment) {
+    return '$environment 保留自己的版本。如果原发布再次更改，您可以届时拉取，其中会包含您现在跳过的内容。';
+  }
+
+  @override
+  String rolloutPullTitle(String environment) {
+    return '从 $environment 拉取更改';
+  }
+
+  @override
+  String rolloutPullMatchHelp(String from, String to) {
+    return '这是 $from 中的新内容，而策略在每个环境中各自独立。请指定它对应 $to 中的哪一个。';
+  }
+
+  @override
+  String get rolloutPullLeaveOutHelp => '不拉取此更改';
+
+  @override
+  String rolloutPullCant(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 项更改无法直接拉取',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutPullApplied(
+    String what,
+    int number,
+    String done,
+    String environment,
+    String wanted,
+  ) {
+    return '$what：时间点 $number 已在此处应用，内容为 $done。$environment 中现在是 $wanted。如需使用，请先回退到时间点 $number 之前，再拉取。';
+  }
+
+  @override
+  String rolloutPullAppliedWithout(
+    String what,
+    int number,
+    String environment,
+    String wanted,
+  ) {
+    return '$what：时间点 $number 已在此处应用。$environment 中现在还包含 $wanted。如需使用，请先回退到时间点 $number 之前，再拉取。';
+  }
+
+  @override
+  String rolloutPullTooLate(String what, String environment, String wanted) {
+    return '$what：$environment 在一个新时间点有 $wanted，而此处已应用了更晚的时间点。如需使用，请先回退到该时间点之前，再拉取。';
+  }
+
+  @override
+  String rolloutPullAfter(String environment) {
+    return '拉取后，$environment 将执行以下操作';
+  }
+
+  @override
+  String get rolloutPullMarked => '更改之处已标记';
+
+  @override
+  String rolloutPullPointApplied(int number) {
+    return '时间点 $number，已应用';
+  }
+
+  @override
+  String rolloutPullPointWas(int number, int was) {
+    return '时间点 $number，原为时间点 $was';
+  }
+
+  @override
+  String rolloutPullPointRemoved(int was) {
+    return '已移除，原为时间点 $was';
+  }
+
+  @override
+  String get rolloutPullNewPoint => '新时间点';
+
+  @override
+  String get rolloutPullMovePoint => '更改时间';
+
+  @override
+  String rolloutPullMovePointOf(int number) {
+    return '更改时间点 $number 的时间';
+  }
+
+  @override
+  String get rolloutPullGone => '此时间已过';
+
+  @override
+  String get rolloutPullNewRow => '此发布中的新内容';
+
+  @override
+  String get rolloutPullRemovedRow => '不再更改';
+
+  @override
+  String rolloutPullWasNow(String now, String was) {
+    return '$now，原为 $was';
+  }
+
+  @override
+  String rolloutPullWas(String was) {
+    return '已移除，原为 $was';
+  }
+
+  @override
+  String rolloutPullIsNew(String now) {
+    return '新增：$now';
+  }
+
+  @override
+  String get rolloutPullTimes => '时间';
+
+  @override
+  String rolloutPullKeepTimes(String environment) {
+    return '保留 $environment 的时间';
+  }
+
+  @override
+  String rolloutPullKeepTimesHelp(String environment) {
+    return '仅为新时间点设定时间，间隔与 $environment 中相同';
+  }
+
+  @override
+  String rolloutPullSpace(String environment) {
+    return '按 $environment 的间隔安排时间点';
+  }
+
+  @override
+  String get rolloutPullSpaceHelp => '第一个尚未到来的时间点保持不变，其他时间点随之移动';
+
+  @override
+  String get rolloutPullLocked => '已锁定的功能';
+
+  @override
+  String rolloutPullLockedHelp(String environment) {
+    return '这些功能在 $environment 中已锁定，除非此发布将其解锁，否则无法更改。';
+  }
+
+  @override
+  String get rolloutPullNoChange => '此发布的行为不会有任何变化';
+
+  @override
+  String get rolloutPullStays => '其名称、所有者、编辑者和锁定选项保持不变。';
+
+  @override
+  String get rolloutPullStaysPaused => '在有人恢复之前，它将保持暂停。';
+
+  @override
+  String get rolloutPullStaysScheduled => '它将保持已计划状态。';
+
+  @override
+  String get rolloutPullStaysDraft => '它仍为草稿。';
+
+  @override
+  String get rolloutPullStaysCancelled => '它将保持已取消状态。';
+
+  @override
+  String get rolloutPullPausesFirst => '它正在运行，因此会先暂停。';
+
+  @override
+  String get rolloutPullNotNow => '它目前无法更改，因此无法拉取任何内容。';
+
+  @override
+  String get rolloutPull => '拉取更改';
+
+  @override
+  String get rolloutPullPause => '暂停并拉取';
+
+  @override
+  String get rolloutPullPauseTitle => '暂停并拉取更改？';
+
+  @override
+  String rolloutPullPauseHelp(String at) {
+    return '此发布正在运行，下一次更改在 $at。拉取更改之前会先将其暂停。';
+  }
+
+  @override
+  String get rolloutPullPauseHelpNoNext => '此发布正在运行。拉取更改之前会先将其暂停。';
+
+  @override
+  String get rolloutPullMoved => '内容已更改';
+
+  @override
+  String get rolloutPullMovedHelp =>
+      '在您查看时，此发布或其原发布发生了更改，因此未拉取任何内容。以下是现在的状态：请检查后重新拉取。';
+
+  @override
   String get rolloutSaveEnable => '保存并启用';
 
   @override
