@@ -14,6 +14,7 @@ import io.featurehub.db.model.query.QDbFeatureGroup
 import io.featurehub.db.model.query.QDbFeatureValue
 import io.featurehub.db.model.query.QDbPortfolioRolloutStrategy
 import io.featurehub.db.model.query.QDbScheduledRolloutStep
+import io.featurehub.db.model.query.QDbScheduledRolloutTarget
 import io.featurehub.db.services.RolloutFeatureValue
 import io.featurehub.db.services.ScheduledRolloutHooks
 import io.featurehub.db.services.ScheduledRolloutSteps
@@ -261,7 +262,11 @@ class ScheduledRolloutConfiguration @Inject constructor(
       if (existing.stepsOf(target).any { !ScheduledRolloutParts.isAfter(it.atPoint, position) }) {
         target.whenRemoved = now
         target.save()
-      } else target.delete()
+      } else {
+        // copies of it keep theirs, which now came from nothing
+        QDbScheduledRolloutTarget().upstreamTarget.id.eq(target.id).asUpdate().setNull("upstreamTarget").update()
+        target.delete()
+      }
     }
 
     checked.featureValues.forEach { requested ->

@@ -379,6 +379,19 @@ class ScheduledRolloutCopySpec extends ScheduledRolloutSpecification {
       preview(r).revision == looked + 1
   }
 
+  def "what has been copied can still be taken out of the original, and the copy keeps it"() {
+    given:
+      def tofu = newFeature()
+      def r = draft([values([(10): "a"]), values([(20): "b"], tofu)])
+      def c = copy(r)
+    when:
+      update(r, [values([(10): "a"])])
+    then:
+      get(r).featureValues*.featureId == [feature.id]
+      get(c).featureValues*.featureId as Set == [feature.id, tofu.id] as Set
+      targets(c).collect { it.upstreamTarget?.id } as Set == [targets(r)[0].id, null] as Set
+  }
+
   def "the points of a copy stay linked while it is edited, for as long as it is clear which is which"() {
     given:
       def r = draft([values([(10): "a", (20): "b"])])
