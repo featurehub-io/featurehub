@@ -541,7 +541,7 @@ class FeatureSpec extends Base2Spec {
       withNull.environments.size() == 1
       withNull.environments[0].features.isEmpty()
       withNull.environments[0].priorEnvironmentId == null
-      withNull.environments[0].roles.size() == 3
+      withNull.environments[0].roles.toSet() == [RoleType.READ, RoleType.CHANGE_VALUE, RoleType.LOCK, RoleType.UNLOCK].toSet()
       withNull.features.isEmpty()
   }
 
@@ -643,7 +643,7 @@ class FeatureSpec extends Base2Spec {
       envs1.size() == 4
       envsAverageJoe.size() == 4
       envsAverageJoe.find({ FeatureEnvironment e -> e.environment.id == env4.id }).roles.size() == 0
-      envsAverageJoe.find({ FeatureEnvironment e -> e.environment.id == env1.id }).roles.size() == 3
+      envsAverageJoe.find({ FeatureEnvironment e -> e.environment.id == env1.id }).roles.toSet() == [RoleType.READ, RoleType.CHANGE_VALUE, RoleType.LOCK, RoleType.UNLOCK].toSet()
       envs1.find({e -> e.environment.id == env3.id}).featureValue != null
       !envs1.find({ e -> e.environment.id == env1.id }).featureValue.locked
       afv.features.find({it.key == k}).valueType == FeatureValueType.BOOLEAN
