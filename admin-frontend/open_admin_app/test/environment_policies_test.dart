@@ -471,7 +471,7 @@ void main() {
       }
       expect(find.text('No delete warning'), findsNothing);
       // production has it, but it isn't one of the things shown
-      expect(find.text('Legacy production'), findsNothing);
+      expect(find.textContaining('production in the'), findsNothing);
     });
 
     testWidgets('says which facts are defaults for features, and which are about the environment', (tester) async {

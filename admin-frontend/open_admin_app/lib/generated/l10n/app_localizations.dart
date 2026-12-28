@@ -8878,10 +8878,10 @@ abstract class AppLocalizations {
   /// Checkbox
   ///
   /// In en, this message translates to:
-  /// **'Legacy production'**
+  /// **'Report as production in the Admin SDK (API)'**
   String get envPolicyLegacyProduction;
 
-  /// Under the Legacy production checkbox
+  /// Under the checkbox that reports environments as production
   ///
   /// In en, this message translates to:
   /// **'Only needed if you manage environments through the Admin SDK (API), with scripts or integrations written for FeatureHub 1.11 or earlier that read an environment\'s \"production\" field. When ticked, that field is true for these environments. It doesn\'t affect features, or the SDKs in your applications.'**

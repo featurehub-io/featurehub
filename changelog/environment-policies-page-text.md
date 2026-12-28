@@ -9,6 +9,7 @@ Environment policies are explained more clearly in the Admin UI:
   agents can make changes. The delete warning and legacy production are no longer listed there; you still set them when
   you edit a policy.
 - The policy editor has less text, with what new features start with under one "Feature defaults" heading.
-- The caption of the "Legacy production" checkbox says who needs it: people whose Admin SDK (API) scripts or integrations,
-  written for FeatureHub 1.11 or earlier, read an environment's `production` field.
+- The checkbox for legacy production is now "Report as production in the Admin SDK (API)", and says who needs it: people
+  whose Admin SDK (API) scripts or integrations, written for FeatureHub 1.11 or earlier, read an environment's
+  `production` field.
 - You can select and copy the text on both pages.

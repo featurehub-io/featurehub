@@ -5541,7 +5541,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Deleting one of these environments shows the stronger warning.';
 
   @override
-  String get envPolicyLegacyProduction => 'Legacy production';
+  String get envPolicyLegacyProduction =>
+      'Report as production in the Admin SDK (API)';
 
   @override
   String get envPolicyLegacyProductionHelp =>
