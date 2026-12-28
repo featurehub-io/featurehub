@@ -11,6 +11,7 @@ import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_actions.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_draft.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_history.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_player.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_table.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_timeline.dart';
@@ -325,6 +326,14 @@ class _RolloutViewerState extends State<RolloutViewer> {
             actionsFor(_rollout).contains(RolloutAction.stepBack)) ...[
           const SizedBox(height: 16.0),
           _stepBack(l10n),
+        ],
+        // a draft has done nothing
+        if (_rollout.status != ScheduledRolloutStatus.DRAFT) ...[
+          const SizedBox(height: 16.0),
+          RolloutHistory(
+            rollout: _rollout,
+            read: () => widget.bloc.history(_rollout.id),
+          ),
         ],
       ],
     );

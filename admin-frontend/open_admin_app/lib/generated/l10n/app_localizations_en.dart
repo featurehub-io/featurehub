@@ -3645,6 +3645,129 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get rolloutHistory => 'History';
+
+  @override
+  String get rolloutHistoryShow => 'Show history';
+
+  @override
+  String get rolloutHistoryHide => 'Hide history';
+
+  @override
+  String get rolloutHistoryNone => 'Nothing has run yet.';
+
+  @override
+  String get rolloutHistoryMore => 'Show more';
+
+  @override
+  String rolloutHistoryCatchUp(String point) {
+    return 'Catch up to $point';
+  }
+
+  @override
+  String rolloutHistoryFinish(String point) {
+    return 'Finish now, to $point';
+  }
+
+  @override
+  String rolloutHistoryRetry(String point) {
+    return 'Retry of $point';
+  }
+
+  @override
+  String rolloutHistoryStepBack(String point) {
+    return 'Step back to $point';
+  }
+
+  @override
+  String get rolloutHistoryStepBackStart => 'Step back to before it started';
+
+  @override
+  String rolloutHistoryDone(String at) {
+    return 'Finished $at';
+  }
+
+  @override
+  String get rolloutHistoryNotDone => 'Not finished yet';
+
+  @override
+  String rolloutHistoryBy(String name) {
+    return 'By $name';
+  }
+
+  @override
+  String rolloutHistoryUndone(String at) {
+    return 'Undone $at';
+  }
+
+  @override
+  String get rolloutHistoryNoResults => 'Nothing was recorded for it.';
+
+  @override
+  String get rolloutHistoryFeatureGone => 'A feature it no longer covers';
+
+  @override
+  String get rolloutHistoryTargetGone => 'Something it no longer changes';
+
+  @override
+  String rolloutHistoryPercentageOf(String name) {
+    return 'Percentage of $name';
+  }
+
+  @override
+  String rolloutHistoryValueOf(String name) {
+    return 'Value of $name';
+  }
+
+  @override
+  String get rolloutResultApplied => 'Changed';
+
+  @override
+  String get rolloutResultNoChange => 'Already as it should be';
+
+  @override
+  String get rolloutResultLocked => 'Skipped, as it was locked';
+
+  @override
+  String get rolloutResultGone => 'Skipped, as it was no longer there';
+
+  @override
+  String get rolloutResultNotRun => 'Not run.';
+
+  @override
+  String get rolloutResultEnablerArchived =>
+      'Not run, as whoever enabled it was no longer active';
+
+  @override
+  String get rolloutResultNoPermission =>
+      'Not run, as whoever enabled it lacked a permission.';
+
+  @override
+  String get rolloutResultOrganisationArchived =>
+      'Not run, as the organisation was archived';
+
+  @override
+  String get rolloutResultFeatureArchived =>
+      'Skipped, as the feature was archived';
+
+  @override
+  String get rolloutResultSuperseded =>
+      'Not done, as the rollout was changed while this ran';
+
+  @override
+  String get rolloutResultFailed => 'Failed.';
+
+  @override
+  String get rolloutResultUndone => 'Undone';
+
+  @override
+  String get rolloutResultKept => 'Kept, as it had been changed since';
+
+  @override
+  String get rolloutResultOverwritten =>
+      'Undone, overwriting a change made since';
+
+  @override
   String rolloutCopyAction(String name) {
     return 'Copy $name';
   }

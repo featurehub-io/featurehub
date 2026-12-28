@@ -356,6 +356,53 @@ test('one is stepped back, keeping or overwriting what someone changed since, th
   expect(await served()).toEqual(['tofu', 50000, true]);
 });
 
+test('its history says what ran, and what was undone', async ({ page }) => {
+  const seeded = await seedFeature('Rollout history');
+  const value = await mr.featureValue(seeded.environment.id, key);
+  const at = ['2099-01-04T10:00:00Z', '2099-01-05T10:00:00Z', '2099-01-06T10:00:00Z'];
+  const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
+    name: 'Kwong history', featureValues: [{
+      featureValueId: value.id, unlock: true,
+      targets: [{ type: 'FV_DEFAULT', steps: ['juad', 'chago', 'char-siu'].map((set, i) => ({ at: at[i], value: { set } })) }],
+    }],
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const rollout = await created.json();
+  const enabled = await mr.send('POST', `/scheduled-rollout/${rollout.id}/enable`, { version: rollout.version });
+  expect(enabled.ok(), await enabled.text()).toBeTruthy();
+  const tick = () => mr.send('POST', `/test/scheduled-rollout/${rollout.id}/tick-now`);
+  const first = await tick();
+  test.skip(first.status() === 404, 'the server does not let tests run a point early');
+  expect(first.ok()).toBeTruthy();
+  // someone locks it, so the second point can't change it
+  await mr.setFeatureValue(seeded.environment.id, key, { locked: true });
+  expect((await tick()).ok()).toBeTruthy();
+
+  await openRollouts(page, seeded);
+  await page.getByRole('button', { name: 'View Kwong history' }).click();
+  await page.getByTestId('rollout-history-toggle').click();
+  await expect(page.getByText(`${key} · Default value · Changed`)).toBeVisible();
+  await expect(page.getByText(new RegExp(`${key} · Default value · .*locked`))).toBeVisible();
+
+  // it is read again once a step back has run
+  await page.getByTestId('rollout-view-pause').click();
+  await page.getByTestId('rollout-action-ok').click();
+  await expect(page.getByTestId('rollout-view-status')).toContainText('Paused');
+  await mr.setFeatureValue(seeded.environment.id, key, { locked: false });
+  await page.getByRole('button', { name: 'Actions for Kwong history' }).click();
+  await page.getByRole('menuitem', { name: 'Step back' }).click();
+  const to = page.getByRole('slider');
+  await expect(to).toHaveAttribute('aria-valuetext', /^Step back to Point 2 of 3/);
+  await press(page, to, 'ArrowLeft');
+  await press(page, to, 'ArrowLeft');
+  await expect(to).toHaveAttribute('aria-valuetext', 'Step back to Before it started');
+  await page.getByTestId('rollout-step-back-ok').click();
+  await expect(page.getByTestId('rollout-view-status')).toContainText('Paused');
+  await page.getByTestId('rollout-history-toggle').click();
+  await expect(page.getByText('Step back to before it started')).toBeVisible();
+  await expect(page.getByText(/^Finished .* · Undone /).first()).toBeVisible();
+});
+
 /**
  * A scheduled rollout that has started, in the second environment of the second application of its portfolio, and the
  * notice that tells its owner so.

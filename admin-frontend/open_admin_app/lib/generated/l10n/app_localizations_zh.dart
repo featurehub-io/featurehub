@@ -3465,6 +3465,123 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get rolloutHistory => '历史记录';
+
+  @override
+  String get rolloutHistoryShow => '显示历史记录';
+
+  @override
+  String get rolloutHistoryHide => '隐藏历史记录';
+
+  @override
+  String get rolloutHistoryNone => '尚未执行任何操作。';
+
+  @override
+  String get rolloutHistoryMore => '显示更多';
+
+  @override
+  String rolloutHistoryCatchUp(String point) {
+    return '追赶到 $point';
+  }
+
+  @override
+  String rolloutHistoryFinish(String point) {
+    return '立即完成，到 $point';
+  }
+
+  @override
+  String rolloutHistoryRetry(String point) {
+    return '重试 $point';
+  }
+
+  @override
+  String rolloutHistoryStepBack(String point) {
+    return '回退到 $point';
+  }
+
+  @override
+  String get rolloutHistoryStepBackStart => '回退到开始之前';
+
+  @override
+  String rolloutHistoryDone(String at) {
+    return '完成于 $at';
+  }
+
+  @override
+  String get rolloutHistoryNotDone => '尚未完成';
+
+  @override
+  String rolloutHistoryBy(String name) {
+    return '操作人：$name';
+  }
+
+  @override
+  String rolloutHistoryUndone(String at) {
+    return '撤销于 $at';
+  }
+
+  @override
+  String get rolloutHistoryNoResults => '没有相关记录。';
+
+  @override
+  String get rolloutHistoryFeatureGone => '不再涵盖的功能';
+
+  @override
+  String get rolloutHistoryTargetGone => '不再更改的内容';
+
+  @override
+  String rolloutHistoryPercentageOf(String name) {
+    return '$name 的百分比';
+  }
+
+  @override
+  String rolloutHistoryValueOf(String name) {
+    return '$name 的值';
+  }
+
+  @override
+  String get rolloutResultApplied => '已更改';
+
+  @override
+  String get rolloutResultNoChange => '已是目标状态';
+
+  @override
+  String get rolloutResultLocked => '已跳过，因为已锁定';
+
+  @override
+  String get rolloutResultGone => '已跳过，因为已不存在';
+
+  @override
+  String get rolloutResultNotRun => '未执行。';
+
+  @override
+  String get rolloutResultEnablerArchived => '未执行，因为启用者已不再有效';
+
+  @override
+  String get rolloutResultNoPermission => '未执行，因为启用者缺少权限。';
+
+  @override
+  String get rolloutResultOrganisationArchived => '未执行，因为组织已归档';
+
+  @override
+  String get rolloutResultFeatureArchived => '已跳过，因为功能已归档';
+
+  @override
+  String get rolloutResultSuperseded => '未完成，因为执行期间发布已被更改';
+
+  @override
+  String get rolloutResultFailed => '失败。';
+
+  @override
+  String get rolloutResultUndone => '已撤销';
+
+  @override
+  String get rolloutResultKept => '已保留，因为之后被更改过';
+
+  @override
+  String get rolloutResultOverwritten => '已撤销，并覆盖了之后的更改';
+
+  @override
   String rolloutCopyAction(String name) {
     return '复制 $name';
   }
