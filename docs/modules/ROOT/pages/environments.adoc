@@ -32,7 +32,7 @@ A policy says:
 whatever the policy says. See xref:ai-agents.adoc[Connecting AI Agents],
 * whether deleting the environment shows a stronger warning,
 * whether the API reports the environment as a *production* one. This is for compatibility: turn
-*Report as production in the Admin SDK (API)* off once nothing you use reads an environment's `production` field,
+*Set legacy "production" field to true* off once nothing you use reads an environment's `production` field,
 * which colour the environment is shown in.
 
 A new portfolio starts with three policies, and you can change all of them:
@@ -45,7 +45,7 @@ A new portfolio starts with three policies, and you can change all of them:
 |New features start retired |No |No |No |No
 |AI agents can make changes |Yes |Yes |No |Yes
 |Stronger delete warning |Yes |Yes |Yes |No
-|Reported as production in the Admin SDK (API) |No |No |Yes |No
+|Legacy `production` field is true |No |No |Yes |No
 |===
 
 Whoever creates a feature gets these starting values, even if they can't lock, unlock or retire it themselves. Changing

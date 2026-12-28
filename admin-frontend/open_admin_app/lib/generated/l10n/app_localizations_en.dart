@@ -5542,7 +5542,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get envPolicyLegacyProduction =>
-      'Report as production in the Admin SDK (API)';
+      'Set legacy \"production\" field to true';
 
   @override
   String get envPolicyLegacyProductionHelp =>

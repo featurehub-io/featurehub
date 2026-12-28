@@ -5226,7 +5226,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get envPolicyDeleteWarningHelp => '删除这些环境时会显示更强的警告。';
 
   @override
-  String get envPolicyLegacyProduction => '在 Admin SDK (API) 中报告为生产环境';
+  String get envPolicyLegacyProduction => '将旧版“production”字段设为 true';
 
   @override
   String get envPolicyLegacyProductionHelp =>
