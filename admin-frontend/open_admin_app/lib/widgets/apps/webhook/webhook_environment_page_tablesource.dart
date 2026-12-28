@@ -71,28 +71,34 @@ class WebhookTableSource extends RemoteTableSource<WebhookSummaryItem> {
         final l10n = AppLocalizations.of(context)!;
         return FHIconButton(
             icon: Icon(Icons.info, color: FHColors.of(context).success),
-            onPressed: () {
-              bloc.viewItem = item.id;
-              bloc.mrBloc.addOverlay((context) => StreamBuilder<WebhookDetail?>(
-                  stream: bloc.viewWebhookStream,
-                  builder: (context, snapshot) {
-                    if (snapshot.data == null) {
-                      return const SizedBox.shrink();
-                    }
-                    final l10n = AppLocalizations.of(context)!;
-                    return FHAlertDialog(
-                      content: WebhookDetailTable(snapshot.data!, bloc),
-                      title: Text(l10n.webhookDetailsTitle),
-                      actions: [
-                        FHFlatButton(
-                            onPressed: () => bloc.viewItem = null,
-                            title: l10n.close),
-                      ],
-                    );
-                  }));
-            },
+            onPressed: () => _showDetails(context, item),
             tooltip: l10n.viewWebhookDetails);
       }))
     ]);
+  }
+
+  Future<void> _showDetails(BuildContext context, WebhookSummaryItem item) async {
+    final mrBloc = bloc.mrBloc;
+    final WebhookDetail detail;
+    try {
+      detail = await bloc.webhookDetails(item.id);
+    } catch (e, s) {
+      await mrBloc.dialogError(e, s);
+      return;
+    }
+    // they have gone to another page meanwhile
+    if (!context.mounted) return;
+
+    mrBloc.addOverlay((context) {
+      final l10n = AppLocalizations.of(context)!;
+      return FHAlertDialog(
+        content: WebhookDetailTable(detail, bloc),
+        title: Text(l10n.webhookDetailsTitle),
+        actions: [
+          // taken away, not only left with nothing in it: while it is there it keeps the keyboard to itself
+          FHFlatButton(onPressed: () => mrBloc.removeOverlay(), title: l10n.close),
+        ],
+      );
+    });
   }
 }
