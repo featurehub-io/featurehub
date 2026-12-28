@@ -10,7 +10,6 @@ import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/utils/utils.dart';
 import 'package:open_admin_app/widgets/application-strategies/application_strategy_bloc.dart';
-import 'package:open_admin_app/widgets/common/application_drop_down.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_delete_thing.dart';
 import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
@@ -58,51 +57,37 @@ class ApplicationStrategyListState extends State<ApplicationStrategyList> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                          vertical: 16.0, horizontal: 8.0),
-                      child: Wrap(
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 16.0,
-                        runSpacing: 16.0,
-                        children: [
-                          Row(
-                            children: [
-                              ApplicationDropDown(
-                                  applications: snapshot.data!, bloc: bloc),
-                              const SizedBox(
-                                width: 16.0,
-                              ),
-                              if (bloc.mrClient
-                                  .userHasAppStrategyCreationRoleInCurrentApplication)
-                                StreamBuilder<String?>(
-                                    stream: bloc.currentApplicationStream,
-                                    builder: (context, snapshot) {
-                                      if (snapshot.hasData &&
-                                          snapshot.data != null) {
-                                        return FilledButton.icon(
-                                          icon: const Icon(Icons.add),
-                                          label: Text(l10n.createNewStrategy),
-                                          onPressed: () {
-                                            ManagementRepositoryClientBloc
-                                                .router
-                                                .navigateTo(
-                                                    '/create-application-strategy',
-                                                    params: {
-                                                  'appid': [bloc.appId ?? ""]
-                                                });
-                                          },
-                                        );
-                                      } else {
-                                        return const SizedBox.shrink();
-                                      }
-                                    })
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    const FHPageDivider(),
+                    if (bloc.mrClient
+                        .userHasAppStrategyCreationRoleInCurrentApplication)
+                      StreamBuilder<String?>(
+                          stream: bloc.currentApplicationStream,
+                          builder: (context, snapshot) {
+                            if (snapshot.data == null) {
+                              return const SizedBox.shrink();
+                            }
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      vertical: 16.0, horizontal: 8.0),
+                                  child: FilledButton.icon(
+                                    icon: const Icon(Icons.add),
+                                    label: Text(l10n.createNewStrategy),
+                                    onPressed: () {
+                                      ManagementRepositoryClientBloc.router
+                                          .navigateTo(
+                                              '/create-application-strategy',
+                                              params: {
+                                            'appid': [bloc.appId ?? ""]
+                                          });
+                                    },
+                                  ),
+                                ),
+                                const FHPageDivider(),
+                              ],
+                            );
+                          }),
                     const SizedBox(height: 16.0),
                     Container(
                         constraints: const BoxConstraints(maxWidth: 300),

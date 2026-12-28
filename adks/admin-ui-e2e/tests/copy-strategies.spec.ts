@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
-import { choose, idle, pickFromMenu, scrollTo, selectPortfolio, signIn, typeInto } from './support/admin';
+import { idle, pickFromMenu, scrollTo, selectApplication, selectPortfolio, signIn, typeInto } from './support/admin';
 
 /**
  * Copying strategies between environments in the Admin UI: features are chosen in isaan, their strategies are given
@@ -51,7 +51,7 @@ async function openCopy(page: Page, seeded: Copying, as?: Person) {
   await signIn(page, as);
   await selectPortfolio(page, seeded.portfolio.name);
   await page.getByRole('button', { name: /^Copy strategies( NEW)?$/ }).click();
-  await choose(page, 'application-selector', seeded.application.name);
+  await selectApplication(page, seeded.application.name);
   await idle(page);
   await expect(page.getByTestId('copy-from')).toBeVisible();
 }

@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
-import { choose, idle, menuOption, openFeatures, pickFromMenu, signIn, typeInto } from './support/admin';
+import { idle, menuOption, openFeatures, pickFromMenu, selectApplication, signIn, typeInto } from './support/admin';
 
 /**
  * People who can change feature values make a shared strategy and use it in two feature values: an application
@@ -79,7 +79,7 @@ test('someone who can change values makes an application strategy for Thailand a
   await idle(page);
 
   await menuOption(page, 'applicationStrategies').click();
-  await choose(page, 'application-selector', seeded.application.name);
+  await selectApplication(page, seeded.application.name);
   await idle(page);
   await page.getByRole('button', { name: 'Create new strategy' }).click();
   await typeInto(page, page.getByRole('textbox', { name: 'Split strategy name' }), name);
@@ -187,7 +187,7 @@ for (const kind of ['application', 'portfolio'] as const) {
   async function openStrategies(page: Page) {
     await menuOption(page, menu).click();
     if (kind === 'application') {
-      await choose(page, 'application-selector', seeded.application.name);
+      await selectApplication(page, seeded.application.name);
     }
     await idle(page);
   }

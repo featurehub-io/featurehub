@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { MrApi, Seeded, uniqueSuffix } from './support/mr';
-import { choose, idle, scrollTo, selectPortfolio, signIn, typeInto } from './support/admin';
+import { idle, scrollTo, selectApplication, selectPortfolio, signIn, typeInto } from './support/admin';
 
 /**
  * The superuser creates, renames, deletes and reorders environments on the Environments page. Each test has an
@@ -30,7 +30,7 @@ async function openEnvironments(page: Page, seeded: Seeded) {
   await signIn(page);
   await selectPortfolio(page, seeded.portfolio.name);
   await page.getByRole('button', { name: 'Environments', exact: true }).click();
-  await choose(page, 'application-selector', seeded.application.name);
+  await selectApplication(page, seeded.application.name);
   await idle(page);
 }
 

@@ -78,7 +78,8 @@ Name ids for what the control is in FeatureHub's terms, not where it sits, so th
 
 * `setup-progress-open`, `setup-progress-close`
 * `setup-step-{application|group|service-account|environment|group-permission|service-account-permission|feature}`
-* `portfolio-selector`, `application-selector`, `group-selector` (on the Groups page)
+* `portfolio-selector`, `current-application-selector` (both in the top bar: use `selectPortfolio` and
+  `selectApplication`), `group-selector` (on the Groups page)
 * `sa-permissions-service-account`, `sa-permission-{environment name}-{READ|LOCK|UNLOCK|CHANGE_VALUE|EXTENDED_DATA}`,
   `sa-permissions-update`, `sa-permissions-cancel`
 * `group-permissions-group`, `group-permission-{environment name}-{role}`, `group-permissions-feature-role`,

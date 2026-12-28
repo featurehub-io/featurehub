@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { MrApi, Seeded } from './support/mr';
-import { choose, selectPortfolio, setupStep, signIn } from './support/admin';
+import { choose, selectApplication, selectPortfolio, setupStep, signIn } from './support/admin';
 
 let mr: MrApi;
 let seeded: Seeded;
@@ -20,7 +20,7 @@ test('setup progress shows service account access as done once it is given', asy
 
   // the service account permissions page of the seeded application
   await page.getByRole('button', { name: 'Service account permissions' }).click();
-  await choose(page, 'application-selector', seeded.application.name);
+  await selectApplication(page, seeded.application.name);
 
   await page.getByTestId('setup-progress-open').click();
   const step6 = setupStep(page, 'service-account-permission');

@@ -8,7 +8,6 @@ import 'package:open_admin_app/api/router.dart';
 import 'package:open_admin_app/common/ga_id.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/config/route_names.dart';
-import 'package:open_admin_app/widgets/common/application_drop_down.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_external_link_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_header.dart';
@@ -132,20 +131,7 @@ class _FeatureStatusState extends State<FeatureStatusRoute> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                                vertical: 16.0, horizontal: 8.0),
-                            child: Wrap(
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              spacing: 16.0,
-                              runSpacing: 16.0,
-                              children: [
-                                ApplicationDropDown(
-                                    applications: snapshot.data!, bloc: bloc),
-                                CreateFeatureButton(bloc: bloc)
-                              ],
-                            ),
-                          ),
+                          CreateFeatureButton(bloc: bloc),
                           const FHPageDivider(),
                           const SizedBox(height: 16.0),
                           FeaturesDataTable(bloc: bloc)
@@ -203,15 +189,20 @@ class CreateFeatureButton extends StatelessWidget {
           final canEdit = bloc.mrClient.personState
               .personCanCreateFeaturesForApplication(snapshot.data);
           return !canEdit
-              ? const SizedBox.shrink()
-              : FilledButton.icon(
-                  // keepCase: true,
-                  onPressed: () {
-                    bloc.mrClient.addOverlay((BuildContext context) => createFeatureDialog(bloc, null)
-                    );
-                  },
-                  icon: const Icon(Icons.add),
-                  label: Text(AppLocalizations.of(context)!.createNewFeature));
+              ? const SizedBox(height: 16.0)
+              : Padding(
+                  padding: const EdgeInsets.symmetric(
+                      vertical: 16.0, horizontal: 8.0),
+                  child: FilledButton.icon(
+                      // keepCase: true,
+                      onPressed: () {
+                        bloc.mrClient.addOverlay((BuildContext context) =>
+                            createFeatureDialog(bloc, null));
+                      },
+                      icon: const Icon(Icons.add),
+                      label:
+                          Text(AppLocalizations.of(context)!.createNewFeature)),
+                );
         });
   }
 }

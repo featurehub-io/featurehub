@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
-import { choose, escapeRegExp, idle, selectPortfolio, signIn, typeInto } from './support/admin';
+import { escapeRegExp, idle, selectApplication, selectPortfolio, signIn, typeInto } from './support/admin';
 
 /**
  * The top bar: the portfolio and application buttons and their lists, the search (which only finds what the person
@@ -151,7 +151,7 @@ test('a scheduled rollout found by the search opens in its own environment, not 
     await signIn(page);
     await selectPortfolio(page, bakery.portfolio.name);
     await page.getByRole('button', { name: 'Scheduled Rollouts', exact: true }).click();
-    await choose(page, 'application-selector', bakery.application.name);
+    await selectApplication(page, bakery.application.name);
     await idle(page);
     // the page starts in the application's first environment, where this rollout isn't
     await expect(page.getByTestId(`rollout-status-${name}`)).toHaveCount(0);

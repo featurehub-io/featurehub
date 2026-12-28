@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { MrApi, Seeded, uniqueSuffix } from './support/mr';
-import { choose, idle, menuOption, MenuOption, selectPortfolio, signIn, typeInto } from './support/admin';
+import { idle, menuOption, MenuOption, selectApplication, selectPortfolio, signIn, typeInto } from './support/admin';
 
 /**
  * The pages no other test opens, used as the superuser: a service account is created, the API Keys page lists one that
@@ -43,7 +43,7 @@ test('a service account is created', async ({ page }) => {
 test('the API Keys page lists a service account once it has access to an environment', async ({ page }) => {
   await mr.setServiceAccountPermissions(seeded.portfolio.id, seeded.serviceAccount.id, seeded.environment.id, ['READ']);
   await open(page, 'apiKeys');
-  await choose(page, 'application-selector', seeded.application.name);
+  await selectApplication(page, seeded.application.name);
   await idle(page);
 
   // a row is a group named by the service account, its permissions and its keys
@@ -54,7 +54,7 @@ test('the API Keys page lists a service account once it has access to an environ
 test('a feature group is created', async ({ page }) => {
   const name = `Breakfast ${uniqueSuffix()}`;
   await open(page, 'featureGroups');
-  await choose(page, 'application-selector', seeded.application.name);
+  await selectApplication(page, seeded.application.name);
   await idle(page);
 
   await page.getByRole('button', { name: 'Create feature group' }).click();
@@ -75,7 +75,7 @@ test('a value in a feature group is refused if its feature was locked since the 
   await mr.unlockFeatureValue(seeded.environment.id, key);
   await mr.createFeatureGroup(seeded.application.id, seeded.environment.id, name, key, 'tofu');
   await open(page, 'featureGroups');
-  await choose(page, 'application-selector', seeded.application.name);
+  await selectApplication(page, seeded.application.name);
   await idle(page);
   await page.getByRole('group', { name: new RegExp(`^${name}`) }).click();
   const value = page.getByRole('textbox', { name: key });
@@ -108,7 +108,7 @@ test('a feature filter is created', async ({ page }) => {
 
 test('Integrations shows the webhooks sent from an environment', async ({ page }) => {
   await open(page, 'integrations');
-  await choose(page, 'application-selector', seeded.application.name);
+  await selectApplication(page, seeded.application.name);
   await idle(page);
 
   await expect(page.getByRole('tab', { name: 'Integrations' })).toHaveAttribute('aria-selected', 'true');
