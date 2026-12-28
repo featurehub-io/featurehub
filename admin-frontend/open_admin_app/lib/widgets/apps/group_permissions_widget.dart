@@ -436,8 +436,19 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                             newEnvironmentRoles.forEach((key, value) {
                               newList.add(value);
                             });
-                            var newGroup = currentGroup!;
-                            newGroup.environmentRoles = newList;
+                            // a copy, as the server may refuse it
+                            final newGroup = Group(
+                                id: currentGroup!.id,
+                                name: currentGroup!.name,
+                                version: currentGroup!.version,
+                                applicationRoles: [
+                                  for (final agr in currentGroup!.applicationRoles)
+                                    ApplicationGroupRole(
+                                        applicationId: agr.applicationId,
+                                        groupId: agr.groupId,
+                                        roles: [...agr.roles])
+                                ],
+                                environmentRoles: newList);
                             if ((appFeatureRole != null &&
                                     originalAppFeatureRole != null &&
                                     originalAppFeatureRole?.id !=
@@ -458,6 +469,8 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                                 .updateGroupWithEnvironmentRoles(
                                     newGroup.id, newGroup)
                                 .then((group) {
+                              // refused, and the bloc has said so: keep what was chosen
+                              if (group == null) return;
                               currentGroup = group;
                               originalAppFeatureRole = _discoverAdminRoleType(
                                   currentGroup!, widget.bloc.applicationId!);
@@ -467,7 +480,7 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                               if (context.mounted) {
                                 widget.bloc.mrClient.addSnackbar(Text(
                                     AppLocalizations.of(context)!.groupUpdated(
-                                        group?.name ?? '<unknown>')));
+                                        group.name)));
                               }
                             }).catchError((e, s) {
                               widget.bloc.mrClient.dialogError(e, s);

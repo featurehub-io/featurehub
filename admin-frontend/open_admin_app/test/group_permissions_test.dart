@@ -24,8 +24,10 @@ const _fwend = 'g-fwend';
 /// The server, with one group. It keeps the group's roles as they are sent, and answers with what it kept.
 class _Server extends ApiClient {
   Group group = Group(id: _fwend, name: 'Fwend', version: 1, portfolioId: 'p-omu');
+  bool refuse = false;
 
   Set<ApplicationRoleType> get appRoles => {for (final r in group.applicationRoles) ...r.roles};
+  Set<RoleType> get environmentRoles => {for (final r in group.environmentRoles) ...r.roles};
 
   @override
   Future<ApiResponse> invokeAPI(String path, Iterable<QueryParam> queryParams, Object? body, List<String> authNames,
@@ -35,6 +37,7 @@ class _Server extends ApiClient {
       json = Application(id: _pastry, name: 'kwong pastry', description: 'char-siu', portfolioId: 'p-omu', version: 1,
           environments: [Environment(id: _isaan, name: 'isaan', applicationId: _pastry, version: 1)]);
     } else if (path.endsWith('/v2/group')) {
+      if (refuse) return ApiResponse(403, {}, Stream.value(utf8.encode('{}')));
       final sent = UpdateGroup.fromJson(jsonDecode(jsonEncode(body)));
       expect(sent.version, group.version);
       group = Group(id: _fwend, name: 'Fwend', version: group.version + 1, portfolioId: 'p-omu',
@@ -73,6 +76,7 @@ class _Valley implements StreamValley {
 
 class _Client implements ManagementRepositoryClientBloc {
   final said = <String>[];
+  final errors = <Object?>[];
 
   @override
   final _Server apiClient = _Server();
@@ -99,7 +103,7 @@ class _Client implements ManagementRepositoryClientBloc {
   @override
   Future<void> dialogError(Object? e, StackTrace? s,
           {String? messageTitle, bool showDetails = true, String messageBody = ''}) async =>
-      fail('$e\n$s');
+      apiClient.refuse ? errors.add(e) : fail('$e\n$s');
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
@@ -133,13 +137,29 @@ void main() {
                   creator: (_, _) => ManageAppBloc(client), child: const GroupPermissionsWidget())));
     }
 
-    Future<void> choose(WidgetTester tester, String dropdown, String role) async {
+    Future<void> pick(WidgetTester tester, String dropdown, String role) async {
       await tester.tap(_id(dropdown));
       await tester.pumpAndSettle();
       await tester.tap(find.text(role).last);
       await tester.pumpAndSettle();
+    }
+
+    Future<void> update(WidgetTester tester) async {
       await tester.tap(_id('group-permissions-update'));
       await tester.pumpAndSettle();
+    }
+
+    Future<void> choose(WidgetTester tester, String dropdown, String role) async {
+      await pick(tester, dropdown, role);
+      await update(tester);
+    }
+
+    Future<void> refusedUpdate(WidgetTester tester) async {
+      client.apiClient.refuse = true;
+      await update(tester);
+      expect(client.errors, [isA<ApiException>()]);
+      expect(client.said, isEmpty);
+      client.apiClient.refuse = false;
     }
 
     for (final (what, dropdown, none, edit, roles) in [
@@ -168,7 +188,39 @@ void main() {
         expect(client.said, hasLength(2));
         expect(client.apiClient.appRoles, isEmpty);
       });
+
+      testWidgets('a refused $what permission is not sent once it is changed back', (tester) async {
+        await show(tester);
+        await pick(tester, dropdown, edit);
+        await refusedUpdate(tester);
+
+        await choose(tester, dropdown, none);
+        expect(client.said, hasLength(1));
+        expect(client.apiClient.appRoles, isEmpty);
+      });
     }
+
+    testWidgets('a refused update says so once, keeps the choices, and can be tried again', (tester) async {
+      await show(tester);
+      await tester.tap(_id('group-permission-isaan-READ'));
+      await pick(tester, 'group-permissions-feature-role', 'Create features');
+      await refusedUpdate(tester);
+
+      // choosing something else builds the page again
+      await pick(tester, 'group-permissions-strategy-role', 'Create app strategy');
+      expect(find.text('Create features'), findsOneWidget);
+      expect(
+          tester
+              .widget<Checkbox>(
+                  find.descendant(of: _id('group-permission-isaan-READ'), matching: find.byType(Checkbox)))
+              .value,
+          isTrue);
+
+      await update(tester);
+      expect(client.said, hasLength(1));
+      expect(client.apiClient.appRoles, {ApplicationRoleType.FEATURE_CREATE, ApplicationRoleType.APP_STRATEGY_CREATE});
+      expect(client.apiClient.environmentRoles, {RoleType.READ});
+    });
   });
 
   testWidgets('members are sorted by the email shown, with those who show none first', (tester) async {
