@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/fhos_logger.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/access_tokens/labelled_checkbox.dart';
 import 'package:open_admin_app/widgets/common/fh_external_link_outlined_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_external_link_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
@@ -81,8 +82,9 @@ class SlackSystemConfigState extends State<SlackSystemConfigWidget>
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.start,
                 children: [
-                  Text(l10n.enableSlack),
-                  Checkbox(
+                  LabelledCheckbox(
+                      testId: 'slack-system-enabled',
+                      label: l10n.enableSlack,
                       value: enabled.value == true,
                       onChanged: (val) {
                         setState(() {

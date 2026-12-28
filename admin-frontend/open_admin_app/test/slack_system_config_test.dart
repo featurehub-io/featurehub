@@ -8,6 +8,8 @@ import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/systemconfig/slack/slack_system_config_widget.dart';
 import 'package:open_admin_app/widgets/systemconfig/systemconfig_bloc.dart';
 
+import 'labelled_checkbox_semantics.dart';
+
 // The system's Slack configuration, before Slack has been set up.
 
 class _ConfigApi implements SystemConfigServiceApi {
@@ -109,6 +111,13 @@ void main() {
       'slack.bearerToken': 'xoxb-always-wonder',
       'slack.defaultChannel': 'C-LINGORM',
     });
+  });
+
+  testWidgets('the checkbox has its label as its name, and does not cover the rest', (tester) async {
+    final handle = tester.ensureSemantics();
+    await open(tester);
+    expectLabelledCheckbox(tester, 'Enable Slack');
+    handle.dispose();
   });
 
   testWidgets('it is not offered before connecting, where the token comes from the "Connect to Slack" button',

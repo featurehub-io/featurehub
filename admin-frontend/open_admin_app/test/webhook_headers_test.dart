@@ -8,6 +8,8 @@ import 'package:open_admin_app/generated/l10n/app_localizations_en.dart';
 import 'package:open_admin_app/widgets/apps/webhook/webhook_configuration_widget.dart';
 import 'package:open_admin_app/widgets/apps/webhook/webhook_env_bloc.dart';
 
+import 'labelled_checkbox_semantics.dart';
+
 class _Providers implements ServerCapabilities {
   @override
   bool get capabilityWebhookEncryption => true;
@@ -292,5 +294,14 @@ void main() {
     await open(tester, {'X-Orm': '50% off'});
     expect(field('50% off'), findsOneWidget);
     expect(await save(tester), {'X-Orm': '50% off'});
+  });
+
+  testWidgets('the Enabled and Encrypt URL checkboxes have their labels as their names, and do not cover the rest',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    await open(tester, {});
+    expectLabelledCheckbox(tester, 'Enabled');
+    expectLabelledCheckbox(tester, 'Encrypt URL');
+    handle.dispose();
   });
 }
