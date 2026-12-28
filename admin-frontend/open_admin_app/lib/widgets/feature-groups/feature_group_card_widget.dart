@@ -55,16 +55,7 @@ class FeatureGroupCard extends StatelessWidget {
                             Text(featureGroup.description,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.copyWith(
-                                      color: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.color
-                                          ?.withAlpha(128),
-                                    )),
+                                style: Theme.of(context).textTheme.bodySmall),
                           ],
                         ),
                       ),
@@ -222,11 +213,7 @@ class FeaturesCounter extends StatelessWidget {
               Text(
                 l10n.features,
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: Theme.of(context)
-                        .textTheme
-                        .labelSmall
-                        ?.color
-                        ?.withAlpha(153)),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
               Text(counter.toString(),
                   style: Theme.of(context).textTheme.titleLarge)
@@ -239,11 +226,7 @@ class FeaturesCounter extends StatelessWidget {
             Text(
               l10n.strategy,
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: Theme.of(context)
-                      .textTheme
-                      .labelSmall
-                      ?.color
-                      ?.withAlpha(153)),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
             const SizedBox(
               height: 6.0,

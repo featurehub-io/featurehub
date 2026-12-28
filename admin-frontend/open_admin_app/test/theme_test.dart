@@ -24,6 +24,7 @@ void main() {
           'onSurfaceVariant on surface': (scheme.onSurfaceVariant, scheme.surface),
           'onSurfaceVariant on the menu': (scheme.onSurfaceVariant, scheme.surfaceContainer),
           'onSurface on cards': (scheme.onSurface, scheme.surfaceContainerLow),
+          'onSurfaceVariant on cards': (scheme.onSurfaceVariant, scheme.surfaceContainerLow),
           'onSurface on dialogs': (scheme.onSurface, scheme.surfaceContainerHigh),
           'onPrimary on primary': (scheme.onPrimary, scheme.primary),
           'links (primary) on the page': (scheme.primary, scheme.surface),
