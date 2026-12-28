@@ -5,9 +5,10 @@ can connect to FeatureHub through the Model Context Protocol (MCP) and work with
 a feature is on, explain its strategies, or turn it on in a test environment. An agent acts as you, so it can never do
 more than you can, and every change it makes is recorded under your name.
 
-NOTE: A person has to connect each agent, by signing in with a browser, and sign in again when the connection ends
-(after a day by default, and at most 30 days). An agent can't connect on its own, such as from a build server with
-nobody to sign in, and a personal access token can't be used to connect one.
+NOTE: You connect an agent by signing in to FeatureHub with a browser and approving it, and sign in again when the
+connection ends (after a day by default, and at most 30 days). Connecting is meant for a person at a browser: there is
+no separate way to connect an agent that runs with nobody to sign in, such as on a build server, and a personal access
+token can't be used to connect one.
 
 == Turning it on
 
