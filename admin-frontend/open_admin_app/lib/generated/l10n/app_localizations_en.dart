@@ -5397,7 +5397,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get envPoliciesInfo =>
-      'A policy sets how new features start in an environment, whether AI agents can make changes in it, and the colour it has across FeatureHub. Each environment has one policy, or none.';
+      'A policy sets defaults for feature values in an environment and controls whether AI agents can make changes. Environment policies are optional. By default, the "No policy" settings apply when you create a new environment.';
 
   @override
   String get envPoliciesLoadFailed =>

@@ -3758,7 +3758,7 @@
   "@rolloutImpactDeleteGroupUnknown": {"description": "The server couldn't say whether a scheduled rollout uses the feature group being deleted"},
   "environmentPolicies": "Environment policies",
   "@environmentPolicies": {"description": "Menu option and page title for a portfolio's environment policies"},
-  "envPoliciesInfo": "A policy sets how new features start in an environment, whether AI agents can make changes in it, and the colour it has across FeatureHub. Each environment has one policy, or none.",
+  "envPoliciesInfo": "A policy sets defaults for feature values in an environment and controls whether AI agents can make changes. Environment policies are optional. By default, the \"No policy\" settings apply when you create a new environment.",
   "@envPoliciesInfo": {"description": "Under the title of the environment policies page"},
   "envPoliciesLoadFailed": "The portfolio's environment policies couldn't be read.",
   "@envPoliciesLoadFailed": {"description": "Shown in place of the policies when reading them failed, with a Retry button"},

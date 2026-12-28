@@ -5091,7 +5091,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get envPoliciesInfo =>
-      '策略决定新功能在环境中如何开始、AI 智能体能否在该环境中进行修改，以及它在 FeatureHub 中显示的颜色。每个环境有一个策略，或没有策略。';
+      '策略为环境中的功能值规定默认设置，并控制 AI 智能体能否进行修改。环境策略是可选的。新建环境时，默认应用“无策略”的设置。';
 
   @override
   String get envPoliciesLoadFailed => '无法读取项目组合的环境策略。';
