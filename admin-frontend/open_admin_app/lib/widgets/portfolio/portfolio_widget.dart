@@ -244,10 +244,10 @@ class _PortfolioUpdateDialogWidgetState
   }
 
   /// How much of the description's limit is used, counted as the server does. The field's own count takes an emoji as
-  /// one character, so it could look short enough when it isn't.
+  /// one character, so it could look short enough when it isn't, and has the spaces at the ends, which aren't saved.
   Widget _descriptionCount(BuildContext context,
       {required int currentLength, required int? maxLength, required bool isFocused}) {
-    final length = _portfolioDescription.text.length;
+    final length = _portfolioDescription.text.trim().length;
     final left = maxLength! - length;
     final theme = Theme.of(context);
     return Text('$length/$maxLength',
