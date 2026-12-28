@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:bloc_provider/bloc_provider.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,16 +15,32 @@ import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/theme/theme_data.dart';
 import 'package:open_admin_app/widgets/application-strategies/application_strategy_bloc.dart';
 import 'package:open_admin_app/widgets/application-strategies/application_strategy_list.dart';
+import 'package:open_admin_app/widgets/portfolio_strategies/portfolio_strategy_bloc.dart';
+import 'package:open_admin_app/widgets/portfolio_strategies/portfolio_strategy_list.dart';
 import 'package:open_admin_app/widgets/user/list/list_users_bloc.dart';
 import 'package:open_admin_app/widgets/user/list/list_users_widget.dart';
 import 'package:openapi_dart_common/openapi.dart';
-import 'package:rxdart/rxdart.dart';
 
 class _Valley implements StreamValley {
   @override
   Stream<String?> get globalRefresherStream => const Stream.empty();
   @override
   Stream<String?> get currentAppIdStream => Stream.value('a1');
+  @override
+  Stream<List<Application>> get currentPortfolioApplicationsStream => Stream.value(
+      [Application(id: 'a1', name: 'App', description: '', version: 1, environments: [], features: [])]);
+  @override
+  Stream<String?> get currentPortfolioIdStream => Stream.value('p1');
+  @override
+  Stream<ReleasedPortfolio> get currentPortfolioStream => Stream.value(currentPortfolio);
+  @override
+  ReleasedPortfolio get currentPortfolio => ReleasedPortfolio(
+      portfolio: Portfolio(id: 'p1', name: 'Omu&Co', version: 1),
+      currentPortfolioOrSuperAdmin: true,
+      currentPortfolioFeatureCreator: false,
+      currentPortfolioGroupManager: false,
+      currentPortfolioStrategyEditor: false,
+      currentPortfolioStrategyEditDelete: false);
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -82,36 +100,47 @@ class _Users extends ListUsersBloc {
   }
 }
 
-class _Strategies implements ApplicationStrategyBloc {
-  @override
-  final mrClient = _Client();
-  @override
-  String? get appId => 'a1';
-  @override
-  final currentApplicationStream = BehaviorSubject<String?>.seeded('a1');
-  @override
-  final currentApplicationsStream = BehaviorSubject<List<Application>>.seeded(
-      [Application(id: 'a1', name: 'App', description: '', version: 1, environments: [], features: [])]);
+/// A server with 25 strategies, for the application or the portfolio asked about.
+class _Strategies implements HttpClientAdapter {
+  final asked = <Uri>[];
 
   @override
-  Future<ApplicationRolloutStrategyList> getStrategiesData(
-          String? s, SortOrder sortOrder) async =>
-      ApplicationRolloutStrategyList(max: 15, page: 0, items: [
-        for (var i = 1; i <= 15; i++)
-          ListApplicationRolloutStrategyItem(
-              strategy: ApplicationRolloutStrategy(
-                  id: 's$i', name: 'Strategy $i', attributes: []),
-              whenUpdated: DateTime(2026),
-              whenCreated: DateTime(2026),
-              updatedBy: ListApplicationRolloutStrategyItemUser(email: 'a@example.com'),
-              usage: [])
-      ]);
+  Future<ResponseBody> fetch(RequestOptions options, Stream<List<int>>? body, Future<void>? cancelFuture) async {
+    asked.add(options.uri);
+    final query = options.uri.queryParameters;
+    final page = int.parse(query['page'] ?? '0');
+    final max = int.parse(query['max'] ?? '20');
+    final found = [
+      for (var i = 1; i <= 25; i++)
+        if (_strategy(i).toLowerCase().contains(query['filter'] ?? '')) _strategy(i)
+    ];
+    if (query['sortOrder'] == 'DESC') found.setAll(0, found.reversed.toList());
+    return ResponseBody.fromString(
+        jsonEncode({
+          'max': found.length,
+          'page': page,
+          'items': [
+            for (final name in found.skip(page * max).take(max))
+              {
+                'strategy': {'id': name, 'name': name, 'attributes': []},
+                'whenCreated': '2026-01-01T00:00:00Z',
+                'whenUpdated': '2026-01-01T00:00:00Z',
+                'updatedBy': {'email': 'ling@omu.co'},
+                'usage': []
+              }
+          ]
+        }),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType]
+        });
+  }
 
   @override
-  void dispose() {}
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  void close({bool force = false}) {}
 }
+
+String _strategy(int i) => 'Tofu ${'$i'.padLeft(2, '0')}';
 
 void main() {
   Future<void> show(WidgetTester tester, Widget page) async {
@@ -312,15 +341,64 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('every application strategy is listed', (tester) async {
-    await show(
-        tester,
-        BlocProvider<ApplicationStrategyBloc>(
-            creator: (_, _) => _Strategies(),
-            child: const ApplicationStrategyList()));
-    for (var i = 1; i <= 15; i++) {
-      expect(find.text('Strategy $i'), findsOneWidget);
-    }
-    expect(find.byIcon(Icons.chevron_right), findsNothing);
-  });
+  final lists = <String, (String, Widget Function(_Client))>{
+    'application': (
+      '/mr-api/application/a1/strategy',
+      (client) => BlocProvider<ApplicationStrategyBloc>(
+          creator: (_, _) => ApplicationStrategyBloc(client), child: const ApplicationStrategyList())
+    ),
+    'portfolio': (
+      '/mr-api/portfolio/p1/strategy',
+      (client) => BlocProvider<PortfolioStrategyBloc>(
+          creator: (_, _) => PortfolioStrategyBloc(client), child: const PortfolioStrategyList())
+    ),
+  };
+  for (final MapEntry(key: name, value: (path, list)) in lists.entries) {
+    testWidgets('the $name strategies are asked for and shown a page at a time', (tester) async {
+      final server = _Strategies();
+      final client = _Client();
+      client.apiClient.setAuthentication('bearerAuth', OAuth(accessToken: 'tofu'));
+      (client.apiClient.apiClientDelegate as DioClientDelegate).client.httpClientAdapter = server;
+      await show(tester, list(client));
+
+      void showing(int from, int to, {required String of, bool descending = false}) {
+        final names = [for (var i = from; i <= to; i++) _strategy(i)];
+        expect(
+            tester
+                .widgetList<Text>(
+                    find.descendant(of: find.byType(DataTable), matching: find.textContaining(RegExp(r'^Tofu \d\d$'))))
+                .map((t) => t.data!),
+            descending ? names.reversed : names);
+        expect(find.text(of), findsOneWidget);
+      }
+
+      Map<String, String?> asked() {
+        expect(server.asked.last.path, endsWith(path));
+        final query = server.asked.last.queryParameters;
+        return {for (final q in ['page', 'max', 'filter', 'sortOrder']) q: query[q]};
+      }
+
+      showing(1, 10, of: '1–10 of 25');
+      expect(asked(), {'page': '0', 'max': '10', 'filter': null, 'sortOrder': 'ASC'});
+
+      await tapAnd(tester, find.byIcon(Icons.skip_next));
+      showing(21, 25, of: '21–25 of 25');
+      expect(asked(), {'page': '2', 'max': '10', 'filter': null, 'sortOrder': 'ASC'});
+
+      await tapAnd(tester, find.byType(DropdownButton<int>));
+      await tapAnd(tester, find.text('20').last);
+      showing(21, 25, of: '21–25 of 25');
+      expect(asked(), {'page': '1', 'max': '20', 'filter': null, 'sortOrder': 'ASC'});
+
+      await tapAnd(tester, find.byIcon(Icons.skip_previous));
+      await tapAnd(tester, find.text('Name'));
+      showing(6, 25, of: '1–20 of 25', descending: true);
+
+      await tapAnd(tester, find.byIcon(Icons.chevron_right));
+      await search(tester, 'Tofu 0');
+      await tester.pumpAndSettle();
+      showing(1, 9, of: '1–9 of 9', descending: true);
+      expect(asked(), {'page': '0', 'max': '20', 'filter': 'tofu 0', 'sortOrder': 'DESC'});
+    });
+  }
 }

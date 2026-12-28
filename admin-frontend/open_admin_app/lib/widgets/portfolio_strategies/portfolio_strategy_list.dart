@@ -109,6 +109,7 @@ class PortfolioStrategyListState extends State<PortfolioStrategyList> {
                     const SizedBox(height: 16.0),
                     SelectionArea(
                       child: FHRemoteTable(
+                        availableRowsPerPage: const [10, 20, 50, 100],
                         columns: [
                           DataColumn(
                               label: Text(l10n.columnStrategyName),
@@ -179,7 +180,9 @@ class PortfolioStrategyDataTableSource
         lastSearchTerm.isNotEmpty ? lastSearchTerm : null,
         sortAscending
             ? SortOrder.ASC
-            : SortOrder.DESC);
+            : SortOrder.DESC,
+        page: firstRowIndex ~/ rowsPerPage,
+        pageSize: rowsPerPage);
     List<ListPortfolioRolloutStrategyItem> rs = data.items;
     return RemoteTablePage(
       data.max,

@@ -50,27 +50,18 @@ class ApplicationStrategyBloc implements Bloc, ManagementRepositoryAwareBloc {
     _currentApplicationsStream.add(appList);
   }
 
+  /// Page [page], from 0, of [pageSize] strategies.
   Future<ApplicationRolloutStrategyList> getStrategiesData(
-      String? s, SortOrder sortOrder) async {
+      String? filter, SortOrder sortOrder, {required int page, required int pageSize}) async {
     if (appId != null) {
-      if (s != null) {
-        return await _applicationRolloutStrategyServiceApi
-            .listApplicationStrategies(appId!,
-                includeUsage: true,
-                includeWhoChanged: true,
-                filter: s,
-                sortOrder: sortOrder,
-                max:
-                    1000); // set max because it defaults to 20 otherwise and we do not use pagination yet
-      } else {
-        return await _applicationRolloutStrategyServiceApi
-            .listApplicationStrategies(appId!,
-                includeUsage: true,
-                includeWhoChanged: true,
-                sortOrder: sortOrder,
-                max:
-                    1000); // set max because it defaults to 20 otherwise and we do not use pagination yet
-      }
+      return await _applicationRolloutStrategyServiceApi.listApplicationStrategies(
+          appId!,
+          includeUsage: true,
+          includeWhoChanged: true,
+          filter: filter,
+          sortOrder: sortOrder,
+          page: page,
+          max: pageSize);
     } else {
       return ApplicationRolloutStrategyList(max: 0, page: 0, items: []);
     }
