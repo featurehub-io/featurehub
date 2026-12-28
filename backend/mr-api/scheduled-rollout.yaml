@@ -2402,9 +2402,14 @@ components:
       required:
         - version
         - upstreamRevision
+        - previewedAt
         - points
         - featureValues
       properties:
+        previewedAt:
+          type: string
+          format: date-time
+          description: "When this was worked out, to send when it is pulled, so that new points are when this says"
         version:
           type: integer
           format: int64
@@ -2590,6 +2595,11 @@ components:
           type: integer
           format: int64
           description: "The version that was previewed. It is refused if it has changed since"
+        previewedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: "The previewedAt of the preview. Without it, the pull is refused if when a new point is depends on when it was previewed, and times doesn't say when it is"
         upstreamRevision:
           type: integer
           format: int64
@@ -2603,7 +2613,7 @@ components:
         times:
           type: array
           nullable: true
-          description: "When points still to come are. Those that are left out are when the preview says"
+          description: "When points still to come are. Those that are left out are when the preview says, for which previewedAt is needed as well if there are new ones that had to be later than they would have been"
           items:
             $ref: "#/components/schemas/ScheduledRolloutPullTime"
         pause:

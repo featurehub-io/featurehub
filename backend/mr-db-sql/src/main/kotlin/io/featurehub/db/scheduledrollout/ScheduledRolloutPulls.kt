@@ -38,11 +38,13 @@ class ScheduledRolloutPulls @Inject constructor(
   /**
    * When each of the original's points is in the copy.
    *
-   * @param mine those the copy has, by the original's
+   * @param previewedAt when it is looked at, or was, so that what is pulled is what was looked at
    */
-  private inner class Points(val copy: ScheduledRolloutParts, original: ScheduledRolloutParts) {
+  private class Points(val copy: ScheduledRolloutParts, original: ScheduledRolloutParts, previewedAt: Instant) {
     private val theirs = original.points
     private val position = copy.rollout.positionAt
+
+    /** those the copy has, by the original's */
     val mine: Map<Instant, Instant> = copy.points.mapNotNull { at -> copy.upstreamPoint(at)?.let { Pair(it, at) } }.toMap()
       .filterKeys { it in theirs }
     private val lastApplied = theirs.lastOrNull { isApplied(it) }
@@ -54,9 +56,14 @@ class ScheduledRolloutPulls @Inject constructor(
 
     fun isToCome(point: Instant): Boolean = !isApplied(point) && !isTooLate(point)
 
+    private val soonest = previewedAt.plus(ScheduledRolloutConfiguration.NOTICE)
+
     /** what a new one has to be after: a draft's can be whenever they like, but one that is enabled has to have time to be seen */
     private val earliest: Instant? = if (copy.rollout.status == ScheduledRolloutStatus.DRAFT) null else
-      listOfNotNull(position, clock.now().plus(ScheduledRolloutConfiguration.NOTICE)).max()
+      listOfNotNull(position, soonest).max()
+
+    /** the new ones that would be at another time if it were looked at then */
+    val dependsOnWhen = mutableSetOf<Instant>()
 
     /** the copy keeps its own times, and a new one is as far from the one before it as it is in the original */
     val at: Map<Instant, Instant> = mutableMapOf<Instant, Instant>().also { at ->
@@ -66,7 +73,9 @@ class ScheduledRolloutPulls @Inject constructor(
     /** where it would be, or if it is too late for that, as soon as it can be before the next one */
     private fun timeOfNew(point: Instant, known: Map<Instant, Instant>): Instant {
       val spaced = spacedNew(point, known)
+      if (theirs.lastOrNull { it.isBefore(point) && it in known } in dependsOnWhen) dependsOnWhen.add(point)
       if (earliest == null || spaced.isAfter(earliest)) return spaced
+      if (earliest == soonest) dependsOnWhen.add(point)
       val from = earliest.truncatedTo(ChronoUnit.MINUTES).plus(Duration.ofMinutes(1))
       val next = theirs.firstOrNull { it.isAfter(point) && it in mine }?.let { mine[it]!! }
       val halfway = next?.let { from.plus(Duration.ofMinutes(Duration.between(from, it).toMinutes() / 2)) }
@@ -157,7 +166,9 @@ class ScheduledRolloutPulls @Inject constructor(
   private class Row(val point: ScheduledRolloutPullPoint, val theirs: Instant?, val mine: Instant?)
 
   internal fun preview(copy: ScheduledRolloutParts, original: ScheduledRolloutParts): ScheduledRolloutPullPreview {
-    val points = Points(copy, original)
+    // no more exactly than any caller can send back
+    val now = clock.now().truncatedTo(ChronoUnit.SECONDS)
+    val points = Points(copy, original, now)
     val pulled = pulled(copy, original, points)
     val used = pulled.filter { it.leftOut == null }.flatMap { original.stepsOf(it.source) }.map { it.atPoint }.toSet()
     val rows = rows(copy, original, points, used)
@@ -167,6 +178,7 @@ class ScheduledRolloutPulls @Inject constructor(
       copy.targets.filter { it.id !in kept }.map { Pair(it.featureValue, removed(it, copy, rows)) }
 
     return ScheduledRolloutPullPreview().version(copy.rollout.version).upstreamRevision(original.rollout.configRevision)
+      .previewedAt(converter.utc(now)!!)
       .points(rows.map { it.point })
       .featureValues(targets.groupBy { (fv, _) -> fv.feature.id }.values.map { of ->
         val feature = of.first().first.feature
@@ -250,10 +262,14 @@ class ScheduledRolloutPulls @Inject constructor(
   )
 
   internal fun config(copy: ScheduledRolloutParts, original: ScheduledRolloutParts, pull: PullScheduledRollout): Config {
-    val points = Points(copy, original)
+    val now = clock.now()
+    val previewedAt = pull.previewedAt?.toInstant()
+    val points = Points(copy, original, previewedAt ?: now)
     val pulled = pulled(copy, original, points)
     val reasons = mutableListOf<ScheduledRolloutRefusalReason>()
     fun invalid(message: String, fvId: UUID? = null) = reasons.add(reason(ScheduledRolloutRefusalCode.INVALID, message, fvId))
+    // another server's clock can be a little ahead
+    if (previewedAt?.isAfter(now.plus(ScheduledRolloutConfiguration.NOTICE)) == true) invalid("It can't have been previewed at $previewedAt")
 
     val matched = copies.matched(pulled.filter { it.leftOut == null }.map {
       ScheduledRolloutCopies.Matchable(it, it.source, it.fv!!, it.strategyRef, it.needsMatch)
@@ -276,6 +292,9 @@ class ScheduledRolloutPulls @Inject constructor(
       })
       val unlock = copy.unlocks[fvId]
       if (unlock == null) covered else covered.unlock(true).relockAtEnd(unlock.isRelockAtEnd)
+    }
+    if (previewedAt == null && used.any { it !in asked && it in points.dependsOnWhen }) {
+      invalid("When new points are depends on when it was previewed: say when that was, or when they are")
     }
     if (used.map { timeOf(it) }.distinct().size != used.size) invalid("Two points are at the same time")
 

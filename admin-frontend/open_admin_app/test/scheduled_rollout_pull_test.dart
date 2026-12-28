@@ -162,6 +162,8 @@ ScheduledRolloutPullPreview _preview(
   bool locked = false,
   bool covered = true,
 }) => ScheduledRolloutPullPreview(
+  // each is looked at later than the one before
+  previewedAt: _at(-10).add(Duration(minutes: version)),
   version: version,
   upstreamRevision: revision,
   points: points,
@@ -906,6 +908,7 @@ void main() {
       await tap(tester, _byId('rollout-pull-ok'));
       final sent = api.pulled.last;
       expect([sent.version, sent.upstreamRevision], [5, 10]);
+      expect(sent.previewedAt, api.preview.previewedAt);
       expect(sent.pause, isNull);
       expect(sent.times, hasLength(1));
     });

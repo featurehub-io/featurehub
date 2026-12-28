@@ -87,7 +87,12 @@ class ScheduledRolloutPullSpec extends ScheduledRolloutSpecification {
 
   ScheduledRollout pull(ScheduledRollout c, Closure how = {}) {
     def p = look(c)
-    def pull = new PullScheduledRollout().version(p.version).upstreamRevision(p.upstreamRevision)
+    pullAs(c, p, how)
+  }
+
+  /** pulls what was looked at as [p] */
+  ScheduledRollout pullAs(ScheduledRollout c, ScheduledRolloutPullPreview p, Closure how = {}) {
+    def pull = new PullScheduledRollout().version(p.version).upstreamRevision(p.upstreamRevision).previewedAt(p.previewedAt)
     how(pull)
     api.pull(c.id, pull, ling.id)
   }
@@ -814,6 +819,68 @@ class ScheduledRolloutPullSpec extends ScheduledRolloutSpecification {
       pull(c) { it.times([new ScheduledRolloutPullTime().upstreamAt(at(60)).at(at(400))]) }
     then:
       does(c).values() as Set == ["a", "b", "c", "d", "e"] as Set
+  }
+
+  /** a copy that has applied its first point, whose next is due at 150, and whose original has a new one between them */
+  ScheduledRollout pausedWithNew(int now) {
+    def r = draft([values([(10): "a", (60): "c"])])
+    def c = enable(copy(r, 100))
+    runAt(c, 100)
+    api.pause(c.id, ling.id)
+    clock.at = start.plusSeconds(now * 60 + 20)
+    update(r, [values([(10): "a", (20): "b", (30): "bb", (60): "c"])])
+    c
+  }
+
+  def "new points are when they were looked at, however long that was ago"() {
+    given:
+      def c = pausedWithNew(now)
+      def p = look(c)
+      def (b, bb) = p.points.findAll { it.state == NEW }.collect { minutes(it.at) }
+      clock.at = clock.at.plusSeconds(later * 60)
+    when: "the one after them is moved to just after the first, which is when it might be now"
+      pullAs(c, p) { if (move) it.times([new ScheduledRolloutPullTime().upstreamAt(at(60)).at(at(bb + move))]) }
+    then:
+      does(c) == [100: "a", (b): "b", (bb): "bb", (move ? bb + move : 150): "c"]
+    where:
+      now | later | move
+      130 | 3     | 0    // halfway to the next
+      200 | 5     | 2    // an hour off, as the next is overdue
+      200 | 5     | 5
+      105 | 3     | 0    // as far from the first as in the original
+  }
+
+  def "it has to be known when new points were looked at, if when they are depends on it"() {
+    given:
+      def c = pausedWithNew(130)
+      def p = look(c)
+      def time = { int theirs, int mine -> new ScheduledRolloutPullTime().upstreamAt(at(theirs)).at(at(mine)) }
+    expect: "even if it is only known of the first, as the second is that far after it"
+      refusal { pullAs(c, p) { it.previewedAt(null) } } == ["INVALID"]
+      refusal { pullAs(c, p) { it.previewedAt(null).times([time(20, 140)]) } } == ["INVALID"]
+      refusal { pullAs(c, p) { it.previewedAt(at(135)) } } == ["INVALID"]
+    when:
+      pullAs(c, p) { it.previewedAt(null).times([time(20, 140), time(30, 145)]) }
+    then:
+      does(c) == [100: "a", 140: "b", 145: "bb", 150: "c"]
+  }
+
+  def "it doesn't have to be known when it was looked at, if that makes no difference"() {
+    given:
+      def c = pausedWithNew(105)
+    when:
+      pullAs(c, look(c)) { it.previewedAt(null) }
+    then:
+      does(c) == [100: "a", 110: "b", 120: "bb", 150: "c"]
+  }
+
+  def "times that have gone by since they were looked at are refused"() {
+    given:
+      def c = pausedWithNew(130)
+      def p = look(c)
+      clock.at = start.plusSeconds(149 * 60)
+    expect:
+      refusal { pullAs(c, p) }.toSet() == ["POINT_IN_PAST"].toSet()
   }
 
   def "a draft's new points can be whenever they are, as it isn't enabled"() {
