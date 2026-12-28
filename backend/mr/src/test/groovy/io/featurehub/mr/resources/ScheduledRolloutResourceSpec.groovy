@@ -7,10 +7,13 @@ import io.featurehub.db.api.ScheduledRolloutTickNowApi
 import io.featurehub.jersey.config.CacheJsonMapper
 import io.featurehub.mr.api.ScheduledRolloutServiceDelegate
 import io.featurehub.mr.auth.AuthManagerService
+import io.featurehub.mr.model.CopyScheduledRollout
 import io.featurehub.mr.model.CreateScheduledRollout
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.PersonId
 import io.featurehub.mr.model.ScheduledRollout
+import io.featurehub.mr.model.ScheduledRolloutCopyPreview
+import io.featurehub.mr.model.ScheduledRolloutCopyTo
 import io.featurehub.mr.model.ScheduledRolloutOwner
 import io.featurehub.mr.model.ScheduledRolloutOwnerCheck
 import io.featurehub.mr.model.ScheduledRolloutPeople
@@ -79,6 +82,22 @@ class ScheduledRolloutResourceSpec extends Specification {
     then:
       1 * api.checkOwner(id, orm, ling) >> check
       answer.is(check)
+  }
+
+  def "a copy is looked at and made as the person asking"() {
+    given:
+      def isaan = UUID.randomUUID()
+      def preview = new ScheduledRolloutCopyPreview().revision(3)
+      def wanted = new CopyScheduledRollout().environmentId(isaan).revision(3).name("Keep Silent")
+      def copied = new ScheduledRollout().id(UUID.randomUUID())
+    when:
+      def seen = resource.previewScheduledRolloutCopy(id, new ScheduledRolloutCopyTo().environmentId(isaan), sc)
+      def made = resource.copyScheduledRollout(id, wanted, sc)
+    then:
+      1 * api.previewCopy(id, isaan, ling) >> preview
+      1 * api.copy(id, wanted, ling) >> copied
+      seen.is(preview)
+      made.is(copied)
   }
 
   def "someone finds everyone only if they may search for people: admin #admin, group member manager #manager"() {

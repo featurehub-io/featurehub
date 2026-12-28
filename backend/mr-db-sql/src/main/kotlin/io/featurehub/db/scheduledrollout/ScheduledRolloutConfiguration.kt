@@ -44,6 +44,16 @@ import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 
+/**
+ * What parts of a scheduled rollout came from the one it was copied from.
+ *
+ * @param targets by feature value, kind and strategy
+ * @param points the original's, by this one's
+ */
+internal class UpstreamLinks(
+  val targets: Map<Triple<UUID, ScheduledRolloutTargetType, String?>, DbScheduledRolloutTarget>, val points: Map<Instant, Instant>
+)
+
 /** Checks and saves what a scheduled rollout covers and what it does at each point */
 class ScheduledRolloutConfiguration @Inject constructor(
   private val featureValues: ScheduledRolloutFeatureValues,
@@ -225,9 +235,14 @@ class ScheduledRolloutConfiguration @Inject constructor(
    * Saves it, in the caller's transaction. The caller has [rollout] locked, and saves it. Feature values and targets
    * left out are taken out, but the record of what they were changed to is kept.
    *
+   * @param links what came from the one it was copied from, when it is being copied. Otherwise what is kept stays linked
    * @return whether a feature value taken out was unlocked, and is to be locked again
    */
-  internal fun save(rollout: DbScheduledRollout, checked: Checked, existing: ScheduledRolloutParts?, by: DbPerson, now: Instant): Boolean {
+  internal fun save(
+    rollout: DbScheduledRollout, checked: Checked, existing: ScheduledRolloutParts?, by: DbPerson, now: Instant,
+    links: UpstreamLinks? = null
+  ): Boolean {
+    val linked = links ?: UpstreamLinks(mapOf(), existing?.let { stillLinked(it, checked) } ?: mapOf())
     val before = existing?.let { fingerprint(it) }
     val position = rollout.positionAt
     var relock = false
@@ -261,7 +276,7 @@ class ScheduledRolloutConfiguration @Inject constructor(
         }.save()
       }
       saveUnlock(rollout, requested, existing?.unlocks?.get(fvId), by, now)
-      requested.targets.forEach { saveTarget(rollout, requested.fv, it, position) }
+      requested.targets.forEach { saveTarget(rollout, requested.fv, it, position, linked) }
     }
 
     val parts = ScheduledRolloutParts(rollout)
@@ -272,6 +287,19 @@ class ScheduledRolloutConfiguration @Inject constructor(
         ((it.featureValueId != null && it.featureValueId !in wanted) || (it.targetId != null && it.targetId !in targets))
     }
     return relock
+  }
+
+  /**
+   * The points it has still to reach that came from the original, as they will be. They are only sent as times, so if
+   * there are as many as before they are the same ones, moved. Otherwise only those with the same time are.
+   */
+  private fun stillLinked(existing: ScheduledRolloutParts, checked: Checked): Map<Instant, Instant> {
+    val position = existing.rollout.positionAt
+    val before = existing.pointsLeft
+    val after = checked.featureValues.flatMap { fv -> fv.targets.flatMap { it.steps.keys } }
+      .filter { ScheduledRolloutParts.isAfter(it, position) }.distinct().sorted()
+    val moved = if (after.size == before.size) after.zip(before) else after.filter { it in before }.map { Pair(it, it) }
+    return moved.mapNotNull { (at, was) -> existing.upstreamPoint(was)?.let { Pair(at, it) } }.toMap()
   }
 
   private fun saveUnlock(
@@ -296,7 +324,7 @@ class ScheduledRolloutConfiguration @Inject constructor(
     }
   }
 
-  private fun saveTarget(rollout: DbScheduledRollout, fv: DbFeatureValue, requested: CheckedTarget, position: Instant?) {
+  private fun saveTarget(rollout: DbScheduledRollout, fv: DbFeatureValue, requested: CheckedTarget, position: Instant?, links: UpstreamLinks) {
     val target = requested.existing?.also { deleteSteps(it, position) } ?: DbScheduledRolloutTarget().apply {
       this.rollout = rollout
       featureValue = fv
@@ -304,6 +332,7 @@ class ScheduledRolloutConfiguration @Inject constructor(
       strategyRef = requested.ref
       strategyName = nameOf(requested.type, requested.ref, fv)?.take(250)
       state = ScheduledRolloutTargetState.OK
+      upstreamTarget = links.targets[Triple(fv.id, requested.type, requested.ref)]
       save()
     }
 
@@ -312,6 +341,7 @@ class ScheduledRolloutConfiguration @Inject constructor(
         this.target = target
         atPoint = at
         changes = change.toJson()
+        upstreamPoint = links.points[at]
       }.save()
     }
   }

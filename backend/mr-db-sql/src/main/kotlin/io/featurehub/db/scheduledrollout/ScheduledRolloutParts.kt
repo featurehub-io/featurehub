@@ -41,6 +41,11 @@ internal class ScheduledRolloutParts(val rollout: DbScheduledRollout) {
   val pointsLeft: List<Instant> get() = points.filter { isAfter(it, rollout.positionAt) }
 
   fun stepsOf(target: DbScheduledRolloutTarget): List<DbScheduledRolloutStep> = steps[target.id] ?: listOf()
+
+  /** the point of the one it was copied from that a point came from */
+  fun upstreamPoint(point: Instant): Instant? =
+    steps.values.flatten().firstNotNullOfOrNull { step -> step.upstreamPoint.takeIf { step.atPoint == point } }
+
   fun targetsOf(featureValueId: UUID): List<DbScheduledRolloutTarget> =
     targets.filter { it.featureValue.id == featureValueId }
 

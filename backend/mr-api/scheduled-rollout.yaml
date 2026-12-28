@@ -837,6 +837,86 @@ paths:
           description: "Not allowed"
         404:
           description: "No such thing, or the caller can't see it"
+  /mr-api/scheduled-rollout/{id}/copy/preview:
+    parameters:
+      - name: id
+        description: "The scheduled rollout"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      description: "What a copy of it in an environment of the same application would have. A default value, and an application or portfolio strategy, is the same thing in every environment. An inline strategy or feature group isn't, so in another environment the caller has to say which each one is. Nothing is saved."
+      tags:
+        - ScheduledRolloutService
+      security:
+        - bearerAuth: [ ]
+      operationId: previewScheduledRolloutCopy
+      x-java-annotations: "@io.featurehub.mr.api.ReadScope"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScheduledRolloutCopyTo"
+      responses:
+        200:
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledRolloutCopyPreview"
+        400:
+          description: "Bad request: the answer lists every reason"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not allowed"
+        404:
+          description: "No such thing, or the caller can't see it"
+        409:
+          description: "It can't be done now, or it has changed since the revision sent: the answer lists every reason"
+  /mr-api/scheduled-rollout/{id}/copy:
+    parameters:
+      - name: id
+        description: "The scheduled rollout"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      description: "Creates a copy of it in an environment of the same application, as a draft owned by the caller, that is linked to it. What isn't there any more, or isn't in that environment, is left out: the preview lists it. Its editors are copied if the caller is its owner or an editor."
+      tags:
+        - ScheduledRolloutService
+      security:
+        - bearerAuth: [ ]
+      operationId: copyScheduledRollout
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"feature-values\")"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CopyScheduledRollout"
+      responses:
+        201:
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledRollout"
+        400:
+          description: "Bad request: the answer lists every reason"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not allowed"
+        404:
+          description: "No such thing, or the caller can't see it"
+        409:
+          description: "It can't be done now, or it has changed since the revision sent: the answer lists every reason"
   /mr-api/scheduled-rollout/{id}/positions:
     parameters:
       - name: id
@@ -1084,6 +1164,7 @@ components:
         - NEEDS_CATCH_UP
         - NOTHING_TO_DO
         - PERCENTAGE_OVER_100
+        - MATCH_NEEDED
     ScheduledRolloutPercentageChange:
       type: object
       description: "Sets a percentage. A set that is null or missing removes an application or portfolio strategy's percentage override"
@@ -1416,6 +1497,11 @@ components:
         canEdit:
           type: boolean
           description: "Whether the caller may edit and control it"
+        upstream:
+          nullable: true
+          description: "What it was copied from and is still linked to, if anything"
+          allOf:
+            - $ref: "#/components/schemas/ScheduledRolloutLink"
         enabledAt:
           type: string
           format: date-time
@@ -2029,3 +2115,241 @@ components:
           format: int64
           nullable: true
           description: "The version of the feature value it made"
+    ScheduledRolloutLink:
+      type: object
+      description: "Another scheduled rollout that one is linked to. It has nothing in it if the caller can't see that one"
+      properties:
+        id:
+          type: string
+          format: uuid
+          nullable: true
+          description: "The scheduled rollout"
+        name:
+          type: string
+          nullable: true
+          description: "Its name"
+        environmentId:
+          type: string
+          format: uuid
+          nullable: true
+          description: "Its environment"
+        environmentName:
+          type: string
+          nullable: true
+          description: "Its environment's name"
+    ScheduledRolloutCopyTo:
+      type: object
+      description: "Where to copy a scheduled rollout to"
+      required:
+        - environmentId
+      properties:
+        environmentId:
+          type: string
+          format: uuid
+          description: "An environment of the same application, which can be the one it is in"
+    CopyScheduledRollout:
+      type: object
+      description: "A copy to make of a scheduled rollout"
+      required:
+        - environmentId
+        - revision
+        - name
+      properties:
+        environmentId:
+          type: string
+          format: uuid
+          description: "An environment of the same application, which can be the one it is in"
+        revision:
+          type: integer
+          format: int64
+          description: "The revision that was previewed. It is refused if what the scheduled rollout does has changed since"
+        name:
+          type: string
+          description: "The copy's name, 1 to 120 characters"
+        description:
+          type: string
+          nullable: true
+          description: "Up to 1000 characters"
+        timeZone:
+          type: string
+          nullable: true
+          description: "The time zone the times are shown in. The same as the original's if it is missing"
+        firstPointAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: "When its first point is: a whole minute. The others stay as far apart as they are. If it is missing, every point keeps its time"
+        matches:
+          type: array
+          nullable: true
+          description: "Which strategy or feature group each target that needs a match is, in the environment it is copied to. Every one of those has to be here"
+          items:
+            $ref: "#/components/schemas/ScheduledRolloutMatch"
+    ScheduledRolloutMatch:
+      type: object
+      description: "Which strategy or feature group a target is in another environment"
+      required:
+        - targetId
+      properties:
+        targetId:
+          type: string
+          format: uuid
+          description: "The original's target"
+        strategyRef:
+          type: string
+          nullable: true
+          description: "The one it is, from its candidates. Leave it out to leave the target out"
+    ScheduledRolloutLeftOutReason:
+      type: string
+      description: "Why a target can't be copied. FEATURE_ARCHIVED: its feature is archived. NOT_THERE: the strategy, or anything it could be, isn't on the feature there"
+      enum:
+        - FEATURE_ARCHIVED
+        - NOT_THERE
+    ScheduledRolloutCopyPreview:
+      type: object
+      description: "What a copy of a scheduled rollout would have"
+      required:
+        - revision
+        - points
+        - featureValues
+        - editors
+      properties:
+        revision:
+          type: integer
+          format: int64
+          description: "The original's revision, to send when it is copied"
+        points:
+          type: array
+          description: "The original's points, in order"
+          items:
+            type: string
+            format: date-time
+        featureValues:
+          type: array
+          description: "What it covers"
+          items:
+            $ref: "#/components/schemas/ScheduledRolloutCopyFeatureValue"
+        editors:
+          type: array
+          description: "Who else could edit the copy"
+          items:
+            $ref: "#/components/schemas/AnemicPerson"
+    ScheduledRolloutCopyFeatureValue:
+      type: object
+      description: "A feature a copy would cover"
+      required:
+        - featureId
+        - featureKey
+        - featureName
+        - locked
+        - targets
+      properties:
+        featureId:
+          type: string
+          format: uuid
+          description: "The feature"
+        featureKey:
+          type: string
+          description: "Its key"
+        featureName:
+          type: string
+          description: "Its name"
+        featureValueId:
+          type: string
+          format: uuid
+          nullable: true
+          description: "Its value in the environment it is copied to, if it has one"
+        locked:
+          type: boolean
+          description: "Whether that value is locked"
+        targets:
+          type: array
+          description: "What would be changed"
+          items:
+            $ref: "#/components/schemas/ScheduledRolloutCopyTarget"
+    ScheduledRolloutCopyTarget:
+      type: object
+      description: "One of the original's targets, and what it is in the environment it is copied to"
+      required:
+        - targetId
+        - type
+        - needsMatch
+        - candidates
+        - rules
+        - steps
+      properties:
+        targetId:
+          type: string
+          format: uuid
+          description: "The original's target"
+        type:
+          $ref: "#/components/schemas/ScheduledRolloutTargetType"
+        strategyName:
+          type: string
+          nullable: true
+          description: "The strategy or feature group's name in the original"
+        strategyRef:
+          type: string
+          nullable: true
+          description: "What it is in the environment it is copied to, when that needs no match"
+        needsMatch:
+          type: boolean
+          description: "Whether the caller has to say which of the candidates it is, or that it is left out"
+        candidates:
+          type: array
+          description: "What it could be, with the likeliest first"
+          items:
+            $ref: "#/components/schemas/ScheduledRolloutMatchCandidate"
+        rules:
+          type: array
+          description: "Who the original's strategy, or each of its feature group's strategies, is for"
+          items:
+            $ref: "#/components/schemas/ScheduledRolloutMatchRules"
+        leftOut:
+          nullable: true
+          description: "Why it can't be copied"
+          allOf:
+            - $ref: "#/components/schemas/ScheduledRolloutLeftOutReason"
+        steps:
+          type: array
+          description: "Its changes, at the original's times"
+          items:
+            $ref: "#/components/schemas/ScheduledRolloutStep"
+    ScheduledRolloutMatchCandidate:
+      type: object
+      description: "A strategy or feature group that a target could be"
+      required:
+        - strategyRef
+        - name
+        - sameName
+        - sameRules
+        - rules
+      properties:
+        strategyRef:
+          type: string
+          description: "Its id"
+        name:
+          type: string
+          description: "Its name"
+        sameName:
+          type: boolean
+          description: "Whether it has the original's name, in upper or lower case"
+        sameRules:
+          type: boolean
+          description: "Whether it is for the same people as the original: its rules are the same. Percentages aren't compared"
+        rules:
+          type: array
+          description: "Who it is for"
+          items:
+            $ref: "#/components/schemas/ScheduledRolloutMatchRules"
+    ScheduledRolloutMatchRules:
+      type: object
+      description: "Who a strategy is for: people who match every one of these"
+      required:
+        - attributes
+      properties:
+        attributes:
+          type: array
+          description: "What they have to match"
+          items:
+            $ref: "#/components/schemas/RolloutStrategyAttribute"

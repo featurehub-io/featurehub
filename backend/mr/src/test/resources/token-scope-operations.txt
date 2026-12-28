@@ -36,6 +36,7 @@ read @ReadScope NotificationService.dismissNotification
 read @ReadScope NotificationService.markNotificationRead
 read @ReadScope ScheduledRolloutService.checkScheduledRolloutOwner
 read @ReadScope ScheduledRolloutService.previewScheduledRollout
+read @ReadScope ScheduledRolloutService.previewScheduledRolloutCopy
 read @ReadScope ScheduledRolloutService.previewScheduledRolloutStepBack
 read @ReadScope ScheduledRolloutService.scheduledRolloutImpact
 read GET ApplicationRolloutStrategyService.getApplicationStrategy
@@ -114,6 +115,7 @@ scope feature-values EnvironmentFeatureService.updateFeatureForEnvironment
 scope feature-values FeatureService.updateAllFeatureValuesByApplicationForKey
 scope feature-values ScheduledRolloutService.archiveScheduledRollout
 scope feature-values ScheduledRolloutService.cancelScheduledRollout
+scope feature-values ScheduledRolloutService.copyScheduledRollout
 scope feature-values ScheduledRolloutService.createScheduledRollout
 scope feature-values ScheduledRolloutService.disableScheduledRollout
 scope feature-values ScheduledRolloutService.enableScheduledRollout

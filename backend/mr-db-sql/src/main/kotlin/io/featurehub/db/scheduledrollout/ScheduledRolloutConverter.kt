@@ -10,6 +10,7 @@ import io.featurehub.mr.model.AnemicPerson
 import io.featurehub.mr.model.OptionalAnemicPerson
 import io.featurehub.mr.model.ScheduledRollout
 import io.featurehub.mr.model.ScheduledRolloutFeatureValue
+import io.featurehub.mr.model.ScheduledRolloutLink
 import io.featurehub.mr.model.ScheduledRolloutPercentageChange
 import io.featurehub.mr.model.ScheduledRolloutPauseReason
 import io.featurehub.mr.model.ScheduledRolloutProblem
@@ -73,6 +74,7 @@ class ScheduledRolloutConverter @Inject constructor(
           .since(utc(problem.since)!!).detail(problem.detail)
       })
       .canEdit(permissions.canEdit(rollout, by))
+      .upstream(rollout.upstream?.let { link(it, by) })
       .enabledAt(utc(rollout.enabledAt))
       .completedAt(utc(rollout.completedAt))
       .cancelledAt(utc(rollout.cancelledAt))
@@ -96,6 +98,12 @@ class ScheduledRolloutConverter @Inject constructor(
           .targets(parts.targetsOf(fv.id).map { toApi(it, parts) })
       })
   }
+
+  /** says nothing about one [by] can't see */
+  private fun link(rollout: DbScheduledRollout, by: UUID): ScheduledRolloutLink =
+    if (!permissions.canView(rollout.environment, by)) ScheduledRolloutLink()
+    else ScheduledRolloutLink().id(rollout.id).name(rollout.name)
+      .environmentId(rollout.environment.id).environmentName(rollout.environment.name)
 
   internal fun toApi(target: DbScheduledRolloutTarget, parts: ScheduledRolloutParts): ScheduledRolloutTarget {
     val type = target.featureValue.feature.valueType
