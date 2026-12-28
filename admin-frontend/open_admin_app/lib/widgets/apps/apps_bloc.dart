@@ -62,6 +62,9 @@ class AppsBloc implements Bloc {
         .updateApplicationOnPortfolio(application.portfolioId!,
             application.copyWith(name: updatedAppName, description: updateDescription))
         .then((onSuccess) async {
+      // accepted, so the list has it even if reading it again fails
+      application.name = updatedAppName;
+      application.description = updateDescription;
       await _refreshApplications();
     });
   }

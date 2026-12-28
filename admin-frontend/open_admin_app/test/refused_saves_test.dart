@@ -292,6 +292,8 @@ void main() {
       await save();
       expect(dialog, findsNothing);
       expect(client.said, ["Service account 'chago' updated!"]);
+      expect((account.name, account.description), ('chago', 'char-siu'), reason: 'saved, though the list was not read again');
+      expect(account.featureFilters, isEmpty);
     });
   });
 
@@ -326,6 +328,7 @@ void main() {
       await save();
       expect(dialog, findsNothing);
       expect(client.said, ['Application chago updated!']);
+      expect((application.name, application.description), ('chago', 'char-siu'), reason: 'saved, though the list was not read again');
       expect(server.saves, everyElement('PUT chago/char-siu'));
     });
   });
