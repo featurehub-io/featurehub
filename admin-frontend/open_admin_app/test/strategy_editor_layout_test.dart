@@ -140,6 +140,34 @@ void main() {
     expect(hint.didExceedMaxLines, isFalse, reason: 'the hint is cut short');
   });
 
+  testEditor('typing a well-known name as a custom key leaves the rest of the row where it is, also when the window '
+      'changes', (tester) async {
+    await _show(tester, _strategy(fieldName: 'membership'));
+    // the conditions, below the type until that goes
+    final condition = find.byType(DropdownButton<RolloutStrategyAttributeConditional>);
+    double left() => tester.getTopLeft(condition).dx;
+    double width() => tester.getSize(condition).width;
+    final (leftBefore, widthBefore) = (left(), width());
+
+    await tester.enterText(find.widgetWithText(TextFormField, l10n.customKey), 'country');
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.wellKnownCountry), findsOneWidget);
+    expect((left(), width()), (leftBefore, widthBefore));
+
+    tester.view.physicalSize = const Size(1440, 1200);
+    await tester.pumpAndSettle();
+    expect((left(), width()), (leftBefore, widthBefore));
+  });
+
+  testEditor('a well-known name takes less room than a custom key', (tester) async {
+    double left() => tester.getTopLeft(find.byType(DropdownButton<RolloutStrategyAttributeConditional>)).dx;
+    await _show(tester, _strategy(fieldName: 'membership'));
+    final custom = left();
+    await tester.pumpWidget(const SizedBox());
+    await _show(tester, _strategy(fieldName: 'country'));
+    expect(left(), lessThan(custom));
+  });
+
   testEditor('adding a value is not pushed onto deleting the rule where the editor is narrow',
       (tester) async {
     await _show(tester, _strategy(fieldName: 'membership'), width: 760);

@@ -38,6 +38,9 @@ class EditAttributeStrategyWidgetState
 
   RolloutStrategyAttributeConditional? _dropDownCustomAttributeMatchingCriteria;
   StrategyAttributeWellKnownNames? _wellKnown;
+
+  /// whether its key was a custom one when it was opened, which typing a well-known name doesn't change
+  late bool _openedAsCustom;
   RolloutStrategyFieldType? _attributeType;
 
   List<RolloutStrategyAttributeConditional> _matchers = [];
@@ -45,14 +48,21 @@ class EditAttributeStrategyWidgetState
   @override
   void initState() {
     _dropDownCustomAttributeMatchingCriteria = widget.attribute.conditional;
+    _openedAsCustom = _isCustom();
     super.initState();
   }
+
+  bool _isCustom() =>
+      StrategyAttributeWellKnownNamesExtension.fromJson(
+          widget.attribute.fieldName) ==
+      null;
 
   @override
   void didUpdateWidget(EditAttributeStrategyWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
 
     if (oldWidget.attribute.id != widget.attribute.id) {
+      _openedAsCustom = _isCustom();
       _didChange();
     }
   }
@@ -116,8 +126,9 @@ class EditAttributeStrategyWidgetState
 
   @override
   Widget build(BuildContext context) {
-    // a custom key is typed into a field, which needs more room than the name of a well-known one
-    final nameFlex = _wellKnown == null ? 2 : 1;
+    // a custom key is typed into a field, which needs more room than the name of a well-known one. It keeps that room
+    // when what is typed becomes a well-known name, so that the rest of the row stays where it is
+    final nameFlex = _openedAsCustom ? 2 : 1;
 
     return Card(
       child: Padding(
