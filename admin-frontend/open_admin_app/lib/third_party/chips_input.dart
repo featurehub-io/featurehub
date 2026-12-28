@@ -129,14 +129,21 @@ class ChipsInputState<T> extends State<ChipsInput<T>> {
   /// With accessibility on, clicking a suggestion moves the focus to it, and the web engine then takes the browser's
   /// focus off the field's input a moment later, from a timer. Asking for the focus before that leaves Flutter thinking
   /// the field has it while the browser's is elsewhere, and what is typed next goes nowhere. So let go of the focus
-  /// (or it comes back to the field by itself as the suggestions close), and ask for it once the timer has run.
+  /// (or it comes back to the field by itself as the suggestions close), and ask for it once the timer has run, unless
+  /// the person has gone to something else by then.
   void _takeFocusBack() {
     FocusManager.instance.primaryFocus?.unfocus();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Timer(const Duration(milliseconds: 20), () {
-        if (mounted && _canAddChips) _focusNode.requestFocus();
+        if (mounted && _canAddChips && !_focusIsElsewhere) _focusNode.requestFocus();
       });
     });
+  }
+
+  // when nothing has the focus, what the field is in does
+  bool get _focusIsElsewhere {
+    final focused = FocusManager.instance.primaryFocus;
+    return focused != null && !_focusNode.ancestors.contains(focused);
   }
 
   void _choose(T data) {
