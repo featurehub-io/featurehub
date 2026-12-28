@@ -1703,12 +1703,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get siteUrlInvalidError => '必须为您的站点指定有效的 URL';
 
   @override
-  String get allowSearchRobots => '允许搜索引擎爬取';
-
-  @override
-  String get redirectBadHostsHeader => '重定向无效 Host 头的流量';
-
-  @override
   String get enableSlack => '启用 Slack';
 
   @override

@@ -7,6 +7,7 @@ import io.featurehub.mr.model.SystemConfig
 import io.featurehub.mr.model.UpdatedSystemConfig
 import io.featurehub.systemcfg.KnownSystemConfigSource
 import io.featurehub.systemcfg.ReadOnlySystemConfig
+import io.featurehub.systemcfg.SiteConfig
 import io.featurehub.systemcfg.ValidSystemConfig
 import org.glassfish.hk2.api.IterableProvider
 
@@ -133,5 +134,29 @@ class SystemConfigSqlApiSpec extends Base2Spec {
         superuser, false)
     then:
       result.isEmpty()
+  }
+
+  def "a value (#value) saved for a setting that no longer exists is left out, and the others still load and save"() {
+    given: "the site settings, and a stored value for one that has been removed"
+      IterableProvider<KnownSystemConfigSource> provider = Mock()
+      provider.iterator() >> { [new SiteConfig()].iterator() }
+      def site = new SystemConfigSqlApi(convertUtils, provider, encryptionService)
+      def removed = new DbSystemConfig("site.enabledRobots", convertUtils.organizationId(), null)
+      removed.value = value
+      db.save(removed)
+    when:
+      def found = site.findConfigs(["site."])
+    then:
+      found*.key == ["site.url"]
+    when:
+      site.updateConfigs([
+        new UpdatedSystemConfig().key("site.url").version(found[0].version).value("https://kwong-pastry.example"),
+        new UpdatedSystemConfig().key("site.enabledRobots").version(1).value(false)], superuser, false)
+    then:
+      site.findConfigs(["site."]).collectEntries { [it.key, it.value] } == ["site.url": "https://kwong-pastry.example"]
+    cleanup:
+      db.find(DbSystemConfig).where().startsWith("id.key", "site.").delete()
+    where:
+      value << ["true", '{"tofu": "silken"}']
   }
 }

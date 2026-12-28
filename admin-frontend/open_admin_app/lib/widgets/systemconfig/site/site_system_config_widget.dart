@@ -32,9 +32,6 @@ class SiteSystemConfigState extends State<SiteSystemConfigWidget>
     try {
       // enabled existing is a constant if this widget is even available
       final url = settings['site.url'];
-      // as is the bearer token, but it might be encrypted
-      final robotsEnabled = settings['site.enabledRobots'];
-      final defaultChannel = settings['site.redirectInvalidHosts'];
 
       return Column(
         mainAxisAlignment: MainAxisAlignment.start,
@@ -68,44 +65,6 @@ class SiteSystemConfigState extends State<SiteSystemConfigWidget>
 
                               return l10n.siteUrlInvalidError;
                             },
-                          ),
-                        ),
-                      if (robotsEnabled != null)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 8.0),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.start,
-                            children: [
-                              Text(l10n.allowSearchRobots),
-                              Checkbox(
-                                  value: robotsEnabled.value == true
-                                      ? true
-                                      : false,
-                                  onChanged: (val) {
-                                    setState(() {
-                                      robotsEnabled.value = val;
-                                    });
-                                  }),
-                            ],
-                          ),
-                        ),
-                      if (defaultChannel != null)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 8.0),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.start,
-                            children: [
-                              Text(l10n.redirectBadHostsHeader),
-                              Checkbox(
-                                  value: defaultChannel.value == true
-                                      ? true
-                                      : false,
-                                  onChanged: (val) {
-                                    setState(() {
-                                      defaultChannel.value = val;
-                                    });
-                                  }),
-                            ],
                           ),
                         ),
                     ],

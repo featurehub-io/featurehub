@@ -546,8 +546,6 @@
   "siteUrlLabel": "您组织的 FeatureHub 应用地址",
   "siteUrlEmptyError": "不能指定空的 URL",
   "siteUrlInvalidError": "必须为您的站点指定有效的 URL",
-  "allowSearchRobots": "允许搜索引擎爬取",
-  "redirectBadHostsHeader": "重定向无效 Host 头的流量",
 
   "enableSlack": "启用 Slack",
   "connectFeatureHubToSlack": "将 FeatureHub 连接到 Slack",
