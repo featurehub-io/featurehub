@@ -143,6 +143,8 @@ async function seedPeople(seeded: Seeded) {
   await mr.setGroupRoles(seeded.portfolio.id, readers.id, { environments: { [seeded.environment.id]: ['READ'] } });
   return {
     orm: await mr.createPerson(`Orm ${suffix}`, [changers.id]),
+    // in the same group as Orm
+    tofu: await mr.createPerson(`Tofu ${suffix}`, [changers.id]),
     fiona: await mr.createPerson(`Fiona ${suffix}`, [readers.id]),
   };
 }
@@ -150,7 +152,7 @@ async function seedPeople(seeded: Seeded) {
 test('its owner gives it to someone, who then chooses its editors', async ({ page, baseURL }) => {
   test.setTimeout(120_000);
   const seeded = await seedFeature('Rollout owner');
-  const { orm, fiona } = await seedPeople(seeded);
+  const { orm, tofu, fiona } = await seedPeople(seeded);
   const value = await mr.featureValue(seeded.environment.id, key);
   const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
     name: 'Keep Silent hours', featureValues: [{
@@ -187,7 +189,7 @@ test('its owner gives it to someone, who then chooses its editors', async ({ pag
   await page.getByTestId('rollout-transfer-ok').click();
   await expect(page.getByText(`Owner: ${orm.name}`)).toBeVisible();
 
-  // the new owner isn't an administrator, so can't search for people to add, but can take its editors away
+  // the new owner isn't an administrator, so can choose people in their own groups, but not others
   const theirs = await page.context().browser()!.newContext({ baseURL, viewport: { width: 1400, height: 900 } });
   try {
     const own = await theirs.newPage();
@@ -196,11 +198,16 @@ test('its owner gives it to someone, who then chooses its editors', async ({ pag
     await expect(own.getByTestId('rollout-view-status')).toBeVisible();
     await own.getByRole('button', { name: 'Actions for Keep Silent hours' }).click();
     await own.getByRole('menuitem', { name: 'Editors' }).click();
-    await expect(said(own, "You can remove editors, but can't add them")).toBeVisible();
-    await expect(own.getByTestId('rollout-person-search')).toHaveCount(0);
     await own.getByRole('button', { name: `Remove ${fiona.name}` }).click();
+    await typeInto(own, own.getByTestId('rollout-person-search'), tofu.name);
+    await own.getByRole('button', { name: tofu.name }).click();
     await own.getByTestId('rollout-editors-ok').click();
-    await expect.poll(editors).toEqual([]);
+    await expect.poll(editors).toEqual([tofu.id]);
+    await own.getByRole('button', { name: 'Actions for Keep Silent hours' }).click();
+    await own.getByRole('menuitem', { name: 'Editors' }).click();
+    await typeInto(own, own.getByTestId('rollout-person-search'), fiona.name);
+    await expect(said(own, `Nobody you can choose matches “${fiona.name}”`)).toBeVisible();
+    await expect(said(own, 'You can choose people who share a group with you')).toBeVisible();
   } finally {
     await theirs.close();
   }

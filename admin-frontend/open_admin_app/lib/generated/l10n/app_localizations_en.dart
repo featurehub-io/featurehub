@@ -3455,20 +3455,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get rolloutCurrentEditors => 'Current editors';
 
   @override
-  String get rolloutChooseEditor => 'Choose one of its editors';
-
-  @override
-  String get rolloutTransferAskAdmin =>
-      'To give it to someone else, ask a portfolio admin to transfer it.';
-
-  @override
-  String get rolloutTransferNobodyTitle => 'There is nobody you can choose';
-
-  @override
-  String get rolloutTransferNobody =>
-      'You can only transfer this rollout to one of its editors, and it has none. A portfolio admin can transfer it to someone else.';
-
-  @override
   String rolloutTransferChecking(String name) {
     return 'Checking $name\'s permissions…';
   }
@@ -3588,13 +3574,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'The editors of an archived rollout can\'t be changed.';
 
   @override
-  String get rolloutEditorsCannotAdd =>
-      'You can remove editors, but can\'t add them';
-
-  @override
-  String get rolloutEditorsCannotAddAny => 'You can\'t add editors';
-
-  @override
   String get rolloutEditorsNotSaved => 'The editors weren\'t saved';
 
   @override
@@ -3624,12 +3603,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String rolloutPersonNone(String text) {
-    return 'Nobody else matches “$text”';
+    return 'Nobody you can choose matches “$text”';
   }
 
   @override
-  String get rolloutPersonSearchRefused =>
-      'Only administrators and people who manage group members can search for people.';
+  String rolloutPersonNeedsAccess(String environment) {
+    return 'They need access to $environment.';
+  }
+
+  @override
+  String rolloutPersonWho(String environment) {
+    return 'You can choose people who share a group with you and have access to $environment, and portfolio admins.';
+  }
 
   @override
   String get rolloutPersonSearchFailed =>

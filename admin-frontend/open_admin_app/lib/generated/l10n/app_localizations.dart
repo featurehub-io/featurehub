@@ -5998,30 +5998,6 @@ abstract class AppLocalizations {
   /// **'Current editors'**
   String get rolloutCurrentEditors;
 
-  /// Heading of the editors that a scheduled rollout can be given to, for someone who can not search for others
-  ///
-  /// In en, this message translates to:
-  /// **'Choose one of its editors'**
-  String get rolloutChooseEditor;
-
-  /// Shown under the editors to someone who can not search for others
-  ///
-  /// In en, this message translates to:
-  /// **'To give it to someone else, ask a portfolio admin to transfer it.'**
-  String get rolloutTransferAskAdmin;
-
-  /// Title: the person can not search, and the scheduled rollout has no editors
-  ///
-  /// In en, this message translates to:
-  /// **'There is nobody you can choose'**
-  String get rolloutTransferNobodyTitle;
-
-  /// The person can not search, and the scheduled rollout has no editors
-  ///
-  /// In en, this message translates to:
-  /// **'You can only transfer this rollout to one of its editors, and it has none. A portfolio admin can transfer it to someone else.'**
-  String get rolloutTransferNobody;
-
   /// Shown while the server says what the chosen new owner lacks
   ///
   /// In en, this message translates to:
@@ -6146,18 +6122,6 @@ abstract class AppLocalizations {
   /// **'The editors of an archived rollout can\'t be changed.'**
   String get rolloutEditorsArchived;
 
-  /// Title, for the owner of a scheduled rollout who can not search for people
-  ///
-  /// In en, this message translates to:
-  /// **'You can remove editors, but can\'t add them'**
-  String get rolloutEditorsCannotAdd;
-
-  /// Title, for the owner of a scheduled rollout who can not search for people, when it has no editors
-  ///
-  /// In en, this message translates to:
-  /// **'You can\'t add editors'**
-  String get rolloutEditorsCannotAddAny;
-
   /// Title: the reason, in the words of the server, follows
   ///
   /// In en, this message translates to:
@@ -6203,14 +6167,20 @@ abstract class AppLocalizations {
   /// A search for a person to give a scheduled rollout to, or to make its editor, found nobody that can be chosen
   ///
   /// In en, this message translates to:
-  /// **'Nobody else matches “{text}”'**
+  /// **'Nobody you can choose matches “{text}”'**
   String rolloutPersonNone(String text);
 
-  /// Someone who may not search for people tried to
+  /// Shown when a search for a new owner or editor finds nobody, to someone who can search for anyone
   ///
   /// In en, this message translates to:
-  /// **'Only administrators and people who manage group members can search for people.'**
-  String get rolloutPersonSearchRefused;
+  /// **'They need access to {environment}.'**
+  String rolloutPersonNeedsAccess(String environment);
+
+  /// Shown when a search for a new owner or editor finds nobody, to someone who can't search for everyone
+  ///
+  /// In en, this message translates to:
+  /// **'You can choose people who share a group with you and have access to {environment}, and portfolio admins.'**
+  String rolloutPersonWho(String environment);
 
   /// A search for a person failed
   ///

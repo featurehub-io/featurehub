@@ -889,18 +889,16 @@ class ScheduledRolloutsBloc
     }
   }
 
-  /// The people whose name or email has [text] in it. The server only lets some people search.
+  /// The people who can be chosen for [rollout] whose name or email has [text] in it. The server says who they are.
   Future<List<({String id, String name, String email})>> findPeople(
+    ScheduledRollout rollout,
     String text,
   ) async => [
-    for (final p in (await mrClient.personServiceApi.findPeople(
+    for (final p in (await _api.findScheduledRolloutPeople(
+      rollout.id,
       filter: text,
-      order: SortOrder.ASC,
-      pageSize: 10,
-      personTypes: [PersonType.person],
     )).people)
-      if (p.id?.id case final id?)
-        (id: id, name: p.name ?? p.email ?? id, email: p.email ?? ''),
+      (id: p.id, name: p.name, email: p.email ?? ''),
   ];
 
   @override

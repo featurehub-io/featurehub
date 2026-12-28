@@ -4,12 +4,14 @@ import groovy.transform.CompileStatic
 import io.ebean.test.LoggedSql
 import io.featurehub.db.api.Opts
 import io.featurehub.db.api.ScheduledRolloutApi
+import io.featurehub.db.model.DbAcl
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.query.QDbFeatureValue
 import io.featurehub.db.services.ScheduledRollouts
 import io.featurehub.mr.model.CreateEnvironment
 import io.featurehub.mr.model.CreateGroup
 import io.featurehub.mr.model.CreateScheduledRollout
+import io.featurehub.mr.model.EnvironmentGroupRole
 import io.featurehub.mr.model.Feature
 import io.featurehub.mr.model.FeatureValueType
 import io.featurehub.mr.model.RoleType
@@ -24,6 +26,7 @@ import io.featurehub.mr.model.ScheduledRolloutRefusalCode
 import io.featurehub.mr.model.ScheduledRolloutStatus
 import io.featurehub.mr.model.ScheduledRolloutStep
 import io.featurehub.mr.model.ScheduledRolloutTargetType
+import io.featurehub.mr.model.UpdateGroup
 import io.featurehub.mr.model.UpdateScheduledRollout
 
 import java.time.temporal.ChronoUnit
@@ -627,6 +630,113 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
       api.transfer(r.id, stranger.id, ling.id)
     then:
       thrown(ScheduledRolloutApi.Refused)
+  }
+
+  /** puts [person] in a group with those roles in an environment, or none */
+  private UUID groupOf(Set<RoleType> roles, UUID environmentId, DbPerson... people) {
+    def group = groupSqlApi.createGroup(portfolio.id, new CreateGroup().name("kwong " + ranName()), superPerson)
+    groupSqlApi.addPersonsToGroup(group.id, people*.id, superuser, Opts.empty())
+    groupSqlApi.updateGroup(group.id, new UpdateGroup().version(groupSqlApi.getGroup(group.id, Opts.empty(), superPerson).version)
+      .environmentRoles([new EnvironmentGroupRole().environmentId(environmentId).roles(roles.toList())]), app1.id, false, true,
+      superuser, Opts.empty())
+    return group.id
+  }
+
+  private List<String> people(ScheduledRollout r, String filter = null, boolean everyone = false, UUID by = ling.id) {
+    api.people(r.id, filter, everyone, by).people*.name
+  }
+
+  private UUID portfolioAdminGroup() {
+    def existing = groupSqlApi.findPortfolioAdminGroup(portfolio.id, Opts.empty())
+    return (existing ?: groupSqlApi.createGroup(portfolio.id, new CreateGroup().name("admins " + ranName()).admin(true), superPerson)).id
+  }
+
+  private DbPerson portfolioAdmin(String name) {
+    def admin = person(name, [] as Set)
+    groupSqlApi.addPersonsToGroup(portfolioAdminGroup(), [admin.id], superuser, Opts.empty())
+    return admin
+  }
+
+  def "its owner can choose people in their own groups in the application, and the portfolio's admins"() {
+    given:
+      def orm = person("Ormkorn")
+      def other = environmentSqlApi.create(new CreateEnvironment().name("uni " + ranName()).description("uni"), app1.id, superPerson)
+      def kornaphat = person("Kornaphat")
+      def fiona = person("Fiona")
+      def tofu = person("Tofu", [] as Set)
+      def chago = person("Chago")
+      def juad = person("Juad")
+      portfolioAdmin("Fwend")
+      def r = draft([values([(10): "a"])])
+    and: "groups with access to the environment, to only another one, and to neither"
+      groupOf([RoleType.READ] as Set, env1.id, ling, orm)
+      groupOf([RoleType.READ] as Set, other.id, ling, kornaphat, tofu)
+      def nothing = groupOf([] as Set, env1.id, ling, chago)
+      db.save(new DbAcl.Builder().environment(convertUtils.byEnvironment(env1.id)).group(convertUtils.byGroup(nothing, Opts.empty())).roles("").build())
+    expect: "Tofu can't see the environment, and no group with access to the application has Chago or Fiona in it with Ling"
+      people(r).containsAll(["Fwend", "Kornaphat", "Lingling Kwong", "Ormkorn"])
+      !people(r).any { it in ["Tofu", "Chago", "Fiona", "Juad"] }
+      people(r, " ORM ") == ["Ormkorn"]
+      people(r, orm.email.toUpperCase()) == ["Ormkorn"]
+      people(r, "fiona") == []
+    and: "someone who can search for anyone finds everyone who can see the environment"
+      people(r, "fiona", true) == ["Fiona"]
+      people(r, "tofu", true) == []
+    when: "an editor is known to its owner"
+      api.setEditors(r.id, [fiona.id], ling.id)
+    then:
+      people(r, "fiona") == ["Fiona"]
+    when: "someone has gone"
+      organisations.disabledPeople.add(orm.id)
+    then:
+      people(r, "orm") == []
+  }
+
+  def "each of those it finds can be made its owner"() {
+    given:
+      def orm = person("Ormkorn")
+      groupOf([RoleType.READ] as Set, env1.id, ling, orm)
+      portfolioAdmin("Fwend")
+      def r = draft([values([(10): "a"])])
+    expect:
+      api.people(r.id, null, false, ling.id).people.every { api.checkOwner(r.id, it.id, ling.id) != null }
+  }
+
+  def "only its owner and portfolio admins can look for people for it"() {
+    given:
+      def orm = person("Ormkorn")
+      def admin = portfolioAdmin("Fwend")
+      def stranger = new DbPerson.Builder().email("juad-${ranName()}@mailinator.com".toLowerCase()).name("Juad").build()
+      db.save(stranger)
+      def r = draft([values([(10): "a"])])
+    expect:
+      people(r, orm.email, true, admin.id) == ["Ormkorn"]
+      api.people(r.id, null, false, stranger.id) == null
+    when:
+      api.people(r.id, null, true, orm.id)
+    then:
+      thrown(ScheduledRolloutApi.NotAllowed)
+  }
+
+  def "a superuser is one of the portfolio's admins"() {
+    given:
+      portfolioAdminGroup()
+      def sirilak = person("Sirilak", [] as Set)
+      groupSqlApi.addPersonsToGroup(convertUtils.getSuperuserGroup(Opts.empty()).id, [sirilak.id], superuser, Opts.empty())
+      def r = draft([values([(10): "a"])])
+    expect:
+      people(r, sirilak.email) == ["Sirilak"]
+    cleanup: "other specs count the superusers"
+      groupSqlApi.deletePersonFromGroup(convertUtils.getSuperuserGroup(Opts.empty()).id, sirilak.id, Opts.empty())
+  }
+
+  def "a few people are found at a time, by name"() {
+    given:
+      def many = (1..12).collect { person("uni ${String.format('%02d', 13 - it)}") }
+      groupOf([RoleType.READ] as Set, env1.id, *([ling] + many))
+      def r = draft([values([(10): "a"])])
+    expect:
+      people(r, "uni ") == (1..10).collect { "uni ${String.format('%02d', it)}".toString() }
   }
 
   def "access to another environment of the application isn't enough to see it"() {

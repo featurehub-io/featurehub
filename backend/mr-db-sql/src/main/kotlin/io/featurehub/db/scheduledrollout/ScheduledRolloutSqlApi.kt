@@ -35,6 +35,7 @@ import io.featurehub.mr.model.ScheduledRolloutLogEntry
 import io.featurehub.mr.model.ScheduledRolloutLogResult
 import io.featurehub.mr.model.ScheduledRolloutOwnerCheck
 import io.featurehub.mr.model.ScheduledRolloutPauseReason
+import io.featurehub.mr.model.ScheduledRolloutPeople
 import io.featurehub.mr.model.ScheduledRolloutPositions
 import io.featurehub.mr.model.ScheduledRolloutPreview
 import io.featurehub.mr.model.ScheduledRolloutPreviewRequest
@@ -602,6 +603,13 @@ class ScheduledRolloutSqlApi @Inject constructor(
     return editors(id, by)
   }
 
+  override fun people(id: UUID, filter: String?, searchesEveryone: Boolean, by: UUID): ScheduledRolloutPeople? {
+    val rollout = find(id, by) ?: return null
+    requireOwner(rollout, by)
+    return ScheduledRolloutPeople().people(
+      permissions.choosable(rollout, filter?.trim() ?: "", searchesEveryone, by).take(MOST_PEOPLE).map { converter.anemic(it) }.toList())
+  }
+
   // ---- for tests
 
   override fun tickNow(id: UUID): Boolean {
@@ -613,6 +621,7 @@ class ScheduledRolloutSqlApi @Inject constructor(
   }
 
   companion object {
+    private const val MOST_PEOPLE = 10
     private const val OWNER = ScheduledRolloutNotices.OWNER
     private const val ENABLER = "ENABLER"
   }
