@@ -37,7 +37,7 @@ export async function takeShot(ui: Ui, name: string, crop: Crop = {}) {
     const left = Math.max(0, Math.min(...boxes.map((b) => b!.x)) - margin);
     const top = Math.max(0, Math.min(...boxes.map((b) => b!.y)) - margin);
     const right = Math.min(window.width, Math.max(...boxes.map((b) => b!.x + b!.width)) + margin);
-    const bottom = Math.min(window.height, Math.max(...boxes.map((b) => b!.y + b!.height)) + margin);
+    const bottom = Math.min(crop.bottom ?? window.height, Math.max(...boxes.map((b) => b!.y + b!.height)) + margin);
     clip = { x: left, y: top, width: right - left, height: bottom - top };
   }
   if (crop.pageOnly) {

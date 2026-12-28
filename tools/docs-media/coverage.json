@@ -21,8 +21,9 @@
   },
   "todoImages": [],
   "routesNotShown": {
-    "why": "Pages nobody goes to on purpose.",
+    "why": "Pages nobody goes to on purpose. Nothing links to /forgot-password, which has nothing on it yet.",
     "names": [
+      "/forgot-password",
       "/maintenance",
       "/loading",
       "/404",
@@ -30,7 +31,8 @@
     ]
   },
   "routesShown": {
-    "/login": "every scenario, before it is recorded",
+    "/login": "single-sign-on",
+    "/oauth2-failure": "single-sign-on",
     "/dashboard": "features",
     "/feature-values": "features",
     "/setup": "getting-started",
@@ -40,6 +42,8 @@
     "/environment-policies": "getting-started",
     "/application-strategies": "strategies",
     "/create-application-strategy": "strategies",
+    "/edit-application-strategy": "strategies",
+    "/edit-portfolio-strategy": "strategies",
     "/portfolio-strategies": "strategies",
     "/create-portfolio-strategy": "strategies",
     "/copy-strategies": "strategies",
@@ -64,9 +68,5 @@
     "/scim": "scim",
     "/organization-ai-assistants": "ai-assistants"
   },
-  "todoRoutes": [
-    "/forgot-password",
-    "/edit-application-strategy",
-    "/edit-portfolio-strategy"
-  ]
+  "todoRoutes": []
 }

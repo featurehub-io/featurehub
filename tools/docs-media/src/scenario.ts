@@ -1,6 +1,7 @@
 import { test } from '@playwright/test';
 import { mode, server } from './settings';
 import { Crop, takeShot } from './shot';
+import { SignOn } from './sign-on';
 import { Ui } from './ui';
 import { World } from './world';
 import type { Clip } from './speech';
@@ -25,8 +26,13 @@ export interface Scenario<Line extends string> {
   narration: Record<Line, string>;
   /** It shows a FeatureHub that nobody has set up: playwright.config.ts has to play it before all others. */
   fromEmpty?: boolean;
-  /** Makes what the scenario needs, before the recording starts. */
-  prepare?: (world: World, ui: Ui) => Promise<void>;
+  /**
+   * It is about signing in with a company's own accounts: it has a Keycloak, and an empty FeatureHub with these settings,
+   * to itself. It has to be in scenarios/single-sign-on, whose browser is sent to them.
+   */
+  signOn?: Record<string, string>;
+  /** Makes what the scenario needs, before the recording starts. Only one with [signOn] has the last of these. */
+  prepare?: (world: World, ui: Ui, signOn: SignOn) => Promise<void>;
   play(stage: Stage<Line>): Promise<void>;
 }
 
@@ -41,14 +47,17 @@ export function scenario<Line extends string>(it: Scenario<Line>) {
       const clipboard = { writeText: async (text: string) => { copied = text; }, readText: async () => copied };
       if (!navigator.clipboard) Object.defineProperty(navigator, 'clipboard', { value: clipboard });
     });
-    const world = new World(server);
+    const signOn = it.signOn && await SignOn.start(it.signOn);
+    // Keycloak's own pages are light or dark as the computer is
+    if (signOn && mode === 'dark') await page.emulateMedia({ colorScheme: 'dark' });
+    const world = new World(signOn?.server ?? server);
     const ui = new Ui(page);
     const unsaid = new Set<string>(Object.keys(it.narration));
     const recorder = mode === 'video' ? new (await import('./recorder')).Recorder(page) : undefined;
 
     try {
       if (it.fromEmpty && await world.isSetUp()) throw new Error('this needs an empty FeatureHub: use bin/run.sh');
-      await it.prepare?.(world, ui);
+      await it.prepare?.(world, ui, signOn!);
       if (recorder) {
         await ui.settled();
         await page.screencast.showActions({
@@ -79,6 +88,7 @@ export function scenario<Line extends string>(it: Scenario<Line>) {
     } finally {
       recorder?.dispose();
       await world.dispose();
+      await signOn?.stop();
     }
   });
 }

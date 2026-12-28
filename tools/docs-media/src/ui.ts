@@ -1,5 +1,5 @@
 import { expect, Locator, Page } from '@playwright/test';
-import { mode } from './settings';
+import { address, mode } from './settings';
 import { firstPortfolio } from './world';
 
 /**
@@ -150,9 +150,9 @@ export class Ui {
     await expect(what.first()).toBeInViewport();
   }
 
-  /** Whether this is the Admin UI, and not one of the pages an AI assistant is connected with. */
+  /** Whether this is the Admin UI, and not one of the pages an AI assistant is connected with, or a company's sign-in page. */
   private isAdminUi(): boolean {
-    return !/\/mcp\/oauth\/|\/callback\?/.test(this.page.url());
+    return this.page.url().startsWith(address) && !/\/mcp\/oauth\/|\/callback\?/.test(this.page.url());
   }
 
   /** A moment to see what a click did. */
@@ -190,6 +190,24 @@ export class Ui {
     await this.type(this.field('Password'), person.password);
     await this.click(this.button('Sign in'));
     await expect(this.id('profile-menu')).toBeVisible();
+  }
+
+  /** Signs in on the company's own sign-in page, which is Keycloak's. */
+  async signInAtCompany(person: { email: string; password: string }) {
+    await this.type(this.field('Username or email'), person.email);
+    await this.type(this.field('Password'), person.password);
+  }
+
+  /** Has the company's sign-in page bring them back, signed in to FeatureHub. */
+  async finishSignInAtCompany() {
+    await this.click(this.button('Sign In'));
+    await this.signedIn();
+  }
+
+  /** Waits for the Admin UI to open, when a company's sign-in page has just been passed. */
+  async signedIn() {
+    await expect(this.id('profile-menu')).toBeVisible({ timeout: 45_000 });
+    await this.settled();
   }
 
   async signOut() {
