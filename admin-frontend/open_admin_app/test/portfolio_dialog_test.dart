@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/portfolio/portfolio_bloc.dart';
 import 'package:open_admin_app/widgets/portfolio/portfolio_widget.dart';
 
@@ -33,7 +34,10 @@ void main() {
   setUp(() => bloc = _Bloc());
 
   Future<void> create(WidgetTester tester, String description) async {
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: PortfolioUpdateDialogWidget(bloc: bloc))));
+    await tester.pumpWidget(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: PortfolioUpdateDialogWidget(bloc: bloc))));
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.first, 'kwong pastry');
     await tester.enterText(fields.last, description);

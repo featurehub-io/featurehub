@@ -359,6 +359,48 @@
   "createNewPortfolio": "Create new portfolio",
   "@createNewPortfolio": { "description": "Button to create a new portfolio" },
 
+  "editPortfolio": "Edit portfolio",
+  "@editPortfolio": {"description": "Title of the dialog to edit a portfolio"},
+
+  "portfolioNameLabel": "Portfolio name",
+  "@portfolioNameLabel": {"description": "Label of the portfolio name field"},
+
+  "portfolioNameRequired": "Please enter a portfolio name",
+  "@portfolioNameRequired": {"description": "Validation message when the portfolio name is empty"},
+
+  "portfolioNameTooShort": "Portfolio name needs to be at least 4 characters long",
+  "@portfolioNameTooShort": {"description": "Validation message when the portfolio name is too short"},
+
+  "portfolioDescriptionLabel": "Portfolio description",
+  "@portfolioDescriptionLabel": {"description": "Label of the portfolio description field"},
+
+  "portfolioDescriptionRequired": "Please enter a portfolio description",
+  "@portfolioDescriptionRequired": {"description": "Validation message when the portfolio description is empty"},
+
+  "portfolioDescriptionTooShort": "Portfolio description needs to be at least 4 characters long",
+  "@portfolioDescriptionTooShort": {"description": "Validation message when the portfolio description is too short"},
+
+  "portfolioDescriptionTooLong": "Portfolio description can't be longer than {max} characters",
+  "@portfolioDescriptionTooLong": {"description": "Validation message when the portfolio description is too long", "placeholders": {"max": {"type": "int"}}},
+
+  "portfolioCreated": "Portfolio '{name}' created!",
+  "@portfolioCreated": {"description": "Snackbar after creating a portfolio", "placeholders": {"name": {"type": "String"}}},
+
+  "portfolioUpdated": "Portfolio '{name}' updated!",
+  "@portfolioUpdated": {"description": "Snackbar after changing a portfolio", "placeholders": {"name": {"type": "String"}}},
+
+  "portfolioDeleted": "Portfolio '{name}' deleted!",
+  "@portfolioDeleted": {"description": "Snackbar after deleting a portfolio", "placeholders": {"name": {"type": "String"}}},
+
+  "portfolioAlreadyExists": "Portfolio '{name}' already exists",
+  "@portfolioAlreadyExists": {"description": "Error when a portfolio is given a name another one has", "placeholders": {"name": {"type": "String"}}},
+
+  "portfolioThingLabel": "portfolio '{name}'",
+  "@portfolioThingLabel": {"description": "The 'thing' label for the delete dialog for a portfolio", "placeholders": {"name": {"type": "String"}}},
+
+  "portfolioDeleteContent": "All Groups, Features, Environments and Applications belonging to this portfolio will be deleted \n\nThis cannot be undone!",
+  "@portfolioDeleteContent": {"description": "Warning in the dialog to delete a portfolio"},
+
   "searchPortfolios": "Search portfolios",
   "@searchPortfolios": { "description": "Hint text in the portfolio search field" },
 
@@ -1871,7 +1913,7 @@
   "selectFeatureToAdd": "Select feature to add",
   "@selectFeatureToAdd": { "description": "Hint text for the features dropdown in the feature groups editor" },
 
-  "setupWelcomeTitle": "Lets get this party started!",
+  "setupWelcomeTitle": "Let's get this party started!",
   "@setupWelcomeTitle": { "description": "Heading on setup page 1" },
 
   "setupWelcomeMessage": "Well done, FeatureHub is up and running.  You'll be the first 'Organization super admin' of your FeatureHub account.",
@@ -1882,6 +1924,36 @@
 
   "next": "Next",
   "@next": { "description": "Button label to advance to the next step" },
+
+  "setupOrganizationTitle": "Set organization and a portfolio",
+  "@setupOrganizationTitle": {"description": "Heading on setup page 2"},
+
+  "setupOrganizationMessage": "Nice work. Next step, before we can add an application we need a \"Portfolio\" to give your applications a home.",
+  "@setupOrganizationMessage": {"description": "Subtitle on setup page 2, explaining what a portfolio is for"},
+
+  "setupOrganizationNameLabel": "Organization Name",
+  "@setupOrganizationNameLabel": {"description": "Label of the organization name field on setup page 2"},
+
+  "setupOrganizationNameHint": "The name of your organization",
+  "@setupOrganizationNameHint": {"description": "Hint in the organization name field on setup page 2"},
+
+  "setupOrganizationNameRequired": "Please enter your organization's name",
+  "@setupOrganizationNameRequired": {"description": "Validation message when the organization name is empty on setup page 2"},
+
+  "setupPortfolioHint": "The name of your first grouping of applications",
+  "@setupPortfolioHint": {"description": "Hint in the portfolio field on setup page 2"},
+
+  "setupPortfolioRequired": "Please enter the name of your first portfolio",
+  "@setupPortfolioRequired": {"description": "Validation message when the portfolio is empty on setup page 2"},
+
+  "back": "Back",
+  "@back": {"description": "Button label to go back to the previous step"},
+
+  "submit": "Submit",
+  "@submit": {"description": "Button label to send what has been entered"},
+
+  "openQuickSetup": "Open quick setup",
+  "@openQuickSetup": {"description": "Tooltip of the rocket button in the app bar, which shows the application setup progress"},
 
   "setupAllSet": "All set!",
   "@setupAllSet": { "description": "Title of the final setup confirmation dialog" },

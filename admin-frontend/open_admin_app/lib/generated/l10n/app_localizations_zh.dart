@@ -370,6 +370,61 @@ class AppLocalizationsZh extends AppLocalizations {
   String get createNewPortfolio => '创建新项目组合';
 
   @override
+  String get editPortfolio => '编辑项目组合';
+
+  @override
+  String get portfolioNameLabel => '项目组合名称';
+
+  @override
+  String get portfolioNameRequired => '请输入项目组合名称';
+
+  @override
+  String get portfolioNameTooShort => '项目组合名称至少需要 4 个字符';
+
+  @override
+  String get portfolioDescriptionLabel => '项目组合描述';
+
+  @override
+  String get portfolioDescriptionRequired => '请输入项目组合描述';
+
+  @override
+  String get portfolioDescriptionTooShort => '项目组合描述至少需要 4 个字符';
+
+  @override
+  String portfolioDescriptionTooLong(int max) {
+    return '项目组合描述不能超过 $max 个字符';
+  }
+
+  @override
+  String portfolioCreated(String name) {
+    return '项目组合「$name」已创建！';
+  }
+
+  @override
+  String portfolioUpdated(String name) {
+    return '项目组合「$name」已更新！';
+  }
+
+  @override
+  String portfolioDeleted(String name) {
+    return '项目组合「$name」已删除！';
+  }
+
+  @override
+  String portfolioAlreadyExists(String name) {
+    return '项目组合「$name」已存在';
+  }
+
+  @override
+  String portfolioThingLabel(String name) {
+    return '项目组合「$name」';
+  }
+
+  @override
+  String get portfolioDeleteContent =>
+      '属于此项目组合的所有用户组、功能标志、环境和应用程序都将被删除。\n\n此操作无法撤销！';
+
+  @override
   String get searchPortfolios => '搜索项目组合';
 
   @override
@@ -1854,6 +1909,37 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get next => '下一步';
+
+  @override
+  String get setupOrganizationTitle => '设置组织和项目组合';
+
+  @override
+  String get setupOrganizationMessage =>
+      '做得好。接下来，在添加应用程序之前，我们需要一个「项目组合」来存放您的应用程序。';
+
+  @override
+  String get setupOrganizationNameLabel => '组织名称';
+
+  @override
+  String get setupOrganizationNameHint => '您的组织的名称';
+
+  @override
+  String get setupOrganizationNameRequired => '请输入您的组织名称';
+
+  @override
+  String get setupPortfolioHint => '您的第一个应用程序分组的名称';
+
+  @override
+  String get setupPortfolioRequired => '请输入您的第一个项目组合的名称';
+
+  @override
+  String get back => '返回';
+
+  @override
+  String get submit => '提交';
+
+  @override
+  String get openQuickSetup => '打开快速设置';
 
   @override
   String get setupAllSet => '一切就绪！';
