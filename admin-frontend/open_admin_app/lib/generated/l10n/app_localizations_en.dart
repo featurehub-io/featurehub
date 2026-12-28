@@ -4388,7 +4388,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get envPolicyLegacyProductionHelp =>
-      'The API reports these environments as production. Turn it off once nothing you run relies on that.';
+      'Only needed if you manage environments through the Admin SDK (API), with scripts or integrations written for FeatureHub 1.11 or earlier that read an environment\'s \"production\" field. When ticked, that field is true for these environments. It doesn\'t affect features, or the SDKs in your applications.';
 
   @override
   String get envPolicyFeatureDefaults => 'Feature defaults:';

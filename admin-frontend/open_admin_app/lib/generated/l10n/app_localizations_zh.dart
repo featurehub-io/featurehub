@@ -4154,7 +4154,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get envPolicyLegacyProductionHelp =>
-      'API 会将这些环境报告为生产环境。当您运行的程序都不再依赖它时，可将其关闭。';
+      '仅当您通过 Admin SDK (API) 管理环境，并且有为 FeatureHub 1.11 或更早版本编写的脚本或集成会读取环境的“production”字段时才需要。勾选后，这些环境的该字段为 true。它不影响功能，也不影响您应用程序中的 SDK。';
 
   @override
   String get envPolicyFeatureDefaults => '功能默认设置：';
