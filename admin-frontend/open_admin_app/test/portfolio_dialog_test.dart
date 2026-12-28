@@ -69,4 +69,11 @@ void main() {
     await tester.pump();
     expect(bloc.created, [('kwong pastry', '${'🧁' * 127}k')]);
   });
+
+  testWidgets('spaces at the ends, which are not saved, are not counted', (tester) async {
+    final description = '${'🧁' * 127}k';
+    await create(tester, ' $description  ');
+    expect(bloc.created, [('kwong pastry', description)]);
+    expect(find.text('255/255'), findsOneWidget);
+  });
 }
