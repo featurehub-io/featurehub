@@ -9,9 +9,10 @@ void main() {
   late List<List<String>> changes;
   late int submitted;
 
-  Widget chipsInput() {
+  Widget chipsInput({Widget? below}) {
     return MaterialApp(
       home: Scaffold(
+        bottomNavigationBar: below,
         body: Padding(
           padding: const EdgeInsets.all(16),
           child: ChipsInput<String>(
@@ -108,6 +109,23 @@ void main() {
     await tester.tap(find.text('orm kornaphat'));
     await tester.pumpAndSettle();
     expect(changes.last, ['lingling kwong', 'orm kornaphat']);
+    handle.dispose();
+  });
+
+  testWidgets('with accessibility on, the focus is not taken back from a field the person has moved to since',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    final pastry = FocusNode();
+    addTearDown(pastry.dispose);
+    await tester.pumpWidget(chipsInput(below: TextField(focusNode: pastry)));
+    await tester.enterText(find.byType(TextField).first, 'ling');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('lingling kwong'));
+    await tester.pump();
+
+    pastry.requestFocus();
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    expect(pastry.hasFocus, isTrue);
     handle.dispose();
   });
 
