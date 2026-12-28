@@ -2,8 +2,12 @@ package io.featurehub.mr.resources.oauth2
 
 import io.featurehub.db.api.*
 import io.featurehub.mr.auth.AuthenticationRepository
+import io.featurehub.mr.model.CreateGroup
+import io.featurehub.mr.model.Group
+import io.featurehub.mr.model.Organization
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.PersonId
+import io.featurehub.mr.model.Portfolio
 import io.featurehub.mr.model.UpdatePerson
 import io.featurehub.mr.utils.PortfolioUtils
 import org.apache.commons.lang3.RandomStringUtils
@@ -71,6 +75,29 @@ class OAuth2MRAdapterSpec extends Specification {
       response.getHeaderString("location") == "http://success"
       response.status == 302
       response.getCookies()["bearer-token"] != null
+  }
+
+  def "the first person to log in is made a superuser, and an admin of the portfolio made at setup"() {
+    given:
+      def org = new Organization().id(UUID.randomUUID()).name("Omu & Co")
+      def portfolio = new Portfolio().id(UUID.randomUUID()).name("Kwong Pastry")
+      def admins = new Group().id(UUID.randomUUID())
+    when:
+      def response = adapter.successfulCompletion(email, "Lingling Kwong", false, "http://failure", "http://success", "provider")
+    then:
+      1 * personApi.get(email, _) >> null
+      1 * personApi.noUsersExist() >> true
+      1 * personApi.create(email, "Lingling Kwong", null)
+      1 * authenticationApi.register("Lingling Kwong", email, null, null) >> person
+      1 * orgApi.get() >> org
+      1 * groupApi.createOrgAdminGroup(org.id, _, person) >> admins
+      1 * groupApi.systemAddPersonsToGroup(admins.id, [person.id.id], _)
+      1 * portfolioApi.findPortfolios(null, _, _, person.id.id) >> [portfolio]
+      1 * portfolioUtils.formatPortfolioAdminGroupName("Kwong Pastry") >> "Kwong Pastry Administrators"
+      1 * groupApi.createGroup(portfolio.id, { CreateGroup g -> g.admin && g.name == "Kwong Pastry Administrators" }, person)
+      1 * authenticationRepository.put(person) >> apiToken
+      0 * _
+      response.getHeaderString("location") == "http://success"
   }
 
   def "a user who already exists logs in"() {

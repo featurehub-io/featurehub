@@ -93,6 +93,7 @@ class _SetupPage2State extends State<SetupPage2Widget> {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: <Widget>[
+                if (widget.bloc.canGoToPage1)
                 Padding(
                   padding: const EdgeInsets.all(8.0),
                   child: FHFlatButtonTransparent(
