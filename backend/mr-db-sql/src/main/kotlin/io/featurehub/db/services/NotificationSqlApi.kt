@@ -541,6 +541,31 @@ open class NotificationSqlApi @Inject constructor(
       .setMaxRows(limit.coerceIn(1, MAX_BATCH)).findIds<UUID>()
     if (ids.isEmpty()) return 0
 
+    return deleteKeepingWhatWasSeen(ids)
+  }
+
+  /**
+   * As [deleteWithReads], but what someone read or dismissed goes to an open notification about the same thing, if there
+   * is one, as [seenBy] goes by what they did to any of them: it would otherwise be new to them again. Which of the open
+   * ones doesn't matter, and it goes with that one in the end, or to another that is still open then.
+   */
+  @Transactional
+  protected open fun deleteKeepingWhatWasSeen(ids: Collection<UUID>): Int {
+    val reads = QDbNotificationRead().id.notificationId.`in`(ids).notification.fetch().findList()
+    val open = reads.map { it.notification.subjectId }.distinct().chunked(MAX_BATCH)
+      .flatMap { subjects -> QDbNotification().whenResolved.isNull.subjectId.`in`(subjects).findList() }
+      .associateBy { about(it) }
+
+    reads.forEach { read ->
+      val stillOpen = open[about(read.notification)] ?: return@forEach
+      val key = DbNotificationReadKey(stillOpen.id, read.id.personId)
+      val existing = QDbNotificationRead().id.eq(key).findOne()
+      val kept = existing ?: DbNotificationRead(key)
+      kept.whenRead = kept.whenRead ?: read.whenRead
+      kept.whenDismissed = kept.whenDismissed ?: read.whenDismissed
+      if (existing == null) kept.insert() else kept.update()
+    }
+
     return deleteWithReads(ids)
   }
 
