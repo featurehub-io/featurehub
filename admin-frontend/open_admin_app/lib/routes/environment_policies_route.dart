@@ -126,69 +126,73 @@ class _EnvironmentPoliciesRouteState extends State<EnvironmentPoliciesRoute> {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        FHHeader(title: l10n.environmentPolicies),
-        const FHPageDivider(),
-        Padding(
-          padding: const EdgeInsets.all(FHSpace.medium),
-          child: Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            alignment: WrapAlignment.spaceBetween,
-            spacing: FHSpace.large,
-            runSpacing: FHSpace.medium,
-            children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 620.0),
-                child: Text(l10n.envPoliciesInfo,
-                    style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-              ),
-              FHTestId(
-                'environment-policy-create',
-                child: FilledButton.icon(
-                  onPressed: () {
-                    if (bloc.policies != null) _open(null);
-                  },
-                  icon: const Icon(Icons.add),
-                  label: Text(l10n.envPolicyNew),
+    return SelectionArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FHHeader(title: l10n.environmentPolicies),
+          const FHPageDivider(),
+          Padding(
+            padding: const EdgeInsets.all(FHSpace.medium),
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              alignment: WrapAlignment.spaceBetween,
+              spacing: FHSpace.large,
+              runSpacing: FHSpace.medium,
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 620.0),
+                  child: Text(l10n.envPoliciesInfo,
+                      style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
                 ),
-              ),
-            ],
+                SelectionContainer.disabled(
+                  child: FHTestId(
+                    'environment-policy-create',
+                    child: FilledButton.icon(
+                      onPressed: () {
+                        if (bloc.policies != null) _open(null);
+                      },
+                      icon: const Icon(Icons.add),
+                      label: Text(l10n.envPolicyNew),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        Flexible(
-          fit: FlexFit.loose,
-          child: StreamBuilder<List<EnvironmentPolicy>?>(
-            stream: bloc.policiesStream,
-            builder: (context, snapshot) {
-              if (snapshot.hasError) {
-                return PoliciesFailed(onRetry: () => bloc.refresh());
-              }
-              if (!snapshot.hasData) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              // another portfolio's policy isn't edited in this one
-              if (_portfolioId != bloc.mrClient.currentPid) {
-                _portfolioId = bloc.mrClient.currentPid;
-                _editing = false;
-                _policy = null;
-                _error = null;
-              }
+          Flexible(
+            fit: FlexFit.loose,
+            child: StreamBuilder<List<EnvironmentPolicy>?>(
+              stream: bloc.policiesStream,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return PoliciesFailed(onRetry: () => bloc.refresh());
+                }
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                // another portfolio's policy isn't edited in this one
+                if (_portfolioId != bloc.mrClient.currentPid) {
+                  _portfolioId = bloc.mrClient.currentPid;
+                  _editing = false;
+                  _policy = null;
+                  _error = null;
+                }
 
-              final policies = snapshot.data!;
-              return SingleChildScrollView(
-                padding: const EdgeInsets.all(FHSpace.medium),
-                child: ListAndPanel(
-                  list: _cards(policies, l10n),
-                  panel: _editing ? _editorPanel(policies, l10n) : null,
-                ),
-              );
-            },
+                final policies = snapshot.data!;
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.all(FHSpace.medium),
+                  child: ListAndPanel(
+                    list: _cards(policies, l10n),
+                    panel: _editing ? _editorPanel(policies, l10n) : null,
+                  ),
+                );
+              },
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -266,12 +270,14 @@ class _EnvironmentPoliciesRouteState extends State<EnvironmentPoliciesRoute> {
                     ],
                   ),
                 ),
-                FHTestId(
-                  'environment-policy-edit-${policy.name}',
-                  child: TextButton(
-                    style: TextButton.styleFrom(foregroundColor: colours.onContainer),
-                    onPressed: () => _open(policy),
-                    child: Text(l10n.edit, semanticsLabel: l10n.envPolicyEditNamed(policy.name)),
+                SelectionContainer.disabled(
+                  child: FHTestId(
+                    'environment-policy-edit-${policy.name}',
+                    child: TextButton(
+                      style: TextButton.styleFrom(foregroundColor: colours.onContainer),
+                      onPressed: () => _open(policy),
+                      child: Text(l10n.edit, semanticsLabel: l10n.envPolicyEditNamed(policy.name)),
+                    ),
                   ),
                 ),
               ],
@@ -338,14 +344,16 @@ class _EnvironmentPoliciesRouteState extends State<EnvironmentPoliciesRoute> {
         child: Text(without.environment.name, style: const TextStyle(fontWeight: FontWeight.w500)),
       ),
     ];
-    final picker = FHTestId(
-      'environment-policy-assign-${without.applicationName}-${without.environment.name}',
-      child: FHDropdownButton<EnvironmentPolicy>(
-        hint: Text(l10n.envPolicyChoose),
-        items: [
-          for (final policy in policies) DropdownMenuItem(value: policy, child: PolicyChip.of(context, policy)),
-        ],
-        onChanged: _busy ? null : (policy) => _assign(without, policy!, l10n),
+    final picker = SelectionContainer.disabled(
+      child: FHTestId(
+        'environment-policy-assign-${without.applicationName}-${without.environment.name}',
+        child: FHDropdownButton<EnvironmentPolicy>(
+          hint: Text(l10n.envPolicyChoose),
+          items: [
+            for (final policy in policies) DropdownMenuItem(value: policy, child: PolicyChip.of(context, policy)),
+          ],
+          onChanged: _busy ? null : (policy) => _assign(without, policy!, l10n),
+        ),
       ),
     );
     return LayoutBuilder(
@@ -389,15 +397,17 @@ class _EnvironmentPoliciesRouteState extends State<EnvironmentPoliciesRoute> {
             const Divider(height: 1.0),
             Align(
               alignment: Alignment.centerLeft,
-              child: FHTestId(
-                'environment-policy-delete',
-                child: TextButton(
-                  style: TextButton.styleFrom(foregroundColor: scheme.error),
-                  onPressed: () => setState(() {
-                    _confirming = true;
-                    _error = null;
-                  }),
-                  child: Text(l10n.envPolicyDelete),
+              child: SelectionContainer.disabled(
+                child: FHTestId(
+                  'environment-policy-delete',
+                  child: TextButton(
+                    style: TextButton.styleFrom(foregroundColor: scheme.error),
+                    onPressed: () => setState(() {
+                      _confirming = true;
+                      _error = null;
+                    }),
+                    child: Text(l10n.envPolicyDelete),
+                  ),
                 ),
               ),
             ),
@@ -416,21 +426,23 @@ class _EnvironmentPoliciesRouteState extends State<EnvironmentPoliciesRoute> {
                       spacing: 6.0,
                       children: [
                         Text(l10n.envPolicyDeleteMove(uses)),
-                        FHTestId(
-                          'environment-policy-replacement',
-                          child: Material(
-                            color: scheme.surfaceContainerLow,
-                            borderRadius: FHRadius.extraSmall,
-                            child: FHDropdownButton<String?>(
-                              isExpanded: true,
-                              value: _replacementId,
-                              items: [
-                                DropdownMenuItem(value: null, child: PolicyChip.of(context, null)),
-                                for (final other in policies)
-                                  if (other.id != policy.id)
-                                    DropdownMenuItem(value: other.id, child: PolicyChip.of(context, other)),
-                              ],
-                              onChanged: (id) => setState(() => _replacementId = id),
+                        SelectionContainer.disabled(
+                          child: FHTestId(
+                            'environment-policy-replacement',
+                            child: Material(
+                              color: scheme.surfaceContainerLow,
+                              borderRadius: FHRadius.extraSmall,
+                              child: FHDropdownButton<String?>(
+                                isExpanded: true,
+                                value: _replacementId,
+                                items: [
+                                  DropdownMenuItem(value: null, child: PolicyChip.of(context, null)),
+                                  for (final other in policies)
+                                    if (other.id != policy.id)
+                                      DropdownMenuItem(value: other.id, child: PolicyChip.of(context, other)),
+                                ],
+                                onChanged: (id) => setState(() => _replacementId = id),
+                              ),
                             ),
                           ),
                         ),

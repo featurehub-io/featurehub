@@ -147,8 +147,8 @@ class EnvironmentPolicyEditorState extends State<EnvironmentPolicyEditor> {
 
   Widget _rule(
     String testId,
-    String title,
-    String help,
+    String? title,
+    String? help,
     bool value,
     ValueChanged<bool> onChanged,
     List<(bool, String, IconData)> choices,
@@ -156,19 +156,21 @@ class EnvironmentPolicyEditorState extends State<EnvironmentPolicyEditor> {
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _heading(title),
-          SegmentedButton<bool>(
-            expandedInsets: EdgeInsets.zero,
-            showSelectedIcon: false,
-            segments: [
-              for (final (choice, label, icon) in choices)
-                ButtonSegment(
-                    value: choice, icon: Icon(icon, size: 18.0), label: FHTestId('$testId-$choice', child: Text(label))),
-            ],
-            selected: {value},
-            onSelectionChanged: (s) => _change(() => onChanged(s.single)),
+          if (title != null) _heading(title),
+          SelectionContainer.disabled(
+            child: SegmentedButton<bool>(
+              expandedInsets: EdgeInsets.zero,
+              showSelectedIcon: false,
+              segments: [
+                for (final (choice, label, icon) in choices)
+                  ButtonSegment(
+                      value: choice, icon: Icon(icon, size: 18.0), label: FHTestId('$testId-$choice', child: Text(label))),
+              ],
+              selected: {value},
+              onSelectionChanged: (s) => _change(() => onChanged(s.single)),
+            ),
           ),
-          _help(help),
+          if (help != null) _help(help),
         ],
       );
 
@@ -250,10 +252,7 @@ class EnvironmentPolicyEditorState extends State<EnvironmentPolicyEditor> {
             padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
             decoration:
                 BoxDecoration(color: theme.colorScheme.surfaceContainerHighest, borderRadius: FHRadius.small),
-            child: Text([
-              if (policy.originalProduction) l10n.envPolicyOriginalHelp,
-              uses == 0 ? l10n.envPolicyUnused : l10n.envPolicyImpact(uses),
-            ].join(' ')),
+            child: Text(uses == 0 ? l10n.envPolicyUnused : l10n.envPolicyImpact(uses)),
           ),
         FHTestId(
           'environment-policy-name',
@@ -277,17 +276,17 @@ class EnvironmentPolicyEditorState extends State<EnvironmentPolicyEditor> {
             ),
           ],
         ),
-        _rule('environment-policy-locked', l10n.envPolicyLockTitle, l10n.envPolicyLockHelp, _locked, (v) => _locked = v,
-            [
-              (false, l10n.envPolicyUnlocked, Icons.lock_open_outlined),
-              (true, l10n.envPolicyLocked, Icons.lock),
-            ]),
-        _rule('environment-policy-retired', l10n.envPolicyRetireTitle, l10n.envPolicyRetireHelp, _retired,
-            (v) => _retired = v, [
+        _rule('environment-policy-locked', l10n.envPolicyDefaultsTitle, l10n.envPolicyLockHelp, _locked,
+            (v) => _locked = v, [
+          (false, l10n.envPolicyUnlocked, Icons.lock_open_outlined),
+          (true, l10n.envPolicyLocked, Icons.lock),
+        ]),
+        // under the same heading
+        _rule('environment-policy-retired', null, l10n.envPolicyRetireHelp, _retired, (v) => _retired = v, [
           (false, l10n.envPolicyAvailable, Icons.check_circle_outline),
           (true, l10n.envPolicyRetired, Icons.block),
         ]),
-        _rule('environment-policy-ai', l10n.envPolicyAiTitle, l10n.envPolicyAiHelp, _ai, (v) => _ai = v, [
+        _rule('environment-policy-ai', l10n.envPolicyAiTitle, null, _ai, (v) => _ai = v, [
           (true, l10n.envPolicyAiYes, Icons.smart_toy_outlined),
           (false, l10n.envPolicyAiNo, Icons.do_not_disturb_on_outlined),
         ]),
@@ -303,14 +302,16 @@ class EnvironmentPolicyEditorState extends State<EnvironmentPolicyEditor> {
           ],
         ),
         if (_error != null) PolicyError(_error!),
-        Wrap(
-          spacing: FHSpace.small,
-          runSpacing: FHSpace.small,
-          children: [
-            FHTestId('environment-policy-save',
-                child: FilledButton(onPressed: _saving ? null : () => _save(l10n), child: Text(widget.saveLabel))),
-            TextButton(onPressed: _saving ? null : widget.onCancel, child: Text(widget.cancelLabel)),
-          ],
+        SelectionContainer.disabled(
+          child: Wrap(
+            spacing: FHSpace.small,
+            runSpacing: FHSpace.small,
+            children: [
+              FHTestId('environment-policy-save',
+                  child: FilledButton(onPressed: _saving ? null : () => _save(l10n), child: Text(widget.saveLabel))),
+              TextButton(onPressed: _saving ? null : widget.onCancel, child: Text(widget.cancelLabel)),
+            ],
+          ),
         ),
       ],
     );

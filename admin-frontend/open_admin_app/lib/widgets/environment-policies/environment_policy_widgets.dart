@@ -171,7 +171,6 @@ class PolicyFacts extends StatelessWidget {
               ? fact(Icons.do_not_disturb_on_outlined, l10n.envPolicyFactNoAi)
               : fact(Icons.smart_toy_outlined, l10n.envPolicyFactAi),
           if (p != null && !p.deleteWarning) fact(Icons.warning_amber_outlined, l10n.envPolicyFactNoDeleteWarning),
-          if (p?.legacyProduction == true) fact(Icons.flag_outlined, l10n.envPolicyFactLegacyProduction),
         ]),
       ],
     );

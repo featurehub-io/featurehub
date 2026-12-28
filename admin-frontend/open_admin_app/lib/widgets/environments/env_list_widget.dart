@@ -238,29 +238,31 @@ class _EnvListState extends State<EnvListWidget> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return StreamBuilder<List<Environment>>(
-      stream: bloc.environmentsStream,
-      builder: (context, snapshot) {
-        if (!snapshot.hasData) return const SizedBox.shrink();
-        final environments = inPromotionOrder(snapshot.data!);
-        // another application was picked, or someone else deleted the one that was open
-        if (_applicationId != bloc.applicationId ||
-            (_env != null && !_busy && !environments.any((e) => e.id == _env!.id))) {
-          _applicationId = bloc.applicationId;
-          _reset();
-        }
-        final read = _env == null ? null : environments.firstWhereOrNull((e) => e.id == _env!.id);
-        if (read != null && !identical(read, _env)) _readAgain(read);
-        if (!_admin) return _list(environments, l10n);
+    return SelectionArea(
+      child: StreamBuilder<List<Environment>>(
+        stream: bloc.environmentsStream,
+        builder: (context, snapshot) {
+          if (!snapshot.hasData) return const SizedBox.shrink();
+          final environments = inPromotionOrder(snapshot.data!);
+          // another application was picked, or someone else deleted the one that was open
+          if (_applicationId != bloc.applicationId ||
+              (_env != null && !_busy && !environments.any((e) => e.id == _env!.id))) {
+            _applicationId = bloc.applicationId;
+            _reset();
+          }
+          final read = _env == null ? null : environments.firstWhereOrNull((e) => e.id == _env!.id);
+          if (read != null && !identical(read, _env)) _readAgain(read);
+          if (!_admin) return _list(environments, l10n);
 
-        return StreamBuilder<List<EnvironmentPolicy>?>(
-          stream: _policies!.policiesStream,
-          builder: (context, policies) => ListAndPanel(
-            list: _list(environments, l10n),
-            panel: SidePanel(key: _panel, child: _panelContents(environments, policies, l10n)),
-          ),
-        );
-      },
+          return StreamBuilder<List<EnvironmentPolicy>?>(
+            stream: _policies!.policiesStream,
+            builder: (context, policies) => ListAndPanel(
+              list: _list(environments, l10n),
+              panel: SidePanel(key: _panel, child: _panelContents(environments, policies, l10n)),
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -270,26 +272,28 @@ class _EnvListState extends State<EnvListWidget> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12.0,
       children: [
-        Row(
-          spacing: FHSpace.small,
-          children: [
-            if (_admin)
-              FHTestId(
-                'environment-create',
-                child: FilledButton.icon(
-                    icon: const Icon(Icons.add), label: Text(l10n.envNew), onPressed: () => _go(null)),
-              ),
-            // the link can't shrink, so a phone, where it doesn't fit, goes without it
-            if (MediaQuery.sizeOf(context).width >= FHWindow.medium)
-              Flexible(
-                child: FHExternalLinkWidget(
-                  tooltipMessage: l10n.viewDocumentation,
-                  link: "https://docs.featurehub.io/featurehub/latest/environments.html",
-                  icon: const Icon(Icons.arrow_outward_outlined),
-                  label: l10n.environmentsDocumentation,
+        SelectionContainer.disabled(
+          child: Row(
+            spacing: FHSpace.small,
+            children: [
+              if (_admin)
+                FHTestId(
+                  'environment-create',
+                  child: FilledButton.icon(
+                      icon: const Icon(Icons.add), label: Text(l10n.envNew), onPressed: () => _go(null)),
                 ),
-              ),
-          ],
+              // the link can't shrink, so a phone, where it doesn't fit, goes without it
+              if (MediaQuery.sizeOf(context).width >= FHWindow.medium)
+                Flexible(
+                  child: FHExternalLinkWidget(
+                    tooltipMessage: l10n.viewDocumentation,
+                    link: "https://docs.featurehub.io/featurehub/latest/environments.html",
+                    icon: const Icon(Icons.arrow_outward_outlined),
+                    label: l10n.environmentsDocumentation,
+                  ),
+                ),
+            ],
+          ),
         ),
         Text(_admin ? l10n.envOrderHelp : l10n.envOrderHelpReadOnly,
             style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
@@ -459,39 +463,41 @@ class _EnvListState extends State<EnvListWidget> {
           ),
         if (!_editingPolicy) ...[
           const Divider(height: 1.0),
-          Row(
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: FHSpace.small,
-                  runSpacing: FHSpace.small,
-                  children: [
-                    FHTestId(
-                      'environment-save',
-                      child: FilledButton(
-                        onPressed: _busy || !_dirty || !policies.hasData ? null : () => _save(environments, l10n),
-                        child: Text(env == null ? l10n.envCreateButton : l10n.envSaveButton),
+          SelectionContainer.disabled(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Wrap(
+                    spacing: FHSpace.small,
+                    runSpacing: FHSpace.small,
+                    children: [
+                      FHTestId(
+                        'environment-save',
+                        child: FilledButton(
+                          onPressed: _busy || !_dirty || !policies.hasData ? null : () => _save(environments, l10n),
+                          child: Text(env == null ? l10n.envCreateButton : l10n.envSaveButton),
+                        ),
                       ),
-                    ),
-                    TextButton(onPressed: _busy ? null : () => setState(_reset), child: Text(l10n.cancel)),
-                  ],
-                ),
-              ),
-              if (env != null)
-                FHTestId(
-                  'environment-delete',
-                  child: TextButton(
-                    style: TextButton.styleFrom(foregroundColor: scheme.error),
-                    onPressed: _busy
-                        ? null
-                        : () => setState(() {
-                              _confirming = true;
-                              _error = null;
-                            }),
-                    child: Text(l10n.delete),
+                      TextButton(onPressed: _busy ? null : () => setState(_reset), child: Text(l10n.cancel)),
+                    ],
                   ),
                 ),
-            ],
+                if (env != null)
+                  FHTestId(
+                    'environment-delete',
+                    child: TextButton(
+                      style: TextButton.styleFrom(foregroundColor: scheme.error),
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                                _confirming = true;
+                                _error = null;
+                              }),
+                      child: Text(l10n.delete),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
       ],
@@ -577,11 +583,13 @@ class _EnvListState extends State<EnvListWidget> {
                     ),
                   ),
                   if (policy != null)
-                    FHTestId(
-                      'environment-policy-edit-${policy.name}',
-                      child: TextButton(
-                        onPressed: () => _openPolicy(policy),
-                        child: Text(l10n.edit, semanticsLabel: l10n.envPolicyEditNamed(policy.name)),
+                    SelectionContainer.disabled(
+                      child: FHTestId(
+                        'environment-policy-edit-${policy.name}',
+                        child: TextButton(
+                          onPressed: () => _openPolicy(policy),
+                          child: Text(l10n.edit, semanticsLabel: l10n.envPolicyEditNamed(policy.name)),
+                        ),
                       ),
                     ),
                 ],
@@ -589,10 +597,12 @@ class _EnvListState extends State<EnvListWidget> {
             ),
           Align(
             alignment: Alignment.centerLeft,
-            child: FHTestId(
-              'environment-policy-create',
-              child: TextButton.icon(
-                  icon: const Icon(Icons.add), label: Text(l10n.envPolicyNew), onPressed: () => _openPolicy(null)),
+            child: SelectionContainer.disabled(
+              child: FHTestId(
+                'environment-policy-create',
+                child: TextButton.icon(
+                    icon: const Icon(Icons.add), label: Text(l10n.envPolicyNew), onPressed: () => _openPolicy(null)),
+              ),
             ),
           ),
         ],

@@ -5136,9 +5136,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get envPolicyPicker => '策略';
 
   @override
-  String get envPolicyOriginalHelp => '这是项目组合最初的生产策略。您可以重命名它，但不能删除它。';
-
-  @override
   String get envPolicyOriginal => '最初的生产策略';
 
   @override
@@ -5149,7 +5146,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String envPolicyImpact(int count) {
-    return '此项目组合中有 $count 个环境使用它。您的更改将应用于所有这些环境。';
+    return '此项目组合中有 $count 个环境使用它。';
   }
 
   @override
@@ -5193,19 +5190,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get envPolicyColourBrown => '棕色';
 
   @override
-  String get envPolicyLockTitle => '新功能开始时';
+  String get envPolicyDefaultsTitle => '功能默认设置';
 
   @override
-  String get envPolicyLockHelp => '在创建功能时生效。已有的功能值不会改变。';
+  String get envPolicyLockHelp => '在创建功能时生效。';
 
   @override
   String get envPolicyUnlocked => '未锁定';
 
   @override
   String get envPolicyLocked => '已锁定';
-
-  @override
-  String get envPolicyRetireTitle => '新功能的状态';
 
   @override
   String get envPolicyRetireHelp => '可用的功能会发送到您的 SDK。已停用的功能在有人取消停用之前不会发送。';
@@ -5218,9 +5212,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get envPolicyAiTitle => 'AI 智能体';
-
-  @override
-  String get envPolicyAiHelp => '智能体始终可以读取其使用者能看到的内容。立即生效。';
 
   @override
   String get envPolicyAiYes => '可以修改';
@@ -5260,16 +5251,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get envPolicyFactAvailable => '对 SDK 可用';
 
   @override
-  String get envPolicyFactAi => 'AI 可以修改';
+  String get envPolicyFactAi => 'AI 智能体可以修改';
 
   @override
-  String get envPolicyFactNoAi => 'AI 不能修改';
+  String get envPolicyFactNoAi => 'AI 智能体不能修改';
 
   @override
   String get envPolicyFactNoDeleteWarning => '无删除警告';
-
-  @override
-  String get envPolicyFactLegacyProduction => '旧版生产标记';
 
   @override
   String get envPolicySave => '保存策略';
