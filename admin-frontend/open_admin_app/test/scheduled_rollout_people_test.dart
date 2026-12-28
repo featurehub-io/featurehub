@@ -50,43 +50,6 @@ class _Valley implements StreamValley {
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
-class _People implements PersonServiceApi {
-  Object? refuse;
-  final slow = <String, Completer<void>>{};
-  final searched = <String>[];
-
-  @override
-  Future<SearchPersonResult> findPeople({
-    dynamic options,
-    bool? includeGroups,
-    bool? countGroups,
-    SortOrder? order,
-    String? filter,
-    int? startAt,
-    int? pageSize,
-    bool? includeLastLoggedIn,
-    bool? includeDeactivated,
-    List<PersonType>? personTypes,
-    SearchPersonSortBy? sortBy,
-  }) async {
-    searched.add(filter!);
-    await slow[filter]?.future;
-    if (refuse case final e?) throw e;
-    return SearchPersonResult(
-      max: 9,
-      summarisedPeople: [],
-      outstandingRegistrations: [],
-      people: [
-        for (final n in ['Ling', 'Orm', 'Fiona', 'Tofu'])
-          if (n.toLowerCase().contains(filter.toLowerCase())) _person(n),
-      ],
-    );
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => null;
-}
-
 Person _person(String name) => Person(
   id: PersonId(id: 'id-$name'),
   name: name,
@@ -112,8 +75,6 @@ class _Client implements ManagementRepositoryClientBloc {
   bool userIsCurrentPortfolioAdmin = false;
   @override
   bool userMaySearchPeople = true;
-  @override
-  PersonServiceApi personServiceApi = _People();
 
   @override
   StreamValley get streamValley => _valley;
@@ -225,6 +186,27 @@ class _Api implements ScheduledRolloutServiceApi {
   }) async {
     if (refuseEditors case final e?) throw e;
     return ScheduledRolloutEditors(editors: editors);
+  }
+
+  Object? refusePeople;
+  final slow = <String, Completer<void>>{};
+  final searched = <String>[];
+
+  @override
+  Future<ScheduledRolloutPeople> findScheduledRolloutPeople(
+    String id, {
+    String? filter,
+    dynamic options,
+  }) async {
+    searched.add('$id $filter');
+    await slow[filter]?.future;
+    if (refusePeople case final e?) throw e;
+    return ScheduledRolloutPeople(
+      people: [
+        for (final n in ['Ling', 'Orm', 'Fiona', 'Tofu'])
+          if (n.toLowerCase().contains(filter!.toLowerCase())) _anemic(n),
+      ],
+    );
   }
 
   @override
@@ -447,7 +429,7 @@ void main() {
       expect(canPress(tester, transfer), isFalse);
       // they own it already
       await search(tester, 'ling');
-      expect(find.text('Nobody else matches “ling”'), findsOneWidget);
+      expect(find.text('Nobody you can choose matches “ling”'), findsOneWidget);
       await search(tester, 'fio');
       await tap(tester, find.text('Fiona'));
       expect(
@@ -569,52 +551,58 @@ void main() {
       });
     });
 
-    testWidgets('someone who may not search chooses one of its editors', (
+    testWidgets('someone who is not an administrator searches too', (
       tester,
     ) async {
       client.userMaySearchPeople = false;
       await open(tester, _rollout());
       await choose(tester, transfer);
-      expect(find.byType(TextField), findsNothing);
-      expect(find.text('Choose one of its editors'), findsOneWidget);
-      expect(find.textContaining('ask a portfolio admin'), findsOneWidget);
-      await tap(tester, find.text('Orm'));
+      await search(tester, 'fio');
+      await tap(tester, find.text('Fiona'));
       await tap(tester, button(transfer));
-      expect(api.did, ['transfer id-Orm']);
+      expect(api.did, ['transfer id-Fiona']);
     });
 
-    testWidgets('someone who may not search, with no editors, is told so', (
-      tester,
-    ) async {
-      client.userMaySearchPeople = false;
+    testWidgets('says who can be chosen when nobody is found', (tester) async {
       await open(tester, _rollout());
-      api.editors = [];
       await choose(tester, transfer);
-      expect(find.text('There is nobody you can choose'), findsOneWidget);
-      expect(canPress(tester, transfer), isFalse);
+      await search(tester, 'juad');
+      expect(find.text('Nobody you can choose matches “juad”'), findsOneWidget);
+      expect(find.text('They need access to isaan.'), findsOneWidget);
+
+      client.userMaySearchPeople = false;
+      await search(tester, 'chago');
+      expect(
+        find.text(
+          'You can choose people who share a group with you and have access to isaan, and portfolio admins.',
+        ),
+        findsOneWidget,
+      );
     });
 
-    testWidgets('editors that could not be read are not said to be none', (
+    testWidgets('can be searched for if its editors could not be read', (
       tester,
     ) async {
-      client.userMaySearchPeople = false;
       await open(tester, _rollout());
       api.refuseEditors = ApiException(500, 'keep silent');
       await choose(tester, transfer);
-      expect(find.textContaining("Couldn't load its editors"), findsOneWidget);
-      expect(find.text('There is nobody you can choose'), findsNothing);
+      expect(find.text('Current editors'), findsNothing);
+      await search(tester, 'fio');
+      expect(find.text('Fiona'), findsOneWidget);
     });
 
-    testWidgets('a search the server refuses leaves its editors to choose', (
+    testWidgets('a search that fails says so, and can be tried again', (
       tester,
     ) async {
-      (client.personServiceApi as _People).refuse = ApiException(403, 'no');
       await open(tester, _rollout());
+      api.refusePeople = ApiException(500, 'keep silent');
       await choose(tester, transfer);
-      expect(find.text('Current editors'), findsOneWidget);
+      await search(tester, 'fio');
+      expect(find.textContaining("Couldn't search for people"), findsOneWidget);
+      api.refusePeople = null;
       await search(tester, 'fiona');
-      expect(find.byType(TextField), findsNothing);
-      expect(find.text('Choose one of its editors'), findsOneWidget);
+      expect(find.textContaining("Couldn't search for people"), findsNothing);
+      expect(find.text('Fiona'), findsOneWidget);
     });
 
     testWidgets('someone who can not see the environment is not given it', (
@@ -727,10 +715,9 @@ void main() {
   });
 
   testWidgets('an answer to what was typed before is dropped', (tester) async {
-    final people = client.personServiceApi as _People;
     await open(tester, _rollout());
     await choose(tester, 'Transfer ownership');
-    final slow = people.slow['fio'] = Completer();
+    final slow = api.slow['fio'] = Completer();
     await tester.enterText(find.byType(TextField), 'fio');
     await tester.pump(const Duration(milliseconds: 300));
     await search(tester, 'tof');
@@ -738,7 +725,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Tofu'), findsOneWidget);
     expect(find.text('Fiona'), findsNothing);
-    expect(people.searched, ['fio', 'tof']);
+    expect(api.searched, ['r fio', 'r tof']);
   });
 
   testWidgets('a search that is waited for leaves the field a text field', (
@@ -750,7 +737,7 @@ void main() {
     SemanticsRole role() =>
         tester.getSemantics(find.byType(TextField)).getSemanticsData().role;
     final before = role();
-    final slow = (client.personServiceApi as _People).slow['fio'] = Completer();
+    final slow = api.slow['fio'] = Completer();
     await tester.enterText(find.byType(TextField), 'fio');
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump();
@@ -770,7 +757,7 @@ void main() {
       expect(canPress(tester, 'Save'), isFalse);
       // neither its owner nor someone who is one already
       await search(tester, 'm');
-      expect(find.text('Nobody else matches “m”'), findsOneWidget);
+      expect(find.text('Nobody you can choose matches “m”'), findsOneWidget);
       await search(tester, 'o');
       expect(find.text('Orm'), findsOneWidget);
       await tap(tester, find.text('Fiona'));
@@ -815,19 +802,18 @@ void main() {
       expect(canPress(tester, 'Save'), isFalse);
     });
 
-    testWidgets('can only be removed by an owner who may not search', (
+    testWidgets('are changed by an owner who is not an administrator', (
       tester,
     ) async {
       client.userMaySearchPeople = false;
       await open(tester, _rollout());
       await choose(tester, 'Editors');
-      expect(find.byType(TextField), findsNothing);
-      expect(find.textContaining('You can remove editors, but'), findsOneWidget);
       await tap(tester, find.byTooltip('Remove Orm'));
       expect(find.text('No editors yet'), findsOneWidget);
-      expect(find.text("You can't add editors"), findsOneWidget);
+      await search(tester, 'fio');
+      await tap(tester, find.text('Fiona'));
       await tap(tester, button('Save'));
-      expect(api.did, ['editors ']);
+      expect(api.did, ['editors id-Fiona']);
     });
 
     testWidgets('are shown a few at a time, the newest first', (tester) async {

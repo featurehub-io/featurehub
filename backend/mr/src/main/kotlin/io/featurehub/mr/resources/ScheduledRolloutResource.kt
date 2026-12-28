@@ -1,5 +1,6 @@
 package io.featurehub.mr.resources
 
+import io.featurehub.db.api.GroupApi
 import io.featurehub.db.api.ScheduledRolloutApi
 import io.featurehub.db.api.ScheduledRolloutTickNowApi
 import io.featurehub.mr.api.ScheduledRolloutServiceDelegate
@@ -15,6 +16,7 @@ import io.featurehub.mr.model.ScheduledRolloutList
 import io.featurehub.mr.model.ScheduledRolloutLog
 import io.featurehub.mr.model.ScheduledRolloutOwner
 import io.featurehub.mr.model.ScheduledRolloutOwnerCheck
+import io.featurehub.mr.model.ScheduledRolloutPeople
 import io.featurehub.mr.model.ScheduledRolloutPositions
 import io.featurehub.mr.model.ScheduledRolloutPreview
 import io.featurehub.mr.model.ScheduledRolloutPreviewRequest
@@ -46,6 +48,7 @@ import java.util.UUID
 class ScheduledRolloutResource @Inject constructor(
   private val authManager: AuthManagerService,
   private val api: ScheduledRolloutApi,
+  private val groupApi: GroupApi,
 ) : ScheduledRolloutServiceDelegate {
   private fun <T : Any> asked(securityContext: SecurityContext, work: (by: UUID) -> T?): T {
     val by = authManager.who(securityContext)
@@ -141,6 +144,14 @@ class ScheduledRolloutResource @Inject constructor(
 
   override fun getScheduledRolloutEditors(id: UUID, securityContext: SecurityContext): ScheduledRolloutEditors =
     asked(securityContext) { by -> api.editors(id, by) }
+
+  override fun findScheduledRolloutPeople(
+    id: UUID, holder: ScheduledRolloutServiceDelegate.FindScheduledRolloutPeopleHolder, securityContext: SecurityContext
+  ): ScheduledRolloutPeople = asked(securityContext) { by ->
+    // as it is for GET /mr-api/person
+    val searchesEveryone = authManager.isAnyAdmin(by) || groupApi.isGroupMemberManagerInAnyPortfolio(by)
+    api.people(id, holder.filter, searchesEveryone, by)
+  }
 
   override fun setScheduledRolloutEditors(
     id: UUID, updateScheduledRolloutEditors: UpdateScheduledRolloutEditors, securityContext: SecurityContext

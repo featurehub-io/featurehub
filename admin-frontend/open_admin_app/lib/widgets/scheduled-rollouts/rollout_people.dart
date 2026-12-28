@@ -11,7 +11,6 @@ import 'package:open_admin_app/widgets/common/fh_notice.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_words.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/scheduled_rollouts_bloc.dart';
-import 'package:openapi_dart_common/openapi.dart';
 
 /// Someone who can be made the owner or an editor of a scheduled rollout.
 typedef RolloutPerson = ({String id, String name, String email});
@@ -72,19 +71,16 @@ class _PersonRow extends StatelessWidget {
   final RolloutPerson person;
   final Widget? trailing;
   final VoidCallback? onTap;
-  final bool autofocus;
 
   _PersonRow(
     this.person, {
     this.trailing,
     this.onTap,
-    this.autofocus = false,
   }) : super(key: ValueKey(person.id));
 
   @override
   Widget build(BuildContext context) => ListTile(
     dense: true,
-    autofocus: autofocus,
     contentPadding: const EdgeInsets.symmetric(horizontal: 12.0),
     title: Text(person.name),
     subtitle: Text(person.email),
@@ -102,6 +98,7 @@ void _focusOn(FocusNode? node) =>
 /// Finds someone by name or email. Nothing typed, it shows [suggested].
 class _PersonSearch extends StatefulWidget {
   final ScheduledRolloutsBloc bloc;
+  final ScheduledRollout rollout;
   final String label;
   final FocusNode focus;
   final List<RolloutPerson> suggested;
@@ -110,17 +107,14 @@ class _PersonSearch extends StatefulWidget {
   final Set<String> without;
   final void Function(RolloutPerson person) onChosen;
 
-  /// the server doesn't let them search after all
-  final VoidCallback onRefused;
-
   const _PersonSearch({
     required this.bloc,
+    required this.rollout,
     required this.label,
     required this.focus,
     this.suggested = const [],
     required this.without,
     required this.onChosen,
-    required this.onRefused,
   });
 
   @override
@@ -159,10 +153,9 @@ class _PersonSearchState extends State<_PersonSearch> {
     if (text.isNotEmpty) {
       setState(() => _searching = true);
       try {
-        found = await widget.bloc.findPeople(text);
-      } catch (e) {
+        found = await widget.bloc.findPeople(widget.rollout, text);
+      } catch (_) {
         if (!mounted) return;
-        if (e is ApiException && e.code == 403) return widget.onRefused();
         error = AppLocalizations.of(context)!.rolloutPersonSearchFailed;
       }
     }
@@ -189,6 +182,7 @@ class _PersonSearchState extends State<_PersonSearch> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final environment = widget.bloc.environmentOf(widget.rollout);
     final found = _found;
     final shown = [
       for (final p in found?.people ?? widget.suggested)
@@ -218,7 +212,19 @@ class _PersonSearchState extends State<_PersonSearch> {
         if (found != null && shown.isEmpty)
           Semantics(
             liveRegion: true,
-            child: Text(l10n.rolloutPersonNone(found.text)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: FHSpace.extraSmall,
+              children: [
+                Text(l10n.rolloutPersonNone(found.text)),
+                Text(
+                  widget.bloc.mrClient.userMaySearchPeople
+                      ? l10n.rolloutPersonNeedsAccess(environment)
+                      : l10n.rolloutPersonWho(environment),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
           ),
         if (found == null && shown.isNotEmpty)
           _Heading(l10n.rolloutCurrentEditors),
@@ -276,11 +282,9 @@ class RolloutTransferDialog extends StatefulWidget {
 class _RolloutTransferDialogState extends State<RolloutTransferDialog> {
   final _searchFocus = FocusNode();
   final _changeFocus = FocusNode();
-  late bool _maySearch = widget.bloc.mrClient.userMaySearchPeople;
 
   /// null until they have been read
   List<RolloutPerson>? _editors;
-  bool _editorsFailed = false;
   RolloutPerson? _chosen;
   ScheduledRolloutOwnerCheck? _check;
   bool _checking = false;
@@ -312,7 +316,7 @@ class _RolloutTransferDialogState extends State<RolloutTransferDialog> {
       final editors = await widget.bloc.editorsOf(widget.rollout);
       if (mounted) setState(() => _editors = editors.map(_editor).toList());
     } catch (_) {
-      if (mounted) setState(() => _editorsFailed = true);
+      // they can still be searched for
     }
   }
 
@@ -423,18 +427,16 @@ class _RolloutTransferDialogState extends State<RolloutTransferDialog> {
             if (_losesEdit) Text(l10n.rolloutTransferLosesEdit),
             if (chosen != null)
               ..._given(l10n, chosen)
-            else if (_maySearch)
+            else
               _PersonSearch(
                 bloc: widget.bloc,
+                rollout: widget.rollout,
                 label: l10n.rolloutNewOwner,
                 focus: _searchFocus,
                 suggested: _editors ?? const [],
                 without: {?widget.rollout.owner?.id},
                 onChosen: _choose,
-                onRefused: () => setState(() => _maySearch = false),
-              )
-            else
-              ..._editorsOnly(l10n),
+              ),
           ],
         ),
       ),
@@ -455,40 +457,6 @@ class _RolloutTransferDialogState extends State<RolloutTransferDialog> {
         ),
       ],
     );
-  }
-
-  /// who someone that can't search can give it to
-  List<Widget> _editorsOnly(AppLocalizations l10n) {
-    if (_editorsFailed) {
-      return [
-        FHNotice(kind: FHNoticeKind.error, title: l10n.rolloutEditorsFailed),
-      ];
-    }
-    final editors = _editors;
-    if (editors == null) return const [_Busy()];
-    final others = [
-      for (final e in editors)
-        if (e.id != widget.rollout.owner?.id) e,
-    ];
-    if (others.isEmpty) {
-      return [
-        FHNotice(
-          kind: FHNoticeKind.info,
-          title: l10n.rolloutTransferNobodyTitle,
-          child: Text(l10n.rolloutTransferNobody),
-        ),
-      ];
-    }
-    return [
-      _Heading(l10n.rolloutChooseEditor),
-      FHBoxedList(
-        rows: [
-          for (final (i, e) in others.indexed)
-            _PersonRow(e, autofocus: i == 0, onTap: () => _choose(e)),
-        ],
-      ),
-      Text(l10n.rolloutTransferAskAdmin),
-    ];
   }
 
   /// who it is to be given to, and what to know before it is
@@ -651,7 +619,6 @@ class _RolloutEditorsDialogState extends State<RolloutEditorsDialog> {
 
   /// the button that takes each of them away, by their id
   final _removeFocus = <String, FocusNode>{};
-  late bool _maySearch = widget.bloc.mrClient.userMaySearchPeople;
 
   /// null until they have been read
   List<RolloutPerson>? _editors;
@@ -771,9 +738,10 @@ class _RolloutEditorsDialogState extends State<RolloutEditorsDialog> {
                     )
                   : const _Busy()
             else ...[
-              if (widget.canChange && _maySearch)
+              if (widget.canChange)
                 _PersonSearch(
                   bloc: widget.bloc,
+                  rollout: widget.rollout,
                   label: l10n.rolloutEditorAdd,
                   focus: _searchFocus,
                   without: {
@@ -781,7 +749,6 @@ class _RolloutEditorsDialogState extends State<RolloutEditorsDialog> {
                     for (final e in editors) e.id,
                   },
                   onChosen: _add,
-                  onRefused: () => setState(() => _maySearch = false),
                 ),
               _Heading(
                 editors.isEmpty
@@ -809,14 +776,6 @@ class _RolloutEditorsDialogState extends State<RolloutEditorsDialog> {
                             : null,
                       ),
                   ],
-                ),
-              if (widget.canChange && !_maySearch)
-                FHNotice(
-                  kind: FHNoticeKind.info,
-                  title: editors.isEmpty
-                      ? l10n.rolloutEditorsCannotAddAny
-                      : l10n.rolloutEditorsCannotAdd,
-                  child: Text(l10n.rolloutPersonSearchRefused),
                 ),
             ],
             if (_failed.isNotEmpty)

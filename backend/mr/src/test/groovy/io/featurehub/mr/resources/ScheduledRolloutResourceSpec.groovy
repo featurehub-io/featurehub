@@ -1,9 +1,11 @@
 package io.featurehub.mr.resources
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import io.featurehub.db.api.GroupApi
 import io.featurehub.db.api.ScheduledRolloutApi
 import io.featurehub.db.api.ScheduledRolloutTickNowApi
 import io.featurehub.jersey.config.CacheJsonMapper
+import io.featurehub.mr.api.ScheduledRolloutServiceDelegate
 import io.featurehub.mr.auth.AuthManagerService
 import io.featurehub.mr.model.CreateScheduledRollout
 import io.featurehub.mr.model.Person
@@ -11,6 +13,7 @@ import io.featurehub.mr.model.PersonId
 import io.featurehub.mr.model.ScheduledRollout
 import io.featurehub.mr.model.ScheduledRolloutOwner
 import io.featurehub.mr.model.ScheduledRolloutOwnerCheck
+import io.featurehub.mr.model.ScheduledRolloutPeople
 import io.featurehub.mr.model.ScheduledRolloutRefusal
 import io.featurehub.mr.model.ScheduledRolloutRefusalCode
 import io.featurehub.mr.model.ScheduledRolloutRefusalReason
@@ -28,10 +31,11 @@ class ScheduledRolloutResourceSpec extends Specification {
   AuthManagerService authManager = Mock()
   ScheduledRolloutApi api = Mock()
   ScheduledRolloutTickNowApi tickNow = Mock()
+  GroupApi groupApi = Mock()
   SecurityContext sc = Mock()
   UUID ling = UUID.randomUUID()
   UUID id = UUID.randomUUID()
-  ScheduledRolloutResource resource = new ScheduledRolloutResource(authManager, api)
+  ScheduledRolloutResource resource = new ScheduledRolloutResource(authManager, api, groupApi)
 
   def setup() {
     authManager.who(sc) >> ling
@@ -75,6 +79,23 @@ class ScheduledRolloutResourceSpec extends Specification {
     then:
       1 * api.checkOwner(id, orm, ling) >> check
       answer.is(check)
+  }
+
+  def "someone finds everyone only if they may search for people: admin #admin, group member manager #manager"() {
+    given:
+      def people = new ScheduledRolloutPeople()
+      authManager.isAnyAdmin(ling) >> admin
+      groupApi.isGroupMemberManagerInAnyPortfolio(ling) >> manager
+    when:
+      def answer = resource.findScheduledRolloutPeople(id, new ScheduledRolloutServiceDelegate.FindScheduledRolloutPeopleHolder(filter: "orm"), sc)
+    then:
+      1 * api.people(id, "orm", everyone, ling) >> people
+      answer.is(people)
+    where:
+      admin | manager || everyone
+      false | false   || false
+      true  | false   || true
+      false | true    || true
   }
 
   def "a refusal says why, as a #status: #codes"() {

@@ -15,6 +15,8 @@ import io.featurehub.db.model.query.QDbAcl
 import io.featurehub.db.model.query.QDbFeatureGroup
 import io.featurehub.db.model.query.QDbFeatureGroupFeature
 import io.featurehub.db.model.query.QDbFeatureValue
+import io.featurehub.db.model.query.QDbGroup
+import io.featurehub.db.model.query.QDbPerson
 import io.featurehub.db.model.query.QDbScheduledRolloutEditor
 import io.featurehub.db.services.Conversions
 import io.featurehub.db.services.FeatureGroupValueUpdate
@@ -24,6 +26,7 @@ import io.featurehub.db.services.ScheduledRolloutSteps
 import io.featurehub.db.services.ScheduledRollouts
 import io.featurehub.db.services.StepsApplied
 import io.featurehub.db.services.UpdateFeatureApi
+import io.featurehub.mr.model.PersonType
 import io.featurehub.mr.model.RoleType
 import io.featurehub.mr.model.ScheduledRolloutOwnerCheck
 import io.featurehub.mr.model.ScheduledRolloutRefusalCode
@@ -62,6 +65,33 @@ class ScheduledRolloutPermissions @Inject constructor(
 
   fun isActive(person: DbPerson, organisationId: UUID): Boolean =
     person.whenArchived == null && organisations.isPersonActive(person, organisationId)
+
+  /**
+   * Those [by] can choose as its owner or an editor, by name. People are expected to be able to see who else is in their
+   * own groups, and who the portfolio's admins are (every superuser is one), so nobody needs to be an administrator to
+   * choose one of those.
+   */
+  fun choosable(rollout: DbScheduledRollout, filter: String, searchesEveryone: Boolean, by: UUID): Sequence<DbPerson> {
+    val application = rollout.environment.parentApplication
+    val admins = QDbGroup().owningPortfolio.id.eq(application.portfolio.id).adminGroup.isTrue.whenArchived.isNull.findIds<UUID>()
+    val shared = QDbAcl().or().application.id.eq(application.id).environment.parentApplication.id.eq(application.id).endOr()
+      .group.whenArchived.isNull.group.groupMembers.person.id.eq(by).findList()
+      .filter { !it.roles.isNullOrBlank() }.map { it.group.id }
+    val known = (admins + shared).toSet()
+    val editors = QDbScheduledRolloutEditor().rollout.id.eq(rollout.id).findList().map { it.person.id }
+
+    val groups = if (!searchesEveryone) known else known +
+      QDbAcl().environment.id.eq(rollout.environment.id).group.whenArchived.isNull.findList().map { it.group.id }
+
+    val matching = QDbPerson().personType.eq(PersonType.PERSON).whenArchived.isNull
+      .let { if (filter.isEmpty()) it else it.or().name.icontains(filter).email.icontains(filter).endOr() }
+      .or().groupMembers.group.id.`in`(groups).id.`in`(editors).endOr()
+      .findList()
+
+    return matching.asSequence().distinctBy { it.id }
+      .sortedBy { (it.name ?: it.email).lowercase() }
+      .filter { isActive(it, rollout.organizationId) && canView(rollout.environment, it.id) }
+  }
 
   fun inEnvironment(person: DbPerson, environmentId: UUID): PersonFeaturePermission {
     val caller = conversions.toPerson(person, Opts.empty())!!

@@ -84,6 +84,7 @@ read GET PortfolioRolloutStrategyService.getPortfolioStrategy
 read GET PortfolioRolloutStrategyService.listPortfolioStrategies
 read GET PortfolioService.findPortfolios
 read GET PortfolioService.getPortfolio
+read GET ScheduledRolloutService.findScheduledRolloutPeople
 read GET ScheduledRolloutService.getScheduledRollout
 read GET ScheduledRolloutService.getScheduledRolloutEditors
 read GET ScheduledRolloutService.getScheduledRolloutLog

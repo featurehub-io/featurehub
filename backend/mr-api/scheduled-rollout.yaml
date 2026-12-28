@@ -801,6 +801,42 @@ paths:
           description: "No such thing, or the caller can't see it"
         409:
           description: "It can't be done now, or it has changed since the version sent: the answer lists every reason"
+  /mr-api/scheduled-rollout/{id}/people:
+    parameters:
+      - name: id
+        description: "The scheduled rollout"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      description: "The people its owner or a portfolio admin can choose, to be its owner or an editor: at most 10, by name. They all have access to its environment. Someone who can search for people (an administrator, or someone who manages group members) finds any of those. Everyone else finds those who are in a group with them that has access to the application, the portfolio's admins (every superuser is one), and its editors."
+      tags:
+        - ScheduledRolloutService
+      security:
+        - bearerAuth: [ ]
+      operationId: findScheduledRolloutPeople
+      parameters:
+        - name: filter
+          description: "Part of their name or email address"
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        200:
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledRolloutPeople"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not allowed"
+        404:
+          description: "No such thing, or the caller can't see it"
   /mr-api/scheduled-rollout/{id}/positions:
     parameters:
       - name: id
@@ -1470,6 +1506,17 @@ components:
         - editors
       properties:
         editors:
+          type: array
+          description: "The people"
+          items:
+            $ref: "#/components/schemas/AnemicPerson"
+    ScheduledRolloutPeople:
+      type: object
+      description: "People who can be chosen"
+      required:
+        - people
+      properties:
+        people:
           type: array
           description: "The people"
           items:

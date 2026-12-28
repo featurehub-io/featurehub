@@ -3305,19 +3305,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get rolloutCurrentEditors => '当前编辑者';
 
   @override
-  String get rolloutChooseEditor => '选择其中一位编辑者';
-
-  @override
-  String get rolloutTransferAskAdmin => '如需转移给其他人，请联系项目组合管理员进行转移。';
-
-  @override
-  String get rolloutTransferNobodyTitle => '没有可供您选择的人';
-
-  @override
-  String get rolloutTransferNobody =>
-      '您只能将此发布转移给其编辑者之一，而它没有编辑者。项目组合管理员可以将其转移给其他人。';
-
-  @override
   String rolloutTransferChecking(String name) {
     return '正在检查 $name 的权限…';
   }
@@ -3428,12 +3415,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get rolloutEditorsArchived => '已归档发布的编辑者无法更改。';
 
   @override
-  String get rolloutEditorsCannotAdd => '您可以移除编辑者，但不能添加';
-
-  @override
-  String get rolloutEditorsCannotAddAny => '您不能添加编辑者';
-
-  @override
   String get rolloutEditorsNotSaved => '编辑者未保存';
 
   @override
@@ -3462,11 +3443,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String rolloutPersonNone(String text) {
-    return '没有其他人匹配“$text”';
+    return '您可以选择的人中没有匹配“$text”的';
   }
 
   @override
-  String get rolloutPersonSearchRefused => '只有管理员和管理群组成员的人员才能搜索人员。';
+  String rolloutPersonNeedsAccess(String environment) {
+    return '他们需要有$environment的访问权限。';
+  }
+
+  @override
+  String rolloutPersonWho(String environment) {
+    return '您可以选择与您同在一个群组且有$environment访问权限的人员，以及项目组合管理员。';
+  }
 
   @override
   String get rolloutPersonSearchFailed => '无法搜索人员。请重试。';
