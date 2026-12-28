@@ -54,11 +54,12 @@ String strategyInShort(
       valueAt(l10n, type, strategy.value, percentage)
     else if (percentage != null)
       '${percentText(percentage)}%',
-    for (final a in strategy.attributes) _ruleInShort(l10n, a),
+    for (final a in strategy.attributes) ruleInShort(l10n, a),
   ].join(' · ');
 }
 
-String _ruleInShort(AppLocalizations l10n, RolloutStrategyAttribute rule) {
+/// one rule of a strategy, such as "Country equals thailand"
+String ruleInShort(AppLocalizations l10n, RolloutStrategyAttribute rule) {
   final known = StrategyAttributeWellKnownNamesExtension.fromJson(
     rule.fieldName,
   );

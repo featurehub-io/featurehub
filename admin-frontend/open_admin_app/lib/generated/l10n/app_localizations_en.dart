@@ -4134,12 +4134,231 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get rolloutCopyHelp =>
-      'This is a new scheduled rollout with the same changes. If the original has already started, the times have been moved so that it starts soon, as far apart as they were. Choose Move all points to start at another time.';
+  String get rolloutCopyTitle => 'Copy a scheduled rollout';
 
   @override
-  String get rolloutCopyLeftOut =>
-      'These are no longer there, so they were left out:';
+  String get rolloutCopyFromAnother => 'Copy from another environment';
+
+  @override
+  String get rolloutCopySecond => 'A second one here';
+
+  @override
+  String get rolloutCopyMatch => 'Match strategies';
+
+  @override
+  String get rolloutCopyReview => 'Review and create';
+
+  @override
+  String rolloutCopyToChoose(int count) {
+    return '$count to choose';
+  }
+
+  @override
+  String rolloutCopyMatchHelp(String environment) {
+    return 'These strategies are separate in each environment. Say which one in $environment each should change.';
+  }
+
+  @override
+  String get rolloutCopyUseSame => 'Use all that are the same';
+
+  @override
+  String rolloutCopyWhich(String environment) {
+    return 'Which one is this in $environment?';
+  }
+
+  @override
+  String get rolloutCopyChosen => 'Chosen';
+
+  @override
+  String get rolloutCopyChoose => 'Choose one';
+
+  @override
+  String get rolloutCopySameName => 'Same name';
+
+  @override
+  String rolloutCopySameRules(String rules) {
+    return 'The same rules: $rules';
+  }
+
+  @override
+  String rolloutCopyDifferentRules(String rules) {
+    return 'Different rules: $rules';
+  }
+
+  @override
+  String rolloutCopyRulesIn(String environment, String rules) {
+    return 'Rules in $environment: $rules';
+  }
+
+  @override
+  String get rolloutCopyRulesEveryone => 'everyone';
+
+  @override
+  String get rolloutCopyRulesOr => ', or ';
+
+  @override
+  String get rolloutCopyLeaveOut => 'Leave it out';
+
+  @override
+  String get rolloutCopyLeaveOutHelp => 'This change isn\'t copied';
+
+  @override
+  String get rolloutCopyMatched => 'Matched for you';
+
+  @override
+  String rolloutCopyMatchedHelp(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count changes need no choice.',
+      one: '1 change needs no choice.',
+    );
+    return 'Default values, and strategies shared by the application or portfolio, are the same in every environment. $_temp0';
+  }
+
+  @override
+  String rolloutCopyNeedsChoices(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count strategies still need a choice.',
+      one: '1 strategy still needs a choice.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutCopyFirst => 'First change';
+
+  @override
+  String get rolloutCopyFirstHelp =>
+      'In your time zone. The other points stay as far apart as they are.';
+
+  @override
+  String rolloutCopyNothing(String environment) {
+    return 'Nothing can be copied to $environment';
+  }
+
+  @override
+  String rolloutCopyLeftOutCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count changes are left out',
+      one: '1 change is left out',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutCopyLeftChosen => 'you chose to leave it out.';
+
+  @override
+  String get rolloutCopyLeftArchived => 'the feature is archived.';
+
+  @override
+  String rolloutCopyLeftNoValue(String environment) {
+    return 'the feature has no value in $environment.';
+  }
+
+  @override
+  String rolloutCopyLeftShared(String feature, String environment) {
+    return 'it isn\'t used on $feature in $environment. Add it there first if you want it in this rollout.';
+  }
+
+  @override
+  String get rolloutCopyLeftGone => 'it isn\'t there any more.';
+
+  @override
+  String rolloutCopyLeftNoGroup(String feature, String environment) {
+    return '$feature isn\'t in a feature group in $environment.';
+  }
+
+  @override
+  String rolloutCopyLeftNoStrategy(String feature, String environment) {
+    return '$feature has no strategies of its own in $environment.';
+  }
+
+  @override
+  String get rolloutCopyNext => 'What happens next';
+
+  @override
+  String get rolloutCopyIsDraft =>
+      'It is saved as a draft that you own, and nothing changes until someone enables it.';
+
+  @override
+  String rolloutCopyEditors(String people) {
+    return '$people can edit it too, as they can the original.';
+  }
+
+  @override
+  String rolloutCopyLocked(int count, String features, String environment) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$features are locked in $environment. Before it is enabled, edit the draft to choose whether to unlock them.',
+      one:
+          '$features is locked in $environment. Before it is enabled, edit the draft to choose whether to unlock it.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutCopyCreate => 'Create draft';
+
+  @override
+  String get rolloutCopyChanged => 'The original has changed';
+
+  @override
+  String get rolloutCopyChangedHelp =>
+      'Someone changed it while you were copying it, so nothing was created. This is how it is now: check it, and create the draft again.';
+
+  @override
+  String rolloutCopiedFrom(String name) {
+    return 'Copied from $name';
+  }
+
+  @override
+  String get rolloutCopiedFromElsewhere => 'Copied from another environment';
+
+  @override
+  String rolloutCopyPickTitle(String environment) {
+    return 'Copy a scheduled rollout to $environment';
+  }
+
+  @override
+  String rolloutCopyPickHelp(String environment) {
+    return 'Choose the one to copy. It becomes a new draft in $environment, and you own it.';
+  }
+
+  @override
+  String get rolloutCopyPickFind => 'Find a scheduled rollout';
+
+  @override
+  String get rolloutCopyPickFindHelp =>
+      'Searches names and feature keys, in every other environment of this application you can see';
+
+  @override
+  String get rolloutCopyPickNone =>
+      'There are no scheduled rollouts in the other environments you can see.';
+
+  @override
+  String get rolloutCopyPickNoMatch => 'None match.';
+
+  @override
+  String rolloutCopyPickMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count more match. Type more to narrow it down.',
+      one: '1 more matches. Type more to narrow it down.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutCopyContinue => 'Continue';
 
   @override
   String get rolloutSaveEnable => 'Save and enable';

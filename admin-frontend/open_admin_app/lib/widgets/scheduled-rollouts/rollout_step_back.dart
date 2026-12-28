@@ -334,7 +334,7 @@ class _RolloutStepBackScreenState extends State<RolloutStepBackScreen> {
                 : () {
                     // nothing more can be asked of it while what it is now is read
                     setState(() => _running = true);
-                    widget.bloc.stopSteppingBack(_rollout);
+                    widget.bloc.showOrClose(_rollout);
                   },
             child: Text(l10n.rolloutStopSteppingBack),
           ),

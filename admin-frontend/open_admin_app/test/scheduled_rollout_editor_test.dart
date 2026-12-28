@@ -1404,7 +1404,7 @@ void main() {
       await tester.pump();
       RolloutEdit? edit;
       bloc.editing.listen((e) => edit = e as RolloutEdit?);
-      await bloc.copy(api.rollout, 'Copy of Always Wonder');
+      await bloc.create();
       await tester.pump();
       await bloc.save(edit!.draft, enable: true);
       await tester.pump();
@@ -1451,7 +1451,7 @@ void main() {
 
     for (final (what, open) in [
       ('editing', (ScheduledRolloutsBloc b, ScheduledRollout r) => b.edit(r)),
-      ('copying', (b, r) => b.copy(r, 'Copy of Always Wonder')),
+      ('copying', (b, r) => b.copy(r)),
       ('viewing', (b, r) => b.view(r)),
     ]) {
       testWidgets('$what one does not replace what was opened after it', (
@@ -1702,10 +1702,6 @@ void main() {
         .map((t) => (t.name, t.missing));
     expect(targets(), [('omu&co', false), ('chago', true)]);
 
-    await bloc.copy(api.rollout, 'Copy of Always Wonder');
-    await tester.pump();
-    expect(targets(), [('omu&co', false)]);
-    expect(edit!.leftOut!.map((l) => l.$2!.name), ['chago']);
     bloc.dispose();
   });
 

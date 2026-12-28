@@ -10,6 +10,7 @@ import 'package:open_admin_app/theme/fh_colors.dart';
 import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_actions.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_copy.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_draft.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_history.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_people.dart';
@@ -393,6 +394,7 @@ class _RolloutViewerState extends State<RolloutViewer> {
           ].join(' · '),
           style: theme.textTheme.bodySmall,
         ),
+        if (_rollout.upstream != null) RolloutCopiedFrom(_rollout),
         for (final a in first)
           FHTestId(
             'rollout-view-${a.name}',
@@ -421,10 +423,7 @@ class _RolloutViewerState extends State<RolloutViewer> {
                   child: Text(actionText(l10n, _rollout, a)),
                 ),
               PopupMenuItem(
-                value: () => _open(
-                  () =>
-                      bloc.copy(_rollout, l10n.rolloutCopyName(_rollout.name)),
-                ),
+                value: () => _open(() => bloc.copy(_rollout)),
                 child: Text(l10n.rolloutCopy),
               ),
               PopupMenuItem(value: _editors, child: Text(l10n.rolloutEditors)),
@@ -515,9 +514,7 @@ class _RolloutViewerState extends State<RolloutViewer> {
           if (left) return;
           final next = _points.indexWhere(
             (p) =>
-                !_draft.isApplied(p) &&
-                t.steps[p] != null &&
-                sets(t.steps[p]!),
+                !_draft.isApplied(p) && t.steps[p] != null && sets(t.steps[p]!),
           );
           again.putIfAbsent(next, () => []).add(words(of(was)));
         }

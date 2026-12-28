@@ -121,10 +121,22 @@ class EnvironmentBand extends StatelessWidget {
   const EnvironmentBand(this.environment, {super.key});
 
   @override
+  Widget build(BuildContext context) =>
+      PolicyBand(name: environment.name, policy: environment.policy);
+}
+
+/// An environment's name and its policy's, across the top of something, in the colour of the policy.
+class PolicyBand extends StatelessWidget {
+  final String name;
+  final EnvironmentPolicy? policy;
+
+  const PolicyBand({super.key, required this.name, required this.policy});
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final colours = policyColoursOf(context, environment.policy);
+    final colours = policyColoursOf(context, policy);
     final text = colours?.onContainer ?? theme.colorScheme.onSurfaceVariant;
     return Container(
       width: double.infinity,
@@ -142,14 +154,12 @@ class EnvironmentBand extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            environment.name,
+            name,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.titleMedium?.copyWith(color: text),
           ),
           Text(
-            environment.policy == null
-                ? l10n.envPolicyNone
-                : l10n.envPolicyNamed(environment.policy!.name),
+            policyText(l10n, policy),
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(color: text),
           ),

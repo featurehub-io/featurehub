@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/strategies/percentage_utils.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_draft.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_timeline.dart';
 import 'package:openapi_dart_common/openapi.dart';
 
@@ -54,6 +55,15 @@ String percentText(int percentage) {
   final text = percentageText(percentage);
   return '${text.endsWith('.0') ? text.substring(0, text.length - 2) : text}%';
 }
+
+/// what a point changes something to, such as "25% · On"
+String stepText(AppLocalizations l10n, DraftStep step) => [
+  if (step.setsPercentage)
+    step.percentage == null
+        ? l10n.rolloutOwnPercentage
+        : percentText(step.percentage!),
+  if (step.setsValue) valueText(l10n, step.value),
+].join(' · ');
 
 String statusText(AppLocalizations l10n, ScheduledRolloutStatus status) =>
     switch (status) {

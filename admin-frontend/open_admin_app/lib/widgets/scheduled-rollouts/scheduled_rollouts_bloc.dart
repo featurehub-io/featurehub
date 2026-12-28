@@ -9,6 +9,7 @@ import 'package:open_admin_app/api/mr_client_aware.dart';
 import 'package:open_admin_app/utils/browser/browser.dart' as browser;
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_draft.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_words.dart';
+import 'package:openapi_dart_common/openapi.dart';
 import 'package:rxdart/rxdart.dart';
 
 /// What is open in place of the list.
@@ -41,9 +42,6 @@ class RolloutEdit extends RolloutOpen {
   /// what is in its feature groups, when that had to be asked for
   final GroupMembers groups;
 
-  /// what a copy couldn't have: each a feature, and what of it if not all. Null if this isn't a copy.
-  final List<(String, DraftTarget?)>? leftOut;
-
   /// why it couldn't be enabled, once it had been saved
   final Object? notEnabled;
 
@@ -53,9 +51,16 @@ class RolloutEdit extends RolloutOpen {
     this.viewing = false,
     this.environmentName = '',
     this.groups = const {},
-    this.leftOut,
     this.notEnabled,
   });
+}
+
+/// One to copy, and where it starts out being copied to.
+class RolloutCopying extends RolloutOpen {
+  final ScheduledRollout source;
+  final String toEnvironmentId;
+
+  RolloutCopying(this.source, this.toEnvironmentId);
 }
 
 /// the next whole hour that is at least an hour off, to start from
@@ -364,11 +369,13 @@ class ScheduledRolloutsBloc
   late final StreamSubscription<String?> _environmentChosen;
   String? _environmentId;
 
-  /// what each environment is called, by id
-  Map<String, String> _names = const {};
-
   /// the current application's environments, as last told
-  Set<String> _environmentIds = const {};
+  List<Environment> environments = const [];
+
+  /// what each environment is called, by id
+  Map<String, String> get _names => {
+    for (final e in environments) e.id: e.name,
+  };
   bool _includeArchived = false;
 
   /// null until the current environment's have been loaded
@@ -459,9 +466,8 @@ class ScheduledRolloutsBloc
   }
 
   void _environmentsAre(List<Environment> environments) {
-    _names = {for (final e in environments) e.id: e.name};
+    this.environments = environments;
     final ids = environments.map((e) => e.id).toSet();
-    _environmentIds = ids;
     // the environments of the application being left can come first
     final asked = ids.contains(_asked?.environmentId) ? _asked : null;
     if (asked != null) {
@@ -484,16 +490,17 @@ class ScheduledRolloutsBloc
     final features = _startWith;
     if (features.isNotEmpty && _environmentId != null) {
       _startWith = const [];
-      create(features: features).catchError(
-        (Object e, StackTrace s) => mrClient.dialogError(e, s),
-      );
+      create(features: features)
+          .catchError((Object e, StackTrace s) => mrClient.dialogError(e, s));
     }
   }
 
   /// The current environment was chosen somewhere else while this is shown, such as by opening a scheduled rollout
   /// found by the search: show that one's.
   void _environmentChosenElsewhere(String? id) {
-    if (id == null || id == _environmentId || !_environmentIds.contains(id)) {
+    if (id == null ||
+        id == _environmentId ||
+        !environments.any((e) => e.id == id)) {
       return;
     }
     _opens++;
@@ -560,26 +567,25 @@ class ScheduledRolloutsBloc
   }
 
   /// Starts a new one, that covers the features with the ids in [features].
-  Future<void> create({List<String> features = const []}) =>
-      _open((environmentId) async {
-        final environment = await _featuresOf(environmentId);
-        final draft = RolloutDraft.create(
-          environmentId,
-          timeZone: browser.timeZone ?? 'UTC',
-        );
-        for (final id in features) {
-          final feature = environment.features.firstWhereOrNull(
-            (f) => f.id == id,
-          );
-          final fv = environment.featureValues.firstWhereOrNull(
-            (v) => v.key == feature?.key && v.id != null,
-          );
-          if (feature != null && fv != null) {
-            draft.featureValues.add(DraftFeatureValue.from(fv, feature));
-          }
-        }
-        return RolloutEdit(draft, environment);
-      });
+  Future<void> create({List<String> features = const []}) => _open((
+    environmentId,
+  ) async {
+    final environment = await _featuresOf(environmentId);
+    final draft = RolloutDraft.create(
+      environmentId,
+      timeZone: browser.timeZone ?? 'UTC',
+    );
+    for (final id in features) {
+      final feature = environment.features.firstWhereOrNull((f) => f.id == id);
+      final fv = environment.featureValues.firstWhereOrNull(
+        (v) => v.key == feature?.key && v.id != null,
+      );
+      if (feature != null && fv != null) {
+        draft.featureValues.add(DraftFeatureValue.from(fv, feature));
+      }
+    }
+    return RolloutEdit(draft, environment);
+  });
 
   // the list may be old, so each of these starts with what it is now
 
@@ -597,23 +603,60 @@ class ScheduledRolloutsBloc
     );
   }
 
-  /// Starts a new draft from [rollout], whatever state it is in.
-  Future<void> copy(ScheduledRollout rollout, String name) => _open((_) async {
+  /// Starts copying [rollout], whatever state it is in, to [to] or to its own environment.
+  Future<void> copy(ScheduledRollout rollout, {String? to}) => _open((_) async {
     final latest = await _api.getScheduledRollout(rollout.id);
-    final environment = await _featuresOf(latest.environmentId);
-    final groups = await _groupsOf(latest, environment);
-    final leftOut = <(String, DraftTarget?)>[];
-    final draft = RolloutDraft.copy(
-      latest,
-      environment,
-      name: name,
-      now: _now(),
-      start: nextStart(_now()),
-      leftOut: leftOut,
-      groups: groups,
-    );
-    return RolloutEdit(draft, environment, leftOut: leftOut, groups: groups);
+    return RolloutCopying(latest, to ?? latest.environmentId);
   });
+
+  /// What a copy of [rollout] would have there.
+  Future<ScheduledRolloutCopyPreview> previewCopy(
+    ScheduledRollout rollout,
+    String environmentId,
+  ) => _api.previewScheduledRolloutCopy(
+    rollout.id,
+    ScheduledRolloutCopyTo(environmentId: environmentId),
+  );
+
+  /// Makes the copy, and shows it where it is.
+  Future<void> createCopy(
+    ScheduledRollout rollout,
+    CopyScheduledRollout copy,
+  ) async {
+    final asked = _opens;
+    final made = await _api.copyScheduledRollout(rollout.id, copy);
+    // they may have left it while it was being made
+    if (_editing.isClosed) return;
+    if (asked != _opens) return load();
+    if (made.environmentId != _environmentId) {
+      selectEnvironment(made.environmentId);
+    }
+    // it has been made by now, so not being able to show it isn't a reason to make another
+    await showOrClose(made);
+  }
+
+  /// Every scheduled rollout in the application's other environments, by name. An environment they can't see into has
+  /// none for them.
+  Future<List<ScheduledRollout>> inOtherEnvironments() async {
+    final found = await Future.wait([
+      for (final e in environments)
+        if (e.id != _environmentId)
+          _api
+              .listScheduledRollouts(e.id, includeArchived: true)
+              .then(
+                (l) => l.scheduledRollouts,
+                onError: (Object error) =>
+                    error is ApiException && error.code == 404
+                    ? <ScheduledRollout>[]
+                    : throw error,
+              ),
+    ]);
+    return sortRollouts(
+      found.flattenedToList,
+      RolloutOrder.name,
+      descending: false,
+    );
+  }
 
   /// [rollout] as the server has it, to do [action] to. The list may be behind, or have only worked out where it should
   /// be: if it can't be done any more, the list is loaded again to show why, and this is null.
@@ -758,8 +801,8 @@ class ScheduledRolloutsBloc
   Future<void> stepBack(ScheduledRollout rollout, {StepBackTo? to}) =>
       _open((_) => stepBackOf(rollout.id, to: to));
 
-  /// Goes back to only looking at [rollout], or to the list if it can't be read.
-  Future<void> stopSteppingBack(ScheduledRollout rollout) async {
+  /// Shows [rollout] to look at, or the list if it can't be read.
+  Future<void> showOrClose(ScheduledRollout rollout) async {
     try {
       await view(rollout);
     } catch (e, s) {
@@ -831,7 +874,7 @@ class ScheduledRolloutsBloc
       );
     }
     if (_editing.isClosed) return;
-    isOpen() ? await stopSteppingBack(open.rollout) : load();
+    isOpen() ? await showOrClose(open.rollout) : load();
   }
 
   @override

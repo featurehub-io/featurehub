@@ -357,7 +357,7 @@ test('removing a strategy that one changes is warned of, and can be thought bett
   await signIn(page);
   await selectPortfolio(page, seeded.portfolio.name);
   await page.getByRole('button', { name: 'Features', exact: true }).click();
-  await choose(page, 'application-selector', seeded.application.name);
+  await selectApplication(page, seeded.application.name);
   await page.getByTestId(`feature-value-${key}-${seeded.environment.name}`).click();
   await page.getByRole('button', { name: 'Delete isaan' }).click();
   const save = page.getByRole('button', { name: 'Save', exact: true });
@@ -395,7 +395,7 @@ test('deleting a shared strategy that one changes is warned of', async ({ page }
   await signIn(page);
   await selectPortfolio(page, seeded.portfolio.name);
   await page.getByRole('button', { name: 'Application Strategies', exact: true }).click();
-  await choose(page, 'application-selector', seeded.application.name);
+  await selectApplication(page, seeded.application.name);
   await page.getByRole('button', { name: 'Delete uni' }).click();
   await expect(said(page, "Delete application strategy 'uni'?")).toBeVisible();
   await expect(said(page, 'This affects 1 scheduled rollout')).toBeVisible();
@@ -451,7 +451,7 @@ test('the list shows one starting without asking the server, until it is refresh
   expect(lists).toBe(before + 1);
 });
 
-test('a cancelled one is copied, and the copy is saved and enabled in one go', async ({ page }) => {
+test('a cancelled one is copied beside itself, and the copy is enabled', async ({ page }) => {
   const seeded = await seedFeature('Rollout copied');
   const value = await mr.featureValue(seeded.environment.id, key);
   const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
@@ -469,7 +469,13 @@ test('a cancelled one is copied, and the copy is saved and enabled in one go', a
 
   await openRollouts(page, seeded);
   await page.getByRole('button', { name: 'Copy Tofu' }).click();
-  await page.getByTestId('rollout-save-enable').click();
+  await page.getByTestId('rollout-copy-create').click();
+  await expect(page.getByTestId('rollout-view-status')).toContainText('Draft');
+  await expect(page.getByText('Copied from Tofu')).toBeVisible();
+  await page.getByTestId('rollout-view-enable').click();
+  await page.getByTestId('rollout-action-ok').click();
+  await expect(page.getByTestId('rollout-view-status')).toContainText('Scheduled');
+  await page.getByTestId('rollout-back').click();
   await expect(page.getByTestId('rollout-status-Copy of Tofu')).toContainText('Scheduled');
   await expect(page.getByTestId('rollout-status-Tofu')).toContainText('Cancelled');
 
@@ -477,6 +483,76 @@ test('a cancelled one is copied, and the copy is saved and enabled in one go', a
   expect(copy.status).toBe('SCHEDULED');
   expect(copy.featureValues[0].unlock).toBe(true);
   expect(copy.featureValues[0].targets[0].steps[0].value.set).toBe('juad');
+});
+
+test('one is copied to another environment, once its strategies there are chosen', async ({ page }) => {
+  const seeded = await seedFeature('Rollout copied elsewhere');
+  const thailand = [{ conditional: 'EQUALS', fieldName: 'country', type: 'STRING', values: ['thailand'] }];
+  const japan = [{ ...thailand[0], values: ['japan'] }];
+  await mr.setFeatureValue(seeded.environment.id, key, {
+    locked: false,
+    rolloutStrategies: [
+      { name: 'isaan', percentage: 50000, value: 'char-siu', attributes: thailand },
+      { name: 'uni', percentage: 50000, value: 'char-siu', attributes: thailand },
+      { name: 'chago', percentage: 50000, value: 'char-siu', attributes: [] },
+    ],
+  });
+  const khonKaen = await mr.createEnvironment(seeded.application.id, 'khon kaen');
+  await mr.setFeatureValue(khonKaen.id, key, {
+    locked: false, value: 'tofu', valueString: 'tofu',
+    rolloutStrategies: [
+      { name: 'isaan', percentage: 50000, value: 'char-siu', attributes: thailand },
+      { name: 'uni', percentage: 50000, value: 'char-siu', attributes: japan },
+    ],
+  });
+  const from = await mr.featureValue(seeded.environment.id, key);
+  const strategy = (name: string) => from.rolloutStrategies.find((s: any) => s.name === name).id;
+  const ramp = [250000, 1000000].map((set, i) => ({ at: `2099-01-0${4 + i}T10:00:00Z`, percentage: { set } }));
+  const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
+    name: 'Fiona', featureValues: [{
+      featureValueId: from.id,
+      targets: [
+        ...['isaan', 'uni', 'chago'].map((name) => ({ type: 'FV_INLINE', strategyRef: strategy(name), steps: ramp })),
+        { type: 'FV_DEFAULT', steps: [{ at: '2099-01-05T10:00:00Z', value: { set: 'juad' } }] },
+      ],
+    }],
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+
+  await openRollouts(page, seeded);
+  await page.getByRole('button', { name: 'Copy Fiona' }).click();
+  // in its own environment there is nothing to ask
+  await expect(page.getByTestId('rollout-copy-create')).toBeEnabled();
+  await page.getByTestId('rollout-copy-to-khon kaen').click();
+  await expect(page.getByText('Match strategies (3 to choose)')).toBeVisible();
+  await expect(page.getByTestId('rollout-copy-next')).toBeDisabled();
+  await page.getByTestId('rollout-copy-use-same').click();
+  await expect(page.getByText('Match strategies (2 to choose)')).toBeVisible();
+  await page.getByTestId(`rollout-match-${key}-uni-uni`).click();
+  await page.getByTestId(`rollout-match-${key}-chago-leave-out`).click();
+  await idle(page);
+  await page.getByTestId('rollout-copy-next').click();
+  await expect(said(page, '1 change is left out')).toBeVisible();
+  await typeInto(page, page.getByTestId('rollout-copy-first'), '2099-02-01 09:00');
+  await expect(page.getByRole('columnheader', { name: '2099-02-02 09:00' })).toBeVisible();
+  await page.getByTestId('rollout-copy-create').click();
+
+  await expect(page.getByTestId('rollout-view-status')).toContainText('Draft');
+  await expect(page.getByText(`Copied from ${seeded.environment.name}`)).toBeVisible();
+  const [copy] = (await (await mr.send('GET', `/environment/${khonKaen.id}/scheduled-rollouts`)).json()).scheduledRollouts;
+  expect(copy.name).toBe('Fiona');
+  expect(copy.points.map((p: string) => new Date(p).getTime())).toEqual(
+    [new Date('2099-02-01T09:00:00').getTime(), new Date('2099-02-02T09:00:00').getTime()]);
+  expect(copy.featureValues[0].targets.map((t: any) => t.strategyName ?? 'default').sort()).toEqual(['default', 'isaan', 'uni']);
+
+  // back in the list, which is now of the environment it was copied to, its copy is chosen to go the other way
+  await page.getByTestId('rollout-back').click();
+  await expect(page.getByTestId('rollout-status-Fiona')).toContainText('Draft');
+  await page.getByTestId('rollout-copy-from').click();
+  await typeInto(page, page.getByTestId('rollout-pick-find'), 'FIO');
+  await page.getByTestId('rollout-pick-Fiona').click();
+  await page.getByTestId('rollout-pick-ok').click();
+  await expect(page.getByTestId(`rollout-match-${key}-isaan-isaan`)).toBeVisible();
 });
 
 test('one is stepped back, keeping or overwriting what someone changed since, then to the start and cancelled', async ({ page }) => {

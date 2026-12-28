@@ -177,7 +177,6 @@ class _RolloutEditorState extends State<RolloutEditor> {
             t: '${f.name}: ${targetText(l10n, t)}',
     };
     final covered = _draft.featureValues.map((f) => f.id).toSet();
-    final leftOut = widget.edit.leftOut;
     // only a draft can be enabled
     final canEnable =
         _draft.existing == null ||
@@ -195,19 +194,6 @@ class _RolloutEditorState extends State<RolloutEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (leftOut != null) ...[
-          Text(l10n.rolloutCopyHelp),
-          if (leftOut.isNotEmpty) ...[
-            Text(l10n.rolloutCopyLeftOut),
-            for (final (feature, target) in leftOut)
-              Text(
-                target == null
-                    ? '• $feature'
-                    : '• $feature: ${targetText(l10n, target)}',
-              ),
-          ],
-          const SizedBox(height: 16.0),
-        ],
         SizedBox(
           width: 560,
           child: Column(
@@ -537,15 +523,7 @@ class _RolloutEditorState extends State<RolloutEditor> {
     DateTime at,
   ) {
     final step = t.steps[at];
-    final text = step == null
-        ? ''
-        : [
-            if (step.setsPercentage)
-              step.percentage == null
-                  ? l10n.rolloutOwnPercentage
-                  : percentText(step.percentage!),
-            if (step.setsValue) valueText(l10n, step.value),
-          ].join(' · ');
+    final text = step == null ? '' : stepText(l10n, step);
     final type = f.type;
     if (type == null || t.missing || _draft.isApplied(at)) return Text(text);
 
