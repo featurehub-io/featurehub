@@ -4154,7 +4154,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get envPolicyLegacyProductionHelp =>
-      '“production”字段自 1.12 版本起已弃用。仅当您有为 FeatureHub 1.11 或更早版本编写的脚本或集成会读取环境的“production”字段时才需要。它不影响功能，也不影响您应用程序中的 SDK。';
+      '“production”字段自 1.12 版本起已弃用。仅当您有为 FeatureHub 1.11 或更早版本编写的脚本或集成会读取环境的“production”字段时，才使用此设置。它不影响功能，也不影响您应用程序中的 SDK。';
 
   @override
   String get envPolicyFeatureDefaults => '功能默认设置：';
