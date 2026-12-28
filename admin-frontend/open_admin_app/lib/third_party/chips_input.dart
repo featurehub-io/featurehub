@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
 typedef ChipsInputSuggestions<T> = FutureOr<List<T>> Function(String query);
@@ -113,7 +114,32 @@ class ChipsInputState<T> extends State<ChipsInput<T>> {
     }
   }
 
+  /// Chooses a suggestion that was tapped, and leaves the field ready for the next search.
   void selectSuggestion(T data) {
+    _choose(data);
+    if (_canAddChips) {
+      if (SemanticsBinding.instance.semanticsEnabled) {
+        _takeFocusBack();
+      } else {
+        _focusNode.requestFocus();
+      }
+    }
+  }
+
+  /// With accessibility on, clicking a suggestion moves the focus to it, and the web engine then takes the browser's
+  /// focus off the field's input a moment later, from a timer. Asking for the focus before that leaves Flutter thinking
+  /// the field has it while the browser's is elsewhere, and what is typed next goes nowhere. So let go of the focus
+  /// (or it comes back to the field by itself as the suggestions close), and ask for it once the timer has run.
+  void _takeFocusBack() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Timer(const Duration(milliseconds: 20), () {
+        if (mounted && _canAddChips) _focusNode.requestFocus();
+      });
+    });
+  }
+
+  void _choose(T data) {
     setState(() {
       _chips.add(data);
       _controller.clear();
@@ -121,9 +147,6 @@ class ChipsInputState<T> extends State<ChipsInput<T>> {
     });
     _closeSuggestions();
     widget.onChanged(_chips.toList(growable: false));
-    if (_canAddChips) {
-      _focusNode.requestFocus();
-    }
   }
 
   void _onEnter() {
@@ -131,7 +154,9 @@ class ChipsInputState<T> extends State<ChipsInput<T>> {
       if (_chips.isNotEmpty) widget.onSubmitted?.call();
     } else if (_suggestions.isNotEmpty && _suggestionsFor == text) {
       // not one found for what was typed before, while the search for this is on its way
-      selectSuggestion(_suggestions.first);
+      // the keyboard is in the field already
+      _choose(_suggestions.first);
+      if (_canAddChips) _focusNode.requestFocus();
     }
   }
 

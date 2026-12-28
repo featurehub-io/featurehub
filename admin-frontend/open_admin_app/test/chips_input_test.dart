@@ -86,6 +86,31 @@ void main() {
     expect(changes.last, ['lingling kwong', 'fiona']);
   });
 
+  // the web engine takes the browser's focus off the field from a timer after a suggestion is clicked: asking for the
+  // focus before that has run left the field looking focused with nothing typed reaching it
+  testWidgets('with accessibility on, choosing a suggestion lets go of the focus and then gives it back to the field',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(chipsInput());
+    bool focused() => tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus;
+
+    await tester.enterText(find.byType(TextField), 'ling');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('lingling kwong'));
+    await tester.pump();
+    expect(focused(), isFalse, reason: 'not until the engine has moved the browser\'s focus');
+
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(focused(), isTrue);
+
+    tester.testTextInput.enterText('orm');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('orm kornaphat'));
+    await tester.pumpAndSettle();
+    expect(changes.last, ['lingling kwong', 'orm kornaphat']);
+    handle.dispose();
+  });
+
   testWidgets('deleting a chip takes the person out', (tester) async {
     await tester.pumpWidget(chipsInput());
 
