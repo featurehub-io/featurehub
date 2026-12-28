@@ -1,5 +1,6 @@
 package io.featurehub.db.scheduledrollout
 
+import io.featurehub.db.model.DbEnvironment
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbScheduledRollout
 import io.featurehub.db.services.Conversions
@@ -45,7 +46,17 @@ class ScheduledRolloutConverter @Inject constructor(
   fun anemic(person: DbPerson): AnemicPerson =
     AnemicPerson().id(person.id).name(person.name ?: "none").email(person.email).type(person.personType)
 
-  fun toApi(rollout: DbScheduledRollout, by: UUID): ScheduledRollout {
+  fun toApi(rollout: DbScheduledRollout, by: UUID): ScheduledRollout = toApi(listOf(rollout), by).first()
+
+  /** asks once whether [by] can see each of the environments that the originals of these are in */
+  fun toApi(rollouts: List<DbScheduledRollout>, by: UUID): List<ScheduledRollout> {
+    val seen = mutableMapOf<UUID, Boolean>()
+    return rollouts.map { rollout ->
+      toApi(rollout, by) { environment -> seen.getOrPut(environment.id) { permissions.canView(environment, by) } }
+    }
+  }
+
+  private fun toApi(rollout: DbScheduledRollout, by: UUID, canView: (DbEnvironment) -> Boolean): ScheduledRollout {
     val parts = ScheduledRolloutParts(rollout)
     val keys = parts.featureValues.associate { Pair(it.featureValue.id, it.featureValue.feature.key) }
     return ScheduledRollout()
@@ -75,7 +86,7 @@ class ScheduledRolloutConverter @Inject constructor(
           .since(utc(problem.since)!!).detail(problem.detail)
       })
       .canEdit(permissions.canEdit(rollout, by))
-      .upstream(rollout.upstream?.let { link(rollout, it, by) })
+      .upstream(rollout.upstream?.let { link(rollout, it, canView) })
       .enabledAt(utc(rollout.enabledAt))
       .completedAt(utc(rollout.completedAt))
       .cancelledAt(utc(rollout.cancelledAt))
@@ -100,9 +111,9 @@ class ScheduledRolloutConverter @Inject constructor(
       })
   }
 
-  /** says nothing about an original [by] can't see */
-  private fun link(rollout: DbScheduledRollout, original: DbScheduledRollout, by: UUID): ScheduledRolloutLink =
-    if (!permissions.canView(original.environment, by)) ScheduledRolloutLink()
+  /** says nothing about an original they can't see */
+  private fun link(rollout: DbScheduledRollout, original: DbScheduledRollout, canView: (DbEnvironment) -> Boolean): ScheduledRolloutLink =
+    if (!canView(original.environment)) ScheduledRolloutLink()
     else ScheduledRolloutLink().id(original.id).name(original.name)
       .environmentId(original.environment.id).environmentName(original.environment.name).changesToPull(hasChanges(rollout, original))
 

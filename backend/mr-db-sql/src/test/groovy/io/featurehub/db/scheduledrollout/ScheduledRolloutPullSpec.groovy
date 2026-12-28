@@ -11,6 +11,7 @@ import io.featurehub.db.model.DbScheduledRolloutUpstreamHistory
 import io.featurehub.db.model.query.QDbFeatureValue
 import io.featurehub.db.model.query.QDbScheduledRolloutTarget
 import io.featurehub.db.model.query.QDbScheduledRolloutUpstreamHistory
+import io.featurehub.db.services.Conversions
 import io.featurehub.mr.model.CopyScheduledRollout
 import io.featurehub.mr.model.CreateEnvironment
 import io.featurehub.mr.model.Environment
@@ -638,6 +639,29 @@ class ScheduledRolloutPullSpec extends ScheduledRolloutSpecification {
       api.links(r.id, ling.id).copies == []
       api.links(c.id, ling.id).copies*.id == [ofCopy.id]
       refusal { api.unlink(c.id, ling.id) } == ["NOTHING_TO_DO"]
+  }
+
+  def "one that is unlinked while it is being pulled to says so"() {
+    given:
+      def r = draft([values([(10): "a"])])
+      def c = copy(r, 100)
+      update(r, [values([(10): "b"])])
+      def pull = new PullScheduledRollout().version(get(c).version + 1).upstreamRevision(stored(r).configRevision)
+      def looks = 0
+      def unlinksSecondTime = [organizationId: {
+        if (++looks == 2) api.unlink(c.id, ling.id)
+        convertUtils.organizationId()
+      }] as Conversions
+      def slow = new ScheduledRolloutSqlApi(unlinksSecondTime, permissions, configuration, converter, executor, stepBacks, relocker,
+        notices, clock, copies, pulls)
+    when:
+      doing(slow, c, pull, ling.id)
+    then: "it is looked at again as when either has changed, and finds that it isn't linked"
+      def e = thrown(ScheduledRolloutApi.Refused)
+      e.reasons*.code*.name() == ["VERSION"]
+      e.reasons*.message == ["It isn't linked to the original any more"]
+    where:
+      doing << [{ on, which, how, by -> on.pull(which.id, how, by) }, { on, which, how, by -> on.skipPull(which.id, how.upstreamRevision, by) }]
   }
 
   def "a change goes down a chain one pull at a time"() {
