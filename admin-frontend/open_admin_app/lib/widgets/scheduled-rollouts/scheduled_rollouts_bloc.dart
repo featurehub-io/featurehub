@@ -752,6 +752,10 @@ class ScheduledRolloutsBloc
     );
   }
 
+  /// What [id] did at each point, and each time it was stepped back, newest first.
+  Future<ScheduledRolloutLog> history(String id) =>
+      _api.getScheduledRolloutLog(id);
+
   /// The points [id] can be stepped back to now. It can always be stepped back to before it started.
   Future<Set<DateTime>> stepBackPositions(String id) async => {
     for (final p in (await _api.getScheduledRolloutPositions(id)).positions)

@@ -6226,6 +6226,204 @@ abstract class AppLocalizations {
   /// **'{feature} couldn\'t be locked again.'**
   String rolloutProblemRelockFailed(String feature);
 
+  /// Title of what a scheduled rollout did at each point
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get rolloutHistory;
+
+  /// Button that opens what a scheduled rollout did at each point
+  ///
+  /// In en, this message translates to:
+  /// **'Show history'**
+  String get rolloutHistoryShow;
+
+  /// Button that closes what a scheduled rollout did at each point
+  ///
+  /// In en, this message translates to:
+  /// **'Hide history'**
+  String get rolloutHistoryHide;
+
+  /// A scheduled rollout's history is empty
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has run yet.'**
+  String get rolloutHistoryNone;
+
+  /// Button that shows older entries of a scheduled rollout's history
+  ///
+  /// In en, this message translates to:
+  /// **'Show more'**
+  String get rolloutHistoryMore;
+
+  /// A history entry: overdue points were applied together. The point has its number and time
+  ///
+  /// In en, this message translates to:
+  /// **'Catch up to {point}'**
+  String rolloutHistoryCatchUp(String point);
+
+  /// A history entry: every remaining point was applied at once
+  ///
+  /// In en, this message translates to:
+  /// **'Finish now, to {point}'**
+  String rolloutHistoryFinish(String point);
+
+  /// A history entry: changes that were skipped were tried again
+  ///
+  /// In en, this message translates to:
+  /// **'Retry of {point}'**
+  String rolloutHistoryRetry(String point);
+
+  /// A history entry: it was stepped back to a point
+  ///
+  /// In en, this message translates to:
+  /// **'Step back to {point}'**
+  String rolloutHistoryStepBack(String point);
+
+  /// A history entry: it was stepped back completely
+  ///
+  /// In en, this message translates to:
+  /// **'Step back to before it started'**
+  String get rolloutHistoryStepBackStart;
+
+  /// When a history entry finished
+  ///
+  /// In en, this message translates to:
+  /// **'Finished {at}'**
+  String rolloutHistoryDone(String at);
+
+  /// A history entry that is still being done
+  ///
+  /// In en, this message translates to:
+  /// **'Not finished yet'**
+  String get rolloutHistoryNotDone;
+
+  /// Who stepped a scheduled rollout back
+  ///
+  /// In en, this message translates to:
+  /// **'By {name}'**
+  String rolloutHistoryBy(String name);
+
+  /// When a point was undone by stepping back
+  ///
+  /// In en, this message translates to:
+  /// **'Undone {at}'**
+  String rolloutHistoryUndone(String at);
+
+  /// A history entry that finished without changing or skipping anything
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was recorded for it.'**
+  String get rolloutHistoryNoResults;
+
+  /// In place of a feature's key, in a scheduled rollout's history
+  ///
+  /// In en, this message translates to:
+  /// **'A feature it no longer covers'**
+  String get rolloutHistoryFeatureGone;
+
+  /// In place of a strategy's name, in a scheduled rollout's history
+  ///
+  /// In en, this message translates to:
+  /// **'Something it no longer changes'**
+  String get rolloutHistoryTargetGone;
+
+  /// The part of a feature value that was undone. The name is a strategy's
+  ///
+  /// In en, this message translates to:
+  /// **'Percentage of {name}'**
+  String rolloutHistoryPercentageOf(String name);
+
+  /// The part of a feature value that was undone. The name is a strategy's or a feature group's
+  ///
+  /// In en, this message translates to:
+  /// **'Value of {name}'**
+  String rolloutHistoryValueOf(String name);
+
+  /// What happened at a point: the change was made
+  ///
+  /// In en, this message translates to:
+  /// **'Changed'**
+  String get rolloutResultApplied;
+
+  /// What happened at a point, or when stepping back: nothing needed changing
+  ///
+  /// In en, this message translates to:
+  /// **'Already as it should be'**
+  String get rolloutResultNoChange;
+
+  /// What happened at a point
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped, as it was locked'**
+  String get rolloutResultLocked;
+
+  /// What happened at a point, or when stepping back: the strategy or group had gone
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped, as it was no longer there'**
+  String get rolloutResultGone;
+
+  /// What happened at a point. The server's reason can follow
+  ///
+  /// In en, this message translates to:
+  /// **'Not run.'**
+  String get rolloutResultNotRun;
+
+  /// What happened at a point
+  ///
+  /// In en, this message translates to:
+  /// **'Not run, as whoever enabled it was no longer active'**
+  String get rolloutResultEnablerArchived;
+
+  /// What happened at a point. The server says which permission after it
+  ///
+  /// In en, this message translates to:
+  /// **'Not run, as whoever enabled it lacked a permission.'**
+  String get rolloutResultNoPermission;
+
+  /// What happened at a point
+  ///
+  /// In en, this message translates to:
+  /// **'Not run, as the organisation was archived'**
+  String get rolloutResultOrganisationArchived;
+
+  /// What happened at a point, or when stepping back
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped, as the feature was archived'**
+  String get rolloutResultFeatureArchived;
+
+  /// What happened at a point
+  ///
+  /// In en, this message translates to:
+  /// **'Not done, as the rollout was changed while this ran'**
+  String get rolloutResultSuperseded;
+
+  /// What happened at a point, or when stepping back. The server's reason can follow
+  ///
+  /// In en, this message translates to:
+  /// **'Failed.'**
+  String get rolloutResultFailed;
+
+  /// What happened when stepping back
+  ///
+  /// In en, this message translates to:
+  /// **'Undone'**
+  String get rolloutResultUndone;
+
+  /// What happened when stepping back: someone's change was left alone
+  ///
+  /// In en, this message translates to:
+  /// **'Kept, as it had been changed since'**
+  String get rolloutResultKept;
+
+  /// What happened when stepping back
+  ///
+  /// In en, this message translates to:
+  /// **'Undone, overwriting a change made since'**
+  String get rolloutResultOverwritten;
+
   /// Tooltip of the button that starts a new scheduled rollout from another
   ///
   /// In en, this message translates to:
