@@ -4163,25 +4163,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get envPolicyEnvironmentSettings => '环境设置：';
 
   @override
-  String get envPolicyFactLocked => '开始时锁定';
+  String get envPolicyFactLocked => '创建时已锁定';
 
   @override
-  String get envPolicyFactUnlocked => '开始时未锁定';
+  String get envPolicyFactUnlocked => '创建时未锁定';
 
   @override
-  String get envPolicyFactRetired => '开始时停用';
+  String get envPolicyFactRetired => '创建时已停用';
 
   @override
-  String get envPolicyFactAvailable => '对 SDK 可用';
+  String get envPolicyFactAvailable => '创建时可用（未停用）';
 
   @override
   String get envPolicyFactAi => 'AI 智能体可以修改';
 
   @override
   String get envPolicyFactNoAi => 'AI 智能体不能修改';
-
-  @override
-  String get envPolicyFactNoDeleteWarning => '无删除警告';
 
   @override
   String get envPolicySave => '保存策略';

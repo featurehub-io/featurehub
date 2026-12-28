@@ -83,7 +83,7 @@ test('a new environment is created with the policy picked, and listed', async ({
   await press(page, 'environment-save');
 
   await expect(row(page, 'isaan')).toBeVisible();
-  await expect(row(page, 'isaan')).toHaveAccessibleName(/isaan.*test.*Starts locked/s);
+  await expect(row(page, 'isaan')).toHaveAccessibleName(/isaan.*test.*Locked when created/s);
   expect(await environmentNames(seeded)).toContain('isaan');
   expect(await mr.environmentPolicyName(seeded.application.id, 'isaan')).toBe('test');
 });
