@@ -181,10 +181,7 @@ class ManageGroupRouteState extends State<ManageGroupRoute> {
                                   DataCell(
                                     Text(member.name),
                                   ),
-                                  DataCell(Text(
-                                      member.type == PersonType.person
-                                          ? member.email!
-                                          : "")),
+                                  DataCell(Text(_shownEmail(member))),
                                   DataCell(Text(
                                       member.type == PersonType.person
                                           ? AppLocalizations.of(context)!
@@ -233,6 +230,10 @@ class ManageGroupRouteState extends State<ManageGroupRoute> {
     );
   }
 
+  /// Only a person's email is shown: a service account has none, or one the server made up for it.
+  String _shownEmail(AnemicPerson member) =>
+      member.type == PersonType.person ? member.email ?? '' : '';
+
   void onSortColumn(List<AnemicPerson> people, int columnIndex, bool ascending) {
     setState(() {
       if (columnIndex == 0) {
@@ -249,10 +250,10 @@ class ManageGroupRouteState extends State<ManageGroupRoute> {
       if (columnIndex == 1) {
         if (ascending) {
           people.sort((a, b) =>
-              a.email!.toLowerCase().compareTo(b.email!.toLowerCase()));
+              _shownEmail(a).toLowerCase().compareTo(_shownEmail(b).toLowerCase()));
         } else {
           people.sort((a, b) =>
-              b.email!.toLowerCase().compareTo(a.email!.toLowerCase()));
+              _shownEmail(b).toLowerCase().compareTo(_shownEmail(a).toLowerCase()));
         }
       }
       if (columnIndex == 2) {
