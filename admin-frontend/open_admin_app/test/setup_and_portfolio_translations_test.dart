@@ -73,6 +73,9 @@ class _Portfolios implements PortfolioBloc {
 }
 
 class _Setup implements SetupBloc {
+  // so that the way back to it is shown too
+  @override
+  bool get canGoToPage1 => true;
   @override
   String? orgName, portfolio;
 
