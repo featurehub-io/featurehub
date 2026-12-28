@@ -7,10 +7,12 @@ import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.DbPerson
 import io.featurehub.mr.model.CreateGroup
 import io.featurehub.mr.model.Feature
+import io.featurehub.db.services.NotificationSqlApi
 import io.featurehub.db.services.ScheduledRolloutHooks
 import io.featurehub.mr.model.FeatureGroupUpdate
 import io.featurehub.mr.model.FeatureValue
 import io.featurehub.mr.model.FeatureValueType
+import io.featurehub.mr.model.NotificationAudience
 import io.featurehub.mr.model.RoleType
 import io.featurehub.mr.model.ScheduledRollout
 import io.featurehub.mr.model.ScheduledRolloutPauseReason
@@ -18,6 +20,7 @@ import io.featurehub.mr.model.ScheduledRolloutProblemCode
 import io.featurehub.mr.model.ScheduledRolloutResult
 import io.featurehub.mr.model.ScheduledRolloutStatus
 import io.featurehub.mr.model.ScheduledRolloutTargetState
+import spock.lang.Unroll
 
 import static io.featurehub.mr.model.ScheduledRolloutTargetType.*
 
@@ -989,6 +992,42 @@ class ScheduledRolloutRunSpec extends ScheduledRolloutSpecification {
       told(r).findAll { it.startsWith("no-permission") } == ["no-permission Fwend", "no-permission PORTFOLIO_ADMIN",
         "no-permission SUPERADMIN"] as Set
       told(r).findAll { it.contains("Lingling") } == ["started Lingling Kwong"] as Set
+  }
+
+  @Unroll
+  def "someone who owns one and is #what is shown each problem once, and still is after no longer being that"() {
+    given:
+      def notificationApi = new NotificationSqlApi(convertUtils)
+      def adminsId = superadmin ? groupSqlApi.findOrganizationAdminGroup(org.id, Opts.empty()).id :
+        (groupSqlApi.getPortfolioAdminGroup(portfolio.id) ?:
+          groupSqlApi.createGroup(portfolio.id, new CreateGroup().name(ranName()).admin(true), superPerson).id)
+      def r = enabled([values([(10): "tofu", (20): "uni", (30): "fiona"])])
+      runAt(r, 10)
+      change(feature) { it.locked = true }
+      runAt(r, 20)
+      def shown = { notificationApi.list(ling.id).findAll { it.subjectId == r.id && it.code == "scheduled-rollout.target-locked" } }
+      // the bell's count is of what the list shows
+      def counted = { notificationApi.unreadCount(ling.id) == notificationApi.list(ling.id).count { !it.read } }
+    expect:
+      shown()*.audience == [NotificationAudience.PERSON]
+    when:
+      groupSqlApi.systemAddPersonsToGroup(adminsId, [ling.id], Opts.empty())
+    then:
+      shown()*.audience == [superadmin ? NotificationAudience.SUPERADMIN : NotificationAudience.PORTFOLIO_ADMIN]
+      counted()
+    when: "it is dismissed"
+      notificationApi.dismiss(ling.id, shown()[0].id)
+    then: "the other isn't left"
+      shown().isEmpty()
+      counted()
+    when:
+      groupSqlApi.deletePersonFromGroup(adminsId, ling.id, Opts.empty())
+    then: "what is addressed to them is shown again, as they are no longer told as an admin"
+      shown()*.audience == [NotificationAudience.PERSON]
+    where:
+      what                         | superadmin
+      "a superuser"                | true
+      "an admin of its portfolio"  | false
   }
 
   def "a problem that is cleared and comes back is told again, and moves with its owner"() {
