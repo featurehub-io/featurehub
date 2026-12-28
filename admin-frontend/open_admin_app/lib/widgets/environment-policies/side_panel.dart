@@ -131,24 +131,26 @@ class DeleteConfirmation extends StatelessWidget {
                 ],
               ),
               ?child,
-              Wrap(
-                spacing: FHSpace.small,
-                runSpacing: FHSpace.small,
-                children: [
-                  FHTestId(
-                    'confirm-delete',
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(backgroundColor: scheme.error, foregroundColor: scheme.onError),
-                      onPressed: onDelete,
-                      child: Text(deleteLabel),
+              SelectionContainer.disabled(
+                child: Wrap(
+                  spacing: FHSpace.small,
+                  runSpacing: FHSpace.small,
+                  children: [
+                    FHTestId(
+                      'confirm-delete',
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(backgroundColor: scheme.error, foregroundColor: scheme.onError),
+                        onPressed: onDelete,
+                        child: Text(deleteLabel),
+                      ),
                     ),
-                  ),
-                  TextButton(
-                    style: TextButton.styleFrom(foregroundColor: text),
-                    onPressed: onKeep,
-                    child: Text(l10n.envPolicyKeep),
-                  ),
-                ],
+                    TextButton(
+                      style: TextButton.styleFrom(foregroundColor: text),
+                      onPressed: onKeep,
+                      child: Text(l10n.envPolicyKeep),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -174,7 +176,12 @@ class PoliciesFailed extends StatelessWidget {
         spacing: FHSpace.medium,
         children: [
           Text(l10n.envPoliciesLoadFailed),
-          FHTestId('environment-policies-retry', child: TextButton(onPressed: onRetry, child: Text(l10n.retry))),
+          SelectionContainer.disabled(
+            child: FHTestId(
+              'environment-policies-retry',
+              child: TextButton(onPressed: onRetry, child: Text(l10n.retry)),
+            ),
+          ),
         ],
       ),
     );

@@ -7216,12 +7216,6 @@ abstract class AppLocalizations {
   /// **'Policy'**
   String get envPolicyPicker;
 
-  /// In the policy editor
-  ///
-  /// In en, this message translates to:
-  /// **'This is the portfolio\'s original production policy. You can rename it, but not delete it.'**
-  String get envPolicyOriginalHelp;
-
   /// Beside the name of the policy that can't be deleted
   ///
   /// In en, this message translates to:
@@ -7243,7 +7237,7 @@ abstract class AppLocalizations {
   /// In the policy editor
   ///
   /// In en, this message translates to:
-  /// **'Used by {count, plural, =1{1 environment in this portfolio. Your changes apply to it.} other{{count} environments in this portfolio. Your changes apply to all of them.}}'**
+  /// **'Used by {count, plural, =1{1 environment} other{{count} environments}} in this portfolio.'**
   String envPolicyImpact(int count);
 
   /// Heading above the colours a policy can have, with the chosen one
@@ -7318,16 +7312,16 @@ abstract class AppLocalizations {
   /// **'Brown'**
   String get envPolicyColourBrown;
 
-  /// Heading above the choice of Unlocked or Locked
+  /// Heading in the policy editor above the choices a new feature starts with: Unlocked or Locked, and Available or Retired
   ///
   /// In en, this message translates to:
-  /// **'New features start'**
-  String get envPolicyLockTitle;
+  /// **'Feature defaults'**
+  String get envPolicyDefaultsTitle;
 
   /// Under the choice of Unlocked or Locked
   ///
   /// In en, this message translates to:
-  /// **'Applies when a feature is created. Existing feature values don\'t change.'**
+  /// **'Applies when a feature is created.'**
   String get envPolicyLockHelp;
 
   /// A choice: a new feature starts unlocked
@@ -7341,12 +7335,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Locked'**
   String get envPolicyLocked;
-
-  /// Heading above the choice of Available or Retired
-  ///
-  /// In en, this message translates to:
-  /// **'New features are'**
-  String get envPolicyRetireTitle;
 
   /// Under the choice of Available or Retired
   ///
@@ -7371,12 +7359,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'AI agents'**
   String get envPolicyAiTitle;
-
-  /// Under the choice of Can make changes or Can't make changes
-  ///
-  /// In en, this message translates to:
-  /// **'Agents can always read what the person using them can. Takes effect straight away.'**
-  String get envPolicyAiHelp;
 
   /// A choice: AI agents can make changes in the environments
   ///
@@ -7420,7 +7402,7 @@ abstract class AppLocalizations {
   /// **'Feature defaults:'**
   String get envPolicyFeatureDefaults;
 
-  /// Label before what a policy means for the environment itself, such as AI can make changes
+  /// Label before what a policy means for the environment itself, such as AI agents can make changes
   ///
   /// In en, this message translates to:
   /// **'Environment settings:'**
@@ -7453,13 +7435,13 @@ abstract class AppLocalizations {
   /// What a policy means for an environment
   ///
   /// In en, this message translates to:
-  /// **'AI can make changes'**
+  /// **'AI agents can make changes'**
   String get envPolicyFactAi;
 
   /// What a policy means for an environment
   ///
   /// In en, this message translates to:
-  /// **'AI can\'t make changes'**
+  /// **'AI agents can\'t make changes'**
   String get envPolicyFactNoAi;
 
   /// What a policy means for an environment
@@ -7467,12 +7449,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No delete warning'**
   String get envPolicyFactNoDeleteWarning;
-
-  /// What a policy means for an environment
-  ///
-  /// In en, this message translates to:
-  /// **'Legacy production'**
-  String get envPolicyFactLegacyProduction;
 
   /// Button
   ///

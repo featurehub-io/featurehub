@@ -4286,10 +4286,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get envPolicyPicker => 'Policy';
 
   @override
-  String get envPolicyOriginalHelp =>
-      'This is the portfolio\'s original production policy. You can rename it, but not delete it.';
-
-  @override
   String get envPolicyOriginal => 'Original production policy';
 
   @override
@@ -4303,11 +4299,10 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other:
-          '$count environments in this portfolio. Your changes apply to all of them.',
-      one: '1 environment in this portfolio. Your changes apply to it.',
+      other: '$count environments',
+      one: '1 environment',
     );
-    return 'Used by $_temp0';
+    return 'Used by $_temp0 in this portfolio.';
   }
 
   @override
@@ -4351,20 +4346,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get envPolicyColourBrown => 'Brown';
 
   @override
-  String get envPolicyLockTitle => 'New features start';
+  String get envPolicyDefaultsTitle => 'Feature defaults';
 
   @override
-  String get envPolicyLockHelp =>
-      'Applies when a feature is created. Existing feature values don\'t change.';
+  String get envPolicyLockHelp => 'Applies when a feature is created.';
 
   @override
   String get envPolicyUnlocked => 'Unlocked';
 
   @override
   String get envPolicyLocked => 'Locked';
-
-  @override
-  String get envPolicyRetireTitle => 'New features are';
 
   @override
   String get envPolicyRetireHelp =>
@@ -4378,10 +4369,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get envPolicyAiTitle => 'AI agents';
-
-  @override
-  String get envPolicyAiHelp =>
-      'Agents can always read what the person using them can. Takes effect straight away.';
 
   @override
   String get envPolicyAiYes => 'Can make changes';
@@ -4422,16 +4409,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get envPolicyFactAvailable => 'Available to SDKs';
 
   @override
-  String get envPolicyFactAi => 'AI can make changes';
+  String get envPolicyFactAi => 'AI agents can make changes';
 
   @override
-  String get envPolicyFactNoAi => 'AI can\'t make changes';
+  String get envPolicyFactNoAi => 'AI agents can\'t make changes';
 
   @override
   String get envPolicyFactNoDeleteWarning => 'No delete warning';
-
-  @override
-  String get envPolicyFactLegacyProduction => 'Legacy production';
 
   @override
   String get envPolicySave => 'Save policy';

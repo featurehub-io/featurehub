@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:bloc_provider/bloc_provider.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
@@ -386,6 +388,30 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await _settle(tester);
 }
 
+/// What is copied after the mouse is dragged over [text].
+Future<String?> _copied(WidgetTester tester, Finder text) async {
+  String? copied;
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+    return null;
+  });
+  addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+  final box = tester.getRect(text);
+  final mouse = await tester.startGesture(box.topLeft + const Offset(0.5, 1.0), kind: PointerDeviceKind.mouse);
+  await tester.pump();
+  await mouse.moveTo(box.center);
+  await tester.pump();
+  await mouse.moveTo(box.bottomRight - const Offset(0.5, 1.0));
+  await tester.pump();
+  await mouse.up();
+  await tester.pumpAndSettle();
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await tester.pumpAndSettle();
+  return copied;
+}
+
 Future<void> _type(WidgetTester tester, String id, String text) async {
   await tester.enterText(find.descendant(of: _id(id), matching: find.byType(TextField)), text);
   await tester.pumpAndSettle();
@@ -434,16 +460,17 @@ void main() {
 
       expect(api.includeEnvironments, everyElement(isTrue));
       for (final fact in [
-        'Starts locked', 'Available to SDKs', "AI can't make changes", 'Legacy production', 'Original production policy',
+        'Starts locked', 'Available to SDKs', "AI agents can't make changes", 'Original production policy',
         'Application', 'Environments',
         'Uni', 'ormkorn, kornaphat', 'Fwend', 'juad',
       ]) {
         expect(on('production', fact), findsOneWidget, reason: fact);
       }
-      for (final fact in ['Starts unlocked', 'Starts retired', 'AI can make changes', 'No delete warning', 'kohn kaen']) {
+      for (final fact in ['Starts unlocked', 'Starts retired', 'AI agents can make changes', 'No delete warning', 'kohn kaen']) {
         expect(on('isaan', fact), findsOneWidget, reason: fact);
       }
-      expect(on('isaan', 'Legacy production'), findsNothing);
+      // production has it, but it isn't one of the things shown
+      expect(find.text('Legacy production'), findsNothing);
     });
 
     testWidgets('says which facts are defaults for features, and which are about the environment', (tester) async {
@@ -456,10 +483,8 @@ void main() {
         expect(fact('Feature defaults:', text), findsOneWidget, reason: text);
         expect(fact('Environment settings:', text), findsNothing, reason: text);
       }
-      for (final text in ["AI can't make changes", 'Legacy production']) {
-        expect(fact('Environment settings:', text), findsOneWidget, reason: text);
-        expect(fact('Feature defaults:', text), findsNothing, reason: text);
-      }
+      expect(fact('Environment settings:', "AI agents can't make changes"), findsOneWidget);
+      expect(fact('Feature defaults:', "AI agents can't make changes"), findsNothing);
     });
 
     testWidgets('with every environment on a policy, the No policy box is only its title and facts', (tester) async {
@@ -507,8 +532,7 @@ void main() {
       await pumpPage(tester);
       await _tap(tester, _id('environment-policy-edit-production'));
 
-      expect(find.textContaining('You can rename it, but not delete it.'), findsOneWidget);
-      expect(find.textContaining('Used by 3 environments'), findsOneWidget);
+      expect(find.text('Used by 3 environments in this portfolio.'), findsOneWidget);
       expect(_id('environment-policy-delete'), findsNothing);
 
       await _type(tester, 'environment-policy-name', 'live');
@@ -520,6 +544,23 @@ void main() {
       expect((sent.colour, sent.lockDefault, sent.retireDefault, sent.aiChanges, sent.deleteWarning, sent.legacyProduction),
           (EnvironmentPolicyColour.RED, true, false, false, true, true));
       expect(on('live', 'Original production policy'), findsOneWidget);
+    });
+
+    testWidgets('the editor has one heading above what new features start with', (tester) async {
+      await pumpPage(tester);
+      await _tap(tester, _id('environment-policy-edit-isaan'));
+
+      expect(find.text('Used by 1 environment in this portfolio.'), findsOneWidget);
+      expect(find.text('Feature defaults'), findsOneWidget);
+      expect(find.text('Applies when a feature is created.'), findsOneWidget);
+    });
+
+    testWidgets('its captions and labels can be selected and copied', (tester) async {
+      await pumpPage(tester);
+
+      for (final text in ['Environment policies are optional.', 'Starts locked', 'Feature defaults:', 'No policy (default)']) {
+        expect(await _copied(tester, find.textContaining(text).first), contains(text));
+      }
     });
 
     testWidgets('a policy is created with what is chosen for it', (tester) async {
@@ -780,6 +821,18 @@ void main() {
 
     String? chosen(WidgetTester tester) => tester.widget<RadioGroup<String?>>(find.byType(RadioGroup<String?>)).groupValue;
 
+    testWidgets('its labels can be selected and copied, and a click on one still opens the environment', (tester) async {
+      await pumpPage(tester);
+
+      final label = find.descendant(of: row('isaan'), matching: find.text('Starts unlocked'));
+      expect(await _copied(tester, label), contains('Starts unlocked'));
+      expect(_id('environment-delete'), findsNothing);
+
+      await tester.tap(label, kind: PointerDeviceKind.mouse);
+      await _settle(tester);
+      expect(_id('environment-delete'), findsOneWidget);
+    });
+
     testWidgets('lists the environments in the order they are promoted in, each with its policy', (tester) async {
       await pumpPage(tester);
 
@@ -788,7 +841,7 @@ void main() {
       expect(find.descendant(of: row('isaan'), matching: find.text('No policy')), findsOneWidget);
       expect(find.descendant(of: row('lingling'), matching: find.text('Starts retired')), findsOneWidget);
       expect(find.descendant(of: row('ormkorn'), matching: find.widgetWithText(PolicyChip, 'production')), findsOneWidget);
-      expect(find.descendant(of: row('ormkorn'), matching: find.text("AI can't make changes")), findsOneWidget);
+      expect(find.descendant(of: row('ormkorn'), matching: find.text("AI agents can't make changes")), findsOneWidget);
     });
 
     test('environments that follow each other in a circle are all still listed', () {
