@@ -109,6 +109,9 @@ class FHSharedPrefs extends FHSharedPrefsContract {
       (await _loadedPrefs)?.setCurrentEnvId(id);
 }
 
+/// The language chosen in this browser, stored by [DynamicLocale].
+const keyLocale = 'locale';
+
 const _keyEmail = 'lastUsername';
 const _keyApplicationId = 'currentAid';
 const _keyEnvId = 'currentEid';
@@ -126,8 +129,15 @@ class _FHSharedPrefs extends FHSharedPrefsContract {
 
   _FHSharedPrefs._internal(this._prefs);
 
-  Future<void> clear() async {
-    await _prefs.clear();
+  /// Forgets everything stored for the last person. Only the language is kept: it was chosen for this browser, and
+  /// whoever is signing in has just read the sign-in page in it.
+  Future<void> _forgetLastPerson() async {
+    // another tab may have stored something since this one read them
+    await _prefs.reload();
+    await Future.wait([
+      for (final key in _prefs.getKeys())
+        if (key != keyLocale) _prefs.remove(key)
+    ]);
   }
 
   @override
@@ -140,7 +150,7 @@ class _FHSharedPrefs extends FHSharedPrefsContract {
     final previousPerson = await getEmail();
 
     if (value != previousPerson) {
-      await clear();
+      await _forgetLastPerson();
     }
 
     await _prefs.setString(_keyEmail, value);

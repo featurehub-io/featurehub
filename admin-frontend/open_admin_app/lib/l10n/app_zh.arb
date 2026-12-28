@@ -1608,6 +1608,7 @@
   "menuPortfolioHeading": "项目组合",
   "menuOrganizationHeading": "组织",
   "menuVersion": "v{version}",
+  "newVersionAvailable": "有新版本 v{version}",
   "searchButton": "搜索功能、应用程序和人员",
   "searchShortcut": "搜索 (Ctrl+K)",
   "searchHint": "搜索功能标志、应用程序、人员和页面",
