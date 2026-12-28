@@ -63,10 +63,10 @@
     "/edit-admin-service-account": "service-accounts",
     "/access-tokens": "access-tokens",
     "/organization-access-tokens": "access-tokens",
-    "/ai-assistants": "ai-assistants",
-    "/system-config": "ai-assistants",
-    "/scim": "scim",
-    "/organization-ai-assistants": "ai-assistants"
+    "/ai-agents": "ai-agents",
+    "/system-config": "ai-agents",
+    "/scim": "single-sign-on",
+    "/organization-ai-agents": "ai-agents"
   },
   "todoRoutes": []
 }

@@ -10,7 +10,7 @@ scenario({
     open: 'As an administrator of the organization, open the system configuration, and then the site configuration.',
     url: 'Type the address your colleagues use, starting with https.',
     save: 'Save it.',
-    done: 'That\'s all. The other settings of the whole system are on this page as well, such as Slack and AI assistants.',
+    done: 'That\'s all. The other settings of the whole system are on this page as well, such as Slack and AI agents.',
   },
   prepare: async (world, ui) => {
     await world.settings({ 'site.url': 'http://localhost:8085' });

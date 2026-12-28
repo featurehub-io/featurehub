@@ -17,9 +17,9 @@ enabled. Until an encryption key is configured, this section only says that one 
 
 image::slack-system-config-light.png[Connecting FeatureHub to Slack, 1500]
 
-== AI assistants
+== AI agents
 
-Here you choose who may connect an AI assistant to FeatureHub, and what assistants may do. See xref:ai-assistants.adoc[AI assistants].
+Here you choose who may connect an AI agent to FeatureHub, and what agents may do. See xref:ai-agents.adoc[AI agents].
 
 == Publish All To Cache
 

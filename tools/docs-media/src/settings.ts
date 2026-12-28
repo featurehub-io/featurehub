@@ -21,6 +21,7 @@ export const receiverPort = Number(new URL(server).port) + 1000;
 /** The scenarios about single sign-on start a Keycloak and a party server of their own: see src/sign-on.ts. */
 export const directoryPort = receiverPort + 1000;
 export const signOnPort = directoryPort + 1000;
+export const signOnServer = `http://localhost:${signOnPort}`;
 /** What the browser, and FeatureHub, call that Keycloak. */
 export const directoryAddress = 'http://login.example.com';
 export const image = process.env.DOCS_MEDIA_IMAGE ?? 'featurehub/party-server:docs-media';

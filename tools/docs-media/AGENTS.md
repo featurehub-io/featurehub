@@ -51,5 +51,5 @@ complex, and each scenario shows one thing somebody wants to do.
 
 Use a stand-in on this machine, never a real service: a small HTTP
 server for webhooks and Slack (`src/receiver.ts`: anything FeatureHub sends to an `http://` address arrives there), calls to the SCIM API for a
-directory, an MCP client for an AI assistant, and Keycloak in Docker for single sign-on (`src/sign-on.ts`). The pictures of Slack's and Google
+directory, an MCP client for an AI agent, and Keycloak in Docker for single sign-on (`src/sign-on.ts`). The pictures of Slack's and Google
 Analytics' own sites are listed in `coverage.json` as `externalImages`, and are kept up to date by hand.

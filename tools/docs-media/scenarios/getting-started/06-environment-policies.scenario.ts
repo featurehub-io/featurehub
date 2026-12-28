@@ -12,7 +12,7 @@ scenario({
     start: 'Every portfolio starts with three: dev, test, and production. Each shows what it does, and where it is used.',
     create: 'Let\'s make one for the environments our auditors use. Give it a name, and a colour that stands out.',
     locked: 'New features here start locked, so that nobody changes them by accident.',
-    assistants: 'And AI assistants can look, but not change anything.',
+    agents: 'And AI agents can look, but not change anything.',
     save: 'Create the policy.',
     without: 'Environments that have no policy yet are listed as well. Choose one for them right here.',
     done: 'The audit environment now follows the new rules. A change to the policy applies to every environment that has it.',
@@ -41,7 +41,7 @@ scenario({
       await press(ui.id('environment-policy-colour-VIOLET'));
     });
     await say('locked', () => press(ui.id('environment-policy-locked-true')));
-    await say('assistants', () => press(ui.id('environment-policy-ai-false')));
+    await say('agents', () => press(ui.id('environment-policy-ai-false')));
     await say('save', async () => {
       await press(ui.id('environment-policy-save'));
       await expect(ui.id('environment-policy-edit-audit')).toBeVisible();
