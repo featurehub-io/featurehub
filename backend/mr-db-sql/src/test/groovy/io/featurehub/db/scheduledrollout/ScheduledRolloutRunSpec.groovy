@@ -12,6 +12,7 @@ import io.featurehub.db.services.ScheduledRolloutHooks
 import io.featurehub.mr.model.FeatureGroupUpdate
 import io.featurehub.mr.model.FeatureValue
 import io.featurehub.mr.model.FeatureValueType
+import io.featurehub.mr.model.Notification
 import io.featurehub.mr.model.NotificationAudience
 import io.featurehub.mr.model.RoleType
 import io.featurehub.mr.model.ScheduledRollout
@@ -994,40 +995,207 @@ class ScheduledRolloutRunSpec extends ScheduledRolloutSpecification {
       told(r).findAll { it.contains("Lingling") } == ["started Lingling Kwong"] as Set
   }
 
+  // someone can be told of the same thing as themselves and as an admin
+
+  NotificationSqlApi getNotificationApi() { new NotificationSqlApi(convertUtils) }
+
+  /** what they are shown of the scheduled rollout's locked features */
+  List<Notification> shown(ScheduledRollout r, DbPerson person) {
+    notificationApi.list(person.id).findAll { it.subjectId == r.id && it.code == "scheduled-rollout.target-locked" }
+  }
+
+  /** whether the bell's count is of what the list shows */
+  boolean counted(DbPerson... people) {
+    people.every { p -> notificationApi.unreadCount(p.id) == notificationApi.list(p.id).count { !it.read } }
+  }
+
+  UUID adminGroup(boolean superadmin) {
+    superadmin ? groupSqlApi.findOrganizationAdminGroup(org.id, Opts.empty()).id :
+      (groupSqlApi.getPortfolioAdminGroup(portfolio.id) ?:
+        groupSqlApi.createGroup(portfolio.id, new CreateGroup().name(ranName()).admin(true), superPerson).id)
+  }
+
+  Set<UUID> superusersMade = []
+
+  // the superusers' group is shared with the other specs, which count who is in it
+  def cleanup() {
+    superusersMade.each { groupSqlApi.deletePersonFromGroup(adminGroup(true), it, Opts.empty()) }
+  }
+
+  void makeAdmin(DbPerson person, boolean superadmin) {
+    if (superadmin) superusersMade.add(person.id)
+    groupSqlApi.systemAddPersonsToGroup(adminGroup(superadmin), [person.id], Opts.empty())
+  }
+
+  void noLongerAdmin(DbPerson person, boolean superadmin) {
+    groupSqlApi.deletePersonFromGroup(adminGroup(superadmin), person.id, Opts.empty())
+  }
+
+  static NotificationAudience adminAudience(boolean superadmin) {
+    superadmin ? NotificationAudience.SUPERADMIN : NotificationAudience.PORTFOLIO_ADMIN
+  }
+
+  /** one that ling owns and has enabled, which has a problem: its feature is locked */
+  ScheduledRollout withLockedFeature() {
+    def r = enabled([values([(10): "tofu", (20): "uni", (30): "fiona", (40): "chago"])])
+    runAt(r, 10)
+    change(feature) { it.locked = true }
+    runAt(r, 20)
+    return r
+  }
+
   @Unroll
-  def "someone who owns one and is #what is shown each problem once, and still is after no longer being that"() {
+  def "someone who owns one and is #what is shown each problem once, and one they dismissed stays gone when they no longer are"() {
     given:
-      def notificationApi = new NotificationSqlApi(convertUtils)
-      def adminsId = superadmin ? groupSqlApi.findOrganizationAdminGroup(org.id, Opts.empty()).id :
-        (groupSqlApi.getPortfolioAdminGroup(portfolio.id) ?:
-          groupSqlApi.createGroup(portfolio.id, new CreateGroup().name(ranName()).admin(true), superPerson).id)
+      def r = withLockedFeature()
+    expect:
+      shown(r, ling)*.audience == [NotificationAudience.PERSON]
+    when:
+      makeAdmin(ling, superadmin)
+    then:
+      shown(r, ling)*.audience == [adminAudience(superadmin)]
+      counted(ling)
+    when: "it is dismissed"
+      notificationApi.dismiss(ling.id, shown(r, ling)[0].id)
+    then: "the other isn't left"
+      shown(r, ling).isEmpty()
+      counted(ling)
+    when:
+      noLongerAdmin(ling, superadmin)
+    then: "nor does it come back"
+      shown(r, ling).isEmpty()
+      counted(ling)
+    where:
+      what                        | superadmin
+      "a superuser"               | true
+      "an admin of its portfolio" | false
+  }
+
+  @Unroll
+  def "someone who owns one and is #what is shown their own when they no longer are, read if they marked everything read: #markAllRead"() {
+    given:
+      def r = withLockedFeature()
+      makeAdmin(ling, superadmin)
+    when:
+      if (markAllRead) notificationApi.list(ling.id).each { notificationApi.markRead(ling.id, it.id) }
+    then:
+      shown(r, ling)*.read == [markAllRead]
+      !markAllRead || notificationApi.unreadCount(ling.id) == 0
+      counted(ling)
+    when:
+      noLongerAdmin(ling, superadmin)
+    then:
+      shown(r, ling)*.audience == [NotificationAudience.PERSON]
+      shown(r, ling)*.read == [markAllRead]
+      !markAllRead || notificationApi.unreadCount(ling.id) == 0
+      counted(ling)
+    where:
+      what                        | superadmin | markAllRead
+      "a superuser"               | true       | true
+      "a superuser"               | true       | false
+      "an admin of its portfolio" | false      | true
+      "an admin of its portfolio" | false      | false
+  }
+
+  @Unroll
+  def "what someone read or dismissed as its owner is so when they become #what"() {
+    given:
+      def r = withLockedFeature()
+    when:
+      notificationApi.markRead(ling.id, shown(r, ling)[0].id)
+      makeAdmin(ling, superadmin)
+    then:
+      shown(r, ling)*.audience == [adminAudience(superadmin)]
+      shown(r, ling)*.read == [true]
+      counted(ling)
+    when:
+      noLongerAdmin(ling, superadmin)
+      notificationApi.dismiss(ling.id, shown(r, ling)[0].id)
+      makeAdmin(ling, superadmin)
+    then:
+      shown(r, ling).isEmpty()
+      counted(ling)
+    where:
+      what                        | superadmin
+      "a superuser"               | true
+      "an admin of its portfolio" | false
+  }
+
+  def "what an admin of its portfolio dismissed stays gone when they become a superuser"() {
+    given:
+      def orm = person("Ormkorn")
+      makeAdmin(orm, false)
+      def r = withLockedFeature()
+    when:
+      notificationApi.dismiss(orm.id, shown(r, orm)[0].id)
+      makeAdmin(orm, true)
+    then:
+      shown(r, orm).isEmpty()
+      counted(orm)
+  }
+
+  @Unroll
+  def "what one of two people who are #what reads and dismisses is as it was for the other, and for an editor"() {
+    given:
+      def orm = person("Ormkorn")
+      def fwend = person("Fwend")
+      [ling, orm].each { makeAdmin(it, superadmin) }
       def r = enabled([values([(10): "tofu", (20): "uni", (30): "fiona"])])
+      api.setEditors(r.id, [orm.id, fwend.id], ling.id)
       runAt(r, 10)
       change(feature) { it.locked = true }
       runAt(r, 20)
-      def shown = { notificationApi.list(ling.id).findAll { it.subjectId == r.id && it.code == "scheduled-rollout.target-locked" } }
-      // the bell's count is of what the list shows
-      def counted = { notificationApi.unreadCount(ling.id) == notificationApi.list(ling.id).count { !it.read } }
-    expect:
-      shown()*.audience == [NotificationAudience.PERSON]
     when:
-      groupSqlApi.systemAddPersonsToGroup(adminsId, [ling.id], Opts.empty())
+      notificationApi.markRead(orm.id, shown(r, orm)[0].id)
     then:
-      shown()*.audience == [superadmin ? NotificationAudience.SUPERADMIN : NotificationAudience.PORTFOLIO_ADMIN]
-      counted()
-    when: "it is dismissed"
-      notificationApi.dismiss(ling.id, shown()[0].id)
-    then: "the other isn't left"
-      shown().isEmpty()
-      counted()
+      shown(r, orm)*.read == [true]
+      [ling, fwend].every { shown(r, it)*.read == [false] }
+      counted(ling, orm, fwend)
     when:
-      groupSqlApi.deletePersonFromGroup(adminsId, ling.id, Opts.empty())
-    then: "what is addressed to them is shown again, as they are no longer told as an admin"
-      shown()*.audience == [NotificationAudience.PERSON]
+      notificationApi.dismiss(orm.id, shown(r, orm)[0].id)
+    then:
+      shown(r, orm).isEmpty()
+      [ling, fwend].every { shown(r, it)*.read == [false] }
+      counted(ling, orm, fwend)
+    when: "nor is it once they are told only as themselves"
+      [ling, orm].each { noLongerAdmin(it, superadmin) }
+    then:
+      shown(r, orm).isEmpty()
+      [ling, fwend].every { shown(r, it)*.read == [false] }
+      counted(ling, orm, fwend)
     where:
       what                         | superadmin
-      "a superuser"                | true
-      "an admin of its portfolio"  | false
+      "superusers"                 | true
+      "admins of its portfolio"    | false
+  }
+
+  @Unroll
+  def "a problem that was dismissed by someone who is #what, is cleared and comes back is new to them"() {
+    given:
+      makeAdmin(ling, superadmin)
+      def r = withLockedFeature()
+      def dismissed = shown(r, ling)[0].id
+      notificationApi.dismiss(ling.id, dismissed)
+    when:
+      change(feature) { it.locked = false }
+      runAt(r, 30)
+      change(feature) { it.locked = true }
+      runAt(r, 40)
+    then:
+      shown(r, ling)*.audience == [adminAudience(superadmin)]
+      shown(r, ling)*.read == [false]
+      shown(r, ling)[0].id != dismissed
+      counted(ling)
+    when:
+      noLongerAdmin(ling, superadmin)
+    then:
+      shown(r, ling)*.audience == [NotificationAudience.PERSON]
+      shown(r, ling)*.read == [false]
+      counted(ling)
+    where:
+      what                        | superadmin
+      "a superuser"               | true
+      "an admin of its portfolio" | false
   }
 
   def "a problem that is cleared and comes back is told again, and moves with its owner"() {

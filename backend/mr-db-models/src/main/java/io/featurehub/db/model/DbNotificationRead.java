@@ -8,6 +8,7 @@ import jakarta.persistence.ForeignKey;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Instant;
@@ -42,6 +43,10 @@ public class DbNotificationRead extends Model {
 
   public DbNotificationReadKey getId() {
     return id;
+  }
+
+  public @NotNull DbNotification getNotification() {
+    return notification;
   }
 
   public @Nullable Instant getWhenRead() {
