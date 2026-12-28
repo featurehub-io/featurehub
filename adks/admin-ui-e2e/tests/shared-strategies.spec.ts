@@ -184,10 +184,10 @@ for (const kind of ['application', 'portfolio'] as const) {
     return found!.strategy;
   }
 
-  async function openStrategies(page: Page) {
+  async function openStrategies(page: Page, application = seeded.application.name) {
     await menuOption(page, menu).click();
     if (kind === 'application') {
-      await selectApplication(page, seeded.application.name);
+      await selectApplication(page, application);
     }
     await idle(page);
   }
@@ -203,8 +203,7 @@ for (const kind of ['application', 'portfolio'] as const) {
 
     await signIn(page);
     await selectPortfolio(page, own.portfolio.name);
-    await menuOption(page, menu).click();
-    await idle(page);
+    await openStrategies(page, own.application.name);
 
     for (const action of ['Edit', 'Delete']) {
       const button = page.getByRole('button', { name: `${action} ${name}` });
