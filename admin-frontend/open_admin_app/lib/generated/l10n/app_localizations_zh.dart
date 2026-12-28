@@ -4024,6 +4024,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get envPolicyNone => '无策略';
 
   @override
+  String get envPolicyNoneDefault => '无策略（默认）';
+
+  @override
   String envPolicyNamed(String name) {
     return '策略：$name';
   }
@@ -4249,9 +4252,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get envPolicyChoose => '选择策略';
-
-  @override
-  String get envPolicyAllSet => '每个环境都有策略。';
 
   @override
   String envPolicyAssigned(String environment, String policy) {

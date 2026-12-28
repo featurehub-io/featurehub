@@ -7156,6 +7156,12 @@ abstract class AppLocalizations {
   /// **'No policy'**
   String get envPolicyNone;
 
+  /// Title of the group of environments with no policy, on the environment policies page
+  ///
+  /// In en, this message translates to:
+  /// **'No policy (default)'**
+  String get envPolicyNoneDefault;
+
   /// Tooltip of the mark in the colour of an environment's policy
   ///
   /// In en, this message translates to:
@@ -7551,12 +7557,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Choose a policy'**
   String get envPolicyChoose;
-
-  /// Shown in the No policy group when it is empty
-  ///
-  /// In en, this message translates to:
-  /// **'Every environment has a policy.'**
-  String get envPolicyAllSet;
 
   /// Notice
   ///
