@@ -19,6 +19,7 @@ import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart
 import 'package:open_admin_app/widgets/features/features_palette.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_impact.dart';
 
 /// Edits the value of a feature in an environment: the body of the page [FeatureValueRoute].
 class EditFeatureValueWidget extends StatefulWidget {
@@ -65,6 +66,12 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
     final mrClient = bloc.mrClient;
 
     setState(() => _saving = true);
+    final goAhead =
+        await confirmRolloutImpact(mrClient, await bloc.rolloutImpact());
+    // the page may have been left meanwhile, with what was changed on it given up
+    if (!mounted) return;
+    if (!goAhead) return setState(() => _saving = false);
+
     final saved = Completer<bool>();
     widget.onSaving?.call(saved.future);
     try {

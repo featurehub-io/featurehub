@@ -115,7 +115,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String deleteConfirmTitle(String thing) {
-    return 'Are you sure you want to delete the $thing?';
+    return 'Delete $thing?';
+  }
+
+  @override
+  String applicationStrategyThingLabel(String name) {
+    return 'application strategy \'$name\'';
+  }
+
+  @override
+  String portfolioStrategyThingLabel(String name) {
+    return 'portfolio strategy \'$name\'';
+  }
+
+  @override
+  String featureGroupThingLabel(String name) {
+    return 'feature group \'$name\'';
   }
 
   @override
@@ -1238,7 +1253,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appStrategyDeleteContent =>
-      'This application strategy will be deleted and unassigned from all the flags. \n\nThis cannot be undone!';
+      'It will be removed from every feature that uses it. This can\'t be undone.';
 
   @override
   String appStrategyDeleted(String name) {
@@ -1247,7 +1262,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get portfolioStrategyDeleteContent =>
-      'This portfolio strategy will be deleted and unassigned from all the flags. \n\nThis cannot be undone!';
+      'It will be removed from every feature that uses it. This can\'t be undone.';
 
   @override
   String portfolioStrategyDeleted(String name) {
@@ -1875,7 +1890,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get featureGroupDeleteContent =>
-      'This action will delete a feature group and a strategy associated with it.\n\nThe features will not be deleted and remain present in your system.\n\nThis cannot be undone!';
+      'Its strategy is deleted with it. Its features are kept. This can\'t be undone.';
 
   @override
   String featureGroupDeleted(String name) {
@@ -4580,6 +4595,87 @@ class AppLocalizationsEn extends AppLocalizations {
   String rolloutSteppedBackNotCancelled(String name) {
     return '“$name” was stepped back, but it couldn\'t be cancelled:';
   }
+
+  @override
+  String rolloutImpactTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Saving affects $count scheduled rollouts',
+      one: 'Saving affects 1 scheduled rollout',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutImpactHelp(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'They change something you are removing. After you save, they will skip those changes and carry on with the rest.',
+      one: 'It changes something you are removing. After you save, it will skip that and carry on with the rest.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutImpactTarget(String feature, String what) {
+    return '$feature: $what';
+  }
+
+  @override
+  String get rolloutImpactUnknownTitle => 'Couldn\'t check scheduled rollouts';
+
+  @override
+  String get rolloutImpactUnknown =>
+      'A scheduled rollout may change something you are removing. If one does, it will skip that after you save.';
+
+  @override
+  String get rolloutImpactSave => 'Save anyway';
+
+  @override
+  String get rolloutImpactKeepEditing => 'Keep editing';
+
+  @override
+  String rolloutImpactDeleteTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'This affects $count scheduled rollouts',
+      one: 'This affects 1 scheduled rollout',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutImpactDeleteStrategy(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'They will skip the changes that use this strategy and carry on with the rest.',
+      one: 'It will skip the changes that use this strategy and carry on with the rest.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutImpactDeleteGroup(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'They will skip the changes that use this feature group and carry on with the rest.',
+      one: 'It will skip the changes that use this feature group and carry on with the rest.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutImpactDeleteStrategyUnknown =>
+      'If one uses this strategy, it will skip those changes.';
+
+  @override
+  String get rolloutImpactDeleteGroupUnknown =>
+      'If one uses this feature group, it will skip those changes.';
 
   @override
   String get environmentPolicies => 'Environment policies';

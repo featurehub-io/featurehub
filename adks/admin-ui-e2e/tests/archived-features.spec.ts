@@ -45,7 +45,7 @@ test('a deleted feature is archived, shown under Show archived, and restored', a
   await openFeatureMenu(page, key);
   await page.getByRole('menuitem', { name: 'Delete' }).click();
   const confirm = page.getByRole('alertdialog');
-  await expect(confirm).toContainText(`delete the feature '${key}'`);
+  await expect(confirm).toContainText(`Delete feature '${key}'?`);
   await expect(confirm).toContainText('You can restore it later');
   await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(page.getByText(`Feature '${key}' deleted!`).first()).toBeVisible();

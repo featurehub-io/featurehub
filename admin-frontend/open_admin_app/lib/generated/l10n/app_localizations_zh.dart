@@ -113,7 +113,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String deleteConfirmTitle(String thing) {
-    return '您确定要删除 $thing 吗？';
+    return '删除$thing？';
+  }
+
+  @override
+  String applicationStrategyThingLabel(String name) {
+    return '应用程序策略「$name」';
+  }
+
+  @override
+  String portfolioStrategyThingLabel(String name) {
+    return '项目组合策略「$name」';
+  }
+
+  @override
+  String featureGroupThingLabel(String name) {
+    return '功能标志组「$name」';
   }
 
   @override
@@ -1178,8 +1193,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cannotCreateStrategyNoApps => '此项目组合中没有应用程序，无法创建应用程序策略';
 
   @override
-  String get appStrategyDeleteContent =>
-      '该应用程序策略将被删除并从所有功能标志中取消分配。\n\n此操作无法撤销！';
+  String get appStrategyDeleteContent => '它将从使用它的所有功能标志中移除。此操作无法撤销。';
 
   @override
   String appStrategyDeleted(String name) {
@@ -1187,8 +1201,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get portfolioStrategyDeleteContent =>
-      '该项目组合策略将被删除并从所有功能标志中取消分配。\n\n此操作无法撤销！';
+  String get portfolioStrategyDeleteContent => '它将从使用它的所有功能标志中移除。此操作无法撤销。';
 
   @override
   String portfolioStrategyDeleted(String name) {
@@ -1798,8 +1811,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get featureGroupDeleteContent =>
-      '此操作将删除该功能标志组及其关联的策略。\n\n各功能标志不会被删除，仍将保留在系统中。\n\n此操作无法撤销！';
+  String get featureGroupDeleteContent => '其策略将一并删除，其中的功能标志会保留。此操作无法撤销。';
 
   @override
   String featureGroupDeleted(String name) {
@@ -4333,6 +4345,79 @@ class AppLocalizationsZh extends AppLocalizations {
   String rolloutSteppedBackNotCancelled(String name) {
     return '“$name”已回退，但无法取消：';
   }
+
+  @override
+  String rolloutImpactTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '保存会影响 $count 个定时发布',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutImpactHelp(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '它们会更改您要移除的内容。保存后，它们将跳过这些更改并继续进行其余更改。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutImpactTarget(String feature, String what) {
+    return '$feature：$what';
+  }
+
+  @override
+  String get rolloutImpactUnknownTitle => '无法检查定时发布';
+
+  @override
+  String get rolloutImpactUnknown => '可能有定时发布会更改您要移除的内容。如果有，保存后它将跳过该内容。';
+
+  @override
+  String get rolloutImpactSave => '仍然保存';
+
+  @override
+  String get rolloutImpactKeepEditing => '继续编辑';
+
+  @override
+  String rolloutImpactDeleteTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '这会影响 $count 个定时发布',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutImpactDeleteStrategy(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '它们将跳过使用此策略的更改，并继续进行其余更改。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutImpactDeleteGroup(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '它们将跳过使用此功能标志组的更改，并继续进行其余更改。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutImpactDeleteStrategyUnknown => '如果有定时发布使用此策略，它将跳过这些更改。';
+
+  @override
+  String get rolloutImpactDeleteGroupUnknown => '如果有定时发布使用此功能标志组，它将跳过这些更改。';
 
   @override
   String get environmentPolicies => '环境策略';

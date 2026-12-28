@@ -103,13 +103,14 @@
   "apiKeys": "API Keys",
   "@apiKeys": { "description": "Navigation menu item for API keys" },
 
-  "deleteConfirmTitle": "Are you sure you want to delete the {thing}?",
-  "@deleteConfirmTitle": {
-    "description": "Confirmation dialog title when deleting something",
-    "placeholders": {
-      "thing": { "type": "String" }
-    }
-  },
+  "deleteConfirmTitle": "Delete {thing}?",
+  "@deleteConfirmTitle": {"description": "Title of the dialog that asks before something is deleted, such as: Delete application 'Shop'?", "placeholders": {"thing": {"type": "String"}}},
+  "applicationStrategyThingLabel": "application strategy '{name}'",
+  "@applicationStrategyThingLabel": {"description": "The 'thing' label for the delete dialog for an application strategy", "placeholders": {"name": {"type": "String"}}},
+  "portfolioStrategyThingLabel": "portfolio strategy '{name}'",
+  "@portfolioStrategyThingLabel": {"description": "The 'thing' label for the delete dialog for a portfolio strategy", "placeholders": {"name": {"type": "String"}}},
+  "featureGroupThingLabel": "feature group '{name}'",
+  "@featureGroupThingLabel": {"description": "The 'thing' label for the delete dialog for a feature group", "placeholders": {"name": {"type": "String"}}},
 
   "cannotBeUndone": "This cannot be undone!",
   "@cannotBeUndone": { "description": "Warning content in delete confirmation dialog" },
@@ -1211,8 +1212,8 @@
   "cannotCreateStrategyNoApps": "Cannot create application strategy as there are no applications in this portfolio",
   "@cannotCreateStrategyNoApps": { "description": "Empty state when portfolio has no applications for strategy creation" },
 
-  "appStrategyDeleteContent": "This application strategy will be deleted and unassigned from all the flags. \n\nThis cannot be undone!",
-  "@appStrategyDeleteContent": { "description": "Body of the delete application strategy confirmation dialog" },
+  "appStrategyDeleteContent": "It will be removed from every feature that uses it. This can't be undone.",
+  "@appStrategyDeleteContent": {"description": "Body of the delete application strategy confirmation dialog"},
 
   "appStrategyDeleted": "Application strategy '{name}' deleted!",
   "@appStrategyDeleted": {
@@ -1220,8 +1221,8 @@
     "placeholders": { "name": { "type": "String" } }
   },
 
-  "portfolioStrategyDeleteContent": "This portfolio strategy will be deleted and unassigned from all the flags. \n\nThis cannot be undone!",
-  "@portfolioStrategyDeleteContent": { "description": "Body of the delete portfolio strategy confirmation dialog" },
+  "portfolioStrategyDeleteContent": "It will be removed from every feature that uses it. This can't be undone.",
+  "@portfolioStrategyDeleteContent": {"description": "Body of the delete portfolio strategy confirmation dialog"},
 
   "portfolioStrategyDeleted": "Portfolio strategy '{name}' deleted!",
   "@portfolioStrategyDeleted": {
@@ -1843,8 +1844,8 @@
   "featureDeleteError": "Couldn't delete feature {name}",
   "@featureDeleteError": { "description": "Error when deleting a feature fails", "placeholders": { "name": { "type": "String" } } },
 
-  "featureGroupDeleteContent": "This action will delete a feature group and a strategy associated with it.\n\nThe features will not be deleted and remain present in your system.\n\nThis cannot be undone!",
-  "@featureGroupDeleteContent": { "description": "Body text of the delete-feature-group confirmation dialog" },
+  "featureGroupDeleteContent": "Its strategy is deleted with it. Its features are kept. This can't be undone.",
+  "@featureGroupDeleteContent": {"description": "Body text of the delete-feature-group confirmation dialog"},
 
   "featureGroupDeleted": "Feature group '{name}' deleted!",
   "@featureGroupDeleted": { "description": "Snackbar after deleting a feature group", "placeholders": { "name": { "type": "String" } } },
@@ -3403,6 +3404,30 @@
   "@rolloutNotSteppedBack": {"description": "A step back failed, told to someone who has left its screen. The reasons follow", "placeholders": {"name": {"type": "String"}}},
   "rolloutSteppedBackNotCancelled": "“{name}” was stepped back, but it couldn't be cancelled:",
   "@rolloutSteppedBackNotCancelled": {"description": "The reasons follow", "placeholders": {"name": {"type": "String"}}},
+  "rolloutImpactTitle": "{count, plural, =1{Saving affects 1 scheduled rollout} other{Saving affects {count} scheduled rollouts}}",
+  "@rolloutImpactTitle": {"description": "Title of the question asked before a save that takes something away from scheduled rollouts", "placeholders": {"count": {"type": "int"}}},
+  "rolloutImpactHelp": "{count, plural, =1{It changes something you are removing. After you save, it will skip that and carry on with the rest.} other{They change something you are removing. After you save, they will skip those changes and carry on with the rest.}}",
+  "@rolloutImpactHelp": {"description": "The scheduled rollouts, and what each would no longer change, follow", "placeholders": {"count": {"type": "int"}}},
+  "rolloutImpactTarget": "{feature}: {what}",
+  "@rolloutImpactTarget": {"description": "What a scheduled rollout would no longer change, under its name, such as: checkout: Strategy beta", "placeholders": {"feature": {"type": "String"}, "what": {"type": "String"}}},
+  "rolloutImpactUnknownTitle": "Couldn't check scheduled rollouts",
+  "@rolloutImpactUnknownTitle": {"description": "Title when the server couldn't say whether a scheduled rollout is affected"},
+  "rolloutImpactUnknown": "A scheduled rollout may change something you are removing. If one does, it will skip that after you save.",
+  "@rolloutImpactUnknown": {"description": "The server couldn't say whether a scheduled rollout is affected by a save"},
+  "rolloutImpactSave": "Save anyway",
+  "@rolloutImpactSave": {"description": "Button that saves a change that takes something away from a scheduled rollout"},
+  "rolloutImpactKeepEditing": "Keep editing",
+  "@rolloutImpactKeepEditing": {"description": "Button that goes back to the changes without saving them"},
+  "rolloutImpactDeleteTitle": "{count, plural, =1{This affects 1 scheduled rollout} other{This affects {count} scheduled rollouts}}",
+  "@rolloutImpactDeleteTitle": {"description": "Title of a warning before something that scheduled rollouts change is deleted. They follow", "placeholders": {"count": {"type": "int"}}},
+  "rolloutImpactDeleteStrategy": "{count, plural, =1{It will skip the changes that use this strategy and carry on with the rest.} other{They will skip the changes that use this strategy and carry on with the rest.}}",
+  "@rolloutImpactDeleteStrategy": {"description": "What happens to scheduled rollouts when a shared strategy is deleted", "placeholders": {"count": {"type": "int"}}},
+  "rolloutImpactDeleteGroup": "{count, plural, =1{It will skip the changes that use this feature group and carry on with the rest.} other{They will skip the changes that use this feature group and carry on with the rest.}}",
+  "@rolloutImpactDeleteGroup": {"description": "What happens to scheduled rollouts when a feature group is deleted", "placeholders": {"count": {"type": "int"}}},
+  "rolloutImpactDeleteStrategyUnknown": "If one uses this strategy, it will skip those changes.",
+  "@rolloutImpactDeleteStrategyUnknown": {"description": "The server couldn't say whether a scheduled rollout uses the strategy being deleted"},
+  "rolloutImpactDeleteGroupUnknown": "If one uses this feature group, it will skip those changes.",
+  "@rolloutImpactDeleteGroupUnknown": {"description": "The server couldn't say whether a scheduled rollout uses the feature group being deleted"},
   "environmentPolicies": "Environment policies",
   "@environmentPolicies": {"description": "Menu option and page title for a portfolio's environment policies"},
   "envPoliciesInfo": "A policy sets how new features start in an environment, whether AI agents can make changes in it, and the colour it has across FeatureHub. Each environment has one policy, or none.",

@@ -1691,6 +1691,8 @@ components:
       required:
         - scheduledRolloutId
         - scheduledRolloutName
+        - environmentName
+        - applicationName
         - featureValueId
         - featureKey
         - target
@@ -1702,6 +1704,12 @@ components:
         scheduledRolloutName:
           type: string
           description: "Its name"
+        environmentName:
+          type: string
+          description: "The name of the environment it is in"
+        applicationName:
+          type: string
+          description: "The name of the application that environment is in"
         featureValueId:
           type: string
           format: uuid

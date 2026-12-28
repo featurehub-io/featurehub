@@ -4,6 +4,7 @@ import 'package:bloc_provider/bloc_provider.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/fhos_logger.dart';
 import 'package:open_admin_app/widgets/feature-groups/feature_groups_bloc.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_impact.dart';
 import 'package:open_admin_app/widgets/strategyeditor/editing_rollout_strategy.dart';
 import 'package:rxdart/rxdart.dart';
 
@@ -67,12 +68,16 @@ class FeatureGroupBloc implements Bloc {
     _trackingUpdatesGroupStrategiesStream.close();
   }
 
+  /// the ids of the features it had when it was read, or last saved
+  Set<String> _savedFeatures = const {};
+
   Future<void> _getFeatureGroup() async {
     try {
       await featureGroupsBloc.getPermissions(applicationId,
           envId: environmentId);
       FeatureGroup fg = await featureGroupsBloc.featureGroupServiceApi
           .getFeatureGroup(applicationId, groupId);
+      _savedFeatures = {for (final f in fg.features) f.id};
       _featureGroupStream.add(fg);
       await featureGroupsBloc.getCurrentFeatureGroups(
           environmentId, applicationId);
@@ -137,6 +142,16 @@ class FeatureGroupBloc implements Bloc {
     _isGroupUpdatedSource.add(true);
   }
 
+  /// What saving would take away from scheduled rollouts, by taking features out of the group.
+  Future<RolloutImpact> rolloutImpact() {
+    final kept = {
+      for (final f in _trackingUpdatesGroupFeaturesStream.value) f.id
+    };
+    return RolloutImpactChecker(featureGroupsBloc.mrClient.apiClient)
+        .leavingGroup(
+            environmentId, groupId, _savedFeatures.difference(kept).toList());
+  }
+
   Future<void> saveFeatureGroupUpdates() async {
     final features = _trackingUpdatesGroupFeaturesStream.hasValue
         ? _trackingUpdatesGroupFeaturesStream.value
@@ -152,6 +167,7 @@ class FeatureGroupBloc implements Bloc {
         featureGroupListGroupStream.value,
         features: features,
         strategies: strategies);
+    _savedFeatures = {...?features?.map((f) => f.id)};
   }
 
   FeatureGroupUpdateFeature convertToFeatureUpdate(
