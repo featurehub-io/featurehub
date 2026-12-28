@@ -5282,13 +5282,13 @@ abstract class AppLocalizations {
   /// Seat usage
   ///
   /// In en, this message translates to:
-  /// **'{active} of {cap} seats in use'**
+  /// **'{active} of {cap, plural, =1{1 seat} other{{cap} seats}} in use'**
   String scimSeats(int active, int cap);
 
   /// Seat usage
   ///
   /// In en, this message translates to:
-  /// **'{active} seats in use, no cap'**
+  /// **'{active, plural, =1{1 seat in use, no cap} other{{active} seats in use, no cap}}'**
   String scimSeatsNoCap(int active);
 
   /// Heading

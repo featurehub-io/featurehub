@@ -2984,12 +2984,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String scimSeats(int active, int cap) {
-    return '$active of $cap seats in use';
+    String _temp0 = intl.Intl.pluralLogic(
+      cap,
+      locale: localeName,
+      other: '$cap seats',
+      one: '1 seat',
+    );
+    return '$active of $_temp0 in use';
   }
 
   @override
   String scimSeatsNoCap(int active) {
-    return '$active seats in use, no cap';
+    String _temp0 = intl.Intl.pluralLogic(
+      active,
+      locale: localeName,
+      other: '$active seats in use, no cap',
+      one: '1 seat in use, no cap',
+    );
+    return '$_temp0';
   }
 
   @override
