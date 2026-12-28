@@ -92,7 +92,8 @@ class ScheduledRolloutCopies @Inject constructor(
 
   private fun candidate(choice: Choice, name: String?, original: Choice?) = ScheduledRolloutMatchCandidate()
     .strategyRef(choice.ref).name(choice.name).sameName(choice.name.equals(name, ignoreCase = true))
-    .sameRules(original != null && comparable(choice.rules) == comparable(original.rules))
+    // one that publishes nothing yet isn't for anyone, so there is nothing to be the same
+    .sameRules(original != null && choice.rules.isNotEmpty() && comparable(choice.rules) == comparable(original.rules))
     .rules(rules(choice))
 
   /** the ids of rules, and the order they and their values are in, make no difference to who they are for */
