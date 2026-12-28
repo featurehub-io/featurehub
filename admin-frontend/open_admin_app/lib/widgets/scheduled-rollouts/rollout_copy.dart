@@ -68,7 +68,9 @@ class _RolloutCopyScreenState extends State<RolloutCopyScreen> {
   bool _changed = false;
   List<String> _errors = const [];
 
-  ScheduledRollout get _source => widget.copying.source;
+  /// the original, as it was when last looked at
+  late ScheduledRollout _source = widget.copying.source;
+
   bool get _sameEnvironment => _to == _source.environmentId;
 
   Environment? _environment(String id) =>
@@ -93,6 +95,26 @@ class _RolloutCopyScreenState extends State<RolloutCopyScreen> {
       _targets.where((t) => t.$2.needsMatch && !_isAnswered(t.$2)).length;
 
   bool get _asks => _targets.any((t) => t.$2.needsMatch);
+
+  /// The other one that is matched to the same thing as [target], if there is one: only one of them can be.
+  ScheduledRolloutCopyTarget? _clashOf(
+    ScheduledRolloutCopyFeatureValue f,
+    ScheduledRolloutCopyTarget target,
+  ) {
+    final ref = _matches[target.targetId];
+    if (ref == null) return null;
+    return f.targets.firstWhereOrNull(
+      (t) =>
+          t.needsMatch &&
+          t.targetId != target.targetId &&
+          t.type == target.type &&
+          _matches[t.targetId] == ref,
+    );
+  }
+
+  /// whether every strategy has been matched or left out, and no two are matched to the same one
+  bool get _isMatched =>
+      _toChoose == 0 && _targets.every((t) => _clashOf(t.$1, t.$2) == null);
 
   bool _isKept(ScheduledRolloutCopyTarget t) =>
       t.leftOut == null && (!t.needsMatch || _matches[t.targetId] != null);
@@ -125,8 +147,11 @@ class _RolloutCopyScreenState extends State<RolloutCopyScreen> {
     });
     try {
       final preview = await widget.bloc.previewCopy(_source, _to);
+      // after the preview, so that copying is refused if it changed between the two
+      final source = await widget.bloc.reread(_source);
       if (!mounted || load != _loads) return;
       setState(() {
+        _source = source;
         _preview = preview;
         // only what they chose that can still be chosen
         final targets = {for (final (_, t) in _targets) t.targetId: t};
@@ -137,7 +162,7 @@ class _RolloutCopyScreenState extends State<RolloutCopyScreen> {
                   !targets[id]!.candidates.any((c) => c.strategyRef == ref)),
         );
         if (!_asks) _step = _Step.review;
-        if (_toChoose > 0) _step = _Step.match;
+        if (!_isMatched) _step = _Step.match;
         _suggest();
       });
     } catch (e) {
@@ -345,8 +370,7 @@ class _RolloutCopyScreenState extends State<RolloutCopyScreen> {
               child: FHTestId(
                 'rollout-copy-step-${step.name}',
                 child: TextButton(
-                  onPressed:
-                      _creating || (step == _Step.review && _toChoose > 0)
+                  onPressed: _creating || (step == _Step.review && !_isMatched)
                       ? null
                       : () => setState(() => _step = step),
                   child: Text(switch (step) {
@@ -402,6 +426,12 @@ class _RolloutCopyScreenState extends State<RolloutCopyScreen> {
             leaveOutHelp: l10n.rolloutCopyLeaveOutHelp,
             answered: _isAnswered(t),
             answer: _matches[t.targetId],
+            problem: switch (_clashOf(f, t)) {
+              null => null,
+              final other => l10n.rolloutPullChosenTwice(
+                other.strategyName ?? '',
+              ),
+            },
             onAnswer: (ref) => _choose(t, ref),
           ),
       if (alreadyMatched > 0)
@@ -418,9 +448,9 @@ class _RolloutCopyScreenState extends State<RolloutCopyScreen> {
           FHTestId(
             'rollout-copy-next',
             child: FilledButton(
-              onPressed: _toChoose > 0
-                  ? null
-                  : () => setState(() => _step = _Step.review),
+              onPressed: _isMatched
+                  ? () => setState(() => _step = _Step.review)
+                  : null,
               child: Text(l10n.next),
             ),
           ),

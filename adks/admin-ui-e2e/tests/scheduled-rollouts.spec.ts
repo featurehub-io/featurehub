@@ -555,8 +555,9 @@ test('one is copied to another environment, once its strategies there are chosen
   await expect(page.getByTestId(`rollout-match-${key}-isaan-isaan`)).toBeVisible();
 });
 
-test('a copy pulls the changes made to its original, skips some, is paused to pull, and is unlinked', async ({ page }) => {
-  const seeded = await seedFeature('Rollout pulled');
+/** a rollout, and a copy of it in khon kaen */
+async function seedCopy(name: string) {
+  const seeded = await seedFeature(name);
   const khonKaen = await mr.createEnvironment(seeded.application.id, 'khon kaen');
   await mr.setFeatureValue(khonKaen.id, key, {
     locked: false, value: 'tofu', valueString: 'tofu',
@@ -599,6 +600,13 @@ test('a copy pulls the changes made to its original, skips some, is paused to pu
     environmentId: khonKaen.id, revision: preview.revision, name: 'Keep Silent', firstPointAt: '2099-02-04T10:00:00Z',
     matches: [{ targetId: asked.targetId, strategyRef: asked.candidates.find((c: any) => c.name === 'isaan').strategyRef }],
   });
+  const steps = async () => Object.fromEntries((await send('GET', `/scheduled-rollout/${copy.id}`)).featureValues[0].targets
+    .map((t: any) => [t.strategyName, t.steps.map((s: any) => [s.at.substring(0, 10), s.percentage.set / 10000])]));
+  return { seeded, copy, send, ramp, change, steps };
+}
+
+test('a copy pulls the changes made to its original, skips some, and is unlinked', async ({ page }) => {
+  const { seeded, copy, send, ramp, change, steps } = await seedCopy('Rollout pulled');
   await change(ramp('isaan', { '04': 15, '05': 50, '06': 60 }), ramp('uni', { '05': 40 }));
 
   await openRollouts(page, seeded);
@@ -618,8 +626,6 @@ test('a copy pulls the changes made to its original, skips some, is paused to pu
   await expect(page.getByTestId('rollout-view-status')).toContainText('Draft');
   await expect(said(page, 'Up to date')).toBeVisible();
 
-  const steps = async () => Object.fromEntries((await send('GET', `/scheduled-rollout/${copy.id}`)).featureValues[0].targets
-    .map((t: any) => [t.strategyName, t.steps.map((s: any) => [s.at.substring(0, 10), s.percentage.set / 10000])]));
   expect(await steps()).toEqual({
     isaan: [['2099-02-04', 15], ['2099-02-05', 50], ['2099-02-06', 60]], uni: [['2099-02-05', 40]],
   });
@@ -640,30 +646,31 @@ test('a copy pulls the changes made to its original, skips some, is paused to pu
   await expect(said(page, '1 copy was made from this one')).toBeVisible();
   await page.getByTestId('rollout-linked-khon kaen-Keep Silent').click();
 
-  // one that is running is paused with the pull
-  const { version } = await send('GET', `/scheduled-rollout/${copy.id}`);
-  await send('POST', `/scheduled-rollout/${copy.id}/enable`, { version });
-  const ticked = await mr.send('POST', `/test/scheduled-rollout/${copy.id}/tick-now`);
-  // only some servers let tests run a point early
-  if (ticked.status() !== 404) {
-    expect(ticked.ok()).toBeTruthy();
-    await expect.poll(async () => (await send('GET', `/scheduled-rollout/${copy.id}`)).status).toBe('RUNNING');
-    await change(ramp('isaan', { '04': 5, '05': 45, '06': 60 }), ramp('uni', { '05': 40 }));
-    await page.getByTestId('rollout-back').click();
-    await page.getByRole('button', { name: 'View Keep Silent' }).click();
-    await page.getByTestId('rollout-pull-review').click();
-    await page.getByTestId('rollout-pull-ok').click();
-    await page.getByTestId('rollout-confirm-ok').click();
-    await expect(page.getByTestId('rollout-view-status')).toContainText('Paused');
-    expect((await steps()).isaan).toEqual([['2099-02-04', 15], ['2099-02-05', 45], ['2099-02-06', 60]]);
-  }
-
   await page.getByTestId('rollout-unlink').click();
   await page.getByTestId('rollout-confirm-ok').click();
   await expect.poll(async () => (await send('GET', `/scheduled-rollout/${copy.id}`)).upstream).toBeFalsy();
   await expect(page.getByTestId('rollout-confirm-ok')).toHaveCount(0);
   await expect(page.getByTestId('rollout-view-status')).toBeVisible();
   await expect(said(page, 'Linked rollouts')).toHaveCount(0);
+});
+
+test('a copy that is running is paused to pull', async ({ page }) => {
+  const { seeded, copy, send, ramp, change, steps } = await seedCopy('Rollout pulled while running');
+  await send('POST', `/scheduled-rollout/${copy.id}/enable`, { version: copy.version });
+  const ticked = await mr.send('POST', `/test/scheduled-rollout/${copy.id}/tick-now`);
+  test.skip(ticked.status() === 404, 'the server does not let tests run a point early');
+  expect(ticked.ok()).toBeTruthy();
+  await expect.poll(async () => (await send('GET', `/scheduled-rollout/${copy.id}`)).status).toBe('RUNNING');
+  await change(ramp('isaan', { '04': 25, '05': 45, '06': 60 }));
+
+  await openRollouts(page, seeded);
+  await choose(page, 'environment-selector', 'khon kaen');
+  await page.getByRole('button', { name: 'View Keep Silent' }).click();
+  await page.getByTestId('rollout-pull-review').click();
+  await page.getByTestId('rollout-pull-ok').click();
+  await page.getByTestId('rollout-confirm-ok').click();
+  await expect(page.getByTestId('rollout-view-status')).toContainText('Paused');
+  expect((await steps()).isaan).toEqual([['2099-02-04', 25], ['2099-02-05', 45], ['2099-02-06', 60]]);
 });
 
 test('one is stepped back, keeping or overwriting what someone changed since, then to the start and cancelled', async ({ page }) => {

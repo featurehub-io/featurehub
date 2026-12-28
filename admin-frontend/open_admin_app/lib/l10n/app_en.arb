@@ -3378,6 +3378,8 @@
   "@rolloutPullMovePoint": {"description": "Button that changes when a point is"},
   "rolloutPullMovePointOf": "Change the time of point {number}",
   "@rolloutPullMovePointOf": {"description": "Title of the dialog that changes when a point is", "placeholders": {"number": {"type": "int"}}},
+  "rolloutPullSameTime": "Another point is at this time",
+  "@rolloutPullSameTime": {"description": "Error on a point that is at the same time as another"},
   "rolloutPullGone": "This time has gone by",
   "@rolloutPullGone": {"description": "Under the time of a point that has not been applied"},
   "rolloutPullNewRow": "New in this rollout",

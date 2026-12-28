@@ -112,8 +112,13 @@ class _RolloutPullScreenState extends State<RolloutPullScreen> {
     if (!mounted) return;
     if (error == null) return widget.bloc.showOrClose(_rollout);
     if (!_hasMoved(error)) return;
+    setState(() => _running = true);
     await _reload();
-    if (mounted) setState(() => _moved = true);
+    if (!mounted) return;
+    setState(() {
+      _running = false;
+      _moved = true;
+    });
   }
 
   Future<void> _pull({bool pause = false}) async {
@@ -284,6 +289,7 @@ class _RolloutPullScreenState extends State<RolloutPullScreen> {
                         _rollout,
                         _pulling.preview.upstreamRevision,
                         onTried: _skipped,
+                        closesOn: _hasMoved,
                       ),
                 child: Text(l10n.rolloutPullSkip),
               ),
@@ -296,6 +302,7 @@ class _RolloutPullScreenState extends State<RolloutPullScreen> {
                         !canPull ||
                         toChoose > 0 ||
                         plan.hasClash ||
+                        plan.points.any((p) => !plan.fits(p)) ||
                         !plan.hasPoints
                     ? null
                     : _pauses
@@ -406,7 +413,9 @@ class _RolloutPullScreenState extends State<RolloutPullScreen> {
             RolloutGrid(
               headingHeight: 128.0,
               rowHeight: 88.0,
-              points: [for (final p in plan.points) _heading(l10n, theme, p)],
+              points: [
+                for (final p in plan.points) _heading(l10n, theme, plan, p),
+              ],
               rows: [
                 for (final r in plan.rows)
                   (
@@ -450,8 +459,17 @@ class _RolloutPullScreenState extends State<RolloutPullScreen> {
         ),
       );
 
-  Widget _heading(AppLocalizations l10n, ThemeData theme, PulledPoint p) {
-    final gone = p.isToCome && !p.at.isAfter(widget.now());
+  Widget _heading(
+    AppLocalizations l10n,
+    ThemeData theme,
+    PullPlan plan,
+    PulledPoint p,
+  ) {
+    final problem = !plan.fits(p)
+        ? l10n.rolloutPullSameTime
+        : p.isToCome && !p.at.isAfter(widget.now())
+        ? l10n.rolloutPullGone
+        : null;
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -475,9 +493,9 @@ class _RolloutPullScreenState extends State<RolloutPullScreen> {
               : l10n.rolloutPullPointWas(p.number!, p.numberWas!),
           style: theme.textTheme.bodySmall,
         ),
-        if (gone)
+        if (problem != null)
           Text(
-            l10n.rolloutPullGone,
+            problem,
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.error,
             ),

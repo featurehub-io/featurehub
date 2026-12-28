@@ -1,18 +1,21 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:bloc_provider/bloc_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/routes/scheduled_rollouts_route.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_copy.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_match.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_words.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/scheduled_rollouts_bloc.dart';
 import 'package:openapi_dart_common/openapi.dart';
+import 'package:rxdart/rxdart.dart';
 
 final _ten = DateTime.utc(2027, 1, 4, 10);
 DateTime _at(int hours) => _ten.add(Duration(hours: hours));
@@ -149,11 +152,16 @@ ScheduledRolloutCopyPreview _preview(
 );
 
 class _Valley implements StreamValley {
+  final environments = BehaviorSubject.seeded([
+    for (final e in ['isaan', 'khon kaen', 'uni']) _environment(e),
+  ]);
+
+  @override
+  String? currentAppId = 'app';
+
   @override
   Stream<List<Environment>> get currentApplicationEnvironmentsStream =>
-      Stream.value([
-        for (final e in ['isaan', 'khon kaen', 'uni']) _environment(e),
-      ]);
+      environments.stream;
 
   @override
   Stream<String?> get currentEnvIdStream => const Stream.empty();
@@ -170,7 +178,7 @@ class _Client implements ManagementRepositoryClientBloc {
   int removed = 0;
 
   @override
-  final StreamValley streamValley = _Valley();
+  final _Valley streamValley = _Valley();
 
   @override
   void setCurrentEnvId(String? envId) => chosen.add(envId);
@@ -206,6 +214,12 @@ class _Features implements EnvironmentFeatureServiceApi {
 }
 
 class _Api implements ScheduledRolloutServiceApi {
+  /// the original as it is now, if it has changed
+  ScheduledRollout? original;
+
+  /// what copying waits for
+  Completer<void>? slowCopy;
+
   /// by environment
   final previews = <String, ScheduledRolloutCopyPreview>{};
   final slow = <String, Completer<void>>{};
@@ -231,6 +245,7 @@ class _Api implements ScheduledRolloutServiceApi {
     dynamic options,
   }) async {
     copied.add(copyScheduledRollout);
+    await slowCopy?.future;
     if (refuse case final e?) throw e;
     return _rollout(
       id: 'copy',
@@ -243,7 +258,9 @@ class _Api implements ScheduledRolloutServiceApi {
   Future<ScheduledRollout> getScheduledRollout(
     String id, {
     dynamic options,
-  }) async => _rollout(id: id, environment: id == 'r' ? 'isaan' : 'uni');
+  }) async => id == 'r' && original != null
+      ? original!
+      : _rollout(id: id, environment: id == 'r' ? 'isaan' : 'uni');
 
   @override
   Future<ScheduledRolloutList> listScheduledRollouts(
@@ -322,14 +339,17 @@ void main() {
     String to = 'uni',
     bool unlock = false,
     DateTime? now,
-  }) => show(
-    tester,
-    RolloutCopyScreen(
-      bloc: bloc,
-      copying: RolloutCopying(_rollout(unlock: unlock), to),
-      now: () => now ?? _at(100),
-    ),
-  );
+  }) {
+    final source = api.original = _rollout(unlock: unlock);
+    return show(
+      tester,
+      RolloutCopyScreen(
+        bloc: bloc,
+        copying: RolloutCopying(source, to),
+        now: () => now ?? _at(100),
+      ),
+    );
+  }
 
   Future<void> tap(WidgetTester tester, String id) async {
     await tester.tap(_byId(id));
@@ -403,6 +423,41 @@ void main() {
         expect([sent.environmentId, sent.revision], ['uni', 7]);
       },
     );
+
+    testWidgets('two strategies can not be the same one there', (tester) async {
+      await start(tester);
+      api.previews['uni'] = _preview([
+        for (final name in ['isaan', 'tofu'])
+          _asked(name, [
+            _candidate('isaan', sameName: true, sameRules: true),
+            _candidate('tofu', country: 'japan'),
+          ]),
+      ]);
+      await copying(tester);
+      // each has only the one that is the same
+      await tap(tester, 'rollout-copy-use-same');
+      expect(
+        find.textContaining('This one is chosen for tofu as well'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('This one is chosen for isaan as well'),
+        findsOneWidget,
+      );
+      expect(find.text('Chosen'), findsNothing);
+      expect(isOn(tester, 'rollout-copy-next'), isFalse);
+      expect(isOn(tester, 'rollout-copy-step-review'), isFalse);
+
+      await tap(tester, 'rollout-match-kwong_pastry-tofu-tofu');
+      expect(find.textContaining('as well'), findsNothing);
+      expect(isOn(tester, 'rollout-copy-next'), isTrue);
+
+      // nor are they when both are left out
+      await tap(tester, 'rollout-match-kwong_pastry-tofu-leave-out');
+      await tap(tester, 'rollout-match-kwong_pastry-isaan-leave-out');
+      expect(find.textContaining('as well'), findsNothing);
+      expect(isOn(tester, 'rollout-copy-next'), isTrue);
+    });
 
     testWidgets('what was chosen in one environment is not used in another', (
       tester,
@@ -652,6 +707,67 @@ void main() {
       expect(api.copied.last.revision, 8);
     });
 
+    testWidgets('copies the original as it is now, if it had changed', (
+      tester,
+    ) async {
+      await start(tester);
+      api.previews['isaan'] = _preview([_byDefault()], locked: true);
+      await copying(tester, to: 'isaan', unlock: true);
+      expect(find.textContaining('is locked in'), findsNothing);
+
+      api.refuse = _refused(ScheduledRolloutRefusalCode.VERSION, 'changed');
+      // it doesn't unlock it any more
+      api.original = _rollout(name: 'Keep Silent')..description = 'for uni';
+      await tap(tester, 'rollout-copy-create');
+      expect(find.text('The original has changed'), findsOneWidget);
+      expect(find.text('Keep Silent'), findsOneWidget);
+      expect(text(tester, 'rollout-copy-name'), 'Copy of Keep Silent');
+      expect(find.textContaining('Kwong Pastry is locked in'), findsOneWidget);
+
+      api.refuse = null;
+      await tap(tester, 'rollout-copy-create');
+      expect(
+        [api.copied.last.name, api.copied.last.description],
+        ['Copy of Keep Silent', 'for uni'],
+      );
+    });
+
+    testWidgets('copies the original as it is when they choose where to', (
+      tester,
+    ) async {
+      await start(tester);
+      api.previews['uni'] = _preview([_byDefault()]);
+      api.previews['khon kaen'] = _preview([_byDefault()], revision: 8);
+      await copying(tester);
+      api.original = _rollout(name: 'Keep Silent')..description = 'for uni';
+      await tap(tester, 'rollout-copy-to-khon kaen');
+      await tap(tester, 'rollout-copy-create');
+      final sent = api.copied.single;
+      expect(
+        [sent.name, sent.description, sent.revision],
+        ['Keep Silent', 'for uni', 8],
+      );
+    });
+
+    testWidgets('leaves alone someone who has gone to another application', (
+      tester,
+    ) async {
+      await start(tester);
+      final slow = api.slowCopy = Completer();
+      final making = bloc.createCopy(
+        _rollout(),
+        CopyScheduledRollout(environmentId: 'uni', revision: 1, name: 'Uni'),
+      );
+      // its environments haven't been loaded yet
+      client.streamValley.currentAppId = 'chago';
+      slow.complete();
+      await making;
+      await tester.pump();
+      expect(client.chosen, isEmpty);
+      expect(bloc.environmentId, 'isaan');
+      expect(opened.last, isNull);
+    });
+
     testWidgets('says why it was refused', (tester) async {
       await start(tester);
       api.previews['uni'] = _preview([_byDefault()]);
@@ -664,6 +780,32 @@ void main() {
   });
 
   group('choosing one from another environment', () {
+    testWidgets('is offered as soon as there is another environment', (
+      tester,
+    ) async {
+      await start(tester);
+      final environments = client.streamValley.environments;
+      environments.add([_environment('isaan')]);
+      await show(
+        tester,
+        BlocProvider.builder(
+          creator: (_, _) => bloc,
+          autoDispose: false,
+          builder: (_, _) => const ScheduledRolloutsRoute(),
+        ),
+      );
+      expect(_byId('rollout-new'), findsOneWidget);
+      expect(_byId('rollout-copy-from'), findsNothing);
+
+      environments.add([_environment('isaan'), _environment('uni')]);
+      await tester.pumpAndSettle();
+      expect(_byId('rollout-copy-from'), findsOneWidget);
+
+      environments.add([_environment('isaan')]);
+      await tester.pumpAndSettle();
+      expect(_byId('rollout-copy-from'), findsNothing);
+    });
+
     testWidgets('finds by name or feature, and starts copying it here', (
       tester,
     ) async {

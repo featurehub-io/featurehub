@@ -145,16 +145,23 @@ class _RolloutList extends StatelessWidget {
                       ),
                     ),
                   ),
-                if (bloc.environmentId != null && bloc.environments.length > 1)
-                  FHTestId(
-                    'rollout-copy-from',
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.copy),
-                      label: Text(l10n.rolloutCopyFromAnother),
-                      onPressed: () => bloc.mrClient.addOverlay(
-                        (_) => RolloutPickDialog(bloc: bloc),
-                      ),
-                    ),
+                // the list isn't loaded again when an environment is added or goes
+                if (bloc.environmentId != null)
+                  StreamBuilder<List<Environment>>(
+                    stream: valley.currentApplicationEnvironmentsStream,
+                    builder: (context, environments) =>
+                        (environments.data ?? bloc.environments).length < 2
+                        ? const SizedBox()
+                        : FHTestId(
+                            'rollout-copy-from',
+                            child: OutlinedButton.icon(
+                              icon: const Icon(Icons.copy),
+                              label: Text(l10n.rolloutCopyFromAnother),
+                              onPressed: () => bloc.mrClient.addOverlay(
+                                (_) => RolloutPickDialog(bloc: bloc),
+                              ),
+                            ),
+                          ),
                   ),
               ],
             ),
