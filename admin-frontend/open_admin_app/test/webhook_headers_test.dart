@@ -20,20 +20,30 @@ class _Providers implements ServerCapabilities {
 class _Client implements ManagementRepositoryClientBloc {
   @override
   final ServerCapabilities identityProviders = _Providers();
+  final errors = <Object?>[];
   @override
   void addSnackbar(Widget? content) {}
+  @override
+  Future<void> dialogError(Object? e, StackTrace? s,
+      {String? messageTitle, bool showDetails = true, String messageBody = ''}) async {
+    errors.add(e);
+  }
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _Bloc implements WebhookEnvironmentBloc {
   @override
-  final mrBloc = _Client();
+  final _Client mrBloc = _Client();
   Map<String, String>? saved;
 
+  Object? refusal;
+
   @override
-  Future<void> updateEnvironment(Environment env) async =>
-      saved = Map.of(env.webhookEnvironmentInfo!);
+  Future<void> updateWebhookSettings(Environment env, Map<String, String> settings) async {
+    if (refusal != null) throw refusal!;
+    saved = settings;
+  }
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -45,7 +55,7 @@ void main() {
 
   /// opens the page with these headers, 'secret' ones being encrypted
   Future<void> open(WidgetTester tester, Map<String, String> headers,
-      {String encrypt = ''}) async {
+      {String encrypt = '', Map<String, String> others = const {}}) async {
     bloc = _Bloc();
     final environment = Environment(
         id: 'e1',
@@ -57,6 +67,7 @@ void main() {
           'webhook.features.endpoint': 'https://ling.example',
           'webhook.features.encrypt': encrypt,
           for (final h in headers.entries) '$_headers${h.key}': h.value,
+          ...others,
         });
     await tester.pumpWidget(MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -97,6 +108,37 @@ void main() {
     expect(await save(tester),
         {'X-Orm': 'ramen', 'X-Juad': 'value', 'X-NewHeader-2': 'value'});
     expect(bloc.saved!['webhook.features.endpoint'], 'https://ling.example');
+  });
+
+  testWidgets('what the page read of other integrations is not sent, as it may have changed since', (tester) async {
+    await open(tester, {'X-Orm': 'laksa'}, others: {
+      'integration.slack.channel_name': 'C-OLD-TOFU',
+      'integration.slack.token': 'ENCRYPTED-TEXT',
+      'integration.slack.encrypt': 'integration.slack.token',
+      // begins as this one's do, but isn't this one's
+      'webhook.features-chago.endpoint': 'https://chago.example',
+    });
+    await save(tester);
+    expect(bloc.saved, {
+      'webhook.features.enabled': 'true',
+      'webhook.features.endpoint': 'https://ling.example',
+      'webhook.features.headers.X-Orm': 'laksa',
+      'webhook.features.encrypt': '',
+    });
+  });
+
+  testWidgets('a save that is refused keeps what was typed, and Cancel goes back to what is stored', (tester) async {
+    await open(tester, {'X-Orm': 'laksa'});
+    bloc.refusal = 'keep silent';
+    await tester.enterText(field('laksa'), 'ramen');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(bloc.mrBloc.errors, ['keep silent']);
+    expect(field('ramen'), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(field('laksa'), findsOneWidget);
   });
 
   testWidgets('a renamed header no longer goes by its old name', (tester) async {

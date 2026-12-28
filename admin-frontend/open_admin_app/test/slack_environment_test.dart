@@ -145,6 +145,27 @@ void main() {
       expect(client.errors, isEmpty);
     });
 
+    testWidgets('what the page read of other integrations is not sent, as it may have changed since', (tester) async {
+      await show(tester, SlackPanelWidget(EnvironmentAndWebhookType(_slack, _environment('e-pastry', {
+        'webhook.features.endpoint': 'https://old-tofu.example',
+        'webhook.features.headers.X-Orm': 'ENCRYPTED-TEXT',
+        'webhook.features.encrypt': 'webhook.features.headers.X-Orm',
+        // begins as Slack's do, but isn't Slack's
+        'integration.slack-chago.token': 'keep silent',
+        'integration.slack.channel_name': 'C-LINGORM',
+      })), bloc));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(client.environmentApi.sent.single.webhookEnvironmentInfo, {
+        'integration.slack.enabled': 'false',
+        'integration.slack.token': '',
+        'integration.slack.channel_name': 'C-LINGORM',
+        'integration.slack.encrypt': 'integration.slack.token',
+      });
+    });
+
     testWidgets('a save that fails shows the error, and leaves what was typed and the environment alone',
         (tester) async {
       await enableAndSave(tester);

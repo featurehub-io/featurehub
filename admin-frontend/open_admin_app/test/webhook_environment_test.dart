@@ -198,18 +198,27 @@ void main() {
     });
   });
 
-  test('saving one webhook\'s settings sends the version it read them at, not the page\'s older one', () async {
-    final api = _NewerEnvironmentApi();
-    client.environmentApi = api;
-    final bloc = WebhookEnvironmentBloc(client, [_environment], 'a1');
+  group('saving an integration\'s settings', () {
+    late _NewerEnvironmentApi api;
+    late WebhookEnvironmentBloc bloc;
+    const settings = {'webhook.features.endpoint': 'https://ling.example'};
 
-    await bloc.updateEnvironmentWithWebhookData(
-        _environment, {'webhook.features.url': 'https://ling.example'}, 'webhook.features');
+    setUp(() {
+      client.environmentApi = api = _NewerEnvironmentApi();
+      bloc = WebhookEnvironmentBloc(client, [_environment], 'a1');
+      addTearDown(bloc.dispose);
+    });
 
-    expect(api.sent.single.version, 3);
-    expect(api.sent.single.webhookEnvironmentInfo, {
-      'integration.chago.url': 'https://chago.example',
-      'webhook.features.url': 'https://ling.example'
+    test('over the latest sends the version it has now, not the page\'s older one, and only those settings', () async {
+      await bloc.updateLatestWebhookSettings(_environment, settings);
+      expect(api.sent.single.version, 3);
+      expect(api.sent.single.webhookEnvironmentInfo, settings);
+    });
+
+    test('otherwise sends the page\'s version, so that it is refused if that is old', () async {
+      await bloc.updateWebhookSettings(_environment, settings);
+      expect(api.sent.single.version, 1);
+      expect(api.sent.single.webhookEnvironmentInfo, settings);
     });
   });
 }

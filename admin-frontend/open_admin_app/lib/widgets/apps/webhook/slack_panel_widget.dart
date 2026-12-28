@@ -137,9 +137,7 @@ class SlackPanelWidgetState extends State<SlackPanelWidget> {
     final mrBloc = widget.bloc.mrBloc;
     final updated = AppLocalizations.of(context)!.slackSettingsUpdated;
     final prefix = widget.env.type!.envPrefix;
-    // a copy, as the environment only has these once they are saved
-    final env = {
-      ...?widget.env.environment?.webhookEnvironmentInfo,
+    final settings = {
       '$prefix.enabled': _enabled.toString(),
       '$prefix.token': _token.text,
       '$prefix.channel_name': _channelName.text,
@@ -147,8 +145,8 @@ class SlackPanelWidgetState extends State<SlackPanelWidget> {
     };
 
     try {
-      await widget.bloc.updateEnvironmentWithWebhookData(
-          widget.env.environment!, env, "$prefix.");
+      await widget.bloc.updateLatestWebhookSettings(
+          widget.env.environment!, settings);
       mrBloc.addSnackbar(Text(updated));
     } catch (e, s) {
       await mrBloc.dialogError(e, s);
