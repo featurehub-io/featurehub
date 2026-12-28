@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/api/identity_providers.dart';
+import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/setup/page2_widget.dart';
 import 'package:open_admin_app/widgets/setup/setup_bloc.dart';
 import 'package:openapi_dart_common/openapi.dart';
@@ -39,7 +40,10 @@ void main() {
     final bloc = SetupBloc(client);
     bloc.setupState.listen((_) {}, onError: (_) {});
     addTearDown(bloc.dispose);
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SetupPage2Widget(bloc: bloc))));
+    await tester.pumpWidget(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: SetupPage2Widget(bloc: bloc))));
     return bloc;
   }
 
