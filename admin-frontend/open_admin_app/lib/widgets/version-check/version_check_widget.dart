@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/version.dart';
 import 'package:open_admin_app/widgets/common/fh_attention_widget.dart';
 import 'package:open_admin_app/widgets/version-check/version_compare.dart';
@@ -35,7 +36,8 @@ class VersionCheckState extends State<VersionCheckWidget> {
             if (isNewerVersion(
                 snap.data!.latest, widget.runningVersion ?? appVersion)) {
               return FhAttentionWidget(
-                text: 'New version available v${snap.data!.latest}',
+                text: AppLocalizations.of(context)!
+                    .newVersionAvailable(snap.data!.latest),
               );
             }
           }

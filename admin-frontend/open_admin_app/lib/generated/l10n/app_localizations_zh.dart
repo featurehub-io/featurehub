@@ -5497,6 +5497,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String newVersionAvailable(String version) {
+    return '有新版本 v$version';
+  }
+
+  @override
   String get searchButton => '搜索功能、应用程序和人员';
 
   @override

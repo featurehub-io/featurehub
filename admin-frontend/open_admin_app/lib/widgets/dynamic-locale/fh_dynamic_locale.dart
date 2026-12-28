@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:open_admin_app/common/fh_shared_prefs.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 typedef LocaleWidgetBuilder = Widget Function(BuildContext context, Locale locale);
@@ -22,8 +23,6 @@ class DynamicLocale extends StatefulWidget {
 }
 
 class DynamicLocaleState extends State<DynamicLocale> {
-  static const String _prefsKey = 'locale';
-
   late Locale _locale;
 
   Locale get locale => _locale;
@@ -33,7 +32,7 @@ class DynamicLocaleState extends State<DynamicLocale> {
     super.initState();
     _locale = widget.defaultLocale;
     SharedPreferences.getInstance().then((prefs) {
-      final saved = prefs.getString(_prefsKey);
+      final saved = prefs.getString(keyLocale);
       if (saved != null && mounted) {
         setState(() => _locale = Locale(saved));
       }
@@ -43,7 +42,7 @@ class DynamicLocaleState extends State<DynamicLocale> {
   Future<void> setLocale(Locale locale) async {
     setState(() => _locale = locale);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_prefsKey, locale.languageCode);
+    await prefs.setString(keyLocale, locale.languageCode);
   }
 
   @override

@@ -5827,6 +5827,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String newVersionAvailable(String version) {
+    return 'New version available v$version';
+  }
+
+  @override
   String get searchButton => 'Search features, apps, people';
 
   @override

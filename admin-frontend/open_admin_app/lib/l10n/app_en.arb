@@ -3992,6 +3992,8 @@
   "@menuOrganizationHeading": {"description": "Side menu heading over the organization's pages"},
   "menuVersion": "v{version}",
   "@menuVersion": {"description": "The Admin UI's version at the foot of the side menu", "placeholders": {"version": {"type": "String"}}},
+  "newVersionAvailable": "New version available v{version}",
+  "@newVersionAvailable": {"description": "At the foot of the side menu, when a newer release of FeatureHub than the one running is out", "placeholders": {"version": {"type": "String"}}},
   "searchButton": "Search features, apps, people",
   "@searchButton": {"description": "The search box in the top bar, which opens the search"},
   "searchShortcut": "Search (Ctrl+K)",

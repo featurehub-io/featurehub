@@ -9331,6 +9331,12 @@ abstract class AppLocalizations {
   /// **'v{version}'**
   String menuVersion(String version);
 
+  /// At the foot of the side menu, when a newer release of FeatureHub than the one running is out
+  ///
+  /// In en, this message translates to:
+  /// **'New version available v{version}'**
+  String newVersionAvailable(String version);
+
   /// The search box in the top bar, which opens the search
   ///
   /// In en, this message translates to:

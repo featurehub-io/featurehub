@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/version-check/version_check_widget.dart';
 import 'package:open_admin_app/widgets/version-check/version_compare.dart';
 import 'package:releases/api.dart';
@@ -18,8 +19,13 @@ class _ReleasesFrom implements ReleaseServiceApi {
 }
 
 Future<void> _pump(WidgetTester tester,
-    {required String latest, required String running}) async {
+    {required String latest,
+    required String running,
+    String language = 'en'}) async {
   await tester.pumpWidget(MaterialApp(
+      locale: Locale(language),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
           body: VersionCheckWidget(
               releaseServiceApi: _ReleasesFrom(latest),
@@ -79,6 +85,12 @@ void main() {
     testWidgets('offers a newer release', (tester) async {
       await _pump(tester, latest: '1.12.0', running: '1.11.0');
       expect(find.text('New version available v1.12.0'), findsOneWidget);
+    });
+
+    testWidgets('offers a newer release in Chinese', (tester) async {
+      await _pump(tester, latest: '1.12.0', running: '1.11.0', language: 'zh');
+      expect(find.text('有新版本 v1.12.0'), findsOneWidget);
+      expect(find.textContaining('New version'), findsNothing);
     });
 
     testWidgets('offers a release to its own release candidate',
