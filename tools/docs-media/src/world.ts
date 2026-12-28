@@ -102,7 +102,13 @@ export interface Application {
 export class World {
   private connection?: Promise<APIRequestContext>;
 
-  constructor(private readonly baseURL: string) {}
+  /** [who] has to exist, unless it is the administrator. */
+  constructor(private readonly baseURL: string, private readonly who = people.administrator) {}
+
+  /** The same FeatureHub, as somebody else: dispose of it when done. */
+  as(person: Person): World {
+    return new World(this.baseURL, person);
+  }
 
   /** Whether somebody has set this FeatureHub up. */
   async isSetUp(): Promise<boolean> {
@@ -113,11 +119,11 @@ export class World {
     return status === 200;
   }
 
-  /** Signs in as the administrator, first setting FeatureHub up if it is empty: getting-started/01 does the same. */
+  /** Signs in, first setting FeatureHub up if it is empty: getting-started/01 does the same. */
   private async connect(): Promise<APIRequestContext> {
     const setUp = await this.isSetUp();
     const anonymous = await request.newContext({ baseURL: this.baseURL });
-    const { name, email } = people.administrator;
+    const { name, email } = this.who;
     const response = setUp
       ? await anonymous.post('/mr-api/login', { data: { email, password } })
       : await anonymous.post('/mr-api/initialize', {
@@ -238,6 +244,20 @@ export class World {
     expect((await this.call('GET', path))[field], `${key} in ${environment}`).toEqual(value);
   }
 
+  /** Locks a feature's value, so that nothing changes it. */
+  async lock(application: Application, key: string, environment: string) {
+    const path = `/features/${application.environments[environment]}/feature/${key}`;
+    await this.call('PUT', path, { ...(await this.call('GET', path)), key, locked: true });
+  }
+
+  /** Sets how an environment sends webhooks or Slack messages, as the Integrations page does. */
+  async integration(application: Application, environment: string, values: Record<string, string>) {
+    const id = application.environments[environment];
+    const { version, webhookEnvironmentInfo = {} } = await this.call('GET', `/environment/${id}?includeDetails=true`);
+    await this.call('PUT', `/application/${application.id}/environment`,
+      { id, version, webhookEnvironmentInfo: { ...webhookEnvironmentInfo, ...values } });
+  }
+
   /** A service account for the SDKs, whose id it gives. */
   async serviceAccount(portfolio: { id: string }, name: string, description: string, filters: string[] = []): Promise<string> {
     await this.call('POST', `/portfolio/${portfolio.id}/service-account`, { name, description, featureFilters: filters });
@@ -285,8 +305,8 @@ export class World {
 
   /** Changes settings of the whole system, such as those in System Config. */
   async settings(values: Record<string, unknown>) {
-    const filters = [...new Set(Object.keys(values).map((key) => `${key.split('.')[0]}.`))].join(',');
-    const saved = new Map<string, number>((await this.call('GET', `/system-api?filters=${filters}`)).configs.map((c: any) => [c.key, c.version]));
+    const filters = [...new Set(Object.keys(values).map((key) => `filters=${key.split('.')[0]}.`))].join('&');
+    const saved = new Map<string, number>((await this.call('GET', `/system-api?${filters}`)).configs.map((c: any) => [c.key, c.version]));
     await this.call('POST', '/system-api', {
       configs: Object.entries(values).map(([key, value]) => ({ key, value, version: saved.get(key) ?? -1 })),
     });

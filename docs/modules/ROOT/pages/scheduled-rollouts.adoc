@@ -75,6 +75,8 @@ change couldn't be made, its editors and the portfolio's administrators are noti
 how many notifications you haven't read. *View* takes you to the rollout. A notification about a problem goes away once the
 problem is solved, and you can dismiss any of them for yourself.
 
+image::notifications-light.png[Notifications about scheduled rollouts, 700]
+
 === Archiving
 
 A scheduled rollout is archived 7 days after it has finished or been cancelled, and a draft after nobody has changed it for

@@ -6,20 +6,26 @@ FeatureHub allows you to configure a URL endpoint and appropriate authorisation 
 set of feature flags changes. Such as changes of feature values, feature strategies, adding or deleting features.
 
 == Usage
-To access Webhooks Configuration, select "Integrations" from the main menu and select Integration type as *Webhook: feature updates*. Switch to the Webhook Configuration sub-tab.
+Select "Integrations" from the main menu, then the environment, and *Webhook: Feature updates* as the integration type. The spanner opens the Webhook Configuration, and the button beside it goes back to the Webhook History.
 
-image:webhook-config.png[Webhook Config]
+image::webhook-config-light.png[Configuring a webhook, 1500]
 
 Webhooks configuration is designed to be per environment for a given application - you can have one webhook per environment.
 
 You can enable/disable a webhook, configure the url destination and any extra headers you need. Optionally you can enable encryption for URL and headers in the system config, see link:configuration#_encryption[encryption]. Once you have
-saved webhook settings, you can test it out. Test button will only appear if webhook is enabled. Switch to the Webhooks History sub-tab to see the webhook history results/logs.
+saved webhook settings, you can test it out. The test button, an arrow beside *Save*, only appears if the webhook is enabled. Go back to the Webhook History to see how each message was answered.
 
-image:webhook_history.png[Webhook History]
+image::webhook-history-light.png[The history of a webhook, 1500]
 
-You can also drill down into the details of an individual request.
+You can also open the details of an individual request. Headers that are encrypted are left out of them.
 
-image:webhook-log.png[Webhook Delivery details]
+image::webhook-log-light.png[The details of a webhook request, 1500]
+
+An encrypted value can't be read or edited here afterwards. To replace the value of an encrypted header, clear the header, type the new value and
+tick *Encrypt* again.
+
+If 5 requests in a row fail, which is any answer other than a 2xx or no answer at all, FeatureHub turns the webhook off. Enable it again
+once the receiving system works. `webhook.features.max-fails` changes how many it takes.
 
 
 == Data Format

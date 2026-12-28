@@ -147,7 +147,8 @@ email or Slack being set up:
 
 In the Admin UI, a bell beside your name shows how many notifications you haven't read. Open it to see them, go to
 the token they are about, or dismiss one. Your own token page, and an Admin Service Account's page, also show a banner
-for its tokens that are about to expire or have expired.
+for its tokens that are about to expire or have expired. The same list has notifications about
+xref:scheduled-rollouts.adoc#_following_a_scheduled_rollout[scheduled rollouts].
 
 Read them with `GET /mr-api/notifications`, and get the unread count with `GET /mr-api/notifications/count`. Both
 need only the `read` scope. `PUT /mr-api/notifications/{id}/read` and `PUT /mr-api/notifications/{id}/dismiss` mark

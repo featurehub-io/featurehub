@@ -19,14 +19,7 @@
       "webhooks_overview_architecture.png"
     ]
   },
-  "todoImages": [
-    "fh-website-url-config.png",
-    "slack-env-settings.png",
-    "slack-system-config.png",
-    "webhook-config.png",
-    "webhook-log.png",
-    "webhook_history.png"
-  ],
+  "todoImages": [],
   "routesNotShown": {
     "why": "Pages nobody goes to on purpose.",
     "names": [
