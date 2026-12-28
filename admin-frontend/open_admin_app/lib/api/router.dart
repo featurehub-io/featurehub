@@ -15,7 +15,16 @@ class RouteChange {
   /// takes the place of the current entry in the browser's history rather than adding one
   final bool replace;
 
-  RouteChange(this.route, {this.params = const {}, this.replace = false});
+  /// the page that asked to be replaced, if that isn't [route] itself. Nothing happens if it has been left since.
+  final String? replacing;
+
+  RouteChange(this.route, {this.params = const {}, this.replace = false})
+      : replacing = null;
+
+  /// Goes from the page [from] to [route] as if [from] had never been opened, so that Back doesn't return to it.
+  RouteChange.redirect(String from, this.route, {this.params = const {}})
+      : replace = true,
+        replacing = from;
 
   static RouteChange fromJson(String json) {
     final j = jsonDecode(json);

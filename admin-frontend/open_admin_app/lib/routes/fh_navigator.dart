@@ -120,7 +120,7 @@ class FHRouteDelegate extends RouterDelegate<FHRoutePath>
       }
 
       // it only changes the address of the page that asked, which may have been left since
-      if (r != null && r.replace && r.route != _path.routeName) return;
+      if (r != null && r.replace && (r.replacing ?? r.route) != _path.routeName) return;
 
       if (r != null) {
         if (r.route == '/') {
