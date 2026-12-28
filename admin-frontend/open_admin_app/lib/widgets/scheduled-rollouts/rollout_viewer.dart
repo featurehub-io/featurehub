@@ -211,8 +211,8 @@ class _RolloutViewerState extends State<RolloutViewer> {
     _lookLater();
   }
 
-  /// Reads what it is linked to, and what differs if there is something to pull. What was read before stays if it can't
-  /// be read again.
+  /// Reads what it is linked to, and what differs if there is something to pull and either has changed since. The links
+  /// that were read before stay if they can't be read again, but not differences that are from before a change.
   Future<void> _readLinks() async {
     final asked = ++_linkReads;
     bool dropped() => !mounted || asked != _linkReads;
@@ -220,12 +220,16 @@ class _RolloutViewerState extends State<RolloutViewer> {
     try {
       final links = await widget.bloc.links(rollout);
       if (dropped()) return;
+      final canPull = hasChangesToPull(rollout) && rollout.canEdit;
+      final isCurrent =
+          _toPull?.version == rollout.version &&
+          _toPull?.upstreamRevision == links.upstream?.revision;
       setState(() {
         _links = links;
         _linksFailed = false;
-        if (!hasChangesToPull(rollout)) _toPull = null;
+        if (!canPull || !isCurrent) _toPull = null;
       });
-      if (!hasChangesToPull(rollout) || !rollout.canEdit) return;
+      if (!canPull || isCurrent) return;
       final toPull = await widget.bloc.previewPull(rollout);
       if (!dropped()) setState(() => _toPull = toPull);
     } catch (_) {

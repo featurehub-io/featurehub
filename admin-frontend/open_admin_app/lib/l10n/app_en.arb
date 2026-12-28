@@ -3350,6 +3350,8 @@
   "@rolloutPullTitle": {"description": "Title of the page that pulls changes", "placeholders": {"environment": {"type": "String"}}},
   "rolloutPullMatchHelp": "This is new in {from}, and strategies are separate in each environment. Say which one in {to} it is.",
   "@rolloutPullMatchHelp": {"description": "Comes before new strategies to match", "placeholders": {"from": {"type": "String"}, "to": {"type": "String"}}},
+  "rolloutPullChosenTwice": "This one is chosen for {other} as well. Choose a different one, or leave one of them out.",
+  "@rolloutPullChosenTwice": {"description": "Error when two new strategies are matched to the same one", "placeholders": {"other": {"type": "String"}}},
   "rolloutPullLeaveOutHelp": "This change isn't pulled",
   "@rolloutPullLeaveOutHelp": {"description": "Explains the choice to leave a change out"},
   "rolloutPullCant": "{count, plural, =1{1 change can't be pulled as it is} other{{count} changes can't be pulled as they are}}",

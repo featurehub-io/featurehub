@@ -54,8 +54,8 @@ class RolloutConfirmDialog extends StatefulWidget {
   final String? keep;
   final Future<void> Function() onConfirm;
 
-  /// called once it has been tried, whether or not it was refused
-  final VoidCallback? onTried;
+  /// called once it has been tried, with what went wrong if it was refused. They may have left by then
+  final void Function(Object? error)? onTried;
 
   const RolloutConfirmDialog({
     super.key,
@@ -79,11 +79,13 @@ class _RolloutConfirmDialogState extends State<RolloutConfirmDialog> {
   Future<void> _run() async {
     if (_running) return;
     setState(() => _running = true);
+    Object? failed;
     try {
       await widget.onConfirm();
       // closed meanwhile, it isn't the one that is showing
       if (mounted) widget.client.removeOverlay();
     } catch (e) {
+      failed = e;
       if (!mounted) return;
       final reasons = refusalReasons(e);
       setState(() {
@@ -93,7 +95,7 @@ class _RolloutConfirmDialogState extends State<RolloutConfirmDialog> {
             : [for (final r in reasons) r.message];
       });
     } finally {
-      widget.onTried?.call();
+      widget.onTried?.call(failed);
     }
   }
 
@@ -139,7 +141,7 @@ void askToSkip(
   ScheduledRolloutsBloc bloc,
   ScheduledRollout rollout,
   int revision, {
-  required VoidCallback onTried,
+  required void Function(Object? error) onTried,
 }) => bloc.mrClient.addOverlay(
   (_) => RolloutConfirmDialog(
     client: bloc.mrClient,
@@ -177,7 +179,6 @@ class RolloutPullBanner extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final by = original?.whoUpdated?.name;
     final at = original?.whenUpdated;
-    final revision = original?.revision;
     final differs = preview == null ? '' : differsWords(l10n, preview!);
     return FHNotice(
       kind: FHNoticeKind.info,
@@ -215,14 +216,15 @@ class RolloutPullBanner extends StatelessWidget {
                 FHTestId(
                   'rollout-pull-skip',
                   child: TextButton(
-                    onPressed: revision == null
+                    // only what they have been shown can be skipped
+                    onPressed: preview == null
                         ? null
                         : () => askToSkip(
                             l10n,
                             bloc,
                             rollout,
-                            revision,
-                            onTried: onTried,
+                            preview!.upstreamRevision,
+                            onTried: (_) => onTried(),
                           ),
                     child: Text(l10n.rolloutPullSkip),
                   ),
@@ -270,7 +272,7 @@ class RolloutLinksPanel extends StatelessWidget {
         confirm: l10n.rolloutUnlink,
         keep: l10n.rolloutUnlinkKeep,
         onConfirm: () => bloc.unlink(rollout),
-        onTried: onTried,
+        onTried: (_) => onTried(),
       ),
     );
   }

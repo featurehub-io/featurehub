@@ -1289,6 +1289,7 @@
   "rolloutPullSkipHelp": "{environment} 保留自己的版本。如果原发布再次更改，您可以届时拉取，其中会包含您现在跳过的内容。",
   "rolloutPullTitle": "从 {environment} 拉取更改",
   "rolloutPullMatchHelp": "这是 {from} 中的新内容，而策略在每个环境中各自独立。请指定它对应 {to} 中的哪一个。",
+  "rolloutPullChosenTwice": "此项也已被选为{other}的对应项。请选择其他项，或不包含其中之一。",
   "rolloutPullLeaveOutHelp": "不拉取此更改",
   "rolloutPullCant": "{count, plural, other{{count} 项更改无法直接拉取}}",
   "rolloutPullApplied": "{what}：时间点 {number} 已在此处应用，内容为 {done}。{environment} 中现在是 {wanted}。如需使用，请先回退到时间点 {number} 之前，再拉取。",

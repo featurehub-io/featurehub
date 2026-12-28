@@ -15,6 +15,13 @@ import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_pull_plan.dart
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_table.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_words.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/scheduled_rollouts_bloc.dart';
+import 'package:openapi_dart_common/openapi.dart';
+
+/// Whether [error] is because the copy, its original or the link between them isn't as it was shown.
+bool _hasMoved(Object error) =>
+    (error is ApiException && error.code == 404) ||
+    refusalReasons(error)
+        .any((r) => r.code == ScheduledRolloutRefusalCode.VERSION);
 
 /// Shows what pulling the changes made to a copy's original would do to the copy, and pulls them.
 class RolloutPullScreen extends StatefulWidget {
@@ -78,10 +85,35 @@ class _RolloutPullScreenState extends State<RolloutPullScreen> {
               (ref != null &&
                   !asked[id]!.candidates.any((c) => c.strategyRef == ref)),
         );
+        _dropTimes();
       });
     } catch (e, s) {
       widget.bloc.mrClient.dialogError(e, s);
     }
+  }
+
+  /// Drops the times they chose for points that aren't to come any more, or where they can't be now.
+  void _dropTimes() {
+    final toCome = {for (final p in _plan.points) ?p.upstreamAt};
+    _times.removeWhere((at, _) => !toCome.contains(at));
+    while (true) {
+      // one that goes back to when it usually is can be in another's way
+      final plan = _plan;
+      final wrong = plan.points.firstWhereOrNull(
+        (p) => _times.containsKey(p.upstreamAt) && !plan.canBeAt(p, p.at),
+      );
+      if (wrong == null) return;
+      _times.remove(wrong.upstreamAt);
+    }
+  }
+
+  /// Once skipping has been tried. They stay here if it was refused, as there is still something to review.
+  Future<void> _skipped(Object? error) async {
+    if (!mounted) return;
+    if (error == null) return widget.bloc.showOrClose(_rollout);
+    if (!_hasMoved(error)) return;
+    await _reload();
+    if (mounted) setState(() => _moved = true);
   }
 
   Future<void> _pull({bool pause = false}) async {
@@ -92,15 +124,12 @@ class _RolloutPullScreenState extends State<RolloutPullScreen> {
       _errors = const [];
     });
     try {
-      await widget.bloc.pull(_rollout, _plan.request(_unlock), pause: pause);
+      await widget.bloc.pull(_rollout, _plan.request(_unlock, pause: pause));
     } catch (e) {
       if (!mounted) return;
       final reasons = refusalReasons(e);
-      final moved =
-          e is RolloutMoved ||
-          reasons.any((r) => r.code == ScheduledRolloutRefusalCode.VERSION);
-      // it can have been paused, though it couldn't be pulled to
-      if (moved || pause) await _reload();
+      final moved = _hasMoved(e);
+      if (moved) await _reload();
       if (!mounted) return;
       setState(() {
         _moved = moved;
@@ -199,6 +228,12 @@ class _RolloutPullScreenState extends State<RolloutPullScreen> {
             leaveOutHelp: l10n.rolloutPullLeaveOutHelp,
             answered: plan.isAnswered(t),
             answer: _matches[t.upstreamTargetId],
+            problem: switch (plan.clashOf(f, t)) {
+              null => null,
+              final other => l10n.rolloutPullChosenTwice(
+                other.strategyName ?? '',
+              ),
+            },
             onAnswer: (ref) => setState(() {
               _matches[t.upstreamTargetId!] = ref;
               _errors = const [];
@@ -248,7 +283,7 @@ class _RolloutPullScreenState extends State<RolloutPullScreen> {
                         widget.bloc,
                         _rollout,
                         _pulling.preview.upstreamRevision,
-                        onTried: () => widget.bloc.showOrClose(_rollout),
+                        onTried: _skipped,
                       ),
                 child: Text(l10n.rolloutPullSkip),
               ),
@@ -257,7 +292,11 @@ class _RolloutPullScreenState extends State<RolloutPullScreen> {
               'rollout-pull-ok',
               child: FilledButton(
                 onPressed:
-                    _running || !canPull || toChoose > 0 || !plan.hasPoints
+                    _running ||
+                        !canPull ||
+                        toChoose > 0 ||
+                        plan.hasClash ||
+                        !plan.hasPoints
                     ? null
                     : _pauses
                     ? () => _askToPause(l10n)

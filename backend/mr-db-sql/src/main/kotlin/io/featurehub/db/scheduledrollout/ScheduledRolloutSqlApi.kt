@@ -447,6 +447,10 @@ class ScheduledRolloutSqlApi @Inject constructor(
     val adding = pulls.featureValues(ScheduledRolloutParts(copy), ScheduledRolloutParts(from))
     return change(id, by, lockFeatureValues = true, adding = adding, lockFirst = from.id) {
       requireVersion(pull.version)
+      if (pull.pause == true && rollout.status == ScheduledRolloutStatus.RUNNING) {
+        // with the pull, so that nothing can change it in between, and it isn't left paused if it is refused
+        ScheduledRollouts.pause(rollout, ScheduledRolloutPauseReason.USER, now)
+      }
       requireStatus(*EDITABLE)
       val original = requireOriginal(from.id, pull.upstreamRevision)
       val pulled = pulls.config(parts, ScheduledRolloutParts(original), pull)

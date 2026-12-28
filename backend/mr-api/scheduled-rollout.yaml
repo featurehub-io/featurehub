@@ -976,7 +976,7 @@ paths:
         404:
           description: "No such thing, or the caller can't see it"
     post:
-      description: "Pulls the changes made to the one it was copied from. It has to be a draft, scheduled, paused or cancelled, as when it is edited."
+      description: "Pulls the changes made to the one it was copied from. It has to be a draft, scheduled, paused or cancelled, as when it is edited, or running if it is asked to pause it first."
       tags:
         - ScheduledRolloutService
       security:
@@ -2585,6 +2585,10 @@ components:
           description: "When points still to come are. Those that are left out are when the preview says"
           items:
             $ref: "#/components/schemas/ScheduledRolloutPullTime"
+        pause:
+          type: boolean
+          nullable: true
+          description: "Whether to pause it first, if it is running. If the pull is refused it isn't paused either. Without this, one that is running is refused"
         unlock:
           type: array
           nullable: true

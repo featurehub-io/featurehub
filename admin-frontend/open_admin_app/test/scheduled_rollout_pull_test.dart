@@ -306,8 +306,9 @@ class _Api implements ScheduledRolloutServiceApi {
   /// what pulling waits for
   Completer<void>? slow;
 
-  /// what it is once paused
-  ScheduledRollout? paused;
+  /// what skipping waits for
+  Completer<void>? slowSkip;
+  Object? refusePreview;
   int previews = 0;
 
   @override
@@ -332,6 +333,7 @@ class _Api implements ScheduledRolloutServiceApi {
     dynamic options,
   }) async {
     previews++;
+    if (refusePreview case final e?) throw e;
     return preview;
   }
 
@@ -349,21 +351,13 @@ class _Api implements ScheduledRolloutServiceApi {
   }
 
   @override
-  Future<ScheduledRollout> pauseScheduledRollout(
-    String id, {
-    dynamic options,
-  }) async {
-    did.add('pause');
-    return copy = paused!;
-  }
-
-  @override
   Future<ScheduledRollout> skipScheduledRolloutPull(
     String id,
     SkipScheduledRolloutPull skip, {
     dynamic options,
   }) async {
     did.add('skip ${skip.upstreamRevision}');
+    await slowSkip?.future;
     if (refuse case final e?) throw e;
     return copy = _copy(changes: false);
   }
@@ -599,6 +593,24 @@ void main() {
       expect([for (final p in moved.points) p.number], [1, 2, 3, 4]);
     });
 
+    test('only the same kind of thing can be chosen twice', () {
+      ScheduledRolloutPullTarget added(String name) => _target(
+        name,
+        [_step(0, after: _percent(0, 5))],
+        change: _Change.NEW_,
+        candidates: ['chago'],
+      );
+      final preview = _preview(
+        [_point(_State.KEPT, theirs: 0, at: 0)],
+        [added('chago'), added('fiona')],
+      );
+      final matches = {'theirs-chago': 'chago', 'theirs-fiona': 'chago'};
+      expect(PullPlan(preview, matches: matches).hasClash, isTrue);
+      preview.featureValues.single.targets.first.type =
+          ScheduledRolloutTargetType.FG_VALUE;
+      expect(PullPlan(preview, matches: matches).hasClash, isFalse);
+    });
+
     test('what differs is counted', () {
       final l10n = AppLocalizationsEn();
       expect(differsWords(l10n, _usual()), '1 percentage and 1 new point');
@@ -648,6 +660,27 @@ void main() {
   });
 
   group('the review', () {
+    Future<void> move(WidgetTester tester, String point, int to) async {
+      await tap(
+        tester,
+        find.descendant(
+          of: find
+              .ancestor(
+                of: find.textContaining(point),
+                matching: find.byType(Column),
+              )
+              .first,
+          matching: find.text('Change time'),
+        ),
+      );
+      final dialog = (client.overlay.value! as Builder).builder(
+        tester.element(find.byType(RolloutPullScreen)),
+      ) as PointDialog;
+      expect(dialog.onPoint(_at(to)), isNull);
+      client.removeOverlay();
+      await tester.pump();
+    }
+
     testWidgets('it says what changes, and pulls it', (tester) async {
       await start(tester);
       await review(tester);
@@ -873,6 +906,7 @@ void main() {
       await tap(tester, _byId('rollout-pull-ok'));
       final sent = api.pulled.last;
       expect([sent.version, sent.upstreamRevision], [5, 10]);
+      expect(sent.pause, isNull);
       expect(sent.times, hasLength(1));
     });
 
@@ -914,6 +948,139 @@ void main() {
       await tester.pump();
       expect(find.text('1 strategy still needs a choice.'), findsOneWidget);
       expect(isOn(tester, 'rollout-pull-ok'), isFalse);
+    });
+
+    testWidgets('two new strategies can\'t be the same one here', (
+      tester,
+    ) async {
+      await start(tester);
+      ScheduledRolloutPullTarget added(String name) => _target(
+        name,
+        [_step(0, after: _percent(10, 20))],
+        change: _Change.NEW_,
+        candidates: ['tofu', 'uni'],
+      );
+      api.preview = _preview(
+        [_point(_State.KEPT, theirs: 1, at: 10)],
+        [added('tofu'), added('uni')],
+      );
+      await review(tester);
+      await tap(tester, _byId('rollout-match-kwong_pastry-tofu-tofu'));
+      await tap(tester, _byId('rollout-match-kwong_pastry-uni-tofu'));
+      expect(
+        find.textContaining('This one is chosen for uni as well'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('This one is chosen for tofu as well'),
+        findsOneWidget,
+      );
+      expect(find.text('Chosen'), findsNothing);
+      expect(isOn(tester, 'rollout-pull-ok'), isFalse);
+
+      // leaving both out isn't choosing the same one
+      await tap(tester, _byId('rollout-match-kwong_pastry-uni-leave-out'));
+      expect(isOn(tester, 'rollout-pull-ok'), isTrue);
+      await tap(tester, _byId('rollout-match-kwong_pastry-tofu-leave-out'));
+      expect(find.textContaining('as well'), findsNothing);
+      await tap(tester, _byId('rollout-match-kwong_pastry-tofu-tofu'));
+      await tap(tester, _byId('rollout-match-kwong_pastry-uni-uni'));
+      expect(find.textContaining('as well'), findsNothing);
+      expect(isOn(tester, 'rollout-pull-ok'), isTrue);
+    });
+
+    testWidgets('times that can\'t be used any more are forgotten', (
+      tester,
+    ) async {
+      await start(tester);
+      await review(tester);
+      await move(tester, 'Point 2', 12);
+      await move(tester, 'Point 3', 15);
+      await move(tester, 'Point 4', 25);
+      ScheduledRolloutPullPreview now(int version) => _preview(
+        [
+          // the first has been applied, and there is something else where the second was put
+          _point(_State.APPLIED, theirs: 1, at: 10),
+          _point(_State.NEW_, theirs: 2, at: 11),
+          _point(_State.KEPT, theirs: 4, at: 15),
+          _point(_State.KEPT, theirs: 3, at: 20),
+        ],
+        [
+          _target('isaan', [
+            _step(0, before: _percent(10, 25), after: _percent(10, 25)),
+            _step(1, after: _percent(11, 75)),
+            _step(2, before: _percent(15, 80), after: _percent(15, 85)),
+            _step(3, before: _percent(20, 100), after: _percent(20, 100)),
+          ]),
+        ],
+        version: version,
+      );
+      api.preview = now(5);
+      api.refuse = _refused(ScheduledRolloutRefusalCode.VERSION, 'too old');
+      await tap(tester, _byId('rollout-pull-ok'));
+      await tester.pump();
+      api.refuse = null;
+      await tap(tester, _byId('rollout-pull-ok'));
+      expect(
+        [for (final t in api.pulled.last.times!) (t.upstreamAt, t.at)],
+        [(_at(3), _at(25))],
+      );
+      // and the one that was applied isn't brought back if it is to come again
+      api.preview = _usual(version: 6);
+      api.refuse = _refused(ScheduledRolloutRefusalCode.VERSION, 'too old');
+      await tap(tester, _byId('rollout-pull-ok'));
+      await tester.pump();
+      api.refuse = null;
+      await tap(tester, _byId('rollout-pull-ok'));
+      expect(
+        [for (final t in api.pulled.last.times!) (t.upstreamAt, t.at)],
+        [(_at(3), _at(25))],
+      );
+    });
+
+    testWidgets('a time is forgotten if another goes back to it', (
+      tester,
+    ) async {
+      await start(tester);
+      ScheduledRolloutPullPreview two({bool more = false}) => _preview(
+        [
+          _point(_State.KEPT, theirs: 1, at: 10),
+          if (more) _point(_State.NEW_, theirs: 2, at: 12),
+          _point(_State.KEPT, theirs: 3, at: 20),
+        ],
+        [
+          _target('isaan', [
+            for (final i in [0, 1, if (more) 2])
+              _step(i, after: _percent(i, i)),
+          ]),
+        ],
+        version: more ? 5 : 4,
+      );
+      api.preview = two();
+      await review(tester);
+      await move(tester, 'Point 2', 12);
+      await move(tester, 'Point 1', 20);
+      api.preview = two(more: true);
+      api.refuse = _refused(ScheduledRolloutRefusalCode.VERSION, 'too old');
+      await tap(tester, _byId('rollout-pull-ok'));
+      await tester.pump();
+      expect(api.pulled.single.times, hasLength(2));
+      api.refuse = null;
+      await tap(tester, _byId('rollout-pull-ok'));
+      expect(api.pulled.last.times, isEmpty);
+    });
+
+    testWidgets('one that was unlinked meanwhile is only looked at', (
+      tester,
+    ) async {
+      await start(tester);
+      await review(tester);
+      api.refuse = ApiException(404, '');
+      api.links = ScheduledRolloutLinks(copies: []);
+      await tap(tester, _byId('rollout-pull-ok'));
+      await tester.pump();
+      expect(opened, isA<RolloutEdit>());
+      expect(client.errors, isEmpty);
     });
 
     testWidgets('someone who has left while it is pulled is left alone', (
@@ -996,6 +1163,54 @@ void main() {
       expect(client.overlay.value, isNull);
       expect(opened, isA<RolloutEdit>());
     });
+
+    testWidgets('a refused skip stays on the review, as it is now', (
+      tester,
+    ) async {
+      await start(tester);
+      await review(tester);
+      await tap(tester, _byId('rollout-pull-skip'));
+      api.refuse = _refused(ScheduledRolloutRefusalCode.STATUS, 'no');
+      await confirm(tester);
+      expect(find.text('no'), findsOneWidget);
+      expect(opened, isA<RolloutPulling>());
+      expect(find.text('Something has changed'), findsNothing);
+
+      api.refuse = _refused(ScheduledRolloutRefusalCode.VERSION, 'too old');
+      api.preview = _usual(revision: 10);
+      await confirm(tester);
+      expect(opened, isA<RolloutPulling>());
+      expect(find.text('Something has changed'), findsOneWidget);
+      client.removeOverlay();
+      await tester.pump();
+      api.refuse = null;
+      await tap(tester, _byId('rollout-pull-skip'));
+      await confirm(tester);
+      expect(api.did.last, 'skip 10');
+      expect(opened, isA<RolloutEdit>());
+    });
+
+    testWidgets('someone who has left while it is skipped is left alone', (
+      tester,
+    ) async {
+      await start(tester);
+      for (final refused in [false, true]) {
+        await review(tester);
+        await tap(tester, _byId('rollout-pull-skip'));
+        final slow = api.slowSkip = Completer();
+        await confirm(tester);
+        client.removeOverlay();
+        bloc.close();
+        await tester.pumpWidget(const SizedBox());
+        final looked = api.previews;
+        if (refused) api.refuse = ApiException(404, '');
+        slow.complete();
+        await tester.pump();
+        await tester.pump();
+        expect(opened, isNull);
+        expect(api.previews, looked);
+      }
+    });
   });
 
   group('one that is running', () {
@@ -1012,54 +1227,43 @@ void main() {
       expect(api.did, isEmpty);
     }
 
-    testWidgets('it is paused, and then pulled', (tester) async {
+    testWidgets('it is paused with the pull, as it was reviewed', (
+      tester,
+    ) async {
       await running(tester);
-      api.paused = _copy(version: 5, positionAt: _at(0));
-
       expect(find.textContaining(pointText(_at(10))), findsWidgets);
       await confirm(tester);
       expect(client.overlay.value, isNull);
-      expect(api.did, ['pause', 'pull']);
-      expect(api.pulled.single.version, 5);
+      // the server does both or neither, so that nobody can change it in between
+      expect(api.did, ['pull']);
+      expect([api.pulled.single.pause, api.pulled.single.version], [true, 4]);
     });
 
-    testWidgets('it is looked at again if it moved on before it was paused', (
+    testWidgets('it is looked at again if it has changed since', (
       tester,
     ) async {
       await running(tester);
-      api.paused = _copy(version: 6, positionAt: _at(10));
+      api.refuse = _refused(ScheduledRolloutRefusalCode.VERSION, 'too old');
+      api.preview = _usual(version: 5);
       await confirm(tester);
       await tester.pump();
-      expect(api.did, ['pause']);
       expect(find.text('Something has changed'), findsOneWidget);
-      // it is paused now
-      expect(find.text('Pull changes'), findsOneWidget);
+      expect(find.text('Pause and pull'), findsOneWidget);
+      api.refuse = null;
+      await tap(tester, _byId('rollout-pull-ok'));
+      await confirm(tester);
+      expect(api.pulled.last.version, 5);
     });
 
-    testWidgets('it says if it was paused, but couldn\'t be pulled to', (
+    testWidgets('it says why it couldn\'t be pulled to, and is still running', (
       tester,
     ) async {
       await running(tester);
-      api.paused = _copy(version: 5, positionAt: _at(0));
       api.refuse = _refused(ScheduledRolloutRefusalCode.POINT_IN_PAST, 'gone');
       await confirm(tester);
-      expect(api.did, ['pause', 'pull']);
       expect(find.text('gone'), findsOneWidget);
-      expect(find.text('Pull changes'), findsOneWidget);
-      expect(find.text('Pause and pull'), findsNothing);
-    });
-
-    testWidgets('it isn\'t paused if it has changed since', (tester) async {
-      await running(tester);
-      api.copy = _copy(
-        status: ScheduledRolloutStatus.RUNNING,
-        version: 5,
-        positionAt: _at(0),
-      );
-      await confirm(tester);
-      await tester.pump();
-      expect(api.did, isEmpty);
-      expect(find.text('Something has changed'), findsOneWidget);
+      expect(find.text('Pause and pull'), findsOneWidget);
+      expect(find.text('Something has changed'), findsNothing);
     });
   });
 
@@ -1116,6 +1320,69 @@ void main() {
       await confirm(tester);
       expect(find.text('too old'), findsOneWidget);
       expect(client.overlay.value, isNotNull);
+    });
+
+    testWidgets('only the differences that are shown can be skipped', (
+      tester,
+    ) async {
+      await start(tester);
+      await view(tester);
+      expect(find.textContaining('What differs'), findsOneWidget);
+      // the original changes again, and what differs can't be read
+      api.links = ScheduledRolloutLinks(
+        upstream: _linked()..revision = 10,
+        copies: [],
+      );
+      api.refusePreview = Exception('chago');
+      await tester.pump(RolloutViewer.idle);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(RolloutPullBanner), findsOneWidget);
+      expect(find.textContaining('What differs'), findsNothing);
+      expect(isOn(tester, 'rollout-pull-skip'), isFalse);
+
+      api.refusePreview = null;
+      // it changes once more after the links are read
+      api.preview = _usual(revision: 11);
+      await tester.pump(RolloutViewer.idle);
+      await tester.pump();
+      await tester.pump();
+      expect(find.textContaining('What differs'), findsOneWidget);
+      await tap(tester, _byId('rollout-pull-skip'));
+      await confirm(tester);
+      expect(api.did, ['skip 11']);
+    });
+
+    testWidgets('what differs is only read again when something changes', (
+      tester,
+    ) async {
+      await start(tester);
+      await view(tester);
+      Future<void> look() async {
+        await tester.pump(RolloutViewer.idle);
+        await tester.pump();
+        await tester.pump();
+      }
+
+      expect(api.previews, 1);
+      await look();
+      expect(api.previews, 1);
+      expect(find.textContaining('What differs'), findsOneWidget);
+      // the original changes
+      api.links = ScheduledRolloutLinks(
+        upstream: _linked()..revision = 10,
+        copies: [],
+      );
+      api.preview = _usual(revision: 10);
+      await look();
+      expect(api.previews, 2);
+      // the copy does
+      api.copy = _copy(version: 5);
+      api.preview = _usual(version: 5, revision: 10);
+      await look();
+      expect(api.previews, 3);
+      await look();
+      expect(api.previews, 3);
     });
 
     testWidgets('someone who can only look is told, and not asked', (

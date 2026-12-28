@@ -72,9 +72,6 @@ class RolloutPulling extends RolloutOpen {
   RolloutPulling(this.rollout, this.original, this.preview);
 }
 
-/// It isn't as it was when someone looked at what pulling would do.
-class RolloutMoved implements Exception {}
-
 /// the next whole hour that is at least an hour off, to start from
 DateTime nextStart(DateTime now) {
   final soon = now.toUtc().add(const Duration(hours: 1));
@@ -695,24 +692,12 @@ class ScheduledRolloutsBloc
     );
   }
 
-  /// Pulls changes to [rollout], after pausing it if [pause], and shows it. It throws [RolloutMoved] if it isn't as they
-  /// were shown.
+  /// Pulls changes to [rollout], and shows it.
   Future<void> pull(
     ScheduledRollout rollout,
-    PullScheduledRollout request, {
-    bool pause = false,
-  }) async {
+    PullScheduledRollout request,
+  ) async {
     final asked = _opens;
-    if (pause) {
-      var now = await _api.getScheduledRollout(rollout.id);
-      if (now.version != request.version) throw RolloutMoved();
-      if (now.status == ScheduledRolloutStatus.RUNNING) {
-        now = await _api.pauseScheduledRollout(rollout.id);
-      }
-      // it applied a point before it could be paused
-      if (now.positionAt != rollout.positionAt) throw RolloutMoved();
-      request.version = now.version;
-    }
     await _api.pullScheduledRollout(rollout.id, request);
     if (_editing.isClosed) return;
     asked == _opens ? await showOrClose(rollout) : load();

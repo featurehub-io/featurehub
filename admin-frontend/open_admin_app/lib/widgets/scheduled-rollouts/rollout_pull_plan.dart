@@ -98,6 +98,24 @@ class PullPlan {
   bool isAnswered(ScheduledRolloutPullTarget t) =>
       matches.containsKey(t.upstreamTargetId);
 
+  /// The other new one in [f] that is matched to the same thing as [target], if there is one: only one of them can be.
+  ScheduledRolloutPullTarget? clashOf(
+    ScheduledRolloutPullFeatureValue f,
+    ScheduledRolloutPullTarget target,
+  ) {
+    final ref = matches[target.upstreamTargetId];
+    if (ref == null) return null;
+    return f.targets.firstWhereOrNull(
+      (t) =>
+          t.needsMatch &&
+          t.upstreamTargetId != target.upstreamTargetId &&
+          t.type == target.type &&
+          matches[t.upstreamTargetId] == ref,
+    );
+  }
+
+  bool get hasClash => asked.any((t) => clashOf(t.$1, t.$2) != null);
+
   int get toChoose => asked.where((t) => !isAnswered(t.$2)).length;
 
   bool _isPulled(ScheduledRolloutPullTarget t) =>
@@ -250,9 +268,12 @@ class PullPlan {
         (p.isApplied ? p.at.isBefore(at) : !p.at.isAtSameMomentAs(at)),
   );
 
+  /// [pause] is to pause it first, which the server does with the pull
   PullScheduledRollout request(
-    Map<String, bool> unlock,
-  ) => PullScheduledRollout(
+    Map<String, bool> unlock, {
+    bool pause = false,
+  }) => PullScheduledRollout(
+    pause: pause ? true : null,
     version: preview.version,
     upstreamRevision: preview.upstreamRevision,
     matches: [
