@@ -8,6 +8,7 @@ interface PersonApi {
   fun update(id: UUID, person: Person, opts: Opts, updatedBy: UUID): Person?
 
   // used to determine if the database has no user, which is possible if using external auth
+  /** nobody has been added yet, not counting the person FeatureHub adds for itself */
   fun noUsersExist(): Boolean
   data class PersonPagination(
     val max: Int,

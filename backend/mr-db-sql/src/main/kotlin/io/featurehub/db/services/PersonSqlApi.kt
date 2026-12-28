@@ -53,7 +53,8 @@ open class PersonSqlApi @Inject constructor(
   }
 
   override fun noUsersExist(): Boolean {
-    return !QDbPerson().exists()
+    // one of the database migrations adds a person of its own, so there is always that one
+    return !QDbPerson(database).id.ne(nilUUID).exists()
   }
 
 
