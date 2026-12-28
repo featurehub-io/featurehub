@@ -11,6 +11,8 @@ import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/application-strategies/edit_application_strategy_bloc.dart';
 import 'package:open_admin_app/widgets/application-strategies/edit_application_strategy_provider.dart';
+import 'package:open_admin_app/widgets/apps/app_update_dialog_widget.dart';
+import 'package:open_admin_app/widgets/apps/apps_bloc.dart';
 import 'package:open_admin_app/widgets/apps/manage_service_accounts_bloc.dart';
 import 'package:open_admin_app/widgets/apps/service_account_list_widget.dart';
 import 'package:open_admin_app/widgets/portfolio/feature_filter_bloc.dart';
@@ -69,6 +71,12 @@ class _Valley implements StreamValley {
   Future<List<Group>> getCurrentPortfolioGroups({bool force = false}) async => [];
   @override
   Future<List<ServiceAccount>> getCurrentPortfolioServiceAccounts({bool force = false}) async => [];
+  @override
+  Stream<List<Application>> get currentPortfolioApplicationsStream => const Stream.empty();
+  @override
+  Future<void> getCurrentPortfolioApplications({FindApplicationsFunc? findApp}) async {}
+  @override
+  set includeEnvironmentsInApplicationRequest(bool include) {}
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -105,6 +113,8 @@ class _Client implements ManagementRepositoryClientBloc {
 
   @override
   Future<void> refreshPortfolios() async {}
+  @override
+  void processLandingActions() {}
 
   @override
   Portfolio? get currentPortfolio => Portfolio(id: 'p-omu', name: 'Omu&Co', version: 1);
@@ -243,7 +253,10 @@ void main() {
   });
 
   group('service account', () {
-    testWidgets('a change that is refused keeps the dialog open to try again', (tester) async {
+    testWidgets('a change that is refused keeps the dialog open to try again, and the listed one as it was',
+        (tester) async {
+      final account = ServiceAccount(
+          id: 's-orm', name: 'ormkorn', description: 'isaan', version: 1, featureFilters: ['f-tofu']);
       final bloc = ManageServiceAccountsBloc('p-omu', client);
       addTearDown(bloc.dispose);
       await _show(
@@ -253,7 +266,7 @@ void main() {
               bloc: _Filters(),
               child: ServiceAccountUpdateDialogWidget(
                   bloc: bloc,
-                  serviceAccount: ServiceAccount(id: 's-orm', name: 'ormkorn', description: 'isaan', version: 1))));
+                  serviceAccount: account)));
       final dialog = find.byType(ServiceAccountUpdateDialogWidget);
       Future<void> save() async {
         await tester.tap(find.text('Update'));
@@ -261,6 +274,7 @@ void main() {
       }
 
       await tester.enterText(find.byType(TextFormField).first, 'chago');
+      await tester.enterText(find.byType(TextFormField).last, 'char-siu');
       for (final (status, error) in [(409, "Service account 'chago' already exists"), (500, '500')]) {
         server.status = status;
         client.errors.clear();
@@ -269,12 +283,50 @@ void main() {
         expect(client.said, isEmpty);
         expect(dialog, findsOneWidget);
         expect(find.text('chago'), findsOneWidget);
+        expect((account.name, account.description), ('ormkorn', 'isaan'));
+        expect(account.featureFilters, ['f-tofu']);
       }
+      expect(server.saves, everyElement('PUT chago/char-siu'));
 
       server.status = 200;
       await save();
       expect(dialog, findsNothing);
       expect(client.said, ["Service account 'chago' updated!"]);
+    });
+  });
+
+  group('application', () {
+    testWidgets('a change that is refused keeps the dialog open to try again, and the listed one as it was',
+        (tester) async {
+      final application =
+          Application(id: 'a-orm', name: 'ormkorn', description: 'isaan', portfolioId: 'p-omu', version: 1);
+      final bloc = AppsBloc(client);
+      addTearDown(bloc.dispose);
+      await _show(tester, client, (_) => AppUpdateDialogWidget(bloc: bloc, application: application));
+      final dialog = find.byType(AppUpdateDialogWidget);
+      Future<void> save() async {
+        await tester.tap(find.text('Update'));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.enterText(find.byType(TextFormField).first, 'chago');
+      await tester.enterText(find.byType(TextFormField).last, 'char-siu');
+      for (final (status, error) in [(409, "Application 'chago' already exists"), (500, '500')]) {
+        server.status = status;
+        client.errors.clear();
+        await save();
+        expect(client.errors, [error]);
+        expect(client.said, isEmpty);
+        expect(dialog, findsOneWidget);
+        expect(find.text('chago'), findsOneWidget);
+        expect((application.name, application.description), ('ormkorn', 'isaan'));
+      }
+
+      server.status = 200;
+      await save();
+      expect(dialog, findsNothing);
+      expect(client.said, ['Application chago updated!']);
+      expect(server.saves, everyElement('PUT chago/char-siu'));
     });
   });
 
