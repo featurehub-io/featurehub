@@ -109,10 +109,8 @@ Then(/^I (can|cannot) (set|retire|unretire) the feature flag(?: to (on|off))? wi
     fValue.value = value === 'on';
   } else {
     fValue.retired = action === 'retire';
-    if (can === 'cannot') {
-      // so it is a change whatever it is now
-      fValue.retired = !before.retired;
-    }
+    // otherwise there is nothing to allow or refuse
+    expect(before.retired, `it is already as ${action} would make it`).to.not.eq(fValue.retired);
   }
 
   let status = 200;

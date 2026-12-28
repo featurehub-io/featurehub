@@ -62,6 +62,8 @@ NOTE: You cannot restore a feature if another feature with the same key already 
 Locking provides an additional safety net for a feature changes per environment when deploying incomplete code into production. It locks a feature, to prevent any changes to its default value, strategies, strategy values or "retired" status, for a given environment.
 Typically, developers keep features locked until they are finished and ready to be used, for example when they are ready to be tested in one of the test environments. Another use case for feature locking would be when developers or testers keep it locked in production environment, indicating to release management team that it is not ready to be turned on. Only groups or service accounts with the `LOCK` permission can lock the feature value, and only those with `UNLOCK` can unlock it.
 
+There is one exception. A group that can create features in the application, so has the application role `FEATURE_CREATE` (or `FEATURE_EDIT`, which older versions used), can both lock and unlock values in every environment of that application without either permission, when it updates an environment's values through the Management API. The Admin UI only lets its members use the lock where they have `LOCK` or `UNLOCK`. `FEATURE_EDIT_AND_DELETE` on its own, which can't create features, doesn't allow it.
+
 image::fh_lock_feature.png[Lock Feature, 1500]
 
 

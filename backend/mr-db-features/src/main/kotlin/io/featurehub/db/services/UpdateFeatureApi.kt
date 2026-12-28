@@ -867,14 +867,14 @@ class UpdateFeatureApiImpl@Inject constructor(
    * if it came last. They were inserted at the client's index, but that is out once the client's deletions are made,
    * or when someone else attached a strategy since the client loaded its copy.
    */
-  private fun <T> placeAddedStrategies(
+  private fun <T, ID> placeAddedStrategies(
     current: List<T>,
-    incomingOrderedIds: List<UUID>,
-    historicalIds: Set<UUID>,
-    strategyId: (T) -> UUID
+    incomingOrderedIds: List<ID>,
+    historicalIds: Set<ID>,
+    strategyId: (T) -> ID
   ): MutableList<T> {
     val result = current.toMutableList()
-    fun positionOf(id: UUID) = result.indexOfFirst { strategyId(it) == id }.takeIf { it >= 0 }
+    fun positionOf(id: ID) = result.indexOfFirst { strategyId(it) == id }.takeIf { it >= 0 }
 
     // from the last, so a strategy that follows an added one is already where it belongs
     for (i in incomingOrderedIds.indices.reversed()) {
@@ -1035,21 +1035,34 @@ class UpdateFeatureApiImpl@Inject constructor(
           }
       }
 
-      // ok, now just honour the order of the incoming strategies and keep track if they actually changed
-      val newlyOrderedList =
-        (featureValue.rolloutStrategies?.mapNotNull { newStrategy -> existingStrategies.find { it.id == newStrategy.id } }
-          ?: listOf()).toMutableList()
+      // did the client change the order of the strategies it loaded? if not, the order there now stands (someone else
+      // may have reordered them since the client loaded its copy)
+      val incomingOrderedIds = strategies.map { it.id }
+      val historicalOrderedIds = historicalStrategies.map { it.id }
+      val clientReordered = incomingOrderedIds.filter { historicalOrderedIds.contains(it) } !=
+        historicalOrderedIds.filter { incomingOrderedIds.contains(it) }
+
+      val newlyOrderedList = if (clientReordered) {
+        strategies.mapNotNull { newStrategy -> existingStrategies.find { it.id == newStrategy.id } }.toMutableList()
+      } else {
+        placeAddedStrategies(existingStrategies, incomingOrderedIds, historicalOrderedIds.toSet()) { it.id }
+      }
       val newlyOrderedListIds = newlyOrderedList.map { it.id }
       newlyOrderedList.addAll(existingStrategies.filter { !newlyOrderedListIds.contains(it.id) })
       val reorderedList = newlyOrderedList.map { it.id }
 
+      // compared with what is there now (not the client's historical copy), so any change of order this save would make
+      // needs permission to change values, whatever version it says it was made from
       if (existingStrategies.map { it.id } != reorderedList) {
         if (!personCanChangeValues) {
           log.debug("trying to reorder strategies and no change value permission")
           throw FeatureApi.NoAppropriateRole()
         }
-        addToStrategyReorders(strategyUpdates, newlyOrderedList, historicalStrategies)
-        changed = true
+        // otherwise it is only where a strategy the client added went, which is reported as added
+        if (clientReordered) {
+          addToStrategyReorders(strategyUpdates, newlyOrderedList, historicalStrategies)
+          changed = true
+        }
       }
 
       existing.rolloutStrategies = newlyOrderedList
