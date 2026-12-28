@@ -8884,7 +8884,7 @@ abstract class AppLocalizations {
   /// Under the Legacy production checkbox
   ///
   /// In en, this message translates to:
-  /// **'The API reports these environments as production. Turn it off once nothing you run relies on that.'**
+  /// **'Only needed if you manage environments through the Admin SDK (API), with scripts or integrations written for FeatureHub 1.11 or earlier that read an environment\'s \"production\" field. When ticked, that field is true for these environments. It doesn\'t affect features, or the SDKs in your applications.'**
   String get envPolicyLegacyProductionHelp;
 
   /// Label before what a policy means for a new feature, such as Locked when created
