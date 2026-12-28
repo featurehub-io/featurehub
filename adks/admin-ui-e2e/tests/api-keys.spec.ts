@@ -1,6 +1,6 @@
 import { expect, Locator, Page, test } from '@playwright/test';
 import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
-import { choose, idle, menuOption, selectPortfolio, signIn, useClipboard } from './support/admin';
+import { idle, menuOption, selectApplication, selectPortfolio, signIn, useClipboard } from './support/admin';
 
 /**
  * The API Keys page: what it loads, what each copy button copies, how its columns line up, and that someone sees only
@@ -50,7 +50,7 @@ async function openApiKeys(page: Page, as?: Person): Promise<ApiKeys> {
     && r.url().includes(`applicationId=${seeded.application.id}`));
   await menuOption(page, 'apiKeys').click();
   await idle(page);
-  await choose(page, 'application-selector', seeded.application.name);
+  await selectApplication(page, seeded.application.name);
   const response = await loaded;
   expect(response.status()).toBe(200);
   await idle(page);

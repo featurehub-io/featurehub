@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { MrApi, Seeded, uniqueSuffix } from './support/mr';
-import { choose, idle, selectPortfolio, signIn } from './support/admin';
+import { choose, idle, selectApplication, selectPortfolio, signIn } from './support/admin';
 
 let mr: MrApi;
 let seeded: Seeded;
@@ -20,7 +20,7 @@ test('a group is given read and change value access to an environment', async ({
   await signIn(page);
   await selectPortfolio(page, seeded.portfolio.name);
   await page.getByRole('button', { name: 'Group permissions', exact: true }).click();
-  await choose(page, 'application-selector', seeded.application.name);
+  await selectApplication(page, seeded.application.name);
   await choose(page, 'group-permissions-group', group.name);
   await idle(page);
 

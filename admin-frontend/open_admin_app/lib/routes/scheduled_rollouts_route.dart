@@ -5,7 +5,6 @@ import 'package:mrapi/api.dart';
 import 'package:open_admin_app/common/ga_id.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/access_tokens/labelled_checkbox.dart';
-import 'package:open_admin_app/widgets/common/application_drop_down.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/common/fh_header.dart';
@@ -112,13 +111,6 @@ class _RolloutList extends StatelessWidget {
               runSpacing: 16.0,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                StreamBuilder<List<Application>>(
-                  stream: valley.currentPortfolioApplicationsStream,
-                  builder: (context, apps) => ApplicationDropDown(
-                    applications: apps.data ?? const [],
-                    bloc: bloc,
-                  ),
-                ),
                 StreamBuilder<List<Environment>>(
                   stream: valley.currentApplicationEnvironmentsStream,
                   builder: (context, environments) =>

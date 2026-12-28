@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/common/ga_id.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
-import 'package:open_admin_app/widgets/common/application_drop_down.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_external_link_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_header.dart';
@@ -110,18 +109,9 @@ class _FeatureGroupsCardsList extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.symmetric(
                           vertical: 16.0, horizontal: 8.0),
-                      child: Wrap(
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 16.0,
-                        runSpacing: 16.0,
-                        children: [
-                          ApplicationDropDown(
-                              applications: snapshot.data!, bloc: bloc),
-                          EnvironmentDropDown(
-                            bloc: bloc,
-                            envId: bloc.currentEnvId,
-                          )
-                        ],
+                      child: EnvironmentDropDown(
+                        bloc: bloc,
+                        envId: bloc.currentEnvId,
                       ),
                     ),
                     const FHPageDivider(),

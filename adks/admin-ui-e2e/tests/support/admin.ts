@@ -113,15 +113,25 @@ export async function pickFromMenu(page: Page, opener: Locator, option: string) 
  * and each row is named by its portfolio alone.
  */
 export async function selectPortfolio(page: Page, portfolio: string) {
-  const button = page.getByTestId('portfolio-selector');
+  await switchTo(page, 'portfolio-selector', 'portfolio-switcher-search', portfolio);
+}
+
+/** Makes [application], in the current portfolio, the current one, through the application button in the top bar. */
+export async function selectApplication(page: Page, application: string) {
+  await switchTo(page, 'current-application-selector', 'application-switcher-search', application);
+}
+
+/** Picks [name] from the list a top bar button opens, unless it is the current one already. */
+async function switchTo(page: Page, buttonId: string, searchId: string, name: string) {
+  const button = page.getByTestId(buttonId);
   await button.waitFor();
-  // the button is named by its caption and then the portfolio, so the name has to end with all of it: "Shop 1" must
+  // the button is named by its caption and then what is current, so its name has to end with all of it: "Shop 1" must
   // not pass for "Shop 12"
-  const current = new RegExp(`(^|\\s)${escapeRegExp(portfolio)}$`);
+  const current = new RegExp(`(^|\\s)${escapeRegExp(name)}$`);
   if (!current.test(((await button.getAttribute('aria-label')) ?? (await button.textContent()) ?? '').trim())) {
     await button.click();
-    await typeInto(page, page.getByTestId('portfolio-switcher-search'), portfolio);
-    await page.getByRole('button', { name: portfolio, exact: true }).click();
+    await typeInto(page, page.getByTestId(searchId), name);
+    await page.getByRole('button', { name, exact: true }).click();
   }
   await expect(button).toHaveAccessibleName(current);
 }
@@ -195,7 +205,7 @@ export async function expectMenu(page: Page, expected: MenuOption[]) {
 /** Opens the features page of [application]. */
 export async function openFeatures(page: Page, application: string) {
   await menuOption(page, 'features').click();
-  await choose(page, 'application-selector', application);
+  await selectApplication(page, application);
   await idle(page);
 }
 

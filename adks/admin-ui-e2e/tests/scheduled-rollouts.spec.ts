@@ -1,6 +1,8 @@
 import { expect, Locator, Page, test } from '@playwright/test';
 import { MrApi, Person, Seeded, superuser, uniqueSuffix } from './support/mr';
-import { choose, idle, pickFromMenu, said, selectPortfolio, signIn, typeInto } from './support/admin';
+import {
+  choose, escapeRegExp, idle, pickFromMenu, said, selectApplication, selectPortfolio, signIn, typeInto,
+} from './support/admin';
 
 /**
  * Scheduled rollouts in the Admin UI: a draft is made with the ramp helper, scrubbed through in the preview, saved and
@@ -35,7 +37,7 @@ async function openRollouts(page: Page, seeded: Seeded, as?: Person) {
   await signIn(page, as);
   await selectPortfolio(page, seeded.portfolio.name);
   await page.getByRole('button', { name: 'Scheduled Rollouts', exact: true }).click();
-  await choose(page, 'application-selector', seeded.application.name);
+  await selectApplication(page, seeded.application.name);
   await idle(page);
 }
 
@@ -572,7 +574,8 @@ test('its owner is told it started, and View opens it on its portfolio, applicat
   await signIn(page);
   await selectPortfolio(page, elsewhere.portfolio.name);
   await viewNotice(page, started);
-  await expect(page.getByTestId('application-selector')).toContainText(started.application.name);
+  await expect(page.getByTestId('current-application-selector'))
+    .toHaveAccessibleName(new RegExp(`${escapeRegExp(started.application.name)}$`));
   await expect(page.getByTestId('environment-selector')).toContainText(started.environment.name);
   await expect(page.getByTestId(`rollout-status-${started.name}`)).toContainText('Running');
 });
@@ -609,7 +612,7 @@ async function bannerSeeded(page: Page, label: string) {
   await signIn(page);
   await selectPortfolio(page, seeded.portfolio.name);
   await page.getByRole('button', { name: 'Features', exact: true }).click();
-  await choose(page, 'application-selector', seeded.application.name);
+  await selectApplication(page, seeded.application.name);
   return { seeded, rollout };
 }
 

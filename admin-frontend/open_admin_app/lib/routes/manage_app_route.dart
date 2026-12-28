@@ -12,7 +12,6 @@ import 'package:open_admin_app/widgets/apps/group_permissions_widget.dart';
 import 'package:open_admin_app/widgets/apps/manage_app_bloc.dart';
 import 'package:open_admin_app/widgets/apps/service_account_permissions_widget.dart';
 import 'package:open_admin_app/widgets/apps/webhook/integration_panel_widget.dart';
-import 'package:open_admin_app/widgets/common/application_drop_down.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_header.dart';
 import 'package:open_admin_app/widgets/common/link_to_applications_page.dart';
@@ -49,16 +48,12 @@ class ManageAppRouteState extends State<ManageAppRoute> {
         FHHeader(
           title: l10n.appSettingsTitle,
         ),
-        const SizedBox(height: 16.0),
         StreamBuilder<List<Application>>(
             stream:
                 bloc.mrClient.streamValley.currentPortfolioApplicationsStream,
             builder: (context, snapshot) {
               if (snapshot.hasData && snapshot.data!.isNotEmpty) {
-                return Container(
-                    padding: const EdgeInsets.only(left: 8, bottom: 8),
-                    child: ApplicationDropDown(
-                        applications: snapshot.data!, bloc: bloc));
+                return const SizedBox.shrink();
               } else {
                 bloc.setApplicationId(bloc.mrClient.currentAid);
                 return Container(

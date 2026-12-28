@@ -720,13 +720,7 @@ void main() {
     await tapId(tester, 'copy-next');
     await tapId(tester, 'copy-next');
     await tapId(tester, 'copy-next');
-    final dynamic applications = tester.widget(
-      find.descendant(
-        of: _id('application-selector'),
-        matching: find.byWidgetPredicate((w) => w is FHDropdownButton),
-      ),
-    );
-    expect(applications.onChanged, null);
+    // the top bar's application button can still be used
     client.valley.environments.add([
       Environment(id: 'e-omu', name: 'omu', applicationId: 'omu', version: 1),
     ]);

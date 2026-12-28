@@ -1,11 +1,9 @@
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/common/ga_id.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/theme/fh_sizes.dart';
-import 'package:open_admin_app/widgets/common/application_drop_down.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/common/fh_header.dart';
@@ -116,20 +114,11 @@ class _Editing extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final draft = page.draft;
-    final application = StreamBuilder<List<Application>>(
-      stream: bloc.mrClient.streamValley.currentPortfolioApplicationsStream,
-      builder: (context, apps) => ApplicationDropDown(
-        applications: apps.data ?? const [],
-        bloc: bloc,
-        enabled: !page.copying,
-      ),
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: FHSpace.medium,
       children: [
         Text(l10n.copyIntro),
-        application,
         if (draft.data.environments.length < 2)
           Text(l10n.copyNeedsTwoEnvironments)
         else ...[

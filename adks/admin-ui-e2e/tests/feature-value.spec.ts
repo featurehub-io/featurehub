@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { MrApi, Seeded } from './support/mr';
-import { choose, idle, selectPortfolio, signIn } from './support/admin';
+import { choose, idle, selectApplication, selectPortfolio, signIn } from './support/admin';
 
 let mr: MrApi;
 let seeded: Seeded;
@@ -20,7 +20,7 @@ test('a new flag is unlocked and turned on', async ({ page }) => {
   await signIn(page);
   await selectPortfolio(page, seeded.portfolio.name);
   await page.getByRole('button', { name: 'Features', exact: true }).click();
-  await choose(page, 'application-selector', seeded.application.name);
+  await selectApplication(page, seeded.application.name);
   await idle(page);
 
   const cell = page.getByTestId(`feature-value-${key}-${seeded.environment.name}`);
