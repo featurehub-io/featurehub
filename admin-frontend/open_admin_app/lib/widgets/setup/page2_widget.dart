@@ -94,17 +94,17 @@ class _SetupPage2State extends State<SetupPage2Widget> {
               mainAxisAlignment: MainAxisAlignment.end,
               children: <Widget>[
                 if (widget.bloc.canGoToPage1)
-                Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: FHFlatButtonTransparent(
-                    onPressed: () {
-                      copyState();
-                      widget.bloc.priorPage();
-                    },
-                    title: l10n.back,
-                    keepCase: true,
+                  Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: FHFlatButtonTransparent(
+                      onPressed: () {
+                        copyState();
+                        widget.bloc.priorPage();
+                      },
+                      title: l10n.back,
+                      keepCase: true,
+                    ),
                   ),
-                ),
                 FHFlatButton(
                   onPressed: () => _handleSubmitted(),
                   title: l10n.submit,

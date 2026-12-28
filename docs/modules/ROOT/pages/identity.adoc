@@ -39,6 +39,26 @@ auth.session.last-seen-update-seconds=60
 - `auth.userMustBeCreatedFirst` - the user must exist in the database before they are allowed to login using an external auth provider. The default is false.
 - `auth.session.last-seen-update-seconds` - how often a user's "last seen" time is written while they are using FeatureHub, in seconds. Rather than writing it on every request, it is only written when it is older than this, so it is accurate to within this many seconds. The default is 60, and 0 writes it on every request.
 
+[#_first_sign_in]
+=== Setting up FeatureHub with single sign-on
+
+You can set up a new installation without choosing a password, by using an identity provider instead. If `auth.disable-login` is
+`true` and you have one provider, the setup page asks only for the names of your organization and first portfolio. Otherwise, choose
+a provider on its first page.
+
+*The first person to sign in through an identity provider after that becomes the Super Admin*, and an administrator of that
+portfolio. Everyone after them starts with no permissions.
+
+So that this is the right person:
+
+- Before you set FeatureHub up, limit who your identity providers let sign in to it. If one accepts any account, anyone who can reach
+FeatureHub could be first.
+- Sign in as soon as you have finished setup, before you tell anyone else the address.
+- Leave `auth.userMustBeCreatedFirst` as `false` until you have signed in. If it is `true`, nobody has been created yet, so nobody
+can sign in, including you. You can turn it on afterwards.
+
+This happens only once. If the wrong person was first, set FeatureHub up again with an empty database.
+
 == Logging in via your own login page
 
 All of the following options allow you to specify a "code" which identifies the identity configuration. For both OAuth2
