@@ -350,6 +350,28 @@ void main() {
     expect(find.text('12 seats in use, no cap'), findsOneWidget);
   });
 
+  for (final (active, cap, says) in [
+    (0, null, '0 seats in use, no cap'),
+    (1, null, '1 seat in use, no cap'),
+    (0, 1, '0 of 1 seat in use'),
+    (1, 1, '1 of 1 seat in use'),
+    (1, 40, '1 of 40 seats in use'),
+  ]) {
+    testWidgets('$active active with ${cap ?? 'no'} cap is "$says"', (tester) async {
+      api.config
+        ..activeSeats = active
+        ..seatCap = cap;
+      // the page shows the cap that is stored
+      if (cap == null) {
+        configApi.stored.remove('scim.seat-cap');
+      } else {
+        configApi.stored['scim.seat-cap'] = SystemConfig(key: 'scim.seat-cap', encrypted: false, version: 1, value: cap);
+      }
+      await pump(tester);
+      expect(find.text(says), findsOneWidget);
+    });
+  }
+
   testWidgets('saving sends only the settings changed on the page, at the versions loaded with it; an empty cap clears it',
       (tester) async {
     await pump(tester);
