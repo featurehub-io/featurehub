@@ -1,5 +1,10 @@
 import { defineConfig } from '@playwright/test';
-import { address, mode, server } from './src/settings';
+import { address, directoryAddress, directoryPort, mode, server, signOnPort } from './src/settings';
+
+/** Has the browser find [names] on this computer, at a port each. */
+const resolving = (names: Record<string, string | number>) => ({
+  args: [`--host-resolver-rules=${Object.entries(names).map(([url, port]) => `MAP ${new URL(url).host} 127.0.0.1:${port}`).join(',')}`],
+});
 
 /**
  * Not a test suite: each "test" is a scenario that shows how to do something. bin/run.sh runs them, against an empty
@@ -18,13 +23,16 @@ export default defineConfig({
   // in this order: the first needs a FeatureHub that nobody has set up
   projects: [
     { name: 'empty', testMatch: '**/*first-run.scenario.ts' },
-    { name: 'set up', testIgnore: '**/*first-run.scenario.ts' },
+    { name: 'set up', testIgnore: ['**/*first-run.scenario.ts', '**/single-sign-on/*'] },
+    // these have a FeatureHub each: see src/sign-on.ts
+    {
+      name: 'single sign-on', testMatch: '**/single-sign-on/*.scenario.ts',
+      use: { launchOptions: resolving({ [address]: signOnPort, [directoryAddress]: directoryPort }) },
+    },
   ],
   use: {
     baseURL: address,
-    launchOptions: {
-      args: [`--host-resolver-rules=MAP ${new URL(address).host} ${new URL(server).host.replace('localhost', '127.0.0.1')}`],
-    },
+    launchOptions: resolving({ [address]: new URL(server).port }),
     testIdAttribute: 'flt-semantics-identifier',
     viewport: { width: 1440, height: 810 },
     // screenshots are twice as sharp as the page; a video is 1920x1080

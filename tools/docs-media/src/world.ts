@@ -191,6 +191,13 @@ export class World {
     await this.call('POST', `/application/${application.id}/strategy`, strategyBody(strategy));
   }
 
+  /** Has a feature use a strategy of its application, by its name, with a value of its own. */
+  async useApplicationStrategy(application: Application, key: string, environment: string, strategy: string, value: boolean | string | number) {
+    const found = (await this.call('GET', `/application/${application.id}/strategy`)).items.find((s: any) => s.strategy.name === strategy);
+    const path = `/features/${application.environments[environment]}/feature/${key}`;
+    await this.call('PUT', path, { ...(await this.call('GET', path)), key, rolloutStrategyInstances: [{ strategyId: found.strategy.id, value }] });
+  }
+
   /** A strategy all the applications of a portfolio can share. */
   async portfolioStrategy(portfolio: { id: string }, strategy: NewStrategy) {
     await this.call('POST', `/portfolio/${portfolio.id}/strategy`, strategyBody(strategy));

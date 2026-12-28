@@ -25,6 +25,8 @@ complex, and each scenario shows one thing somebody wants to do.
   portfolio's applications, it also has a portfolio of its own, from `portfolios` in `src/world.ts`.
 - `getting-started/01-first-run` is the only one that sees a FeatureHub nobody has set up (`fromEmpty`), so it is played
   first. It has to leave behind what `World` makes when that scenario isn't played.
+- A scenario in `single-sign-on/` has `signOn`, with settings FeatureHub only reads when it starts. It gets a Keycloak, with
+  everybody in `people` in it, and an empty FeatureHub, both its own. `signOn.restart` changes the settings, but keeps the data.
 - `shot('name', crop)` takes `name-light.png` and `name-dark.png`. Use them as `image::name-light.png[...]` in a page, and
   delete the old picture. Crop to what the text is about: `around` some controls, or `pageOnly`.
 - The browser calls the server `http://featurehub.example.com`, so links on a page look like a company's. A picture of an API key
@@ -49,5 +51,5 @@ complex, and each scenario shows one thing somebody wants to do.
 
 Use a stand-in on this machine, never a real service: a small HTTP
 server for webhooks and Slack (`src/receiver.ts`: anything FeatureHub sends to an `http://` address arrives there), calls to the SCIM API for a
-directory, an MCP client for an AI assistant, and Keycloak in Docker for single sign-on. The pictures of Slack's and Google
+directory, an MCP client for an AI assistant, and Keycloak in Docker for single sign-on (`src/sign-on.ts`). The pictures of Slack's and Google
 Analytics' own sites are listed in `coverage.json` as `externalImages`, and are kept up to date by hand.

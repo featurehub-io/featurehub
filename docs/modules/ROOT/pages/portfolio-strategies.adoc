@@ -13,7 +13,8 @@ strategies can be created within a portfolio.
 
 image::portfolio-strategy-landing-light.png[Portfolio Strategies page, 1500]
 
-You can update a portfolio strategy name at any time. If you decide to delete an portfolio strategy, it will be removed from all feature values where it is used. Extra care should be taken when deleting a portfolio strategy. The features itself won't be removed.
+You can change a portfolio strategy at any time. The change applies to every feature value that uses the strategy, in all the
+applications of the portfolio. If you decide to delete an portfolio strategy, it will be removed from all feature values where it is used. Extra care should be taken when deleting a portfolio strategy. The features itself won't be removed.
 
 While percentage rollout can be specified, if it is it will apply across *all* feature values by default. It should generally
 be set at the individual feature value where the portfolio strategy is being applied.

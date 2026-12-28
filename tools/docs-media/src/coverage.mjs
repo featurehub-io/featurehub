@@ -43,7 +43,7 @@ for (const image of [...known.todoImages, ...known.externalImages.names]) {
 const config = path.join(repository, 'admin-frontend/open_admin_app/lib/config');
 const names = new Map([...fs.readFileSync(path.join(config, 'route_names.dart'), 'utf-8')
   .matchAll(/const (\w+) = '([^']+)'/g)].map((m) => [m[1], m[2]]));
-const routes = [...fs.readFileSync(path.join(config, 'routes.dart'), 'utf-8').matchAll(/router\.define\(\s*(?:'([^']+)'|(\w+))/g)]
+const routes = [...fs.readFileSync(path.join(config, 'routes.dart'), 'utf-8').matchAll(/router\.define\(\s*(?:['"]([^'"]+)['"]|(\w+))/g)]
   .map((m) => m[1] ?? names.get(m[2]) ?? m[2]);
 if (routes.length === 0) problems.push('no routes were found in routes.dart: has the way they are defined changed?');
 const listed = [...Object.keys(known.routesShown), ...known.todoRoutes, ...known.routesNotShown.names];

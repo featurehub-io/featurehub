@@ -8,8 +8,9 @@
 #
 # DOCS_MEDIA_IMAGE    the party server to use (default featurehub/party-server:docs-media, from bin/build-party-server.sh)
 # DOCS_MEDIA_VIDEOS   where the videos go (default $HOME/projects/fh/videos)
+# DOCS_MEDIA_KEYCLOAK_IMAGE  the Keycloak to use for single sign-on (default: see src/settings.ts)
 # DOCS_MEDIA_PORT     the first of the ports to use: light, dark and video have one each (default 18085),
-#                     and another a thousand higher
+#                     and others one, two and three thousand higher
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -24,9 +25,17 @@ bin/check-tools.sh
 docker image inspect "$IMAGE" >/dev/null 2>&1 || { echo "There is no image $IMAGE: run bin/build-party-server.sh first"; exit 1; }
 [ -d node_modules ] || pnpm install --frozen-lockfile
 
+# what the scenarios about single sign-on start themselves has this label
+export DOCS_MEDIA_RUN=$$ DOCS_MEDIA_IMAGE=$IMAGE
+
 # only ever the containers this run started
 STARTED=()
-cleanup() { for C in ${STARTED[@]+"${STARTED[@]}"}; do docker rm -fv "$C" >/dev/null 2>&1 || true; done; rm -rf "$LOGS"; }
+cleanup() {
+  for C in ${STARTED[@]+"${STARTED[@]}"} $(docker ps -aq --filter "label=docs-media-run=$$"); do docker rm -fv "$C" >/dev/null 2>&1 || true; done
+  for N in $(docker network ls -q --filter "label=docs-media-run=$$"); do docker network rm "$N" >/dev/null 2>&1 || true; done
+  for V in $(docker volume ls -q --filter "label=docs-media-run=$$"); do docker volume rm "$V" >/dev/null 2>&1 || true; done
+  rm -rf "$LOGS"
+}
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 

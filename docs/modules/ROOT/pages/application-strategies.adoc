@@ -11,7 +11,12 @@ Application Strategies can be created from the Application Strategy page. In ord
 
 image::app-strategy-create-light.png[Create Application Strategy, 1500]
 
-You can update application strategy name at a later time. If you decide to delete an application strategy, it will be removed from all feature values where it is used. Extra care should be taken when deleting application strategy. The features itself won't be removed.
+You can change an application strategy later. The change applies to every feature value that uses the strategy: the Application
+Strategies page shows how many there are.
+
+image::app-strategy-edit-light.png[Changing an application strategy, 1500]
+
+If you decide to delete an application strategy, it will be removed from all feature values where it is used. Extra care should be taken when deleting application strategy. The features itself won't be removed.
 
 While percentage rollout can be specified, if it is it will apply across *all* feature values by default. It should generally
 be set at the individual feature value where the application strategy is being applied.

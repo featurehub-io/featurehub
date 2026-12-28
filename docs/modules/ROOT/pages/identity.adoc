@@ -35,7 +35,8 @@ auth.userMustBeCreatedFirst=false
 auth.session.last-seen-update-seconds=60
 ----
 
-- `auth.disable-login` - by default, disable-login for local is turned off (false). If you only want people to sign in via your IDP, turn this true
+- `auth.disable-login` - by default, disable-login for local is turned off (false). If you only want people to sign in via your IDP, turn this true. To
+set up a new FeatureHub this way, see <<_first_sign_in>>
 - `auth.userMustBeCreatedFirst` - the user must exist in the database before they are allowed to login using an external auth provider. The default is false.
 - `auth.session.last-seen-update-seconds` - how often a user's "last seen" time is written while they are using FeatureHub, in seconds. Rather than writing it on every request, it is only written when it is older than this, so it is accurate to within this many seconds. The default is 60, and 0 writes it on every request.
 
@@ -59,6 +60,26 @@ can sign in, including you. You can turn it on afterwards.
 
 This happens only once. If the wrong person was first, set FeatureHub up again with an empty database.
 
+=== What people see
+
+With an identity provider, the sign-in page has a button for it. It also asks for an email address and a password, unless you set
+`auth.disable-login` to `true`.
+
+image::sso-sign-in-light.png[The sign-in page with a button for Keycloak, 500]
+
+If you set it to `true` and have one identity provider, there is no sign-in page: opening FeatureHub takes people straight to the
+identity provider, and straight back if they have already signed in there.
+
+After that first person, somebody new who signs in is added to FeatureHub, but isn't in any group, so they can't see anything until you add them to one. If
+you add people before they first sign in, with the email address the identity provider has for them, they are in their groups from the start.
+When `auth.disable-login` is `true`, there is no registration link to send them.
+
+image::sso-user-created-light.png[Adding a user when passwords are turned off, 1000]
+
+If `auth.userMustBeCreatedFirst` is `true`, only people you have added can sign in. Anybody else sees this:
+
+image::sso-not-added-light.png[Somebody who has not been added can not sign in, 800]
+
 == Logging in via your own login page
 
 All of the following options allow you to specify a "code" which identifies the identity configuration. For both OAuth2
@@ -70,8 +91,8 @@ If you specify a single identity provider and no allowed login using the interna
 
 == OAuth2
 
-FeatureHub currently supports OAuth2 as a protocol, and currently three providers (Google, GitHub, Azure). It is built in such
-a way that you can easily support others.
+FeatureHub supports OAuth2 with Google, GitHub, Azure and Keycloak, and with other providers through the
+<<_generic_oauth2_provider,generic provider>>.
 
 === Generalised OAuth Config
 
