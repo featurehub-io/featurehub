@@ -3017,18 +3017,6 @@ abstract class AppLocalizations {
   /// **'You must specify a valid url for your site'**
   String get siteUrlInvalidError;
 
-  /// Checkbox label for allowing search robots to index the site
-  ///
-  /// In en, this message translates to:
-  /// **'Allow search robots to index'**
-  String get allowSearchRobots;
-
-  /// Checkbox label for redirecting traffic with invalid Hosts header
-  ///
-  /// In en, this message translates to:
-  /// **'Redirect traffic with bad Hosts header'**
-  String get redirectBadHostsHeader;
-
   /// Checkbox label to enable Slack integration
   ///
   /// In en, this message translates to:

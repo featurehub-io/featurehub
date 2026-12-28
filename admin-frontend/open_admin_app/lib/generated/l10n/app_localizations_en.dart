@@ -1689,12 +1689,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'You must specify a valid url for your site';
 
   @override
-  String get allowSearchRobots => 'Allow search robots to index';
-
-  @override
-  String get redirectBadHostsHeader => 'Redirect traffic with bad Hosts header';
-
-  @override
   String get enableSlack => 'Enable Slack';
 
   @override

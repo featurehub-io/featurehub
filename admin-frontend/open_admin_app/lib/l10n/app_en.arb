@@ -1668,13 +1668,6 @@
   "siteUrlInvalidError": "You must specify a valid url for your site",
   "@siteUrlInvalidError": { "description": "Validation error when site URL does not start with http:// or https://" },
 
-  "allowSearchRobots": "Allow search robots to index",
-  "@allowSearchRobots": { "description": "Checkbox label for allowing search robots to index the site" },
-
-  "redirectBadHostsHeader": "Redirect traffic with bad Hosts header",
-  "@redirectBadHostsHeader": { "description": "Checkbox label for redirecting traffic with invalid Hosts header" },
-
-
   "enableSlack": "Enable Slack",
   "@enableSlack": { "description": "Checkbox label to enable Slack integration" },
 
