@@ -22,6 +22,10 @@ String policyColourName(EnvironmentPolicyColour colour, AppLocalizations l10n) =
 PolicyColours? policyColoursOf(BuildContext context, EnvironmentPolicy? policy) =>
     policy == null ? null : FHColors.of(context).policy(policy.colour);
 
+/// "Policy: Production", or that there is none
+String policyText(AppLocalizations l10n, EnvironmentPolicy? policy) =>
+    policy == null ? l10n.envPolicyNone : l10n.envPolicyNamed(policy.name);
+
 /// A policy's name in its colour, or "No policy" in an outline.
 class PolicyChip extends StatelessWidget {
   final String name;

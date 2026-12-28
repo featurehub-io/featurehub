@@ -3912,11 +3912,220 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get rolloutCopyHelp =>
-      '这是包含相同更改的新定时发布。如果原发布已经开始，时间点会整体后移以便尽快开始，间隔保持不变。选择“移动所有时间点”可更改开始时间。';
+  String get rolloutCopyTitle => '复制定时发布';
 
   @override
-  String get rolloutCopyLeftOut => '以下内容已不存在，因此未包含：';
+  String get rolloutCopyFromAnother => '从其他环境复制';
+
+  @override
+  String get rolloutCopySecond => '在此环境中再创建一个';
+
+  @override
+  String get rolloutCopyMatch => '匹配策略';
+
+  @override
+  String get rolloutCopyReview => '检查并创建';
+
+  @override
+  String rolloutCopyToChoose(int count) {
+    return '$count 个待选择';
+  }
+
+  @override
+  String rolloutCopyMatchHelp(String environment) {
+    return '这些策略在每个环境中各自独立。请指定每项应更改 $environment 中的哪个策略。';
+  }
+
+  @override
+  String get rolloutCopyUseSame => '使用所有相同的策略';
+
+  @override
+  String rolloutCopyWhich(String environment) {
+    return '这在 $environment 中对应哪一个？';
+  }
+
+  @override
+  String get rolloutCopyChosen => '已选择';
+
+  @override
+  String get rolloutCopyChoose => '请选择';
+
+  @override
+  String get rolloutCopySameName => '同名';
+
+  @override
+  String rolloutCopySameRules(String rules) {
+    return '规则相同：$rules';
+  }
+
+  @override
+  String rolloutCopyDifferentRules(String rules) {
+    return '规则不同：$rules';
+  }
+
+  @override
+  String rolloutCopyRulesIn(String environment, String rules) {
+    return '$environment 中的规则：$rules';
+  }
+
+  @override
+  String get rolloutCopyRulesEveryone => '所有人';
+
+  @override
+  String get rolloutCopyRulesOr => '，或';
+
+  @override
+  String get rolloutCopyLeaveOut => '不包含';
+
+  @override
+  String get rolloutCopyLeaveOutHelp => '不复制此更改';
+
+  @override
+  String get rolloutCopyMatched => '已自动匹配';
+
+  @override
+  String rolloutCopyMatchedHelp(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 项更改无需选择。',
+    );
+    return '默认值以及应用或组合共享的策略在每个环境中都相同。$_temp0';
+  }
+
+  @override
+  String rolloutCopyNeedsChoices(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '还有 $count 个策略需要选择。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutCopyFirst => '首次更改';
+
+  @override
+  String get rolloutCopyFirstHelp => '使用您所在的时区。其他时间点的间隔保持不变。';
+
+  @override
+  String rolloutCopyNothing(String environment) {
+    return '没有内容可以复制到 $environment';
+  }
+
+  @override
+  String rolloutCopyLeftOutCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '未包含 $count 项更改',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutCopyLeftChosen => '您选择了不包含。';
+
+  @override
+  String get rolloutCopyLeftArchived => '该功能已归档。';
+
+  @override
+  String rolloutCopyLeftNoValue(String environment) {
+    return '该功能在 $environment 中没有值。';
+  }
+
+  @override
+  String rolloutCopyLeftShared(String feature, String environment) {
+    return '它未用于 $environment 中的 $feature。如果希望包含在此发布中，请先在那里添加。';
+  }
+
+  @override
+  String get rolloutCopyLeftGone => '它已不存在。';
+
+  @override
+  String rolloutCopyLeftNoGroup(String feature, String environment) {
+    return '$feature 不在 $environment 的任何功能组中。';
+  }
+
+  @override
+  String rolloutCopyLeftNoStrategy(String feature, String environment) {
+    return '$feature 在 $environment 中没有自己的策略。';
+  }
+
+  @override
+  String get rolloutCopyNext => '接下来';
+
+  @override
+  String get rolloutCopyIsDraft => '它会保存为归您所有的草稿，在有人启用之前不会有任何更改。';
+
+  @override
+  String rolloutCopyEditors(String people) {
+    return '$people 也可以编辑它，与原发布一样。';
+  }
+
+  @override
+  String rolloutCopyLocked(int count, String features, String environment) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$features 在 $environment 中已锁定。启用之前，请编辑草稿以选择是否解锁。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutCopyCreate => '创建草稿';
+
+  @override
+  String get rolloutCopyChanged => '原发布已更改';
+
+  @override
+  String get rolloutCopyChangedHelp =>
+      '在您复制时有人更改了它，因此未创建任何内容。以下是它现在的状态：请检查后重新创建草稿。';
+
+  @override
+  String rolloutCopiedFrom(String name) {
+    return '复制自 $name';
+  }
+
+  @override
+  String get rolloutCopiedFromElsewhere => '复制自其他环境';
+
+  @override
+  String rolloutCopyPickTitle(String environment) {
+    return '将定时发布复制到 $environment';
+  }
+
+  @override
+  String rolloutCopyPickHelp(String environment) {
+    return '选择要复制的发布。它将成为 $environment 中归您所有的新草稿。';
+  }
+
+  @override
+  String get rolloutCopyPickFind => '查找定时发布';
+
+  @override
+  String get rolloutCopyPickFindHelp => '在您可以查看的此应用的所有其他环境中搜索名称和功能标志键';
+
+  @override
+  String get rolloutCopyPickNone => '您可以查看的其他环境中没有定时发布。';
+
+  @override
+  String get rolloutCopyPickNoMatch => '没有匹配项。';
+
+  @override
+  String rolloutCopyPickMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '还有 $count 个匹配项。请输入更多内容以缩小范围。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutCopyContinue => '继续';
 
   @override
   String get rolloutSaveEnable => '保存并启用';

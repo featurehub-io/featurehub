@@ -12,6 +12,7 @@ import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_actions.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_copy.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_editor.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_step_back.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_viewer.dart';
@@ -51,6 +52,7 @@ class ScheduledRolloutsRoute extends StatelessWidget {
                     title: switch (open) {
                       null => l10n.scheduledRollouts,
                       RolloutStepBack(:final rollout) => rollout.name,
+                      RolloutCopying() => l10n.rolloutCopyTitle,
                       RolloutEdit(viewing: true, :final draft) => draft.name,
                       RolloutEdit(:final draft) =>
                         draft.existing == null
@@ -70,6 +72,11 @@ class ScheduledRolloutsRoute extends StatelessWidget {
                 key: ObjectKey(open),
                 bloc: bloc,
                 stepBack: open,
+              ),
+              RolloutCopying() => RolloutCopyScreen(
+                key: ObjectKey(open),
+                bloc: bloc,
+                copying: open,
               ),
               RolloutEdit(viewing: true) => RolloutViewer(
                 key: ObjectKey(open),
@@ -125,6 +132,17 @@ class _RolloutList extends StatelessWidget {
                       onPressed: () => bloc.create().catchError(
                         (Object e, StackTrace s) =>
                             bloc.mrClient.dialogError(e, s),
+                      ),
+                    ),
+                  ),
+                if (bloc.environmentId != null && bloc.environments.length > 1)
+                  FHTestId(
+                    'rollout-copy-from',
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.copy),
+                      label: Text(l10n.rolloutCopyFromAnother),
+                      onPressed: () => bloc.mrClient.addOverlay(
+                        (_) => RolloutPickDialog(bloc: bloc),
                       ),
                     ),
                   ),
@@ -278,6 +296,11 @@ class _RolloutRow extends StatelessWidget {
                       style: theme.textTheme.bodySmall,
                     ),
                   ),
+                  if (rollout.upstream != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6.0),
+                      child: RolloutCopiedFrom(rollout),
+                    ),
                   RolloutProblems(rollout),
                 ],
               ),
@@ -295,7 +318,7 @@ class _RolloutRow extends StatelessWidget {
               icon: const Icon(Icons.copy),
               tooltip: l10n.rolloutCopyAction(rollout.name),
               onPressed: () => bloc
-                  .copy(rollout, l10n.rolloutCopyName(rollout.name))
+                  .copy(rollout)
                   .catchError(
                     (Object e, StackTrace s) => bloc.mrClient.dialogError(e, s),
                   ),

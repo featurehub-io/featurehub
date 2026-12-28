@@ -6884,17 +6884,305 @@ abstract class AppLocalizations {
   /// **'Copy of {name}'**
   String rolloutCopyName(String name);
 
-  /// Shown at the top of a copy of a scheduled rollout
+  /// Title of the page that copies a scheduled rollout
   ///
   /// In en, this message translates to:
-  /// **'This is a new scheduled rollout with the same changes. If the original has already started, the times have been moved so that it starts soon, as far apart as they were. Choose Move all points to start at another time.'**
-  String get rolloutCopyHelp;
+  /// **'Copy a scheduled rollout'**
+  String get rolloutCopyTitle;
 
-  /// Comes before a list of features and strategies
+  /// Button that chooses a scheduled rollout in another environment to copy to this one
   ///
   /// In en, this message translates to:
-  /// **'These are no longer there, so they were left out:'**
-  String get rolloutCopyLeftOut;
+  /// **'Copy from another environment'**
+  String get rolloutCopyFromAnother;
+
+  /// Beside the environment that the scheduled rollout being copied is in
+  ///
+  /// In en, this message translates to:
+  /// **'A second one here'**
+  String get rolloutCopySecond;
+
+  /// The first step of copying a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Match strategies'**
+  String get rolloutCopyMatch;
+
+  /// The last step of copying a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Review and create'**
+  String get rolloutCopyReview;
+
+  /// How many strategies are still to be matched, beside the name of the step
+  ///
+  /// In en, this message translates to:
+  /// **'{count} to choose'**
+  String rolloutCopyToChoose(int count);
+
+  /// Comes before strategies to match
+  ///
+  /// In en, this message translates to:
+  /// **'These strategies are separate in each environment. Say which one in {environment} each should change.'**
+  String rolloutCopyMatchHelp(String environment);
+
+  /// Button that matches every strategy that has the same name and the same rules in the other environment
+  ///
+  /// In en, this message translates to:
+  /// **'Use all that are the same'**
+  String get rolloutCopyUseSame;
+
+  /// Asks which strategy or feature group in another environment is the same one
+  ///
+  /// In en, this message translates to:
+  /// **'Which one is this in {environment}?'**
+  String rolloutCopyWhich(String environment);
+
+  /// A strategy has been matched
+  ///
+  /// In en, this message translates to:
+  /// **'Chosen'**
+  String get rolloutCopyChosen;
+
+  /// A strategy still has to be matched
+  ///
+  /// In en, this message translates to:
+  /// **'Choose one'**
+  String get rolloutCopyChoose;
+
+  /// Beside a strategy that has the same name as the one being matched
+  ///
+  /// In en, this message translates to:
+  /// **'Same name'**
+  String get rolloutCopySameName;
+
+  /// A strategy is for the same people as the one being matched
+  ///
+  /// In en, this message translates to:
+  /// **'The same rules: {rules}'**
+  String rolloutCopySameRules(String rules);
+
+  /// A strategy with the same name isn't for the same people as the one being matched
+  ///
+  /// In en, this message translates to:
+  /// **'Different rules: {rules}'**
+  String rolloutCopyDifferentRules(String rules);
+
+  /// Who the strategy being matched is for
+  ///
+  /// In en, this message translates to:
+  /// **'Rules in {environment}: {rules}'**
+  String rolloutCopyRulesIn(String environment, String rules);
+
+  /// A strategy has no rules
+  ///
+  /// In en, this message translates to:
+  /// **'everyone'**
+  String get rolloutCopyRulesEveryone;
+
+  /// Comes between who each strategy of a feature group is for
+  ///
+  /// In en, this message translates to:
+  /// **', or '**
+  String get rolloutCopyRulesOr;
+
+  /// The choice not to copy a change
+  ///
+  /// In en, this message translates to:
+  /// **'Leave it out'**
+  String get rolloutCopyLeaveOut;
+
+  /// Explains the choice to leave a change out
+  ///
+  /// In en, this message translates to:
+  /// **'This change isn\'t copied'**
+  String get rolloutCopyLeaveOutHelp;
+
+  /// Title above what needs no choice
+  ///
+  /// In en, this message translates to:
+  /// **'Matched for you'**
+  String get rolloutCopyMatched;
+
+  /// Explains what needs no choice
+  ///
+  /// In en, this message translates to:
+  /// **'Default values, and strategies shared by the application or portfolio, are the same in every environment. {count, plural, =1{1 change needs no choice.} other{{count} changes need no choice.}}'**
+  String rolloutCopyMatchedHelp(int count);
+
+  /// Beside the button that is off until every strategy is matched
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 strategy still needs a choice.} other{{count} strategies still need a choice.}}'**
+  String rolloutCopyNeedsChoices(int count);
+
+  /// When the first point of a copy is
+  ///
+  /// In en, this message translates to:
+  /// **'First change'**
+  String get rolloutCopyFirst;
+
+  /// Explains when the first point of a copy is
+  ///
+  /// In en, this message translates to:
+  /// **'In your time zone. The other points stay as far apart as they are.'**
+  String get rolloutCopyFirstHelp;
+
+  /// Title above why nothing can be copied
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing can be copied to {environment}'**
+  String rolloutCopyNothing(String environment);
+
+  /// Title above what a copy will not have
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 change is left out} other{{count} changes are left out}}'**
+  String rolloutCopyLeftOutCount(int count);
+
+  /// Why a change isn't copied, after what it is
+  ///
+  /// In en, this message translates to:
+  /// **'you chose to leave it out.'**
+  String get rolloutCopyLeftChosen;
+
+  /// Why a change isn't copied, after what it is
+  ///
+  /// In en, this message translates to:
+  /// **'the feature is archived.'**
+  String get rolloutCopyLeftArchived;
+
+  /// Why a change isn't copied, after what it is
+  ///
+  /// In en, this message translates to:
+  /// **'the feature has no value in {environment}.'**
+  String rolloutCopyLeftNoValue(String environment);
+
+  /// Why a change to a shared strategy isn't copied, after what it is
+  ///
+  /// In en, this message translates to:
+  /// **'it isn\'t used on {feature} in {environment}. Add it there first if you want it in this rollout.'**
+  String rolloutCopyLeftShared(String feature, String environment);
+
+  /// Why a change isn't copied, after what it is
+  ///
+  /// In en, this message translates to:
+  /// **'it isn\'t there any more.'**
+  String get rolloutCopyLeftGone;
+
+  /// Why a change to a feature group isn't copied, after what it is
+  ///
+  /// In en, this message translates to:
+  /// **'{feature} isn\'t in a feature group in {environment}.'**
+  String rolloutCopyLeftNoGroup(String feature, String environment);
+
+  /// Why a change to a feature's own strategy isn't copied, after what it is
+  ///
+  /// In en, this message translates to:
+  /// **'{feature} has no strategies of its own in {environment}.'**
+  String rolloutCopyLeftNoStrategy(String feature, String environment);
+
+  /// Title above what creating a copy means
+  ///
+  /// In en, this message translates to:
+  /// **'What happens next'**
+  String get rolloutCopyNext;
+
+  /// What creating a copy means
+  ///
+  /// In en, this message translates to:
+  /// **'It is saved as a draft that you own, and nothing changes until someone enables it.'**
+  String get rolloutCopyIsDraft;
+
+  /// Who else can edit a copy: one name, or a list of them
+  ///
+  /// In en, this message translates to:
+  /// **'{people} can edit it too, as they can the original.'**
+  String rolloutCopyEditors(String people);
+
+  /// Features that a copy would change are locked
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{features} is locked in {environment}. Before it is enabled, edit the draft to choose whether to unlock it.} other{{features} are locked in {environment}. Before it is enabled, edit the draft to choose whether to unlock them.}}'**
+  String rolloutCopyLocked(int count, String features, String environment);
+
+  /// Button that makes a copy of a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Create draft'**
+  String get rolloutCopyCreate;
+
+  /// Title of a message shown instead of making a copy
+  ///
+  /// In en, this message translates to:
+  /// **'The original has changed'**
+  String get rolloutCopyChanged;
+
+  /// Explains that a copy was not made as the original has changed
+  ///
+  /// In en, this message translates to:
+  /// **'Someone changed it while you were copying it, so nothing was created. This is how it is now: check it, and create the draft again.'**
+  String get rolloutCopyChangedHelp;
+
+  /// What a scheduled rollout was copied from: an environment, or another in the same environment
+  ///
+  /// In en, this message translates to:
+  /// **'Copied from {name}'**
+  String rolloutCopiedFrom(String name);
+
+  /// A scheduled rollout was copied from an environment that the person can't see
+  ///
+  /// In en, this message translates to:
+  /// **'Copied from another environment'**
+  String get rolloutCopiedFromElsewhere;
+
+  /// Title of the dialog that chooses what to copy
+  ///
+  /// In en, this message translates to:
+  /// **'Copy a scheduled rollout to {environment}'**
+  String rolloutCopyPickTitle(String environment);
+
+  /// Explains the dialog that chooses what to copy
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the one to copy. It becomes a new draft in {environment}, and you own it.'**
+  String rolloutCopyPickHelp(String environment);
+
+  /// Label of the field that searches for one to copy
+  ///
+  /// In en, this message translates to:
+  /// **'Find a scheduled rollout'**
+  String get rolloutCopyPickFind;
+
+  /// Explains what is searched
+  ///
+  /// In en, this message translates to:
+  /// **'Searches names and feature keys, in every other environment of this application you can see'**
+  String get rolloutCopyPickFindHelp;
+
+  /// There is nothing to copy
+  ///
+  /// In en, this message translates to:
+  /// **'There are no scheduled rollouts in the other environments you can see.'**
+  String get rolloutCopyPickNone;
+
+  /// The search for a scheduled rollout found nothing
+  ///
+  /// In en, this message translates to:
+  /// **'None match.'**
+  String get rolloutCopyPickNoMatch;
+
+  /// Not every scheduled rollout found is shown
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 more matches. Type more to narrow it down.} other{{count} more match. Type more to narrow it down.}}'**
+  String rolloutCopyPickMore(int count);
+
+  /// Button that starts copying what was chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get rolloutCopyContinue;
 
   /// Button that saves a scheduled rollout and lets it run
   ///
