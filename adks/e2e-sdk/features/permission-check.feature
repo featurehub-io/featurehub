@@ -33,7 +33,11 @@ Feature: Certain permission combinations should work as expected
     When I am the user "ormkorn"
     Then I <set> set the feature flag to on with my permissions
     And I <retire> retire the feature flag with my permissions
-    And I <retire> unretire the feature flag with my permissions
+    # so there is something to unretire, for someone who couldn't retire it
+    When I am the superuser
+    And I retire the feature flag
+    And I am the user "ormkorn"
+    Then I <retire> unretire the feature flag with my permissions
 
     Examples:
       | roles             | set    | retire |

@@ -355,4 +355,32 @@ class FeatureAuditingStrategiesUnitSpec extends FeatureAuditingBaseUnitSpec {
       currentFeature.rolloutStrategies[0] == b
       currentFeature.rolloutStrategies[1] == c
   }
+
+  def "an order someone else set since is kept, and needs no permission, when i send the one i loaded"() {
+    given:
+      def a = new RolloutStrategy().id('a').name('ling')
+      def b = new RolloutStrategy().id('b').name('orm')
+      def c = new RolloutStrategy().id('c').name('chago')
+    when:
+      def result = updateStrategies([c, a, b], [a, b, c], [a, b, c], new PersonFeaturePermission(person, testRoles))
+    then:
+      !result.hasChanged
+      result.reordered == []
+      currentFeature.rolloutStrategies == [c, a, b]
+    where:
+      testRoles << [rolesLock, rolesUnlock, [RoleType.RETIRE] as Set, rolesChangeValue]
+  }
+
+  def "one i delete goes from the order someone else set since"() {
+    given:
+      def a = new RolloutStrategy().id('a').name('ling')
+      def b = new RolloutStrategy().id('b').name('orm')
+      def c = new RolloutStrategy().id('c').name('chago')
+    when:
+      def result = updateStrategies([c, b, a], [a, b, c], [a, c])
+    then:
+      result.updated == [new RolloutStrategyUpdate("deleted", b, null)]
+      result.reordered == []
+      currentFeature.rolloutStrategies == [c, a]
+  }
 }
