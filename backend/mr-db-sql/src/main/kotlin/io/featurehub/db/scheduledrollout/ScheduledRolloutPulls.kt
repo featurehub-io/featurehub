@@ -18,6 +18,7 @@ import io.featurehub.mr.model.ScheduledRolloutPullStep
 import io.featurehub.mr.model.ScheduledRolloutPullTarget
 import io.featurehub.mr.model.ScheduledRolloutRefusalCode
 import io.featurehub.mr.model.ScheduledRolloutRefusalReason
+import io.featurehub.mr.model.ScheduledRolloutStatus
 import io.featurehub.mr.model.ScheduledRolloutStep
 import io.featurehub.mr.model.ScheduledRolloutTargetConfig
 import io.featurehub.mr.model.ScheduledRolloutTargetState
@@ -53,18 +54,35 @@ class ScheduledRolloutPulls @Inject constructor(
 
     fun isToCome(point: Instant): Boolean = !isApplied(point) && !isTooLate(point)
 
+    /** what a new one has to be after: a draft's can be whenever they like, but one that is enabled has to have time to be seen */
+    private val earliest: Instant? = if (copy.rollout.status == ScheduledRolloutStatus.DRAFT) null else
+      listOfNotNull(position, clock.now().plus(ScheduledRolloutConfiguration.NOTICE)).max()
+
     /** the copy keeps its own times, and a new one is as far from the one before it as it is in the original */
     val at: Map<Instant, Instant> = mutableMapOf<Instant, Instant>().also { at ->
       theirs.filterNot { isTooLate(it) }.forEach { point -> at[point] = mine[point] ?: timeOfNew(point, at) }
     }
 
+    /** where it would be, or if it is too late for that, as soon as it can be before the next one */
     private fun timeOfNew(point: Instant, known: Map<Instant, Instant>): Instant {
+      val spaced = spacedNew(point, known)
+      if (earliest == null || spaced.isAfter(earliest)) return spaced
+      val from = earliest.truncatedTo(ChronoUnit.MINUTES).plus(Duration.ofMinutes(1))
+      val next = theirs.firstOrNull { it.isAfter(point) && it in mine }?.let { mine[it]!! }
+      val halfway = next?.let { from.plus(Duration.ofMinutes(Duration.between(from, it).toMinutes() / 2)) }
+      if (halfway != null && halfway.isBefore(next) && !halfway.isBefore(from)) return halfway
+      // the next one is overdue, so that has to be moved as well
+      var at = from.plus(Duration.ofHours(1))
+      while (at in known.values || at in mine.values) at = at.plus(Duration.ofMinutes(1))
+      return at
+    }
+
+    private fun spacedNew(point: Instant, known: Map<Instant, Instant>): Instant {
       val before = theirs.lastOrNull { it.isBefore(point) && it in known }
       val after = theirs.firstOrNull { it.isAfter(point) && it in mine }
       if (before == null) {
         return if (after != null) mine[after]!!.minus(Duration.between(point, after))
-        else copy.pointsLeft.firstOrNull() ?: if (position == null) point else
-          maxOf(position, clock.now()).truncatedTo(ChronoUnit.MINUTES).plus(Duration.ofHours(1))
+        else copy.pointsLeft.firstOrNull() ?: if (position == null) point else position
       }
       val spaced = known[before]!!.plus(Duration.between(before, point))
       if (after == null || spaced.isBefore(mine[after]!!)) return spaced

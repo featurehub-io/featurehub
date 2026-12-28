@@ -25,6 +25,7 @@ import io.featurehub.db.services.StepChange
 import io.featurehub.db.services.TargetChange
 import io.featurehub.mr.model.FeatureValueType
 import io.featurehub.mr.model.ScheduledRolloutFeatureValueConfig
+import io.featurehub.mr.model.ScheduledRolloutKeptPoint
 import io.featurehub.mr.model.ScheduledRolloutPreview
 import io.featurehub.mr.model.ScheduledRolloutPreviewFeatureValue
 import io.featurehub.mr.model.ScheduledRolloutPreviewPoint
@@ -229,13 +230,14 @@ class ScheduledRolloutConfiguration @Inject constructor(
    *
    * @param links what came from the one it was copied from, when it is being copied or is pulling
    * changes. Otherwise what is kept stays linked
+   * @param kept which point each was, if whoever is changing it said
    * @return whether a feature value taken out was unlocked, and is to be locked again
    */
   internal fun save(
     rollout: DbScheduledRollout, checked: Checked, existing: ScheduledRolloutParts?, by: DbPerson, now: Instant,
-    links: UpstreamLinks? = null
+    links: UpstreamLinks? = null, kept: List<ScheduledRolloutKeptPoint>? = null
   ): Boolean {
-    val linked = links ?: existing?.let { stillLinked(it, checked) } ?: UpstreamLinks(mapOf(), mapOf())
+    val linked = links ?: existing?.let { stillLinked(it, checked, kept) } ?: UpstreamLinks(mapOf(), mapOf())
     val before = existing?.let { fingerprint(it) }
     val position = rollout.positionAt
     var relock = false
@@ -248,8 +250,8 @@ class ScheduledRolloutConfiguration @Inject constructor(
       gone.delete()
     }
 
-    val kept = checked.featureValues.flatMap { it.targets }.mapNotNull { it.existing?.id }.toSet()
-    existing?.targets?.filter { it.id !in kept }?.forEach { target ->
+    val staying = checked.featureValues.flatMap { it.targets }.mapNotNull { it.existing?.id }.toSet()
+    existing?.targets?.filter { it.id !in staying }?.forEach { target ->
       deleteSteps(target, position)
       if (existing.stepsOf(target).any { !ScheduledRolloutParts.isAfter(it.atPoint, position) }) {
         target.whenRemoved = now
@@ -287,18 +289,52 @@ class ScheduledRolloutConfiguration @Inject constructor(
     return relock
   }
 
+  /** the points [checked] has still to reach */
+  private fun pointsLeft(existing: ScheduledRolloutParts, checked: Checked): List<Instant> =
+    checked.featureValues.flatMap { fv -> fv.targets.flatMap { it.steps.keys } }
+      .filter { ScheduledRolloutParts.isAfter(it, existing.rollout.positionAt) }.distinct().sorted()
+
+  /** @throws ScheduledRolloutApi.Refused if [kept] isn't points it has still to reach, or says two are the same one */
+  internal fun checkKept(kept: List<ScheduledRolloutKeptPoint>, existing: ScheduledRolloutParts, checked: Checked) {
+    val reasons = Reasons()
+    val after = pointsLeft(existing, checked)
+    if (kept.any { it.at.toInstant() !in after || it.was.toInstant() !in existing.pointsLeft } ||
+      kept.distinctBy { it.at.toInstant() }.size != kept.size || kept.distinctBy { it.was.toInstant() }.size != kept.size) {
+      reasons.invalid("What is said of which points it had isn't about points still to come, or says two are the same one")
+    }
+    reasons.refuse()
+  }
+
   /**
-   * The points it has still to reach that it had before, as they will be. They are only sent as times, so if there are as
-   * many as before they are the same ones, moved. Otherwise only those with the same time are.
+   * The points it has still to reach that it had before, as they will be: those in [kept] if that was said.
+   *
+   * Otherwise there are only their times to go by. If there are as many as before they are the same ones, moved, unless
+   * that would make one that is just as it was into another: then one was added and another taken out. Only those with
+   * the same time are then the same ones, as a wrong link would change the wrong point when changes are pulled.
    */
-  private fun stillLinked(existing: ScheduledRolloutParts, checked: Checked): UpstreamLinks {
-    val position = existing.rollout.positionAt
-    val before = existing.pointsLeft
-    val after = checked.featureValues.flatMap { fv -> fv.targets.flatMap { it.steps.keys } }
-      .filter { ScheduledRolloutParts.isAfter(it, position) }.distinct().sorted()
-    val moved = if (after.size == before.size) after.zip(before) else after.filter { it in before }.map { Pair(it, it) }
+  private fun stillLinked(existing: ScheduledRolloutParts, checked: Checked, kept: List<ScheduledRolloutKeptPoint>?): UpstreamLinks {
+    val moved = kept?.map { Pair(it.at.toInstant(), it.was.toInstant()) } ?: run {
+      val before = existing.pointsLeft
+      val after = pointsLeft(existing, checked)
+      val inOrder = after.zip(before)
+      val did = before.associateWith { does(existing, it) }
+      val does = after.associateWith { does(checked, it) }
+      if (after.size == before.size &&
+        (inOrder.all { (at, was) -> does[at] == did[was] } || inOrder.none { (at, was) -> at != was && does[at] == did[at] })) inOrder
+      else after.filter { it in before }.map { Pair(it, it) }
+    }
     return UpstreamLinks(mapOf(), moved.mapNotNull { (at, was) -> existing.upstreamPoint(was)?.let { Pair(at, it) } }.toMap(), moved.toMap())
   }
+
+  /** what is changed at a point, to compare */
+  private fun does(parts: ScheduledRolloutParts, at: Instant): Set<Any> = parts.targets.flatMap { target ->
+    parts.stepsOf(target).filter { it.atPoint == at }
+      .map { listOf(target.featureValue.id, target.targetType, target.strategyRef, StepChange.fromJson(it.changes).toJson()) }
+  }.toSet()
+
+  private fun does(checked: Checked, at: Instant): Set<Any> = checked.featureValues.flatMap { fv ->
+    fv.targets.mapNotNull { target -> target.steps[at]?.let { listOf(fv.fv.id, target.type, target.ref, it.toJson()) } }
+  }.toSet()
 
   /**
    * Copies know which of its points theirs came from by when those are, so they have to hear when one is moved or goes,
