@@ -42,8 +42,9 @@ from every SDK), and someone who can retire stale flags but must not set values.
 - The MCP tools `set_feature_value`, `set_strategy_value` and `retire_feature` call the same API as the Admin UI, with the
   person's own roles, and send the whole value as it was read with one thing changed. Retiring is already a tool and a
   skill of its own, for both retiring and bringing back.
-- Dacha and Edge only use `EXTENDED_DATA` and the roles for the test SDK. They need the new enum values to
-  deserialise, and Edge's check of `CHANGE_VALUE` for the test SDK has to accept `SET_VALUE` as well.
+- MR sends Dacha and Edge a service account's roles as they are stored. Dacha treats an empty list as no access, and uses
+  `EXTENDED_DATA` to decide whether to send feature properties. Edge uses `CHANGE_VALUE`, `LOCK` and `UNLOCK`, for the
+  test SDK `PUT` only. Neither has a use for a role that only retires.
 - Personal access tokens are scoped (`feature-values` covers "locking, setting values, retiring"), then still checked
   against the person's roles. The scope stays as it is; the role check is what changes.
 
@@ -88,6 +89,10 @@ The API accepts any combination, and a person can do whatever any of their roles
    knowing the new roles.
 9. **Decided.** Where the Admin UI gives access as levels (such as View, Change and Manage), Change and Manage keep
    `CHANGE_VALUE`, and one of the new roles without the other is a custom mix. There are no new levels.
+10. **Decided.** Dacha and Edge are never sent the new roles. MR sends them only what they act on: `SET_VALUE` goes as
+    `CHANGE_VALUE`, which means the same to Edge, and `RETIRE` is left out (backend item 12). So Dacha, and
+    an Edge that asks Dacha, don't change, and older ones work with a service account that has the new roles. `edge-rest`
+    reads the database itself, so it makes the same change as MR.
 
 ## Backend changes
 
@@ -106,9 +111,10 @@ The API accepts any combination, and a person can do whatever any of their roles
    request that only changes retired: the Admin UI sends the whole value, so someone with `RETIRE` alone who sends an
    unchanged value must not be refused for "changing" it. Unchanged numbers and strategies written another way are already
    accepted from someone who can only lock or unlock, so this should only need tests.
-5. Three places look for `RoleType.CHANGE_VALUE` directly, and must accept `SET_VALUE`: `FeatureUpdate.kt` in Edge and
-   `TestSDKFeatureUpdateService` (setting a value from the test SDK), and
-   `FeatureGroupResource.allowedCreatePermissionsOnEnvironment` (feature groups set values). `RETIRE` gives none of them.
+5. Two places in MR look for `RoleType.CHANGE_VALUE` directly, and must accept `SET_VALUE`: `TestSDKFeatureUpdateService`
+   (setting a value from the test SDK, which checks the stored roles again after Edge has) and
+   `FeatureGroupResource.allowedCreatePermissionsOnEnvironment` (feature groups set values). `RETIRE` gives neither.
+   `FeatureUpdate.kt` in Edge also looks for it, and stays as it is (item 12).
 6. `ConvertUtils.toServiceAccountPermission` gives a person the SDK URLs (API keys) of a service account only if they hold
    every role it has, comparing names. Someone with `CHANGE_VALUE` must count as holding `SET_VALUE` and `RETIRE`, or
    they stop seeing the keys of an account that can do less than they can. Someone with both new roles must count as
@@ -133,9 +139,20 @@ The API accepts any combination, and a person can do whatever any of their roles
      `updateFeatureValue` changes it. Using the saved setting alone would report `retiredUpdated` for every such update of a
      value that was already retired.
 10. Messages and API descriptions that name `CHANGE_VALUE` as what is needed have to say that `SET_VALUE` is enough:
-    `CopyStrategiesSqlApi`, `copy-strategies.yaml`, `ScheduledRolloutPermissions.lacking`, `scheduled-rollout.yaml`, and
-    Edge's refusal in `FeatureUpdate.kt`. The checks themselves follow from item 2, except Edge's (item 5).
+    `CopyStrategiesSqlApi`, `copy-strategies.yaml`, `ScheduledRolloutPermissions.lacking` and `scheduled-rollout.yaml`. The
+    checks themselves follow from item 2.
 11. MCP: no new checks. The policy's AI setting, and the skills, apply on top of the person's roles as they do now.
+12. The roles sent to Dacha and Edge (decision 10): one helper in `Conversions` turns the stored roles into the ones
+    to send:
+    - `SET_VALUE` becomes `CHANGE_VALUE`, once if both are stored;
+    - `RETIRE` is left out;
+    - `READ` is added if any role was stored. Without it, an account stored with `RETIRE` alone would be sent an empty
+      list, and its keys would stop working;
+    - `LOCK`, `UNLOCK` and `EXTENDED_DATA` go as they are, and no roles stays no roles.
+
+    Two places use it: `DbCacheSource.serviceAccountPermissions`, for everything published to Dacha and written to Redis,
+    and `DbDachaSqlApi.getApiKeyPermissions`, for `edge-rest`, which reads the database without Dacha. The Admin UI's API keeps
+    returning the roles as they are stored, so `splitServiceAccountPermissions` itself must not change.
 
 ## Compatibility
 
@@ -153,10 +170,12 @@ The API accepts any combination, and a person can do whatever any of their roles
   would find that person lacks permission, and pause the rollout. No released server is like that (decision 8), but one
   built from `main` before this change is.
 - **An old page used by someone who only has a new role** shows them the feature as read only until it is reloaded.
-- **Old Dacha and Edge** receive the new names in a service account's permissions. In the 1.11.1 branch the generated
-  `RoleType.fromValue` gives null for a name it doesn't know, rather than rejecting it. Verify with a test that a list with
-  such a name is read, and passed on by Dacha, before shipping; if not, the upgrade order is Dacha and Edge first. An old
-  Edge refuses to set a value for a service account that only has `SET_VALUE`.
+- **Old Dacha and Edge** never see the new names, as MR turns them into the roles they know (decision 10). They can be
+  upgraded before or after MR.
+- **An old `edge-rest`** reads the stored roles from the database itself, and drops the names it doesn't know. Features are
+  still served, but a service account that only has `SET_VALUE` can't set a value through it. It takes nothing away for
+  good, and is one of the servers to upgrade before using the new roles. Say so in the release notes, as `edge-rest` can be
+  deployed apart from MR.
 - **Strict clients** that reject a value they don't know have to be updated, as responses can hold the new names. Say so
   in the release notes. An older Admin UI does load them: its generated `RoleType.listFromJson` skips names it doesn't
   know. Cover that with a Flutter test, so it stays true for the next role added.
@@ -207,13 +226,17 @@ The API accepts any combination, and a person can do whatever any of their roles
   where they are needed) and not with `RETIRE`.
 - Spock, MCP tools (`McpToolsDatabaseSpec`): someone with `SET_VALUE` alone can set a value and a strategy's value but not
   retire, and someone with `RETIRE` alone the reverse, for each type of feature.
-- Spock, Edge and `TestSDKFeatureUpdateService`: a service account with `SET_VALUE` can set a value, one with `RETIRE`
-  alone can't, and neither can retire.
+- Spock, `TestSDKFeatureUpdateService`: a service account with `SET_VALUE` can set a value, one with `RETIRE` alone can't,
+  and neither can retire.
+- Spock, the roles sent to Dacha and Edge (item 12), in `DbCacheSourcePublishableSpec` and `DbDachaSqlApiSpec`: each new
+  role alone, both together, `SET_VALUE` with `CHANGE_VALUE`, `RETIRE` alone stored without `READ` (sent as `READ`), the
+  other roles unchanged, and no roles. Neither new name is ever sent.
 - Flutter: the helper that turns roles into the two permissions and back, for every combination; giving permissions to
   groups and service accounts; and the feature editor and Copy strategies for someone with each role alone.
 - e2e-sdk cucumber (`adks/e2e-sdk`): the existing `@retired`/service account steps in `service_accounts.ts` and
   `group.ts` pass `CHANGE_VALUE`; add scenarios for a group with `RETIRE` only and `SET_VALUE` only, and check the
-  test SDK still cannot retire.
+  test SDK still cannot retire. Include a service account with `RETIRE` only, which can still read features and is refused
+  when it sets a value, and one with `SET_VALUE` only, which can set one.
 - Playwright (`adks/admin-ui-e2e`): update `group-permissions.spec.ts`, `people-permissions.spec.ts`,
   `server-permissions.spec.ts` and `lock-permissions.spec.ts` for the new permissions. Add both roles to the two role
   unions in `tests/support/mr.ts` (the environments given to `setGroupRoles`, and the service account permissions), and
@@ -228,7 +251,7 @@ The API accepts any combination, and a person can do whatever any of their roles
   output and stays as it is. Use ordinary example data in user facing docs.
 - Release notes:
   - the two new roles, and that `CHANGE_VALUE` still allows both;
-  - don't use the new roles until every server has been upgraded, and open Admin UI pages have been refreshed;
+  - don't use the new roles until every server has been upgraded (including `edge-rest`), and open Admin UI pages have been refreshed;
   - an update that leaves `retired` out no longer un-retires the value, so a script that relied on that has to send
     `false`;
   - strict clients may need updating to read the new names;
@@ -239,7 +262,8 @@ The API accepts any combination, and a person can do whatever any of their roles
 #1491 (roles for creating values, and for updating all of an environment's features) and #1494 (the forced reload), which
 this depended on, are merged.
 
-1. API enum, `PersonFeaturePermission`, `UpdateFeatureApi`, Edge and feature group checks, with Spock tests first.
+1. API enum, `PersonFeaturePermission`, `UpdateFeatureApi`, the test SDK and feature group checks, and the roles sent
+   to Dacha and Edge, with Spock tests first.
 2. Admin frontend and Flutter tests.
 3. e2e-sdk and Playwright updates.
 4. Docs and release notes.
