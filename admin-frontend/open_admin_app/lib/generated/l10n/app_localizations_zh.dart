@@ -4300,6 +4300,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String rolloutPullChosenTwice(String other) {
+    return '此项也已被选为$other的对应项。请选择其他项，或不包含其中之一。';
+  }
+
+  @override
   String get rolloutPullLeaveOutHelp => '不拉取此更改';
 
   @override

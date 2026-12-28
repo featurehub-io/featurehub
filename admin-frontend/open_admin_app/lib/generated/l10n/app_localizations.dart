@@ -7394,6 +7394,12 @@ abstract class AppLocalizations {
   /// **'This is new in {from}, and strategies are separate in each environment. Say which one in {to} it is.'**
   String rolloutPullMatchHelp(String from, String to);
 
+  /// Error when two new strategies are matched to the same one
+  ///
+  /// In en, this message translates to:
+  /// **'This one is chosen for {other} as well. Choose a different one, or leave one of them out.'**
+  String rolloutPullChosenTwice(String other);
+
   /// Explains the choice to leave a change out
   ///
   /// In en, this message translates to:

@@ -16,12 +16,14 @@ import io.featurehub.mr.model.CreateEnvironment
 import io.featurehub.mr.model.Environment
 import io.featurehub.mr.model.Feature
 import io.featurehub.mr.model.PullScheduledRollout
+import io.featurehub.mr.model.ResumeScheduledRollout
 import io.featurehub.mr.model.RoleType
 import io.featurehub.mr.model.RolloutStrategy
 import io.featurehub.mr.model.ScheduledRollout
 import io.featurehub.mr.model.ScheduledRolloutFeatureValueConfig
 import io.featurehub.mr.model.ScheduledRolloutLeftOutReason
 import io.featurehub.mr.model.ScheduledRolloutMatch
+import io.featurehub.mr.model.ScheduledRolloutPauseReason
 import io.featurehub.mr.model.ScheduledRolloutPullChange
 import io.featurehub.mr.model.ScheduledRolloutPullPreview
 import io.featurehub.mr.model.ScheduledRolloutPullStep
@@ -545,6 +547,55 @@ class ScheduledRolloutPullSpec extends ScheduledRolloutSpecification {
       refusal { api.pull(c.id, new PullScheduledRollout().version(again.version).upstreamRevision(again.upstreamRevision), ling.id) } == ["VERSION"]
       refusal { pull(c) } == ["STATUS"]
       does(c) == [100: "a", 110: "b"]
+  }
+
+  def "a running one is paused and pulled to together, and stays paused"() {
+    given:
+      def r = draft([values([(10): "a", (20): "b"])])
+      def c = enable(copy(r, 100))
+      runAt(c, 100)
+      update(r, [values([(10): "a", (20): "c"])])
+    when:
+      def pulled = pull(c) { it.pause(true) }
+    then:
+      pulled.status == ScheduledRolloutStatus.PAUSED
+      pulled.pauseReason == ScheduledRolloutPauseReason.USER
+      does(c) == [100: "a", 110: "c"]
+      links(c)*.linkAction == ["LINKED", "PULLED"]
+    when: "asked to pause one that is paused already"
+      update(r, [values([(10): "a", (20): "d"])])
+    then:
+      pull(c) { it.pause(true) }.status == ScheduledRolloutStatus.PAUSED
+      does(c) == [100: "a", 110: "d"]
+    when: "asked to pause one that hasn't started"
+      api.cancel(c.id, ling.id)
+      def c2 = enable(copy(r, 200))
+      update(r, [values([(10): "a", (20): "e"])])
+    then:
+      pull(c2) { it.pause(true) }.status == ScheduledRolloutStatus.SCHEDULED
+      does(c2) == [200: "a", 210: "e"]
+  }
+
+  def "a running one isn't paused if it can't be pulled to"() {
+    given:
+      def r = draft([values([(10): "a", (20): "b"])])
+      def c = enable(copy(r, 100))
+      runAt(c, 100)
+      update(r, [values([(10): "a", (20): "c"])])
+      def p = look(c)
+      def reviewed = { new PullScheduledRollout().version(p.version).upstreamRevision(p.upstreamRevision).pause(true) }
+    expect: "a time before a point that has been applied"
+      refusal { api.pull(c.id, reviewed().times([new ScheduledRolloutPullTime().upstreamAt(at(20)).at(at(-5))]), ling.id) } == ["POINT_APPLIED"]
+      get(c).status == ScheduledRolloutStatus.RUNNING
+      get(c).version == p.version
+    when: "someone else changes it after it was looked at, and has it carry on"
+      api.pause(c.id, ling.id)
+      edit(c, [(100): "a", (115): "tofu"])
+      api.resume(c.id, new ResumeScheduledRollout().version(get(c).version), ling.id)
+    then:
+      refusal { api.pull(c.id, reviewed(), ling.id) } == ["VERSION"]
+      get(c).status == ScheduledRolloutStatus.RUNNING
+      does(c) == [100: "a", 115: "tofu"]
   }
 
   def "changes that are skipped aren't mentioned again until there are more, which bring them too"() {

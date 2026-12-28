@@ -4547,6 +4547,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String rolloutPullChosenTwice(String other) {
+    return 'This one is chosen for $other as well. Choose a different one, or leave one of them out.';
+  }
+
+  @override
   String get rolloutPullLeaveOutHelp => 'This change isn\'t pulled';
 
   @override

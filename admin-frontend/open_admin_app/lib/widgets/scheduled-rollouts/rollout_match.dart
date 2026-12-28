@@ -268,6 +268,9 @@ class RolloutMatchCard extends StatelessWidget {
 
   /// null is to leave it out, when it is [answered]
   final String? answer;
+
+  /// why the [answer] can't be used, if it can't
+  final String? problem;
   final ValueChanged<String?> onAnswer;
 
   const RolloutMatchCard({
@@ -280,6 +283,7 @@ class RolloutMatchCard extends StatelessWidget {
     required this.leaveOutHelp,
     required this.answered,
     required this.answer,
+    this.problem,
     required this.onAnswer,
   });
 
@@ -348,7 +352,7 @@ class RolloutMatchCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: FHSpace.small),
-                RolloutChosenTag(chosen: answered),
+                RolloutChosenTag(chosen: answered && problem == null),
               ],
             ),
             const Divider(height: FHSpace.large),
@@ -390,6 +394,14 @@ class RolloutMatchCard extends StatelessWidget {
                 ),
               ],
             ),
+            if (problem case final problem?)
+              Padding(
+                padding: const EdgeInsets.only(top: FHSpace.small),
+                child: Text(
+                  problem,
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              ),
           ],
         ),
       ),
