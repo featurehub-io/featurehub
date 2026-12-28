@@ -3413,6 +3413,229 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get rolloutTakeOwnership => 'Take ownership';
+
+  @override
+  String get rolloutTakeOwnershipHelp =>
+      'Its owner is no longer active. It becomes yours, and you choose who else can edit it. You need the permissions to make its changes. Its editors stay as they are.';
+
+  @override
+  String get rolloutTakeOver => 'Take over';
+
+  @override
+  String get rolloutTakeOverHelp =>
+      'Whoever enabled it can\'t make its changes any more. They will be made in your name instead, with your permissions. It stays paused until it is resumed.';
+
+  @override
+  String get rolloutTransfer => 'Transfer ownership';
+
+  @override
+  String get rolloutTransferHelp =>
+      'The new owner can edit this rollout and choose its editors.';
+
+  @override
+  String rolloutTransferStaysEnabled(String enabler) {
+    return 'It stays enabled, and its changes are still made in the name of $enabler, who enabled it.';
+  }
+
+  @override
+  String get rolloutTransferLosesEdit =>
+      'You won\'t be able to edit it afterwards, unless the new owner adds you as an editor.';
+
+  @override
+  String get rolloutNewOwner => 'New owner';
+
+  @override
+  String get rolloutChooseAnother => 'Choose someone else';
+
+  @override
+  String get rolloutChangePerson => 'Change';
+
+  @override
+  String get rolloutCurrentEditors => 'Current editors';
+
+  @override
+  String get rolloutChooseEditor => 'Choose one of its editors';
+
+  @override
+  String get rolloutTransferAskAdmin =>
+      'To give it to someone else, ask a portfolio admin to transfer it.';
+
+  @override
+  String get rolloutTransferNobodyTitle => 'There is nobody you can choose';
+
+  @override
+  String get rolloutTransferNobody =>
+      'You can only transfer this rollout to one of its editors, and it has none. A portfolio admin can transfer it to someone else.';
+
+  @override
+  String rolloutTransferChecking(String name) {
+    return 'Checking $name\'s permissions…';
+  }
+
+  @override
+  String rolloutTransferReady(String name, String environment) {
+    return '$name has every permission this rollout needs in $environment';
+  }
+
+  @override
+  String rolloutTransferLacks(int count, String name, String environment) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$name is missing $count permissions in $environment',
+      one: '$name is missing 1 permission in $environment',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutTransferLacksHelp(int count, String name) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'You can still transfer this rollout. Until $name has them, $name can\'t enable it, change it while it is enabled, or take it over if it pauses.',
+      one:
+          'You can still transfer this rollout. Until $name has it, $name can\'t enable it, change it while it is enabled, or take it over if it pauses.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutTransferWillPause =>
+      'This rollout will pause at its next change, whoever owns it';
+
+  @override
+  String rolloutTransferEnablerLacks(
+    int count,
+    String enabler,
+    String environment,
+  ) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$enabler enabled it, and is missing $count permissions in $environment:',
+      one: '$enabler enabled it, and is missing a permission in $environment:',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutTransferEnablerGone(String enabler) {
+    return '$enabler, who enabled it, is no longer active.';
+  }
+
+  @override
+  String rolloutTransferUnchecked(String name) {
+    return 'Couldn\'t check $name\'s permissions';
+  }
+
+  @override
+  String rolloutTransferUncheckedHelp(String name) {
+    return 'You can still transfer this rollout. $name is told if any are missing.';
+  }
+
+  @override
+  String get rolloutTryAgain => 'Try again';
+
+  @override
+  String rolloutTransferCannot(String name) {
+    return '$name can\'t be the new owner';
+  }
+
+  @override
+  String get rolloutTransferFailed => 'Ownership wasn\'t transferred';
+
+  @override
+  String get rolloutTransferring => 'Transferring…';
+
+  @override
+  String rolloutTransferred(String name, String rollout) {
+    return '$name now owns $rollout';
+  }
+
+  @override
+  String get rolloutEditors => 'Editors';
+
+  @override
+  String rolloutEditorsHelp(String environment) {
+    return 'Editors can change, pause and step back this rollout. They need their own permissions in $environment for its changes.';
+  }
+
+  @override
+  String rolloutEditorsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count editors',
+      one: '1 editor',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutEditorsNone => 'No editors yet';
+
+  @override
+  String rolloutEditorsOwnerOnly(String owner) {
+    return 'Only $owner, who owns this rollout, can change its editors.';
+  }
+
+  @override
+  String get rolloutEditorsArchived =>
+      'The editors of an archived rollout can\'t be changed.';
+
+  @override
+  String get rolloutEditorsCannotAdd =>
+      'You can remove editors, but can\'t add them';
+
+  @override
+  String get rolloutEditorsCannotAddAny => 'You can\'t add editors';
+
+  @override
+  String get rolloutEditorsNotSaved => 'The editors weren\'t saved';
+
+  @override
+  String get rolloutEditorAdd => 'Add an editor';
+
+  @override
+  String rolloutEditorRemove(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String rolloutEditorsSaved(String name) {
+    return 'The editors of $name have been saved';
+  }
+
+  @override
+  String get rolloutEditorsFailed =>
+      'Couldn\'t load its editors. Close this and try again.';
+
+  @override
+  String get rolloutPersonSearch => 'Search by name or email';
+
+  @override
+  String showAllCount(int count) {
+    return 'Show all $count';
+  }
+
+  @override
+  String rolloutPersonNone(String text) {
+    return 'Nobody else matches “$text”';
+  }
+
+  @override
+  String get rolloutPersonSearchRefused =>
+      'Only administrators and people who manage group members can search for people.';
+
+  @override
+  String get rolloutPersonSearchFailed =>
+      'Couldn\'t search for people. Try again.';
+
+  @override
   String get rolloutBack => 'Back to scheduled rollouts';
 
   @override

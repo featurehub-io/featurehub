@@ -3253,6 +3253,213 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get rolloutTakeOwnership => '接管所有权';
+
+  @override
+  String get rolloutTakeOwnershipHelp =>
+      '其所有者已不再处于活动状态。它将归您所有，由您决定还有谁可以编辑。您需要拥有进行其更改所需的权限。其编辑者保持不变。';
+
+  @override
+  String get rolloutTakeOver => '接管执行';
+
+  @override
+  String get rolloutTakeOverHelp =>
+      '启用它的人已无法再进行其更改。更改将改为以您的名义、使用您的权限进行。在恢复之前，它会保持暂停。';
+
+  @override
+  String get rolloutTransfer => '转移所有权';
+
+  @override
+  String get rolloutTransferHelp => '新所有者可以编辑此发布并选择其编辑者。';
+
+  @override
+  String rolloutTransferStaysEnabled(String enabler) {
+    return '它将保持启用，其更改仍以启用者 $enabler 的名义进行。';
+  }
+
+  @override
+  String get rolloutTransferLosesEdit => '之后您将无法编辑它，除非新所有者将您添加为编辑者。';
+
+  @override
+  String get rolloutNewOwner => '新所有者';
+
+  @override
+  String get rolloutChooseAnother => '选择其他人';
+
+  @override
+  String get rolloutChangePerson => '更换';
+
+  @override
+  String get rolloutCurrentEditors => '当前编辑者';
+
+  @override
+  String get rolloutChooseEditor => '选择其中一位编辑者';
+
+  @override
+  String get rolloutTransferAskAdmin => '如需转移给其他人，请联系项目组合管理员进行转移。';
+
+  @override
+  String get rolloutTransferNobodyTitle => '没有可供您选择的人';
+
+  @override
+  String get rolloutTransferNobody =>
+      '您只能将此发布转移给其编辑者之一，而它没有编辑者。项目组合管理员可以将其转移给其他人。';
+
+  @override
+  String rolloutTransferChecking(String name) {
+    return '正在检查 $name 的权限…';
+  }
+
+  @override
+  String rolloutTransferReady(String name, String environment) {
+    return '$name 在 $environment 中拥有此发布所需的全部权限';
+  }
+
+  @override
+  String rolloutTransferLacks(int count, String name, String environment) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$name 在 $environment 中缺少 $count 项权限',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutTransferLacksHelp(int count, String name) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '您仍然可以转移此发布。在获得这些权限之前，$name 无法启用它、在启用期间更改它，或在它暂停时接管执行。',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutTransferWillPause => '无论所有者是谁，此发布都将在下一次更改时暂停';
+
+  @override
+  String rolloutTransferEnablerLacks(
+    int count,
+    String enabler,
+    String environment,
+  ) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$enabler 启用了它，但在 $environment 中缺少 $count 项权限：',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutTransferEnablerGone(String enabler) {
+    return '启用者 $enabler 已不再处于活动状态。';
+  }
+
+  @override
+  String rolloutTransferUnchecked(String name) {
+    return '无法检查 $name 的权限';
+  }
+
+  @override
+  String rolloutTransferUncheckedHelp(String name) {
+    return '您仍然可以转移此发布。如果缺少任何权限，$name 会收到通知。';
+  }
+
+  @override
+  String get rolloutTryAgain => '重试';
+
+  @override
+  String rolloutTransferCannot(String name) {
+    return '$name 不能成为新所有者';
+  }
+
+  @override
+  String get rolloutTransferFailed => '所有权未转移';
+
+  @override
+  String get rolloutTransferring => '正在转移…';
+
+  @override
+  String rolloutTransferred(String name, String rollout) {
+    return '$rollout 现在归 $name 所有';
+  }
+
+  @override
+  String get rolloutEditors => '编辑者';
+
+  @override
+  String rolloutEditorsHelp(String environment) {
+    return '编辑者可以更改、暂停和回退此发布。要进行其更改，他们需要在 $environment 中拥有自己的权限。';
+  }
+
+  @override
+  String rolloutEditorsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 位编辑者',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutEditorsNone => '暂无编辑者';
+
+  @override
+  String rolloutEditorsOwnerOnly(String owner) {
+    return '只有此发布的所有者 $owner 可以更改其编辑者。';
+  }
+
+  @override
+  String get rolloutEditorsArchived => '已归档发布的编辑者无法更改。';
+
+  @override
+  String get rolloutEditorsCannotAdd => '您可以移除编辑者，但不能添加';
+
+  @override
+  String get rolloutEditorsCannotAddAny => '您不能添加编辑者';
+
+  @override
+  String get rolloutEditorsNotSaved => '编辑者未保存';
+
+  @override
+  String get rolloutEditorAdd => '添加编辑者';
+
+  @override
+  String rolloutEditorRemove(String name) {
+    return '移除 $name';
+  }
+
+  @override
+  String rolloutEditorsSaved(String name) {
+    return '$name 的编辑者已保存';
+  }
+
+  @override
+  String get rolloutEditorsFailed => '无法加载其编辑者。请关闭后重试。';
+
+  @override
+  String get rolloutPersonSearch => '按姓名或电子邮件搜索';
+
+  @override
+  String showAllCount(int count) {
+    return '显示全部 $count 项';
+  }
+
+  @override
+  String rolloutPersonNone(String text) {
+    return '没有其他人匹配“$text”';
+  }
+
+  @override
+  String get rolloutPersonSearchRefused => '只有管理员和管理群组成员的人员才能搜索人员。';
+
+  @override
+  String get rolloutPersonSearchFailed => '无法搜索人员。请重试。';
+
+  @override
   String get rolloutBack => '返回定时发布';
 
   @override

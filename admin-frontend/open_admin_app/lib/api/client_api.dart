@@ -255,6 +255,8 @@ class ManagementRepositoryClientBloc implements Bloc {
   bool get userIsAnyPortfolioOrSuperAdmin =>
       personState.userIsAnyPortfolioOrSuperAdmin;
 
+  bool get userMaySearchPeople => personState.userMaySearchPeople;
+
   String? get currentPid => getCurrentPid();
 
   String? get currentAid => getCurrentAid();

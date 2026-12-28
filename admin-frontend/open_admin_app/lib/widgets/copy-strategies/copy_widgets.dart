@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
-import 'package:open_admin_app/theme/fh_colors.dart';
 import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/copy-strategies/copy_draft.dart';
@@ -111,36 +110,6 @@ class LockNote extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// A message in a box of the colour it is about.
-class CopyNotice extends StatelessWidget {
-  final Widget child;
-  final bool error;
-
-  const CopyNotice({super.key, required this.child, this.error = false});
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final colours = FHColors.of(context);
-    final text = error ? scheme.onErrorContainer : colours.onWarningContainer;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12.0),
-      decoration: BoxDecoration(
-        color: error ? scheme.errorContainer : colours.warningContainer,
-        borderRadius: FHRadius.small,
-      ),
-      child: DefaultTextStyle.merge(
-        style: TextStyle(color: text),
-        child: IconTheme.merge(
-          data: IconThemeData(color: text),
-          child: child,
-        ),
-      ),
     );
   }
 }

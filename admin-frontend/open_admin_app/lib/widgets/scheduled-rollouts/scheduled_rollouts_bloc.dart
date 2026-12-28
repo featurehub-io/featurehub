@@ -162,11 +162,37 @@ enum RolloutAction {
   cancel,
   archive,
   unarchive,
+  takeOwnership,
+  takeOver,
 }
 
+/// Whether [rollout]'s owner is no longer active: anyone who can see it and has the permissions it needs can take it.
+/// Whoever unarchives one becomes its owner, so an archived one isn't taken.
+bool ownerIsGone(ScheduledRollout rollout) =>
+    rollout.archivedAt == null &&
+    rollout.problems.any(
+      (p) => p.code == ScheduledRolloutProblemCode.OWNER_ARCHIVED,
+    );
+
+/// whether [rollout] waits for someone to take over from whoever enabled it, who can't make its changes any more
+bool enablerIsGone(ScheduledRollout rollout) =>
+    rollout.archivedAt == null &&
+    rollout.status == ScheduledRolloutStatus.PAUSED &&
+    const {
+      ScheduledRolloutPauseReason.ENABLER_ARCHIVED,
+      ScheduledRolloutPauseReason.NO_PERMISSION,
+    }.contains(rollout.pauseReason);
+
 /// What can be asked of [rollout] in the state it is in. The server decides whether this person may.
-Set<RolloutAction> actionsFor(ScheduledRollout rollout) {
-  if (!rollout.canEdit) return const {};
+Set<RolloutAction> actionsFor(ScheduledRollout rollout) => {
+  if (ownerIsGone(rollout)) RolloutAction.takeOwnership,
+  if (rollout.canEdit) ...{
+    if (enablerIsGone(rollout)) RolloutAction.takeOver,
+    ..._editorActions(rollout),
+  },
+};
+
+Set<RolloutAction> _editorActions(ScheduledRollout rollout) {
   if (rollout.archivedAt != null) return const {RolloutAction.unarchive};
   final outstanding = rollout.featureValues.any((f) => f.outstanding);
   return switch (rollout.status) {
@@ -282,6 +308,8 @@ Future<void> runRolloutAction(
     RolloutAction.cancel => api.cancelScheduledRollout(id),
     RolloutAction.archive => api.archiveScheduledRollout(id),
     RolloutAction.unarchive => api.unarchiveScheduledRollout(id),
+    RolloutAction.takeOwnership => api.takeScheduledRolloutOwnership(id),
+    RolloutAction.takeOver => api.takeOverScheduledRolloutEnabler(id),
   };
 }
 
@@ -819,6 +847,61 @@ class ScheduledRolloutsBloc
       if (!_rollouts.isClosed) load();
     }
   }
+
+  /// Whether they are its owner. Only the owner chooses its editors.
+  bool owns(ScheduledRollout rollout) =>
+      rollout.owner != null && rollout.owner?.id == mrClient.person.id?.id;
+
+  /// what the environment of [rollout] is called
+  String environmentOf(ScheduledRollout rollout) =>
+      _names[rollout.environmentId] ?? '';
+
+  bool mayTransfer(ScheduledRollout rollout) =>
+      rollout.archivedAt == null &&
+      (owns(rollout) || mrClient.userIsCurrentPortfolioAdmin);
+
+  Future<List<AnemicPerson>> editorsOf(ScheduledRollout rollout) async =>
+      (await _api.getScheduledRolloutEditors(rollout.id)).editors;
+
+  Future<void> setEditors(ScheduledRollout rollout, List<String> ids) =>
+      _api.setScheduledRolloutEditors(
+        rollout.id,
+        UpdateScheduledRolloutEditors(editors: ids),
+      );
+
+  /// What the person should know before they are made its owner.
+  Future<ScheduledRolloutOwnerCheck> checkOwner(
+    ScheduledRollout rollout,
+    String personId,
+  ) => _api.checkScheduledRolloutOwner(
+    rollout.id,
+    ScheduledRolloutOwner(personId: personId),
+  );
+
+  Future<void> transfer(ScheduledRollout rollout, String personId) async {
+    try {
+      await _api.transferScheduledRollout(
+        rollout.id,
+        ScheduledRolloutOwner(personId: personId),
+      );
+    } finally {
+      if (!_rollouts.isClosed) load();
+    }
+  }
+
+  /// The people whose name or email has [text] in it. The server only lets some people search.
+  Future<List<({String id, String name, String email})>> findPeople(
+    String text,
+  ) async => [
+    for (final p in (await mrClient.personServiceApi.findPeople(
+      filter: text,
+      order: SortOrder.ASC,
+      pageSize: 10,
+      personTypes: [PersonType.person],
+    )).people)
+      if (p.id?.id case final id?)
+        (id: id, name: p.name ?? p.email ?? id, email: p.email ?? ''),
+  ];
 
   @override
   void dispose() {

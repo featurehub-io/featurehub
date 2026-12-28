@@ -5926,6 +5926,298 @@ abstract class AppLocalizations {
   /// **'Owner: {name}'**
   String rolloutOwnedBy(String name);
 
+  /// Button that makes someone the owner of a scheduled rollout whose owner is no longer active
+  ///
+  /// In en, this message translates to:
+  /// **'Take ownership'**
+  String get rolloutTakeOwnership;
+
+  /// What taking ownership of a scheduled rollout does
+  ///
+  /// In en, this message translates to:
+  /// **'Its owner is no longer active. It becomes yours, and you choose who else can edit it. You need the permissions to make its changes. Its editors stay as they are.'**
+  String get rolloutTakeOwnershipHelp;
+
+  /// Button that makes a scheduled rollout's changes be made in the name of the person pressing it, instead of whoever enabled it
+  ///
+  /// In en, this message translates to:
+  /// **'Take over'**
+  String get rolloutTakeOver;
+
+  /// What taking over a scheduled rollout from whoever enabled it does
+  ///
+  /// In en, this message translates to:
+  /// **'Whoever enabled it can\'t make its changes any more. They will be made in your name instead, with your permissions. It stays paused until it is resumed.'**
+  String get rolloutTakeOverHelp;
+
+  /// Menu entry, title and button that give a scheduled rollout to another person
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer ownership'**
+  String get rolloutTransfer;
+
+  /// What transferring a scheduled rollout does
+  ///
+  /// In en, this message translates to:
+  /// **'The new owner can edit this rollout and choose its editors.'**
+  String get rolloutTransferHelp;
+
+  /// Follows what transferring a scheduled rollout does, when it is enabled
+  ///
+  /// In en, this message translates to:
+  /// **'It stays enabled, and its changes are still made in the name of {enabler}, who enabled it.'**
+  String rolloutTransferStaysEnabled(String enabler);
+
+  /// Shown to the owner of a scheduled rollout who is about to give it away
+  ///
+  /// In en, this message translates to:
+  /// **'You won\'t be able to edit it afterwards, unless the new owner adds you as an editor.'**
+  String get rolloutTransferLosesEdit;
+
+  /// Label of who a scheduled rollout is given to, and of the field that finds them
+  ///
+  /// In en, this message translates to:
+  /// **'New owner'**
+  String get rolloutNewOwner;
+
+  /// What screen readers say for the Change button beside the person chosen as the new owner
+  ///
+  /// In en, this message translates to:
+  /// **'Choose someone else'**
+  String get rolloutChooseAnother;
+
+  /// Button that takes away the person chosen as the new owner, to choose another
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get rolloutChangePerson;
+
+  /// Heading of the editors that a scheduled rollout can be given to, under a field that finds others
+  ///
+  /// In en, this message translates to:
+  /// **'Current editors'**
+  String get rolloutCurrentEditors;
+
+  /// Heading of the editors that a scheduled rollout can be given to, for someone who can not search for others
+  ///
+  /// In en, this message translates to:
+  /// **'Choose one of its editors'**
+  String get rolloutChooseEditor;
+
+  /// Shown under the editors to someone who can not search for others
+  ///
+  /// In en, this message translates to:
+  /// **'To give it to someone else, ask a portfolio admin to transfer it.'**
+  String get rolloutTransferAskAdmin;
+
+  /// Title: the person can not search, and the scheduled rollout has no editors
+  ///
+  /// In en, this message translates to:
+  /// **'There is nobody you can choose'**
+  String get rolloutTransferNobodyTitle;
+
+  /// The person can not search, and the scheduled rollout has no editors
+  ///
+  /// In en, this message translates to:
+  /// **'You can only transfer this rollout to one of its editors, and it has none. A portfolio admin can transfer it to someone else.'**
+  String get rolloutTransferNobody;
+
+  /// Shown while the server says what the chosen new owner lacks
+  ///
+  /// In en, this message translates to:
+  /// **'Checking {name}\'s permissions…'**
+  String rolloutTransferChecking(String name);
+
+  /// Shown before a scheduled rollout is given to someone
+  ///
+  /// In en, this message translates to:
+  /// **'{name} has every permission this rollout needs in {environment}'**
+  String rolloutTransferReady(String name, String environment);
+
+  /// Title of a warning before a scheduled rollout is given to someone. The permissions follow
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{name} is missing 1 permission in {environment}} other{{name} is missing {count} permissions in {environment}}}'**
+  String rolloutTransferLacks(int count, String name, String environment);
+
+  /// Follows the permissions that the chosen new owner lacks
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{You can still transfer this rollout. Until {name} has it, {name} can\'t enable it, change it while it is enabled, or take it over if it pauses.} other{You can still transfer this rollout. Until {name} has them, {name} can\'t enable it, change it while it is enabled, or take it over if it pauses.}}'**
+  String rolloutTransferLacksHelp(int count, String name);
+
+  /// Title of a warning before a scheduled rollout is given to someone. The reason follows
+  ///
+  /// In en, this message translates to:
+  /// **'This rollout will pause at its next change, whoever owns it'**
+  String get rolloutTransferWillPause;
+
+  /// Why a scheduled rollout is going to pause. The permissions follow
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{enabler} enabled it, and is missing a permission in {environment}:} other{{enabler} enabled it, and is missing {count} permissions in {environment}:}}'**
+  String rolloutTransferEnablerLacks(
+    int count,
+    String enabler,
+    String environment,
+  );
+
+  /// Why a scheduled rollout is going to pause
+  ///
+  /// In en, this message translates to:
+  /// **'{enabler}, who enabled it, is no longer active.'**
+  String rolloutTransferEnablerGone(String enabler);
+
+  /// Title: it is not known what the chosen new owner lacks
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t check {name}\'s permissions'**
+  String rolloutTransferUnchecked(String name);
+
+  /// It is not known what the chosen new owner lacks
+  ///
+  /// In en, this message translates to:
+  /// **'You can still transfer this rollout. {name} is told if any are missing.'**
+  String rolloutTransferUncheckedHelp(String name);
+
+  /// Button that checks the permissions of the chosen new owner again
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get rolloutTryAgain;
+
+  /// Title: the reason, in the words of the server, follows
+  ///
+  /// In en, this message translates to:
+  /// **'{name} can\'t be the new owner'**
+  String rolloutTransferCannot(String name);
+
+  /// Title: the reason, in the words of the server, follows
+  ///
+  /// In en, this message translates to:
+  /// **'Ownership wasn\'t transferred'**
+  String get rolloutTransferFailed;
+
+  /// The Transfer ownership button while it is being done
+  ///
+  /// In en, this message translates to:
+  /// **'Transferring…'**
+  String get rolloutTransferring;
+
+  /// A scheduled rollout has been given to someone
+  ///
+  /// In en, this message translates to:
+  /// **'{name} now owns {rollout}'**
+  String rolloutTransferred(String name, String rollout);
+
+  /// Menu entry and title of the people who may edit a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Editors'**
+  String get rolloutEditors;
+
+  /// Explains what an editor of a scheduled rollout can do
+  ///
+  /// In en, this message translates to:
+  /// **'Editors can change, pause and step back this rollout. They need their own permissions in {environment} for its changes.'**
+  String rolloutEditorsHelp(String environment);
+
+  /// Heading of the list of the editors of a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 editor} other{{count} editors}}'**
+  String rolloutEditorsCount(int count);
+
+  /// A scheduled rollout has no editors
+  ///
+  /// In en, this message translates to:
+  /// **'No editors yet'**
+  String get rolloutEditorsNone;
+
+  /// Shown to those who can look at the editors of a scheduled rollout but not change them
+  ///
+  /// In en, this message translates to:
+  /// **'Only {owner}, who owns this rollout, can change its editors.'**
+  String rolloutEditorsOwnerOnly(String owner);
+
+  /// Shown instead of what editors can do
+  ///
+  /// In en, this message translates to:
+  /// **'The editors of an archived rollout can\'t be changed.'**
+  String get rolloutEditorsArchived;
+
+  /// Title, for the owner of a scheduled rollout who can not search for people
+  ///
+  /// In en, this message translates to:
+  /// **'You can remove editors, but can\'t add them'**
+  String get rolloutEditorsCannotAdd;
+
+  /// Title, for the owner of a scheduled rollout who can not search for people, when it has no editors
+  ///
+  /// In en, this message translates to:
+  /// **'You can\'t add editors'**
+  String get rolloutEditorsCannotAddAny;
+
+  /// Title: the reason, in the words of the server, follows
+  ///
+  /// In en, this message translates to:
+  /// **'The editors weren\'t saved'**
+  String get rolloutEditorsNotSaved;
+
+  /// Label of the field that finds people to add to a scheduled rollout's editors
+  ///
+  /// In en, this message translates to:
+  /// **'Add an editor'**
+  String get rolloutEditorAdd;
+
+  /// Tooltip of the button that takes someone out of a scheduled rollout's editors
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String rolloutEditorRemove(String name);
+
+  /// The name is a scheduled rollout's
+  ///
+  /// In en, this message translates to:
+  /// **'The editors of {name} have been saved'**
+  String rolloutEditorsSaved(String name);
+
+  /// The editors of a scheduled rollout couldn't be read
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load its editors. Close this and try again.'**
+  String get rolloutEditorsFailed;
+
+  /// Shown in the empty field that finds a person
+  ///
+  /// In en, this message translates to:
+  /// **'Search by name or email'**
+  String get rolloutPersonSearch;
+
+  /// Button at the end of a long list that shows the rest of it
+  ///
+  /// In en, this message translates to:
+  /// **'Show all {count}'**
+  String showAllCount(int count);
+
+  /// A search for a person to give a scheduled rollout to, or to make its editor, found nobody that can be chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody else matches “{text}”'**
+  String rolloutPersonNone(String text);
+
+  /// Someone who may not search for people tried to
+  ///
+  /// In en, this message translates to:
+  /// **'Only administrators and people who manage group members can search for people.'**
+  String get rolloutPersonSearchRefused;
+
+  /// A search for a person failed
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t search for people. Try again.'**
+  String get rolloutPersonSearchFailed;
+
   /// Tooltip of the button that leaves a scheduled rollout for the list, without saving
   ///
   /// In en, this message translates to:

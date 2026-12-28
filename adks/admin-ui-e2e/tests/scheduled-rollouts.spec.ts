@@ -1,6 +1,6 @@
 import { expect, Locator, Page, test } from '@playwright/test';
-import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
-import { choose, idle, pickFromMenu, selectPortfolio, signIn, typeInto } from './support/admin';
+import { MrApi, Person, Seeded, superuser, uniqueSuffix } from './support/mr';
+import { choose, idle, pickFromMenu, said, selectPortfolio, signIn, typeInto } from './support/admin';
 
 /**
  * Scheduled rollouts in the Admin UI: a draft is made with the ramp helper, scrubbed through in the preview, saved and
@@ -131,6 +131,122 @@ test('someone who can only read sees them, and can not change them', async ({ pa
   const refused = await asReader.send('POST', `/scheduled-rollout/${rollout.id}/enable`, { version: rollout.version });
   expect(refused.status()).toBe(403);
   await asReader.dispose();
+});
+
+/** People who can change values in the seeded environment, and one who can only look. */
+async function seedPeople(seeded: Seeded) {
+  const suffix = uniqueSuffix();
+  const changers = await mr.createGroup(seeded.portfolio.id, `omu-${suffix}`);
+  await mr.setGroupRoles(seeded.portfolio.id, changers.id,
+    { environments: { [seeded.environment.id]: ['READ', 'LOCK', 'UNLOCK', 'CHANGE_VALUE'] } });
+  const readers = await mr.createGroup(seeded.portfolio.id, `fwend-${suffix}`);
+  await mr.setGroupRoles(seeded.portfolio.id, readers.id, { environments: { [seeded.environment.id]: ['READ'] } });
+  return {
+    orm: await mr.createPerson(`Orm ${suffix}`, [changers.id]),
+    fiona: await mr.createPerson(`Fiona ${suffix}`, [readers.id]),
+  };
+}
+
+test('its owner gives it to someone, who then chooses its editors', async ({ page, baseURL }) => {
+  test.setTimeout(120_000);
+  const seeded = await seedFeature('Rollout owner');
+  const { orm, fiona } = await seedPeople(seeded);
+  const value = await mr.featureValue(seeded.environment.id, key);
+  const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
+    name: 'Keep Silent hours', featureValues: [{
+      featureValueId: value.id, unlock: true,
+      targets: [{ type: 'FV_DEFAULT', steps: [{ at: '2099-01-04T10:00:00Z', value: { set: 'juad' } }] }],
+    }],
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const { id } = await created.json();
+  const editors = async () => (await (await mr.send('GET', `/scheduled-rollout/${id}/editors`)).json()).editors
+    .map((e: any) => e.id);
+
+  await openRollouts(page, seeded);
+  await page.getByRole('button', { name: 'View Keep Silent hours' }).click();
+  await expect(page.getByTestId('rollout-view-status')).toBeVisible();
+  const actions = page.getByRole('button', { name: 'Actions for Keep Silent hours' });
+  await actions.click();
+  await page.getByRole('menuitem', { name: 'Editors' }).click();
+  await typeInto(page, page.getByTestId('rollout-person-search'), fiona.name);
+  await page.getByRole('button', { name: fiona.name }).click();
+  await page.getByTestId('rollout-editors-ok').click();
+  await expect.poll(editors).toEqual([fiona.id]);
+
+  // an editor is offered without searching, and what they lack is said
+  await actions.click();
+  await page.getByRole('menuitem', { name: 'Transfer ownership' }).click();
+  await page.getByRole('button', { name: fiona.name }).click();
+  await expect(said(page, `${fiona.name} is missing 2 permissions in ${seeded.environment.name}`)).toBeVisible();
+  await expect(said(page, 'Change value / Retire')).toBeVisible();
+  await page.getByRole('button', { name: 'Choose someone else' }).click();
+  await typeInto(page, page.getByTestId('rollout-person-search'), orm.name);
+  await page.getByRole('button', { name: orm.name }).click();
+  await expect(said(page, `${orm.name} has every permission`)).toBeVisible();
+  await page.getByTestId('rollout-transfer-ok').click();
+  await expect(page.getByText(`Owner: ${orm.name}`)).toBeVisible();
+
+  // the new owner isn't an administrator, so can't search for people to add, but can take its editors away
+  const theirs = await page.context().browser()!.newContext({ baseURL, viewport: { width: 1400, height: 900 } });
+  try {
+    const own = await theirs.newPage();
+    await openRollouts(own, seeded, orm);
+    await own.getByRole('button', { name: 'View Keep Silent hours' }).click();
+    await expect(own.getByTestId('rollout-view-status')).toBeVisible();
+    await own.getByRole('button', { name: 'Actions for Keep Silent hours' }).click();
+    await own.getByRole('menuitem', { name: 'Editors' }).click();
+    await expect(said(own, "You can remove editors, but can't add them")).toBeVisible();
+    await expect(own.getByTestId('rollout-person-search')).toHaveCount(0);
+    await own.getByRole('button', { name: `Remove ${fiona.name}` }).click();
+    await own.getByTestId('rollout-editors-ok').click();
+    await expect.poll(editors).toEqual([]);
+  } finally {
+    await theirs.close();
+  }
+});
+
+test('someone takes over one whose enabler has gone, and takes it when its owner has', async ({ page, baseURL }) => {
+  test.setTimeout(150_000);
+  const seeded = await seedFeature('Rollout enabler gone');
+  const { orm } = await seedPeople(seeded);
+  const value = await mr.featureValue(seeded.environment.id, key);
+  const theirs = await MrApi.connectAs(baseURL!, orm);
+  const created = await theirs.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
+    name: 'Abu Chicken Kwong', featureValues: [{
+      featureValueId: value.id, unlock: true,
+      targets: [{ type: 'FV_DEFAULT', steps: [
+        { at: '2099-01-04T10:00:00Z', value: { set: 'juad' } },
+        { at: '2099-01-05T10:00:00Z', value: { set: 'chago' } },
+      ] }],
+    }],
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const rollout = await created.json();
+  const enabled = await theirs.send('POST', `/scheduled-rollout/${rollout.id}/enable`, { version: rollout.version });
+  expect(enabled.ok(), await enabled.text()).toBeTruthy();
+  await theirs.dispose();
+  expect((await mr.send('DELETE', `/person/${orm.id}`)).ok()).toBeTruthy();
+  const ticked = await mr.send('POST', `/test/scheduled-rollout/${rollout.id}/tick-now`);
+  test.skip(ticked.status() === 404, 'the server does not let tests run a point early');
+  expect(ticked.ok()).toBeTruthy();
+
+  await openRollouts(page, seeded);
+  await page.getByRole('button', { name: 'View Abu Chicken Kwong' }).click();
+  await page.getByTestId('rollout-view-takeOver').click();
+  await page.getByTestId('rollout-action-ok').click();
+  await expect.poll(async () => (await rollouts(seeded))[0].enabler.email).toBe(superuser.email);
+  await expect(page.getByTestId('rollout-view-status')).toContainText('Paused');
+  await expect(page.getByTestId('rollout-view-takeOver')).toHaveCount(0);
+
+  // its owner has gone too, which the server looks for every so often
+  const taken = page.getByTestId('rollout-view-takeOwnership');
+  await expect(taken).toBeVisible({ timeout: 90_000 });
+  await taken.click();
+  await page.getByTestId('rollout-action-ok').click();
+  await expect.poll(async () => (await rollouts(seeded))[0].owner.email).toBe(superuser.email);
+  await expect(page.getByText('Owner: Superuser')).toBeVisible();
+  await expect(taken).toHaveCount(0);
 });
 
 test('someone who can only see another environment sees none of them', async ({ baseURL }) => {

@@ -59,6 +59,12 @@ class _Client implements ManagementRepositoryClientBloc {
   final overlay = ValueNotifier<WidgetBuilder?>(null);
 
   @override
+  Person get person => Person(id: PersonId(id: 'ling'));
+
+  @override
+  bool get userIsCurrentPortfolioAdmin => false;
+
+  @override
   StreamValley get streamValley => _valley;
 
   @override
@@ -1107,8 +1113,10 @@ void main() {
       expect(find.byType(FilledButton), findsNothing);
       expect(find.byType(OutlinedButton), findsOneWidget);
       await tap(tester, find.byTooltip('Actions for Always Wonder'));
-      expect(find.byType(PopupMenuItem<VoidCallback>), findsOneWidget);
+      // copying it, and seeing who may edit it
+      expect(find.byType(PopupMenuItem<VoidCallback>), findsNWidgets(2));
       expect(find.text('Copy'), findsOneWidget);
+      expect(find.text('Editors'), findsOneWidget);
     });
 
     testWidgets('it can be paused, and shows that it is', (tester) async {

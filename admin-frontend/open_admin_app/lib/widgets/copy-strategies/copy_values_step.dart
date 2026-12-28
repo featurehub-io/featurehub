@@ -3,6 +3,7 @@ import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
+import 'package:open_admin_app/widgets/common/fh_notice.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/copy-strategies/copy_draft.dart';
 import 'package:open_admin_app/widgets/copy-strategies/copy_strategies_bloc.dart';
@@ -359,7 +360,7 @@ class _Clash extends StatelessWidget {
         ),
       ],
     );
-    return answer == null ? CopyNotice(child: content) : content;
+    return answer == null ? FHNotice(child: content) : content;
   }
 }
 

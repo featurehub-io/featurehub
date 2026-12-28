@@ -190,6 +190,11 @@ class PersonState {
         group.portfolioRoles?.contains(PortfolioGroupRoleType.GROUP_MEMBER_MANAGER) == true);
   }
 
+  /// Whether they may search for people, which takes an administrator, or a group member manager, of any portfolio.
+  bool get userMaySearchPeople =>
+      _userIsAnyPortfolioOrSuperAdmin ||
+      groupList.any((group) => isPersonGroupManagerRole(group.portfolioId));
+
   final portfolioStrategyEditorRoles = {
     PortfolioGroupRoleType.PORTFOLIO_STRATEGY_EDIT,
     PortfolioGroupRoleType.PORTFOLIO_STRATEGY_EDIT_AND_DELETE

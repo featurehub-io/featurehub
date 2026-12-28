@@ -1530,6 +1530,11 @@ components:
         message:
           type: string
           description: "The reason, in English"
+        permission:
+          nullable: true
+          description: "The permission the person lacks in the environment, for NO_PERMISSION"
+          allOf:
+            - $ref: "#/components/schemas/RoleType"
         featureValueId:
           type: string
           format: uuid

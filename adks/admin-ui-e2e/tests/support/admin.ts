@@ -48,6 +48,11 @@ export async function signIn(page: Page, as: { email: string; password: string }
   await expect(signedIn(page)).toBeVisible();
 }
 
+/** Something the page says, wherever Flutter puts it: a message it reads out is the label of its element, not text in it. */
+export function said(page: Page, words: string) {
+  return page.getByText(words).or(page.locator(`[aria-label*="${words}"]`)).first();
+}
+
 /** The signed-in person's menu in the top bar: it is there only while someone is signed in. */
 export function signedIn(page: Page) {
   return page.getByTestId('profile-menu');
