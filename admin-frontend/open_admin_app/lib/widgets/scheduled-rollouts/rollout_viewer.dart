@@ -13,6 +13,7 @@ import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_actions.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_copy.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_draft.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_history.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_links.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_people.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_player.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_table.dart';
@@ -143,6 +144,12 @@ class _RolloutViewerState extends State<RolloutViewer> {
   /// a point they asked to step back to that it can't be stepped back to
   DateTime? _unreachable;
   int _previews = 0;
+
+  /// what it is linked to, and what it could pull. Null until they are known
+  ScheduledRolloutLinks? _links;
+  ScheduledRolloutPullPreview? _toPull;
+  bool _linksFailed = false;
+  int _linkReads = 0;
   int _looks = 0;
 
   RolloutDraft get _draft => _edit.draft;
@@ -158,6 +165,7 @@ class _RolloutViewerState extends State<RolloutViewer> {
   void initState() {
     super.initState();
     _preview(_edit);
+    _readLinks();
     _lookLater();
     _moving = Timer.periodic(RolloutViewer.moves, (_) => setState(() {}));
   }
@@ -185,11 +193,13 @@ class _RolloutViewerState extends State<RolloutViewer> {
       // a value it covers can change without it changing
       if (_previewError != null ||
           latest.draft.existing!.version != _rollout.version ||
+          latest.draft.existing!.upstream != _rollout.upstream ||
           latest.environment != _edit.environment ||
           !setEquals(latest.groups, _edit.groups)) {
         await _preview(latest);
       }
       if (dropped()) return;
+      _readLinks();
       setState(() {
         _stale = false;
         _checked = widget.now();
@@ -199,6 +209,28 @@ class _RolloutViewerState extends State<RolloutViewer> {
       setState(() => _stale = true);
     }
     _lookLater();
+  }
+
+  /// Reads what it is linked to, and what differs if there is something to pull. What was read before stays if it can't
+  /// be read again.
+  Future<void> _readLinks() async {
+    final asked = ++_linkReads;
+    bool dropped() => !mounted || asked != _linkReads;
+    final rollout = _rollout;
+    try {
+      final links = await widget.bloc.links(rollout);
+      if (dropped()) return;
+      setState(() {
+        _links = links;
+        _linksFailed = false;
+        if (!hasChangesToPull(rollout)) _toPull = null;
+      });
+      if (!hasChangesToPull(rollout) || !rollout.canEdit) return;
+      final toPull = await widget.bloc.previewPull(rollout);
+      if (!dropped()) setState(() => _toPull = toPull);
+    } catch (_) {
+      if (!dropped()) setState(() => _linksFailed = _links == null);
+    }
   }
 
   /// Shows [edit] once what is still to come is known, so that it doesn't go and come back.
@@ -324,6 +356,17 @@ class _RolloutViewerState extends State<RolloutViewer> {
         _header(l10n, theme),
         if (_rollout.description?.isNotEmpty == true)
           Text(_rollout.description!),
+        if (hasChangesToPull(_rollout))
+          Padding(
+            padding: const EdgeInsets.only(top: 16.0),
+            child: RolloutPullBanner(
+              bloc: widget.bloc,
+              rollout: _rollout,
+              original: _links?.upstream,
+              preview: _toPull,
+              onTried: _look,
+            ),
+          ),
         _attention(l10n, theme),
         if (_stale)
           Padding(
@@ -346,6 +389,21 @@ class _RolloutViewerState extends State<RolloutViewer> {
           const SizedBox(height: 16.0),
           _stepBack(l10n),
         ],
+        if (_links case final links?
+            when links.upstream != null || links.copies.isNotEmpty) ...[
+          const SizedBox(height: 16.0),
+          RolloutLinksPanel(
+            bloc: widget.bloc,
+            rollout: _rollout,
+            links: links,
+            onTried: _look,
+          ),
+        ],
+        if (_linksFailed)
+          Padding(
+            padding: const EdgeInsets.only(top: 16.0),
+            child: Text(l10n.rolloutLinkedFailed, style: error),
+          ),
         // a draft has done nothing
         if (_rollout.status != ScheduledRolloutStatus.DRAFT) ...[
           const SizedBox(height: 16.0),

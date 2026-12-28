@@ -4364,6 +4364,369 @@ class AppLocalizationsEn extends AppLocalizations {
   String get rolloutCopyContinue => 'Continue';
 
   @override
+  String rolloutCopyStaysLinked(String environment) {
+    return 'It stays linked to the one in $environment. If that changes, this rollout\'s page and the list say so, and you choose whether to pull the changes.';
+  }
+
+  @override
+  String get rolloutPullTag => 'Changes to pull';
+
+  @override
+  String get rolloutPullUpToDate => 'Up to date';
+
+  @override
+  String rolloutPullChanged(String environment) {
+    return 'The original in $environment has changed';
+  }
+
+  @override
+  String rolloutPullUpdated(String name, String at) {
+    return 'Last updated by $name, $at.';
+  }
+
+  @override
+  String rolloutPullDiffers(String changes) {
+    return 'What differs: $changes.';
+  }
+
+  @override
+  String get rolloutPullNotYet => 'Nothing changes here unless you pull it.';
+
+  @override
+  String get rolloutPullOnlyEditors =>
+      'Someone who can edit this rollout decides whether to pull it.';
+
+  @override
+  String get rolloutPullReview => 'Review changes';
+
+  @override
+  String get rolloutPullSkip => 'Skip this change';
+
+  @override
+  String rolloutPullPercentages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count percentages',
+      one: '1 percentage',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutPullValues(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count values',
+      one: '1 value',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutPullNewPoints(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count new points',
+      one: '1 new point',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutPullNewTargets(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count new strategies',
+      one: '1 new strategy',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutPullFewerPoints(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count points removed',
+      one: '1 point removed',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutPullFewerTargets(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count strategies removed',
+      one: '1 strategy removed',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutPullOtherTimes => 'the times of its points';
+
+  @override
+  String get rolloutLinked => 'Linked rollouts';
+
+  @override
+  String get rolloutLinkedOriginal => 'Copied from';
+
+  @override
+  String get rolloutLinkedOriginalHelp =>
+      'A copy can pull changes from the rollout it was copied from.';
+
+  @override
+  String get rolloutLinkedUnseen =>
+      'It was copied from a rollout in an environment you can\'t see, so you can\'t pull changes from it.';
+
+  @override
+  String rolloutLinkedCopies(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count copies were made from this one. When you change it, each copy\'s editors decide whether to pull the change.',
+      one: '1 copy was made from this one. When you change it, the copy\'s editors decide whether to pull the change.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutLinkedFailed =>
+      'What this rollout is linked to couldn\'t be loaded.';
+
+  @override
+  String get rolloutUnlink => 'Unlink';
+
+  @override
+  String rolloutUnlinkTitle(String environment) {
+    return 'Unlink from $environment?';
+  }
+
+  @override
+  String get rolloutUnlinkTitleUnseen => 'Unlink from the original?';
+
+  @override
+  String rolloutUnlinkHelp(String name, String environment) {
+    return 'This rollout carries on as it is, but you can\'t pull changes from $name in $environment any more.';
+  }
+
+  @override
+  String get rolloutUnlinkHelpUnseen =>
+      'This rollout carries on as it is, but nobody can pull changes from the original any more.';
+
+  @override
+  String get rolloutUnlinkForGood =>
+      'You can\'t link them again. You would need to make a new copy.';
+
+  @override
+  String get rolloutUnlinkKeep => 'Keep the link';
+
+  @override
+  String get rolloutPullSkipTitle => 'Skip this change?';
+
+  @override
+  String rolloutPullSkipHelp(String environment) {
+    return '$environment keeps its own version. If the original changes again, you can pull then, and that includes what you skip now.';
+  }
+
+  @override
+  String rolloutPullTitle(String environment) {
+    return 'Pull changes from $environment';
+  }
+
+  @override
+  String rolloutPullMatchHelp(String from, String to) {
+    return 'This is new in $from, and strategies are separate in each environment. Say which one in $to it is.';
+  }
+
+  @override
+  String get rolloutPullLeaveOutHelp => 'This change isn\'t pulled';
+
+  @override
+  String rolloutPullCant(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count changes can\'t be pulled as they are',
+      one: '1 change can\'t be pulled as it is',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutPullApplied(
+    String what,
+    int number,
+    String done,
+    String environment,
+    String wanted,
+  ) {
+    return '$what: point $number has already been applied here, with $done. In $environment it now has $wanted. To use that, step back to before point $number, then pull.';
+  }
+
+  @override
+  String rolloutPullAppliedWithout(
+    String what,
+    int number,
+    String environment,
+    String wanted,
+  ) {
+    return '$what: point $number has already been applied here. In $environment it now also has $wanted. To use that, step back to before point $number, then pull.';
+  }
+
+  @override
+  String rolloutPullTooLate(String what, String environment, String wanted) {
+    return '$what: $environment has $wanted at a new point, and a later point has already been applied here. To use it, step back to before that point, then pull.';
+  }
+
+  @override
+  String rolloutPullAfter(String environment) {
+    return 'After pulling, $environment will do this';
+  }
+
+  @override
+  String get rolloutPullMarked => 'What changes is marked';
+
+  @override
+  String rolloutPullPointApplied(int number) {
+    return 'Point $number, already applied';
+  }
+
+  @override
+  String rolloutPullPointWas(int number, int was) {
+    return 'Point $number, was point $was';
+  }
+
+  @override
+  String rolloutPullPointRemoved(int was) {
+    return 'Removed, was point $was';
+  }
+
+  @override
+  String get rolloutPullNewPoint => 'New point';
+
+  @override
+  String get rolloutPullMovePoint => 'Change time';
+
+  @override
+  String rolloutPullMovePointOf(int number) {
+    return 'Change the time of point $number';
+  }
+
+  @override
+  String get rolloutPullGone => 'This time has gone by';
+
+  @override
+  String get rolloutPullNewRow => 'New in this rollout';
+
+  @override
+  String get rolloutPullRemovedRow => 'No longer changed';
+
+  @override
+  String rolloutPullWasNow(String now, String was) {
+    return '$now, was $was';
+  }
+
+  @override
+  String rolloutPullWas(String was) {
+    return 'Removed, was $was';
+  }
+
+  @override
+  String rolloutPullIsNew(String now) {
+    return 'New: $now';
+  }
+
+  @override
+  String get rolloutPullTimes => 'Times';
+
+  @override
+  String rolloutPullKeepTimes(String environment) {
+    return 'Keep $environment\'s times';
+  }
+
+  @override
+  String rolloutPullKeepTimesHelp(String environment) {
+    return 'Only a new point gets a time, spaced as it is in $environment';
+  }
+
+  @override
+  String rolloutPullSpace(String environment) {
+    return 'Space the points as $environment does';
+  }
+
+  @override
+  String get rolloutPullSpaceHelp =>
+      'The first point still to come stays where it is, and the others move';
+
+  @override
+  String get rolloutPullLocked => 'Locked features';
+
+  @override
+  String rolloutPullLockedHelp(String environment) {
+    return 'These are locked in $environment, so this rollout can\'t change them unless it unlocks them.';
+  }
+
+  @override
+  String get rolloutPullNoChange => 'Nothing this rollout does would change';
+
+  @override
+  String get rolloutPullStays =>
+      'Its name, owner, editors and lock choices stay as they are.';
+
+  @override
+  String get rolloutPullStaysPaused =>
+      'It stays paused until someone resumes it.';
+
+  @override
+  String get rolloutPullStaysScheduled => 'It stays scheduled.';
+
+  @override
+  String get rolloutPullStaysDraft => 'It stays a draft.';
+
+  @override
+  String get rolloutPullStaysCancelled => 'It stays cancelled.';
+
+  @override
+  String get rolloutPullPausesFirst => 'It is running, so it is paused first.';
+
+  @override
+  String get rolloutPullNotNow =>
+      'It can\'t be changed now, so nothing can be pulled.';
+
+  @override
+  String get rolloutPull => 'Pull changes';
+
+  @override
+  String get rolloutPullPause => 'Pause and pull';
+
+  @override
+  String get rolloutPullPauseTitle => 'Pause and pull changes?';
+
+  @override
+  String rolloutPullPauseHelp(String at) {
+    return 'This rollout is running, and its next change is at $at. It is paused before the changes are pulled.';
+  }
+
+  @override
+  String get rolloutPullPauseHelpNoNext =>
+      'This rollout is running. It is paused before the changes are pulled.';
+
+  @override
+  String get rolloutPullMoved => 'Something has changed';
+
+  @override
+  String get rolloutPullMovedHelp =>
+      'This rollout or its original changed while you were looking, so nothing was pulled. This is how it is now: check it, and pull again.';
+
+  @override
   String get rolloutSaveEnable => 'Save and enable';
 
   @override

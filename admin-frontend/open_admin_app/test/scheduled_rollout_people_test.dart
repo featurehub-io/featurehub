@@ -394,6 +394,27 @@ void main() {
     return text is Text ? text.data : null;
   }
 
+  testWidgets('the list puts its buttons below the words on a phone', (
+    tester,
+  ) async {
+    await open(tester, _rollout());
+    await tap(tester, find.byIcon(Icons.arrow_back));
+    final words = find.text('kwong_pastry');
+    final view = find.byTooltip('View Always Wonder');
+    expect(tester.getTopLeft(view).dx, greaterThan(800));
+
+    tester.view.physicalSize = const Size(390, 2400);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(view).dy,
+      greaterThan(tester.getBottomLeft(words).dy),
+    );
+    expect(tester.getTopLeft(view).dx, lessThan(100));
+    await tap(tester, view);
+    expect(find.byTooltip('Actions for Always Wonder'), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back), findsOneWidget);
+  });
+
   group('transferring it', () {
     const transfer = 'Transfer ownership';
 
@@ -460,7 +481,10 @@ void main() {
       );
       await choose(tester, transfer);
       await tap(tester, find.text('Orm'));
-      expect(find.text('Orm is missing 3 permissions in isaan'), findsOneWidget);
+      expect(
+        find.text('Orm is missing 3 permissions in isaan'),
+        findsOneWidget,
+      );
       for (final p in [
         'Set value',
         'Unlock',
@@ -696,9 +720,7 @@ void main() {
       expect(focused(tester), 'search');
     });
 
-    testWidgets('fits in a narrow window', (
-      tester,
-    ) async {
+    testWidgets('fits in a narrow window', (tester) async {
       await open(tester, _rollout());
       api.check = ScheduledRolloutOwnerCheck(
         willPause: true,
@@ -776,9 +798,10 @@ void main() {
       await open(tester, _rollout(owner: 'Fiona'));
       await choose(tester, 'Editors');
       expect(find.text('Orm'), findsOneWidget);
-      expect(find.text(
-          'Only Fiona, who owns this rollout, can change its editors.',
-        ), findsOneWidget);
+      expect(
+        find.text('Only Fiona, who owns this rollout, can change its editors.'),
+        findsOneWidget,
+      );
       expect(find.byTooltip('Remove Orm'), findsNothing);
       expect(find.byType(TextField), findsNothing);
       expect(button('Save'), findsNothing);

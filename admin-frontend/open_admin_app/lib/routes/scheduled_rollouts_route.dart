@@ -14,6 +14,8 @@ import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_actions.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_copy.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_editor.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_links.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_pull.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_step_back.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_viewer.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_words.dart';
@@ -53,6 +55,9 @@ class ScheduledRolloutsRoute extends StatelessWidget {
                       null => l10n.scheduledRollouts,
                       RolloutStepBack(:final rollout) => rollout.name,
                       RolloutCopying() => l10n.rolloutCopyTitle,
+                      RolloutPulling(:final original) => l10n.rolloutPullTitle(
+                        original.environmentName ?? '',
+                      ),
                       RolloutEdit(viewing: true, :final draft) => draft.name,
                       RolloutEdit(:final draft) =>
                         draft.existing == null
@@ -77,6 +82,11 @@ class ScheduledRolloutsRoute extends StatelessWidget {
                 key: ObjectKey(open),
                 bloc: bloc,
                 copying: open,
+              ),
+              RolloutPulling() => RolloutPullScreen(
+                key: ObjectKey(open),
+                bloc: bloc,
+                pulling: open,
               ),
               RolloutEdit(viewing: true) => RolloutViewer(
                 key: ObjectKey(open),
@@ -265,97 +275,120 @@ class _RolloutRow extends StatelessWidget {
     final actions = actionsFor(rollout);
     final next = nextChange(rollout);
     final owner = rollout.owner?.name;
+    final buttons = [
+      IconButton(
+        icon: const Icon(Icons.visibility_outlined),
+        tooltip: l10n.rolloutView(rollout.name),
+        onPressed: () => bloc
+            .view(rollout)
+            .catchError(
+              (Object e, StackTrace s) => bloc.mrClient.dialogError(e, s),
+            ),
+      ),
+      IconButton(
+        icon: const Icon(Icons.copy),
+        tooltip: l10n.rolloutCopyAction(rollout.name),
+        onPressed: () => bloc
+            .copy(rollout)
+            .catchError(
+              (Object e, StackTrace s) => bloc.mrClient.dialogError(e, s),
+            ),
+      ),
+      // each keeps its place whether or not it can be used, so that they line up from row to row
+      SizedBox(
+        width: 48.0,
+        child: !canChange(rollout)
+            ? null
+            : IconButton(
+                icon: const Icon(Icons.edit),
+                tooltip: l10n.rolloutEditAction(rollout.name),
+                onPressed: () => bloc
+                    .edit(rollout)
+                    .catchError(
+                      (Object e, StackTrace s) =>
+                          bloc.mrClient.dialogError(e, s),
+                    ),
+              ),
+      ),
+      SizedBox(
+        width: 48.0,
+        child: actions.isEmpty
+            ? null
+            : PopupMenuButton<RolloutAction>(
+                tooltip: l10n.rolloutActionsFor(rollout.name),
+                onSelected: (a) => startRolloutAction(bloc, rollout, a),
+                itemBuilder: (_) => [
+                  for (final a in actions)
+                    PopupMenuItem(
+                      value: a,
+                      child: Text(actionText(l10n, rollout, a)),
+                    ),
+                ],
+              ),
+      ),
+    ];
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16.0),
-        child: Row(
-          children: [
-            RolloutStatusIcon(rollout),
-            const SizedBox(width: 16.0),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(rollout.name, style: theme.textTheme.titleMedium),
-                  if (rollout.description?.isNotEmpty == true)
-                    Text(rollout.description!),
-                  const SizedBox(height: 4.0),
-                  Text(
-                    rollout.featureValues.map((f) => f.featureKey).join(', '),
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  FHTestId(
-                    'rollout-status-${rollout.name}',
-                    child: Text(
-                      [
-                        rolloutStatusText(l10n, rollout),
-                        if (next != null) l10n.rolloutNextAt(pointText(next)),
-                        l10n.rolloutUpdatedAt(pointText(rollout.whenUpdated)),
-                        if (owner != null) l10n.rolloutOwnedBy(owner),
-                      ].join(' · '),
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ),
-                  if (rollout.upstream != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6.0),
-                      child: RolloutCopiedFrom(rollout),
-                    ),
-                  RolloutProblems(rollout),
-                ],
-              ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.visibility_outlined),
-              tooltip: l10n.rolloutView(rollout.name),
-              onPressed: () => bloc
-                  .view(rollout)
-                  .catchError(
-                    (Object e, StackTrace s) => bloc.mrClient.dialogError(e, s),
-                  ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.copy),
-              tooltip: l10n.rolloutCopyAction(rollout.name),
-              onPressed: () => bloc
-                  .copy(rollout)
-                  .catchError(
-                    (Object e, StackTrace s) => bloc.mrClient.dialogError(e, s),
-                  ),
-            ),
-            // each keeps its place whether or not it can be used, so that they line up from row to row
-            SizedBox(
-              width: 48.0,
-              child: !canChange(rollout)
-                  ? null
-                  : IconButton(
-                      icon: const Icon(Icons.edit),
-                      tooltip: l10n.rolloutEditAction(rollout.name),
-                      onPressed: () => bloc
-                          .edit(rollout)
-                          .catchError(
-                            (Object e, StackTrace s) =>
-                                bloc.mrClient.dialogError(e, s),
+        child: LayoutBuilder(
+          builder: (context, size) {
+            final narrow = size.maxWidth < 480.0;
+            return Row(
+              children: [
+                RolloutStatusIcon(rollout),
+                const SizedBox(width: 16.0),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(rollout.name, style: theme.textTheme.titleMedium),
+                      if (rollout.description?.isNotEmpty == true)
+                        Text(rollout.description!),
+                      const SizedBox(height: 4.0),
+                      Text(
+                        rollout.featureValues
+                            .map((f) => f.featureKey)
+                            .join(', '),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      FHTestId(
+                        'rollout-status-${rollout.name}',
+                        child: Text(
+                          [
+                            rolloutStatusText(l10n, rollout),
+                            if (next != null)
+                              l10n.rolloutNextAt(pointText(next)),
+                            l10n.rolloutUpdatedAt(
+                              pointText(rollout.whenUpdated),
+                            ),
+                            if (owner != null) l10n.rolloutOwnedBy(owner),
+                          ].join(' · '),
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ),
+                      if (rollout.upstream != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6.0),
+                          child: Wrap(
+                            spacing: 8.0,
+                            runSpacing: 4.0,
+                            children: [
+                              RolloutCopiedFrom(rollout),
+                              if (hasChangesToPull(rollout))
+                                const RolloutPullTag(changes: true),
+                            ],
                           ),
-                    ),
-            ),
-            SizedBox(
-              width: 48.0,
-              child: actions.isEmpty
-                  ? null
-                  : PopupMenuButton<RolloutAction>(
-                      tooltip: l10n.rolloutActionsFor(rollout.name),
-                      onSelected: (a) => startRolloutAction(bloc, rollout, a),
-                      itemBuilder: (_) => [
-                        for (final a in actions)
-                          PopupMenuItem(
-                            value: a,
-                            child: Text(actionText(l10n, rollout, a)),
-                          ),
-                      ],
-                    ),
-            ),
-          ],
+                        ),
+                      RolloutProblems(rollout),
+                      // beside it they would leave no room for the words
+                      if (narrow) Row(children: buttons),
+                    ],
+                  ),
+                ),
+                if (!narrow) ...buttons,
+              ],
+            );
+          },
         ),
       ),
     );

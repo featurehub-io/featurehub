@@ -7190,6 +7190,467 @@ abstract class AppLocalizations {
   /// **'Continue'**
   String get rolloutCopyContinue;
 
+  /// What happens after a scheduled rollout is copied
+  ///
+  /// In en, this message translates to:
+  /// **'It stays linked to the one in {environment}. If that changes, this rollout\'s page and the list say so, and you choose whether to pull the changes.'**
+  String rolloutCopyStaysLinked(String environment);
+
+  /// Label of a copy whose original has changed since
+  ///
+  /// In en, this message translates to:
+  /// **'Changes to pull'**
+  String get rolloutPullTag;
+
+  /// Label of a copy whose original has not changed since
+  ///
+  /// In en, this message translates to:
+  /// **'Up to date'**
+  String get rolloutPullUpToDate;
+
+  /// Title on the page of a copy
+  ///
+  /// In en, this message translates to:
+  /// **'The original in {environment} has changed'**
+  String rolloutPullChanged(String environment);
+
+  /// Who last updated the original, and when
+  ///
+  /// In en, this message translates to:
+  /// **'Last updated by {name}, {at}.'**
+  String rolloutPullUpdated(String name, String at);
+
+  /// How the original differs from its copy, such as: 2 percentages and 1 new point
+  ///
+  /// In en, this message translates to:
+  /// **'What differs: {changes}.'**
+  String rolloutPullDiffers(String changes);
+
+  /// On the page of a copy whose original has changed
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing changes here unless you pull it.'**
+  String get rolloutPullNotYet;
+
+  /// On the page of a copy whose original has changed, for someone who can only look
+  ///
+  /// In en, this message translates to:
+  /// **'Someone who can edit this rollout decides whether to pull it.'**
+  String get rolloutPullOnlyEditors;
+
+  /// Button that shows what pulling changes from the original would do
+  ///
+  /// In en, this message translates to:
+  /// **'Review changes'**
+  String get rolloutPullReview;
+
+  /// Button that leaves the changes made to the original
+  ///
+  /// In en, this message translates to:
+  /// **'Skip this change'**
+  String get rolloutPullSkip;
+
+  /// One of the ways an original differs from its copy
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 percentage} other{{count} percentages}}'**
+  String rolloutPullPercentages(int count);
+
+  /// One of the ways an original differs from its copy
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 value} other{{count} values}}'**
+  String rolloutPullValues(int count);
+
+  /// One of the ways an original differs from its copy
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 new point} other{{count} new points}}'**
+  String rolloutPullNewPoints(int count);
+
+  /// One of the ways an original differs from its copy
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 new strategy} other{{count} new strategies}}'**
+  String rolloutPullNewTargets(int count);
+
+  /// One of the ways an original differs from its copy
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 point removed} other{{count} points removed}}'**
+  String rolloutPullFewerPoints(int count);
+
+  /// One of the ways an original differs from its copy
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 strategy removed} other{{count} strategies removed}}'**
+  String rolloutPullFewerTargets(int count);
+
+  /// One of the ways an original differs from its copy
+  ///
+  /// In en, this message translates to:
+  /// **'the times of its points'**
+  String get rolloutPullOtherTimes;
+
+  /// Title of what a scheduled rollout was copied from, and its copies
+  ///
+  /// In en, this message translates to:
+  /// **'Linked rollouts'**
+  String get rolloutLinked;
+
+  /// Comes before the name of the scheduled rollout that one was copied from
+  ///
+  /// In en, this message translates to:
+  /// **'Copied from'**
+  String get rolloutLinkedOriginal;
+
+  /// Explains what a copy was copied from
+  ///
+  /// In en, this message translates to:
+  /// **'A copy can pull changes from the rollout it was copied from.'**
+  String get rolloutLinkedOriginalHelp;
+
+  /// On the page of a copy
+  ///
+  /// In en, this message translates to:
+  /// **'It was copied from a rollout in an environment you can\'t see, so you can\'t pull changes from it.'**
+  String get rolloutLinkedUnseen;
+
+  /// Explains the copies of a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 copy was made from this one. When you change it, the copy\'s editors decide whether to pull the change.} other{{count} copies were made from this one. When you change it, each copy\'s editors decide whether to pull the change.}}'**
+  String rolloutLinkedCopies(int count);
+
+  /// On the page of a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'What this rollout is linked to couldn\'t be loaded.'**
+  String get rolloutLinkedFailed;
+
+  /// Button that ends the link between a copy and its original
+  ///
+  /// In en, this message translates to:
+  /// **'Unlink'**
+  String get rolloutUnlink;
+
+  /// Title of the dialog that ends the link
+  ///
+  /// In en, this message translates to:
+  /// **'Unlink from {environment}?'**
+  String rolloutUnlinkTitle(String environment);
+
+  /// Title of the dialog that ends the link to one they cannot see
+  ///
+  /// In en, this message translates to:
+  /// **'Unlink from the original?'**
+  String get rolloutUnlinkTitleUnseen;
+
+  /// Explains ending the link
+  ///
+  /// In en, this message translates to:
+  /// **'This rollout carries on as it is, but you can\'t pull changes from {name} in {environment} any more.'**
+  String rolloutUnlinkHelp(String name, String environment);
+
+  /// Explains ending the link to one they cannot see
+  ///
+  /// In en, this message translates to:
+  /// **'This rollout carries on as it is, but nobody can pull changes from the original any more.'**
+  String get rolloutUnlinkHelpUnseen;
+
+  /// Explains ending the link
+  ///
+  /// In en, this message translates to:
+  /// **'You can\'t link them again. You would need to make a new copy.'**
+  String get rolloutUnlinkForGood;
+
+  /// Button that closes the dialog without ending the link
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the link'**
+  String get rolloutUnlinkKeep;
+
+  /// Title of a dialog
+  ///
+  /// In en, this message translates to:
+  /// **'Skip this change?'**
+  String get rolloutPullSkipTitle;
+
+  /// Explains skipping the changes made to the original
+  ///
+  /// In en, this message translates to:
+  /// **'{environment} keeps its own version. If the original changes again, you can pull then, and that includes what you skip now.'**
+  String rolloutPullSkipHelp(String environment);
+
+  /// Title of the page that pulls changes
+  ///
+  /// In en, this message translates to:
+  /// **'Pull changes from {environment}'**
+  String rolloutPullTitle(String environment);
+
+  /// Comes before new strategies to match
+  ///
+  /// In en, this message translates to:
+  /// **'This is new in {from}, and strategies are separate in each environment. Say which one in {to} it is.'**
+  String rolloutPullMatchHelp(String from, String to);
+
+  /// Explains the choice to leave a change out
+  ///
+  /// In en, this message translates to:
+  /// **'This change isn\'t pulled'**
+  String get rolloutPullLeaveOutHelp;
+
+  /// Title above why changes can not be pulled
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 change can\'t be pulled as it is} other{{count} changes can\'t be pulled as they are}}'**
+  String rolloutPullCant(int count);
+
+  /// Why a change can not be pulled
+  ///
+  /// In en, this message translates to:
+  /// **'{what}: point {number} has already been applied here, with {done}. In {environment} it now has {wanted}. To use that, step back to before point {number}, then pull.'**
+  String rolloutPullApplied(
+    String what,
+    int number,
+    String done,
+    String environment,
+    String wanted,
+  );
+
+  /// Why a change can not be pulled
+  ///
+  /// In en, this message translates to:
+  /// **'{what}: point {number} has already been applied here. In {environment} it now also has {wanted}. To use that, step back to before point {number}, then pull.'**
+  String rolloutPullAppliedWithout(
+    String what,
+    int number,
+    String environment,
+    String wanted,
+  );
+
+  /// Why a change can not be pulled
+  ///
+  /// In en, this message translates to:
+  /// **'{what}: {environment} has {wanted} at a new point, and a later point has already been applied here. To use it, step back to before that point, then pull.'**
+  String rolloutPullTooLate(String what, String environment, String wanted);
+
+  /// Title of the table of what a scheduled rollout does at each point
+  ///
+  /// In en, this message translates to:
+  /// **'After pulling, {environment} will do this'**
+  String rolloutPullAfter(String environment);
+
+  /// Beside the title of the table
+  ///
+  /// In en, this message translates to:
+  /// **'What changes is marked'**
+  String get rolloutPullMarked;
+
+  /// Heads a column
+  ///
+  /// In en, this message translates to:
+  /// **'Point {number}, already applied'**
+  String rolloutPullPointApplied(int number);
+
+  /// Heads a column: a new point has come before it, or one has gone
+  ///
+  /// In en, this message translates to:
+  /// **'Point {number}, was point {was}'**
+  String rolloutPullPointWas(int number, int was);
+
+  /// Heads a column
+  ///
+  /// In en, this message translates to:
+  /// **'Removed, was point {was}'**
+  String rolloutPullPointRemoved(int was);
+
+  /// Label of a point
+  ///
+  /// In en, this message translates to:
+  /// **'New point'**
+  String get rolloutPullNewPoint;
+
+  /// Button that changes when a point is
+  ///
+  /// In en, this message translates to:
+  /// **'Change time'**
+  String get rolloutPullMovePoint;
+
+  /// Title of the dialog that changes when a point is
+  ///
+  /// In en, this message translates to:
+  /// **'Change the time of point {number}'**
+  String rolloutPullMovePointOf(int number);
+
+  /// Under the time of a point that has not been applied
+  ///
+  /// In en, this message translates to:
+  /// **'This time has gone by'**
+  String get rolloutPullGone;
+
+  /// Under a strategy that the copy does not have yet
+  ///
+  /// In en, this message translates to:
+  /// **'New in this rollout'**
+  String get rolloutPullNewRow;
+
+  /// Under a strategy that the original does not have any more
+  ///
+  /// In en, this message translates to:
+  /// **'No longer changed'**
+  String get rolloutPullRemovedRow;
+
+  /// Read out for something that changes
+  ///
+  /// In en, this message translates to:
+  /// **'{now}, was {was}'**
+  String rolloutPullWasNow(String now, String was);
+
+  /// Read out for something that goes
+  ///
+  /// In en, this message translates to:
+  /// **'Removed, was {was}'**
+  String rolloutPullWas(String was);
+
+  /// Read out for something new
+  ///
+  /// In en, this message translates to:
+  /// **'New: {now}'**
+  String rolloutPullIsNew(String now);
+
+  /// Title above the choice of when points are
+  ///
+  /// In en, this message translates to:
+  /// **'Times'**
+  String get rolloutPullTimes;
+
+  /// A choice of when points are
+  ///
+  /// In en, this message translates to:
+  /// **'Keep {environment}\'s times'**
+  String rolloutPullKeepTimes(String environment);
+
+  /// Explains a choice of when points are
+  ///
+  /// In en, this message translates to:
+  /// **'Only a new point gets a time, spaced as it is in {environment}'**
+  String rolloutPullKeepTimesHelp(String environment);
+
+  /// A choice of when points are
+  ///
+  /// In en, this message translates to:
+  /// **'Space the points as {environment} does'**
+  String rolloutPullSpace(String environment);
+
+  /// Explains a choice of when points are
+  ///
+  /// In en, this message translates to:
+  /// **'The first point still to come stays where it is, and the others move'**
+  String get rolloutPullSpaceHelp;
+
+  /// Title above whether to unlock features
+  ///
+  /// In en, this message translates to:
+  /// **'Locked features'**
+  String get rolloutPullLocked;
+
+  /// Comes before whether to unlock features
+  ///
+  /// In en, this message translates to:
+  /// **'These are locked in {environment}, so this rollout can\'t change them unless it unlocks them.'**
+  String rolloutPullLockedHelp(String environment);
+
+  /// Title when what changed in the original makes no difference to its copy
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing this rollout does would change'**
+  String get rolloutPullNoChange;
+
+  /// What pulling changes leaves alone
+  ///
+  /// In en, this message translates to:
+  /// **'Its name, owner, editors and lock choices stay as they are.'**
+  String get rolloutPullStays;
+
+  /// What pulling changes leaves alone
+  ///
+  /// In en, this message translates to:
+  /// **'It stays paused until someone resumes it.'**
+  String get rolloutPullStaysPaused;
+
+  /// What pulling changes leaves alone
+  ///
+  /// In en, this message translates to:
+  /// **'It stays scheduled.'**
+  String get rolloutPullStaysScheduled;
+
+  /// What pulling changes leaves alone
+  ///
+  /// In en, this message translates to:
+  /// **'It stays a draft.'**
+  String get rolloutPullStaysDraft;
+
+  /// What pulling changes leaves alone
+  ///
+  /// In en, this message translates to:
+  /// **'It stays cancelled.'**
+  String get rolloutPullStaysCancelled;
+
+  /// What pulling changes does to one that is running
+  ///
+  /// In en, this message translates to:
+  /// **'It is running, so it is paused first.'**
+  String get rolloutPullPausesFirst;
+
+  /// Why nothing can be pulled
+  ///
+  /// In en, this message translates to:
+  /// **'It can\'t be changed now, so nothing can be pulled.'**
+  String get rolloutPullNotNow;
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Pull changes'**
+  String get rolloutPull;
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Pause and pull'**
+  String get rolloutPullPause;
+
+  /// Title of a dialog
+  ///
+  /// In en, this message translates to:
+  /// **'Pause and pull changes?'**
+  String get rolloutPullPauseTitle;
+
+  /// Explains pausing it
+  ///
+  /// In en, this message translates to:
+  /// **'This rollout is running, and its next change is at {at}. It is paused before the changes are pulled.'**
+  String rolloutPullPauseHelp(String at);
+
+  /// Explains pausing it when it has no more changes to make
+  ///
+  /// In en, this message translates to:
+  /// **'This rollout is running. It is paused before the changes are pulled.'**
+  String get rolloutPullPauseHelpNoNext;
+
+  /// Title when nothing was pulled
+  ///
+  /// In en, this message translates to:
+  /// **'Something has changed'**
+  String get rolloutPullMoved;
+
+  /// Explains why nothing was pulled
+  ///
+  /// In en, this message translates to:
+  /// **'This rollout or its original changed while you were looking, so nothing was pulled. This is how it is now: check it, and pull again.'**
+  String get rolloutPullMovedHelp;
+
   /// Button that saves a scheduled rollout and lets it run
   ///
   /// In en, this message translates to:
