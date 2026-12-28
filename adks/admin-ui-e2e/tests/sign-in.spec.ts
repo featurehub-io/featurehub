@@ -80,5 +80,11 @@ test('with only single sign-on, a forgotten password is not mentioned', async ({
     await expect(page.getByRole('textbox', { name: 'Password' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Forgot password?' })).toHaveCount(0);
     await expect(said(page, 'an administrator can reset it')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/login/);
   }
+
+  // the address without a page isn't one to go back to
+  await page.goBack();
+  await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
+  await expect(page).not.toHaveURL(/forgot-password/);
 });

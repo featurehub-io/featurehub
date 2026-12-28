@@ -6,6 +6,7 @@ import 'package:open_admin_app/api/router.dart';
 import 'package:open_admin_app/config/route_handlers.dart';
 import 'package:open_admin_app/config/routes.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/routes/redirect_route.dart';
 import 'package:open_admin_app/routes/signin_route.dart';
 import 'package:open_admin_app/widgets/user/signin/signin_widget.dart';
 import 'package:openapi_dart_common/openapi.dart';
@@ -76,14 +77,17 @@ void main() {
     expect(find.text('Forgot password?'), findsOneWidget);
   });
 
-  testWidgets('it is not offered where there is only single sign-on, and its address shows the sign-in page',
+  testWidgets('it is not offered where there is only single sign-on, and its address goes to the sign-in page',
       (tester) async {
     client.identityProviders.identityProviders = ['oauth2-github', 'oauth2-google'];
     await show(tester, SigninWidget(client));
     expect(find.textContaining('Sign in to FeatureHub'), findsOneWidget);
     expect(find.text('Forgot password?'), findsNothing);
 
-    expect(forgotPassword(), isA<SigninWrapperWidget>());
+    final page = forgotPassword();
+    expect(page, isA<RedirectRoute>());
+    expect((page as RedirectRoute).child, isA<SigninWrapperWidget>());
+    expect((page.from, page.to), ('/forgot-password', '/login'));
   });
 
   testWidgets('the page says who can reset it, and goes back to signing in', (tester) async {

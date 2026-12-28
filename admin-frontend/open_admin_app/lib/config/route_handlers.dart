@@ -38,6 +38,7 @@ import 'package:open_admin_app/routes/manage_service_accounts_route.dart';
 import 'package:open_admin_app/routes/manage_users_route.dart';
 import 'package:open_admin_app/routes/not_found_route.dart';
 import 'package:open_admin_app/routes/oauth2_fail_route.dart';
+import 'package:open_admin_app/routes/redirect_route.dart';
 import 'package:open_admin_app/routes/register_url_route.dart';
 import 'package:open_admin_app/routes/setup_route.dart';
 import 'package:open_admin_app/routes/copy_strategies_route.dart';
@@ -170,7 +171,7 @@ class RouteCreator {
     // without passwords there is nothing to reset
     return mrBloc.identityProviders.hasLocal
         ? const ForgotPasswordRoute()
-        : login(mrBloc);
+        : const RedirectRoute(from: '/forgot-password', to: '/login', child: SigninWrapperWidget());
   }
 
   Widget registerUrl(ManagementRepositoryClientBloc mrBloc,
