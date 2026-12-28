@@ -66,7 +66,6 @@ class AdminServiceAccountsListWidgetState
         SelectionArea(
           child: FHRemoteTable(
             availableRowsPerPage: const [10, 20, 50, 100],
-            alwaysShowScrollbar: true,
             columns: [
               DataColumn(
                   label: Text(AppLocalizations.of(context)!.colName),

@@ -83,7 +83,6 @@ class _WebhookEnvironmentTableState extends State<WebhookEnvironmentTable> {
             ),
             SelectionArea(
               child: FHRemoteTable(
-                alwaysShowScrollbar: true,
                 availableRowsPerPage: const [5, 10, 20],
                 columns: [
                   DataColumn(label: Text(l10n.colType)),

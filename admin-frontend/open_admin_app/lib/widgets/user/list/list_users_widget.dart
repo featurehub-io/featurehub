@@ -66,7 +66,6 @@ class PersonListWidgetState extends State<PersonListWidget> {
         const SizedBox(height: 16.0),
         SelectionArea(
           child: FHRemoteTable(
-            alwaysShowScrollbar: true,
             availableRowsPerPage: const [10, 20, 50, 100],
             columns: [
               DataColumn(

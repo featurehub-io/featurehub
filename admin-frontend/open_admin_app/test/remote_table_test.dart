@@ -15,6 +15,7 @@ import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/theme/theme_data.dart';
 import 'package:open_admin_app/widgets/application-strategies/application_strategy_bloc.dart';
 import 'package:open_admin_app/widgets/application-strategies/application_strategy_list.dart';
+import 'package:open_admin_app/widgets/common/fh_remote_table.dart';
 import 'package:open_admin_app/widgets/portfolio_strategies/portfolio_strategy_bloc.dart';
 import 'package:open_admin_app/widgets/portfolio_strategies/portfolio_strategy_list.dart';
 import 'package:open_admin_app/widgets/user/list/list_users_bloc.dart';
@@ -143,8 +144,8 @@ class _Strategies implements HttpClientAdapter {
 String _strategy(int i) => 'Tofu ${'$i'.padLeft(2, '0')}';
 
 void main() {
-  Future<void> show(WidgetTester tester, Widget page) async {
-    tester.view.physicalSize = const Size(2400, 2000);
+  Future<void> show(WidgetTester tester, Widget page, {double width = 2400}) async {
+    tester.view.physicalSize = Size(width, 2000);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
@@ -178,6 +179,16 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// draws the scrollbar under the table, not the one of the row that has the page size
+  void Function(Canvas) drawBar(WidgetTester tester) {
+    final bar = find
+        .descendant(
+            of: find.byType(FHRemoteTable),
+            matching: find.byWidgetPredicate((w) => w is CustomPaint && w.foregroundPainter is ScrollbarPainter))
+        .first;
+    return (canvas) => tester.widget<CustomPaint>(bar).foregroundPainter!.paint(canvas, tester.getSize(bar));
+  }
+
   bool enabled(WidgetTester tester, IconData icon) =>
       tester.widget<IconButton>(find.widgetWithIcon(IconButton, icon)).onPressed !=
       null;
@@ -204,6 +215,15 @@ void main() {
 
     await tapAnd(tester, find.byIcon(Icons.skip_previous));
     expect(shown(tester), people(1, 10));
+  });
+
+  testWidgets('people wider than the page have a scrollbar before anything is scrolled, and after a page is changed',
+      (tester) async {
+    await show(tester, BlocProvider<ListUsersBloc>(creator: (_, _) => _Users(25), child: const PersonListWidget()),
+        width: 900);
+    expect(drawBar(tester), isNot(paintsNothing));
+    await tapAnd(tester, find.byIcon(Icons.chevron_right));
+    expect(drawBar(tester), isNot(paintsNothing));
   });
 
   testWidgets('the last page is full when the rows fill it', (tester) async {
@@ -400,5 +420,16 @@ void main() {
       showing(1, 9, of: '1–9 of 9', descending: true);
       expect(asked(), {'page': '0', 'max': '20', 'filter': 'tofu 0', 'sortOrder': 'DESC'});
     });
+
+    for (final (width, shows) in [(3000.0, false), (1000.0, true)]) {
+      testWidgets('the $name strategies ${shows ? 'have a scrollbar before anything is scrolled' : 'have no scrollbar'} '
+          'on a page $width wide', (tester) async {
+        final client = _Client();
+        client.apiClient.setAuthentication('bearerAuth', OAuth(accessToken: 'tofu'));
+        (client.apiClient.apiClientDelegate as DioClientDelegate).client.httpClientAdapter = _Strategies();
+        await show(tester, list(client), width: width);
+        expect(drawBar(tester), shows ? isNot(paintsNothing) : paintsNothing);
+      });
+    }
   }
 }

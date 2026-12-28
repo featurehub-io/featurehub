@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
-import { idle, menuOption, openFeatures, pickFromMenu, selectApplication, signIn, typeInto } from './support/admin';
+import { idle, menuOption, openFeatures, pickFromMenu, selectApplication, selectPortfolio, signIn, typeInto } from './support/admin';
 
 /**
  * People who can change feature values make a shared strategy and use it in two feature values: an application
@@ -191,6 +191,28 @@ for (const kind of ['application', 'portfolio'] as const) {
     }
     await idle(page);
   }
+
+  test(`on a laptop, Edit and Delete of ${kind} strategies are inside the window`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 810 });
+    // a portfolio of its own: a table is as wide as its longest name and email address, and other tests make long ones
+    const own = await mr.seedApplicationWithServiceAccount();
+    const name = `Chago ${kind} ${uniqueSuffix()}`;
+    await (kind === 'application'
+      ? mr.createApplicationStrategy(own.application.id, name, 'thailand')
+      : mr.createPortfolioStrategy(own.portfolio.id, name, 'brand', ['Always Wonder']));
+
+    await signIn(page);
+    await selectPortfolio(page, own.portfolio.name);
+    await menuOption(page, menu).click();
+    await idle(page);
+
+    for (const action of ['Edit', 'Delete']) {
+      const button = page.getByRole('button', { name: `${action} ${name}` });
+      await expect(button).toBeVisible();
+      const box = (await button.boundingBox())!;
+      expect(box.x + box.width, `${action} is inside the window`).toBeLessThanOrEqual(page.viewportSize()!.width);
+    }
+  });
 
   test(`someone who can edit ${kind} strategies, but not delete them, is not offered Delete`, async ({ page }) => {
     const strategy = await seedStrategy();

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
 
@@ -109,15 +110,11 @@ class FHRemoteTable extends StatefulWidget {
   /// The page sizes to choose from.
   final List<int> availableRowsPerPage;
 
-  /// Whether the horizontal scrollbar shows all the time, or only while scrolling.
-  final bool alwaysShowScrollbar;
-
   const FHRemoteTable(
       {super.key,
       required this.source,
       required this.columns,
-      required this.availableRowsPerPage,
-      this.alwaysShowScrollbar = false});
+      required this.availableRowsPerPage});
 
   @override
   State<FHRemoteTable> createState() => _FHRemoteTableState();
@@ -173,22 +170,25 @@ class _FHRemoteTableState extends State<FHRemoteTable> {
     // the server can return more than the page asked for (webhooks: never fewer than 20)
     final rows = source.rows.take(source.rowsPerPage);
 
-    return LayoutBuilder(
-      builder: (context, constraints) => Scrollbar(
-        controller: _scroller,
-        thumbVisibility: widget.alwaysShowScrollbar,
-        child: Card(
-          semanticContainer: false,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SingleChildScrollView(
+    return Scrollbar(
+      controller: _scroller,
+      // it shows only when the table is wider than the page: without it, nothing says that there are more columns
+      thumbVisibility: true,
+      child: Card(
+        semanticContainer: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // inside the card, which is narrower than the page: the table fills it, and no more
+            LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
                 controller: _scroller,
                 scrollDirection: Axis.horizontal,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minWidth: constraints.maxWidth),
                   child: DataTable(
                     columns: widget.columns,
+                    columnSpacing: FHSpace.large,
                     sortColumnIndex: source.sortColumnIndex,
                     sortAscending: source.sortAscending,
                     // the card is the table's background and border
@@ -203,12 +203,17 @@ class _FHRemoteTableState extends State<FHRemoteTable> {
                   ),
                 ),
               ),
-              Align(
-                alignment: Alignment.centerRight,
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              // the pager scrolls as well, and nearly always fits: the scrollbar must not take its size for the table's,
+              // or it doesn't show until the table is scrolled
+              child: NotificationListener<Notification>(
+                onNotification: (n) => n is ScrollMetricsNotification || n is ScrollNotification,
                 child: _Pager(source, widget.availableRowsPerPage),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
