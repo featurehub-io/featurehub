@@ -7141,7 +7141,7 @@ abstract class AppLocalizations {
   /// Under the title of the environment policies page
   ///
   /// In en, this message translates to:
-  /// **'A policy sets how new features start in an environment, whether AI agents can make changes in it, and the colour it has across FeatureHub. Each environment has one policy, or none.'**
+  /// **'A policy sets defaults for feature values in an environment and controls whether AI agents can make changes. Environment policies are optional. By default, the "No policy" settings apply when you create a new environment.'**
   String get envPoliciesInfo;
 
   /// Shown in place of the policies when reading them failed, with a Retry button
