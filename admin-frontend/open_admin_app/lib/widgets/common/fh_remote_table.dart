@@ -106,8 +106,8 @@ class FHRemoteTable extends StatefulWidget {
   final RemoteTableSource source;
   final List<DataColumn> columns;
 
-  /// The page sizes to choose from. Without them the table shows every row the source returns, and no page buttons.
-  final List<int>? availableRowsPerPage;
+  /// The page sizes to choose from.
+  final List<int> availableRowsPerPage;
 
   /// Whether the horizontal scrollbar shows all the time, or only while scrolling.
   final bool alwaysShowScrollbar;
@@ -116,7 +116,7 @@ class FHRemoteTable extends StatefulWidget {
       {super.key,
       required this.source,
       required this.columns,
-      this.availableRowsPerPage,
+      required this.availableRowsPerPage,
       this.alwaysShowScrollbar = false});
 
   @override
@@ -171,9 +171,7 @@ class _FHRemoteTableState extends State<FHRemoteTable> {
     }
 
     // the server can return more than the page asked for (webhooks: never fewer than 20)
-    final rows = widget.availableRowsPerPage == null
-        ? source.rows
-        : source.rows.take(source.rowsPerPage);
+    final rows = source.rows.take(source.rowsPerPage);
 
     return LayoutBuilder(
       builder: (context, constraints) => Scrollbar(
@@ -205,11 +203,10 @@ class _FHRemoteTableState extends State<FHRemoteTable> {
                   ),
                 ),
               ),
-              if (widget.availableRowsPerPage != null)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: _Pager(source, widget.availableRowsPerPage!),
-                ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: _Pager(source, widget.availableRowsPerPage),
+              ),
             ],
           ),
         ),
