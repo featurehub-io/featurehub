@@ -36,6 +36,7 @@ label{display:block;margin:.8rem 0 .3rem}input[type=email],input[type=password]{
 button,.button{display:inline-block;padding:.6rem 1.1rem;border-radius:6px;border:1px solid #1a73e8;background:#1a73e8;
 color:#fff;font-size:1rem;text-decoration:none;cursor:pointer;margin:.3rem .3rem .3rem 0}
 .secondary{background:#fff;color:#1a73e8}.choice{display:flex;gap:.5rem;align-items:flex-start;margin:.6rem 0}
+.choice label{margin:0}
 .box{border:1px solid #dadce0;border-radius:8px;padding:.8rem;margin:1rem 0}
 </style></head><body><main>$body</main></body></html>"""
 
