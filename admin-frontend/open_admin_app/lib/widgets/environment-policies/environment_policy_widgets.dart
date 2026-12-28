@@ -116,8 +116,8 @@ class EnvironmentName extends StatelessWidget {
       );
 }
 
-/// What [policy], or having none, means for an environment: how a new feature starts there, whether AI agents can
-/// make changes in it, and anything else out of the ordinary.
+/// What [policy], or having none, means for an environment: the defaults a new feature starts with there, and apart
+/// from them what holds for the environment itself, such as whether AI agents can make changes in it.
 class PolicyFacts extends StatelessWidget {
   final EnvironmentPolicy? policy;
 
@@ -139,21 +139,36 @@ class PolicyFacts extends StatelessWidget {
           ],
         );
 
-    return Wrap(
-      spacing: 14.0,
-      runSpacing: 4.0,
+    Widget group(String label, List<Widget> facts) => Wrap(
+          spacing: 14.0,
+          runSpacing: 4.0,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(label, style: theme.textTheme.labelMedium?.copyWith(fontSize: 13.0, color: colour)),
+            ...facts,
+          ],
+        );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6.0,
       children: [
-        p?.lockDefault == true
-            ? fact(Icons.lock, l10n.envPolicyFactLocked)
-            : fact(Icons.lock_open_outlined, l10n.envPolicyFactUnlocked),
-        p?.retireDefault == true
-            ? fact(Icons.block, l10n.envPolicyFactRetired)
-            : fact(Icons.check_circle_outline, l10n.envPolicyFactAvailable),
-        p?.aiChanges == false
-            ? fact(Icons.do_not_disturb_on_outlined, l10n.envPolicyFactNoAi)
-            : fact(Icons.smart_toy_outlined, l10n.envPolicyFactAi),
-        if (p != null && !p.deleteWarning) fact(Icons.warning_amber_outlined, l10n.envPolicyFactNoDeleteWarning),
-        if (p?.legacyProduction == true) fact(Icons.flag_outlined, l10n.envPolicyFactLegacyProduction),
+        group(l10n.envPolicyFeatureDefaults, [
+          p?.lockDefault == true
+              ? fact(Icons.lock, l10n.envPolicyFactLocked)
+              : fact(Icons.lock_open_outlined, l10n.envPolicyFactUnlocked),
+          p?.retireDefault == true
+              ? fact(Icons.block, l10n.envPolicyFactRetired)
+              : fact(Icons.check_circle_outline, l10n.envPolicyFactAvailable),
+        ]),
+        group(l10n.envPolicyEnvironmentSettings, [
+          p?.aiChanges == false
+              ? fact(Icons.do_not_disturb_on_outlined, l10n.envPolicyFactNoAi)
+              : fact(Icons.smart_toy_outlined, l10n.envPolicyFactAi),
+          if (p != null && !p.deleteWarning) fact(Icons.warning_amber_outlined, l10n.envPolicyFactNoDeleteWarning),
+          if (p?.legacyProduction == true) fact(Icons.flag_outlined, l10n.envPolicyFactLegacyProduction),
+        ]),
       ],
     );
   }

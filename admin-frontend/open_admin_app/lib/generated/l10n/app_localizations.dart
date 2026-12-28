@@ -7141,7 +7141,7 @@ abstract class AppLocalizations {
   /// Under the title of the environment policies page
   ///
   /// In en, this message translates to:
-  /// **'A policy sets defaults for feature values in an environment and controls whether AI agents can make changes. Environment policies are optional. By default, the "No policy" settings apply when you create a new environment.'**
+  /// **'A policy sets defaults for feature values in an environment and controls whether AI agents can make changes. Environment policies are optional. By default, the \"No policy\" settings apply when you create a new environment.'**
   String get envPoliciesInfo;
 
   /// Shown in place of the policies when reading them failed, with a Retry button
@@ -7413,6 +7413,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The API reports these environments as production. Turn it off once nothing you run relies on that.'**
   String get envPolicyLegacyProductionHelp;
+
+  /// Label before what a policy means for a new feature, such as Starts locked
+  ///
+  /// In en, this message translates to:
+  /// **'Feature defaults:'**
+  String get envPolicyFeatureDefaults;
+
+  /// Label before what a policy means for the environment itself, such as AI can make changes
+  ///
+  /// In en, this message translates to:
+  /// **'Environment settings:'**
+  String get envPolicyEnvironmentSettings;
 
   /// What a policy means for a new feature
   ///

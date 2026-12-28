@@ -4166,6 +4166,12 @@ class AppLocalizationsZh extends AppLocalizations {
       'API 会将这些环境报告为生产环境。当您运行的程序都不再依赖它时，可将其关闭。';
 
   @override
+  String get envPolicyFeatureDefaults => '功能默认设置：';
+
+  @override
+  String get envPolicyEnvironmentSettings => '环境设置：';
+
+  @override
   String get envPolicyFactLocked => '开始时锁定';
 
   @override
