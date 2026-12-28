@@ -28,6 +28,7 @@ import 'package:open_admin_app/routes/feature_groups_route.dart';
 import 'package:open_admin_app/routes/environment_policies_route.dart';
 import 'package:open_admin_app/routes/feature_filters_route.dart';
 import 'package:open_admin_app/routes/features_overview_route.dart';
+import 'package:open_admin_app/routes/forgot_password_route.dart';
 import 'package:open_admin_app/routes/home_route.dart';
 import 'package:open_admin_app/routes/loading_route.dart';
 import 'package:open_admin_app/routes/manage_app_route.dart';
@@ -64,7 +65,6 @@ import 'package:open_admin_app/widgets/portfolio/feature_filter_bloc.dart';
 import 'package:open_admin_app/widgets/environment-policies/environment_policies_bloc.dart';
 import 'package:open_admin_app/widgets/portfolio/portfolio_bloc.dart';
 import 'package:open_admin_app/widgets/service-accounts/service_accounts_env_bloc.dart';
-import 'package:open_admin_app/widgets/simple_widget.dart';
 import 'package:open_admin_app/widgets/systemconfig/systemconfig_bloc.dart';
 import 'package:open_admin_app/widgets/systemconfig/systemconfig_widget.dart';
 import 'package:open_admin_app/widgets/user/common/select_portfolio_group_bloc.dart';
@@ -167,9 +167,10 @@ class RouteCreator {
 
   Widget forgotPassword(ManagementRepositoryClientBloc mrBloc,
       {Map<String, List<String>> params = const {}}) {
-    return const SimpleWidget(
-      message: 'forgot-password, contact you system administrator.',
-    );
+    // without passwords there is nothing to reset
+    return mrBloc.identityProviders.hasLocal
+        ? const ForgotPasswordRoute()
+        : login(mrBloc);
   }
 
   Widget registerUrl(ManagementRepositoryClientBloc mrBloc,

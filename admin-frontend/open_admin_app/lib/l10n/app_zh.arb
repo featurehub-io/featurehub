@@ -14,6 +14,10 @@
   "passwordRequired": "请输入您的密码",
   "incorrectCredentials": "电子邮件地址或密码不正确",
   "signInButton": "登录",
+  "forgotPassword": "忘记密码？",
+  "forgotPasswordTitle": "忘记了密码？",
+  "forgotPasswordHelp": "请联系您的 FeatureHub 管理员：管理员可以在「用户」页面重置您的密码，并将新密码告诉您。FeatureHub 不会发送电子邮件。",
+  "backToSignIn": "返回登录",
 
   "darkMode": "深色模式",
   "lightMode": "浅色模式",

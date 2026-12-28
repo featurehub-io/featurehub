@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { MrApi, uniqueSuffix } from './support/mr';
-import { signIn, signedIn, signOut, typeInto } from './support/admin';
+import { said, signIn, signedIn, signOut, typeInto } from './support/admin';
 
 /**
  * Signing in with a wrong password, and signing out. The sign-in form is a group named "Sign in to FeatureHub", and an
- * error is added to that name. Registering and resetting a password need a link sent by email, so they are not tested.
+ * error is added to that name. Registering needs a link that is sent by email, so it is not tested.
  */
 
 let mr: MrApi;
@@ -48,4 +48,37 @@ test('signing out goes back to sign in, and stays signed out after a reload', as
   await page.reload();
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
   await expect(signedIn(page)).toHaveCount(0);
+});
+
+test('someone who has forgotten their password is told who can reset it, and can go back', async ({ page }) => {
+  await page.goto('/?accessibility=on');
+  await page.getByRole('button', { name: 'Forgot password?' }).click();
+  await expect(said(page, 'an administrator can reset it from Users')).toBeVisible();
+  await expect(page).toHaveURL(/\/forgot-password/);
+
+  await page.getByRole('button', { name: 'Back to sign in' }).click();
+  await expect(signInForm(page)).toBeVisible();
+
+  // and straight from its address
+  await page.goto('/forgot-password?accessibility=on');
+  await expect(said(page, 'an administrator can reset it from Users')).toBeVisible();
+});
+
+test('with only single sign-on, a forgotten password is not mentioned', async ({ page }) => {
+  // the server says how people may sign in: this one has two providers and no passwords
+  await page.route('**/mr-api/initialize', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...await response.json(), providers: ['oauth2-github', 'oauth2-google'], redirectUrl: undefined },
+    });
+  });
+
+  for (const address of ['/', '/forgot-password']) {
+    await page.goto(`${address}?accessibility=on`);
+    await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Password' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Forgot password?' })).toHaveCount(0);
+    await expect(said(page, 'an administrator can reset it')).toHaveCount(0);
+  }
 });
