@@ -6,20 +6,16 @@ name: branch build
 # The Admin app has its own workflow, admin-frontend-tests.yml, and so does the changelog check, changelog.yml, which
 # has to run whatever a pull request changes.
 #
-# There is no build of main: a branch has to be up to date with main before it is merged, so what is merged has
-# already been built and tested. maven-cache.yml keeps the Maven cache used here.
+# There is no build of main: pull requests are merged through the merge queue, which builds each one on top of main
+# and the pull requests ahead of it, so what is merged has already been built and tested. maven-cache.yml keeps the
+# Maven cache used here.
+#
+# The build is a required check, for pull requests and for the merge queue. GitHub can't filter the merge queue's runs
+# by path, and a required check that never runs blocks the pull request, so the `changes` job checks the paths instead:
+# when nothing the build covers has changed, `build` is skipped, which counts as passing.
 on:
   pull_request:
-    paths:
-      - 'backend/**'
-      - 'admin-frontend/**'
-      - 'pipeline/**'
-      - 'tools/**'
-      # makes the documentation's screenshots and videos: nothing that is built or tested here uses it
-      - '!tools/docs-media/**'
-      - 'pom*.xml'
-      - '.mvn/**'
-      - '.github/workflows/branch-build.yml'
+  merge_group:
   # tests every module, on any branch
   workflow_dispatch:
 
@@ -31,7 +27,44 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.paths.outputs.build }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Decide whether to build
+        id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            pull_request) base="origin/$BASE_REF" ;;
+            merge_group) base="$QUEUE_BASE" ;;
+            *) echo "build=true" >> "$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+          git diff --no-renames --name-only "$base...HEAD" > "$RUNNER_TEMP/changed"
+          # tools/docs-media makes the documentation's screenshots and videos: nothing that is built or tested here uses it
+          if grep -E '^(backend/|admin-frontend/|pipeline/|tools/|pom[^/]*\.xml$|\.mvn/|\.github/workflows/branch-build\.yml$)' "$RUNNER_TEMP/changed" \
+              | grep -vE '^tools/docs-media/'; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Nothing the build covers has changed"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -67,15 +100,25 @@ jobs:
 
       # Gib only sees changes inside a module, and follows only Maven dependencies. These files affect modules in ways
       # it can't see: the tiles and Maven setup affect them all, and edge-api reads two of mr-api's files
+      # in the merge queue, what changed is everything since the main the queue started from, which Gib needs as a ref
       - name: Decide what to test
         id: tests
         env:
+          EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
           set -euo pipefail
           everything='^(pom\.xml|backend/pom-first\.xml|backend/tile-.*|(backend/)?\.mvn/.*|backend/mr-api/(end2end-common|info)\.yaml|\.github/workflows/branch-build\.yml)$'
-          if [ -n "$BASE_REF" ]; then git diff --no-renames --name-only "origin/$BASE_REF...HEAD" > "$RUNNER_TEMP/changed"; fi
-          if [ -z "$BASE_REF" ]; then
+          base=
+          if [ "$EVENT" = "merge_group" ]; then
+            git update-ref refs/remotes/origin/merge-queue-base "$QUEUE_BASE"
+            base=refs/remotes/origin/merge-queue-base
+          elif [ -n "$BASE_REF" ]; then
+            base="refs/remotes/origin/$BASE_REF"
+          fi
+          if [ -n "$base" ]; then git diff --no-renames --name-only "$base...HEAD" > "$RUNNER_TEMP/changed"; fi
+          if [ -z "$base" ]; then
             echo "Testing every module: this is a manual run"
             echo "options=-Dgib.disable=true" >> "$GITHUB_OUTPUT"
           elif grep -E "$everything" "$RUNNER_TEMP/changed"; then
@@ -83,7 +126,7 @@ jobs:
             echo "options=-Dgib.disable=true" >> "$GITHUB_OUTPUT"
           else
             echo "Testing the modules that changed, and the ones that depend on them"
-            echo "options=-Dgib.disable=false -Dgib.referenceBranch=refs/remotes/origin/$BASE_REF" >> "$GITHUB_OUTPUT"
+            echo "options=-Dgib.disable=false -Dgib.referenceBranch=$base" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Test what changed
