@@ -73,7 +73,9 @@ class SlackSystemConfigState extends State<SlackSystemConfigWidget>
         mainAxisAlignment: MainAxisAlignment.start,
         children: [
           header,
-          if (bearer.value != null)
+          // from the start where the token is typed in below, so that both are saved together (its field checks that
+          // there is one). A token that comes from the "Connect to Slack" flow has to be there first
+          if (bearer.value != null || knownSiteUrl == null)
             Padding(
               padding: const EdgeInsets.only(left: 16.0),
               child: Row(
@@ -81,7 +83,7 @@ class SlackSystemConfigState extends State<SlackSystemConfigWidget>
                 children: [
                   Text(l10n.enableSlack),
                   Checkbox(
-                      value: enabled.value,
+                      value: enabled.value == true,
                       onChanged: (val) {
                         setState(() {
                           enabled.value = val;
