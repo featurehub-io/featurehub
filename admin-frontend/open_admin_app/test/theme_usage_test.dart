@@ -18,11 +18,11 @@ final _oldThemeName = RegExp(r'\.(primaryColor|primaryColorLight|primaryColorDar
 
 /// A corner or a window width that isn't one of FHRadius's or FHWindow's. The width may come first or second, and what it
 /// is compared with, or where it comes from, may be on the next line.
-/// The space after a ( is taken there only before a name, as it could otherwise be the space before a ) too: with two ways
-/// to read each pair, a long chain of calls takes far too long.
+/// The space after a ( is taken there only before a name or another (, as it could otherwise be the space before a ) too:
+/// with two ways to read each pair, a long chain of calls takes far too long.
 final _fixedSize = RegExp(r'\bRadius\.circular\(|\bBorderRadius\.circular\(|'
     r'\b(?:width|maxWidth)\s*[<>]=?\s*\d+(?:\.\d+)?(?:[eE]\+?\d+)?|'
-    r'\b\d+(?:\.\d+)?(?:[eE]\+?\d+)?\s*[<>]=?\s*(?:(?:[\w!?]|\((?:\s*(?=[\w!?]))?|,?\s*\)|\s*\.\s*)*\s*\.\s*)?(?:width|maxWidth)\b');
+    r'\b\d+(?:\.\d+)?(?:[eE]\+?\d+)?\s*[<>]=?\s*(?:(?:[\w!?]|\((?:\s*(?=[\w!?(]))?|,?\s*\)|\s*\.\s*)*\s*\.\s*)?(?:width|maxWidth)\b');
 
 /// A field's border, which the theme gives, or Material 2's dropdown, which has no theme: use FHDropdownButton, or
 /// DropdownButtonFormField in a form.
@@ -131,6 +131,8 @@ void main() {
       '720e3 > constraints.maxWidth',
       '600 < MediaQuery.of(\n    context).size.width',
       '600 < MediaQuery.of(\n  context,\n)\n    .size\n    .width',
+      '400 < f(\n  (a).b).width',
+      '600 < MediaQuery.of( (context)).size.width',
     ]) {
       expect(_fixedSize.hasMatch(fixed), isTrue, reason: fixed);
     }
