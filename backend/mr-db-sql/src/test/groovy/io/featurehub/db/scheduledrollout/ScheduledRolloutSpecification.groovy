@@ -142,6 +142,7 @@ abstract class ScheduledRolloutSpecification extends Base3Spec {
   ScheduledRolloutConfiguration configuration
   ScheduledRolloutConverter converter
   ScheduledRolloutCopies copies
+  ScheduledRolloutPulls pulls
   ScheduledRolloutRelocker relocker
   ScheduledRolloutNotices notices
   ScheduledRolloutExecutor executor
@@ -197,12 +198,13 @@ abstract class ScheduledRolloutSpecification extends Base3Spec {
     configuration = new ScheduledRolloutConfiguration(featureValues, settings)
     converter = new ScheduledRolloutConverter(convertUtils, permissions, settings, clock)
     copies = new ScheduledRolloutCopies(permissions, converter)
+    pulls = new ScheduledRolloutPulls(copies, converter, clock)
     relocker = new ScheduledRolloutRelocker(permissions, featureValues, clock)
     notices = new ScheduledRolloutNotices(permissions, organisations)
     executor = newExecutor()
     stepBacks = new ScheduledRolloutStepBacks(permissions, featureValues, converter, clock)
     maintenance = new ScheduledRolloutMaintenance(organisations, permissions, stepBacks, relocker, notices, converter, clock, settings)
-    api = new ScheduledRolloutSqlApi(convertUtils, permissions, configuration, converter, executor, stepBacks, relocker, notices, clock, copies)
+    api = new ScheduledRolloutSqlApi(convertUtils, permissions, configuration, converter, executor, stepBacks, relocker, notices, clock, copies, pulls)
 
     ling = person("Lingling Kwong")
     feature = newFeature()

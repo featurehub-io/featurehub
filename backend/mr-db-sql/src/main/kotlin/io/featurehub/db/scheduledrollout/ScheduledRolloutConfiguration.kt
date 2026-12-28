@@ -13,6 +13,7 @@ import io.featurehub.db.model.query.QDbApplicationRolloutStrategy
 import io.featurehub.db.model.query.QDbFeatureGroup
 import io.featurehub.db.model.query.QDbFeatureValue
 import io.featurehub.db.model.query.QDbPortfolioRolloutStrategy
+import io.featurehub.db.model.query.QDbScheduledRollout
 import io.featurehub.db.model.query.QDbScheduledRolloutStep
 import io.featurehub.db.model.query.QDbScheduledRolloutTarget
 import io.featurehub.db.services.RolloutFeatureValue
@@ -50,9 +51,11 @@ import java.util.UUID
  *
  * @param targets by feature value, kind and strategy
  * @param points the original's, by this one's
+ * @param moved when each point it had already, and keeps, was, by when it is
  */
 internal class UpstreamLinks(
-  val targets: Map<Triple<UUID, ScheduledRolloutTargetType, String?>, DbScheduledRolloutTarget>, val points: Map<Instant, Instant>
+  val targets: Map<Triple<UUID, ScheduledRolloutTargetType, String?>, DbScheduledRolloutTarget>, val points: Map<Instant, Instant>,
+  val moved: Map<Instant, Instant> = mapOf()
 )
 
 /** Checks and saves what a scheduled rollout covers and what it does at each point */
@@ -236,14 +239,15 @@ class ScheduledRolloutConfiguration @Inject constructor(
    * Saves it, in the caller's transaction. The caller has [rollout] locked, and saves it. Feature values and targets
    * left out are taken out, but the record of what they were changed to is kept.
    *
-   * @param links what came from the one it was copied from, when it is being copied. Otherwise what is kept stays linked
+   * @param links what came from the one it was copied from, when it is being copied or is pulling
+   * changes. Otherwise what is kept stays linked
    * @return whether a feature value taken out was unlocked, and is to be locked again
    */
   internal fun save(
     rollout: DbScheduledRollout, checked: Checked, existing: ScheduledRolloutParts?, by: DbPerson, now: Instant,
     links: UpstreamLinks? = null
   ): Boolean {
-    val linked = links ?: UpstreamLinks(mapOf(), existing?.let { stillLinked(it, checked) } ?: mapOf())
+    val linked = links ?: existing?.let { stillLinked(it, checked) } ?: UpstreamLinks(mapOf(), mapOf())
     val before = existing?.let { fingerprint(it) }
     val position = rollout.positionAt
     var relock = false
@@ -286,6 +290,7 @@ class ScheduledRolloutConfiguration @Inject constructor(
 
     val parts = ScheduledRolloutParts(rollout)
     if (before != null && before != fingerprint(parts)) rollout.configRevision += 1
+    if (existing != null) moveForCopies(rollout, existing.pointsLeft, linked.moved)
     val targets = parts.targets.map { it.id }.toSet()
     ScheduledRollouts.clear(rollout, now) {
       it.code != ScheduledRolloutProblemCode.RELOCK_FAILED &&
@@ -295,16 +300,36 @@ class ScheduledRolloutConfiguration @Inject constructor(
   }
 
   /**
-   * The points it has still to reach that came from the original, as they will be. They are only sent as times, so if
-   * there are as many as before they are the same ones, moved. Otherwise only those with the same time are.
+   * The points it has still to reach that it had before, as they will be. They are only sent as times, so if there are as
+   * many as before they are the same ones, moved. Otherwise only those with the same time are.
    */
-  private fun stillLinked(existing: ScheduledRolloutParts, checked: Checked): Map<Instant, Instant> {
+  private fun stillLinked(existing: ScheduledRolloutParts, checked: Checked): UpstreamLinks {
     val position = existing.rollout.positionAt
     val before = existing.pointsLeft
     val after = checked.featureValues.flatMap { fv -> fv.targets.flatMap { it.steps.keys } }
       .filter { ScheduledRolloutParts.isAfter(it, position) }.distinct().sorted()
     val moved = if (after.size == before.size) after.zip(before) else after.filter { it in before }.map { Pair(it, it) }
-    return moved.mapNotNull { (at, was) -> existing.upstreamPoint(was)?.let { Pair(at, it) } }.toMap()
+    return UpstreamLinks(mapOf(), moved.mapNotNull { (at, was) -> existing.upstreamPoint(was)?.let { Pair(at, it) } }.toMap(), moved.toMap())
+  }
+
+  /**
+   * Copies know which of its points theirs came from by when those are, so they have to hear when one is moved or goes,
+   * whether or not they are ever to pull the change. Nothing they do changes.
+   *
+   * @param before the points it had still to reach
+   * @param moved when those it keeps were, by when they are
+   */
+  private fun moveForCopies(rollout: DbScheduledRollout, before: List<Instant>, moved: Map<Instant, Instant>) {
+    val now = moved.entries.associate { (at, was) -> Pair(was, at) }
+    val changed = before.filter { now[it] != it }
+    if (changed.isEmpty()) return
+    // one that is being saved writes these again from what it read. It is locked after its original by everything
+    val copies = QDbScheduledRollout().upstream.id.eq(rollout.id).findIds<UUID>().sorted().mapNotNull { ScheduledRollouts.lock(it) }
+    if (copies.isEmpty()) return
+    QDbScheduledRolloutStep().target.rollout.id.`in`(copies.map { it.id }).upstreamPoint.`in`(changed).findList().forEach {
+      it.upstreamPoint = now[it.upstreamPoint]
+      it.save()
+    }
   }
 
   private fun saveUnlock(
@@ -330,14 +355,21 @@ class ScheduledRolloutConfiguration @Inject constructor(
   }
 
   private fun saveTarget(rollout: DbScheduledRollout, fv: DbFeatureValue, requested: CheckedTarget, position: Instant?, links: UpstreamLinks) {
-    val target = requested.existing?.also { deleteSteps(it, position) } ?: DbScheduledRolloutTarget().apply {
+    val source = links.targets[Triple(fv.id, requested.type, requested.ref)]
+    val target = requested.existing?.also {
+      deleteSteps(it, position)
+      if (source != null && it.upstreamTarget?.id != source.id) {
+        it.upstreamTarget = source
+        it.save()
+      }
+    } ?: DbScheduledRolloutTarget().apply {
       this.rollout = rollout
       featureValue = fv
       targetType = requested.type
       strategyRef = requested.ref
       strategyName = nameOf(requested.type, requested.ref, fv)?.take(250)
       state = ScheduledRolloutTargetState.OK
-      upstreamTarget = links.targets[Triple(fv.id, requested.type, requested.ref)]
+      upstreamTarget = source
       save()
     }
 

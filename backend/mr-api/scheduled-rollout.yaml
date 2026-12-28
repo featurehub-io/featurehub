@@ -917,6 +917,169 @@ paths:
           description: "No such thing, or the caller can't see it"
         409:
           description: "It can't be done now, or it has changed since the revision sent: the answer lists every reason"
+  /mr-api/scheduled-rollout/{id}/links:
+    parameters:
+      - name: id
+        description: "The scheduled rollout"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      description: "What it was copied from and is still linked to, and the copies that are linked to it. Copies the caller can't see, and archived ones, aren't there."
+      tags:
+        - ScheduledRolloutService
+      security:
+        - bearerAuth: [ ]
+      operationId: getScheduledRolloutLinks
+      responses:
+        200:
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledRolloutLinks"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not allowed"
+        404:
+          description: "No such thing, or the caller can't see it"
+  /mr-api/scheduled-rollout/{id}/pull:
+    parameters:
+      - name: id
+        description: "The scheduled rollout"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      description: "What pulling the changes made to the one it was copied from would do. It then does what that one does, as far as it can in its own environment, and keeps its own name, people, times and choices of what to unlock. A point it has already applied is never changed. Nothing is saved."
+      tags:
+        - ScheduledRolloutService
+      security:
+        - bearerAuth: [ ]
+      operationId: previewScheduledRolloutPull
+      responses:
+        200:
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledRolloutPullPreview"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not allowed"
+        404:
+          description: "No such thing, or the caller can't see it"
+    post:
+      description: "Pulls the changes made to the one it was copied from. It has to be a draft, scheduled, paused or cancelled, as when it is edited."
+      tags:
+        - ScheduledRolloutService
+      security:
+        - bearerAuth: [ ]
+      operationId: pullScheduledRollout
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"feature-values\")"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PullScheduledRollout"
+      responses:
+        200:
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledRollout"
+        400:
+          description: "Bad request: the answer lists every reason"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not allowed"
+        404:
+          description: "No such thing, or the caller can't see it"
+        409:
+          description: "It can't be done now, or something has changed since it was looked at: the answer lists every reason"
+  /mr-api/scheduled-rollout/{id}/pull/skip:
+    parameters:
+      - name: id
+        description: "The scheduled rollout"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      description: "Leaves the changes made to the one it was copied from, until that one changes again. Pulling then brings everything that differs, with what was skipped."
+      tags:
+        - ScheduledRolloutService
+      security:
+        - bearerAuth: [ ]
+      operationId: skipScheduledRolloutPull
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"feature-values\")"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SkipScheduledRolloutPull"
+      responses:
+        200:
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledRollout"
+        400:
+          description: "Bad request: the answer lists every reason"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not allowed"
+        404:
+          description: "No such thing, or the caller can't see it"
+        409:
+          description: "It can't be done now, or something has changed since it was looked at: the answer lists every reason"
+  /mr-api/scheduled-rollout/{id}/unlink:
+    parameters:
+      - name: id
+        description: "The scheduled rollout"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      description: "Ends its link to the one it was copied from, for good. Copies of it stay linked to it."
+      tags:
+        - ScheduledRolloutService
+      security:
+        - bearerAuth: [ ]
+      operationId: unlinkScheduledRollout
+      x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"feature-values\")"
+      responses:
+        200:
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledRollout"
+        400:
+          description: "Bad request: the answer lists every reason"
+        401:
+          description: "Not signed in"
+        403:
+          description: "Not allowed"
+        404:
+          description: "No such thing, or the caller can't see it"
+        409:
+          description: "It can't be done now, or something has changed since it was looked at: the answer lists every reason"
   /mr-api/scheduled-rollout/{id}/positions:
     parameters:
       - name: id
@@ -2137,6 +2300,336 @@ components:
           type: string
           nullable: true
           description: "Its environment's name"
+        changesToPull:
+          type: boolean
+          nullable: true
+          description: "Whether it has changed since its changes were last pulled or skipped"
+    ScheduledRolloutLinks:
+      type: object
+      description: "What a scheduled rollout is linked to"
+      required:
+        - copies
+      properties:
+        upstream:
+          nullable: true
+          description: "The one it was copied from. It has nothing in it if the caller can't see that one"
+          allOf:
+            - $ref: "#/components/schemas/ScheduledRolloutLinked"
+        copies:
+          type: array
+          description: "The copies made from it that are still linked to it, that the caller can see"
+          items:
+            $ref: "#/components/schemas/ScheduledRolloutLinked"
+    ScheduledRolloutLinked:
+      type: object
+      description: "Another scheduled rollout that one is linked to, and whether the copy of the two has changes to pull. It has nothing in it if the caller can't see that one"
+      properties:
+        id:
+          type: string
+          format: uuid
+          nullable: true
+          description: "The scheduled rollout"
+        name:
+          type: string
+          nullable: true
+          description: "Its name"
+        environmentId:
+          type: string
+          format: uuid
+          nullable: true
+          description: "Its environment"
+        environmentName:
+          type: string
+          nullable: true
+          description: "Its environment's name"
+        status:
+          nullable: true
+          description: "Its status"
+          allOf:
+            - $ref: "#/components/schemas/ScheduledRolloutStatus"
+        archived:
+          type: boolean
+          nullable: true
+          description: "Whether it is archived"
+        owner:
+          nullable: true
+          description: "Who owns it"
+          allOf:
+            - $ref: "#/components/schemas/OptionalAnemicPerson"
+        changesToPull:
+          type: boolean
+          nullable: true
+          description: "Whether the original has changed since the copy last pulled or skipped its changes"
+        revision:
+          type: integer
+          format: int64
+          nullable: true
+          description: "The revision of what it does, to send when its changes are skipped"
+        whoUpdated:
+          nullable: true
+          description: "Who last updated it"
+          allOf:
+            - $ref: "#/components/schemas/OptionalAnemicPerson"
+        whenUpdated:
+          type: string
+          format: date-time
+          nullable: true
+          description: "When it was last updated"
+    ScheduledRolloutPullPreview:
+      type: object
+      description: "What pulling the changes from the original would do"
+      required:
+        - version
+        - upstreamRevision
+        - points
+        - featureValues
+      properties:
+        version:
+          type: integer
+          format: int64
+          description: "The copy's version, to send when it is pulled"
+        upstreamRevision:
+          type: integer
+          format: int64
+          description: "The original's revision, to send when it is pulled or skipped"
+        points:
+          type: array
+          description: "The points, in order. Any that are TOO_LATE are first"
+          items:
+            $ref: "#/components/schemas/ScheduledRolloutPullPoint"
+        featureValues:
+          type: array
+          description: "What either of them covers"
+          items:
+            $ref: "#/components/schemas/ScheduledRolloutPullFeatureValue"
+    ScheduledRolloutPullPointState:
+      type: string
+      description: "What pulling does with a point. APPLIED: it has been applied, so it stays as it is. KEPT: it is still to come. NEW: the original has it and the copy doesn't yet. REMOVED: the original doesn't have it any more. TOO_LATE: the original has it, new, before one the copy has applied, so it can't be pulled"
+      enum:
+        - APPLIED
+        - KEPT
+        - NEW
+        - REMOVED
+        - TOO_LATE
+    ScheduledRolloutPullChange:
+      type: string
+      description: "What pulling does with a target. KEPT: both have it, though what it does can change. NEW: the original has it and the copy doesn't. REMOVED: it isn't in the original, or can't be here any more"
+      enum:
+        - KEPT
+        - NEW
+        - REMOVED
+    ScheduledRolloutPullPoint:
+      type: object
+      description: "A point, and when it would be"
+      required:
+        - state
+      properties:
+        state:
+          $ref: "#/components/schemas/ScheduledRolloutPullPointState"
+        upstreamAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: "When it is in the original"
+        at:
+          type: string
+          format: date-time
+          nullable: true
+          description: "When it is, or would be. A new one is as long after the one before it as in the original, or between two if that is too long"
+        spacedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: "When it would be if the points still to come were spaced as they are in the original, from the first of them"
+    ScheduledRolloutPullFeatureValue:
+      type: object
+      description: "A feature that the copy or the original covers"
+      required:
+        - featureId
+        - featureKey
+        - featureName
+        - locked
+        - covered
+        - targets
+      properties:
+        featureId:
+          type: string
+          format: uuid
+          description: "The feature"
+        featureKey:
+          type: string
+          description: "Its key"
+        featureName:
+          type: string
+          description: "Its name"
+        featureValueId:
+          type: string
+          format: uuid
+          nullable: true
+          description: "Its value in the copy's environment, if it has one"
+        locked:
+          type: boolean
+          description: "Whether that value is locked"
+        covered:
+          type: boolean
+          description: "Whether the copy covers it already. Its choice of whether to unlock it is then kept"
+        targets:
+          type: array
+          description: "What is, or would be, changed"
+          items:
+            $ref: "#/components/schemas/ScheduledRolloutPullTarget"
+    ScheduledRolloutPullTarget:
+      type: object
+      description: "Something that the copy or the original changes"
+      required:
+        - type
+        - change
+        - needsMatch
+        - candidates
+        - rules
+        - steps
+      properties:
+        targetId:
+          type: string
+          format: uuid
+          nullable: true
+          description: "The copy's target, if it has it"
+        upstreamTargetId:
+          type: string
+          format: uuid
+          nullable: true
+          description: "The original's target, if it has it"
+        type:
+          $ref: "#/components/schemas/ScheduledRolloutTargetType"
+        strategyRef:
+          type: string
+          nullable: true
+          description: "What it is in the copy's environment, when that needs no match"
+        strategyName:
+          type: string
+          nullable: true
+          description: "The strategy or feature group's name, in the copy if it has it"
+        change:
+          $ref: "#/components/schemas/ScheduledRolloutPullChange"
+        leftOut:
+          nullable: true
+          description: "Why it can't be pulled"
+          allOf:
+            - $ref: "#/components/schemas/ScheduledRolloutLeftOutReason"
+        needsMatch:
+          type: boolean
+          description: "Whether the caller has to say which of the candidates it is, or that it is left out"
+        candidates:
+          type: array
+          description: "What it could be, with the likeliest first"
+          items:
+            $ref: "#/components/schemas/ScheduledRolloutMatchCandidate"
+        rules:
+          type: array
+          description: "Who the original's strategy, or each of its feature group's strategies, is for"
+          items:
+            $ref: "#/components/schemas/ScheduledRolloutMatchRules"
+        steps:
+          type: array
+          description: "What it does at each point where it does something"
+          items:
+            $ref: "#/components/schemas/ScheduledRolloutPullStep"
+    ScheduledRolloutPullStep:
+      type: object
+      description: "What a target does at a point, now and once the changes are pulled"
+      required:
+        - point
+      properties:
+        point:
+          type: integer
+          description: "The place of the point in the list of points, from 0"
+        before:
+          nullable: true
+          description: "What it does now, if anything"
+          allOf:
+            - $ref: "#/components/schemas/ScheduledRolloutStep"
+        after:
+          nullable: true
+          description: "What it would do, if anything"
+          allOf:
+            - $ref: "#/components/schemas/ScheduledRolloutStep"
+        notPulled:
+          nullable: true
+          description: "What it does in the original, that can't be pulled because the point has been applied or is too late"
+          allOf:
+            - $ref: "#/components/schemas/ScheduledRolloutStep"
+    PullScheduledRollout:
+      type: object
+      description: "The changes to pull, as they were previewed"
+      required:
+        - version
+        - upstreamRevision
+      properties:
+        version:
+          type: integer
+          format: int64
+          description: "The version that was previewed. It is refused if it has changed since"
+        upstreamRevision:
+          type: integer
+          format: int64
+          description: "The revision of the original that was previewed. It is refused if what the original does has changed since"
+        matches:
+          type: array
+          nullable: true
+          description: "Which strategy or feature group each target that needs a match is. Every one of those has to be here"
+          items:
+            $ref: "#/components/schemas/ScheduledRolloutMatch"
+        times:
+          type: array
+          nullable: true
+          description: "When points still to come are. Those that are left out are when the preview says"
+          items:
+            $ref: "#/components/schemas/ScheduledRolloutPullTime"
+        unlock:
+          type: array
+          nullable: true
+          description: "Which of the feature values that it doesn't cover yet to unlock when it first changes them"
+          items:
+            $ref: "#/components/schemas/ScheduledRolloutPullUnlock"
+    ScheduledRolloutPullTime:
+      type: object
+      description: "When a point is to be"
+      required:
+        - upstreamAt
+        - at
+      properties:
+        upstreamAt:
+          type: string
+          format: date-time
+          description: "When it is in the original"
+        at:
+          type: string
+          format: date-time
+          description: "When it is to be here: a whole minute"
+    ScheduledRolloutPullUnlock:
+      type: object
+      description: "A feature value to unlock"
+      required:
+        - featureValueId
+        - relockAtEnd
+      properties:
+        featureValueId:
+          type: string
+          format: uuid
+          description: "The feature value"
+        relockAtEnd:
+          type: boolean
+          description: "Whether to lock it again when the scheduled rollout ends"
+    SkipScheduledRolloutPull:
+      type: object
+      description: "The changes to skip"
+      required:
+        - upstreamRevision
+      properties:
+        upstreamRevision:
+          type: integer
+          format: int64
+          description: "The revision of the original that was looked at. It is refused if what the original does has changed since"
     ScheduledRolloutCopyTo:
       type: object
       description: "Where to copy a scheduled rollout to"
@@ -2201,10 +2694,11 @@ components:
           description: "The one it is, from its candidates. Leave it out to leave the target out"
     ScheduledRolloutLeftOutReason:
       type: string
-      description: "Why a target can't be copied. FEATURE_ARCHIVED: its feature is archived. NOT_THERE: the strategy, or anything it could be, isn't on the feature there"
+      description: "Why a target can't be copied or pulled. FEATURE_ARCHIVED: its feature is archived. NOT_THERE: the strategy, or anything it could be, isn't on the feature there. ALREADY_APPLIED: when pulling, everything it does is at points that have been applied"
       enum:
         - FEATURE_ARCHIVED
         - NOT_THERE
+        - ALREADY_APPLIED
     ScheduledRolloutCopyPreview:
       type: object
       description: "What a copy of a scheduled rollout would have"

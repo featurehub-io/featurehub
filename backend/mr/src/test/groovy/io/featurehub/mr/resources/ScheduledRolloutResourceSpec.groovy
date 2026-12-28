@@ -11,7 +11,11 @@ import io.featurehub.mr.model.CopyScheduledRollout
 import io.featurehub.mr.model.CreateScheduledRollout
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.PersonId
+import io.featurehub.mr.model.PullScheduledRollout
 import io.featurehub.mr.model.ScheduledRollout
+import io.featurehub.mr.model.ScheduledRolloutLinks
+import io.featurehub.mr.model.ScheduledRolloutPullPreview
+import io.featurehub.mr.model.SkipScheduledRolloutPull
 import io.featurehub.mr.model.ScheduledRolloutCopyPreview
 import io.featurehub.mr.model.ScheduledRolloutCopyTo
 import io.featurehub.mr.model.ScheduledRolloutOwner
@@ -98,6 +102,26 @@ class ScheduledRolloutResourceSpec extends Specification {
       1 * api.copy(id, wanted, ling) >> copied
       seen.is(preview)
       made.is(copied)
+  }
+
+  def "changes are looked at, pulled, skipped and unlinked as the person asking"() {
+    given:
+      def links = new ScheduledRolloutLinks().copies([])
+      def preview = new ScheduledRolloutPullPreview().version(2).upstreamRevision(3)
+      def wanted = new PullScheduledRollout().version(2).upstreamRevision(3)
+      def (pulled, skipped, unlinked) = (1..3).collect { new ScheduledRollout().id(UUID.randomUUID()) }
+    when:
+      def seen = [resource.getScheduledRolloutLinks(id, sc), resource.previewScheduledRolloutPull(id, sc),
+                  resource.pullScheduledRollout(id, wanted, sc),
+                  resource.skipScheduledRolloutPull(id, new SkipScheduledRolloutPull().upstreamRevision(3), sc),
+                  resource.unlinkScheduledRollout(id, sc)]
+    then:
+      1 * api.links(id, ling) >> links
+      1 * api.previewPull(id, ling) >> preview
+      1 * api.pull(id, wanted, ling) >> pulled
+      1 * api.skipPull(id, 3, ling) >> skipped
+      1 * api.unlink(id, ling) >> unlinked
+      seen == [links, preview, pulled, skipped, unlinked]
   }
 
   def "someone finds everyone only if they may search for people: admin #admin, group member manager #manager"() {
