@@ -74,6 +74,9 @@ After that first person, somebody new who signs in is added to FeatureHub, but i
 you add people before they first sign in, with the email address the identity provider has for them, they are in their groups from the start.
 When `auth.disable-login` is `true`, there is no registration link to send them.
 
+You don't have to add everybody by hand. With xref:scim.adoc[SCIM], your identity provider adds people to FeatureHub and to its
+groups for you, and ends their access when they leave.
+
 image::sso-user-created-light.png[Adding a user when passwords are turned off, 1000]
 
 If `auth.userMustBeCreatedFirst` is `true`, only people you have added can sign in. Anybody else sees this:

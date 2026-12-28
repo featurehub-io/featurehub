@@ -7,10 +7,10 @@ import { Ui } from './ui';
 import { Person } from './world';
 
 /**
- * Stands in for an AI assistant: it connects as a real one does, with OAuth in the person's browser, and calls the same
+ * Stands in for an AI agent: it connects as a real one does, with OAuth in the person's browser, and calls the same
  * tools. There is no model behind it: a scenario says what it does.
  */
-export class Assistant {
+export class Agent {
   private readonly verifier = randomBytes(48).toString('base64url');
   private listener?: Server;
   private api?: APIRequestContext;

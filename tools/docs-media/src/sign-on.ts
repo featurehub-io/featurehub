@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { promisify } from 'util';
 import { expect } from '@playwright/test';
-import { address, directoryAddress, directoryPort, image, keycloakImage, server, signOnPort } from './settings';
+import { address, directoryAddress, directoryPort, image, keycloakImage, server, signOnPort, signOnServer } from './settings';
 import { company, people } from './world';
 
 const run = promisify(execFile);
@@ -34,7 +34,7 @@ const accounts = () => ({
  * How people sign in is decided when FeatureHub starts, so a scenario about it can't use the one all others share.
  */
 export class SignOn {
-  readonly server = `http://localhost:${signOnPort}`;
+  readonly server = signOnServer;
   private readonly folder = fs.mkdtempSync(path.join(os.tmpdir(), 'docs-media-'));
   private readonly name = `docs-media-sign-on-${new URL(server).port}`;
   // bin/run.sh removes everything with its label, if this doesn't get to

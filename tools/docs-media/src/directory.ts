@@ -1,13 +1,16 @@
 import { APIRequestContext, expect, request } from '@playwright/test';
-import { server } from './settings';
+import { signOnServer } from './settings';
 
-/** Stands in for an identity provider, such as Entra ID or Okta: it tells FeatureHub about people and groups with SCIM. */
+/**
+ * Stands in for the part of an identity provider, such as Entra ID or Okta, that tells FeatureHub about people and groups
+ * with SCIM. Keycloak has no such part of its own, so this does it for src/sign-on.ts.
+ */
 export class Directory {
   private constructor(private readonly api: APIRequestContext) {}
 
   static async connect(token: string): Promise<Directory> {
     return new Directory(await request.newContext({
-      baseURL: server, extraHTTPHeaders: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/scim+json' },
+      baseURL: signOnServer, extraHTTPHeaders: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/scim+json' },
     }));
   }
 

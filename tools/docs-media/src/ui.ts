@@ -150,7 +150,7 @@ export class Ui {
     await expect(what.first()).toBeInViewport();
   }
 
-  /** Whether this is the Admin UI, and not one of the pages an AI assistant is connected with, or a company's sign-in page. */
+  /** Whether this is the Admin UI, and not one of the pages an AI agent is connected with, or a company's sign-in page. */
   private isAdminUi(): boolean {
     return this.page.url().startsWith(address) && !/\/mcp\/oauth\/|\/callback\?/.test(this.page.url());
   }

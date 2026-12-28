@@ -5,16 +5,16 @@ import { firstPortfolio, people } from '../../src/world';
 const group = 'Product owners';
 
 scenario({
-  id: 'ai-assistants/01-allow-ai-assistants',
-  title: 'Decide who may connect an AI assistant',
+  id: 'ai-agents/01-allow-ai-agents',
+  title: 'Decide who may connect an AI agent',
   narration: {
-    why: 'AI assistants can look up and change features for the people you allow. At first, nobody may connect one.',
-    open: 'As an administrator of the organization, open the system configuration, and then AI assistants.',
+    why: 'AI agents can look up and change features for the people you allow. At first, nobody may connect one.',
+    open: 'As an administrator of the organization, open the system configuration, and then AI agents.',
     who: 'Allow everybody, or, as we do, only the members of some groups.',
-    group: 'Add the group. Its assistants may only read, unless you let them make changes, too.',
-    skills: 'Below, you choose which kinds of change assistants may make at all. An environment\'s policy can also keep them out, as it does in production.',
+    group: 'Add the group. Its agents may only read, unless you let them make changes, too.',
+    skills: 'Below, you choose which kinds of change agents may make at all. An environment\'s policy can also keep them out, as it does in production.',
     save: 'Save it.',
-    done: 'An assistant always acts as the person who connected it, and never gets more access than they have.',
+    done: 'An agent always acts as the person who connected it, and never gets more access than they have.',
   },
   prepare: async (world, ui) => {
     await world.settings({ 'mcp.access': 'NONE' });
@@ -26,7 +26,7 @@ scenario({
     await say('why');
     await say('open', async () => {
       await ui.click(ui.menu('System Config'));
-      await ui.page.getByRole('group', { name: 'Who may connect AI assistants, which ones, and what they may do' })
+      await ui.page.getByRole('group', { name: 'Who may connect AI agents, which ones, and what they may do' })
         .click({ position: { x: 30, y: 32 } });
     });
     await say('who', () => ui.click(ui.id('mcp-access-GROUPS')));

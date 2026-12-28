@@ -1,17 +1,17 @@
 import { expect } from '@playwright/test';
-import { Assistant } from '../../src/assistant';
+import { Agent } from '../../src/agent';
 import { scenario } from '../../src/scenario';
 import { firstPortfolio, people } from '../../src/world';
 
-const writer = new Assistant('Release Notes Assistant');
-const helper = new Assistant('Support Assistant');
+const writer = new Agent('Release Notes Assistant');
+const helper = new Agent('Support Assistant');
 
 scenario({
-  id: 'ai-assistants/03-everyones-assistants',
-  title: 'See and end everybody\'s AI assistants',
+  id: 'ai-agents/03-everyones-agents',
+  title: 'See and end everybody\'s AI agents',
   narration: {
-    why: 'As an administrator of the organization, you can see every AI assistant that is connected, and whose it is.',
-    open: 'They are under AI assistant connections, in the organization\'s part of the menu.',
+    why: 'As an administrator of the organization, you can see every AI agent that is connected, and whose it is.',
+    open: 'They are under AI agent connections, in the organization\'s part of the menu.',
     list: 'For each one, you see what it may do, and when it was last used.',
     end: 'If one shouldn\'t be connected, disconnect it. It is refused from its next request.',
     again: 'The person can connect it again, for as long as your settings still allow them to.',
@@ -33,7 +33,7 @@ scenario({
     const disconnect = ui.button(`Disconnect ${helper.name}?`);
     await say('why');
     await say('open', async () => {
-      await ui.click(ui.menu('AI assistant connections'));
+      await ui.click(ui.menu('AI agent connections'));
       await expect(disconnect).toBeVisible();
     });
     await say('list');

@@ -72,7 +72,7 @@ below it. Add a group from any portfolio, and choose the most its members' agent
 is added with) or *Read and change*. Someone in several of these groups gets the most any of them gives, and never more
 than their own permissions. Click *Save* to keep the list with the other settings: nobody can connect while it is empty.
 
-image::mcp-settings-light.png[Choosing who may connect AI assistants and what they may do, 1500]
+image::mcp-settings-light.png[Choosing who may connect AI agents and what they may do, 1500]
 
 Taking someone out of a group, removing a group, or lowering what it gives takes effect on their agent's next
 call.
@@ -97,7 +97,7 @@ Give your agent FeatureHub's MCP address: your FeatureHub address followed by `/
   a website, so only approve a link you expected.
 . Choose *Read only*, or *Read and change* if you are allowed to, and click *Allow*.
 
-image::mcp-allow-light.png[Approving an AI assistant, 600]
+image::mcp-allow-light.png[Approving an AI agent, 600]
 
 The agent then stays connected for up to `mcp.session.max-ttl`, refreshing its access as it goes. Each call
 checks again that you may still use FeatureHub, are still allowed to connect, and what your permissions are now, so
