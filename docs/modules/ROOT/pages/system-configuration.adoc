@@ -6,16 +6,20 @@ System Configuration pages can be accessed by users with Super Admin permission.
 
 Site Configuration allows you to configure correct website URL for your FeatureHub app, for example this is a prerequisite for enabling Slack integration.
 
-image::fh-website-url-config.png[FeatureHub system config website URL, 1500]
+image::fh-website-url-config-light.png[The address of the FeatureHub site, 1500]
 
 == Slack Configuration
 
 This is a global Slack setup page, which will help you to connect FeatureHub organisation (or deployed instance of Open Source version) with Slack. See more details on link:slack-integration[Slack integration] page.
 
 link:configuration#_encryption[Encryption needs to be enabled and configured] to allow for Slack to be
-enabled. Slack will not appear if and encryption key is not configured.
+enabled. Until an encryption key is configured, this section only says that one is needed.
 
-image::slack-system-config.png[Slack system config, 1500]
+image::slack-system-config-light.png[Connecting FeatureHub to Slack, 1500]
+
+== AI assistants
+
+Here you choose who may connect an AI assistant to FeatureHub, and what assistants may do. See xref:ai-assistants.adoc[AI assistants].
 
 == Publish All To Cache
 

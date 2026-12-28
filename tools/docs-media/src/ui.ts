@@ -58,9 +58,9 @@ export class Ui {
   }
 
   /** Clicks [opener] and picks [option] from the menu it opens, scrolling a long one: only rows that are drawn are there. */
-  async pick(opener: Locator, option: string) {
+  async pick(opener: Locator, option: string | RegExp) {
     await opener.first().click();
-    const item = this.page.getByRole('menuitem', { name: option, exact: true }).or(this.button(option)).last();
+    const item = this.page.getByRole('menuitem', { name: option, exact: typeof option === 'string' }).or(this.button(option)).last();
     const menu = this.page.getByRole('menu').or(this.page.getByRole('menuitem').first()).first();
     await menu.waitFor();
     await this.beat();
@@ -164,7 +164,7 @@ export class Ui {
   async settled() {
     if (!this.isAdminUi()) return this.page.waitForLoadState();
     await expect(this.page.locator('html')).toHaveAttribute('data-fh-busy', 'false');
-    await expect.poll(() => this.fontsLoading, { message: 'fonts are still loading' }).toBeLessThanOrEqual(0);
+    await expect.poll(() => this.fontsLoading, { message: 'fonts are still loading', timeout: 60_000 }).toBeLessThanOrEqual(0);
     if (mode === 'video') return; // comparing pictures takes time a viewer would have to wait
     let before = '';
     await expect.poll(async () => {
@@ -225,6 +225,30 @@ export class Ui {
     await this.openPortfolio(portfolio);
     await this.click(this.menu('Features'));
     await this.choose(this.id('application-selector'), application);
+    await this.settled();
+  }
+
+  /** A section of the system configuration, by the line under its title. */
+  section(subtitle: string): Locator {
+    return this.page.getByRole('group', { name: subtitle });
+  }
+
+  /** Opens a section that is closed, or closes one that is open. The text in it can be selected, so it is clicked beside that. */
+  async openSection(section: Locator) {
+    await section.click({ position: { x: 30, y: 32 } });
+    await this.beat();
+  }
+
+  /** Opens an application's integrations, showing what one of its environments sends to [type]. */
+  async openIntegrations(environment: string, type: string) {
+    await this.click(this.menu('Integrations'));
+    await this.settled();
+    const environments = this.button(/^(No policy|Policy: )/).first();
+    if (!(await environments.getAttribute('aria-label') ?? await environments.textContent() ?? '').endsWith(` ${environment}`)) {
+      await this.pick(environments, new RegExp(` ${escaped(environment)}$`));
+    }
+    const types = this.button(/^(Webhook|Slack)/);
+    if (!((await types.first().textContent()) ?? '').includes(type)) await this.pick(types, type);
     await this.settled();
   }
 

@@ -8,7 +8,8 @@
 #
 # DOCS_MEDIA_IMAGE    the party server to use (default featurehub/party-server:docs-media, from bin/build-party-server.sh)
 # DOCS_MEDIA_VIDEOS   where the videos go (default $HOME/projects/fh/videos)
-# DOCS_MEDIA_PORT     the first of the ports to use: light, dark and video have one each (default 18085)
+# DOCS_MEDIA_PORT     the first of the ports to use: light, dark and video have one each (default 18085),
+#                     and another a thousand higher
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -32,8 +33,11 @@ trap 'exit 130' INT TERM
 start() { # mode port
   local NAME="docs-media-$1-$$"
   STARTED+=("$NAME")
-  docker run -d --name "$NAME" -p "127.0.0.1:$2:8085" \
-    -e "webhooks.encryption.password=docs-media-only" -e "mr.scheduled-rollout.test-tick-now=true" "$IMAGE" >/dev/null
+  # what it sends to other systems goes to the stand-in for them, src/receiver.ts, which listens while a scenario needs it
+  docker run -d --name "$NAME" -p "127.0.0.1:$2:8085" --add-host host.docker.internal:host-gateway \
+    -e "JAVA_TOOL_OPTIONS=-Dhttp.proxyHost=host.docker.internal -Dhttp.proxyPort=$(($2 + 1000))" \
+    -e "webhooks.encryption.password=docs-media-only" -e "mr.scheduled-rollout.test-tick-now=true" \
+    -e "testing-api-enabled=true" "$IMAGE" >/dev/null
 }
 
 ready() { # mode port

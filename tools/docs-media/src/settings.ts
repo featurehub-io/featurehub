@@ -15,6 +15,9 @@ export const server = process.env.FEATUREHUB_ADMIN_URL ?? 'http://localhost:1808
 /** What the browser calls it, so the addresses on the pages look like a company's own, and never change. */
 export const address = 'http://featurehub.example.com';
 
+/** Where bin/run.sh has the party server send what it sends to other systems: see src/receiver.ts. */
+export const receiverPort = Number(new URL(server).port) + 1000;
+
 const home = os.homedir();
 export const root = path.resolve(__dirname, '..');
 export const repository = path.resolve(root, '../..');

@@ -86,7 +86,7 @@ video. A silence of more than 4 seconds is reported, with where it is.
 |---|---|
 | `DOCS_MEDIA_VOICE` | a [Kokoro voice](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md), `af_heart` by default. Those starting with `b` are British |
 | `DOCS_MEDIA_SPEED` | how fast it speaks, `1` by default |
-| `DOCS_MEDIA_PORT` | the first of the three ports, `18085` by default |
+| `DOCS_MEDIA_PORT` | the first of the three ports, `18085` by default. Each also needs the port a thousand higher, for the stand-ins |
 
 If it says a word wrongly, add it to `speech/pronunciations.json`. The subtitles keep the normal spelling. Abbreviations
 such as API and SDK are read letter by letter as they are: written as "A P I", the A is read as the word "a".
