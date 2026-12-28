@@ -461,6 +461,9 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                               currentGroup = group;
                               originalAppFeatureRole = _discoverAdminRoleType(
                                   currentGroup!, widget.bloc.applicationId!);
+                              originalAppStrategyRole =
+                                  _discoverAppStrategyRoleType(currentGroup!,
+                                      widget.bloc.applicationId!);
                               if (context.mounted) {
                                 widget.bloc.mrClient.addSnackbar(Text(
                                     AppLocalizations.of(context)!.groupUpdated(
