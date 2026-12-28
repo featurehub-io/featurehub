@@ -80,6 +80,10 @@ class ManageServiceAccountsBloc implements Bloc {
     // a copy, as the one given is in the list on the page, and the server may refuse the change
     await _serviceAccountServiceApi.updateServiceAccountOnPortfolio(portfolioId!, serviceAccount.copyWith(
         name: updatedServiceAccountName, description: updatedDescription, featureFilters: featureFilterIds));
+    // accepted, so the list has it even if reading it again fails
+    serviceAccount.name = updatedServiceAccountName;
+    serviceAccount.description = updatedDescription;
+    serviceAccount.featureFilters = featureFilterIds;
     // let this happen async
     addServiceAccountsToStream(portfolioId);
   }
