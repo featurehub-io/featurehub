@@ -18,9 +18,11 @@ final _oldThemeName = RegExp(r'\.(primaryColor|primaryColorLight|primaryColorDar
 
 /// A corner or a window width that isn't one of FHRadius's or FHWindow's. The width may come first or second, and what it
 /// is compared with, or where it comes from, may be on the next line.
+/// The space after a ( is taken there only before a name, as it could otherwise be the space before a ) too: with two ways
+/// to read each pair, a long chain of calls takes far too long.
 final _fixedSize = RegExp(r'\bRadius\.circular\(|\bBorderRadius\.circular\(|'
     r'\b(?:width|maxWidth)\s*[<>]=?\s*\d+(?:\.\d+)?(?:[eE]\+?\d+)?|'
-    r'\b\d+(?:\.\d+)?(?:[eE]\+?\d+)?\s*[<>]=?\s*(?:(?:[\w!?]|\(\s*|,?\s*\)|\s*\.\s*)*\s*\.\s*)?(?:width|maxWidth)\b');
+    r'\b\d+(?:\.\d+)?(?:[eE]\+?\d+)?\s*[<>]=?\s*(?:(?:[\w!?]|\((?:\s*(?=[\w!?]))?|,?\s*\)|\s*\.\s*)*\s*\.\s*)?(?:width|maxWidth)\b');
 
 /// A field's border, which the theme gives, or Material 2's dropdown, which has no theme: use FHDropdownButton, or
 /// DropdownButtonFormField in a form.
@@ -142,6 +144,15 @@ void main() {
     expect(_ownField.hasMatch('child: DropdownButtonFormField<String>('), isFalse);
     expect(_oldThemeName.hasMatch('Theme.of(context).primaryColor'), isTrue);
     expect(_oldThemeName.hasMatch('Theme.of(context).colorScheme.primary'), isFalse);
+  });
+
+  test('a long chain of calls over many lines is checked quickly', () {
+    // each more line used to take four times as long: these took seconds
+    final chain = '0 < tofu${'.foo(\n  )' * 12}';
+    final time = Stopwatch()..start();
+    expect(_fixedSize.hasMatch(chain), isFalse);
+    expect(_fixedSize.hasMatch('$chain.width'), isTrue);
+    expect(time.elapsed, lessThan(const Duration(seconds: 1)));
   });
 
   test('what is found over two lines is said to be on its first, and a comment is not looked at', () {
