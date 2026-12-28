@@ -11,6 +11,7 @@ import io.featurehub.db.model.DbScheduledRollout
 import io.featurehub.db.model.DbScheduledRolloutEditor
 import io.featurehub.db.model.DbScheduledRolloutLog
 import io.featurehub.db.model.DbScheduledRolloutOwnerHistory
+import io.featurehub.db.model.DbScheduledRolloutUpstreamHistory
 import io.featurehub.db.model.query.QDbFeatureValue
 import io.featurehub.db.model.query.QDbPerson
 import io.featurehub.db.model.query.QDbScheduledRollout
@@ -22,10 +23,12 @@ import io.featurehub.db.model.query.QDbScheduledRolloutTarget
 import io.featurehub.db.model.query.QDbScheduledRolloutTick
 import io.featurehub.db.services.Conversions
 import io.featurehub.db.services.ScheduledRollouts
+import io.featurehub.mr.model.CopyScheduledRollout
 import io.featurehub.mr.model.CreateScheduledRollout
 import io.featurehub.mr.model.ResumeScheduledRollout
 import io.featurehub.mr.model.ScheduledRollout
 import io.featurehub.mr.model.ScheduledRolloutArchiveReason
+import io.featurehub.mr.model.ScheduledRolloutCopyPreview
 import io.featurehub.mr.model.ScheduledRolloutEditors
 import io.featurehub.mr.model.ScheduledRolloutImpact
 import io.featurehub.mr.model.ScheduledRolloutImpactRequest
@@ -63,6 +66,7 @@ class ScheduledRolloutSqlApi @Inject constructor(
   private val relocker: ScheduledRolloutRelocker,
   private val notices: ScheduledRolloutNotices,
   private val clock: ScheduledRolloutClock,
+  private val copies: ScheduledRolloutCopies,
 ) : ScheduledRolloutApi, ScheduledRolloutTickNowApi {
 
   // ---- reading
@@ -314,23 +318,78 @@ class ScheduledRolloutSqlApi @Inject constructor(
     val creator = person(by)
     val id = inTransaction {
       val checked = configuration.check(rollout.featureValues, environment, null, now)
-      val created = DbScheduledRollout().apply {
-        this.environment = environment
-        organizationId = environment.parentApplication.portfolio.organization.id
-        name = rollout.name.trim()
-        description = rollout.description
-        timeZone = rollout.timeZone ?: "UTC"
-        status = ScheduledRolloutStatus.DRAFT
-        owner = creator
-        createdBy = creator
-        whoUpdated = creator
-        save()
-      }
+      val created = newDraft(environment, rollout.name, rollout.description, rollout.timeZone, creator).apply { save() }
       configuration.save(created, checked, null, creator, now)
       recordOwner(created, OWNER, null, creator, creator, "CREATED", now)
       created.id
     }
     return after(id, by)
+  }
+
+  private fun newDraft(
+    environment: DbEnvironment, name: String, description: String?, timeZone: String?, creator: DbPerson
+  ) = DbScheduledRollout().apply {
+    this.environment = environment
+    organizationId = environment.parentApplication.portfolio.organization.id
+    this.name = name.trim()
+    this.description = description
+    this.timeZone = timeZone ?: "UTC"
+    status = ScheduledRolloutStatus.DRAFT
+    owner = creator
+    createdBy = creator
+    whoUpdated = creator
+  }
+
+  /** somewhere [rollout] can be copied to: [by] can see it, and it is in the same application */
+  private fun copyTo(rollout: DbScheduledRollout, environmentId: UUID, by: UUID): DbEnvironment? =
+    environment(environmentId, by)?.takeIf { it.parentApplication.id == rollout.environment.parentApplication.id }
+
+  override fun previewCopy(id: UUID, environmentId: UUID, by: UUID): ScheduledRolloutCopyPreview? {
+    val rollout = find(id, by) ?: return null
+    val to = copyTo(rollout, environmentId, by) ?: return null
+    return copies.preview(ScheduledRolloutParts(rollout), to, by)
+  }
+
+  override fun copy(id: UUID, copy: CopyScheduledRollout, by: UUID): ScheduledRollout? {
+    val to = find(id, by)?.let { copyTo(it, copy.environmentId, by) } ?: return null
+    configuration.checkDetails(copy.name, copy.description, copy.timeZone)
+    val creator = person(by)
+    val now = clock.now()
+    val created = retryingConflicts {
+      inTransaction {
+        // so that what is copied is one version of it
+        val original = ScheduledRollouts.lock(id) ?: return@inTransaction null
+        if (original.configRevision != copy.revision) {
+          throw Refused(listOf(reason(ScheduledRolloutRefusalCode.VERSION, "What it does has changed since revision ${copy.revision}")))
+        }
+        val copied = copies.config(ScheduledRolloutParts(original), to, copy.matches ?: listOf(), copy.firstPointAt?.toInstant())
+        if (copied.reasons.isNotEmpty()) throw Refused(copied.reasons)
+        if (copied.config.isEmpty()) {
+          throw Refused(listOf(reason(ScheduledRolloutRefusalCode.NOTHING_TO_DO, "Nothing in it can be copied to ${to.name}")))
+        }
+
+        val checked = configuration.check(copied.config, to, null, now)
+        val draft = newDraft(to, copy.name, copy.description, copy.timeZone ?: original.timeZone, creator).apply {
+          copiedFrom = original
+          upstream = original
+          upstreamRevision = original.configRevision
+          save()
+        }
+        configuration.save(draft, checked, null, creator, now, copied.links)
+        copies.editors(original, to, by).forEach { addEditor(draft, it, creator, now) }
+        recordOwner(draft, OWNER, null, creator, creator, "COPIED", now)
+        DbScheduledRolloutUpstreamHistory().apply {
+          rollout = draft
+          upstream = original
+          linkAction = "LINKED"
+          upstreamRevision = original.configRevision
+          byPerson = creator
+          whenDone = now
+        }.save()
+        draft.id
+      }
+    } ?: return null
+    return after(created, by)
   }
 
   override fun update(id: UUID, rollout: UpdateScheduledRollout, by: UUID): ScheduledRollout? {
@@ -585,19 +644,22 @@ class ScheduledRolloutSqlApi @Inject constructor(
       .map { converter.anemic(it.person) }.sortedBy { it.name })
   }
 
+  private fun addEditor(rollout: DbScheduledRollout, editor: DbPerson, by: DbPerson, now: Instant) {
+    DbScheduledRolloutEditor().apply {
+      this.rollout = rollout
+      person = editor
+      addedBy = by
+      whenAdded = now
+    }.save()
+  }
+
   override fun setEditors(id: UUID, editors: List<UUID>, by: UUID): ScheduledRolloutEditors? {
     change(id, by, editorsOnly = false) {
       if (rollout.owner.id != by) throw NotAllowed("Only its owner can say who its editors are")
       val current = QDbScheduledRolloutEditor().rollout.id.eq(id).findList()
       current.filter { it.person.id !in editors }.forEach { it.delete() }
       (editors.toSet() - current.map { it.person.id }.toSet()).forEach { personId ->
-        val editor = viewer(rollout, personId)
-        DbScheduledRolloutEditor().apply {
-          this.rollout = this@change.rollout
-          person = editor
-          addedBy = this@change.by
-          whenAdded = now
-        }.save()
+        addEditor(rollout, viewer(rollout, personId), this.by, now)
       }
       rollout.noticesDue = now
     } ?: return null

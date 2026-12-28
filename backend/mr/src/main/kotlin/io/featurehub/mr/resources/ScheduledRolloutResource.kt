@@ -6,9 +6,12 @@ import io.featurehub.db.api.ScheduledRolloutTickNowApi
 import io.featurehub.mr.api.ScheduledRolloutServiceDelegate
 import io.featurehub.mr.api.SessionOnly
 import io.featurehub.mr.auth.AuthManagerService
+import io.featurehub.mr.model.CopyScheduledRollout
 import io.featurehub.mr.model.CreateScheduledRollout
 import io.featurehub.mr.model.ResumeScheduledRollout
 import io.featurehub.mr.model.ScheduledRollout
+import io.featurehub.mr.model.ScheduledRolloutCopyPreview
+import io.featurehub.mr.model.ScheduledRolloutCopyTo
 import io.featurehub.mr.model.ScheduledRolloutEditors
 import io.featurehub.mr.model.ScheduledRolloutImpact
 import io.featurehub.mr.model.ScheduledRolloutImpactRequest
@@ -93,6 +96,13 @@ class ScheduledRolloutResource @Inject constructor(
   override fun updateScheduledRollout(
     id: UUID, updateScheduledRollout: UpdateScheduledRollout, securityContext: SecurityContext
   ): ScheduledRollout = asked(securityContext) { by -> api.update(id, updateScheduledRollout, by) }
+
+  override fun previewScheduledRolloutCopy(
+    id: UUID, scheduledRolloutCopyTo: ScheduledRolloutCopyTo, securityContext: SecurityContext
+  ): ScheduledRolloutCopyPreview = asked(securityContext) { by -> api.previewCopy(id, scheduledRolloutCopyTo.environmentId, by) }
+
+  override fun copyScheduledRollout(id: UUID, copyScheduledRollout: CopyScheduledRollout, securityContext: SecurityContext) =
+    asked(securityContext) { by -> api.copy(id, copyScheduledRollout, by) }
 
   override fun previewScheduledRollout(
     scheduledRolloutPreviewRequest: ScheduledRolloutPreviewRequest, securityContext: SecurityContext

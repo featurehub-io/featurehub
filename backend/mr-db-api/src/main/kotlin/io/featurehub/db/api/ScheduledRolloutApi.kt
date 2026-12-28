@@ -1,8 +1,10 @@
 package io.featurehub.db.api
 
+import io.featurehub.mr.model.CopyScheduledRollout
 import io.featurehub.mr.model.CreateScheduledRollout
 import io.featurehub.mr.model.ResumeScheduledRollout
 import io.featurehub.mr.model.ScheduledRollout
+import io.featurehub.mr.model.ScheduledRolloutCopyPreview
 import io.featurehub.mr.model.ScheduledRolloutEditors
 import io.featurehub.mr.model.ScheduledRolloutImpact
 import io.featurehub.mr.model.ScheduledRolloutImpactRequest
@@ -50,6 +52,12 @@ interface ScheduledRolloutApi {
 
   /** makes a draft: nothing runs until it is enabled */
   fun create(environmentId: UUID, rollout: CreateScheduledRollout, by: UUID): ScheduledRollout?
+
+  /** what a copy of it in an environment of its application would have. Null if [by] can't see both */
+  fun previewCopy(id: UUID, environmentId: UUID, by: UUID): ScheduledRolloutCopyPreview?
+
+  /** makes a draft that does the same in an environment of its application, and is linked to it */
+  fun copy(id: UUID, copy: CopyScheduledRollout, by: UUID): ScheduledRollout?
 
   /** Changes what it does, other than at points already applied. One that is running has to be paused first. */
   fun update(id: UUID, rollout: UpdateScheduledRollout, by: UUID): ScheduledRollout?
