@@ -1,6 +1,8 @@
 package io.featurehub.jersey
 
 import cd.connect.app.config.ThreadLocalConfigurationSource
+import com.sun.management.HotSpotDiagnosticMXBean
+import groovy.json.JsonSlurper
 import io.featurehub.lifecycle.ApplicationLifecycleManager
 import io.featurehub.lifecycle.LifecycleListeners
 import io.featurehub.lifecycle.LifecycleStatus
@@ -16,6 +18,7 @@ import org.glassfish.jersey.server.ResourceConfig
 import spock.lang.Specification
 import spock.util.concurrent.PollingConditions
 
+import java.lang.management.ManagementFactory
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
@@ -113,6 +116,23 @@ class FeatureHubJerseyHostSpec extends Specification {
       ["port"] as String[], [port.toString()] as String[])
   }
 
+  /** What each of Grizzly's worker threads is doing. They are virtual, so only a thread dump lists them. */
+  static String workerStacks() {
+    def file = File.createTempFile("grizzly-workers", ".json")
+    file.delete()
+    try {
+      ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean)
+        .dumpThreads(file.path, HotSpotDiagnosticMXBean.ThreadDumpFormat.JSON)
+      def dump = new JsonSlurper().parse(file)
+      return dump.threadDump.threadContainers.collectMany { it.threads }
+        .findAll { it.name?.startsWith("grizzly-http-server") }
+        .collect { "${it.name}\n  ${it.stack.join('\n  ')}" }
+        .join("\n")
+    } finally {
+      file.delete()
+    }
+  }
+
   def "requests run on virtual threads and the gauge counts those in progress"() {
     given: "a host serving a resource that holds each request until it is released"
       port = freePort()
@@ -120,7 +140,9 @@ class FeatureHubJerseyHostSpec extends Specification {
       BlockingResource.release = new CountDownLatch(1)
       BlockingResource.virtual.clear()
       host = makeHost(BlockingResource).start(port)
-      def client = HttpClient.newHttpClient()
+      // HTTP/1.1, so the only tasks on the worker pool are these requests: over cleartext the client's default,
+      // HTTP/2, upgrades the connection, and Grizzly's HTTP/2 filter runs work of its own on the pool
+      def client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build()
       def request = HttpRequest.newBuilder(URI.create("http://localhost:${port}/info/kwong-pastry")).GET().build()
       def conditions = new PollingConditions(timeout: 10)
     when: "three requests are in progress"
@@ -131,12 +153,13 @@ class FeatureHubJerseyHostSpec extends Specification {
       BlockingResource.entered.await(10, TimeUnit.SECONDS)
       BlockingResource.virtual == [true, true, true]
       workerThreads(port) == 3.0d
+      workerStacks().findAll("BlockingResource.bake").size() == 3
     when: "they are released"
       BlockingResource.release.countDown()
     then: "they all complete and the gauge goes back to zero"
       responses.every { it.get(10, TimeUnit.SECONDS).statusCode() == 200 && it.get().body() == "char-siu" }
       conditions.eventually {
-        assert workerThreads(port) == 0.0d
+        assert workerThreads(port) == 0.0d : "still running on the worker pool:\n${workerStacks()}"
       }
   }
 
