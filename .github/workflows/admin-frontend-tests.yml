@@ -38,8 +38,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # a pull request checks out its merge commit, so HEAD^1 is the base it is compared with. The merge queue gives the
-      # main it started from
+      # a pull request checks out its merge commit, so HEAD^1 is the base it is compared with. In the merge queue the base
+      # is the commit the entry was put on top of: main, or the entry ahead of it in the queue, which has its own run
       - name: Decide whether to test
         id: paths
         env:
@@ -53,17 +53,21 @@ jobs:
             *) echo "test=true" >> "$GITHUB_OUTPUT"; exit 0 ;;
           esac
           echo "base=$base" >> "$GITHUB_OUTPUT"
-          if git diff --no-renames --name-only "$base" HEAD \
-              | grep -E '^(admin-frontend/|backend/mr-api/|backend/releases/|pipeline/build/flutter_web/|\.github/workflows/admin-frontend-tests\.yml$)'; then
+          # a command of its own, so that a git error fails the step rather than reading as "nothing changed"
+          git diff --no-renames --name-only "$base" HEAD > "$RUNNER_TEMP/changed"
+          if grep -E '^(admin-frontend/|backend/mr-api/|backend/releases/|pipeline/build/flutter_web/|\.github/workflows/admin-frontend-tests\.yml$)' \
+              "$RUNNER_TEMP/changed"; then
             echo "test=true" >> "$GITHUB_OUTPUT"
           else
             echo "Nothing the Admin app's tests cover has changed"
             echo "test=false" >> "$GITHUB_OUTPUT"
           fi
 
+  # skipped only when `changes` said there is nothing to test: if `changes` itself fails, the tests still run, because a
+  # job skipped after a failed one it needs would count as a passing required check
   flutter-tests:
     needs: changes
-    if: needs.changes.outputs.test == 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.test != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
