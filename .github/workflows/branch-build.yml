@@ -62,9 +62,11 @@ jobs:
             echo "build=false" >> "$GITHUB_OUTPUT"
           fi
 
+  # skipped only when `changes` said there is nothing to build: if `changes` itself fails, the build still runs, because a
+  # job skipped after a failed one it needs would count as a passing required check
   build:
     needs: changes
-    if: needs.changes.outputs.build == 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.build != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -100,7 +102,8 @@ jobs:
 
       # Gib only sees changes inside a module, and follows only Maven dependencies. These files affect modules in ways
       # it can't see: the tiles and Maven setup affect them all, and edge-api reads two of mr-api's files
-      # in the merge queue, what changed is everything since the main the queue started from, which Gib needs as a ref
+      # in the merge queue, what changed is everything since the commit the entry was put on top of: main, or the entry
+      # ahead of it in the queue, which is built and tested in its own run. Gib needs it as a ref
       - name: Decide what to test
         id: tests
         env:
