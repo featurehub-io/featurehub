@@ -425,6 +425,18 @@ abstract class AppLocalizations {
   /// **'Feature flags'**
   String get featureFlags;
 
+  /// Read out by a screen reader for the number of environments on an application's tile
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 environment} other{{count} environments}}'**
+  String environmentCount(int count);
+
+  /// Read out by a screen reader for the number of features on an application's tile
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 feature} other{{count} features}}'**
+  String featureCount(int count);
+
   /// Tooltip for the app card popup menu
   ///
   /// In en, this message translates to:

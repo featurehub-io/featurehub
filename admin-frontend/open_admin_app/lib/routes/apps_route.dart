@@ -309,6 +309,8 @@ class _AppTotals extends StatelessWidget {
           if (application.environments.isNotEmpty == true)
             _NumberAndIcon(
               tooltipText: AppLocalizations.of(context)!.environments,
+              readOutAs: AppLocalizations.of(context)!
+                  .environmentCount(application.environments.length),
               text: application.environments.length.toString(),
               icon: Icon(Icons.list,
                   size: 16.0, color: Theme.of(context).colorScheme.primary),
@@ -316,6 +318,8 @@ class _AppTotals extends StatelessWidget {
           if (application.features.isNotEmpty == true)
             _NumberAndIcon(
               tooltipText: AppLocalizations.of(context)!.featureFlags,
+              readOutAs: AppLocalizations.of(context)!
+                  .featureCount(application.features.length),
               text: application.features.length.toString(),
               icon: Icon(Icons.flag,
                   size: 16.0, color: FHColors.of(context).success),
@@ -329,11 +333,15 @@ class _AppTotals extends StatelessWidget {
 class _NumberAndIcon extends StatelessWidget {
   final String tooltipText;
   final String text;
+
+  /// what a screen reader says for the number, as part of the tile: "3 environments"
+  final String readOutAs;
   final Icon icon;
 
   const _NumberAndIcon({
     required this.text,
     required this.tooltipText,
+    required this.readOutAs,
     required this.icon,
   });
 
@@ -341,10 +349,14 @@ class _NumberAndIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     return Tooltip(
       message: tooltipText,
+      // it would be read out before the application's name, away from its number
+      excludeFromSemantics: true,
       child: Column(
         children: [
           _NumberContainer(
-            child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+            child: Text(text,
+                semanticsLabel: readOutAs,
+                style: Theme.of(context).textTheme.titleMedium),
           ),
           const SizedBox(height: 2.0),
           icon,
