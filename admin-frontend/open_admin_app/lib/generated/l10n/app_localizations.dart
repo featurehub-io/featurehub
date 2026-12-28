@@ -8887,7 +8887,7 @@ abstract class AppLocalizations {
   /// **'The API reports these environments as production. Turn it off once nothing you run relies on that.'**
   String get envPolicyLegacyProductionHelp;
 
-  /// Label before what a policy means for a new feature, such as Starts locked
+  /// Label before what a policy means for a new feature, such as Locked when created
   ///
   /// In en, this message translates to:
   /// **'Feature defaults:'**
@@ -8902,25 +8902,25 @@ abstract class AppLocalizations {
   /// What a policy means for a new feature
   ///
   /// In en, this message translates to:
-  /// **'Starts locked'**
+  /// **'Locked when created'**
   String get envPolicyFactLocked;
 
   /// What a policy means for a new feature
   ///
   /// In en, this message translates to:
-  /// **'Starts unlocked'**
+  /// **'Unlocked when created'**
   String get envPolicyFactUnlocked;
 
   /// What a policy means for a new feature
   ///
   /// In en, this message translates to:
-  /// **'Starts retired'**
+  /// **'Retired when created'**
   String get envPolicyFactRetired;
 
   /// What a policy means for a new feature
   ///
   /// In en, this message translates to:
-  /// **'Available to SDKs'**
+  /// **'Available (un-retired) when created'**
   String get envPolicyFactAvailable;
 
   /// What a policy means for an environment
@@ -8934,12 +8934,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'AI agents can\'t make changes'**
   String get envPolicyFactNoAi;
-
-  /// What a policy means for an environment
-  ///
-  /// In en, this message translates to:
-  /// **'No delete warning'**
-  String get envPolicyFactNoDeleteWarning;
 
   /// Button
   ///

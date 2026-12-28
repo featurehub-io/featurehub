@@ -5554,25 +5554,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get envPolicyEnvironmentSettings => 'Environment settings:';
 
   @override
-  String get envPolicyFactLocked => 'Starts locked';
+  String get envPolicyFactLocked => 'Locked when created';
 
   @override
-  String get envPolicyFactUnlocked => 'Starts unlocked';
+  String get envPolicyFactUnlocked => 'Unlocked when created';
 
   @override
-  String get envPolicyFactRetired => 'Starts retired';
+  String get envPolicyFactRetired => 'Retired when created';
 
   @override
-  String get envPolicyFactAvailable => 'Available to SDKs';
+  String get envPolicyFactAvailable => 'Available (un-retired) when created';
 
   @override
   String get envPolicyFactAi => 'AI agents can make changes';
 
   @override
   String get envPolicyFactNoAi => 'AI agents can\'t make changes';
-
-  @override
-  String get envPolicyFactNoDeleteWarning => 'No delete warning';
 
   @override
   String get envPolicySave => 'Save policy';

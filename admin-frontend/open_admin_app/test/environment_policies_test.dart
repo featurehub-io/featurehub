@@ -460,15 +460,16 @@ void main() {
 
       expect(api.includeEnvironments, everyElement(isTrue));
       for (final fact in [
-        'Starts locked', 'Available to SDKs', "AI agents can't make changes", 'Original production policy',
+        'Locked when created', 'Available (un-retired) when created', "AI agents can't make changes", 'Original production policy',
         'Application', 'Environments',
         'Uni', 'ormkorn, kornaphat', 'Fwend', 'juad',
       ]) {
         expect(on('production', fact), findsOneWidget, reason: fact);
       }
-      for (final fact in ['Starts unlocked', 'Starts retired', 'AI agents can make changes', 'No delete warning', 'kohn kaen']) {
+      for (final fact in ['Unlocked when created', 'Retired when created', 'AI agents can make changes', 'kohn kaen']) {
         expect(on('isaan', fact), findsOneWidget, reason: fact);
       }
+      expect(find.text('No delete warning'), findsNothing);
       // production has it, but it isn't one of the things shown
       expect(find.text('Legacy production'), findsNothing);
     });
@@ -479,7 +480,7 @@ void main() {
       Finder beside(String label) => find.ancestor(of: on('production', label), matching: find.byType(Wrap)).first;
       Finder fact(String label, String text) => find.descendant(of: beside(label), matching: find.text(text));
 
-      for (final text in ['Starts locked', 'Available to SDKs']) {
+      for (final text in ['Locked when created', 'Available (un-retired) when created']) {
         expect(fact('Feature defaults:', text), findsOneWidget, reason: text);
         expect(fact('Environment settings:', text), findsNothing, reason: text);
       }
@@ -558,7 +559,7 @@ void main() {
     testWidgets('its captions and labels can be selected and copied', (tester) async {
       await pumpPage(tester);
 
-      for (final text in ['Environment policies are optional.', 'Starts locked', 'Feature defaults:', 'No policy (default)']) {
+      for (final text in ['Environment policies are optional.', 'Locked when created', 'Feature defaults:', 'No policy (default)']) {
         expect(await _copied(tester, find.textContaining(text).first), contains(text));
       }
     });
@@ -824,8 +825,8 @@ void main() {
     testWidgets('its labels can be selected and copied, and a click on one still opens the environment', (tester) async {
       await pumpPage(tester);
 
-      final label = find.descendant(of: row('isaan'), matching: find.text('Starts unlocked'));
-      expect(await _copied(tester, label), contains('Starts unlocked'));
+      final label = find.descendant(of: row('isaan'), matching: find.text('Unlocked when created'));
+      expect(await _copied(tester, label), contains('Unlocked when created'));
       expect(_id('environment-delete'), findsNothing);
 
       await tester.tap(label, kind: PointerDeviceKind.mouse);
@@ -839,7 +840,7 @@ void main() {
       final tops = [for (final name in ['isaan', 'lingling', 'ormkorn']) tester.getTopLeft(row(name)).dy];
       expect(tops, orderedEquals([...tops]..sort()));
       expect(find.descendant(of: row('isaan'), matching: find.text('No policy')), findsOneWidget);
-      expect(find.descendant(of: row('lingling'), matching: find.text('Starts retired')), findsOneWidget);
+      expect(find.descendant(of: row('lingling'), matching: find.text('Retired when created')), findsOneWidget);
       expect(find.descendant(of: row('ormkorn'), matching: find.widgetWithText(PolicyChip, 'production')), findsOneWidget);
       expect(find.descendant(of: row('ormkorn'), matching: find.text("AI agents can't make changes")), findsOneWidget);
     });
