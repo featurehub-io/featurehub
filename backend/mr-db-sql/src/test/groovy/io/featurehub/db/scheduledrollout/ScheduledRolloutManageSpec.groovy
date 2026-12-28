@@ -681,6 +681,7 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
       check.enablerProblems.isEmpty()
       check.ownerProblems*.code == [ScheduledRolloutRefusalCode.NO_PERMISSION]
       check.ownerProblems*.message == ["Fwend needs the UNLOCK permission in the environment"]
+      check.ownerProblems*.permission == [RoleType.UNLOCK]
       api.checkOwner(r.id, orm.id, ling.id).ownerProblems.isEmpty()
       api.get(r.id, ling.id).owner.id == ling.id
       notifications(r).isEmpty()
@@ -690,6 +691,7 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
     then:
       check.willPause
       check.enablerProblems*.message == ["Lingling Kwong needs the CHANGE_VALUE permission in the environment"]
+      check.enablerProblems*.permission == [RoleType.CHANGE_VALUE]
       check.ownerProblems.isEmpty()
   }
 

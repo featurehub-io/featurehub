@@ -176,6 +176,8 @@ class FeatureRolloutBanner extends StatelessWidget {
     final first = actions
         .where(
           const {
+            RolloutAction.takeOwnership,
+            RolloutAction.takeOver,
             RolloutAction.pause,
             RolloutAction.resume,
             RolloutAction.retry,

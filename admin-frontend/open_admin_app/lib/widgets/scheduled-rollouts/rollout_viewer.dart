@@ -12,6 +12,7 @@ import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_actions.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_draft.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_history.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_people.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_player.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_table.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_timeline.dart';
@@ -291,6 +292,23 @@ class _RolloutViewerState extends State<RolloutViewer> {
     }
   }
 
+  void _transfer() => widget.bloc.mrClient.addOverlay(
+    (_) => RolloutTransferDialog(
+      bloc: widget.bloc,
+      rollout: _rollout,
+      onTried: _look,
+    ),
+  );
+
+  void _editors() => widget.bloc.mrClient.addOverlay(
+    (_) => RolloutEditorsDialog(
+      bloc: widget.bloc,
+      rollout: _rollout,
+      // an archived one is history
+      canChange: _rollout.archivedAt == null && widget.bloc.owns(_rollout),
+    ),
+  );
+
   String _name(AppLocalizations l10n, int stop) =>
       stop == 0 ? l10n.rolloutBeforeStart : l10n.rolloutPointNumber(stop);
 
@@ -346,6 +364,8 @@ class _RolloutViewerState extends State<RolloutViewer> {
     // what someone is most likely to want is a button, and the rest are in the menu
     final first = actions.where(
       const {
+        RolloutAction.takeOwnership,
+        RolloutAction.takeOver,
         RolloutAction.enable,
         RolloutAction.pause,
         RolloutAction.resume,
@@ -407,6 +427,12 @@ class _RolloutViewerState extends State<RolloutViewer> {
                 ),
                 child: Text(l10n.rolloutCopy),
               ),
+              PopupMenuItem(value: _editors, child: Text(l10n.rolloutEditors)),
+              if (bloc.mayTransfer(_rollout))
+                PopupMenuItem(
+                  value: _transfer,
+                  child: Text(l10n.rolloutTransfer),
+                ),
             ],
           ),
         ),

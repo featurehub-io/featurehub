@@ -24,6 +24,7 @@ import io.featurehub.db.services.ScheduledRolloutSteps
 import io.featurehub.db.services.ScheduledRollouts
 import io.featurehub.db.services.StepsApplied
 import io.featurehub.db.services.UpdateFeatureApi
+import io.featurehub.mr.model.RoleType
 import io.featurehub.mr.model.ScheduledRolloutOwnerCheck
 import io.featurehub.mr.model.ScheduledRolloutRefusalCode
 import io.featurehub.mr.model.ScheduledRolloutRefusalReason
@@ -108,11 +109,12 @@ class ScheduledRolloutPermissions @Inject constructor(
     person: DbPerson, permission: PersonFeaturePermission, unlocks: Boolean, locks: Boolean
   ): List<ScheduledRolloutRefusalReason> {
     return listOfNotNull(
-      "CHANGE_VALUE".takeUnless { permission.hasChangeValueRole() },
-      "UNLOCK".takeUnless { !unlocks || permission.hasUnlockRole() },
-      "LOCK".takeUnless { !locks || permission.hasLockRole() }
+      RoleType.CHANGE_VALUE.takeUnless { permission.hasChangeValueRole() },
+      RoleType.UNLOCK.takeUnless { !unlocks || permission.hasUnlockRole() },
+      RoleType.LOCK.takeUnless { !locks || permission.hasLockRole() }
     ).map {
       reason(ScheduledRolloutRefusalCode.NO_PERMISSION, "${person.name ?: person.email} needs the $it permission in the environment")
+        .permission(it)
     }
   }
 }

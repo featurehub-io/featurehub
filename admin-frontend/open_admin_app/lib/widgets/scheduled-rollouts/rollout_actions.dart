@@ -62,6 +62,11 @@ String actionText(
   RolloutAction.cancel => (l10n.rolloutCancel, l10n.rolloutCancelHelp),
   RolloutAction.archive => (l10n.rolloutArchive, l10n.rolloutArchiveHelp),
   RolloutAction.unarchive => (l10n.rolloutUnarchive, l10n.rolloutUnarchiveHelp),
+  RolloutAction.takeOwnership => (
+    l10n.rolloutTakeOwnership,
+    l10n.rolloutTakeOwnershipHelp,
+  ),
+  RolloutAction.takeOver => (l10n.rolloutTakeOver, l10n.rolloutTakeOverHelp),
 };
 
 /// Says what an action does before doing it, and every reason the server gives for refusing it.

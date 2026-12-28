@@ -59,6 +59,18 @@ void main() {
     expect(state.isPersonGroupManagerRole(production), isFalse);
   });
 
+  test('people are searched for by administrators and group member managers of any portfolio', () {
+    expect(personIn([group('g1', sandbox)]).userMaySearchPeople, isFalse);
+    expect(PersonState().userMaySearchPeople, isFalse);
+    expect(
+        personIn([
+          group('g1', production,
+              portfolioRoles: {PortfolioGroupRoleType.GROUP_MEMBER_MANAGER})
+        ]).userMaySearchPeople,
+        isTrue);
+    expect(personIn([group('g1', production)..admin = true]).userMaySearchPeople, isTrue);
+  });
+
   test('portfolio strategy roles only count in their own portfolio', () {
     final state = personIn([
       group('g1', sandbox,
