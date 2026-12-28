@@ -6,6 +6,7 @@ class LabelledCheckbox extends StatelessWidget {
   final String testId;
   final String label;
   final bool value;
+  final bool autofocus;
   final ValueChanged<bool> onChanged;
 
   const LabelledCheckbox(
@@ -13,6 +14,7 @@ class LabelledCheckbox extends StatelessWidget {
       required this.testId,
       required this.label,
       required this.value,
+      this.autofocus = false,
       required this.onChanged});
 
   @override
@@ -25,5 +27,6 @@ class LabelledCheckbox extends StatelessWidget {
               title:
                   Text(label, style: Theme.of(context).textTheme.bodyMedium),
               value: value,
+              autofocus: autofocus,
               onChanged: (ticked) => onChanged(ticked ?? false))));
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
+import 'package:open_admin_app/widgets/access_tokens/labelled_checkbox.dart';
 import 'package:open_admin_app/widgets/apps/webhook/webhook_env_bloc.dart';
 import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
 import 'package:open_admin_app/widgets/common/fh_key_value_table.dart';
@@ -261,14 +262,15 @@ class _WebhookConfigurationState extends State<WebhookConfiguration>
                     Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
                   Row(
                     children: [
-                      Checkbox(
+                      LabelledCheckbox(
+                          testId: 'webhook-enabled',
+                          label: 'Enabled',
                           value: enabled,
-                          onChanged: (_) {
+                          onChanged: (value) {
                             setState(() {
-                              enabled = !enabled;
+                              enabled = value;
                             });
                           }),
-                      const Text('Enabled'),
                       if (widget.encryptionEnabled && widget.decryptionEnabled)
                         ListenableBuilder(
                             listenable: _headers,
@@ -342,14 +344,15 @@ class _WebhookConfigurationState extends State<WebhookConfiguration>
 
     if (_url.text != _encryptedText) {
       return [
-        Checkbox(
+        LabelledCheckbox(
+            testId: 'webhook-encrypt-url',
+            label: 'Encrypt URL',
             value: isEncryptEnabled("endpoint"),
             onChanged: (_) {
               setState(() {
                 toggleEncrypt("endpoint");
               });
             }),
-        const Text('Encrypt URL')
       ];
     }
 

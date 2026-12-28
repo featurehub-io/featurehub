@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/access_tokens/labelled_checkbox.dart';
 import 'package:open_admin_app/widgets/apps/webhook/track_events_panel_widget.dart';
 import 'package:open_admin_app/widgets/apps/webhook/webhook_env_bloc.dart';
 import 'package:open_admin_app/widgets/common/fh_external_link_widget.dart';
@@ -89,12 +90,13 @@ class SlackPanelWidgetState extends State<SlackPanelWidget> {
       child: Column(children: <Widget>[
         Row(
           children: [
-            Text(l10n.enabled),
-            Checkbox(
+            LabelledCheckbox(
+              testId: 'slack-enabled',
+              label: l10n.enabled,
               autofocus: true,
               value: _enabled,
               onChanged: (value) => setState(() {
-                _enabled = value ?? false;
+                _enabled = value;
               }),
             )
           ],

@@ -11,6 +11,8 @@ import 'package:open_admin_app/widgets/apps/webhook/track_events_panel_widget.da
 import 'package:open_admin_app/widgets/apps/webhook/webhook_env_bloc.dart';
 import 'package:openapi_dart_common/openapi.dart';
 
+import 'labelled_checkbox_semantics.dart';
+
 // The Slack settings of an environment, and the delivery status of its messages below them.
 
 final _slack = WebhookTypeDetail(
@@ -158,6 +160,14 @@ void main() {
       expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
       expect(pastry.webhookEnvironmentInfo, {'integration.slack.enabled': 'false'});
     });
+  });
+
+  testWidgets('the Enabled checkbox has its label as its name, and does not cover the rest', (tester) async {
+    final handle = tester.ensureSemantics();
+    await show(tester, SlackPanelWidget(EnvironmentAndWebhookType(_slack, _environment('e-pastry', {})), bloc));
+    await tester.pumpAndSettle();
+    expectLabelledCheckbox(tester, 'Enabled');
+    handle.dispose();
   });
 
   group('message delivery status', () {
