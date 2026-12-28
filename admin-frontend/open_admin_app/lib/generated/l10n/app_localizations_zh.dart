@@ -1835,7 +1835,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get setupNextStepsMessage =>
-      '下一步是创建您的第一个应用程序并添加一些功能标志。默认情况下，系统会创建第一个名为「Production」的环境。您可以点击应用栏右侧的「火箭」图标，通过「快速设置」智能体查看您的进度。';
+      '下一步是创建您的第一个应用程序并添加一些功能标志。默认情况下，系统会创建第一个名为「Production」的环境。您可以点击应用栏右侧的「火箭」图标，通过「快速设置」助手查看您的进度。';
 
   @override
   String get stepperTitle => '应用程序设置进度';
