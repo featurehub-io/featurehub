@@ -7489,6 +7489,12 @@ abstract class AppLocalizations {
   /// **'Change the time of point {number}'**
   String rolloutPullMovePointOf(int number);
 
+  /// Error on a point that is at the same time as another
+  ///
+  /// In en, this message translates to:
+  /// **'Another point is at this time'**
+  String get rolloutPullSameTime;
+
   /// Under the time of a point that has not been applied
   ///
   /// In en, this message translates to:

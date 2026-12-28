@@ -268,6 +268,9 @@ class PullPlan {
         (p.isApplied ? p.at.isBefore(at) : !p.at.isAtSameMomentAs(at)),
   );
 
+  /// whether [point] can be when it is. A match can bring in one at a time they chose for another
+  bool fits(PulledPoint point) => !point.isToCome || canBeAt(point, point.at);
+
   /// [pause] is to pause it first, which the server does with the pull
   PullScheduledRollout request(
     Map<String, bool> unlock, {

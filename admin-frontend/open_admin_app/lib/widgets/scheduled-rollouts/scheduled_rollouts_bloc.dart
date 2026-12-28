@@ -393,8 +393,10 @@ class ScheduledRolloutsBloc
   late final StreamSubscription<String?> _environmentChosen;
   String? _environmentId;
 
+  List<Environment> _known = const [];
+
   /// the current application's environments, as last told
-  List<Environment> environments = const [];
+  List<Environment> get environments => _known;
 
   /// what each environment is called, by id
   Map<String, String> get _names => {
@@ -490,7 +492,7 @@ class ScheduledRolloutsBloc
   }
 
   void _environmentsAre(List<Environment> environments) {
-    this.environments = environments;
+    _known = environments;
     final ids = environments.map((e) => e.id).toSet();
     // the environments of the application being left can come first
     final asked = ids.contains(_asked?.environmentId) ? _asked : null;
@@ -633,6 +635,10 @@ class ScheduledRolloutsBloc
     return RolloutCopying(latest, to ?? latest.environmentId);
   });
 
+  /// [rollout] as it is now
+  Future<ScheduledRollout> reread(ScheduledRollout rollout) =>
+      _api.getScheduledRollout(rollout.id);
+
   /// What a copy of [rollout] would have there.
   Future<ScheduledRolloutCopyPreview> previewCopy(
     ScheduledRollout rollout,
@@ -648,10 +654,14 @@ class ScheduledRolloutsBloc
     CopyScheduledRollout copy,
   ) async {
     final asked = _opens;
+    final application = mrClient.streamValley.currentAppId;
     final made = await _api.copyScheduledRollout(rollout.id, copy);
     // they may have left it while it was being made
     if (_editing.isClosed) return;
-    if (asked != _opens) return load();
+    // nothing is told of another application until its environments have been loaded
+    if (asked != _opens || application != mrClient.streamValley.currentAppId) {
+      return load();
+    }
     if (made.environmentId != _environmentId) {
       selectEnvironment(made.environmentId);
     }

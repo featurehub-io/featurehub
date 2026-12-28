@@ -1303,6 +1303,7 @@
   "rolloutPullNewPoint": "新时间点",
   "rolloutPullMovePoint": "更改时间",
   "rolloutPullMovePointOf": "更改时间点 {number} 的时间",
+  "rolloutPullSameTime": "另一个时间点也在此时间",
   "rolloutPullGone": "此时间已过",
   "rolloutPullNewRow": "此发布中的新内容",
   "rolloutPullRemovedRow": "不再更改",

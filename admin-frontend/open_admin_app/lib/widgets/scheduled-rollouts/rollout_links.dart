@@ -57,6 +57,9 @@ class RolloutConfirmDialog extends StatefulWidget {
   /// called once it has been tried, with what went wrong if it was refused. They may have left by then
   final void Function(Object? error)? onTried;
 
+  /// whether what it asks is out of date, so that it closes when it is refused for that
+  final bool Function(Object error)? closesOn;
+
   const RolloutConfirmDialog({
     super.key,
     required this.client,
@@ -66,6 +69,7 @@ class RolloutConfirmDialog extends StatefulWidget {
     this.keep,
     required this.onConfirm,
     this.onTried,
+    this.closesOn,
   });
 
   @override
@@ -87,6 +91,9 @@ class _RolloutConfirmDialogState extends State<RolloutConfirmDialog> {
     } catch (e) {
       failed = e;
       if (!mounted) return;
+      if (widget.closesOn?.call(e) ?? false) {
+        return widget.client.removeOverlay();
+      }
       final reasons = refusalReasons(e);
       setState(() {
         _running = false;
@@ -142,6 +149,7 @@ void askToSkip(
   ScheduledRollout rollout,
   int revision, {
   required void Function(Object? error) onTried,
+  bool Function(Object error)? closesOn,
 }) => bloc.mrClient.addOverlay(
   (_) => RolloutConfirmDialog(
     client: bloc.mrClient,
@@ -150,6 +158,7 @@ void askToSkip(
     confirm: l10n.rolloutPullSkip,
     onConfirm: () => bloc.skipPull(rollout, revision),
     onTried: onTried,
+    closesOn: closesOn,
   ),
 );
 

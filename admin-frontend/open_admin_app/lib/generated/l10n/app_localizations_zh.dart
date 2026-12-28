@@ -4378,6 +4378,9 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get rolloutPullSameTime => '另一个时间点也在此时间';
+
+  @override
   String get rolloutPullGone => '此时间已过';
 
   @override

@@ -989,6 +989,73 @@ void main() {
       expect(isOn(tester, 'rollout-pull-ok'), isTrue);
     });
 
+    testWidgets('points that have been applied are not in the way', (
+      tester,
+    ) async {
+      await start(tester);
+      api.preview = _preview(
+        [
+          _point(_State.APPLIED, theirs: 0, at: 0),
+          _point(_State.APPLIED, theirs: 1, at: 1),
+          _point(_State.KEPT, theirs: 2, at: 10),
+        ],
+        [
+          _target('isaan', [
+            _step(0, before: _percent(0, 5), after: _percent(0, 5)),
+            _step(1, before: _percent(1, 10), after: _percent(1, 10)),
+            _step(2, before: _percent(10, 20), after: _percent(10, 30)),
+          ]),
+        ],
+      );
+      await review(tester);
+      expect(find.text('Another point is at this time'), findsNothing);
+      expect(isOn(tester, 'rollout-pull-ok'), isTrue);
+    });
+
+    testWidgets('a match can bring a point to a time they chose', (
+      tester,
+    ) async {
+      await start(tester);
+      api.preview = _preview(
+        [
+          _point(_State.APPLIED, theirs: 0, at: 0),
+          _point(_State.KEPT, theirs: 1, at: 10),
+          _point(_State.NEW_, theirs: 2, at: 11),
+        ],
+        [
+          _target('isaan', [
+            _step(0, before: _percent(0, 5), after: _percent(0, 5)),
+            _step(1, before: _percent(10, 5), after: _percent(10, 6)),
+          ]),
+          _target(
+            'tofu',
+            [_step(2, after: _percent(11, 50))],
+            change: _Change.NEW_,
+            candidates: ['tofu'],
+          ),
+        ],
+      );
+      await review(tester);
+      await move(tester, 'Point 2', 11);
+      await tap(tester, _byId('rollout-match-kwong_pastry-tofu-tofu'));
+      // each of the two says so, and what they chose is still there
+      expect(find.text('Another point is at this time'), findsNWidgets(2));
+      expect(isOn(tester, 'rollout-pull-ok'), isFalse);
+
+      await tap(tester, _byId('rollout-match-kwong_pastry-tofu-leave-out'));
+      expect(find.text('Another point is at this time'), findsNothing);
+      expect(isOn(tester, 'rollout-pull-ok'), isTrue);
+
+      await tap(tester, _byId('rollout-match-kwong_pastry-tofu-tofu'));
+      await move(tester, 'Point 3', 14);
+      expect(find.text('Another point is at this time'), findsNothing);
+      await tap(tester, _byId('rollout-pull-ok'));
+      expect(
+        {for (final t in api.pulled.single.times!) t.at},
+        {_at(11), _at(14)},
+      );
+    });
+
     testWidgets('times that can\'t be used any more are forgotten', (
       tester,
     ) async {
@@ -1181,8 +1248,8 @@ void main() {
       await confirm(tester);
       expect(opened, isA<RolloutPulling>());
       expect(find.text('Something has changed'), findsOneWidget);
-      client.removeOverlay();
-      await tester.pump();
+      // it was about skipping what they had been shown, so it has gone
+      expect(client.overlay.value, isNull);
       api.refuse = null;
       await tap(tester, _byId('rollout-pull-skip'));
       await confirm(tester);
