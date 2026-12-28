@@ -278,6 +278,7 @@ class PullPlan {
   }) => PullScheduledRollout(
     pause: pause ? true : null,
     version: preview.version,
+    previewedAt: preview.previewedAt,
     upstreamRevision: preview.upstreamRevision,
     matches: [
       for (final (_, t) in asked)
