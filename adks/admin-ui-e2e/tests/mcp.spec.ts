@@ -112,6 +112,7 @@ async function connectAgent(page: Page, baseURL: string, person: Person, clientN
   await page.getByRole('button', { name: 'Sign in' }).click();
 
   await expect(page.getByRole('heading', { name: 'Allow this AI agent?' })).toBeVisible();
+  await expectBesideItsText(page, access);
   await page.getByLabel(access).check();
   await page.getByRole('button', { name: 'Allow' }).click();
   await expect(page.getByRole('heading', { name: `${clientName} is connected` })).toBeVisible();
@@ -126,6 +127,18 @@ async function connectAgent(page: Page, baseURL: string, person: Person, clientN
   const accessToken = (await tokens.json()).access_token as string;
   await anonymous.dispose();
   return accessToken;
+}
+
+/** Checks the radio button labelled [choice] is level with the first line of its text, not above it. */
+async function expectBesideItsText(page: Page, choice: string) {
+  const [button, line] = await page.getByLabel(choice).evaluate((radio: HTMLInputElement) => {
+    const middle = (box: DOMRect) => box.top + box.height / 2;
+    const text = document.createRange();
+    text.selectNodeContents(radio.labels![0]);
+    return [middle(radio.getBoundingClientRect()), middle(text.getClientRects()[0])];
+  });
+  expect(Math.abs(button - line), `${choice}: the button's middle is at ${button}, its first line's at ${line}`)
+    .toBeLessThan(4);
 }
 
 /** Whether the MCP endpoint still answers to [token]. */
