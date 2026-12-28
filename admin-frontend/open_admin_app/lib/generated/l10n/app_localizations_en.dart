@@ -48,6 +48,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get signInButton => 'Sign in';
 
   @override
+  String get forgotPassword => 'Forgot password?';
+
+  @override
+  String get forgotPasswordTitle => 'Forgot your password?';
+
+  @override
+  String get forgotPasswordHelp =>
+      'Ask a FeatureHub administrator to reset it for you: an administrator can reset it from Users, and give you a new password to sign in with. FeatureHub doesn\'t send an email.';
+
+  @override
+  String get backToSignIn => 'Back to sign in';
+
+  @override
   String get darkMode => 'Dark mode';
 
   @override

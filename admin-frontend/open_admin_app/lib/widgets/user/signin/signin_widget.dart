@@ -177,12 +177,6 @@ class _SigninState extends State<SigninWidget> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: <Widget>[
-//                    FHFlatButtonTransparent(
-//                      onPressed: () =>
-//                          Navigator.pushNamed(context, '/forgot-password'),
-//                      title: 'Forgot password?',
-//                      keepCase: true,
-//                    ),
                     Expanded(
                       child: FilledButton(
                           onPressed: () {
@@ -191,7 +185,16 @@ class _SigninState extends State<SigninWidget> {
                     )
                   ],
                 ),
-              )
+              ),
+            if (widget.bloc.identityProviders.hasLocal)
+              Padding(
+                padding: const EdgeInsets.only(top: FHSpace.medium),
+                child: TextButton(
+                  onPressed: () => ManagementRepositoryClientBloc.router
+                      .navigateTo('/forgot-password'),
+                  child: Text(AppLocalizations.of(context)!.forgotPassword),
+                ),
+              ),
           ],
         ),
       ),

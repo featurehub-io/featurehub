@@ -167,6 +167,30 @@ abstract class AppLocalizations {
   /// **'Sign in'**
   String get signInButton;
 
+  /// Link on the sign-in page to the page about a forgotten password
+  ///
+  /// In en, this message translates to:
+  /// **'Forgot password?'**
+  String get forgotPassword;
+
+  /// Title of the page about a forgotten password
+  ///
+  /// In en, this message translates to:
+  /// **'Forgot your password?'**
+  String get forgotPasswordTitle;
+
+  /// What to do about a forgotten password. Users is the page in the menu, see 'users'
+  ///
+  /// In en, this message translates to:
+  /// **'Ask a FeatureHub administrator to reset it for you: an administrator can reset it from Users, and give you a new password to sign in with. FeatureHub doesn\'t send an email.'**
+  String get forgotPasswordHelp;
+
+  /// Button from the page about a forgotten password to the sign-in page
+  ///
+  /// In en, this message translates to:
+  /// **'Back to sign in'**
+  String get backToSignIn;
+
   /// Tooltip for the dark mode toggle button
   ///
   /// In en, this message translates to:

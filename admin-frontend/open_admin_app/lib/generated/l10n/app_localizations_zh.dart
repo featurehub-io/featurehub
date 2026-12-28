@@ -46,6 +46,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get signInButton => '登录';
 
   @override
+  String get forgotPassword => '忘记密码？';
+
+  @override
+  String get forgotPasswordTitle => '忘记了密码？';
+
+  @override
+  String get forgotPasswordHelp =>
+      '请联系您的 FeatureHub 管理员：管理员可以在「用户」页面重置您的密码，并将新密码告诉您。FeatureHub 不会发送电子邮件。';
+
+  @override
+  String get backToSignIn => '返回登录';
+
+  @override
   String get darkMode => '深色模式';
 
   @override

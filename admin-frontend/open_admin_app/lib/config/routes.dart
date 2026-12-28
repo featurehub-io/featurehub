@@ -75,11 +75,6 @@ class Routes {
         permissionType: PermissionType.any,
         wrapInScaffold: false);
     // Public routes (public URL's also need ot be added to array above)
-    router.define('/forgot-password',
-        handler: handleRouteChangeRequest(routeCreator.forgotPassword),
-        routeSlots: [RouteSlot.login],
-        permissionType: PermissionType.login,
-        wrapInScaffold: false);
     // registering from an invitation and the first-run setup both set a password, which the SaaS build never does
     if (!saasBuild) {
       router.define('/register-url',
@@ -91,6 +86,11 @@ class Routes {
           handler: handleRouteChangeRequest(routeCreator.setup),
           routeSlots: [RouteSlot.setup],
           permissionType: PermissionType.setup,
+          wrapInScaffold: false);
+      router.define('/forgot-password',
+          handler: handleRouteChangeRequest(routeCreator.forgotPassword),
+          routeSlots: [RouteSlot.login],
+          permissionType: PermissionType.login,
           wrapInScaffold: false);
     }
     router.define("/oauth2-failure",
