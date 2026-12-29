@@ -203,14 +203,15 @@ class _Api implements ScheduledRolloutServiceApi {
     dynamic options,
   }) async {
     searched.add('$id $filter');
-    leftOut.add({...?without});
+    final gone = {...?without};
+    leftOut.add(gone);
     await slow[filter]?.future;
     if (refusePeople case final e?) throw e;
     return ScheduledRolloutPeople(
       people: [
         for (final n in ['Ling', 'Orm', 'Fiona', 'Tofu'])
           if (n.toLowerCase().contains(filter!.toLowerCase()) &&
-              !leftOut.last.contains('id-$n'))
+              !gone.contains('id-$n'))
             _anemic(n),
       ],
     );
@@ -823,6 +824,85 @@ void main() {
     await tap(tester, find.text('Fiona'));
     await search(tester, 'tof');
     expect(api.leftOut.last, {'id-Ling', 'id-Orm', 'id-Fiona'});
+  });
+
+  testWidgets('an editor who is removed can be found again at once', (
+    tester,
+  ) async {
+    await open(tester, _rollout());
+    await choose(tester, 'Editors');
+    await search(tester, 'orm');
+    expect(find.textContaining('Nobody you can choose'), findsOneWidget);
+    await tap(tester, find.byTooltip('Remove Orm'));
+    expect(find.textContaining('Nobody you can choose'), findsNothing);
+    expect(api.searched, ['r orm', 'r orm']);
+    await tap(tester, find.text('Orm'));
+    expect(find.byTooltip('Remove Orm'), findsOneWidget);
+    // nothing is typed any more, so there is nothing to search for
+    expect(api.searched, hasLength(2));
+    expect(find.textContaining('Nobody you can choose'), findsNothing);
+  });
+
+  testWidgets('an answer from before an editor was removed is dropped', (
+    tester,
+  ) async {
+    await open(tester, _rollout());
+    await choose(tester, 'Editors');
+    final slow = api.slow['orm'] = Completer();
+    await tester.enterText(find.byType(TextField), 'orm');
+    await tester.pump(const Duration(milliseconds: 300));
+    api.slow.remove('orm');
+    await tester.tap(find.byTooltip('Remove Orm'));
+    await tester.pumpAndSettle();
+    expect(find.text('Orm'), findsOneWidget);
+    slow.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Orm'), findsOneWidget);
+    expect(find.textContaining('Nobody you can choose'), findsNothing);
+  });
+
+  testWidgets('removing an editor while typing searches once', (tester) async {
+    await open(tester, _rollout());
+    await choose(tester, 'Editors');
+    await tester.enterText(find.byType(TextField), 'orm');
+    await tester.tap(find.byTooltip('Remove Orm'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(api.searched, ['r orm']);
+    expect(find.text('Orm'), findsOneWidget);
+  });
+
+  testWidgets('a search is only repeated when who is left out changes', (
+    tester,
+  ) async {
+    await open(tester, _rollout());
+    await choose(tester, 'Editors');
+    await search(tester, 'fio');
+    await tap(tester, find.text('Fiona'));
+    await search(tester, 'tof');
+    api.refuse = ApiException(500, 'keep silent');
+    await tap(tester, button('Save'));
+    expect(api.searched, ['r fio', 'r tof']);
+    expect(find.text('Tofu'), findsOneWidget);
+  });
+
+  testWidgets('someone who becomes an editor goes from what was found', (
+    tester,
+  ) async {
+    await open(tester, _rollout());
+    await choose(tester, 'Editors');
+    await search(tester, 'o');
+    expect(find.text('Fiona'), findsOneWidget);
+    expect(find.text('Tofu'), findsOneWidget);
+    await tap(tester, find.text('Fiona'));
+    // only as an editor
+    expect(find.text('Fiona'), findsOneWidget);
+    expect(find.byTooltip('Remove Fiona'), findsOneWidget);
+    expect(find.text('Tofu'), findsNothing);
+    await search(tester, 'o');
+    expect(find.text('Fiona'), findsOneWidget);
+    expect(find.text('Tofu'), findsOneWidget);
   });
 
   testWidgets('a search that is waited for leaves the field a text field', (
