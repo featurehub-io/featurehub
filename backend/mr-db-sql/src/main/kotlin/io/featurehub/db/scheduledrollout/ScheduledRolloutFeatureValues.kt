@@ -93,16 +93,17 @@ class ScheduledRolloutPermissions @Inject constructor(
         .id.`in`(QDbGroupMember().select(QDbGroupMember.Alias.person.id).group.id.`in`(groups).query())
         .id.`in`(editors)
       .endOr()
-      .orderBy("(case when name is null then lower(email) else lower(name) end) asc, id asc")
+      .orderBy("(case when t0.name is null then lower(t0.email) else lower(t0.name) end) asc, t0.id asc")
       .setFirstRow(at * PEOPLE_PAGE).setMaxRows(PEOPLE_PAGE).findList()
 
     val pages = generateSequence(0) { it + 1 }.map { page(it) }
+    // someone who is renamed between two pages can be on both
     return sequence {
       for (people in pages) {
         yieldAll(people)
         if (people.size < PEOPLE_PAGE) break
       }
-    }.filter { isActive(it, rollout.organizationId) && canView(rollout.environment, it.id) }
+    }.distinctBy { it.id }.filter { isActive(it, rollout.organizationId) && canView(rollout.environment, it.id) }
   }
 
   fun inEnvironment(person: DbPerson, environmentId: UUID): PersonFeaturePermission {

@@ -768,12 +768,38 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
       first == many.take(10)*.name
       queries.size() == 1
       queries[0].contains("limit 50")
+      // so that joining another table with a name wouldn't make it ambiguous
+      queries[0].contains("order by (case when t0.name is null then lower(t0.email) else lower(t0.name) end) asc, t0.id")
     when: "none of the first page can be chosen"
       organisations.disabledPeople.addAll(many.take(55)*.id)
       def (last, more) = reads()
     then:
       last == many.drop(55)*.name
       more.size() == 2
+  }
+
+  def "someone who is renamed while the pages are read is found once"() {
+    given:
+      def many = (1..60).collect { person("tofu ${String.format('%02d', it)}") }
+      groupOf([RoleType.READ] as Set, env1.id, *([ling] + many))
+      def r = draft([values([(10): "a"])])
+    and: "the first moves to the next page once the first page has been read, and the rest of that one can't be chosen"
+      def moved = 0
+      def move = {
+        if (moved++ > 0) return
+        def first = db.find(DbPerson, many[0].id)
+        first.name = "tofu 99"
+        db.save(first)
+      }
+      organisations.disabledPeople = new HashSet<UUID>(many[1..51]*.id) {
+        @Override boolean contains(Object id) {
+          move()
+          return super.contains(id)
+        }
+      }
+    expect:
+      api.people(r.id, "tofu", false, [], ling.id).people*.id == ([many[0]] + many[52..59])*.id
+      moved > 50
   }
 
   def "someone in several of the groups is found once, and people without a name are found by their email"() {

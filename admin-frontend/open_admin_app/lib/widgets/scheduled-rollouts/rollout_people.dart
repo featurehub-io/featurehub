@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
@@ -132,6 +133,16 @@ class _PersonSearchState extends State<_PersonSearch> {
   /// null when nothing has been searched for
   ({String text, List<RolloutPerson> people})? _found;
   String? _error;
+
+  @override
+  void didUpdateWidget(_PersonSearch old) {
+    super.didUpdateWidget(old);
+    // the server left out others before, so what it found isn't who can be chosen now
+    if (!setEquals(old.without, widget.without)) {
+      _typing?.cancel();
+      _search(_text.text.trim());
+    }
+  }
 
   @override
   void dispose() {
