@@ -305,6 +305,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'To delete yourself from the organization, you\'ll need to contact a site administrator.';
 
   @override
+  String deleteUserTitle(String name) {
+    return 'Delete user \'$name\'?';
+  }
+
+  @override
   String get deleteUserContent =>
       'This user will be removed from all groups and deactivated in this organization.';
 
@@ -549,6 +554,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get addAccess => 'Add access';
+
+  @override
+  String saDeleteTitle(String name) {
+    return 'Delete service account \'$name\'?';
+  }
 
   @override
   String get saDeleteContent =>
@@ -1125,6 +1135,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String groupAlreadyExists(String name) {
     return 'Group \'$name\' already exists';
+  }
+
+  @override
+  String groupDeleteTitle(String name) {
+    return 'Delete group \'$name\'?';
   }
 
   @override
