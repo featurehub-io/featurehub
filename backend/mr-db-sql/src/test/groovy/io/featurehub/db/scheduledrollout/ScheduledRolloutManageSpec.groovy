@@ -649,8 +649,8 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
     return group.id
   }
 
-  private List<String> people(ScheduledRollout r, String filter = null, boolean everyone = false, UUID by = ling.id) {
-    api.people(r.id, filter, everyone, by).people*.name
+  private List<String> people(ScheduledRollout r, String filter = null, boolean everyone = false, UUID by = ling.id, List<UUID> without = []) {
+    api.people(r.id, filter, everyone, without, by).people*.name
   }
 
   private UUID portfolioAdminGroup() {
@@ -706,7 +706,7 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
       portfolioAdmin("Fwend")
       def r = draft([values([(10): "a"])])
     expect:
-      api.people(r.id, null, false, ling.id).people.every { api.checkOwner(r.id, it.id, ling.id) != null }
+      api.people(r.id, null, false, [], ling.id).people.every { api.checkOwner(r.id, it.id, ling.id) != null }
   }
 
   def "only its owner and portfolio admins can look for people for it"() {
@@ -718,9 +718,9 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
       def r = draft([values([(10): "a"])])
     expect:
       people(r, orm.email, true, admin.id) == ["Ormkorn"]
-      api.people(r.id, null, false, stranger.id) == null
+      api.people(r.id, null, false, [], stranger.id) == null
     when:
-      api.people(r.id, null, true, orm.id)
+      api.people(r.id, null, true, [], orm.id)
     then:
       thrown(ScheduledRolloutApi.NotAllowed)
   }
@@ -744,6 +744,56 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
       def r = draft([values([(10): "a"])])
     expect:
       people(r, "uni ") == (1..10).collect { "uni ${String.format('%02d', it)}".toString() }
+  }
+
+  def "those who are left out don't count towards the few that are found"() {
+    given:
+      def many = (1..12).collect { person("uni ${String.format('%02d', it)}") }
+      groupOf([RoleType.READ] as Set, env1.id, *([ling] + many))
+      def r = draft([values([(10): "a"])])
+    expect:
+      people(r, "uni", false, ling.id, many.take(5)*.id) == many.drop(5)*.name
+  }
+
+  def "people are read a page at a time, and another page only when it is needed"() {
+    given:
+      def many = (1..60).collect { person("tofu ${String.format('%02d', it)}") }
+      groupOf([RoleType.READ] as Set, env1.id, *([ling] + many))
+      def r = draft([values([(10): "a"])])
+      def reads = {
+        LoggedSql.start()
+        try {
+          [people(r, "tofu"), LoggedSql.stop().findAll { it.contains("from fh_person t0") && it.contains("like") }]
+        } finally {
+          LoggedSql.stop()
+        }
+      }
+    when:
+      def (first, queries) = reads()
+    then:
+      first == many.take(10)*.name
+      queries.size() == 1
+      queries[0].contains("limit 50")
+    when: "none of the first page can be chosen"
+      organisations.disabledPeople.addAll(many.take(55)*.id)
+      def (last, more) = reads()
+    then:
+      last == many.drop(55)*.name
+      more.size() == 2
+  }
+
+  def "someone in several of the groups is found once, and people without a name are found by their email"() {
+    given:
+      def orm = person("Ormkorn")
+      def noName = person("Sirilak")
+      groupOf([RoleType.READ] as Set, env1.id, ling, orm, noName)
+      groupOf([RoleType.READ] as Set, env1.id, ling, orm)
+      noName.name = null
+      noName.email = "ormx-" + noName.email
+      noName.save()
+      def r = draft([values([(10): "a"])])
+    expect:
+      api.people(r.id, "orm", false, [], ling.id).people*.id == [orm.id, noName.id]
   }
 
   def "access to another environment of the application isn't enough to see it"() {

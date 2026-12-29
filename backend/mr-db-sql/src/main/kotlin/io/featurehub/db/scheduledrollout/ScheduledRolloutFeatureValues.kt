@@ -16,6 +16,7 @@ import io.featurehub.db.model.query.QDbFeatureGroup
 import io.featurehub.db.model.query.QDbFeatureGroupFeature
 import io.featurehub.db.model.query.QDbFeatureValue
 import io.featurehub.db.model.query.QDbGroup
+import io.featurehub.db.model.query.QDbGroupMember
 import io.featurehub.db.model.query.QDbPerson
 import io.featurehub.db.model.query.QDbScheduledRolloutEditor
 import io.featurehub.db.services.Conversions
@@ -73,9 +74,11 @@ class ScheduledRolloutPermissions @Inject constructor(
   /**
    * Those [by] can choose as its owner or an editor, by name. People are expected to be able to see who else is in their
    * own groups, and who the portfolio's admins are (every superuser is one), so nobody needs to be an administrator to
-   * choose one of those.
+   * choose one of those. Only as many as are taken are read, a page at a time, as each has to be checked.
    */
-  fun choosable(rollout: DbScheduledRollout, filter: String, searchesEveryone: Boolean, by: UUID): Sequence<DbPerson> {
+  fun choosable(
+    rollout: DbScheduledRollout, filter: String, searchesEveryone: Boolean, without: Collection<UUID>, by: UUID
+  ): Sequence<DbPerson> {
     val application = rollout.environment.parentApplication
     val admins = QDbGroup().owningPortfolio.id.eq(application.portfolio.id).adminGroup.isTrue.whenArchived.isNull.findIds<UUID>()
     val shared = QDbAcl().or().application.id.eq(application.id).environment.parentApplication.id.eq(application.id).endOr()
@@ -87,14 +90,23 @@ class ScheduledRolloutPermissions @Inject constructor(
     val groups = if (!searchesEveryone) known else known +
       QDbAcl().environment.id.eq(rollout.environment.id).group.whenArchived.isNull.findList().map { it.group.id }
 
-    val matching = QDbPerson().personType.eq(PersonType.PERSON).whenArchived.isNull
+    fun page(at: Int): List<DbPerson> = QDbPerson().personType.eq(PersonType.PERSON).whenArchived.isNull
       .let { if (filter.isEmpty()) it else it.or().name.icontains(filter).email.icontains(filter).endOr() }
-      .or().groupMembers.group.id.`in`(groups).id.`in`(editors).endOr()
-      .findList()
+      .let { if (without.isEmpty()) it else it.id.notIn(without) }
+      .or()
+        .id.`in`(QDbGroupMember().select(QDbGroupMember.Alias.person.id).group.id.`in`(groups).query())
+        .id.`in`(editors)
+      .endOr()
+      .orderBy("(case when name is null then lower(email) else lower(name) end) asc, id asc")
+      .setFirstRow(at * PEOPLE_PAGE).setMaxRows(PEOPLE_PAGE).findList()
 
-    return matching.asSequence().distinctBy { it.id }
-      .sortedBy { (it.name ?: it.email).lowercase() }
-      .filter { isActive(it, rollout.organizationId) && canView(rollout.environment, it.id) }
+    val pages = generateSequence(0) { it + 1 }.map { page(it) }
+    return sequence {
+      for (people in pages) {
+        yieldAll(people)
+        if (people.size < PEOPLE_PAGE) break
+      }
+    }.filter { isActive(it, rollout.organizationId) && canView(rollout.environment, it.id) }
   }
 
   fun inEnvironment(person: DbPerson, environmentId: UUID): PersonFeaturePermission {
@@ -150,6 +162,10 @@ class ScheduledRolloutPermissions @Inject constructor(
       reason(ScheduledRolloutRefusalCode.NO_PERMISSION, "${person.name ?: person.email} needs the $it permission in the environment")
         .permission(it)
     }
+  }
+
+  companion object {
+    private const val PEOPLE_PAGE = 50
   }
 }
 

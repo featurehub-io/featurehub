@@ -130,9 +130,9 @@ class ScheduledRolloutResourceSpec extends Specification {
       authManager.isAnyAdmin(ling) >> admin
       groupApi.isGroupMemberManagerInAnyPortfolio(ling) >> manager
     when:
-      def answer = resource.findScheduledRolloutPeople(id, new ScheduledRolloutServiceDelegate.FindScheduledRolloutPeopleHolder(filter: "orm"), sc)
+      def answer = resource.findScheduledRolloutPeople(id, new ScheduledRolloutServiceDelegate.FindScheduledRolloutPeopleHolder(filter: "orm", without: [ling]), sc)
     then:
-      1 * api.people(id, "orm", everyone, ling) >> people
+      1 * api.people(id, "orm", everyone, [ling], ling) >> people
       answer.is(people)
     where:
       admin | manager || everyone
