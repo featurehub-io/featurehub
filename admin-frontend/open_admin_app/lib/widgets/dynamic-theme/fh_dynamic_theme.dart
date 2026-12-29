@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:open_admin_app/common/fh_shared_prefs.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 typedef ThemedWidgetBuilder = Widget Function(
@@ -32,8 +33,6 @@ class DynamicThemeState extends State<DynamicTheme> {
   ThemeData? _data;
 
   Brightness? _brightness;
-
-  static const String _sharedPreferencesKey = 'isDark';
 
   ThemeData? get data => _data;
 
@@ -73,7 +72,7 @@ class DynamicThemeState extends State<DynamicTheme> {
     });
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(
-        _sharedPreferencesKey, brightness == Brightness.dark ? true : false);
+        keyIsDark, brightness == Brightness.dark ? true : false);
   }
 
   void setThemeData(ThemeData data) {
@@ -84,7 +83,7 @@ class DynamicThemeState extends State<DynamicTheme> {
 
   Future<bool> loadBrightness() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_sharedPreferencesKey) ??
+    return prefs.getBool(keyIsDark) ??
         widget.defaultBrightness == Brightness.dark;
   }
 

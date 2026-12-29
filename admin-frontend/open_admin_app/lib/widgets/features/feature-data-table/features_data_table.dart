@@ -27,8 +27,6 @@ import 'package:open_admin_app/widgets/features/features_table_view.dart';
 import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
 import 'package:open_admin_app/widgets/portfolio/feature_filter_bloc.dart';
 
-const _densityKey = 'features_comfortable';
-
 /// The features of an application, with their value in each of its environments, and what narrows them down.
 class FeaturesDataTable extends StatefulWidget {
   const FeaturesDataTable({super.key, required this.bloc});
@@ -71,7 +69,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
       _typing = false;
       _searchTermController.text = _bloc.searchFieldTerm;
     });
-    prefs.getBool(_densityKey).then((comfortable) {
+    prefs.getBool(keyFeaturesComfortable).then((comfortable) {
       if (mounted && comfortable == true) setState(() => _comfortable = true);
     });
   }
@@ -130,7 +128,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
 
   void _setComfortable(bool comfortable) {
     setState(() => _comfortable = comfortable);
-    prefs.saveBool(_densityKey, comfortable);
+    prefs.saveBool(keyFeaturesComfortable, comfortable);
   }
 
   @override
