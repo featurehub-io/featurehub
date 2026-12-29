@@ -989,7 +989,7 @@ class ScheduledRolloutsBloc
 
   bool mayTransfer(ScheduledRollout rollout) =>
       rollout.archivedAt == null &&
-      (owns(rollout) || mrClient.userIsCurrentPortfolioAdmin);
+      (owns(rollout) || rollout.callerIsAdmin == true);
 
   Future<List<AnemicPerson>> editorsOf(ScheduledRollout rollout) async =>
       (await _api.getScheduledRolloutEditors(rollout.id)).editors;

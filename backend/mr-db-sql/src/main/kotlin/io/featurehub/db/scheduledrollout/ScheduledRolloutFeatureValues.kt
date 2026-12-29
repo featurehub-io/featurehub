@@ -54,9 +54,13 @@ class ScheduledRolloutPermissions @Inject constructor(
 
   fun isAdmin(applicationId: UUID, personId: UUID): Boolean = conversions.isPersonApplicationAdmin(personId, applicationId)
 
-  fun canEdit(rollout: DbScheduledRollout, personId: UUID): Boolean {
+  @JvmOverloads
+  fun canEdit(
+    rollout: DbScheduledRollout, personId: UUID,
+    admin: Boolean = isAdmin(rollout.environment.parentApplication.id, personId)
+  ): Boolean {
     // someone who has lost access to the environment has lost it to what is in it
-    return isAdmin(rollout.environment.parentApplication.id, personId) ||
+    return admin ||
       ((rollout.owner.id == personId || isEditor(rollout.id, personId)) && canView(rollout.environment, personId))
   }
 

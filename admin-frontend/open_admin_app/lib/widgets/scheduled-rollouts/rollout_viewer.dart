@@ -190,10 +190,14 @@ class _RolloutViewerState extends State<RolloutViewer> {
     try {
       final latest = await widget.bloc.latest(_rollout.id);
       if (dropped()) return;
-      // a value it covers can change without it changing
+      final now = latest.draft.existing!;
+      // a value it covers can change without it changing, and so can who its owner is to them
       if (_previewError != null ||
-          latest.draft.existing!.version != _rollout.version ||
-          latest.draft.existing!.upstream != _rollout.upstream ||
+          now.version != _rollout.version ||
+          now.upstream != _rollout.upstream ||
+          now.canEdit != _rollout.canEdit ||
+          now.callerIsAdmin != _rollout.callerIsAdmin ||
+          !listEquals(now.problems, _rollout.problems) ||
           latest.environment != _edit.environment ||
           !setEquals(latest.groups, _edit.groups)) {
         await _preview(latest);
