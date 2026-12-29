@@ -18,7 +18,7 @@ class _Client implements ManagementRepositoryClientBloc {
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
-/// 25 people, of whom every one is deactivated, so each row has the icon coloured from the theme
+/// 25 people, each with a status coloured from the theme
 class _People implements ListUsersBloc {
   @override
   final ManagementRepositoryClientBloc mrClient = _Client();
@@ -35,13 +35,14 @@ class _People implements ListUsersBloc {
           version: 1,
           personType: PersonType.person,
           groupCount: 1,
+          status: PersonStatus.deactivated,
           whenDeactivated: DateTime(2026, 12, 1))
   ];
 
   @override
   Future<SearchPersonResult> findPeople(int? pageSize, int? startAt, String? filter, SortOrder? sortOrder,
       PersonType personType,
-      {SearchPersonSortBy? sortBy, bool? includeDeactivated}) async {
+      {SearchPersonSortBy? sortBy, bool? includeDeactivated, PersonStatus? status}) async {
     offsets.add(startAt);
     final page = _people.skip(startAt ?? 0).take(pageSize ?? 10).toList();
     return SearchPersonResult(
@@ -87,12 +88,11 @@ void main() {
     expect(find.text('Lingling Kwong 10'), findsOneWidget);
     expect(people.offsets, [0, 10]);
 
-    Color iconColour() => tester
-        .widget<Icon>(find.descendant(
-            of: find.ancestor(of: find.text('Lingling Kwong 10'), matching: find.byType(Table)),
-            matching: find.byIcon(Icons.restart_alt_sharp)).first)
+    Color statusColour() => tester
+        .widget<Text>(find.descendant(of: find.byType(Table), matching: find.text('Deactivated')).first)
+        .style!
         .color!;
-    expect(iconColour(), myTheme.colorScheme.error);
+    expect(statusColour(), myTheme.colorScheme.onSurfaceVariant);
 
     mode.value = ThemeMode.dark;
     await tester.pumpAndSettle();
@@ -100,6 +100,6 @@ void main() {
     expect(find.text('Lingling Kwong 10'), findsOneWidget);
     expect(find.text('Lingling Kwong 0'), findsNothing);
     expect(people.offsets, [0, 10]);
-    expect(iconColour(), darkTheme.colorScheme.error);
+    expect(statusColour(), darkTheme.colorScheme.onSurfaceVariant);
   });
 }

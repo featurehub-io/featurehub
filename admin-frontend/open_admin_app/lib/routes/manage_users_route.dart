@@ -5,6 +5,7 @@ import 'package:open_admin_app/common/ga_id.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_external_link_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_header.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/user/list/list_users_bloc.dart';
 import 'package:open_admin_app/widgets/user/list/list_users_widget.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
@@ -37,14 +38,15 @@ class ManageUsersRoute extends StatelessWidget {
               ],
             ),
             if (bloc.mrClient.userIsSuperAdmin == true)
-              FilledButton.icon(
-                icon: const Icon(Icons.add),
-                label: Text(AppLocalizations.of(context)!.createNewUser),
-                onPressed: () {
-                  ManagementRepositoryClientBloc.router
-                      .navigateTo('/create-user');
-                },
-              )
+              FHTestId('people-create',
+                  child: FilledButton.icon(
+                    icon: const Icon(Icons.add),
+                    label: Text(AppLocalizations.of(context)!.createNewUser),
+                    onPressed: () {
+                      ManagementRepositoryClientBloc.router
+                          .navigateTo('/create-user');
+                    },
+                  ))
           ],
         ),
         const SizedBox(height: 8.0),

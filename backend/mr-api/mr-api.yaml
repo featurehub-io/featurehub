@@ -426,6 +426,12 @@ paths:
           description: "Include people who are no longer active"
           schema:
             type: boolean
+        - name: status
+          in: query
+          description: "Only people with this status, whatever includeDeactivated is"
+          required: false
+          schema:
+            $ref: "#/components/schemas/PersonStatus"
         - name: personTypes
           in: query
           description: "Filter by person types"
@@ -3145,6 +3151,13 @@ components:
           default: []
           items:
             $ref: "#/components/schemas/PersonInfo"
+    PersonStatus:
+      description: "active: has registered, or signed in with an identity provider. invited: hasn't yet, whether or not their registration link has expired. deactivated: can't sign in any more."
+      type: string
+      enum:
+        - active
+        - invited
+        - deactivated
     SearchPersonSortBy:
       type: string
       enum:
@@ -3188,6 +3201,8 @@ components:
           description: "When a person's account was deactivated (if it was) and when"
           type: string
           format: date-time
+        status:
+          $ref: "#/components/schemas/PersonStatus"
         groupCount:
           type: integer
           format: int32

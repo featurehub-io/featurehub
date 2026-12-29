@@ -227,7 +227,8 @@ open class PersonSqlApi @Inject constructor(
     pTypes: Set<PersonType?>,
     sortBy: SearchPersonSortBy?,
     opts: Opts,
-    excludePersonIds: Set<UUID>
+    excludePersonIds: Set<UUID>,
+    status: PersonStatus?
   ): PersonApi.PersonPagination {
     val searchOffset = offset.coerceAtLeast(0)
     val searchMax = max.coerceAtMost(MAX_SEARCH).coerceAtLeast(1)
@@ -271,8 +272,14 @@ open class PersonSqlApi @Inject constructor(
       }
     }
 
-    if (!opts.contains(FillOpts.Archived)) {
-      search = search.whenArchived.isNull
+    search = when (status) {
+      // the same rules as statusOf
+      PersonStatus.ACTIVE -> search.whenArchived.isNull
+        .or().token.isNull.and().whenLastAuthenticated.isNotNull.passwordRequiresReset.isFalse.endAnd().endOr()
+      PersonStatus.INVITED -> search.whenArchived.isNull.token.isNotNull
+        .or().whenLastAuthenticated.isNull.passwordRequiresReset.isTrue.endOr()
+      PersonStatus.DEACTIVATED -> search.whenArchived.isNotNull
+      null -> if (opts.contains(FillOpts.Archived)) search else search.whenArchived.isNull
     }
 
     val futureCount = search.findFutureCount()
@@ -290,11 +297,8 @@ open class PersonSqlApi @Inject constructor(
 
       PersonApi.PersonPagination(
         futureCount.get(),
-        if (opts.contains(FillOpts.CountGroups)) people.map { p ->
-          toSearchPerson(
-            p,
-            peopleGroupCount
-          )
+        if (opts.contains(FillOpts.CountGroups)) people.zip(dbPeople) { p, dbPerson ->
+          toSearchPerson(p, peopleGroupCount).status(statusOf(dbPerson))
         } else emptyList(),
         if (!opts.contains(FillOpts.CountGroups)) people else emptyList(),
         dbPeople
@@ -311,6 +315,14 @@ open class PersonSqlApi @Inject constructor(
       log.error("Failed to execute search.", e)
       throw RuntimeException(e)
     }
+  }
+
+  // a registration token goes when they register, but not when they sign in with an identity provider instead. Someone
+  // deactivated and then added again signed in before, and has to register again: they are asked for a new password
+  private fun statusOf(person: DbPerson): PersonStatus = when {
+    person.whenArchived != null -> PersonStatus.DEACTIVATED
+    person.token != null && (person.whenLastAuthenticated == null || person.isPasswordRequiresReset) -> PersonStatus.INVITED
+    else -> PersonStatus.ACTIVE
   }
 
   private fun findGroupCounts(dbPeople: List<DbPerson>) =

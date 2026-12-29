@@ -246,7 +246,9 @@ class PersonResource @Inject constructor(
         .add(FillOpts.Archived, callerIsAnyAdmin && holder.includeDeactivated == true)
         .add(FillOpts.PersonLastLoggedIn, callerIsAnyAdmin && holder.includeLastLoggedIn == true),
       // portfolio admins don't get superusers back (nor so their ids, emails or outstanding registration tokens)
-      if (callerIsSuperuser) emptySet() else personApi.superuserIds()
+      if (callerIsSuperuser) emptySet() else personApi.superuserIds(),
+      // a group member manager isn't told who is waiting to register or deactivated
+      if (callerIsAnyAdmin) holder.status else null
     )
 
     val persons = if (callerIsAnyAdmin && holder.countGroups == true)

@@ -11,13 +11,26 @@ image::fh_add_user.png[Group permissions, 600]
 
 A user with "Super Admin" role cannot delete themselves from an organization. This is done for security reasons.
 
+=== Finding and managing users
+The *Users* page lists everyone in your organization. Search for part of a name or an email address, or show only the users who are active, waiting to register, or deactivated.
+(If your users sign in with SSO, SAML or social logins only, the filter is *Not signed in yet* rather than *Waiting to register*.)
+
+Pick a user to see their details beside the list. There you can:
+
+* add them to groups and remove them from groups. This happens at once, and you can undo it from the message that appears
+* copy their registration link, or renew it if it has expired
+* edit their name and email address, or reset their password, with *Edit*
+* deactivate or activate them
+
 === Registering for FeatureHub (only for non-SSO, SAML or social logins)
 If you are using default identity option with the self-hosted FeatureHub instance, after you add a new user to the organization, you should copy the registration link and share it with the added user. They will be able to set their password and complete the registration.
+
+If they lose the link, pick them on the *Users* page and select *Copy link*. A link works for 7 days. After that, select *Renew and copy link* to make a new one.
 
 image::fh_add_user_link.png[Registration link, 600]
 
 === Deactivating a user
-If you would like to cancel user access to your FeatureHub app, select a "Delete" option. This will put their account status into "deactivated" state. Note, a user will be removed from all the groups once deactivated. If you decide to provide access to the same user again (with previously used email address), you can choose an option to "activate" a user from the users list. They will be able to log in with their previous credentials, or you can use reset password option to set a temporary password.
+If you would like to cancel user access to your FeatureHub app, pick the user on the *Users* page and select *Deactivate*. Note, a user will be removed from all the groups once deactivated. If you decide to provide access to the same user again (with previously used email address), show the deactivated users, pick the user and select *Activate*. They will be able to log in with their previous credentials, or you can use reset password option to set a temporary password.
 
 === Password reset (only for non-SSO, SAML or social logins)
 

@@ -196,8 +196,6 @@
   "createNewUser": "Create new user",
   "@createNewUser": { "description": "Button to create a new user" },
 
-  "searchUsers": "Search users",
-  "@searchUsers": { "description": "Hint text in the users search field" },
 
   "columnName": "Name",
   "@columnName": { "description": "Table column header: name" },
@@ -205,11 +203,7 @@
   "columnStatus": "Status",
   "@columnStatus": { "description": "Table column header: status" },
 
-  "columnEmail": "Email",
-  "@columnEmail": { "description": "Table column header: email" },
 
-  "columnLastSignIn": "Last sign in (UTC)",
-  "@columnLastSignIn": { "description": "Table column header: last sign-in time" },
 
   "columnActions": "Actions",
   "@columnActions": { "description": "Table column header: actions" },
@@ -220,23 +214,9 @@
   "statusActive": "active",
   "@statusActive": { "description": "User status: active" },
 
-  "statusDeactivated": "deactivated",
-  "@statusDeactivated": { "description": "User status: deactivated" },
 
-  "activateUserTooltip": "Activate user",
-  "@activateUserTooltip": { "description": "Tooltip on the activate-user icon button" },
 
-  "activateUserTitle": "Activate user '{name}'",
-  "@activateUserTitle": {
-    "description": "Dialog title when activating a user",
-    "placeholders": { "name": { "type": "String" } }
-  },
 
-  "activateUserConfirm": "Are you sure you want to activate user with email address {email}?",
-  "@activateUserConfirm": {
-    "description": "Dialog body when activating a user",
-    "placeholders": { "email": { "type": "String" } }
-  },
 
   "activate": "Activate",
   "@activate": { "description": "Activate button label" },
@@ -253,8 +233,6 @@
     "placeholders": { "name": { "type": "String" } }
   },
 
-  "userInformation": "User information",
-  "@userInformation": { "description": "Title of the user info dialog" },
 
   "registrationUrl": "Registration URL",
   "@registrationUrl": { "description": "Label for the registration URL in user info dialog" },
@@ -262,25 +240,11 @@
   "copyUrlToClipboard": "Copy URL to Clipboard",
   "@copyUrlToClipboard": { "description": "Tooltip for the copy-registration-URL button" },
 
-  "registrationExpired": "Registration expired",
-  "@registrationExpired": { "description": "Label shown when a registration token has expired" },
 
-  "renewRegistrationUrl": "Renew registration URL and copy to clipboard",
-  "@renewRegistrationUrl": { "description": "Button to renew an expired registration token" },
 
-  "registrationUrlRenewed": "Registration URL renewed and copied to clipboard",
-  "@registrationUrlRenewed": { "description": "Snackbar after renewing registration URL" },
 
-  "cantDeleteYourself": "You can't delete yourself!",
-  "@cantDeleteYourself": { "description": "Dialog title when trying to delete own account" },
 
-  "cantDeleteYourselfContent": "To delete yourself from the organization, you'll need to contact a site administrator.",
-  "@cantDeleteYourselfContent": { "description": "Dialog body when trying to delete own account" },
 
-  "deleteUserTitle": "Delete user '{name}'?",
-  "@deleteUserTitle": {"description": "Title of the dialog that asks before a user is deleted", "placeholders": {"name": {"type": "String"}}},
-  "deleteUserContent": "This user will be removed from all groups and deactivated in this organization.",
-  "@deleteUserContent": { "description": "Body of the delete-user confirmation dialog" },
 
   "managePortfolios": "Manage portfolios",
   "@managePortfolios": { "description": "Page header for the portfolios screen" },
@@ -4516,6 +4480,77 @@
   "adminSaTokenCopied": "I've copied it",
   "@adminSaTokenCopied": {"description": "Button that puts a new token away: it can't be shown again"},
   "adminSaTokenOnce": "Copy it now. It won't be shown again.",
-  "@adminSaTokenOnce": {"description": "Under a new admin service account token on its card"}
-
+  "@adminSaTokenOnce": {"description": "Under a new admin service account token on its card"},
+  "peopleSearch": "Search by name or email",
+  "@peopleSearch": {"description": "Field that finds people"},
+  "peopleShow": "Show",
+  "@peopleShow": {"description": "For a screen reader: what the filter of people is for"},
+  "peopleEveryone": "Everyone",
+  "@peopleEveryone": {"description": "Filter: people whatever their status"},
+  "peopleActive": "Active",
+  "@peopleActive": {"description": "Someone who can sign in"},
+  "peopleWaiting": "Waiting to register",
+  "@peopleWaiting": {"description": "Filter: people who were added and haven't registered"},
+  "peopleNotSignedIn": "Not signed in yet",
+  "@peopleNotSignedIn": {"description": "Filter: people who were added and haven't signed in, where they don't register"},
+  "peopleDeactivated": "Deactivated",
+  "@peopleDeactivated": {"description": "Someone who can no longer sign in"},
+  "peopleInvited": "Invited",
+  "@peopleInvited": {"description": "Someone who was added and hasn't registered or signed in"},
+  "peopleLinkExpired": "Link expired",
+  "@peopleLinkExpired": {"description": "Someone whose registration link has expired"},
+  "peopleLastSignIn": "Last sign in",
+  "@peopleLastSignIn": {"description": "Column: when someone last signed in"},
+  "peopleNever": "Never",
+  "@peopleNever": {"description": "Someone who has never signed in"},
+  "peopleToday": "Today",
+  "@peopleToday": {"description": "They last signed in today"},
+  "peopleYesterday": "Yesterday",
+  "@peopleYesterday": {"description": "They last signed in yesterday"},
+  "peopleDaysAgo": "{days} days ago",
+  "@peopleDaysAgo": {"description": "They last signed in this many days ago, from 2 to 6", "placeholders": {"days": {"type": "String"}}},
+  "peopleNoneMatch": "No one matches",
+  "@peopleNoneMatch": {"description": "The search and filter found nobody"},
+  "peopleClear": "Clear search and filter",
+  "@peopleClear": {"description": "Button: show everyone again"},
+  "peopleDetailsOf": "Details of {name}",
+  "@peopleDetailsOf": {"description": "For a screen reader: the panel about someone", "placeholders": {"name": {"type": "String"}}},
+  "peopleNotRegistered": "They haven't registered yet",
+  "@peopleNotRegistered": {"description": "Title above someone's registration link"},
+  "peopleCopyLinkHelp": "Send them their registration link again if they lost it.",
+  "@peopleCopyLinkHelp": {"description": "What to do with a registration link"},
+  "peopleLinkHasExpired": "Their registration link has expired",
+  "@peopleLinkHasExpired": {"description": "Title of the warning that a registration link has expired"},
+  "peopleRenewLinkHelp": "Make a new one, and send it to them.",
+  "@peopleRenewLinkHelp": {"description": "What to do about an expired registration link"},
+  "peopleCopyLink": "Copy link",
+  "@peopleCopyLink": {"description": "Button: copy the registration link"},
+  "peopleRenewLink": "Renew and copy link",
+  "@peopleRenewLink": {"description": "Button: make a new registration link and copy it"},
+  "peopleLinkCopied": "Registration link copied",
+  "@peopleLinkCopied": {"description": "Message after copying a registration link"},
+  "peopleLinkRenewed": "New registration link copied",
+  "@peopleLinkRenewed": {"description": "Message after making and copying a new registration link"},
+  "peopleInNoGroups": "They aren't in any groups.",
+  "@peopleInNoGroups": {"description": "Someone who is in no groups"},
+  "peopleAddToGroup": "Add to a group",
+  "@peopleAddToGroup": {"description": "Button: choose a group to put someone in"},
+  "peopleRemoveFrom": "Remove from {group}",
+  "@peopleRemoveFrom": {"description": "Button: take someone out of a group", "placeholders": {"group": {"type": "String"}}},
+  "peopleSuperAdmin": "Organization super admin",
+  "@peopleSuperAdmin": {"description": "The group whose members control everything"},
+  "peopleFindGroup": "Find a group or portfolio",
+  "@peopleFindGroup": {"description": "Field that finds a group to pick"},
+  "peopleNoGroupFound": "No group matches \"{text}\"",
+  "@peopleNoGroupFound": {"description": "No group was found", "placeholders": {"text": {"type": "String"}}},
+  "peopleNoGroupsToPick": "There are no other groups to add them to.",
+  "@peopleNoGroupsToPick": {"description": "Someone is in every group they could be put in"},
+  "peopleDeactivate": "Deactivate",
+  "@peopleDeactivate": {"description": "Button: stop someone from signing in"},
+  "peopleDeactivateQuestion": "Deactivate {name}?",
+  "@peopleDeactivateQuestion": {"description": "Asks before stopping someone from signing in", "placeholders": {"name": {"type": "String"}}},
+  "peopleDeactivateDetail": "They can't sign in any more, and are removed from all of their groups. You can activate them again later, but have to put them back in their groups.",
+  "@peopleDeactivateDetail": {"description": "What deactivating someone does"},
+  "peopleKeepActive": "Keep them active",
+  "@peopleKeepActive": {"description": "Button: don't deactivate them"}
 }

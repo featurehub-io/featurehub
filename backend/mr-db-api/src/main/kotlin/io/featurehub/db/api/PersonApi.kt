@@ -37,6 +37,18 @@ interface PersonApi {
     sortBy: SearchPersonSortBy?,
     opts: Opts,
     excludePersonIds: Set<UUID>
+  ): PersonPagination = search(filter, sortOrder, offset, max, personTypes, sortBy, opts, excludePersonIds, null)
+
+  /**
+   * As above, only those with [status] when there is one, whatever [opts] says about archived people.
+   */
+  fun search(
+    filter: String?, sortOrder: SortOrder?, offset: Int, max: Int,
+    personTypes: Set<PersonType?>,
+    sortBy: SearchPersonSortBy?,
+    opts: Opts,
+    excludePersonIds: Set<UUID>,
+    status: PersonStatus?
   ): PersonPagination
 
   /**

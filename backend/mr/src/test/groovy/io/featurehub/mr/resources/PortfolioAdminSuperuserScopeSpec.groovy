@@ -221,7 +221,7 @@ class PortfolioAdminSuperuserScopeSpec extends Specification {
       personResource.findPeople(new PersonServiceDelegate.FindPeopleHolder(), ctx)
     then:
       1 * personApi.superuserIds() >> superusers
-      1 * personApi.search(_, _, _, _, _, _, _, superusers) >> new PersonApi.PersonPagination(0, [], [], [], [])
+      1 * personApi.search(_, _, _, _, _, _, _, superusers, _) >> new PersonApi.PersonPagination(0, [], [], [], [])
   }
 
   def "a superuser's people search includes everyone"() {
@@ -231,7 +231,7 @@ class PortfolioAdminSuperuserScopeSpec extends Specification {
       personResource.findPeople(new PersonServiceDelegate.FindPeopleHolder(), ctx)
     then:
       0 * personApi.superuserIds()
-      1 * personApi.search(_, _, _, _, _, _, _, [] as Set) >> new PersonApi.PersonPagination(0, [], [], [], [])
+      1 * personApi.search(_, _, _, _, _, _, _, [] as Set, _) >> new PersonApi.PersonPagination(0, [], [], [], [])
   }
 
   def "a portfolio admin cannot update a superuser"() {

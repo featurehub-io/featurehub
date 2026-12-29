@@ -110,11 +110,19 @@ class FHRemoteTable extends StatefulWidget {
   /// The page sizes to choose from.
   final List<int> availableRowsPerPage;
 
+  /// For rows with more than a line in them.
+  final double? rowHeight;
+
+  /// Shown under the headings when there are no rows.
+  final Widget? whenEmpty;
+
   const FHRemoteTable(
       {super.key,
       required this.source,
       required this.columns,
-      required this.availableRowsPerPage});
+      required this.availableRowsPerPage,
+      this.rowHeight,
+      this.whenEmpty});
 
   @override
   State<FHRemoteTable> createState() => _FHRemoteTableState();
@@ -196,6 +204,8 @@ class _FHRemoteTableState extends State<FHRemoteTable> {
                     // the rows can be tapped, not selected
                     showCheckboxColumn: false,
                     showBottomBorder: true,
+                    dataRowMinHeight: widget.rowHeight,
+                    dataRowMaxHeight: widget.rowHeight,
                     rows: [
                       for (final (index, item) in rows.indexed)
                         source.buildRow(index, item)
@@ -204,6 +214,7 @@ class _FHRemoteTableState extends State<FHRemoteTable> {
                 ),
               ),
             ),
+            if (rows.isEmpty) ?widget.whenEmpty,
             Align(
               alignment: Alignment.centerRight,
               // the pager scrolls as well, and nearly always fits: the scrollbar must not take its size for the table's,

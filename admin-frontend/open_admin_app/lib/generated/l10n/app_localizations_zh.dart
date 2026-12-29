@@ -231,19 +231,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get createNewUser => '创建新用户';
 
   @override
-  String get searchUsers => '搜索用户';
-
-  @override
   String get columnName => '姓名';
 
   @override
   String get columnStatus => '状态';
-
-  @override
-  String get columnEmail => '电子邮件';
-
-  @override
-  String get columnLastSignIn => '最后登录时间 (UTC)';
 
   @override
   String get columnActions => '操作';
@@ -253,22 +244,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get statusActive => '活跃';
-
-  @override
-  String get statusDeactivated => '已停用';
-
-  @override
-  String get activateUserTooltip => '激活用户';
-
-  @override
-  String activateUserTitle(String name) {
-    return '激活用户「$name」';
-  }
-
-  @override
-  String activateUserConfirm(String email) {
-    return '您确定要激活电子邮件地址为 $email 的用户吗？';
-  }
 
   @override
   String get activate => '激活';
@@ -284,36 +259,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get userInformation => '用户信息';
-
-  @override
   String get registrationUrl => '注册链接';
 
   @override
   String get copyUrlToClipboard => '复制链接到剪贴板';
-
-  @override
-  String get registrationExpired => '注册已过期';
-
-  @override
-  String get renewRegistrationUrl => '续期注册链接并复制到剪贴板';
-
-  @override
-  String get registrationUrlRenewed => '注册链接已续期并复制到剪贴板';
-
-  @override
-  String get cantDeleteYourself => '您无法删除自己！';
-
-  @override
-  String get cantDeleteYourselfContent => '如需从组织中删除自己，请联系网站管理员。';
-
-  @override
-  String deleteUserTitle(String name) {
-    return '删除用户「$name」？';
-  }
-
-  @override
-  String get deleteUserContent => '该用户将从所有用户组中移除，并在此组织中停用。';
 
   @override
   String get managePortfolios => '管理项目组合';
@@ -6620,4 +6569,123 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get adminSaTokenOnce => '请立即复制，之后将不再显示。';
+
+  @override
+  String get peopleSearch => '按姓名或邮箱搜索';
+
+  @override
+  String get peopleShow => '显示';
+
+  @override
+  String get peopleEveryone => '所有人';
+
+  @override
+  String get peopleActive => '已启用';
+
+  @override
+  String get peopleWaiting => '等待注册';
+
+  @override
+  String get peopleNotSignedIn => '尚未登录';
+
+  @override
+  String get peopleDeactivated => '已停用';
+
+  @override
+  String get peopleInvited => '已邀请';
+
+  @override
+  String get peopleLinkExpired => '链接已过期';
+
+  @override
+  String get peopleLastSignIn => '上次登录';
+
+  @override
+  String get peopleNever => '从未';
+
+  @override
+  String get peopleToday => '今天';
+
+  @override
+  String get peopleYesterday => '昨天';
+
+  @override
+  String peopleDaysAgo(String days) {
+    return '$days 天前';
+  }
+
+  @override
+  String get peopleNoneMatch => '没有匹配的用户';
+
+  @override
+  String get peopleClear => '清除搜索和筛选';
+
+  @override
+  String peopleDetailsOf(String name) {
+    return '$name 的详细信息';
+  }
+
+  @override
+  String get peopleNotRegistered => '该用户尚未注册';
+
+  @override
+  String get peopleCopyLinkHelp => '如果对方丢失了注册链接，可以重新发送。';
+
+  @override
+  String get peopleLinkHasExpired => '该用户的注册链接已过期';
+
+  @override
+  String get peopleRenewLinkHelp => '生成新链接并发送给对方。';
+
+  @override
+  String get peopleCopyLink => '复制链接';
+
+  @override
+  String get peopleRenewLink => '更新并复制链接';
+
+  @override
+  String get peopleLinkCopied => '注册链接已复制';
+
+  @override
+  String get peopleLinkRenewed => '新的注册链接已复制';
+
+  @override
+  String get peopleInNoGroups => '该用户不属于任何用户组。';
+
+  @override
+  String get peopleAddToGroup => '添加到用户组';
+
+  @override
+  String peopleRemoveFrom(String group) {
+    return '从 $group 中移除';
+  }
+
+  @override
+  String get peopleSuperAdmin => '组织超级管理员';
+
+  @override
+  String get peopleFindGroup => '查找用户组或项目组合';
+
+  @override
+  String peopleNoGroupFound(String text) {
+    return '没有与「$text」匹配的用户组';
+  }
+
+  @override
+  String get peopleNoGroupsToPick => '没有其他可添加的用户组。';
+
+  @override
+  String get peopleDeactivate => '停用';
+
+  @override
+  String peopleDeactivateQuestion(String name) {
+    return '停用 $name？';
+  }
+
+  @override
+  String get peopleDeactivateDetail =>
+      '该用户将无法再登录，并会从所有用户组中移除。您以后可以重新启用该用户，但需要重新将其添加到用户组。';
+
+  @override
+  String get peopleKeepActive => '保持启用';
 }

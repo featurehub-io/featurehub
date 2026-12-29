@@ -237,19 +237,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get createNewUser => 'Create new user';
 
   @override
-  String get searchUsers => 'Search users';
-
-  @override
   String get columnName => 'Name';
 
   @override
   String get columnStatus => 'Status';
-
-  @override
-  String get columnEmail => 'Email';
-
-  @override
-  String get columnLastSignIn => 'Last sign in (UTC)';
 
   @override
   String get columnActions => 'Actions';
@@ -259,22 +250,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get statusActive => 'active';
-
-  @override
-  String get statusDeactivated => 'deactivated';
-
-  @override
-  String get activateUserTooltip => 'Activate user';
-
-  @override
-  String activateUserTitle(String name) {
-    return 'Activate user \'$name\'';
-  }
-
-  @override
-  String activateUserConfirm(String email) {
-    return 'Are you sure you want to activate user with email address $email?';
-  }
 
   @override
   String get activate => 'Activate';
@@ -290,40 +265,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get userInformation => 'User information';
-
-  @override
   String get registrationUrl => 'Registration URL';
 
   @override
   String get copyUrlToClipboard => 'Copy URL to Clipboard';
-
-  @override
-  String get registrationExpired => 'Registration expired';
-
-  @override
-  String get renewRegistrationUrl =>
-      'Renew registration URL and copy to clipboard';
-
-  @override
-  String get registrationUrlRenewed =>
-      'Registration URL renewed and copied to clipboard';
-
-  @override
-  String get cantDeleteYourself => 'You can\'t delete yourself!';
-
-  @override
-  String get cantDeleteYourselfContent =>
-      'To delete yourself from the organization, you\'ll need to contact a site administrator.';
-
-  @override
-  String deleteUserTitle(String name) {
-    return 'Delete user \'$name\'?';
-  }
-
-  @override
-  String get deleteUserContent =>
-      'This user will be removed from all groups and deactivated in this organization.';
 
   @override
   String get managePortfolios => 'Manage portfolios';
@@ -7002,4 +6947,125 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminSaTokenOnce => 'Copy it now. It won\'t be shown again.';
+
+  @override
+  String get peopleSearch => 'Search by name or email';
+
+  @override
+  String get peopleShow => 'Show';
+
+  @override
+  String get peopleEveryone => 'Everyone';
+
+  @override
+  String get peopleActive => 'Active';
+
+  @override
+  String get peopleWaiting => 'Waiting to register';
+
+  @override
+  String get peopleNotSignedIn => 'Not signed in yet';
+
+  @override
+  String get peopleDeactivated => 'Deactivated';
+
+  @override
+  String get peopleInvited => 'Invited';
+
+  @override
+  String get peopleLinkExpired => 'Link expired';
+
+  @override
+  String get peopleLastSignIn => 'Last sign in';
+
+  @override
+  String get peopleNever => 'Never';
+
+  @override
+  String get peopleToday => 'Today';
+
+  @override
+  String get peopleYesterday => 'Yesterday';
+
+  @override
+  String peopleDaysAgo(String days) {
+    return '$days days ago';
+  }
+
+  @override
+  String get peopleNoneMatch => 'No one matches';
+
+  @override
+  String get peopleClear => 'Clear search and filter';
+
+  @override
+  String peopleDetailsOf(String name) {
+    return 'Details of $name';
+  }
+
+  @override
+  String get peopleNotRegistered => 'They haven\'t registered yet';
+
+  @override
+  String get peopleCopyLinkHelp =>
+      'Send them their registration link again if they lost it.';
+
+  @override
+  String get peopleLinkHasExpired => 'Their registration link has expired';
+
+  @override
+  String get peopleRenewLinkHelp => 'Make a new one, and send it to them.';
+
+  @override
+  String get peopleCopyLink => 'Copy link';
+
+  @override
+  String get peopleRenewLink => 'Renew and copy link';
+
+  @override
+  String get peopleLinkCopied => 'Registration link copied';
+
+  @override
+  String get peopleLinkRenewed => 'New registration link copied';
+
+  @override
+  String get peopleInNoGroups => 'They aren\'t in any groups.';
+
+  @override
+  String get peopleAddToGroup => 'Add to a group';
+
+  @override
+  String peopleRemoveFrom(String group) {
+    return 'Remove from $group';
+  }
+
+  @override
+  String get peopleSuperAdmin => 'Organization super admin';
+
+  @override
+  String get peopleFindGroup => 'Find a group or portfolio';
+
+  @override
+  String peopleNoGroupFound(String text) {
+    return 'No group matches \"$text\"';
+  }
+
+  @override
+  String get peopleNoGroupsToPick =>
+      'There are no other groups to add them to.';
+
+  @override
+  String get peopleDeactivate => 'Deactivate';
+
+  @override
+  String peopleDeactivateQuestion(String name) {
+    return 'Deactivate $name?';
+  }
+
+  @override
+  String get peopleDeactivateDetail =>
+      'They can\'t sign in any more, and are removed from all of their groups. You can activate them again later, but have to put them back in their groups.';
+
+  @override
+  String get peopleKeepActive => 'Keep them active';
 }

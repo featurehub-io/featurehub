@@ -1,25 +1,27 @@
 import 'dart:async';
 
 import 'package:bloc_provider/bloc_provider.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:collection/collection.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
-import 'package:open_admin_app/api/client_api.dart';
-import 'package:open_admin_app/utils/utils.dart';
-import 'package:open_admin_app/widgets/common/copy_to_clipboard_html.dart';
-import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
-import 'package:open_admin_app/widgets/common/fh_alert_dialog.dart';
-import 'package:open_admin_app/widgets/common/fh_delete_thing.dart';
-import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
-import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
-import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
-import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
-import 'package:open_admin_app/widgets/common/fh_remote_table.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/theme/fh_motion.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
+import 'package:open_admin_app/widgets/common/fh_choice_group.dart';
+import 'package:open_admin_app/widgets/common/fh_remote_table.dart';
+import 'package:open_admin_app/widgets/common/fh_shape_avatar.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
+import 'package:open_admin_app/widgets/user/common/person_status_mark.dart';
 import 'package:open_admin_app/widgets/user/list/list_users_bloc.dart';
-import 'package:open_admin_app/theme/fh_colors.dart';
+import 'package:open_admin_app/widgets/user/list/person_details.dart';
 
+/// Everyone in the organisation, a page at a time, to search and to filter by status. Picking someone shows their
+/// details beside the list, or in its place where there isn't room for both.
 class PersonListWidget extends StatefulWidget {
+  /// how long after the last key people are searched for
+  static const searchDelay = Duration(milliseconds: 300);
+
   const PersonListWidget({super.key});
 
   @override
@@ -27,467 +29,352 @@ class PersonListWidget extends StatefulWidget {
 }
 
 class PersonListWidgetState extends State<PersonListWidget> {
-  late PersonDataTableSource source;
-  late ListUsersBloc bloc;
+  static const _detailsWidth = 380.0;
+
+  late final PersonTableSource _source;
+  late final ListUsersBloc _bloc;
+  final _find = TextEditingController();
+  Timer? _searchSoon;
+
+  /// so the list stays on its page when it moves to make room for the details
+  final _tableKey = GlobalKey();
+
+  SearchPersonEntry? _open;
+
+  /// whether [_open] was changed, so what the server next says about them is what they are
+  bool _stale = false;
 
   @override
   void initState() {
     super.initState();
-    bloc = BlocProvider.of<ListUsersBloc>(context);
-    source = PersonDataTableSource(bloc, context);
+    _bloc = BlocProvider.of<ListUsersBloc>(context);
+    _source = PersonTableSource(_bloc, _pick)..addListener(_loaded);
   }
 
   @override
   void dispose() {
-    source.dispose();
+    _searchSoon?.cancel();
+    _find.dispose();
+    _source.dispose();
     super.dispose();
+  }
+
+  void _pick(SearchPersonEntry entry) {
+    setState(() => _open = _open?.person.id == entry.person.id ? null : entry);
+    _stale = false;
+    _source.openId = _open?.person.id;
+  }
+
+  void _close() {
+    setState(() => _open = null);
+    _source.openId = null;
+  }
+
+  void _loaded() {
+    final open = _open;
+    if (open == null || _source.loading || _source.error != null) return;
+    final now = _source.rows.firstWhereOrNull((e) => e.person.id == open.person.id);
+    if (now != null) {
+      _stale = false;
+      if (!identical(now, open)) setState(() => _open = now);
+    } else if (_stale) {
+      // such as someone who was just deactivated, in a list of who is active
+      _stale = false;
+      _close();
+    }
+  }
+
+  void _search(String text) {
+    _searchSoon?.cancel();
+    _searchSoon = Timer(PersonListWidget.searchDelay, () => _source.search(text));
+    setState(() {});
+  }
+
+  void _clear() {
+    _searchSoon?.cancel();
+    _find.clear();
+    setState(_source.showEveryone);
   }
 
   @override
   Widget build(BuildContext context) {
-    final debouncer = Debouncer(milliseconds: 500);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Container(
-          constraints: const BoxConstraints(maxWidth: 300),
-          child: TextField(
-            decoration: InputDecoration(
-              hintText: AppLocalizations.of(context)!.searchUsers,
-              icon: const Icon(Icons.search),
-            ),
-            onChanged: (val) {
-              debouncer.run(() {
-                source.filterServerSide(val);
-              });
-            },
-          ),
+    return LayoutBuilder(builder: (context, constraints) {
+      final open = _open;
+      final beside = constraints.maxWidth >= FHWindow.expanded;
+      final list = KeyedSubtree(
+          key: _tableKey,
+          child: _list(open == null || !beside
+              ? constraints.maxWidth
+              : constraints.maxWidth - _detailsWidth - FHSpace.medium));
+      if (open == null) return list;
+      final details = _Arrive(
+        key: ValueKey(open.person.id),
+        child: PersonDetails(
+          bloc: _bloc,
+          entry: open,
+          onClose: _close,
+          onGroupCount: (count) => _source.setGroupCount(open.person.id, count),
+          onChanged: () {
+            _stale = true;
+            _source.showPageFrom(_source.firstRowIndex);
+          },
         ),
-        const SizedBox(height: 16.0),
-        SelectionArea(
-          child: FHRemoteTable(
-            availableRowsPerPage: const [10, 20, 50, 100],
-            columns: [
-              DataColumn(
-                  label: Text(AppLocalizations.of(context)!.columnName),
-                  onSort: source.sort),
-              DataColumn(
-                  label: Text(AppLocalizations.of(context)!.columnStatus),
-                  onSort: source.sort),
-              DataColumn(
-                  label: Text(AppLocalizations.of(context)!.columnEmail)),
-              DataColumn(label: Text(AppLocalizations.of(context)!.groups)),
-              DataColumn(
-                  label: Text(AppLocalizations.of(context)!.columnLastSignIn)),
-              DataColumn(
-                label: Padding(
-                  padding: const EdgeInsets.only(left: 12.0),
-                  child: Text(AppLocalizations.of(context)!.columnActions),
-                ),
-              ),
+      );
+      if (beside) {
+        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: list),
+          const SizedBox(width: FHSpace.medium),
+          SizedBox(width: _detailsWidth, child: details),
+        ]);
+      }
+      return Column(children: [details, Offstage(child: list)]);
+    });
+  }
+
+  Widget _list(double width) {
+    final l10n = AppLocalizations.of(context)!;
+    final roomy = width >= FHWindow.medium;
+    final hasLocal = _bloc.mrClient.identityProviders.hasLocal;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Wrap(
+        spacing: FHSpace.medium,
+        runSpacing: FHSpace.medium,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360.0),
+            child: FHTestId('people-search',
+                child: TextField(
+                  controller: _find,
+                  onChanged: _search,
+                  decoration: InputDecoration(
+                    labelText: l10n.peopleSearch,
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _find.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: l10n.clearSearch,
+                            icon: const Icon(Icons.close),
+                            onPressed: () {
+                              _find.clear();
+                              _search('');
+                            }),
+                  ),
+                )),
+          ),
+          FHChoiceGroup<PersonStatus?>(
+            label: l10n.peopleShow,
+            value: _source.status,
+            onChanged: (status) => setState(() => _source.filterBy(status)),
+            choices: [
+              FHChoice(null, l10n.peopleEveryone, testId: 'people-show-everyone'),
+              FHChoice(PersonStatus.active, l10n.peopleActive, testId: 'people-show-active'),
+              FHChoice(PersonStatus.invited, hasLocal ? l10n.peopleWaiting : l10n.peopleNotSignedIn,
+                  testId: 'people-show-invited'),
+              FHChoice(PersonStatus.deactivated, l10n.peopleDeactivated, testId: 'people-show-deactivated'),
             ],
-            source: source,
+          ),
+        ],
+      ),
+      const SizedBox(height: FHSpace.medium),
+      SelectionArea(
+        child: FHRemoteTable(
+          availableRowsPerPage: const [10, 20, 50, 100],
+          rowHeight: 64.0,
+          columns: [
+            DataColumn(label: Text(l10n.columnName), onSort: _source.sort),
+            DataColumn(label: Text(l10n.columnStatus), onSort: _source.sort),
+            if (roomy) ...[
+              DataColumn(label: Text(l10n.groups)),
+              DataColumn(label: Text(l10n.peopleLastSignIn)),
+            ],
+          ],
+          // the cells are drawn by the source, which has to draw as many as there are columns
+          source: _source
+            ..roomy = roomy
+            // what is left beside the status, so a long email address doesn't make a phone's list scroll sideways
+            ..nameWidth = roomy ? width * 0.45 : (width - 210.0).clamp(120.0, double.infinity),
+          whenEmpty: Padding(
+            padding: const EdgeInsets.all(FHSpace.large),
+            child: Column(spacing: FHSpace.small, children: [
+              Text(l10n.peopleNoneMatch),
+              FHTestId('people-clear', child: TextButton(onPressed: _clear, child: Text(l10n.peopleClear))),
+            ]),
           ),
         ),
-      ],
+      ),
+    ]);
+  }
+}
+
+/// Fades and slides [child] in from the side when it is first shown.
+class _Arrive extends StatelessWidget {
+  final Widget child;
+
+  const _Arrive({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = FHMotion.standard(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: motion.duration,
+      curve: motion.curve,
+      child: child,
+      builder: (context, t, child) => Opacity(
+          opacity: t.clamp(0.0, 1.0),
+          child: Transform.translate(offset: Offset((1 - t) * 24.0, 0.0), child: child)),
     );
   }
 }
 
-// The "source" of the table
-class PersonDataTableSource extends RemoteTableSource<SearchPersonEntry> {
-  String lastSearchTerm = '';
+/// The people the list shows.
+class PersonTableSource extends RemoteTableSource<SearchPersonEntry> {
   final ListUsersBloc bloc;
-  final BuildContext context;
+  final void Function(SearchPersonEntry entry) onPick;
 
-  PersonDataTableSource(this.bloc, this.context);
+  String _search = '';
+  PersonStatus? _status;
+  String? _openId;
 
-  void filterServerSide(String filterQuery) {
-    lastSearchTerm = filterQuery.toLowerCase().trim();
+  /// those that changed since the page was read, by person
+  final _groupCounts = <String, int>{};
+
+  /// whether there is room for the groups and the last sign in
+  bool roomy = true;
+  double nameWidth = double.infinity;
+
+  PersonTableSource(this.bloc, this.onPick);
+
+  PersonStatus? get status => _status;
+
+  void search(String text) {
+    final search = text.toLowerCase().trim();
+    if (search == _search) return;
+    _search = search;
     reload();
+  }
+
+  void filterBy(PersonStatus? status) {
+    if (status == _status) return;
+    _status = status;
+    reload();
+  }
+
+  void showEveryone() {
+    _search = '';
+    _status = null;
+    reload();
+  }
+
+  /// whose details are shown
+  set openId(String? id) {
+    _openId = id;
+    notifyListeners();
+  }
+
+  void setGroupCount(String personId, int count) {
+    if (_groupCounts[personId] == count) return;
+    _groupCounts[personId] = count;
+    notifyListeners();
   }
 
   @override
   Future<RemoteTablePage<SearchPersonEntry>> fetchPage() async {
-    final data = await bloc.findPeople(
-        rowsPerPage,
-        firstRowIndex,
-        lastSearchTerm.isNotEmpty ? lastSearchTerm : null,
-        sortAscending
-            ? SortOrder.ASC
-            : SortOrder.DESC,
-        PersonType.person,
+    final data = await bloc.findPeople(rowsPerPage, firstRowIndex, _search.isNotEmpty ? _search : null,
+        sortAscending ? SortOrder.ASC : SortOrder.DESC, PersonType.person,
         includeDeactivated: true,
-        sortBy: sortColumnIndex == 1
-            ? SearchPersonSortBy.activationStatus
-            : SearchPersonSortBy.name);
-    final userList = bloc.transformPeople(data);
-    return RemoteTablePage(
-      data.max,
-      userList.toList(),
-    );
+        status: _status,
+        sortBy: sortColumnIndex == 1 ? SearchPersonSortBy.activationStatus : SearchPersonSortBy.name);
+    _groupCounts.clear();
+    return RemoteTablePage(data.max, bloc.transformPeople(data));
   }
 
   @override
-  DataRow buildRow(int index, SearchPersonEntry personEntry) {
-    final allowedLocalIdentity = bloc.mrClient.identityProviders.hasLocal;
-    return DataRow.byIndex(
-        index: index,
-        cells: [
-          DataCell(personEntry.person.name == "No name"
-              ? Text(AppLocalizations.of(context)!.notYetRegistered,
-                  style: Theme.of(context).textTheme.bodySmall)
-              : Text(
-                  personEntry.person.name,
-                )),
-          DataCell(Text(personEntry.person.whenDeactivated != null
-              ? AppLocalizations.of(context)!.statusDeactivated
-              : AppLocalizations.of(context)!.statusActive)),
-          DataCell(Text(personEntry.person.email)),
-          DataCell(Text('${personEntry.person.groupCount}')),
-          DataCell(personEntry.person.whenLastAuthenticated != null
-              ? Text(DateFormat('yyyy-MM-dd HH:mm:ss')
-                  .format(personEntry.person.whenLastAuthenticated!))
-              : const Text("")),
-          if (personEntry.person.whenDeactivated != null)
-            DataCell(
-              FHIconButton(
-                tooltip: AppLocalizations.of(context)!.activateUserTooltip,
-                icon: Icon(
-                  Icons.restart_alt_sharp,
-                  color: Theme.of(context).colorScheme.error,
-                ),
-                onPressed: () =>
-                    bloc.mrClient.addOverlay((BuildContext context) {
-                  final l10n = AppLocalizations.of(context)!;
-                  return FHAlertDialog(
-                      title:
-                          Text(l10n.activateUserTitle(personEntry.person.name)),
-                      content: Text(
-                          l10n.activateUserConfirm(personEntry.person.email)),
-                      actions: [
-                        TextButton(
-                          onPressed: () {
-                            bloc.mrClient.removeOverlay();
-                          },
-                          child: Text(l10n.cancel),
-                        ),
-                        FHFlatButton(
-                          title: l10n.activate,
-                          onPressed: () async {
-                            try {
-                              await bloc.activatePerson(personEntry.person);
-                              reload();
-                              bloc.mrClient.addSnackbar(Text(
-                                  l10n.userActivated(personEntry.person.name)));
-                              bloc.mrClient.removeOverlay();
-                            } catch (e, s) {
-                              bloc.mrClient.removeOverlay();
-                              bloc.mrClient.dialogError(e, s);
-                            }
-                          },
-                        ),
-                      ]);
-                }),
-              ),
-            ),
-          if (personEntry.person.whenDeactivated == null)
-            DataCell(Row(children: <Widget>[
-              Tooltip(
-                message: _infoTooltip(personEntry, allowedLocalIdentity,
-                    AppLocalizations.of(context)!),
-                child: FHIconButton(
-                  icon: Icon(Icons.info,
-                      color: _infoColour(context, personEntry, allowedLocalIdentity)),
-                  onPressed: () =>
-                      bloc.mrClient.addOverlay((BuildContext context) {
-                    return ListUserInfoDialog(bloc, personEntry);
-                  }),
-                ),
-              ),
-              FHIconButton(
-                  tooltip: AppLocalizations.of(context)!.editNamed(personEntry.person.name),
-                  icon: const Icon(Icons.edit),
-                  onPressed: () => {
-                        ManagementRepositoryClientBloc.router
-                            .navigateTo('/manage-user', params: {
-                          'id': [personEntry.person.id]
-                        })
-                      }),
-              // const SizedBox(
-              //   width: 8.0,
-              // ),
-              FHIconButton(
-                  tooltip: AppLocalizations.of(context)!.deleteNamed(personEntry.person.name),
-                icon: const Icon(Icons.delete),
-                onPressed: () =>
-                    bloc.mrClient.addOverlay((BuildContext context) {
-                  return bloc.mrClient.person.id!.id == personEntry.person.id
-                      ? cantDeleteYourselfDialog(bloc)
-                      : FHDeleteThingWarningWidget(
-                          wholeWarning: AppLocalizations.of(context)!
-                              .deleteUserTitle(personEntry.person.name),
-                          content:
-                              AppLocalizations.of(context)!.deleteUserContent,
-                          bloc: bloc.mrClient,
-                          deleteSelected: () async {
-                            try {
-                              await bloc.deletePerson(
-                                  personEntry.person.id, true);
-                              reload();
-                              if (context.mounted) {
-                                bloc.mrClient.addSnackbar(Text(
-                                    AppLocalizations.of(context)!
-                                        .userDeactivated(
-                                            personEntry.person.name)));
-                              }
-                              return true;
-                            } catch (e, s) {
-                              await bloc.mrClient.dialogError(e, s);
-                              return false;
-                            }
-                          },
-                        );
-                }),
-              ),
-            ])),
+  DataRow buildRow(int index, SearchPersonEntry item) {
+    final person = item.person;
+    return DataRow(
+      key: ValueKey(person.id),
+      selected: person.id == _openId,
+      onSelectChanged: (_) => onPick(item),
+      cells: [
+        DataCell(ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: nameWidth),
+            child: _Who(item, open: person.id == _openId, onPick: () => onPick(item)))),
+        DataCell(PersonStatusMark(person.status, linkExpired: item.registration.expired)),
+        if (roomy) ...[
+          DataCell(Text('${_groupCounts[person.id] ?? person.groupCount}')),
+          DataCell(_LastSignIn(person.whenLastAuthenticated)),
         ],
-        onSelectChanged: (newValue) {
-          if (personEntry.person.whenDeactivated == null) {
-            ManagementRepositoryClientBloc.router
-                .navigateTo('/manage-user', params: {
-              'id': [personEntry.person.id]
-            });
-          } else {
-            null;
-          }
-        });
-  }
-
-  Widget cantDeleteYourselfDialog(ListUsersBloc bloc) {
-    final l10n = AppLocalizations.of(context)!;
-    return FHAlertDialog(
-      title: Text(l10n.cantDeleteYourself),
-      content: Text(l10n.cantDeleteYourselfContent),
-      actions: <Widget>[
-        FHFlatButton(
-          title: l10n.ok,
-          onPressed: () {
-            bloc.mrClient.removeOverlay();
-          },
-        )
       ],
     );
   }
 }
 
-class ListUserInfoDialog extends StatelessWidget {
-  final ListUsersBloc bloc;
+/// A button as well as the row being one, as a row can't be reached with the keyboard.
+class _Who extends StatelessWidget {
   final SearchPersonEntry entry;
+  final bool open;
+  final VoidCallback onPick;
 
-  const ListUserInfoDialog(this.bloc, this.entry, {super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return FHAlertDialog(
-      title: Text(
-        AppLocalizations.of(context)!.userInformation,
-        style: const TextStyle(fontSize: 22.0),
-      ),
-      content: _ListUserInfo(bloc: bloc, foundPerson: entry),
-      actions: <Widget>[
-        FHFlatButton(
-          title: AppLocalizations.of(context)!.ok,
-          onPressed: () {
-            bloc.mrClient.removeOverlay();
-          },
-        )
-      ],
-    );
-  }
-}
-
-class _ListUserInfo extends StatelessWidget {
-  final ListUsersBloc bloc;
-  final SearchPersonEntry foundPerson;
-
-  const _ListUserInfo({required this.bloc, required this.foundPerson});
+  const _Who(this.entry, {required this.open, required this.onPick});
 
   @override
   Widget build(BuildContext context) {
-    final allowedLocalIdentity = bloc.mrClient.identityProviders.hasLocal;
-    // we have an async gap for this text so we need to grab it first
-    final registrationRenewalText = AppLocalizations.of(context)!.registrationUrlRenewed;
-
-    return FutureBuilder<Person>(
-        future: bloc.getPerson(foundPerson.person.id),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const FHLoadingIndicator();
-          } else if (snapshot.connectionState == ConnectionState.active ||
-              snapshot.connectionState == ConnectionState.done) {
-            if (snapshot.hasError) {
-              return const FHLoadingError();
-            } else if (snapshot.hasData) {
-              final person = snapshot.data!;
-
-              person.groups.sort((a, b) => a.name.compareTo(b.name));
-
-              return SizedBox(
-                height: 250.0,
-                width: 400.0,
-                child: ListView(
-                  children: [
-                    _ListUserRow(
-                      title: AppLocalizations.of(context)!.columnName,
-                      child: Text(foundPerson.person.name,
-                          style: Theme.of(context).textTheme.bodyLarge),
-                    ),
-                    const SizedBox(height: 8),
-                    _ListUserRow(
-                      title: AppLocalizations.of(context)!.columnEmail,
-                      child: Text(foundPerson.person.email,
-                          style: Theme.of(context).textTheme.bodyLarge),
-                    ),
-                    if (allowedLocalIdentity &&
-                        !foundPerson.registration.expired &&
-                        foundPerson.registration.token.isNotEmpty)
-                      Column(
-                        children: [
-                          const SizedBox(height: 16),
-                          const FHPageDivider(),
-                          const SizedBox(height: 16),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              AppLocalizations.of(context)!.registrationUrl,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ),
-                        ],
-                      ),
-                    if (allowedLocalIdentity &&
-                        !foundPerson.registration.expired &&
-                        foundPerson.registration.token.isNotEmpty)
-                      Row(
-                        children: [
-                          Expanded(
-                              child: Text(
-                                  bloc.mrClient.registrationUrl(
-                                      foundPerson.registration.token),
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 11.0))),
-                          FHCopyToClipboard(
-                            tooltipMessage: AppLocalizations.of(context)!
-                                .copyUrlToClipboard,
-                            copyString: bloc.mrClient.registrationUrl(
-                                foundPerson.registration.token),
-                          )
-                        ],
-                      ),
-                    if (allowedLocalIdentity &&
-                        foundPerson.registration.expired)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12.0, bottom: 4.0),
-                        child: Text(
-                          AppLocalizations.of(context)!.registrationExpired,
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    if (allowedLocalIdentity &&
-                        foundPerson.registration.expired)
-                      FHCopyToClipboardFlatButton(
-                        caption:
-                            AppLocalizations.of(context)!.renewRegistrationUrl,
-                        textProvider: () async {
-                          try {
-                            final token = await bloc.mrClient.authServiceApi
-                                .resetExpiredToken(foundPerson.person.email);
-                            bloc.mrClient.addSnackbar(Text(registrationRenewalText));
-                            return bloc.mrClient.registrationUrl(token.token);
-                          } catch (e, s) {
-                            bloc.mrClient.addError(FHError.createError(e, s));
-                          }
-
-                          return null;
-                        },
-                      ),
-                    const SizedBox(height: 16.0),
-                    const FHPageDivider(),
-                    const SizedBox(height: 16.0),
-                    if (person.groups.isNotEmpty)
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-//              mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          Expanded(
-                            flex: 1,
-                            child: Text(
-                              AppLocalizations.of(context)!.groups,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ),
-                          Expanded(
-                              flex: 5,
-                              child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    if (person.groups.isNotEmpty)
-                                      ...person.groups.map((e) => Text(
-                                            e.name,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodyMedium,
-                                          )),
-                                  ]))
-                        ],
-                      ),
-                  ],
-                ),
-              );
-            }
-          }
-          return const SizedBox.shrink();
-        });
-  }
-}
-
-class _ListUserRow extends StatelessWidget {
-  final String title;
-  final Widget child;
-
-  const _ListUserRow({required this.title, required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          flex: 1,
-          child: Text(
-            title,
-            style: Theme.of(context).textTheme.bodySmall,
+    final l10n = AppLocalizations.of(context)!;
+    final text = Theme.of(context).textTheme;
+    final person = entry.person;
+    return FHTestId('person-${person.email}',
+        child: Semantics(
+          button: true,
+          expanded: open,
+          child: InkWell(
+            borderRadius: FHRadius.small,
+            onTap: onPick,
+            child: Row(mainAxisSize: MainAxisSize.min, spacing: 12.0, children: [
+              FHShapeAvatar(entry.hasName ? person.name : person.email),
+              Flexible(
+                child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      entry.hasName
+                          ? Text(person.name, style: text.titleSmall, overflow: TextOverflow.ellipsis)
+                          : Text(l10n.notYetRegistered, style: text.bodyMedium, overflow: TextOverflow.ellipsis),
+                      Text(person.email, style: text.bodySmall, overflow: TextOverflow.ellipsis),
+                    ]),
+              ),
+            ]),
           ),
-        ),
-        Expanded(flex: 5, child: child)
-      ],
+        ));
+  }
+}
+
+/// The day, said as people say it while it is recent. The time is in the tooltip.
+class _LastSignIn extends StatelessWidget {
+  final DateTime? when;
+
+  const _LastSignIn(this.when);
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    if (when == null) return Text(l10n.peopleNever);
+    final locale = Localizations.localeOf(context).toString();
+    final local = when!.toLocal();
+    final now = DateTime.now();
+    // in UTC, where every day is as long
+    final days = DateTime.utc(now.year, now.month, now.day)
+        .difference(DateTime.utc(local.year, local.month, local.day))
+        .inDays;
+    return Tooltip(
+      message: DateFormat.yMMMd(locale).add_Hm().format(local),
+      child: Text(switch (days) {
+        <= 0 => l10n.peopleToday,
+        1 => l10n.peopleYesterday,
+        < 7 => l10n.peopleDaysAgo('$days'),
+        _ => DateFormat.yMMMd(locale).format(local),
+      }),
     );
   }
-}
-
-String _infoTooltip(
-    SearchPersonEntry entry, bool allowedLocalLogin, AppLocalizations l10n) {
-  if (entry.registration.expired) {
-    return l10n.registrationExpired;
-  }
-  return "";
-}
-
-Color _infoColour(
-    BuildContext context, SearchPersonEntry entry, bool allowedLocalLogin) {
-  if (entry.registration.expired) {
-    return Theme.of(context).colorScheme.error;
-  }
-
-  return FHColors.of(context).success;
 }
