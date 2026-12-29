@@ -121,6 +121,7 @@ void main() {
     await show(tester);
     await tap(tester, 'portfolio-delete-鄺玲玲');
     expect(find.textContaining('3 applications and 1 group go too'), findsOneWidget);
+    expect(find.textContaining('So do its service accounts'), findsOneWidget);
     for (final wrong in ['', '鄺玲', 'Omu&Co']) {
       await type(tester, wrong);
       await tap(tester, 'portfolio-confirm-delete');
@@ -169,6 +170,25 @@ void main() {
     expect(bloc.mrClient.said, hasLength(1));
   });
 
+  testWidgets('asking about another during a slow delete leaves the question and what was typed', (tester) async {
+    await show(tester);
+    await tap(tester, 'portfolio-delete-Omu&Co');
+    await type(tester, 'Omu&Co');
+    final done = Completer<void>();
+    bloc
+      ..slow = done.future
+      ..refuses = StateError('kwong pastry is closed');
+    await tap(tester, 'portfolio-confirm-delete');
+    await tap(tester, 'portfolio-delete-鄺玲玲');
+    done.complete();
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: _id('portfolio-confirm-name'), matching: find.text('Omu&Co')), findsOneWidget);
+
+    await tap(tester, 'portfolio-delete-鄺玲玲');
+    expect(find.descendant(of: _id('portfolio-confirm-name'), matching: find.text('Omu&Co')), findsNothing);
+    expect(find.textContaining('3 applications and 1 group go too'), findsOneWidget, reason: 'it can be asked about now');
+  });
+
   testWidgets('only a superuser can change them', (tester) async {
     await show(tester, admin: false);
     expect(_id('portfolio-applications-Omu&Co'), findsOneWidget);
@@ -186,6 +206,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(_id('portfolio-edit-Fiona'), findsOneWidget);
     expect(_id('portfolio-edit-Chago 9'), findsNothing);
+    // the end of its name and the start of its description
+    await tester.enterText(find.byType(TextField), 'fiona fiona');
+    await tester.pumpAndSettle();
+    expect(_id('portfolio-edit-Fiona'), findsNothing);
     await tester.enterText(find.byType(TextField), 'nobody');
     await tester.pumpAndSettle();
     expect(find.text('No portfolio matches "nobody"'), findsOneWidget);

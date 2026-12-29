@@ -1879,7 +1879,7 @@
   "saSeeKeys": "查看 API 密钥",
   "portfolioNoneFound": "没有与“{find}”匹配的项目组合",
   "portfolioDeleteQuestion": "要删除它及其中的所有内容吗？",
-  "portfolioDeleteDetail": "{applications}和{groups}以及其中的环境和功能也会被删除。此操作无法撤销。",
+  "portfolioDeleteDetail": "{applications}和{groups}以及其中的环境和功能也会被删除。其服务账号也会被删除，所有使用其密钥的程序都将停止工作。此操作无法撤销。",
   "portfolioTypeName": "输入项目组合的名称以确认",
   "portfolioDeleteForGood": "永久删除",
   "portfolioKeepIt": "保留",

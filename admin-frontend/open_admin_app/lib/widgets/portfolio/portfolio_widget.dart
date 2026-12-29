@@ -40,6 +40,9 @@ class _PortfolioListState extends State<PortfolioListWidget> {
   /// the one that is being asked about: only one at a time
   String? _askingId;
 
+  /// the one that is being deleted: its question stays, with its name typed, in case it is refused
+  String? _deletingId;
+
   @override
   void initState() {
     super.initState();
@@ -64,7 +67,9 @@ class _PortfolioListState extends State<PortfolioListWidget> {
           if (all == null) return const FHLoadingIndicator();
           final canFind = all.length > _findAbove;
           final find = canFind ? _find.text.trim().toLowerCase() : '';
-          final shown = all.where((p) => '${p.name} ${p.description ?? ''}'.toLowerCase().contains(find)).toList();
+          final shown = all
+              .where((p) => [p.name, p.description ?? ''].any((text) => text.toLowerCase().contains(find)))
+              .toList();
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (canFind)
               Padding(
@@ -93,8 +98,11 @@ class _PortfolioListState extends State<PortfolioListWidget> {
                       portfolio: portfolio,
                       bloc: bloc,
                       asking: _askingId == portfolio.id,
-                      onAsk: () =>
-                          setState(() => _askingId = _askingId == portfolio.id ? null : portfolio.id),
+                      onAsk: () {
+                        if (_deletingId != null) return;
+                        setState(() => _askingId = _askingId == portfolio.id ? null : portfolio.id);
+                      },
+                      onDeleting: (deleting) => _deletingId = deleting ? portfolio.id : null,
                       onKeep: () => setState(() => _askingId = null),
                     ),
                   ),
@@ -112,12 +120,16 @@ class _PortfolioCard extends StatefulWidget {
   final VoidCallback onAsk;
   final VoidCallback onKeep;
 
+  /// it is being deleted, or that has finished
+  final void Function(bool deleting) onDeleting;
+
   const _PortfolioCard({
     required this.portfolio,
     required this.bloc,
     required this.asking,
     required this.onAsk,
     required this.onKeep,
+    required this.onDeleting,
   });
 
   @override
@@ -150,6 +162,9 @@ class _PortfolioCardState extends State<_PortfolioCard> {
     if (_busy || !_isNamed) return;
     final l10n = AppLocalizations.of(context)!;
     final client = widget.bloc.mrClient;
+    // read now, as the card goes when the list is read again
+    final onDeleting = widget.onDeleting;
+    onDeleting(true);
     setState(() => _busy = true);
     try {
       await widget.bloc.deletePortfolio(_portfolio.id, true, true);
@@ -158,6 +173,7 @@ class _PortfolioCardState extends State<_PortfolioCard> {
     } catch (e, s) {
       await client.dialogError(e, s);
     } finally {
+      onDeleting(false);
       if (mounted) setState(() => _busy = false);
     }
   }

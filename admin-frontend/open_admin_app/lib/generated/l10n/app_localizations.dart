@@ -10948,7 +10948,7 @@ abstract class AppLocalizations {
   /// What goes with a portfolio. applications and groups are portfolioApplicationCount and portfolioGroupCount
   ///
   /// In en, this message translates to:
-  /// **'{applications} and {groups} go too, with their environments and features. This can\'t be undone.'**
+  /// **'{applications} and {groups} go too, with their environments and features. So do its service accounts, so everything using their keys stops working. This can\'t be undone.'**
   String portfolioDeleteDetail(String applications, String groups);
 
   /// Label of the field that the name is typed into before a portfolio can be deleted
