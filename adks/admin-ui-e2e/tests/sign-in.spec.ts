@@ -50,16 +50,21 @@ test('signing out goes back to sign in, and stays signed out after a reload', as
   await expect(signedIn(page)).toHaveCount(0);
 });
 
-test('the chosen language stays when someone else signs in, and nothing else of the last person does', async ({ page }) => {
+test('the language, dark mode and row spacing stay when someone else signs in, and nothing else of the last person does', async ({ page }) => {
   const ling = await mr.createPerson(`Lingling Kwong ${uniqueSuffix()}`, []);
   const orm = await mr.createPerson(`Orm Kornaphat ${uniqueSuffix()}`, []);
   const stored = (key: string) => page.evaluate((k) => localStorage.getItem(`flutter.${k}`), key);
 
   await signIn(page, ling);
+  await fromProfileMenu(page, 'Dark mode');
+  await expect.poll(() => stored('isDark')).toBe('true');
   await fromProfileMenu(page, '中文');
   await expect.poll(() => stored('locale')).toBe('"zh"');
   // as another tab of the same browser would: this one hasn't read it
-  await page.evaluate(() => localStorage.setItem('flutter.features_page_kwong-pastry', '2'));
+  await page.evaluate(() => {
+    localStorage.setItem('flutter.features_page_kwong-pastry', '2');
+    localStorage.setItem('flutter.features_comfortable', 'true');
+  });
   await fromProfileMenu(page, '退出登录');
 
   await typeInto(page, page.getByRole('textbox', { name: '电子邮件地址' }), orm.email);
@@ -68,10 +73,12 @@ test('the chosen language stays when someone else signs in, and nothing else of 
   await expect(signedIn(page)).toBeVisible();
   await expect.poll(() => stored('lastUsername')).toBe(JSON.stringify(orm.email));
   expect(await stored('features_page_kwong-pastry')).toBeNull();
+  expect(await stored('features_comfortable')).toBe('true');
 
   await page.goto('/?accessibility=on');
   await signedIn(page).click();
   await expect(page.getByRole('menuitem', { name: '退出登录' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: '浅色模式' }), 'it is dark, so light is what is offered').toBeVisible();
 });
 
 test('someone who has forgotten their password is told who can reset it, and can go back', async ({ page }) => {

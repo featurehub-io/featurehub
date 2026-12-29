@@ -112,6 +112,16 @@ class FHSharedPrefs extends FHSharedPrefsContract {
 /// The language chosen in this browser, stored by [DynamicLocale].
 const keyLocale = 'locale';
 
+/// Whether dark mode was chosen in this browser, stored by [DynamicTheme].
+const keyIsDark = 'isDark';
+
+/// Whether the features table's rows are comfortable rather than compact in this browser, stored by
+/// [FeaturesDataTable].
+const keyFeaturesComfortable = 'features_comfortable';
+
+/// How this browser shows the Admin UI, which stays whoever signs in.
+const _keptForEveryone = {keyLocale, keyIsDark, keyFeaturesComfortable};
+
 const _keyEmail = 'lastUsername';
 const _keyApplicationId = 'currentAid';
 const _keyEnvId = 'currentEid';
@@ -129,14 +139,14 @@ class _FHSharedPrefs extends FHSharedPrefsContract {
 
   _FHSharedPrefs._internal(this._prefs);
 
-  /// Forgets everything stored for the last person. Only the language is kept: it was chosen for this browser, and
-  /// whoever is signing in has just read the sign-in page in it.
+  /// Forgets everything stored for the last person, except how this browser shows the Admin UI ([_keptForEveryone]):
+  /// whoever is signing in has just read the sign-in page that way.
   Future<void> _forgetLastPerson() async {
     // another tab may have stored something since this one read them
     await _prefs.reload();
     await Future.wait([
       for (final key in _prefs.getKeys())
-        if (key != keyLocale) _prefs.remove(key)
+        if (!_keptForEveryone.contains(key)) _prefs.remove(key)
     ]);
   }
 

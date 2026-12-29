@@ -1,7 +1,8 @@
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/common/fh_shared_prefs.dart';
 import 'package:open_admin_app/widgets/dynamic-locale/fh_dynamic_locale.dart';
+import 'package:open_admin_app/widgets/dynamic-theme/fh_dynamic_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -52,13 +53,17 @@ void main() {
     }
   }
 
-  test('signing in as someone else keeps the language, and nothing else of the last person', () async {
+  test('signing in as someone else keeps how this browser shows the Admin UI, and nothing else of the last person', () async {
     await fill(lingsBrowser);
 
     await FHSharedPrefs().setEmail('orm@kwongpastry.com');
 
-    expect(await stored(),
-        {'lastUsername': 'orm@kwongpastry.com', 'locale': 'zh'});
+    expect(await stored(), {
+      'lastUsername': 'orm@kwongpastry.com',
+      'locale': 'zh',
+      'isDark': true,
+      'features_comfortable': true,
+    });
   });
 
   test('signing in as the same person again keeps everything', () async {
@@ -97,5 +102,35 @@ void main() {
     await open();
 
     expect(find.text('zh'), findsOneWidget);
+  });
+
+  testWidgets('the Admin UI opens in dark mode after someone else has signed in, if it was chosen', (tester) async {
+    Future<void> open() async {
+      await tester.runAsync(() async {
+        await tester.pumpWidget(DynamicTheme(
+            key: UniqueKey(),
+            defaultBrightness: Brightness.light,
+            data: (brightness) => ThemeData(brightness: brightness),
+            themedWidgetBuilder: (context, theme) => Text(theme.brightness.name,
+                textDirection: TextDirection.ltr)));
+        await SharedPreferences.getInstance();
+      });
+      await tester.pump();
+    }
+
+    await tester
+        .runAsync(() => fill({'lastUsername': 'lingling@kwongpastry.com'}));
+    await open();
+    expect(find.text('light'), findsOneWidget);
+
+    await tester.runAsync(() async {
+      await tester
+          .state<DynamicThemeState>(find.byType(DynamicTheme))
+          .setBrightness(Brightness.dark);
+      await FHSharedPrefs().setEmail('orm@kwongpastry.com');
+    });
+    await open();
+
+    expect(find.text('dark'), findsOneWidget);
   });
 }
