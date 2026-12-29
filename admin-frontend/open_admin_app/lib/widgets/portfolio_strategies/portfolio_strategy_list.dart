@@ -243,7 +243,7 @@ class PortfolioStrategyDataTableSource
                                   })
                             }),
                     if (canDelete)
-                    FHIconButton(
+                    FHBusyIconButton(
                         tooltip: AppLocalizations.of(context)!.deleteNamed(strategy.strategy.name),
                       icon: const Icon(Icons.delete),
                       onPressed: () async {

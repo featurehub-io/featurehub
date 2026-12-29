@@ -8611,6 +8611,24 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{It will skip the changes that use this feature group and carry on with the rest.} other{They will skip the changes that use this feature group and carry on with the rest.}}'**
   String rolloutImpactDeleteGroup(int count);
 
+  /// Title of the warning before deleting a strategy that only scheduled rollouts in environments they have no access to use
+  ///
+  /// In en, this message translates to:
+  /// **'This affects scheduled rollouts you can\'t see'**
+  String get rolloutImpactDeleteHiddenTitle;
+
+  /// Under the title that says the scheduled rollouts affected can't be seen
+  ///
+  /// In en, this message translates to:
+  /// **'They are in environments you don\'t have access to. They will skip the changes that use this strategy and carry on with the rest.'**
+  String get rolloutImpactDeleteHidden;
+
+  /// After the list of the scheduled rollouts that deleting a strategy affects
+  ///
+  /// In en, this message translates to:
+  /// **'Others, in environments you don\'t have access to, are affected too.'**
+  String get rolloutImpactDeleteHiddenToo;
+
   /// The server couldn't say whether a scheduled rollout uses the strategy being deleted
   ///
   /// In en, this message translates to:

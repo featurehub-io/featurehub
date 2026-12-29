@@ -4,6 +4,7 @@ import io.featurehub.db.api.ScheduledRolloutApi
 import io.featurehub.db.api.ScheduledRolloutApi.NotAllowed
 import io.featurehub.db.api.ScheduledRolloutApi.Refused
 import io.featurehub.db.api.ScheduledRolloutTickNowApi
+import io.featurehub.db.model.DbApplication
 import io.featurehub.db.model.DbEnvironment
 import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.DbPerson
@@ -132,19 +133,26 @@ class ScheduledRolloutSqlApi @Inject constructor(
         request.featureIdsLeavingGroup?.contains(featureId) ?: true
     }
 
-    // a shared strategy is attached in other environments too, all of which deleting it takes it from. Only the ones
-    // they can see are named
-    val shared = request.applicationStrategyId != null || request.portfolioStrategyId != null
-    val live = QDbScheduledRolloutFeatureValue().live.isTrue.rollout.organizationId.eq(environment.parentApplication.portfolio.organization.id)
-      .let { if (shared) it else it.rollout.environment.id.eq(environmentId) }.findList().map { it.rollout }.distinctBy { it.id }
-      .filter { it.environment.id == environmentId || permissions.canView(it.environment, by) }
+    fun lost(parts: ScheduledRolloutParts) = parts.targets.filter {
+      it.state == ScheduledRolloutTargetState.OK &&
+        losing(it.targetType, it.strategyRef, it.featureValue.id, it.featureValue.feature.id)
+    }
 
-    return ScheduledRolloutImpact().targets(live.flatMap { rollout ->
+    // a shared strategy is attached in other environments too, all of which deleting it takes it from. Only the ones
+    // they can see are named, and they are only told whether there are any others
+    val shared = request.applicationStrategyId != null || request.portfolioStrategyId != null
+    val (visible, hidden) = QDbScheduledRolloutFeatureValue().live.isTrue.rollout.organizationId.eq(environment.parentApplication.portfolio.organization.id)
+      .let { if (shared) it else it.rollout.environment.id.eq(environmentId) }.findList().map { it.rollout }.distinctBy { it.id }
+      .partition { it.environment.id == environmentId || permissions.canView(it.environment, by) }
+    // a strategy is only used where it belongs, so nothing is said of one that belongs to another application or portfolio
+    fun shares(application: DbApplication) = if (request.applicationStrategyId != null) application.id == environment.parentApplication.id
+      else application.portfolio.id == environment.parentApplication.portfolio.id
+
+    return ScheduledRolloutImpact().others(hidden.any {
+      shares(it.environment.parentApplication) && lost(ScheduledRolloutParts(it)).isNotEmpty()
+    }).targets(visible.flatMap { rollout ->
       val parts = ScheduledRolloutParts(rollout)
-      parts.targets.filter {
-        it.state == ScheduledRolloutTargetState.OK &&
-          losing(it.targetType, it.strategyRef, it.featureValue.id, it.featureValue.feature.id)
-      }.map {
+      lost(parts).map {
         ScheduledRolloutImpactTarget().scheduledRolloutId(rollout.id).scheduledRolloutName(rollout.name)
           .environmentName(rollout.environment.name).applicationName(rollout.environment.parentApplication.name)
           .featureValueId(it.featureValue.id).featureKey(it.featureValue.feature.key).target(converter.toApi(it, parts))

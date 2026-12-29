@@ -20,13 +20,19 @@ class RolloutImpact {
 
   final List<ScheduledRolloutImpactTarget> targets;
 
+  /// whether there are others, in environments they can't see. The server says no more of them than that
+  final bool others;
+
   /// false when the server couldn't say
   final bool known;
 
-  const RolloutImpact(this.targets) : known = true;
-  const RolloutImpact.unknown() : targets = const [], known = false;
+  const RolloutImpact(this.targets, {this.others = false}) : known = true;
+  const RolloutImpact.unknown()
+    : targets = const [],
+      others = false,
+      known = false;
 
-  bool get needsWarning => !known || targets.isNotEmpty;
+  bool get needsWarning => !known || others || targets.isNotEmpty;
 }
 
 /// Asks what a change would take away from scheduled rollouts. It never throws: not being able to ask isn't a reason
@@ -121,9 +127,8 @@ class RolloutImpactChecker {
     final api = ScheduledRolloutServiceApi(_client);
     for (final id in environments) {
       try {
-        return RolloutImpact(
-          (await api.scheduledRolloutImpact(id, request)).targets,
-        );
+        final found = await api.scheduledRolloutImpact(id, request);
+        return RolloutImpact(found.targets, others: found.others == true);
       } catch (e) {
         if (!_cannotSee(e)) return const RolloutImpact.unknown();
       }
@@ -204,7 +209,13 @@ class RolloutImpactNotice extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final group = of == RolloutImpactOf.featureGroup;
     final count = _count(impact);
-    return impact.known
+    // only a shared strategy is used in environments other than the one they are in
+    return impact.known && count == 0
+        ? FHNotice(
+            title: l10n.rolloutImpactDeleteHiddenTitle,
+            child: Text(l10n.rolloutImpactDeleteHidden),
+          )
+        : impact.known
         ? FHNotice(
             title: l10n.rolloutImpactDeleteTitle(count),
             child: Builder(
@@ -232,6 +243,7 @@ class RolloutImpactNotice extends StatelessWidget {
                     },
                     colour: DefaultTextStyle.of(context).style.color,
                   ),
+                  if (impact.others) Text(l10n.rolloutImpactDeleteHiddenToo),
                 ],
               ),
             ),

@@ -2000,6 +2000,9 @@ components:
           description: "The targets that would no longer be there"
           items:
             $ref: "#/components/schemas/ScheduledRolloutImpactTarget"
+        others:
+          type: boolean
+          description: "Whether it would also take something away from scheduled rollouts in environments the caller can't see. Nothing more is said of them, not even how many there are"
     ScheduledRolloutImpactTarget:
       type: object
       description: "A target that would no longer be there"
