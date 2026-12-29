@@ -6,12 +6,15 @@ import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
 class AdminAccessKeyDisplayWidget extends StatelessWidget {
   const AdminAccessKeyDisplayWidget(
-      {super.key, required this.token, this.expires});
+      {super.key, required this.token, this.expires, this.note});
 
   final String token;
 
   /// when the token expires, if it does
   final DateTime? expires;
+
+  /// says that this is the only time it is shown, where that isn't in a window of its own
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +54,7 @@ class AdminAccessKeyDisplayWidget extends StatelessWidget {
                 )),
           const SizedBox(height: 8.0),
           Text(
-            AppLocalizations.of(context)!.accessTokenSecurityNote,
+            note ?? AppLocalizations.of(context)!.accessTokenSecurityNote,
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ]);

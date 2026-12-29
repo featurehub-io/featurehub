@@ -491,24 +491,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get createNewGroup => 'Create new group';
 
   @override
-  String get addMembers => 'Add members';
-
-  @override
-  String get columnMemberType => 'Type (User or Admin Service Account)';
-
-  @override
-  String get memberTypeUser => 'User';
-
-  @override
-  String get memberTypeServiceAccount => 'Service Account';
-
-  @override
   String get removeFromGroup => 'Remove from group';
-
-  @override
-  String memberRemovedFromGroup(String name, String groupName) {
-    return '\'$name\' removed from group \'$groupName\'';
-  }
 
   @override
   String get noGroupsFound => 'No groups found in the portfolio';
@@ -518,14 +501,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get selectGroup => 'Select group';
-
-  @override
-  String addMembersToGroupTitle(String groupName) {
-    return 'Add members to group $groupName';
-  }
-
-  @override
-  String get enterMembersToAdd => 'Enter members to add to group...';
 
   @override
   String get addToGroup => 'Add to group';
@@ -543,11 +518,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get createNewServiceAccount => 'Create new service account';
-
-  @override
-  String saDeleteTitle(String name) {
-    return 'Delete service account \'$name\'?';
-  }
 
   @override
   String saDeleteError(String name) {
@@ -1223,17 +1193,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get featureTypeJson => 'Remote configuration (JSON)';
 
   @override
-  String get adminSaResetTokenWarning =>
-      'Are you sure you want to reset the access token for this service account?\nThis will invalidate the current token!';
-
-  @override
-  String get adminSdkTokenReset => 'Admin SDK access token has been reset';
-
-  @override
-  String get adminSdkTokenResetSnackbar =>
-      'Admin SDK access token has been reset!';
-
-  @override
   String get unableToResetToken => 'Unable to reset access token';
 
   @override
@@ -1492,23 +1451,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get groupPermissionsDocumentation => 'Group Permissions Documentation';
 
   @override
-  String get selectGroupToEditPermissions =>
-      'You need to select a group to edit the permissions for.';
-
-  @override
   String get needToCreateEnvironmentsFirst =>
       'You need to first create some \'Environments\' for this application.';
-
-  @override
-  String get setFeatureLevelPermissions => 'Set feature level permissions';
-
-  @override
-  String get setAppStrategyPermissions =>
-      'Set application strategy permissions';
-
-  @override
-  String get setFeatureValuePermissions =>
-      'Set feature value level permissions per environment';
 
   @override
   String get permRead => 'Read';
@@ -1542,13 +1486,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get serviceAccountInfoMessage =>
       'We strongly recommend setting production environments with only \'Read\' permission for service accounts. The \'Lock/Unlock\' and \'Change value\' permissions typically given to service accounts for testing purposes, e.g. changing feature values states through the SDK when running tests.';
-
-  @override
-  String get selectServiceAccount => 'Select service account';
-
-  @override
-  String get setServiceAccountPermissions =>
-      'Set the service account access to features for each environment';
 
   @override
   String serviceAccountUpdated(String name) {
@@ -1703,28 +1640,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get copyContent => 'Copy Content';
 
   @override
-  String get searchServiceAccounts => 'Search Service Accounts';
-
-  @override
-  String get colName => 'Name';
-
-  @override
-  String get colGroups => 'Groups';
-
-  @override
-  String get resetAdminSdkToken => 'Reset Admin SDK access token';
-
-  @override
-  String get adminSADeleteContent =>
-      'This service account will be removed from all groups and deleted from the organization. \n\nThis cannot be undone!';
-
-  @override
   String adminSADeleted(String name) {
     return 'Service account \'$name\' deleted!';
   }
-
-  @override
-  String get adminSADetailsTitle => 'Admin Service Account details';
 
   @override
   String get accessToken => 'Access token';
@@ -2495,11 +2413,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String removeNamed(String name) {
     return 'Remove $name';
-  }
-
-  @override
-  String detailsOfNamed(String name) {
-    return 'Details of $name';
   }
 
   @override
@@ -7051,4 +6964,42 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get adminSaNoGroups => 'In no groups, so it can\'t do anything.';
+
+  @override
+  String get adminSaAddToGroup => 'Add it to a group';
+
+  @override
+  String get adminSaResetToken => 'Reset token';
+
+  @override
+  String get adminSaResetQuestion => 'Replace every token it has?';
+
+  @override
+  String get adminSaResetDetail =>
+      'Everything using any of them stops working until it has the new one. To change over without stopping anything, edit the account and create another token instead.';
+
+  @override
+  String get adminSaResetConfirm => 'Replace them';
+
+  @override
+  String get adminSaKeepTokens => 'Keep them';
+
+  @override
+  String get adminSaDeleteQuestion => 'Delete this account?';
+
+  @override
+  String get adminSaDeleteDetail =>
+      'It is removed from its groups, and everything using its tokens stops working. This can\'t be undone.';
+
+  @override
+  String get adminSaKeepIt => 'Keep it';
+
+  @override
+  String get adminSaTokenCopied => 'I\'ve copied it';
+
+  @override
+  String get adminSaTokenOnce => 'Copy it now. It won\'t be shown again.';
 }

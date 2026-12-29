@@ -1,6 +1,6 @@
 import { expect, Page, request, test } from '@playwright/test';
 import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
-import { findOnPages, idle, menuOption, signIn, typeInto, useClipboard } from './support/admin';
+import { idle, menuOption, said, signIn, typeInto, useClipboard } from './support/admin';
 
 /**
  * An admin service account's tokens are personal access tokens. A superuser creates, sees and revokes them on the
@@ -41,12 +41,19 @@ async function statusWith(baseURL: string, token: string, method: 'GET' | 'POST'
   return status;
 }
 
-async function openAccount(page: Page, name: string) {
+async function openAccounts(page: Page, name: string) {
   await menuOption(page, 'adminServiceAccounts').click();
   await idle(page);
-  const edit = page.getByRole('button', { name: `Edit ${name}` });
-  await findOnPages(page, edit);
-  await edit.click();
+  await expect(page.getByTestId(/^admin-sa-edit-/).first()).toBeVisible();
+  // the field is only there when a FeatureHub has more than ten, as one that many of these tests have used does
+  const find = page.getByTestId('admin-sa-find');
+  if (await find.count()) await typeInto(page, find.getByRole('textbox'), name);
+  await expect(page.getByTestId(`admin-sa-edit-${name}`)).toBeVisible();
+}
+
+async function openAccount(page: Page, name: string) {
+  await openAccounts(page, name);
+  await page.getByTestId(`admin-sa-edit-${name}`).click();
   await idle(page);
 }
 
@@ -131,3 +138,35 @@ test('a portfolio admin manages the tokens of an account in their portfolio thro
       .status()).toBe(400);
     await self.dispose();
   });
+
+test('resetting an account replaces every token it has, and deleting it stops the new one', async ({ page, context, baseURL }) => {
+  const admins = await mr.portfolioAdminGroup(seeded.portfolio.id);
+  const name = `Char-siu bot ${uniqueSuffix()}`;
+  const account = await adminServiceAccount(name, [admins.id]);
+  const made = await mr.send('POST', `/person/${account.id}/access-tokens`, { name: 'juad', scopes: ['read'] });
+  expect(made.status(), await made.text()).toBe(201);
+  const { token: second } = await made.json();
+  const works = (token: string) => statusWith(baseURL!, token, 'GET', '/person/self');
+  await useClipboard(context);
+
+  await signIn(page);
+  await openAccounts(page, name);
+  await expect(said(page, admins.name)).toBeVisible();
+  await page.getByTestId(`admin-sa-reset-${name}`).click();
+  await page.getByTestId('confirm-keep').click();
+  expect([await works(account.token), await works(second)]).toEqual([200, 200]);
+
+  await page.getByTestId(`admin-sa-reset-${name}`).click();
+  await page.getByTestId('admin-sa-confirm-reset').click();
+  await page.getByRole('button', { name: 'Copy access token to clipboard' }).click();
+  const token = await page.evaluate(() => navigator.clipboard.readText());
+  expect([await works(account.token), await works(second), await works(token)]).toEqual([401, 401, 200]);
+  await page.getByTestId('admin-sa-token-done').click();
+  await expect(page.getByTestId('admin-sa-token-done')).toHaveCount(0);
+
+  await page.getByTestId(`admin-sa-delete-${name}`).click();
+  await page.getByTestId('admin-sa-confirm-delete').click();
+  await expect(said(page, `Service account '${name}' deleted!`)).toBeVisible();
+  await expect(page.getByTestId(`admin-sa-edit-${name}`)).toHaveCount(0);
+  expect(await works(token)).toBe(401);
+});

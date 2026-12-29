@@ -31,6 +31,7 @@ class FHCopyToClipboardFlatButton extends StatelessWidget {
         }
       },
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           const Padding(
             padding: EdgeInsets.only(right: 8.0),
@@ -39,12 +40,8 @@ class FHCopyToClipboardFlatButton extends StatelessWidget {
               size: 15.0,
             ),
           ),
-          captionText ??
-              Text(caption!,
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleSmall!
-                      ),
+          // a long caption goes onto a second line where the button is as wide as it can be
+          Flexible(child: captionText ?? Text(caption!, style: Theme.of(context).textTheme.titleSmall!)),
         ],
       ),
     );
