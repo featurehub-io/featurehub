@@ -16,6 +16,8 @@ export default defineConfig({
   use: {
     baseURL: process.env.FEATUREHUB_ADMIN_URL ?? 'http://localhost:8085',
     testIdAttribute: 'flt-semantics-identifier',
+    // the Admin UI opens in the browser's language, and the tests look for English
+    locale: 'en-US',
     viewport: { width: 1400, height: 900 },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
