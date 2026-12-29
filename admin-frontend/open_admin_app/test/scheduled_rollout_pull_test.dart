@@ -1012,6 +1012,42 @@ void main() {
       expect(isOn(tester, 'rollout-pull-ok'), isTrue);
     });
 
+    testWidgets('a point before one that has been applied says that it is', (
+      tester,
+    ) async {
+      await start(tester);
+      api.preview = _preview(
+        [
+          _point(_State.APPLIED, theirs: 0, at: 0),
+          _point(_State.KEPT, theirs: 1, at: 5),
+          _point(_State.APPLIED, theirs: 2, at: 8),
+          _point(_State.KEPT, theirs: 3, at: 10),
+        ],
+        [
+          _target('isaan', [
+            _step(0, before: _percent(0, 5), after: _percent(0, 5)),
+            _step(1, before: _percent(5, 10), after: _percent(5, 15)),
+            _step(2, before: _percent(8, 20), after: _percent(8, 20)),
+            _step(3, before: _percent(10, 30), after: _percent(10, 40)),
+          ]),
+        ],
+      );
+      await review(tester);
+      expect(
+        find.text('This is before a point that has been applied'),
+        findsOneWidget,
+      );
+      expect(find.text('Another point is at this time'), findsNothing);
+      expect(isOn(tester, 'rollout-pull-ok'), isFalse);
+
+      await move(tester, 'Point 2', 9);
+      expect(
+        find.text('This is before a point that has been applied'),
+        findsNothing,
+      );
+      expect(isOn(tester, 'rollout-pull-ok'), isTrue);
+    });
+
     testWidgets('a match can bring a point to a time they chose', (
       tester,
     ) async {

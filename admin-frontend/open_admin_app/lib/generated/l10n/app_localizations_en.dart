@@ -4629,6 +4629,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get rolloutPullSameTime => 'Another point is at this time';
 
   @override
+  String get rolloutPullTooEarly =>
+      'This is before a point that has been applied';
+
+  @override
   String get rolloutPullGone => 'This time has gone by';
 
   @override

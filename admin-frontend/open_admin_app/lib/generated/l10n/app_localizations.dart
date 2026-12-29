@@ -7495,6 +7495,12 @@ abstract class AppLocalizations {
   /// **'Another point is at this time'**
   String get rolloutPullSameTime;
 
+  /// Error on a point whose time is before that of one that has been applied
+  ///
+  /// In en, this message translates to:
+  /// **'This is before a point that has been applied'**
+  String get rolloutPullTooEarly;
+
   /// Under the time of a point that has not been applied
   ///
   /// In en, this message translates to:
