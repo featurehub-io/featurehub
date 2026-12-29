@@ -169,11 +169,18 @@ class _ApplicationApi implements ApplicationServiceApi {
   /// the server the application's environments are read from
   _EnvironmentServer? server;
 
+  /// when set, the application is read once this is done
+  Completer<void>? reading;
+
+  Future<Application> _application() async {
+    await reading?.future;
+    return Application(id: 'app-uni', name: 'Uni', description: '', version: 1, environments: server!.read());
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => switch (invocation.memberName) {
         #findApplications => Future.value(applications),
-        #getApplication => Future.value(Application(
-            id: 'app-uni', name: 'Uni', description: '', version: 1, environments: server!.read())),
+        #getApplication => _application(),
         _ => super.noSuchMethod(invocation),
       };
 }
@@ -1102,6 +1109,27 @@ void main() {
 
       expect(client.environmentServiceApi.sent.single.version, 3);
       expect(server['orm'].policy?.id, 'policy-production');
+    });
+
+    testWidgets('a name typed while the environments are read again after a policy is saved is kept, and so is the focus',
+        (tester) async {
+      await pumpPage(tester);
+      final reading = client.applicationServiceApi.reading = Completer<void>();
+      await turnOffLegacyProduction(tester);
+      final field = find.descendant(of: _id('environment-name'), matching: find.byType(EditableText));
+      await tester.tap(field);
+      await _type(tester, 'environment-name', 'orm');
+
+      reading.complete();
+      await _settle(tester);
+      expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+      expect(_typed(tester, 'environment-name'), 'orm');
+      // typed after the read, into the same field
+      tester.testTextInput.enterText('orm kornaphat');
+      await _tap(tester, _id('environment-save'));
+
+      expect(client.environmentServiceApi.sent.single.version, 3);
+      expect(server['orm kornaphat'].policy?.id, 'policy-production');
     });
 
     testWidgets("environments are moved after a policy's legacy production is changed beside them", (tester) async {
