@@ -29,7 +29,7 @@ class PersonSpec extends BaseSpec {
 
   def "I can create a person"() {
     given: "i generate a random email"
-      def email = RandomStringUtils.randomAscii(30).toLowerCase() + "@mailinator.com"
+      def email = "ormkorn-${ranName()}@mailinator.com".toString().toLowerCase()
     when:
       def p = personSqlApi.create(email, "Babushka", superPerson.id.id)
     then:
@@ -40,7 +40,7 @@ class PersonSpec extends BaseSpec {
 
   def "I can create a person with a null name"() {
     given: "i generate a random email"
-      def email = RandomStringUtils.randomAscii(30).toLowerCase() + "@mailinator.com"
+      def email = "ormkorn-${ranName()}@mailinator.com".toString().toLowerCase()
     when:
       def p = personSqlApi.create(email, null, superPerson.id.id)
     then:
