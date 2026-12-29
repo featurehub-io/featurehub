@@ -1846,6 +1846,7 @@
   "accessFindGroup": "查找用户组",
   "accessFindServiceAccount": "查找服务账号",
   "accessNoMatches": "没有与“{query}”匹配的内容。",
+  "accessNotSavedFor": "未保存 {names} 的权限",
   "accessLoadFailed": "无法读取权限。",
   "tryAgain": "重试",
   "membersFindOrAdd": "按姓名或邮箱查找或添加人员",

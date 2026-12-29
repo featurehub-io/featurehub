@@ -17,7 +17,7 @@ class GroupPermissionsWidget extends StatefulWidget {
   State<GroupPermissionsWidget> createState() => _GroupPermissionsState();
 }
 
-class _GroupPermissionsState extends State<GroupPermissionsWidget> with AccessRouteMixin {
+class _GroupPermissionsState extends State<GroupPermissionsWidget> with AutomaticKeepAliveClientMixin, AccessRouteMixin {
   @override
   String get tab => 'group-permissions';
 
@@ -29,6 +29,7 @@ class _GroupPermissionsState extends State<GroupPermissionsWidget> with AccessRo
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final l10n = AppLocalizations.of(context)!;
     return AccessPage(
       controller: controller!,

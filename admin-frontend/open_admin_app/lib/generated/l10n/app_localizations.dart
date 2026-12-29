@@ -10747,6 +10747,12 @@ abstract class AppLocalizations {
   /// **'Nothing matches \"{query}\".'**
   String accessNoMatches(String query);
 
+  /// Title of the message when groups were given the Group Member Manager role while their permissions were being changed, so the changes were dropped
+  ///
+  /// In en, this message translates to:
+  /// **'Permissions not saved for {names}'**
+  String accessNotSavedFor(String names);
+
   /// Error on the permissions pages
   ///
   /// In en, this message translates to:

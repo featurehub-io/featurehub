@@ -4,7 +4,7 @@ import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
 /// What was just done, with a button that undoes it: for addSnackbar, which keeps it up longer than other messages so
 /// there is time to use it.
-class FHUndoMessage extends StatelessWidget {
+class FHUndoMessage extends StatefulWidget {
   static const shownFor = Duration(seconds: 10);
 
   final String message;
@@ -13,15 +13,25 @@ class FHUndoMessage extends StatelessWidget {
   const FHUndoMessage(this.message, {super.key, required this.onUndo});
 
   @override
+  State<FHUndoMessage> createState() => _FHUndoMessageState();
+}
+
+class _FHUndoMessageState extends State<FHUndoMessage> {
+  /// it can still be pressed while the message goes away, and undoing twice is refused
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) => Row(
         children: [
-          Expanded(child: Text(message)),
+          Expanded(child: Text(widget.message)),
           FHTestId('undo',
               child: TextButton(
                 style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.inversePrimary),
                 onPressed: () {
+                  if (_pressed) return;
+                  _pressed = true;
                   ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
-                  onUndo();
+                  widget.onUndo();
                 },
                 child: Text(AppLocalizations.of(context)!.undo),
               )),
