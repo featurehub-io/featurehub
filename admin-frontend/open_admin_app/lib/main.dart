@@ -63,7 +63,6 @@ class FeatureHubApp extends StatelessWidget {
         defaultLocale: const Locale('en'),
         localeWidgetBuilder: (context, locale) {
           return DynamicTheme(
-              defaultBrightness: Brightness.light,
               data: (brightness) =>
                   brightness == Brightness.light ? myTheme : darkTheme,
               themedWidgetBuilder: (context, theme) {

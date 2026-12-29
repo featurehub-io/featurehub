@@ -1,0 +1,32 @@
+= Accessibility
+:experimental:
+
+The FeatureHub Admin UI aims to meet level AA of the https://www.w3.org/WAI/standards-guidelines/wcag/[Web Content
+Accessibility Guidelines] (WCAG) 2.1.
+
+== Screen readers
+
+The Admin UI is only described to screen readers once screen reader support is turned on, because it makes large pages
+slower. To turn it on, do one of these:
+
+* choose *Turn on screen reader support* on the sign-in page
+* choose *Turn on screen reader support* from your profile menu, once you are signed in
+* add `?accessibility=on` to the address, for example `https://featurehub.example.com/?accessibility=on`. You can
+bookmark this address, or send it to someone who needs it.
+
+Until it is turned on, a screen reader finds only a button called *Enable accessibility*. That button works too, but
+only until the page is next loaded. The options above are remembered by the browser.
+
+To turn it off again, choose *Turn off screen reader support* in either place, or use `?accessibility=off`.
+
+== Keyboard
+
+Press kbd:[Tab] to move forwards through the page, kbd:[Shift+Tab] to move back, and kbd:[Enter] or kbd:[Space] to
+use what you are on. It has an outline round it, which goes when you use the mouse and comes back when you press a key.
+kbd:[Escape] closes a menu or a dialog.
+
+== Light and dark mode
+
+The Admin UI is light or dark as your system is, and changes when your system does. To choose for yourself, pick
+*Dark mode* or *Light mode* from your profile menu. Your choice is remembered by the browser, and your system's setting is
+no longer followed there.

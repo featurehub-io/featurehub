@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/common/fh_shared_prefs.dart';
+import 'package:open_admin_app/widgets/accessibility/screen_reader_support.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_card.dart';
 import 'package:open_admin_app/widgets/user/signin/signin_provider_button.dart';
@@ -195,6 +196,20 @@ class _SigninState extends State<SigninWidget> {
                   child: Text(AppLocalizations.of(context)!.forgotPassword),
                 ),
               ),
+            // here as well as in the profile menu, which can't be reached before signing in
+            Padding(
+              padding: const EdgeInsets.only(top: FHSpace.small),
+              child: ValueListenableBuilder<bool>(
+                valueListenable: screenReaderSupport,
+                builder: (context, on, _) => TextButton.icon(
+                  icon: const Icon(Icons.accessibility_new, size: 18),
+                  onPressed: () => screenReaderSupport.choose(!on),
+                  label: Text(on
+                      ? AppLocalizations.of(context)!.screenReaderSupportOff
+                      : AppLocalizations.of(context)!.screenReaderSupportOn),
+                ),
+              ),
+            ),
           ],
         ),
       ),

@@ -65,6 +65,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get lightMode => '浅色模式';
 
   @override
+  String get screenReaderSupportOn => '开启屏幕阅读器支持';
+
+  @override
+  String get screenReaderSupportOff => '关闭屏幕阅读器支持';
+
+  @override
   String get signOut => '退出登录';
 
   @override

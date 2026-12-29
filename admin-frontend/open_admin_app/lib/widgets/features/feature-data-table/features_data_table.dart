@@ -493,9 +493,6 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               textStyle: const TextStyle(fontSize: 13),
               side: BorderSide(color: palette.border),
-              foregroundColor: palette.muted,
-              selectedForegroundColor: palette.valueText,
-              selectedBackgroundColor: palette.valueBack,
             ),
             onSelectionChanged: (selection) =>
                 _setComfortable(selection.single),

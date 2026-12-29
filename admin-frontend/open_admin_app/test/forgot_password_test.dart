@@ -8,6 +8,7 @@ import 'package:open_admin_app/config/routes.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/routes/redirect_route.dart';
 import 'package:open_admin_app/routes/signin_route.dart';
+import 'package:open_admin_app/widgets/accessibility/screen_reader_support.dart';
 import 'package:open_admin_app/widgets/user/signin/signin_widget.dart';
 import 'package:openapi_dart_common/openapi.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -69,6 +70,25 @@ void main() {
     expect(client.wentTo, ['/forgot-password']);
     expect(ManagementRepositoryClientBloc.router.forNamedRoute('/forgot-password', RouteSlot.login).route,
         '/forgot-password');
+  });
+
+  testWidgets('screen reader support can be turned on and off before signing in, and is remembered', (tester) async {
+    final stored = <bool>[];
+    screenReaderSupport.store = stored.add;
+    addTearDown(() => screenReaderSupport
+      ..store = null
+      ..apply(false));
+    client.identityProviders.identityProviders = ['oauth2-github'];
+    await show(tester, SigninWidget(client));
+
+    await tester.tap(find.text('Turn on screen reader support'));
+    await tester.pumpAndSettle();
+    expect(screenReaderSupport.value, isTrue);
+
+    await tester.tap(find.text('Turn off screen reader support'));
+    await tester.pumpAndSettle();
+    expect(screenReaderSupport.value, isFalse);
+    expect(stored, [true, false]);
   });
 
   testWidgets('it is offered beside single sign-on too, when there are passwords as well', (tester) async {

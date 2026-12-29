@@ -53,7 +53,8 @@ in the page. Three things make it usable:
 
 . *Accessibility on.* Opening the Admin UI with `?accessibility=on` makes Flutter mirror its controls into the DOM as
 elements with ARIA roles and names, as it does for screen readers. The setting is kept in the browser until
-`?accessibility=off`. Without it, nothing below works.
+`?accessibility=off`. It is the same setting as "Turn on screen reader support" on the sign-in page and in the profile
+menu. Without it, nothing below works.
 . *Test ids.* Important controls are wrapped in `FHTestId('some-id', child: ...)`
 (`admin-frontend/open_admin_app/lib/widgets/common/fh_test_id.dart`). The id becomes the control's
 `flt-semantics-identifier` attribute. The Playwright config makes that the test id attribute, so
@@ -157,7 +158,7 @@ Covered: feature values of every type (boolean, string, number, JSON), the page 
 UNLOCK, CHANGE_VALUE, SET_VALUE and RETIRE roles), archiving and restoring features, environments (create, rename, delete, reorder, and picking their policy), environment policies (create, change, delete, give to an environment, and the portfolio's original production policy, which can't be deleted),
 shared strategies (create, use, rename, delete), copying strategies between environments, groups and group permissions, service accounts and their
 permissions, API Keys, feature groups, feature filters, Integrations, setup progress, sign-in failures and signing
-out, personal access tokens (create, choose scopes, use, revoke, and that they can be read in dark mode), a page that is too old for the server asking to be reloaded, AI agents (MCP: who may connect, connecting one through the server's sign-in and consent pages, and seeing and disconnecting your own and everyone's), a regular expression that could take too long to check being refused in a strategy (and an ordinary one saved), SCIM user provisioning (turning it on, a token, and mapping a pushed directory group, which its members then join), notifications about an access token that is about to expire (the bell, the list, going to the token and its banner, dismissing; run the server with `mr.notifications.interval-minutes=1`, and the first run comes within about five minutes), and what each role is offered in the UI and allowed by
+out, personal access tokens (create, choose scopes, use, revoke, and that they can be read in dark mode), accessibility (the sign-in, features and settings pages can be read in light and dark, the system's dark mode is followed, the keyboard reaches the menu and shows where it is, screen reader support), a page that is too old for the server asking to be reloaded, AI agents (MCP: who may connect, connecting one through the server's sign-in and consent pages, and seeing and disconnecting your own and everyone's), a regular expression that could take too long to check being refused in a strategy (and an ordinary one saved), SCIM user provisioning (turning it on, a token, and mapping a pushed directory group, which its members then join), notifications about an access token that is about to expire (the bell, the list, going to the token and its banner, dismissing; run the server with `mr.notifications.interval-minutes=1`, and the first run comes within about five minutes), and what each role is offered in the UI and allowed by
 the server.
 
 Not covered here:
