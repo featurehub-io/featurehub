@@ -179,7 +179,7 @@ class ScheduledRolloutResource @Inject constructor(
   ): ScheduledRolloutPeople = asked(securityContext) { by ->
     // as it is for GET /mr-api/person
     val searchesEveryone = authManager.isAnyAdmin(by) || groupApi.isGroupMemberManagerInAnyPortfolio(by)
-    api.people(id, holder.filter, searchesEveryone, by)
+    api.people(id, holder.filter, searchesEveryone, holder.without ?: listOf(), by)
   }
 
   override fun setScheduledRolloutEditors(

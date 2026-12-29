@@ -141,19 +141,24 @@ class _PersonSearchState extends State<_PersonSearch> {
   }
 
   void _typed(String text) {
+    // an answer to what was typed before is dropped
+    _searches++;
     _typing?.cancel();
     _typing = Timer(_settles, () => _search(text.trim()));
   }
 
   Future<void> _search(String text) async {
-    // an answer to what was typed before is dropped
     final search = ++_searches;
     List<RolloutPerson>? found;
     String? error;
     if (text.isNotEmpty) {
       setState(() => _searching = true);
       try {
-        found = await widget.bloc.findPeople(widget.rollout, text);
+        found = await widget.bloc.findPeople(
+          widget.rollout,
+          text,
+          without: widget.without,
+        );
       } catch (_) {
         if (!mounted) return;
         error = AppLocalizations.of(context)!.rolloutPersonSearchFailed;
@@ -288,6 +293,7 @@ class _RolloutTransferDialogState extends State<RolloutTransferDialog> {
   RolloutPerson? _chosen;
   ScheduledRolloutOwnerCheck? _check;
   bool _checking = false;
+  int _checks = 0;
   bool _unchecked = false;
   bool _running = false;
 
@@ -327,6 +333,7 @@ class _RolloutTransferDialogState extends State<RolloutTransferDialog> {
       _checking = true;
     });
     _focusOn(_changeFocus);
+    final asked = _checks;
     ScheduledRolloutOwnerCheck? check;
     var cannot = const <String>[];
     try {
@@ -337,8 +344,8 @@ class _RolloutTransferDialogState extends State<RolloutTransferDialog> {
         cannot = _reasons(AppLocalizations.of(context)!, e, [person]);
       }
     }
-    // someone else has been chosen meanwhile
-    if (!mounted || _chosen != person) return;
+    // someone has been chosen again meanwhile
+    if (!mounted || asked != _checks) return;
     setState(() {
       _check = check;
       _checking = false;
@@ -348,6 +355,7 @@ class _RolloutTransferDialogState extends State<RolloutTransferDialog> {
   }
 
   void _forget() {
+    _checks++;
     _chosen = null;
     _check = null;
     _checking = false;

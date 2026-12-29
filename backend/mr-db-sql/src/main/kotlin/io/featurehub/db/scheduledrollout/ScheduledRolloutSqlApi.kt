@@ -777,11 +777,14 @@ class ScheduledRolloutSqlApi @Inject constructor(
     return editors(id, by)
   }
 
-  override fun people(id: UUID, filter: String?, searchesEveryone: Boolean, by: UUID): ScheduledRolloutPeople? {
+  override fun people(
+    id: UUID, filter: String?, searchesEveryone: Boolean, without: Collection<UUID>, by: UUID
+  ): ScheduledRolloutPeople? {
     val rollout = find(id, by) ?: return null
     requireOwner(rollout, by)
     return ScheduledRolloutPeople().people(
-      permissions.choosable(rollout, filter?.trim() ?: "", searchesEveryone, by).take(MOST_PEOPLE).map { converter.anemic(it) }.toList())
+      permissions.choosable(rollout, filter?.trim() ?: "", searchesEveryone, without, by).take(MOST_PEOPLE)
+        .map { converter.anemic(it) }.toList())
   }
 
   // ---- for tests

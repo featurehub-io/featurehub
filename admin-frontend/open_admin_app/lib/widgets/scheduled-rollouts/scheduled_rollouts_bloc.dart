@@ -1020,14 +1020,17 @@ class ScheduledRolloutsBloc
     }
   }
 
-  /// The people who can be chosen for [rollout] whose name or email has [text] in it. The server says who they are.
+  /// The people who can be chosen for [rollout] whose name or email has [text] in it, other than those with the ids in
+  /// [without]. The server says who they are.
   Future<List<({String id, String name, String email})>> findPeople(
     ScheduledRollout rollout,
-    String text,
-  ) async => [
+    String text, {
+    Iterable<String> without = const [],
+  }) async => [
     for (final p in (await _api.findScheduledRolloutPeople(
       rollout.id,
       filter: text,
+      without: [...without],
     )).people)
       (id: p.id, name: p.name, email: p.email ?? ''),
   ];

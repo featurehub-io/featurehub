@@ -127,9 +127,12 @@ interface ScheduledRolloutApi {
   /**
    * The first few people [by] can choose as its owner or an editor, whose name or email has [filter] in it. They can
    * all see its environment. [searchesEveryone] is whether [by] may search for any of those: otherwise they are the ones
-   * who share a group with [by] in the application, the portfolio's admins, and its editors.
+   * who share a group with [by] in the application, the portfolio's admins, and its editors. Those in [without] aren't
+   * among them.
    */
-  fun people(id: UUID, filter: String?, searchesEveryone: Boolean, by: UUID): ScheduledRolloutPeople?
+  fun people(
+    id: UUID, filter: String?, searchesEveryone: Boolean, without: Collection<UUID>, by: UUID
+  ): ScheduledRolloutPeople?
 
   /** the points it can be stepped back to */
   fun positions(id: UUID, by: UUID): ScheduledRolloutPositions?

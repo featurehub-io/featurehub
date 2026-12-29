@@ -192,19 +192,26 @@ class _Api implements ScheduledRolloutServiceApi {
   final slow = <String, Completer<void>>{};
   final searched = <String>[];
 
+  /// the ids of those that each search was asked to leave out
+  final leftOut = <Set<String>>[];
+
   @override
   Future<ScheduledRolloutPeople> findScheduledRolloutPeople(
     String id, {
     String? filter,
+    List<String>? without,
     dynamic options,
   }) async {
     searched.add('$id $filter');
+    leftOut.add({...?without});
     await slow[filter]?.future;
     if (refusePeople case final e?) throw e;
     return ScheduledRolloutPeople(
       people: [
         for (final n in ['Ling', 'Orm', 'Fiona', 'Tofu'])
-          if (n.toLowerCase().contains(filter!.toLowerCase())) _anemic(n),
+          if (n.toLowerCase().contains(filter!.toLowerCase()) &&
+              !leftOut.last.contains('id-$n'))
+            _anemic(n),
       ],
     );
   }
@@ -227,7 +234,7 @@ class _Api implements ScheduledRolloutServiceApi {
     dynamic options,
   }) async {
     final answer = check;
-    await slowChecks[to.personId]?.future;
+    await slowChecks.remove(to.personId)?.future;
     if (refuseCheck case final e?) throw e;
     return answer;
   }
@@ -698,6 +705,32 @@ void main() {
       expect(canPress(tester, transfer), isTrue);
     });
 
+    testWidgets('waits for the latest check of someone chosen twice', (
+      tester,
+    ) async {
+      await open(tester, _rollout());
+      await choose(tester, 'Transfer ownership');
+      final first = api.slowChecks['id-Orm'] = Completer();
+      await tester.tap(find.text('Orm'));
+      await tester.pump();
+      await tester.tap(find.text('Change'));
+      await tester.pump();
+      final second = api.slowChecks['id-Orm'] = Completer();
+      api.check = ScheduledRolloutOwnerCheck(
+        willPause: false,
+        enablerProblems: [],
+        ownerProblems: [_reason('no', permission: RoleType.UNLOCK)],
+      );
+      await tester.tap(find.text('Orm'));
+      await tester.pump();
+      first.complete();
+      await tester.pump();
+      expect(find.textContaining('Checking'), findsOneWidget);
+      second.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('• Unlock'), findsOneWidget);
+    });
+
     testWidgets('being refused says why, and leaves it open', (tester) async {
       await open(tester, _rollout());
       await choose(tester, transfer);
@@ -748,6 +781,38 @@ void main() {
     expect(find.text('Tofu'), findsOneWidget);
     expect(find.text('Fiona'), findsNothing);
     expect(api.searched, ['r fio', 'r tof']);
+  });
+
+  testWidgets('an answer to what was typed before is dropped while they type', (
+    tester,
+  ) async {
+    await open(tester, _rollout());
+    await choose(tester, 'Transfer ownership');
+    final slow = api.slow['fio'] = Completer();
+    await tester.enterText(find.byType(TextField), 'fio');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(find.byType(TextField), 'tof');
+    slow.complete();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Fiona'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.text('Tofu'), findsOneWidget);
+  });
+
+  testWidgets('the server leaves out those who can not be chosen', (
+    tester,
+  ) async {
+    await open(tester, _rollout());
+    await choose(tester, 'Transfer ownership');
+    await search(tester, 'fio');
+    expect(api.leftOut.last, {'id-Ling'});
+    await tap(tester, find.text('Cancel'));
+    await choose(tester, 'Editors');
+    await search(tester, 'fio');
+    expect(api.leftOut.last, {'id-Ling', 'id-Orm'});
+    await tap(tester, find.text('Fiona'));
+    await search(tester, 'tof');
+    expect(api.leftOut.last, {'id-Ling', 'id-Orm', 'id-Fiona'});
   });
 
   testWidgets('a search that is waited for leaves the field a text field', (

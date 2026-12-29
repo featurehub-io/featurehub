@@ -824,6 +824,15 @@ paths:
           required: false
           schema:
             type: string
+        - name: without
+          description: "The ids of people to leave out, such as those who have been chosen already. They don't count towards the 10"
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+              format: uuid
       responses:
         200:
           description: "OK"
