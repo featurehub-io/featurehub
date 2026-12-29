@@ -93,8 +93,10 @@ abstract class AccessController extends ChangeNotifier {
   /// Saves the changes in [draft], made to what [subjectId] may do now so that what someone else has changed since is
   /// kept. That is read once, and what is sent is made from it and has its version: a change that someone else makes in
   /// between is then refused by the server, not undone. Errors are left to the caller, with [AccessLocked] among them.
+  /// What it is in is given, as another application may be chosen meanwhile.
   @protected
-  Future<void> write(String subjectId, String applicationId, AccessDraft draft);
+  Future<void> write(String subjectId, AccessDraft draft,
+      {required String portfolioId, required String applicationId, required List<Environment> environments});
 
   /// Reads again what says whether each of them is locked.
   @protected
@@ -237,16 +239,22 @@ abstract class AccessController extends ChangeNotifier {
   /// changes. Changes to one that is locked now are dropped, as they can't be made, and the caller has to say so.
   Future<AccessSaved> save() async {
     final applicationId = _applicationId;
+    final environments = this.environments;
     if (saving || applicationId == null) return const (saved: <String>[], locked: <String>[]);
+    final portfolioId = bloc.portfolio!.id;
     saving = true;
     _changed();
     final saved = <String>[];
     final locked = <String>[];
     try {
-      for (final MapEntry(key: id, value: draft) in [..._drafts.entries.where((d) => d.value.changes > 0)]) {
-        final name = subject(id)?.name ?? '';
+      // the names too, as another application's may be shown by the time the first is saved
+      final changed = [
+        for (final MapEntry(key: id, value: draft) in _drafts.entries)
+          if (draft.changes > 0) (id: id, name: subject(id)?.name ?? '', draft: draft)
+      ];
+      for (final (:id, :name, :draft) in changed) {
         try {
-          await write(id, applicationId, draft);
+          await write(id, draft, portfolioId: portfolioId, applicationId: applicationId, environments: environments);
           saved.add(name);
         } on AccessLocked {
           locked.add(name);
@@ -328,23 +336,24 @@ class GroupAccessController extends AccessController {
   Future<Group> _read(String id, String applicationId) =>
       mrClient.groupServiceApi.getGroup(id, includeGroupRoles: true, byApplicationId: applicationId);
 
-  AccessDraft _draftOf(Group group, String applicationId) => AccessDraft({
+  AccessDraft _draftOf(Group group, String applicationId, List<Environment> environments) => AccessDraft({
         for (final env in environments)
           env.id: group.environmentRoles.where((r) => r.environmentId == env.id).expand((r) => r.roles).toList()
       }, group.applicationRoles.where((r) => r.applicationId == applicationId).expand((r) => r.roles));
 
   @override
   Future<AccessDraft> readOne(String subjectId, String applicationId) async =>
-      _draftOf(await _read(subjectId, applicationId), applicationId);
+      _draftOf(await _read(subjectId, applicationId), applicationId, environments);
 
   @override
-  Future<void> write(String subjectId, String applicationId, AccessDraft draft) async {
+  Future<void> write(String subjectId, AccessDraft draft,
+      {required String portfolioId, required String applicationId, required List<Environment> environments}) async {
     final group = await _read(subjectId, applicationId);
     final lock = _lockOf(group);
     if (lock != null) throw AccessLocked(lock);
-    final now = draft.madeTo(_draftOf(group, applicationId));
+    final now = draft.madeTo(_draftOf(group, applicationId, environments));
     await mrClient.groupServiceApi.updateGroupOnPortfolioV2(
-        bloc.portfolio!.id,
+        portfolioId,
         UpdateGroup(
           id: subjectId,
           version: group.version,
@@ -392,26 +401,27 @@ class ServiceAccountAccessController extends AccessController {
   Future<ServiceAccount> _read(String id, String applicationId) => mrClient.serviceAccountServiceApi
       .getServiceAccount(id, includePermissions: true, byApplicationId: applicationId);
 
-  AccessDraft _draftOf(ServiceAccount account) => AccessDraft({
+  AccessDraft _draftOf(ServiceAccount account, List<Environment> environments) => AccessDraft({
         for (final env in environments)
           env.id: account.permissions.where((p) => p.environmentId == env.id).expand((p) => p.permissions).toList()
       });
 
   @override
   Future<AccessDraft> readOne(String subjectId, String applicationId) async =>
-      _draftOf(await _read(subjectId, applicationId));
+      _draftOf(await _read(subjectId, applicationId), environments);
 
   @override
-  Future<void> write(String subjectId, String applicationId, AccessDraft draft) async {
+  Future<void> write(String subjectId, AccessDraft draft,
+      {required String portfolioId, required String applicationId, required List<Environment> environments}) async {
     final account = await _read(subjectId, applicationId);
-    final now = draft.madeTo(_draftOf(account));
+    final now = draft.madeTo(_draftOf(account, environments));
     // an environment of this application that isn't sent has its permissions taken away, so all of them are
     account.permissions = [
       ...account.permissions.where((p) => !now.environments.containsKey(p.environmentId)),
       for (final MapEntry(key: id, value: roles) in now.environments.entries)
         ServiceAccountPermission(environmentId: id, permissions: roles.toList())
     ];
-    await mrClient.serviceAccountServiceApi.updateServiceAccountOnPortfolio(bloc.portfolio!.id, account,
+    await mrClient.serviceAccountServiceApi.updateServiceAccountOnPortfolio(portfolioId, account,
         includePermissions: true, appId: applicationId);
   }
 
