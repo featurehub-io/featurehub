@@ -5390,6 +5390,18 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get rolloutImpactDeleteHiddenTitle =>
+      'This affects scheduled rollouts you can\'t see';
+
+  @override
+  String get rolloutImpactDeleteHidden =>
+      'They are in environments you don\'t have access to. They will skip the changes that use this strategy and carry on with the rest.';
+
+  @override
+  String get rolloutImpactDeleteHiddenToo =>
+      'Others, in environments you don\'t have access to, are affected too.';
+
+  @override
   String get rolloutImpactDeleteStrategyUnknown =>
       'If one uses this strategy, it will skip those changes.';
 

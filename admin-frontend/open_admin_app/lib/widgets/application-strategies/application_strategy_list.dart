@@ -237,7 +237,7 @@ class ApplicationStrategyDataTableSource
             // ),
             // editing does not include deleting: only APP_STRATEGY_EDIT_AND_DELETE may delete
             if (bloc.mrClient.userHasAppStrategyDeleteRoleInCurrentApplication)
-              FHIconButton(
+              FHBusyIconButton(
                   tooltip: AppLocalizations.of(context)!.deleteNamed(strategy.strategy.name),
                 icon: const Icon(Icons.delete),
                 onPressed: () async {

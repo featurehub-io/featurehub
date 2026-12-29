@@ -373,7 +373,7 @@ test('removing a strategy that one changes is warned of, and can be thought bett
   await expect.poll(async () => (await strategies()).length).toBe(0);
 });
 
-test('deleting a shared strategy that one changes is warned of', async ({ page }) => {
+test('deleting a shared strategy that one changes is warned of', async ({ page, baseURL }) => {
   const seeded = await seedFeature('Rollout impact shared');
   const strategy = await mr.createApplicationStrategy(seeded.application.id, 'uni', 'thailand');
   await mr.setFeatureValue(seeded.environment.id, key, {
@@ -402,6 +402,27 @@ test('deleting a shared strategy that one changes is warned of', async ({ page }
   await expect(said(page, 'Uni hours')).toBeVisible();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(await mr.applicationStrategies(seeded.application.id)).toHaveLength(1);
+
+  // someone who can't see the environment it is in is only told that there are some
+  const other = await mr.createEnvironment(seeded.application.id, 'khon kaen');
+  const group = await mr.createGroup(seeded.portfolio.id, `omu-${uniqueSuffix()}`);
+  await mr.setGroupRoles(seeded.portfolio.id, group.id, {
+    applicationId: seeded.application.id, application: ['APP_STRATEGY_EDIT_AND_DELETE'],
+    environments: { [other.id]: ['READ'] },
+  });
+  const theirs = await page.context().browser()!.newContext({ baseURL, viewport: { width: 1400, height: 900 } });
+  try {
+    const own = await theirs.newPage();
+    await signIn(own, await mr.createPerson(`Ormkorn ${uniqueSuffix()}`, [group.id]));
+    await selectPortfolio(own, seeded.portfolio.name);
+    await own.getByRole('button', { name: 'Application Strategies', exact: true }).click();
+    await selectApplication(own, seeded.application.name);
+    await own.getByRole('button', { name: 'Delete uni' }).click();
+    await expect(said(own, "This affects scheduled rollouts you can't see")).toBeVisible();
+    await expect(said(own, 'Uni hours')).toHaveCount(0);
+  } finally {
+    await theirs.close();
+  }
 });
 
 test('the list shows one starting without asking the server, until it is refreshed', async ({ page }) => {

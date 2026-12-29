@@ -3,6 +3,7 @@ import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/theme/fh_sizes.dart';
+import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
 import 'package:open_admin_app/widgets/feature-groups/feature_groups_bloc.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_impact.dart';
 import 'feature_group_delete_dialog_widget.dart';
@@ -101,10 +102,38 @@ class FeatureGroupCard extends StatelessWidget {
   }
 }
 
-class _PopUpGroupAdminMenu extends StatelessWidget {
+class _PopUpGroupAdminMenu extends StatefulWidget {
   final FeatureGroupsBloc bloc;
   final FeatureGroupListGroup featureGroup;
   const _PopUpGroupAdminMenu({required this.bloc, required this.featureGroup});
+
+  @override
+  State<_PopUpGroupAdminMenu> createState() => _PopUpGroupAdminMenuState();
+}
+
+class _PopUpGroupAdminMenuState extends State<_PopUpGroupAdminMenu> {
+  FeatureGroupsBloc get bloc => widget.bloc;
+  FeatureGroupListGroup get featureGroup => widget.featureGroup;
+
+  /// whether the server is being asked what deleting it would affect
+  bool _checking = false;
+
+  Future<void> _delete() async {
+    if (_checking) return;
+    setState(() => _checking = true);
+    final impact = await RolloutImpactChecker(bloc.mrClient.apiClient)
+        .deletingGroup(featureGroup.environmentId, featureGroup.id);
+    // they have gone to another page meanwhile
+    if (!mounted) return;
+    setState(() => _checking = false);
+    bloc.mrClient.addOverlay((BuildContext context) {
+      return FeatureGroupDeleteDialogWidget(
+        bloc: bloc,
+        featureGroup: featureGroup,
+        impact: impact,
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -112,11 +141,13 @@ class _PopUpGroupAdminMenu extends StatelessWidget {
     return PopupMenuButton(
       splashRadius: 20,
       tooltip: l10n.showMore,
-      icon: const Icon(
-        Icons.more_vert,
-        size: 22.0,
-      ),
-      onSelected: (value) async {
+      icon: _checking
+          ? const FHBusyIcon()
+          : const Icon(
+              Icons.more_vert,
+              size: 22.0,
+            ),
+      onSelected: (value) {
         if (value == 'edit') {
           bloc.mrClient.addOverlay(
               (BuildContext context) => FeatureGroupUpdateDialogWidget(
@@ -125,19 +156,9 @@ class _PopUpGroupAdminMenu extends StatelessWidget {
                   ));
         }
         if (value == 'delete') {
-          final impact = await RolloutImpactChecker(bloc.mrClient.apiClient)
-              .deletingGroup(featureGroup.environmentId, featureGroup.id);
-          // they have gone to another page meanwhile
-          if (!context.mounted) return;
-          bloc.mrClient.addOverlay((BuildContext context) {
-            return FeatureGroupDeleteDialogWidget(
-              bloc: bloc,
-              featureGroup: featureGroup,
-              impact: impact,
-            );
-          });
+          _delete();
         }
-        if (value == 'manage' && context.mounted) {
+        if (value == 'manage') {
           navigateToEditFeatureGroupSettingsPage(bloc, featureGroup, context);
         }
       },

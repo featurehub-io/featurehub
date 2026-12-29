@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:bloc_provider/bloc_provider.dart';
@@ -51,6 +52,12 @@ ScheduledRolloutImpactTarget _target({
 class _Server extends ApiClient {
   var targets = <ScheduledRolloutImpactTarget>[];
 
+  /// whether there are some in environments they can't see
+  bool others = false;
+
+  /// what asking waits for, if anything
+  Completer<void>? slow;
+
   /// what asking about each environment is refused with
   var refused = <String, int>{};
   final asked = <(String, Map<String, dynamic>)>[];
@@ -70,8 +77,9 @@ class _Server extends ApiClient {
     if (path.endsWith('/scheduled-rollouts/impact')) {
       final env = path.split('/')[3];
       asked.add((env, jsonDecode(jsonEncode(body)) as Map<String, dynamic>));
+      await slow?.future;
       if (refused[env] case final code?) throw ApiException(code, 'no');
-      json = ScheduledRolloutImpact(targets: targets).toJson();
+      json = ScheduledRolloutImpact(targets: targets, others: others).toJson();
     } else if (options.method != 'GET') {
       did.add('${options.method} ${path.split('/').last}');
       json = options.method == 'PUT' && path.contains('/feature-environments/')
@@ -600,8 +608,21 @@ void main() {
           ),
         ),
       );
+      final slow = server.slow = Completer();
       await tap(tester, find.byIcon(Icons.more_vert));
-      await tap(tester, find.text('Delete'));
+      await tester.tap(find.text('Delete'));
+      await tester.pump(const Duration(seconds: 1));
+      // it says it is busy, and a second click opens nothing
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      await tester.tap(find.byTooltip('Show more'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('Delete'));
+      await tester.pump(const Duration(seconds: 1));
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect(server.asked, hasLength(1));
+      expect(find.byType(CircularProgressIndicator), findsNothing);
       // not a feature, which it used to say
       expect(find.text("Delete feature group 'fwend'?"), findsOneWidget);
       expect(find.text('This affects 1 scheduled rollout'), findsOneWidget);
@@ -679,6 +700,57 @@ void main() {
         expect(find.text('Fwend 99'), findsOneWidget);
         await tap(tester, find.text('Delete'));
         expect(server.did, ['DELETE $id']);
+      });
+
+      testWidgets('is only asked about once, and says it is busy', (
+        tester,
+      ) async {
+        final slow = server.slow = Completer();
+        await show(tester, SingleChildScrollView(child: list()));
+        final button = find.byTooltip('Delete $name');
+        final busy = find.descendant(
+          of: button,
+          matching: find.byType(CircularProgressIndicator),
+        );
+        expect(busy, findsNothing);
+        await tester.tap(button);
+        await tester.pump();
+        expect(busy, findsOneWidget);
+        await tester.tap(button);
+        await tester.pump();
+        slow.complete();
+        await tester.pumpAndSettle();
+        expect(server.asked, hasLength(1));
+        expect(find.text('Delete $words?'), findsOneWidget);
+        expect(busy, findsNothing);
+      });
+
+      testWidgets('says there are others that they can not see', (
+        tester,
+      ) async {
+        server.targets = [_target(type: type, ref: id, name: name)];
+        server.others = true;
+        await delete(tester);
+        expect(find.text('This affects 1 scheduled rollout'), findsOneWidget);
+        expect(
+          find.text(
+            "Others, in environments you don't have access to, are affected"
+            ' too.',
+          ),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('says so if it only affects those they can not see', (
+        tester,
+      ) async {
+        server.others = true;
+        await delete(tester);
+        expect(
+          find.text("This affects scheduled rollouts you can't see"),
+          findsOneWidget,
+        );
+        expect(find.textContaining('0 scheduled'), findsNothing);
       });
 
       testWidgets('that no rollout changes is only asked about as before', (

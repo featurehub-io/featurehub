@@ -8,8 +8,10 @@ import io.featurehub.db.model.DbAcl
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.query.QDbFeatureValue
 import io.featurehub.db.services.ScheduledRollouts
+import io.featurehub.mr.model.CreateApplication
 import io.featurehub.mr.model.CreateEnvironment
 import io.featurehub.mr.model.CreateGroup
+import io.featurehub.mr.model.CreatePortfolio
 import io.featurehub.mr.model.CreateScheduledRollout
 import io.featurehub.mr.model.EnvironmentGroupRole
 import io.featurehub.mr.model.Feature
@@ -19,6 +21,7 @@ import io.featurehub.mr.model.RolloutStrategyInstance
 import io.featurehub.mr.model.ScheduledRollout
 import io.featurehub.mr.model.ScheduledRolloutArchiveReason
 import io.featurehub.mr.model.ScheduledRolloutFeatureValueConfig
+import io.featurehub.mr.model.ScheduledRolloutImpact
 import io.featurehub.mr.model.ScheduledRolloutImpactRequest
 import io.featurehub.mr.model.ScheduledRolloutPauseReason
 import io.featurehub.mr.model.ScheduledRolloutPreviewRequest
@@ -847,7 +850,7 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
 
   // ---- what would be lost
 
-  def "a shared strategy's scheduled rollouts in an environment the caller can't see aren't named"() {
+  def "a shared strategy's scheduled rollouts in an environment the caller can't see aren't named, or counted"() {
     given: "it is used in two environments, with one in each"
       def shared = appStrategy(feature, "chago")
       def mine = enabled([covering(feature, target(FV_APP_LINK, shared, toPercentage(10, 5)))])
@@ -861,13 +864,46 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
     expect: "each says where it is, as they can have the same name"
       api.impact(env.id, request, ling.id).targets.collect { [it.scheduledRolloutId, it.environmentName, it.applicationName] } as Set ==
         [[mine.id, env.name, app1.name], [theirs.id, env1.name, app1.name]] as Set
+      !api.impact(env.id, request, ling.id).others
     when:
       setRoles(ling, [] as Set)
-    then:
-      api.impact(env.id, request, ling.id).targets*.scheduledRolloutId == [mine.id]
+      def told = api.impact(env.id, request, ling.id)
+    then: "only that there are some"
+      told.targets*.scheduledRolloutId == [mine.id]
+      told == new ScheduledRolloutImpact().targets(told.targets).others(true)
       api.impact(env.id, request, superuser).targets*.scheduledRolloutId as Set == [mine.id, theirs.id] as Set
+      !api.impact(env.id, request, superuser).others
+    and: "and not for a strategy it doesn't use, or once it has ended"
+      !api.impact(env.id, new ScheduledRolloutImpactRequest().applicationStrategyId(UUID.randomUUID()), ling.id).others
+    when:
+      api.cancel(theirs.id, superuser)
+    then:
+      !api.impact(env.id, request, ling.id).others
     cleanup:
       env1 = env
+  }
+
+  def "nothing is said of a strategy that belongs to another #owner"() {
+    given:
+      def shared = owner == "portfolio" ? portfolioStrategy(feature, "chago") : appStrategy(feature, "chago")
+      enabled([covering(feature, target(owner == "portfolio" ? FV_PORTFOLIO_LINK : FV_APP_LINK, shared, toPercentage(10, 5)))])
+      def orm = person("Ormkorn", [] as Set)
+      def other = owner == "portfolio" ?
+        portfolioSqlApi.createPortfolio(new CreatePortfolio().name(ranName()).description("omu&co"), Opts.empty(), superuser).id : portfolio.id
+      def app = applicationSqlApi.createApplication(other, new CreateApplication().name(ranName()).description("juad"), superPerson)
+      def env = environmentSqlApi.create(new CreateEnvironment().name("uni " + ranName()).description("uni"), app.id, superPerson)
+      def group = groupSqlApi.createGroup(other, new CreateGroup().name(ranName()), superPerson)
+      groupSqlApi.addPersonsToGroup(group.id, [orm.id], superuser, Opts.empty())
+      groupSqlApi.updateGroup(group.id, new UpdateGroup().version(groupSqlApi.getGroup(group.id, Opts.empty(), superPerson).version)
+        .environmentRoles([new EnvironmentGroupRole().environmentId(env.id).roles(ALL_ROLES.toList())]), app.id, false, true,
+        superuser, Opts.empty())
+      def request = owner == "portfolio" ? new ScheduledRolloutImpactRequest().portfolioStrategyId(shared) :
+        new ScheduledRolloutImpactRequest().applicationStrategyId(shared)
+    expect:
+      api.impact(env.id, request, orm.id) == new ScheduledRolloutImpact().others(false)
+      api.impact(env1.id, request, ling.id).targets.size() == 1
+    where:
+      owner << ["portfolio", "application"]
   }
 
   def "it says which targets a change to a feature value, strategy or group would take away"() {

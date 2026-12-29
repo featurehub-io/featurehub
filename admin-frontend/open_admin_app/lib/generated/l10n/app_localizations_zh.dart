@@ -5086,6 +5086,16 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get rolloutImpactDeleteHiddenTitle => '这会影响您无法查看的定时发布';
+
+  @override
+  String get rolloutImpactDeleteHidden =>
+      '它们位于您无权访问的环境中。它们将跳过使用此策略的更改，并继续进行其余更改。';
+
+  @override
+  String get rolloutImpactDeleteHiddenToo => '您无权访问的环境中也有定时发布会受到影响。';
+
+  @override
   String get rolloutImpactDeleteStrategyUnknown => '如果有定时发布使用此策略，它将跳过这些更改。';
 
   @override
