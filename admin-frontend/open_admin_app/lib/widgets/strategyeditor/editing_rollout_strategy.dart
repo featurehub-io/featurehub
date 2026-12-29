@@ -113,16 +113,15 @@ class EditingRolloutStrategyAttribute {
     values = [value, for (var i = 0; i < values.length; i++) if (i != chosen && values[i] != value) values[i]];
   }
 
-  /// Adds what they typed, one or more values with commas between them, to the values, and answers whether it did. What
+  /// Adds what they typed to the values, and answers whether it did. It is one or more values with commas between them,
+  /// but with the regex condition one pattern, which can have commas of its own: those are added one at a time. What
   /// isn't a number, in a rule for numbers, stays typed for them to correct, and is one of the [violations].
   bool addTypedValues() {
     if (type == null) return false;
 
-    // the comma of a repeat in a regular expression, such as a{1,3}, isn't between two values
-    final separated = conditional == RolloutStrategyAttributeConditional.REGEX
-        ? RegExp(r'(?:\{\d*,\d*\}|[^,])+')
-        : RegExp('[^,]+');
-    final typed = separated.allMatches(typedValues).map((v) => v[0]!.trim()).where((v) => v.isNotEmpty);
+    final separated =
+        conditional == RolloutStrategyAttributeConditional.REGEX ? [typedValues] : typedValues.split(',');
+    final typed = separated.map((v) => v.trim()).where((v) => v.isNotEmpty);
     final refused = <String>[];
     for (final text in typed.toList()) {
       final value = type == RolloutStrategyFieldType.NUMBER ? _fits(text) : text;

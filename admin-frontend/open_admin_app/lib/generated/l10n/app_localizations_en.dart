@@ -1430,6 +1430,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get customValuesExample => 'e.g. WarehouseA, WarehouseB';
 
   @override
+  String regexValuesExample(String example) {
+    return 'Add patterns one at a time, e.g. $example';
+  }
+
+  @override
   String get numbers => 'Number(s)';
 
   @override

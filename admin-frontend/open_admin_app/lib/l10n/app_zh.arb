@@ -430,6 +430,7 @@
   "versionExample": "例如：1.3.4, 7.8.1-SNAPSHOT",
   "customValues": "自定义值",
   "customValuesExample": "例如：WarehouseA, WarehouseB",
+  "regexValuesExample": "请逐个添加正则表达式，例如：{example}",
   "numbers": "数字",
   "numberExample": "例如：6, 7.87543",
   "dates": "日期 - YYYY-MM-DD",
