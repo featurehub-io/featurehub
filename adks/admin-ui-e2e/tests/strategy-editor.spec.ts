@@ -168,6 +168,30 @@ test.describe('a custom key', () => {
     });
   }
 
+  test('whose type changes keeps showing its values, and is saved with those shown', async ({ page }) => {
+    const name = await page.getByRole('textbox', { name: 'Split strategy name' }).inputValue();
+    await typeKey(page, 'spend');
+    await pickFromMenu(page, page.getByRole('button', { name: 'Select value type' }), 'number');
+    await typeInto(page, page.getByRole('textbox', { name: 'Number(s)' }), '5.5');
+    await page.getByRole('button', { name: 'Add', exact: true }).first().click();
+    const value = page.getByRole('checkbox', { name: '5.5' });
+    await expect(value).toBeVisible();
+
+    await pickFromMenu(page, page.getByRole('button', { name: 'number', exact: true }), 'boolean');
+    await expect(value).toBeVisible();
+    await pickFromMenu(page, page.getByRole('button', { name: 'Select condition' }), 'equals');
+    await save(page).click();
+    await expect(page.getByText("This rule has a value that isn't in its list").first()).toBeVisible();
+
+    await pickFromMenu(page, page.getByRole('button', { name: 'boolean', exact: true }), 'string');
+    await expect(value).toBeVisible();
+    await pickFromMenu(page, page.getByRole('button', { name: 'Select condition' }), 'equals');
+    await save(page).click();
+    expect(await savedRules(name)).toEqual([expect.objectContaining({
+      fieldName: 'spend', type: 'STRING', conditional: 'EQUALS', values: ['5.5'],
+    })]);
+  });
+
   test('that is a well-known name can be left by clicking any other control', async ({ page }) => {
     await typeKey(page, 'country');
     await press(page, page.getByRole('button', { name: '+ DEVICE' }));

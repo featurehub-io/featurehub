@@ -337,8 +337,8 @@ class EditAttributeStrategyWidgetState
                 : (RolloutStrategyFieldType? value) {
                     if (value != null) {
                       setState(() {
-                        widget.attribute.type = value;
-                        widget.attribute.conditional = null;
+                        widget.attribute.changeType(value);
+                        _showTypedValues();
                       });
                     }
                   },
@@ -385,32 +385,43 @@ class EditAttributeStrategyWidgetState
         helperText = l10n.dateTimeExample;
         break;
       case RolloutStrategyFieldType.BOOLEAN:
+        final chosen = widget.attribute.chosenBoolean;
         return Padding(
             padding: const EdgeInsets.only(left: 8.0),
             child: Container(
               padding: const EdgeInsets.all(4.0),
               margin: const EdgeInsets.all(8.0),
-              child: FHDropdownButton(
-                    isExpanded: true,
-                    items: <String>['true', 'false']
-                        .map<DropdownMenuItem<String>>((String value) {
-                      return DropdownMenuItem<String>(
-                        value: value,
-                        child: Text(
-                          value,
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      );
-                    }).toList(),
-                    value: widget.attribute.values.isEmpty
-                        ? null
-                        : _asBoolean(widget.attribute.values[0]),
-                    onChanged: (value) {
-                      setState(() {
-                        widget.attribute.values = [value];
-                      });
-                    },
-                    hint: Text(l10n.selectValue)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FHDropdownButton<String>(
+                      isExpanded: true,
+                      items: <String>['true', 'false']
+                          .map<DropdownMenuItem<String>>((String value) {
+                        return DropdownMenuItem<String>(
+                          value: value,
+                          child: Text(
+                            value,
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                        );
+                      }).toList(),
+                      value: chosen == -1
+                          ? null
+                          : widget.attribute.values[chosen].toString().toLowerCase(),
+                      onChanged: (value) {
+                        if (value != null) {
+                          setState(() => widget.attribute.chooseBoolean(value));
+                        }
+                      },
+                      hint: Text(l10n.selectValue)),
+                  // any other values the rule has, from when it was of another type
+                  _valueChips([
+                    for (final (i, v) in widget.attribute.values.indexed)
+                      if (i != chosen) v
+                  ]),
+                ],
+              ),
             ));
       case RolloutStrategyFieldType.IP_ADDRESS:
         labelText = l10n.ipAddresses;
@@ -466,27 +477,25 @@ class EditAttributeStrategyWidgetState
               )
             ],
           ),
-          Wrap(
-            spacing: 4.0,
-            children: [
-              for (dynamic val in widget.attribute.values)
-                AttributeValueChipWidget(
-                  label: val.toString(),
-                  value: val,
-                  onSelected: (e) =>
-                      setState(() => widget.attribute.values.remove(e)),
-                )
-            ],
-          )
+          _valueChips(widget.attribute.values),
         ],
       ),
     );
   }
 
-  String _asBoolean(dynamic val) {
-    return (val is String)
-        ? val.toLowerCase()
-        : (val == true ? 'true' : 'false');
+  Widget _valueChips(List<dynamic> values) {
+    return Wrap(
+      spacing: 4.0,
+      children: [
+        for (dynamic val in values)
+          AttributeValueChipWidget(
+            label: val.toString(),
+            value: val,
+            onSelected: (e) =>
+                setState(() => widget.attribute.values.remove(e)),
+          )
+      ],
+    );
   }
 }
 

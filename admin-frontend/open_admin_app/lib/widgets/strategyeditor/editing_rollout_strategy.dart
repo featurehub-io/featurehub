@@ -62,32 +62,71 @@ class EditingRolloutStrategyAttribute {
     final settled = wellKnownRule(fieldName);
     if (_wellKnown != null || settled == null) return false;
 
-    final typed = type != RolloutStrategyFieldType.BOOLEAN;
     _wellKnown = settled;
     _wasCustom = true;
     type = wellKnownFieldType(settled);
-    values = values.map((v) => v.toString()).toList();
+    // the field they are in goes, so they become values too. Before the condition does, which says how they are split
+    if (wellKnownValuesAreListed(settled)) addTypedValues();
+    _fitValues();
     if (!defineMatchers(type, settled).contains(conditional)) {
       conditional = null;
     }
-    // the field they are in goes, so they become values too
-    if (typed && wellKnownValuesAreListed(settled)) addTypedValues();
     return true;
+  }
+
+  /// Makes this a rule for values of another type, whose condition they have to choose. It keeps all of its values, as
+  /// [settleKey] does: those that fit the type become it, and the others stay as they are, for them to see and remove.
+  void changeType(RolloutStrategyFieldType changed) {
+    type = changed;
+    // a boolean is chosen, so the field for typing values goes
+    if (changed == RolloutStrategyFieldType.BOOLEAN) addTypedValues();
+    _fitValues();
+    conditional = null;
+  }
+
+  /// Makes each value one of the [type], or the text of it if it can't be.
+  void _fitValues() {
+    values = values.map((v) => _fits(v.toString()) ?? v.toString()).toSet().toList();
+  }
+
+  /// [text] as a value of the [type], null if it can't be one. Only the server knows which text is a date, a semantic
+  /// version or an address, and refuses what isn't.
+  dynamic _fits(String text) {
+    switch (type) {
+      case RolloutStrategyFieldType.NUMBER:
+        final number = double.tryParse(text);
+        return number != null && number.isFinite ? number : null;
+      case RolloutStrategyFieldType.BOOLEAN:
+        final boolean = text.toLowerCase();
+        return boolean == 'true' || boolean == 'false' ? boolean : null;
+      default:
+        return text;
+    }
+  }
+
+  /// Which of the [values] is the one chosen, in a rule for booleans: -1 if none is. Any others have to be shown too.
+  int get chosenBoolean => values.indexWhere((v) => _fits(v.toString()) != null);
+
+  /// Chooses [value] in a rule for booleans, in place of the one chosen before.
+  void chooseBoolean(String value) {
+    final chosen = chosenBoolean;
+    values = [value, for (var i = 0; i < values.length; i++) if (i != chosen && values[i] != value) values[i]];
   }
 
   /// Adds what they typed, one or more values with commas between them, to the values, and answers whether it did. What
   /// isn't a number, in a rule for numbers, stays typed for them to correct, and is one of the [violations].
   bool addTypedValues() {
-    // no values are typed for a boolean: this is from before they chose that type
-    if (type == null || type == RolloutStrategyFieldType.BOOLEAN) return false;
+    if (type == null) return false;
 
     // the comma of a repeat in a regular expression, such as a{1,3}, isn't between two values
-    final separator = conditional == RolloutStrategyAttributeConditional.REGEX ? RegExp(r',(?!\d*\})') : ',';
-    final typed = typedValues.split(separator).map((v) => v.trim()).where((v) => v.isNotEmpty);
+    final separated = conditional == RolloutStrategyAttributeConditional.REGEX
+        ? RegExp(r'(?:\{\d*,\d*\}|[^,])+')
+        : RegExp('[^,]+');
+    final typed = separated.allMatches(typedValues).map((v) => v[0]!.trim()).where((v) => v.isNotEmpty);
     final refused = <String>[];
     for (final text in typed.toList()) {
-      final value = type == RolloutStrategyFieldType.NUMBER ? double.tryParse(text) : text;
-      if (value == null || (value is double && !value.isFinite)) {
+      final value = type == RolloutStrategyFieldType.NUMBER ? _fits(text) : text;
+      if (value == null) {
         refused.add(text);
       } else if (!values.contains(value)) {
         values.add(value);
@@ -140,15 +179,18 @@ class EditingRolloutStrategyAttribute {
           violation: RolloutStrategyViolationType.attrMissingFieldType,
           id: id));
     }
-    if (type == RolloutStrategyFieldType.NUMBER && typedValues.trim().isNotEmpty) {
+    if (type == RolloutStrategyFieldType.NUMBER &&
+        (typedValues.trim().isNotEmpty || values.any((v) => v is! num))) {
       violations.add(RolloutStrategyViolation(
           violation: RolloutStrategyViolationType.attrValNotNumber, id: id));
     } else if (values.isEmpty) {
       violations.add(RolloutStrategyViolation(
           violation: RolloutStrategyViolationType.attrMissingValue, id: id));
     }
-    // one saved with such a value through the API is left alone: it does match people sent with it
-    if (_wasCustom && values.any((v) => !wellKnownValueIsListed(_wellKnown, v))) {
+    // a well-known rule saved with such a value through the API is left alone: it does match people sent with it. A
+    // boolean isn't, as the server would make it false
+    if ((_wasCustom && values.any((v) => !wellKnownValueIsListed(_wellKnown, v))) ||
+        (type == RolloutStrategyFieldType.BOOLEAN && values.any((v) => _fits(v.toString()) == null))) {
       violations.add(RolloutStrategyViolation(
           violation: RolloutStrategyViolationType.attrInvalidWellKnownEnum,
           id: id));

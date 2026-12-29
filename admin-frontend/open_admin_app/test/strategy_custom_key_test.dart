@@ -456,19 +456,156 @@ void main() {
 
       expect(_provider.saved.single.attributes.single.values, [r'^o{1,3}rm$', 'ling']);
     });
+  });
 
-    testEditor('nothing once the type is boolean, which has no text', (tester) async {
-      await _open(tester, key: 'chago', type: T.STRING, conditional: C.EQUALS);
-      await tester.enterText(valueField, 'tofu');
+  group('changing the type', () {
+    Future<void> changeType(WidgetTester tester, String type) async {
       await _click(tester, typeDropdown);
-      await tester.tap(find.text('boolean').last);
+      await tester.tap(find.text(type).last);
       await tester.pumpAndSettle();
-      await _click(tester, find.byType(FHFlatButton));
+    }
 
-      expect(_provider.saved, isEmpty);
-      expect(rule.values, isEmpty);
+    Future<void> choose(WidgetTester tester, Finder dropdown, String choice) async {
+      await _click(tester, dropdown);
+      await tester.tap(find.text(choice).last);
+      await tester.pumpAndSettle();
+    }
+
+    final booleanDropdown = find.byType(DropdownButton<String>);
+
+    /// the values someone can see: the one chosen for a boolean, and the chips
+    List<String> shown(WidgetTester tester) => [
+          for (final d in tester.widgetList<DropdownButton<String>>(booleanDropdown))
+            if (d.value != null) d.value!,
+          for (final c in tester.widgetList<Chip>(find.byType(Chip))) (c.label as Text).data!.toLowerCase(),
+        ];
+
+    Future<void> remove(WidgetTester tester, String value) async {
+      tester.widget<Chip>(find.widgetWithText(Chip, value)).onDeleted!();
+      await tester.pumpAndSettle();
+    }
+
+    for (final (from, before, to, after) in <(T, List<dynamic>, String, List<dynamic>)>[
+      (T.NUMBER, [5.5], 'string', ['5.5']),
+      (T.STRING, ['7', '5.5'], 'number', [7, 5.5]),
+      (T.STRING, ['7', '7.0'], 'number', [7]),
+      (T.STRING, ['TRUE'], 'boolean', ['true']),
+      (T.BOOLEAN, [true], 'string', ['true']),
+      (T.STRING, ['2026-12-29'], 'date', ['2026-12-29']),
+    ]) {
+      testEditor('from $from to $to keeps the values that fit: $before', (tester) async {
+        await _open(tester, key: 'chago', type: from, conditional: C.EQUALS, values: before);
+        await changeType(tester, to);
+        await choose(tester, conditionDropdown, 'equals');
+        await _click(tester, find.byType(FHFlatButton));
+
+        expect(_provider.saved.single.attributes.single.values, after);
+      });
+    }
+
+    for (final (from, before, to, message) in <(T, List<dynamic>, String, String)>[
+      (T.NUMBER, [5.5], 'boolean', l10n.strategyAttrInvalidWellKnownEnum),
+      (T.STRING, ['tofu'], 'boolean', l10n.strategyAttrInvalidWellKnownEnum),
+      (T.STRING, ['tofu'], 'number', l10n.strategyAttrValNotNumber),
+      (T.BOOLEAN, ['true'], 'number', l10n.strategyAttrValNotNumber),
+    ]) {
+      testEditor('from $from to $to shows a value that doesn\'t fit, and doesn\'t save it: $before', (tester) async {
+        await _open(tester, key: 'chago', type: from, conditional: C.EQUALS, values: before);
+        await changeType(tester, to);
+        await choose(tester, conditionDropdown, 'equals');
+        await _click(tester, find.byType(FHFlatButton));
+
+        expect(_provider.saved, isEmpty);
+        expect(shown(tester), ['${before.single}']);
+        expect(find.text(message), findsOneWidget);
+
+        await remove(tester, '${before.single}');
+        if (to == 'boolean') {
+          await choose(tester, booleanDropdown, 'false');
+        } else {
+          await tester.enterText(find.widgetWithText(TextFormField, l10n.numbers), '7');
+        }
+        await _click(tester, find.byType(FHFlatButton));
+        expect(_provider.saved.single.attributes.single.values, to == 'boolean' ? ['false'] : [7]);
+      });
+    }
+
+    testEditor('to boolean shows text that was typed but not added', (tester) async {
+      await _open(tester, key: 'chago', type: T.STRING, conditional: C.EQUALS);
+      await tester.enterText(find.widgetWithText(TextFormField, l10n.customValues), 'vietnam');
+      await changeType(tester, 'boolean');
+      expect(shown(tester), ['vietnam']);
+
+      await _type(tester, 'country');
+      await _click(tester, find.text(l10n.splitStrategyNameExample));
+      expect(rule.wellKnown, W.country);
+      expect(shown(tester), ['vietnam']);
+    });
+
+    testEditor('choosing a boolean replaces the one chosen, and leaves the others shown', (tester) async {
+      await _open(tester, key: 'chago', type: T.STRING, conditional: C.EQUALS, values: ['tofu', 'true']);
+      await changeType(tester, 'boolean');
+      expect(shown(tester), ['true', 'tofu']);
+      await choose(tester, booleanDropdown, 'false');
+      expect(shown(tester), ['false', 'tofu']);
+      expect(rule.values, unorderedEquals(['false', 'tofu']));
+    });
+
+    testEditor('and the key, whatever the order, saves exactly what is shown', (tester) async {
+      await _open(tester, key: 'chago', type: T.STRING, conditional: C.REGEX, values: ['5.5', 'tofu', 'true']);
+      await tester.enterText(find.widgetWithText(TextFormField, l10n.customValues), 'orm');
+
+      for (final type in ['number', 'boolean', 'string', 'date', 'ip address', 'number', 'semantic version', 'boolean']) {
+        await changeType(tester, type);
+        await choose(tester, conditionDropdown, 'equals');
+        expect(shown(tester), unorderedEquals([for (final v in rule.values) '$v']), reason: 'as a $type');
+        final before = _provider.saved.length;
+        if (['number', 'boolean'].contains(type)) {
+          await _click(tester, find.byType(FHFlatButton));
+          expect(_provider.saved.length, before, reason: 'a $type can\'t be tofu');
+        }
+      }
+
+      await _type(tester, 'platform');
+      await _click(tester, find.text(l10n.splitStrategyNameExample));
+      expect(shown(tester), unorderedEquals(['5.5', 'tofu', 'true', 'orm']));
+      for (final value in ['5.5', 'tofu', 'true', 'orm']) {
+        await _click(tester, find.byType(FHFlatButton));
+        expect(_provider.saved, isEmpty, reason: '$value is still there');
+        await remove(tester, value);
+      }
+      expect(rule.typedValues, isEmpty);
+      await choose(tester, find.byType(DropdownButton<dynamic>), 'ios');
+      expect(shown(tester), ['ios']);
+      await _click(tester, find.byType(FHFlatButton));
+      expect(_provider.saved.single.attributes.single.values, ['ios']);
     });
   });
+
+  testEditor('a regular expression that repeats something stays whole when its rule becomes a country', (tester) async {
+    await _open(tester, key: 'chago', type: T.STRING, conditional: C.REGEX);
+    await tester.enterText(find.widgetWithText(TextFormField, l10n.customValues), 'o{1,3}rm');
+    await _type(tester, 'country');
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(Chip, 'o{1,3}rm'), findsOneWidget);
+  });
+
+  for (final (typed, values) in [
+    ('o,3}', ['o', '3}']),
+    ('o{1,}rm, ling{2}', ['o{1,}rm', 'ling{2}']),
+    ('ling.*, ,orm.*', ['ling.*', 'orm.*']),
+    ('o{1,3},{,2}', ['o{1,3}', '{,2}']),
+  ]) {
+    test('only the comma of a repeat isn\'t between two regular expressions: $typed', () {
+      final attribute = EditingRolloutStrategyAttribute(id: 'ling', type: T.STRING, conditional: C.REGEX, values: [])
+        ..typedValues = typed
+        ..addTypedValues();
+      expect(attribute.values, values);
+      expect(attribute.typedValues, isEmpty);
+    });
+  }
 
   testEditor('going to another window and back doesn\'t end the typing', (tester) async {
     await _open(tester);
