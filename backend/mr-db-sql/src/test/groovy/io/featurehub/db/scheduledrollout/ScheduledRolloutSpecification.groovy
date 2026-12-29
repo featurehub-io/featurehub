@@ -66,6 +66,7 @@ import io.featurehub.mr.model.ScheduledRolloutValueChange
 import io.featurehub.mr.model.UpdateGroup
 import io.featurehub.mr.model.UpdateScheduledRollout
 import kotlin.Unit
+import org.apache.commons.lang3.RandomStringUtils
 
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.InvocationTargetException
@@ -220,7 +221,9 @@ abstract class ScheduledRolloutSpecification extends Base3Spec {
   private Map<UUID, UUID> groups = [:]
 
   DbPerson person(String name, Set<RoleType> roles = ALL_ROLES) {
-    def person = new DbPerson.Builder().email("${name.toLowerCase().replace(' ', '')}-${ranName()}@mailinator.com".toLowerCase()).name(name).build()
+    // digits, as people are searched for by email too, and random letters can have what is searched for in them
+    def email = "${name.toLowerCase().replace(' ', '')}-${RandomStringUtils.secure().nextNumeric(10)}@mailinator.com".toString()
+    def person = new DbPerson.Builder().email(email).name(name).build()
     db.save(person)
     def group = groupSqlApi.createGroup(portfolio.id, new CreateGroup().name(ranName()), superPerson)
     groupSqlApi.addPersonsToGroup(group.id, [person.id], superuser, Opts.empty())
